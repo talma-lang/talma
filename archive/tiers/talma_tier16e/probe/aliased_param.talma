@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f borrows b; on the i==0 arm b is ABSENT -> param-drop would drop it.
+(defn f ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      99
+      (mkX b)))
+(defn g ((b Box)) i64
+  (let _ (f b 0)
+    (let _ (f b 0)
+      (mkX b))))
+(defn main () i32 (exit (g (mk 7))))

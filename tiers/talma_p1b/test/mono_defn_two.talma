@@ -1,0 +1,26 @@
+; P1b F1b: TWO instantiations of one generic defn in one program. mapIncL is
+; generic over A; called at (Lst i64) and (Lst Box). Both mapIncL$i64 and
+; mapIncL$Box must mint, RC-correct, run correct. Per-instantiation body
+; divergence: the Box body's head accessor incs (heap), the i64's does not.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Box (Bx (v i64)))
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+; generic defn: length of any (Lst A)
+(defn (lenL A) ((xs (Lst A)) (acc i64)) i64
+  (match xs ((Cons A h t) (lenL A t (iadd acc 1))) (_ acc)))
+
+(defn buildI ((k i64)) (Lst i64)
+  (if (icmpEq k 0) (nil i64) (let xs0 (buildI (isub k 1)) (cons i64 k xs0))))
+(defn buildB ((k i64)) (Lst Box)
+  (if (icmpEq k 0) (nil Box) (let xs0 (buildB (isub k 1)) (cons Box (bx k) xs0))))
+
+(defn main () i32
+  (let xi (buildI 5)
+    (let xb (buildB 3)
+      ; lenL i64 = 5, lenL Box = 3; 5*10 + 3 = 53; assert -> exit 0
+      (let li (lenL i64 xi 0)
+        (let lb (lenL Box xb 0)
+          (exit (isub (iadd (imul li 10) lb) 53)))))))

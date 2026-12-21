@@ -1,0 +1,7 @@
+(use "std/pre/hash")
+(use "std/pre/champ_map")
+(use "std/option")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32 (let r (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b)))) (let hf (fn ((k String)) i64 (let rr (hashString k) (let kk (if (icmpEq 1 1) k k) rr))) (let k1 "alpha" (let m0 (champMapEmpty String i64) (let m1 (champMapInsert String i64 m0 k1 10 cmp hf) (let o (champMapLookup String i64 m1 k1 cmp hf) (let v (match o ((Some i64 x) x) ((None i64) -1) (_ -9)) (if (icmpEq v 10) 0 (exit 12))))))))) (if (icmpEq r 0) 0 1)))

@@ -1,0 +1,21 @@
+# Rust / Cargo
+target/
+Cargo.lock.bak
+**/*.rs.bk
+
+# Dart
+.dart_tool/
+.packages
+build/
+pubspec.lock.bak
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Local build outputs
+*.o
+*.clif.tmp

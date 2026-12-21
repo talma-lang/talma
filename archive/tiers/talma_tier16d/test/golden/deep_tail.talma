@@ -1,0 +1,32 @@
+; D-c2-test: deep-recursion discriminator for T14b's C2 promotion.
+;
+; Tail-recursive lambda invoked at depth 1M through a TVar callee
+; (the self-name `loop` from T14a's fn-rec, eenv-bound to the
+; closure pointer). The recursive call is in tail position; under
+; T14b.A's emitTailCallIndirect the four-condition check fires and
+; emits return_call_indirect — frame-reusing, O(1) stack.
+;
+; Discriminator: under T14a.A this same source compiles to
+; call_indirect → return v; the function frame is preserved across
+; every recursion step; at depth 1M the stack overflows and the
+; binary SIGSEGVs. Under T14b.A the frame is reused; runs in O(1)
+; stack and exits cleanly.
+;
+; Expected exit: (1_000_000 mod 256) = 64 — the loop counter at
+; termination, mod 256 because exit takes i32 but the OS truncates
+; to 8 bits for the parent's wait status.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn applyI64Fn ((f (FnType (i64) i64)) (x i64)) i64
+  (f x))
+
+(defn main () i32
+  (let depth 1000000
+    (let result (applyI64Fn (fn-rec loop ((n i64)) i64
+                                (if (icmpEq n 0)
+                                    depth
+                                    (loop (isub n 1))))
+                              depth)
+      (exit result))))

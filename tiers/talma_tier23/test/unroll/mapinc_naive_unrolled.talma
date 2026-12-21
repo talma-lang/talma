@@ -1,0 +1,27 @@
+; T23 §4 Direction 2′ (gate-is-live backstop): the NAIVE hand-unroll of mapInc —
+; the recursive sub-value `t` re-matched inline, the exact shape E2′ excludes and
+; the relay measured leaking (75000/50000). Compiled under the CORRECT T23.B it
+; leaks WORSE than the non-unrolled mapInc (more mallocs, more stranded LIVE) —
+; proving the excluded shape is genuinely dangerous, so E2′ is load-bearing. This
+; fixture is NEVER produced by T23's unroller (mapInc is excluded); it is the
+; hand-written witness that the exclusion matters.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((n i64) (acc Lst)) Lst (if (icmpEq n 0) acc (build (isub n 1) (cons n acc))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn mapIncU ((xs Lst)) Lst
+  (match xs
+    ((Cons h t)
+       (cons (iadd h 1)
+             (match t
+               ((Cons h2 t2) (cons (iadd h2 1) (mapIncU t2)))
+               (_ (nil)))))
+    (_ (nil))))
+(defn churn ((iters i64)) i64
+  (if (icmpEq iters 0) 0
+      (let xs (build 4 (nil))
+        (let ys (mapIncU xs)
+          (let _s (sumList ys 0)
+            (churn (isub iters 1)))))))
+(defn main () i32 (let _ (churn 20000) (exit 0)))

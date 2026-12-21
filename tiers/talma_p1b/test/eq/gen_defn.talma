@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Bx (v i64)))
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn (mapId A) ((xs (Lst A))) (Lst A)
+  (match xs ((Cons A h t) (cons A h (mapId A t))) (_ (nil A))))
+(defn buildB ((k i64)) (Lst Box) (if (icmpEq k 0) (nil Box) (cons Box (bx k) (buildB (isub k 1)))))
+(defn sumB ((xs (Lst Box)) (acc i64)) i64 (match xs ((Cons Box h t) (sumB t (iadd acc (bxV h)))) (_ acc)))
+(defn churn ((iters i64)) i64
+  (if (icmpEq iters 0) 0 (let xs (buildB 4) (let ys (mapId Box xs) (let _s (sumB ys 0) (churn (isub iters 1)))))))
+(defn main () i32 (let _ (churn 100) (exit 0)))

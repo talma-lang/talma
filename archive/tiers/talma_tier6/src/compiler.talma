@@ -1,0 +1,2983 @@
+; ===========================================================================
+; talma_tier6 -- the T6 compiler, in T6 surface syntax.
+;
+; T6 introduces nothing new. It exercises T5c's (data ...) form on the
+; remaining seven hand-rolled types: Surface, Term, FnSig, FnEntry,
+; DataEntry, DefnEntry, Unit. The T5c surface is unchanged; the language
+; T6 accepts is identical to the language T5c accepted.
+;
+; See ../README.md for the architectural decisions behind this file:
+; tag tables, memory model, section ordering, build/test workflow, and
+; the stage plan (A scaffold, B lexer, C parser, D elab, E emit, F freeze).
+;
+; T6 is frozen: read this file alongside frozen.clif (T6's own self-
+; emit, byte-identical) and the tier6-frozen git tag. Bug fixes ship
+; as T7 or a named point release.
+;
+; Section index:
+;   1. libc imports
+;   2. static data
+;   3. tag constants  (T1 has no `const`; we use 0-arg defns. Token
+;                      (T5c), Surface, Term, FnSig, FnEntry, DataEntry,
+;                      DefnEntry, Unit (T6) all declared via (data ...)
+;                      which synthesizes the per-variant tag accessors,
+;                      constructors, and per-field accessors.)
+;   4. byte / integer / output-buffer helpers
+;   5. string helpers
+;   6. list helpers  (Surface lists, switch cases, call args)
+;   7. lexer
+;   8. parser
+;   8b. (data ...) desugarer  (T5c)
+;   9. elaborator
+;  10. emitter
+;  11. main  (stdin -> .clif -> stdout)
+; ===========================================================================
+
+
+; ---------------------------------------------------------------------------
+; 1. libc imports
+;
+; Talma defns use CallConv::Tail; libc and main use SystemV. T0 emits the
+; right conv automatically when we declare these via (extern ...).
+; ---------------------------------------------------------------------------
+
+(extern "malloc"  ((size i64))                  ptr)
+(extern "memcpy"  ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memcmp"  ((a ptr) (b ptr) (n i64))     i32)
+
+(extern "read"    ((fd i32) (buf ptr) (n i64))  i64)
+(extern "write"   ((fd i32) (buf ptr) (n i64))  i64)
+(extern "open"    ((path ptr) (flags i32))      i32)
+(extern "close"   ((fd i32))                    i32)
+
+(extern "exit"    ((code i32))                  noreturn)
+
+(extern "fputs"   ((s ptr) (stream ptr))        i32)
+
+
+; ---------------------------------------------------------------------------
+; 2. static data
+;
+; Error message prefixes and small reusable byte literals. Anything written
+; to a libc text stream (fputs / write) lives here. Each name is referenced
+; by addr-of from elsewhere in the file.
+; ---------------------------------------------------------------------------
+
+; Newline byte, used by stage-B token dumper.
+(bytes lf "\n")
+
+; Stage-B token-name literals. Each is null-terminated for fputs and
+; followed by a single space so the dumper can write "<name> <fields>\n".
+(bytes nameLParen   "TLParen \0")
+(bytes nameRParen   "TRParen \0")
+(bytes nameLBracket "TLBracket \0")
+(bytes nameRBracket "TRBracket \0")
+(bytes nameInt      "TInt \0")
+(bytes nameString   "TString \0")
+(bytes nameIdent    "TIdent \0")
+(bytes nameEof      "TEof \0")
+
+; Error-message prefixes. The lexer concatenates a prefix with a
+; line/column/byte description and writes the result to stderr.
+(bytes errPrefix       "tier6: \0")
+(bytes errBadByte     "unexpected byte\0")
+(bytes errBadEscape   "unknown escape sequence\0")
+(bytes errUntermStr   "unterminated string literal\0")
+(bytes errNewlineStr  "newline in string literal (use \\n)\0")
+(bytes errNonAscii    "non-ASCII byte in string literal\0")
+(bytes errIntThenId  "integer literal followed by identifier character\0")
+(bytes errBareMinus   "bare `-` is not a valid token\0")
+(bytes errHexEmpty    "expected hex digits after 0x\0")
+(bytes errOpenFailed  "could not open input file\0")
+(bytes errReadFailed  "read failed\0")
+(bytes errWriteFailed "write failed\0")
+
+(bytes errByteRange   "byte list entry out of range 0..255\0")
+(bytes errByteNonInt "byte list `[ ... ]` only accepts integer literals\0")
+(bytes errUnmatchedRp "unexpected `)` with no matching `(`\0")
+(bytes errUnmatchedRb "unexpected `]` with no matching `[`\0")
+(bytes errUntermLp    "unterminated `(`\0")
+(bytes errUntermLb    "unterminated `[`\0")
+(bytes errRpForLb    "expected `]` to match `[`, got `)`\0")
+(bytes errRbForLp    "expected `)` to match `(`, got `]`\0")
+(bytes errEoi          "unexpected end of input\0")
+
+(bytes snameInt        "SInt \0")
+(bytes snameIdent      "SIdent \0")
+(bytes snameString     "SString \0")
+(bytes snameByteList   "SByteList \0")
+(bytes snameList       "SList \0")
+
+; --- Elaboration errors ---------------------------------------------------
+(bytes errEmptyForm   "expected top-level form\0")
+(bytes errBadKeyword  "expected top-level keyword\0")
+(bytes errUnknownForm "unknown top-level form\0")
+(bytes errExternArity "(extern <c-name> (<params>) <ret-type>) -- wrong arity\0")
+(bytes errEdataArity  "(externData <c-name> <type>) -- wrong arity\0")
+(bytes errDataArity   "(data <name> <bytes>) -- wrong arity\0")
+(bytes errDefnArity   "(defn <name> (<params>) <ret-type> <body>) -- wrong arity\0")
+(bytes errNameString  "extern name must be a string literal\0")
+(bytes errDataPayload "data payload must be a string literal or byte list\0")
+(bytes errNeedIdent   "expected identifier\0")
+(bytes errBadParam    "parameter must be (name type)\0")
+(bytes errBadParamType "noreturn is not a valid parameter type\0")
+(bytes errDupParam    "duplicate parameter name\0")
+(bytes errUnknownType "unknown type\0")
+(bytes errDupFn       "duplicate function\0")
+(bytes errDupData     "duplicate data symbol\0")
+(bytes errLetArity    "(let <name> <value> <body>) -- wrong arity\0")
+(bytes errLetBinder   "let binder must be an identifier or a list of identifiers\0")
+(bytes errLetEmpty    "destructuring let requires at least one binder\0")
+(bytes gensymPrefix    "__t-\0")
+(bytes errIfArity     "(if <cond> <then> <else>) -- wrong arity\0")
+(bytes errSwitchArity "(switch <scrutinee> (<cases>) <default>) -- wrong arity\0")
+(bytes errCaseShape   "case must be (<tag> <body>)\0")
+(bytes errCaseTagInt "case tag must be an integer literal\0")
+(bytes errDupTag      "duplicate switch tag\0")
+(bytes errGetfieldAr  "(getField <tuple> <index>) -- wrong arity\0")
+(bytes errGfInt       "get-field index must be an integer literal\0")
+(bytes errGfNeg       "get-field index must be non-negative\0")
+(bytes errAddrofAr    "(addrOf <data-name>) -- wrong arity\0")
+(bytes errUnknownData "unknown data symbol\0")
+(bytes errUnbound      "unbound variable\0")
+(bytes errEmptyList   "empty list in expression position\0")
+(bytes errStringPos   "string literal not allowed in expression position\0")
+(bytes errBytesPos    "byte list not allowed in expression position\0")
+(bytes errNotHead     "expected function name or keyword in head position\0")
+(bytes errUnknownFn   "unknown function\0")
+(bytes errArity        "arity mismatch\0")
+(bytes errCasesList   "expected case list\0")
+(bytes errDataEmpty   "(data ...) with no variants\0")
+(bytes errDataName    "(data ...) name must start with an uppercase letter\0")
+(bytes errVariantShape "variant must be (Name <field>...)\0")
+(bytes errVariantName "variant name must start with an uppercase letter\0")
+(bytes errFieldShape  "variant field must be (name type)\0")
+
+; --- Builtin and keyword names (used by elab for slice-eq lookups) -------
+(bytes kwExtern    "extern\0")
+(bytes kwExternD  "externData\0")
+(bytes kwBytes     "bytes\0")
+(bytes kwDefn      "defn\0")
+(bytes kwLet       "let\0")
+(bytes kwIf        "if\0")
+(bytes kwSwitch    "switch\0")
+(bytes kwTuple     "tuple\0")
+(bytes kwGetfield  "getField\0")
+(bytes kwAddrof    "addrOf\0")
+(bytes kwMain      "main\0")
+(bytes kwData      "data\0")
+
+; T5c synthesizer constants. tagPrefix prepends every synthesized tag
+; accessor name; the synth* keywords name surface forms emitted by the
+; synthesizer in the bodies of generated defns.
+(bytes tagPrefix      "tag\0")
+(bytes synthDefn      "defn\0")
+(bytes synthTuple     "tuple\0")
+(bytes synthGetField  "getField\0")
+(bytes synthI64       "i64\0")
+(bytes synthV         "v\0")
+
+; CoreType identifier strings.
+(bytes tyI8Name   "i8\0")
+(bytes tyI32Name  "i32\0")
+(bytes tyI64Name  "i64\0")
+(bytes tyPtrName  "ptr\0")
+(bytes tyNorName  "noreturn\0")
+
+; Builtins, listed in DESIGN.md §7.2. The order doesn't matter for
+; correctness; it does matter for the byte-identical fixed-point check
+; if we use this ordering anywhere in emit. We don't -- emit looks up
+; the op name directly, not the table -- so this is purely for is-builtin.
+(bytes biIadd    "iadd\0")
+(bytes biIsub    "isub\0")
+(bytes biImul    "imul\0")
+(bytes biIdiv    "idiv\0")
+(bytes biIrem    "irem\0")
+(bytes biIneg    "ineg\0")
+(bytes biIand    "iand\0")
+(bytes biIor     "ior\0")
+(bytes biIxor    "ixor\0")
+(bytes biIshl    "ishl\0")
+(bytes biIshr    "ishr\0")
+(bytes biIushr   "iushr\0")
+(bytes biIcmpEq "icmpEq\0")
+(bytes biIcmpNe "icmpNe\0")
+(bytes biIcmpLt "icmpLt\0")
+(bytes biIcmpLe "icmpLe\0")
+(bytes biIcmpGt "icmpGt\0")
+(bytes biIcmpGe "icmpGe\0")
+(bytes biLoadI8  "loadI8\0")
+(bytes biLoadI32 "loadI32\0")
+(bytes biLoadI64 "loadI64\0")
+(bytes biLoadPtr "loadPtr\0")
+(bytes biStoreI8  "storeI8\0")
+(bytes biStoreI32 "storeI32\0")
+(bytes biStoreI64 "storeI64\0")
+(bytes biStorePtr "storePtr\0")
+
+
+; ---------------------------------------------------------------------------
+; 3. tag constants
+;
+; T1 has no const form. Each tag is a 0-arg tail-callable defn returning
+; the tag value as i64. Cranelift inlines these; runtime cost is zero.
+;
+; Token, Surface, Term, FnSig, FnEntry, DataEntry, DefnEntry, and Unit are
+; all declared with (data ...); the desugarer synthesizes per-variant tag
+; accessors, constructors, and per-field accessors. CoreType and CallConv
+; remain hand-rolled because they are not declared as T6's data shapes
+; (no constructors are wanted for them; their tags are referenced only
+; from elab/emit dispatch).
+;
+; The constructors and accessors that the (data ...) declarations
+; synthesize replace the hand-rolled equivalents that previously lived
+; in sections 8 (Surface), 9 (Term/FnSig/FnEntry/DataEntry/DefnEntry/Unit).
+; A handful of universal aliases (sTag/sLine/sCol/termTag) survive
+; alongside; see PROPOSAL.md §3 for the rule (keep universal aliases
+; whose meaning is variant-independent; drop accident-of-layout aliases).
+; ---------------------------------------------------------------------------
+
+(data Token
+  (TLParen   (line i64) (col i64))
+  (TRParen   (line i64) (col i64))
+  (TLBracket (line i64) (col i64))
+  (TRBracket (line i64) (col i64))
+  (TInt      (line i64) (col i64) (value i64))
+  (TString   (line i64) (col i64) (ptr i64) (len i64))
+  (TIdent    (line i64) (col i64) (ptr i64) (len i64))
+  (TEof      (line i64) (col i64)))
+
+(data Surface
+  (SInt      (line i64) (col i64) (value i64))
+  (SIdent    (line i64) (col i64) (ptr i64) (len i64))
+  (SString   (line i64) (col i64) (ptr i64) (len i64))
+  (SByteList (line i64) (col i64) (ptr i64) (len i64))
+  (SList     (line i64) (col i64) (items i64) (count i64)))
+
+(data Term
+  (TLitInt   (value i64))
+  (TVar      (np i64) (nl i64))
+  (TLet      (np i64) (nl i64) (val i64) (body i64))
+  (TIf       (cond i64) (th i64) (el i64))
+  (TCall     (np i64) (nl i64) (args i64) (n i64))
+  (TTailCall (np i64) (nl i64) (args i64) (n i64))
+  (TSwitch   (scr i64) (cases i64) (n i64) (def i64))
+  (TTuple    (els i64) (n i64))
+  (TGetField (tup i64) (idx i64))
+  (TAddrOf   (np i64) (nl i64))
+  (TBuiltin  (np i64) (nl i64) (args i64) (n i64)))
+
+(data FnSig
+  (FnSig (params i64) (ret i64) (conv i64)))
+
+(data FnEntry
+  (FnEntry (np i64) (nl i64) (sig i64) (isExtern i64)))
+
+(data DataEntry
+  (DataEntry (np i64) (nl i64) (bp i64) (bl i64) (isExtern i64)))
+
+(data DefnEntry
+  (DefnEntry (np i64) (nl i64) (body i64)))
+
+(data Unit
+  (Unit (fns i64) (data i64) (defns i64)))
+
+; CoreType tags (../README.md §"Type / CallConv"). Out of T6 scope --
+; these are referenced as tags only, never constructed via a hand-rolled
+; constructor or read field-by-field, so a (data ...) declaration would
+; manufacture unused boilerplate. Hand-rolled stays.
+(defn tyI8       () i64 0)
+(defn tyI32      () i64 1)
+(defn tyI64      () i64 2)
+(defn tyPtr      () i64 3)
+(defn tyNoreturn () i64 4)
+
+; CallConv tags. Same reasoning as CoreType -- tags only, no constructor
+; or field reads.
+(defn ccTail   () i64 0)
+(defn ccSysv   () i64 1)
+
+
+; ---------------------------------------------------------------------------
+; 4. byte / integer / output-buffer helpers
+;
+; T1 owns one growable output byte buffer (the .clif being emitted). The
+; buffer is represented as a 3-tuple:
+;
+;   (tuple capacity length data-ptr)
+;
+; `data-ptr` is a malloc'd block of `capacity` bytes; `length` is the
+; number of bytes already written. Push appends one byte; if length would
+; exceed capacity, grow doubles the capacity by malloc'ing a new block,
+; memcpy'ing, and leaking the old one (DESIGN.md §7.6 -- T1 leaks).
+;
+; Byte-buffer operations are also used by the stage-B token dumper, so
+; they're written before the lexer.
+; ---------------------------------------------------------------------------
+
+; Construct an empty buffer with initial capacity `cap`.
+(defn bufNew ((cap i64)) i64
+  (tuple cap 0 (malloc cap)))
+
+; Buffer accessors.
+(defn bufCap  ((b i64)) i64 (getField b 0))
+(defn bufLen  ((b i64)) i64 (getField b 1))
+(defn bufData ((b i64)) i64 (getField b 2))
+
+; Grow the buffer to at least `need` bytes of capacity. Returns a new
+; buffer tuple; the caller must use the returned value (T1 has no
+; mutation, so we thread buffers by value).
+(defn bufGrow ((b i64) (need i64)) i64
+  (let cap (bufCap b)
+    (if (icmpGe cap need)
+        b
+        (let newCap (bufGrowCap cap need)
+          (let newData (malloc newCap)
+            (let _ (memcpy newData (bufData b) (bufLen b))
+              (tuple newCap (bufLen b) newData)))))))
+
+; Compute a new capacity ≥ need by doubling from the current cap. Bottoms
+; out at `need` if doubling overshoots into negative territory (i64
+; overflow), but for compiler-sized buffers that won't happen.
+(defn bufGrowCap ((cap i64) (need i64)) i64
+  (if (icmpGe cap need)
+      cap
+      (bufGrowCap (imul cap 2) need)))
+
+; Append one byte. Returns the (possibly grown) buffer.
+(defn bufPush ((b i64) (byte i64)) i64
+  (let g (bufGrow b (iadd (bufLen b) 1))
+    (let _ (storeI8 byte (iadd (bufData g) (bufLen g)))
+      (tuple (bufCap g) (iadd (bufLen g) 1) (bufData g)))))
+
+; Append `n` bytes from the source pointer `src`.
+(defn bufPushBytes ((b i64) (src i64) (n i64)) i64
+  (let g (bufGrow b (iadd (bufLen b) n))
+    (let _ (memcpy (iadd (bufData g) (bufLen g)) src n)
+      (tuple (bufCap g) (iadd (bufLen g) n) (bufData g)))))
+
+; Append a null-terminated `data`-symbol payload. Walks until it sees a
+; zero byte; the trailing zero is NOT pushed.
+(defn bufPushCstr ((b i64) (cstr i64)) i64
+  (bufPushCstrGo b cstr 0))
+
+(defn bufPushCstrGo ((b i64) (cstr i64) (i i64)) i64
+  (let byte (loadI8 (iadd cstr i))
+    (if (icmpEq byte 0)
+        b
+        (bufPushCstrGo (bufPush b byte) cstr (iadd i 1)))))
+
+; Append the decimal representation of a signed i64. Negative numbers
+; print a leading `-`; the magnitude is then walked via buf-push-dec-go,
+; which only handles non-negative inputs.
+(defn bufPushDec ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (bufPush b 48)                              ; '0'
+      (if (icmpLt n 0)
+          (bufPushDecGo (bufPush b 45) (ineg n))   ; '-' then |n|
+          (bufPushDecGo b n))))
+
+(defn bufPushDecGo ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      b
+      (let q (idiv n 10)
+        (let r (irem n 10)
+          (let pre (bufPushDecGo b q)
+            (bufPush pre (iadd r 48)))))))
+
+
+; ---------------------------------------------------------------------------
+; 5. string helpers
+;
+; Talma "strings" are ranges of the input byte buffer, identified by a
+; (ptr, len) pair. We never copy bytes for tokens -- the source buffer
+; outlives every Token, Surface node, and Term.
+;
+; A "cstr" (null-terminated) is what `data` declarations effectively are.
+; Helpers below let us test slice == cstr and slice == slice.
+; ---------------------------------------------------------------------------
+
+; Length of a null-terminated byte buffer (does not count the terminator).
+(defn cstrLen ((cstr i64)) i64
+  (cstrLenGo cstr 0))
+
+(defn cstrLenGo ((cstr i64) (i i64)) i64
+  (if (icmpEq (loadI8 (iadd cstr i)) 0)
+      i
+      (cstrLenGo cstr (iadd i 1))))
+
+; True iff the slice (ptr, len) is byte-equal to the cstr at `cstr`.
+(defn sliceEqCstr ((ptr i64) (len i64) (cstr i64)) i64
+  (let clen (cstrLen cstr)
+    (if (icmpNe len clen)
+        0
+        (icmpEq (memcmp ptr cstr len) 0))))
+
+; True iff slice (a-ptr, a-len) is byte-equal to slice (b-ptr, b-len).
+(defn sliceEq ((aPtr i64) (aLen i64) (bPtr i64) (bLen i64)) i64
+  (if (icmpNe aLen bLen)
+      0
+      (icmpEq (memcmp aPtr bPtr aLen) 0)))
+
+
+; ---------------------------------------------------------------------------
+; 6. list helpers
+;
+; Lists of i64s (used for Surface SList items, switch cases, call args)
+; are heap-allocated arrays paired with a length. Represented as 2-tuples
+; (length, data-ptr). Construction builds via malloc + per-element store;
+; these lists are immutable after construction. Growth, when needed, is
+; via copy-into-larger-block -- same pattern as the byte buffer.
+; ---------------------------------------------------------------------------
+
+(defn listNew ((cap i64)) i64
+  (tuple 0 cap (malloc (imul cap 8))))
+
+(defn listLen  ((l i64)) i64 (getField l 0))
+(defn listCap  ((l i64)) i64 (getField l 1))
+(defn listData ((l i64)) i64 (getField l 2))
+
+(defn listGrow ((l i64) (need i64)) i64
+  (let cap (listCap l)
+    (if (icmpGe cap need)
+        l
+        (let newCap (bufGrowCap cap need)
+          (let newData (malloc (imul newCap 8))
+            (let _ (memcpy newData (listData l) (imul (listLen l) 8))
+              (tuple (listLen l) newCap newData)))))))
+
+(defn listPush ((l i64) (x i64)) i64
+  (let g (listGrow l (iadd (listLen l) 1))
+    (let _ (storeI64 x (iadd (listData g) (imul (listLen g) 8)))
+      (tuple (iadd (listLen g) 1) (listCap g) (listData g)))))
+
+(defn listGet ((l i64) (i i64)) i64
+  (loadI64 (iadd (listData l) (imul i 8))))
+
+
+; ---------------------------------------------------------------------------
+; 7. lexer
+;
+; The lexer threads an immutable state tuple through the source buffer:
+;
+;   (tuple src-ptr src-len byte-offset line col)
+;
+; Each token-producing function takes a state, returns a (state, token)
+; 2-tuple -- except errors, which call lex-die and never return.
+;
+; The output of the lexer is a list of Token tuples (see the tag table in
+; the README). Tokens carry (line, col) for error reporting; the byte
+; ranges they refer to (TInt's value, TIdent's bytes) live either inline
+; (TInt) or as (ptr, len) into the original source buffer (TIdent,
+; TString).
+; ---------------------------------------------------------------------------
+
+; Lexer state accessors.
+(defn lsSrc ((s i64)) i64 (getField s 0))
+(defn lsEnd ((s i64)) i64 (getField s 1))   ; one past last valid offset
+(defn lsOff ((s i64)) i64 (getField s 2))
+(defn lsLine ((s i64)) i64 (getField s 3))
+(defn lsCol  ((s i64)) i64 (getField s 4))
+
+; Make an initial lexer state from a (ptr, len) source.
+(defn lsMake ((ptr i64) (len i64)) i64
+  (tuple ptr len 0 1 1))
+
+; True iff there's at least one byte left.
+(defn lsHas ((s i64)) i64 (icmpLt (lsOff s) (lsEnd s)))
+
+; Peek the byte at the current offset, or -1 at EOF.
+(defn lsPeek ((s i64)) i64
+  (if (lsHas s)
+      (loadI8 (iadd (lsSrc s) (lsOff s)))
+      -1))
+
+; Peek the byte at offset+k, or -1 if out of range.
+(defn lsPeekAt ((s i64) (k i64)) i64
+  (let i (iadd (lsOff s) k)
+    (if (icmpLt i (lsEnd s))
+        (loadI8 (iadd (lsSrc s) i))
+        -1)))
+
+; Consume one byte, returning the new state. Updates line/col: a 0x0a
+; (LF) advances line, resets col to 1; everything else just bumps col.
+; Caller is responsible for not calling at EOF.
+(defn lsAdvance ((s i64)) i64
+  (let b (loadI8 (iadd (lsSrc s) (lsOff s)))
+    (if (icmpEq b 10)
+        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (iadd (lsLine s) 1) 1)
+        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (lsLine s) (iadd (lsCol s) 1)))))
+
+; Character class predicates. T1 only deals with ASCII inside source
+; (non-ASCII bytes inside string literals are rejected; outside literals
+; the lexer doesn't care because it operates byte-wise).
+(defn isDigit ((b i64)) i64
+  (iand (icmpGe b 48) (icmpLe b 57)))
+
+(defn isHexDigit ((b i64)) i64
+  (ior (isDigit b)
+       (ior (iand (icmpGe b 65) (icmpLe b 70))
+            (iand (icmpGe b 97) (icmpLe b 102)))))
+
+(defn hexValue ((b i64)) i64
+  (if (isDigit b)
+      (isub b 48)
+      (if (icmpLe b 70)
+          (iadd (isub b 65) 10)
+          (iadd (isub b 97) 10))))
+
+(defn isIdentStart ((b i64)) i64
+  (ior (iand (icmpGe b 97) (icmpLe b 122))      ; a-z
+       (ior (iand (icmpGe b 65) (icmpLe b 90))  ; A-Z
+            (icmpEq b 95))))                     ; _
+
+(defn isIdentChar ((b i64)) i64
+  (ior (isIdentStart b)
+       (ior (isDigit b)
+            (icmpEq b 45))))                     ; -
+
+(defn isWhitespace ((b i64)) i64
+  (ior (icmpEq b 32)                             ; space
+       (ior (icmpEq b 9)                         ; tab
+            (ior (icmpEq b 13)                   ; CR
+                 (icmpEq b 10)))))               ; LF
+
+; Skip whitespace and `;`-line comments. Returns a new state pointing at
+; the first significant byte (or EOF).
+(defn lsSkipTrivia ((s i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      s
+      (let b (lsPeek s)
+        (if (isWhitespace b)
+            (lsSkipTrivia (lsAdvance s))
+            (if (icmpEq b 59)                    ; ';'
+                (lsSkipTrivia (lsSkipLineComment s))
+                s)))))
+
+(defn lsSkipLineComment ((s i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      s
+      (let b (lsPeek s)
+        (if (icmpEq b 10)
+            s
+            (lsSkipLineComment (lsAdvance s))))))
+
+; Error reporting. Writes "<file>:<line>:<col>: <message>\n" to stderr
+; and exits 1. file is supplied by the caller (we keep it simple -- a
+; null-terminated cstr passed in). The error helpers feed a small buffer
+; into write(2) directly to avoid pulling in extra libc.
+;
+; For stage B we hardcode fd=2 (stderr); when stage E adds the real `main`
+; we revisit.
+(defn lexDie ((line i64) (col i64) (msgCstr i64)) noreturn
+  (let b0 (bufNew 128)
+    (let b1 (bufPushCstr b0 (addrOf errPrefix))
+      (let b2 (bufPushDec b1 line)
+        (let b3 (bufPush b2 58)                  ; ':'
+          (let b4 (bufPushDec b3 col)
+            (let b5 (bufPush b4 58)
+              (let b6 (bufPush b5 32)            ; ' '
+                (let b7 (bufPushCstr b6 msgCstr)
+                  (let b8 (bufPush b7 10)        ; '\n'
+                    (let _ (write 2 (bufData b8) (bufLen b8))
+                      (exit 1))))))))))))
+
+; Token constructors and accessors are synthesized by the (data Token ...)
+; declaration in section 3. Constructors: tLParen, tRParen, tLBracket,
+; tRBracket, tInt, tString, tIdent, tEof. Accessors: tLParenLine, tIntValue,
+; tStringPtr, etc. All read slot 0 for the tag (no shared tokTag accessor
+; since each variant has its own).
+
+; Lex one token from state `s`. Returns a 2-tuple (new-state, token).
+; The wrapper that produces a list of tokens lives below.
+(defn lexOne ((s i64)) i64
+  (let s1 (lsSkipTrivia s)
+    (let line (lsLine s1)
+      (let col (lsCol s1)
+        (if (icmpEq (lsHas s1) 0)
+            (tuple (lsAdvanceNoop s1) (tEof line col))
+            (lexOneGo s1 line col (lsPeek s1)))))))
+
+; Identity-like state op for the EOF case. We can't return s1 directly
+; from the if-branch because the typed shape needs to match the other
+; branch (a 2-tuple), so we wrap it.
+(defn lsAdvanceNoop ((s i64)) i64 s)
+
+; Dispatch on the first byte. Each branch returns a (state, token) tuple.
+; The body is a sequence of unary tag-checks followed by a default-error
+; tail. Written as a flat switch-style chain rather than nested `if`s
+; would have been cleaner, but T1's `switch` only matches integer tags
+; against the scrutinee -- and our scrutinee IS an integer byte, so we
+; can use it directly.
+(defn lexOneGo ((s i64) (line i64) (col i64) (b i64)) i64
+  (switch b
+    ((40 (tuple (lsAdvance s) (tLParen   line col)))
+     (41 (tuple (lsAdvance s) (tRParen   line col)))
+     (91 (tuple (lsAdvance s) (tLBracket line col)))
+     (93 (tuple (lsAdvance s) (tRBracket line col)))
+     (34 (lexString s line col))
+     (45 (lexAfterMinus s line col)))
+    (lexOneDefault s line col b)))
+
+; Default branch of lex-one-go's switch. Handles digits and idents (which
+; are class-based, not single-byte literals) and falls through to a hard
+; error for any unrecognized byte.
+(defn lexOneDefault ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (isDigit b)
+      (lexInt s line col 0)
+      (if (isIdentStart b)
+          (lexIdent s line col)
+          (lexDie line col (addrOf errBadByte)))))
+
+; A `-` is part of a negative integer iff the next byte is a digit;
+; otherwise it's not a legal token (per T0's rule).
+(defn lexAfterMinus ((s i64) (line i64) (col i64)) i64
+  (let s1 (lsAdvance s)
+    (if (isDigit (lsPeek s1))
+        (lexInt s1 line col 1)
+        (lexDie line col (addrOf errBareMinus)))))
+
+; Integer literal. `negative` is 0 or 1; the leading `-` (if any) was
+; already consumed by lex-after-minus. Decimal by default; `0x` switches
+; to hex.
+(defn lexInt ((s i64) (line i64) (col i64) (negative i64)) i64
+  (let b0 (lsPeek s)
+    (if (iand (icmpEq b0 48)                     ; '0'
+              (lexIntIsX (lsPeekAt s 1)))
+        (lexHex (lsAdvance (lsAdvance s)) line col negative)
+        (lexDec s line col negative 0))))
+
+(defn lexIntIsX ((b i64)) i64
+  (ior (icmpEq b 120) (icmpEq b 88)))           ; 'x' or 'X'
+
+(defn lexDec ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (let b (lsPeek s)
+    (if (isDigit b)
+        (lexDec (lsAdvance s) line col negative
+                 (iadd (imul acc 10) (isub b 48)))
+        (lexIntFinish s line col negative acc))))
+
+(defn lexHex ((s i64) (line i64) (col i64) (negative i64)) i64
+  (if (icmpEq (isHexDigit (lsPeek s)) 0)
+      (lexDie line col (addrOf errHexEmpty))
+      (lexHexGo s line col negative 0)))
+
+(defn lexHexGo ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (let b (lsPeek s)
+    (if (isHexDigit b)
+        (lexHexGo (lsAdvance s) line col negative
+                    (iadd (imul acc 16) (hexValue b)))
+        (lexIntFinish s line col negative acc))))
+
+(defn lexIntFinish ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (if (isIdentChar (lsPeek s))
+      (lexDie line col (addrOf errIntThenId))
+      (let v (if (icmpEq negative 0) acc (ineg acc))
+        (tuple s (tInt line col v)))))
+
+; Identifier: ident-start, then any number of ident-chars. The token's
+; (ptr, len) point into the original source buffer.
+(defn lexIdent ((s i64) (line i64) (col i64)) i64
+  (let startOff (lsOff s)
+    (let s2 (lexIdentRest s)
+      (tuple s2
+             (tIdent line col
+                       (iadd (lsSrc s) startOff)
+                       (isub (lsOff s2) startOff))))))
+
+(defn lexIdentRest ((s i64)) i64
+  (if (isIdentChar (lsPeek s))
+      (lexIdentRest (lsAdvance s))
+      s))
+
+; String literal: opening `"` is at the cursor. We lex until the closing
+; quote, decoding the four legal escapes (\n \0 \\ \") into a fresh byte
+; buffer (we can't slice the source because escapes require translation).
+(defn lexString ((s i64) (line i64) (col i64)) i64
+  (let s1 (lsAdvance s)                          ; consume opening "
+    (let b0 (bufNew 16)
+      (lexStringGo s1 line col b0))))
+
+(defn lexStringGo ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      (lexDie line col (addrOf errUntermStr))
+      (lexStringStep s line col b (lsPeek s))))
+
+(defn lexStringStep ((s i64) (line i64) (col i64) (b i64) (byte i64)) i64
+  (if (icmpEq byte 34)                           ; '"' -- close
+      (tuple (lsAdvance s) (tString line col (bufData b) (bufLen b)))
+      (if (icmpEq byte 10)                       ; LF inside string
+          (lexDie (lsLine s) (lsCol s) (addrOf errNewlineStr))
+          (if (icmpGt byte 127)
+              (lexDie (lsLine s) (lsCol s) (addrOf errNonAscii))
+              (if (icmpEq byte 92)               ; '\\' -- escape
+                  (lexStringEscape (lsAdvance s) line col b)
+                  (lexStringGo (lsAdvance s) line col (bufPush b byte)))))))
+
+(defn lexStringEscape ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      (lexDie line col (addrOf errUntermStr))
+      (let nxt (lsPeek s)
+        (if (icmpEq nxt 110)                     ; 'n' → 0x0a
+            (lexStringGo (lsAdvance s) line col (bufPush b 10))
+            (if (icmpEq nxt 48)                  ; '0' → 0x00
+                (lexStringGo (lsAdvance s) line col (bufPush b 0))
+                (if (icmpEq nxt 92)              ; '\\'
+                    (lexStringGo (lsAdvance s) line col (bufPush b 92))
+                    (if (icmpEq nxt 34)          ; '"'
+                        (lexStringGo (lsAdvance s) line col (bufPush b 34))
+                        (lexDie (lsLine s) (lsCol s)
+                                 (addrOf errBadEscape)))))))))
+
+; Tokenize an entire source buffer. Returns a list of Token tuples
+; including the trailing TEof.
+(defn tokenize ((src i64) (len i64)) i64
+  (tokenizeGo (lsMake src len) (listNew 64)))
+
+(defn tokenizeGo ((s i64) (acc i64)) i64
+  (let (s2 tok) (lexOne s)
+    (let acc2 (listPush acc tok)
+      (if (icmpEq (getField tok 0) (tagTEof))
+          acc2
+          (tokenizeGo s2 acc2)))))
+
+
+; ---------------------------------------------------------------------------
+; 8. parser
+;
+; Recursive descent over the token list. Each parse function takes the
+; token list `toks` (immutable) and a 0-based index `i`, and returns a
+; 2-tuple (next-i, surface-node) -- except errors, which call lex-die and
+; never return.
+;
+; Surface tree mirrors T0's surface.dart. SInt / SIdent / SString /
+; SByteList carry (line, col, payload). SList carries (line, col, items,
+; count) where items is a freshly allocated heap block of i64s pointing
+; to child surface nodes.
+;
+; The parser is intentionally shallow: it produces only S-expression
+; shapes, no awareness of which list is a defn / let / if / etc. The
+; elaborator (stage D) classifies them.
+; ---------------------------------------------------------------------------
+
+; Surface constructors and per-field accessors are synthesized from the
+; (data Surface ...) declaration in section 3. Universal aliases sTag,
+; sLine, sCol survive alongside the synthesized accessors because slots
+; 0/1/2 (tag, line, col) carry the same meaning across every Surface
+; variant; see PROPOSAL.md §3 for the variant-meaning vs accident-of-
+; layout rule. The variant-specific accessors (sIntValue, sIdentPtr,
+; sStringPtr, etc.) are now the synthesized ones.
+(defn sTag  ((s i64)) i64 (getField s 0))
+(defn sLine ((s i64)) i64 (getField s 1))
+(defn sCol  ((s i64)) i64 (getField s 2))
+
+; Lookup the i'th token in the token list.
+(defn tokAt ((toks i64) (i i64)) i64 (listGet toks i))
+
+; A pair (next-i, node).
+(defn pp ((next i64) (node i64)) i64 (tuple next node))
+
+(defn ppNext ((p i64)) i64 (getField p 0))
+(defn ppNode ((p i64)) i64 (getField p 1))
+
+; Parse a single sexpr starting at token index `i`. Returns (next-i, node).
+(defn parseExpr ((toks i64) (i i64)) i64
+  (let t (tokAt toks i)
+    (parseExprGo toks i t (getField t 0))))
+
+(defn parseExprGo ((toks i64) (i i64) (t i64) (tag i64)) i64
+  (switch tag
+    ((4 (pp (iadd i 1) (sInt (getField t 1) (getField t 2) (tIntValue t))))
+     (5 (pp (iadd i 1) (sString (getField t 1) (getField t 2)
+                                (tStringPtr t) (tStringLen t))))
+     (6 (pp (iadd i 1) (sIdent (getField t 1) (getField t 2)
+                               (tIdentPtr t) (tIdentLen t))))
+     (0 (parseList toks (iadd i 1) (getField t 1) (getField t 2)))
+     (2 (parseByteList toks (iadd i 1) (getField t 1) (getField t 2)))
+     (1 (lexDie (getField t 1) (getField t 2) (addrOf errUnmatchedRp)))
+     (3 (lexDie (getField t 1) (getField t 2) (addrOf errUnmatchedRb)))
+     (7 (lexDie (getField t 1) (getField t 2) (addrOf errEoi))))
+    ; Default branch is unreachable -- every Token tag is covered above --
+    ; but T1's switch requires a default. Trap is the right thing here.
+    (lexDie (getField t 1) (getField t 2) (addrOf errBadByte))))
+
+; Parse a `(...)` list. Caller has already consumed the opening `(`;
+; (start-line, start-col) is the position of that paren.
+(defn parseList ((toks i64) (i i64) (startLine i64) (startCol i64)) i64
+  (parseListGo toks i startLine startCol (listNew 4)))
+
+(defn parseListGo ((toks i64) (i i64) (startLine i64) (startCol i64) (acc i64)) i64
+  (let t (tokAt toks i)
+    (switch (getField t 0)
+      ((1 (pp (iadd i 1)                                    ; TRParen: finalize
+              (sList startLine startCol (listData acc) (listLen acc))))
+       (3 (lexDie (getField t 1) (getField t 2) (addrOf errRbForLp)))    ; TRBracket: bad close
+       (7 (lexDie startLine startCol (addrOf errUntermLp))))       ; TEof: unterminated
+      ; Default: read one expression and continue.
+      (let (next node) (parseExpr toks i)
+        (parseListGo toks next startLine startCol
+                       (listPush acc node))))))
+
+; Parse a `[...]` byte list. Caller has consumed the opening `[`.
+(defn parseByteList ((toks i64) (i i64) (startLine i64) (startCol i64)) i64
+  (parseByteListGo toks i startLine startCol (bufNew 16)))
+
+(defn parseByteListGo ((toks i64) (i i64) (startLine i64) (startCol i64) (b i64)) i64
+  (let t (tokAt toks i)
+    (switch (getField t 0)
+      ((3 (pp (iadd i 1) (sByteList startLine startCol          ; TRBracket: finalize
+                                    (bufData b) (bufLen b))))
+       (1 (lexDie (getField t 1) (getField t 2) (addrOf errRpForLb)))    ; TRParen
+       (7 (lexDie startLine startCol (addrOf errUntermLb)))         ; TEof
+       (4 (let v (tIntValue t)                                          ; TInt
+            (if (ior (icmpLt v 0) (icmpGt v 255))
+                (lexDie (getField t 1) (getField t 2) (addrOf errByteRange))
+                (parseByteListGo toks (iadd i 1) startLine startCol
+                                    (bufPush b v))))))
+      (lexDie (getField t 1) (getField t 2) (addrOf errByteNonInt)))))
+
+; Parse a whole token list into a list of top-level Surface nodes.
+(defn parseUnit ((toks i64)) i64
+  (parseUnitGo toks 0 (listNew 16)))
+
+(defn parseUnitGo ((toks i64) (i i64) (acc i64)) i64
+  (let t (tokAt toks i)
+    (if (icmpEq (getField t 0) (tagTEof))
+        acc
+        (let (next node) (parseExpr toks i)
+          (parseUnitGo toks next (listPush acc node))))))
+
+
+; ---------------------------------------------------------------------------
+; 8b. (data ...) desugarer (T5c)
+;
+; Pre-pass run between parseUnit and elaborate. Walks the top-level form
+; list; each (data Name (V0 fields0...) (V1 fields1...) ...) form is
+; replaced by a sequence of synthesized (defn ...) Surface nodes:
+;
+;   - one tag accessor per variant: (defn tag<V> () i64 <i>)
+;   - one constructor per variant: (defn <v> ((f1 t1) ...) i64
+;                                    (tuple (tag<V>) f1 ...))
+;   - one accessor per field per variant: (defn <v><Fname> ((v i64))
+;                                            <ftype> (getField v <slot>))
+;
+; Naming: lowercase the first letter of <V> for the constructor; uppercase
+; the first letter of each field name and append. See PROPOSAL.md §2.
+; ---------------------------------------------------------------------------
+
+; ASCII case toggles. Letters only; other bytes pass through.
+(defn toLowerByte ((b i64)) i64
+  (if (iand (icmpGe b 65) (icmpLe b 90))   ; A-Z
+      (iadd b 32)
+      b))
+
+(defn toUpperByte ((b i64)) i64
+  (if (iand (icmpGe b 97) (icmpLe b 122))  ; a-z
+      (isub b 32)
+      b))
+
+; Push a (ptr,len) byte slice with the first byte case-toggled.
+(defn bufPushFirstLower ((b i64) (sp i64) (sl i64)) i64
+  (if (icmpEq sl 0)
+      b
+      (let b1 (bufPush b (toLowerByte (loadI8 sp)))
+        (bufPushBytes b1 (iadd sp 1) (isub sl 1)))))
+
+(defn bufPushFirstUpper ((b i64) (sp i64) (sl i64)) i64
+  (if (icmpEq sl 0)
+      b
+      (let b1 (bufPush b (toUpperByte (loadI8 sp)))
+        (bufPushBytes b1 (iadd sp 1) (isub sl 1)))))
+
+; Synthesize the cstr for a tag accessor: "tag" + V. Returns (ptr, len).
+; The buffer is heap-allocated; len excludes any trailing 0.
+(defn synthTagName ((vp i64) (vl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf tagPrefix))
+      (let b2 (bufPushBytes b1 vp vl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+; Synthesize the constructor name: <v> = lowercase-first(V). Returns (ptr,len).
+(defn synthCtorName ((vp i64) (vl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushFirstLower b0 vp vl)
+      (tuple (bufData b1) (bufLen b1)))))
+
+; Synthesize a per-field accessor name: <v><Fname>. Returns (ptr,len).
+(defn synthAccessorName ((vp i64) (vl i64) (fp i64) (fl i64)) i64
+  (let b0 (bufNew 64)
+    (let b1 (bufPushFirstLower b0 vp vl)
+      (let b2 (bufPushFirstUpper b1 fp fl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+; Helper: build an SList from an accumulator buffer of children. Mirrors
+; the parseListGo finalize step: (sList line col (listData acc) (listLen acc)).
+(defn makeSList ((line i64) (col i64) (acc i64)) i64
+  (sList line col (listData acc) (listLen acc)))
+
+; Build an SIdent from a (ptr,len). Position info copied from the source
+; (data ...) form so error messages on synthesized defns point back at the
+; declaration site.
+(defn synthIdent ((line i64) (col i64) (np i64) (nl i64)) i64
+  (sIdent line col np nl))
+
+; Build an SIdent for a literal cstr (e.g. "defn", "tuple", "i64").
+(defn synthCstrIdent ((line i64) (col i64) (cstr i64)) i64
+  (sIdent line col cstr (cstrLen cstr)))
+
+; Build the parameter SList ((f1 t1) (f2 t2) ...) from a list of
+; (fname-ident, ftype-ident) pairs in fieldList. The pairs were produced
+; by walking the variant's field children. fieldList is laid out as
+; pairs of (sIdent, sIdent) entries -- we walk them by stepping by 2.
+(defn synthParamList ((line i64) (col i64) (fieldList i64)) i64
+  (synthParamListGo line col fieldList 0 (listLen fieldList) (listNew 4)))
+
+(defn synthParamListGo ((line i64) (col i64) (fl i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (makeSList line col acc)
+      (let nameSI (listGet fl i)
+        (let typeSI (listGet fl (iadd i 1))
+          (let pair (listNew 2)
+            (let pair1 (listPush pair nameSI)
+              (let pair2 (listPush pair1 typeSI)
+                (synthParamListGo line col fl (iadd i 2) n
+                                    (listPush acc (makeSList line col pair2))))))))))
+
+; Build the constructor body: (tuple (tag<V>) f1 f2 ...).
+; The tag accessor is called as a 0-arg function, so it appears as
+; (tagV) i.e. an SList of one ident.
+(defn synthCtorBody ((line i64) (col i64) (tagNp i64) (tagNl i64) (fieldList i64)) i64
+  (let acc0 (listNew 8)
+    (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthTuple)))
+      (let tagCall (listNew 1)
+        (let tagCall1 (listPush tagCall (synthIdent line col tagNp tagNl))
+          (let acc2 (listPush acc1 (makeSList line col tagCall1))
+            (synthCtorBodyGo line col fieldList 0 (listLen fieldList) acc2)))))))
+
+(defn synthCtorBodyGo ((line i64) (col i64) (fl i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (makeSList line col acc)
+      ; field-list pairs are (nameSI, typeSI); we want the name only here.
+      (synthCtorBodyGo line col fl (iadd i 2) n
+                         (listPush acc (listGet fl i)))))
+
+; Build a single (defn name params i64 body) Surface form.
+(defn synthDefnForm ((line i64) (col i64) (nameNp i64) (nameNl i64)
+                       (paramList i64) (retNp i64) (retNl i64) (body i64)) i64
+  (let acc0 (listNew 5)
+    (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthDefn)))
+      (let acc2 (listPush acc1 (synthIdent line col nameNp nameNl))
+        (let acc3 (listPush acc2 paramList)
+          (let acc4 (listPush acc3 (synthIdent line col retNp retNl))
+            (let acc5 (listPush acc4 body)
+              (makeSList line col acc5))))))))
+
+; Build a (defn tagV () i64 <i>) form.
+(defn synthTagDefn ((line i64) (col i64) (vp i64) (vl i64) (i i64)) i64
+  (let (tagNp tagNl) (synthTagName vp vl)
+    (let emptyParams (makeSList line col (listNew 0))
+      (synthDefnForm line col tagNp tagNl emptyParams
+                       (addrOf synthI64) 3
+                       (sInt line col i)))))
+
+; Build a constructor (defn <v> ((f1 t1) ...) i64 (tuple (tagV) f1 ...)) form.
+(defn synthCtorDefn ((line i64) (col i64) (vp i64) (vl i64) (fieldList i64)) i64
+  (let (ctorNp ctorNl) (synthCtorName vp vl)
+    (let (tagNp tagNl) (synthTagName vp vl)
+      (let params (synthParamList line col fieldList)
+        (let body (synthCtorBody line col tagNp tagNl fieldList)
+          (synthDefnForm line col ctorNp ctorNl params
+                           (addrOf synthI64) 3 body))))))
+
+; Build a single per-field accessor (defn <v><Fname> ((v i64)) <ftype>
+; (getField v <slot>)) form. slot is 1-indexed because slot 0 is the tag.
+(defn synthFieldAccessor ((line i64) (col i64) (vp i64) (vl i64)
+                            (fp i64) (fl i64)
+                            (typeNp i64) (typeNl i64) (slot i64)) i64
+  (let (accNp accNl) (synthAccessorName vp vl fp fl)
+    ; Parameter list: ((v i64))
+    (let pInner0 (listNew 2)
+      (let pInner1 (listPush pInner0
+                       (synthCstrIdent line col (addrOf synthV)))
+        (let pInner2 (listPush pInner1
+                         (synthCstrIdent line col (addrOf synthI64)))
+          (let pOuter0 (listNew 1)
+            (let pOuter1 (listPush pOuter0 (makeSList line col pInner2))
+              ; Body: (getField v slot)
+              (let body0 (listNew 3)
+                (let body1 (listPush body0
+                               (synthCstrIdent line col (addrOf synthGetField)))
+                  (let body2 (listPush body1
+                                 (synthCstrIdent line col (addrOf synthV)))
+                    (let body3 (listPush body2 (sInt line col slot))
+                      (synthDefnForm line col accNp accNl
+                                       (makeSList line col pOuter1)
+                                       typeNp typeNl
+                                       (makeSList line col body3)))))))))))))
+
+; Walk a variant's field children, collecting (nameSI, typeSI) pairs into
+; fieldList. Validates field shape: each must be a 2-item SList of idents.
+(defn collectVariantFields ((items i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (loadI64 (iadd items (imul i 8)))
+        (if (icmpNe (sTag f) (tagSList))
+            (lexDie (sLine f) (sCol f) (addrOf errFieldShape))
+            (if (icmpNe (sListCount f) 2)
+                (lexDie (sLine f) (sCol f) (addrOf errFieldShape))
+                (let fits (sListItems f)
+                  (let nameE (expectIdent (loadI64 fits))
+                    (let typeE (expectIdent (loadI64 (iadd fits 8)))
+                      (let acc1 (listPush acc nameE)
+                        (let acc2 (listPush acc1 typeE)
+                          (collectVariantFields items n (iadd i 1)
+                                                 acc2)))))))))))
+
+; PascalCase check on a (ptr,len) slice: first byte must be A-Z. Returns 1 if ok.
+(defn isPascal ((p i64) (l i64)) i64
+  (if (icmpEq l 0)
+      0
+      (iand (icmpGe (loadI8 p) 65) (icmpLe (loadI8 p) 90))))
+
+; Expand a single variant: produces tag-accessor + constructor + per-field
+; accessors and pushes them into the output form list `out`. Returns the
+; updated `out` and the next tag value.
+(defn expandVariant ((variantForm i64) (vIdx i64) (out i64)) i64
+  (if (icmpNe (sTag variantForm) (tagSList))
+      (lexDie (sLine variantForm) (sCol variantForm) (addrOf errVariantShape))
+      (if (icmpEq (sListCount variantForm) 0)
+          (lexDie (sLine variantForm) (sCol variantForm) (addrOf errVariantShape))
+          (let vNameE (expectIdent (formItem variantForm 0))
+            (let vp (sIdentPtr vNameE)
+              (let vl (sIdentLen vNameE)
+                (if (icmpEq (isPascal vp vl) 0)
+                    (lexDie (sLine vNameE) (sCol vNameE)
+                              (addrOf errVariantName))
+                    (let line (sLine variantForm)
+                      (let col (sCol variantForm)
+                        ; Collect fields (skip slot 0 which is the variant name).
+                        (let fieldList (collectVariantFields
+                                            (iadd (sListItems variantForm) 8)
+                                            (isub (sListCount variantForm) 1)
+                                            0 (listNew 4))
+                          ; Tag defn.
+                          (let out1 (listPush out
+                                         (synthTagDefn line col vp vl vIdx))
+                            ; Constructor defn.
+                            (let out2 (listPush out1
+                                           (synthCtorDefn line col vp vl fieldList))
+                              ; Per-field accessor defns. Slot 0 is the
+                              ; tag; first declared field is slot 1.
+                              (expandVariantFields line col vp vl
+                                                     fieldList 0
+                                                     (listLen fieldList)
+                                                     1 out2)))))))))))))
+
+(defn expandVariantFields ((line i64) (col i64) (vp i64) (vl i64)
+                              (fl i64) (i i64) (n i64) (slot i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let nameSI (listGet fl i)
+        (let typeSI (listGet fl (iadd i 1))
+          (expandVariantFields line col vp vl fl (iadd i 2) n
+                                 (iadd slot 1)
+                                 (listPush out
+                                     (synthFieldAccessor line col vp vl
+                                       (sIdentPtr nameSI) (sIdentLen nameSI)
+                                       (sIdentPtr typeSI) (sIdentLen typeSI)
+                                       slot)))))))
+
+; Expand a (data Name (V0 ...) (V1 ...) ...) form into a list of synthesized
+; defn forms, appending each into `out`.
+(defn expandDataDecl ((dataForm i64) (out i64)) i64
+  (if (icmpLt (sListCount dataForm) 2)
+      (lexDie (sLine dataForm) (sCol dataForm) (addrOf errDataEmpty))
+      (let nameE (expectIdent (formItem dataForm 1))
+        (if (icmpEq (isPascal (sIdentPtr nameE) (sIdentLen nameE)) 0)
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errDataName))
+            (if (icmpEq (sListCount dataForm) 2)
+                (lexDie (sLine dataForm) (sCol dataForm) (addrOf errDataEmpty))
+                (expandDataVariants (sListItems dataForm)
+                                      (sListCount dataForm) 2 0 out))))))
+
+(defn expandDataVariants ((items i64) (n i64) (i i64) (vIdx i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let v (loadI64 (iadd items (imul i 8)))
+        (let out1 (expandVariant v vIdx out)
+          (expandDataVariants items n (iadd i 1) (iadd vIdx 1) out1)))))
+
+; Top-level pre-pass: walk forms, replace each (data ...) form with its
+; expansion. Returns a new list of forms with no (data ...) entries.
+(defn expandDataDecls ((forms i64)) i64
+  (expandDataDeclsGo forms 0 (listLen forms) (listNew 16)))
+
+(defn expandDataDeclsGo ((forms i64) (i i64) (n i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let f (listGet forms i)
+        (if (isFormNamed f (addrOf kwData))
+            (expandDataDeclsGo forms (iadd i 1) n
+                                 (expandDataDecl f out))
+            (expandDataDeclsGo forms (iadd i 1) n
+                                 (listPush out f))))))
+
+
+; ---------------------------------------------------------------------------
+; 9. elaborator
+;
+; Two-pass, mirrors T0's elab.dart byte-for-byte at the Term level.
+;
+; Pass 1 walks every top-level Surface form and collects header
+; information: function signatures (params + return type + calling
+; convention + link name) and data symbols (name + bytes). It does NOT
+; descend into defn bodies -- call sites can refer to functions defined
+; later in the file, so all signatures must be visible before any body
+; is elaborated.
+;
+; Pass 2 walks each defn body, converts Surface to Term, and threads an
+; in-tail-position flag down. The flag starts true at the body of every
+; function, propagates through let bodies / if branches / switch arms,
+; and is forced to false at every let-value, if-cond, switch-scrutinee,
+; tuple element, get-field operand, builtin arg, and call arg.
+;
+; Tail-call lowering rule (DESIGN.md §7.5 + the noreturn fix from B):
+; emit TTailCall iff (a) the call is in tail position AND (b) the
+; current defn's conv is `tail` AND (c) the callee's conv is `tail`
+; AND (d) the callee's return type is not `noreturn`. Otherwise emit
+; TCall, which the emitter handles correctly in both tail and value
+; positions (call+trap for noreturn, call+return otherwise).
+;
+; A Param is a 3-tuple (name-ptr, name-len, type-tag).
+; A FnSig is a 3-tuple (params-list, return-type-tag, conv-tag).
+;   params-list is a list-of-Param; return-type and conv are tags.
+; A function-table entry is a 4-tuple (name-ptr, name-len, sig, is-extern).
+; A data-table entry is a 5-tuple
+;   (name-ptr, name-len, bytes-ptr, byte-len, is-extern).
+; A Unit is a 3-tuple (fn-table, data-table, defns-list) where each
+; entry of defns-list is a 3-tuple (name-ptr, name-len, body-term).
+; ---------------------------------------------------------------------------
+
+; --- Constructors and accessors ------------------------------------------
+;
+; Param and caseCell stay hand-rolled: they are emit-internal aggregates
+; whose conversion would manufacture churn for no information win
+; (PROPOSAL.md §2). FnSig, FnEntry, DataEntry, DefnEntry, Unit, Term are
+; declared via (data ...) in section 3; the synthesizer produces their
+; constructors and per-field accessors. termTag survives as the single
+; universal alias on Term (slot 0 is the tag for every variant).
+
+(defn param ((np i64) (nl i64) (ty i64)) i64 (tuple np nl ty))
+(defn pNp ((p i64)) i64 (getField p 0))
+(defn pNl ((p i64)) i64 (getField p 1))
+(defn pTy ((p i64)) i64 (getField p 2))
+
+; A switch case stored in a list: (tag, body-term).
+(defn caseCell ((tag i64) (body i64)) i64 (tuple tag body))
+(defn caseTag  ((c i64)) i64 (getField c 0))
+(defn caseBody ((c i64)) i64 (getField c 1))
+
+; Term accessor helpers. Slot 0 is the tag for every Term.
+(defn termTag ((t i64)) i64 (getField t 0))
+
+; --- Slice helpers tied to Surface nodes ---------------------------------
+
+; True iff the SIdent `s` matches the cstr.
+(defn sidentEqCstr ((s i64) (cstr i64)) i64
+  (sliceEqCstr (sIdentPtr s) (sIdentLen s) cstr))
+
+; True iff slice (ptr,len) names a builtin op (DESIGN.md §7.2).
+(defn isBuiltin ((ptr i64) (len i64)) i64
+  (ior (sliceEqCstr ptr len (addrOf biIadd))
+   (ior (sliceEqCstr ptr len (addrOf biIsub))
+   (ior (sliceEqCstr ptr len (addrOf biImul))
+   (ior (sliceEqCstr ptr len (addrOf biIdiv))
+   (ior (sliceEqCstr ptr len (addrOf biIrem))
+   (ior (sliceEqCstr ptr len (addrOf biIneg))
+   (ior (sliceEqCstr ptr len (addrOf biIand))
+   (ior (sliceEqCstr ptr len (addrOf biIor))
+   (ior (sliceEqCstr ptr len (addrOf biIxor))
+   (ior (sliceEqCstr ptr len (addrOf biIshl))
+   (ior (sliceEqCstr ptr len (addrOf biIshr))
+   (ior (sliceEqCstr ptr len (addrOf biIushr))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpEq))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpNe))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpLt))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpLe))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpGt))
+   (ior (sliceEqCstr ptr len (addrOf biIcmpGe))
+   (ior (sliceEqCstr ptr len (addrOf biLoadI8))
+   (ior (sliceEqCstr ptr len (addrOf biLoadI32))
+   (ior (sliceEqCstr ptr len (addrOf biLoadI64))
+   (ior (sliceEqCstr ptr len (addrOf biLoadPtr))
+   (ior (sliceEqCstr ptr len (addrOf biStoreI8))
+   (ior (sliceEqCstr ptr len (addrOf biStoreI32))
+   (ior (sliceEqCstr ptr len (addrOf biStoreI64))
+        (sliceEqCstr ptr len (addrOf biStorePtr))))))))))))))))))))))))))))
+
+; Parse a CoreType from an SIdent, or die.
+(defn parseCoretype ((s i64)) i64
+  (if (sidentEqCstr s (addrOf tyI8Name))   (tyI8)
+  (if (sidentEqCstr s (addrOf tyI32Name))  (tyI32)
+  (if (sidentEqCstr s (addrOf tyI64Name))  (tyI64)
+  (if (sidentEqCstr s (addrOf tyPtrName))  (tyPtr)
+  (if (sidentEqCstr s (addrOf tyNorName))  (tyNoreturn)
+      (lexDie (sLine s) (sCol s) (addrOf errUnknownType))))))))
+
+; Demand the Surface node is an SIdent, return it (else die).
+(defn expectIdent ((s i64)) i64
+  (if (icmpEq (sTag s) (tagSIdent))
+      s
+      (lexDie (sLine s) (sCol s) (addrOf errNeedIdent))))
+
+; --- Function-table / data-table lookups ---------------------------------
+
+; Find an fn-table entry by (ptr,len). Returns the entry, or 0 if absent.
+(defn fnFind ((tbl i64) (ptr i64) (len i64)) i64
+  (fnFindGo tbl ptr len 0 (listLen tbl)))
+
+(defn fnFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet tbl i)
+        (if (sliceEq ptr len (fnEntryNp e) (fnEntryNl e))
+            e
+            (fnFindGo tbl ptr len (iadd i 1) n)))))
+
+; True iff a function with that name is already in the table.
+(defn fnKnown ((tbl i64) (ptr i64) (len i64)) i64
+  (icmpNe (fnFind tbl ptr len) 0))
+
+(defn dataFind ((tbl i64) (ptr i64) (len i64)) i64
+  (dataFindGo tbl ptr len 0 (listLen tbl)))
+
+(defn dataFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet tbl i)
+        (if (sliceEq ptr len (dataEntryNp e) (dataEntryNl e))
+            e
+            (dataFindGo tbl ptr len (iadd i 1) n)))))
+
+(defn dataKnown ((tbl i64) (ptr i64) (len i64)) i64
+  (icmpNe (dataFind tbl ptr len) 0))
+
+; --- Scope (cons-list of names; T1 only tracks names, not values) --------
+;
+; A scope cell is (next-or-0, name-ptr, name-len). The empty scope is 0.
+; Branches of an if can extend the same parent independently -- pure data,
+; no shared mutation.
+
+(defn scopeEmpty () i64 0)
+
+(defn scopeExtend ((parent i64) (np i64) (nl i64)) i64
+  (tuple parent np nl))
+
+(defn scopeContains ((s i64) (np i64) (nl i64)) i64
+  (if (icmpEq s 0)
+      0
+      (if (sliceEq np nl (getField s 1) (getField s 2))
+          1
+          (scopeContains (getField s 0) np nl))))
+
+; --- Pass 1: header collection -------------------------------------------
+
+; Parse a (param-list) Surface form into a list of Param 3-tuples.
+; Rejects duplicate param names. Returns the list.
+(defn parseParams ((sl i64)) i64
+  (if (icmpNe (sTag sl) (tagSList))
+      (lexDie (sLine sl) (sCol sl) (addrOf errBadParam))
+      (parseParamsGo (sListItems sl) (sListCount sl) 0 (listNew 4))))
+
+(defn parseParamsGo ((items i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let item (loadI64 (iadd items (imul i 8)))
+        (parseParamsGo items n (iadd i 1)
+                         (listPush acc (parseOneParam item acc))))))
+
+(defn parseOneParam ((item i64) (seen i64)) i64
+  (if (icmpNe (sTag item) (tagSList))
+      (lexDie (sLine item) (sCol item) (addrOf errBadParam))
+      (if (icmpNe (sListCount item) 2)
+          (lexDie (sLine item) (sCol item) (addrOf errBadParam))
+          (let it (sListItems item)
+            (let nameE (expectIdent (loadI64 it))
+              (let typeE (expectIdent (loadI64 (iadd it 8)))
+                (let _ (checkNoDupParam seen nameE)
+                  (let ty (parseCoretype typeE)
+                    (if (icmpEq ty (tyNoreturn))
+                        (lexDie (sLine typeE) (sCol typeE)
+                                (addrOf errBadParamType))
+                        (param (sIdentPtr nameE) (sIdentLen nameE) ty))))))))))
+
+(defn checkNoDupParam ((seen i64) (nameE i64)) i64
+  (checkNoDupParamGo seen nameE 0 (listLen seen)))
+
+(defn checkNoDupParamGo ((seen i64) (nameE i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let p (listGet seen i)
+        (if (sliceEq (sIdentPtr nameE) (sIdentLen nameE)
+                      (pNp p) (pNl p))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errDupParam))
+            (checkNoDupParamGo seen nameE (iadd i 1) n)))))
+
+; True iff `s` is an SList whose head is an SIdent equal to the given cstr.
+(defn isFormNamed ((s i64) (cstr i64)) i64
+  (if (icmpNe (sTag s) (tagSList))
+      0
+      (if (icmpEq (sListCount s) 0)
+          0
+          (let head (loadI64 (sListItems s))
+            (if (icmpNe (sTag head) (tagSIdent))
+                0
+                (sidentEqCstr head cstr))))))
+
+; Slot getter for a top-level form's items.
+(defn formItem ((s i64) (i i64)) i64
+  (loadI64 (iadd (sListItems s) (imul i 8))))
+
+; Choose the calling convention for a defn by name. `main` is SystemV
+; (called by libc _start); everything else uses Tail.
+(defn defnConv ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf kwMain))
+      (ccSysv)
+      (ccTail)))
+
+(defn collectExtern ((form i64) (fnTbl i64)) i64
+  (if (icmpNe (sListCount form) 4)
+      (lexDie (sLine form) (sCol form) (addrOf errExternArity))
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSString))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errNameString))
+            (let np (sStringPtr nameE)
+              (let nl (sStringLen nameE)
+                (if (fnKnown fnTbl np nl)
+                    (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
+                    (let params (parseParams (formItem form 2))
+                      (let ret (parseCoretype (expectIdent (formItem form 3)))
+                        (listPush fnTbl (fnEntry np nl
+                                            (fnSig params ret (ccSysv))
+                                            1)))))))))))
+
+(defn collectExternData ((form i64) (dataTbl i64)) i64
+  (if (icmpNe (sListCount form) 3)
+      (lexDie (sLine form) (sCol form) (addrOf errEdataArity))
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSString))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errNameString))
+            (let np (sStringPtr nameE)
+              (let nl (sStringLen nameE)
+                (let _ (parseCoretype (expectIdent (formItem form 2)))
+                  (if (dataKnown dataTbl np nl)
+                      (lexDie (sLine nameE) (sCol nameE) (addrOf errDupData))
+                      (listPush dataTbl (dataEntry np nl 0 0 1))))))))))
+
+(defn collectData ((form i64) (dataTbl i64)) i64
+  (if (icmpNe (sListCount form) 3)
+      (lexDie (sLine form) (sCol form) (addrOf errDataArity))
+      (let nameE (expectIdent (formItem form 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (dataKnown dataTbl np nl)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errDupData))
+                (let payload (formItem form 2)
+                  (collectDataWithPayload np nl payload dataTbl))))))))
+
+(defn collectDataWithPayload ((np i64) (nl i64) (payload i64) (dataTbl i64)) i64
+  (if (icmpEq (sTag payload) (tagSString))
+      (listPush dataTbl
+        (dataEntry np nl (sStringPtr payload) (sStringLen payload) 0))
+      (if (icmpEq (sTag payload) (tagSByteList))
+          (listPush dataTbl
+            (dataEntry np nl (sByteListPtr payload) (sByteListLen payload) 0))
+          (lexDie (sLine payload) (sCol payload)
+                   (addrOf errDataPayload)))))
+
+(defn collectDefnSig ((form i64) (fnTbl i64)) i64
+  (if (icmpNe (sListCount form) 5)
+      (lexDie (sLine form) (sCol form) (addrOf errDefnArity))
+      (let nameE (expectIdent (formItem form 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (fnKnown fnTbl np nl)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
+                (let params (parseParams (formItem form 2))
+                  (let ret (parseCoretype (expectIdent (formItem form 3)))
+                    (listPush fnTbl (fnEntry np nl
+                                        (fnSig params ret (defnConv np nl))
+                                        0))))))))))
+
+; Walk the top-level form, dispatch on the head keyword. Returns updated
+; (fn-tbl, data-tbl) as a 2-tuple.
+(defn collectHeader ((form i64) (fnTbl i64) (dataTbl i64)) i64
+  (if (icmpNe (sTag form) (tagSList))
+      (lexDie (sLine form) (sCol form) (addrOf errEmptyForm))
+      (if (icmpEq (sListCount form) 0)
+          (lexDie (sLine form) (sCol form) (addrOf errEmptyForm))
+          (collectHeaderGo form fnTbl dataTbl))))
+
+(defn collectHeaderGo ((form i64) (fnTbl i64) (dataTbl i64)) i64
+  (let head (formItem form 0)
+    (if (icmpNe (sTag head) (tagSIdent))
+        (lexDie (sLine head) (sCol head) (addrOf errBadKeyword))
+        (if (sidentEqCstr head (addrOf kwExtern))
+            (tuple (collectExtern form fnTbl) dataTbl)
+            (if (sidentEqCstr head (addrOf kwExternD))
+                (tuple fnTbl (collectExternData form dataTbl))
+                (if (sidentEqCstr head (addrOf kwBytes))
+                    (tuple fnTbl (collectData form dataTbl))
+                    (if (sidentEqCstr head (addrOf kwDefn))
+                        (tuple (collectDefnSig form fnTbl) dataTbl)
+                        (lexDie (sLine head) (sCol head)
+                                 (addrOf errUnknownForm)))))))))
+
+; --- Pass 2: body elaboration --------------------------------------------
+
+; Make a scope from a Param list -- chains scope cells together.
+(defn scopeFromParams ((params i64)) i64
+  (scopeFromParamsGo params 0 (listLen params) (scopeEmpty)))
+
+(defn scopeFromParamsGo ((params i64) (i i64) (n i64) (sc i64)) i64
+  (if (icmpEq i n)
+      sc
+      (let p (listGet params i)
+        (scopeFromParamsGo params (iadd i 1) n
+                              (scopeExtend sc (pNp p) (pNl p))))))
+
+; The expression elaborator. `cur-conv` is the calling convention of the
+; defn currently being elaborated; `tail` is whether this expression
+; sits in tail position. Returns a Term tuple.
+; Default branch is SList: must classify by its head identifier.
+(defn elabExpr ((s i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (switch (sTag s)
+    ((0 (tLitInt (sIntValue s)))                                   ; SInt
+     (1 (elabVar s sc))                                              ; SIdent
+     (2 (lexDie (sLine s) (sCol s) (addrOf errStringPos)))      ; SString
+     (3 (lexDie (sLine s) (sCol s) (addrOf errBytesPos))))      ; SByteList
+    (elabForm s sc fns data curConv tail)))                         ; SList
+
+(defn elabVar ((s i64) (sc i64)) i64
+  (if (icmpEq (scopeContains sc (sIdentPtr s) (sIdentLen s)) 0)
+      (lexDie (sLine s) (sCol s) (addrOf errUnbound))
+      (tVar (sIdentPtr s) (sIdentLen s))))
+
+(defn elabForm ((s i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (if (icmpEq (sListCount s) 0)
+      (lexDie (sLine s) (sCol s) (addrOf errEmptyList))
+      (let head (formItem s 0)
+        (if (icmpNe (sTag head) (tagSIdent))
+            (lexDie (sLine head) (sCol head) (addrOf errNotHead))
+            (elabFormGo s head sc fns data curConv tail)))))
+
+(defn elabFormGo ((s i64) (head i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (if (sidentEqCstr head (addrOf kwLet))
+      (elabLet s sc fns data curConv tail)
+  (if (sidentEqCstr head (addrOf kwIf))
+      (elabIf s sc fns data curConv tail)
+  (if (sidentEqCstr head (addrOf kwSwitch))
+      (elabSwitch s sc fns data curConv tail)
+  (if (sidentEqCstr head (addrOf kwTuple))
+      (elabTuple s sc fns data curConv)
+  (if (sidentEqCstr head (addrOf kwGetfield))
+      (elabGetfield s sc fns data curConv)
+  (if (sidentEqCstr head (addrOf kwAddrof))
+      (elabAddrof s data)
+  (if (isBuiltin (sIdentPtr head) (sIdentLen head))
+      (elabBuiltin s head sc fns data curConv)
+      (elabCall s head sc fns data curConv tail)))))))))
+
+; Mint a position-derived temporary name "__t-<line>-<col>" as a (ptr,len)
+; slice. Two destructuring lets cannot share a position, so the names are
+; collision-free with each other; the "__"-prefix avoids collision with
+; user identifiers (T1 forbids leading underscores in is-ident-start).
+(defn gensymName ((line i64) (col i64)) i64
+  (let b0 (bufNew 16)
+    (let b1 (bufPushCstr b0 (addrOf gensymPrefix))
+      (let b2 (bufPushDec b1 line)
+        (let b3 (bufPush b2 45)              ; '-'
+          (let b4 (bufPushDec b3 col)
+            (tuple (bufData b4) (bufLen b4))))))))
+
+; Desugar `(let (b0 b1 ... bN-1) value body)` into a TLet chain:
+;   TLet __t value
+;     TLet b0 (TGetField __t 0)
+;       TLet b1 (TGetField __t 1)
+;         ...
+;           TLet bN-1 (TGetField __t N-1) <elab body in extended scope>
+;
+; binders is the SList of binder SIdents; n is its count.
+(defn elabDestructureLet ((s i64) (binders i64) (n i64) (valTerm i64)
+                            (sc i64) (fns i64) (data i64)
+                            (curConv i64) (tail i64)) i64
+  (let (tnp tnl) (gensymName (sLine s) (sCol s))
+    (let sc1 (scopeExtend sc tnp tnl)
+      ; Validate every binder is an SIdent and add to scope.
+      (let sc2 (destructScopeExtend binders n 0 sc1)
+        (let body (elabExpr (formItem s 3) sc2 fns data curConv tail)
+          (tLet tnp tnl valTerm
+            (buildDestructBinds binders n 0 tnp tnl body)))))))
+
+; Walk binders; check each is an SIdent; extend scope. Returns extended scope.
+(defn destructScopeExtend ((binders i64) (n i64) (i i64) (sc i64)) i64
+  (if (icmpEq i n)
+      sc
+      (let it (loadI64 (iadd (sListItems binders) (imul i 8)))
+        (if (icmpNe (sTag it) (tagSIdent))
+            (lexDie (sLine it) (sCol it) (addrOf errLetBinder))
+            (destructScopeExtend binders n (iadd i 1)
+                                   (scopeExtend sc (sIdentPtr it) (sIdentLen it)))))))
+
+; Fold from the right: innermost expression is `body`, wrap each binder
+; outward as (TLet bi (TGetField __t i) <inner>).
+(defn buildDestructBinds ((binders i64) (n i64) (i i64) (tnp i64) (tnl i64) (inner i64)) i64
+  (if (icmpEq i n)
+      inner
+      ; Build the rest first (right-to-left fold, but recursion is left-to-
+      ; right with body composed from the inside out -- equivalent).
+      (let rest (buildDestructBinds binders n (iadd i 1) tnp tnl inner)
+        (let it (loadI64 (iadd (sListItems binders) (imul i 8)))
+          (tLet (sIdentPtr it) (sIdentLen it)
+                 (tGetField (tVar tnp tnl) i)
+                 rest)))))
+
+(defn elabLet ((s i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errLetArity))
+      (let binderE (formItem s 1)
+        (let val (elabExpr (formItem s 2) sc fns data curConv 0)
+          (if (icmpEq (sTag binderE) (tagSIdent))
+              ; Single-name path (unchanged from T2).
+              (let np (sIdentPtr binderE)
+                (let nl (sIdentLen binderE)
+                  (let body (elabExpr (formItem s 3)
+                                       (scopeExtend sc np nl)
+                                       fns data curConv tail)
+                    (tLet np nl val body))))
+              ; Destructuring path.
+              (if (icmpNe (sTag binderE) (tagSList))
+                  (lexDie (sLine binderE) (sCol binderE) (addrOf errLetBinder))
+                  (let n (sListCount binderE)
+                    (if (icmpEq n 0)
+                        (lexDie (sLine binderE) (sCol binderE) (addrOf errLetEmpty))
+                        (elabDestructureLet s binderE n val sc fns data curConv tail)))))))))
+
+(defn elabIf ((s i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errIfArity))
+      (let cond  (elabExpr (formItem s 1) sc fns data curConv 0)
+        (let thenB (elabExpr (formItem s 2) sc fns data curConv tail)
+          (let elseB (elabExpr (formItem s 3) sc fns data curConv tail)
+            (tIf cond thenB elseB))))))
+
+(defn elabSwitch ((s i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errSwitchArity))
+      (let scr (elabExpr (formItem s 1) sc fns data curConv 0)
+        (let casesE (formItem s 2)
+          (if (icmpNe (sTag casesE) (tagSList))
+              (lexDie (sLine casesE) (sCol casesE) (addrOf errCasesList))
+              (let cases (elabCases (sListItems casesE) (sListCount casesE)
+                                     sc fns data curConv tail
+                                     (listNew 4))
+                (let def (elabExpr (formItem s 3) sc fns data curConv tail)
+                  (tSwitch scr (listData cases) (listLen cases) def))))))))
+
+(defn elabCases ((items i64) (n i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64) (acc i64)) i64
+  (elabCasesGo items n 0 sc fns data curConv tail acc))
+
+(defn elabCasesGo ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let caseE (loadI64 (iadd items (imul i 8)))
+        (let cell (elabOneCase caseE sc fns data curConv tail acc)
+          (elabCasesGo items n (iadd i 1) sc fns data curConv tail
+                         (listPush acc cell))))))
+
+(defn elabOneCase ((caseE i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64) (seen i64)) i64
+  (if (icmpNe (sTag caseE) (tagSList))
+      (lexDie (sLine caseE) (sCol caseE) (addrOf errCaseShape))
+      (if (icmpNe (sListCount caseE) 2)
+          (lexDie (sLine caseE) (sCol caseE) (addrOf errCaseShape))
+          (let tagE (loadI64 (sListItems caseE))
+            (if (icmpNe (sTag tagE) (tagSInt))
+                (lexDie (sLine tagE) (sCol tagE) (addrOf errCaseTagInt))
+                (let v (sIntValue tagE)
+                  (let _ (checkNoDupTag seen v tagE)
+                    (let body (elabExpr (loadI64 (iadd (sListItems caseE) 8))
+                                         sc fns data curConv tail)
+                      (caseCell v body)))))))))
+
+(defn checkNoDupTag ((seen i64) (v i64) (tagE i64)) i64
+  (checkNoDupTagGo seen v tagE 0 (listLen seen)))
+
+(defn checkNoDupTagGo ((seen i64) (v i64) (tagE i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (listGet seen i)
+        (if (icmpEq (caseTag c) v)
+            (lexDie (sLine tagE) (sCol tagE) (addrOf errDupTag))
+            (checkNoDupTagGo seen v tagE (iadd i 1) n)))))
+
+(defn elabTuple ((s i64) (sc i64) (fns i64) (data i64) (curConv i64)) i64
+  (let items (sListItems s)
+    (let n (isub (sListCount s) 1)         ; skip 'tuple' head
+      (let els (elabArgs items 1 (sListCount s) sc fns data curConv (listNew 4))
+        (tTuple (listData els) n)))))
+
+(defn elabArgs ((items i64) (i i64) (end i64) (sc i64) (fns i64) (data i64) (curConv i64) (acc i64)) i64
+  (if (icmpEq i end)
+      acc
+      (let arg (elabExpr (loadI64 (iadd items (imul i 8)))
+                          sc fns data curConv 0)
+        (elabArgs items (iadd i 1) end sc fns data curConv
+                   (listPush acc arg)))))
+
+(defn elabGetfield ((s i64) (sc i64) (fns i64) (data i64) (curConv i64)) i64
+  (if (icmpNe (sListCount s) 3)
+      (lexDie (sLine s) (sCol s) (addrOf errGetfieldAr))
+      (let tup (elabExpr (formItem s 1) sc fns data curConv 0)
+        (let idxE (formItem s 2)
+          (if (icmpNe (sTag idxE) (tagSInt))
+              (lexDie (sLine idxE) (sCol idxE) (addrOf errGfInt))
+              (let idx (sIntValue idxE)
+                (if (icmpLt idx 0)
+                    (lexDie (sLine idxE) (sCol idxE) (addrOf errGfNeg))
+                    (tGetField tup idx))))))))
+
+(defn elabAddrof ((s i64) (data i64)) i64
+  (if (icmpNe (sListCount s) 2)
+      (lexDie (sLine s) (sCol s) (addrOf errAddrofAr))
+      (let nameE (expectIdent (formItem s 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (icmpEq (dataKnown data np nl) 0)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errUnknownData))
+                (tAddrOf np nl)))))))
+
+(defn elabBuiltin ((s i64) (head i64) (sc i64) (fns i64) (data i64) (curConv i64)) i64
+  (let items (sListItems s)
+    (let n (isub (sListCount s) 1)
+      (let args (elabArgs items 1 (sListCount s) sc fns data curConv (listNew 4))
+        (tBuiltin (sIdentPtr head) (sIdentLen head)
+                   (listData args) n)))))
+
+(defn elabCall ((s i64) (head i64) (sc i64) (fns i64) (data i64) (curConv i64) (tail i64)) i64
+  (let np (sIdentPtr head)
+    (let nl (sIdentLen head)
+      (let entry (fnFind fns np nl)
+        (if (icmpEq entry 0)
+            (lexDie (sLine head) (sCol head) (addrOf errUnknownFn))
+            (let sig (fnEntrySig entry)
+              (let n (isub (sListCount s) 1)
+                (if (icmpNe n (listLen (fnSigParams sig)))
+                    (lexDie (sLine head) (sCol head) (addrOf errArity))
+                    (let args (elabArgs (sListItems s) 1 (sListCount s)
+                                         sc fns data curConv (listNew 4))
+                      (callOrTailcall sig np nl args n curConv tail))))))))))
+
+; Decide TCall vs TTailCall per the §7.5 + noreturn rules.
+(defn callOrTailcall ((sig i64) (np i64) (nl i64) (args i64) (n i64) (curConv i64) (tail i64)) i64
+  (if (iand tail
+       (iand (icmpEq curConv (ccTail))
+        (iand (icmpEq (fnSigConv sig) (ccTail))
+              (icmpNe (fnSigRet sig) (tyNoreturn)))))
+      (tTailCall np nl (listData args) n)
+      (tCall np nl (listData args) n)))
+
+; Body elaboration for one defn. Returns a defn-entry.
+;
+; Pass 1 already validated and parsed the params, but we don't store the
+; pass-1 result (the fn-table records the FnSig including params, not
+; bound to the source name we're elaborating). Re-parsing the param
+; list here to build the lexical scope is fine: it's O(params) per defn,
+; trivial in practice.
+(defn elabDefnBody ((form i64) (fns i64) (data i64)) i64
+  (let nameE (expectIdent (formItem form 1))
+    (let np (sIdentPtr nameE)
+      (let nl (sIdentLen nameE)
+        (let sc (scopeFromParams (parseParams (formItem form 2)))
+          (let curConv (defnConv np nl)
+            (let body (elabExpr (formItem form 4) sc fns data curConv 1)
+              (defnEntry np nl body))))))))
+
+; Top-level driver. Walks all top-level forms twice.
+(defn elaborate ((forms i64)) i64
+  (let (fns data) (elaboratePass1 forms 0 (listLen forms) (listNew 16) (listNew 16))
+    (let defns (elaboratePass2 forms 0 (listLen forms) fns data (listNew 16))
+      (unit fns data defns))))
+
+(defn elaboratePass1 ((forms i64) (i i64) (n i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let (fns2 data2) (collectHeader (listGet forms i) fns data)
+        (elaboratePass1 forms (iadd i 1) n fns2 data2))))
+
+(defn elaboratePass2 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (listGet forms i)
+        (if (isFormNamed f (addrOf kwDefn))
+            (elaboratePass2 forms (iadd i 1) n fns data
+                             (listPush acc (elabDefnBody f fns data)))
+            (elaboratePass2 forms (iadd i 1) n fns data acc)))))
+
+
+; ---------------------------------------------------------------------------
+; 10. emitter
+;
+; Term -> Cranelift IR text. Mirrors talma_tier0/lib/emit.dart byte-for-byte
+; on the smoke inputs (factorial, hello, compiler.talma itself); see
+; ../README.md for the freeze gate.
+;
+; T1 has no mutation, so the CodeWriter is threaded through every step as
+; a pure value:
+;
+;   cw = (next-value-id, next-block-id, current-conv, output-buffer)
+;
+; Each emission helper takes cw and returns either:
+;   * (cw', vid)  -- value-position helpers, allocating a fresh result id
+;   * cw'         -- statement / tail-position helpers (no value out)
+;
+; A Ctx carries the function-scoped state that doesn't change during a
+; single function:
+;
+;   ctx = (sig, unit, fn-refs, data-refs)
+;
+; fn-refs and data-refs are lists of (np, nl) name-slice 2-tuples in
+; first-seen order. Their list index gives the fnN/sigN/gvN number used
+; in the per-function declaration preamble. T0 uses LinkedHashSet which
+; preserves insertion order; we mirror that with explicit lists.
+;
+; A separate emit-Env shadows the lexer's lex-env: cons-list of
+; (parent, np, nl, vid). Lookup returns the SSA value-id bound to a
+; source name in the surrounding scope chain.
+; ---------------------------------------------------------------------------
+
+
+; --- Static literals ------------------------------------------------------
+;
+; Multi-byte fragments used by the emitter. Every cstr that precedes an
+; operand carries its own trailing space, so call sites just push the
+; operand directly afterwards.
+
+(bytes clFnPct        "function %\0")
+(bytes clArrowSp      " -> \0")
+(bytes clOpenBrace    " {\n\0")
+(bytes clCloseBrace   "}\n\0")
+(bytes clIndent        "    \0")
+(bytes clCommaSp      ", \0")
+(bytes clEqSp         " = \0")
+(bytes clTailName     "tail\0")
+(bytes clSystemvName  "system_v\0")
+(bytes clBlockName    "block\0")
+(bytes clVeeName      "v\0")
+(bytes clFnName       "fn\0")
+(bytes clSigName      "sig\0")
+(bytes clGvName       "gv\0")
+(bytes clIconstSp     "iconst.i64 \0")
+(bytes clIcmpSp       "icmp \0")
+(bytes clCmpEq        "eq\0")
+(bytes clCmpNe        "ne\0")
+(bytes clCmpSlt       "slt\0")
+(bytes clCmpSle       "sle\0")
+(bytes clCmpSgt       "sgt\0")
+(bytes clCmpSge       "sge\0")
+(bytes clIaddSp       "iadd \0")
+(bytes clIsubSp       "isub \0")
+(bytes clImulSp       "imul \0")
+(bytes clSdivSp       "sdiv \0")
+(bytes clSremSp       "srem \0")
+(bytes clBandSp       "band \0")
+(bytes clBorSp        "bor \0")
+(bytes clBxorSp       "bxor \0")
+(bytes clIshlSp       "ishl \0")
+(bytes clSshrSp       "sshr \0")
+(bytes clUshrSp       "ushr \0")
+(bytes clInegSp       "ineg \0")
+(bytes clLoadI8Sp    "load.i8 \0")
+(bytes clLoadI32Sp   "load.i32 \0")
+(bytes clLoadI64Sp   "load.i64 \0")
+(bytes clStoreI8Sp   "store.i8 \0")
+(bytes clStoreI32Sp  "store.i32 \0")
+(bytes clStoreI64Sp  "store.i64 \0")
+(bytes clSextendSp    "sextend.i64 \0")
+(bytes clIreduceI32Sp "ireduce.i32 \0")
+(bytes clIreduceI8Sp  "ireduce.i8 \0")
+(bytes clSymbolClPct "symbol colocated %\0")
+(bytes clSymbolPct    "symbol %\0")
+(bytes clSymbolValSp "symbol_value.i64 \0")
+(bytes clCallSp       "call \0")
+(bytes clReturnCallSp "return_call \0")
+(bytes clReturnSp     "return \0")
+(bytes clJumpSp       "jump \0")
+(bytes clBrifSp       "brif \0")
+(bytes clTrapLine     "    trap user1\n\0")
+(bytes clDirDataSp   ";@data \0")
+(bytes clDirExtdataSp ";@externdata \0")
+(bytes clDirExtfuncSp ";@externfunc \0")
+(bytes clBlock0Colon  "block0:\n\0")
+(bytes clI8Name       "i8\0")
+(bytes clI32Name      "i32\0")
+(bytes clI64Name      "i64\0")
+(bytes clNoreturnName "noreturn\0")
+(bytes clMallocName   "malloc\0")
+
+
+; --- CodeWriter primitives -----------------------------------------------
+
+(defn cwMake ((conv i64) (buf i64)) i64 (tuple 0 0 conv buf))
+(defn cwNv   ((cw i64)) i64 (getField cw 0))
+(defn cwNb   ((cw i64)) i64 (getField cw 1))
+(defn cwConv ((cw i64)) i64 (getField cw 2))
+(defn cwBuf  ((cw i64)) i64 (getField cw 3))
+
+(defn cwWithBuf ((cw i64) (b i64)) i64
+  (tuple (cwNv cw) (cwNb cw) (cwConv cw) b))
+
+; Reset value-id and block-id counters; keeps the buffer.
+(defn cwReset ((cw i64) (conv i64)) i64
+  (tuple 0 0 conv (cwBuf cw)))
+
+; Allocate a fresh value-id; returns (cw', n).
+(defn cwFreshV ((cw i64)) i64
+  (let n (cwNv cw)
+    (tuple (tuple (iadd n 1) (cwNb cw) (cwConv cw) (cwBuf cw)) n)))
+
+; Allocate a fresh block-id; returns (cw', n).
+(defn cwFreshB ((cw i64)) i64
+  (let n (cwNb cw)
+    (tuple (tuple (cwNv cw) (iadd n 1) (cwConv cw) (cwBuf cw)) n)))
+
+
+; --- Buffer writers (cw -> cw') ------------------------------------------
+
+(defn cwByte ((cw i64) (b i64)) i64
+  (cwWithBuf cw (bufPush (cwBuf cw) b)))
+
+(defn cwCstr ((cw i64) (cstr i64)) i64
+  (cwWithBuf cw (bufPushCstr (cwBuf cw) cstr)))
+
+(defn cwBytes ((cw i64) (ptr i64) (n i64)) i64
+  (cwWithBuf cw (bufPushBytes (cwBuf cw) ptr n)))
+
+(defn cwDec ((cw i64) (n i64)) i64
+  (cwWithBuf cw (bufPushDec (cwBuf cw) n)))
+
+(defn cwVid ((cw i64) (n i64)) i64
+  (cwDec (cwCstr cw (addrOf clVeeName)) n))
+
+(defn cwBid ((cw i64) (n i64)) i64
+  (cwDec (cwCstr cw (addrOf clBlockName)) n))
+
+(defn cwInd ((cw i64)) i64 (cwCstr cw (addrOf clIndent)))
+
+
+; --- Type and convention rendering ---------------------------------------
+
+; ptr renders as i64; noreturn renders as the literal "noreturn" (only
+; legal as a directive return-type). Default is noreturn.
+(defn cwTy ((cw i64) (ty i64)) i64
+  (switch ty
+    ((0 (cwCstr cw (addrOf clI8Name)))      ; i8
+     (1 (cwCstr cw (addrOf clI32Name)))     ; i32
+     (2 (cwCstr cw (addrOf clI64Name)))     ; i64
+     (3 (cwCstr cw (addrOf clI64Name))))    ; ptr -> i64
+    (cwCstr cw (addrOf clNoreturnName))))   ; noreturn
+
+(defn cwConvName ((cw i64) (cv i64)) i64
+  (if (icmpEq cv (ccTail))
+      (cwCstr cw (addrOf clTailName))
+      (cwCstr cw (addrOf clSystemvName))))
+
+; Function-header return clause: empty for noreturn, else " -> <ty>".
+(defn cwFnRet ((cw i64) (ty i64)) i64
+  (if (icmpEq ty (tyNoreturn))
+      cw
+      (cwTy (cwCstr cw (addrOf clArrowSp)) ty)))
+
+; Directive return clause: noreturn renders as "noreturn".
+(defn cwDirRet ((cw i64) (ty i64)) i64
+  (if (icmpEq ty (tyNoreturn))
+      (cwCstr cw (addrOf clNoreturnName))
+      (cwTy cw ty)))
+
+
+; --- Bytes encoder for ;@data directives ---------------------------------
+;
+; Mirrors T0's _encodeBytes: the assembler accepts only \n \0 \\ \" plus
+; printable ASCII (0x20..0x7E) inside data literals. T1 masks the i8
+; load result to a byte before classification.
+
+(defn cwEncodeBytes ((cw i64) (ptr i64) (n i64)) i64
+  (let cw1 (cwByte cw 34)
+    (let cw2 (cwEncodeBytesGo cw1 ptr n 0)
+      (cwByte cw2 34))))
+
+(defn cwEncodeBytesGo ((cw i64) (ptr i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let raw (loadI8 (iadd ptr i))
+        (let b (iand raw 255)
+          (cwEncodeBytesGo (cwEncodeByte cw b) ptr n (iadd i 1))))))
+
+(defn cwEncodeByte ((cw i64) (b i64)) i64
+  (if (icmpEq b 10) (cwByte (cwByte cw 92) 110)
+  (if (icmpEq b 0)  (cwByte (cwByte cw 92) 48)
+  (if (icmpEq b 92) (cwByte (cwByte cw 92) 92)
+  (if (icmpEq b 34) (cwByte (cwByte cw 92) 34)
+      (cwByte cw b))))))
+
+
+; --- Single-instruction emitters ----------------------------------------
+;
+; Each helper emits exactly one .clif line and returns either a fresh
+; (cw', vid) for value-producing instructions or just cw' for statements.
+; cstr arguments are null-terminated; the convention is that operator
+; cstrs that precede an operand carry their trailing space (e.g.
+; "iadd ", "load.i64 ").
+
+; "    vR = iconst.i64 N\n" -> (cw, R). T3 dogfoods destructuring let
+; here as the existence proof for the new surface form.
+(defn cwiIconst ((cw i64) (n i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 (addrOf clIconstSp))
+    (let cw5 (cwDec cw4 n)
+    (let cw6 (cwByte cw5 10)
+      (tuple cw6 r)))))))))
+
+; "    vR = <op>vA, vB\n" -> (cw, R); op-cstr ends with a space.
+(defn cwiBinop ((cw i64) (opCstr i64) (a i64) (b i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 opCstr)
+    (let cw5 (cwVid cw4 a)
+    (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+    (let cw7 (cwVid cw6 b)
+    (let cw8 (cwByte cw7 10)
+      (tuple cw8 r)))))))))))
+
+; "    vR = <op>vA\n" -> (cw, R); op-cstr ends with a space.
+(defn cwiUnop ((cw i64) (opCstr i64) (a i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 opCstr)
+    (let cw5 (cwVid cw4 a)
+    (let cw6 (cwByte cw5 10)
+      (tuple cw6 r)))))))))
+
+; "    vR = icmp <pred> vA, vB\n" -> (cw, R); pred-cstr is e.g. "eq\0".
+(defn cwiIcmp ((cw i64) (predCstr i64) (a i64) (b i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 (addrOf clIcmpSp))
+    (let cw5 (cwCstr cw4 predCstr)
+    (let cw6 (cwByte cw5 32)
+    (let cw7 (cwVid cw6 a)
+    (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+    (let cw9 (cwVid cw8 b)
+    (let cw10 (cwByte cw9 10)
+      (tuple cw10 r)))))))))))))
+
+; "    vR = sextend.i64 vA\n" -> (cw, R)
+(defn cwiSextend ((cw i64) (a i64)) i64
+  (cwiUnop cw (addrOf clSextendSp) a))
+
+; "    vR = ireduce.<width> vA\n" -> (cw, R); width-cstr "i32\0" or "i8\0"
+(defn cwiIreduce ((cw i64) (widthCstr i64) (a i64)) i64
+  (if (sliceEqCstr (addrOf clI32Name) 3 widthCstr)
+      (cwiUnop cw (addrOf clIreduceI32Sp) a)
+      (cwiUnop cw (addrOf clIreduceI8Sp) a)))
+
+; "    vR = load.<width> vBase[+off]\n" -> (cw, R). off==0 omits the
+; "+0" suffix to match T0's emit.dart byte layout.
+(defn cwiLoadOff ((cw i64) (widthCstr i64) (base i64) (off i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 widthCstr)
+    (let cw5 (cwVid cw4 base)
+    (let cw6 (if (icmpEq off 0) cw5 (cwDec (cwByte cw5 43) off))
+    (let cw7 (cwByte cw6 10)
+      (tuple cw7 r))))))))))
+
+; "    store.<width> vVal, vBase[+off]\n" -> cw'
+(defn cwiStoreOff ((cw i64) (widthCstr i64) (val i64) (base i64) (off i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 widthCstr)
+    (let cw3 (cwVid cw2 val)
+    (let cw4 (cwCstr cw3 (addrOf clCommaSp))
+    (let cw5 (cwVid cw4 base)
+    (let cw6 (if (icmpEq off 0) cw5 (cwDec (cwByte cw5 43) off))
+      (cwByte cw6 10))))))))
+
+
+; --- Control-flow emitters ----------------------------------------------
+
+; "    brif vC, blockA, blockB\n"
+(defn cwcBrif ((cw i64) (vc i64) (ba i64) (bb i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clBrifSp))
+    (let cw3 (cwVid cw2 vc)
+    (let cw4 (cwCstr cw3 (addrOf clCommaSp))
+    (let cw5 (cwBid cw4 ba)
+    (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+    (let cw7 (cwBid cw6 bb)
+      (cwByte cw7 10)))))))))
+
+; "    jump blockN\n"
+(defn cwcJump ((cw i64) (b i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 b)
+      (cwByte cw3 10)))))
+
+; "    jump blockN(vM)\n"
+(defn cwcJumpArg ((cw i64) (b i64) (v i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 b)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwVid cw4 v)
+    (let cw6 (cwByte cw5 41)
+      (cwByte cw6 10))))))))
+
+; "blockN:\n"
+(defn cwcBlockHeader ((cw i64) (b i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 58)
+      (cwByte cw2 10))))
+
+; "blockN(vM: i64):\n"
+(defn cwcMergeHeader ((cw i64) (b i64) (v i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 40)
+    (let cw3 (cwVid cw2 v)
+    (let cw4 (cwByte cw3 58)
+    (let cw5 (cwByte cw4 32)
+    (let cw6 (cwCstr cw5 (addrOf clI64Name))
+    (let cw7 (cwByte cw6 41)
+    (let cw8 (cwByte cw7 58)
+      (cwByte cw8 10))))))))))
+
+; "    return vV\n"
+(defn cwcReturn ((cw i64) (v i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clReturnSp))
+    (let cw3 (cwVid cw2 v)
+      (cwByte cw3 10)))))
+
+; "    trap user1\n"
+(defn cwcTrap ((cw i64)) i64
+  (cwCstr cw (addrOf clTrapLine)))
+
+
+; --- Pre-scan: collect fn / data references in first-seen order ---------
+
+(defn nameref ((np i64) (nl i64)) i64 (tuple np nl))
+(defn nrNp ((r i64)) i64 (getField r 0))
+(defn nrNl ((r i64)) i64 (getField r 1))
+
+(defn namerefFind ((lst i64) (np i64) (nl i64)) i64
+  (namerefFindGo lst np nl 0 (listLen lst)))
+
+(defn namerefFindGo ((lst i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      -1
+      (let r (listGet lst i)
+        (if (sliceEq np nl (nrNp r) (nrNl r))
+            i
+            (namerefFindGo lst np nl (iadd i 1) n)))))
+
+(defn namerefAdd ((lst i64) (np i64) (nl i64)) i64
+  (if (icmpGe (namerefFind lst np nl) 0)
+      lst
+      (listPush lst (nameref np nl))))
+
+; Walk a Term, accumulating fn and data refs. Returns (fns', data') as
+; a 2-tuple. Pre-order, left-to-right; (tuple ...) implicitly references
+; malloc, matching T0. Default branch is TBuiltin.
+(defn collectRefs ((t i64) (fns i64) (data i64)) i64
+  (switch (termTag t)
+    ((0 (tuple fns data))                                    ; TLitInt
+     (1 (tuple fns data))                                    ; TVar
+     (2 (collectRefsLet t fns data))                       ; TLet
+     (3 (collectRefsIf t fns data))                        ; TIf
+     (4 (collectRefsCall t fns data))                      ; TCall
+     (5 (collectRefsCall t fns data))                      ; TTailCall
+     (6 (collectRefsSwitch t fns data))                    ; TSwitch
+     (7 (collectRefsTuple t fns data))                     ; TTuple
+     (8 (collectRefs (tGetFieldTup t) fns data))           ; TGetField
+     (9 (tuple fns (namerefAdd data (tAddrOfNp t) (tAddrOfNl t)))))   ; TAddrOf
+    (collectRefsArgs (tBuiltinArgs t) (tBuiltinN t) 0 fns data)))     ; TBuiltin
+
+(defn collectRefsLet ((t i64) (fns i64) (data i64)) i64
+  (let (fns1 data1) (collectRefs (tLetVal t) fns data)
+    (collectRefs (tLetBody t) fns1 data1)))
+
+(defn collectRefsIf ((t i64) (fns i64) (data i64)) i64
+  (let (fns1 data1) (collectRefs (tIfCond t) fns data)
+    (let (fns2 data2) (collectRefs (tIfTh t) fns1 data1)
+      (collectRefs (tIfEl t) fns2 data2))))
+
+(defn collectRefsSwitch ((t i64) (fns i64) (data i64)) i64
+  (let (fns1 data1) (collectRefs (tSwitchScr t) fns data)
+    (let (fns2 data2) (collectRefsCases (tSwitchCases t) (tSwitchN t) 0 fns1 data1)
+      (collectRefs (tSwitchDef t) fns2 data2))))
+
+(defn collectRefsCases ((cases i64) (n i64) (i i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let (fns1 data1) (collectRefs (caseBody c) fns data)
+          (collectRefsCases cases n (iadd i 1) fns1 data1)))))
+
+; Called with a Term that is either TCall or TTailCall (both share the
+; (np, nl, args, n) layout from slot 1). Treat as TCall for accessor
+; naming; the slot indices are identical for both variants by design.
+(defn collectRefsCall ((t i64) (fns i64) (data i64)) i64
+  (let fns2 (namerefAdd fns (tCallNp t) (tCallNl t))
+    (collectRefsArgs (tCallArgs t) (tCallN t) 0 fns2 data)))
+
+(defn collectRefsTuple ((t i64) (fns i64) (data i64)) i64
+  (let fns2 (namerefAdd fns (addrOf clMallocName) 6)
+    (collectRefsArgs (tTupleEls t) (tTupleN t) 0 fns2 data)))
+
+(defn collectRefsArgs ((args i64) (n i64) (i i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (fns1 data1) (collectRefs a fns data)
+          (collectRefsArgs args n (iadd i 1) fns1 data1)))))
+
+
+; --- Ctx and Env ---------------------------------------------------------
+
+(defn emitCtx ((sig i64) (unit i64) (fns i64) (data i64)) i64
+  (tuple sig unit fns data))
+
+(defn ecSig  ((c i64)) i64 (getField c 0))
+(defn ecUnit ((c i64)) i64 (getField c 1))
+(defn ecFns  ((c i64)) i64 (getField c 2))
+(defn ecData ((c i64)) i64 (getField c 3))
+
+(defn eenvEmpty () i64 0)
+
+(defn eenvExtend ((parent i64) (np i64) (nl i64) (vid i64)) i64
+  (tuple parent np nl vid))
+
+; Returns the value-id, or -1 if not bound (elaborator bug).
+(defn eenvLookup ((env i64) (np i64) (nl i64)) i64
+  (if (icmpEq env 0)
+      -1
+      (if (sliceEq np nl (getField env 1) (getField env 2))
+          (getField env 3)
+          (eenvLookup (getField env 0) np nl))))
+
+
+; --- Coercion ------------------------------------------------------------
+
+; Coerce an i64 vid to the target CoreType. Returns (cw, vid).
+(defn cwiCoerceFromI64 ((cw i64) (vid i64) (target i64)) i64
+  (if (icmpEq target (tyI64))
+      (tuple cw vid)
+  (if (icmpEq target (tyPtr))
+      (tuple cw vid)
+  (if (icmpEq target (tyI32))
+      (cwiUnop cw (addrOf clIreduceI32Sp) vid)
+      (cwiUnop cw (addrOf clIreduceI8Sp) vid)))))
+
+
+; --- Renderers for callee signatures and decl preambles -----------------
+
+; Write a callee signature: "(t1, t2)<ret> <conv>"
+(defn cwWriteCallSig ((cw i64) (csig i64)) i64
+  (let cw1 (cwByte cw 40)
+    (let cw2 (cwWriteParamTypes cw1 (fnSigParams csig)
+                                    0 (listLen (fnSigParams csig)))
+    (let cw3 (cwByte cw2 41)
+    (let cw4 (cwFnRet cw3 (fnSigRet csig))
+    (let cw5 (cwByte cw4 32)
+      (cwConvName cw5 (fnSigConv csig))))))))
+
+(defn cwWriteParamTypes ((cw i64) (params i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let p (listGet params i)
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+          (cwWriteParamTypes (cwTy cw1 (pTy p)) params (iadd i 1) n)))))
+
+; Look up the externness of a data symbol (for symbol vs symbol-colocated).
+(defn isDataExtern ((tbl i64) (np i64) (nl i64)) i64
+  (let e (dataFind tbl np nl)
+    (if (icmpEq e 0) 0 (dataEntryIsExtern e))))
+
+; "    gvN = symbol [colocated] %name\n"  for each data ref.
+(defn emitDataDecls ((cw i64) (refs i64) (unit i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let r (listGet refs i)
+        (let np (nrNp r)
+        (let nl (nrNl r)
+        (let isExt (isDataExtern (unitData unit) np nl)
+        (let cw1 (cwInd cw)
+        (let cw2 (cwCstr cw1 (addrOf clGvName))
+        (let cw3 (cwDec cw2 i)
+        (let cw4 (cwCstr cw3 (addrOf clEqSp))
+        (let cw5 (if (icmpEq isExt 1)
+                     (cwCstr cw4 (addrOf clSymbolPct))
+                     (cwCstr cw4 (addrOf clSymbolClPct)))
+        (let cw6 (cwBytes cw5 np nl)
+        (let cw7 (cwByte cw6 10)
+          (emitDataDecls cw7 refs unit (iadd i 1) n))))))))))))))
+
+; "    sigN = (...) <ret> <conv>\n    fnN = %name sigN\n"
+(defn emitFnDecls ((cw i64) (refs i64) (unit i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let r (listGet refs i)
+        (let np (nrNp r)
+        (let nl (nrNl r)
+        (let entry (fnFind (unitFns unit) np nl)
+        (let csig (fnEntrySig entry)
+        (let cw1 (cwInd cw)
+        (let cw2 (cwCstr cw1 (addrOf clSigName))
+        (let cw3 (cwDec cw2 i)
+        (let cw4 (cwCstr cw3 (addrOf clEqSp))
+        (let cw5 (cwWriteCallSig cw4 csig)
+        (let cw6 (cwByte cw5 10)
+        (let cw7 (cwInd cw6)
+        (let cw8 (cwCstr cw7 (addrOf clFnName))
+        (let cw9 (cwDec cw8 i)
+        (let cwa (cwCstr cw9 (addrOf clEqSp))
+        (let cwb (cwByte cwa 37)
+        (let cwc (cwBytes cwb np nl)
+        (let cwd (cwByte cwc 32)
+        (let cwe (cwCstr cwd (addrOf clSigName))
+        (let cwf (cwDec cwe i)
+        (let cwg (cwByte cwf 10)
+          (emitFnDecls cwg refs unit (iadd i 1) n))))))))))))))))))))))))
+
+
+; --- Builtin op dispatch -------------------------------------------------
+;
+; Returns the cstr of the Cranelift mnemonic (with trailing space) for a
+; binary builtin op, or 0 if not a binary op. We compare by slice against
+; each known op name.
+
+(defn opBinaryCstr ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biIadd))    (addrOf clIaddSp)
+  (if (sliceEqCstr np nl (addrOf biIsub))    (addrOf clIsubSp)
+  (if (sliceEqCstr np nl (addrOf biImul))    (addrOf clImulSp)
+  (if (sliceEqCstr np nl (addrOf biIdiv))    (addrOf clSdivSp)
+  (if (sliceEqCstr np nl (addrOf biIrem))    (addrOf clSremSp)
+  (if (sliceEqCstr np nl (addrOf biIand))    (addrOf clBandSp)
+  (if (sliceEqCstr np nl (addrOf biIor))     (addrOf clBorSp)
+  (if (sliceEqCstr np nl (addrOf biIxor))    (addrOf clBxorSp)
+  (if (sliceEqCstr np nl (addrOf biIshl))    (addrOf clIshlSp)
+  (if (sliceEqCstr np nl (addrOf biIshr))    (addrOf clSshrSp)
+  (if (sliceEqCstr np nl (addrOf biIushr))   (addrOf clUshrSp)
+      0))))))))))))
+
+; Returns the icmp predicate cstr for a comparison op, or 0 if not one.
+(defn opIcmpCstr ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biIcmpEq)) (addrOf clCmpEq)
+  (if (sliceEqCstr np nl (addrOf biIcmpNe)) (addrOf clCmpNe)
+  (if (sliceEqCstr np nl (addrOf biIcmpLt)) (addrOf clCmpSlt)
+  (if (sliceEqCstr np nl (addrOf biIcmpLe)) (addrOf clCmpSle)
+  (if (sliceEqCstr np nl (addrOf biIcmpGt)) (addrOf clCmpSgt)
+  (if (sliceEqCstr np nl (addrOf biIcmpGe)) (addrOf clCmpSge)
+      0)))))))
+
+; Returns 0=not-load, 1=i8, 2=i32, 3=i64, 4=ptr (treated as i64).
+(defn opLoadKind ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biLoadI8))  1
+  (if (sliceEqCstr np nl (addrOf biLoadI32)) 2
+  (if (sliceEqCstr np nl (addrOf biLoadI64)) 3
+  (if (sliceEqCstr np nl (addrOf biLoadPtr)) 4
+      0)))))
+
+(defn opStoreKind ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biStoreI8))  1
+  (if (sliceEqCstr np nl (addrOf biStoreI32)) 2
+  (if (sliceEqCstr np nl (addrOf biStoreI64)) 3
+  (if (sliceEqCstr np nl (addrOf biStorePtr)) 4
+      0)))))
+
+
+; --- Forward declaration: emit-value and emit-tail are mutually recursive
+;     across the if/switch/let/call/builtin shapes. T1's two-pass elab
+;     collects all signatures first, so source order doesn't matter -- we
+;     can list helpers in the order most useful for reading.
+
+
+; --- Value-position emit -------------------------------------------------
+;
+; (cw, env, ctx, t) -> (cw', vid)
+
+; Default branch is TTailCall, which the elaborator never produces in
+; value position; the trap is the safe failure mode if it ever slips
+; through. Every other tag has its own case.
+(defn emitValue ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (switch (termTag t)
+    ((0  (emitLitint cw t))                                                  ; TLitInt
+     (1  (tuple cw (eenvLookup env (tVarNp t) (tVarNl t))))                  ; TVar
+     (2  (emitValueLet cw env ctx t))                                       ; TLet
+     (3  (emitValueIf cw env ctx t))                                        ; TIf
+     (4  (emitCallValue cw env ctx t))                                      ; TCall
+     (6  (emitValueSwitch cw env ctx t))                                    ; TSwitch
+     (7  (emitTuple cw env ctx t))                                           ; TTuple
+     (8  (emitGetfield cw env ctx t))                                        ; TGetField
+     (9  (emitAddrof cw ctx t))                                              ; TAddrOf
+     (10 (emitBuiltin cw env ctx t)))                                        ; TBuiltin
+    (tuple (cwcTrap cw) 0)))                                                 ; TTailCall (bug)
+
+(defn emitLitint ((cw i64) (t i64)) i64
+  (cwiIconst cw (tLitIntValue t)))
+
+(defn emitValueLet ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
+    (emitValue cw1
+                (eenvExtend env (tLetNp t) (tLetNl t) v)
+                ctx
+                (tLetBody t))))
+
+(defn emitValueIf ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
+    (let (cw2 bThen)  (cwFreshB cw1)
+    (let (cw3 bElse)  (cwFreshB cw2)
+    (let (cw4 bMerge) (cwFreshB cw3)
+    (let cw5 (cwcBrif cw4 vc bThen bElse)
+    (let cw6 (cwcBlockHeader cw5 bThen)
+    (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
+    (let cw8 (cwcJumpArg cw7 bMerge vt)
+    (let cw9 (cwcBlockHeader cw8 bElse)
+    (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
+    (let cwb (cwcJumpArg cwa bMerge ve)
+    (let (cwc vM)     (cwFreshV cwb)
+    (let cwd (cwcMergeHeader cwc bMerge vM)
+      (tuple cwd vM)))))))))))))))
+
+; Switch in value position: sequential icmp+brif, then case bodies and
+; default each jump to a merge block carrying the value.
+(defn emitValueSwitch ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let scr   (tSwitchScr t)
+    (let cases (tSwitchCases t)
+    (let n     (tSwitchN t)
+    (let def   (tSwitchDef t)
+    (let (cw1 vs)     (emitValue cw env ctx scr)
+    (let (cw2 cbs)    (allocBlocks cw1 n)
+    (let (cw3 defB)   (cwFreshB cw2)
+    (let (cw4 mergeB) (cwFreshB cw3)
+    (let cw5 (emitSwitchChain cw4 vs cases n 0 cbs defB)
+    (let cw6 (emitSwitchCasesValue cw5 env ctx cases n 0 cbs mergeB)
+    (let cw7 (cwcBlockHeader cw6 defB)
+    (let (cw8 vd)     (emitValue cw7 env ctx def)
+    (let cw9 (cwcJumpArg cw8 mergeB vd)
+    (let (cwa vM)     (cwFreshV cw9)
+    (let cwb (cwcMergeHeader cwa mergeB vM)
+      (tuple cwb vM)))))))))))))))))
+
+; Allocate `n` fresh block-ids; returns (cw, list-of-ints).
+(defn allocBlocks ((cw i64) (n i64)) i64
+  (allocBlocksGo cw n 0 (listNew 4)))
+
+(defn allocBlocksGo ((cw i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (tuple cw acc)
+      (let p (cwFreshB cw)
+        (allocBlocksGo (getField p 0) n (iadd i 1)
+                         (listPush acc (getField p 1))))))
+
+; The icmp-chain for a switch:
+;   for each case (i): vT = iconst.i64 tag_i; vC = icmp eq vs, vT;
+;                      brif vC, caseBlock_i, nextBlock; nextBlock:
+;   then: jump defaultBlock
+(defn emitSwitchChain ((cw i64) (vs i64) (cases i64) (n i64) (i i64) (cbs i64) (defB i64)) i64
+  (if (icmpEq i n)
+      (cwcJump cw defB)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let (cw1 tagV)  (cwiIconst cw (caseTag c))
+        (let (cw2 cmpV)  (cwiIcmp cw1 (addrOf clCmpEq) vs tagV)
+        (let (cw3 nextB) (cwFreshB cw2)
+        (let cw4 (cwcBrif cw3 cmpV (listGet cbs i) nextB)
+        (let cw5 (cwcBlockHeader cw4 nextB)
+          (emitSwitchChain cw5 vs cases n (iadd i 1) cbs defB)))))))))
+
+; Emit each case body (value position): "blockN:" then body, jump to merge.
+(defn emitSwitchCasesValue ((cw i64) (env i64) (ctx i64) (cases i64) (n i64) (i i64) (cbs i64) (mergeB i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let cw1 (cwcBlockHeader cw (listGet cbs i))
+          (let (cw2 v) (emitValue cw1 env ctx (caseBody c))
+            (let cw3 (cwcJumpArg cw2 mergeB v)
+              (emitSwitchCasesValue cw3 env ctx cases n (iadd i 1) cbs mergeB)))))))
+
+; --- Calls (value position) ----------------------------------------------
+
+; Emit args and return (cw, vid-list, n). vid-list is a heap block of n
+; i64 vid integers. Each arg is coerced to the callee's declared param
+; type.
+(defn emitCallArgs ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitCallArgsGo cw env ctx csig args n 0 buf)))
+
+(defn emitCallArgsGo ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (cw1 raw) (emitValue cw env ctx a)
+          (let target (pTy (listGet (fnSigParams csig) i))
+          (let (cw2 v) (cwiCoerceFromI64 cw1 raw target)
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitCallArgsGo cw2 env ctx csig args n (iadd i 1) buf))))))))
+
+; Write "fnN(arg0, arg1, ...)" given a block of arg vid ints.
+(defn cwWriteCallTail ((cw i64) (fnIdx i64) (vids i64) (n i64)) i64
+  (let cw1 (cwCstr cw (addrOf clFnName))
+    (let cw2 (cwDec cw1 fnIdx)
+    (let cw3 (cwByte cw2 40)
+    (let cw4 (cwWriteVidList cw3 vids n 0)
+      (cwByte cw4 41))))))
+
+(defn cwWriteVidList ((cw i64) (vids i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+          (cwWriteVidList (cwVid cw1 v) vids n (iadd i 1))))))
+
+; Non-tail call in value position. Returns (cw, vid). For noreturn callees
+; the elaborator only emits TCall in tail position, so this code path is
+; never exercised on a noreturn target -- but if it were, vid=0 would
+; fall through to the surrounding context and Cranelift would reject it,
+; which is the safe failure mode.
+(defn emitCallValue ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let np (tCallNp t)
+    (let nl (tCallNl t)
+    (let args (tCallArgs t)
+    (let n (tCallN t)
+    (let csig (let entry (fnFind (unitFns (ecUnit ctx)) np nl) (fnEntrySig entry))
+    (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+    (let fnIdx (namerefFind (ecFns ctx) np nl)
+    (let ret (fnSigRet csig)
+    (if (icmpEq ret (tyNoreturn))
+        (let cw2 (cwCstr (cwInd cw1) (addrOf clCallSp))
+          (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
+            (tuple (cwByte cw3 10) 0)))
+    (if (iand (icmpNe ret (tyI32)) (icmpNe ret (tyI8)))
+        ; i64 / ptr: result is a single fresh vid.
+        (let (cw2 r) (cwFreshV cw1)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 r)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallSp))
+          (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
+            (tuple (cwByte cw7 10) r)))))))
+        ; i32 / i8: emit "vRaw = call ..." then sextend.i64 to vR.
+        (let (cw2 raw) (cwFreshV cw1)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 raw)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallSp))
+          (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
+          (let cw8 (cwByte cw7 10)
+            (cwiSextend cw8 raw)))))))))))))))))))
+
+; --- Tuple, get-field, addr-of (value position) -------------------------
+
+(defn emitTuple ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let els (tTupleEls t)
+    (let n (tTupleN t)
+    (let (cw1 vids)   (emitValueList cw env ctx els n)
+    ; size = n * 8; emit "vS = iconst.i64 size", "vP = call malloc(...)" w/
+    ; coerced size arg, then "store.i64 v_i, vP+i*8" for each element.
+    (let (cw2 sizeV)  (cwiIconst cw1 (imul n 8))
+    (let mallSig (let me (fnFind (unitFns (ecUnit ctx))
+                                    (addrOf clMallocName) 6)
+                    (fnEntrySig me))
+    (let (cw3 argSize) (cwiCoerceFromI64 cw2 sizeV (pTy (listGet (fnSigParams mallSig) 0)))
+    (let mallIdx (namerefFind (ecFns ctx) (addrOf clMallocName) 6)
+    (let (cw4 rawPtr) (cwFreshV cw3)
+    (let cw5 (cwCstr (cwInd cw4) (addrOf clVeeName))
+    (let cw6 (cwDec cw5 rawPtr)
+    (let cw7 (cwCstr cw6 (addrOf clEqSp))
+    (let cw8 (cwCstr cw7 (addrOf clCallSp))
+    (let argBuf (let b (malloc 8) (let _ (storeI64 argSize b) b))
+    (let cw9 (cwWriteCallTail cw8 mallIdx argBuf 1)
+    (let cwa (cwByte cw9 10)
+    (let cwb (emitTupleStores cwa rawPtr vids n 0)
+      (tuple cwb rawPtr))))))))))))))))))
+
+(defn emitValueList ((cw i64) (env i64) (ctx i64) (els i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitValueListGo cw env ctx els n 0 buf)))
+
+(defn emitValueListGo ((cw i64) (env i64) (ctx i64) (els i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let e (loadI64 (iadd els (imul i 8)))
+        (let (cw1 v) (emitValue cw env ctx e)
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitValueListGo cw1 env ctx els n (iadd i 1) buf))))))
+
+(defn emitTupleStores ((cw i64) (rawPtr i64) (vids i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let cw1 (cwiStoreOff cw (addrOf clStoreI64Sp) v rawPtr (imul i 8))
+          (emitTupleStores cw1 rawPtr vids n (iadd i 1))))))
+
+(defn emitGetfield ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 base) (emitValue cw env ctx (tGetFieldTup t))
+    (cwiLoadOff cw1 (addrOf clLoadI64Sp) base (imul (tGetFieldIdx t) 8))))
+
+(defn emitAddrof ((cw i64) (ctx i64) (t i64)) i64
+  (let np (tAddrOfNp t)
+    (let nl (tAddrOfNl t)
+    (let gvIdx (namerefFind (ecData ctx) np nl)
+    (let (cw1 r) (cwFreshV cw)
+    (let cw2 (cwCstr (cwInd cw1) (addrOf clVeeName))
+    (let cw3 (cwDec cw2 r)
+    (let cw4 (cwCstr cw3 (addrOf clEqSp))
+    (let cw5 (cwCstr cw4 (addrOf clSymbolValSp))
+    (let cw6 (cwCstr cw5 (addrOf clGvName))
+    (let cw7 (cwDec cw6 gvIdx)
+      (tuple (cwByte cw7 10) r))))))))))))
+
+
+; --- Builtins (value position) ------------------------------------------
+
+(defn emitBuiltin ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let np (tBuiltinNp t)
+    (let nl (tBuiltinNl t)
+    (let args (tBuiltinArgs t)
+    (let n (tBuiltinN t)
+      (emitBuiltinDispatch cw env ctx np nl args n))))))
+
+(defn emitBuiltinDispatch ((cw i64) (env i64) (ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
+  (let bin (opBinaryCstr np nl)
+    (if (icmpNe bin 0)
+        (emitBuiltinBinary cw env ctx bin args)
+    (if (sliceEqCstr np nl (addrOf biIneg))
+        (emitBuiltinIneg cw env ctx args)
+    (let cmp (opIcmpCstr np nl)
+      (if (icmpNe cmp 0)
+          (emitBuiltinIcmp cw env ctx cmp args)
+      (let lk (opLoadKind np nl)
+        (if (icmpNe lk 0)
+            (emitBuiltinLoad cw env ctx lk args)
+        (let sk (opStoreKind np nl)
+          (if (icmpNe sk 0)
+              (emitBuiltinStore cw env ctx sk args)
+              ; Should be unreachable -- elab whitelists builtins.
+              (tuple (cwcTrap cw) 0)))))))))))
+
+(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vb) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+      (cwiBinop cw2 opCstr va vb))))
+
+(defn emitBuiltinIneg ((cw i64) (env i64) (ctx i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    (cwiUnop cw1 (addrOf clInegSp) va)))
+
+; "vRaw = icmp <pred> a, b" then "vR = sextend.i64 vRaw".
+(defn emitBuiltinIcmp ((cw i64) (env i64) (ctx i64) (predCstr i64) (args i64)) i64
+  (let (cw1 va)  (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vb)  (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+    (let (cw3 raw) (cwiIcmp cw2 predCstr va vb)
+      (cwiSextend cw3 raw)))))
+
+; lk: 1=i8, 2=i32, 3=i64, 4=ptr.
+(defn emitBuiltinLoad ((cw i64) (env i64) (ctx i64) (lk i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    ; i64/ptr lower the same way (a single load.i64 with no sextend);
+    ; narrow widths sextend after the load.
+    (switch lk
+      ((1 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI8Sp) va 0)
+            (cwiSextend cw2 raw)))
+       (2 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI32Sp) va 0)
+            (cwiSextend cw2 raw))))
+      (cwiLoadOff cw1 (addrOf clLoadI64Sp) va 0))))
+
+(defn emitBuiltinStore ((cw i64) (env i64) (ctx i64) (sk i64) (args i64)) i64
+  (let (cw1 vraw) (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vptr) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+    ; For narrow stores, ireduce the value first; i64/ptr keep the raw vid.
+    (let (cw3 vval) (switch sk
+                      ((1 (cwiIreduce cw2 (addrOf clI8Name) vraw))
+                       (2 (cwiIreduce cw2 (addrOf clI32Name) vraw)))
+                      (tuple cw2 vraw))
+    (let widthCstr (switch sk
+                      ((1 (addrOf clStoreI8Sp))
+                       (2 (addrOf clStoreI32Sp)))
+                      (addrOf clStoreI64Sp))
+    (let cw4 (cwiStoreOff cw3 widthCstr vval vptr 0)
+    ; Store yields no value at the Cranelift level, but emit-value's
+    ; contract is to return a vid; we synthesize an iconst.i64 0 to
+    ; match T0's emit.dart behavior.
+      (cwiIconst cw4 0)))))))
+
+
+; --- Tail-position emit -------------------------------------------------
+;
+; (cw, env, ctx, t) -> cw'
+
+; Default branch: leaf shapes (TLitInt, TVar, TTuple, TGetField, TAddrOf,
+; TBuiltin) all flow through emit-tail-leaf, which emits the value then
+; emits a return.
+(defn emitTail ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (switch (termTag t)
+    ((2 (emitTailLet cw env ctx t))             ; TLet
+     (3 (emitTailIf cw env ctx t))              ; TIf
+     (4 (emitTailCall cw env ctx t))            ; TCall
+     (5 (emitTailTailcall cw env ctx t))        ; TTailCall
+     (6 (emitTailSwitch cw env ctx t)))         ; TSwitch
+    (emitTailLeaf cw env ctx t)))               ; leaf shapes
+
+(defn emitTailLet ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
+    (emitTail cw1
+               (eenvExtend env (tLetNp t) (tLetNl t) v)
+               ctx
+               (tLetBody t))))
+
+(defn emitTailIf ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 vc)    (emitValue cw env ctx (tIfCond t))
+    (let (cw2 bThen) (cwFreshB cw1)
+    (let (cw3 bElse) (cwFreshB cw2)
+    (let cw4 (cwcBrif cw3 vc bThen bElse)
+    (let cw5 (cwcBlockHeader cw4 bThen)
+    (let cw6 (emitTail cw5 env ctx (tIfTh t))
+    (let cw7 (cwcBlockHeader cw6 bElse)
+      (emitTail cw7 env ctx (tIfEl t))))))))))
+
+(defn emitTailSwitch ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let scr   (tSwitchScr t)
+    (let cases (tSwitchCases t)
+    (let n     (tSwitchN t)
+    (let def   (tSwitchDef t)
+    (let (cw1 vs)   (emitValue cw env ctx scr)
+    (let (cw2 cbs)  (allocBlocks cw1 n)
+    (let (cw3 defB) (cwFreshB cw2)
+    (let cw4 (emitSwitchChain cw3 vs cases n 0 cbs defB)
+    (let cw5 (emitSwitchCasesTail cw4 env ctx cases n 0 cbs)
+    (let cw6 (cwcBlockHeader cw5 defB)
+      (emitTail cw6 env ctx def))))))))))))
+
+(defn emitSwitchCasesTail ((cw i64) (env i64) (ctx i64) (cases i64) (n i64) (i i64) (cbs i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let cw1 (cwcBlockHeader cw (listGet cbs i))
+          (let cw2 (emitTail cw1 env ctx (caseBody c))
+            (emitSwitchCasesTail cw2 env ctx cases n (iadd i 1) cbs))))))
+
+; Tail call: emit args (coerced), then "    return_call fnN(vargs)\n".
+(defn emitTailTailcall ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let np (tTailCallNp t)
+    (let nl (tTailCallNl t)
+    (let args (tTailCallArgs t)
+    (let n (tTailCallN t)
+    (let csig (let entry (fnFind (unitFns (ecUnit ctx)) np nl) (fnEntrySig entry))
+    (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+    (let fnIdx (namerefFind (ecFns ctx) np nl)
+    (let cw2 (cwCstr (cwInd cw1) (addrOf clReturnCallSp))
+    (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
+      (cwByte cw3 10)))))))))))
+
+; Non-tail call in tail position: emit the call (which may or may not
+; produce a value), then return / trap.
+(defn emitTailCall ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let np (tCallNp t)
+    (let nl (tCallNl t)
+    (let csig (let entry (fnFind (unitFns (ecUnit ctx)) np nl) (fnEntrySig entry))
+    (let (cw1 v) (emitCallValue cw env ctx t)
+    (if (icmpEq (fnSigRet csig) (tyNoreturn))
+        (cwcTrap cw1)
+        (emitReturnCoerced cw1 v (ecSig ctx))))))))
+
+; Leaf shape (litint, var, tuple, get-field, addr-of, builtin) in tail
+; position: emit as a value then return.
+(defn emitTailLeaf ((cw i64) (env i64) (ctx i64) (t i64)) i64
+  (let (cw1 v) (emitValue cw env ctx t)
+    (emitReturnCoerced cw1 v (ecSig ctx))))
+
+; "    return v\n" or with ireduce for narrow returns; trap for noreturn
+; (a function declared noreturn that produces a value is a contradiction
+; the elaborator doesn't reject, so we trap to keep emit total).
+(defn emitReturnCoerced ((cw i64) (v i64) (sig i64)) i64
+  (let ret (fnSigRet sig)
+    (if (icmpEq ret (tyNoreturn))
+        (cwcTrap cw)
+    (if (iand (icmpNe ret (tyI32)) (icmpNe ret (tyI8)))
+        (cwcReturn cw v)
+    (if (icmpEq ret (tyI32))
+        (let (cwR vR) (cwiIreduce cw (addrOf clI32Name) v)
+          (cwcReturn cwR vR))
+        (let (cwR vR) (cwiIreduce cw (addrOf clI8Name) v)
+          (cwcReturn cwR vR)))))))
+
+
+; --- Function-level emit -------------------------------------------------
+;
+; For each defn, write:
+;   function %<name>(<param-types>)<ret> <conv> {
+;       <gv0..gvK declarations>
+;       <sig0/fn0 .. sigJ/fnJ declarations>
+;   block0(v0: t0, v1: t1, ...):
+;       <sextend prologue for narrow params>
+;       <body in tail position>
+;   }
+;
+; Entry-block param vids are v0..v(M-1) so they line up with the block
+; header. Narrow params get widened to i64 via sextend; the widened vid
+; is what the body sees in env.
+
+; For a defn body with params P0..PM-1, allocate vid 0..M-1 for the
+; raw block params. Narrow-typed params additionally allocate a
+; widened vid (M, M+1, ...) and bind it in the env. Returns
+; (cw, env, raw-vids, widen-vids-or-minus1) where widen-vids[i] is -1
+; if param i was already i64/ptr.
+(defn allocParamVids ((cw i64) (params i64) (m i64)) i64
+  ; Pass 1: allocate v0..v(M-1) for the raw block params, in order.
+  (let rawBuf (malloc (imul m 8))
+    (let (cw1 _ignored) (allocRawVidsGo cw 0 m rawBuf)
+      ; Pass 2: walk params; for each narrow type allocate a widened vid
+      ; (in order) and bind it in env; for i64/ptr just bind the raw vid.
+      (let widBuf (malloc (imul m 8))
+        (let pBind (bindParamVidsGo cw1 0 m (eenvEmpty) params rawBuf widBuf)
+          (tuple pBind (tuple rawBuf widBuf)))))))
+
+(defn allocRawVidsGo ((cw i64) (i i64) (m i64) (rawBuf i64)) i64
+  (if (icmpEq i m)
+      (tuple cw 0)
+      (let (cw1 rv) (cwFreshV cw)
+        (let _ (storeI64 rv (iadd rawBuf (imul i 8)))
+          (allocRawVidsGo cw1 (iadd i 1) m rawBuf)))))
+
+(defn bindParamVidsGo ((cw i64) (i i64) (m i64) (env i64) (params i64) (rawBuf i64) (widBuf i64)) i64
+  (if (icmpEq i m)
+      (tuple cw env)
+      (let par (listGet params i)
+        (let ty (pTy par)
+          (let np (pNp par)
+            (let nl (pNl par)
+              (let rv (loadI64 (iadd rawBuf (imul i 8)))
+                (if (ior (icmpEq ty (tyI64)) (icmpEq ty (tyPtr)))
+                    (let _ (storeI64 -1 (iadd widBuf (imul i 8)))
+                      (bindParamVidsGo cw (iadd i 1) m
+                                          (eenvExtend env np nl rv)
+                                          params rawBuf widBuf))
+                    (let (cw1 wv) (cwFreshV cw)
+                      (let _ (storeI64 wv (iadd widBuf (imul i 8)))
+                        (bindParamVidsGo cw1 (iadd i 1) m
+                                            (eenvExtend env np nl wv)
+                                            params rawBuf widBuf)))))))))))
+
+; "block0(v0: t0, v1: t1, ...):\n" using the raw vid block. Consumes a
+; fresh block-id so subsequent fresh-b allocations start at block1, to
+; match T0 which calls freshBlock() for the entry block too.
+(defn cwWriteBlock0 ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
+  (let (cwB _) (cwFreshB cw)
+    (cwWriteBlock0Go cwB params rawBuf m)))
+
+(defn cwWriteBlock0Go ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
+  (if (icmpEq m 0)
+      (cwCstr cw (addrOf clBlock0Colon))
+      (let cw1 (cwCstr cw (addrOf clBlockName))
+        (let cw2 (cwByte cw1 48)                      ; '0'
+        (let cw3 (cwByte cw2 40)
+        (let cw4 (cwWriteBlock0Params cw3 params rawBuf m 0)
+        (let cw5 (cwByte cw4 41)
+        (let cw6 (cwByte cw5 58)
+          (cwByte cw6 10)))))))))
+
+(defn cwWriteBlock0Params ((cw i64) (params i64) (rawBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let p (listGet params i)
+        (let rv (loadI64 (iadd rawBuf (imul i 8)))
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+        (let cw2 (cwVid cw1 rv)
+        (let cw3 (cwByte cw2 58)
+        (let cw4 (cwByte cw3 32)
+        (let cw5 (cwTy cw4 (pTy p))
+          (cwWriteBlock0Params cw5 params rawBuf m (iadd i 1)))))))))))
+
+; sextend prologue: for each narrow param, emit "    vWide = sextend.i64 vRaw\n".
+(defn cwWritePrologue ((cw i64) (params i64) (rawBuf i64) (widBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let wv (loadI64 (iadd widBuf (imul i 8)))
+        (if (icmpEq wv -1)
+            (cwWritePrologue cw params rawBuf widBuf m (iadd i 1))
+            (let rv (loadI64 (iadd rawBuf (imul i 8)))
+              (let cw1 (cwInd cw)
+              (let cw2 (cwVid cw1 wv)
+              (let cw3 (cwCstr cw2 (addrOf clEqSp))
+              (let cw4 (cwCstr cw3 (addrOf clSextendSp))
+              (let cw5 (cwVid cw4 rv)
+              (let cw6 (cwByte cw5 10)
+                (cwWritePrologue cw6 params rawBuf widBuf m (iadd i 1)))))))))))))
+
+; Emit one function's full text. Returns a new cw.
+(defn emitFunction ((cw i64) (defnE i64) (unit i64)) i64
+  (let np (defnEntryNp defnE)
+    (let nl (defnEntryNl defnE)
+    (let body (defnEntryBody defnE)
+    (let entry (fnFind (unitFns unit) np nl)
+    (let sig (fnEntrySig entry)
+    (let conv (fnSigConv sig)
+    (let cw0 (cwReset cw conv)
+    (let params (fnSigParams sig)
+    (let m (listLen params)
+    (let (pBind bufs)        (allocParamVids cw0 params m)
+    (let (cw1 env)           pBind
+    (let (rawBuf widBuf)   bufs
+    (let (fnRefs dataRefs)   (collectRefs body (listNew 4) (listNew 4))
+    (let ctx (emitCtx sig unit fnRefs dataRefs)
+    ; -- header --
+    (let cw2 (cwCstr cw1 (addrOf clFnPct))
+    (let cw3 (cwBytes cw2 np nl)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwWriteParamTypes cw4 params 0 m)
+    (let cw6 (cwByte cw5 41)
+    (let cw7 (cwFnRet cw6 (fnSigRet sig))
+    (let cw8 (cwByte cw7 32)
+    (let cw9 (cwConvName cw8 conv)
+    (let cwa (cwCstr cw9 (addrOf clOpenBrace))
+    ; -- declarations preamble --
+    (let cwb (emitDataDecls cwa dataRefs unit 0 (listLen dataRefs))
+    (let cwc (emitFnDecls cwb fnRefs unit 0 (listLen fnRefs))
+    ; -- block0 header --
+    (let cwd (cwWriteBlock0 cwc params rawBuf m)
+    ; -- sextend prologue --
+    (let cwe (cwWritePrologue cwd params rawBuf widBuf m 0)
+    ; -- body in tail position --
+    (let cwf (emitTail cwe env ctx body)
+    ; -- closing brace --
+      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))
+
+
+; --- Unit-level emit ----------------------------------------------------
+;
+; Layout (matches T0 emit.dart):
+;   1. ;@data, ;@externdata, ;@externfunc directives in source order.
+;   2. blank line if any directive was written.
+;   3. one function block per local defn, blank line between consecutive.
+
+(defn emitUnit ((cw i64) (unit i64)) i64
+  (let cw1 (emitDataDirectives cw (unitData unit) 0 (listLen (unitData unit)))
+    (let cw2 (emitExtfnDirectives cw1 (unitFns unit) 0 (listLen (unitFns unit)))
+    (let anyDir (ior (icmpGt (listLen (unitData unit)) 0)
+                      (anyExternFn (unitFns unit) 0 (listLen (unitFns unit))))
+    (let cw3 (if (icmpEq anyDir 1) (cwByte cw2 10) cw2)
+      (emitDefns cw3 unit (unitDefns unit) 0 (listLen (unitDefns unit))))))))
+
+(defn anyExternFn ((tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (fnEntryIsExtern (listGet tbl i)) 1)
+          1
+          (anyExternFn tbl (iadd i 1) n))))
+
+(defn emitDataDirectives ((cw i64) (tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let e (listGet tbl i)
+        (if (icmpEq (dataEntryIsExtern e) 1)
+            ; ;@externdata <name>\n
+            (let cw1 (cwCstr cw (addrOf clDirExtdataSp))
+              (let cw2 (cwBytes cw1 (dataEntryNp e) (dataEntryNl e))
+                (let cw3 (cwByte cw2 10)
+                  (emitDataDirectives cw3 tbl (iadd i 1) n))))
+            ; ;@data <name> "<bytes>"\n
+            (let cw1 (cwCstr cw (addrOf clDirDataSp))
+              (let cw2 (cwBytes cw1 (dataEntryNp e) (dataEntryNl e))
+                (let cw3 (cwByte cw2 32)
+                  (let cw4 (cwEncodeBytes cw3 (dataEntryBp e) (dataEntryBl e))
+                    (let cw5 (cwByte cw4 10)
+                      (emitDataDirectives cw5 tbl (iadd i 1) n))))))))))
+
+; ;@externfunc <name> (<params>) -> <ret>\n  -- only for externs.
+(defn emitExtfnDirectives ((cw i64) (tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let e (listGet tbl i)
+        (if (icmpEq (fnEntryIsExtern e) 0)
+            (emitExtfnDirectives cw tbl (iadd i 1) n)
+            (let cw1 (cwCstr cw (addrOf clDirExtfuncSp))
+              (let cw2 (cwBytes cw1 (fnEntryNp e) (fnEntryNl e))
+                (let cw3 (cwByte cw2 32)
+                (let cw4 (cwByte cw3 40)
+                (let cw5 (cwWriteParamTypes cw4
+                                                (fnSigParams (fnEntrySig e))
+                                                0
+                                                (listLen (fnSigParams (fnEntrySig e))))
+                (let cw6 (cwByte cw5 41)
+                (let cw7 (cwCstr cw6 (addrOf clArrowSp))
+                (let cw8 (cwDirRet cw7 (fnSigRet (fnEntrySig e)))
+                (let cw9 (cwByte cw8 10)
+                  (emitExtfnDirectives cw9 tbl (iadd i 1) n))))))))))))))
+
+(defn emitDefns ((cw i64) (unit i64) (defns i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let cw1 (emitFunction cw (listGet defns i) unit)
+        (let cw2 (if (icmpLt (iadd i 1) n) (cwByte cw1 10) cw1)
+          (emitDefns cw2 unit defns (iadd i 1) n)))))
+
+
+; ---------------------------------------------------------------------------
+; 11. main
+;
+; Reads stdin (the .talma source), runs the pipeline, writes the .clif
+; text to stdout. T0 takes (input.talma, -o output.clif); T1's stage-E
+; main takes stdin and writes stdout. The verification protocol diffs T0's
+; output (via -o /dev/stdout) against T1's output (via < input.talma).
+; ---------------------------------------------------------------------------
+
+; Slurp all of fd into a malloc'd buffer; returns (length, ptr).
+(defn readAll ((fd i32)) i64
+  (let cap 65536
+    (let buf (malloc cap)
+      (readAllGo fd buf cap 0))))
+
+(defn readAllGo ((fd i32) (buf i64) (cap i64) (off i64)) i64
+  (let want (isub cap off)
+    (let n (read fd (iadd buf off) want)
+      (if (icmpLe n 0)
+          (tuple off buf)
+          (let newOff (iadd off n)
+            (if (icmpEq newOff cap)
+                (let newCap (imul cap 2)
+                  (let newBuf (malloc newCap)
+                    (let _ (memcpy newBuf buf newOff)
+                      (readAllGo fd newBuf newCap newOff))))
+                (readAllGo fd buf cap newOff)))))))
+
+(defn main () i32
+  (let (len src) (readAll 0)
+    (let toks (tokenize src len)
+      (let forms (expandDataDecls (parseUnit toks))
+        (let u (elaborate forms)
+          (let out0 (bufNew 4096)
+            (let cw0 (cwMake (ccTail) out0)
+              (let cwf (emitUnit cw0 u)
+                (let buf (cwBuf cwf)
+                  (let _ (write 1 (bufData buf) (bufLen buf))
+                    0))))))))))

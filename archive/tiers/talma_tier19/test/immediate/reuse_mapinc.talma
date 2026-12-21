@@ -1,0 +1,12 @@
+; R1 × T18 reuse interaction: mapInc reconstruct over the immediate-eligible Lst.
+; The T18 transmute (intercept-and-transmute) should fire on the Cons arm
+; (consume-transfer), and the immediate-aware match dispatch + the Nil-immediate
+; default must not break GATE-A/GATE-B. Build then map, ys consumed by sum.
+; Expected exit 0: sum(2..51) = sum(1..50)+50 = 1325; 1325-1325=0.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn mapInc ((xs Lst)) Lst (match xs ((Cons h t) (cons (iadd h 1) (mapInc t))) (_ (nil))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn main () i32 (let xs (buildLA 50) (let ys (mapInc xs) (let s (sumList ys 0) (exit (isub s 1325))))))

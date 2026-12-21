@@ -1,0 +1,4 @@
+(extern "malloc" ((size i64)) ptr)
+(data (Option A) (Some (v A)) (None))
+(use "std/option")
+(defn main () i32 0)

@@ -1,0 +1,21 @@
+; T10b2b adversarial test: deliberate type mismatch between two
+; unrelated user-defined data types. The post-T10b2b checker
+; should reject (useFoo b) because b is Bar-typed and useFoo is
+; declared to take Foo.
+;
+; The malloc extern is declared so the data-decl-without-malloc
+; crash inherited from T10a is avoided (see PROPOSAL §1.11).
+
+(extern "malloc"  ((size i64))                 ptr)
+(extern "exit"    ((code i32))                 noreturn)
+
+(data Foo (Foo (val i64)))
+(data Bar (Bar (val i64)))
+
+; useFoo declared to take Foo; the call site below passes Bar.
+(defn useFoo ((x Foo)) i64 (fooVal x))
+
+(defn main () i32
+  (let b (bar 0)
+    (let _ (useFoo b)
+      0)))

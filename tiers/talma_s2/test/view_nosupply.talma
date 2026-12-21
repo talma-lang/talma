@@ -1,0 +1,5 @@
+; V11 view program omitting extern malloc/memcpy/exit; preludes supply them.
+(defn main () i32
+  (let v (stringSlice "abc" 1 2)
+    (let b (viewByte v 0)
+      (if (icmpEq b 98) (exit 0) (exit 1)))))

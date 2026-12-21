@@ -1,0 +1,6 @@
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abcde"
+    (let imin (isub (isub 0 9223372036854775807) 1)
+      (let v (stringSlice s 0 imin)
+        (exit 0)))))

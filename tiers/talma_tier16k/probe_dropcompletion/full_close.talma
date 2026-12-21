@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+; sumList with match forced non-tail (scrutinee drop fires each frame)
+(defn sumGo ((xs Lst) (acc i64)) i64
+  (let r (match xs ((Cons h t) (sumGo t (iadd acc h))) (_ acc))
+    (iadd r 0)))
+(defn step ((n i64)) i64
+  (let s (let xs (build n (nil)) (sumGo xs 0))   ; xs inTail=0 -> caller scope-end drop fires
+    (iadd s 0)))
+(defn main () i32 (let r (step 5) (exit (isub r (imul (idiv r 251) 251)))))

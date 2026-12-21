@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn useBox ((b Box)) i64 (mkX b))
+(defn g () i64
+  (let b (mk 7)
+    (let r (useBox b)
+      r)))
+(defn main () i32 (exit (g)))

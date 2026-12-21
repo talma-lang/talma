@@ -1,0 +1,14 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))           ; borrowing accessor
+(defn loop ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      0
+      (let _ (rd b)                        ; b to borrowing callee
+        (loop b (isub i 1)))))             ; tail self-recursion
+(defn g () i64
+  (let b (mk 7)
+    (let _ (loop b 3)                      ; NON-tail call to loop
+      (mkX b))))
+(defn main () i32 (exit (g)))

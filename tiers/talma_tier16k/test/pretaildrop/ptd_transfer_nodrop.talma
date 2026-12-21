@@ -1,0 +1,9 @@
+; T16K (18b): a value TRANSFERRED into a Pair must NOT be pre-tail-dropped (the
+; Pair owns it — dropping double-frees). Structural: NO talmaDropBox in f. Exit 7.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+(defn f ((n i64)) i64
+  (let b (mk n) (let p (mkP b) (mkX (mkPA p)))))
+(defn main () i32 (exit (f 7)))

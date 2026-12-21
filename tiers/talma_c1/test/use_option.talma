@@ -1,0 +1,3 @@
+(use "std/option")
+(defn main () i32
+  (match (some i64 1) ((Some i64 v) (if (icmpEq v 1) 0 1)) (_ 1)))

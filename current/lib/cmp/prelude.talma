@@ -1,0 +1,444 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(use "cmp/names")
+(use "cmp/lexer")
+(use "cmp/parser")
+(export formsUseFmt formsUseS3 formsUseString formsUseView injectFmtPrelude injectRcPrelude injectStrPrelude injectUtf8Prelude injectViewPrelude lowerStringLits mergePreludeForms)
+
+
+
+; --- T15 RC runtime-prelude injection -------------------------------------
+;
+; Parse the embedded rcPrelude source and inject its forms into `forms` so
+; every compiled program carries the RC support functions the synthesized
+; walkers/accessor-incs reference. The prelude's two externs (free, exit)
+; are deduped by NAME against the program's existing externs — collectExtern
+; hard-errors on duplicates and has no dedup, so a program that already
+; declares free/exit (as the compiler itself and every golden test do) must
+; NOT receive a second declaration. The prelude's defns (talmaIncRc etc.)
+; are never declared by any program, so they're injected unconditionally.
+;
+; Identity is name-only (externs key by name in fnKnown/collectExtern), so
+; dedup compares the extern's string-literal name slice. Runs BEFORE
+; collectExtern (it produces the forms collectExtern later walks) and before
+; appendDropWalkers (walkers call the prelude fns; prepending keeps the
+; prelude ahead, though pass-1 sig collection makes resolution order-
+; independent). Prelude forms carry no (data ...), so appendDropWalkers
+; synthesizes no walker for them.
+
+; Extract an extern form's name slice as (ptr,len), or (0,0) if not an
+; extern. Used for name-only dedup.
+(defn externName ((form i64)) i64
+  (if (icmpEq (isFormNamed form (addrOf kwExtern)) 0)
+      (tuple 0 0)
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSString))
+            (tuple 0 0)
+            (tuple (sStringPtr nameE) (sStringLen nameE))))))
+
+
+; True iff `forms` already contains an (extern "name" ...) with this name.
+(defn externDeclared ((forms i64) (np i64) (nl i64)) i64
+  (externDeclaredGo forms np nl 0 (listLen forms)))
+
+
+(defn externDeclaredGo ((forms i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let (enp enl) (externName (listGet forms i))
+        (if (iand (icmpNe enp 0) (sliceEq np nl enp enl))
+            1
+            (externDeclaredGo forms np nl (iadd i 1) n)))))
+
+
+; Inject the RC runtime prelude. Parse rcPrelude into forms; for each, if
+; it's an extern already present in `forms`, skip (dedup); otherwise prepend.
+; Returns the augmented forms list.
+(defn injectRcPrelude ((forms i64)) i64
+  (let pre (parseUnit (tokenize (addrOf rcPrelude) (cstrLen (addrOf rcPrelude))))
+    (mergePreludeForms pre 0 (listLen pre) forms)))
+
+
+(defn mergePreludeForms ((pre i64) (i i64) (n i64) (forms i64)) i64
+  (if (icmpEq i n)
+      forms
+      (let f (listGet pre i)
+        (let (enp enl) (externName f)
+          ; extern already declared by the program → skip; else keep.
+          (if (iand (icmpNe enp 0) (externDeclared forms enp enl))
+              (mergePreludeForms pre (iadd i 1) n forms)
+              (mergePreludeForms pre (iadd i 1) n (listPush forms f)))))))
+
+
+; --- s1: compile-time UTF-8 validation and literal lowering ----------------
+;
+; utf8Valid checks RFC 3629 scalar-level well-formedness over a byte range.
+; Every byte is masked with 255 because loadI8 sign-extends (F1).
+(defn utf8ByteAt ((p i64) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+
+(defn utf8Cont ((b i64)) i64
+  (iand (icmpGe b 128) (icmpLe b 191)))
+
+
+(defn utf8SecondOk3 ((b0 i64) (b1 i64)) i64
+  (if (icmpEq b0 224)
+      (iand (icmpGe b1 160) (icmpLe b1 191))
+      (if (icmpEq b0 237)
+          (iand (icmpGe b1 128) (icmpLe b1 159))
+          (utf8Cont b1))))
+
+
+(defn utf8SecondOk4 ((b0 i64) (b1 i64)) i64
+  (if (icmpEq b0 240)
+      (iand (icmpGe b1 144) (icmpLe b1 191))
+      (if (icmpEq b0 244)
+          (iand (icmpGe b1 128) (icmpLe b1 143))
+          (utf8Cont b1))))
+
+
+(defn utf8ValidGo ((p i64) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      1
+      (let b0 (utf8ByteAt p i)
+        (if (icmpLt b0 128)
+            (utf8ValidGo p n (iadd i 1))
+            (if (icmpLt b0 194)
+                0
+                (if (icmpLt b0 224)
+                    (if (icmpGe (iadd i 1) n)
+                        0
+                        (let b1 (utf8ByteAt p (iadd i 1))
+                          (if (icmpEq (utf8Cont b1) 0)
+                              0
+                              (utf8ValidGo p n (iadd i 2)))))
+                    (if (icmpLt b0 240)
+                        (if (icmpGe (iadd i 2) n)
+                            0
+                            (let b1 (utf8ByteAt p (iadd i 1))
+                              (let b2 (utf8ByteAt p (iadd i 2))
+                                (if (icmpEq (utf8SecondOk3 b0 b1) 0)
+                                    0
+                                    (if (icmpEq (utf8Cont b2) 0)
+                                        0
+                                        (utf8ValidGo p n (iadd i 3)))))))
+                        (if (icmpLt b0 245)
+                            (if (icmpGe (iadd i 3) n)
+                                0
+                                (let b1 (utf8ByteAt p (iadd i 1))
+                                  (let b2 (utf8ByteAt p (iadd i 2))
+                                    (let b3 (utf8ByteAt p (iadd i 3))
+                                      (if (icmpEq (utf8SecondOk4 b0 b1) 0)
+                                          0
+                                          (if (iand (utf8Cont b2) (utf8Cont b3))
+                                              (utf8ValidGo p n (iadd i 4))
+                                              0))))))
+                            0))))))))
+
+
+(defn utf8Valid ((p i64) (n i64)) i64
+  (utf8ValidGo p n 0))
+
+
+; Collect the names of existing (bytes ...) and (externData ...) forms into a
+; DataEntry table so literal symbol names never collide (collectData rejects
+; duplicates with errDupData).
+(defn collectDataNames ((forms i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (listGet forms i)
+        (if (icmpEq (sTag f) (tagSList))
+            (let acc1 (if (iand (icmpGt (sListCount f) 1)
+                                (ior (isFormNamed f (addrOf kwBytes))
+                                     (isFormNamed f (addrOf kwExternD))))
+                           (let nameE (formItem f 1)
+                             (if (icmpEq (sTag nameE) (tagSIdent))
+                                 (listPush acc (dataEntry (sIdentPtr nameE)
+                                                (sIdentLen nameE) 0 0 0))
+                                 (if (icmpEq (sTag nameE) (tagSString))
+                                     (listPush acc (dataEntry (sStringPtr nameE)
+                                                    (sStringLen nameE) 0 0 0))
+                                     acc)))
+                           acc)
+              (collectDataNames forms (iadd i 1) n acc1))
+            (collectDataNames forms (iadd i 1) n acc)))))
+
+
+; Literal lowering state is a raw 4-tuple: (out-forms flag counter data-tbl).
+(defn lslOut ((st i64)) i64 (getField st 0))
+
+(defn lslFlag ((st i64)) i64 (getField st 1))
+
+(defn lslCnt ((st i64)) i64 (getField st 2))
+
+(defn lslTbl ((st i64)) i64 (getField st 3))
+
+
+; Choose a fresh __strlitN name (returns np, nl, next-counter as a raw 3-tuple).
+(defn lslFreshName ((tbl i64) (k i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf strlitPrefix))
+      (let b2 (bufPushDec b1 k)
+        (let np (bufData b2)
+          (let nl (bufLen b2)
+            (if (icmpEq (dataKnown tbl np nl) 0)
+                (tuple np nl (iadd k 1))
+                (lslFreshName tbl (iadd k 1)))))))))
+
+
+(defn makeAddrOfLitForm ((line i64) (col i64) (np i64) (nl i64)) i64
+  (let a0 (listNew 2)
+    (let a1 (listPush a0 (synthCstrIdent line col (addrOf kwAddrof)))
+      (makeSList line col (listPush a1 (synthIdent line col np nl))))))
+
+
+(defn makeStrCopyLitForm ((line i64) (col i64) (addrF i64) (len i64)) i64
+  (let a0 (listNew 3)
+    (let a1 (listPush a0 (synthCstrIdent line col (addrOf biStringCopy)))
+      (let a2 (listPush a1 addrF)
+        (makeSList line col (listPush a2 (sInt line col len)))))))
+
+
+(defn makeBytesForm ((line i64) (col i64) (np i64) (nl i64) (payload i64)) i64
+  (let a0 (listNew 3)
+    (let a1 (listPush a0 (synthCstrIdent line col (addrOf kwBytes)))
+      (let a2 (listPush a1 (synthIdent line col np nl))
+        (makeSList line col (listPush a2 payload))))))
+
+
+(defn replaceFormItemGo ((f Surface) (n i64) (i i64) (idx i64) (newItem i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (makeSList (sLine f) (sCol f) acc)
+      (let item (if (icmpEq i idx) newItem (formItem f i))
+        (replaceFormItemGo f n (iadd i 1) idx newItem (listPush acc item)))))
+
+
+(defn replaceFormItem ((f Surface) (idx i64) (newItem i64)) i64
+  (replaceFormItemGo f (sListCount f) 0 idx newItem (listNew (sListCount f))))
+
+
+; Lower every SString in a defn body to (stringCopy (addrOf __strlitN) len)
+; and append the matching top-level (bytes __strlitN "payload") form.
+(defn lowerStrNode ((node Surface) (st i64)) i64
+  (let line (sLine node)
+    (let col (sCol node)
+      (let p (sStringPtr node)
+        (let len (sStringLen node)
+          (let _ (if (icmpEq (utf8Valid p len) 0)
+                     (lexDie line col (addrOf errIllFormedLit))
+                     0)
+            (let fresh (lslFreshName (lslTbl st) (lslCnt st))
+              (let nameP (getField fresh 0)
+                (let nameL (getField fresh 1)
+                  (let nextK (getField fresh 2)
+                    (let addrF (makeAddrOfLitForm line col nameP nameL)
+                      (let callF (makeStrCopyLitForm line col addrF len)
+                        (let dataF (makeBytesForm line col nameP nameL node)
+                          (let out1 (listPush (lslOut st) dataF)
+                            (let tbl1 (listPush (lslTbl st)
+                                         (dataEntry nameP nameL 0 0 0))
+                              (tuple callF (tuple out1 1 nextK tbl1)))))))))))))))))
+
+
+(defn lowerExpr ((node Surface) (st i64)) i64
+  (let tg (sTag node)
+    (if (icmpEq tg (tagSString))
+        (lowerStrNode node st)
+        (if (icmpEq tg (tagSList))
+            (lowerExprList node st 0 (sListCount node) (listNew 4))
+            (tuple node st)))))
+
+
+(defn lowerExprList ((node Surface) (st i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (tuple (makeSList (sLine node) (sCol node) acc) st)
+      (let (newItem newSt) (lowerExpr (formItem node i) st)
+        (lowerExprList node newSt (iadd i 1) n (listPush acc newItem)))))
+
+
+(defn lowerStringLitsGo ((forms i64) (i i64) (n i64) (st i64)) i64
+  (if (icmpEq i n)
+      (tuple (lslOut st) (lslFlag st))
+      (let f (listGet forms i)
+        (if (isFormNamed f (addrOf kwDefn))
+            (if (icmpGe (sListCount f) 5)
+                (let (newBody newSt) (lowerExpr (formItem f 4) st)
+                  (let newF (replaceFormItem f 4 newBody)
+                    (lowerStringLitsGo forms (iadd i 1) n
+                      (tuple (listPush (lslOut newSt) newF)
+                             (lslFlag newSt) (lslCnt newSt) (lslTbl newSt)))))
+                (lowerStringLitsGo forms (iadd i 1) n
+                  (tuple (listPush (lslOut st) f) (lslFlag st)
+                         (lslCnt st) (lslTbl st))))
+            (lowerStringLitsGo forms (iadd i 1) n
+              (tuple (listPush (lslOut st) f) (lslFlag st)
+                     (lslCnt st) (lslTbl st)))))))
+
+
+(defn lowerStringLits ((forms i64)) i64
+  (let tbl0 (collectDataNames forms 0 (listLen forms) (listNew 16))
+    (let st0 (tuple (listNew 16) 0 0 tbl0)
+      (lowerStringLitsGo forms 0 (listLen forms) st0))))
+
+
+; Scan expanded forms for an SIdent naming String or a string builtin.
+(defn nodeUsesStringList ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesString (formItem node i)) 1)
+          1
+          (nodeUsesStringList node (iadd i 1) n))))
+
+
+(defn nodeUsesString ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSIdent))
+      (if (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf tyStringName))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringCopy))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringLen))
+               (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringByte)))))
+          1
+          0)
+      (if (icmpEq (sTag node) (tagSList))
+          (nodeUsesStringList node 0 (sListCount node))
+          0)))
+
+
+(defn formsUseStringList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesString (listGet forms i)) 1)
+          1
+          (formsUseStringList forms (iadd i 1) n))))
+
+
+(defn formsUseString ((forms i64)) i64
+  (formsUseStringList forms 0 (listLen forms)))
+
+
+; Scan expanded forms for an SIdent naming StringView or a view builtin.
+; Inject the string prelude; externs are deduped against the program's own.
+(defn injectStrPrelude ((forms i64)) i64
+  (let pre (parseUnit (tokenize (addrOf strPrelude) (cstrLen (addrOf strPrelude))))
+    (mergePreludeForms pre 0 (listLen pre) forms)))
+
+
+(defn nodeUsesViewList ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesView (formItem node i)) 1)
+          1
+          (nodeUsesViewList node (iadd i 1) n))))
+
+
+(defn nodeUsesView ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSIdent))
+      (if (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf tyStringViewName))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringSlice))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biViewSlice))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biViewLen))
+               (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biViewByte))))))
+          1
+          0)
+      (if (icmpEq (sTag node) (tagSList))
+          (nodeUsesViewList node 0 (sListCount node))
+          0)))
+
+
+(defn formsUseViewList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesView (listGet forms i)) 1)
+          1
+          (formsUseViewList forms (iadd i 1) n))))
+
+
+(defn formsUseView ((forms i64)) i64
+  (formsUseViewList forms 0 (listLen forms)))
+
+
+; Scan expanded forms for an SIdent naming one of the eight s3 UTF-8 builtins.
+(defn injectViewPrelude ((forms i64)) i64
+  (let pre (parseUnit (tokenize (addrOf viewPrelude) (cstrLen (addrOf viewPrelude))))
+    (mergePreludeForms pre 0 (listLen pre) forms)))
+
+
+(defn nodeUsesS3List ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesS3 (formItem node i)) 1)
+          1
+          (nodeUsesS3List node (iadd i 1) n))))
+
+
+(defn nodeUsesS3 ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSIdent))
+      (if (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biBytesValid))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringValid))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biViewValid))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biStringCopyValid))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biUtf8DecodeAt))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biViewDecodeAt))
+          (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biUtf8ScalarLen))
+               (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biUtf8Encode)))))))))
+          1
+          0)
+      (if (icmpEq (sTag node) (tagSList))
+          (nodeUsesS3List node 0 (sListCount node))
+          0)))
+
+
+(defn formsUseS3List ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesS3 (listGet forms i)) 1)
+          1
+          (formsUseS3List forms (iadd i 1) n))))
+
+
+(defn formsUseS3 ((forms i64)) i64
+  (formsUseS3List forms 0 (listLen forms)))
+
+
+; Scan expanded forms for an SIdent naming formatInt or formatScalar (s4).
+(defn injectUtf8Prelude ((forms i64)) i64
+  (let pre (parseUnit (tokenize (addrOf utf8Prelude) (cstrLen (addrOf utf8Prelude))))
+    (mergePreludeForms pre 0 (listLen pre) forms)))
+
+
+(defn nodeUsesFmtList ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesFmt (formItem node i)) 1)
+          1
+          (nodeUsesFmtList node (iadd i 1) n))))
+
+
+(defn nodeUsesFmt ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSIdent))
+      (if (ior (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biFormatInt))
+               (sliceEqCstr (sIdentPtr node) (sIdentLen node) (addrOf biFormatScalar)))
+          1
+          0)
+      (if (icmpEq (sTag node) (tagSList))
+          (nodeUsesFmtList node 0 (sListCount node))
+          0)))
+
+
+(defn formsUseFmtList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesFmt (listGet forms i)) 1)
+          1
+          (formsUseFmtList forms (iadd i 1) n))))
+
+
+(defn formsUseFmt ((forms i64)) i64
+  (formsUseFmtList forms 0 (listLen forms)))
+(defn injectFmtPrelude ((forms i64)) i64
+  (let pre (parseUnit (tokenize (addrOf fmtPrelude) (cstrLen (addrOf fmtPrelude))))
+    (mergePreludeForms pre 0 (listLen pre) forms)))
+
+

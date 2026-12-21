@@ -1,0 +1,11 @@
+; T23 §4 E2′ completeness fixture (the audit's tightening): a non-tail
+; self-recursion whose body has a bare constructor (TTuple) in operand position
+; — (iadd (boxVal ..) ..). No TLet, so the original E2 (no TLet/TSwitch/TLambda)
+; would have ADMITTED it, but it constructs heap. E2′ (no TTuple anywhere)
+; EXCLUDES it. Gate: byte-identical parent==child.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn boxlen ((n i64)) i64
+  (if (icmpLt n 1) 0 (iadd (mkX (mk n)) (boxlen (isub n 1)))))
+(defn main () i32 (exit (boxlen 4)))

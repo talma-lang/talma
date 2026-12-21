@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+(defn lenOf ((xs Lst)) i64 (loadI64 (isub xs 8)))   ; inline-ish; but call -> arg-inc. avoid.
+(defn step ((n i64)) i64
+  (let r (let xs (build n (nil)) 0)   ; xs built, NOT consumed, value of r is 0 -> xs inTail=0, dead
+    (iadd r 0)))
+(defn main () i32 (exit (step 5)))

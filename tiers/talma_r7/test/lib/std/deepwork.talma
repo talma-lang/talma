@@ -1,0 +1,338 @@
+; Fixture-local deep-stack probe helpers shared by the four tool-shape fixtures.
+; No data types here; raw heap nodes and a flat depth table use explicit release.
+(export dwMethod dwDepth dwExpectedPack dwEmitResult dwEmitLimit dwEmitBuild dwEmitDropped
+        dwRunRaw dwA dwB dwKindFor dwNullPtr)
+(use "std/args")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+
+(bytes dwArg "................................................................")
+(bytes dwOut "........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(bytes dwZero "........")
+(bytes dwLitResult "RESULT \0")
+(bytes dwLitLimit "LIMIT \0")
+(bytes dwLitBuild "BUILD \0")
+(bytes dwLitDropped "DROPPED \0")
+(bytes dwNameBdu "bdu\0")
+(bytes dwNameBjq "bjq\0")
+(bytes dwNameBfd "bfd\0")
+(bytes dwNameBgrep "bgrep\0")
+(bytes dwLitNl "\n\0")
+
+(defn dwNullPtr () ptr
+  (let _ (storeI64 0 (addrOf dwZero))
+    (loadPtr (addrOf dwZero))))
+
+(defn dwArgGet ((argc i64) (argv ptr) (idx i64)) i64
+  (let rc (argInto argc argv idx (addrOf dwArg) 60)
+    (if (icmpLt rc 0) -1 rc)))
+
+(defn dwArgByte ((i i64)) i64
+  (iand (loadI8 (iadd (addrOf dwArg) i)) 255))
+
+; Method argument: rec=0 work=1 flat=2 bounded=3 build=4 drop=5.
+(defn dwMethod ((argc i64) (argv ptr)) i64
+  (let n (dwArgGet argc argv 1)
+    (if (icmpLt n 0)
+        -1
+        (let b0 (dwArgByte 0)
+          (if (icmpEq b0 114) 0
+            (if (icmpEq b0 119) 1
+              (if (icmpEq b0 102) 2
+                (if (icmpEq b0 100) 5
+                  (if (icmpEq b0 98)
+                      (if (icmpGt n 1)
+                          (let b1 (dwArgByte 1)
+                            (if (icmpEq b1 111) 3
+                              (if (icmpEq b1 117) 4 -1)))
+                          -1)
+                      -1)))))))))
+
+(defn dwDepthParse ((p ptr) (n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let d (isub (iand (loadI8 (iadd p i)) 255) 48)
+        (if (ior (icmpLt d 0) (icmpGt d 9))
+            -1
+            (dwDepthParse p n (iadd i 1) (iadd (imul acc 10) d))))))
+
+(defn dwDepth ((argc i64) (argv ptr)) i64
+  (let n (dwArgGet argc argv 2)
+    (if (icmpLt n 0) -1 (dwDepthParse (addrOf dwArg) n 0 0))))
+
+(defn dwPutLit ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf dwOut) off))
+          (dwPutLit (iadd lit 1) (iadd off 1))))))
+
+(defn dwPutDecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (dwPutDecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf dwOut) off1))
+          (iadd off1 1)))))
+
+(defn dwPutDec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf dwOut) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf dwOut) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf dwOut) off))
+            (iadd off 1))
+          (dwPutDecGo v off))))
+
+(defn dwPutShape ((shape i64) (off i64)) i64
+  (if (icmpEq shape 0) (dwPutLit (addrOf dwNameBdu) off)
+    (if (icmpEq shape 1) (dwPutLit (addrOf dwNameBjq) off)
+      (if (icmpEq shape 2) (dwPutLit (addrOf dwNameBfd) off)
+        (dwPutLit (addrOf dwNameBgrep) off)))))
+
+(defn dwPutSp ((off i64)) i64
+  (let _ (storeI8 32 (iadd (addrOf dwOut) off))
+    (iadd off 1)))
+
+(defn dwFlush ((off i64)) i64
+  (if (icmpEq off 0)
+      0
+      (let w (write 1 (addrOf dwOut) off)
+        (if (icmpEq w off) 0 1))))
+
+(defn dwEmitLine ((lit ptr) (shape i64) (d1 i64) (d2 i64) (d3 i64)) i64
+  (let o0 (dwPutLit lit 0)
+    (let o1 (dwPutShape shape o0)
+      (let o2 (dwPutSp o1)
+        (let o3 (dwPutDec d1 o2)
+          (let o4 (dwPutSp o3)
+            (let o5 (dwPutDec d2 o4)
+              (let o6
+                (if (icmpEq lit (addrOf dwLitLimit))
+                    o5
+                    (let o6a (dwPutSp o5)
+                      (dwPutDec d3 o6a)))
+                (let o7 (dwPutLit (addrOf dwLitNl) o6)
+                  (dwFlush o7))))))))))
+
+(defn dwEmitResult ((shape i64) (d i64) (count i64) (sum i64)) i64
+  (dwEmitLine (addrOf dwLitResult) shape d count sum))
+
+(defn dwEmitLimit ((shape i64) (d i64) (limit i64)) i64
+  (let o0 (dwPutLit (addrOf dwLitLimit) 0)
+    (let o1 (dwPutShape shape o0)
+      (let o2 (dwPutSp o1)
+        (let o3 (dwPutDec d o2)
+          (let o4 (dwPutSp o3)
+            (let o5 (dwPutDec limit o4)
+              (let o6 (dwPutLit (addrOf dwLitNl) o5)
+                (dwFlush o6)))))))))
+
+(defn dwEmitBuild ((shape i64) (d i64) (count i64) (sum i64)) i64
+  (dwEmitLine (addrOf dwLitBuild) shape d count sum))
+
+(defn dwEmitDropped ((shape i64) (d i64) (count i64) (sum i64)) i64
+  (dwEmitLine (addrOf dwLitDropped) shape d count sum))
+
+; Deterministic payload fields per shape and 0-based index i.
+; bdu: a = size 1000+(i%8), b = path length 1+(i%5)
+; bjq: a = scalar 10+(i%13), b = key length 1+(i%3), kind 2/3 alternates obj/arr
+; bfd: a = segment length 2+(i%5), b = error code 3+(i%4)
+; bgrep: a = match flag 1 for even i else 0, b = checksum 1+(i%251)
+(defn dwA ((shape i64) (i i64)) i64
+  (if (icmpEq shape 0) (iadd 1000 (irem i 8))
+    (if (icmpEq shape 1) (iadd 10 (irem i 13))
+      (if (icmpEq shape 2) (iadd 2 (irem i 5))
+        (if (icmpEq (irem i 2) 0) 1 0)))))
+
+(defn dwB ((shape i64) (i i64)) i64
+  (if (icmpEq shape 0) (iadd 1 (irem i 5))
+    (if (icmpEq shape 1) (iadd 1 (irem i 3))
+      (if (icmpEq shape 2) (iadd 3 (irem i 4))
+        (iadd 1 (irem i 251))))))
+
+(defn dwKindFor ((shape i64) (i i64)) i64
+  (if (icmpEq shape 1)
+      (if (icmpEq (irem i 2) 0) 2 3)
+      1))
+
+(defn dwCountContrib ((shape i64) (a i64) (b i64)) i64
+  (if (icmpEq shape 3) a 1))
+
+(defn dwSumContrib ((shape i64) (a i64) (b i64)) i64
+  (if (icmpEq shape 3) b
+    (if (icmpEq shape 1)
+        (if (icmpGe b 1) a -1)
+      (iadd a b))))
+
+(defn dwPackOne ((shape i64) (a i64) (b i64) (k i64)) i64
+  (if (icmpLt k 1)
+      -999999
+      (let c (dwCountContrib shape a b)
+        (let s (dwSumContrib shape a b)
+          (if (icmpLt s 0)
+              -999999
+              (iadd (imul c 4294967296) s))))))
+
+(defn dwExpectedPack ((shape i64) (i i64) (d i64) (pack i64)) i64
+  (if (icmpGe i d)
+      pack
+      (dwExpectedPack shape (iadd i 1) d
+        (iadd pack (dwPackOne shape (dwA shape i) (dwB shape i) (dwKindFor shape i))))))
+
+; Raw node layout: +0 a i64, +8 b i64, +16 next ptr, +24 kind i64 (0 sentinel).
+(defn dwNewSentinel () ptr
+  (let node (malloc 32)
+    (let _ (storeI64 0 node)
+      (let _ (storeI64 0 (iadd node 8))
+        (let _ (storePtr (dwNullPtr) (iadd node 16))
+          (let _ (storeI64 0 (iadd node 24))
+            node))))))
+
+(defn dwBuildRaw ((shape i64) (i i64) (d i64) (acc ptr)) ptr
+  (if (icmpGe i d)
+      acc
+      (let node (malloc 32)
+        (let _ (storeI64 (dwA shape i) node)
+          (let _ (storeI64 (dwB shape i) (iadd node 8))
+            (let _ (storePtr acc (iadd node 16))
+              (let _ (storeI64 (dwKindFor shape i) (iadd node 24))
+                (dwBuildRaw shape (iadd i 1) d node))))))))
+
+(defn dwFreeRaw ((cur ptr)) i64
+  (if (icmpEq cur 0)
+      0
+      (let next (loadPtr (iadd cur 16))
+        (let _ (free cur)
+          (dwFreeRaw next)))))
+
+(defn dwBuildChain ((shape i64) (d i64)) ptr
+  (let s (dwNewSentinel)
+    (dwBuildRaw shape 0 d s)))
+
+; Non-tail recursive traversal without a guard.
+(defn dwPackRec ((shape i64) (cur ptr)) i64
+  (if (icmpEq (loadI64 (iadd cur 24)) 0)
+      0
+      (let a (loadI64 cur)
+        (let b (loadI64 (iadd cur 8))
+          (let k (loadI64 (iadd cur 24))
+            (let next (loadPtr (iadd cur 16))
+              (let one (dwPackOne shape a b k)
+                (if (icmpLt one 0)
+                    one
+                    (iadd one (dwPackRec shape next))))))))))
+
+; Explicit heap worklist traversal (tail-recursive driver).
+(defn dwWorkWalk ((shape i64) (wl ptr) (sp i64) (pack i64)) i64
+  (if (icmpLe sp 0)
+      pack
+      (let idx (isub sp 1)
+        (let cur (loadPtr (iadd wl (imul idx 8)))
+          (let k (loadI64 (iadd cur 24))
+            (if (icmpEq k 0)
+                (dwWorkWalk shape wl idx pack)
+                (let a (loadI64 cur)
+                  (let b (loadI64 (iadd cur 8))
+                    (let next (loadPtr (iadd cur 16))
+                      (let one (dwPackOne shape a b k)
+                        (if (icmpLt one 0)
+                            one
+                            (if (icmpEq next 0)
+                                (dwWorkWalk shape wl idx (iadd pack one))
+                                (let _ (storePtr next (iadd wl (imul idx 8)))
+                                  (dwWorkWalk shape wl (iadd idx 1) (iadd pack one)))))))))))))))
+
+(defn dwRunWork ((shape i64) (d i64)) i64
+  (let root (dwBuildChain shape d)
+    (let wl (malloc (imul (iadd d 1) 8))
+      (let _ (storePtr root wl)
+        (let pack (dwWorkWalk shape wl 1 0)
+          (let _ (dwFreeRaw root)
+            (let _ (free wl)
+              (let count (idiv pack 4294967296)
+                (let sum (irem pack 4294967296)
+                  (dwEmitResult shape d count sum))))))))))
+
+; Flat depth-indexed table: three i64 slots (a, b, kind) per depth.
+(defn dwFlatFill ((shape i64) (tbl ptr) (i i64) (d i64)) i64
+  (if (icmpGe i d)
+      0
+      (let base (iadd tbl (imul (imul i 3) 8))
+        (let _ (storeI64 (dwA shape i) base)
+          (let _ (storeI64 (dwB shape i) (iadd base 8))
+            (let _ (storeI64 (dwKindFor shape i) (iadd base 16))
+              (dwFlatFill shape tbl (iadd i 1) d)))))))
+
+(defn dwFlatWalk ((shape i64) (tbl ptr) (i i64) (d i64) (pack i64)) i64
+  (if (icmpGe i d)
+      pack
+      (let base (iadd tbl (imul (imul i 3) 8))
+        (let a (loadI64 base)
+          (let b (loadI64 (iadd base 8))
+            (let k (loadI64 (iadd base 16))
+              (let one (dwPackOne shape a b k)
+                (if (icmpLt one 0)
+                    one
+                    (dwFlatWalk shape tbl (iadd i 1) d (iadd pack one))))))))))
+
+(defn dwRunFlat ((shape i64) (d i64)) i64
+  (let tbl (malloc (imul (iadd (imul d 3) 1) 8))
+    (let _ (dwFlatFill shape tbl 0 d)
+      (let pack (dwFlatWalk shape tbl 0 d 0)
+        (let _ (free tbl)
+          (let count (idiv pack 4294967296)
+            (let sum (irem pack 4294967296)
+              (dwEmitResult shape d count sum))))))))
+
+; Bounded recursion: guard depth >= limit before descending into a payload node.
+; The sentinel check comes first so depth d == limit succeeds.
+(defn dwPackBound ((shape i64) (cur ptr) (depth i64) (limit i64)) i64
+  (let k (loadI64 (iadd cur 24))
+    (if (icmpEq k 0)
+        0
+        (if (icmpGe depth limit)
+            -1
+            (let a (loadI64 cur)
+              (let b (loadI64 (iadd cur 8))
+                (let next (loadPtr (iadd cur 16))
+                  (let one (dwPackOne shape a b k)
+                    (if (icmpLt one 0)
+                        one
+                        (let rest (dwPackBound shape next (iadd depth 1) limit)
+                          (if (icmpEq rest -1)
+                              -1
+                              (iadd one rest))))))))))))
+
+(defn dwRunBounded ((shape i64) (d i64)) i64
+  (let root (dwBuildChain shape d)
+    (let pack (dwPackBound shape root 0 4096)
+      (let _ (dwFreeRaw root)
+        (if (icmpEq pack -1)
+            (let _ (dwEmitLimit shape d 4096) 64)
+            (let count (idiv pack 4294967296)
+              (let sum (irem pack 4294967296)
+                (let _ (dwEmitResult shape d count sum) 0))))))))
+
+(defn dwRunRaw ((shape i64) (method i64) (d i64)) i64
+  (if (icmpLt d 0)
+      -1
+      (if (icmpEq method 0)
+          (let root (dwBuildChain shape d)
+            (let pack (dwPackRec shape root)
+              (let _ (dwFreeRaw root)
+                (if (icmpLt pack 0)
+                    -1
+                    (let count (idiv pack 4294967296)
+                      (let sum (irem pack 4294967296)
+                        (let _ (dwEmitResult shape d count sum) 0)))))))
+          (if (icmpEq method 1)
+              (dwRunWork shape d)
+              (if (icmpEq method 2)
+                  (dwRunFlat shape d)
+                  (if (icmpEq method 3)
+                      (dwRunBounded shape d)
+                      -1))))))

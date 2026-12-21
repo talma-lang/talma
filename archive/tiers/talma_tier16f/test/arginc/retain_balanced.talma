@@ -1,0 +1,20 @@
+; T16D arg-inc test: callee RETAINS a heap arg, binding in a non-tail
+; (scope-end-drop-firing) scope. The arg-pass inc balances T15's existing
+; transfer-blind scope-end drop so the retained reference stays live.
+;
+; WITHOUT arg-inc (frozen T16c): mk(rc1) -> stash retains into cell (no inc) ->
+; scope-end talmaDropBox frees it (rc1->0) -> read via cell -> poison UAF, exit
+; 170. This is finding 4's hazard FIRING in T16c on a retain (not merely latent).
+; WITH arg-inc: stash's arg inc'd (rc1->2), scope-end drop (rc2->1), cell holds
+; the live rc1 ref -> exit 7. The poison instrument staying SILENT is the fix.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn stash ((cell i64) (b Box)) i64 (let _ (storeI64 b cell) 0))
+(defn g ((c i64)) i64
+  (let cell (malloc 8)
+    (let r (let b (mk 7)
+              (let _ (stash cell b)
+                42))
+      (mkX (loadI64 cell)))))
+(defn main () i32 (exit (g 0)))

@@ -1,0 +1,16 @@
+; G4 positive: (stringCopy p 3) copies the three bytes.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(bytes src "abc")
+(defn main () i32
+  (let ok (let s (stringCopy (addrOf src) 3)
+            (let l (stringLen s)
+              (let b0 (stringByte s 0)
+                (let b1 (stringByte s 1)
+                  (let b2 (stringByte s 2)
+                    (let c1 (icmpEq l 3)
+                      (let c2 (icmpEq b0 97)
+                        (let c3 (icmpEq b1 98)
+                          (let c4 (icmpEq b2 99)
+                            (iand c1 (iand c2 (iand c3 c4))))))))))))
+    (if ok (exit 0) (exit 1))))

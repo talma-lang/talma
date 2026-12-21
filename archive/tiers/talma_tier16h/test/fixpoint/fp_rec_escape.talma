@@ -1,0 +1,18 @@
+; T16H fixpoint test — recursive escape stays escape (the convergence soundness
+; arm). rloop RETURNS b on the base case (escape) and tail-self-recurses. The
+; optimistic-borrow start must be FORCED to escape by the return evidence,
+; propagating through the cycle. T16H keeps b's inc at g's NON-tail call; runs
+; clean. If the fixpoint spuriously proved borrow (eliding the inc), the
+; returned-then-read b would be under-counted.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rloop ((b Box) (i i64)) Box
+  (if (icmpEq i 0)
+      b
+      (rloop b (isub i 1))))
+(defn g () i64
+  (let b (mk 7)
+    (let r (rloop b 2)
+      (mkX r))))
+(defn main () i32 (exit (g)))

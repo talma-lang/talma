@@ -1,0 +1,78 @@
+; talma_s3 JSON \u escape parse/join library.
+;
+; Parse/join only: jsonEscapeScalar returns a packed (scalar << 8) | consumed
+; value or -1. It does not encode and takes no output buffer; callers use the
+; s3 utf8ScalarLen/utf8Encode primitives on the returned scalar.
+;
+; p is an i64 pointer parameter and uses the normal inherited pointer/int
+; bridge for iadd/loadI8, as the s1/s2 preludes do.
+;
+; Bounds guards use remaining-length comparisons only: reject n < 0 and
+; at < 0, reject at > n, then reject (isub n at) < 4/6/12 before any read.
+; No guard forms at + k.
+
+; Return 0..15 for ASCII hex, -1 otherwise.
+(defn jsonHexVal ((b i64)) i64
+  (if (iand (icmpGe b 48) (icmpLe b 57))
+      (isub b 48)
+      (if (iand (icmpGe b 65) (icmpLe b 70))
+          (iadd (isub b 65) 10)
+          (if (iand (icmpGe b 97) (icmpLe b 102))
+              (iadd (isub b 97) 10)
+              -1))))
+
+; Parse four hex digits at p+at into a 16-bit unit, or -1.
+(defn jsonU4 ((p i64) (n i64) (at i64)) i64
+  (if (icmpLt n 0)
+    -1
+    (if (icmpLt at 0)
+    -1
+    (if (icmpGt at n)
+    -1
+    (if (icmpLt (isub n at) 4)
+    -1
+    (let q (iadd p at)
+  (let h0 (jsonHexVal (iand (loadI8 q) 255))
+  (let h1 (jsonHexVal (iand (loadI8 (iadd q 1)) 255))
+  (let h2 (jsonHexVal (iand (loadI8 (iadd q 2)) 255))
+  (let h3 (jsonHexVal (iand (loadI8 (iadd q 3)) 255))
+  (if (ior (icmpLt h0 0) (ior (icmpLt h1 0) (ior (icmpLt h2 0) (icmpLt h3 0))))
+    -1
+    (ior (ishl h0 12) (ior (ishl h1 8) (ior (ishl h2 4) h3))))))))))))))
+
+; Parse \uXXXX (and a low-surrogate escape when the first code unit is a
+; high surrogate). Returns (scalar << 8) | consumed (6 or 12), or -1.
+; Accepts BMP scalars including NUL and noncharacters; rejects lone high
+; and lone low surrogates and high surrogates followed by non-low input.
+(defn jsonEscapeScalar ((p i64) (n i64) (at i64)) i64
+  (if (icmpLt n 0)
+    -1
+    (if (icmpLt at 0)
+    -1
+    (if (icmpGt at n)
+    -1
+    (if (icmpLt (isub n at) 6)
+    -1
+    (let q (iadd p at)
+  (if (icmpEq (iand (loadI8 q) 255) 92)
+    (if (icmpEq (iand (loadI8 (iadd q 1)) 255) 117)
+    (let hi (jsonU4 p n (iadd at 2))
+  (if (icmpLt hi 0)
+    -1
+    (if (iand (icmpGe hi 55296) (icmpLe hi 56319))
+    (if (icmpLt (isub n at) 12)
+    -1
+    (if (icmpEq (iand (loadI8 (iadd q 6)) 255) 92)
+    (if (icmpEq (iand (loadI8 (iadd q 7)) 255) 117)
+    (let lo (jsonU4 p n (iadd at 8))
+  (if (iand (icmpGe lo 56320) (icmpLe lo 57343))
+    (let scalar (iadd 65536 (iadd (ishl (isub hi 55296) 10) (isub lo 56320)))
+  (ior (ishl scalar 8) 12))
+    -1))
+    -1)
+    -1))
+    (if (iand (icmpGe hi 56320) (icmpLe hi 57343))
+    -1
+    (ior (ishl hi 8) 6)))))
+    -1)
+    -1)))))))

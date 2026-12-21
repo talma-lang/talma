@@ -1,0 +1,9 @@
+(use "cmp/util")
+(use "cmp/shape")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s (mkShape 40 2)
+    (if (iand (icmpEq (utilAnswer) 42)
+          (iand (icmpEq (shapeSum s) 42)
+                (icmpEq (mkShapeA s) 40)))
+      (exit 0) (exit 1))))

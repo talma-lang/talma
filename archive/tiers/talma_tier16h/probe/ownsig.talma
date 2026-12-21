@@ -1,0 +1,14 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f: b escape-classified (returned on branch 0). On branch 1, b dead -> simulate
+; param-drop by explicitly dropping b there (the owned ref the caller gave us).
+(defn f ((b Box) (c i64)) i64
+  (if (icmpEq c 0)
+      (mkX b)                         ; uses b (would-return-shape; here reads)
+      (let _ (talmaDropBox b) 99)))   ; b dead on this path -> drop the owned ref
+; caller 1: fresh-owned arg (mk 7) — owned, no inc needed by scheme (a)
+(defn g1 () i64 (f (mk 7) 1))
+; caller 2: borrow arg (b live after) — scheme (a) incs it
+(defn g2 () i64 (let b (mk 7) (let _ (f b 1) (mkX b))))
+(defn main () i32 (exit (iadd (g1) (g2))))

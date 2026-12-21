@@ -1,0 +1,16 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn hd ((xs Lst)) i64 (match xs ((Cons h t) h) (_ 0)))
+(defn tl ((xs Lst)) Lst (match xs ((Cons h t) t) (_ (nil))))
+; alias: bind t = tail of xs, then sum BOTH xs and t (t shares spine with xs)
+(defn loop ((it i64) (acc i64)) i64
+  (if (icmpEq it 0) acc
+    (let xs (buildLA 50)
+      (let t (tl xs)
+        (let a (sumList xs 0)
+          (let b (sumList t 0)
+            (loop (isub it 1) (iadd acc (iadd a b)))))))))
+(defn main () i32 (let r (loop 1000 0) (exit (isub r (imul (idiv r 251) 251)))))

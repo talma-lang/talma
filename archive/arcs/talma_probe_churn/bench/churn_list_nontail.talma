@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn loop ((iters i64) (n i64)) i64
+  (if (icmpEq iters 0) 0
+    (let s (let xs (build n (nil)) (sumList xs 0))   ; xs is VALUE of s -> inTail=0
+      (iadd s (loop (isub iters 1) n)))))            ; NON-tail recursion
+(defn main () i32 (let r (loop 2000 50) (exit (isub r (imul (idiv r 251) 251)))))

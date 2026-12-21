@@ -1,0 +1,3 @@
+(use "a")
+(export fc)
+(defn fc () i64 3)

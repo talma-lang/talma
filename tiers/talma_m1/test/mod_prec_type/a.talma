@@ -1,0 +1,4 @@
+(extern "malloc" ((size i64)) ptr)
+(export slen)
+(data String (MkS))
+(defn slen ((s String)) i64 (stringLen s))

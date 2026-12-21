@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn mapInc ((xs Lst)) Lst (match xs ((Cons h t) (cons (iadd h 1) (mapInc t))) (_ (nil))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn run ((n i64)) i64
+  (let xs (buildLA n) (let ys (mapInc xs) (let a (sumList ys 0) (let b (sumList xs 0) (isub a b))))))
+(defn main () i32 (let r (run 5) (exit r)))   ; sum(ys)-sum(xs) = 5 (xs read after map -> no transmute)

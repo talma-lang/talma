@@ -1,0 +1,46 @@
+(use "std/option")
+(use "std/result")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let a (let s "hello"
+            (let o (some String s)
+              (match o
+                ((Some String x) (stringLen x))
+                ((None String) 0)
+                (_ 99))))
+    (let b (let s "worlds"
+              (let r (ok String Error s)
+                (match r
+                  ((Ok String Error x) (stringLen x))
+                  ((Err String Error e) (match e ((IoError n) n) (_ 99)))
+                  (_ 99))))
+      (let c (let s "nul"
+                (let r (err String Error (ioError 9))
+                  (match r
+                    ((Ok String Error x) 0)
+                    ((Err String Error e) (match e ((IoError n) n) (_ 99)))
+                    (_ 99))))
+        (let d (let s "abc"
+                  (let r (ok String i64 s)
+                    (match r
+                      ((Ok String i64 x) (stringLen x))
+                      ((Err String i64 e) e)
+                      (_ 99))))
+          (let e (let s "ignored"
+                    (let o (none String)
+                      (match o
+                        ((Some String x) (stringLen x))
+                        ((None String) 0)
+                        (_ 99))))
+            (let _ (mustEq a 5)
+              (let _ (mustEq b 6)
+                (let _ (mustEq c 9)
+                  (let _ (mustEq d 3)
+                    (let _ (mustEq e 0)
+                      (if (icmpEq (iadd (iadd a b) (iadd c (iadd d e))) 23) 0 (exit 2)))))))))))))

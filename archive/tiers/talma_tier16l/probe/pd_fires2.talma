@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+; f owns b: stores it into a Pair (retain) on branch 0 -> ==1. Branch 1: b dead,
+; leaf. The store makes b escape-classified; the Pair is discarded so the owned
+; ref on branch 0 is consumed by the Pair; on branch 1 b is dead -> drop.
+(defn f ((b Box) (c i64)) i64
+  (if (icmpEq c 0)
+      (mkX (mkPA (mkP b)))   ; b retained into Pair (owns) then read
+      99))                    ; b dead, value-emittable leaf -> param-drop here
+(defn g () i64 (f (mk 7) 1))
+(defn main () i32 (exit (g)))

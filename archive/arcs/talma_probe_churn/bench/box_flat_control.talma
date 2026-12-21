@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn step ((k i64)) i64
+  (let r (let b (mk k) (mkX b))   ; b-let is VALUE of r -> inTail=0 -> scope-end drop fires
+    (iadd r 0)))
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let s (step iters) (loop (isub iters 1) (iadd acc s)))))
+(defn main () i32 (let r (loop 10000 0) (exit (isub r (imul (idiv r 251) 251)))))

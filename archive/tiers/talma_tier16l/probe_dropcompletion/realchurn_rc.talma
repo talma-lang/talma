@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+(defn rc ((p Lst)) i64 0)  ; placeholder
+(defn probe ((n i64)) i64
+  (let xs (build n (nil))                  ; REAL tail-recursive build
+    (let interior (loadI64 (iadd xs 16))   ; xs.tail = 2nd node
+      (loadI64 (isub interior 8)))))        ; its rc, inline (non-perturbing)
+(defn main () i32 (exit (probe 4)))

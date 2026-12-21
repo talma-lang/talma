@@ -1,0 +1,27 @@
+; P1a F3: vtTypeTag ordinal stability on MINTED types. The tag of a minted type
+; follows vt order = specialized-decl mint order (PROPOSAL §1g): mint happens in
+; discovery order over a deterministic scan. Here the discovery order is:
+;   Box   (concrete data, declared first)          -> tag 100
+;   Lst$i64 (first instantiation discovered)        -> tag 101
+;   Lst$Box (second instantiation discovered)       -> tag 102
+; Read each minted cell's type_tag via (loadI32 (isub v 12)) (A4 header layout,
+; the Probe-0 consumer pattern) and assert the ordinals. Success: exit 42.
+; Distinct fails: 81/82/83 tag mismatch; 84 nil$i64 not immediate-1.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Box (Bx (v i64)))
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+(defn main () i32
+  (let ci   (cons i64 7 (nil i64))          ; a Cons$i64 cell  (type Lst$i64)
+   (let cb  (cons Box (bx 9) (nil Box))      ; a Cons$Box cell  (type Lst$Box)
+   (let bx0 (bx 5)                            ; a Bx cell        (type Box)
+   ; type_tag ordinals (Box declared first -> 100; Lst$i64 discovered -> 101;
+   ; Lst$Box discovered -> 102)
+   (let _ (if (icmpEq (loadI32 (isub bx0 12)) 100) 0 (exit 81))
+   (let _ (if (icmpEq (loadI32 (isub ci 12))  101) 0 (exit 82))
+   (let _ (if (icmpEq (loadI32 (isub cb 12))  102) 0 (exit 83))
+   ; the R1 immediate survives erasure: (nil i64) = (0<<1)|1 = 1
+   (let _ (if (icmpEq (nil i64) 1) 0 (exit 84))
+     (exit 42)))))))))

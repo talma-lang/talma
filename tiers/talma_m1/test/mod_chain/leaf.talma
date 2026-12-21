@@ -1,0 +1,2 @@
+(export leaf)
+(defn leaf () i64 1)

@@ -1,0 +1,15 @@
+; T16F borrow-inference test, "elision fires" arm.
+; useBox reads its param ONLY via a direct getField (TGetField) — a provably-
+; borrow position. So at g's call site (useBox b), the arg-inc is ELIDED
+; (the +1 borrow-leak elimination). T16d incs here (leaks +1); T16F does not.
+; Observable: STRUCTURAL — T16F's g() contains NO talmaIncRc; and runs clean
+; (exit 0: mkX of the 7-box... actually getField returns 7, but b leaks-free).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn useBox ((b Box)) i64 (getField b 0))
+(defn g () i64
+  (let b (mk 7)
+    (let r (useBox b)
+      r)))
+(defn main () i32 (exit (g)))

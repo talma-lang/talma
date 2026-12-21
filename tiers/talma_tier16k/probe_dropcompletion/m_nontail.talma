@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn headOr0 ((xs Lst)) i64
+  (let r (match xs ((Cons h t) h) (_ 0))   ; match is VALUE of r -> match-body inTail=0
+    (iadd r 0)))                             ; forces non-tail; scrutinee drop should fire
+(defn step () i64
+  (let xs (cons 7 (nil))
+    (let v (headOr0 xs)
+      (loadI64 (isub xs 8)))))               ; rc after (inline, non-perturbing)
+(defn main () i32 (exit (step)))

@@ -1,0 +1,36 @@
+; stat_perm: N = 2 statPath/lstatPath calls on an inaccessible path; each
+; returned Stat drops in a non-tail let-value scope. All matches include _.
+(use "std/stat")
+(use "std/args")
+(use "std/sys")
+(extern "exit" ((code i32)) noreturn)
+(bytes permPath "................................................................................................................................................................................................................................................................")
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn expectError ((path ptr) (len i64) (follow i64)) i32
+  (let v (let s (if (icmpEq follow 1)
+                  (statPath path len)
+                  (lstatPath path len))
+           (match s
+             ((MkStat st sz md bl)
+               (if (icmpEq st -1)
+                   (if (icmpEq sz 0)
+                       (if (icmpEq md 0)
+                           (if (icmpEq bl 0) 0 (exit 1))
+                           (exit 1))
+                       (exit 1))
+                   (exit 1)))
+             (_ (exit 1))))
+    v))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let n (argInto argc argv 1 (addrOf permPath) 255)
+    (if (iand (icmpGt n 0) (icmpLt n 256))
+        (let _ (mustEq (expectError (addrOf permPath) n 1) 0)
+          (let _ (mustEq (lastError) (errnoAcces))
+            (let _ (mustEq (expectError (addrOf permPath) n 0) 0)
+              (let _ (mustEq (lastError) (errnoAcces))
+                (exit 0)))))
+        (exit 1))))

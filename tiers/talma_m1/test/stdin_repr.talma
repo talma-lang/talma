@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(bytes msg "ok")
+(data Pair (Mk (a i64) (b i64)))
+(defn main () i32
+  (let s "hi"
+    (let p (mk 1 2)
+      (if (iand (icmpEq (stringLen s) 2) (iand (icmpEq (mkA p) 1) (icmpEq (loadI8 (addrOf msg)) 111)))
+        (exit 0) (exit 1)))))

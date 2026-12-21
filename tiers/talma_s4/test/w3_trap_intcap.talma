@@ -1,0 +1,4 @@
+(extern "exit" ((code i32)) noreturn)
+(bytes out "................")
+(defn main () i32
+  (let _ (formatInt 12345 (addrOf out) 0 4) (exit 0)))

@@ -1,0 +1,6 @@
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abcde"
+    (let p (stringSlice s 1 3)
+      (let w (viewSlice p 9223372036854775807 0)
+        (exit 0)))))

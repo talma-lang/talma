@@ -1,0 +1,16 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildNT ((k i64)) Lst
+  (if (icmpEq k 0)
+      (nil)
+      (let r2 (let rest (buildNT (isub k 1)) (cons k rest))   ; rest's let-body inTail=0 -> drop fires
+        r2)))
+; measure interior rc inline (non-perturbing)
+(defn probe () i64
+  (let xs (buildNT 3)
+    (let rcHead (loadI64 (isub xs 8))
+      (let t1 (loadI64 (iadd xs 16))
+        (let rcT1 (loadI64 (isub t1 8))
+          (iadd (imul rcHead 10) rcT1))))))
+(defn main () i32 (exit (probe)))

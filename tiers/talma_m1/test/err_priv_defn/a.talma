@@ -1,0 +1,3 @@
+(export foo)
+(defn foo () i64 1)
+(defn secret () i64 2)

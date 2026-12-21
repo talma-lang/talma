@@ -1,0 +1,7 @@
+; G8 second arm: omits malloc/memcpy/exit declarations entirely; the RC and
+; string preludes supply them and dedup. Exit 0.
+(data W (Mk (n i64) (s String)))
+(defn main () i32
+  (let w (mk 7 "abc")
+    (let n (mkN w)
+      (if (icmpEq n 7) (exit 0) (exit 1)))))

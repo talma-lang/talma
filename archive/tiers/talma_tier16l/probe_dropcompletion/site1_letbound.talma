@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLB ((k i64) (xs Lst)) Lst
+  (if (icmpEq k 0) xs
+      (let a (cons k xs)              ; cons consumes xs (incs+stores). a = new node.
+        (buildLB (isub k 1) a))))     ; xs ABSENT here -> dead-not-transferred -> droppable before this tail call
+(defn probe ((n i64)) i64
+  (let ys (buildLB n (nil)) (loadI64 (iadd ys 16))))  ; can't easily read interior; use head
+(defn main () i32 (let ys (buildLB 4 (nil)) (exit (loadI64 (isub (loadI64 (iadd ys 16)) 8)))))

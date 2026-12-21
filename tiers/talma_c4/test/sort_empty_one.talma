@@ -1,0 +1,30 @@
+(use "std/sort")
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let e0 (arrNew 0)
+      (let s0 (sortI64 e0)
+        (let _ (mustEq (icmpEq s0 e0) 1)
+          (let _ (mustEq (arrLen s0) 0)
+            (let c0 (fn ((x i64) (y i64)) i64 (exit 77))
+              (let b0 (sortBy e0 c0)
+                (let _ (mustEq (icmpEq b0 e0) 1)
+                  (let one (arrNew 8)
+                    (let p1 (arrPush one 42)
+                      (let s1 (sortI64 p1)
+                        (let _ (mustEq (icmpEq s1 p1) 1)
+                          (let _ (mustEq (arrGet s1 0) 42)
+                            (let c1 (fn ((x i64) (y i64)) i64 (exit 78))
+                              (let b1 (sortBy p1 c1)
+                                (let _ (mustEq (icmpEq b1 p1) 1)
+                                  (let _ (mustEq (arrGet b1 0) 42)
+                                    (let f (arrFree b1)
+                                      (let _ (mustEq f 0)
+                                        0))))))))))))))))))
+    r))

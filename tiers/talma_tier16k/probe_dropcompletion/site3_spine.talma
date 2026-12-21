@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildNT ((k i64)) Lst (if (icmpEq k 0) (nil) (let r (let rest (buildNT (isub k 1)) (cons k rest)) r)))
+(defn sumNT ((xs Lst) (acc i64)) i64 (let r (match xs ((Cons h t) (sumNT t (iadd acc h))) (_ acc)) r))
+; consume the list but DON'T retain it in the caller (no caller arg-inc if sumNT borrows?).
+; Actually to isolate site-3 spine reclaim: build clean, sum, see frees.
+(defn main () i32 (let xs (buildNT 5) (let s (sumNT xs 0) (exit (isub s (imul (idiv s 251) 251))))))

@@ -1,0 +1,17 @@
+; T16I param-drop test — borrow-classified param is NOT dropped (the UAF guard
+; against the eighth-attempt regression; T16e/g shape). loopB BORROWS b (reads
+; via rd) and tail-self-recurses — a borrow-through-a-call the fixpoint classifies
+; ==0. param-drop must EXCLUDE it: the caller owns b and reads it after the loop.
+; STRUCTURAL: loopB has NO talmaDropBox. Runs clean (exit 7); 170/177 would mean
+; a borrow param was dropped (the recurring UAF).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))
+(defn loopB ((b Box) (i i64)) i64
+  (if (icmpEq i 0) 0 (let _ (rd b) (loopB b (isub i 1)))))
+(defn g () i64
+  (let b (mk 7)
+    (let _ (loopB b 2)
+      (mkX b))))
+(defn main () i32 (exit (g)))

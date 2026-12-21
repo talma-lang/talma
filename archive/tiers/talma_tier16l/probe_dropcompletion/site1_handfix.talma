@@ -1,0 +1,15 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildFix ((k i64) (xs Lst)) Lst
+  (if (icmpEq k 0)
+      xs
+      (let __arg (cons k xs)            ; cons incs xs (rc of xs's head: e.g. 1->2)
+        (let _ (talmaDropLst xs)        ; HAND drop xs -- but source-level -> arg-incs xs first!
+          (buildFix (isub k 1) __arg)))))
+(defn probe () i64
+  (let ys (buildFix 3 (nil))
+    (let rcHead (loadI64 (isub ys 8))
+      (let t1 (loadI64 (iadd ys 16))
+        (let rcT1 (loadI64 (isub t1 8)) (iadd (imul rcHead 10) rcT1))))))
+(defn main () i32 (exit (probe)))

@@ -1,0 +1,12 @@
+; T22 §5 gate-4: the scalar-loop win fixture (the W3 shape).
+; A pure-scalar self-direct-tail-recursive countdown summing 1..N.
+; Under T21: `sum` self-tail-call emits return_call (call-per-iteration).
+; Under T22: it emits `jump blockL(...)` (loop back-edge) — the 6.9x lever.
+; No heap, no RC: isolates the codegen-density win. Caged + machine-quiet timing.
+; Expected exit 0: sum counts down n to 0 accumulating, returns acc; here the
+; body just confirms termination (exit (acc mod 256-shaped check) is fragile, so
+; we return a fixed sentinel). Keep N modest for the gate (correctness, not the
+; perf number — the perf number is measured separately on the large-N variant).
+(extern "exit" ((code i32)) noreturn)
+(defn sum ((n i64) (acc i64)) i64 (if (icmpEq n 0) acc (sum (isub n 1) (iadd acc 1))))
+(defn main () i32 (let s (sum 1000 0) (exit (isub s 1000))))

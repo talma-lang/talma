@@ -1,0 +1,2 @@
+(use "m8missing")
+(defn main () i32 0)

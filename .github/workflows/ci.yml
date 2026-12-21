@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changed files
+        id: classify
+        run: python3 current/test/change_policy.py --github-output "$GITHUB_OUTPUT"
+      - name: Static docs policy
+        run: bash current/check-docs.sh
+      - uses: actions/cache@v4
+        if: steps.classify.outputs.heavy == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            assembler/target
+          key: cargo-1.99.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('assembler/Cargo.lock') }}
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.classify.outputs.heavy == 'true'
+        with:
+          toolchain: 1.99.1
+      - name: Build assembler
+        if: steps.classify.outputs.heavy == 'true'
+        run: cargo build --release --locked --manifest-path assembler/Cargo.toml
+      - name: Assembler gate
+        if: steps.classify.outputs.heavy == 'true'
+        run: bash assembler/check-step.sh
+      - name: Tier gate
+        if: steps.classify.outputs.heavy == 'true'
+        run: bash current/check-step.sh
+  platform-arm64:
+    name: platform-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changed files
+        id: classify
+        run: python3 current/test/change_policy.py --github-output "$GITHUB_OUTPUT"
+      - name: Static docs policy
+        run: bash current/check-docs.sh
+      - uses: actions/cache@v4
+        if: steps.classify.outputs.heavy == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            assembler/target
+          key: cargo-1.99.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('assembler/Cargo.lock') }}
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.classify.outputs.heavy == 'true'
+        with:
+          toolchain: 1.99.1
+      - name: Build assembler
+        if: steps.classify.outputs.heavy == 'true'
+        run: cargo build --release --locked --manifest-path assembler/Cargo.toml
+      - name: Assembler gate
+        if: steps.classify.outputs.heavy == 'true'
+        run: bash assembler/check-step.sh
+      - name: Platform gate
+        if: steps.classify.outputs.heavy == 'true'
+        run: bash tiers/talma_o6/check-platform.sh

@@ -1,0 +1,18 @@
+; T16D arg-inc test: the PARAM-DROP PRECONDITION. consumeBox models a callee
+; that drops its own param (the next tier, param-drop). The same un-aliased box
+; is passed to it twice. WITHOUT arg-inc: two drops of an rc=1 value -> the
+; second drop frees an already-freed block -> exit 177 (double-free via poison).
+; WITH arg-inc: each pass incs (rc1->2->3 net of the two passes minus drops),
+; each callee-drop balanced by a pass-inc -> no premature free -> exit 14 (7+7).
+; This is why param-drop RIDES arg-inc: a callee can only soundly own/drop a
+; param once the caller inc'd on pass.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn consumeBox ((b Box)) i64 (let v (mkX b) (let _ (talmaDropBox b) v)))
+(defn g () i64
+  (let b (mk 7)
+    (let a (consumeBox b)
+      (let c (consumeBox b)
+        (iadd a c)))))
+(defn main () i32 (exit (g)))

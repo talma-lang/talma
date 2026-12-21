@@ -1,0 +1,36 @@
+; T16A external-program closure->RC gate (freeze criterion, standing).
+;
+; A minimal NON-COMPILER program that constructs a closure, binds it in a
+; NON-TAIL position, calls it indirectly, and lets it drop at scope-end.
+; Exercises the FnType branch of the RC discipline T16A adds: emitClosurePtr's
+; headered record (born rc=1) -> tyIsDropTracked admits FnType -> crwTerm
+; injects a scope-end talmaDropClosure on the binding -> the generic record-drop
+; (dec, free at zero) runs, in a program that does NOT self-supply the RC
+; runtime support functions.
+;
+; The binding under test is `g` in the INNER let, whose body `(apply g 9)` is
+; the VALUE of the outer `r` binding (inTail=0) — so suppression case C does
+; NOT apply and `g` receives the scope-end drop. (A closure bound directly as
+; main's tail body would be suppressed by case C and would not exercise the
+; drop.) `g` does not tail-escape (the inner body's tail leaf is the TCall
+; `(apply g 9)`, not `g`), so it is dropped, not suppressed by case B.
+;
+; This is the gate the fixed-point check is BLIND to: the compiler self-supplies
+; talmaDropClosure/talmaDecRc/talmaFree, so "closure drop references an undefined
+; support fn" or "talmaDropClosure not injected" bugs only surface on a program
+; that isn't the compiler.
+;
+; Expected: exit 9 — apply(fn y -> y, 9). If FnType RC regresses, this fails
+; with `unknown function` (talmaDropClosure undefined) or a verifier/relocation
+; error from a malformed closure drop.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn apply ((f (FnType (i64) i64)) (x i64)) i64
+  (f x))
+
+(defn main () i32
+  (let r (let g (fn ((y i64)) i64 y)
+           (apply g 9))
+    (exit r)))

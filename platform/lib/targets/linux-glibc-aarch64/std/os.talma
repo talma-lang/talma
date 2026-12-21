@@ -1,0 +1,150 @@
+(export osWordSize osPointerSize osPointerAlign osLongSize osLongAlign osIntSize osIntAlign osSizeTSize osSsizeTSize osOffTSize osOffTAlign osInoTSize osDevTSize osModeTSize osModeTAlign osTimeTSize osTimeTAlign osEndianLittle osPathMax osNameMax osPipeBuf osPageSize osErrnoIntr osErrnoNoEnt osErrnoBadFd osErrnoAcces osErrnoEio osLastError osErrnoClear osORdOnly osOWrOnly osORdWr osOCreat osOTrunc osOAppend osMode0644 osSIfmt osSIfdir osSIfreg osSIfsym osDtUnknown osDtDir osDtReg osDtLnk osStatSize osStatOffDev osStatOffIno osStatOffMode osStatOffSize osStatOffBlksize osStatOffBlocks osDirentSize osDirentOffType osDirentOffName osRead osWrite osOpen osClose osGetenv osMalloc osFree osMemcpy osCopyScratch osStatCall osStatReadSize osStatReadMode osStatReadBlocks osOpendir osReaddir osDirentType osDirentName osClosedir)
+
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "read" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "open" ((path ptr) (flags i32) (mode i32)) i32)
+(extern "close" ((fd i32)) i32)
+(extern "getenv" ((name ptr)) ptr)
+(extern "stat" ((path ptr) (buf ptr)) i32)
+(extern "lstat" ((path ptr) (buf ptr)) i32)
+(extern "opendir" ((path ptr)) ptr)
+(extern "readdir" ((d ptr)) ptr)
+(extern "closedir" ((d ptr)) i32)
+(extern "__errno_location" () ptr)
+
+(bytes osPathScratch "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(bytes osStatScratch "................................................................................................................................")
+
+(defn osWordSize () i64 64)
+(defn osPointerSize () i64 8)
+(defn osPointerAlign () i64 8)
+(defn osLongSize () i64 8)
+(defn osLongAlign () i64 8)
+(defn osIntSize () i64 4)
+(defn osIntAlign () i64 4)
+(defn osSizeTSize () i64 8)
+(defn osSsizeTSize () i64 8)
+(defn osOffTSize () i64 8)
+(defn osOffTAlign () i64 8)
+(defn osInoTSize () i64 8)
+(defn osDevTSize () i64 8)
+(defn osModeTSize () i64 4)
+(defn osModeTAlign () i64 4)
+(defn osTimeTSize () i64 8)
+(defn osTimeTAlign () i64 8)
+(defn osEndianLittle () i64 1)
+(defn osPathMax () i64 4096)
+(defn osNameMax () i64 255)
+(defn osPipeBuf () i64 4096)
+(defn osPageSize () i64 4096)
+(defn osErrnoIntr () i64 4)
+(defn osErrnoNoEnt () i64 2)
+(defn osErrnoBadFd () i64 9)
+(defn osErrnoAcces () i64 13)
+(defn osErrnoEio () i64 5)
+(defn osORdOnly () i64 0)
+(defn osOWrOnly () i64 1)
+(defn osORdWr () i64 2)
+(defn osOCreat () i64 64)
+(defn osOTrunc () i64 512)
+(defn osOAppend () i64 1024)
+(defn osMode0644 () i64 420)
+(defn osSIfmt () i64 61440)
+(defn osSIfdir () i64 16384)
+(defn osSIfreg () i64 32768)
+(defn osSIfsym () i64 40960)
+(defn osDtUnknown () i64 0)
+(defn osDtDir () i64 4)
+(defn osDtReg () i64 8)
+(defn osDtLnk () i64 10)
+(defn osStatSize () i64 128)
+(defn osStatOffDev () i64 0)
+(defn osStatOffIno () i64 8)
+(defn osStatOffMode () i64 16)
+(defn osStatOffSize () i64 48)
+(defn osStatOffBlksize () i64 56)
+(defn osStatOffBlocks () i64 64)
+(defn osDirentSize () i64 280)
+(defn osDirentOffType () i64 18)
+(defn osDirentOffName () i64 19)
+
+(defn osLastError () i64
+  (loadI32 (__errno_location)))
+
+(defn osErrnoClear () i64
+  (let _ (storeI32 0 (__errno_location))
+    0))
+
+(defn osRead ((fd i64) (buf ptr) (n i64)) i64
+  (let r (read fd buf n) r))
+
+(defn osWrite ((fd i64) (buf ptr) (n i64)) i64
+  (let r (write fd buf n) r))
+
+(defn osOpen ((path ptr) (flags i64) (mode i64)) i64
+  (let r (open path flags mode) r))
+
+(defn osClose ((fd i64)) i64
+  (let r (close fd) r))
+
+(defn osGetenv ((name ptr)) ptr
+  (getenv name))
+
+(defn osMalloc ((size i64)) ptr
+  (malloc size))
+
+(defn osFree ((p ptr)) ptr
+  (free p))
+
+(defn osMemcpy ((dst ptr) (src ptr) (n i64)) ptr
+  (memcpy dst src n))
+
+(defn osCopyGo ((src ptr) (dst ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))
+        (osCopyGo src dst n (iadd i 1)))))
+
+(defn osCopyScratch ((src ptr) (len i64)) ptr
+  (if (icmpLt len 0) 0
+      (if (icmpEq src 0) 0
+          (if (icmpGe len (osPathMax)) 0
+              (let _ (osCopyGo src (addrOf osPathScratch) len 0)
+                (let _ (storeI8 0 (iadd (addrOf osPathScratch) len))
+                  (addrOf osPathScratch)))))))
+
+(defn osStatCall ((path ptr) (follow i64)) ptr
+  (let r (if (icmpEq follow 1)
+            (stat path (addrOf osStatScratch))
+            (lstat path (addrOf osStatScratch)))
+    (if (icmpEq r 0)
+        (addrOf osStatScratch)
+        0)))
+
+(defn osStatReadSize ((p ptr)) i64
+  (loadI64 (iadd p (osStatOffSize))))
+
+(defn osStatReadMode ((p ptr)) i64
+  (iand (loadI32 (iadd p (osStatOffMode))) 4294967295))
+
+(defn osStatReadBlocks ((p ptr)) i64
+  (loadI64 (iadd p (osStatOffBlocks))))
+
+(defn osOpendir ((path ptr)) i64
+  (let h (opendir path)
+    (if (icmpEq h 0) 0 h)))
+
+(defn osReaddir ((d i64)) ptr
+  (let de (readdir d) de))
+
+(defn osDirentType ((e ptr)) i64
+  (iand (loadI8 (iadd e (osDirentOffType))) 255))
+
+(defn osDirentName ((e ptr)) ptr
+  (iadd e (osDirentOffName)))
+
+(defn osClosedir ((d i64)) i64
+  (let r (closedir d) r))

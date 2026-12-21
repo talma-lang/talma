@@ -1,0 +1,219 @@
+(use "std/plat/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+(use "std/os")
+
+(extern "exit" ((code i32)) noreturn)
+
+(bytes pFile "o4_iofile")
+(bytes pMiss "nodir/o4x")
+(bytes pBase "o4_file")
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn mustGt ((a i64) (b i64)) i32
+  (if (icmpGt a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn allByte ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) v)
+          (allByte p (iadd i 1) n v)
+          0)))
+
+(defn copyAt ((src ptr) (dst ptr) (i i64) (n i64) (d0 i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (b8 src i) (iadd dst (iadd d0 i)))
+        (copyAt src dst (iadd i 1) n d0))))
+
+(defn fillDotSlash ((p ptr) (i i64) (pairs i64)) i32
+  (if (icmpGe i pairs)
+      0
+      (let off (imul i 2)
+        (let _ (storeI8 46 (iadd p off))
+          (let _ (storeI8 47 (iadd p (iadd off 1)))
+            (fillDotSlash p (iadd i 1) pairs))))))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn openReadC ((p ptr) (n i64)) i64
+  (let r (openReadR p n) (resI64 r)))
+
+(defn openCreateC ((p ptr) (n i64)) i64
+  (let r (openCreateR p n) (resI64 r)))
+
+(defn openAppendC ((p ptr) (n i64)) i64
+  (let r (openAppendR p n) (resI64 r)))
+
+(defn readOnceC ((fd i64) (p ptr) (cap i64)) i64
+  (let r (readOnceR fd p cap) (resI64 r)))
+
+(defn writeAllC ((fd i64) (p ptr) (n i64)) i64
+  (let r (writeAllR fd p n) (resI64 r)))
+
+(defn closeFdC ((fd i64)) i64
+  (let r (closeFdR fd) (resI64 r)))
+
+(defn checkOpenPreOne ((big ptr) (small ptr) (which i64)) i32
+  (let _ (if (icmpEq which 1)
+             (mustEq (openReadC 0 1) -101)
+             (if (icmpEq which 2)
+                 (mustEq (openCreateC 0 1) -101)
+                 (mustEq (openAppendC 0 1) -101)))
+    (let _ (if (icmpEq which 1)
+               (mustEq (openReadC small -1) -101)
+               (if (icmpEq which 2)
+                   (mustEq (openCreateC small -1) -101)
+                   (mustEq (openAppendC small -1) -101)))
+      (let _ (storeI8 97 (iadd small 0))
+        (let _ (storeI8 0 (iadd small 1))
+          (let _ (storeI8 98 (iadd small 2))
+            (let _ (if (icmpEq which 1)
+                       (mustEq (openReadC small 3) -102)
+                       (if (icmpEq which 2)
+                           (mustEq (openCreateC small 3) -102)
+                           (mustEq (openAppendC small 3) -102)))
+              (let _ (if (icmpEq which 1)
+                         (mustEq (openReadC big 4096) -105)
+                         (if (icmpEq which 2)
+                             (mustEq (openCreateC big 4096) -105)
+                             (mustEq (openAppendC big 4096) -105)))
+                (let _ (storeI8 0 (iadd big 100))
+                  (let _ (if (icmpEq which 1)
+                             (mustEq (openReadC big 4096) -102)
+                             (if (icmpEq which 2)
+                                 (mustEq (openCreateC big 4096) -102)
+                                 (mustEq (openAppendC big 4096) -102)))
+                    (let _ (storeI8 97 (iadd big 100))
+                      0)))))))))))
+
+(defn checkOpenPre ((big ptr) (small ptr)) i32
+  (let _ (fill big 0 4096 97)
+    (let _ (checkOpenPreOne big small 1)
+      (let _ (checkOpenPreOne big small 2)
+        (checkOpenPreOne big small 3)))))
+
+(defn checkHandles ((buf ptr) (data ptr)) i32
+  (let _ (mustEq (readOnceC -1 buf 8) -103)
+    (let _ (mustEq (readOnceC 2147483648 buf 8) -103)
+      (let _ (mustEq (writeAllC -1 data 3) -103)
+        (let _ (mustEq (writeAllC 2147483648 data 3) -103)
+          (let _ (mustEq (closeFdC -1) -103)
+            (let _ (mustEq (closeFdC 2147483648) -103)
+              (let _ (mustEq (readOnceC 999 buf 8) -1009)
+                (let _ (mustEq (writeAllC 999 data 3) -1009)
+                  (let _ (mustEq (closeFdC 999) -1009)
+                    (let _ (mustEq (readOnceC -1 0 -1) -103)
+                      (let _ (mustEq (readOnceC 999 0 8) -101)
+                        (let _ (mustEq (readOnceC 999 buf -1) -101)
+                          (let _ (fill buf 0 16 90)
+                            (let _ (mustEq (readOnceC 999 buf -1) -101)
+                              (let _ (mustEq (allByte buf 0 16 90) 1)
+                                (let _ (mustEq (writeAllC 1 0 0) -101)
+                                  (let _ (mustEq (writeAllC 1 0 -1) -101)
+                                    (let _ (mustEq (writeAllC 1 data -1) -101)
+                                      (let _ (mustEq (writeAllC 1 data 0) 0)
+                                        (mustEq (readOnceC 0 0 0) -101)))))))))))))))))))))
+
+(defn checkFile ((buf ptr) (data ptr)) i32
+  (let _ (mustEq (openReadC (addrOf pMiss) 9) -1002)
+    (let _ (mustEq (openAppendC (addrOf pMiss) 9) -1002)
+      (let _ (mustEq (openCreateC (addrOf pMiss) 9) -1002)
+        (let fd (openCreateC (addrOf pFile) 9)
+          (let _ (mustGt fd 2)
+            (let _ (mustEq (writeAllC fd data 3) 0)
+              (let _ (mustEq (writeAllC fd data 0) 0)
+                (let _ (mustEq (closeFdC fd) 0)
+                  (let fd2 (openAppendC (addrOf pFile) 9)
+                    (let _ (mustGt fd2 2)
+                      (let _ (mustEq (writeAllC fd2 (iadd data 3) 2) 0)
+                        (let _ (mustEq (closeFdC fd2) 0)
+                          (let fd3 (openReadC (addrOf pFile) 9)
+                            (let _ (mustGt fd3 2)
+                              (let _ (fill buf 0 16 90)
+                                (let n1 (readOnceC fd3 buf 16)
+                                  (let _ (mustEq n1 5)
+                                    (let _ (mustEq (b8 buf 0) 97)
+                                      (let _ (mustEq (b8 buf 1) 98)
+                                        (let _ (mustEq (b8 buf 2) 99)
+                                          (let _ (mustEq (b8 buf 3) 100)
+                                            (let _ (mustEq (b8 buf 4) 101)
+                                              (let _ (mustEq (b8 buf 5) 90)
+                                                (let n2 (readOnceC fd3 buf 16)
+                                                  (let _ (mustEq n2 0)
+                                                    (let _ (mustEq (closeFdC fd3) 0)
+                                                      (let fd4 (openCreateC (addrOf pFile) 9)
+                                                        (let _ (mustGt fd4 2)
+                                                          (let _ (mustEq (closeFdC fd4) 0)
+                                                            (let fd5 (openReadC (addrOf pFile) 9)
+                                                              (let _ (mustGt fd5 2)
+                                                                (let _ (fill buf 0 16 90)
+                                                                  (let _ (mustEq (readOnceC fd5 buf 16) 0)
+                                                                    (let _ (mustEq (allByte buf 0 16 90) 1)
+                                                                      (mustEq (closeFdC fd5) 0))))))))))))))))))))))))))))))))))))
+
+(defn checkLong ((longBuf ptr)) i32
+  (let _ (fillDotSlash longBuf 0 2044)
+    (let _ (copyAt (addrOf pBase) longBuf 0 7 4088)
+      (let fd (openReadC longBuf 4095)
+        (let _ (mustGt fd 2)
+          (mustEq (closeFdC fd) 0))))))
+
+(defn main () i32
+  (let data (osMalloc 16)
+    (let buf (osMalloc 16)
+      (let big (osMalloc 4096)
+        (let small (osMalloc 16)
+          (let longBuf (osMalloc 4096)
+            (let _ (storeI8 97 (iadd data 0))
+              (let _ (storeI8 98 (iadd data 1))
+                (let _ (storeI8 99 (iadd data 2))
+                  (let _ (storeI8 100 (iadd data 3))
+                    (let _ (storeI8 101 (iadd data 4))
+                      (let _ (checkOpenPre big small)
+                        (let _ (checkHandles buf data)
+                          (let _ (checkFile buf data)
+                            (let _ (checkLong longBuf)
+                              (let _ (osFree longBuf)
+                                (let _ (osFree small)
+                                  (let _ (osFree big)
+                                    (let _ (osFree buf)
+                                      (let _ (osFree data)
+                                        0))))))))))))))))))))

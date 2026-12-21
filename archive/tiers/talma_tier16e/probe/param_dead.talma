@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f receives b (owned via arg-inc at the call site), reads it, returns a literal.
+; b is dead after (mkX b); body value-emittable (no tail call in the if-leaf).
+(defn f ((b Box)) i64
+  (let v (mkX b)
+    (if (icmpEq v 7) 42 99)))
+(defn main () i32 (exit (f (mk 7))))

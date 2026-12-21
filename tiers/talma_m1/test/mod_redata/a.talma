@@ -1,0 +1,3 @@
+(export T)
+(extern "malloc" ((size i64)) ptr)
+(data T (V (x i64)))

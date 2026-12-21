@@ -1,0 +1,14 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; accessor: reads box out of a cell, INC-on-return (owned-return contract shape).
+(defn getBox ((cell i64)) Box (talmaIncRc (loadI64 cell)))
+; f: param b absent on the i==0 arm -> param-drop drops b there.
+(defn f ((b Box) (i i64)) i64 (if (icmpEq i 0) 99 (mkX b)))
+(defn g ((cell i64)) i64
+  (let _ (f (getBox cell) 0)
+    (mkX (loadI64 cell))))
+(defn main () i32
+  (let cell (malloc 8)
+    (let _ (storeI64 (mk 7) cell)
+      (exit (g cell)))))

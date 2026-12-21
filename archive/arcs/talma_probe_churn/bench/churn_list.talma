@@ -1,0 +1,59 @@
+; churn_list.talma — monomorphic immutable-list churn benchmark.
+;
+; The map/fold-over-immutable-structure pattern, the essence of combinator/FBIP
+; churn, monomorphized to i64 lists (no generics needed).
+;
+; Each iteration:
+;   - builds a fresh list of N Cons nodes (build),
+;   - maps it to a NEW list with every element incremented (mapInc) — this
+;     allocates a second N-node list and the old one becomes dead,
+;   - folds the mapped list to a scalar (sumList),
+;   - the two lists (xs and ys) are dead at the tail recursive call.
+;
+; Repeated ITERS times. If borrow-default RC reclaims promptly, live heap stays
+; flat: at most ~2 lists alive at once regardless of ITERS. If it leaks, live
+; heap grows with ITERS.
+;
+; The accumulator threads a scalar (acc) so the whole computation isn't dead-code
+; eliminated and the program's exit code is a function of the work done.
+;
+; ITERS and N are compiled in (this is a fixture; the run.sh sweeps by editing
+; the two constants via sed, recompiling per ladder rung).
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+
+; build a list [k, k-1, ..., 1] of length k (k Cons nodes over a Nil).
+(defn build ((k i64) (xs Lst)) Lst
+  (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+
+; map (+1) over the list, allocating a fresh same-length list.
+(defn mapInc ((xs Lst)) Lst
+  (match xs
+    ((Cons h t) (cons (iadd h 1) (mapInc t)))
+    (_ (nil))))
+
+; fold the list to its sum.
+(defn sumList ((xs Lst) (acc i64)) i64
+  (match xs
+    ((Cons h t) (sumList t (iadd acc h)))
+    (_ acc)))
+
+; one churn step: build, map, fold; xs and ys die after.
+(defn churn ((iters i64) (n i64) (acc i64)) i64
+  (if (icmpEq iters 0)
+      acc
+      (let xs (build n (nil))
+        (let ys (mapInc xs)
+          (let s (sumList ys 0)
+            (churn (isub iters 1) n (iadd acc s)))))))
+
+(defn main () i32
+  ; ITERS and N below are the swept constants.
+  (let r (churn 100000 100 0)
+    ; reduce the (large) accumulator into an exit code so the work is observable
+    ; but fits a u8; modulo 251 keeps it in range and dependent on the sum.
+    ; (only idiv is a surface builtin, so compute r mod 251 = r - (r/251)*251.)
+    (exit (isub r (imul (idiv r 251) 251)))))

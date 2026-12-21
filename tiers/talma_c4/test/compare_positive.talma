@@ -1,0 +1,150 @@
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(bytes raw0 "........")
+(bytes raw1 "........")
+(bytes uraw "........")
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn put1 ((p ptr) (a i64)) i64
+  (let _ (storeI8 a p) 0))
+
+(defn put2 ((p ptr) (a i64) (b i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1)) 0)))
+
+(defn put3 ((p ptr) (a i64) (b i64) (c i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2)) 0))))
+
+(defn put4 ((p ptr) (a i64) (b i64) (c i64) (d i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2))
+        (let _ (storeI8 d (iadd p 3)) 0)))))
+
+(defn checkI64 () i64
+  (let r
+    (let mn (isub (isub 0 9223372036854775807) 1)
+      (let mx 9223372036854775807
+        (let _ (mustEq (cmpI64 -5 7) -1)
+          (let _ (mustEq (cmpI64 7 -5) 1)
+            (let _ (mustEq (cmpI64 0 0) 0)
+              (let _ (mustEq (cmpI64 -1 0) -1)
+                (let _ (mustEq (cmpI64 0 1) -1)
+                  (let _ (mustEq (cmpI64 0 -1) 1)
+                    (let _ (mustEq (cmpI64 (iadd mn 1) mn) 1)
+                      (let _ (mustEq (cmpI64 mn mx) -1)
+                        (let _ (mustEq (cmpI64 mx mn) 1)
+                          (let _ (mustEq (cmpI64 mn mn) 0)
+                            (let _ (mustEq (cmpI64 mx mx) 0)
+                              (let _ (mustEq (cmpI64 (isub mx 1) mx) -1)
+                                (let _ (mustEq (cmpI64 mx (isub mx 1)) 1)
+                                  0)))))))))))))))
+    r))
+
+(defn checkBytesEmptyEqual () i64
+  (let r
+    (let p0 (addrOf raw0)
+      (let p1 (addrOf raw1)
+        (let _ (put3 p0 97 98 99)
+          (let _ (put3 p1 97 98 99)
+            (let _ (mustEq (cmpBytes p0 0 p1 0) 0)
+              (let _ (mustEq (cmpBytes p0 0 p1 3) -1)
+                (let _ (mustEq (cmpBytes p0 3 p1 0) 1)
+                  (let _ (mustEq (cmpBytes p0 3 p1 3) 0)
+                    (let _ (mustEq (cmpBytes p0 2 p1 3) -1)
+                      (let _ (mustEq (cmpBytes p0 3 p1 2) 1)
+                        0))))))))))
+    r))
+
+(defn checkBytesOrder () i64
+  (let r
+    (let p0 (addrOf raw0)
+      (let p1 (addrOf raw1)
+        (let _ (put3 p0 97 98 122)
+          (let _ (put3 p1 97 98 121)
+            (let _ (mustEq (cmpBytes p0 3 p1 3) 1)
+              (let _ (mustEq (cmpBytes p1 3 p0 3) -1)
+                (let _ (put3 p0 97 97 97)
+                  (let _ (put3 p1 98 97 97)
+                    (let _ (mustEq (cmpBytes p0 3 p1 3) -1)
+                      (let _ (mustEq (cmpBytes p1 3 p0 3) 1)
+                        (let _ (put3 p0 98 97 97)
+                          (let _ (put3 p1 97 97 97)
+                            (let _ (mustEq (cmpBytes p0 1 p1 2) 1)
+                              0)))))))))))))
+    r))
+
+(defn checkBytesUnsigned () i64
+  (let r
+    (let p0 (addrOf raw0)
+      (let p1 (addrOf raw1)
+        (let _ (put1 p0 255)
+          (let _ (put1 p1 1)
+            (let _ (mustEq (cmpBytes p0 1 p1 1) 1)
+              (let _ (mustEq (cmpBytes p1 1 p0 1) -1)
+                (let _ (put2 p0 255 128)
+                  (let _ (put2 p1 255 1)
+                    (let _ (mustEq (cmpBytes p0 2 p1 2) 1)
+                      (let _ (mustEq (cmpBytes p1 2 p0 2) -1)
+                        0))))))))))
+    r))
+
+(defn checkStringAscii () i64
+  (let r
+    (let s0 ""
+      (let s1 "abc"
+        (let s2 "abc"
+          (let s3 "ab"
+            (let s4 "abd"
+              (let _ (mustEq (cmpString s0 s0) 0)
+                (let _ (mustEq (cmpString s0 s1) -1)
+                  (let _ (mustEq (cmpString s1 s0) 1)
+                    (let _ (mustEq (cmpString s1 s2) 0)
+                      (let _ (mustEq (cmpString s3 s1) -1)
+                        (let _ (mustEq (cmpString s1 s3) 1)
+                          (let _ (mustEq (cmpString s1 s4) -1)
+                            (let _ (mustEq (cmpString s4 s1) 1)
+                              0)))))))))))))
+    r))
+
+(defn checkStringUtf8 () i64
+  (let r
+    (let p (addrOf uraw)
+      (let _ (put3 p 65 195 169)
+        (let sa (stringCopy p 1)
+          (let sae (stringCopy p 3)
+            (let _ (mustEq (cmpString sa sae) -1)
+              (let _ (mustEq (cmpString sae sa) 1)
+                (let _ (put2 p 195 169)
+                  (let se (stringCopy p 2)
+                    (let _ (mustEq (cmpString se se) 0)
+                      (let _ (put2 p 195 170)
+                        (let see (stringCopy p 2)
+                          (let _ (mustEq (cmpString se see) -1)
+                            (let _ (mustEq (cmpString see se) 1)
+                              (let _ (put3 p 226 130 172)
+                                (let seuro (stringCopy p 3)
+                                  (let sz "z"
+                                    (let _ (mustEq (cmpString sz se) -1)
+                                      (let _ (mustEq (cmpString se seuro) -1)
+                                        (let _ (put4 p 240 159 152 128)
+                                          (let semo (stringCopy p 4)
+                                            (let _ (mustEq (cmpString seuro semo) -1)
+                                              (let _ (mustEq (cmpString semo seuro) 1)
+                                                0))))))))))))))))))))))
+    r))
+
+(defn main () i32
+  (let _ (checkI64)
+    (let _ (checkBytesEmptyEqual)
+      (let _ (checkBytesOrder)
+        (let _ (checkBytesUnsigned)
+          (let _ (checkStringAscii)
+            (let _ (checkStringUtf8)
+              0)))))))

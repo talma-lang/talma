@@ -1,0 +1,19 @@
+; Child view stays live after parent view and owner bindings end.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn checkParentEnds () i32
+  (let w (let s "abcde"
+           (let v (stringSlice s 1 3)
+             (viewSlice v 1 1)))
+    (let _ (mustEq (viewLen w) 1)
+      (let _ (mustEq (viewByte w 0) 99)
+        (let _ (mustEq (viewDecodeAt w 0) 793)
+          (let _ (mustEq (viewValid w) 1) 0))))))
+
+(defn main () i32
+  (let _ (checkParentEnds)
+    (exit 0)))

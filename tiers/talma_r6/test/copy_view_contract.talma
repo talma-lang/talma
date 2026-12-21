@@ -1,0 +1,97 @@
+; Copy-versus-view contract: unchecked stringCopy, validating stringCopyValid,
+; Buffer copies, independent storage after source/free, and unchanged source/view.
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fillAscii ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let b (iadd 65 (irem i 26))
+        (let _ (storeI8 b (iadd p i))
+          (fillAscii p (iadd i 1) n)))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error k) k)
+      ((Err i64 Error e) -1)
+      (_ -2))))
+
+(defn checkStringsIndependent () i32
+  (let raw (malloc 8)
+    (let _ (fillAscii raw 0 8)
+      (let s1 (stringCopy raw 8)
+        (let s2 (stringCopyValid raw 8)
+          (let _ (mustEq (loadI8 (iadd raw 0)) 65)
+            (let _ (mustEq (loadI8 (iadd raw 7)) 72)
+              (let _ (free raw)
+                (let _ (mustEq (stringLen s1) 8)
+                  (let _ (mustEq (stringByte s1 0) 65)
+                    (let _ (mustEq (stringByte s1 7) 72)
+                      (let _ (mustEq (stringValid s1) 1)
+                        (let _ (mustEq (stringLen s2) 8)
+                          (let _ (mustEq (stringByte s2 0) 65)
+                            (let _ (mustEq (stringByte s2 7) 72)
+                              (let _ (mustEq (stringValid s2) 1)
+                                0))))))))))))))))
+
+(defn checkUncheckedInvalid () i32
+  (let raw (malloc 2)
+    (let _ (storeI8 192 (iadd raw 0))
+      (let _ (storeI8 175 (iadd raw 1))
+        (let sbad (stringCopy raw 2)
+          (let _ (free raw)
+            (let _ (mustEq (stringLen sbad) 2)
+              (let _ (mustEq (stringByte sbad 0) 192)
+                (let _ (mustEq (stringByte sbad 1) 175)
+                  (let _ (mustEq (stringValid sbad) 0)
+                    0))))))))))
+
+(defn checkViewAndBuffer () i32
+  (let raw (malloc 8)
+    (let _ (fillAscii raw 0 8)
+      (let s (stringCopy raw 8)
+        (let _ (free raw)
+          (let v (stringSlice s 1 4)
+            (let _ (mustEq (viewByte v 0) 66)
+              (let _ (mustEq (viewByte v 3) 69)
+                (let b (bufFromString s)
+                  (let _ (mustEq (bufLen b) 8)
+                    (let _ (mustEq (bufByte b 0) 65)
+                      (let _ (mustEq (bufByte b 7) 72)
+                        (let _ (mustEq (viewByte v 0) 66)
+                          (let _ (mustEq (viewByte v 3) 69)
+                            (let _ (mustEq (stringByte s 0) 65)
+                              (let out (malloc 8)
+                                (let n (resI64 (bufCopyRange b 0 8 out 8))
+                                  (let _ (mustEq n 8)
+                                    (let fb (bufFree b)
+                                      (let _ (mustEq fb 0)
+                                        (let _ (mustEq (loadI8 (iadd out 0)) 65)
+                                          (let _ (mustEq (loadI8 (iadd out 7)) 72)
+                                            (let _ (free out)
+                                              (let _ (mustEq (viewValid v) 1)
+                                                0))))))))))))))))))))))))
+
+(defn checkBufferOutlivesSource () i32
+  (let b (let s "owned" (bufFromString s))
+    (let _ (mustEq (bufLen b) 5)
+      (let _ (mustEq (bufByte b 0) 111)
+        (let _ (mustEq (bufByte b 4) 100)
+          (let fb (bufFree b)
+            (let _ (mustEq fb 0)
+              0)))))))
+
+(defn main () i32
+  (let _ (checkStringsIndependent)
+    (let _ (checkUncheckedInvalid)
+      (let _ (checkViewAndBuffer)
+        (let _ (checkBufferOutlivesSource)
+          (exit 0))))))

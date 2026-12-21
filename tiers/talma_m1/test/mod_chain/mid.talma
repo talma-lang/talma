@@ -1,0 +1,3 @@
+(use "leaf")
+(export mid)
+(defn mid () i64 (iadd (leaf) 1))

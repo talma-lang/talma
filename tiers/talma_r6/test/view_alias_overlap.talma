@@ -1,0 +1,41 @@
+; Two overlapping views over one owner with alias bindings.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn checkOverlap () i32
+  (let s "abcde"
+    (let v1 (stringSlice s 0 4)
+      (let v2 (stringSlice s 2 2)
+        (let _ (mustEq (viewLen v1) 4)
+          (let _ (mustEq (viewLen v2) 2)
+            (let _ (mustEq (viewByte v1 0) 97)
+              (let _ (mustEq (viewByte v1 3) 100)
+                (let _ (mustEq (viewByte v2 0) 99)
+                  (let _ (mustEq (viewByte v2 1) 100)
+                    (let _ (mustEq (viewDecodeAt v1 0) 777)
+                      (let _ (mustEq (viewDecodeAt v2 0) 793)
+                        (let _ (mustEq (viewValid v1) 1)
+                          (let _ (mustEq (viewValid v2) 1)
+                            (let _ (mustEq (viewByte v1 2) (viewByte v2 0))
+                              (let _ (mustEq (viewByte v1 3) (viewByte v2 1))
+                                0))))))))))))))))
+
+(defn checkAliases () i32
+  (let s "abcde"
+    (let v1 (stringSlice s 0 4)
+      (let v1a (if (icmpEq 1 1) v1 v1)
+        (let _ (mustEq (viewLen v1) 4)
+          (let _ (mustEq (viewLen v1a) 4)
+            (let _ (mustEq (viewByte v1a 0) 97)
+              (let _ (mustEq (viewByte v1a 3) 100)
+                (let _ (mustEq (viewDecodeAt v1a 0) 777)
+                  (let _ (mustEq (viewValid v1a) 1)
+                    0))))))))))
+
+(defn main () i32
+  (let _ (checkOverlap)
+    (let _ (checkAliases)
+      (exit 0))))

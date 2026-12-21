@@ -1,0 +1,18 @@
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(defn arrRebuild ((a Array)) Array
+  (match a
+    ((MkArray len cap data) (mkArray len cap data))
+    (_ (mkArray 0 0 0))))
+(defn main () i32
+  (let a (arrNew 2)
+    (let b (arrPush a 7)
+      (let c (arrRebuild b)
+        (let l (arrLen c)
+          (let v (arrGet c 0)
+            (let f (arrFree c)
+              (if (icmpEq l 1)
+                  (if (icmpEq v 7)
+                      (if (icmpEq f 0) 0 1)
+                      2)
+                  3))))))))

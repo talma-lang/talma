@@ -1,0 +1,3 @@
+(use "c")
+(export fb)
+(defn fb () i64 2)

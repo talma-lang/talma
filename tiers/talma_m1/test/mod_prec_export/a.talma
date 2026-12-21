@@ -1,0 +1,2 @@
+(export formatInt)
+(defn formatInt ((n i64) (o ptr) (a i64) (c i64)) i64 999)

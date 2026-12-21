@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn g () i64
+  (let lst (let b (mk 7)
+              (listPush (listNew 4) b))
+    (mkX (listGet lst 0))))
+(defn main () i32 (exit (g)))

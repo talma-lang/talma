@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn useTail ((t Lst)) i64 (match t ((Cons h tt) h) (_ 0)))
+; two-link chain: g=consT(xs), t=consT(g), t tail-passed to borrow useTail.
+(defn walk ((xs Lst)) i64
+  (let g (consT xs)
+    (let t (consT g)
+      (useTail t))))
+(defn caller ((ys Lst)) i64 (let r (walk ys) (iadd r 0))    ; non-tail to keep ys around
+  )
+(defn main () i32 (let ys (buildLA 5) (exit (walk ys))))

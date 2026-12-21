@@ -1,0 +1,4 @@
+(use "std/compare")
+(defn main () i32
+  (let r (cmpI64 1 2)
+    (if (icmpEq r -1) 0 1)))

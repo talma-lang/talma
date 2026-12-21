@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t i64)))
+(defn lstH ((l Lst)) i64 (match l ((Cons h t) h) (_ 0)))
+(defn rebuild () i64
+  (let xs (cons 7 (nil))         ; xs: fresh, sole owner, rc1
+    (let ys (cons (iadd (lstH xs) 1) (nil))  ; same-shape Cons built; xs dead after lstH
+      (lstH ys))))                ; xs's scope-end drop fires AFTER ys built (scope-end)
+(defn main () i32 (exit (rebuild)))

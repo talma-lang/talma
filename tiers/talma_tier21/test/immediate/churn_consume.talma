@@ -1,0 +1,15 @@
+; R1 leak-arm fixture (T16L-flat shape): a churn loop where each iteration
+; builds and fully consumes a list. The T16k site-3 scrutinee-drop must fire on
+; the (match xs ...) over the recursive Lst so the consumed spine is reclaimed
+; each iteration -> memory-flat. If scrIsTagReadOnly (§3c') does NOT recognize
+; the R1 immediate-aware tag-expr, the drop stops firing and this LEAKS.
+; Expected exit 0: r = 1000 iters * sum(1..50)=1275 ... use mod to bound.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let xs (buildLA 50) (let s (sumList xs 0) (loop (isub iters 1) (iadd acc s))))))
+(defn main () i32 (let r (loop 1000 0) (exit (isub r 1275000))))

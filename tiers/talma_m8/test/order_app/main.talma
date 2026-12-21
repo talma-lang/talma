@@ -1,0 +1,8 @@
+(use "std/io")
+(use "shadow")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let _ (fdStdout)
+    (if (icmpEq (shadowValue) 17)
+        (exit 0)
+        (exit 1))))

@@ -1,0 +1,32 @@
+; P1a F2: §1.6 coherence — ctor synthesis and match lowering agree about
+; Nil$i64's representation. (Lst A) at i64: Nil$i64 is the immediate (0<<1)|1=1
+; (zero-alloc, because the minted Lst$i64 decl is recursive + Nil is nullary);
+; matching on it must take the immediate-aware tag path. If ctor synth and match
+; lowering DISAGREED (one treats Nil as immediate, the other as a cell), this
+; would deref the immediate (UAF) or misclassify the tag.
+;
+; Observable: build a (Lst i64), sum it, match-dispatch on both Cons and Nil.
+; nil$i64 must NOT malloc (asserted structurally in check-step). Success exit 42.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+(defn len ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (len t (iadd acc 1))) (_ acc)))
+(defn sum ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sum t (iadd acc h))) (_ acc)))
+(defn build ((k i64)) (Lst i64)
+  (if (icmpEq k 0) (nil i64) (let t0 (build (isub k 1)) (cons i64 k t0))))
+
+(defn main () i32
+  ; the empty list IS the immediate; matching it takes the default arm
+  (let e (nil i64)
+    (let le (len e 0)                          ; 0
+      (let xs (build 4)                         ; [4,3,2,1]
+        (let l (len xs 0)                       ; 4
+          (let s (sum xs 0)                     ; 10
+            ; 0*1000 + 4*100 + 10 = 410; assert -> exit 42 path
+            (if (icmpEq (iadd (iadd (imul le 1000) (imul l 100)) s) 410)
+                (exit 42)
+                (exit 1))))))))

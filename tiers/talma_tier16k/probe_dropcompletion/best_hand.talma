@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildNT ((k i64)) Lst (if (icmpEq k 0) (nil) (let r (let rest (buildNT (isub k 1)) (cons k rest)) r)))
+; sumDrop: walk the list, DROPPING each node as consumed (FBIP-style owned consume).
+; reads h, gets t (consT incs t), drops the current node, recurses on t.
+(defn sumDrop ((xs Lst) (acc i64)) i64
+  (match xs
+    ((Cons h t) (let _ (talmaDropLst xs) (sumDrop t (iadd acc h))))  ; drop node after extracting
+    (_ acc)))
+(defn main () i32 (let xs (buildNT 5) (let s (sumDrop xs 0) (exit (isub s (imul (idiv s 251) 251))))))

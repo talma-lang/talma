@@ -1,0 +1,4 @@
+(export Shape shapeSum)
+(extern "malloc" ((size i64)) ptr)
+(data Shape (MkShape (a i64) (b i64)))
+(defn shapeSum ((p Shape)) i64 (match p ((MkShape x y) (iadd x y)) (_ 0)))

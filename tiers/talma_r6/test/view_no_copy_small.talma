@@ -1,0 +1,32 @@
+; Slice storage probe at owner size 16: one raw buffer, one String, one 40-byte view.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fillAscii ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let b (iadd 97 (irem i 26))
+        (let _ (storeI8 b (iadd p i))
+          (fillAscii p (iadd i 1) n)))))
+
+(defn checkNoCopy () i32
+  (let n 16
+    (let raw (malloc n)
+      (let _ (fillAscii raw 0 n)
+        (let s (stringCopy raw n)
+          (let _ (free raw)
+            (let v (stringSlice s 4 (isub n 8))
+              (let _ (mustEq (viewLen v) (isub n 8))
+                (let _ (mustEq (viewByte v 0) 101)
+                  (let _ (mustEq (viewByte v (isub (isub n 8) 1)) (iadd 97 (irem (isub n 5) 26)))
+                    (let _ (mustEq (viewValid v) 1)
+                      (let _ (mustEq (stringLen s) n)
+                        0))))))))))))
+
+(defn main () i32
+  (let _ (checkNoCopy)
+    (exit 0)))

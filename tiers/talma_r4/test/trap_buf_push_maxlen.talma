@@ -1,0 +1,7 @@
+(use "std/buffer")
+
+; fabricated MkBuffer cell whose length is the 4294967287 limit
+(defn main () i32
+  (let r (let b (mkBuffer 4294967287 0 0)
+           (let b2 (bufPushByte b 65) 0))
+    (if (icmpEq r 0) 0 1)))

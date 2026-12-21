@@ -1,0 +1,26 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (GList A) (GNil) (GCons (head A) (tail (GList A))))
+(defn (gmap A) ((xs (GList A))) (GList A)
+  (match xs
+    ((GCons A h t) (gCons A h (gmap A t)))
+    (_ (gNil A))))
+(defn buildI ((k i64)) (GList i64)
+  (if (icmpEq k 0)
+      (gNil i64)
+      (let xs0 (buildI (isub k 1)) (gCons i64 k xs0))))
+(defn sumI ((xs (GList i64)) (acc i64)) i64
+  (match xs ((GCons i64 h t) (sumI t (iadd acc h))) (_ acc)))
+
+(defn main () i32
+  (let r
+    (let xs (buildI 4)
+  (let ys (gmap i64 xs)
+  (let a (sumI ys 0)
+  (let orig (sumI xs 0)
+  (let _ (if (icmpEq orig 10) 0 (exit 1))
+  (let val a
+  val))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 10) 0 1))))

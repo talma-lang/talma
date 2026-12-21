@@ -1,0 +1,16 @@
+; T16F borrow-inference test, "escape not elided" arm (the soundness guard).
+; stash reads b via getField AND stores it (storeI64 = retain) — b ESCAPES.
+; borrow-inference must NOT classify it as borrow; the inc at g's call site is
+; KEPT, balancing b's scope-end drop so the cell holds a live ref. If it were
+; wrongly elided, b's scope-end drop frees a value the cell retains -> exit 170.
+; Expected: exit 7 (clean), and g() retains the inc (STRUCTURAL: >=1 talmaIncRc).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn stash ((cell i64) (b Box)) i64 (let _ (storeI64 b cell) (getField b 0)))
+(defn g () i64
+  (let cell (malloc 8)
+    (let b (mk 7)
+      (let _ (stash cell b)
+        (mkX (loadI64 cell))))))
+(defn main () i32 (exit (g)))

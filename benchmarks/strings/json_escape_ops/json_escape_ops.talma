@@ -1,0 +1,75 @@
+; json_escape_ops -- s3 JSON \u parse/join + UTF-8 encode workload. The n
+; source constant is the number of \u escapes: n/5 repetitions of the 5-escape
+; pattern (\u0041 \u00e9 \ud83d\ude00 \u20ac) = 30 input bytes/5 escapes, 4
+; scalars (1+2+4+3 encoded bytes). Parse with jsonEscapeScalar, encode with
+; utf8Encode, fold encoded bytes, print "<scalar-count> <hash>\n".
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes pat "\\u0041\\u00e9\\ud83d\\ude00\\u20ac")
+
+(defn fillGo ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let k (irem i 30)
+      (let _ (storeI8 (iand (loadI8 (iadd src k)) 255) (iadd dst i))
+        (fillGo dst src n (iadd i 1))))))
+
+(defn encFold ((out ptr) (k i64) (i i64) (h i64)) i64
+  (if (icmpGe i k) h
+    (let b (iand (loadI8 (iadd out i)) 255)
+      (encFold out k (iadd i 1) (iand (iadd (imul h 31) b) 65535)))))
+
+(defn foldGo ((p ptr) (n i64) (at i64) (out ptr) (cnt i64) (h i64)) i64
+  (if (icmpGe at n) (iadd (ishl cnt 16) h)
+    (let packed (jsonEscapeScalar p n at)
+      (if (icmpLt packed 0) -1
+        (let sc (ishr packed 8)
+          (let cons (iand packed 255)
+            (let k (utf8Encode sc out)
+              (let h2 (encFold out k 0 h)
+                (foldGo p n (iadd at cons) out (iadd cnt 1) h2)))))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn emit ((ob ptr) (nc i64) (nh i64)) i64
+  (let a1 (appNum ob 0 nc)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) nh)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let n 200000
+    (let m (imul n 6)
+      (let base (malloc m)
+        (let _ (fillGo base (addrOf pat) m 0)
+          (let out (malloc 4)
+            (let st (foldGo base m 0 out 0 0)
+              (let nc (ishr st 16)
+                (let nh (iand st 65535)
+                  (let ob (malloc 64)
+                    (let k (emit ob nc nh)
+                      (let _ (write 1 ob k)
+                        (let _ (free ob)
+                          (let _ (free out)
+                            (let _ (free base)
+                              (if (icmpGe st 0) (exit 0) (exit 1)))))))))))))))))

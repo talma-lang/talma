@@ -1,0 +1,32 @@
+(export r8Emit)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes r8buf "................................................................")
+(bytes r8lit "RESULT \0")
+(bytes r8nl "\n\0")
+(defn r8Put ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf r8buf) off))
+          (r8Put (iadd lit 1) (iadd off 1))))))
+(defn r8DecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (r8DecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf r8buf) off1))
+          (iadd off1 1)))))
+(defn r8Dec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf r8buf) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf r8buf) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf r8buf) off))
+            (iadd off 1))
+          (r8DecGo v off))))
+(defn r8Emit ((v i64)) i64
+  (let o (r8Put (addrOf r8lit) 0)
+    (let o2 (r8Dec v o)
+      (let o3 (r8Put (addrOf r8nl) o2)
+        (write 1 (addrOf r8buf) o3)))))

@@ -1,0 +1,48 @@
+; Boundary-helper no per-scalar allocation probe (N=4 cycles of 1/2/3/4-byte scalars).
+(use "std/viewprobe")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fillBytes ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let ph (irem i 10)
+        (let b (if (icmpEq ph 0) 65
+                 (if (icmpEq ph 1) 195
+                  (if (icmpEq ph 2) 169
+                   (if (icmpEq ph 3) 226
+                    (if (icmpEq ph 4) 130
+                     (if (icmpEq ph 5) 172
+                      (if (icmpEq ph 6) 240
+                       (if (icmpEq ph 7) 159
+                        (if (icmpEq ph 8) 152 128)))))))))
+          (let _ (storeI8 b (iadd p i))
+            (fillBytes p (iadd i 1) n))))))
+
+(defn checkNoAlloc () i32
+  (let cycles 4
+    (let len (imul cycles 10)
+      (let raw (malloc len)
+        (let _ (fillBytes raw 0 len)
+          (let s (stringCopy raw len)
+            (let _ (free raw)
+              (let v (stringSlice s 0 len)
+                (let _ (mustEq (viewValid v) 1)
+                  (let _ (mustEq (viewBoundaryScan v) (imul cycles 4))
+                    (let _ (mustEq (viewBoundaryAt v 0) 1)
+                      (let _ (mustEq (viewBoundaryAt v 1) 1)
+                        (let _ (mustEq (viewBoundaryAt v 2) 0)
+                          (let _ (mustEq (viewBoundaryAt v 3) 1)
+                            (let _ (mustEq (viewBoundaryAt v 6) 1)
+                              (let _ (mustEq (viewBoundaryAt v 10) 1)
+                                (let _ (mustEq (viewBoundaryAt v len) 1)
+                                  (let _ (mustEq (viewBoundaryAt v (isub len 1)) 0)
+                                    0))))))))))))))))))
+
+(defn main () i32
+  (let _ (checkNoAlloc)
+    (exit 0)))

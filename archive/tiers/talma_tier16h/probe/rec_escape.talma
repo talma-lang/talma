@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; rloop returns b on the base case -> b ESCAPES. Recursive. Must stay escape.
+(defn rloop ((b Box) (i i64)) Box
+  (if (icmpEq i 0)
+      b                          ; ESCAPE via return
+      (rloop b (isub i 1))))     ; tail self-recursion passing b
+(defn g () i64
+  (let b (mk 7)
+    (let r (rloop b 2)           ; NON-tail call
+      (mkX r))))
+(defn main () i32 (exit (g)))

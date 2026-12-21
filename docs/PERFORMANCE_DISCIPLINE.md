@@ -1,0 +1,203 @@
+# Performance discipline
+
+**Status:** decided 2026-12-18. Required for every tier and every runtime or
+library feature. Companion to `docs/TOOL_LANGUAGE_PLAN.md`.
+
+This document defines how Talma states and measures cost. A tier without the
+required statements or measurements is not ready for audit or freeze, unless it
+records why no measurement applies.
+
+## Asymptotic analysis
+
+Every tier's `PROPOSAL` and `FREEZE_READINESS` states the time and space
+complexity of each new or changed compiler pass and each new or changed runtime
+feature.
+
+- **Premises and step.** A complexity claim names its premises (input size,
+  data structure, branch assumptions) and the step that derives the bound from
+  them.
+- **Derived and measured are separate.** Derived complexity and measured
+  runtime are labeled separately. A derived bound is not replaced by a timing
+  number, and a timing number does not stand in for a missing derivation.
+- **Scaling runs.** Where the workload applies, measure at three or more input
+  sizes and report each size. Two points show a ratio; three or more support a
+  scaling claim.
+- **Falsifier.** Every complexity claim states what observation would refute it
+  (for example, a measured size showing superlinear growth within the claimed
+  regime, or a workspace term missing from the space bound).
+
+## Instruments
+
+Every measurement names the instrument, the exact command, the conditions, the
+variance across runs, and what the instrument cannot see.
+
+- **`perf stat` and `perf record`** for cycles, cache misses, and branch
+  misses.
+- **Valgrind memcheck** for invalid reads, invalid writes, and leaks.
+- **Callgrind or heaptrack** where instruction counts or allocation counts
+  matter.
+- **Existing Talma runtime instruments**: poison traps, dec-below-zero traps,
+  the malloc/free interposer, and the header guard. These cover RC and heap
+  behavior that memcheck and perf do not check for this runtime.
+- **The fixed-point gate** for self-hosting correctness. It does not measure
+  performance and does not replace a performance measurement.
+
+An instrument reports only what it observes. A missing leak in memcheck does
+not clear an RC imbalance that only the interposer sees, and a perf sample
+window shorter than a phase cannot rule out a cost that phase carries. State
+the limitation with the measurement.
+
+## Benchmark corpus against C and Rust
+
+The corpus holds small meaningful programs with sources committed in the
+repository, idiomatic C and Rust peers, the compiler flags for each, and an
+output-equality check.
+
+**Existing five workloads, kept:**
+
+- List churn (build, map, fold, discard)
+- Recursion (`fib`)
+- Tight scalar loop
+- Build and fold without reuse
+- Large live set
+
+**Add tool-shaped programs:**
+
+- Byte or word count over a buffer
+- Literal search over a large buffer
+- Directory walk with size sum
+- JSON parse and filter
+- Expression interpreter loop
+- Sort and map churn
+- String building and formatting
+
+**Run rules:**
+
+- Run on a quiet machine; check for busy processes before timing.
+- Best-of-N runs, with N recorded.
+- Report minimum, median, and variance, not a single run.
+- Apply resource caps (memory and time) to each run so a runaway fixture is
+  bounded.
+- Compare against both peers and record the flags (`-O0`, `-O2` for C;
+  `-O` for Rust, matching existing practice; record any difference).
+- Check output equality with each peer before recording timing.
+
+### Benchmark summaries
+
+The root `README.md` is the front door. Each benchmark `RESULTS.md` opens with
+a summary while full detail stays below. `BENCHMARKS.md` holds the latest
+headline results across tiers. The root README and benchmark summary are
+updated whenever a merged tier changes the current gate, build/run commands,
+or headline numbers. Every documentation claim matches the code and gates.
+
+## Working principles and regression tests
+
+Correctness, performance, memory safety, and non-leakage are separate
+obligations. Proving a change works in one measurement does not discharge the
+others, and a one-off proof is not a deliverable.
+
+- Every behavior change, bug fix, or new feature lands with committed
+  regression tests in the tier's `check-step.sh` or the appropriate test suite,
+  run by CI. The test must fail on the previous compiler/source state and pass
+  after the change. A fix that cannot show the before-failing test is not
+  complete.
+- Every new gate or test keeps both arms: the positive arm proves the feature
+  fires; the fire-on-fault arm removes or corrupts the feature and requires the
+  test to fail. A test that still passes under the induced fault is dead and
+  must be fixed.
+- Cover boundaries and failure modes, not only the happy path: empty, maximum,
+  minimum, invalid or malformed input, overflow, out-of-bounds, leak, UAF, and
+  poison where applicable. A fixed bug keeps its minimal reproducer as a
+  permanent regression test; an unfixed finding records its reproducer and
+  owner.
+- Correctness tests do not replace memory or performance evidence. Every
+  ownership/RC change is fired under the interposer, poison, dec-below-zero,
+  or Valgrind instruments as appropriate; every performance claim follows
+  `docs/PERFORMANCE_DISCIPLINE.md` with commands, machine, flags, caps, N,
+  variance, baseline, and instrument limits. A performance change adds or
+  updates the regression check and benchmark record that guard the claimed
+  improvement.
+- Do not delete, skip, weaken, or loosen existing tests, gates, thresholds, or
+  inherited cases. Inherited gates stay green; a red gate is fixed in code.
+- Run the current tier gate, model corpus, fixed point, and affected benchmarks
+  before claiming readiness; report the commands and observed outputs. The
+  acceptance rule is that new tests fail against the old or induced-fault
+  state before the change and pass after it, verified by the tier's gate.
+
+## Gates
+
+- **`check-step.sh` keeps correctness.** It is the correctness gate; it is not
+  a performance gate.
+- **Shared CI runs the correctness gate.** Required CI runs the current
+  tier's `check-step.sh` (currently `current/check-step.sh`; the retained
+  prior gate is `tiers/talma_h1/check-step.sh`) and the platform gate
+  `tiers/talma_o6/check-platform.sh`; both CI jobs are correctness gates with no
+  quiet-machine timing assertion; the static documentation, findings, and
+  root-hygiene check `bash current/check-docs.sh` runs before the heavy
+  steps; the P1b gate's wall-clock timing test (gate 24h) is already an info
+  skip. Wall-clock timing assertions are quiet-machine and freeze measurements
+  with the profiling instruments required above (`perf stat`/`perf record`,
+  Valgrind memcheck, callgrind or heaptrack where instruction or allocation
+  counts matter). No threshold or profiling requirement changes.
+- **The perf suite runs on optimized builds.** Measurements against a debug or
+  unoptimized build are not recorded as performance results.
+- **Each freeze updates the benchmark matrix.** Add or refresh the tier's
+  measured results, with commands and conditions.
+- **No performance claim without the command and the conditions.** This covers
+  found-in-prose claims, tier documents, and the benchmark matrix.
+- **A tier with no applicable measurement says so and gives the reason.** A
+  syntax-only or documentation tier can state that no runtime or pass
+  complexity changed; the statement names what was checked.
+
+## Findings register
+
+The tracked register is `docs/FINDINGS.md`, the single place for carried and
+open findings. Each row records a unique `id`, a `kind` from `leak`,
+`performance`, `correctness`, `diagnostic`, or `compatibility`, a non-empty
+`owner`, `reproducer or pointer`, `trigger`, `status`, `closure criterion`,
+and a machine-readable `source` mapping to the frozen closure records. The
+register carries every data row of `arcs/prereqs/ARC-CLOSURE.md` §7 and
+`arcs/compiler/ARC-CLOSURE.md` §7. No carried row is dropped; open findings
+stay open; consolidation of duplicate findings is allowed only when the row
+lists every source row it covers and the mapping covers every source row
+exactly once. Review the register at every handover. The validator is
+`current/test/findings_policy.py`; it reads both closure records read-only
+and checks the columns, enum values, duplicate ids, and full source coverage.
+
+## Leak-closure evidence
+
+Every leak or bottleneck closure carries a register row, a before-failing
+reproducer, an after-passing fix, interposer and Valgrind evidence where
+available with host skips named explicitly, and a fire-on-fault arm. A
+missing leak in one instrument does not clear a leak observed by another;
+state the instrument limits with the evidence.
+
+## Regression-test acceptance
+
+Every behavior change, bug fix, or new feature carries a before-failing test
+arm and an after-passing arm, plus fire-on-fault arms for new gates and tests.
+Correctness tests stay separate from performance evidence: passing a
+correctness test does not substitute for a measurement, and a measurement
+does not replace a correctness test. No CI job uses a timing pass/fail
+threshold; CI checks correctness, static policy, and the presence of the
+measurement record.
+
+## README and root hygiene
+
+The root `README.md` `Current state` is a front door with the current gate,
+current seed, closed arcs, next step, headline numbers, findings register
+link, and closure-record links. `Where documents live`, `Repository layout`,
+and `Update rule` stay current, and tier-by-tier detail stays in retained
+records and closure records rather than in the front door. Root entries match
+the explicit allowlist in `tools/root_hygiene.py` or a documented active,
+gate-referenced, or supporting path; every active and gate-referenced
+directory appears in `README.md` `Repository layout`; retired tiers stay under
+`archive/` with an `archive/README.md` mapping; and no stray temporary or log
+file sits in the root. The checker prints `ROOT HYGIENE OK: ...` on success
+and is wired into `bash current/check-docs.sh` and CI.
+
+## Compiler-performance baseline
+
+Compiler-performance baseline rules and `benchmarks/compiler/` land in
+the following increment. This tier records no compiler benchmark measurement
+and makes no compiler benchmark or performance claim.

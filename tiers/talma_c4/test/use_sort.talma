@@ -1,0 +1,8 @@
+(use "std/sort")
+(use "std/array")
+(defn main () i32
+  (let r (let a (arrNew 0)
+           (let s (sortI64 a)
+             (let f (arrFree s)
+               (if (icmpEq s a) (if (icmpEq f 0) 0 1) 2))))
+    r))

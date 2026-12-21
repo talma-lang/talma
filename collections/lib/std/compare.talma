@@ -1,0 +1,49 @@
+(export cmpI64 cmpBytes cmpString)
+(extern "exit" ((code i32)) noreturn)
+
+(defn cmpI64 ((a i64) (b i64)) i64
+  (if (icmpLt a b)
+      -1
+      (if (icmpGt a b)
+          1
+          0)))
+
+(defn cmpByteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn cmpBytesGo ((a ptr) (aLen i64) (b ptr) (bLen i64) (i i64)) i64
+  (if (icmpGe i aLen)
+      (if (icmpGe i bLen) 0 -1)
+      (if (icmpGe i bLen)
+          1
+          (let ba (cmpByteAt a i)
+            (let bb (cmpByteAt b i)
+              (if (icmpLt ba bb)
+                  -1
+                  (if (icmpGt ba bb)
+                      1
+                      (cmpBytesGo a aLen b bLen (iadd i 1)))))))))
+
+(defn cmpBytes ((a ptr) (aLen i64) (b ptr) (bLen i64)) i64
+  (if (ior (icmpLt aLen 0) (icmpLt bLen 0))
+      (exit 136)
+      (if (ior (iand (icmpGt aLen 0) (icmpEq a 0))
+               (iand (icmpGt bLen 0) (icmpEq b 0)))
+          (exit 136)
+          (cmpBytesGo a aLen b bLen 0))))
+
+(defn cmpStringGo ((a String) (b String) (aLen i64) (bLen i64) (i i64)) i64
+  (if (icmpGe i aLen)
+      (if (icmpGe i bLen) 0 -1)
+      (if (icmpGe i bLen)
+          1
+          (let ba (iand (stringByte a i) 255)
+            (let bb (iand (stringByte b i) 255)
+              (if (icmpLt ba bb)
+                  -1
+                  (if (icmpGt ba bb)
+                      1
+                      (cmpStringGo a b aLen bLen (iadd i 1)))))))))
+
+(defn cmpString ((a String) (b String)) i64
+  (cmpStringGo a b (stringLen a) (stringLen b) 0))

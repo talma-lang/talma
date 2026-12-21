@@ -1,0 +1,7 @@
+; G4 negative: len 4294967288 traps with exit 136.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(bytes src "abc")
+(defn main () i32
+  (let s (stringCopy (addrOf src) 4294967288)
+    (exit 0)))

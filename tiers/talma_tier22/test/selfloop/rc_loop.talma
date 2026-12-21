@@ -1,0 +1,24 @@
+; T22 §4 RC-under-loop fire-test: a self-direct-tail-recursive function carrying
+; a drop-tracked value across iterations, allocating per-iteration and letting it
+; die per-iteration. This is the EXACT shape §2's orthogonality argument claims is
+; safe; the interposer (mc.so, LIVE = malloc - free) proves it.
+;
+; `churn` builds a fresh 1-element Lst each iteration and immediately consumes it
+; (sumList over it), discarding the result, then recurses in tail position. Each
+; iteration's cell must be freed (drop-tracked Cons + Nil-immediate); LIVE must
+; stay flat across all N iterations under loop-conversion.
+;
+; Gate: T22-built rc_loop -> exit 0, LIVE 0. AND T21-built rc_loop -> exit 0,
+; LIVE 0 (isolates the loop-conversion variable: the flatness must pre-exist; T22
+; must PRESERVE it, not introduce or fix it).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn churn ((n i64)) i64
+  (if (icmpEq n 0)
+      0
+      (let cell (cons n (nil))
+        (let _s (sumList cell 0)
+          (churn (isub n 1))))))
+(defn main () i32 (let _ (churn 50000) (exit 0)))

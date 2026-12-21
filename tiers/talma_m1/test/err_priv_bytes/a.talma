@@ -1,0 +1,2 @@
+(bytes secret "hi")
+(defn foo () i64 1)

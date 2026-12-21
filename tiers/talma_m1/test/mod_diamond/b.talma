@@ -1,0 +1,3 @@
+(use "c")
+(export bv)
+(defn bv () i64 (iadd (cv) 1))

@@ -1,0 +1,20 @@
+; Case 1: a multi-byte sequence decodes to one scalar and advances by its
+; encoded length. Bytes C3 A9 ('e' with acute, U+00E9) then 41 ('A').
+;
+; Expected: decode at 0 -> (0, 233, 2); decode at 2 -> (0, 65, 3); the whole
+; buffer is valid. Failure exit codes: 11 = wrong status, 12 = wrong scalar,
+; 13 = wrong next index, 14 = whole-buffer validity, 15 = length not 3.
+
+(defn main () i32
+  (let p (malloc 8)
+    (let _ (storeI8 195 p)
+      (let _ (storeI8 169 (iadd p 1))
+        (let _ (storeI8 65 (iadd p 2))
+          (let d0 (decodeAt p 3 0)
+            (if (icmpNe (t3St d0) 0) (verdict 0 11)
+              (if (icmpNe (t3Val d0) 233) (verdict 0 12)
+                (let d1 (decodeAt p 3 (t3Next d0))
+                  (if (icmpNe (t3Next d0) 2) (verdict 0 13)
+                    (if (icmpNe (t3Val d1) 65) (verdict 0 12)
+                      (if (icmpNe (t3Next d1) 3) (verdict 0 15)
+                        (verdict (validUtf8 p 3) 14)))))))))))))

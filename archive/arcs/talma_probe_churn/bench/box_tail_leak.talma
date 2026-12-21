@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let b (mk iters)
+      (let v (mkX b)
+        (loop (isub iters 1) (iadd acc v))))))   ; tail call; b dead
+(defn main () i32 (exit (isub (loop 10000 0) (imul (idiv (loop 10000 0) 251) 251))))

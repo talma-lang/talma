@@ -1,0 +1,3 @@
+(export foo)
+(defn main () i32 0)
+(defn foo () i64 1)

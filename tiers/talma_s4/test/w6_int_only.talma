@@ -1,0 +1,5 @@
+(extern "exit" ((code i32)) noreturn)
+(bytes out "XXXXXXXXXXXXXXXX")
+(defn main () i32
+  (if (icmpEq (formatInt -42 (addrOf out) 0 16) 3)
+    (exit 0) (exit 501)))

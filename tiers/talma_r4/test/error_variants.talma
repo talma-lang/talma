@@ -1,0 +1,44 @@
+(use "std/error")
+(use "std/result")
+(use "std/option")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+  (let e0 (ioError 0)
+    (let _ (mustEq (match e0 ((IoError n) n) (_ -9)) 0)
+      (let e9 (ioError 9)
+        (let _ (mustEq (match e9 ((IoError n) n) (_ -9)) 9)
+          (let e13 (ioError 13)
+            (let _ (mustEq (match e13 ((IoError n) n) (_ -9)) 13)
+              (let e1 (invalidArgument)
+                (let _ (mustEq (match e1 ((InvalidArgument) 1) (_ -9)) 1)
+                  (let e2 (embeddedNul)
+                    (let _ (mustEq (match e2 ((EmbeddedNul) 2) (_ -9)) 2)
+                      (let e3 (invalidHandle)
+                        (let _ (mustEq (match e3 ((InvalidHandle) 3) (_ -9)) 3)
+                          (let e4 (outOfRange)
+                            (let _ (mustEq (match e4 ((OutOfRange) 4) (_ -9)) 4)
+                              (let e5 (insufficientCapacity)
+                                (let _ (mustEq (match e5 ((InsufficientCapacity) 5) (_ -9)) 5)
+                                  (let e6 (invalidUtf8)
+                                    (let _ (mustEq (match e6 ((InvalidUtf8) 6) (_ -9)) 6)
+                                      (let e7 (sizeLimit)
+                                        (let _ (mustEq (match e7 ((SizeLimit) 7) (_ -9)) 7)
+                                          (let res (err i64 Error e9)
+                                            (let _ (mustEq (match res
+                                                            ((Ok i64 Error v) -1)
+                                                            ((Err i64 Error e)
+                                                             (match e ((IoError n) n) (_ -9)))
+                                                            (_ -8)) 9)
+                                              (let opt (some Error e4)
+                                                (mustEq (match opt
+                                                         ((Some Error e)
+                                                          (match e ((OutOfRange) 4) (_ -9)))
+                                                         ((None Error) -1)
+                                                         (_ -8)) 4))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

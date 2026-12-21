@@ -1,0 +1,5 @@
+function %f() -> i64 system_v {
+block0:
+    v0 = iconst.i32 1
+    return v0
+}

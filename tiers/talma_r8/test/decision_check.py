@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Validate the talma_r8 single-sourced ownership model decision record."""
+
+import pathlib
+import re
+import sys
+
+REQUIRED_SECTIONS = (
+    "## 1. Status and scope",
+    "## 2. Named tool requirements",
+    "## 3. Single-sourced ownership model contract",
+    "## 4. Generic and JSON-shaped ownership probes",
+    "## 5. T18 reuse re-probe and conservative reuse-gate contract",
+    "## 6. Compiler-as-customer contract and inventory summary",
+    "## 7. Compiler-record mapping",
+    "## 8. `talma_r9` trigger decision",
+    "## 9. `talma_r10` registry amendments",
+    "## 10. Falsifiers, instrument limits, and non-claims",
+)
+
+REQUIRED_TOKENS = (
+    "frozen by `talma_r8`",
+    "single-sourced ownership model",
+    "decision and probe tier",
+    "byte-identical",
+    "f6f836b833c8acb2d4b10a84a2f32f22b98d6ac05af01016091aec76af5e8d77",
+    "2ac2c6d12ebc7c51012838361dfbf6036eb09ba4fd194c27a0c552f74701a31b",
+    "no compiler source, seed, pinned root, runtime, assembler, driver, or old tier changes",
+    "no performance claim",
+    "no compile-time scaling set",
+    "no new `.talma` module under `talma_prereqs/lib/`",
+    "no item 5 library",
+    "no json parser or serializer",
+    "no float type or operation",
+    "no regex or glob",
+    "no phase-2 tool",
+    "no quiet-machine",
+    "no surface decision",
+    "no concurrency or region",
+    "no general-purpose feature",
+    "bdu",
+    "bjq",
+    "bfd",
+    "bgrep",
+    "public persistent values",
+    "automatic reference-count drop",
+    "private transients",
+    "explicit release",
+    "array",
+    "buffer",
+    "ptr`/`len",
+    "borrowed",
+    "stringview",
+    "option",
+    "result",
+    "error",
+    "alias bindings",
+    "move-style non-tail lets",
+    "shared subtrees",
+    "persistent update",
+    "empty/nullary",
+    "duplicate equal keys",
+    "extern boundary responsibility",
+    "transient-builder conversion/free rule",
+    "compatibility constraints",
+    "std/pre",
+    "generic_box_pair.talma",
+    "result 28",
+    "mfl 4 4 0 113",
+    "generic_list.talma",
+    "result 23",
+    "mfl 4 4 0 121",
+    "generic_tree.talma",
+    "result 24",
+    "mfl 4 4 0 136",
+    "owned_map_roots.talma",
+    "result 19",
+    "mfl 42 42 0 1534",
+    "owned_set_roots.talma",
+    "result 5",
+    "mfl 14 14 0 550",
+    "json_surrogate.talma",
+    "result 62",
+    "mfl 30 30 0 797",
+    "compiler_mixed_record.talma",
+    "result 65",
+    "mfl 3 3 0 73",
+    "jnull",
+    "jbool",
+    "jint",
+    "jstr",
+    "jarr",
+    "jobj",
+    "box a",
+    "pair a b",
+    "glist a",
+    "gtree a",
+    "root separation",
+    "vtfindbytag",
+    "empty array/object/null",
+    "malloc == free",
+    "live == 0",
+    "malloc > 0",
+    "valgrind",
+    "error summary: 0 errors",
+    "definitely lost",
+    "invalid read",
+    "reuse_fires_clean",
+    "2 `store.i64`",
+    "mapid",
+    "exit 7",
+    "reuse_generic_fire.talma",
+    "reuse_generic_control.talma",
+    "result 10",
+    "mfl 4 4 0 128",
+    "mfl 8 8 0 256",
+    "reuse_json_fire.talma",
+    "reuse_json_control.talma",
+    "result 28",
+    "mfl 7 7 0 224",
+    "mfl 14 14 0 448",
+    "reuse_shared_alias_nofire.talma",
+    "reuse_escape_nofire.talma",
+    "reuse_variant_change_nofire.talma",
+    "reuse_multi_param_nofire.talma",
+    "reuse_generic_poly_nofire.talma",
+    "reuse_buffer_nofire.talma",
+    "store.i64` count 0",
+    "exactly one parameter",
+    "drop-tracked",
+    "borrow-classified",
+    "paramescapesfix",
+    "calleeparamescapes",
+    "same-variant reconstruct",
+    "gate-b",
+    "dead after the call",
+    "not aliased",
+    "consumedbytransmute",
+    "suppresses the caller's drop",
+    "same size class",
+    "isimmediatetagexpr",
+    "a4 tag-read",
+    "array`/`buffer` non-fire",
+    "dynamic-`dropru`",
+    "site-1 over-inc",
+    "cross-size-class",
+    "polymorphic/gadt",
+    "compiler-as-customer",
+    "compiler-inventory.md",
+    "token",
+    "surface",
+    "term",
+    "fnsig",
+    "fnentry",
+    "dataentry",
+    "defnentry",
+    "program",
+    "coretype",
+    "callconv",
+    "bufgrow",
+    "old backing block",
+    "bufpushdec",
+    "i64-min",
+    "process-lifetime",
+    "source slice",
+    "prelude",
+    "drop synthesis",
+    "reuse path",
+    "c1/c2",
+    "compiler/rc ownership tier",
+    "talma_r9",
+    "trigger decision: does not fire",
+    "named tool requirement",
+    "second generic instantiation",
+    "compiler/reuse tier",
+    "compiler/monomorphization",
+    "talma_r10",
+    "structure-registry.md",
+    "role",
+    "name contract",
+    "algorithm verdict",
+    "evidence",
+    "replacement trigger",
+    "public mutability none",
+    "fixture-local",
+    "std/r8out",
+    "r8emit",
+    "instrument limits",
+    "libc `malloc`/`free`",
+    "cannot attribute a missing free to a field",
+    "nets to zero",
+    "poison",
+    "fixed point",
+    "no timing claim",
+    "falsifier",
+    "premises",
+    "step",
+    "measured",
+    "derived",
+    "hypothesis",
+    "non-claims",
+)
+
+
+def fail(message):
+    print(f"DECISION CHECK FAIL: {message}")
+    sys.exit(1)
+
+
+def main():
+    if len(sys.argv) != 2:
+        fail("usage: decision_check.py <decision-record>")
+    path = pathlib.Path(sys.argv[1])
+    if not path.is_file():
+        fail(f"missing decision record: {path}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read decision record {path}: {exc}")
+    if not text.strip():
+        fail(f"empty decision record: {path}")
+
+    norm = re.sub(r"\s+", " ", text)
+    norm_l = norm.lower()
+
+    for section in REQUIRED_SECTIONS:
+        if section.lower() not in norm_l:
+            fail(f"missing required section: {section}")
+    for token in REQUIRED_TOKENS:
+        if token.lower() not in norm_l:
+            fail(f"missing required token: {token}")
+    print(f"DECISION CHECK OK: {path} ({len(text.encode('utf-8'))} bytes)")
+
+
+if __name__ == "__main__":
+    main()

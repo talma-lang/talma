@@ -1,0 +1,11 @@
+; V8 parent and owner dropped while child view live.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let w (let s "abcde" (let v (stringSlice s 1 3) (viewSlice v 1 1)))
+    (let l (viewLen w)
+      (let b (viewByte w 0)
+        (let ok1 (icmpEq l 1)
+          (let ok2 (icmpEq b 99)
+            (let ok (iand ok1 ok2)
+              (if ok (exit 0) (exit 1)))))))))

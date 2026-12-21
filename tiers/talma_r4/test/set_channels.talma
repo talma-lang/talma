@@ -1,0 +1,50 @@
+(use "std/set")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+  (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+    (let s0 (setEmpty i64)
+      (let _ (mustEq (setContains i64 s0 1 cmp) 0)
+        (let s0r (setRemove i64 s0 1 cmp)
+          (let _ (mustEq (setContains i64 s0r 1 cmp) 0)
+            (let s1 (setInsert i64 s0 1 cmp)
+              (let s2 (setInsert i64 s1 2 cmp)
+                (let s3 (setInsert i64 s2 3 cmp)
+                  (let _ (mustEq (setContains i64 s3 1 cmp) 1)
+                    (let _ (mustEq (setContains i64 s3 2 cmp) 1)
+                      (let _ (mustEq (setContains i64 s3 3 cmp) 1)
+                        (let _ (mustEq (setContains i64 s3 9 cmp) 0)
+                          (let s4 (setInsert i64 s3 2 cmp)
+                            (let shape (match s4
+                                         ((SetNode i64 k l r h)
+                                          (let lc (match l
+                                                    ((SetNode i64 lk ll lr lh)
+                                                     (if (iand (icmpEq lk 1) (icmpEq lh 1)) 1 0))
+                                                    (_ 0))
+                                            (let rc (match r
+                                                      ((SetNode i64 rk rl rr rh)
+                                                       (if (iand (icmpEq rk 3) (icmpEq rh 1)) 1 0))
+                                                      (_ 0))
+                                              (if (iand (icmpEq k 2)
+                                                        (iand (icmpEq h 2)
+                                                              (iand (icmpEq lc 1) (icmpEq rc 1)))) 1 0))))
+                                         (_ 0))
+                              (let _ (mustEq shape 1)
+                                (let _ (mustEq (setContains i64 s4 2 cmp) 1)
+                                  (let s5 (setRemove i64 s4 9 cmp)
+                                    (let _ (mustEq (setContains i64 s5 1 cmp) 1)
+                                      (let _ (mustEq (setContains i64 s5 2 cmp) 1)
+                                        (let _ (mustEq (setContains i64 s5 3 cmp) 1)
+                                          (let s6 (setRemove i64 s5 2 cmp)
+                                            (let _ (mustEq (setContains i64 s6 2 cmp) 0)
+                                              (let _ (mustEq (setContains i64 s6 1 cmp) 1)
+                                                (let _ (mustEq (setContains i64 s6 3 cmp) 1)
+                                                  (let s0r2 (setRemove i64 s0 9 cmp)
+                                                    (mustEq (setContains i64 s0r2 9 cmp) 0))))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

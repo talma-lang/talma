@@ -1,0 +1,7 @@
+(use "std/viewprobe")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "é"
+    (let v (stringSlice s 0 1)
+      (let w (viewBoundarySlice v 0 1)
+        (exit 0)))))

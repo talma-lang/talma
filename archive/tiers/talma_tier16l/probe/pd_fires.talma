@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f's b is owned: returned on branch 0 (escape) -> calleeParamEscapes==1.
+; On branch 1, b is dead -> param-drop injects (talmaDropBox b) there.
+(defn f ((b Box) (c i64)) Box
+  (if (icmpEq c 0)
+      b              ; owned: escapes via return
+      (mk 99)))      ; b DEAD here -> param-drop target
+(defn g () i64
+  (let r (f (mk 7) 1)   ; c=1: f gets b, drops it on the dead branch
+    (mkX r)))
+(defn main () i32 (exit (g)))

@@ -1,0 +1,8 @@
+(use "std/array")
+(defn main () i32
+  (let r (let a (arrNew 0)
+           (let a1 (arrPush a 65)
+             (let l (arrLen a1)
+               (let f (arrFree a1)
+                 (if (icmpEq l 1) (if (icmpEq f 0) 0 1) 2)))))
+    r))

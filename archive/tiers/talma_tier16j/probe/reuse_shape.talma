@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; bump: reads old's field, builds a NEW same-shape Box, old dead after.
+; THE reuse opportunity: old (rc1) is dropped, new Box (same size) constructed.
+(defn bump ((old Box)) Box
+  (let v (mkX old)
+    (mk (iadd v 1))))
+(defn g () i64
+  (let b0 (mk 7)
+    (let b1 (bump b0)        ; b0 owned by bump (escape? it's read then dead) 
+      (mkX b1))))
+(defn main () i32 (exit (g)))

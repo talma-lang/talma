@@ -1,0 +1,9 @@
+(use "list")
+(extern "exit" ((code i32)) noreturn)
+(defn build ((n i64) (acc (Lst i64))) (Lst i64)
+  (if (icmpEq n 0) acc (build (isub n 1) (cons i64 n acc))))
+(defn sumL ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sumL t (iadd acc h))) (_ acc)))
+(defn main () i32
+  (let xs (build 5 (nil i64))
+    (if (iand (icmpEq (lenL i64 xs 0) 5) (icmpEq (sumL xs 0) 15)) (exit 0) (exit 1))))

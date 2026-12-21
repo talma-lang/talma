@@ -1,0 +1,14 @@
+; Sharing test, fault arm (see README). SAME shape as share_balanced with the
+; share's inc REMOVED — the missed-inc fault. rc 1 -> 0 -> -1 (two decs). The
+; second dec trips dec-below-zero. Direct talmaDecRc (not talmaDrop) so no
+; free intervenes — clean 0->-1 observation.
+; Expected: exit 135 (dec-below-zero FIRES on the induced fault).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn raw ((b Box)) i64 b)
+(defn main () i32
+  (let pb (raw (mk 7))
+    (let _ (talmaDecRc pb)
+      (let _ (talmaDecRc pb)
+        (exit 0)))))

@@ -1,0 +1,2 @@
+(use "a.talma")
+(defn main () i32 0)

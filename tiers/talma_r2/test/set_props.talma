@@ -1,0 +1,145 @@
+(use "std/set")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(bytes uraw "........")
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn countGo ((s (Set i64)) (acc i64)) i64
+  (match s
+    ((SetEmpty i64) acc)
+    ((SetNode i64 k l r h)
+      (let a1 (countGo l acc)
+        (countGo r (iadd a1 1))))
+    (_ (exit 6))))
+
+(defn countGoStr ((s (Set String)) (acc i64)) i64
+  (match s
+    ((SetEmpty String) acc)
+    ((SetNode String k l r h)
+      (let a1 (countGoStr l acc)
+        (countGoStr r (iadd a1 1))))
+    (_ (exit 6))))
+
+(defn put2 ((p ptr) (a i64) (b i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1)) 0)))
+
+(defn put3 ((p ptr) (a i64) (b i64) (c i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2)) 0))))
+
+(defn checkI64 () i64
+  (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+  (let s0 (setEmpty i64)
+  (let s1 (setInsert i64 s0 5 cmp)
+  (let s2 (setInsert i64 s1 3 cmp)
+  (let s3 (setInsert i64 s2 7 cmp)
+  (let mn (isub (isub 0 9223372036854775807) 1)
+  (let mx 9223372036854775807
+  (let s3a (setInsert i64 s3 mn cmp)
+  (let s4 (setInsert i64 s3a mx cmp)
+  (let s5 (setInsert i64 s4 5 cmp)
+  (let s6 (setRemove i64 s5 3 cmp)
+  (let s7 (setRemove i64 s6 99 cmp)
+  (let s8 (setRemove i64 s7 mn cmp)
+  (let _ (mustEq (setContains i64 s0 5 cmp) 0)
+  (let _ (mustEq (setContains i64 s3 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 3 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 7 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 4 cmp) 0)
+  (let _ (mustEq (setContains i64 s3 6 cmp) 0)
+  (let _ (mustEq (countGo s3 0) 3)
+  (let _ (mustEq (setContains i64 s4 mn cmp) 1)
+  (let _ (mustEq (setContains i64 s4 mx cmp) 1)
+  (let _ (mustEq (countGo s4 0) 5)
+  (let _ (mustEq (countGo s5 0) 5)
+  (let _ (mustEq (setContains i64 s5 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s5 3 cmp) 1)
+  (let _ (mustEq (setContains i64 s5 7 cmp) 1)
+  (let _ (mustEq (countGo s6 0) 4)
+  (let _ (mustEq (setContains i64 s6 3 cmp) 0)
+  (let _ (mustEq (setContains i64 s6 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s6 7 cmp) 1)
+  (let _ (mustEq (setContains i64 s5 3 cmp) 1)
+  (let _ (mustEq (countGo s7 0) 4)
+  (let _ (mustEq (countGo s8 0) 3)
+  (let _ (mustEq (setContains i64 s8 mn cmp) 0)
+  (let _ (mustEq (setContains i64 s8 mx cmp) 1)
+  0)))))))))))))))))))))))))))))))))))))
+
+(defn checkString () i64
+  (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+  (let k1 "alpha"
+  (let k2 "beta"
+  (let k3 "gamma"
+  (let k9 "zeta"
+  (let s0 (setEmpty String)
+  (let s1 (setInsert String s0 k1 cmp)
+  (let s2 (setInsert String s1 k2 cmp)
+  (let s3 (setInsert String s2 k3 cmp)
+  (let s4 (setInsert String s3 k2 cmp)
+  (let s5 (setRemove String s4 k2 cmp)
+  (let s6 (setRemove String s5 k9 cmp)
+  (let _ (mustEq (setContains String s0 k1 cmp) 0)
+  (let _ (mustEq (setContains String s3 k1 cmp) 1)
+  (let _ (mustEq (setContains String s3 k2 cmp) 1)
+  (let _ (mustEq (setContains String s3 k3 cmp) 1)
+  (let _ (mustEq (setContains String s3 k9 cmp) 0)
+  (let _ (mustEq (countGoStr s3 0) 3)
+  (let _ (mustEq (countGoStr s4 0) 3)
+  (let _ (mustEq (setContains String s4 k2 cmp) 1)
+  (let _ (mustEq (setContains String s5 k2 cmp) 0)
+  (let _ (mustEq (setContains String s5 k1 cmp) 1)
+  (let _ (mustEq (setContains String s5 k3 cmp) 1)
+  (let _ (mustEq (countGoStr s5 0) 2)
+  (let _ (mustEq (countGoStr s6 0) 2)
+  (let _ (mustEq (setContains String s4 k2 cmp) 1)
+  0)))))))))))))))))))))))))))
+
+(defn checkStringNoNormalization () i64
+  (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+  (let p (addrOf uraw)
+  (let _ (put2 p 195 169)
+  (let se (stringCopy p 2)
+  (let _ (put3 p 101 204 129)
+  (let sdecomp (stringCopy p 3)
+  (let k9 "zeta"
+  (let s0 (setEmpty String)
+  (let s1 (setInsert String s0 se cmp)
+  (let s (setInsert String s1 sdecomp cmp)
+  (let _ (mustEq (setContains String s se cmp) 1)
+  (let _ (mustEq (setContains String s sdecomp cmp) 1)
+  (let _ (mustEq (setContains String s k9 cmp) 0)
+  (let _ (mustEq (countGoStr s 0) 2)
+  (let _ (mustEq (countGoStr (setInsert String s se cmp) 0) 2)
+  0))))))))))))))))
+
+(defn checkSignOnly () i64
+  (let cmp (fn ((a i64) (b i64)) i64 (let c (cmpI64 a b) (if (icmpLt c 0) -2 (if (icmpGt c 0) 2 0))))
+  (let s0 (setEmpty i64)
+  (let s1 (setInsert i64 s0 5 cmp)
+  (let s2 (setInsert i64 s1 3 cmp)
+  (let s3 (setInsert i64 s2 7 cmp)
+  (let _ (mustEq (setContains i64 s0 5 cmp) 0)
+  (let _ (mustEq (setContains i64 s3 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 3 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 7 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 4 cmp) 0)
+  (let _ (mustEq (countGo s3 0) 3)
+  (let _ (mustEq (countGo (setInsert i64 s3 5 cmp) 0) 3)
+  (let _ (mustEq (setContains i64 (setRemove i64 s3 3 cmp) 3 cmp) 0)
+  (let _ (mustEq (countGo (setRemove i64 s3 3 cmp) 0) 2)
+  (let _ (mustEq (countGo (setRemove i64 s3 99 cmp) 0) 3)
+  0))))))))))))))))
+
+(defn main () i32
+  (let _ (checkI64)
+  (let _ (checkString)
+  (let _ (checkStringNoNormalization)
+  (let _ (checkSignOnly)
+  0)))))

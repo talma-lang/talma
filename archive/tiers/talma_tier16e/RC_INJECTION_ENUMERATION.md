@@ -1,0 +1,625 @@
+# RC injection — clauses (2) & (3) enumeration (T15 baseline, T16A closure + T16C dead-path extensions)
+
+Static, closed case-tables over the `Term` tag set. This is the soundness
+artifact: the freeze bar rests on these enumerations being exhaustive and
+correct, **not** on tests-green. Reviewed before injection code lands.
+
+Anchored to: `(data Term ...)` (compiler.talma line ~532), `crwTerm` (the
+rewrite site, ~3481), `emitTail` (the tail-position predicate, ~5730).
+
+> **T16A extension (closure-record drop).** This artifact was authored at
+> T15 covering **DataType only**; closures were the §5 leak-by-omission
+> deferral. T16A adds **FnType (closure-record) values to the tracked
+> set** — the single gate `tyIsDropTracked` (3500) now returns 1 for both
+> DataType and FnType, flowing atomically to both the consume-inc
+> (`incIfBorrow`, 3561) and scope-end-drop (crwTerm TLet arm, 3611) halves.
+> The extension is marked inline below: §1 (producer footnote 2
+> discharged), §2 (FnType in the consume tracked set), §3 (the
+> FnType-returning-set discharge — **empty, verified against source**),
+> §4 (suppression cases are type-agnostic), §5 (the FnType bullet:
+> record-drop lands, capture-recursion stays deferred). **Captured heap
+> values are NOT reclaimed** — they park at rc ≥ 1 in the same
+> characterized donation-leak regime (§7), because `talmaDropClosure`
+> frees the record and leaves capture refcounts untouched (T16A
+> PROPOSAL §3). The standing-invariant symmetry is preserved by
+> construction: one predicate, both halves.
+
+---
+
+## 0. The complete `Term` tag set
+
+```
+TLitInt   TVar   TLet   TIf   TCall   TTailCall   TSwitch   TTuple
+TGetField   TAddrOf   TBuiltin   TFnRef   TCallIndirect
+TTailCallIndirect   TLambda
+```
+15 variants. Every case-table below is total over these.
+
+## 1. Which Terms produce a HEAP (RC-tracked) value
+
+A value is RC-tracked iff its static type is a **DataType** OR a **FnType**
+(closure record). `tyIsDropTracked` (3500) gates on both tags.
+[T16A: FnType added — was DataType-only at T15.] `crwTerm` computes the type
+of each node; the heap-producing nodes and their producer class:
+
+| Term | crwTerm type | heap? | producer class |
+|---|---|---|---|
+| TLitInt | Long | no | — |
+| TVar | tEnvFind (decl type) | iff DataType | **borrow** (reads a binding; binding still owns) |
+| TLet | body's type | iff body heap | transparent (= body's producer) |
+| TIf | then-branch type | iff heap | transparent (= arms' producers) |
+| TCall | callee's fnSigRet | iff DataType | **owned** (by owned-return contract, §4) |
+| TTailCall | callee's fnSigRet | iff DataType | owned (tail — escapes frame) |
+| TSwitch | default's type | iff heap | transparent (= arms' producers) |
+| TTuple | Long (raw tuple) | no¹ | owned (construction) — but raw tuples are Long, untracked |
+| TGetField | Long | no | — (returns Long; not a typed heap value) |
+| TAddrOf | Ptr | no | — |
+| TBuiltin | Long | no | — |
+| TFnRef | FnType | yes² | owned (closure record construction) |
+| TCallIndirect | fnTypeRet | iff DataType or FnType | owned |
+| TTailCallIndirect | fnTypeRet | iff DataType or FnType | owned |
+| TLambda | FnType (ownFnType) | yes² | owned (closure construction) |
+
+¹ A `(data ...)` constructor body is a TTuple, but it's reached via a TCall
+to the synthesized constructor — at the *call site* it's a TCall (owned).
+The bare TTuple node types as Long (raw scratch tuple) and is not RC-tracked.
+² **[T16A — footnote 2 discharged.]** FnType heap values (closures) are now
+tracked. TFnRef and TLambda construct a closure record (`emitClosurePtr`,
+[refcount|fn_ptr|captures...], born rc=1) and are **owned** producers — same
+class as a fresh constructor TCall. A TCallIndirect/TTailCallIndirect whose
+callee returns FnType (an FnType `fnTypeRet`) is likewise an owned heap
+producer (drop-tracked); at T15 these were tracked only when `fnTypeRet` was
+DataType. Per §3 the FnType-returning-defn set is **empty** in this compiler,
+so the indirect-FnType-return case is reachable only in principle here, but the
+classification is stated for completeness and forward-correctness.
+
+---
+
+## 2. CLAUSE (3): consume-site classification
+
+> **[T16D status of the consume sites.]** This clause names three consume
+> sites: (i) TLet binding, (ii) a value passed as a call arg, (iii) a value
+> stored into a constructor field or container. At T15/T16a/T16c only (i) was
+> implemented (`incIfBorrow` at the TLet arm); (ii) and (iii) were
+> **aspirational** (verified: zero call-arg incs in frozen T16c). **T16D
+> implements (ii) — the call-arg-transfer position** (non-tail TCall /
+> TCallIndirect), via the same `incIfBorrow` predicate; tail-transfer is a move.
+> Site (iii) for **raw** containers (TTuple/TBuiltin) stays unimplemented and
+> out of scope — incing it does not self-host (the bridged-non-heap-value
+> hazard; see the [T16D] arg-inc section in §4). Site (iii) for a `(data)`
+> constructor is reached via a TCall to the synthesized constructor, so it IS
+> covered by (ii) as of T16D (a ctor-field retention is now inc'd — verified
+> 170→7).
+
+**Rule (two outcomes):** at every site that *consumes* a heap-typed value
+(TLet binding a value, a value passed as a call arg, a value stored into a
+constructor field or container), INC the value iff its producing Term is
+**not** in `{TCall, TTailCall, TTuple, TLambda, TFnRef, TCallIndirect,
+TTailCallIndirect}` (the owned set) — equivalently, INC iff the producer is
+**TVar** or resolves through a **transparent** node (TLet/TIf/TSwitch) to a
+TVar leaf.
+
+Soundness is asymmetric: under-inc a borrow → UAF; over-inc → leak. So
+"inc unless provably owned" is conservative-safe.
+
+**[T16A.]** This table is **type-agnostic above the gate** and needs no
+structural change for FnType. `incIfBorrow` (3561) first checks
+`tyIsDropTracked` (now true for FnType), then incs iff the producer is a TVar
+(3564) — the owned set below already lists every FnType producer (TLambda,
+TFnRef, TCallIndirect, TTailCallIndirect) as **move**. So: a borrow-consumed
+closure (an FnType `TVar` re-bound, passed as an arg, or stored) now INCs via
+the same generic `talmaIncRc`; a freshly-constructed closure (TLambda/TFnRef)
+moves. No inc-site code changes beyond the one-predicate gate. The asymmetry
+argument (under-inc → UAF, over-inc → leak) holds identically for FnType.
+
+| producer Term | classification | action |
+|---|---|---|
+| TVar | borrow | **INC** |
+| TCall / TTailCall | owned (contract §4) | move |
+| TTuple | owned/raw | move (untracked anyway) |
+| TLambda / TFnRef | owned (closure ctor) | move |
+| TCallIndirect / TTailCallIndirect | owned (contract §4) | move |
+| TLet / TIf / TSwitch | transparent | recurse to producer; INC iff leaf is borrow³ |
+| TLitInt/TGetField/TAddrOf/TBuiltin | non-heap | n/a (never RC-consumed) |
+
+³ Conservative simplification: a transparent node MAY be treated as borrow
+(INC) unconditionally — over-inc of a definitely-owned conditional leaks, never
+UAF. The recurse-to-leaf refinement reduces that leak; it is an optimization,
+not required for soundness. **Initial implementation: transparent → INC**
+(simplest sound rule), refine later if leak-accounting demands.
+
+**Donation needs NO special case.** A store into an untracked Long container
+(listPush/caseCell/bufPush/raw tuple slot) is just a consume:
+- donated-by-name `(listPush l x)`, x a TVar → INC → parks at rc≥1 in the
+  leak regime (never dec'd by the untracked container; never dangles).
+- donated-fresh `(listPush l (ctor..))`, arg a TCall → move → rc=1, leaks.
+Both sound under the uniform rule. The container's tracked-ness affects only
+the LEAK PROFILE (MT-2 accounting), not UAF-safety.
+
+## 3. CLAUSE (3): the OWNED-RETURN CONTRACT (makes "TCall → owned" true)
+
+"TCall result is owned" holds only if every heap-returning function returns
+fresh (rc=1) or incs its borrow before return. Closed obligation — the
+complete set of heap-returning defns:
+
+| defn | returns | class | status |
+|---|---|---|---|
+| `tokAt` → Token | `(listGet toks i)` | borrow | **FIXED**: inlined inc (can't call prelude — hand-written source, refDrop wall) |
+| `fnSigToFnType` → Type | `(fnType ...)` | fresh ctor (rc=1) | owned ✓ |
+| `fnTypeToParamFnSig` → FnSig | `(fnSig ...)` | fresh ctor (rc=1) | owned ✓ |
+| synthesized field accessors → field DataType | `(getField v slot)` borrow | INC'd by accessor-inc ✓ |
+
+**STANDING:** any future heap-returning defn must be audited into this table.
+
+### [T16A] FnType-returning defn set: EMPTY (verified against source)
+
+The contract's hazard is a defn that **returns** a heap value as a borrow
+without inc'ing it (the tokAt class). For FnType this hazard is discharged
+**pre-flight, not deferred**: the set of defns declaring an FnType **return**
+is empty.
+
+Verification (against `talma_tier16a/src/compiler.talma`): `grep "(FnType"`
+yields every `(FnType ...)` occurrence. The only one in a defn **signature** is
+`applyI64Fn` (946), `((f (FnType (i64) i64)) (x i64)) i64` — FnType in
+**parameter** position, return type `i64`. No defn declares an FnType return.
+`crwTerm` types a TCall as the callee's **declared** `fnSigRet` (3622–3628), so
+only a declared-FnType-return defn could carry the owned-return obligation —
+and there are none. Closures in this compiler are produced inline
+(TLambda/TFnRef, owned-by-construction rc=1) and consumed locally; none is
+threaded out through a function return.
+
+**Consequence:** §3's contract is **vacuously satisfied for FnType** — there is
+no tokAt-class borrow-return hazard for closures, because no function returns a
+closure. CROSS-LINK A's "value threaded through a returning function" path is
+unreachable for FnType. A future tier that introduces an FnType-returning defn
+re-opens this row and owes the same fresh-or-inc audit.
+
+| defn returning FnType | — | — | **none (set empty, verified)** |
+
+## 4. CLAUSE (2): scope-end drop
+
+**Rule:** at every `TLet` binding a heap value (DataType **or**, [T16A],
+FnType), drop the binding at the let-body's end — UNLESS one of THREE
+suppression cases (A: `_` binder, B: tail-spine escape, C: tail-position body).
+Drops live in `crwTerm` (where the binding's type is available to name the drop
+fn — type is NOT recoverable at emit: TLet has no type field, eenv is
+name→vid, feenv is function-typed-only). Placement (suppress-vs-drop) is gated
+by `inTail`, a boolean threaded through `crwTerm` exactly as
+`elabExpr`/`elabLet`/`elabIf` thread their `tail` param (val→0, body→inherit,
+if→fork). See case C.
+
+**[T16A] The three suppression cases are type-agnostic** — they are
+name/position predicates (`_`-binder, `tailEscapes`, `inTail`), none of which
+inspects the bound type. So they apply to an FnType binding exactly as to a
+DataType binding, with no structural change. The only type-dependent step is
+which drop fn is named: `buildDropCall` (3507) branches on the type tag —
+DataType → `talmaDrop<TypeName>` (per-type walker), FnType →
+`talmaDropClosure` (the generic record-drop prelude defn). See §5's FnType
+bullet for why the FnType drop is generic (no per-type name is recoverable from
+the nameless static `FnType`) and why captures are left untouched.
+
+### Suppression case A — the `_` discard binder
+If the binding name is `_` (`sliceEqCstr np nl kwUnderscore`), do NOT inject a
+drop. `_` has no referenceable name, and a `_`-bound heap value was already
+consumed (donated/moved) at the binding — its RC obligation ended there.
+
+### Suppression case B — escape via the body's tail spine
+If the bound value ESCAPES as the let-body's result, dropping it frees the
+value the let returns → UAF. Detected by `tailEscapes(body, np, nl)`: walk
+the body's tail spine — **the same tree-recursion `emitTail` performs** — and
+return 1 iff some tail-leaf is `(TVar np nl)`.
+
+`tailEscapes` recursion (MUST match emitTail's shape exactly, ~5730):
+
+| Term (in tail position) | emitTail does | tailEscapes does |
+|---|---|---|
+| TLet _ _ _ body | recurse body | recurse body |
+| TIf _ th el | recurse th, el | recurse th OR el |
+| TSwitch _ cases def | recurse all cases + def | recurse all cases OR def |
+| TCall / TTailCall / *Indirect | tail-emit (leaf) | leaf → 0 (see CROSS-LINK A) |
+| TVar np' nl' | leaf | leaf → (np',nl') == (np,nl) |
+| all other leaves | leaf | leaf → 0 |
+
+**Invariant (the UAF-safety condition the auditor named):** a value `emitTail`
+would tail-emit is a value that escapes the frame. `tailEscapes` and
+`emitTail` must NOT diverge on what is in tail position — divergence is a UAF
+(drop on escaping) or leak (suppress on non-escaping). They cannot share code
+(emitTail emits CLIF; tailEscapes is a pure predicate), so the proof is
+**structural identity of the recursion shape**: both match the same tags with
+the same fork/recurse/leaf structure (table above). This identity is the
+review obligation.
+
+**CROSS-LINK A — §4 case B's `TCall → leaf → 0` depends on §3's owned-return
+contract.** When the body's tail leaf is a TCall `(f ... x ...)`, `tailEscapes`
+returns 0 — "x does not escape as the result." That is sound for x-as-argument
+(x consumed as an arg is inc'd by §2 if it's a borrow). But consider a value
+threaded THROUGH a function that returns it: `(let y (f x) y)` where `f`
+returns its argument (a borrow-returning callee). The let-body's tail leaf is
+`(tVar y)`, and y's producer is the TCall `(f x)`. §2 classifies the TCall
+result as **owned → move** (no inc); §4 would drop y at scope-end. Both are
+sound ONLY IF `(f x)` actually returns an OWNED value — which is **exactly
+what §3's owned-return contract guarantees** (every heap-returning fn returns
+fresh or incs its borrow before return). If a future heap-returning defn
+violates the contract (returns a borrow un-inc'd, as `tokAt` did before its
+fix), it breaks BOTH §2 (move of a non-owned value → the value's true owner
+and the move-target both later dec → double-free) AND §4 (drop of a value the
+true owner still holds → UAF) — at once. **§2's `TCall→move` and §4's
+`TCall→leaf→0` are the same single obligation on §3.** A new heap-returning
+defn must be audited into §3's table, and that audit discharges both §2 and §4
+simultaneously. The contract is not a §3-local concern; it is the shared
+precondition of the entire consume+drop discipline.
+
+### Suppression case C — the let-body is in TAIL POSITION
+If the let-body is in tail position (`inTail=1`), do NOT inject a drop.
+**Why it's not optional — it's a structural impossibility, not a choice:** a
+drop must run AFTER the body computes its value but BEFORE the frame is
+destroyed. A tail-position body's arms are tail calls (`return_call`) and
+noreturn traps (`lexDie`) — they destroy/leave the frame AS they produce
+control flow, with no value-merge. Wrapping such a body in a drop
+(`(let __t body (let _ drop (tVar __t)))`) forces it into VALUE position,
+which demands a merge block every arm jumps to with a result — but a
+noreturn arm has no value and a tail-call arm has left the frame. Cranelift
+**verifier error** (observed: `Verifier errors in %parseExpr`, where the body
+is a tail-position `(match t ...)` with tail-call and trap arms). So a binding
+live across a tail call CANNOT be dropped by post-body wrapping; it is
+suppressed and LEAKS (extends the donation/leak regime — "values live across
+tail calls also leak in T15"; T16 Perceus reclaims them via proper
+drop-in-tail-position). Detected by the threaded `inTail` flag, NOT by
+inspecting the body (crwTerm sets inTail as it descends, mirroring elab).
+
+**INVARIANT — `inTail` must agree with emit's `emitTail` on what is tail
+(the auditor's three-pass precision).** There are now THREE tail-position
+computations: elab's threaded `tail`, crwTerm's new `inTail`, emit's
+`emitTail` dispatch (~5730). If crwTerm's `inTail` DISAGREES with emit's
+actual tail-emission:
+- crwTerm says value (inTail=0) → injects a drop; emit tail-emits the body →
+  **verifier error returns** (drop-wrap forced value-position onto a tail body).
+- crwTerm says tail (inTail=1) → suppresses; emit value-emits → **leak** (a
+  droppable binding never dropped).
+So crwTerm's `inTail` propagation MUST be structurally identical to
+`emitTail`'s tail-position walk: TLet→body is tail iff the let is tail;
+TIf→both arms inherit; TSwitch→all arms+def inherit; the let-VALUE and all
+non-tail sub-positions are inTail=0. This is the SAME obligation as
+tailEscapes-vs-emitTail (case B), now at a second site. Both crwTerm's
+`inTail` thread and `tailEscapes` are pinned to emit's tail predicate; all
+three structures must match. **Review obligation: confirm crwTerm's inTail
+propagation == emitTail's recursion == elab's tail propagation.**
+
+### The transformation (when no suppression applies)
+`(let x val body)` with x:DataType, x ≠ `_`, not tail-escaping, **inTail=0** →
+```
+(let x val
+  (let __t-L-C body                      ; bind body's result
+    (let _ (talmaDrop<TypeName> (tVar x)) ; drop x
+      (tVar __t-L-C))))                  ; yield body's result
+```
+The injected `talmaDrop<TypeName>` resolves at emit time (synthesized by
+appendDropWalkers into forms before crwTerm). No bootstrap wall — generated
+by crwTerm at runtime, not present in source text.
+
+**CROSS-LINK B — the injector's own temp `__t-L-C` must not receive its own
+scope-end drop (else double-free).** `__t-L-C` binds `body`'s result, which is
+heap-typed (`bty` is DataType) — so it IS a heap binding and WOULD be a
+drop candidate if classified. Its disposition:
+
+1. **Exempt by construction (primary).** `crwTerm` is single-pass: the TLet
+   arm recurses on the ORIGINAL `val`/`body`, then the injector wraps the
+   already-rewritten `newBody` post-recursion. The `__t-L-C` binding is built
+   fresh by the injector and is **never re-fed to `crwTerm`** — there is no
+   re-entrant walk over injected output, so `__t-L-C` is never classified and
+   never receives a drop. (Verified: no crwTerm path re-processes its own
+   output; injection happens after the recursive crwTerm calls return.)
+2. **Self-consistent even if re-walked (secondary).** Were `__t-L-C` ever
+   classified, its let-body is `(let _ (talmaDrop<T> (tVar x)) (tVar __t-L-C))`,
+   whose tail leaf is `(tVar __t-L-C)` — a TVar-name-match → suppression case B
+   → no drop. So the rule does not double-drop its own temp even under
+   hypothetical re-entrancy.
+
+The `(let _ (talmaDrop<T> (tVar x)) ...)` inner binding uses `_` → suppression
+case A → no drop on it either. So every binding the injector introduces is
+drop-exempt: `__t-L-C` by construction (1)/rule (2), the inner `_` by case A.
+No injected binding receives a scope-end drop. **Disposition on the record.**
+
+### Function-body params
+Heap-typed params drop at function-body-end, except tail-transferred (the
+function-result tail-transfer the discipline already excepts, same emitTail
+predicate). **Deferred to a follow-on step** — this artifact covers TLet
+scope-end drop first; param-drop reuses tailEscapes on the function body.
+
+**STANDING INVARIANT (the leak-by-omission symmetry):** consume-inc
+(`incIfBorrow`, ~3562) and scope-end-drop (~3611) MUST stay gated by the
+SAME predicate `tyIsDropTracked` (3500). Anything outside the gate is omitted
+from BOTH halves and therefore cannot imbalance (no inc without a matching
+dec-path, no dec without a matching inc-path). This is what makes
+closure/param leak-by-omission sound *unconditionally* (§5). When a future
+tier adds FnType (or any type) to the tracked set, it must join BOTH halves
+atomically — extend the one predicate, not one call site — or the symmetry
+breaks and the omitted-set soundness argument fails.
+
+**[T16A — discharged correctly.]** FnType joined the tracked set exactly as
+this invariant requires: `tyIsDropTracked` (3500) extended to
+`(ior DataType FnType)` — the one predicate, edited once. Verified it is
+referenced at exactly three sites (3500 def, 3562 inc gate, 3611 drop gate), so
+the extension flips BOTH halves with no third site to forget. Param-drop
+remains the omitted half for params (still leak-by-omission sound, deferred to
+tier B); captures remain omitted (closure-drop frees the record only — §5
+FnType bullet). The symmetry holds at the closure-record level.
+
+### [T16C] Caller-side dead-path drop (total absence)
+
+T15 places a scope-end drop only when `inTail=0` (the TLet drop above). When
+`inTail=1` (every function body; every tail-position let-body), the drop is
+SUPPRESSED — so a binding **dead on a non-tail branch** of a tail-position
+body never drops and leaks. T16C reclaims that leak with a second placement,
+**purely additive** to the T15 path:
+
+**Rule (total absence).** For a tracked, non-`_` binding `(np,nl)` whose T15
+scope-end drop is suppressed, descend the body and inject a drop at each
+**maximal sub-position where `(np,nl)` is TOTALLY ABSENT** — `¬usedBelow(node)`
+— AND the node is **value-emittable** (no tail call in its tail position).
+`usedBelow` (the structural occurrence predicate) and `valueEmittable` are the
+two new predicates; `placeDeadDrop` is the descent.
+
+**Why total absence, not "dead after last use" (finding 5, verified UAF).**
+Retain-vs-borrow is **undeterminable from call position**: `listPush` does
+`storeI64 x` into the list it returns (RETAINS its arg); `useBox` reads and
+discards (BORROWS); **both are non-tail calls.** A drop placed after a value
+was passed to a call — on the theory the callee borrowed — double-frees when
+the callee actually retained (verified: box stored into a cell then dropped,
+read back via the cell → exit 170 = 0xAA poison-UAF). So a drop is sound ONLY
+where the name does not appear at all on the path: total absence subsumes
+¬use, ¬return, ¬tail-transfer, AND ¬retain, and needs ZERO callee knowledge.
+The descent enforces this by NOT descending past a sub-term where the name
+appears (TLet-val use, TIf-cond/TSwitch-scr use → stop; the construct keeps
+the value).
+
+**`valueEmittable` (the precise-tail guard).** `wrapScopeEndDrop` forces the
+wrapped node into VALUE position (`(let __t node ...)`), and `emitValue` TRAPS
+on TTailCall/TTailCallIndirect (they belong only in tail position) — the T15
+precise-tail / verifier-error finding. So a drop wraps a node only when the
+node's tail positions contain no tail call; an absent-but-tail-call node is
+left undropped (leak, sound, as T15). This is the §5 precise-tail refinement
+landing as part of C (a tail-position *leaf* body is drop-placeable; a
+tail-CALL arm is not).
+
+**`usedBelow` totality (the no-double-free core).** Mirrors `collectFreeVars`'s
+tag coverage reduced to a single-name boolean, **but recurses TLambda bodies**
+(a value captured by a lambda on the arm is live — verified exit 7) where
+`collectFreeVars` skips them for capture-dedup. Sound because C runs inside
+`captureRewriteDefns`, BEFORE `liftLambdas`, so the lambda body is still inline
+(the captured TVar is a literal sub-term). Bias-to-over-detect: a false "used"
+leaks (sound); a false "absent" UAFs — so `usedBelow` counts when uncertain
+(recursing the lambda body may false-match a shadowed param → leak, never
+under-detects).
+
+**No double-drop.** C's placement runs ONLY on the path where T15's scope-end
+drop did NOT fire (the `inTail≠0`-or-tail-escapes else-branch of the TLet arm),
+so the two placements are disjoint by construction — no binding is dropped by
+both.
+
+### STANDING PRECONDITION FOR THE ARG-INC / PARAM-DROP TIER (finding 4, latent UAF)
+
+**T15's `inTail=0` scope-end drop is TRANSFER-BLIND.** It drops a heap binding
+at scope-end whenever `inTail=0 ∧ tracked ∧ ¬_ ∧ ¬tailEscapes`, and
+`tailEscapes` only checks tail-leaf-reach — a value passed to a callee **as a
+call arg** is not detected. So T15 already emits `call useBox(b); call
+talmaDropBox(b)` (verified in IR). This is sound **only** while no callee drops
+its params (the mutual-absence balance: callees borrow). **The tier that
+introduces arg-inc — and thereby param-drop (a callee dropping its own param) —
+MUST first retrofit this T15 drop to be transfer-aware** (suppress the
+scope-end drop on a path where the value was transferred), or the existing drop
+double-frees. T16C does NOT fix this (it cannot fire until arg-inc exists;
+fixing ahead of the activating feature is the inverse of verify-inc-before-
+drop). Recorded here so the hazard is an inherited precondition, not a UAF
+rediscovered as a crash later. (Same shelf as finding 6 below.)
+
+### [T16D] ARG-PASS OWNERSHIP ACCOUNTING (arg-inc) — discharges §2, RESOLVES finding 4
+
+This section discharges §2's aspirational "arg-pass is an inc'd consume" line
+(verified **unimplemented** in frozen T16c — zero `talmaIncRc` calls in any
+call's arg position) and resolves the standing precondition above. The
+precondition's framing — "MUST retrofit this T15 drop to be transfer-aware" —
+**presumed scheme (b) (suppress-on-transfer). That presumption is corrected
+here: T16D fixes the hazard by scheme (a) (balance-by-inc), leaving the T15
+drop unchanged.** Both schemes were on the table; substrate (and a fired-
+instrument probe matrix) decided (a). See T16D PROPOSAL §0.
+
+**The hazard fires TODAY (not merely latent — re-characterized).** The
+precondition said the transfer-blind drop is "sound only while no callee drops
+its params." Verified stronger: it is unsound *today* whenever a callee
+**retains** its arg (no param-drop needed). `stash`/`listPush`/`(data)`-ctor
+all `storeI64` their arg into a container they return; with the arg un-inc'd,
+the scope-end drop frees a value the container still holds. **Fired: exit 170 =
+0xAA poison-UAF under frozen T16c** (PROPOSAL §1.2). So finding 4 was a live
+UAF in the frozen tier, not a future one.
+
+**Rule (CLAUSE (3) extended to the arg-transfer consume site).** At a heap-
+typed value passed as an argument to a **non-tail** call (`TCall` /
+`TCallIndirect`) where the caller's binding stays live, INC the value iff its
+producer is a borrow (TVar) — i.e. apply `incIfBorrow` (the SAME single-gate
+predicate used at the TLet consume site: `tyIsDropTracked` AND TVar-producer).
+Owned producers (a fresh ctor TCall, a TLambda, …) move. The inc's balancing
+consumer is **T15's existing `inTail=0` scope-end drop on that binding** — the
+inc creates exactly the reference the drop releases. No drop change.
+
+**Move (no inc) cases:**
+- **Tail-transfer** (`TTailCall` / `TTailCallIndirect` args): the frame is gone
+  after the tail call; the caller's scope-end drop is already suppressed
+  (`inTail=1`); the callee owns the sole reference. Incing would leak.
+- **Raw-container donation** (`TTuple` elements, `TBuiltin` operands): OUT OF
+  SCOPE, and the boundary is **empirical, not asserted**. A probe that inc'd
+  TTuple elements **segfaulted the self-compile** — raw-tuple elements in the
+  compiler's own source carry bridged non-heap Long values (the
+  [project-t15-rc-injection-architecture] hazard class: RC-op on a bridged
+  non-heap word corrupts p-8). So raw-container donation stays in the §7
+  donation leak regime; only genuine typed-heap-ref call-arg transfer is inc'd.
+
+**Closed disposition table over the six arg-bearing Term positions:**
+
+| Term position | incArgs | class |
+|---|---|---|
+| TCall (direct call) | INC borrows | transfer — callee owns |
+| TCallIndirect | INC borrows | transfer — callee owns |
+| TTailCall | move (0) | tail-transfer; frame gone |
+| TTailCallIndirect | move (0) | tail-transfer; frame gone |
+| TTuple (raw tuple elem) | move (0) | donation (§7); does not self-host if inc'd |
+| TBuiltin (operand) | move (0) | Long/ptr scratch, not an owned heap ref |
+
+**Soundness (verified against fired instruments, PROPOSAL §1.4):**
+- retain into a container, non-tail scope: T16c **170 UAF** → T16D **7 sound**
+  (inc balances the scope-end drop; container holds a live ref).
+- heap value into a `(data)` field via ctor: T16c **170** → T16D **7**.
+- same box → two param-dropping callees (the param-drop precondition): T16c
+  **177 double-free** → T16D **14** (each callee-drop balanced by a pass-inc).
+- borrow, non-tail scope: T16c **42 reclaim** → T16D **42 but leaks +1** (the
+  owned-args tradeoff: "inc unless provably a move" can't know the callee
+  borrows; over-inc → leak, sound; reclaimed by a future borrow-inference tier).
+- tail-transfer move: **7 → 7** (untouched).
+
+**STANDING-INVARIANT preservation.** Arg-inc adds NO gate and NO RC fn — it
+reuses `incIfBorrow`, so consume-inc (both at TLet and now at the arg-transfer
+site) and scope-end drop remain gated by the SINGLE `tyIsDropTracked` predicate.
+The inc-and-its-balancing-drop-land-together discipline holds **by
+construction**: arg-inc creates no new consumer; every reference it creates is
+consumed by an already-present scope-end drop or a container-lifecycle release
+(PROPOSAL §2.3). It is balanced standalone — not waiting on param-drop.
+
+**RESOLVES the precondition; param-drop now rides this.** Finding 4 is closed.
+Param-drop (next tier) is a clean rider: a callee may now soundly drop its own
+param because the caller inc'd on pass. Param-drop adds a callee-side drop and
+must NOT inc (it consumes arg-inc's references); it redirects a subset of
+arg-inc's already-balanced consumers to the callee side without adding
+unbalanced incs.
+
+**FnType (closures) covered for free.** A borrowed-closure arg is inc'd by the
+same `incIfBorrow` (FnType is in `tyIsDropTracked`), balanced by the same
+`talmaDropClosure` scope-end drop. No closure-specific arg-inc code.
+
+### KNOWN LATENT BUG: nested lambda-in-lambda capture-through (finding 6)
+
+A value captured by an **inner** lambda nested inside an **outer** lambda emits
+an invalid vid in frozen T16a — the outer lambda's closure construction does
+`store.i64 v-1, v3+16` (`v-1` is not a real vid); the capture-through doesn't
+thread, producing malformed CLIF that fails to link. Single-level capture works
+(verified exit 7); only nested-through is broken. Consistent with
+`collectFreeVars`'s deliberate nested-TLambda skip (T13: "doesn't exercise
+nested lambdas") — the compiler self-hosts because its own source has no
+nested capture-through, so the bug is gated out of the self-compile. **Not
+T16C's to fix** (it predates C; C adds no nested lambdas, and C's `usedBelow`
+recurses lambda bodies so it over-detects safely even on the unsupported nested
+case — a leak, never a UAF). Recorded for whichever future tier surfaces nested
+closures.
+
+## 5. Deferred (not in this enumeration) — each a SOUND leak-by-omission
+
+- **FnType/closure RECORD drop** — **[T16A] LANDED.** `tyIsDropTracked` now
+  gates FnType too, so the closure record is fully tracked: consume-inc on a
+  borrowed closure, scope-end drop via `talmaDropClosure` (the generic prelude
+  record-drop: dec the `p-8` refcount, free the allocation at zero). Record-
+  level inc/drop symmetry is complete; sharing is handled (dec-below-zero
+  guards the missed-inc). The closure sharing test (T16A check-step step) fires
+  the instrument on an induced missed-closure-inc.
+  - **Capture-recursive drop — STILL DEFERRED** (the residual leak this tier
+    leaves). `talmaDropClosure` is **generic** — it frees the record and
+    **leaves every capture's refcount untouched**. It must: a captured heap
+    value's true owner (the enclosing binding, or another sharing closure)
+    still holds and will dec at its own scope-end, so a closure-drop dec
+    without recursion would be a double-free. Freeing the record discards the
+    capture-pointer copies stored in the record's slots (`emitClosureCaptureStores`
+    stores pointers by value), NOT the pointed-to allocations — those park at
+    rc ≥ 1, in the same characterized donation-leak regime (§7). No dangle, no
+    double-free, shared or not.
+  - **Why generic, not per-type.** A per-defn capture-recursive walker is **not
+    dispatchable from the drop site**: `buildDropCall` derives the DataType
+    walker name from `synthDropName(getField ty 1, getField ty 2)` — name
+    slices for a `DataType`, but `params`/`nParams` for a nameless `FnType`
+    (Type decl 668/669). Two lambdas with the same signature but different
+    captures share one `FnType`; no per-defn/per-signature name is recoverable
+    at the drop site. Capture recursion needs per-VALUE dispatch info (a
+    scan/drop fn-ptr stored IN the record) — a layout change shifting the `p-8`
+    refcount convention and `fn_ptr@payload-0` (T13 R1 / T14b
+    recoverIndirectCallSig). That is a substrate-distinct later refinement
+    (parallel to transparent-recurse-to-leaf), recorded in
+    `docs/PERCEUS_RC_ARC_ROADMAP.md`, NOT a tier-A fold-in.
+  - Still verified: NO `(data ...)` field is FnType-typed (decision 2), so the
+    DataType walkers never recurse into a closure — the DataType drop paths are
+    untouched by this tier.
+- **Param-drop at function-body-end** — DEFERRED, sound-but-leaky, and
+  **re-scoped (2026-06-03): rides arg-inc, NOT T16C.** A callee dropping its
+  own param assumes ownership; args are never inc'd (`incIfBorrow` fires only
+  at the TLet binding), so a value aliased to N param-dropping callees gives N
+  drops of rc=1 → double-free (verified exit 170). Param-drop therefore depends
+  on a separate arg-inc feature, not on the last-use/dead-path tier. Until then
+  a heap param leaks (sound, donation regime). See the STANDING PRECONDITION in
+  §4 — arg-inc must also retrofit the transfer-blind T15 drop.
+- **Transparent-node recurse-to-leaf** (§2) — **[T16C] SUBSUMED.** C's
+  total-absence placement drops a value on any branch where it's absent,
+  which covers the transparent-over-inc-leak's drop-where-dead intent. Leak
+  reduction, not soundness; landed as part of C's dead-path placement.
+- **inTail over-suppression** (§4 case C) — **[T16C] SUBSUMED for the
+  dead-branch case.** C places a drop at value-emittable absent sub-positions
+  of a tail-position body (the precise-tail LEAF case: a tail-position leaf is
+  drop-placeable, a tail-CALL arm is not — `valueEmittable` guards this). The
+  remaining over-suppression (a binding live across a genuine tail call) stays
+  a leak, sound, and is the drop-in-tail-position case last-use-after-arg-inc
+  or Perceus reclaims.
+- **Last-use refinement (R-d-last-use)** — **[T16C] PARTIAL.** C lands the
+  caller-side dead-path half (drop where totally absent on a branch). The
+  pre-transfer last-use half (drop right after the genuine last *use*, even
+  when the value appeared earlier on the path) needs arg-inc / callee retain
+  knowledge and is deferred with param-drop.
+
+## 6. Soundness summary (the closed argument)
+- (1) heap-ness totality: RC ops fire only on DataType **and FnType** values
+  (§1), all headered — DataType via emitTuple's header (F-1 audit +
+  speculative-accessor sweep), FnType via `emitClosurePtr`'s
+  [refcount|fn_ptr|captures] header (born rc=1). [T16A]
+- (2) every owned binding drops exactly once: dropped at scope-end unless
+  it escapes (tail spine, suppression B) or has no name (`_`, suppression A).
+  Escaping values are dropped by their eventual owner (caller, via the
+  contract §3) or leak in the untracked regime (donation, §2). [T16A: holds
+  for FnType bindings — suppression cases are type-agnostic (§4); the FnType-
+  returning-defn set is empty (§3), so the escape-through-return path is
+  closed for closures.]
+- (3) every borrow-consume incs (§2), every heap-returning fn yields owned
+  (§3) → no consume frees a value another holder still owns.
+- Donations leak (rc parked ≥1), never dangle. MT-2 asserts balance over the
+  tracked-and-reclaimed set; donations + transparent-over-inc **+ [T16A]
+  closure captures** are the statically-characterized non-balancing set.
+- [T16A] **closure-record reclamation balances** (inc on borrow, dec at
+  scope-end, free at zero); **closure captures leak** (record-drop leaves them
+  untouched — §5 FnType bullet), a characterized non-balancing set excluded
+  from MT-2's balance assertion exactly like donations.
+
+## 7. Test-expectation note (so MT-2 / the sharing test don't red on by-design leaks)
+
+The KNOWN non-balancing set — values that intentionally end the run with
+rc ≥ 1 — is statically characterized, not fuzzy:
+- **Donations**: any heap value stored into an untracked Long container
+  (listPush/caseCell/bufPush/raw tuple slot). The container never dec's;
+  the value parks at rc ≥ 1. (Pervasive in this compiler — most IR.)
+- **Transparent-over-inc**: a definitely-owned value consumed through a
+  TLet/TIf/TSwitch producer, INC'd by §2's conservative transparent→INC
+  rule, leaks the extra ref. (Rare; removed by the recurse-to-leaf
+  refinement, §5.)
+- **[T16A] Closure captures**: a heap value captured into a closure record
+  parks at rc ≥ 1 — `talmaDropClosure` frees the record but leaves capture
+  refcounts untouched (§5 FnType bullet). The closure RECORD itself balances
+  (tracked); its captured heap values are the leak. Reclaimed by the deferred
+  capture-recursion refinement. Donation-shaped: rc parked, never dangles.
+
+**MT-2 (refcount balance) therefore asserts balance over the
+TRACKED-AND-RECLAIMED set, not all allocations.** It must NOT assert
+"all rc == 0 at exit" — that reds by design. The correct MT-2 invariant:
+no refcount goes NEGATIVE (caught unconditionally by dec-below-zero, the
+load-bearing instrument), and the inc/dec totals over reclaimed values
+balance. By-design leaks (above) are excluded from the balance assertion.
+
+**The sharing test (built on dec-below-zero as primary):** drives the
+two-parents/one-drops/other-reads UAF shape against a hand-constructed
+double-referenced headered value. Its PASS condition is: dec-below-zero does
+NOT fire under correct sharing (both owners inc'd, balanced decs), and DOES
+fire (exit 135) when an inc is artificially removed (proving the instrument
+catches the missed-inc the discipline exists to prevent). The test asserts
+the INSTRUMENT'S discrimination, not whole-program rc==0. Expected-balance is
+defined over the test's tracked values only, with donations excluded.

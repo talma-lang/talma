@@ -1,0 +1,6 @@
+(use "a")
+(extern "exit" ((code i32)) noreturn)
+(defn rlen ((s String)) i64 (stringLen s))
+(defn main () i32
+  (let s "hi"
+    (if (iand (icmpEq (slen s) 2) (icmpEq (rlen s) 2)) (exit 0) (exit 1))))

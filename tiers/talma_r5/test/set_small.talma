@@ -1,0 +1,12 @@
+(use "std/pre/btree_set")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let qa (if (icmpEq 1 1) a a) (let qb (if (icmpEq 1 1) b b) (cmpString a b))))
+      (let k0 "alpha"
+        (let s0 (btSetEmpty String)
+          (let s1 (btSetInsert String s0 k0 cmp)
+            (let c0 (btSetContains String s1 k0 cmp) c0)))))
+    (if (icmpEq r 1) 0 1)))

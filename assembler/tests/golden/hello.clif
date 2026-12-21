@@ -1,0 +1,24 @@
+; Smoke test 2: data + externs.
+;
+; Calls libc puts() with a static string and returns 0.
+; Exercises: ;@data, ;@externfunc, GlobalValue symbol references, function
+; calls into imported symbols.
+;
+; Why puts() and not printf+fputs+stdout? puts() takes a single ptr and
+; writes it to stdout — no need to dereference an extern data symbol.
+; Once this passes we layer fputs+stdout on top in a third smoke test.
+
+;@data hello-msg "hello, world\0"
+;@externfunc puts (i64) -> i32
+
+function %main() -> i32 system_v {
+    gv0 = symbol colocated %hello-msg
+    sig0 = (i64) -> i32 system_v
+    fn0 = %puts sig0
+
+block0:
+    v0 = symbol_value.i64 gv0
+    v1 = call fn0(v0)
+    v2 = iconst.i32 0
+    return v2
+}

@@ -1,0 +1,174 @@
+(export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte
+        bufPushByte bufAppendBytes bufAppendString bufFromString
+        bufClear bufToBytes bufCopyRange bufToString bufFree)
+(use "std/result")
+(use "std/error")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(data Buffer (MkBuffer (len i64) (cap i64) (data ptr)))
+
+(defn bufCopyBack ((dst ptr) (src ptr) (n i64)) i64
+  (if (icmpGt n 0)
+      (let _ (memcpy dst src n) 0)
+      0))
+
+(defn bufFreeData ((d ptr)) i64
+  (if (icmpEq d 0)
+      0
+      (let _ (free d) 0)))
+
+(defn bufCopyStringGo ((s String) (dst ptr) (si i64) (di i64) (n i64)) i64
+  (if (icmpGe si n)
+      0
+      (let _ (storeI8 (iand (stringByte s si) 255) (iadd dst di))
+        (bufCopyStringGo s dst (iadd si 1) (iadd di 1) n))))
+
+(defn bufGrowCap ((cap i64) (need i64)) i64
+  (let cand (if (icmpGt cap 2147483643) 4294967287 (imul cap 2))
+    (let c1 (if (icmpLt cand 16) 16 cand)
+      (let newCap (if (icmpGt c1 need) c1 need)
+        (if (icmpGt newCap 4294967287)
+            (exit 136)
+            newCap)))))
+
+(defn bufNew ((cap i64)) Buffer
+  (if (ior (icmpLt cap 0) (icmpGt cap 4294967287))
+      (exit 136)
+      (if (icmpEq cap 0)
+          (mkBuffer 0 0 0)
+          (let d (malloc cap)
+            (mkBuffer 0 cap d)))))
+
+(defn bufEmpty () Buffer
+  (bufNew 16))
+
+(defn bufLen ((b Buffer)) i64
+  (mkBufferLen b))
+
+(defn bufCap ((b Buffer)) i64
+  (mkBufferCap b))
+
+(defn bufByte ((b Buffer) (i i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))
+      (exit 136)
+      (iand (loadI8 (iadd (mkBufferData b) i)) 255)))
+
+(defn bufSetByte ((b Buffer) (i i64) (v i64)) Buffer
+  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))
+      (exit 136)
+      (if (ior (icmpLt v 0) (icmpGt v 255))
+          (exit 136)
+          (let _ (storeI8 v (iadd (mkBufferData b) i))
+            b))))
+
+(defn bufPushByte ((b Buffer) (v i64)) Buffer
+  (if (ior (icmpLt v 0) (icmpGt v 255))
+      (exit 136)
+      (let len (mkBufferLen b)
+        (if (icmpGe len 4294967287)
+            (exit 136)
+            (let nlen (iadd len 1)
+              (let cap (mkBufferCap b)
+                (let data (mkBufferData b)
+                  (if (icmpLt len cap)
+                      (let _ (storeI8 v (iadd data len))
+                        (mkBuffer nlen cap data))
+                      (let newCap (bufGrowCap cap nlen)
+                        (let nd (malloc newCap)
+                          (let _ (bufCopyBack nd data len)
+                            (let _ (bufFreeData data)
+                              (let _ (storeI8 v (iadd nd len))
+                                (mkBuffer nlen newCap nd))))))))))))))
+
+(defn bufAppendBytes ((b Buffer) (src ptr) (n i64)) Buffer
+  (if (icmpLt n 0)
+      (exit 136)
+      (if (icmpEq n 0)
+          (mkBuffer (mkBufferLen b) (mkBufferCap b) (mkBufferData b))
+          (if (icmpEq src 0)
+              (exit 136)
+              (let len (mkBufferLen b)
+                (if (icmpGt n (isub 4294967287 len))
+                    (exit 136)
+                    (let req (iadd len n)
+                      (let cap (mkBufferCap b)
+                        (let data (mkBufferData b)
+                          (if (icmpLe req cap)
+                              (let _ (memcpy (iadd data len) src n)
+                                (mkBuffer req cap data))
+                              (let newCap (bufGrowCap cap req)
+                                (let nd (malloc newCap)
+                                  (let _ (bufCopyBack nd data len)
+                                    (let _ (bufFreeData data)
+                                      (let _ (memcpy (iadd nd len) src n)
+                                        (mkBuffer req newCap nd))))))))))))))))
+
+(defn bufAppendString ((b Buffer) (s String)) Buffer
+  (let n (stringLen s)
+    (let len (mkBufferLen b)
+      (if (icmpGt n (isub 4294967287 len))
+          (exit 136)
+          (let req (iadd len n)
+            (let cap (mkBufferCap b)
+              (let data (mkBufferData b)
+                (if (icmpLe req cap)
+                    (let _ (bufCopyStringGo s data 0 len n)
+                      (mkBuffer req cap data))
+                    (let newCap (bufGrowCap cap req)
+                      (let nd (malloc newCap)
+                        (let _ (bufCopyBack nd data len)
+                          (let _ (bufFreeData data)
+                            (let _ (bufCopyStringGo s nd 0 len n)
+                              (mkBuffer req newCap nd))))))))))))))
+
+(defn bufFromString ((s String)) Buffer
+  (let n (stringLen s)
+    (if (icmpGt n 4294967287)
+        (exit 136)
+        (let m (if (icmpLt n 16) 16 n)
+          (let d (malloc m)
+            (let _ (bufCopyStringGo s d 0 0 n)
+              (mkBuffer n m d)))))))
+
+(defn bufClear ((b Buffer)) Buffer
+  (mkBuffer 0 (mkBufferCap b) (mkBufferData b)))
+
+(defn bufToBytes ((b Buffer) (out ptr) (cap i64)) (Result i64 Error)
+  (if (ior (icmpEq out 0) (icmpLt cap 0))
+      (err i64 Error (invalidArgument))
+      (let len (mkBufferLen b)
+        (if (icmpLt cap len)
+            (err i64 Error (insufficientCapacity))
+            (let _ (bufCopyBack out (mkBufferData b) len)
+              (ok i64 Error len))))))
+
+(defn bufCopyRange ((b Buffer) (off i64) (n i64) (out ptr) (cap i64))
+    (Result i64 Error)
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (err i64 Error (outOfRange))
+      (let len (mkBufferLen b)
+        (if (icmpGt off len)
+            (err i64 Error (outOfRange))
+            (if (icmpGt n (isub len off))
+                (err i64 Error (outOfRange))
+                (if (ior (icmpEq out 0) (icmpLt cap 0))
+                    (err i64 Error (invalidArgument))
+                    (if (icmpLt cap n)
+                        (err i64 Error (insufficientCapacity))
+                        (let _ (bufCopyBack out (iadd (mkBufferData b) off) n)
+                          (ok i64 Error n)))))))))
+
+(defn bufToString ((b Buffer)) (Result String Error)
+  (let len (mkBufferLen b)
+    (if (icmpGt len 4294967287)
+        (err String Error (sizeLimit))
+        (let data (mkBufferData b)
+          (if (icmpNe (bytesValid data len) 1)
+              (err String Error (invalidUtf8))
+              (let s (stringCopy data len)
+                (ok String Error s)))))))
+
+(defn bufFree ((b Buffer)) i64
+  (bufFreeData (mkBufferData b)))

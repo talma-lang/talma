@@ -1,0 +1,24 @@
+; view_drop_last -- M9b last-owner drop observation: each iteration copies a
+; String of length n, creates a view, drops the view, and drops the last
+; owner reference (talmaDropString frees/poisons O(24 + n) under talmaRcDebug=1).
+; The measurement also includes the O(n) stringCopy per iteration.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+(defn loop ((i i64) (k i64) (base ptr) (n i64) (acc i64)) i64
+  (if (icmpGe i k) acc
+    (let next
+      (let s (stringCopy base n)
+        (let v (stringSlice s 0 n)
+          (viewLen v)))
+      (loop (iadd i 1) k base n (iadd acc next)))))
+(defn main () i32
+  (let n 16
+    (let k 20000
+      (let base (malloc n)
+        (let _ (fillGo base n 0)
+          (let r (loop 0 k base n 0)
+            (if (icmpGe r 0) (exit 0) (exit 1))))))))

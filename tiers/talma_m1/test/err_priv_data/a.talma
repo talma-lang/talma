@@ -1,0 +1,3 @@
+(extern "malloc" ((size i64)) ptr)
+(data Hidden (H (x i64)))
+(defn ok () i64 1)

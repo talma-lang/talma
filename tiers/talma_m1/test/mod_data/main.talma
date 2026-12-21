@@ -1,0 +1,8 @@
+(use "types")
+(extern "exit" ((code i32)) noreturn)
+(defn sum ((p Pair)) i64 (match p ((Mk x y) (iadd x y)) (_ 0)))
+(defn main () i32
+  (let p (mk 20 22)
+    (if (iand (icmpEq (sum p) 42)
+          (iand (icmpEq (mkA p) 20) (icmpEq (tagMk) 0)))
+      (exit 0) (exit 1))))

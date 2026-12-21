@@ -1,0 +1,31 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (GList A) (GNil) (GCons (head A) (tail (GList A))))
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let s1 "alpha"
+  (let s2 "beta"
+  (let gl1 (gCons String s1 (gNil String))
+  (let gl2 (gCons String s2 gl1)
+  (let gl2alias gl2
+  (let tie (match gl2 ((GCons String h t) (let n1 (stringLen h) (match t ((GCons String h2 t2) (let n2 (stringLen h2) (match t2 ((GNil String) (iadd n1 n2)) (_ -1)))) (_ -1)))) (_ -1))
+  (let _ (mustEq tie 9)
+  (let tie2 (match gl2alias ((GCons String h t) (let n1 (stringLen h) (match t ((GCons String h2 t2) (let n2 (stringLen h2) (match t2 ((GNil String) (iadd n1 n2)) (_ -1)))) (_ -1)))) (_ -1))
+  (let _ (mustEq tie2 9)
+  (let gl1v (match gl1 ((GCons String h t) (stringLen h)) (_ -1))
+  (let _ (mustEq gl1v 5)
+  (let gl0 (gNil String)
+  (let gl0v (match gl0 ((GNil String) 0) (_ -1))
+  (let _ (mustEq gl0v 0)
+  (let glmove gl2
+  (let gmv (match glmove ((GCons String h t) (stringLen h)) (_ -1))
+  (let _ (mustEq gmv 4)
+  (let val (iadd (iadd tie tie2) (iadd gl1v gl0v))
+  val))))))))))))))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 23) 0 1))))

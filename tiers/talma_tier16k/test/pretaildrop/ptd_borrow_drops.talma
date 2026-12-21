@@ -1,0 +1,10 @@
+; T16K (18a): a let-bound value consumed by a BORROW then dead before the tail call
+; gets a pre-tail drop. Structural: talmaDropBox present in loop; runs clean (exit 7).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let b (mk 7) (let v (rd b) (loop (isub iters 1) v)))))
+(defn main () i32 (exit (loop 3 0)))

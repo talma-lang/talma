@@ -1,0 +1,6 @@
+; U9 s3-only program without extern supply: s3/str preludes supply helpers/externs.
+(defn main () i32
+  (let s "éA"
+  (let ok (iand (icmpEq (bytesValid (addrOf raw) 3) 1) (iand (icmpEq (stringValid s) 1) (iand (icmpEq (utf8DecodeAt s 0) 1866) (icmpEq (utf8DecodeAt s 2) 521))))
+  (if ok 0 1))))
+(bytes raw "éA")

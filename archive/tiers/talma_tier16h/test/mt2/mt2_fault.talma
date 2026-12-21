@@ -1,0 +1,13 @@
+; MT-2 fault arm (see README). SAME as balanced with one dec REMOVED — an inc
+; with no matching dec, the imbalance MT-2 exists to catch. rc ends at 2;
+; exit (rc - 1) = 1 (nonzero — imbalance observed).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn raw ((b Box)) i64 b)
+(defn main () i32
+  (let p (raw (mk 9))
+    (let _ (talmaIncRc p)
+      (let _ (talmaIncRc p)
+        (let _ (talmaDecRc p)
+          (exit (isub (loadI64 (isub p 8)) 1)))))))

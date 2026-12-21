@@ -1,0 +1,6 @@
+; V3 trapped slice must not allocate or increment the view.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abc"
+    (let v (stringSlice s 2 2)
+      (exit 0))))

@@ -1,0 +1,12 @@
+; T16K (18c): borrow step (rd b) THEN transfer step (mkP b). The descent must STOP
+; at the transfer — NO talmaDropBox in f (walking past the borrow and dropping after
+; the transfer is the ninth refutation). Exit 14.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+(defn rd ((b Box)) i64 (mkX b))
+(defn consumePair ((p Pair)) i64 (let v (mkX (mkPA p)) (let _ (talmaDropPair p) v)))
+(defn f ((n i64)) i64
+  (let b (mk n) (let r (rd b) (let p (mkP b) (iadd r (consumePair p))))))
+(defn main () i32 (exit (f 7)))

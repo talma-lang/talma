@@ -1,0 +1,6 @@
+(use "std/buffer")
+
+(defn main () i32
+  (let r (let b (bufEmpty)
+           (let b2 (bufAppendBytes b 0 1) 0))
+    (if (icmpEq r 0) 0 1)))

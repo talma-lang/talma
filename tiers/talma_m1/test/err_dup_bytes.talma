@@ -1,0 +1,3 @@
+(bytes b "x")
+(bytes b "y")
+(defn main () i32 0)

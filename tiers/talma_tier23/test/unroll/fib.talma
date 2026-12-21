@@ -1,0 +1,9 @@
+; T23 §4 Direction 1: the eligible headline case. Pure non-tail self-recursion,
+; binder-free (only TIf/TBuiltin/TVar/TLitInt/self-TCall), i64 param (not
+; drop-tracked) → passes E1∧E2′∧E4. Unrolled one level (each (fib ..) call →
+; a body-copy with 2 calls → static self-call count 2→4, call DEPTH halved).
+; Gate: T23-built fib exit 0 (fib(38)=39088169), LIVE 0 (no heap), and the
+; positive-fire gate confirms the static self-call count rose (unroll fired).
+(extern "exit" ((code i32)) noreturn)
+(defn fib ((n i64)) i64 (if (icmpLt n 2) n (iadd (fib (isub n 1)) (fib (isub n 2)))))
+(defn main () i32 (let r (fib 38) (exit (isub r 39088169))))

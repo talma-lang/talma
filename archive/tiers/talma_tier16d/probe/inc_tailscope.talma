@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn useBox ((b Box)) i64 (mkX b))
+; b bound in g's body (inTail=1 → T15 suppresses scope-end drop).
+; b passed as borrow arg to useBox (non-tail call → arg-inc fires: rc 1->2).
+; then b read again (genuine share). No balancing drop → b leaks at rc 2 (or 1).
+; SOUND iff it only leaks (never dangles). Expected: clean (7+7=14), leak not crash.
+(defn g () i64
+  (let b (mk 7)
+    (let a (useBox b)
+      (iadd a (mkX b)))))
+(defn main () i32 (exit (g)))

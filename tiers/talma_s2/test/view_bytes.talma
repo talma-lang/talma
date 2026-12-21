@@ -1,0 +1,13 @@
+; V4 view length and byte access over C3 A9 41.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "éA"
+    (let v (stringSlice s 1 2)
+      (let l (viewLen v)
+        (let b0 (viewByte v 0)
+          (let b1 (viewByte v 1)
+            (let ok1 (icmpEq l 2)
+              (let ok2 (icmpEq b0 169)
+                (let ok3 (icmpEq b1 65)
+                  (let ok (iand ok1 (iand ok2 ok3))
+                    (if ok (exit 0) (exit 1))))))))))))

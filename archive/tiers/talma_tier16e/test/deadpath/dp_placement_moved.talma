@@ -1,0 +1,26 @@
+; T16C dead-path placement test, "placement-moved" arm (see README).
+;
+; The pick shape: a heap binding `b` bound before an `if`, transferred to a
+; callee on one branch (present → no drop, T15-suppressed and still correct),
+; DEAD on the other branch (absent → T16C drops it where T15 leaked it).
+;
+; Observable is STRUCTURAL (the gate greps the emitted CLIF): the dead branch
+; (block for the `42` arm) must contain a `call ...talmaDropBox` before its
+; return — a drop T15 did NOT place (T15 suppresses entirely under inTail=1).
+; The transfer branch (return_call useBox) must contain NO drop. Runtime: this
+; program runs clean (exit 42), proving the dead-branch drop is sound (single
+; owner, value absent on the arm = never transferred/retained there).
+;
+; This demonstrates placement ACTUALLY MOVED (not scope-end-in-disguise, the
+; no-op trap the param-drop reorder revealed): T15 emits zero drops in pick;
+; T16C emits exactly one, on the dead branch.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn useBox ((b Box)) i64 (mkX b))
+(defn pick ((c i64)) i64
+  (let b (mk 7)
+    (if (icmpEq c 0)
+        (useBox b)
+        42)))
+(defn main () i32 (exit (pick 9)))

@@ -1,0 +1,30 @@
+# THROWAWAY param-drop (T16G probe) — the code that REFUTED escape-only param-drop
+
+Not a .talma program — a record of the throwaway diff applied to crwDefns +
+the helper, for reproducibility. It self-host-FAILED (segfault at step 7), same
+25 elab/tc functions as T16e. Preserved as the finding's evidence.
+
+In crwDefns, after `(crwTerm body ... 1 borrows)` producing newBody0:
+
+    (let newBody (paramDropEscaping (fnSigParams sig) 0
+                                      (listLen (fnSigParams sig))
+                                      (defnEntryBody de) newBody0)
+      ... defnEntry uses newBody ...)
+
+The helper:
+
+    (defn paramDropEscaping ((params i64) (i i64) (n i64) (origBody i64) (newBody i64)) i64
+      (if (icmpEq i n)
+          newBody
+          (let p (listGet params i)
+            (if (icmpEq (tyIsDropTracked (pTy p)) 0)
+                (paramDropEscaping params (iadd i 1) n origBody newBody)
+                (if (icmpEq (paramEscapes origBody (pNp p) (pNl p)) 0)
+                    ; borrow-classified → EXCLUDE (inc was elided; T16e double-free)
+                    (paramDropEscaping params (iadd i 1) n origBody newBody)
+                    ; escape-classified → placeDeadDrop on dead-not-escaping sub-positions
+                    (paramDropEscaping params (iadd i 1) n origBody
+                      (placeDeadDrop (pNp p) (pNl p) (pTy p) newBody)))))))
+
+RESULT: self-host segfault. Excluding borrow-classified params is NOT enough.
+See ../PREFLIGHT_FINDING.md for why: escape-classification ≠ ownership.

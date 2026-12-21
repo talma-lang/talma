@@ -1,0 +1,2 @@
+(export "foo")
+(defn main () i32 0)

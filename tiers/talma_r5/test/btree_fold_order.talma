@@ -1,0 +1,6 @@
+(use "std/pre/btree_map")
+(use "std/option")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32 (let r (let cmp (fn ((a String) (b String)) i64 (let qa (if (icmpEq 1 1) a a) (let qb (if (icmpEq 1 1) b b) (cmpString a b)))) (let k1 "alpha" (let k2 "beta" (let k3 "gamma" (let m0 (btMapEmpty String i64) (let m1 (btMapInsert String i64 m0 k1 1 cmp) (let m2 (btMapInsert String i64 m1 k2 2 cmp) (let m3 (btMapInsert String i64 m2 k3 3 cmp) (let fs (fn ((k String) (v i64) (acc i64)) i64 (let qk (if (icmpEq 1 1) k k) (let qv (if (icmpEq 1 1) v v) (iadd (imul acc 10) v)))) (let sm (btMapFold String i64 m3 fs 0) (if (icmpEq sm 123) 0 1))))))))))) (if (icmpEq r 0) 0 1)))

@@ -1,0 +1,28 @@
+; T16C dead-path placement test, "capture-not-dropped" arm (the usedBelow-
+; scans-lambda-bodies obligation — see README).
+;
+; `b` is captured by a lambda on the c==0 arm — it appears NOT as a bare TVar
+; in the arm but INSIDE a lambda body. usedBelow must recurse the lambda body
+; (diverging from collectFreeVars, which skips nested-TLambda bodies for
+; capture-dedup) and see `b` → so b is "used" on that arm → NO drop placed.
+; A captured value is LIVE through the closure (verified: the closure reads
+; mkX b after construction). If usedBelow skipped lambda bodies, it would think
+; b absent and drop it → UAF when the closure runs.
+;
+; Sound because T16C runs inside captureRewriteDefns, BEFORE liftLambdas, so
+; the lambda body is still inline (the captured `b` TVar is a literal sub-term
+; usedBelow's body-recursion reaches).
+;
+; Expected: exit 7 (clean — b live via capture, not dropped on the capturing
+; arm). The sibling test dp_capture_sibling drops b on the arm where it's truly
+; absent.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn apply ((f (FnType () i64))) i64 (f))
+(defn h ((c i64)) i64
+  (let b (mk 7)
+    (if (icmpEq c 0)
+        (apply (fn () i64 (mkX b)))
+        99)))
+(defn main () i32 (exit (h 0)))

@@ -1,0 +1,2 @@
+(use foo)
+(defn main () i32 0)

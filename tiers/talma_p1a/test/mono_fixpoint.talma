@@ -1,0 +1,25 @@
+; P1a F5: the mono-minted-instantiation fixpoint. (Pair A) has a field of type
+; (Lst A). The user writes ONLY (Pair i64) — never (Lst i64). Minting Pair$i64
+; substitutes its field to (Lst i64), which must then mint Lst$i64 in a SECOND
+; fixpoint round (the instantiation written nowhere in user source, §2.4).
+; Gate: compiles, runs exit 0, and Lst$i64 + its drop walker exist in the CLIF.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(data (Pair A) (Pr (fst A) (rest (Lst A))))
+
+(defn buildL ((k i64)) (Lst i64)
+  (if (icmpEq k 0) (nil i64) (let xs0 (buildL (isub k 1)) (cons i64 k xs0))))
+(defn sumL ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sumL t (iadd acc h))) (_ acc)))
+
+; mkPair takes an i64 fst and a (Lst i64) rest, builds a (Pair i64).
+(defn usePair ((p (Pair i64))) i64
+  (match p ((Pr i64 fst rest) (iadd fst (sumL rest 0))) (_ 0)))
+
+(defn main () i32
+  (let xs (buildL 4)                         ; [4,3,2,1], sum 10
+    (let p (pr i64 100 xs)                    ; Pair i64: fst=100, rest=[4,3,2,1]
+      (let r (usePair p)                      ; 100 + 10 = 110
+        (exit (isub r 110))))))

@@ -1,0 +1,31 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data JNode
+  (JNull)
+  (JBool (b i64))
+  (JInt (n i64))
+  (JStr (s String))
+  (JArr (len i64) (tail JNode)))
+(defn jmap ((xs JNode)) JNode
+  (match xs
+    ((JArr n t) (jArr n (jmap t)))
+    (_ (jNull))))
+(defn jbuild ((k i64)) JNode
+  (if (icmpEq k 0)
+      (jNull)
+      (let rest (jbuild (isub k 1))
+        (jArr k rest))))
+(defn jsum ((xs JNode) (acc i64)) i64
+  (match xs
+    ((JArr n t) (jsum t (iadd acc n)))
+    (_ acc)))
+
+(defn main () i32
+  (let r
+    (let xs (jbuild 7)
+  (let ys (jmap xs)
+  (let val (jsum ys 0)
+  val)))
+    (let _ (r8Emit r)
+      (if (icmpEq r 28) 0 1))))

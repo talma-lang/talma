@@ -1,0 +1,8 @@
+; V12 StringView-param non-tail recursive defn is not unrolled (E4).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn recV ((v StringView) (n i64)) i64
+  (if (icmpEq n 0) 0 (iadd (recV v (isub n 1)) 1)))
+(defn main () i32
+  (let ok (let s "abc" (let v (stringSlice s 1 2) (recV v 3)))
+    (if (icmpEq ok 3) (exit 0) (exit 1))))

@@ -1,0 +1,38 @@
+(use "std/plat/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn main () i32
+  (let a (let r (argCountR 2) (resI64 r))
+    (let b (let r (argCountR -1) (resI64 r))
+      (if (icmpEq (iadd a b) -99) 0 1))))

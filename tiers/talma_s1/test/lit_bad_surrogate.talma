@@ -1,0 +1,4 @@
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "í €"
+    (let l (stringLen s) (exit l))))

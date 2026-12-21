@@ -1,0 +1,21 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; mkBoxReuse: if tok != 0, reuse tok's cell (write rc=1, tag, field); else fresh.
+; tok is a base+8 pointer (same convention mk returns). Reuse writes: rc at tok-8,
+; tag at tok+0, field at tok+8... wait, mk stores rc@base, tag@base+8, field@base+16,
+; returns base+8. So for a returned ptr p: rc@p-8, tag@p+0, field@p+8.
+(defn mkBoxReuse ((tok i64) (fieldval i64)) Box
+  (if (icmpEq tok 0)
+      (mk fieldval)                         ; no token -> fresh ctor
+      (let _ (storeI64 1 (isub tok 8))      ; rc = 1
+        (let _ (storeI64 fieldval (iadd tok 8))  ; field x at p+8
+          tok))))                            ; reuse tok's cell (tag already Mk)
+; consumer: take an owned Box, "reconstruct" it bumped, reusing its cell.
+(defn bump ((b Box)) Box
+  (let v (mkX b)
+    (mkBoxReuse b (iadd v 1))))             ; reuse b's cell for the new Box
+(defn g () i64
+  (let b1 (bump (mk 7))                      ; fresh-owned -> bump owns b -> reuses
+    (mkX b1)))
+(defn main () i32 (exit (g)))

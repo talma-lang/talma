@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; consumeBox models a param-dropping callee: reads x, then drops its own param.
+(defn consumeBox ((b Box)) i64 (let v (mkX b) (let _ (talmaDropBox b) v)))
+(defn g () i64
+  (let b (mk 7)
+    (let a (consumeBox b)
+      (let c (consumeBox b)
+        (iadd a c)))))
+(defn main () i32 (exit (g)))

@@ -1,0 +1,16 @@
+; T16F borrow-inference test, "reclamation" arm — the +1-leak becomes a free.
+; b is bound in a NON-tail let-value scope (so its scope-end drop FIRES) and
+; passed to useBox, which only reads it via getField (proven borrow). T16d incs
+; at the pass (rc 1->2) then the scope-end drop (rc 2->1) => LEAK +1. T16F elides
+; the inc, so the scope-end drop (rc 1->0) RECLAIMS the box. STRUCTURAL: T16d g()
+; has BOTH talmaIncRc and talmaDropBox; T16F g() has talmaDropBox ONLY. Both exit 42.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn useBox ((b Box)) i64 (getField b 0))
+(defn g () i64
+  (let r (let b (mk 7)       ; b bound in a NON-tail let-value scope -> drop fires
+            (let _ (useBox b)
+              42))
+    r))
+(defn main () i32 (exit (g)))

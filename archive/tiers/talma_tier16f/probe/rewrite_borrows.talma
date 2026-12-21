@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Node (Mk (v i64)))
+(defn rebuild ((n Node)) Node (mk (iadd (mkV n) 1)))
+(defn g ((n Node)) i64
+  (let m (rebuild n)
+    (iadd (mkV m) (mkV n))))
+(defn main () i32 (exit (g (mk 7))))

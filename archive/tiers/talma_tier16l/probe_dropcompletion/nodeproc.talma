@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+(defn step () i64
+  (let xs (build 3 (nil))           ; xs = head node (3 Cons + Nil)
+    (let rcHead (loadI64 (isub xs 8))      ; head rc
+      (let t1 (loadI64 (iadd xs 16))       ; xs.tail ptr (slot at +16, =payload[1])
+        (let rcT1 (loadI64 (isub t1 8))    ; 2nd node rc
+          (iadd (imul rcHead 10) rcT1))))))
+(defn main () i32 (exit (step)))

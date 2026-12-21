@@ -1,0 +1,136 @@
+; utf8.talma -- scalar-level UTF-8 decoder and validator for the strings arc.
+;
+; This file is not a program. model/run.sh concatenates it in front of each
+; fixture in model/cases/ and compiles the result with the tier23 compiler.
+; Talma has no module form (phase 1 item 2), so the shared body is spliced.
+;
+; Scope: RFC 3629 UTF-8, scalar-value level. Includes the three rejection
+; rules a byte-wise length check misses: overlong encodings (C0/C1 and the
+; E0/F0 second-byte lower bounds), encoded surrogates (ED A0..BF), and
+; scalars above U+10FFFF (F4 second-byte upper bound and F5..FF).
+; Grapheme cluster segmentation is out of scope for this arc.
+;
+; decodeAt returns (status, scalar, next) as a raw 3-slot tuple built with
+; `tuple`, not a declared (data ...) type: a raw tuple has no header (the
+; emitTuple partition keys on the declared return type being a DataType),
+; so this file adds no headered cell and no RC traffic.
+;
+; status 0 = well-formed, 1 = ill-formed. On 1, scalar and next are 0.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+; Structural tuple readers. A raw tuple built by (tuple a b c) has no
+; header: emitTuple's non-headered path allocates n*8 bytes and stores the
+; elements at offsets 0, 8, 16. The partition on `hdr` keys on the declared
+; return type being a DataType, so a raw tuple stays headerless. Verified
+; by the offset probe recorded in ARC-PROPOSAL.md section 3.
+
+(defn byteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn isCont ((b i64)) i64
+  (iand (icmpGe b 128) (icmpLe b 191)))
+
+; decodeAt (p, n, i) -> tuple(status, scalar, next)
+(defn decodeAt ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      (tuple 1 0 0)
+      (let b0 (byteAt p i)
+        (if (icmpLt b0 128)
+            (tuple 0 b0 (iadd i 1))
+            (if (icmpLt b0 194)
+                (tuple 1 0 0)                       ; 0x80..0xC1: continuation or overlong lead
+                (if (icmpLt b0 224)
+                    (decode2 p n i b0)
+                    (if (icmpLt b0 240)
+                        (decode3 p n i b0)
+                        (if (icmpLt b0 245)
+                            (decode4 p n i b0)
+                            (tuple 1 0 0)))))))))
+
+(defn decode2 ((p ptr) (n i64) (i i64) (b0 i64)) i64
+  (if (icmpGe (iadd i 1) n)
+      (tuple 1 0 0)
+      (let b1 (byteAt p (iadd i 1))
+        (if (icmpEq (isCont b1) 0)
+            (tuple 1 0 0)
+            (tuple 0
+                   (ior (ishl (iand b0 31) 6) (iand b1 63))
+                   (iadd i 2))))))
+
+(defn decode3 ((p ptr) (n i64) (i i64) (b0 i64)) i64
+  (if (icmpGe (iadd i 2) n)
+      (tuple 1 0 0)
+      (let b1 (byteAt p (iadd i 1))
+        (let b2 (byteAt p (iadd i 2))
+          (if (icmpEq (secondByteOk3 b0 b1) 0)
+              (tuple 1 0 0)
+              (if (icmpEq (isCont b2) 0)
+                  (tuple 1 0 0)
+                  (tuple 0
+                         (ior (ishl (iand b0 15) 12)
+                              (ior (ishl (iand b1 63) 6) (iand b2 63)))
+                         (iadd i 3))))))))
+
+; E0 requires b1 >= A0 (else overlong). ED requires b1 <= 9F (else a lone
+; surrogate is being encoded). Every other 3-byte lead takes 80..BF.
+(defn secondByteOk3 ((b0 i64) (b1 i64)) i64
+  (if (icmpEq b0 224)
+      (iand (icmpGe b1 160) (icmpLe b1 191))
+      (if (icmpEq b0 237)
+          (iand (icmpGe b1 128) (icmpLe b1 159))
+          (isCont b1))))
+
+(defn decode4 ((p ptr) (n i64) (i i64) (b0 i64)) i64
+  (if (icmpGe (iadd i 3) n)
+      (tuple 1 0 0)
+      (let b1 (byteAt p (iadd i 1))
+        (let b2 (byteAt p (iadd i 2))
+          (let b3 (byteAt p (iadd i 3))
+            (if (icmpEq (secondByteOk4 b0 b1) 0)
+                (tuple 1 0 0)
+                (if (iand (isCont b2) (isCont b3))
+                    (tuple 0
+                           (ior (ishl (iand b0 7) 18)
+                                (ior (ishl (iand b1 63) 12)
+                                     (ior (ishl (iand b2 63) 6) (iand b3 63))))
+                           (iadd i 4))
+                    (tuple 1 0 0))))))))
+
+; F0 requires b1 >= 90 (else overlong). F4 requires b1 <= 8F (else above
+; U+10FFFF). F5..FF never reach here (rejected by the lead-byte range).
+(defn secondByteOk4 ((b0 i64) (b1 i64)) i64
+  (if (icmpEq b0 240)
+      (iand (icmpGe b1 144) (icmpLe b1 191))
+      (if (icmpEq b0 244)
+          (iand (icmpGe b1 128) (icmpLe b1 143))
+          (isCont b1))))
+
+; validUtf8 scans the whole buffer. 1 iff every position decodes.
+(defn validGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      1
+      (let d (decodeAt p n i)
+        (if (icmpEq (t3St d) 0)
+            (validGo p n (t3Next d))
+            0))))
+
+(defn validUtf8 ((p ptr) (n i64)) i64
+  (validGo p n 0))
+
+; Raw 3-tuple readers: elements at byte offsets 0, 8, 16.
+(defn t3St   ((t i64)) i64 (loadI64 t))
+(defn t3Val  ((t i64)) i64 (loadI64 (iadd t 8)))
+(defn t3Next ((t i64)) i64 (loadI64 (iadd t 16)))
+
+; Buffer construction at runtime. F2: a non-UTF-8 payload cannot travel as a
+; source literal, because the compiler encodes literal bytes raw and the
+; assembler reads the .clif with fs::read_to_string. Every fixture therefore
+; writes its bytes with storeI8 after an alloc.
+
+; Verdict channel: exit code. 0 = PASS. Otherwise the case number named in
+; the fixture's header, so a failing fixture identifies its own case.
+(defn verdict ((ok i64) (code i64)) i32
+  (if (icmpEq ok 0) (exit code) (exit 0)))

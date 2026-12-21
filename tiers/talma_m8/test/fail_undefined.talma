@@ -1,0 +1,2 @@
+(defn main () i32
+  (m8NoSuchFunction 1))

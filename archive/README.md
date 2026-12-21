@@ -1,0 +1,134 @@
+# Archive
+
+## Root layout
+
+The repository root keeps the live roots and supporting directories
+`.github/`, `archive/`, `arcs/`, `assembler/`, `benchmarks/`, `collections/`,
+`current/`, `docs/`, `platform/`, `stdlib/`, `tiers/`, and `tools/`, plus the
+root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
+`talma_build.sh`, `rust-toolchain.toml`, and `.gitignore`.
+
+- `current/` holds the current tier (`talma_h2`): `current/src/compiler.talma`,
+  `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`,
+  `current/check-docs.sh`, `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
+  and `current/test/`.
+- `tiers/` holds the 53 previous retained tiers: `tiers/talma_s1` through
+  `tiers/talma_s4`, `tiers/talma_m1` through `tiers/talma_m8`, `tiers/talma_c1`
+  through `tiers/talma_c7`, `tiers/talma_o1` through `tiers/talma_o6`,
+  `tiers/talma_r1`, `tiers/talma_r2`, `tiers/talma_r3`, `tiers/talma_r4`,
+  `tiers/talma_r5`, `tiers/talma_r6`, `tiers/talma_r7`, `tiers/talma_r8`,
+  `tiers/talma_r10`, `tiers/talma_x1`, `tiers/talma_l1`, `tiers/talma_x2`,
+  `tiers/talma_x3`, `tiers/talma_x4`, `tiers/talma_x5`, `tiers/talma_x6`,
+  `tiers/talma_x7`, `tiers/talma_d1`, `tiers/talma_h1`, the gate-referenced
+  historical tiers `tiers/talma_tier16i`, `tiers/talma_tier16k`,
+  `tiers/talma_tier17`, `tiers/talma_tier18`, `tiers/talma_tier21`,
+  `tiers/talma_tier22`, and `tiers/talma_tier23`, and the polymorphism tiers
+  `tiers/talma_p1a` and `tiers/talma_p1b`, with their records, gates, seeds,
+  and sources.
+- Live library and benchmark roots are `stdlib/`, `collections/`, `platform/`,
+  and `benchmarks/`.
+- Arc records and decision workspaces live under `arcs/`: `arcs/compiler/`,
+  `arcs/prereqs/`, `arcs/strings/`, and `arcs/surface/`.
+- Supporting paths are `assembler/`, `docs/`, `tools/`, `.github/`, and the
+  archive.
+
+The current gate is `bash current/check-step.sh`; the repository hygiene,
+findings register, and root hygiene tier is `current/` (`current/check-step.sh`,
+records `current/PROPOSAL.md` and `current/FREEZE_READINESS.md`), the tracked
+register is `docs/FINDINGS.md`, and the phase-1 item-4 surface decision record
+is `arcs/surface/SURFACE-DECISION.md`. Retained tier records include
+`tiers/talma_h1` (`tiers/talma_h1/check-step.sh`), `tiers/talma_d1`
+(`tiers/talma_d1/check-step.sh`), `tiers/talma_x7`
+(`tiers/talma_x7/check-step.sh`), `tiers/talma_x6`
+(`tiers/talma_x6/check-step.sh`), `tiers/talma_x5`
+(`tiers/talma_x5/check-step.sh`), `tiers/talma_x4`
+(`tiers/talma_x4/check-step.sh`), `tiers/talma_x3`
+(`tiers/talma_x3/check-step.sh`), `tiers/talma_x2`, `tiers/talma_l1`,
+`tiers/talma_x1`, and `tiers/talma_r10`. Frozen historical records may retain
+old root-relative path strings.
+
+## Relocation note
+
+The live layout uses `current/` for the current tier, `tiers/` for the 53
+previous retained tiers, `arcs/` for the remaining arc records and decision
+workspaces, and the root library roots `stdlib/`, `collections/`, `platform/`,
+and `benchmarks/`. When a new tier becomes current, the old `current/` is
+renamed to `tiers/<tier-name>/` and the new tier becomes `current/`. Earlier
+relocations are recorded in the mapping tables below; those tables map paths
+that moved to `archive/` and `docs/history/` and are not the current tier
+relocation table.
+
+## Archived tiers
+
+Each directory moved with `git mv` from the repository root to
+`archive/tiers/<same-name>`:
+
+| old path | new path |
+|---|---|
+| `talma_tier1/` | `archive/tiers/talma_tier1/` |
+| `talma_tier2/` | `archive/tiers/talma_tier2/` |
+| `talma_tier3/` | `archive/tiers/talma_tier3/` |
+| `talma_tier4/` | `archive/tiers/talma_tier4/` |
+| `talma_tier5a/` | `archive/tiers/talma_tier5a/` |
+| `talma_tier5b/` | `archive/tiers/talma_tier5b/` |
+| `talma_tier5c/` | `archive/tiers/talma_tier5c/` |
+| `talma_tier6/` | `archive/tiers/talma_tier6/` |
+| `talma_tier7/` | `archive/tiers/talma_tier7/` |
+| `talma_tier8/` | `archive/tiers/talma_tier8/` |
+| `talma_tier9/` | `archive/tiers/talma_tier9/` |
+| `talma_tier10a/` | `archive/tiers/talma_tier10a/` |
+| `talma_tier10b1/` | `archive/tiers/talma_tier10b1/` |
+| `talma_tier10b2a/` | `archive/tiers/talma_tier10b2a/` |
+| `talma_tier10b2b/` | `archive/tiers/talma_tier10b2b/` |
+| `talma_tier11/` | `archive/tiers/talma_tier11/` |
+| `talma_tier12/` | `archive/tiers/talma_tier12/` |
+| `talma_tier13/` | `archive/tiers/talma_tier13/` |
+| `talma_tier14/` | `archive/tiers/talma_tier14/` |
+| `talma_tier14a/` | `archive/tiers/talma_tier14a/` |
+| `talma_tier14b/` | `archive/tiers/talma_tier14b/` |
+| `talma_tier15/` | `archive/tiers/talma_tier15/` |
+| `talma_tier16a/` | `archive/tiers/talma_tier16a/` |
+| `talma_tier16c/` | `archive/tiers/talma_tier16c/` |
+| `talma_tier16d/` | `archive/tiers/talma_tier16d/` |
+| `talma_tier16e/` | `archive/tiers/talma_tier16e/` |
+| `talma_tier16f/` | `archive/tiers/talma_tier16f/` |
+| `talma_tier16g/` | `archive/tiers/talma_tier16g/` |
+| `talma_tier16h/` | `archive/tiers/talma_tier16h/` |
+| `talma_tier16j/` | `archive/tiers/talma_tier16j/` |
+| `talma_tier16l/` | `archive/tiers/talma_tier16l/` |
+| `talma_tier19/` | `archive/tiers/talma_tier19/` |
+| `talma_tier20/` | `archive/tiers/talma_tier20/` |
+
+## Archived parked arcs
+
+Each directory moved with `git mv` from the repository root to
+`archive/arcs/<same-name>`:
+
+| old path | new path |
+|---|---|
+| `talma_p1/` | `archive/arcs/talma_p1/` |
+| `talma_p2/` | `archive/arcs/talma_p2/` |
+| `talma_probe_churn/` | `archive/arcs/talma_probe_churn/` |
+
+## Historical documentation
+
+Each file moved with `git mv` from `docs/` to `docs/history/`:
+
+| old path | new path |
+|---|---|
+| `docs/CAPABILITY_MATRIX.md` | `docs/history/CAPABILITY_MATRIX.md` |
+| `docs/PERCEUS_RC_ARC_ROADMAP.md` | `docs/history/PERCEUS_RC_ARC_ROADMAP.md` |
+| `docs/POLYMORPHISM_ARC_PLAN.md` | `docs/history/POLYMORPHISM_ARC_PLAN.md` |
+| `docs/RUMIL_READINESS_ROADMAP.md` | `docs/history/RUMIL_READINESS_ROADMAP.md` |
+| `docs/VALUE_REPRESENTATION_ARC_PLAN.md` | `docs/history/VALUE_REPRESENTATION_ARC_PLAN.md` |
+| `docs/T24_UNROLL_DEPTH_SCOPE.md` | `docs/history/T24_UNROLL_DEPTH_SCOPE.md` |
+| `docs/journey/` | `docs/history/journey/` |
+
+## Path references and future moves
+
+`git mv` preserves file history. Archived documents and historical prose may
+refer to old root-relative paths; the tables above map every moved path.
+
+Moving a gate-referenced tier or changing its path requires a separate
+path-update plan and gate re-verification. Do not change those paths as part of
+a documentation move.

@@ -1,0 +1,33 @@
+; bgrep deep input-boundary surrogate: depth-d match/chunk chain, count=matches, sum=checksum.
+(use "std/deepwork")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data BgrepAdt (BgrepEnd (mark i64)) (BgrepCons (a i64) (b i64) (next BgrepAdt)))
+(defn bgrepMk ((i i64) (d i64)) BgrepAdt
+  (if (icmpGe i d)
+      (bgrepEnd 0)
+      (bgrepCons (dwA 3 i) (dwB 3 i) (bgrepMk (iadd i 1) d))))
+(defn bgrepRunBuild ((d i64)) i64
+  (let n (bgrepMk 0 d)
+    (let pack (dwExpectedPack 3 0 d 0)
+      (let count (idiv pack 4294967296)
+        (let sum (irem pack 4294967296)
+          (let _ (dwEmitBuild 3 d count sum)
+            (exit 0)))))))
+(defn bgrepRunDrop ((d i64)) i64
+  (let ok (let n (bgrepMk 0 d) 1)
+    (let pack (dwExpectedPack 3 0 d 0)
+      (let count (idiv pack 4294967296)
+        (let sum (irem pack 4294967296)
+          (let _ (dwEmitDropped 3 d count sum) 0))))))
+(defn bgrepDispatch ((m i64) (d i64)) i64
+  (if (icmpLe m 3)
+      (if (icmpGe m 0) (dwRunRaw 3 m d) -1)
+      (if (icmpEq m 4) (bgrepRunBuild d)
+        (if (icmpEq m 5) (bgrepRunDrop d) -1))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let m (dwMethod argc argv)
+    (let d (dwDepth argc argv)
+      (let code (bgrepDispatch m d)
+        (if (icmpEq code 64) (exit 64)
+          (if (icmpEq code 0) (exit 0) (exit 1)))))))

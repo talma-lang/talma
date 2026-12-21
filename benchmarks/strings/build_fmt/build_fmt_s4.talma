@@ -1,0 +1,71 @@
+; build_fmt_s4 -- s4 formatting workload using formatInt in the fixed-buffer shape.
+; Each record appends "key=" + decimal i + " sum=" + decimal (i*3) + "\n"
+; into one preallocated buffer, then folds the buffer: h = (h*31+byte)&65535.
+; Output: "<buffer-bytes> <checksum>\n". Baseline build_fmt.talma stays unchanged.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes keyTag "key=\0")
+(bytes sumTag " sum=\0")
+(bytes nlTag "\n\0")
+
+(defn appCstr ((buf ptr) (at i64) (s i64)) i64
+  (if (icmpEq (loadI8 s) 0) at
+    (let _ (storeI8 (loadI8 s) (iadd buf at))
+      (appCstr buf (iadd at 1) (iadd s 1)))))
+
+(defn recGo ((buf ptr) (cap i64) (m i64) (i i64) (acc i64)) i64
+  (if (icmpGe i m) acc
+    (let a1 (appCstr buf acc (addrOf keyTag))
+      (let a2 (formatInt i buf a1 cap)
+        (let a3 (appCstr buf a2 (addrOf sumTag))
+          (let a4 (formatInt (imul i 3) buf a3 cap)
+            (let a5 (appCstr buf a4 (addrOf nlTag))
+              (recGo buf cap m (iadd i 1) a5))))))))
+
+(defn ckGo ((p ptr) (n i64) (i i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (iand (loadI8 (iadd p i)) 255)
+      (ckGo p n (iadd i 1) (iand (iadd (imul h 31) b) 65535)))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn outGo ((ob ptr) (at i64) (end i64) (h i64)) i64
+  (let a1 (appNum ob at end)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) h)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let m 200000
+    (let cap (iadd (imul m 48) 64)
+      (let buf (malloc cap)
+        (let end (recGo buf cap m 0 0)
+          (let h (ckGo buf end 0 0)
+            (let ob (malloc 64)
+              (let k (outGo ob 0 end h)
+                (let _ (write 1 ob k)
+                  (let _ (free ob)
+                    (let _ (free buf)
+                      (exit 0)))))))))))
+)

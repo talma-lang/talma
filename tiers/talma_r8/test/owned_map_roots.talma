@@ -1,0 +1,68 @@
+(use "std/map")
+(use "std/option")
+(use "std/result")
+(use "std/compare")
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+  (let k1 "alpha"
+  (let k1b "alpha"
+  (let k2 "beta"
+  (let k3 "gamma"
+  (let k9 "zeta"
+  (let s1 "one"
+  (let s2 "two"
+  (let s2b "second"
+  (let s3 "abc"
+  (let m0 (mapEmpty String String)
+  (let o0 (mapLookup String String m0 k1 cmp)
+  (let _ (match o0 ((Some String x) (mustEq (stringLen x) -1)) ((None String) 0) (_ 9))
+  (let m1 (mapInsert String String m0 k1 s1 cmp)
+  (let m2 (mapInsert String String m1 k2 s2 cmp)
+  (let m3 (mapInsert String String m2 k3 s3 cmp)
+  (let o1 (mapLookup String String m3 k1 cmp)
+  (let _ (match o1 ((Some String x) (mustEq (stringLen x) 3)) ((None String) (exit 2)) (_ 9))
+  (let m1alias m1
+  (let m4 (mapInsert String String m3 k1b s2b cmp)
+  (let o2 (mapLookup String String m3 k1 cmp)
+  (let _ (match o2 ((Some String x) (mustEq (stringLen x) 3)) ((None String) (exit 3)) (_ 9))
+  (let o3 (match (mapLookup String String m4 k1 cmp) ((Some String x) (stringLen x)) ((None String) -1) (_ 9))
+  (let _ (mustEq o3 6)
+  (let o4 (match (mapLookup String String m1alias k1 cmp) ((Some String x) (stringLen x)) ((None String) -1) (_ 9))
+  (let _ (mustEq o4 3)
+  (let m5 (mapRemove String String m4 k2 cmp)
+  (let o5 (match (mapLookup String String m5 k2 cmp) ((Some String x) (stringLen x)) ((None String) -1) (_ 9))
+  (let _ (mustEq o5 -1)
+  (let o6 (match (mapLookup String String m4 k2 cmp) ((Some String x) (stringLen x)) ((None String) -1) (_ 9))
+  (let _ (mustEq o6 3)
+  (let m6 (mapRemove String String m5 k9 cmp)
+  (let o7 (match (mapLookup String String m6 k1 cmp) ((Some String x) (stringLen x)) ((None String) -1) (_ 9))
+  (let _ (mustEq o7 6)
+  (let mo0 (mapEmpty String (Option String))
+  (let v1 (some String s1)
+  (let vn (none String)
+  (let mo1 (mapInsert String (Option String) mo0 k1 v1 cmp)
+  (let mo2 (mapInsert String (Option String) mo1 k2 vn cmp)
+  (let o8 (match (mapLookup String (Option String) mo1 k1 cmp) ((Some (Option String) ov) (match ov ((Some String x) (stringLen x)) ((None String) 0) (_ 99))) ((None (Option String)) -1) (_ 98))
+  (let _ (mustEq o8 3)
+  (let o9 (match (mapLookup String (Option String) mo2 k2 cmp) ((Some (Option String) ov) (match ov ((Some String x) (stringLen x)) ((None String) 0) (_ 99))) ((None (Option String)) -1) (_ 98))
+  (let _ (mustEq o9 0)
+  (let mr0 (mapEmpty String (Result String i64))
+  (let rv1 (ok String i64 s3)
+  (let rv2 (err String i64 7)
+  (let mr1 (mapInsert String (Result String i64) mr0 k1 rv1 cmp)
+  (let mr2 (mapInsert String (Result String i64) mr1 k2 rv2 cmp)
+  (let o10 (match (mapLookup String (Result String i64) mr1 k1 cmp) ((Some (Result String i64) r2) (match r2 ((Ok String i64 x) (stringLen x)) ((Err String i64 e) e) (_ 99))) ((None (Result String i64)) -1) (_ 98))
+  (let _ (mustEq o10 3)
+  (let o11 (match (mapLookup String (Result String i64) mr2 k2 cmp) ((Some (Result String i64) r2) (match r2 ((Ok String i64 x) (stringLen x)) ((Err String i64 e) e) (_ 99))) ((None (Result String i64)) -1) (_ 98))
+  (let _ (mustEq o11 7)
+  (let val (iadd (iadd o3 o4) (iadd o10 o11))
+  val)))))))))))))))))))))))))))))))))))))))))))))))))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 19) 0 1))))

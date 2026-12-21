@@ -1,0 +1,14 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+; consume xs fully to a scalar IN A CALLEE (xs dies inside sumList's frames)
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn loop ((it i64) (acc i64)) i64
+  (if (icmpEq it 0) acc
+    (let xs (buildLA 50)
+      (let s (sumList xs 0)        ; xs killed inside sumList (callee frames)
+        (let ys (buildLA 50)       ; fresh same-shape built in THIS frame AFTER xs dead
+          (let s2 (sumList ys 0)
+            (loop (isub it 1) (iadd acc (iadd s s2)))))))))
+(defn main () i32 (let r (loop 1000 0) (exit (isub r (imul (idiv r 251) 251)))))

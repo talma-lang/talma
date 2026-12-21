@@ -1,0 +1,71 @@
+; Directory entries are returned unfiltered (. and .. included) in no assumed
+; order; a caller seeing DT_UNKNOWN uses statPath or lstatPath for type fallback.
+
+(export dirOpen dirNextInto dirClose)
+
+(use "std/os")
+
+(defn dirByteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn dirHasNul ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (icmpEq (dirByteAt p i) 0)
+          1
+          (dirHasNul p n (iadd i 1)))))
+
+(defn dirNameLen ((p ptr) (i i64)) i64
+  (if (icmpEq (dirByteAt p i) 0)
+      i
+      (dirNameLen p (iadd i 1))))
+
+(defn dirCopyName ((src ptr) (dst ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (dirByteAt src i) (iadd dst i))
+        (dirCopyName src dst (iadd i 1) n))))
+
+(defn dirOpen ((path ptr) (len i64)) i64
+  (if (icmpEq path 0)
+      -2
+      (if (icmpLt len 0)
+          -2
+          (if (icmpEq (dirHasNul path len 0) 1)
+              -2
+              (if (icmpGe len (osPathMax))
+                  -3
+                  (let sp (osCopyScratch path len)
+                    (if (icmpEq sp 0)
+                        -3
+                        (let h (osOpendir sp)
+                          (if (icmpEq h 0)
+                              -1
+                              h)))))))))
+
+(defn dirNextInto ((d i64) (out ptr) (cap i64)) i64
+  (if (icmpLe d 0)
+      -4
+      (if (icmpEq out 0)
+          -2
+          (if (icmpLt cap 0)
+              -2
+              (let _ (osErrnoClear)
+                (let e (osReaddir d)
+                  (if (icmpEq e 0)
+                      (if (icmpEq (osLastError) 0)
+                          -1
+                          -2)
+                      (let dt (osDirentType e)
+                        (let name (osDirentName e)
+                          (let nlen (dirNameLen name 0)
+                            (if (icmpGt nlen cap)
+                                -3
+                                (let _ (dirCopyName name out 0 nlen)
+                                  (ior (ishl nlen 8) dt)))))))))))))
+
+(defn dirClose ((d i64)) i64
+  (if (icmpLe d 0)
+      -1
+      (let r (osClosedir d)
+        (if (icmpEq r 0) 0 -1))))

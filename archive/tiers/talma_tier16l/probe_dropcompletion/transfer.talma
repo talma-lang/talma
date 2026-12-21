@@ -1,0 +1,7 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn sink ((b Box)) i64 (mkX b))      ; consumes b, reads it
+(defn passer ((b Box)) i64 (sink b))   ; b is TAIL-TRANSFERRED to sink (in tail-call args)
+(defn step () i64 (let b (mk 7) (passer b)))
+(defn main () i32 (exit (step)))

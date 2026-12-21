@@ -1,0 +1,29 @@
+; T16C dead-path placement test, "retain-not-dropped" arm (the no-double-free
+; guarantee — see README; finding 5).
+;
+; `b` is RETAINED into a cell (storeI64) before an `if`. `b` is absent from
+; BOTH if-arms — a NAIVE "drop where dead-on-the-arm" rule would drop it on the
+; arms, but it was retained, so dropping it frees a value the cell still holds
+; → use-after-free (verified exit 170 = 0xAA under the unsound rule).
+;
+; T16C's total-absence rule + the TLet-val-use guard prevents this: the retain
+; `(let _ (stash cell b) <if>)` has `b` used in the let-VALUE branch
+; (`stash cell b`), so placeDeadDrop does NOT descend into the `if` — no drop is
+; placed anywhere `b` was reachable from a retaining site. The cell read on the
+; c==0 branch then sees a LIVE box.
+;
+; Expected: exit 7 (clean — b live, NOT dropped). A regression to the unsound
+; rule would exit 170 (poison-UAF). The poison instrument staying SILENT here
+; is the no-double-free guarantee, by the fired-instrument standard.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn stash ((cell i64) (b Box)) i64 (let _ (storeI64 b cell) 0))
+(defn g ((c i64)) i64
+  (let cell (malloc 8)
+    (let b (mk 7)
+      (let _ (stash cell b)
+        (if (icmpEq c 0)
+            (mkX (loadI64 cell))
+            99)))))
+(defn main () i32 (exit (g 0)))

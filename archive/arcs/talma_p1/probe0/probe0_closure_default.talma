@@ -1,0 +1,42 @@
+; Probe-0 fixture 3 — the default leg: a non-ADT headered cell is REJECTED.
+;
+; A closure record carries the same ObjectHeader with the reserved builtin-range
+; type_tag CLOSURE = 1 (:8123, `closureTypeTag`; Fungal reserves 1-99, user ADTs
+; are 100+). Pushed through the same erasure, talmaDropAny must take the DEFAULT
+; leg (return 0) on a LIVE cell — deterministic, unlike a poisoned-cell default
+; test. This pins that the dispatch (a) does not confuse builtin-range tags with
+; user tags and (b) has a defined behavior for headered-but-not-ADT values.
+; Also fires the Size consumer on a closure: size = (1 + nCaps)*8 = 8 (zero
+; captures).
+;
+; The lambda is stored DIRECTLY as a storeI64 arg (donation) — a let-binding
+; would be FnType-tracked and get a scope-end talmaDropClosure, freeing the
+; record before the erased read.
+;
+; Distinct failure exits: 71 size mismatch, 72 default leg not taken.
+; Success: exit 66. The closure record intentionally leaks (LIVE = buf + record
+; = 2, asserted by the runner).
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(data Box (Mk (x i64)))
+(data Pair (Mk2 (a i64) (b i64)))
+
+(defn talmaDropAny ((v i64)) i64
+  (if (icmpEq (iand v 1) 1)
+      1
+      (switch (loadI32 (isub v 12))
+        ((100 (let _ (talmaDropLst v) 2))
+         (101 (let _ (talmaDropBox v) 3))
+         (102 (let _ (talmaDropPair v) 4)))
+        0)))
+
+(defn main () i32
+  (let buf (malloc 8)
+    (let _ (storeI64 (fn ((x i64)) i64 (iadd x 1)) buf)
+      (let v (loadI64 buf)
+        (let _ (if (icmpEq (loadI32 (isub v 8)) 8) 0 (exit 71))
+          (let _ (if (icmpEq (talmaDropAny v) 0) 0 (exit 72))
+            (exit 66)))))))

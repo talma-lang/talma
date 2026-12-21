@@ -1,0 +1,18 @@
+(use "std/io")
+(use "std/sys")
+(use "std/args")
+(extern "exit" ((code i32)) noreturn)
+(bytes pathbuf "................................................................")
+(bytes modebuf "................")
+(bytes payload "abcdefghijkl")
+(bytes readbuf "ZZZZZZZZZZZZZZZZ")
+(defn b8 ((p ptr) (i i64)) i64 (iand (loadI8 (iadd p i)) 255))
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn mustGe ((a i64) (b i64)) i32 (if (icmpGe a b) 0 (exit 1)))
+(defn mustGt ((a i64) (b i64)) i32 (if (icmpGt a b) 0 (exit 1)))
+(defn run_ok ((path ptr) (plen i64)) i32
+  (let fd (openCreate path plen) (let _ (mustGe fd 0) (let _ (mustEq (writeAll fd (addrOf payload) 12) 0) (let _ (mustEq (closeFd fd) 0) (let fd2 (openRead path plen) (let _ (mustGe fd2 0) (let r (readOnce fd2 (addrOf readbuf) 16) (let _ (mustEq r 12) (let _ (mustEq (b8 (addrOf readbuf) 0) 97) (let _ (mustEq (b8 (addrOf readbuf) 1) 98) (let _ (mustEq (b8 (addrOf readbuf) 2) 99) (let _ (mustEq (b8 (addrOf readbuf) 3) 100) (let _ (mustEq (b8 (addrOf readbuf) 4) 101) (let _ (mustEq (b8 (addrOf readbuf) 5) 102) (let _ (mustEq (b8 (addrOf readbuf) 6) 103) (let _ (mustEq (b8 (addrOf readbuf) 7) 104) (let _ (mustEq (b8 (addrOf readbuf) 8) 105) (let _ (mustEq (b8 (addrOf readbuf) 9) 106) (let _ (mustEq (b8 (addrOf readbuf) 10) 107) (let _ (mustEq (b8 (addrOf readbuf) 11) 108) (let _ (mustEq (closeFd fd2) 0) 0))))))))))))))))))))))
+(defn run_err ((path ptr) (plen i64)) i32
+  (let fd (openCreate path plen) (let _ (mustGe fd 0) (let r (writeAll fd (addrOf payload) 12) (let _ (mustEq r -1) (let _ (mustEq (closeFd fd) 0) 0))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let plen (argInto argc argv 1 (addrOf pathbuf) 63) (let mlen (argInto argc argv 2 (addrOf modebuf) 15) (let _ (mustGt plen 0) (let _ (mustGt mlen 0) (if (iand (icmpEq mlen 2) (iand (icmpEq (b8 (addrOf modebuf) 0) 111) (icmpEq (b8 (addrOf modebuf) 1) 107))) (run_ok (addrOf pathbuf) plen) (if (iand (icmpEq mlen 3) (iand (icmpEq (b8 (addrOf modebuf) 0) 101) (iand (icmpEq (b8 (addrOf modebuf) 1) 114) (icmpEq (b8 (addrOf modebuf) 2) 114)))) (run_err (addrOf pathbuf) plen) (exit 1))))))))

@@ -1,0 +1,16 @@
+; T16A closure sharing test, fault arm (see README). SAME shape as
+; closure_share_balanced with the share's inc REMOVED — the missed-inc fault.
+; rc 1 -> 0 -> -1 (two decs). The second dec trips dec-below-zero. Direct
+; talmaDecRc (not talmaDropClosure) so no free intervenes — clean 0->-1
+; observation (a double talmaDropClosure would free the record on the first
+; drop, so the second would read freed memory and the trap would be
+; unreliable — same fault-model reasoning as the DataType arm).
+; Expected: exit 135 (dec-below-zero FIRES on the induced missed-closure-inc).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn rawFn ((f (FnType (i64) i64))) i64 f)
+(defn main () i32
+  (let pf (rawFn (fn ((y i64)) i64 y))
+    (let _ (talmaDecRc pf)
+      (let _ (talmaDecRc pf)
+        (exit 0)))))

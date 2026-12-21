@@ -1,0 +1,14 @@
+(use "std/r5gen")
+(extern "exit" ((code i32)) noreturn)
+(defn ctlBuild ((i i64) (n i64) (wl i64) (dist i64)) i64
+  (if (icmpGe i n) 0 (let d (r5CodeFor wl dist i n) (let k (r5KeyForOp wl dist i n) (let v (if (ior (icmpEq wl 1) (icmpEq wl 3)) d (r5BuildValue d i)) (let _ (r5BufPut d v) (let dk (if (icmpEq 1 1) k k) (ctlBuild (iadd i 1) n wl dist))))))))
+(defn ctlLookup ((i i64) (n i64) (wl i64) (dist i64) (acc i64)) i64
+  (if (icmpGe i n) acc (let d (r5CodeFor wl dist i n) (let k (r5KeyForOp wl dist i n) (let v (r5BufGet d) (let miss (if (icmpLt v 0) 1 0) (let dk (if (icmpEq 1 1) k k) (ctlLookup (iadd i 1) n wl dist (iadd acc miss)))))))))
+(defn ctlUpdate ((j i64) (mcount i64) (n i64) (wl i64) (dist i64)) i64
+  (if (icmpGe j mcount) 0 (let u (r5UpdateOp dist j n) (let d (r5CodeFor wl dist u n) (let k (r5KeyForOp wl dist u n) (let _ (r5BufPut d (r5UpdateValue d)) (let dk (if (icmpEq 1 1) k k) (ctlUpdate (iadd j 1) mcount n wl dist))))))))
+(defn ctlDelete ((j i64) (mcount i64) (n i64) (wl i64) (dist i64)) i64
+  (if (icmpGe j mcount) 0 (let u (r5DeleteOp dist j n) (let d (r5CodeFor wl dist u n) (let k (r5KeyForOp wl dist u n) (let _ (r5BufClear d) (let dk (if (icmpEq 1 1) k k) (ctlDelete (iadd j 1) mcount n wl dist))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let rr
+    (let mode (r5ArgInt argc argv 1) (let wl (r5ArgInt argc argv 2) (let dist (r5ArgInt argc argv 3) (let n (r5ArgInt argc argv 4) (let mcount (idiv n 10) (let _bi (r5BufInit n) (let _rc (r5ResetCounters) (let _b (ctlBuild 0 n wl dist) (let misses (ctlLookup 0 n wl dist 0) (let _u (if (ior (icmpEq wl 0) (icmpEq wl 2)) (ctlUpdate 0 mcount n wl dist) 0) (let _d (ctlDelete 0 mcount n wl dist) (let _sc (r5BufScan n) (let _fr (r5FreeBuf) (let _chk (r5VerifyCheck mode misses) (let _out (r5WriteOutput wl 6 n dist mode) 0)))))))))))))))
+    (if (icmpEq rr 0) 0 1)))

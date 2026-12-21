@@ -1,0 +1,3 @@
+(use "b")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32 (let t (v 9) (if (icmpEq (vX t) 9) (exit 0) (exit 1))))

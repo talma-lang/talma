@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f's param b ESCAPES (returned). g's call to f incs b (escape-classified).
+(defn f ((b Box)) Box b)
+(defn g () i64
+  (let b (mk 7)
+    (let r (f b)
+      (mkX r))))
+(defn main () i32 (exit (g)))

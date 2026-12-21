@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+; recurse on consT(xs) directly, tag-check via getField — NO match, so NO scrutinee rebind.
+(defn sumIf ((xs Lst) (acc i64)) i64
+  (if (icmpEq (getField xs 0) 0)
+      acc
+      (sumIf (consT xs) (iadd acc (consH xs)))))
+(defn callSI ((ys Lst)) i64 (let s (sumIf ys 0) (iadd s 1)))   ; non-tail
+(defn main () i32 (exit 0))

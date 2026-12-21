@@ -1,0 +1,34 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(data SrcRec (MkSrcRec (name String) (raw ptr) (len i64)))
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r (let s1 "alpha"
+  (let rawp (malloc 4)
+  (let _ (storeI8 65 rawp)
+  (let _ (storeI8 66 (iadd rawp 1))
+  (let _ (storeI8 67 (iadd rawp 2))
+  (let _ (storeI8 68 (iadd rawp 3))
+  (let check (let rec1 (mkSrcRec s1 rawp 4)
+  (let rec1alias rec1
+  (let owned (match rec1 ((MkSrcRec nm rp n) (stringLen nm)) (_ -1))
+  (let _ (mustEq owned 5)
+  (let aliasowned (match rec1alias ((MkSrcRec nm rp n) (stringLen nm)) (_ -1))
+  (let _ (mustEq aliasowned 5)
+  (let raw0 (match rec1 ((MkSrcRec nm rp n) (iand (loadI8 rp) 255)) (_ -1))
+  (let _ (mustEq raw0 65)
+  (let rawlen (match rec1alias ((MkSrcRec nm rp n) n) (_ -1))
+  (let _ (mustEq rawlen 4)
+  0))))))))))
+  (let _ (mustEq check 0)
+  (let after (iand (loadI8 rawp) 255)
+  (let _ (mustEq after 65)
+  (let _ (r8Emit after)
+  (let f (free rawp)
+  0))))))))))))
+    (if (icmpEq r 0) 0 1)))

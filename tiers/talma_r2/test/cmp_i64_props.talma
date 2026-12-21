@@ -1,0 +1,110 @@
+(use "std/compare")
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn cmpVal ((a i64) (b i64)) i64
+  (cmpI64 a b))
+
+(defn canon ((c i64)) i64
+  (if (icmpEq c -1) 1
+    (if (icmpEq c 0) 1
+      (if (icmpEq c 1) 1 0))))
+
+(defn checkIrr ((v i64)) i64
+  (let c (cmpVal v v)
+    (let _ (mustEq c 0)
+      (let _ (mustEq (canon c) 1)
+        (let _ (mustEq (cmpVal v v) c) 0)))))
+
+(defn checkPair ((a i64) (b i64)) i64
+  (let c1 (cmpVal a b)
+    (let c2 (cmpVal b a)
+      (let _ (mustEq (canon c1) 1)
+        (let _ (mustEq (iadd c1 c2) 0)
+          (let _ (mustEq c1 (isub 0 c2))
+            (let _ (mustEq (if (icmpEq a b) 1 0)
+                           (if (icmpEq c1 0) 1 0))
+              (let _ (mustEq (cmpVal a b) c1) 0))))))))
+
+(defn checkTriple ((a i64) (b i64) (c i64)) i64
+  (let cab (cmpVal a b)
+    (let cbc (cmpVal b c)
+      (let cac (cmpVal a c)
+        (let _ (if (iand (icmpLe cab 0) (icmpLe cbc 0))
+                   (mustEq (if (icmpLe cac 0) 1 0) 1)
+                   0)
+          (let _ (if (iand (icmpLt cab 0) (icmpLt cbc 0))
+                     (mustEq (if (icmpLt cac 0) 1 0) 1)
+                     0)
+            0))))))
+
+(defn loopIrr ((vs Array) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (checkIrr (arrGet vs i))
+        (loopIrr vs (iadd i 1) n))))
+
+(defn loopPairIn ((vs Array) (a i64) (j i64) (n i64)) i64
+  (if (icmpGe j n)
+      0
+      (let _ (checkPair a (arrGet vs j))
+        (loopPairIn vs a (iadd j 1) n))))
+
+(defn loopPairOut ((vs Array) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (loopPairIn vs (arrGet vs i) 0 n)
+        (loopPairOut vs (iadd i 1) n))))
+
+(defn loopTripleIn2 ((vs Array) (a i64) (b i64) (k i64) (n i64)) i64
+  (if (icmpGe k n)
+      0
+      (let _ (checkTriple a b (arrGet vs k))
+        (loopTripleIn2 vs a b (iadd k 1) n))))
+
+(defn loopTripleIn ((vs Array) (a i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (loopTripleIn2 vs a (arrGet vs i) 0 n)
+        (loopTripleIn vs a (iadd i 1) n))))
+
+(defn loopTripleOut ((vs Array) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (loopTripleIn vs (arrGet vs i) 0 n)
+        (loopTripleOut vs (iadd i 1) n))))
+
+(defn main () i32
+  (let mn (isub (isub 0 9223372036854775807) 1)
+  (let mx 9223372036854775807
+  (let a (arrNew 8)
+  (let p1 (arrPush a mn)
+  (let p2 (arrPush p1 (iadd mn 1))
+  (let p3 (arrPush p2 -7)
+  (let p4 (arrPush p3 -1)
+  (let p5 (arrPush p4 0)
+  (let p6 (arrPush p5 1)
+  (let p7 (arrPush p6 (isub mx 1))
+  (let p8 (arrPush p7 mx)
+  (let n (arrLen p8)
+  (let _ (mustEq (cmpVal mn (iadd mn 1)) -1)
+  (let _ (mustEq (cmpVal (iadd mn 1) -1) -1)
+  (let _ (mustEq (cmpVal -1 0) -1)
+  (let _ (mustEq (cmpVal 0 1) -1)
+  (let _ (mustEq (cmpVal (isub mx 1) mx) -1)
+  (let _ (mustEq (cmpVal mn mx) -1)
+  (let _ (mustEq (cmpVal mx mn) 1)
+  (let _ (mustEq (cmpVal 0 mn) 1)
+  (let _ (mustEq (cmpVal mx 0) 1)
+  (let _ (mustEq (cmpVal mn mn) 0)
+  (let _ (mustEq (cmpVal mx mx) 0)
+  (let _ (loopIrr p8 0 n)
+  (let _ (loopPairOut p8 0 n)
+  (let _ (loopTripleOut p8 0 n)
+  (let f (arrFree p8)
+  (let _ (mustEq f 0)
+  0)))))))))))))))))))))))))))))

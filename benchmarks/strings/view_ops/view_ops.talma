@@ -1,0 +1,61 @@
+; view_ops -- s2 non-copying view workload. Fill a deterministic base buffer of
+; length n, construct a String with stringCopy, construct a view with
+; stringSlice (offset 1, length n-2), construct a nested view with viewSlice
+; (offset 1, length n-4), fold its bytes through viewByte, drop views/string.
+; Output "<folded-bytes> <hash>\n". Talma takes n from a source constant.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+
+(defn foldGo ((v StringView) (i i64) (n i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (viewByte v i)
+      (foldGo v (iadd i 1) n (iand (iadd (imul h 31) b) 65535)))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn emit ((ob ptr) (nb i64) (nw i64)) i64
+  (let a1 (appNum ob 0 nb)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) nw)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let n 200000
+    (let base (malloc n)
+      (let _ (fillGo base n 0)
+        (let s (stringCopy base n)
+          (let _ (free base)
+            (let v (stringSlice s 1 (isub n 2))
+              (let w (viewSlice v 1 (isub (isub n 2) 2))
+                (let h (foldGo w 0 (viewLen w) 0)
+                  (let ob (malloc 64)
+                    (let k (emit ob (isub n 4) h)
+                      (let _ (write 1 ob k)
+                        (let _ (free ob)
+                          (exit 0))))))))))))))

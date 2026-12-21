@@ -1,0 +1,12 @@
+; V9 let/parameter RC flat under view builtins (M3 borrow).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn lenV ((v StringView)) i64 (viewLen v))
+(defn sliceS ((s String)) StringView (stringSlice s 1 2))
+(defn main () i32
+  (let ok (let s "abc"
+            (let v (sliceS s)
+              (let l (lenV v)
+                (let b (viewByte v 0)
+                  (iand (icmpEq l 2) (icmpEq b 98))))))
+    (if ok (exit 0) (exit 1))))

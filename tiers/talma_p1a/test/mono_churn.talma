@@ -1,0 +1,28 @@
+; P1a F1 churn arm (LIVE=0 gate): build + fully-consume (Lst i64) in a loop,
+; recurse-then-cons shape (the shape tier21 churn_consume.talma proves flat).
+; Under the malloc/free interposer LIVE must be 0 — the minted talmaDropLst$i64
+; walker balances every alloc exactly as the hand-written non-generic twin does.
+;
+; NOTE on the (Lst Box) arm: a Box-headed list churn leaks IDENTICALLY for
+; hand-written monomorphic code (the deferred T16M inner-heap-field residual:
+; the head accessor-inc is not balanced consume-side). Proven by byte-identity
+; of the generic and hand-written CLIF (FREEZE_READINESS F4). So the divergence
+; demonstrator lives in mono_two_inst.talma (compile+run+CLIF inspection); the
+; LIVE=0 flatness gate uses the i64 arm, whose RC IS fully balanced.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+(defn buildI ((k i64)) (Lst i64)
+  (if (icmpEq k 0) (nil i64) (let xs0 (buildI (isub k 1)) (cons i64 k xs0))))
+(defn sumI ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sumI t (iadd acc h))) (_ acc)))
+
+(defn churn ((iters i64)) i64
+  (if (icmpEq iters 0) 0
+      (let xi (buildI 4)
+        (let _si (sumI xi 0)
+          (churn (isub iters 1))))))
+
+(defn main () i32 (let _ (churn 10000) (exit 0)))

@@ -1,0 +1,50 @@
+(export Stat statPath lstatPath statIsDir statIsReg statIsLink)
+
+(use "std/os")
+
+(data Stat (MkStat (status i64) (size i64) (mode i64) (blocks i64)))
+
+(defn statByteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn statHasNul ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (icmpEq (statByteAt p i) 0)
+          1
+          (statHasNul p n (iadd i 1)))))
+
+(defn statPathGo ((path ptr) (len i64) (follow i64)) Stat
+  (if (icmpEq path 0)
+      (mkStat -1 0 0 0)
+      (if (icmpLt len 0)
+          (mkStat -1 0 0 0)
+          (if (icmpEq (statHasNul path len 0) 1)
+              (mkStat -1 0 0 0)
+              (if (icmpGe len (osPathMax))
+                  (mkStat -1 0 0 0)
+                  (let sp (osCopyScratch path len)
+                    (if (icmpEq sp 0)
+                        (mkStat -1 0 0 0)
+                        (let p (osStatCall sp follow)
+                          (if (icmpEq p 0)
+                              (mkStat -1 0 0 0)
+                              (mkStat 0
+                                (osStatReadSize p)
+                                (osStatReadMode p)
+                                (osStatReadBlocks p)))))))))))
+
+(defn statPath ((path ptr) (len i64)) Stat
+  (statPathGo path len 1))
+
+(defn lstatPath ((path ptr) (len i64)) Stat
+  (statPathGo path len 0))
+
+(defn statIsDir ((mode i64)) i64
+  (icmpEq (iand mode (osSIfmt)) (osSIfdir)))
+
+(defn statIsReg ((mode i64)) i64
+  (icmpEq (iand mode (osSIfmt)) (osSIfreg)))
+
+(defn statIsLink ((mode i64)) i64
+  (icmpEq (iand mode (osSIfmt)) (osSIfsym)))

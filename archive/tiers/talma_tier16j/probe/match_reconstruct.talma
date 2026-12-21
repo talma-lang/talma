@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t i64)))
+(defn map1 ((xs Lst)) Lst
+  (match xs
+    ((Cons h t) (cons (iadd h 1) t))
+    (_ (nil))))
+(defn lstH ((l Lst)) i64 (match l ((Cons h t) h) (_ 0)))
+(defn g () i64
+  (let xs (cons 7 (nil))
+    (let ys (map1 xs)
+      (lstH ys))))
+(defn main () i32 (exit (g)))

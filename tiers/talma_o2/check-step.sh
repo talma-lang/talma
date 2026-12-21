@@ -1,0 +1,10352 @@
+#!/usr/bin/env bash
+# Per-step bootstrap check for T23 (non-tail self-recursion -> unroll).
+#
+# Bootstraps from tier22/frozen.clif (the parent tier's frozen seed) since T23's
+# frozen.clif isn't updated until freeze. T23 is a PURE TERM-LEVEL change (a
+# pre-RC unroll pass; layout-identical to T22), so there is NO layout migration —
+# T22.A builds directly from tier22/frozen.clif and emits T23 source.
+#
+# Steps:
+#   (1) Build P (parent, T22.A) from tier22/frozen.clif.
+#   (2) P emits T23 source -> clif_A.
+#   (3) Build A (child, T23.A) from clif_A.
+#   (4) A emits T23 source -> clif_B.
+#   (5) INFO: report whether clif_A == clif_B (see note below).
+#   (6) Build B (child, T23.B) from clif_B.
+#   (7) B emits T23 source -> clif_C.
+#   (8) PASS if clif_B == clif_C (fixed-point — the hard gate).
+#
+# The hard gate is (8): the child compiler must be a fixed point on its own
+# source (clif_B == clif_C). For T23 the fixed point is R1-SHAPED BLIND to the
+# feature (PROPOSAL §5.1): every compiler non-tail self-recursion carries
+# match-binders (countVarUses, tEq, the tree-walkers all `match` on Term/Type),
+# so the E2′ whitelist excludes ALL of them — unrolling never fires on
+# self-compile. So (8) here is the GATE-TOO-LOOSE backstop: if E2′∧E4 wrongly
+# admits a compiler function and miscompiles it, the child breaks. The freeze is
+# carried by the EXTERNAL fixtures (24x) + positive-fire + non-regression, NOT
+# by the fixed point. This is the inverse of T22 and the same basis R1 froze on.
+#
+# (5) clif_A == clif_B is NOT a gate, only a signal. For T23, since no compiler
+# function is eligible (§5.1 blindness), (5) is EXPECTED TO MATCH (the unroller is
+# a no-op on the compiler's own source). A DIFFER would mean some compiler fn was
+# unrolled — investigate (the 24-positive-fire gate verifies unrolling fires on
+# an EXTERNAL eligible fixture, fib, not on self-compile).
+#
+# NOTE on inherited gates 9-23: each prior tier's feature gates are repurposed as
+# REGRESSION guards (parent and child both carry them; the child must stay sound).
+# The unroll pass touches none of their machinery (it runs pre-RC and rewrites
+# only eligible — binder-free/heap-free — bodies), so any red there is a
+# regression. T23's OWN feature is verified by gates (24a-h).
+#
+# Run this after every saved edit to talma_tier23/src/compiler.talma during
+# implementation.
+
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ASM="$ROOT/assembler/target/release/talma_assembler"
+SRC="$ROOT/talma_o2/src/compiler.talma"
+PARENT_FROZEN="$ROOT/talma_o1/frozen.clif"
+
+for f in "$ASM" "$SRC" "$PARENT_FROZEN"; do
+  [ -f "$f" ] || { echo "missing: $f" >&2; exit 2; }
+done
+
+SCRATCH=$(mktemp -d -t talma-t16i-step-XXXXXX)
+trap 'rm -rf "$SCRATCH"' EXIT
+
+step() { printf '  %-50s' "$1"; }
+ok()   { printf '\033[32mok\033[0m\n'; }
+fail() { printf '\033[31mFAIL\033[0m\n'; echo "$1" >&2; exit 1; }
+info() { printf '\033[33m%s\033[0m\n' "$1"; }
+
+echo "talma_o2 step check (portable std/plat/io and std/plat/env; bootstrap from talma_o1/frozen.clif)"
+
+# T23 is layout-identical to T22 — no migration. T22.A builds directly from the
+# parent frozen seed and emits T23 source. (Steps 1-8 are the standard build
+# chain + fixed point; the inherited gates 9-23 are regression guards; the T23
+# feature gates 24a-h follow.)
+
+step "(1) build P (o1) from talma_o1/frozen.clif"
+"$ASM" "$PARENT_FROZEN" "$SCRATCH/P.o" >/dev/null 2>&1 || fail "assembler on talma_o1/frozen.clif"
+cc -o "$SCRATCH/P" "$SCRATCH/P.o" >/dev/null 2>&1 || fail "cc P"
+ok
+
+step "(2) P (o1) emits o2 source -> clif_A"
+"$SCRATCH/P" < "$SRC" > "$SCRATCH/clif_A" 2>"$SCRATCH/err"
+[ -s "$SCRATCH/clif_A" ] || fail "clif_A empty: $(cat $SCRATCH/err | head -3)"
+ok
+
+step "(3) build A (o2) from clif_A"
+"$ASM" "$SCRATCH/clif_A" "$SCRATCH/A.o" >/dev/null 2>&1 || fail "assembler on clif_A"
+cc -o "$SCRATCH/A" "$SCRATCH/A.o" >/dev/null 2>&1 || fail "cc A"
+ok
+
+step "(4) A (o2) emits o2 source -> clif_B"
+"$SCRATCH/A" < "$SRC" > "$SCRATCH/clif_B" 2>"$SCRATCH/err"
+[ -s "$SCRATCH/clif_B" ] || fail "clif_B empty: $(cat $SCRATCH/err | head -3)"
+ok
+
+step "(5) clif_A == clif_B (signal, not a gate)"
+if cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B"; then
+  info "same (EXPECTED for o2 — compiler source unchanged from o1; parent==child fixed point, blind to module/library-only code)"
+else
+  info "differ (investigate — a compiler-source construct hit a changed o1 emit path; fixed-point expectation violated)"
+fi
+
+step "(6) build B (o2) from clif_B"
+"$ASM" "$SCRATCH/clif_B" "$SCRATCH/B.o" >/dev/null 2>&1 || fail "assembler on clif_B"
+cc -o "$SCRATCH/B" "$SCRATCH/B.o" >/dev/null 2>&1 || fail "cc B"
+ok
+
+step "(7) B (o2) emits o2 source -> clif_C"
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/clif_C"
+ok
+
+step "(8) clif_B == clif_C (fixed-point — hard gate)"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "fixed-point differs"
+ok
+
+# (9) External-program gate. Fixed-point proves SELF-hosting, not general
+# correctness — the compiler self-supplies anything the synthesizer
+# references (RC-prelude support fns), so "emitted program depends on ambient
+# support" bugs are invisible to (8). This gate compiles a minimal NON-compiler
+# program with a (data ...) type via T16L.B and runs it: exercises data-decl ->
+# RC-prelude-injection -> drop-walker in a program that does NOT self-supply
+# the runtime support. Standing gate for every tier that synthesizes
+# runtime-referencing output.
+GOLDEN="$ROOT/talma_tier16i/test/golden"
+if [ -f "$GOLDEN/rc_extern_box.talma" ]; then
+  step "(9) external-program gate: rc_extern_box -> exit 5"
+  "$SCRATCH/B" < "$GOLDEN/rc_extern_box.talma" > "$SCRATCH/box.clif" 2>"$SCRATCH/boxerr"
+  [ -s "$SCRATCH/box.clif" ] || fail "rc_extern_box compile produced no output: $(head -3 "$SCRATCH/boxerr")"
+  "$ASM" "$SCRATCH/box.clif" "$SCRATCH/box.o" >/dev/null 2>&1 || fail "assembler on rc_extern_box.clif"
+  cc -o "$SCRATCH/box" "$SCRATCH/box.o" >/dev/null 2>&1 || fail "cc rc_extern_box"
+  set +e; "$SCRATCH/box"; bec=$?; set -e
+  [ "$bec" -eq 5 ] || fail "rc_extern_box exited $bec, expected 5"
+  ok
+fi
+
+# (9b) [T16A] External-program CLOSURE->RC gate. The FnType analog of (9):
+# a non-compiler program that constructs a closure, binds it in non-tail
+# position, calls it indirectly, and drops it at scope-end via the injected
+# talmaDropClosure — in a program that does NOT self-supply the RC runtime.
+# Surfaces "talmaDropClosure not injected / undefined" bugs the fixed-point
+# check is blind to. See test/golden/rc_closure.talma.
+if [ -f "$GOLDEN/rc_closure.talma" ]; then
+  step "(9b) external-program closure gate: rc_closure -> exit 9"
+  "$SCRATCH/B" < "$GOLDEN/rc_closure.talma" > "$SCRATCH/clo.clif" 2>"$SCRATCH/cloerr"
+  [ -s "$SCRATCH/clo.clif" ] || fail "rc_closure compile produced no output: $(head -3 "$SCRATCH/cloerr")"
+  "$ASM" "$SCRATCH/clo.clif" "$SCRATCH/clo.o" >/dev/null 2>&1 || fail "assembler on rc_closure.clif"
+  cc -o "$SCRATCH/clo" "$SCRATCH/clo.o" >/dev/null 2>&1 || fail "cc rc_closure"
+  set +e; "$SCRATCH/clo"; cec=$?; set -e
+  [ "$cec" -eq 9 ] || fail "rc_closure exited $cec, expected 9 (closure construct/call/drop path)"
+  ok
+fi
+
+# (10) Sharing test — dec-below-zero, the load-bearing instrument for the
+# missed-inc failure mode (the net-balance blind spot MT-2 can't see). Standard:
+# the instrument must FIRE on an induced fault, not merely pass when balanced.
+# balanced arm (inc present) -> exit 0; fault arm (inc removed -> dec past zero)
+# -> exit 135. Both via T16L.B. See test/sharing/README.md.
+SHARING="$ROOT/talma_tier16i/test/sharing"
+if [ -f "$SHARING/share_fault.talma" ]; then
+  step "(10) sharing: balanced -> 0, fault -> 135 (dec-below-zero fires)"
+  "$SCRATCH/B" < "$SHARING/share_balanced.talma" > "$SCRATCH/sb.clif" 2>/dev/null
+  [ -s "$SCRATCH/sb.clif" ] || fail "share_balanced produced no output"
+  "$ASM" "$SCRATCH/sb.clif" "$SCRATCH/sb.o" >/dev/null 2>&1 || fail "assembler on share_balanced"
+  cc -o "$SCRATCH/sb" "$SCRATCH/sb.o" >/dev/null 2>&1 || fail "cc share_balanced"
+  set +e; "$SCRATCH/sb"; sbec=$?; set -e
+  [ "$sbec" -eq 0 ] || fail "share_balanced exited $sbec, expected 0 (dec-below-zero false-fired?)"
+  "$SCRATCH/B" < "$SHARING/share_fault.talma" > "$SCRATCH/sf.clif" 2>/dev/null
+  [ -s "$SCRATCH/sf.clif" ] || fail "share_fault produced no output"
+  "$ASM" "$SCRATCH/sf.clif" "$SCRATCH/sf.o" >/dev/null 2>&1 || fail "assembler on share_fault"
+  cc -o "$SCRATCH/sf" "$SCRATCH/sf.o" >/dev/null 2>&1 || fail "cc share_fault"
+  set +e; "$SCRATCH/sf"; sfec=$?; set -e
+  [ "$sfec" -eq 135 ] || fail "share_fault exited $sfec, expected 135 (dec-below-zero did NOT fire on induced fault — dead instrument)"
+  ok
+fi
+
+# (11) MT-2 — refcount balance over the fully-tracked-lifecycle set. A
+# purpose-built tracked-only program (NOT a prelude counter, which would
+# measure the wrong set — see test/mt2/README.md), observing balance directly
+# via the refcount slot. balanced arm -> exit 0; fault arm (one dec removed ->
+# imbalance) -> exit 1 (nonzero). Fire-on-fault standard.
+MT2="$ROOT/talma_tier21/test/mt2"
+if [ -f "$MT2/mt2_fault.talma" ]; then
+  step "(11) MT-2: balanced -> 0, fault -> nonzero (imbalance observed)"
+  "$SCRATCH/B" < "$MT2/mt2_balanced.talma" > "$SCRATCH/m.clif" 2>/dev/null
+  [ -s "$SCRATCH/m.clif" ] || fail "mt2_balanced produced no output"
+  "$ASM" "$SCRATCH/m.clif" "$SCRATCH/m.o" >/dev/null 2>&1 || fail "assembler on mt2_balanced"
+  cc -o "$SCRATCH/m" "$SCRATCH/m.o" >/dev/null 2>&1 || fail "cc mt2_balanced"
+  set +e; "$SCRATCH/m"; mec=$?; set -e
+  [ "$mec" -eq 0 ] || fail "mt2_balanced exited $mec, expected 0 (tracked-set balance broken)"
+  "$SCRATCH/B" < "$MT2/mt2_fault.talma" > "$SCRATCH/mf.clif" 2>/dev/null
+  [ -s "$SCRATCH/mf.clif" ] || fail "mt2_fault produced no output"
+  "$ASM" "$SCRATCH/mf.clif" "$SCRATCH/mf.o" >/dev/null 2>&1 || fail "assembler on mt2_fault"
+  cc -o "$SCRATCH/mf" "$SCRATCH/mf.o" >/dev/null 2>&1 || fail "cc mt2_fault"
+  set +e; "$SCRATCH/mf"; mfec=$?; set -e
+  [ "$mfec" -ne 0 ] || fail "mt2_fault exited 0, expected nonzero (MT-2 did NOT observe the induced imbalance — dead)"
+  ok
+fi
+
+# (12) [T16A] Closure sharing test — dec-below-zero on a CLOSURE record. The
+# closure analog of (10): T16A adds FnType to the tracked set, so this is the
+# adversarial check that dec-below-zero discriminates on a closure value.
+# balanced arm (share inc present) -> exit 0; fault arm (closure-inc removed ->
+# dec past zero) -> exit 135. Both via T16L.B. See test/sharing/CLOSURE_README.md.
+CSHARING="$ROOT/talma_tier16i/test/sharing"
+if [ -f "$CSHARING/closure_share_fault.talma" ]; then
+  step "(12) closure sharing: balanced -> 0, fault -> 135 (dec-below-zero fires)"
+  "$SCRATCH/B" < "$CSHARING/closure_share_balanced.talma" > "$SCRATCH/csb.clif" 2>/dev/null
+  [ -s "$SCRATCH/csb.clif" ] || fail "closure_share_balanced produced no output"
+  "$ASM" "$SCRATCH/csb.clif" "$SCRATCH/csb.o" >/dev/null 2>&1 || fail "assembler on closure_share_balanced"
+  cc -o "$SCRATCH/csb" "$SCRATCH/csb.o" >/dev/null 2>&1 || fail "cc closure_share_balanced"
+  set +e; "$SCRATCH/csb"; csbec=$?; set -e
+  [ "$csbec" -eq 0 ] || fail "closure_share_balanced exited $csbec, expected 0 (dec-below-zero false-fired on a closure?)"
+  "$SCRATCH/B" < "$CSHARING/closure_share_fault.talma" > "$SCRATCH/csf.clif" 2>/dev/null
+  [ -s "$SCRATCH/csf.clif" ] || fail "closure_share_fault produced no output"
+  "$ASM" "$SCRATCH/csf.clif" "$SCRATCH/csf.o" >/dev/null 2>&1 || fail "assembler on closure_share_fault"
+  cc -o "$SCRATCH/csf" "$SCRATCH/csf.o" >/dev/null 2>&1 || fail "cc closure_share_fault"
+  set +e; "$SCRATCH/csf"; csfec=$?; set -e
+  [ "$csfec" -eq 135 ] || fail "closure_share_fault exited $csfec, expected 135 (dec-below-zero did NOT fire on induced missed-closure-inc — dead instrument)"
+  ok
+fi
+
+# (13) [T16C] Caller-side dead-path drop tests. See test/deadpath/README.md.
+#  (13a) placement-moved: the dead branch gains a talmaDropBox T15 didn't emit
+#        (STRUCTURAL grep of the CLIF), and the program runs clean (exit 42).
+#  (13b) retain-not-dropped: a retained-into-cell value absent on both arms is
+#        NOT dropped (finding-5 no-double-free) — poison silent, exit 7 not 170.
+#  (13c) capture-not-dropped: a lambda-captured value is NOT dropped on the
+#        capturing arm (usedBelow scans lambda bodies) — exit 7.
+DEADPATH="$ROOT/talma_tier16i/test/deadpath"
+if [ -f "$DEADPATH/dp_placement_moved.talma" ]; then
+  step "(13a) dead-path placement moved: dead branch drops, runs clean -> 42"
+  "$SCRATCH/B" < "$DEADPATH/dp_placement_moved.talma" > "$SCRATCH/dpm.clif" 2>/dev/null
+  [ -s "$SCRATCH/dpm.clif" ] || fail "dp_placement_moved produced no output"
+  grep -q "talmaDropBox" "$SCRATCH/dpm.clif" || fail "dp_placement_moved: NO talmaDropBox in CLIF — placement did NOT move (no-op, scope-end-in-disguise)"
+  "$ASM" "$SCRATCH/dpm.clif" "$SCRATCH/dpm.o" >/dev/null 2>&1 || fail "assembler on dp_placement_moved"
+  cc -o "$SCRATCH/dpm" "$SCRATCH/dpm.o" >/dev/null 2>&1 || fail "cc dp_placement_moved"
+  set +e; "$SCRATCH/dpm"; dpmec=$?; set -e
+  [ "$dpmec" -eq 42 ] || fail "dp_placement_moved exited $dpmec, expected 42 (dead-branch drop unsound?)"
+  ok
+
+  step "(13b) retain-not-dropped: poison silent (no-double-free) -> 7"
+  "$SCRATCH/B" < "$DEADPATH/dp_retain_not_dropped.talma" > "$SCRATCH/dpr.clif" 2>/dev/null
+  [ -s "$SCRATCH/dpr.clif" ] || fail "dp_retain_not_dropped produced no output"
+  "$ASM" "$SCRATCH/dpr.clif" "$SCRATCH/dpr.o" >/dev/null 2>&1 || fail "assembler on dp_retain_not_dropped"
+  cc -o "$SCRATCH/dpr" "$SCRATCH/dpr.o" >/dev/null 2>&1 || fail "cc dp_retain_not_dropped"
+  set +e; "$SCRATCH/dpr"; dprec=$?; set -e
+  [ "$dprec" -eq 7 ] || fail "dp_retain_not_dropped exited $dprec, expected 7 (170=0xAA means a RETAINED value was dropped — no-double-free guarantee broken)"
+  ok
+
+  step "(13c) capture-not-dropped: lambda-captured value not dropped -> 7"
+  "$SCRATCH/B" < "$DEADPATH/dp_capture_not_dropped.talma" > "$SCRATCH/dpc.clif" 2>/dev/null
+  [ -s "$SCRATCH/dpc.clif" ] || fail "dp_capture_not_dropped produced no output"
+  "$ASM" "$SCRATCH/dpc.clif" "$SCRATCH/dpc.o" >/dev/null 2>&1 || fail "assembler on dp_capture_not_dropped"
+  cc -o "$SCRATCH/dpc" "$SCRATCH/dpc.o" >/dev/null 2>&1 || fail "cc dp_capture_not_dropped"
+  set +e; "$SCRATCH/dpc"; dpcec=$?; set -e
+  [ "$dpcec" -eq 7 ] || fail "dp_capture_not_dropped exited $dpcec, expected 7 (a lambda-captured value was dropped — usedBelow missed the lambda body)"
+  ok
+fi
+
+# (14) [T16D arg-inc, reframed as a STANDING regression check for T16F] The
+# parent seed is now T16d, which ALREADY carries arg-inc — so the parent no
+# longer fires the 170/177 fault (it resolves it, 7/14, like the child). The
+# parent-fires-fault arm measured the T16c->T16d transition; against a T16d
+# parent it is not meaningful. What remains valuable is that the child (whatever
+# T16F's borrow-inference changes) keeps these arg-inc resolutions SOUND —
+# borrow-inference must only REMOVE incs it can prove are borrow, never re-break
+# the retain/ctor/aliased-param balance arg-inc established. So gate 14 asserts
+# child-stays-sound. The fired-fault provenance lives in T16d's own check-step
+# against its T16c seed (talma_tier16d/test/arginc/README.md).
+ARGINC="$ROOT/talma_tier16i/test/arginc"
+runprog() { # runprog <binary> <program> -> echoes exit code
+  "$1" < "$2" > "$SCRATCH/ai.clif" 2>/dev/null
+  [ -s "$SCRATCH/ai.clif" ] || { echo "COMPILEFAIL"; return; }
+  "$ASM" "$SCRATCH/ai.clif" "$SCRATCH/ai.o" >/dev/null 2>&1 || { echo "ASMFAIL"; return; }
+  cc -o "$SCRATCH/ai" "$SCRATCH/ai.o" >/dev/null 2>&1 || { echo "CCFAIL"; return; }
+  set +e; "$SCRATCH/ai"; echo $?; set -e
+}
+if [ -f "$ARGINC/retain_balanced.talma" ]; then
+  step "(14a) retain-balanced stays sound under child -> 7"
+  be=$(runprog "$SCRATCH/B" "$ARGINC/retain_balanced.talma")
+  [ "$be" -eq 7 ] || fail "retain_balanced under child exited $be, expected 7 (a T16F change re-broke arg-inc's retain balance)"
+  ok
+
+  step "(14b) ctor-retain stays sound under child -> 7"
+  be=$(runprog "$SCRATCH/B" "$ARGINC/ctor_retain.talma")
+  [ "$be" -eq 7 ] || fail "ctor_retain under child exited $be, expected 7 (a T16F change re-broke ctor-field-retention balance)"
+  ok
+
+  step "(14c) aliased param-drop precondition stays sound under child -> 14"
+  be=$(runprog "$SCRATCH/B" "$ARGINC/alias_paramdrop.talma")
+  [ "$be" -eq 14 ] || fail "alias_paramdrop under child exited $be, expected 14 (a T16F change re-broke arg-inc's aliased-param balance)"
+  ok
+fi
+
+# (15) [T16F borrow-inference, reframed as STANDING regression for T16H] The
+# parent seed is T16f, which already carries borrow-inference and already elides
+# borrow incs — so the parent-incs arm of T16f's gate 15 (which measured the
+# T16d->T16f transition) is meaningless against a T16f parent. What stays
+# valuable: the CHILD (whatever T16H's fixpoint changes) keeps borrow-inference's
+# results intact (borrow params elided, escaping params kept, reclamation holds).
+# T16H's NEW reclamation (borrow-through-a-call) is gated separately at (16).
+BORROW="$ROOT/talma_tier16i/test/borrow"
+gincs() { # gincs <binary> <program> -> count of talmaIncRc in g()'s emit
+  # grep -c exits 1 when count==0; under set -e that would abort, so guard it.
+  "$1" < "$2" 2>/dev/null | sed -n '/function %g/,/^}/p' | grep -c talmaIncRc || true
+}
+if [ -f "$BORROW/be_elided.talma" ]; then
+  # R2′ (A4): the STRUCTURAL point of 15a is inc-count=0 (borrow elision holds) — unchanged and
+  # still asserted. The exit value changed 0→7 with the A4 layout: the fixture does (getField b 0)
+  # on a Box(Mk(x i64)) built `mk 7`. Under A5 getField-b-0 read the TAG (=0); under A4 the ctor_id
+  # moved to the header, so getField-b-0 reads field x (=7). This is A4-CORRECT, not a regression —
+  # raw `getField N` on an ADT is layout-dependent (reaches under the accessor/match abstraction).
+  # See FREEZE_READINESS user-contract note. Expected exit updated 0→7 for A4.
+  step "(15a) borrow elision still holds under child: no inc, clean -> 7 (A4: getField b 0 = field x)"
+  cinc=$(gincs "$SCRATCH/B" "$BORROW/be_elided.talma")
+  [ "$cinc" -eq 0 ] || fail "be_elided: CHILD g() has $cinc talmaIncRc — a T16H change re-broke borrow elision"
+  ce=$(runprog "$SCRATCH/B" "$BORROW/be_elided.talma")
+  [ "$ce" -eq 7 ] || fail "be_elided under child exited $ce, expected 7 (A4: getField b 0 reads field x=7; was 0 under A5 when slot 0 was the tag)"
+  ok
+
+  step "(15b) escaping param NOT elided (soundness): child keeps inc, clean -> 7"
+  cinc=$(gincs "$SCRATCH/B" "$BORROW/be_escape_kept.talma")
+  [ "$cinc" -ge 1 ] || fail "be_escape_kept: CHILD g() has no talmaIncRc — a STORED (escaping) param was wrongly borrow-elided; this UAFs (the conservative invariant broke)"
+  ce=$(runprog "$SCRATCH/B" "$BORROW/be_escape_kept.talma")
+  [ "$ce" -eq 7 ] || fail "be_escape_kept under child exited $ce, expected 7 (170=0xAA means a retained param's inc was elided -> freed-while-held)"
+  ok
+
+  step "(15c) +1-leak reclamation holds under child: drop-only, no inc -> 42"
+  cinc=$(gincs "$SCRATCH/B" "$BORROW/be_reclaim.talma")
+  cdrop=$("$SCRATCH/B" < "$BORROW/be_reclaim.talma" 2>/dev/null | sed -n '/function %g/,/^}/p' | grep -c talmaDropBox || true)
+  [ "$cinc" -eq 0 ] || fail "be_reclaim: CHILD g() incs ($cinc) — borrow elision regressed"
+  [ "$cdrop" -ge 1 ] || fail "be_reclaim: CHILD g() lost its drop ($cdrop) — reclamation gone (would leak silently)"
+  ce=$(runprog "$SCRATCH/B" "$BORROW/be_reclaim.talma")
+  [ "$ce" -eq 42 ] || fail "be_reclaim under child exited $ce, expected 42 (reclaiming drop unsound)"
+  ok
+fi
+
+# (16) [T16H fixpoint, reframed as STANDING regression for T16L] The parent seed
+# is T16h, which already carries the fixpoint and already elides through-call —
+# so 16a's parent-incs arm (which measured the T16f->T16h transition) is
+# meaningless against a T16h parent. What stays valuable: the CHILD (whatever
+# T16L's param-drop changes) keeps the fixpoint's borrow-through-a-call elision
+# (16a) and convergence soundness (16b). T16L's NEW param reclamation is gated
+# separately at (17).
+FIXPOINT="$ROOT/talma_tier16i/test/fixpoint"
+if [ -f "$FIXPOINT/fp_through_call.talma" ]; then
+  step "(16a) borrow-through-a-call elision holds under child: no inc, clean -> 7"
+  cinc=$(gincs "$SCRATCH/B" "$FIXPOINT/fp_through_call.talma")
+  [ "$cinc" -eq 0 ] || fail "fp_through_call: CHILD g() has $cinc talmaIncRc — a T16L change re-broke the borrow-through-a-call elision"
+  ce=$(runprog "$SCRATCH/B" "$FIXPOINT/fp_through_call.talma")
+  [ "$ce" -eq 7 ] || fail "fp_through_call under child exited $ce, expected 7 (borrow-through elision unsound)"
+  ok
+
+  step "(16b) recursive escape stays escape (soundness): child keeps inc -> 7"
+  cinc=$(gincs "$SCRATCH/B" "$FIXPOINT/fp_rec_escape.talma")
+  [ "$cinc" -ge 1 ] || fail "fp_rec_escape: CHILD g() has no talmaIncRc — a recursive param that ESCAPES (returns on base case) was spuriously proven borrow by the cycle; this under-counts -> UAF risk"
+  ce=$(runprog "$SCRATCH/B" "$FIXPOINT/fp_rec_escape.talma")
+  [ "$ce" -eq 7 ] || fail "fp_rec_escape under child exited $ce, expected 7 (recursive-escape under-count)"
+  ok
+fi
+
+# (17) [T16L] param-drop tests — FIRE-ON-FAULT, parent-vs-child.
+#  (17a) param-drop FIRES: an OWNED (calleeParamEscapes==1) param, dead on a
+#        value-emittable branch, is dropped there — reclaiming the owned ref.
+#        Parent T16h emits NO drop in f(); child T16L does (STRUCTURAL). Clean.
+#  (17b) borrow-classified param NOT dropped (the eighth-attempt UAF guard):
+#        a borrow-through-a-call param (==0) is EXCLUDED — child loopB() has no
+#        talmaDropBox; runs clean (170/177 would mean a caller-owned param was
+#        dropped — the recurring UAF the prior seven attempts hit).
+PARAMDROP="$ROOT/talma_tier16i/test/paramdrop"
+gdrops() { # gdrops <binary> <program> <fn> -> count of talmaDrop* in fn's emit
+  "$1" < "$2" 2>/dev/null | sed -n "/function %$3(/,/^}/p" | grep -c talmaDrop || true
+}
+if [ -f "$PARAMDROP/pd_owned_dropped.talma" ]; then
+  step "(17a) param-drop INHERITED stays working: parent+child both drop -> 99"
+  pdrop=$(gdrops "$SCRATCH/P" "$PARAMDROP/pd_owned_dropped.talma" "f")
+  cdrop=$(gdrops "$SCRATCH/B" "$PARAMDROP/pd_owned_dropped.talma" "f")
+  # param-drop is inherited from T16i: parent (T16i) ALSO drops. Regression guard:
+  # the child must keep dropping (>=1) and stay sound (exit 99). (Was an
+  # introduction gate vs T16h; repurposed — see header note.)
+  [ "$cdrop" -ge 1 ] || fail "pd_owned_dropped: CHILD f() lost the inherited param-drop ($cdrop) — regression"
+  [ "$cdrop" -eq "$pdrop" ] || fail "pd_owned_dropped: child drops ($cdrop) != parent ($pdrop) — T16L perturbed param-drop"
+  ce=$(runprog "$SCRATCH/B" "$PARAMDROP/pd_owned_dropped.talma")
+  [ "$ce" -eq 99 ] || fail "pd_owned_dropped under child exited $ce, expected 99 (param-drop regressed)"
+  ok
+
+  step "(17b) borrow param NOT dropped (UAF guard): child excludes it, clean -> 7"
+  cdrop=$(gdrops "$SCRATCH/B" "$PARAMDROP/pd_borrow_not_dropped.talma" "loopB")
+  [ "$cdrop" -eq 0 ] || fail "pd_borrow_not_dropped: CHILD loopB() dropped a BORROW-classified param ($cdrop) — the eighth-attempt UAF (caller owns it); the calleeParamEscapes==1 gate failed"
+  ce=$(runprog "$SCRATCH/B" "$PARAMDROP/pd_borrow_not_dropped.talma")
+  [ "$ce" -eq 7 ] || fail "pd_borrow_not_dropped under child exited $ce, expected 7 (170=0xAA means a borrowed param was dropped -> caller's value freed-while-held)"
+  ok
+fi
+
+# (18) [T16L] Pre-tail drop-completion (sites 2+3). The tier's OWN feature gates.
+#  (18a) pre-tail drop FIRES on a borrow-consumed dead value before a tail call
+#        (STRUCTURAL: talmaDropBox present in loop) and runs clean (exit 7).
+#  (18b) transfer guard: a value STORED into a structure is NOT dropped
+#        (no-double-free) — NO talmaDropBox in f, clean exit 7.
+#  (18c) stop-at-first-transfer: borrow-then-transfer — the descent stops AT the
+#        transfer, NO talmaDropBox in f (the ninth-refutation guard), exit 14.
+PTD="$ROOT/talma_tier16k/test/pretaildrop"
+if [ -f "$PTD/ptd_borrow_drops.talma" ]; then
+  step "(18a) pre-tail drop fires on borrow-consumed dead value -> 7"
+  "$SCRATCH/B" < "$PTD/ptd_borrow_drops.talma" > "$SCRATCH/p18a.clif" 2>/dev/null
+  [ -s "$SCRATCH/p18a.clif" ] || fail "ptd_borrow_drops produced no output"
+  grep -q "talmaDropBox" "$SCRATCH/p18a.clif" || fail "ptd_borrow_drops: NO talmaDropBox — pre-tail drop did NOT fire (no reclamation)"
+  "$ASM" "$SCRATCH/p18a.clif" "$SCRATCH/p18a.o" >/dev/null 2>&1 || fail "assembler on ptd_borrow_drops"
+  cc -o "$SCRATCH/p18a" "$SCRATCH/p18a.o" >/dev/null 2>&1 || fail "cc ptd_borrow_drops"
+  set +e; "$SCRATCH/p18a"; e18a=$?; set -e
+  [ "$e18a" -eq 7 ] || fail "ptd_borrow_drops exited $e18a, expected 7 (pre-tail drop unsound)"
+  ok
+
+  step "(18b) transfer guard: stored value NOT dropped (no-double-free) -> 7"
+  "$SCRATCH/B" < "$PTD/ptd_transfer_nodrop.talma" > "$SCRATCH/p18b.clif" 2>/dev/null
+  [ -s "$SCRATCH/p18b.clif" ] || fail "ptd_transfer_nodrop produced no output"
+  ndrop=$("$SCRATCH/B" < "$PTD/ptd_transfer_nodrop.talma" 2>/dev/null | sed -n '/function %f(/,/^}/p' | grep -c talmaDropBox || true)
+  [ "$ndrop" -eq 0 ] || fail "ptd_transfer_nodrop: f drops the TRANSFERRED value ($ndrop) — transfer guard failed, double-free hazard"
+  "$ASM" "$SCRATCH/p18b.clif" "$SCRATCH/p18b.o" >/dev/null 2>&1 || fail "assembler on ptd_transfer_nodrop"
+  cc -o "$SCRATCH/p18b" "$SCRATCH/p18b.o" >/dev/null 2>&1 || fail "cc ptd_transfer_nodrop"
+  set +e; "$SCRATCH/p18b"; e18b=$?; set -e
+  [ "$e18b" -eq 7 ] || fail "ptd_transfer_nodrop exited $e18b, expected 7"
+  ok
+
+  step "(18c) stop-at-first-transfer: borrow-then-transfer, no drop -> 14"
+  ndrop2=$("$SCRATCH/B" < "$PTD/ptd_borrow_then_transfer_nodrop.talma" 2>/dev/null | sed -n '/function %f(/,/^}/p' | grep -c talmaDropBox || true)
+  [ "$ndrop2" -eq 0 ] || fail "ptd_borrow_then_transfer: f drops after walking past a transfer ($ndrop2) — STOP-AT-FIRST-TRANSFER violated (ninth refutation)"
+  "$SCRATCH/B" < "$PTD/ptd_borrow_then_transfer_nodrop.talma" > "$SCRATCH/p18c.clif" 2>/dev/null
+  "$ASM" "$SCRATCH/p18c.clif" "$SCRATCH/p18c.o" >/dev/null 2>&1 || fail "assembler on ptd_borrow_then_transfer"
+  cc -o "$SCRATCH/p18c" "$SCRATCH/p18c.o" >/dev/null 2>&1 || fail "cc ptd_borrow_then_transfer"
+  set +e; "$SCRATCH/p18c"; e18c=$?; set -e
+  [ "$e18c" -eq 14 ] || fail "ptd_borrow_then_transfer exited $e18c, expected 14"
+  ok
+fi
+
+# (19) [T20] Reconstruct inc-elision (C1′ = borrowConsumedOnly) — the tier's OWN
+# feature gates. Two-arm, UAF-instrument on the elision.
+#  (19a) Arm A — the elision FIRES on the non-tail reconstruct: mapId's recursive
+#        arm has its consT accessor-inc elided to a raw getField (STRUCTURAL: zero
+#        `consT` calls in mapId, ≥1 raw `load.i64 v?+16`), and the program runs
+#        clean (exit 7 — if the elision UAF'd, the 0xAA poison would corrupt the
+#        copied-then-summed elements and the exit would differ).
+#  (19b) Arm B — C2 keeps the inc on OWNED g (the cex_owned alias hazard): f()
+#        still CALLS consT (inc KEPT, ≥1 consT call), and runs clean (exit 4). The
+#        elision must NOT fire where g is a frame-owned value whose drop cascades.
+#  (19c) Arm B — the F2 worker case is FLAT-and-clean (t borrow-consumed non-tail
+#        then dead before the tail call: the elided binding's drop is suppressed,
+#        so g's spine is not double-dec'd). Runs clean (exit 243, was exit-134 UAF
+#        before F2 suppression).
+#  (19d) Arm B fire-on-fault BACKSTOP — drop F2 (force elided=0) and rebuild: the
+#        worker case MUST UAF (exit 134, rc-guard dec-below-zero), proving F2's
+#        drop-suppression is the live boundary, not decoration. (The C2 backstop is
+#        cex_owned under a C2-dropped build → 134; F2 is the one mechanized here as
+#        it is the T20-NEW guard.)
+RECON="$ROOT/talma_tier17/test/reconstruct"
+if [ -f "$RECON/recon_elide_clean.talma" ]; then
+  step "(19a) reconstruct elision FIRES: mapId consT elided, clean -> 7"
+  "$SCRATCH/B" < "$RECON/recon_elide_clean.talma" > "$SCRATCH/r19a.clif" 2>/dev/null
+  [ -s "$SCRATCH/r19a.clif" ] || fail "recon_elide_clean produced no output"
+  ncons=$(sed -n '/function %mapId(/,/^}/p' "$SCRATCH/r19a.clif" | grep -c "consT" || true)
+  # R2′ (A4): the C1′ elision rewrites consT→a raw tail load. Under A5 the tail was payload slot 2
+  # (load v?+16); under A4 the ctor_id moved to the header so the tail is slot 1 (load v?+8). Match
+  # the raw i64 load of the tail field, offset-agnostic (any small +N), so the gate detects the
+  # elision regardless of layout — the structural point is "consT replaced by a raw load," not the
+  # specific offset (the runtime exit-7 check below is the soundness gate).
+  nload=$(sed -n '/function %mapId(/,/^}/p' "$SCRATCH/r19a.clif" | grep -cE "load.i64 v[0-9]+\+(8|16)" || true)
+  [ "$ncons" -eq 0 ] || fail "recon_elide_clean: mapId still CALLS consT ($ncons) — the C1′ elision did NOT fire (leak-½ not fixed)"
+  [ "$nload" -ge 1 ] || fail "recon_elide_clean: mapId has no raw tail load ($nload) — elision rewrite missing"
+  "$ASM" "$SCRATCH/r19a.clif" "$SCRATCH/r19a.o" >/dev/null 2>&1 || fail "assembler on recon_elide_clean"
+  cc -o "$SCRATCH/r19a" "$SCRATCH/r19a.o" >/dev/null 2>&1 || fail "cc recon_elide_clean"
+  set +e; "$SCRATCH/r19a"; e19a=$?; set -e
+  [ "$e19a" -eq 7 ] || fail "recon_elide_clean exited $e19a, expected 7 (170/corrupt would mean the elision UAF'd the reconstructed cells)"
+  ok
+
+  step "(19b) C2 keeps inc on OWNED g: f() calls consT, clean -> 4"
+  "$SCRATCH/B" < "$RECON/alias_cex_owned.talma" > "$SCRATCH/r19b.clif" 2>/dev/null
+  [ -s "$SCRATCH/r19b.clif" ] || fail "alias_cex_owned produced no output"
+  ncons=$(sed -n '/function %f(/,/^}/p' "$SCRATCH/r19b.clif" | grep -c "consT" || true)
+  [ "$ncons" -ge 1 ] || fail "alias_cex_owned: f() ELIDED consT on an OWNED g ($ncons) — C2 (aliasSafe) failed; g's drop cascades and frees t's target -> UAF"
+  "$ASM" "$SCRATCH/r19b.clif" "$SCRATCH/r19b.o" >/dev/null 2>&1 || fail "assembler on alias_cex_owned"
+  cc -o "$SCRATCH/r19b" "$SCRATCH/r19b.o" >/dev/null 2>&1 || fail "cc alias_cex_owned"
+  set +e; "$SCRATCH/r19b"; e19b=$?; set -e
+  [ "$e19b" -eq 4 ] || fail "alias_cex_owned exited $e19b, expected 4 (134 = the owned-g alias UAF the C2 guard must exclude)"
+  ok
+
+  step "(19c) F2 worker (non-tail-consumed then dead): elided drop suppressed, clean -> 243"
+  "$SCRATCH/B" < "$RECON/recon_worker_f2.talma" > "$SCRATCH/r19c.clif" 2>/dev/null
+  [ -s "$SCRATCH/r19c.clif" ] || fail "recon_worker_f2 produced no output"
+  "$ASM" "$SCRATCH/r19c.clif" "$SCRATCH/r19c.o" >/dev/null 2>&1 || fail "assembler on recon_worker_f2"
+  cc -o "$SCRATCH/r19c" "$SCRATCH/r19c.o" >/dev/null 2>&1 || fail "cc recon_worker_f2"
+  set +e; "$SCRATCH/r19c"; e19c=$?; set -e
+  [ "$e19c" -eq 243 ] || fail "recon_worker_f2 exited $e19c, expected 243 (134 = F2 drop-suppression missing -> elided t's drop dec'd g's spine -> UAF)"
+  ok
+
+  # (19d) F2 fire-on-fault backstop: a build with F2 forced off MUST make worker UAF.
+  step "(19d) F2 backstop: F2-dropped build -> worker UAFs (exit 134)"
+  sed 's#(let elided (iand isSafe (icmpEq (icmpEq newVal2 newVal) 0))#(let elided 0#' \
+      "$SRC" > "$SCRATCH/nof2.talma"
+  if cmp -s "$SRC" "$SCRATCH/nof2.talma"; then fail "(19d) F2 sed matched nothing — the elided-binding marker changed; update the backstop"; fi
+  "$SCRATCH/B" < "$SCRATCH/nof2.talma" > "$SCRATCH/nof2.clif" 2>/dev/null
+  [ -s "$SCRATCH/nof2.clif" ] || fail "(19d) F2-dropped source did not compile"
+  "$ASM" "$SCRATCH/nof2.clif" "$SCRATCH/nof2.o" >/dev/null 2>&1 || fail "(19d) assembler on F2-dropped compiler"
+  cc -o "$SCRATCH/nof2c" "$SCRATCH/nof2.o" >/dev/null 2>&1 || fail "(19d) cc F2-dropped compiler"
+  "$SCRATCH/nof2c" < "$RECON/recon_worker_f2.talma" > "$SCRATCH/wnf2.clif" 2>/dev/null
+  [ -s "$SCRATCH/wnf2.clif" ] || fail "(19d) F2-dropped compiler produced no output for worker"
+  "$ASM" "$SCRATCH/wnf2.clif" "$SCRATCH/wnf2.o" >/dev/null 2>&1 || fail "(19d) assembler on worker (F2-dropped)"
+  cc -o "$SCRATCH/wnf2" "$SCRATCH/wnf2.o" >/dev/null 2>&1 || fail "(19d) cc worker (F2-dropped)"
+  set +e; "$SCRATCH/wnf2"; e19d=$?; set -e
+  [ "$e19d" -eq 134 ] || fail "(19d) worker under F2-dropped build exited $e19d, expected 134 — the F2 instrument did NOT fire on the induced fault (dead boundary)"
+  ok
+fi
+
+# (20) [T21] Reuse / intercept-and-transmute — the tier's OWN feature gates. Two-arm,
+# UAF-instrument on the reuse.
+#  (20a) Arm A — the transmute FIRES: a consume-transfer mapId has its same-variant
+#        reconstruct rewritten to IN-PLACE stores (STRUCTURAL: ≥2 store.i64 in mapId,
+#        the head+tail overwrites), and the program runs clean (exit 7 — a UAF/stale
+#        write would corrupt the summed result). The map allocates zero cells.
+#  (20b) Arm B — GATE-B keeps a shared/read-after input from transmuting: mapInc in
+#        the shared shape (xs read after the map) is NOT transmuted (0 store.i64 in
+#        mapInc) and the program is correct (exit 5 = sum(ys)-sum(xs)).
+#  (20c) Arm B fire-on-fault BACKSTOP — drop GATE-B (force gateBHolds→1) and rebuild:
+#        the shared case MUST UAF (exit 134, rc-guard) — proving GATE-B is the live
+#        boundary, not decoration (the consumed-into-output drop-suppression then
+#        double-frees the still-read input).
+REUSE="$ROOT/talma_tier18/test/reuse"
+if [ -f "$REUSE/reuse_fires_clean.talma" ]; then
+  step "(20a) transmute FIRES: mapId in-place stores, clean -> 7"
+  "$SCRATCH/B" < "$REUSE/reuse_fires_clean.talma" > "$SCRATCH/r20a.clif" 2>/dev/null
+  [ -s "$SCRATCH/r20a.clif" ] || fail "reuse_fires_clean produced no output"
+  nst=$(sed -n '/function %mapId(/,/^}/p' "$SCRATCH/r20a.clif" | grep -c "store.i64" || true)
+  [ "$nst" -ge 2 ] || fail "reuse_fires_clean: mapId has $nst store.i64 — the transmute did NOT fire (no in-place reuse)"
+  "$ASM" "$SCRATCH/r20a.clif" "$SCRATCH/r20a.o" >/dev/null 2>&1 || fail "assembler on reuse_fires_clean"
+  cc -o "$SCRATCH/r20a" "$SCRATCH/r20a.o" >/dev/null 2>&1 || fail "cc reuse_fires_clean"
+  set +e; "$SCRATCH/r20a"; e20a=$?; set -e
+  [ "$e20a" -eq 7 ] || fail "reuse_fires_clean exited $e20a, expected 7 (a corrupt sum would mean the transmute UAF'd/stale-wrote the reused cells)"
+  ok
+
+  step "(20b) GATE-B keeps shared/read-after from transmuting: mapInc untouched, clean -> 5"
+  "$SCRATCH/B" < "$REUSE/reuse_shared_nofire.talma" > "$SCRATCH/r20b.clif" 2>/dev/null
+  [ -s "$SCRATCH/r20b.clif" ] || fail "reuse_shared_nofire produced no output"
+  nst=$(sed -n '/function %mapInc(/,/^}/p' "$SCRATCH/r20b.clif" | grep -c "store.i64" || true)
+  [ "$nst" -eq 0 ] || fail "reuse_shared_nofire: mapInc has $nst store.i64 — TRANSMUTED a read-after-the-map input (GATE-B failed); the input is mutated then read -> stale/UAF"
+  "$ASM" "$SCRATCH/r20b.clif" "$SCRATCH/r20b.o" >/dev/null 2>&1 || fail "assembler on reuse_shared_nofire"
+  cc -o "$SCRATCH/r20b" "$SCRATCH/r20b.o" >/dev/null 2>&1 || fail "cc reuse_shared_nofire"
+  set +e; "$SCRATCH/r20b"; e20b=$?; set -e
+  [ "$e20b" -eq 5 ] || fail "reuse_shared_nofire exited $e20b, expected 5 (sum(ys)-sum(xs); a wrong value means the input was mutated by a wrongful transmute)"
+  ok
+
+  step "(20c) GATE-B backstop: GATE-B-dropped build -> shared case UAFs (exit 134)"
+  sed 's#  (gateBHoldsGo defns 0 (listLen defns) cnp cnl))#  1)#' \
+      "$SRC" > "$SCRATCH/nogb.talma"
+  if cmp -s "$SRC" "$SCRATCH/nogb.talma"; then fail "(20c) GATE-B sed matched nothing — gateBHolds body changed; update the backstop"; fi
+  "$SCRATCH/B" < "$SCRATCH/nogb.talma" > "$SCRATCH/nogb.clif" 2>/dev/null
+  [ -s "$SCRATCH/nogb.clif" ] || fail "(20c) GATE-B-dropped source did not compile"
+  "$ASM" "$SCRATCH/nogb.clif" "$SCRATCH/nogb.o" >/dev/null 2>&1 || fail "(20c) assembler on GATE-B-dropped compiler"
+  cc -o "$SCRATCH/nogbc" "$SCRATCH/nogb.o" >/dev/null 2>&1 || fail "(20c) cc GATE-B-dropped compiler"
+  "$SCRATCH/nogbc" < "$REUSE/reuse_shared_nofire.talma" > "$SCRATCH/shnogb.clif" 2>/dev/null
+  [ -s "$SCRATCH/shnogb.clif" ] || fail "(20c) GATE-B-dropped compiler produced no output"
+  "$ASM" "$SCRATCH/shnogb.clif" "$SCRATCH/shnogb.o" >/dev/null 2>&1 || fail "(20c) assembler on shared (GATE-B-dropped)"
+  cc -o "$SCRATCH/shnogb" "$SCRATCH/shnogb.o" >/dev/null 2>&1 || fail "(20c) cc shared (GATE-B-dropped)"
+  set +e; "$SCRATCH/shnogb"; e20c=$?; set -e
+  [ "$e20c" -ne 5 ] || fail "(20c) shared under GATE-B-dropped exited 5 (correct) — GATE-B made no difference; the backstop did NOT fire (dead boundary)"
+  ok
+fi
+
+# ── R1 (value-representation arc) feature gates ──────────────────────────────
+# The fixed-point gate (8) is BLIND to R1's feature: no compiler type is
+# immediate-eligible (CoreType/CallConv are non-recursive; the recursive types
+# have no nullary variant — census Finding 1), so the immediate path NEVER fires
+# on self-compile. 100% of R1's verification is on external fixtures here. Memory
+# is measured with an inline malloc/free interposer (LIVE = malloc - free).
+IMM="$ROOT/talma_tier21/test/immediate"
+if [ -f "$IMM/churn_consume.talma" ]; then
+  # build the interposer once
+  cat > "$SCRATCH/mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+  cc -shared -fPIC -o "$SCRATCH/mc.so" "$SCRATCH/mc.c" -ldl >/dev/null 2>&1 || fail "(R1) interposer build failed"
+
+  # SIGSEGV catcher that prints the faulting address (si_addr) and exits 139, so
+  # (21d) can assert the crash is the IMMEDIATE-DEREF signature — p-8 where p is
+  # the Nil immediate (0<<1)|1 = 1, i.e. address 1-8 = 0xfffffffffffffff9 — not an
+  # incidental segfault elsewhere (which would pass a bare ">=128" check without
+  # pinning the boundary).
+  cat > "$SCRATCH/seg.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <signal.h>
+#include <stdlib.h>
+static void h(int sig, siginfo_t* si, void* u){ fprintf(stderr,"SEGADDR %p\n", si->si_addr); _exit(139); }
+__attribute__((constructor)) static void init(){
+  struct sigaction sa; sa.sa_sigaction=h; sa.sa_flags=SA_SIGINFO; sigemptyset(&sa.sa_mask);
+  sigaction(SIGSEGV,&sa,0);
+}
+EOF
+  cc -shared -fPIC -o "$SCRATCH/seg.so" "$SCRATCH/seg.c" >/dev/null 2>&1 || fail "(R1) segcatch build failed"
+
+  # helper: compile a fixture with $SCRATCH/B, run under the interposer; sets EC and MFL[]
+  r1run() { # $1=fixture  -> sets global EC, and MALLOC/FREE/LIVE
+    "$SCRATCH/B" < "$1" > "$SCRATCH/r1.clif" 2>"$SCRATCH/r1e" || { EC=999; return; }
+    [ -s "$SCRATCH/r1.clif" ] || { EC=998; return; }
+    "$ASM" "$SCRATCH/r1.clif" "$SCRATCH/r1.o" >/dev/null 2>&1 || { EC=997; return; }
+    cc -o "$SCRATCH/r1bin" "$SCRATCH/r1.o" >/dev/null 2>&1 || { EC=996; return; }
+    set +e; LD_PRELOAD="$SCRATCH/mc.so" "$SCRATCH/r1bin" 2>"$SCRATCH/r1mem"; EC=$?; set -e
+    read _ MALLOC FREE LIVE < <(grep '^MFL ' "$SCRATCH/r1mem"); :
+  }
+
+  step "(21a) immediate correctness+flat: list_consume -> exit 0, LIVE 0"
+  r1run "$IMM/list_consume.talma"
+  [ "$EC" -eq 0 ] || fail "(21a) list_consume exit $EC, expected 0 (immediate path miscompiles)"
+  [ "${LIVE:-x}" = "0" ] || fail "(21a) list_consume LIVE=$LIVE, expected 0 (immediate/pointer RC leak)"
+  ok
+
+  step "(21b) alloc-count win: list_consume mallocs 50 (Nil cell killed, was 51)"
+  [ "${MALLOC:-x}" = "50" ] || fail "(21b) list_consume MALLOC=$MALLOC, expected 50 (1 Nil cell should be an immediate, not malloc'd; tier18 = 51)"
+  ok
+
+  step "(21c) leak ARM (T16k site-3 under R1): churn_consume flat -> exit 0, LIVE 0"
+  r1run "$IMM/churn_consume.talma"
+  [ "$EC" -eq 0 ] || fail "(21c) churn_consume exit $EC, expected 0"
+  [ "${LIVE:-x}" = "0" ] || fail "(21c) churn_consume LIVE=$LIVE, expected 0 — the scrutinee-drop stopped firing on match-over-recursive-type (§3c′ borrow-recognizers); leak regression on the T16L-flat shape"
+  [ "${MALLOC:-x}" = "50000" ] || fail "(21c) churn_consume MALLOC=$MALLOC, expected 50000 (1000 Nil cells killed; tier18 = 51000)"
+  ok
+
+  step "(21d) UAF backstop: revert §4 LSB skip -> immediate deref crashes churn"
+  python3 - "$SRC" "$SCRATCH/nolsb.talma" <<'PY'
+import sys
+src,out=sys.argv[1],sys.argv[2]
+s=open(src).read()
+g='(defn talmaDecRc ((p ptr)) i64 (if (icmpEq (iand p 1) 1) 1 (let _ (talmaRcGuard p) (let new (isub (loadI32 (isub p 16)) 1) (let _ (if (icmpLt new 0) (exit 135) 0) (let _ (storeI32 new (isub p 16)) new))))))'
+u='(defn talmaDecRc ((p ptr)) i64 (let _ (talmaRcGuard p) (let new (isub (loadI32 (isub p 16)) 1) (let _ (if (icmpLt new 0) (exit 135) 0) (let _ (storeI32 new (isub p 16)) new)))))'
+assert g in s, "guarded talmaDecRc not found verbatim — update the (21d) backstop"
+open(out,'w').write(s.replace(g,u))
+PY
+  "$SCRATCH/B" < "$SCRATCH/nolsb.talma" > "$SCRATCH/nolsb.clif" 2>/dev/null
+  [ -s "$SCRATCH/nolsb.clif" ] || fail "(21d) LSB-reverted source did not compile"
+  "$ASM" "$SCRATCH/nolsb.clif" "$SCRATCH/nolsb.o" >/dev/null 2>&1 || fail "(21d) assembler on LSB-reverted"
+  cc -o "$SCRATCH/nolsbc" "$SCRATCH/nolsb.o" >/dev/null 2>&1 || fail "(21d) cc LSB-reverted"
+  "$SCRATCH/nolsbc" < "$IMM/churn_consume.talma" > "$SCRATCH/nolsbfx.clif" 2>/dev/null
+  "$ASM" "$SCRATCH/nolsbfx.clif" "$SCRATCH/nolsbfx.o" >/dev/null 2>&1 || fail "(21d) assembler on churn (LSB-reverted)"
+  cc -o "$SCRATCH/nolsbfx" "$SCRATCH/nolsbfx.o" >/dev/null 2>&1 || fail "(21d) cc churn (LSB-reverted)"
+  # Run under the SIGSEGV catcher (in a child bash so the kernel job-control line
+  # stays redirected there). The catcher prints SEGADDR <si_addr> and exits 139.
+  # We assert BOTH: it crashed (139) AND the fault address is the Nil-immediate
+  # deref 0xfffffffffffffff9 (= immediate 1, minus 8) — not an incidental segfault.
+  set +e
+  bash -c "LD_PRELOAD='$SCRATCH/seg.so' '$SCRATCH/nolsbfx'" >/dev/null 2>"$SCRATCH/segout"
+  e21d=$?
+  set -e
+  segaddr=$(grep -o 'SEGADDR .*' "$SCRATCH/segout" | awk '{print $2}')
+  [ "$e21d" -eq 139 ] || fail "(21d) churn under LSB-reverted exited $e21d (not SIGSEGV/139) — the immediate-skip made no difference; UAF backstop did NOT fire (dead boundary)"
+  [ "$segaddr" = "0xfffffffffffffff1" ] || fail "(21d) crashed but at $segaddr, not 0xfffffffffffffff1 — NOT the Nil-immediate-deref signature (R2/A5: rc:u32 at p-16, so deref of immediate (0<<1)|1=1 faults at 1-16). An incidental segfault would pass a bare crash check without pinning this boundary"
+  ok
+
+  # §3c′ is TWO independent borrow-recognizers (paramEscapesFix's TSwitch skip AND
+  # scrIsTagReadOnly). Gate each SEPARATELY (not the combined revert): if only the
+  # combined revert leaked, one recognizer could be silently inert and never caught.
+  # Verified independent: each revert alone leaks churn (audit re-fire 2026-06-08).
+  # $1=python-edit-tag ("pef" | "scr"), $2=gate-id -> leaves churn binary; asserts LIVE>0
+  leak_backstop() { # $1=which $2=gateid
+    python3 - "$SRC" "$SCRATCH/lb.talma" "$1" <<'PY'
+import sys
+src,out,which=sys.argv[1],sys.argv[2],sys.argv[3]
+s=open(src).read()
+if which=="pef":
+    g='(ior (if (isImmediateTagExpr scr np nl)\n                                          0\n                                          (paramEscapesFix scr np nl sigs))'
+    u='(ior (paramEscapesFix scr np nl sigs)'
+    assert g in s, "guarded paramEscapesFix TSwitch not found — update the backstop"
+elif which=="scr":
+    g='(defn scrIsTagReadOnly ((scr i64) (np i64) (nl i64)) i64\n  (if (isTagGetField scr np nl)\n      1\n      (isImmediateTagExpr scr np nl)))'
+    u='(defn scrIsTagReadOnly ((scr i64) (np i64) (nl i64)) i64\n  (if (isTagGetField scr np nl) 1 0))'
+    assert g in s, "guarded scrIsTagReadOnly not found — update the backstop"
+else:
+    sys.exit("unknown which "+which)
+open(out,'w').write(s.replace(g,u))
+PY
+    "$SCRATCH/B" < "$SCRATCH/lb.talma" > "$SCRATCH/lb.clif" 2>/dev/null
+    [ -s "$SCRATCH/lb.clif" ] || fail "($2) reverted source did not compile"
+    "$ASM" "$SCRATCH/lb.clif" "$SCRATCH/lb.o" >/dev/null 2>&1 || fail "($2) assembler on reverted"
+    cc -o "$SCRATCH/lbc" "$SCRATCH/lb.o" >/dev/null 2>&1 || fail "($2) cc reverted"
+    "$SCRATCH/lbc" < "$IMM/churn_consume.talma" > "$SCRATCH/lbfx.clif" 2>/dev/null
+    "$ASM" "$SCRATCH/lbfx.clif" "$SCRATCH/lbfx.o" >/dev/null 2>&1 || fail "($2) assembler on churn (reverted)"
+    cc -o "$SCRATCH/lbfx" "$SCRATCH/lbfx.o" >/dev/null 2>&1 || fail "($2) cc churn (reverted)"
+    set +e; LD_PRELOAD="$SCRATCH/mc.so" "$SCRATCH/lbfx" 2>"$SCRATCH/lbmem"; set -e
+    read _ _ _ lblive < <(grep '^MFL ' "$SCRATCH/lbmem")
+    echo "$lblive"
+  }
+
+  step "(21e) leak backstop A: revert paramEscapesFix TSwitch skip ALONE -> churn leaks"
+  l21e=$(leak_backstop pef "21e")
+  [ "${l21e:-0}" -gt 0 ] || fail "(21e) churn under paramEscapesFix-reverted stayed flat (LIVE=$l21e) — the borrow-CLASSIFICATION recognizer is silently inert; leak backstop did NOT fire (dead boundary)"
+  ok
+
+  step "(21f) leak backstop B: revert scrIsTagReadOnly ALONE -> churn leaks"
+  l21f=$(leak_backstop scr "21f")
+  [ "${l21f:-0}" -gt 0 ] || fail "(21f) churn under scrIsTagReadOnly-reverted stayed flat (LIVE=$l21f) — the drop-PLACEMENT recognizer is silently inert; leak backstop did NOT fire (dead boundary)"
+  ok
+fi
+
+# ── R2 (A5) feature gates — the widened ObjectHeader ─────────────────────────
+# A5: [rc:u32@0 | type_tag:u32@4 | size:u32@8 | reserved@12][ctor_id:i64@16 | fields@24+].
+# Header (rc/type_tag/size) byte-exact Fungal; ctor_id stays payload slot 0 (consumer-free
+# byte-position divergence). Verified by inspecting the emitted `cons` of an external Lst program.
+if [ -f "$IMM/list_consume.talma" ]; then
+  "$SCRATCH/B" < "$IMM/list_consume.talma" > "$SCRATCH/r2.clif" 2>/dev/null
+  [ -s "$SCRATCH/r2.clif" ] || fail "(R2) list_consume produced no output"
+  CONS=$(awk '/^function %cons\(/{p=1} p{print} /^}/{if(p)exit}' "$SCRATCH/r2.clif")
+
+  step "(22a) A4 header: cons allocates 32B (16 hdr incl ctor_id + 16 fields) — byte-exact Fungal"
+  echo "$CONS" | grep -q 'iconst.i64 32' || fail "(22a) cons alloc != 32B — A4 cell size wrong (16 header incl ctor_id@12 + 16 fields = byte-exact Fungal; A5 was 40B). Got: $(echo "$CONS" | grep -m1 'call.*malloc')"
+  ok
+
+  step "(22b) A4 header stores: rc:u32@0=1, type_tag:u32@4=100, size:u32@8=16, ctor_id:u32@12"
+  # rc=1 stored as i32 at base+0
+  echo "$CONS" | grep -qE 'store\.i32 v[0-9]+, v[0-9]+$' || fail "(22b) no u32 store at header base+0 (rc) — header not packed u32"
+  # type_tag=100 (Lst, first user type) at base+4
+  echo "$CONS" | grep -qE 'iconst\.i64 100' || fail "(22b) type_tag=100 (Lst, first user type) not stored — type_tag absent/miscomputed"
+  echo "$CONS" | grep -qE 'store\.i32 v[0-9]+, v[0-9]+\+4$' || fail "(22b) no u32 store at base+4 (type_tag)"
+  # size=16 (A4 payload bytes = 2 fields*8, ctor_id is in the header not the payload) at base+8
+  echo "$CONS" | grep -qE 'iconst\.i64 16' || fail "(22b) size=16 (A4 payload = fields only) not stored — size field absent/miscomputed"
+  echo "$CONS" | grep -qE 'store\.i32 v[0-9]+, v[0-9]+\+8$' || fail "(22b) no u32 store at base+8 (size)"
+  # ctor_id (tag) as u32 in the HEADER at base+12 (A4: byte-exact Fungal, NOT a payload slot)
+  echo "$CONS" | grep -qE 'store\.i32 v[0-9]+, v[0-9]+\+12$' || fail "(22b) no u32 ctor_id store at base+12 (header) — A4 invariant broken (ctor_id should be in the header, not payload slot 0)"
+  # fields at base+16+ (payload), i64
+  echo "$CONS" | grep -qE 'store\.i64 v[0-9]+, v[0-9]+\+16$' || fail "(22b) no i64 field store at base+16 (payload slot 0 = first field under A4)"
+  ok
+fi
+
+# ── T22 feature gates (23a-f): self-tail-call -> loop conversion ─────────────
+# The strong fixed point (gate 8) is the EXHAUSTIVE RC-under-loop test (the
+# compiler's dense self-tail RC-carrying loops all convert; a miscompile breaks
+# 8). These gates are the minimal-isolating named-shape backstops + the
+# positive-fire + the dual (over-drop) fault, all under the child T22.B.
+SELFLOOP="$ROOT/talma_tier22/test/selfloop"
+if [ -f "$SELFLOOP/rc_loop.talma" ]; then
+  # interposer (LIVE = malloc - free); rebuilt here so this block is self-contained
+  cat > "$SCRATCH/t22mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+  cc -shared -fPIC -o "$SCRATCH/t22mc.so" "$SCRATCH/t22mc.c" -ldl >/dev/null 2>&1 || fail "(T22) interposer build failed"
+  CAP=2000000
+
+  # helper: compile fixture under child B, run caged under the interposer.
+  # sets EC, MALLOC, FREE, LIVE.
+  t22run() { # $1=fixture
+    "$SCRATCH/B" < "$1" > "$SCRATCH/t22.clif" 2>/dev/null || { EC=999; return; }
+    [ -s "$SCRATCH/t22.clif" ] || { EC=998; return; }
+    "$ASM" "$SCRATCH/t22.clif" "$SCRATCH/t22.o" >/dev/null 2>&1 || { EC=997; return; }
+    cc -o "$SCRATCH/t22bin" "$SCRATCH/t22.o" >/dev/null 2>&1 || { EC=996; return; }
+    set +e; ( ulimit -v $CAP; LD_PRELOAD="$SCRATCH/t22mc.so" "$SCRATCH/t22bin" 2>"$SCRATCH/t22mem" ); EC=$?; set -e
+    read _ MALLOC FREE LIVE < <(grep '^MFL ' "$SCRATCH/t22mem"); :
+  }
+  # helper: same but build under the PARENT P (T21.A) — the control.
+  t22runP() { # $1=fixture
+    "$SCRATCH/P" < "$1" > "$SCRATCH/t22p.clif" 2>/dev/null || { ECP=999; return; }
+    "$ASM" "$SCRATCH/t22p.clif" "$SCRATCH/t22p.o" >/dev/null 2>&1 || { ECP=997; return; }
+    cc -o "$SCRATCH/t22pbin" "$SCRATCH/t22p.o" >/dev/null 2>&1 || { ECP=996; return; }
+    set +e; ( ulimit -v $CAP; LD_PRELOAD="$SCRATCH/t22mc.so" "$SCRATCH/t22pbin" 2>"$SCRATCH/t22pmem" ); ECP=$?; set -e
+    read _ MALLOCP FREEP LIVEP < <(grep '^MFL ' "$SCRATCH/t22pmem"); :
+  }
+
+  # (23a) RC-under-loop flat: the central fire-test. A self-tail loop allocating
+  # + dropping a tracked cell per iteration must stay flat under loop-conversion.
+  step "(23a) RC-under-loop: rc_loop flat under T22.B -> exit 0, LIVE 0"
+  t22run "$SELFLOOP/rc_loop.talma"
+  [ "$EC" -eq 0 ] || fail "(23a) rc_loop exit $EC, expected 0 (loop-conversion miscompiled the per-iteration RC)"
+  [ "${LIVE:-x}" = "0" ] || fail "(23a) rc_loop LIVE=$LIVE, expected 0 (per-iteration drop stopped firing under the back-edge — leak)"
+  ok
+
+  # (23b) control: rc_loop is ALSO flat under T21 (return_call). Isolates the
+  # variable — the flatness must pre-exist; T22 PRESERVES it (does not fix/add).
+  step "(23b) control: rc_loop flat under T21 (return_call) too -> exit 0, LIVE 0"
+  t22runP "$SELFLOOP/rc_loop.talma"
+  [ "$ECP" -eq 0 ] || fail "(23b) rc_loop under T21 exit $ECP — fixture leaks pre-conversion; it does not isolate the loop-conversion variable"
+  [ "${LIVEP:-x}" = "0" ] || fail "(23b) rc_loop under T21 LIVE=$LIVEP — fixture not flat pre-conversion (invalid control)"
+  ok
+
+  # (23c) dual hazard: a value borrowed across iterations, consumed once at base.
+  # An over-eager per-iteration drop would UAF; LIVE must match between T21/T22.
+  step "(23c) dual (borrow-across-loop): rc_loop_alias same MFL under T22 and T21"
+  t22run  "$SELFLOOP/rc_loop_alias.talma"
+  t22runP "$SELFLOOP/rc_loop_alias.talma"
+  [ "$EC" -eq 0 ] || fail "(23c) rc_loop_alias under T22 exit $EC, expected 0 (over-drop or UAF under repetition)"
+  [ "$MALLOC" = "$MALLOCP" ] && [ "$FREE" = "$FREEP" ] || fail "(23c) rc_loop_alias MFL diverged: T22=($MALLOC,$FREE) T21=($MALLOCP,$FREEP) — loop-conversion changed the drop accounting"
+  ok
+
+  # (23d) over-drop fault backstop (CLIF-level injection — a SOURCE-level drop
+  # self-cancels via arg-inc, the banked verify-inc-before-drop lesson, so the
+  # fault must bypass the Term RC machinery). Take T22's CORRECT emit of
+  # rc_loop_alias and inject a talmaDropBox of the loop-carried `keep` (v3) into
+  # loopBorrow's loop body. That frees keep on iteration 1; iteration 2 reads the
+  # poisoned cell -> faults (>=128). Proves the rc-guard is LIVE under the
+  # loop-converted shape, so (23a/23c) green is discriminating, not vacuous.
+  step "(23d) over-drop fault: inject per-iteration drop into the loop body -> faults (>=128)"
+  "$SCRATCH/B" < "$SELFLOOP/rc_loop_alias.talma" > "$SCRATCH/t22inj_src.clif" 2>/dev/null || fail "(23d) emit rc_loop_alias"
+  python3 - "$SCRATCH/t22inj_src.clif" "$SCRATCH/t22inj.clif" <<'PY' || fail "(23d) injection script failed"
+import sys,re
+src=open(sys.argv[1]).read()
+m=re.search(r'(function %loopBorrow\(.*?\n)(.*?\n\}\n)', src, re.S)
+if not m: sys.exit("loopBorrow not found")
+head,body=m.group(1),m.group(2)
+# fn1 = talmaDropBox in loopBorrow's sigref preamble. Inject a drop of the
+# loop-carried keep (v3) at the top of block3 (the loop body). v900 = unused vid.
+if "block3:\n" not in body: sys.exit("block3 not found in loopBorrow")
+body2=body.replace("block3:\n","block3:\n    v900 = call fn1(v3)\n",1)
+open(sys.argv[2],'w').write(src[:m.start()]+head+body2+src[m.end():])
+PY
+  # sanity: the injected fn1 must actually be talmaDropBox (guard against a sigref renumber)
+  awk '/%loopBorrow\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/t22inj.clif" | grep -qE 'fn1 = %talmaDropBox' || fail "(23d) fn1 is not talmaDropBox in loopBorrow — sigref renumbered, injection targets the wrong call"
+  "$ASM" "$SCRATCH/t22inj.clif" "$SCRATCH/t22inj.o" >/dev/null 2>&1 || fail "(23d) assemble injected"
+  cc -o "$SCRATCH/t22inj" "$SCRATCH/t22inj.o" >/dev/null 2>&1 || fail "(23d) link injected"
+  set +e; ( ulimit -v $CAP; "$SCRATCH/t22inj" >/dev/null 2>&1 ); IEC=$?; set -e
+  [ "$IEC" -ge 128 ] || fail "(23d) injected over-drop exited $IEC, expected >=128 (an over-drop in the loop body was silently tolerated — the rc-guard/poison is NOT live under the loop shape)"
+  ok
+
+  # (23e) positive-fire: loop-conversion is NOT a silent no-op. At least one
+  # self-return_call became a `jump blockL`. NOTE (T23 recalibration): T22's
+  # positive-fire was a parent-vs-child DELTA gate (it fired at the T22 boundary
+  # where the parent did NOT loop-convert and the child did). At T23 BOTH P
+  # (T22.A) and B (T23.B) loop-convert, so the delta is gone (456 == 456). As an
+  # inherited REGRESSION guard the right assertion is ABSOLUTE: the child's
+  # self-emit must still CONTAIN loop back-edges (T22's feature survives in T23).
+  # We count `jump block` back-edges in the child self-emit; loop-conversion
+  # produces dozens (the compiler's dense self-tail loops), so >0 is the floor and
+  # a regression that disabled loop-conversion would drop it to ~0.
+  step "(23e) loop-conversion SURVIVES in T23 child: self-emit has jump back-edges"
+  JUMP_CHILD=$(grep -c 'jump block' "$SCRATCH/clif_B" || true)
+  RC_CHILD=$(grep -c 'return_call ' "$SCRATCH/clif_B" || true)
+  [ "$JUMP_CHILD" -gt 0 ] || fail "(23e) child self-emit has ZERO jump back-edges — T22 loop-conversion regressed under T23"
+  info "child jumps=$JUMP_CHILD return_calls=$RC_CHILD"
+
+  # (23f) non-self tail calls UNCHANGED: loop-conversion is self-only. The
+  # compiler's genuine cross-function tail calls must still be return_call — the
+  # child self-emit must still contain return_call instructions (a non-zero
+  # count), proving cross-function tail calls were NOT mistakenly converted.
+  step "(23f) non-self tail calls preserved: child self-emit still has return_call (cross-fn)"
+  [ "$RC_CHILD" -gt 0 ] || fail "(23f) child self-emit has ZERO return_call — cross-function tail calls were wrongly converted (loop-conversion must be self-only)"
+  ok
+
+  # (23g) the scalar-loop conversion SURVIVES (regression guard). T22's gate was a
+  # parent-vs-child speed DELTA; at T23 both compilers loop-convert, so the delta
+  # is gone. The right inherited assertion is structural-absolute: the child's
+  # emit of the scalar sum is a LOOP (jump block), not return_call — T22's headline
+  # feature still fires under T23. (The standalone scalar-loop perf number is
+  # T22's BENCHMARK_MATRIX, not re-measured here; T23 touches no emit path for
+  # tail-recursion, so structural survival is the discriminating regression check.)
+  if [ -f "$SELFLOOP/scalar_sum.talma" ]; then
+    cat > "$SCRATCH/bench.talma" <<'BENCH'
+(extern "exit" ((code i32)) noreturn)
+(defn sum ((n i64) (acc i64)) i64 (if (icmpEq n 0) acc (sum (isub n 1) (iadd acc 1))))
+(defn main () i32 (let s (sum 2000000000 0) (exit (isub s 2000000000))))
+BENCH
+    step "(23g) scalar-loop conversion survives: child scalar sum is a loop (jump block)"
+    "$SCRATCH/B" < "$SCRATCH/bench.talma" > "$SCRATCH/bw.clif" 2>/dev/null || fail "(23g) child bench emit"
+    awk '/%sum\(/{p=1} p&&/jump block/{print "L"; exit} p&&/return_call/{print "R"; exit}' "$SCRATCH/bw.clif" | grep -q L || fail "(23g) child scalar sum is NOT a loop — T22 loop-conversion regressed under T23"
+    ok
+  fi
+fi
+
+# ── T23 feature gates (24a-h): non-tail self-recursion -> unroll ─────────────
+# The fixed point (gate 8) is R1-shaped BLIND here (no compiler fn is eligible);
+# these EXTERNAL fixtures carry the freeze (PROPOSAL §5.1). The eligibility gate
+# E2′∧E4 is conservative-to-exclude; the gates fire both directions:
+#   24a/24b  fib (eligible)  -> unrolled, correct, faster
+#   24c      mapInc (excluded, RC-carrying) -> byte-identical parent==child
+#   24d      tuple-in-operand (E2′ tightening) -> byte-identical (excluded)
+#   24e      drop-tracked-param (E4) -> byte-identical (excluded)
+#   24f      positive-fire: fib's static self-call count ROSE (unroll fired)
+#   24g      gate-is-live: the NAIVE hand-unroll of mapInc leaks WORSE than the
+#            non-unrolled mapInc (proves the excluded shape is dangerous)
+#   24h      the fib WIN (caged, machine-quiet, best-of-N)
+UNROLL="$ROOT/talma_tier23/test/unroll"
+if [ -f "$UNROLL/fib.talma" ]; then
+  # interposer (LIVE = malloc - free); self-contained
+  cat > "$SCRATCH/t23mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+  cc -shared -fPIC -o "$SCRATCH/t23mc.so" "$SCRATCH/t23mc.c" -ldl >/dev/null 2>&1 || fail "(T23) interposer build failed"
+  CAP=2000000
+
+  # compile $1 under child B -> binary at $2 (no run). EC=0 on success.
+  t23build() { # $1=fixture $2=outbin
+    "$SCRATCH/B" < "$1" > "$SCRATCH/t23.clif" 2>/dev/null || { EC=999; return; }
+    [ -s "$SCRATCH/t23.clif" ] || { EC=998; return; }
+    "$ASM" "$SCRATCH/t23.clif" "$SCRATCH/t23.o" >/dev/null 2>&1 || { EC=997; return; }
+    cc -o "$2" "$SCRATCH/t23.o" >/dev/null 2>&1 || { EC=996; return; }
+    EC=0
+  }
+  # emit $1 under child B -> $2.clif ; under parent P -> $3.clif (for byte-cmp)
+  t23emitboth() { # $1=fixture $2=child.clif $3=parent.clif
+    "$SCRATCH/B" < "$1" > "$2" 2>/dev/null || { EC=999; return; }
+    "$SCRATCH/P" < "$1" > "$3" 2>/dev/null || { EC=999; return; }
+    EC=0
+  }
+
+  # (24a) fib eligible: unrolled, runs correct (fib(38)=39088169 -> exit 0), LIVE 0.
+  step "(24a) fib (eligible): exit 0 (fib 38 correct), LIVE 0 (no heap)"
+  t23build "$UNROLL/fib.talma" "$SCRATCH/fibbin"
+  [ "$EC" -eq 0 ] || fail "(24a) fib build failed (EC=$EC)"
+  set +e; ( ulimit -v $CAP; LD_PRELOAD="$SCRATCH/t23mc.so" "$SCRATCH/fibbin" 2>"$SCRATCH/fibmem" ); FEC=$?; set -e
+  read _ _ _ FLIVE < <(grep '^MFL ' "$SCRATCH/fibmem"); :
+  [ "$FEC" -eq 0 ] || fail "(24a) fib exit $FEC, expected 0 (unrolled fib computed wrong value)"
+  [ "${FLIVE:-x}" = "0" ] || fail "(24a) fib LIVE=$FLIVE, expected 0 (fib is heap-free)"
+  ok
+
+  # (24b) fib correctness across values (incl base cases) — unroll preserves semantics.
+  step "(24b) fib correctness across n=0,1,2,5,15,20 (child)"
+  for v in 0 1 2 5 15 20; do
+    cat > "$SCRATCH/fc.talma" <<EOF
+(extern "exit" ((code i32)) noreturn)
+(defn fib ((n i64)) i64 (if (icmpLt n 2) n (iadd (fib (isub n 1)) (fib (isub n 2)))))
+(defn main () i32 (exit (fib $v)))
+EOF
+    t23build "$SCRATCH/fc.talma" "$SCRATCH/fcbin" || fail "(24b) build fib $v"
+    set +e; "$SCRATCH/fcbin"; gec=$?; set -e
+    exp=$(python3 -c "a,b=0,1
+for _ in range($v): a,b=b,a+b
+print(a%256)")
+    [ "$gec" -eq "$exp" ] || fail "(24b) fib($v) gave $gec, expected $exp (unroll changed semantics)"
+  done
+  ok
+
+  # (24c) mapInc (RC-carrying non-tail reconstruct): EXCLUDED -> byte-identical.
+  step "(24c) mapInc (RC-carrying, excluded): child emit == parent emit (byte-identical)"
+  t23emitboth "$UNROLL/mapinc.talma" "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif"
+  [ "$EC" -eq 0 ] || fail "(24c) mapInc emit failed"
+  cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(24c) mapInc NOT byte-identical — E2′ wrongly admitted an RC-carrying reconstruct"
+  # and it still runs correct (sum [2..5] over build 4 = 2+3+4+5 = 14, churn discards -> exit 0)
+  t23build "$UNROLL/mapinc.talma" "$SCRATCH/mibin" || fail "(24c) mapInc build"
+  set +e; ( ulimit -v $CAP; "$SCRATCH/mibin" ); mec=$?; set -e
+  [ "$mec" -eq 0 ] || fail "(24c) mapInc churn exit $mec, expected 0"
+  ok
+
+  # (24d) E2′ tightening fixture: bare TTuple (constructor) in operand position.
+  # The original E2 (no TLet) would ADMIT it; E2′ (no TTuple anywhere) excludes it.
+  step "(24d) E2′ tuple-in-operand (heap ctor, no TLet): excluded -> byte-identical"
+  t23emitboth "$UNROLL/tuple_in_operand.talma" "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif"
+  [ "$EC" -eq 0 ] || fail "(24d) tuple_in_operand emit failed"
+  cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(24d) tuple_in_operand NOT byte-identical — E2′ admitted a heap-constructing body (the audit tightening regressed)"
+  ok
+
+  # (24e) E4 fixture: drop-tracked param, body passes E2′ — only E4 excludes it.
+  step "(24e) E4 drop-tracked-param self-recursion: excluded -> byte-identical"
+  t23emitboth "$UNROLL/droptracked_param.talma" "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif"
+  [ "$EC" -eq 0 ] || fail "(24e) droptracked_param emit failed"
+  cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(24e) droptracked_param NOT byte-identical — E4 failed to exclude a drop-tracked-param fn (param-drop injection site left open)"
+  ok
+
+  # (24f) [P1a REGRESSION REFRAME] In T23 this was the positive-fire gate
+  # (parent=T22 had no unroll, so the self-call count rose). For P1a the parent
+  # IS tier23-frozen (already unrolls), so the right invariant is BYTE-IDENTITY:
+  # P1a's monoForms is a no-op on fib (no generics), so child emit == parent emit
+  # exactly. A differ means monoForms perturbed a non-generic program — scope creep.
+  step "(24f) [P1a] fib emit byte-identical parent==child (mono no-op on non-generic)"
+  "$SCRATCH/B" < "$UNROLL/fib.talma" > "$SCRATCH/fib_c.clif" 2>/dev/null || fail "(24f) child fib emit"
+  "$SCRATCH/P" < "$UNROLL/fib.talma" > "$SCRATCH/fib_p.clif" 2>/dev/null || fail "(24f) parent fib emit"
+  cmp -s "$SCRATCH/fib_c.clif" "$SCRATCH/fib_p.clif" || fail "(24f) fib emit differs parent vs P1a child — monoForms is NOT a no-op on a non-generic program (scope creep)"
+  # also confirm the inherited unroll still fired in the child (4 self-calls, not 2)
+  FC_C=$(awk '/function %fib\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/fib_c.clif" | grep -c 'call fn')
+  info "fib self-calls (child, T23 unroll inherited)=$FC_C; parent==child byte-identical"
+
+  # (24g) gate-is-live: the NAIVE hand-unroll of mapInc (the shape E2′ excludes —
+  # the recursive sub-value re-matched inline) compiled under the CORRECT child B
+  # must leak WORSE than the non-unrolled mapInc — proving the excluded shape is
+  # genuinely dangerous (the relay measured 75000/50000). This shape is NEVER
+  # produced by T23 (mapInc is excluded); it is the hand witness the exclusion matters.
+  step "(24g) gate-is-live: naive-unrolled mapInc leaks MORE than non-unrolled (LIVE & malloc up)"
+  t23build "$UNROLL/mapinc.talma" "$SCRATCH/mi_normbin" || fail "(24g) build normal mapInc"
+  t23build "$UNROLL/mapinc_naive_unrolled.talma" "$SCRATCH/mi_naivebin" || fail "(24g) build naive mapInc"
+  set +e
+  ( ulimit -v $CAP; LD_PRELOAD="$SCRATCH/t23mc.so" "$SCRATCH/mi_normbin"  2>"$SCRATCH/mn" )
+  ( ulimit -v $CAP; LD_PRELOAD="$SCRATCH/t23mc.so" "$SCRATCH/mi_naivebin" 2>"$SCRATCH/mu" )
+  set -e
+  read _ NM_M NM_F NM_L < <(grep '^MFL ' "$SCRATCH/mn"); :
+  read _ NU_M NU_F NU_L < <(grep '^MFL ' "$SCRATCH/mu"); :
+  [ "$NU_M" -gt "$NM_M" ] && [ "$NU_L" -gt "$NM_L" ] || fail "(24g) naive-unroll did NOT leak worse (norm M=$NM_M L=$NM_L vs naive M=$NU_M L=$NU_L) — the excluded shape is not dangerous, the gate-is-live backstop is vacuous"
+  info "norm(malloc=$NM_M live=$NM_L) naive(malloc=$NU_M live=$NU_L) — exclusion is load-bearing"
+
+  # (24h) the fib WIN (the headline). Child (unrolled) vs parent (T22, not unrolled)
+  # on fib 38. Probe measured 2.4x on a quiet machine; this gate asserts a
+  # conservative >=1.4x (machine-noise-tolerant). Best-of-N via perf_counter.
+  # (24h) [P1a REGRESSION REFRAME] T23's fib-win timing gate is subsumed by
+  # (24f)'s byte-identity (identical emit => identical performance; no separate
+  # timing measurement needed, and a child-vs-parent timing gate would falsely
+  # fail since both unroll equally). The P1a feature gates F0-F7 follow.
+  step "(24h) [P1a] fib timing gate subsumed by (24f) byte-identity"
+  info "skipped — parent==child emit (24f) implies identical perf"
+fi
+
+# ===========================================================================
+# P1a FEATURE GATES (F0-F7) — INHERITED, now REGRESSION GUARDS for P1b. P1b must
+# keep P1a's generic-DATA feature working (the data half of monoForms is reused
+# verbatim by the defn half). monoForms: generic data -> concrete.
+# ===========================================================================
+P1A="$ROOT/talma_p1a/test"
+
+# helper: compile a P1a fixture via child B, assemble, link -> binary at $2.
+p1abuild() { # $1=fixture $2=outbin  -> 0 ok, else fail-caller
+  "$SCRATCH/B" < "$1" > "$SCRATCH/p1a.clif" 2>"$SCRATCH/p1a.err" || return 1
+  [ -s "$SCRATCH/p1a.clif" ] || return 1
+  "$ASM" "$SCRATCH/p1a.clif" "$SCRATCH/p1a.o" >/dev/null 2>&1 || return 1
+  cc -o "$2" "$SCRATCH/p1a.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+# (F0) assembler-extension regression: tier23 frozen seed assembles + the self-
+# emit is byte-identical under the $-extended assembler (additive change, no
+# existing CLIF reparses differently). This is the step-0 gate, re-fired here.
+step "(F0) assembler \$-extension: tier23 frozen self-emit byte-identical"
+"$ASM" "$ROOT/talma_tier23/frozen.clif" "$SCRATCH/t23.o" >/dev/null 2>&1 || fail "(F0) assembler on tier23 frozen.clif"
+cc -o "$SCRATCH/t23" "$SCRATCH/t23.o" >/dev/null 2>&1 || fail "(F0) cc tier23"
+"$SCRATCH/t23" < "$ROOT/talma_tier23/src/compiler.talma" > "$SCRATCH/t23_self.clif" 2>/dev/null || fail "(F0) tier23 self-emit"
+cmp -s "$SCRATCH/t23_self.clif" "$ROOT/talma_tier23/frozen.clif" || fail "(F0) tier23 self-emit NOT byte-identical under extended assembler — the \$ change perturbed existing CLIF"
+ok
+
+# (F1) two-instantiation feature fixture: (Lst i64) + (Lst Box) in one program;
+# ctors, matches, per-instantiation accessors, runs correct (exit 0). The churn
+# arm (F1') asserts the i64 instantiation is RC-flat (LIVE 0).
+step "(F1) two-instantiation: (Lst i64)+(Lst Box) coexist, run -> exit 0"
+p1abuild "$P1A/mono_two_inst.talma" "$SCRATCH/f1" || fail "(F1) build mono_two_inst: $(head -3 "$SCRATCH/p1a.err")"
+# divergence check: per-instantiation drop walkers exist + differ on the head field
+grep -q "talmaDropLst\$i64" "$SCRATCH/p1a.clif" || fail "(F1) no talmaDropLst\$i64 minted"
+grep -q "talmaDropLst\$Box" "$SCRATCH/p1a.clif" || fail "(F1) no talmaDropLst\$Box minted"
+# cons$BoxH must inc (heap head); cons$i64H must not (prim head)
+awk '/^function %cons\$BoxH\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q talmaIncRc || fail "(F1) cons\$BoxH does NOT inc its Box head — per-instantiation divergence lost"
+awk '/^function %cons\$i64H\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q talmaIncRc && fail "(F1) cons\$i64H INCS its i64 head — prim head wrongly treated as heap" || true
+set +e; "$SCRATCH/f1"; f1ec=$?; set -e
+[ "$f1ec" -eq 0 ] || fail "(F1) mono_two_inst exited $f1ec, expected 0"
+ok
+
+step "(F1') i64-instantiation churn flat: LIVE 0 under interposer"
+p1abuild "$P1A/mono_churn.talma" "$SCRATCH/f1c" || fail "(F1') build mono_churn"
+set +e; ( LD_PRELOAD="$SCRATCH/t23mc.so" "$SCRATCH/f1c" 2>"$SCRATCH/f1cmem" ); f1cec=$?; set -e
+read _ F1C_M F1C_F F1C_L < <(grep '^MFL ' "$SCRATCH/f1cmem"); :
+[ "$f1cec" -eq 0 ] || fail "(F1') mono_churn exited $f1cec, expected 0"
+[ "${F1C_L:-x}" = "0" ] || fail "(F1') mono_churn LIVE=$F1C_L, expected 0 — minted talmaDropLst\$i64 does not balance allocs"
+info "malloc=$F1C_M free=$F1C_F live=$F1C_L"
+
+# (F2) §1.6 coherence / Nil-immediate fixture + the 21d-style UAF address-assert.
+# nil$i64 lowers to immediate 1 (zero-alloc); an induced immediate-deref faults
+# at 0xfffffffffffffff9 (immediate 1 - header offset). Built below in mono_coherence.
+step "(F2) Nil\$i64 immediate coherence: nil\$i64 zero-alloc + run -> exit 42"
+p1abuild "$P1A/mono_coherence.talma" "$SCRATCH/f2" || fail "(F2) build mono_coherence: $(head -3 "$SCRATCH/p1a.err")"
+# nil$i64 body must be pure arithmetic (ishl/bor), NO malloc
+awk '/^function %nil\$i64\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q 'call.*malloc' && fail "(F2) nil\$i64 calls malloc — NOT an immediate (coherence broken)" || true
+awk '/^function %nil\$i64\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q 'bor' || fail "(F2) nil\$i64 has no bor — not the (id<<1)|1 immediate"
+set +e; "$SCRATCH/f2"; f2ec=$?; set -e
+[ "$f2ec" -eq 42 ] || fail "(F2) mono_coherence exited $f2ec, expected 42 (Nil immediate / Cons heap dispatch agree)"
+ok
+
+# (F3) vtTypeTag ordinal gate: minted types' tags asserted Probe-0-style.
+step "(F3) minted-type tag ordinals: Box=100 Lst\$i64=101 Lst\$Box=102 -> exit 42"
+p1abuild "$P1A/mono_tags.talma" "$SCRATCH/f3" || fail "(F3) build mono_tags: $(head -3 "$SCRATCH/p1a.err")"
+set +e; "$SCRATCH/f3"; f3ec=$?; set -e
+[ "$f3ec" -eq 42 ] || fail "(F3) mono_tags exited $f3ec, expected 42 (minted tag ordinal mismatch; see fixture exits 81-84)"
+# stability across compiler generations: child B and child A emit identical clif
+"$SCRATCH/A" < "$P1A/mono_tags.talma" > "$SCRATCH/f3_a.clif" 2>/dev/null
+cmp -s "$SCRATCH/p1a.clif" "$SCRATCH/f3_a.clif" || fail "(F3) mono_tags emit differs across compiler generations — tag ordering not deterministic"
+ok
+
+# (F4) hand-mono equivalence: the generic (Lst Box) fixture's minted CLIF is
+# byte-identical (after $-name normalization + canonical function sort) to a
+# hand-written LstB twin. Proves mono output == hand-written.
+step "(F4) hand-mono equivalence: generic vs hand CLIF byte-identical (normalized)"
+"$SCRATCH/B" < "$P1A/test_eq/gen_box.talma" > "$SCRATCH/eq_gen.clif" 2>/dev/null || fail "(F4) gen_box emit"
+"$SCRATCH/B" < "$P1A/test_eq/hand_box.talma" > "$SCRATCH/eq_hand.clif" 2>/dev/null || fail "(F4) hand_box emit"
+sed -E 's/talmaDropLst\$Box/talmaDropLstB/g; s/tagCons\$Box/tagConsB/g; s/tagNil\$Box/tagNilB/g; s/Cons\$Box/ConsB/g; s/Nil\$Box/NilB/g; s/cons\$Box/consB/g; s/nil\$Box/nilB/g; s/Lst\$Box/LstB/g' "$SCRATCH/eq_gen.clif" > "$SCRATCH/eq_gen_norm.clif"
+awk 'BEGIN{RS="";FS="\n"} /^function/{print}' "$SCRATCH/eq_gen_norm.clif" | sort > "$SCRATCH/eq_gen_sorted.txt"
+awk 'BEGIN{RS="";FS="\n"} /^function/{print}' "$SCRATCH/eq_hand.clif" | sort > "$SCRATCH/eq_hand_sorted.txt"
+cmp -s "$SCRATCH/eq_gen_sorted.txt" "$SCRATCH/eq_hand_sorted.txt" || fail "(F4) generic vs hand CLIF differ after normalization — mono output is NOT what you'd write by hand"
+ok
+
+# (F5) mono-minted-instantiation fixture: (Pair i64)'s (Lst A) field mints
+# Lst$i64 in a 2nd fixpoint round (written nowhere in user source). Runs exit 0;
+# the minted type + walker exist.
+step "(F5) fixpoint mint: (Pair i64) forces Lst\$i64 (nowhere in source) -> exit 0"
+p1abuild "$P1A/mono_fixpoint.talma" "$SCRATCH/f5" || fail "(F5) build mono_fixpoint: $(head -3 "$SCRATCH/p1a.err")"
+grep -q "talmaDropPair\$i64" "$SCRATCH/p1a.clif" || fail "(F5) no talmaDropPair\$i64 minted"
+grep -q "talmaDropLst\$i64" "$SCRATCH/p1a.clif" || fail "(F5) Lst\$i64 NOT minted by fixpoint (the second-round instantiation written nowhere in source)"
+set +e; "$SCRATCH/f5"; f5ec=$?; set -e
+[ "$f5ec" -eq 0 ] || fail "(F5) mono_fixpoint exited $f5ec, expected 0"
+ok
+
+# (F6) termination guard, fire-on-fault, CAGED: polymorphic-recursive data must
+# produce the named compile-time error under a hard vmem cap — no hang, no OOM.
+step "(F6) termination guard CAGED: poly-recursive data -> errMonoDepth, no OOM"
+set +e
+( ulimit -v 2000000; "$SCRATCH/B" < "$P1A/err/poly_rec.talma" > /dev/null 2>"$SCRATCH/f6err" ); f6ec=$?
+set -e
+[ "$f6ec" -ne 0 ] || fail "(F6) poly_rec compiled (exit 0) — the depth guard did NOT fire; the fixpoint would diverge"
+grep -q "polymorphic recursion in type parameters" "$SCRATCH/f6err" || fail "(F6) poly_rec died but NOT with errMonoDepth (got: $(head -1 "$SCRATCH/f6err")) — wrong failure mode (possible OOM/hang under the cage)"
+ok
+
+# (F7) explicitness errors: bare un-type-arg'd ctor / pattern / annotation on a
+# template -> the named lexDie (errMonoBareRef), not silence or misparse.
+for fx in bare_ctor bare_annot bare_pat; do
+  step "(F7) explicitness: $fx -> errMonoBareRef"
+  set +e
+  "$SCRATCH/B" < "$P1A/err/$fx.talma" > /dev/null 2>"$SCRATCH/f7err"; f7ec=$?
+  set -e
+  [ "$f7ec" -ne 0 ] || fail "(F7) $fx compiled (exit 0) — bare generic reference was NOT rejected"
+  grep -q "requires explicit type arguments" "$SCRATCH/f7err" || fail "(F7) $fx died but not with errMonoBareRef (got: $(head -1 "$SCRATCH/f7err"))"
+  ok
+done
+
+# (F-fp) the fixed point is BLIND to the feature (PROPOSAL §1h): the compiler has
+# no generic data, so monoForms is a no-op on self-compile and clif_B==clif_C
+# (gate 8) already passed. This is the gate-too-loose backstop, named as such —
+# the freeze is carried by F1-F7 above, NOT the fixed point.
+step "(F-fp) fixed-point blindness named: monoForms no-op on self-compile (carried by F1-F7)"
+info "expected (PROPOSAL §1h) — compiler source is i64-monoculture, no template exists"
+
+# ===========================================================================
+# P1b FEATURE GATES (F1b-F8, PROPOSAL §5). monoForms generic-DEFN half.
+# ===========================================================================
+P1B="$ROOT/talma_p1b/test"
+
+# (F1b) two-instantiation generic defn: lenL called at (Lst i64) and (Lst Box);
+# both mapIncL$i64/$Box mint, self-calls mangled, run correct.
+step "(F1b) two-instantiation generic defn: lenL\$i64 + lenL\$Box -> exit 0"
+p1abuild "$P1B/mono_defn_two.talma" "$SCRATCH/f1b" || fail "(F1b) build mono_defn_two: $(head -3 "$SCRATCH/p1a.err")"
+grep -q "%lenL\$i64" "$SCRATCH/p1a.clif" || fail "(F1b) lenL\$i64 not minted"
+grep -q "%lenL\$Box" "$SCRATCH/p1a.clif" || fail "(F1b) lenL\$Box not minted"
+# the self-call inside each minted defn must be mangled to its own instantiation
+awk '/^function %lenL\$i64\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q "lenL\$i64" || fail "(F1b) lenL\$i64 self-call not mangled to lenL\$i64"
+awk '/^function %lenL\$Box\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif" | grep -q "lenL\$Box" || fail "(F1b) lenL\$Box self-call not mangled to lenL\$Box"
+set +e; "$SCRATCH/f1b"; f1bec=$?; set -e
+[ "$f1bec" -eq 0 ] || fail "(F1b) mono_defn_two exited $f1bec, expected 0"
+ok
+
+# (F2b) cross-defn transitive fixpoint: main calls only (process i64); helper$i64,
+# mkList$i64, Lst$i64 must all mint TRANSITIVELY (none written at top level).
+step "(F2b) transitive fixpoint: process i64 mints helper\$i64+mkList\$i64+Lst\$i64 -> exit 0"
+p1abuild "$P1B/mono_defn_transitive.talma" "$SCRATCH/f2b" || fail "(F2b) build mono_defn_transitive: $(head -3 "$SCRATCH/p1a.err")"
+grep -q "%process\$i64" "$SCRATCH/p1a.clif" || fail "(F2b) process\$i64 not minted"
+grep -q "%helper\$i64"  "$SCRATCH/p1a.clif" || fail "(F2b) helper\$i64 NOT minted transitively (never called at top level — the cross-defn fixpoint failed to discover it from process's body)"
+grep -q "%mkList\$i64"  "$SCRATCH/p1a.clif" || fail "(F2b) mkList\$i64 NOT minted transitively"
+grep -q "%talmaDropLst\$i64" "$SCRATCH/p1a.clif" || fail "(F2b) Lst\$i64 NOT minted transitively (data inst from a substituted defn body)"
+set +e; "$SCRATCH/f2b"; f2bec=$?; set -e
+[ "$f2bec" -eq 0 ] || fail "(F2b) mono_defn_transitive exited $f2bec, expected 0"
+ok
+
+# (F3b) defn-instantiation determinism: the transitive fixture compiled by child
+# A and child B -> byte-identical CLIF (mint order deterministic; defn+data tags).
+step "(F3b) defn-mint determinism: transitive fixture clif identical across A and B"
+"$SCRATCH/A" < "$P1B/mono_defn_transitive.talma" > "$SCRATCH/f3b_a.clif" 2>/dev/null || fail "(F3b) child-A emit"
+"$SCRATCH/B" < "$P1B/mono_defn_transitive.talma" > "$SCRATCH/f3b_b.clif" 2>/dev/null || fail "(F3b) child-B emit"
+cmp -s "$SCRATCH/f3b_a.clif" "$SCRATCH/f3b_b.clif" || fail "(F3b) transitive fixture emit differs across compiler generations — defn/data mint order not deterministic"
+ok
+
+# (F4b) hand-mono equivalence, DEFN side, PER-FUNCTION (the P1a lesson — emit
+# order differs, per-function compare is the real test). Generic mapId$Box's
+# minted defn (incl RC injection) is byte-identical to a hand-written mapIdB
+# after $-name normalization + per-function sort.
+step "(F4b) hand-mono equivalence (defn, per-function): mapId\$Box == mapIdB"
+"$SCRATCH/B" < "$P1B/eq/gen_defn.talma" > "$SCRATCH/eqg.clif" 2>/dev/null || fail "(F4b) gen_defn emit"
+"$SCRATCH/B" < "$P1B/eq/hand_defn.talma" > "$SCRATCH/eqh.clif" 2>/dev/null || fail "(F4b) hand_defn emit"
+sed -E 's/mapId\$Box/mapIdB/g; s/talmaDropLst\$Box/talmaDropLstB/g; s/tagCons\$Box/tagConsB/g; s/tagNil\$Box/tagNilB/g; s/Cons\$Box/ConsB/g; s/Nil\$Box/NilB/g; s/cons\$Box/consB/g; s/nil\$Box/nilB/g; s/Lst\$Box/LstB/g' "$SCRATCH/eqg.clif" > "$SCRATCH/eqg_norm.clif"
+awk 'BEGIN{RS="";FS="\n"} /^function/{print}' "$SCRATCH/eqg_norm.clif" | sort > "$SCRATCH/eqg_fns.txt"
+awk 'BEGIN{RS="";FS="\n"} /^function/{print}' "$SCRATCH/eqh.clif" | sort > "$SCRATCH/eqh_fns.txt"
+cmp -s "$SCRATCH/eqg_fns.txt" "$SCRATCH/eqh_fns.txt" || fail "(F4b) generic-defn vs hand-defn function bodies DIFFER (per-function, normalized) — mono introduces RC divergence on the defn side"
+ok
+
+# (F6b) termination guard on DEFN polymorphic recursion, CAGED: a defn recursing
+# at a deeper type ((loop A) calling (loop (Lst A) ..)) -> errMonoDepth, no OOM.
+step "(F6b) defn poly-recursion guard CAGED: (loop A) -> errMonoDepth, no OOM"
+set +e
+( ulimit -v 2000000; "$SCRATCH/B" < "$P1B/err/defn_poly_rec.talma" > /dev/null 2>"$SCRATCH/f6berr" ); f6bec=$?
+set -e
+[ "$f6bec" -ne 0 ] || fail "(F6b) defn_poly_rec compiled (exit 0) — defn depth guard did NOT fire; the defn fixpoint would diverge"
+grep -q "polymorphic recursion in type parameters" "$SCRATCH/f6berr" || fail "(F6b) defn_poly_rec died but NOT with errMonoDepth (got: $(head -1 "$SCRATCH/f6berr")) — wrong failure mode (possible OOM under cage)"
+ok
+
+# (F7b) explicitness errors on generic-defn calls: wrong type-arg count, bare ref.
+for fx in defn_wrong_count defn_bare_ref; do
+  step "(F7b) explicitness: $fx -> errMonoBareRef"
+  set +e
+  "$SCRATCH/B" < "$P1B/err/$fx.talma" > /dev/null 2>"$SCRATCH/f7berr"; f7bec=$?
+  set -e
+  [ "$f7bec" -ne 0 ] || fail "(F7b) $fx compiled (exit 0) — generic-defn explicitness violation NOT rejected"
+  grep -q "requires explicit type arguments" "$SCRATCH/f7berr" || fail "(F7b) $fx died but not with errMonoBareRef (got: $(head -1 "$SCRATCH/f7berr"))"
+  ok
+done
+
+# (F8) mono-meets-GATE-A (the deliberate fixture, §4.1). mapId$i64's Cons$i64
+# reconstruct must TRANSMUTE to in-place stores (no malloc on the reused cell),
+# churn LIVE=0. The expectation NAMED before firing: GATE-A fires (resultIsCtorOf
+# keys on cons$i64, invariant under mono) -> the reuse recipe survives mono, the
+# pre-P4 signal.
+step "(F8) mono-meets-GATE-A: mapId\$i64 reconstruct transmutes, churn LIVE=0"
+p1abuild "$P1B/mono_gatea.talma" "$SCRATCH/f8" || fail "(F8) build mono_gatea: $(head -3 "$SCRATCH/p1a.err")"
+# the reconstruct block of mapId$i64 must contain an in-place store to the
+# scrutinee, NOT a cons$i64 constructor CALL (transmute fired).
+F8BLK=$(awk '/^function %mapId\$i64\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/p1a.clif")
+echo "$F8BLK" | grep -qE 'store\.i64' || fail "(F8) mapId\$i64 has NO in-place store — GATE-A did NOT transmute (expectation §4.1 was that it WOULD; the reuse recipe did NOT survive mono — informative failure for P4)"
+echo "$F8BLK" | grep -E 'call fn[0-9]+\(' | grep -q 'cons\$i64' && fail "(F8) mapId\$i64's reconstruct still CALLS cons\$i64 — transmute did not replace the alloc" || true
+set +e; ( LD_PRELOAD="$SCRATCH/t23mc.so" "$SCRATCH/f8" 2>"$SCRATCH/f8mem" ); f8ec=$?; set -e
+read _ F8_M F8_F F8_L < <(grep '^MFL ' "$SCRATCH/f8mem"); :
+[ "$f8ec" -eq 0 ] || fail "(F8) mono_gatea exited $f8ec, expected 0"
+[ "${F8_L:-x}" = "0" ] || fail "(F8) mono_gatea LIVE=$F8_L, expected 0 — transmute fired but reuse is not flat"
+info "GATE-A FIRED on mapId\$i64 (in-place transmute, LIVE=0) — reuse recipe survives mono, pre-P4 signal POSITIVE"
+
+# (F-fp-b) P1b fixed point also blind (§1f): no generic defn in compiler source.
+step "(F-fp-b) P1b fixed-point blindness: monoForms defn-arm no-op on self-compile"
+info "expected (§1f) — compiler containers are raw-i64, no generic defn; freeze carried by F1b-F8"
+
+# ===========================================================================
+# s1 FEATURE GATES (G1-G10). Each has a positive arm on child B and a
+# fire-on-fault arm that sed-mutates the compiler source (match-nonempty
+# assertion), rebuilds a fault compiler from parent P, and requires the gate
+# to fail under the induced fault.
+# ===========================================================================
+S1T="$ROOT/talma_s1/test"
+
+cat > "$SCRATCH/s1mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/s1mc.so" "$SCRATCH/s1mc.c" -ldl >/dev/null 2>&1 || fail "(s1) interposer build failed"
+
+s1compile() { # $1=compiler $2=fixture $3=outbin $4=clifout
+  local comp=$1 fx=$2 bin=$3 clif=$4
+  set +e
+  ( ulimit -v 4000000; "$comp" < "$fx" > "$clif" 2>"$SCRATCH/s1.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/s1.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/s1.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+s1run_mc() { # $1=binary -> sets EC MALLOC FREE LIVE
+  set +e
+  ( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" "$1" >"$SCRATCH/s1.out" 2>"$SCRATCH/s1.mem" )
+  EC=$?
+  set -e
+  read _ MALLOC FREE LIVE < <(grep '^MFL ' "$SCRATCH/s1.mem" || true); :
+}
+
+s1faultcomp() { # $1=mutated source $2=out binary
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/P" < "$1" > "$SCRATCH/fc.clif" 2>"$SCRATCH/fc.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || fail "(s1) fault compiler source did not compile: $(head -2 "$SCRATCH/fc.err")"
+  [ -s "$SCRATCH/fc.clif" ] || fail "(s1) fault compiler emit empty"
+  "$ASM" "$SCRATCH/fc.clif" "$SCRATCH/fc.o" >/dev/null 2>&1 || fail "(s1) assembler on fault compiler"
+  cc -o "$2" "$SCRATCH/fc.o" >/dev/null 2>&1 || fail "(s1) cc fault compiler"
+}
+
+step "(s1-model) talma_strings/model/run.sh: exit 0, six PASS, three rule-drops caught"
+if ! MODEL_OUT=$(bash "$ROOT/talma_strings/model/run.sh"); then
+  fail "(s1-model) model/run.sh exited nonzero"
+fi
+PASS_N=$(printf '%s\n' "$MODEL_OUT" | grep -c ' PASS$' || true)
+[ "$PASS_N" -eq 6 ] || fail "(s1-model) expected 6 PASS lines, got $PASS_N"
+DROP_N=$(printf '%s\n' "$MODEL_OUT" | grep -c 'ok (caught by ' || true)
+[ "$DROP_N" -eq 3 ] || fail "(s1-model) expected 3 rule-drops caught, got $DROP_N"
+ok
+
+# G1 literal validation: compile-time UTF-8 check.
+step "(G1) literal validation: raw C3 A9 accepted; 0x80/C0 AF/ED A0 80/E2 82 rejected"
+s1compile "$SCRATCH/B" "$S1T/lit_utf8.talma" "$SCRATCH/g1bin" "$SCRATCH/g1.clif" \
+  || fail "(G1) well-formed raw C3 A9 literal did not compile/link"
+[ "$("$SCRATCH/g1bin")" = "2 195 169 " ] \
+  || fail "(G1) expected '2 195 169 ', got '$( "$SCRATCH/g1bin" )'"
+for bad in lit_bad_80 lit_bad_overlong lit_bad_surrogate lit_bad_trunc; do
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/B" < "$S1T/$bad.talma" > "$SCRATCH/g1bad.clif" 2>"$SCRATCH/g1bad.err" )
+  bec=$?
+  set -e
+  [ "$bec" -ne 0 ] || fail "(G1) $bad compiled (exit 0) — ill-formed literal accepted"
+  [ ! -s "$SCRATCH/g1bad.clif" ] || fail "(G1) $bad wrote a .clif before rejection"
+  grep -q 'ill-formed UTF-8' "$SCRATCH/g1bad.err" \
+    || fail "(G1) $bad diagnostic missing: $(head -1 "$SCRATCH/g1bad.err")"
+done
+sed 's/(icmpEq (utf8Valid p len) 0)/(icmpEq 0 1)/' "$SRC" > "$SCRATCH/g1mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g1mut.talma"; then fail "(G1) sed matched nothing — utf8Valid call text changed"; fi
+s1faultcomp "$SCRATCH/g1mut.talma" "$SCRATCH/F1C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/F1C" < "$S1T/lit_bad_80.talma" > "$SCRATCH/g1f.clif" 2>"$SCRATCH/g1f.err" )
+fec=$?
+set -e
+[ "$fec" -eq 0 ] || fail "(G1) fault compiler rejected 0x80 (exit $fec) — utf8Valid removal had no effect"
+[ -s "$SCRATCH/g1f.clif" ] || fail "(G1) fault compiler produced empty .clif"
+ok
+
+# G2 cell layout.
+step "(G2) layout: rc=1 type_tag=0 size=11 ctor_id=0 len=3 bytes=195,169,65"
+s1compile "$SCRATCH/B" "$S1T/layout.talma" "$SCRATCH/g2bin" "$SCRATCH/g2.clif" \
+  || fail "(G2) layout fixture did not compile/link"
+printf '1 0 11 0 3 195 169 65 \n' > "$SCRATCH/g2.exp"
+set +e; "$SCRATCH/g2bin" > "$SCRATCH/g2.out"; g2rc=$?; set -e
+[ "$g2rc" -eq 0 ] || fail "(G2) layout fixture exited $g2rc"
+cmp -s "$SCRATCH/g2.out" "$SCRATCH/g2.exp" \
+  || fail "(G2) layout mismatch: got '$(cat "$SCRATCH/g2.out")'"
+sed 's/(iadd len 8) (iadd base 8)/(iadd len 7) (iadd base 8)/' "$SRC" > "$SCRATCH/g2mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g2mut.talma"; then fail "(G2) sed matched nothing — size bias text changed"; fi
+s1faultcomp "$SCRATCH/g2mut.talma" "$SCRATCH/F2C"
+s1compile "$SCRATCH/F2C" "$S1T/layout.talma" "$SCRATCH/g2fbin" "$SCRATCH/g2f.clif" \
+  || fail "(G2) fault compiler failed on layout fixture"
+set +e; "$SCRATCH/g2fbin" > "$SCRATCH/g2f.out"; g2frc=$?; set -e
+if [ "$g2frc" -eq 0 ] && cmp -s "$SCRATCH/g2f.out" "$SCRATCH/g2.exp"; then
+  fail "(G2) size-bias fault did not change layout output"
+fi
+ok
+
+# G3 checked indexing.
+step "(G3) checked indexing: in-bounds values 195,169,65; OOB exits 136"
+s1compile "$SCRATCH/B" "$S1T/idx_ok.talma" "$SCRATCH/g3bin" "$SCRATCH/g3.clif" \
+  || fail "(G3) idx_ok did not compile/link"
+set +e; "$SCRATCH/g3bin" >/dev/null; g3rc=$?; set -e
+[ "$g3rc" -eq 0 ] || fail "(G3) idx_ok exited $g3rc"
+for oob in oob_len oob_len5 oob_neg1 oob_neg100; do
+  s1compile "$SCRATCH/B" "$S1T/$oob.talma" "$SCRATCH/g3o" "$SCRATCH/g3o.clif" \
+    || fail "(G3) $oob did not compile/link"
+  set +e; "$SCRATCH/g3o" >/dev/null; oec=$?; set -e
+  [ "$oec" -eq 136 ] || fail "(G3) $oob exited $oec, expected 136"
+done
+sed 's/(iand (icmpGe i 0) (icmpLt i (loadI64 s)))/1/' "$SRC" > "$SCRATCH/g3mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g3mut.talma"; then fail "(G3) sed matched nothing — bounds compare text changed"; fi
+s1faultcomp "$SCRATCH/g3mut.talma" "$SCRATCH/F3C"
+s1compile "$SCRATCH/F3C" "$S1T/oob_len.talma" "$SCRATCH/g3fbin" "$SCRATCH/g3f.clif" \
+  || fail "(G3) fault compiler failed on oob_len"
+set +e; "$SCRATCH/g3fbin" >/dev/null; g3frc=$?; set -e
+[ "$g3frc" -ne 136 ] || fail "(G3) fault compiler still exited 136 on out-of-bounds index"
+ok
+
+# G4 copy length bounds.
+step "(G4) copy: empty len 0 drops flat; -1 and 4294967288 exit 136"
+s1compile "$SCRATCH/B" "$S1T/copy_empty.talma" "$SCRATCH/g4bin" "$SCRATCH/g4.clif" \
+  || fail "(G4) copy_empty did not compile/link"
+s1run_mc "$SCRATCH/g4bin"
+[ "$EC" -eq 0 ] || fail "(G4) copy_empty exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "1 1 0" ] \
+  || fail "(G4) copy_empty MFL=$MALLOC $FREE $LIVE, expected 1 1 0"
+s1compile "$SCRATCH/B" "$S1T/copy_valid.talma" "$SCRATCH/g4vbin" "$SCRATCH/g4v.clif" \
+  || fail "(G4) copy_valid did not compile/link"
+set +e; "$SCRATCH/g4vbin" >/dev/null; g4vrc=$?; set -e
+[ "$g4vrc" -eq 0 ] || fail "(G4) copy_valid exited $g4vrc"
+for neg in copy_neg copy_big; do
+  s1compile "$SCRATCH/B" "$S1T/$neg.talma" "$SCRATCH/g4n" "$SCRATCH/g4n.clif" \
+    || fail "(G4) $neg did not compile/link"
+  set +e; "$SCRATCH/g4n" >/dev/null; nec=$?; set -e
+  [ "$nec" -eq 136 ] || fail "(G4) $neg exited $nec, expected 136"
+done
+sed 's/(ior (icmpLt len 0) (icmpGt len 4294967287))/(icmpGt len 4294967287)/' "$SRC" > "$SCRATCH/g4mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g4mut.talma"; then fail "(G4) sed matched nothing — length compare text changed"; fi
+s1faultcomp "$SCRATCH/g4mut.talma" "$SCRATCH/F4C"
+s1compile "$SCRATCH/F4C" "$S1T/copy_neg.talma" "$SCRATCH/g4fbin" "$SCRATCH/g4f.clif" \
+  || fail "(G4) fault compiler failed on copy_neg"
+set +e; ( ulimit -v 4000000; "$SCRATCH/g4fbin" >/dev/null 2>&1 ); g4frc=$?; set -e
+[ "$g4frc" -ne 136 ] || fail "(G4) fault compiler still exited 136 on negative len"
+ok
+
+# G5 drop and poison extent.
+step "(G5) drop: flat MFL 1 1 0; valgrind clean; native poison read 0xAA"
+s1compile "$SCRATCH/B" "$S1T/drop3.talma" "$SCRATCH/g5bin" "$SCRATCH/g5.clif" \
+  || fail "(G5) drop3 did not compile/link"
+s1run_mc "$SCRATCH/g5bin"
+[ "$EC" -eq 0 ] || fail "(G5) drop3 exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "1 1 0" ] \
+  || fail "(G5) drop3 MFL=$MALLOC $FREE $LIVE, expected 1 1 0"
+if command -v valgrind >/dev/null 2>&1; then
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/g5bin" >/dev/null 2>"$SCRATCH/g5vg" \
+    || fail "(G5) valgrind reported errors on len%8!=0 drop: $(grep -E 'ERROR SUMMARY|Invalid|definitely lost' "$SCRATCH/g5vg" | head -3)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/g5vg" || fail "(G5) valgrind summary not 0 errors"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/g5vg" || fail "(G5) valgrind reports invalid read/write"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/g5vg" || fail "(G5) valgrind reports definite leak"
+else
+  info "valgrind not installed — G5 memcheck arm skipped on this host"
+fi
+s1compile "$SCRATCH/B" "$S1T/poison.talma" "$SCRATCH/g5pbin" "$SCRATCH/g5p.clif" \
+  || fail "(G5) poison fixture did not compile/link"
+set +e; "$SCRATCH/g5pbin" >/dev/null; g5prc=$?; set -e
+[ "$g5prc" -eq 0 ] || fail "(G5) native poison-read fixture exited $g5prc (tail not 0xAA)"
+sed 's/(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))/0/' "$SRC" > "$SCRATCH/g5mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g5mut.talma"; then fail "(G5) sed matched nothing — poison tail call text changed"; fi
+s1faultcomp "$SCRATCH/g5mut.talma" "$SCRATCH/F5C"
+s1compile "$SCRATCH/F5C" "$S1T/poison.talma" "$SCRATCH/g5fbin" "$SCRATCH/g5f.clif" \
+  || fail "(G5) fault compiler failed on poison fixture"
+set +e; "$SCRATCH/g5fbin" >/dev/null; g5frc=$?; set -e
+[ "$g5frc" -ne 0 ] || fail "(G5) tail-poison removal still read 0xAA on the native fixture"
+ok
+
+# G6 sharing (dec-below-zero).
+step "(G6) sharing: balanced exits 0, fault exits 135 from talmaDecRc"
+s1compile "$SCRATCH/B" "$S1T/share_balanced.talma" "$SCRATCH/g6bbin" "$SCRATCH/g6b.clif" \
+  || fail "(G6) share_balanced did not compile/link"
+set +e; "$SCRATCH/g6bbin" >/dev/null; g6brc=$?; set -e
+[ "$g6brc" -eq 0 ] || fail "(G6) share_balanced exited $g6brc, expected 0"
+s1compile "$SCRATCH/B" "$S1T/share_fault.talma" "$SCRATCH/g6fbin" "$SCRATCH/g6f.clif" \
+  || fail "(G6) share_fault did not compile/link"
+set +e; "$SCRATCH/g6fbin" >/dev/null; g6frc=$?; set -e
+[ "$g6frc" -eq 135 ] || fail "(G6) share_fault exited $g6frc, expected 135"
+ok
+
+# G7 interposer flatness and leak backstop.
+step "(G7) interposer flat MFL 25 25 0; M3-borrow fault leaks (LIVE > 0)"
+s1compile "$SCRATCH/B" "$S1T/flat_25.talma" "$SCRATCH/g7bin" "$SCRATCH/g7.clif" \
+  || fail "(G7) flat_25 did not compile/link"
+s1run_mc "$SCRATCH/g7bin"
+[ "$EC" -eq 0 ] || fail "(G7) flat_25 exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "25 25 0" ] \
+  || fail "(G7) flat_25 MFL=$MALLOC $FREE $LIVE, expected 25 25 0"
+sed 's/(paramEscapesFixArgsBorrow args n 0 np nl sigs)/(paramEscapesFixArgsAny args n 0 np nl sigs)/' "$SRC" > "$SCRATCH/g7mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g7mut.talma"; then fail "(G7) sed matched nothing — M3 borrow arm text changed"; fi
+s1faultcomp "$SCRATCH/g7mut.talma" "$SCRATCH/F7C"
+s1compile "$SCRATCH/F7C" "$S1T/flat_25.talma" "$SCRATCH/g7fbin" "$SCRATCH/g7f.clif" \
+  || fail "(G7) fault compiler failed on flat_25"
+s1run_mc "$SCRATCH/g7fbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(G7) M3-borrow fault stayed flat (LIVE=$LIVE) — leak backstop did not fire"
+ok
+
+# G8 non-self-supplied runtime drop.
+step "(G8) external drop fixture: dropW calls talmaDropString; prelude supplies externs"
+s1compile "$SCRATCH/B" "$S1T/wc_field.talma" "$SCRATCH/g8bin" "$SCRATCH/g8.clif" \
+  || fail "(G8) wc_field did not compile/link"
+awk '/^function %talmaDropW\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/g8.clif" \
+  | grep -q 'talmaDropString' || fail "(G8) %talmaDropW does not call talmaDropString"
+set +e; "$SCRATCH/g8bin" >/dev/null; g8rc=$?; set -e
+[ "$g8rc" -eq 0 ] || fail "(G8) wc_field exited $g8rc"
+s1compile "$SCRATCH/B" "$S1T/wc_field_nosupply.talma" "$SCRATCH/g8nbin" "$SCRATCH/g8n.clif" \
+  || fail "(G8) wc_field_nosupply did not compile/link"
+set +e; "$SCRATCH/g8nbin" >/dev/null; g8nrc=$?; set -e
+[ "$g8nrc" -eq 0 ] || fail "(G8) wc_field_nosupply exited $g8nrc"
+sed 's/(injectStrPrelude formsP0)/formsP0/' "$SRC" > "$SCRATCH/g8mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g8mut.talma"; then fail "(G8) sed matched nothing — prelude injection text changed"; fi
+s1faultcomp "$SCRATCH/g8mut.talma" "$SCRATCH/F8C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/F8C" < "$S1T/wc_field.talma" > "$SCRATCH/g8f.clif" 2>"$SCRATCH/g8f.err" )
+g8fec=$?
+set -e
+[ "$g8fec" -ne 0 ] || fail "(G8) prelude-disabled compiler still compiled wc_field"
+grep -q 'unknown function' "$SCRATCH/g8f.err" \
+  || fail "(G8) prelude-disabled failure was not unknown function: $(head -1 "$SCRATCH/g8f.err")"
+ok
+
+# G9 transmute exclusion (M4).
+step "(G9) transmute exclusion: %f has no store.i64; string intact; flat; fault fires"
+s1compile "$SCRATCH/B" "$S1T/g9_transmute.talma" "$SCRATCH/g9bin" "$SCRATCH/g9.clif" \
+  || fail "(G9) g9_transmute did not compile/link"
+g9st=$(awk '/^function %f\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/g9.clif" | grep -c 'store.i64' || true)
+[ "$g9st" -eq 0 ] || fail "(G9) %f has $g9st store.i64 — String cell entered transmute"
+s1run_mc "$SCRATCH/g9bin"
+[ "$EC" -eq 0 ] || fail "(G9) g9_transmute exited $EC (string len/bytes not intact or value check failed)"
+[ "${LIVE:-x}" = "0" ] || fail "(G9) g9_transmute LIVE=$LIVE, expected 0 (interposer not flat)"
+sed 's/(icmpEq (tagOf (pTy p)) (tagDataType))/1/' "$SRC" > "$SCRATCH/g9mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g9mut.talma"; then fail "(G9) sed matched nothing — M4 tagDataType guard text changed"; fi
+s1faultcomp "$SCRATCH/g9mut.talma" "$SCRATCH/F9C"
+s1compile "$SCRATCH/F9C" "$S1T/g9_transmute.talma" "$SCRATCH/g9fbin" "$SCRATCH/g9f.clif" \
+  || fail "(G9) fault compiler failed on g9_transmute"
+g9fst=$(awk '/^function %f\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/g9f.clif" | grep -c 'store.i64' || true)
+set +e; "$SCRATCH/g9fbin" >/dev/null; g9frc=$?; set -e
+if [ "$g9fst" -eq 0 ] && [ "$g9frc" -eq 0 ]; then
+  fail "(G9) M4 guard removal did not change %f (stores=$g9fst exit=$g9frc)"
+fi
+ok
+
+# G10 String field in a user data type.
+# Positive fixture reads the String field via the synthesized accessor and is
+# flat (MFL 2 2 0). Note: injected String->0 in isHeapTypeName removes both the
+# dropW String drop and the accessor inc; on a fixture that drops the accessor
+# result the two removals cancel in RC net, so the fault arm uses the same data
+# shape but reads the synthesized integer accessor: there the fault removes only
+# dropW's String drop and the string cell leaks (MFL 2 1 1, LIVE 1).
+step "(G10) String field: dropW calls talmaDropString; MFL 2 2 0; fault LIVE 1"
+s1compile "$SCRATCH/B" "$S1T/w_field.talma" "$SCRATCH/g10bin" "$SCRATCH/g10.clif" \
+  || fail "(G10) w_field did not compile/link"
+awk '/^function %talmaDropW\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/g10.clif" \
+  | grep -q 'talmaDropString' || fail "(G10) %talmaDropW does not call talmaDropString"
+s1run_mc "$SCRATCH/g10bin"
+[ "$EC" -eq 0 ] || fail "(G10) w_field exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "2 2 0" ] \
+  || fail "(G10) w_field MFL=$MALLOC $FREE $LIVE, expected 2 2 0"
+s1compile "$SCRATCH/B" "$S1T/w_field_fault.talma" "$SCRATCH/g10f0bin" "$SCRATCH/g10f0.clif" \
+  || fail "(G10) w_field_fault did not compile/link under B"
+s1run_mc "$SCRATCH/g10f0bin"
+[ "${LIVE:-x}" = "0" ] || fail "(G10) w_field_fault under B LIVE=$LIVE, expected 0"
+sed 's#(sliceEqCstr tp tl (addrOf tyI8Name))#(ior (sliceEqCstr tp tl (addrOf tyStringName)) (sliceEqCstr tp tl (addrOf tyI8Name)))#' "$SRC" > "$SCRATCH/g10mut.talma"
+if cmp -s "$SRC" "$SCRATCH/g10mut.talma"; then fail "(G10) sed matched nothing — isHeapTypeName first arm text changed"; fi
+s1faultcomp "$SCRATCH/g10mut.talma" "$SCRATCH/F10C"
+s1compile "$SCRATCH/F10C" "$S1T/w_field_fault.talma" "$SCRATCH/g10fbin" "$SCRATCH/g10f.clif" \
+  || fail "(G10) fault compiler failed on w_field_fault"
+s1run_mc "$SCRATCH/g10fbin"
+[ "${LIVE:-x}" = "1" ] \
+  || fail "(G10) String->0 fault gave MFL=$MALLOC $FREE $LIVE, expected LIVE 1"
+ok
+
+# ===========================================================================
+# s2 FEATURE GATES (V1-V14). Positive arms reuse child B; fire-on-fault arms
+# sed-mutate the s2 source (match-nonempty assertion), rebuild a fault compiler
+# from parent P, and require the gate to fail under the induced fault.
+# ===========================================================================
+S2T="$ROOT/talma_s2/test"
+
+cat > "$SCRATCH/s2mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFB %ld %ld %ld %ld\n",n,f,n-f,b); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/s2mc.so" "$SCRATCH/s2mc.c" -ldl >/dev/null 2>&1 || fail "(s2) interposer build failed"
+
+s2run_mc() { # $1=binary -> EC MALLOC FREE LIVE BYTES
+  set +e
+  ( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s2mc.so" "$1" >"$SCRATCH/s2.out" 2>"$SCRATCH/s2.mem" )
+  EC=$?
+  set -e
+  read _ MALLOC FREE LIVE BYTES < <(grep '^MFB ' "$SCRATCH/s2.mem" || true); :
+}
+
+s2run() { # $1=binary -> EC
+  set +e
+  ( ulimit -v 4000000; "$1" >/dev/null 2>&1 )
+  EC=$?
+  set -e
+}
+
+step "(V1) fixed point, prelude scan, inherited byte-identity"
+[ -s "$SCRATCH/clif_B" ] || fail "(V1) clif_B missing"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(V1) clif_A != clif_B — gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(V1) clif_B != clif_C — fixed point differs"
+VP=$(grep -c 'function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
+[ "$VP" -eq 0 ] || fail "(V1) compiler own .clif has $VP view prelude functions"
+SP=$(grep -c 'function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString' "$SCRATCH/clif_B" || true)
+[ "$SP" -eq 0 ] || fail "(V1) compiler own .clif has $SP string prelude functions"
+sed 's/(let usesView (formsUseView formsL)/(let usesView 1/' "$SRC" > "$SCRATCH/v1mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v1mut.talma"; then fail "(V1) sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v1mut.talma" "$SCRATCH/F1C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/F1C" < "$SRC" > "$SCRATCH/v1f.clif" 2>"$SCRATCH/v1f.err" )
+v1ec=$?
+set -e
+[ "$v1ec" -eq 0 ] || fail "(V1) fault compiler failed on s2 source: $(head -2 "$SCRATCH/v1f.err")"
+grep -q 'function %talmaStrView' "$SCRATCH/v1f.clif" || fail "(V1) usesView=1 fault did not inject view prelude"
+ok
+
+step "(V2) view layout: rc=1 type_tag=0 size=24 ctor_id=0 owner/bytes/view_len"
+s1compile "$SCRATCH/B" "$S2T/view_layout.talma" "$SCRATCH/v2bin" "$SCRATCH/v2.clif" \
+  || fail "(V2) view_layout did not compile/link"
+printf '1 0 24 0 2 0 0 \n' > "$SCRATCH/v2.exp"
+set +e; "$SCRATCH/v2bin" > "$SCRATCH/v2.out"; v2rc=$?; set -e
+[ "$v2rc" -eq 0 ] || fail "(V2) view_layout exited $v2rc"
+cmp -s "$SCRATCH/v2.out" "$SCRATCH/v2.exp" \
+  || fail "(V2) layout mismatch: got '$(cat "$SCRATCH/v2.out")'"
+sed 's/(storeI32 24 (iadd base 8))/(storeI32 16 (iadd base 8))/' "$SRC" > "$SCRATCH/v2mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v2mut.talma"; then fail "(V2) sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v2mut.talma" "$SCRATCH/F2C"
+s1compile "$SCRATCH/F2C" "$S2T/view_layout.talma" "$SCRATCH/v2fbin" "$SCRATCH/v2f.clif" \
+  || fail "(V2) fault compiler failed on view_layout"
+set +e; "$SCRATCH/v2fbin" > "$SCRATCH/v2f.out"; v2frc=$?; set -e
+if [ "$v2frc" -eq 0 ] && cmp -s "$SCRATCH/v2f.out" "$SCRATCH/v2.exp"; then
+  fail "(V2) size-bias fault did not change layout output"
+fi
+ok
+
+step "(V3) construction bounds: valid/empty; negative/over/overflow trap 136; no alloc on trap"
+s1compile "$SCRATCH/B" "$S2T/view_bounds_ok.talma" "$SCRATCH/v3bin" "$SCRATCH/v3.clif" \
+  || fail "(V3) view_bounds_ok did not compile/link"
+s2run "$SCRATCH/v3bin"
+[ "$EC" -eq 0 ] || fail "(V3) view_bounds_ok exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_bytes.talma" "$SCRATCH/v3mbin" "$SCRATCH/v3m.clif" \
+  || fail "(V3) view_bytes did not compile/link"
+s2run "$SCRATCH/v3mbin"
+[ "$EC" -eq 0 ] || fail "(V3) multibyte interior view exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_byte_empty.talma" "$SCRATCH/v3ebin" "$SCRATCH/v3e.clif" \
+  || fail "(V3) view_byte_empty did not compile/link"
+s2run "$SCRATCH/v3ebin"
+[ "$EC" -eq 136 ] || fail "(V3) view_byte_empty exited $EC, expected 136"
+s1compile "$SCRATCH/B" "$S2T/view_trap_alloc.talma" "$SCRATCH/v3abin" "$SCRATCH/v3a.clif" \
+  || fail "(V3) view_trap_alloc did not compile/link"
+s2run_mc "$SCRATCH/v3abin"
+[ "$EC" -eq 136 ] || fail "(V3) view_trap_alloc exited $EC, expected 136"
+[ "${MALLOC:-x} ${BYTES:-x}" = "1 27" ] \
+  || fail "(V3) trapped slice allocated or incremented: MALLOC=$MALLOC BYTES=$BYTES, expected 1 27"
+for tr in view_off_neg view_len_neg view_off_gt view_sum_gt view_off_max view_len_max view_off_min; do
+  s1compile "$SCRATCH/B" "$S2T/$tr.talma" "$SCRATCH/v3t" "$SCRATCH/v3t.clif" \
+    || fail "(V3) $tr did not compile/link"
+  s2run "$SCRATCH/v3t"
+  [ "$EC" -eq 136 ] || fail "(V3) $tr exited $EC, expected 136"
+done
+sed 's/(if (icmpGt len (isub (loadI64 s) off)) (exit 136)/(if 0 (exit 136)/' "$SRC" > "$SCRATCH/v3mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v3mut.talma"; then fail "(V3) sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v3mut.talma" "$SCRATCH/F3C"
+s1compile "$SCRATCH/F3C" "$S2T/view_sum_gt.talma" "$SCRATCH/v3fbin" "$SCRATCH/v3f.clif" \
+  || fail "(V3) fault compiler failed on view_sum_gt"
+s2run "$SCRATCH/v3fbin"
+[ "$EC" -ne 136 ] || fail "(V3) fault compiler still exited 136 on out-of-range view"
+ok
+
+step "(V4) viewLength/viewByte: C3 A9 41 slice; OOB traps 136; mask 0..255"
+s1compile "$SCRATCH/B" "$S2T/view_bytes.talma" "$SCRATCH/v4bin" "$SCRATCH/v4.clif" \
+  || fail "(V4) view_bytes did not compile/link"
+s2run "$SCRATCH/v4bin"
+[ "$EC" -eq 0 ] || fail "(V4) view_bytes exited $EC"
+for oob in view_oob_len view_oob_len5 view_oob_neg1 view_oob_neg100; do
+  s1compile "$SCRATCH/B" "$S2T/$oob.talma" "$SCRATCH/v4o" "$SCRATCH/v4o.clif" \
+    || fail "(V4) $oob did not compile/link"
+  s2run "$SCRATCH/v4o"
+  [ "$EC" -eq 136 ] || fail "(V4) $oob exited $EC, expected 136"
+done
+sed 's/(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))/(if 1/' "$SRC" > "$SCRATCH/v4mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v4mut.talma"; then fail "(V4) byte-bounds sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v4mut.talma" "$SCRATCH/F4C"
+s1compile "$SCRATCH/F4C" "$S2T/view_oob_len.talma" "$SCRATCH/v4fbin" "$SCRATCH/v4f.clif" \
+  || fail "(V4) fault compiler failed on view_oob_len"
+s2run "$SCRATCH/v4fbin"
+[ "$EC" -ne 136 ] || fail "(V4) fault compiler still exited 136 on OOB view byte"
+sed 's/(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)/(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 8)/' "$SRC" > "$SCRATCH/v4lmut.talma"
+if cmp -s "$SRC" "$SCRATCH/v4lmut.talma"; then fail "(V4) viewLen offset sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v4lmut.talma" "$SCRATCH/F4L"
+s1compile "$SCRATCH/F4L" "$S2T/view_bytes.talma" "$SCRATCH/v4lbin" "$SCRATCH/v4l.clif" \
+  || fail "(V4) fault compiler failed on view_bytes"
+s2run "$SCRATCH/v4lbin"
+[ "$EC" -ne 0 ] || fail "(V4) viewLen offset fault still passed view_bytes"
+ok
+
+step "(V5) view-of-view composition: direct slice, nested empty, overlap, parent drop; bounds"
+s1compile "$SCRATCH/B" "$S2T/view_nested.talma" "$SCRATCH/v5bin" "$SCRATCH/v5.clif" \
+  || fail "(V5) view_nested did not compile/link"
+s2run "$SCRATCH/v5bin"
+[ "$EC" -eq 0 ] || fail "(V5) view_nested exited $EC"
+for tr in view_slice_off_neg view_slice_len_neg view_slice_off_gt view_slice_sum_gt view_slice_off_max view_slice_len_max; do
+  s1compile "$SCRATCH/B" "$S2T/$tr.talma" "$SCRATCH/v5t" "$SCRATCH/v5t.clif" \
+    || fail "(V5) $tr did not compile/link"
+  s2run "$SCRATCH/v5t"
+  [ "$EC" -eq 136 ] || fail "(V5) $tr exited $EC, expected 136"
+done
+sed 's/(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))/(storeI64 (loadI64 (iadd v 8)) (iadd base 24))/' "$SRC" > "$SCRATCH/v5mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v5mut.talma"; then fail "(V5) child-bytes-offset sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v5mut.talma" "$SCRATCH/F5C"
+s1compile "$SCRATCH/F5C" "$S2T/view_nested.talma" "$SCRATCH/v5fbin" "$SCRATCH/v5f.clif" \
+  || fail "(V5) fault compiler failed on view_nested"
+s2run "$SCRATCH/v5fbin"
+[ "$EC" -ne 0 ] || fail "(V5) child-offset fault still passed view_nested"
+ok
+
+step "(V6) no-copy: view construction mallocs 40 bytes independent of n"
+for sz in 16 256 4096; do
+  sed "s/(let n 16$/(let n $sz/" "$S2T/view_nocopy.talma" > "$SCRATCH/v6_$sz.talma"
+  grep -q "(let n $sz" "$SCRATCH/v6_$sz.talma" || fail "(V6) sed did not apply for n=$sz"
+  s1compile "$SCRATCH/B" "$SCRATCH/v6_$sz.talma" "$SCRATCH/v6bin" "$SCRATCH/v6.clif" \
+    || fail "(V6) view_nocopy n=$sz did not compile/link"
+  s2run_mc "$SCRATCH/v6bin"
+  [ "$EC" -eq 0 ] || fail "(V6) view_nocopy n=$sz exited $EC"
+  [ "${MALLOC:-x}" = "4" ] || fail "(V6) view_nocopy n=$sz MALLOC=$MALLOC, expected 4"
+  vdelta=$((BYTES - 2*sz - 24))
+  [ "$vdelta" -eq 80 ] || fail "(V6) n=$sz view requested bytes delta=$vdelta, expected 80 (2*40)"
+done
+sed 's/(malloc 40)/(malloc (iadd 40 len))/g' "$SRC" > "$SCRATCH/v6mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v6mut.talma"; then fail "(V6) malloc-size sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v6mut.talma" "$SCRATCH/F6C"
+sed "s/(let n 16$/(let n 256/" "$S2T/view_nocopy.talma" > "$SCRATCH/v6f.talma"
+s1compile "$SCRATCH/F6C" "$SCRATCH/v6f.talma" "$SCRATCH/v6fbin" "$SCRATCH/v6f.clif" \
+  || fail "(V6) fault compiler failed on view_nocopy"
+s2run_mc "$SCRATCH/v6fbin"
+vfdelta=$((BYTES - 2*256 - 24))
+[ "$vfdelta" -ne 80 ] || fail "(V6) malloc-size fault still requested 80 view bytes"
+ok
+
+step "(V7) ownership/drop: owner live, poison, sharing; fault arms"
+s1compile "$SCRATCH/B" "$S2T/view_owner_live.talma" "$SCRATCH/v7bin" "$SCRATCH/v7.clif" \
+  || fail "(V7) view_owner_live did not compile/link"
+s2run_mc "$SCRATCH/v7bin"
+[ "$EC" -eq 0 ] || fail "(V7) view_owner_live exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "2 2 0" ] || fail "(V7) owner_live MFL=$MALLOC $FREE $LIVE, expected 2 2 0"
+s1compile "$SCRATCH/B" "$S2T/view_poison_view.talma" "$SCRATCH/v7p1" "$SCRATCH/v7p1.clif" \
+  || fail "(V7) view_poison_view did not compile/link"
+s2run "$SCRATCH/v7p1"
+[ "$EC" -eq 0 ] || fail "(V7) view_poison_view exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_poison_owner.talma" "$SCRATCH/v7p2" "$SCRATCH/v7p2.clif" \
+  || fail "(V7) view_poison_owner did not compile/link"
+s2run "$SCRATCH/v7p2"
+[ "$EC" -eq 0 ] || fail "(V7) view_poison_owner exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_share_balanced.talma" "$SCRATCH/v7sb" "$SCRATCH/v7sb.clif" \
+  || fail "(V7) view_share_balanced did not compile/link"
+s2run "$SCRATCH/v7sb"
+[ "$EC" -eq 0 ] || fail "(V7) view_share_balanced exited $EC, expected 0"
+s1compile "$SCRATCH/B" "$S2T/view_share_fault.talma" "$SCRATCH/v7sf" "$SCRATCH/v7sf.clif" \
+  || fail "(V7) view_share_fault did not compile/link"
+s2run "$SCRATCH/v7sf"
+[ "$EC" -eq 135 ] || fail "(V7) view_share_fault exited $EC, expected 135"
+# fault A: remove owner talmaIncRc in talmaStrView
+sed 's/(let _ (talmaIncRc s) (let base (malloc 40)/(let _ 0 (let base (malloc 40)/' "$SRC" > "$SCRATCH/v7amut.talma"
+if cmp -s "$SRC" "$SCRATCH/v7amut.talma"; then fail "(V7) owner-inc sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v7amut.talma" "$SCRATCH/F7A"
+s1compile "$SCRATCH/F7A" "$S2T/view_owner_live.talma" "$SCRATCH/v7abin" "$SCRATCH/v7a.clif" \
+  || fail "(V7) fault compiler failed on view_owner_live (inc)"
+s2run "$SCRATCH/v7abin"
+[ "$EC" -ne 0 ] || fail "(V7) owner-inc fault still passed view_owner_live"
+# fault B: remove owner talmaDropString in talmaDropStringView
+sed 's/(let _ (talmaDropString owner) (talmaFree (isub p 16) 40)/(let _ 0 (talmaFree (isub p 16) 40)/' "$SRC" > "$SCRATCH/v7bmut.talma"
+if cmp -s "$SRC" "$SCRATCH/v7bmut.talma"; then fail "(V7) owner-drop sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v7bmut.talma" "$SCRATCH/F7B"
+s1compile "$SCRATCH/F7B" "$S2T/view_owner_live.talma" "$SCRATCH/v7bbin" "$SCRATCH/v7b.clif" \
+  || fail "(V7) fault compiler failed on view_owner_live (drop)"
+s2run_mc "$SCRATCH/v7bbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(V7) owner-drop fault stayed flat (LIVE=$LIVE)"
+# fault C: remove view free in talmaDropStringView
+sed 's/(talmaFree (isub p 16) 40)/0/' "$SRC" > "$SCRATCH/v7cmut.talma"
+if cmp -s "$SRC" "$SCRATCH/v7cmut.talma"; then fail "(V7) view-free sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v7cmut.talma" "$SCRATCH/F7C"
+s1compile "$SCRATCH/F7C" "$S2T/view_owner_live.talma" "$SCRATCH/v7cbin" "$SCRATCH/v7c.clif" \
+  || fail "(V7) fault compiler failed on view_owner_live (free)"
+s2run_mc "$SCRATCH/v7cbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(V7) view-free fault stayed flat (LIVE=$LIVE)"
+ok
+
+step "(V8) view-of-view ownership independence and overlap; owner-inc fault"
+s1compile "$SCRATCH/B" "$S2T/view_nested_owner.talma" "$SCRATCH/v8bin" "$SCRATCH/v8.clif" \
+  || fail "(V8) view_nested_owner did not compile/link"
+s2run_mc "$SCRATCH/v8bin"
+[ "$EC" -eq 0 ] || fail "(V8) view_nested_owner exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "3 3 0" ] || fail "(V8) nested_owner MFL=$MALLOC $FREE $LIVE, expected 3 3 0"
+s1compile "$SCRATCH/B" "$S2T/view_overlap.talma" "$SCRATCH/v8obin" "$SCRATCH/v8o.clif" \
+  || fail "(V8) view_overlap did not compile/link"
+s2run_mc "$SCRATCH/v8obin"
+[ "$EC" -eq 0 ] || fail "(V8) view_overlap exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "3 3 0" ] || fail "(V8) overlap MFL=$MALLOC $FREE $LIVE, expected 3 3 0"
+sed 's/(let _ (talmaIncRc owner) (let base (malloc 40)/(let _ 0 (let base (malloc 40)/' "$SRC" > "$SCRATCH/v8mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v8mut.talma"; then fail "(V8) viewSlice owner-inc sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v8mut.talma" "$SCRATCH/F8C"
+s1compile "$SCRATCH/F8C" "$S2T/view_nested_owner.talma" "$SCRATCH/v8fbin" "$SCRATCH/v8f.clif" \
+  || fail "(V8) fault compiler failed on view_nested_owner"
+s2run "$SCRATCH/v8fbin"
+[ "$EC" -ne 0 ] || fail "(V8) viewSlice owner-inc fault still passed view_nested_owner"
+ok
+
+step "(V9) StringView field drop/accessor, parameter borrow; StringView->0 fault"
+s1compile "$SCRATCH/B" "$S2T/view_field.talma" "$SCRATCH/v9bin" "$SCRATCH/v9.clif" \
+  || fail "(V9) view_field did not compile/link"
+awk '/^function %talmaDropW\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/v9.clif" \
+  | grep -q 'talmaDropStringView' || fail "(V9) %talmaDropW does not call talmaDropStringView"
+s2run_mc "$SCRATCH/v9bin"
+[ "$EC" -eq 0 ] || fail "(V9) view_field exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "3 3 0" ] || fail "(V9) view_field MFL=$MALLOC $FREE $LIVE, expected 3 3 0"
+s1compile "$SCRATCH/B" "$S2T/view_field_fault.talma" "$SCRATCH/v9f0" "$SCRATCH/v9f0.clif" \
+  || fail "(V9) view_field_fault did not compile/link under B"
+s2run_mc "$SCRATCH/v9f0"
+[ "$EC" -eq 0 ] || fail "(V9) view_field_fault under B exited $EC"
+[ "${LIVE:-x}" = "0" ] || fail "(V9) view_field_fault under B LIVE=$LIVE, expected 0"
+s1compile "$SCRATCH/B" "$S2T/view_param.talma" "$SCRATCH/v9param" "$SCRATCH/v9param.clif" \
+  || fail "(V9) view_param did not compile/link"
+s2run_mc "$SCRATCH/v9param"
+[ "$EC" -eq 0 ] || fail "(V9) view_param exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "2 2 0" ] || fail "(V9) view_param MFL=$MALLOC $FREE $LIVE, expected 2 2 0"
+sed 's#(sliceEqCstr tp tl (addrOf tyI8Name))#(ior (sliceEqCstr tp tl (addrOf tyStringViewName)) (sliceEqCstr tp tl (addrOf tyI8Name)))#' "$SRC" > "$SCRATCH/v9mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v9mut.talma"; then fail "(V9) isHeapTypeName sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v9mut.talma" "$SCRATCH/F9C"
+s1compile "$SCRATCH/F9C" "$S2T/view_field_fault.talma" "$SCRATCH/v9fbin" "$SCRATCH/v9f.clif" \
+  || fail "(V9) fault compiler failed on view_field_fault"
+s2run_mc "$SCRATCH/v9fbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(V9) StringView->0 fault stayed flat (LIVE=$LIVE)"
+ok
+
+step "(V10) view RC result typing (M2): let-bound/returned view flat; result-type fault"
+s1compile "$SCRATCH/B" "$S2T/view_result.talma" "$SCRATCH/v10bin" "$SCRATCH/v10.clif" \
+  || fail "(V10) view_result did not compile/link"
+s2run_mc "$SCRATCH/v10bin"
+[ "$EC" -eq 0 ] || fail "(V10) view_result exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "3 3 0" ] || fail "(V10) view_result MFL=$MALLOC $FREE $LIVE, expected 3 3 0"
+sed 's/^                           (prim (stringView))$/                           (tLong)/' "$SRC" > "$SCRATCH/v10mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v10mut.talma"; then fail "(V10) crwTerm result-type sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v10mut.talma" "$SCRATCH/F10C"
+s1compile "$SCRATCH/F10C" "$S2T/view_result.talma" "$SCRATCH/v10fbin" "$SCRATCH/v10f.clif" \
+  || fail "(V10) fault compiler failed on view_result"
+s2run_mc "$SCRATCH/v10fbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(V10) result-type fault stayed flat (LIVE=$LIVE)"
+ok
+
+step "(V11) conditional prelude/scan: view-only, no-supply, non-view identity; injection fault"
+s1compile "$SCRATCH/B" "$S2T/view_only.talma" "$SCRATCH/v11only" "$SCRATCH/v11only.clif" \
+  || fail "(V11) view_only did not compile/link"
+grep -q 'function %talmaStrView' "$SCRATCH/v11only.clif" || fail "(V11) view_only missing talmaStrView (view prelude not injected)"
+grep -q 'function %talmaDropStringView' "$SCRATCH/v11only.clif" || fail "(V11) view_only missing talmaDropStringView"
+s2run "$SCRATCH/v11only"
+[ "$EC" -eq 0 ] || fail "(V11) view_only exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_nosupply.talma" "$SCRATCH/v11ns" "$SCRATCH/v11ns.clif" \
+  || fail "(V11) view_nosupply did not compile/link"
+s2run "$SCRATCH/v11ns"
+[ "$EC" -eq 0 ] || fail "(V11) view_nosupply exited $EC"
+s1compile "$SCRATCH/B" "$S2T/view_nontrigger.talma" "$SCRATCH/v11nt" "$SCRATCH/v11nt.clif" \
+  || fail "(V11) view_nontrigger child did not compile/link"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" < "$S2T/view_nontrigger.talma" > "$SCRATCH/v11nt_p.clif" 2>/dev/null )
+v11p=$?
+set -e
+[ "$v11p" -eq 0 ] || fail "(V11) parent P failed on view_nontrigger"
+cmp -s "$SCRATCH/v11nt.clif" "$SCRATCH/v11nt_p.clif" || fail "(V11) non-view fixture child emit != parent emit"
+VNP=$(grep -c 'function %talmaStrView\|function %talmaDropStringView\|function %talmaStrCopy' "$SCRATCH/v11nt.clif" || true)
+[ "$VNP" -eq 0 ] || fail "(V11) non-view fixture gained prelude functions ($VNP)"
+s2run "$SCRATCH/v11nt"
+[ "$EC" -eq 0 ] || fail "(V11) view_nontrigger exited $EC"
+sed 's/(injectViewPrelude formsP)/formsP/' "$SRC" > "$SCRATCH/v11mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v11mut.talma"; then fail "(V11) injectViewPrelude sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v11mut.talma" "$SCRATCH/F11C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/F11C" < "$S2T/view_field.talma" > "$SCRATCH/v11f.clif" 2>"$SCRATCH/v11f.err" )
+v11fec=$?
+set -e
+[ "$v11fec" -ne 0 ] || fail "(V11) injection-disabled compiler still compiled view_field"
+grep -q 'unknown function' "$SCRATCH/v11f.err" || fail "(V11) injection fault failure not unknown function: $(head -1 "$SCRATCH/v11f.err")"
+ok
+
+step "(V12) transmute and unroll exclusion; tagDataType fault"
+s1compile "$SCRATCH/B" "$S2T/view_transmute.talma" "$SCRATCH/v12bin" "$SCRATCH/v12.clif" \
+  || fail "(V12) view_transmute did not compile/link"
+v12st=$(awk '/^function %f\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/v12.clif" | grep -c 'store.i64' || true)
+[ "$v12st" -eq 0 ] || fail "(V12) %f has $v12st store.i64 — view entered transmute"
+s2run_mc "$SCRATCH/v12bin"
+[ "$EC" -eq 0 ] || fail "(V12) view_transmute exited $EC"
+[ "${LIVE:-x}" = "0" ] || fail "(V12) view_transmute LIVE=$LIVE, expected 0"
+s1compile "$SCRATCH/B" "$S2T/view_unroll.talma" "$SCRATCH/v12ubin" "$SCRATCH/v12u.clif" \
+  || fail "(V12) view_unroll did not compile/link"
+v12sc=$(awk '/^function %recV\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/v12u.clif" | grep -cE 'call fn[0-9]+\(' || true)
+[ "$v12sc" -eq 1 ] || fail "(V12) %recV has $v12sc self-calls, expected 1 (not unrolled)"
+s2run_mc "$SCRATCH/v12ubin"
+[ "$EC" -eq 0 ] || fail "(V12) view_unroll exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "2 2 0" ] || fail "(V12) view_unroll MFL=$MALLOC $FREE $LIVE, expected 2 2 0"
+sed 's/(icmpEq (tagOf (pTy p)) (tagDataType))/1/' "$SRC" > "$SCRATCH/v12mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v12mut.talma"; then fail "(V12) tagDataType sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v12mut.talma" "$SCRATCH/F12C"
+s1compile "$SCRATCH/F12C" "$S2T/view_transmute.talma" "$SCRATCH/v12fbin" "$SCRATCH/v12f.clif" \
+  || fail "(V12) fault compiler failed on view_transmute"
+v12fst=$(awk '/^function %f\(/{p=1} p{print} p&&/^}/{exit}' "$SCRATCH/v12f.clif" | grep -c 'store.i64' || true)
+s2run "$SCRATCH/v12fbin"
+if [ "$v12fst" -eq 0 ] && [ "$EC" -eq 0 ]; then
+  fail "(V12) tagDataType fault did not change %f (stores=$v12fst exit=$EC)"
+fi
+ok
+
+step "(V13) poison extent and valgrind memcheck; view extent 40->24 fault"
+s1compile "$SCRATCH/B" "$S2T/view_poison_view.talma" "$SCRATCH/v13pv" "$SCRATCH/v13pv.clif" \
+  || fail "(V13) view_poison_view did not compile/link"
+s2run "$SCRATCH/v13pv"
+[ "$EC" -eq 0 ] || fail "(V13) view_poison_view exited $EC (payload beyond 24 not 0xAA)"
+s1compile "$SCRATCH/B" "$S2T/view_poison_owner.talma" "$SCRATCH/v13po" "$SCRATCH/v13po.clif" \
+  || fail "(V13) view_poison_owner did not compile/link"
+s2run "$SCRATCH/v13po"
+[ "$EC" -eq 0 ] || fail "(V13) view_poison_owner exited $EC"
+if command -v valgrind >/dev/null 2>&1; then
+  for fx in view_owner_live view_nested_owner view_field; do
+    s1compile "$SCRATCH/B" "$S2T/$fx.talma" "$SCRATCH/v13_$fx" "$SCRATCH/v13_$fx.clif" \
+      || fail "(V13) $fx did not compile/link"
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/v13_$fx" >/dev/null 2>"$SCRATCH/v13_$fx.vg" \
+      || fail "(V13) valgrind errors on $fx"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/v13_$fx.vg" || fail "(V13) valgrind summary not 0 errors on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/v13_$fx.vg" || fail "(V13) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/v13_$fx.vg" || fail "(V13) valgrind definite leak on $fx"
+  done
+  s1compile "$SCRATCH/B" "$ROOT/talma_benchmarks/strings/view_ops/view_ops.talma" "$SCRATCH/v13vo" "$SCRATCH/v13vo.clif" \
+    || fail "(V13) view_ops did not compile/link"
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/v13vo" >/dev/null 2>"$SCRATCH/v13vo.vg" \
+    || fail "(V13) valgrind errors on view_ops"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/v13vo.vg" || fail "(V13) valgrind summary not 0 errors on view_ops"
+else
+  info "valgrind not installed — V13 memcheck arm skipped on this host"
+fi
+sed 's/(talmaFree (isub p 16) 40)/(talmaFree (isub p 16) 24)/' "$SRC" > "$SCRATCH/v13mut.talma"
+if cmp -s "$SRC" "$SCRATCH/v13mut.talma"; then fail "(V13) view extent sed matched nothing"; fi
+s1faultcomp "$SCRATCH/v13mut.talma" "$SCRATCH/F13C"
+s1compile "$SCRATCH/F13C" "$S2T/view_poison_view.talma" "$SCRATCH/v13fbin" "$SCRATCH/v13f.clif" \
+  || fail "(V13) fault compiler failed on view_poison_view"
+s2run "$SCRATCH/v13fbin"
+[ "$EC" -ne 0 ] || fail "(V13) view extent 40->24 fault still read 0xAA beyond offset 24"
+ok
+
+step "(V14) view benchmark instrumentation: output equality, view allocations 40; fault"
+VO="$ROOT/talma_benchmarks/strings/view_ops"
+s1compile "$SCRATCH/B" "$VO/view_ops.talma" "$SCRATCH/v14bin" "$SCRATCH/v14.clif" \
+  || fail "(V14) view_ops did not compile/link"
+set +e; "$SCRATCH/v14bin" > "$SCRATCH/v14.t.out"; v14te=$?; set -e
+[ "$v14te" -eq 0 ] || fail "(V14) view_ops exited $v14te"
+gcc -O0 -o "$SCRATCH/v14c0" "$VO/view_ops.c" || fail "(V14) gcc -O0 view_ops.c failed"
+gcc -O2 -o "$SCRATCH/v14c2" "$VO/view_ops.c" || fail "(V14) gcc -O2 view_ops.c failed"
+rustc -O -o "$SCRATCH/v14rs" "$VO/view_ops.rs" || fail "(V14) rustc -O view_ops.rs failed"
+set +e
+"$SCRATCH/v14c0" 200000 > "$SCRATCH/v14.c0.out"; v14c0e=$?
+"$SCRATCH/v14c2" 200000 > "$SCRATCH/v14.c2.out"; v14c2e=$?
+"$SCRATCH/v14rs" 200000 > "$SCRATCH/v14.rs.out"; v14rse=$?
+set -e
+[ "$v14c0e" -eq 0 ] && [ "$v14c2e" -eq 0 ] && [ "$v14rse" -eq 0 ] || fail "(V14) peer run failed"
+cmp -s "$SCRATCH/v14.t.out" "$SCRATCH/v14.c0.out" || fail "(V14) view_ops talma != C -O0"
+cmp -s "$SCRATCH/v14.t.out" "$SCRATCH/v14.c2.out" || fail "(V14) view_ops talma != C -O2"
+cmp -s "$SCRATCH/v14.t.out" "$SCRATCH/v14.rs.out" || fail "(V14) view_ops talma != Rust"
+s2run_mc "$SCRATCH/v14bin"
+[ "$EC" -eq 0 ] || fail "(V14) view_ops interposer run exited $EC"
+[ "${MALLOC:-x}" = "5" ] || fail "(V14) view_ops MALLOC=$MALLOC, expected 5"
+v14delta=$((BYTES - 2*200000 - 24 - 64))
+[ "$v14delta" -eq 80 ] || fail "(V14) view_ops view bytes delta=$v14delta, expected 80"
+s1faultcomp "$SCRATCH/v6mut.talma" "$SCRATCH/F14C"
+s1compile "$SCRATCH/F14C" "$VO/view_ops.talma" "$SCRATCH/v14fbin" "$SCRATCH/v14f.clif" \
+  || fail "(V14) fault compiler failed on view_ops"
+s2run_mc "$SCRATCH/v14fbin"
+v14fdelta=$((BYTES - 2*200000 - 24 - 64))
+[ "$v14fdelta" -ne 80 ] || fail "(V14) malloc-size fault still showed 80 view bytes"
+ok
+
+
+# ===========================================================================
+# s3 FEATURE GATES (s3-model, U1-U13). Positive arms reuse child B; fire-on-
+# fault arms mutate the s3 source (match-nonempty) or the JSON library and
+# rebuild/recompile; inherited gates and fixtures stay untouched.
+# ===========================================================================
+S3T="$ROOT/talma_s3/test"
+S3LIB="$ROOT/talma_s3/lib/json_escape.talma"
+S3COMP="$ROOT/talma_benchmarks/strings"
+
+s3compile_splice() { # $1=compiler $2=fixture $3=outbin $4=clifout
+  cat "$S3LIB" "$2" > "$SCRATCH/s3_spliced.talma"
+  s1compile "$1" "$SCRATCH/s3_spliced.talma" "$3" "$4"
+}
+
+step "(s3-model) spliced JSON \\u c6-equivalent fixture: exit 0"
+s3compile_splice "$SCRATCH/B" "$S3T/json_escape_s3.talma" "$SCRATCH/s3mbin" "$SCRATCH/s3m.clif" \
+  || fail "(s3-model) json_escape_s3 did not compile/link"
+s2run "$SCRATCH/s3mbin"
+[ "$EC" -eq 0 ] || fail "(s3-model) json_escape_s3 exited $EC, expected 0"
+ok
+
+step "(U1) validator matrix: model cases, gaps, F4 90 rejected; F4-bound fault fails"
+s1compile "$SCRATCH/B" "$S3T/u1_valid.talma" "$SCRATCH/u1bin" "$SCRATCH/u1.clif" \
+  || fail "(U1) u1_valid did not compile/link"
+s2run "$SCRATCH/u1bin"
+[ "$EC" -eq 0 ] || fail "(U1) u1_valid exited $EC, expected 0"
+sed 's/(icmpLe b1 143)/(icmpLe b1 191)/g' "$SRC" > "$SCRATCH/u1mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u1mut.talma"; then fail "(U1) F4-bound sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u1mut.talma" "$SCRATCH/FU1C"
+s1compile "$SCRATCH/FU1C" "$S3T/u1_valid.talma" "$SCRATCH/u1fbin" "$SCRATCH/u1f.clif" \
+  || fail "(U1) fault compiler failed on u1_valid"
+s2run "$SCRATCH/u1fbin"
+[ "$EC" -ne 0 ] || fail "(U1) F4-bound fault still passed u1_valid (F4 90 80 80 rejection fixture did not fail)"
+ok
+
+step "(U2) wrappers/boundaries/no-overread; negative-index bounds fault fires"
+s1compile "$SCRATCH/B" "$S3T/u2_wrappers.talma" "$SCRATCH/u2bin" "$SCRATCH/u2.clif" \
+  || fail "(U2) u2_wrappers did not compile/link"
+s2run "$SCRATCH/u2bin"
+[ "$EC" -eq 0 ] || fail "(U2) u2_wrappers exited $EC, expected 0"
+s1compile "$SCRATCH/B" "$S3T/u12_trunc.talma" "$SCRATCH/u2tbin" "$SCRATCH/u2t.clif" \
+  || fail "(U2) u12_trunc did not compile/link"
+s2run "$SCRATCH/u2tbin"
+[ "$EC" -eq 0 ] || fail "(U2) u12_trunc exited $EC, expected 0"
+sed 's/(if (iand (icmpGe i 0) (icmpLt i len))/(if (icmpLt i len)/g' "$SRC" > "$SCRATCH/u2mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u2mut.talma"; then fail "(U2) negative-index sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u2mut.talma" "$SCRATCH/FU2C"
+s1compile "$SCRATCH/FU2C" "$S3T/u2_wrappers.talma" "$SCRATCH/u2fbin" "$SCRATCH/u2f.clif" \
+  || fail "(U2) fault compiler failed on u2_wrappers"
+s2run "$SCRATCH/u2fbin"
+[ "$EC" -ne 0 ] || fail "(U2) negative-index fault still passed u2_wrappers"
+ok
+
+step "(U3) stringCopyValid: valid 24+2 flat, invalid exit137 no alloc, bounds 136; fault"
+s1compile "$SCRATCH/B" "$S3T/u3_copy_ok.talma" "$SCRATCH/u3bin" "$SCRATCH/u3.clif" \
+  || fail "(U3) u3_copy_ok did not compile/link"
+s2run_mc "$SCRATCH/u3bin"
+[ "$EC" -eq 0 ] || fail "(U3) u3_copy_ok exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 26" ] \
+  || fail "(U3) u3_copy_ok MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 26"
+s1compile "$SCRATCH/B" "$S3T/u3_copy_empty.talma" "$SCRATCH/u3ebin" "$SCRATCH/u3e.clif" \
+  || fail "(U3) u3_copy_empty did not compile/link"
+s2run_mc "$SCRATCH/u3ebin"
+[ "$EC" -eq 0 ] || fail "(U3) u3_copy_empty exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 24" ] \
+  || fail "(U3) u3_copy_empty MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 24"
+s1compile "$SCRATCH/B" "$S3T/u3_copy_invalid.talma" "$SCRATCH/u3ibin" "$SCRATCH/u3i.clif" \
+  || fail "(U3) u3_copy_invalid did not compile/link"
+s2run_mc "$SCRATCH/u3ibin"
+[ "$EC" -eq 137 ] || fail "(U3) u3_copy_invalid exited $EC, expected 137"
+[ "${MALLOC:-x} ${BYTES:-x}" = "1 2" ] \
+  || fail "(U3) u3_copy_invalid alloc delta MALLOC=$MALLOC BYTES=$BYTES, expected only raw 1 2"
+for tr in u3_copy_neg u3_copy_big; do
+  s1compile "$SCRATCH/B" "$S3T/$tr.talma" "$SCRATCH/u3tb" "$SCRATCH/u3tb.clif" \
+    || fail "(U3) $tr did not compile/link"
+  s2run "$SCRATCH/u3tb"
+  [ "$EC" -eq 136 ] || fail "(U3) $tr exited $EC, expected 136"
+done
+sed 's/(if (icmpEq (talmaBytesValid p n) 0) (exit 137) (talmaStrCopy p n))/(if 0 (exit 137) (talmaStrCopy p n))/' "$SRC" > "$SCRATCH/u3mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u3mut.talma"; then fail "(U3) validation exit137 sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u3mut.talma" "$SCRATCH/FU3C"
+s1compile "$SCRATCH/FU3C" "$S3T/u3_copy_invalid.talma" "$SCRATCH/u3fbin" "$SCRATCH/u3f.clif" \
+  || fail "(U3) fault compiler failed on u3_copy_invalid"
+s2run_mc "$SCRATCH/u3fbin"
+if [ "$EC" -eq 137 ] && [ "${MALLOC:-x} ${BYTES:-x}" = "1 2" ]; then
+  fail "(U3) validation-disabled fault still exited 137 with no String allocation"
+fi
+ok
+
+step "(U4) decode packed values/advance/boundaries/split views; F4 decode fault fires"
+s1compile "$SCRATCH/B" "$S3T/u4_decode.talma" "$SCRATCH/u4bin" "$SCRATCH/u4.clif" \
+  || fail "(U4) u4_decode did not compile/link"
+s2run "$SCRATCH/u4bin"
+[ "$EC" -eq 0 ] || fail "(U4) u4_decode exited $EC, expected 0"
+s1compile "$SCRATCH/FU1C" "$S3T/u4_decode.talma" "$SCRATCH/u4fbin" "$SCRATCH/u4f.clif" \
+  || fail "(U4) F4 fault compiler failed on u4_decode"
+s2run "$SCRATCH/u4fbin"
+[ "$EC" -ne 0 ] || fail "(U4) F4 decode fault still passed u4_decode"
+ok
+
+step "(U5) iteration String/View count/sum/invalid; ASCII advance fault fails"
+s1compile "$SCRATCH/B" "$S3T/u5_iter.talma" "$SCRATCH/u5bin" "$SCRATCH/u5.clif" \
+  || fail "(U5) u5_iter did not compile/link"
+s2run "$SCRATCH/u5bin"
+[ "$EC" -eq 0 ] || fail "(U5) u5_iter exited $EC, expected 0"
+sed 's/(if (icmpLt b0 128) (ior (ishl b0 3) 1)/(if (icmpLt b0 128) (ior (ishl b0 3) 2)/g' "$SRC" > "$SCRATCH/u5mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u5mut.talma"; then fail "(U5) ASCII advance sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u5mut.talma" "$SCRATCH/FU5C"
+s1compile "$SCRATCH/FU5C" "$S3T/u5_iter.talma" "$SCRATCH/u5fbin" "$SCRATCH/u5f.clif" \
+  || fail "(U5) fault compiler failed on u5_iter"
+s2run "$SCRATCH/u5fbin"
+[ "$EC" -ne 0 ] || fail "(U5) ASCII-advance fault still passed u5_iter"
+ok
+
+step "(U6) scalarLen/utf8Encode matrix, invalid no-write; scalar-range fault fails"
+s1compile "$SCRATCH/B" "$S3T/u6_encode.talma" "$SCRATCH/u6bin" "$SCRATCH/u6.clif" \
+  || fail "(U6) u6_encode did not compile/link"
+s2run "$SCRATCH/u6bin"
+[ "$EC" -eq 0 ] || fail "(U6) u6_encode exited $EC, expected 0"
+sed 's/(if (icmpLt sc 0) 0/(if 0 0/g' "$SRC" > "$SCRATCH/u6mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u6mut.talma"; then fail "(U6) scalar-range sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u6mut.talma" "$SCRATCH/FU6C"
+s1compile "$SCRATCH/FU6C" "$S3T/u6_encode.talma" "$SCRATCH/u6fbin" "$SCRATCH/u6f.clif" \
+  || fail "(U6) fault compiler failed on u6_encode"
+s2run "$SCRATCH/u6fbin"
+[ "$EC" -ne 0 ] || fail "(U6) scalar-range fault still passed u6_encode"
+ok
+
+step "(U7) JSON \\u c6/bounds matrix; no-alloc parse; jsonU4 remaining-bound fault fails"
+s3compile_splice "$SCRATCH/B" "$S3T/json_escape_s3.talma" "$SCRATCH/u7bin" "$SCRATCH/u7.clif" \
+  || fail "(U7) json_escape_s3 did not compile/link"
+s2run "$SCRATCH/u7bin"
+[ "$EC" -eq 0 ] || fail "(U7) json_escape_s3 exited $EC, expected 0"
+s3compile_splice "$SCRATCH/B" "$S3T/json_parse_only.talma" "$SCRATCH/u7pbin" "$SCRATCH/u7p.clif" \
+  || fail "(U7) json_parse_only did not compile/link"
+s2run_mc "$SCRATCH/u7pbin"
+[ "$EC" -eq 0 ] || fail "(U7) json_parse_only exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "0 0 0 0" ] \
+  || fail "(U7) JSON parse allocation MFLB=$MALLOC $FREE $LIVE $BYTES, expected 0 0 0 0"
+sed 's/(if (icmpLt (isub n at) 4)/(if (icmpLt 100 4)/' "$S3LIB" > "$SCRATCH/json_u4mut.talma"
+if cmp -s "$S3LIB" "$SCRATCH/json_u4mut.talma"; then fail "(U7) jsonU4 bounds sed matched nothing"; fi
+cat "$SCRATCH/json_u4mut.talma" "$S3T/json_escape_s3.talma" > "$SCRATCH/u7mut_fx.talma"
+s1compile "$SCRATCH/B" "$SCRATCH/u7mut_fx.talma" "$SCRATCH/u7fbin" "$SCRATCH/u7f.clif" \
+  || fail "(U7) mutated-library fixture failed to compile"
+s2run "$SCRATCH/u7fbin"
+[ "$EC" -ne 0 ] || fail "(U7) jsonU4 remaining-bound fault still passed json_escape_s3"
+ok
+
+step "(U8) inherited model corpus preserved; library lone-low rule-drop fault fails"
+[ "${PASS_N:-x}" = "6" ] && [ "${DROP_N:-x}" = "3" ] \
+  || fail "(U8) inherited model corpus counts PASS=$PASS_N DROP=$DROP_N"
+s3compile_splice "$SCRATCH/B" "$S3T/json_escape_s3.talma" "$SCRATCH/u8bin" "$SCRATCH/u8.clif" \
+  || fail "(U8) json_escape_s3 did not compile/link"
+sed 's/(if (iand (icmpGe hi 56320) (icmpLe hi 57343))/(if 0/' "$S3LIB" > "$SCRATCH/json_lomut.talma"
+if cmp -s "$S3LIB" "$SCRATCH/json_lomut.talma"; then fail "(U8) lone-low sed matched nothing"; fi
+cat "$SCRATCH/json_lomut.talma" "$S3T/json_escape_s3.talma" > "$SCRATCH/u8mut_fx.talma"
+s1compile "$SCRATCH/B" "$SCRATCH/u8mut_fx.talma" "$SCRATCH/u8fbin" "$SCRATCH/u8f.clif" \
+  || fail "(U8) lone-low mutated fixture failed to compile"
+s2run "$SCRATCH/u8fbin"
+[ "$EC" -ne 0 ] || fail "(U8) lone-low rule-drop fault still passed c6-equivalent"
+ok
+
+step "(U9) s3-only prelude/8 helpers; view/non-view s2-parent identity; injection fault"
+s1compile "$SCRATCH/B" "$S3T/u9_s3_only.talma" "$SCRATCH/u9bin" "$SCRATCH/u9.clif" \
+  || fail "(U9) u9_s3_only did not compile/link"
+s2run "$SCRATCH/u9bin"
+[ "$EC" -eq 0 ] || fail "(U9) u9_s3_only exited $EC, expected 0"
+for h in talmaBytesValid talmaStrValid talmaViewValid talmaStrCopyValid talmaUtf8DecodeAt talmaViewDecodeAt talmaUtf8ScalarLen talmaUtf8Encode; do
+  grep -q "function %$h(" "$SCRATCH/u9.clif" || fail "(U9) s3-only .clif missing helper %$h"
+done
+s1compile "$SCRATCH/B" "$ROOT/talma_s2/test/view_only.talma" "$SCRATCH/u9vbin" "$SCRATCH/u9v.clif" \
+  || fail "(U9) view_only child compile"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" < "$ROOT/talma_s2/test/view_only.talma" > "$SCRATCH/u9v_p.clif" 2>/dev/null ); u9p=$?
+set -e
+[ "$u9p" -eq 0 ] || fail "(U9) parent failed on view_only"
+cmp -s "$SCRATCH/u9v.clif" "$SCRATCH/u9v_p.clif" || fail "(U9) view-only child emit != s2 parent emit"
+s1compile "$SCRATCH/B" "$ROOT/talma_s2/test/view_nontrigger.talma" "$SCRATCH/u9nbin" "$SCRATCH/u9n.clif" \
+  || fail "(U9) view_nontrigger child compile"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" < "$ROOT/talma_s2/test/view_nontrigger.talma" > "$SCRATCH/u9n_p.clif" 2>/dev/null ); u9np=$?
+set -e
+[ "$u9np" -eq 0 ] || fail "(U9) parent failed on view_nontrigger"
+cmp -s "$SCRATCH/u9n.clif" "$SCRATCH/u9n_p.clif" || fail "(U9) non-s3 child emit != parent emit"
+sed 's/(if (icmpEq usesS3 1) (injectUtf8Prelude formsV) formsV)/(if (icmpEq usesS3 1) formsV formsV)/' "$SRC" > "$SCRATCH/u9mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u9mut.talma"; then fail "(U9) injectUtf8Prelude sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u9mut.talma" "$SCRATCH/FU9C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FU9C" < "$S3T/u9_s3_only.talma" > "$SCRATCH/u9f.clif" 2>"$SCRATCH/u9f.err" ); u9fe=$?
+set -e
+if [ "$u9fe" -eq 0 ] && [ -s "$SCRATCH/u9f.clif" ]; then
+  if "$ASM" "$SCRATCH/u9f.clif" "$SCRATCH/u9f.o" >/dev/null 2>&1 && cc -o "$SCRATCH/u9f" "$SCRATCH/u9f.o" >/dev/null 2>&1; then
+    s2run "$SCRATCH/u9f"
+    [ "$EC" -ne 0 ] || fail "(U9) injection-disabled fault still compiled/ran u9_s3_only (EC=$EC)"
+  fi
+fi
+ok
+
+step "(U10) gate5 same/gate8 green, token scan 0, own .clif 0 prelude, sed targets; usesS3 fault"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(U10) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(U10) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(U10) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(U10) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(U10) 24e byte-identity lost"
+PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
+[ "$PRE" -eq 0 ] || fail "(U10) compiler own .clif has $PRE s1/s2/s3 prelude functions"
+python3 - "$SRC" <<'PYSCAN' || fail "(U10) token scan found executable s3 names or helper names"
+import re,sys
+s=open(sys.argv[1]).read(); out=[]; i=0
+while i<len(s):
+    c=s[i]
+    if c==';':
+        while i<len(s) and s[i]!='\n': i+=1
+        continue
+    if c=='"':
+        i+=1
+        while i<len(s):
+            if s[i]=='\\': i+=2; continue
+            if s[i]=='"': i+=1; break
+            i+=1
+        out.append(' '); continue
+    out.append(c); i+=1
+toks=re.findall(r'[A-Za-z_][A-Za-z0-9_-]*', ''.join(out))
+names=['bytesValid','stringValid','viewValid','stringCopyValid','utf8DecodeAt','viewDecodeAt','utf8ScalarLen','utf8Encode',
+       'talmaBytesValid','talmaStrValid','talmaViewValid','talmaStrCopyValid','talmaUtf8DecodeAt','talmaViewDecodeAt','talmaUtf8ScalarLen','talmaUtf8Encode']
+bad=[(n,toks.count(n)) for n in names if toks.count(n)!=0]
+if bad: raise SystemExit('token counts: %r' % bad)
+if toks.count('String')!=1 or toks.count('StringView')!=1: raise SystemExit('CoreType variant counts changed')
+if toks.count('utf8Valid')!=2: raise SystemExit('internal utf8Valid count changed')
+PYSCAN
+while IFS= read -r target; do
+  [ -n "$target" ] || continue
+  grep -Fq -- "$target" "$SRC" || fail "(U10) inherited sed target missing: $target"
+done <<'SEDTARGETS'
+(icmpEq (utf8Valid p len) 0)
+(iadd len 8) (iadd base 8)
+(iand (icmpGe i 0) (icmpLt i (loadI64 s)))
+(ior (icmpLt len 0) (icmpGt len 4294967287))
+(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))
+(paramEscapesFixArgsBorrow args n 0 np nl sigs)
+(injectStrPrelude formsP0)
+(icmpEq (tagOf (pTy p)) (tagDataType))
+(sliceEqCstr tp tl (addrOf tyI8Name))
+(let usesView (formsUseView formsL)
+(storeI32 24 (iadd base 8))
+(if (icmpGt len (isub (loadI64 s) off)) (exit 136)
+(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))
+(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)
+(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))
+(malloc 40)
+(let _ (talmaIncRc s) (let base (malloc 40)
+(let _ (talmaDropString owner) (talmaFree (isub p 16) 40)
+(talmaFree (isub p 16) 40)
+(let _ (talmaIncRc owner) (let base (malloc 40)
+(prim (stringView))
+(injectViewPrelude formsP)
+SEDTARGETS
+grep -q '^                           (prim (stringView))$' "$SRC" || fail "(U10) V10 exact indented line missing"
+sed 's/(let usesS3 (formsUseS3 formsL)/(let usesS3 1/' "$SRC" > "$SCRATCH/u10mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u10mut.talma"; then fail "(U10) usesS3 sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u10mut.talma" "$SCRATCH/FU10C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FU10C" < "$SRC" > "$SCRATCH/u10f.clif" 2>"$SCRATCH/u10f.err" ); u10e=$?
+set -e
+[ "$u10e" -eq 0 ] || fail "(U10) usesS3=1 fault compiler failed on s3 source: $(head -2 "$SCRATCH/u10f.err")"
+grep -q 'function %talmaBytesValid' "$SCRATCH/u10f.clif" || fail "(U10) usesS3=1 fault did not inject s3 prelude into compiler .clif"
+ok
+
+step "(U11) zero allocations validation/JSON parse, copyValid 24+2 flat; result-type fault leaks"
+s1compile "$SCRATCH/B" "$S3T/u11_pure.talma" "$SCRATCH/u11bin" "$SCRATCH/u11.clif" \
+  || fail "(U11) u11_pure did not compile/link"
+s2run_mc "$SCRATCH/u11bin"
+[ "$EC" -eq 0 ] || fail "(U11) u11_pure exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "0 0 0 0" ] \
+  || fail "(U11) u11_pure MFLB=$MALLOC $FREE $LIVE $BYTES, expected 0 0 0 0"
+s1compile "$SCRATCH/B" "$S3T/u11_decode_pure.talma" "$SCRATCH/u11dbin" "$SCRATCH/u11d.clif" \
+  || fail "(U11) u11_decode_pure did not compile/link"
+s2run_mc "$SCRATCH/u11dbin"
+[ "$EC" -eq 0 ] || fail "(U11) u11_decode_pure exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 27" ] \
+  || fail "(U11) decode fixture MFLB=$MALLOC $FREE $LIVE $BYTES, expected literal-only 1 1 0 27"
+s1compile "$SCRATCH/B" "$S3T/u3_copy_ok.talma" "$SCRATCH/u11cbin" "$SCRATCH/u11c.clif" \
+  || fail "(U11) u3_copy_ok did not compile/link"
+s2run_mc "$SCRATCH/u11cbin"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 26" ] \
+  || fail "(U11) copyValid MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 26"
+sed 's/(addrOf biStringCopyValid)))/(addrOf biViewLen)))/' "$SRC" > "$SCRATCH/u11mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u11mut.talma"; then fail "(U11) result-type sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u11mut.talma" "$SCRATCH/FU11C"
+s1compile "$SCRATCH/FU11C" "$S3T/u3_copy_ok.talma" "$SCRATCH/u11fbin" "$SCRATCH/u11f.clif" \
+  || fail "(U11) result-type fault compiler failed on u3_copy_ok"
+s2run_mc "$SCRATCH/u11fbin"
+[ "${LIVE:-0}" -gt 0 ] || fail "(U11) result-type fault leaked 0 (LIVE=$LIVE), expected String leak"
+ok
+
+step "(U12) valgrind clean accept/reject/JSON/truncation; rem-bound fault fails"
+s1compile "$SCRATCH/B" "$S3T/u12_trunc.talma" "$SCRATCH/u12bin" "$SCRATCH/u12.clif" \
+  || fail "(U12) u12_trunc did not compile/link"
+s2run "$SCRATCH/u12bin"
+[ "$EC" -eq 0 ] || fail "(U12) u12_trunc exited $EC"
+if command -v valgrind >/dev/null 2>&1; then
+  VGVER=$(valgrind --version)
+  for fx in u1_valid u12_trunc u11_decode_pure u12_iter u3_copy_ok; do
+    s1compile "$SCRATCH/B" "$S3T/$fx.talma" "$SCRATCH/vg_$fx" "$SCRATCH/vg_$fx.clif" \
+      || fail "(U12) valgrind fixture $fx compile"
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg_$fx" >/dev/null 2>"$SCRATCH/vg_$fx.log" \
+      || fail "(U12) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg_$fx.log" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg_$fx.log" || fail "(U12) valgrind summary not 0 on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg_$fx.log" || fail "(U12) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg_$fx.log" || fail "(U12) valgrind definite leak on $fx"
+  done
+  s3compile_splice "$SCRATCH/B" "$S3T/json_escape_s3.talma" "$SCRATCH/vg_json" "$SCRATCH/vg_json.clif" \
+    || fail "(U12) valgrind JSON fixture compile"
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg_json" >/dev/null 2>"$SCRATCH/vg_json.log" \
+    || fail "(U12) valgrind errors on json_escape_s3"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg_json.log" || fail "(U12) valgrind JSON summary not 0"
+  info "valgrind $VGVER: 6 fixtures clean (0 errors)"
+else
+  info "valgrind not installed — U12 memcheck arm skipped on this host (native truncation checked)"
+fi
+sed 's/(icmpLt rem 2) -1/(icmpLt 2 0) -1/g' "$SRC" > "$SCRATCH/u12mut.talma"
+if cmp -s "$SRC" "$SCRATCH/u12mut.talma"; then fail "(U12) rem-bound sed matched nothing"; fi
+s1faultcomp "$SCRATCH/u12mut.talma" "$SCRATCH/FU12C"
+s1compile "$SCRATCH/FU12C" "$S3T/u12_trunc.talma" "$SCRATCH/u12fbin" "$SCRATCH/u12f.clif" \
+  || fail "(U12) rem-bound fault compiler failed on u12_trunc"
+s2run "$SCRATCH/u12fbin"
+[ "$EC" -ne 0 ] || fail "(U12) rem-bound fault still passed u12_trunc"
+ok
+
+step "(U13) utf8/json benchmark output equality, raw control, interposer; decode fault differs"
+S3_RUN_CAP_KB=32000000
+S3_TIME_CAP=60
+UO="$S3COMP/utf8_ops"
+JO="$S3COMP/json_escape_ops"
+s1compile "$SCRATCH/B" "$UO/utf8_ops.talma" "$SCRATCH/u13ub" "$SCRATCH/u13u.clif" \
+  || fail "(U13) utf8_ops did not compile/link"
+s1compile "$SCRATCH/B" "$UO/utf8_ops_raw.talma" "$SCRATCH/u13rb" "$SCRATCH/u13r.clif" \
+  || fail "(U13) utf8_ops_raw did not compile/link"
+s3compile_splice "$SCRATCH/B" "$JO/json_escape_ops.talma" "$SCRATCH/u13jb" "$SCRATCH/u13j.clif" \
+  || fail "(U13) json_escape_ops did not compile/link"
+gcc -O0 -o "$SCRATCH/u13uc0" "$UO/utf8_ops.c" || fail "(U13) gcc -O0 utf8_ops.c"
+gcc -O2 -o "$SCRATCH/u13uc2" "$UO/utf8_ops.c" || fail "(U13) gcc -O2 utf8_ops.c"
+rustc -O -o "$SCRATCH/u13urs" "$UO/utf8_ops.rs" || fail "(U13) rustc utf8_ops.rs"
+gcc -O0 -o "$SCRATCH/u13jc0" "$JO/json_escape_ops.c" || fail "(U13) gcc -O0 json_escape_ops.c"
+gcc -O2 -o "$SCRATCH/u13jc2" "$JO/json_escape_ops.c" || fail "(U13) gcc -O2 json_escape_ops.c"
+rustc -O -o "$SCRATCH/u13jrs" "$JO/json_escape_ops.rs" || fail "(U13) rustc json_escape_ops.rs"
+set +e
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13ub" > "$SCRATCH/u13u.t" ); e=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13rb" > "$SCRATCH/u13r.t" ); e2=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13jb" > "$SCRATCH/u13j.t" ); e3=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13uc0" 200000 > "$SCRATCH/u13u.c0" ); e4=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13uc2" 200000 > "$SCRATCH/u13u.c2" ); e5=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13urs" 200000 > "$SCRATCH/u13u.rs" ); e6=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13jc0" 200000 > "$SCRATCH/u13j.c0" ); e7=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13jc2" 200000 > "$SCRATCH/u13j.c2" ); e8=$?
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13jrs" 200000 > "$SCRATCH/u13j.rs" ); e9=$?
+set -e
+for ec in $e $e2 $e3 $e4 $e5 $e6 $e7 $e8 $e9; do [ "$ec" -eq 0 ] || fail "(U13) benchmark peer exit $ec"; done
+for f in u13u.c0 u13u.c2 u13u.rs; do cmp -s "$SCRATCH/u13u.t" "$SCRATCH/$f" || fail "(U13) utf8_ops output mismatch vs $f"; done
+cmp -s "$SCRATCH/u13r.t" "$SCRATCH/u13u.t" || fail "(U13) utf8_ops_raw output mismatch"
+for f in u13j.c0 u13j.c2 u13j.rs; do cmp -s "$SCRATCH/u13j.t" "$SCRATCH/$f" || fail "(U13) json_escape_ops output mismatch vs $f"; done
+s2run_mc "$SCRATCH/u13ub"
+[ "$EC" -eq 0 ] && [ "${FREE:-x}" = "3" ] && [ "${LIVE:-x}" = "0" ] && [ "${MALLOC:-x}" = "3" ] \
+  || fail "(U13) utf8_ops interposer MFL=$MALLOC $FREE $LIVE BYTES=${BYTES:-?}, expected 3 3 0"
+[ "${BYTES:-x}" = "400088" ] || fail "(U13) utf8_ops BYTES=$BYTES, expected 400088"
+s1compile "$SCRATCH/FU5C" "$UO/utf8_ops.talma" "$SCRATCH/u13fbin" "$SCRATCH/u13f.clif" \
+  || fail "(U13) decode-fault compiler failed on utf8_ops"
+set +e
+( ulimit -v $S3_RUN_CAP_KB; timeout "$S3_TIME_CAP" "$SCRATCH/u13fbin" > "$SCRATCH/u13f.out" 2>/dev/null ); u13fe=$?
+set -e
+if [ "$u13fe" -eq 0 ] && cmp -s "$SCRATCH/u13f.out" "$SCRATCH/u13u.t"; then
+  fail "(U13) decode-advance fault still matched peer output"
+fi
+ok
+
+# ===========================================================================
+# s4 FEATURE GATES (W1-W9). Positive arms reuse child B; fire-on-fault arms
+# mutate the s4 source (match-nonempty) or a library/fixture copy and rebuild
+# from parent P. Inherited gates and fixtures stay untouched.
+# ===========================================================================
+S4T="$ROOT/talma_s4/test"
+W_CAP_KB=32000000
+W_TIME_CAP=60
+w4run() { # $1=binary $2=outfile
+  ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" "$1" > "$2" )
+}
+w5run() { # $1=binary $2=outfile [$3=size]
+  if [ "$#" -eq 3 ]; then
+    ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" "$1" "$3" > "$2" )
+  else
+    ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" "$1" > "$2" )
+  fi
+}
+
+step "(W1) scalar formatting matrix; scalar-validity fault fails"
+s1compile "$SCRATCH/B" "$S4T/w1_scalar.talma" "$SCRATCH/w1bin" "$SCRATCH/w1.clif" \
+  || fail "(W1) w1_scalar did not compile/link"
+s2run "$SCRATCH/w1bin"
+[ "$EC" -eq 0 ] || fail "(W1) w1_scalar exited $EC, expected 0"
+sed 's/(let len (talmaUtf8ScalarLen sc) (if (icmpEq len 0) 0/(let len (talmaUtf8ScalarLen sc) (if (icmpEq len 1) 0/' "$SRC" > "$SCRATCH/w1mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w1mut.talma"; then fail "(W1) scalar-validity sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w1mut.talma" "$SCRATCH/FW1C"
+s1compile "$SCRATCH/FW1C" "$S4T/w1_scalar.talma" "$SCRATCH/w1fbin" "$SCRATCH/w1f.clif" \
+  || fail "(W1) fault compiler failed on w1_scalar"
+s2run "$SCRATCH/w1fbin"
+[ "$EC" -ne 0 ] || fail "(W1) scalar-validity fault still passed w1_scalar"
+ok
+
+step "(W2) integer formatting matrix including runtime i64 min; sign-branch fault fails"
+s1compile "$SCRATCH/B" "$S4T/w2_int.talma" "$SCRATCH/w2bin" "$SCRATCH/w2.clif" \
+  || fail "(W2) w2_int did not compile/link"
+s2run "$SCRATCH/w2bin"
+[ "$EC" -eq 0 ] || fail "(W2) w2_int exited $EC, expected 0"
+sed 's/(let neg (icmpLt n 0) (let m (if neg (isub 0 n) n)/(let neg (icmpLt 1 0) (let m (if neg (isub 0 n) n)/' "$SRC" > "$SCRATCH/w2mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w2mut.talma"; then fail "(W2) sign-branch sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w2mut.talma" "$SCRATCH/FW2C"
+s1compile "$SCRATCH/FW2C" "$S4T/w2_int.talma" "$SCRATCH/w2fbin" "$SCRATCH/w2f.clif" \
+  || fail "(W2) fault compiler failed on w2_int"
+s2run "$SCRATCH/w2fbin"
+[ "$EC" -ne 0 ] || fail "(W2) sign-branch fault still passed w2_int"
+ok
+
+step "(W3) cursor/capacity traps and non-trapping sentinels; capacity-guard fault fails"
+s1compile "$SCRATCH/B" "$S4T/w3_nontrap.talma" "$SCRATCH/w3bin" "$SCRATCH/w3.clif" \
+  || fail "(W3) w3_nontrap did not compile/link"
+s2run "$SCRATCH/w3bin"
+[ "$EC" -eq 0 ] || fail "(W3) w3_nontrap exited $EC, expected 0"
+for tf in w3_trap_capneg w3_trap_atneg w3_trap_atgtcap w3_trap_intcap w3_trap_s_capneg w3_trap_s_atneg w3_trap_s_atgtcap w3_trap_scalarcap; do
+  s1compile "$SCRATCH/B" "$S4T/$tf.talma" "$SCRATCH/${tf}bin" "$SCRATCH/${tf}.clif" \
+    || fail "(W3) $tf did not compile/link"
+  s2run "$SCRATCH/${tf}bin"
+  [ "$EC" -eq 136 ] || fail "(W3) $tf exited $EC, expected 136"
+done
+sed 's/(icmpLt (isub cap at) need) (exit 136)/(icmpLt 100 need) (exit 136)/' "$SRC" > "$SCRATCH/w3mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w3mut.talma"; then fail "(W3) capacity-guard sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w3mut.talma" "$SCRATCH/FW3C"
+s1compile "$SCRATCH/FW3C" "$S4T/w3_trap_intcap.talma" "$SCRATCH/w3fbin" "$SCRATCH/w3f.clif" \
+  || fail "(W3) capacity-guard fault compiler failed on w3_trap_intcap"
+s2run "$SCRATCH/w3fbin"
+[ "$EC" -ne 136 ] || fail "(W3) capacity-guard fault still trapped 136 on w3_trap_intcap"
+ok
+
+step "(W4) bjq-shaped handoff; lone-high library fault fails"
+s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/w4bin" "$SCRATCH/w4.clif" \
+  || fail "(W4) w4_bjq did not compile/link"
+s2run "$SCRATCH/w4bin"
+[ "$EC" -eq 0 ] || fail "(W4) w4_bjq exited $EC, expected 0"
+sed 's/(if (iand (icmpGe hi 55296) (icmpLe hi 56319))/(if 0/' "$S3LIB" > "$SCRATCH/w4libmut.talma"
+if cmp -s "$S3LIB" "$SCRATCH/w4libmut.talma"; then fail "(W4) lone-high sed matched nothing"; fi
+cat "$SCRATCH/w4libmut.talma" "$S4T/w4_bjq.talma" > "$SCRATCH/w4mut_fx.talma"
+s1compile "$SCRATCH/B" "$SCRATCH/w4mut_fx.talma" "$SCRATCH/w4fbin" "$SCRATCH/w4f.clif" \
+  || fail "(W4) lone-high library fault fixture failed to compile"
+s2run "$SCRATCH/w4fbin"
+[ "$EC" -ne 0 ] || fail "(W4) lone-high library fault still passed w4_bjq"
+ok
+
+step "(W5) build_fmt_s4/format_ops equality, raw control, interposer; i64-min branch fault fails"
+gcc -O0 -o "$SCRATCH/w5_fo_c0" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O0 format_ops.c"
+gcc -O2 -o "$SCRATCH/w5_fo_c2" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O2 format_ops.c"
+rustc -O -o "$SCRATCH/w5_fo_rs" "$S3COMP/format_ops/format_ops.rs" || fail "(W5) rustc format_ops.rs"
+gcc -O0 -o "$SCRATCH/w5_bf_c0" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O0 build_fmt.c"
+gcc -O2 -o "$SCRATCH/w5_bf_c2" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O2 build_fmt.c"
+rustc -O -o "$SCRATCH/w5_bf_rs" "$S3COMP/build_fmt/build_fmt.rs" || fail "(W5) rustc build_fmt.rs"
+for size in 200000 2000000 20000000; do
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/build_fmt/build_fmt_s4.talma" > "$SCRATCH/w5_bf_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_bf_$size.talma" || fail "(W5) size substitution failed build_fmt_s4 $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_bf_$size.talma" "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_$size.clif" \
+    || fail "(W5) build_fmt_s4 size=$size build failed"
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops/format_ops.talma" > "$SCRATCH/w5_fo_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_fo_$size.talma" || fail "(W5) size substitution failed format_ops $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_fo_$size.talma" "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_$size.clif" \
+    || fail "(W5) format_ops size=$size build failed"
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w5_for_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_for_$size.talma" || fail "(W5) size substitution failed format_ops_raw $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_for_$size.talma" "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_$size.clif" \
+    || fail "(W5) format_ops_raw size=$size build failed"
+  w5run "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_t_$size.out" || fail "(W5) build_fmt_s4 run failed size=$size"
+  w5run "$SCRATCH/w5_bf_c0" "$SCRATCH/w5_bf_c0_$size.out" "$size" || fail "(W5) build_fmt C-O0 run failed"
+  w5run "$SCRATCH/w5_bf_c2" "$SCRATCH/w5_bf_c2_$size.out" "$size" || fail "(W5) build_fmt C-O2 run failed"
+  w5run "$SCRATCH/w5_bf_rs" "$SCRATCH/w5_bf_rs_$size.out" "$size" || fail "(W5) build_fmt Rust run failed"
+  for f in w5_bf_c0 w5_bf_c2 w5_bf_rs; do
+    cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) build_fmt_s4 output mismatch vs $f size=$size"
+  done
+  w5run "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops run failed size=$size"
+  w5run "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_t_$size.out" || fail "(W5) format_ops_raw run failed size=$size"
+  w5run "$SCRATCH/w5_fo_c0" "$SCRATCH/w5_fo_c0_$size.out" "$size" || fail "(W5) format_ops C-O0 run failed"
+  w5run "$SCRATCH/w5_fo_c2" "$SCRATCH/w5_fo_c2_$size.out" "$size" || fail "(W5) format_ops C-O2 run failed"
+  w5run "$SCRATCH/w5_fo_rs" "$SCRATCH/w5_fo_rs_$size.out" "$size" || fail "(W5) format_ops Rust run failed"
+  for f in w5_fo_c0 w5_fo_c2 w5_fo_rs; do
+    cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) format_ops output mismatch vs $f size=$size"
+  done
+  cmp -s "$SCRATCH/w5_for_t_$size.out" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops_raw output mismatch size=$size"
+done
+s2run_mc "$SCRATCH/w5_fo_200000"
+[ "$EC" -eq 0 ] || fail "(W5) format_ops interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
+  || fail "(W5) format_ops interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
+s2run_mc "$SCRATCH/w5_bf_200000"
+[ "$EC" -eq 0 ] || fail "(W5) build_fmt_s4 interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 9600128" ] \
+  || fail "(W5) build_fmt_s4 interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 9600128"
+s2run_mc "$SCRATCH/w5_for_200000"
+[ "$EC" -eq 0 ] || fail "(W5) format_ops_raw interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
+  || fail "(W5) format_ops_raw interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
+sed 's/(if (icmpEq n (isub (isub 0 9223372036854775807) 1))/(if (icmpEq n 0)/' "$SRC" > "$SCRATCH/w5mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w5mut.talma"; then fail "(W5) i64-min branch sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w5mut.talma" "$SCRATCH/FW5C"
+s1compile "$SCRATCH/FW5C" "$SCRATCH/w5_fo_200000.talma" "$SCRATCH/w5fbin" "$SCRATCH/w5f.clif" \
+  || fail "(W5) digit-branch fault compiler failed on format_ops"
+w5run "$SCRATCH/w5fbin" "$SCRATCH/w5f.out" || fail "(W5) digit-branch fault run failed"
+if cmp -s "$SCRATCH/w5f.out" "$SCRATCH/w5_fo_t_200000.out"; then
+  fail "(W5) digit-branch fault still matched peer output"
+fi
+ok
+
+step "(W6) prelude/scan/conditional injection, identity; injection-disabled fault fails"
+for fx in w6_format_only w6_int_only w6_both; do
+  s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/${fx}bin" "$SCRATCH/${fx}.clif" \
+    || fail "(W6) $fx did not compile/link"
+  s2run "$SCRATCH/${fx}bin"
+  [ "$EC" -eq 0 ] || fail "(W6) $fx exited $EC, expected 0"
+done
+for h in talmaFormatInt talmaFormatScalar talmaUtf8ScalarLen talmaUtf8Encode talmaStrCopy; do
+  grep -q "function %$h(" "$SCRATCH/w6_format_only.clif" || fail "(W6) format-only .clif missing %$h"
+done
+# m1 parent P is s4 (format superset); the pre-format before-failing witness is
+# built from the s3 grandparent seed so this premise stays executable unchanged.
+"$ASM" "$ROOT/talma_s3/frozen.clif" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) assembler on talma_s3/frozen.clif"
+cc -o "$SCRATCH/w6_P0" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) cc s3 grandparent P0"
+set +e
+( ulimit -v 4000000; "$SCRATCH/w6_P0" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6p.clif" 2>"$SCRATCH/w6p.err" ); w6pe=$?
+set -e
+[ "$w6pe" -ne 0 ] || fail "(W6) s3 grandparent compiled w6_format_only (before-failing premise failed)"
+grep -q 'unknown function' "$SCRATCH/w6p.err" || fail "(W6) s3 grandparent failed without unknown function: $(head -1 "$SCRATCH/w6p.err")"
+info "s3 grandparent rejects w6_format_only: exit $w6pe ($(head -1 "$SCRATCH/w6p.err"))"
+[ "$(grep -c 'function %talmaFormatInt(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatInt"
+[ "$(grep -c 'function %talmaFormatScalar(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatScalar"
+[ "$(grep -c 'function %talmaUtf8ScalarLen(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaUtf8ScalarLen"
+s1compile "$SCRATCH/B" "$ROOT/talma_s2/test/view_nontrigger.talma" "$SCRATCH/w6npbin" "$SCRATCH/w6np.clif" \
+  || fail "(W6) view_nontrigger child compile"
+NP=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaUtf8ScalarLen\|function %talmaStrView' "$SCRATCH/w6np.clif" || true)
+[ "$NP" -eq 0 ] || fail "(W6) non-format program .clif has $NP prelude functions"
+s1compile "$SCRATCH/B" "$S3T/u9_s3_only.talma" "$SCRATCH/w6s3bin" "$SCRATCH/w6s3.clif" \
+  || fail "(W6) s3-only child compile"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" < "$S3T/u9_s3_only.talma" > "$SCRATCH/w6s3_p.clif" 2>/dev/null ); w6p=$?
+set -e
+[ "$w6p" -eq 0 ] || fail "(W6) parent failed on u9_s3_only"
+cmp -s "$SCRATCH/w6s3.clif" "$SCRATCH/w6s3_p.clif" || fail "(W6) s3-only child emit != s3 parent emit"
+sed 's/(if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)/(if (icmpEq usesFmt 1) formsUF formsUF)/' "$SRC" > "$SCRATCH/w6mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w6mut.talma"; then fail "(W6) injectFmtPrelude sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w6mut.talma" "$SCRATCH/FW6C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FW6C" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6f.clif" 2>"$SCRATCH/w6f.err" ); w6e=$?
+set -e
+if [ "$w6e" -eq 0 ] && [ -s "$SCRATCH/w6f.clif" ]; then
+  if "$ASM" "$SCRATCH/w6f.clif" "$SCRATCH/w6f.o" >/dev/null 2>&1 && cc -o "$SCRATCH/w6f" "$SCRATCH/w6f.o" >/dev/null 2>&1; then
+    s2run "$SCRATCH/w6f"
+    [ "$EC" -ne 0 ] || fail "(W6) injection-disabled fault still compiled/ran w6_format_only"
+  fi
+fi
+ok
+
+step "(W7) fixed point/token scan/inherited targets/no min literal; usesFmt fault"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(W7) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(W7) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(W7) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(W7) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(W7) 24e byte-identity lost"
+PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
+[ "$PRE" -eq 0 ] || fail "(W7) compiler own .clif has $PRE s1/s2/s3/s4 prelude functions"
+python3 - "$SRC" <<'PYSCAN4' || fail "(W7) token scan found executable format/s3 names or helper names"
+import re,sys
+s=open(sys.argv[1]).read(); out=[]; i=0
+while i<len(s):
+    c=s[i]
+    if c==';':
+        while i<len(s) and s[i]!='\n': i+=1
+        continue
+    if c=='"':
+        i+=1
+        while i<len(s):
+            if s[i]=='\\': i+=2; continue
+            if s[i]=='"': i+=1; break
+            i+=1
+        out.append(' '); continue
+    out.append(c); i+=1
+toks=re.findall(r'[A-Za-z_][A-Za-z0-9_-]*', ''.join(out))
+names=['bytesValid','stringValid','viewValid','stringCopyValid','utf8DecodeAt','viewDecodeAt','utf8ScalarLen','utf8Encode',
+       'talmaBytesValid','talmaStrValid','talmaViewValid','talmaStrCopyValid','talmaUtf8DecodeAt','talmaViewDecodeAt','talmaUtf8ScalarLen','talmaUtf8Encode',
+       'formatInt','formatScalar','talmaFormatInt','talmaFormatScalar']
+bad=[(n,toks.count(n)) for n in names if toks.count(n)!=0]
+if bad: raise SystemExit('token counts: %r' % bad)
+if toks.count('String')!=1 or toks.count('StringView')!=1: raise SystemExit('CoreType variant counts changed')
+if toks.count('utf8Valid')!=2: raise SystemExit('internal utf8Valid count changed')
+PYSCAN4
+for f in "$SRC" "$S4T"/*.talma "$S3COMP/build_fmt/build_fmt_s4.talma" "$S3COMP/format_ops/format_ops.talma" "$S3COMP/format_ops_raw.talma"; do
+  if grep -Fq -- '-9223372036854775808' "$f"; then fail "(W7) signed i64-min literal present in $f"; fi
+done
+while IFS= read -r target; do
+  [ -n "$target" ] || continue
+  grep -Fq -- "$target" "$SRC" || fail "(W7) inherited sed target missing: $target"
+done <<'SEDTARGETS4'
+(icmpEq (utf8Valid p len) 0)
+(iadd len 8) (iadd base 8)
+(iand (icmpGe i 0) (icmpLt i (loadI64 s)))
+(ior (icmpLt len 0) (icmpGt len 4294967287))
+(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))
+(paramEscapesFixArgsBorrow args n 0 np nl sigs)
+(injectStrPrelude formsP0)
+(icmpEq (tagOf (pTy p)) (tagDataType))
+(sliceEqCstr tp tl (addrOf tyI8Name))
+(let usesView (formsUseView formsL)
+(storeI32 24 (iadd base 8))
+(if (icmpGt len (isub (loadI64 s) off)) (exit 136)
+(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))
+(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)
+(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))
+(malloc 40)
+(let _ (talmaIncRc s) (let base (malloc 40)
+(let _ (talmaDropString owner) (talmaFree (isub p 16) 40)
+(talmaFree (isub p 16) 40)
+(let _ (talmaIncRc owner) (let base (malloc 40)
+(prim (stringView))
+(injectViewPrelude formsP)
+SEDTARGETS4
+grep -q '^                           (prim (stringView))$' "$SRC" || fail "(W7) V10 exact indented line missing"
+sed 's/(let usesFmt (formsUseFmt formsL)/(let usesFmt 1/' "$SRC" > "$SCRATCH/w7mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w7mut.talma"; then fail "(W7) usesFmt sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w7mut.talma" "$SCRATCH/FW7C"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FW7C" < "$SRC" > "$SCRATCH/w7f.clif" 2>"$SCRATCH/w7f.err" ); w7e=$?
+set -e
+[ "$w7e" -eq 0 ] || fail "(W7) usesFmt=1 fault compiler failed on s4 source: $(head -2 "$SCRATCH/w7f.err")"
+grep -q 'function %talmaFormatInt\|function %talmaFormatScalar' "$SCRATCH/w7f.clif" || fail "(W7) usesFmt=1 fault did not inject format prelude into compiler .clif"
+ok
+
+step "(W8) allocation/drop/RC and valgrind; malloc-injection fault fails"
+s1compile "$SCRATCH/B" "$S4T/w8_format_pure.talma" "$SCRATCH/w8pbin" "$SCRATCH/w8p.clif" \
+  || fail "(W8) w8_format_pure did not compile/link"
+s2run_mc "$SCRATCH/w8pbin"
+[ "$EC" -eq 0 ] || fail "(W8) w8_format_pure exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "0 0 0 0" ] \
+  || fail "(W8) format-only MFLB=$MALLOC $FREE $LIVE $BYTES, expected 0 0 0 0"
+s1compile "$SCRATCH/B" "$S4T/w8_conv.talma" "$SCRATCH/w8cbin" "$SCRATCH/w8c.clif" \
+  || fail "(W8) w8_conv did not compile/link"
+s2run_mc "$SCRATCH/w8cbin"
+[ "$EC" -eq 0 ] || fail "(W8) w8_conv exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 26" ] \
+  || fail "(W8) w8_conv MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 26"
+s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/w8bjbin" "$SCRATCH/w8bj.clif" \
+  || fail "(W8) w4_bjq splice did not compile/link"
+s2run_mc "$SCRATCH/w8bjbin"
+[ "$EC" -eq 0 ] || fail "(W8) w4_bjq interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 48" ] \
+  || fail "(W8) w4_bjq MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 48"
+if command -v valgrind >/dev/null 2>&1; then
+  VGVER4=$(valgrind --version)
+  for fx in w1_scalar w2_int w3_nontrap w8_conv; do
+    s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/vg4_$fx" "$SCRATCH/vg4_$fx.clif" \
+      || fail "(W8) valgrind fixture $fx compile"
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
+      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
+  done
+  s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/vg4_w4" "$SCRATCH/vg4_w4.clif" \
+    || fail "(W8) valgrind w4_bjq splice compile"
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_w4" >/dev/null 2>"$SCRATCH/vg4_w4.log" \
+    || fail "(W8) valgrind errors on w4_bjq"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_w4.log" || fail "(W8) valgrind summary not 0 on w4_bjq"
+  for fx in w5_fo_200000 w5_bf_200000; do
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
+      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
+  done
+  info "valgrind $VGVER4: 7 fixtures clean (0 errors)"
+else
+  info "valgrind not installed — W8 memcheck arm skipped on this host"
+fi
+sed 's/(let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len))/(let _ (malloc 8) (let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len)))/' "$SRC" > "$SCRATCH/w8mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w8mut.talma"; then fail "(W8) malloc-injection sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w8mut.talma" "$SCRATCH/FW8C"
+s1compile "$SCRATCH/FW8C" "$S4T/w8_format_pure.talma" "$SCRATCH/w8fbin" "$SCRATCH/w8f.clif" \
+  || fail "(W8) malloc-injection fault compiler failed on w8_format_pure"
+s2run_mc "$SCRATCH/w8fbin"
+if [ "$EC" -eq 0 ] && [ "${MALLOC:-0}" = "0" ] && [ "${LIVE:-0}" = "0" ]; then
+  fail "(W8) malloc-injection fault ran flat (MALLOC=0 LIVE=0); allocation arm did not fire"
+fi
+ok
+
+step "(W9) benchmark instrumentation/A6-A7; raw-control output fault fails"
+RPT="$ROOT/talma_s4/RESULTS.md"
+[ -f "$RPT" ] || fail "(W9) talma_s4/RESULTS.md missing"
+for h in '^## Summary$' '^## Conditions$' '^## Results (format_ops)$' '^## Results (build_fmt_s4)$' '^## Raw control' '^## Peak RSS' '^## Valgrind memcheck' '^## Output equality$'; do
+  grep -q "$h" "$RPT" || fail "(W9) RESULTS.md missing section: $h"
+done
+for size in 200000 2000000 20000000; do
+  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_fo_c0_$size.out" || fail "(W9) format_ops equality lost at $size"
+  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_for_t_$size.out" || fail "(W9) raw equality lost at $size"
+  cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/w5_bf_c0_$size.out" || fail "(W9) build_fmt_s4 equality lost at $size"
+done
+W9RSS=$(python3 - "$SCRATCH/w5_fo_200000" <<'PYRSS'
+import os, resource, sys
+pid = os.fork()
+if pid == 0:
+    resource.setrlimit(resource.RLIMIT_AS, (32000000000, 32000000000))
+    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+    dn = os.open(os.devnull, os.O_WRONLY); os.dup2(dn, 1); os.dup2(dn, 2)
+    os.execvp(sys.argv[1], [sys.argv[1]])
+_, status, ru = os.wait4(pid, 0)
+if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+    raise SystemExit(1)
+print(ru.ru_maxrss)
+PYRSS
+)
+[ "${W9RSS:-0}" -gt 0 ] || fail "(W9) peak RSS pass returned no value"
+if command -v perf >/dev/null 2>&1; then
+  w9ins() { # $1=bin -> min of 3 instructions:u
+    local bin=$1 i out
+    : > "$SCRATCH/w9_instrs"
+    for i in 1 2 3; do
+      if ! ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf stat -e instructions:u -x, -o "$SCRATCH/w9_perf.out" -- "$bin" >/dev/null 2>&1 ); then
+        return 1
+      fi
+      out=$(awk -F, '/instructions:u/ {print $1}' "$SCRATCH/w9_perf.out" | tr -d ' ')
+      [ -n "$out" ] || return 1
+      echo "$out" >> "$SCRATCH/w9_instrs"
+    done
+    sort -n "$SCRATCH/w9_instrs" | head -1
+  }
+  if w9ins "$SCRATCH/w5_fo_200000" >/dev/null && w9ins "$SCRATCH/w5_for_200000" >/dev/null; then
+    F1=$(w9ins "$SCRATCH/w5_fo_200000"); R1=$(w9ins "$SCRATCH/w5_for_200000")
+    F2=$(w9ins "$SCRATCH/w5_fo_2000000"); R2=$(w9ins "$SCRATCH/w5_for_2000000")
+    D1=$((F1 - R1)); D2=$((F2 - R2))
+    [ "$D1" -gt 0 ] && [ "$D2" -gt 0 ] || fail "(W9) raw-control instruction delta not positive (D1=$D1 D2=$D2)"
+    python3 - "$D1" "$D2" <<'PYP'
+import sys
+d1=int(sys.argv[1]); d2=int(sys.argv[2])
+if d1 <= 0 or d2 <= 0:
+    raise SystemExit(1)
+r = (d2/2000000.0) / (d1/200000.0)
+if not (0.99 <= r <= 1.01):
+    print(f"per-record delta ratio {r:.6f} outside 0.99..1.01 (D1={d1} D2={d2})")
+    raise SystemExit(1)
+PYP
+    info "perf stat raw-control delta D1=$D1 D2=$D2 (per-record ratio constant)"
+  else
+    info "perf stat unavailable/failed on this host — W9 perf stat arm skipped"
+  fi
+  if ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf record -g -o "$SCRATCH/w9_perf.data" -- "$SCRATCH/w5_fo_200000" >/dev/null 2>"$SCRATCH/w9_perf.err" ); then
+    info "perf record succeeded"
+  else
+    info "perf record unavailable on this host: $(grep -m1 -E 'Failure to open|Access to performance|Permission' "$SCRATCH/w9_perf.err" | head -c 120 || true)"
+  fi
+else
+  info "perf not installed — W9 perf stat/record arm skipped"
+fi
+sed 's/(storeI8 190 (iadd p (iadd at 13))) (iadd at 14)/(storeI8 190 (iadd p (iadd at 13))) (iadd at 15)/' "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w9rawmut.talma"
+if cmp -s "$S3COMP/format_ops_raw.talma" "$SCRATCH/w9rawmut.talma"; then fail "(W9) raw-control output sed matched nothing"; fi
+s1compile "$SCRATCH/B" "$SCRATCH/w9rawmut.talma" "$SCRATCH/w9fbin" "$SCRATCH/w9f.clif" \
+  || fail "(W9) raw-control fault fixture failed to compile"
+w5run "$SCRATCH/w9fbin" "$SCRATCH/w9f.out" || fail "(W9) raw-control fault run failed"
+if cmp -s "$SCRATCH/w9f.out" "$SCRATCH/w5_fo_t_200000.out"; then
+  fail "(W9) raw-control output fault still matched format_ops"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M1 own feature gates: whole-program source modules + module CLI.
+# Each gate below uses the frozen m1 compiler B built above, plus fixture
+# files under talma_m1/test/. Parent s4 P supplies the before-failing checks
+# and the fault-compiler compiler (s1faultcomp).
+# ===========================================================================
+M1T="$ROOT/talma_m1/test"
+
+m1_compile_root() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/m1.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/m1.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/m1.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+m1_compile_stdin() { # $1=compiler $2=fixture $3=outclif
+  set +e
+  ( ulimit -v 4000000; "$1" < "$2" > "$3" 2>"$SCRATCH/m1.err" )
+  local ec=$?
+  set -e
+  return $ec
+}
+
+m1_run() { # $1=binary -> sets M1RC and M1OUT
+  set +e
+  ( ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/m1.out" 2>"$SCRATCH/m1.rerr" )
+  M1RC=$?
+  set -e
+  M1OUT=$(cat "$SCRATCH/m1.out")
+  return 0
+}
+
+m1_pos() { # $1=name $2=root [args...]
+  local name=$1 root=$2
+  shift 2
+  local bin="$SCRATCH/m1_$name" clif="$SCRATCH/m1_$name.clif"
+  m1_compile_root "$SCRATCH/B" "$root" "$bin" "$clif" "$@" \
+    || fail "(M1) $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  m1_run "$bin"
+  [ "$M1RC" -eq 0 ] || fail "(M1) $name exited $M1RC"
+}
+
+m1_expect_compile_err() { # $1=name $2=root $3=needle [$4=file-label-needle]
+  local name=$1 root=$2 needle=$3 label=${4:-}
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/B" "$root" > "$SCRATCH/m1_e.clif" 2>"$SCRATCH/m1_e.err" )
+  local ec=$?
+  set -e
+  [ "$ec" -ne 0 ] || fail "(M1) $name unexpectedly compiled"
+  grep -Fq -- "$needle" "$SCRATCH/m1_e.err" \
+    || fail "(M1) $name stderr missing '$needle': $(head -1 "$SCRATCH/m1_e.err")"
+  if [ -n "$label" ]; then
+    grep -Fq -- "$label" "$SCRATCH/m1_e.err" \
+      || fail "(M1) $name stderr missing module file label '$label': $(head -1 "$SCRATCH/m1_e.err")"
+  fi
+}
+
+m1_expect_cli_err() { # $1=name $2=needle [args...]
+  local name=$1 needle=$2
+  shift 2
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/B" "$@" > "$SCRATCH/m1_c.clif" 2>"$SCRATCH/m1_c.err" )
+  local ec=$?
+  set -e
+  [ "$ec" -ne 0 ] || fail "(M1 CLI) $name unexpectedly succeeded"
+  grep -Fq -- "$needle" "$SCRATCH/m1_c.err" \
+    || fail "(M1 CLI) $name stderr missing '$needle': $(head -1 "$SCRATCH/m1_c.err")"
+}
+
+m1_fault_comp() { # $1=name $2=sed expr -> builds fault compiler, sets M1FC
+  local name=$1 expr=$2
+  local mut="$SCRATCH/m1mut_$name.talma"
+  M1FC="$SCRATCH/FM1_$name"
+  sed "$expr" "$SRC" > "$mut"
+  cmp -s "$SRC" "$mut" && fail "(M1 fault $name) sed matched nothing: $expr"
+  s1faultcomp "$mut" "$M1FC"
+}
+
+m1_fault_breaks_pos() { # $1=name $2=root $3=expected_stdout [args...]; uses M1FC
+  local name=$1 root=$2 want=$3
+  shift 3
+  local bin="$SCRATCH/fm1_$name" clif="$SCRATCH/fm1_$name.clif"
+  if m1_compile_root "$M1FC" "$root" "$bin" "$clif" "$@"; then
+    set +e
+    ( ulimit -v 4000000; timeout 10 "$bin" > "$SCRATCH/fm1.out" 2>/dev/null )
+    local rc=$?
+    set -e
+    local got
+    got=$(cat "$SCRATCH/fm1.out")
+    if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
+      fail "(M1 fault $name) positive gate still passed under induced fault"
+    fi
+  fi
+}
+
+m1_fault_breaks_err() { # $1=name $2=root $3=needle; uses M1FC
+  local name=$1 root=$2 needle=$3
+  set +e
+  ( ulimit -v 4000000; "$M1FC" "$root" > "$SCRATCH/fm1_e.clif" 2>"$SCRATCH/fm1_e.err" )
+  local ec=$?
+  set -e
+  if [ "$ec" -ne 0 ] && grep -Fq -- "$needle" "$SCRATCH/fm1_e.err"; then
+    fail "(M1 fault $name) negative gate still passed under induced fault"
+  fi
+}
+
+# inherited m2-era grandparent note: M1a/M1j/M1k s4-era parent comparisons and before-failing
+# witnesses build the s4 grandparent from talma_s4/frozen.clif so the inherited
+# assertions stay live and unchanged.
+"$ASM" "$ROOT/talma_s4/frozen.clif" "$SCRATCH/s4gp.o" >/dev/null 2>&1 || fail "(M1a) assembler on talma_s4/frozen.clif"
+cc -o "$SCRATCH/s4gp" "$SCRATCH/s4gp.o" >/dev/null 2>&1 || fail "(M1a) cc s4 grandparent"
+
+# (M1a) File-mode root, stdin byte-identity, stdin use rejection, root main symbol.
+step "(M1a) file root, stdin byte-identity, stdin use rejection, %main"
+m1_pos root_basic "$M1T/basic_root.talma"
+[ "$M1OUT" = "ok" ] || fail "(M1a) basic_root stdout '$M1OUT', expected 'ok'"
+grep -q 'function %main(' "$SCRATCH/m1_root_basic.clif" \
+  || fail "(M1a) root main symbol not emitted as %main"
+m1_compile_stdin "$SCRATCH/s4gp" "$M1T/stdin_repr.talma" "$SCRATCH/m1_s4.clif" \
+  || fail "(M1a) parent s4 failed stdin representative fixture: $(head -1 "$SCRATCH/m1.err")"
+m1_compile_stdin "$SCRATCH/B" "$M1T/stdin_repr.talma" "$SCRATCH/m1_b.clif" \
+  || fail "(M1a) m1 failed stdin representative fixture: $(head -1 "$SCRATCH/m1.err")"
+cmp -s "$SCRATCH/m1_s4.clif" "$SCRATCH/m1_b.clif" \
+  || fail "(M1a) stdin single-file emit differs from parent s4"
+# Before-failing: parent s4 rejects (use ...) as an unknown top-level form on stdin.
+set +e
+( ulimit -v 4000000; "$SCRATCH/s4gp" < "$M1T/err_stdin_use.talma" > "$SCRATCH/m1_pstdin.clif" 2>"$SCRATCH/m1_pstdin.err" )
+M1PEC=$?
+set -e
+[ "$M1PEC" -ne 0 ] || fail "(M1a before-failing) parent s4 compiled stdin (use ...) without error"
+grep -Fq 'unknown top-level form' "$SCRATCH/m1_pstdin.err" \
+  || fail "(M1a before-failing) parent s4 stderr unexpected: $(head -1 "$SCRATCH/m1_pstdin.err")"
+set +e
+( ulimit -v 4000000; "$SCRATCH/B" < "$M1T/err_stdin_use.talma" > "$SCRATCH/m1_buse.clif" 2>"$SCRATCH/m1_buse.err" )
+M1BUE=$?
+set -e
+[ "$M1BUE" -ne 0 ] || fail "(M1a) m1 compiled stdin (use ...) without error"
+grep -Fq 'use requires a file root' "$SCRATCH/m1_buse.err" \
+  || fail "(M1a) stdin use stderr unexpected: $(head -1 "$SCRATCH/m1_buse.err")"
+# Before-failing: parent s4 ignores the root path argument and reads stdin; with
+# empty stdin it cannot emit the fixture's %main.
+set +e
+( ulimit -v 4000000; "$SCRATCH/s4gp" "$M1T/mod_chain/main.talma" </dev/null > "$SCRATCH/m1_pfile.clif" 2>"$SCRATCH/m1_pfile.err" )
+M1PFE=$?
+set -e
+if [ "$M1PFE" -eq 0 ] && grep -q 'function %main(' "$SCRATCH/m1_pfile.clif"; then
+  fail "(M1a before-failing) parent s4 emitted %main from root path with empty stdin"
+fi
+# Fire-on-fault: disable stdin mode by flipping the root-path guard.
+m1_fault_comp stdin_mode 's/(if (icmpEq (loadI64 (iadd ctx 24)) 0)/(if 0/'
+set +e
+( ulimit -v 4000000; "$M1FC" < "$M1T/stdin_repr.talma" > "$SCRATCH/fm1_stdin.clif" 2>/dev/null )
+M1FRC=$?
+set -e
+if [ "$M1FRC" -eq 0 ] && cmp -s "$SCRATCH/fm1_stdin.clif" "$SCRATCH/m1_s4.clif"; then
+  fail "(M1a fault stdin_mode) stdin emit still matched parent under fault"
+fi
+# Fire-on-fault: open root/module files O_WRONLY so reading yields no forms.
+m1_fault_comp file_read 's/(let fd (open pathPtr 0)/(let fd (open pathPtr 1)/'
+m1_fault_breaks_pos file_read "$M1T/basic_root.talma" "ok"
+ok
+
+# (M1b) Whole-program modules: chain, duplicate import, re-export, search order, -I, encoding.
+step "(M1b) modules: chain, duplicate import, re-export, search order, -I, encoding"
+m1_pos mod_chain "$M1T/mod_chain/main.talma"
+m1_pos mod_diamond "$M1T/mod_diamond/main.talma"
+m1_pos mod_shadow "$M1T/mod_shadow/main.talma"
+m1_pos mod_reexport "$M1T/mod_reexport/main.talma"
+m1_pos mod_prio "$M1T/mod_prio/r/main.talma" -I "$M1T/mod_prio/i"
+m1_pos mod_search "$M1T/mod_search/r/main.talma" -I "$M1T/mod_search/d1" -I "$M1T/mod_search/d2"
+# -I after the root file is accepted.
+set +e
+( ulimit -v 4000000; "$SCRATCH/B" "$M1T/mod_after/r/main.talma" -I "$M1T/mod_after/i" > "$SCRATCH/m1_after.clif" 2>"$SCRATCH/m1_after.err" )
+M1AEC=$?
+set -e
+[ "$M1AEC" -eq 0 ] || fail "(M1b) -I after root failed: $(head -1 "$SCRATCH/m1_after.err")"
+"$ASM" "$SCRATCH/m1_after.clif" "$SCRATCH/m1_after.o" >/dev/null 2>&1 \
+  || fail "(M1b) assembler on -I-after-root clif"
+cc -o "$SCRATCH/m1_after" "$SCRATCH/m1_after.o" >/dev/null 2>&1 \
+  || fail "(M1b) cc -I-after-root"
+m1_run "$SCRATCH/m1_after"
+[ "$M1RC" -eq 0 ] || fail "(M1b) -I after root exited $M1RC"
+m1_pos mod_enc "$M1T/mod_enc/main.talma"
+grep -q '%D$$a_2db$$helper' "$SCRATCH/m1_mod_enc.clif" \
+  || fail "(M1b) mod_enc missing encoded identity a-b helper"
+grep -q '%D$$a_5fb$$helper' "$SCRATCH/m1_mod_enc.clif" \
+  || fail "(M1b) mod_enc missing encoded identity a_b helper"
+m1_pos mod_extdedup "$M1T/mod_extdedup/main.talma"
+m1_pos mod_empty "$M1T/mod_empty/main.talma"
+# Fire-on-fault: reverse search root order (root dir must win over -I).
+m1_fault_comp search_order 's/(let roots (mlAppendPairs roots1 idirs)/(let roots (mlAppendPairs idirs roots1)/'
+m1_fault_breaks_pos search_order "$M1T/mod_prio/r/main.talma" "" -I "$M1T/mod_prio/i"
+# Fire-on-fault: disable duplicate-import idempotence (loaded module reuse).
+m1_fault_comp dup_import 's/(if (icmpNe dep 0)/(if 0/'
+m1_fault_breaks_pos dup_import "$M1T/mod_diamond/main.talma" ""
+# Fire-on-fault: truncate module-id encoding to one byte (identity collision).
+m1_fault_comp enc_collide 's/(bufPushBytes b3 encP encL)/(bufPushBytes b3 encP 1)/'
+m1_fault_breaks_pos enc_collide "$M1T/mod_enc/main.talma" ""
+ok
+
+# (M1c) Data and bytes export units: data, re-export data, generic data, bytes.
+step "(M1c) data/bytes export units: data, re-export, generic, bytes"
+m1_pos mod_data "$M1T/mod_data/main.talma"
+m1_pos mod_redata "$M1T/mod_redata/main.talma"
+m1_pos mod_gen "$M1T/mod_gen/main.talma"
+m1_pos mod_bytes "$M1T/mod_bytes/main.talma"
+[ "$M1OUT" = "ok" ] || fail "(M1c) mod_bytes stdout '$M1OUT', expected 'ok'"
+# Fire-on-fault: corrupt variant declaration rename.
+m1_fault_comp data_variant 's/(let vn2 (mlTargetIdentFor mod vn)/(let vn2 vn/'
+m1_fault_breaks_pos data_variant "$M1T/mod_data/main.talma" ""
+# Fire-on-fault: corrupt pattern constructor resolution.
+m1_fault_comp pattern_ctor 's/(let vn2 (mlResolveGlobal ctx mod vn 0)/(let vn2 vn/'
+m1_fault_breaks_pos pattern_ctor "$M1T/mod_data/main.talma" ""
+# Fire-on-fault: corrupt function definition parameter rewrite.
+m1_fault_comp defn_form 's/(let (params2 env2) (mlRewriteParams mod ctx (formItem form 2) tenv tenv)/(let (params2 env2) (mlRewriteParams mod ctx (formItem form 1) tenv tenv)/'
+m1_fault_breaks_pos defn_form "$M1T/mod_data/main.talma" ""
+# Fire-on-fault: corrupt bytes declaration rename.
+m1_fault_comp bytes_rename 's/(let name2 (mlTargetIdentFor mod nameE)/(let name2 nameE/'
+m1_fault_breaks_pos bytes_rename "$M1T/mod_bytes/main.talma" "ok"
+ok
+
+# (M1d) Visibility, import collisions, duplicate local definitions.
+step "(M1d) private rejection, import collisions, duplicate local names"
+m1_expect_compile_err priv_defn "$M1T/err_priv_defn/main.talma" "private or unimported name" "err_priv_defn/main.talma:"
+m1_expect_compile_err priv_bytes "$M1T/err_priv_bytes/main.talma" "private or unimported name"
+m1_expect_compile_err priv_data "$M1T/err_priv_data/main.talma" "private or unimported name"
+m1_expect_compile_err collision "$M1T/err_collision/main.talma" "import name collides"
+m1_expect_compile_err two_imports "$M1T/err_two/main.talma" "import name collides"
+m1_expect_compile_err dup_defn "$M1T/err_dup_defn.talma" "duplicate local name" "err_dup_defn.talma:"
+m1_expect_compile_err dup_data "$M1T/err_dup_data.talma" "duplicate local name"
+m1_expect_compile_err dup_bytes "$M1T/err_dup_bytes.talma" "duplicate local name"
+# Fire-on-fault: disable private/unimported name check.
+m1_fault_comp private 's/(if (icmpEq (mlOtherLocalHas ctx mod p l) 1)/(if 0/'
+m1_fault_breaks_err private "$M1T/err_priv_defn/main.talma" "private or unimported name"
+# Fire-on-fault: disable import collision check in mlMergeEntryList.
+m1_fault_comp collision '/defn mlMergeEntryList/,/defn mlMergeImports/ s/(if (icmpNe (mlNsFind mod op ol) 0)/(if 0/'
+m1_fault_breaks_err collision "$M1T/err_collision/main.talma" "import name collides"
+ok
+
+# (M1e) Extern dedup, conflict rejection, private extern rejection.
+step "(M1e) extern dedup, conflicting signature, private extern"
+m1_pos mod_extdedup2 "$M1T/mod_extdedup/main.talma"
+m1_expect_compile_err ext_conflict "$M1T/mod_extconf/main.talma" "conflicting extern signature" "b.talma:"
+m1_expect_compile_err ext_private "$M1T/mod_extprivate/main.talma" "private extern name"
+# Fire-on-fault: accept conflicting extern as duplicate.
+m1_fault_comp ext_conflict 's/(if (icmpEq (mlExternSigsEqual old form) 1)/(if 1/'
+m1_fault_breaks_err ext_conflict "$M1T/mod_extconf/main.talma" "conflicting extern signature"
+ok
+
+# (M1f) Main rules: root export, root no main, non-root, duplicate.
+step "(M1f) main rules: root export, root no main, non-root, duplicate"
+m1_pos root_export "$M1T/root_export_main.talma"
+set +e
+( ulimit -v 4000000; "$SCRATCH/B" "$M1T/root_no_main.talma" > "$SCRATCH/m1_nomain.clif" 2>"$SCRATCH/m1_nomain.err" )
+M1NE=$?
+set -e
+[ "$M1NE" -eq 0 ] || fail "(M1f) root without main failed: $(head -1 "$SCRATCH/m1_nomain.err")"
+[ -s "$SCRATCH/m1_nomain.clif" ] || fail "(M1f) root without main emitted empty clif"
+if grep -q 'function %main(' "$SCRATCH/m1_nomain.clif"; then
+  fail "(M1f) root without main unexpectedly emitted %main"
+fi
+m1_expect_compile_err main_nonroot "$M1T/err_main_nonroot/main.talma" "non-root module may not define or export main"
+m1_expect_compile_err main_export_nonroot "$M1T/err_main_export/main.talma" "non-root module may not define or export main"
+m1_expect_compile_err main_dup "$M1T/err_main_dup.talma" "duplicate main"
+# Fire-on-fault: misroute non-root main rejection.
+m1_fault_comp main_rule 's/(if (icmpEq (loadI64 (iadd mod 96)) 0)/(if 0/'
+m1_fault_breaks_err main_rule "$M1T/err_main_nonroot/main.talma" "non-root module may not define or export main"
+ok
+
+# (M1g) Cycles and malformed use/export forms.
+step "(M1g) cycles and malformed use/export forms"
+m1_expect_compile_err cycle_self "$M1T/mod_self/selfroot.talma" "import cycle"
+m1_expect_compile_err cycle_direct "$M1T/err_cycle_direct/main.talma" "import cycle" "b.talma:"
+m1_expect_compile_err cycle_indirect "$M1T/err_cycle_indirect/main.talma" "import cycle"
+m1_expect_compile_err use_arity "$M1T/err_baduse/use_arity.talma" "malformed use form"
+m1_expect_compile_err use_ident "$M1T/err_baduse/use_ident.talma" "malformed use form"
+m1_expect_compile_err export_zero "$M1T/err_baduse/export_zero.talma" "export form needs at least one name"
+m1_expect_compile_err export_dup "$M1T/err_baduse/export_dup.talma" "duplicate export name"
+m1_expect_compile_err export_unknown "$M1T/err_baduse/export_unknown.talma" "unknown export name"
+m1_expect_compile_err export_str "$M1T/err_baduse/export_str.talma" "malformed export form"
+# Fire-on-fault: disable cycle detection.
+m1_fault_comp cycle 's/(if (icmpNe cyc 0)/(if 0/'
+m1_fault_breaks_err cycle "$M1T/err_cycle_direct/main.talma" "import cycle"
+# Fire-on-fault: stop stripping (use ...) in the loader's top-level rewrite.
+m1_fault_comp use_strip 's/^              (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)$/              (if 0/'
+m1_fault_breaks_pos use_strip "$M1T/mod_chain/main.talma" ""
+ok
+
+# (M1h) Bad paths, missing module/root, CLI errors, empty/parse modules, unreadable root.
+step "(M1h) bad paths, missing module/root, CLI errors, parse error"
+for f in "$M1T"/err_paths/*.talma; do
+  n=$(basename "$f" .talma)
+  m1_expect_compile_err "path_$n" "$f" "invalid module path"
+done
+m1_expect_compile_err missing_module "$M1T/mod_missing/main.talma" "module not found" "mod_missing/main.talma:"
+m1_expect_compile_err parse_module "$M1T/mod_parse/main.talma" "unterminated" "a.talma:"
+m1_expect_cli_err root_missing "cannot open root file" "$SCRATCH/definitely_missing.talma"
+m1_expect_cli_err root_suffix "root file must end with .talma" "$ROOT/README.md"
+m1_expect_cli_err unknown_opt "unknown option" --bad "$M1T/basic_root.talma"
+m1_expect_cli_err missing_i "option -I needs a directory" "$M1T/basic_root.talma" -I
+m1_expect_cli_err i_no_root "option -I requires a root file" -I "$M1T"
+m1_expect_cli_err multi_root "multiple root files" "$M1T/basic_root.talma" "$M1T/basic_root.talma"
+m1_expect_cli_err i_empty "invalid -I directory" "$M1T/basic_root.talma" -I ""
+cp "$M1T/basic_root.talma" "$SCRATCH/m1_unreadable.talma"
+chmod 000 "$SCRATCH/m1_unreadable.talma"
+if [ "$(id -u)" -ne 0 ]; then
+  m1_expect_cli_err unreadable "cannot open root file" "$SCRATCH/m1_unreadable.talma"
+else
+  info "(M1h) running as root; unreadable-root arm skipped"
+fi
+chmod 644 "$SCRATCH/m1_unreadable.talma"
+# Fire-on-fault: break -I option recognition.
+m1_fault_comp cli_i 's/(if (sliceEqCstr arg al (addrOf mlDashI))/(if 0/'
+m1_fault_breaks_pos cli_i "$M1T/mod_prio/r/main.talma" "" -I "$M1T/mod_prio/i"
+ok
+
+# (M1i) Fixed point, zero prelude in own clif, source has no top-level use/export.
+step "(M1i) fixed point, frozen seed, own-clif zero prelude, source top-level scan"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M1i) fixed point differs"
+[ -f "$ROOT/talma_m8/frozen.clif" ] || fail "(M1i) talma_m8/frozen.clif missing"
+cmp -s "$ROOT/talma_m8/frozen.clif" "$SCRATCH/clif_B" || fail "(M1i) frozen seed differs from converged B emit"
+if grep -q 'function %talmaFormatInt' "$SCRATCH/clif_B"; then
+  fail "(M1i) own clif unexpectedly contains format prelude talmaFormatInt"
+fi
+if grep -q 'function %talmaFormatScalar' "$SCRATCH/clif_B"; then
+  fail "(M1i) own clif unexpectedly contains format prelude talmaFormatScalar"
+fi
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M1i) compiler source has a top-level use/export form"
+fi
+# Fire-on-fault: the top-level use/export scanner catches a mutated source copy.
+{
+  printf '(use "x")\n'
+  cat "$SRC"
+} > "$SCRATCH/m1mut_top_use.talma"
+if ! grep -qE '^\((use|export)([[:space:]]|\()' "$SCRATCH/m1mut_top_use.talma"; then
+  fail "(M1i fault) top-level use scanner did not detect injected (use ...)"
+fi
+ok
+
+# (M1j) Builtin, core-type, and prelude-extern precedence preserved from s4.
+step "(M1j) builtin/core/prelude precedence and private-name exemption"
+m1_pos prec_exit "$M1T/mod_prec_exit/main.talma"
+m1_pos prec_builtin "$M1T/mod_prec_builtin/main.talma"
+m1_pos prec_export "$M1T/mod_prec_export/main.talma"
+m1_pos prec_type "$M1T/mod_prec_type/main.talma"
+m1_pos prec_local "$M1T/mod_prec_local/main.talma"
+# Parent s4 can run the single-file equivalents; parent and child stdin emits
+# must match and both binaries must exit 0.
+for fx in prec_single_exit prec_single_builtin; do
+  m1_compile_stdin "$SCRATCH/s4gp" "$M1T/$fx.talma" "$SCRATCH/m1_${fx}_p.clif" \
+    || fail "(M1j) parent s4 failed $fx: $(head -1 "$SCRATCH/m1.err")"
+  m1_compile_stdin "$SCRATCH/B" "$M1T/$fx.talma" "$SCRATCH/m1_${fx}_b.clif" \
+    || fail "(M1j) m1 failed $fx: $(head -1 "$SCRATCH/m1.err")"
+  cmp -s "$SCRATCH/m1_${fx}_p.clif" "$SCRATCH/m1_${fx}_b.clif" \
+    || fail "(M1j) $fx stdin emit differs from parent s4"
+  for tag in p b; do
+    "$ASM" "$SCRATCH/m1_${fx}_${tag}.clif" "$SCRATCH/m1_${fx}_${tag}.o" >/dev/null 2>&1 \
+      || fail "(M1j) assembler on $fx ($tag)"
+    cc -o "$SCRATCH/m1_${fx}_${tag}" "$SCRATCH/m1_${fx}_${tag}.o" >/dev/null 2>&1 \
+      || fail "(M1j) cc on $fx ($tag)"
+    m1_run "$SCRATCH/m1_${fx}_${tag}"
+    [ "$M1RC" -eq 0 ] || fail "(M1j) $fx ($tag) exited $M1RC"
+  done
+done
+# Before-failing: parent s4 stdin cannot compile a module root containing (use ...).
+set +e
+( ulimit -v 4000000; "$SCRATCH/s4gp" < "$M1T/mod_prec_exit/main.talma" > "$SCRATCH/m1_prec_p.clif" 2>"$SCRATCH/m1_prec_p.err" )
+M1PJP=$?
+set -e
+[ "$M1PJP" -ne 0 ] || fail "(M1j before-failing) parent s4 compiled module root fixture"
+grep -Fq 'unknown top-level form' "$SCRATCH/m1_prec_p.err" \
+  || fail "(M1j before-failing) parent s4 stderr unexpected: $(head -1 "$SCRATCH/m1_prec_p.err")"
+# Fire-on-fault: remove the prelude-extern privacy exemption.
+m1_fault_comp prec_extern 's/(ior (sliceEqCstr p l (addrOf mlPreExit))/(ior 0/'
+m1_fault_breaks_pos prec_extern "$M1T/mod_prec_exit/main.talma" ""
+# Fire-on-fault: disable call-head builtin precedence.
+m1_fault_comp prec_builtin 's/(if (icmpEq (isBuiltin (sIdentPtr head) (sIdentLen head)) 1)/(if 0/'
+m1_fault_breaks_pos prec_builtin_local "$M1T/mod_prec_local/main.talma" ""
+m1_fault_breaks_pos prec_builtin_export "$M1T/mod_prec_export/main.talma" ""
+# Fire-on-fault: disable core-type precedence in type annotations.
+m1_fault_comp prec_core 's/(if (icmpEq (mlIsCoreTypeName (sIdentPtr node) (sIdentLen node)) 1)/(if 0/'
+m1_fault_breaks_pos prec_core "$M1T/mod_prec_type/main.talma" ""
+ok
+
+# (M1k) Later-pass errors carry line/column only (loader clears its file label).
+step "(M1k) later-pass diagnostic does not carry a stale module file label"
+set +e
+( ulimit -v 4000000; "$SCRATCH/B" "$M1T/err_late_arity/main.talma" > "$SCRATCH/m1_late.clif" 2>"$SCRATCH/m1_late.err" )
+M1LEC=$?
+set -e
+[ "$M1LEC" -ne 0 ] || fail "(M1k) later-pass arity mismatch unexpectedly compiled"
+grep -Fq 'arity mismatch' "$SCRATCH/m1_late.err" \
+  || fail "(M1k) later-pass stderr missing arity mismatch: $(head -1 "$SCRATCH/m1_late.err")"
+grep -Eq '^tier11: [0-9]+:[0-9]+: arity mismatch' "$SCRATCH/m1_late.err" \
+  || fail "(M1k) later-pass stderr not line/column-only: $(head -1 "$SCRATCH/m1_late.err")"
+if grep -Fq "$M1T/err_late_arity/main.talma" "$SCRATCH/m1_late.err"; then
+  fail "(M1k) later-pass stderr names root file: $(head -1 "$SCRATCH/m1_late.err")"
+fi
+if grep -Fq "a.talma" "$SCRATCH/m1_late.err"; then
+  fail "(M1k) later-pass stderr names imported module file: $(head -1 "$SCRATCH/m1_late.err")"
+fi
+# Parent s4 stdin on the imported module with the export line blanked (same
+# line numbers) gives the same later-pass diagnostic, proving label-free
+# line/column matches the single-file parent.
+sed 's/^(export bad)$//' "$M1T/err_late_arity/a.talma" > "$SCRATCH/m1_late_single.talma"
+set +e
+( ulimit -v 4000000; "$SCRATCH/s4gp" < "$SCRATCH/m1_late_single.talma" > "$SCRATCH/m1_late_p.clif" 2>"$SCRATCH/m1_late_p.err" )
+M1LPEC=$?
+set -e
+[ "$M1LPEC" -ne 0 ] || fail "(M1k) parent s4 compiled bad arity fixture"
+cmp -s "$SCRATCH/m1_late.err" "$SCRATCH/m1_late_p.err" \
+  || fail "(M1k) child later-pass diagnostic differs from parent s4: child=$(head -1 "$SCRATCH/m1_late.err") parent=$(head -1 "$SCRATCH/m1_late_p.err")"
+# Fire-on-fault: skip the post-loader diagnostic clear.
+m1_fault_comp diag_stale 's/(let _ (mlDiagSet 0 0)/(let _ 0/'
+set +e
+( ulimit -v 4000000; "$M1FC" "$M1T/err_late_arity/main.talma" > "$SCRATCH/fm1_late.clif" 2>"$SCRATCH/fm1_late.err" )
+M1FLE=$?
+set -e
+if [ "$M1FLE" -ne 0 ] && grep -Fq 'arity mismatch' "$SCRATCH/fm1_late.err" \
+   && ! grep -Fq "$M1T/err_late_arity/main.talma" "$SCRATCH/fm1_late.err"; then
+  fail "(M1k fault diag_stale) later-pass diagnostic still label-free under fault"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M2 own feature gates: root main contract and std/args.
+# ===========================================================================
+M2T="$ROOT/talma_m2/test"
+
+m2_expect_stdin_err() { # $1=name $2=fixture $3=needle
+  local name=$1 fx=$2 needle=$3
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/B" < "$fx" > "$SCRATCH/m2_s.clif" 2>"$SCRATCH/m2_s.err" )
+  local ec=$?
+  set -e
+  [ "$ec" -ne 0 ] || fail "(M2a) $name stdin unexpectedly compiled"
+  grep -Fq -- "$needle" "$SCRATCH/m2_s.err" \
+    || fail "(M2a) $name stdin stderr missing '$needle': $(head -1 "$SCRATCH/m2_s.err")"
+  grep -Eq '^tier11: [0-9]+:[0-9]+: invalid root main signature' "$SCRATCH/m2_s.err" \
+    || fail "(M2a) $name stdin diagnostic not line/column-only: $(head -1 "$SCRATCH/m2_s.err")"
+}
+
+# m8 parent P is m7; the inherited M2a before-failing wrong-signature witness
+# needs the m1 grandparent from talma_m1/frozen.clif because parent m7 rejects
+# those fixtures. M2a valid-fixture P/B emit comparisons keep P (m7).
+"$ASM" "$ROOT/talma_m1/frozen.clif" "$SCRATCH/m1gp.o" >/dev/null 2>&1 || fail "(M2a) assembler on talma_m1/frozen.clif"
+cc -o "$SCRATCH/m1gp" "$SCRATCH/m1gp.o" >/dev/null 2>&1 || fail "(M2a) cc m1 grandparent"
+
+# (M2a) Root main entry contract in file and stdin modes.
+step "(M2a) root main contract: valid forms, wrong signatures, m1 rules, faults"
+m1_pos m2_zero "$M2T/valid_main_zero.talma"
+m1_pos m2_twoarg "$M2T/valid_main_twoarg.talma"
+m1_pos m2_names "$M2T/valid_main_names.talma"
+# Parent P (m4) and child B (m5) file-mode emits are compared directly.
+for fx in valid_main_zero valid_main_twoarg; do
+  m1_compile_root "$SCRATCH/P" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_pbin" \
+    "$SCRATCH/m2_${fx}_p.clif" || fail "(M2a) parent m7 file compile failed $fx"
+  m1_compile_root "$SCRATCH/B" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_bbin" \
+    "$SCRATCH/m2_${fx}_b.clif" || fail "(M2a) child m8 file compile failed $fx"
+  cmp -s "$SCRATCH/m2_${fx}_p.clif" "$SCRATCH/m2_${fx}_b.clif" \
+    || fail "(M2a) file $fx emit differs from parent m7"
+done
+# Valid stdin fixtures: parent m7 and child m8 emits equal, both binaries exit 0.
+for fx in valid_main_zero valid_main_twoarg; do
+  m1_compile_stdin "$SCRATCH/P" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_ps.clif" \
+    || fail "(M2a) parent m7 failed stdin $fx: $(head -1 "$SCRATCH/m1.err")"
+  m1_compile_stdin "$SCRATCH/B" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_bs.clif" \
+    || fail "(M2a) child m8 failed stdin $fx: $(head -1 "$SCRATCH/m1.err")"
+  cmp -s "$SCRATCH/m2_${fx}_ps.clif" "$SCRATCH/m2_${fx}_bs.clif" \
+    || fail "(M2a) stdin $fx emit differs from parent m7"
+  for tag in ps bs; do
+    "$ASM" "$SCRATCH/m2_${fx}_${tag}.clif" "$SCRATCH/m2_${fx}_${tag}.o" >/dev/null 2>&1 \
+      || fail "(M2a) assembler on stdin $fx ($tag)"
+    cc -o "$SCRATCH/m2_${fx}_${tag}" "$SCRATCH/m2_${fx}_${tag}.o" >/dev/null 2>&1 \
+      || fail "(M2a) cc on stdin $fx ($tag)"
+    m1_run "$SCRATCH/m2_${fx}_${tag}"
+    [ "$M1RC" -eq 0 ] || fail "(M2a) stdin $fx ($tag) exited $M1RC"
+  done
+done
+# Root without main compiles with no %main in both modes.
+for mode in file stdin; do
+  set +e
+  if [ "$mode" = file ]; then
+    ( ulimit -v 4000000; "$SCRATCH/B" "$M2T/valid_main_no_main.talma" > "$SCRATCH/m2_nom_$mode.clif" 2>"$SCRATCH/m2_nom_$mode.err" )
+  else
+    ( ulimit -v 4000000; "$SCRATCH/B" < "$M2T/valid_main_no_main.talma" > "$SCRATCH/m2_nom_$mode.clif" 2>"$SCRATCH/m2_nom_$mode.err" )
+  fi
+  M2NE=$?
+  set -e
+  [ "$M2NE" -eq 0 ] || fail "(M2a) no-main $mode compile failed: $(head -1 "$SCRATCH/m2_nom_$mode.err")"
+  [ -s "$SCRATCH/m2_nom_$mode.clif" ] || fail "(M2a) no-main $mode emitted empty clif"
+  if grep -q 'function %main(' "$SCRATCH/m2_nom_$mode.clif"; then
+    fail "(M2a) no-main $mode unexpectedly emitted %main"
+  fi
+done
+# Wrong root main signatures reject in both modes with the recorded diagnostic.
+for fx in arity1 arity3 argc_i64 argv_i64 swapped ret_i64 ret_noreturn generic; do
+  m1_expect_compile_err "m2_${fx}_file" "$M2T/err_main_sig/$fx.talma" \
+    "invalid root main signature" "err_main_sig/$fx.talma:"
+  m2_expect_stdin_err "m2_${fx}_stdin" "$M2T/err_main_sig/$fx.talma" \
+    "invalid root main signature"
+done
+# m1 main rules keep their errors and precedence.
+m1_expect_compile_err m2_nonroot "$ROOT/talma_m1/test/err_main_nonroot/main.talma" \
+  "non-root module may not define or export main"
+m1_expect_compile_err m2_nonroot_export "$ROOT/talma_m1/test/err_main_export/main.talma" \
+  "non-root module may not define or export main"
+m1_expect_compile_err m2_dup_main "$ROOT/talma_m1/test/err_main_dup.talma" \
+  "duplicate main"
+m1_expect_compile_err m2_nondefn "$M2T/err_main_nondefn.talma" \
+  "root main name is reserved"
+# Before-failing: parent m1 accepts a wrong-signature root main in stdin/file.
+m1_compile_stdin "$SCRATCH/m1gp" "$M2T/err_main_sig/arity1.talma" \
+  "$SCRATCH/m2_pwrong_s.clif" \
+  || fail "(M2a before-failing) parent m1 rejected wrong root main on stdin"
+set +e
+( ulimit -v 4000000; "$SCRATCH/m1gp" "$M2T/err_main_sig/arity1.talma" \
+    > "$SCRATCH/m2_pwrong_f.clif" 2>"$SCRATCH/m2_pwrong_f.err" )
+M2PWF=$?
+set -e
+[ "$M2PWF" -eq 0 ] && [ -s "$SCRATCH/m2_pwrong_f.clif" ] \
+  || fail "(M2a before-failing) parent m1 rejected wrong root main file"
+# Fire-on-fault: validator accepts all signatures; wrong-signature compiles.
+m1_fault_comp m2_acceptall 's/(if (icmpEq (mlMainNameIsMain nameE) 1)/(if 0/'
+if ! m1_compile_root "$M1FC" "$M2T/err_main_sig/arity1.talma" \
+      "$SCRATCH/m2_faw" "$SCRATCH/m2_faw.clif"; then
+  fail "(M2a fault m2_acceptall) fault compiler did not compile wrong-signature fixture"
+fi
+# Fire-on-fault: validator rejects the two-arg form; valid two-arg fixture fails.
+m1_fault_comp m2_reject2arg '/defn mlMainParamsOk/,/defn mlMainRetOk/ s/(if (icmpEq (sListCount paramsE) 2)/(if (icmpEq (sListCount paramsE) 3)/'
+if m1_compile_root "$M1FC" "$M2T/valid_main_twoarg.talma" \
+      "$SCRATCH/m2_frej" "$SCRATCH/m2_frej.clif"; then
+  fail "(M2a fault m2_reject2arg) valid two-arg fixture still compiled under fault"
+fi
+ok
+
+# (M2b) std/args library: width conversion, boundaries, sentinels, instruments.
+step "(M2b) std/args: width, boundaries, sentinel, zero alloc, valgrind, faults"
+ARGS_LIB="$ROOT/talma_stdlib/lib"
+m1_compile_root "$SCRATCH/B" "$M2T/args_width/main.talma" "$SCRATCH/m2_aw" \
+  "$SCRATCH/m2_aw.clif" -I "$ARGS_LIB" \
+  || fail "(M2b) args_width compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+LONG=$(python3 -c 'print("x"*1024,end="")')
+set +e
+( ulimit -v 4000000; "$SCRATCH/m2_aw" A "" "$LONG" $'\377' \
+    > "$SCRATCH/m2_aw.out" 2>"$SCRATCH/m2_aw.err" )
+M2AWR=$?
+set -e
+[ "$M2AWR" -eq 0 ] || fail "(M2b) args_width exited $M2AWR: $(head -1 "$SCRATCH/m2_aw.err")"
+m1_compile_root "$SCRATCH/B" "$M2T/args_api.talma" "$SCRATCH/m2_aa" \
+  "$SCRATCH/m2_aa.clif" -I "$ARGS_LIB" \
+  || fail "(M2b) args_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+m1_run "$SCRATCH/m2_aa"
+[ "$M1RC" -eq 0 ] || fail "(M2b) args_api exited $M1RC"
+# Before-failing: parent P (m7) with an empty -I root (no std/args.talma) fails
+# missing; this demonstrates the absent library file under empty -I, not a
+# parent compiler limitation.
+mkdir -p "$SCRATCH/m2_emptyI"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m2_emptyI" \
+    "$M2T/args_width/main.talma" > "$SCRATCH/m2_miss.clif" 2>"$SCRATCH/m2_miss.err" )
+M2MISS=$?
+set -e
+[ "$M2MISS" -ne 0 ] || fail "(M2b before-failing) parent m7 compiled without std/args.talma"
+grep -Fq 'module not found' "$SCRATCH/m2_miss.err" \
+  || fail "(M2b before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m2_miss.err")"
+grep -Fq 'std/args' "$SCRATCH/m2_miss.err" \
+  || fail "(M2b before-failing) parent m7 error did not name std/args"
+# Interposer: pure std/args fixture and args_width with args allocate nothing.
+s1run_mc "$SCRATCH/m2_aa"
+[ "$EC" -eq 0 ] || fail "(M2b) args_api interposer run exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "0 0 0" ] \
+  || fail "(M2b) args_api MFL=$MALLOC $FREE $LIVE, expected 0 0 0"
+set +e
+( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m2_aw" A "" "$LONG" $'\377' \
+    > "$SCRATCH/m2_aw_mc.out" 2>"$SCRATCH/m2_aw_mc.err" )
+M2AWMC=$?
+set -e
+[ "$M2AWMC" -eq 0 ] || fail "(M2b) args_width interposer run exited $M2AWMC"
+grep -q '^MFL 0 0 0$' "$SCRATCH/m2_aw_mc.err" \
+  || fail "(M2b) args_width MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m2_aw_mc.err" || true)"
+# Valgrind memcheck on both std/args fixtures when available.
+if command -v valgrind >/dev/null 2>&1; then
+  M2VGVER=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/m2_aa" \
+    >/dev/null 2>"$SCRATCH/m2_aa.vg" \
+    || fail "(M2b) valgrind errors on args_api: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m2_aa.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/m2_aa.vg" \
+    || fail "(M2b) valgrind summary not 0 errors on args_api"
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/m2_aw" A "" "$LONG" $'\377' \
+    >/dev/null 2>"$SCRATCH/m2_aw.vg" \
+    || fail "(M2b) valgrind errors on args_width: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m2_aw.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/m2_aw.vg" \
+    || fail "(M2b) valgrind summary not 0 errors on args_width"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/m2_aa.vg" "$SCRATCH/m2_aw.vg" \
+    || fail "(M2b) valgrind invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/m2_aa.vg" "$SCRATCH/m2_aw.vg" \
+    || fail "(M2b) valgrind definite leak"
+  info "valgrind $M2VGVER clean on args_api and args_width (0 errors)"
+else
+  info "valgrind not installed — M2b memcheck arm skipped on this host"
+fi
+m2_args_fault() { # $1=name $2=sed-expr
+  local name=$1 expr=$2
+  local d="$SCRATCH/m2_mutlib_$name"
+  mkdir -p "$d/std"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/args.talma" > "$d/std/args.talma"
+  cmp -s "$ROOT/talma_stdlib/lib/std/args.talma" "$d/std/args.talma" \
+    && fail "(M2b fault $name) sed matched nothing: $expr"
+  local bin="$SCRATCH/m2_af_$name" clif="$SCRATCH/m2_af_$name.clif"
+  if m1_compile_root "$SCRATCH/B" "$M2T/args_api.talma" "$bin" "$clif" -I "$d"; then
+    m1_run "$bin"
+    if [ "$M1RC" -eq 0 ]; then
+      fail "(M2b fault $name) args_api still exited 0 under fault"
+    fi
+  fi
+}
+m2_args_fault bounds 's/(if (ior (icmpLt index 0) (icmpGe index argc))/(if 1/'
+m2_args_fault capacity 's/(if (icmpGt len cap)/(if 0/'
+m2_args_fault length 's/(if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)/(if (icmpEq 1 1)/'
+m2_args_fault copy 's/(storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))/(storeI8 0 (iadd dst i))/'
+m2_args_fault argcount 's/(if (icmpLt argc 0) -2 argc)/(if (icmpLt argc 0) -1 argc)/'
+ok
+
+# (M2c) Fixed-point, frozen seed, inherited byte-identity, self-compile acceptance.
+step "(M2c) fixed point, m8 seed, 24c/d/e, own-clif prelude, self-compile"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M2c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M2c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M2c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M2c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M2c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m8/frozen.clif" ] || fail "(M2c) talma_m8/frozen.clif missing"
+cmp -s "$ROOT/talma_m8/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M2c) frozen seed differs from converged B emit"
+PRE2=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE2" -eq 0 ] || fail "(M2c) own clif has $PRE2 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M2c) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m2_self.clif"
+cmp -s "$SCRATCH/m2_self.clif" "$ROOT/talma_m8/frozen.clif" \
+  || fail "(M2c) frozen seed self-reproduction differs"
+m1_fault_comp m2_selfreject '/defn mlMainParamsOk/,/defn mlMainRetOk/ s/(if (icmpEq (sListCount paramsE) 2)/(if (icmpEq (sListCount paramsE) 3)/'
+set +e
+( ulimit -v 4000000; "$M1FC" < "$SRC" > "$SCRATCH/m2_self_f.clif" 2>"$SCRATCH/m2_self_f.err" )
+M2SF=$?
+set -e
+if [ "$M2SF" -eq 0 ] && [ -s "$SCRATCH/m2_self_f.clif" ]; then
+  fail "(M2c fault m2_selfreject) self-compile acceptance still passed under fault"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M3 own feature gates: std/bytes and std/path (library-only tier).
+# ===========================================================================
+M3T="$ROOT/talma_m3/test"
+STDLIB="$ROOT/talma_stdlib/lib"
+
+m3_lib_fault() { # $1=name $2=module $3=fixture $4=sed-expr
+  local name=$1 mod=$2 fx=$3 expr=$4
+  local d="$SCRATCH/m3_mutlib_$name"
+  rm -rf "$d"
+  mkdir -p "$d/std"
+  cp "$ROOT/talma_stdlib/lib/std/"*.talma "$d/std/"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/$mod.talma" > "$d/std/$mod.talma"
+  cmp -s "$ROOT/talma_stdlib/lib/std/$mod.talma" "$d/std/$mod.talma" \
+    && fail "(M3 fault $name) sed matched nothing: $expr"
+  local bin="$SCRATCH/m3_af_$name" clif="$SCRATCH/m3_af_$name.clif"
+  if m1_compile_root "$SCRATCH/B" "$M3T/$fx.talma" "$bin" "$clif" -I "$d"; then
+    m1_run "$bin"
+    if [ "$M1RC" -eq 0 ]; then
+      fail "(M3 fault $name) $fx still exited 0 under fault"
+    fi
+  fi
+}
+
+# (M3a) std/bytes.stringToBytes matrix, P/B emit identity, instruments, faults.
+step "(M3a) std/bytes: matrix, P/B emit identity, MFL, valgrind, parent, faults"
+m1_compile_root "$SCRATCH/P" "$M3T/bytes_api.talma" "$SCRATCH/m3_bytes_p" \
+  "$SCRATCH/m3_bytes_p.clif" -I "$STDLIB" \
+  || fail "(M3a) parent m7 bytes_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+m1_compile_root "$SCRATCH/B" "$M3T/bytes_api.talma" "$SCRATCH/m3_bytes_b" \
+  "$SCRATCH/m3_bytes_b.clif" -I "$STDLIB" \
+  || fail "(M3a) child m8 bytes_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+cmp -s "$SCRATCH/m3_bytes_p.clif" "$SCRATCH/m3_bytes_b.clif" \
+  || fail "(M3a) P/B bytes_api emit differs"
+m1_run "$SCRATCH/m3_bytes_p"
+[ "$M1RC" -eq 0 ] || fail "(M3a) parent m7 bytes_api exited $M1RC"
+m1_run "$SCRATCH/m3_bytes_b"
+[ "$M1RC" -eq 0 ] || fail "(M3a) child m8 bytes_api exited $M1RC"
+mkdir -p "$SCRATCH/m3_emptyI"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m3_emptyI" "$M3T/bytes_api.talma" \
+    > "$SCRATCH/m3_missb_p.clif" 2>"$SCRATCH/m3_missb_p.err" )
+M3MISSBP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m3_emptyI" "$M3T/bytes_api.talma" \
+    > "$SCRATCH/m3_missb_b.clif" 2>"$SCRATCH/m3_missb_b.err" )
+M3MISSBB=$?
+set -e
+[ "$M3MISSBP" -ne 0 ] || fail "(M3a before-failing) parent m7 compiled without std/bytes.talma"
+grep -Fq 'module not found' "$SCRATCH/m3_missb_p.err" \
+  || fail "(M3a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m3_missb_p.err")"
+grep -Fq 'std/bytes' "$SCRATCH/m3_missb_p.err" \
+  || fail "(M3a before-failing) parent m7 error did not name std/bytes"
+[ "$M3MISSBB" -ne 0 ] || fail "(M3a before-failing) child m8 compiled without std/bytes.talma"
+grep -Fq 'module not found' "$SCRATCH/m3_missb_b.err" \
+  || fail "(M3a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m3_missb_b.err")"
+grep -Fq 'std/bytes' "$SCRATCH/m3_missb_b.err" \
+  || fail "(M3a before-failing) child m8 error did not name std/bytes"
+# K=15 bound String constructions; repeated calls must not allocate per call.
+s1run_mc "$SCRATCH/m3_bytes_b"
+[ "$EC" -eq 0 ] || fail "(M3a) bytes_api interposer run exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "15 15 0" ] \
+  || fail "(M3a) bytes_api MFL=$MALLOC $FREE $LIVE, expected 15 15 0 (K=15)"
+info "bytes_api MFL: $(grep '^MFL ' "$SCRATCH/s1.mem")"
+if command -v valgrind >/dev/null 2>&1; then
+  M3BVG=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/m3_bytes_b" \
+    >/dev/null 2>"$SCRATCH/m3_bytes_b.vg" \
+    || fail "(M3a) valgrind errors on bytes_api: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m3_bytes_b.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/m3_bytes_b.vg" \
+    || fail "(M3a) valgrind summary not 0 errors on bytes_api"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/m3_bytes_b.vg" \
+    || fail "(M3a) valgrind invalid access on bytes_api"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/m3_bytes_b.vg" \
+    || fail "(M3a) valgrind definite leak on bytes_api"
+  info "valgrind $M3BVG clean on bytes_api ($(grep 'ERROR SUMMARY' "$SCRATCH/m3_bytes_b.vg" | head -1))"
+else
+  info "valgrind not installed — M3a memcheck arm skipped on this host"
+fi
+m3_lib_fault bytes_copy bytes bytes_api 's/(storeI8 (iand (stringByte s i) 255) (iadd out i))/(storeI8 0 (iadd out i))/'
+m3_lib_fault bytes_cap bytes bytes_api 's/(if (icmpLt cap n)/(if 0/'
+ok
+
+# (M3b) std/path matrix, P/B emit identity, instruments, faults.
+step "(M3b) std/path: matrix, long path, P/B emit identity, MFL, valgrind, faults"
+m1_compile_root "$SCRATCH/P" "$M3T/path_api.talma" "$SCRATCH/m3_path_p" \
+  "$SCRATCH/m3_path_p.clif" -I "$STDLIB" \
+  || fail "(M3b) parent m7 path_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+m1_compile_root "$SCRATCH/B" "$M3T/path_api.talma" "$SCRATCH/m3_path_b" \
+  "$SCRATCH/m3_path_b.clif" -I "$STDLIB" \
+  || fail "(M3b) child m8 path_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+cmp -s "$SCRATCH/m3_path_p.clif" "$SCRATCH/m3_path_b.clif" \
+  || fail "(M3b) P/B path_api emit differs"
+m1_run "$SCRATCH/m3_path_p"
+[ "$M1RC" -eq 0 ] || fail "(M3b) parent m7 path_api exited $M1RC"
+m1_run "$SCRATCH/m3_path_b"
+[ "$M1RC" -eq 0 ] || fail "(M3b) child m8 path_api exited $M1RC"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m3_emptyI" "$M3T/path_api.talma" \
+    > "$SCRATCH/m3_missp_p.clif" 2>"$SCRATCH/m3_missp_p.err" )
+M3MISSPP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m3_emptyI" "$M3T/path_api.talma" \
+    > "$SCRATCH/m3_missp_b.clif" 2>"$SCRATCH/m3_missp_b.err" )
+M3MISSPB=$?
+set -e
+[ "$M3MISSPP" -ne 0 ] || fail "(M3b before-failing) parent m7 compiled without std/path.talma"
+grep -Fq 'module not found' "$SCRATCH/m3_missp_p.err" \
+  || fail "(M3b before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m3_missp_p.err")"
+grep -Fq 'std/path' "$SCRATCH/m3_missp_p.err" \
+  || fail "(M3b before-failing) parent m7 error did not name std/path"
+[ "$M3MISSPB" -ne 0 ] || fail "(M3b before-failing) child m8 compiled without std/path.talma"
+grep -Fq 'module not found' "$SCRATCH/m3_missp_b.err" \
+  || fail "(M3b before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m3_missp_b.err")"
+grep -Fq 'std/path' "$SCRATCH/m3_missp_b.err" \
+  || fail "(M3b before-failing) child m8 error did not name std/path"
+s1run_mc "$SCRATCH/m3_path_b"
+[ "$EC" -eq 0 ] || fail "(M3b) path_api interposer run exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "0 0 0" ] \
+  || fail "(M3b) path_api MFL=$MALLOC $FREE $LIVE, expected 0 0 0"
+info "path_api MFL: $(grep '^MFL ' "$SCRATCH/s1.mem")"
+if command -v valgrind >/dev/null 2>&1; then
+  M3PVG=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/m3_path_b" \
+    >/dev/null 2>"$SCRATCH/m3_path_b.vg" \
+    || fail "(M3b) valgrind errors on path_api: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m3_path_b.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/m3_path_b.vg" \
+    || fail "(M3b) valgrind summary not 0 errors on path_api"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/m3_path_b.vg" \
+    || fail "(M3b) valgrind invalid access on path_api"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/m3_path_b.vg" \
+    || fail "(M3b) valgrind definite leak on path_api"
+  info "valgrind $M3PVG clean on path_api ($(grep 'ERROR SUMMARY' "$SCRATCH/m3_path_b.vg" | head -1))"
+else
+  info "valgrind not installed — M3b memcheck arm skipped on this host"
+fi
+m3_lib_fault path_nul path path_api 's/(if (icmpEq (pathByteAt p i) 0)/(if 0/'
+m3_lib_fault path_normalize path path_api '/defn pathNormLenGo/,/defn pathWriteDotsBack/ s/(if (icmpGt pending 0)/(if 0/'
+m3_lib_fault path_join path path_api 's/(if (icmpEq (pathByteAt b 0) 47)/(if 0/'
+m3_lib_fault path_base path path_api 's/(let start (pathSegStartBack p end)/(let start 0/'
+m3_lib_fault path_dir path path_api 's/(iadd last 1)/(iadd last 2)/'
+m3_lib_fault path_cstring_cap path path_api 's/(if (icmpLe cap pLen)/(if (icmpLt cap pLen)/'
+ok
+
+# (M3c) Fixed point, source/seed byte identity, fault arm, source/library policy.
+step "(M3c) fixed point, source/seed identity vs m2, 24c/d/e, byte-check fault"
+cmp -s "$ROOT/talma_m3/src/compiler.talma" "$ROOT/talma_m2/src/compiler.talma" \
+  || fail "(M3c) m3 compiler source differs from m2"
+cmp -s "$ROOT/talma_m3/frozen.clif" "$ROOT/talma_m2/frozen.clif" \
+  || fail "(M3c) m3 frozen seed differs from m2"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M3c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M3c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M3c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M3c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M3c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m3/frozen.clif" ] || fail "(M3c) talma_m3/frozen.clif missing"
+cmp -s "$ROOT/talma_m3/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M3c) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m3/frozen.clif")" -eq 1104842 ] \
+  || fail "(M3c) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M3SEEDHASH=$(sha256sum "$ROOT/talma_m3/frozen.clif" | awk '{print $1}')
+  [ "$M3SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M3c) frozen seed sha256 is $M3SEEDHASH"
+else
+  info "(M3c) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE3=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE3" -eq 0 ] || fail "(M3c) own clif has $PRE3 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M3c) compiler source has a top-level use/export form"
+fi
+for f in "$SRC" "$ROOT/talma_stdlib/lib/std/bytes.talma" "$ROOT/talma_stdlib/lib/std/path.talma"; do
+  if grep -qE '^\(use([[:space:]]|\()' "$f"; then
+    fail "(M3c) top-level (use ...) in $f"
+  fi
+done
+for f in "$ROOT/talma_stdlib/lib/std/bytes.talma" "$ROOT/talma_stdlib/lib/std/path.talma"; do
+  if grep -qE '^\((extern|externData|malloc|free|data)([[:space:]]|\()' "$f"; then
+    fail "(M3c) forbidden declaration in $f"
+  fi
+done
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m3_self.clif"
+cmp -s "$SCRATCH/m3_self.clif" "$ROOT/talma_m3/frozen.clif" \
+  || fail "(M3c) frozen seed self-reproduction differs"
+# Byte-check fault arm: one-byte-changed scratch copies; cmp must detect both.
+sed 's/function %main/function %maiN/' "$ROOT/talma_m3/frozen.clif" \
+  > "$SCRATCH/m3_mut_frozen.clif"
+cmp -s "$ROOT/talma_m3/frozen.clif" "$SCRATCH/m3_mut_frozen.clif" \
+  && fail "(M3c fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m3/frozen.clif" "$SCRATCH/m3_mut_frozen.clif"; then
+  fail "(M3c fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m3/src/compiler.talma" \
+  > "$SCRATCH/m3_mut_src.talma"
+cmp -s "$ROOT/talma_m3/src/compiler.talma" "$SCRATCH/m3_mut_src.talma" \
+  && fail "(M3c fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m3/src/compiler.talma" "$SCRATCH/m3_mut_src.talma"; then
+  fail "(M3c fault) source identity comparison did not detect mutated copy"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M4 own feature gates: std/sys and std/io (library-only tier).
+# ===========================================================================
+M4T="$ROOT/talma_m4/test"
+M4LIB="$ROOT/talma_stdlib/lib"
+
+m4_build_pair() { # $1=name $2=fixture
+  local name=$1 fx=$2
+  m1_compile_root "$SCRATCH/P" "$M4T/$fx.talma" "$SCRATCH/m4_${name}_p" \
+    "$SCRATCH/m4_${name}_p.clif" -I "$M4LIB" \
+    || fail "(M4) parent m7 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  m1_compile_root "$SCRATCH/B" "$M4T/$fx.talma" "$SCRATCH/m4_${name}_b" \
+    "$SCRATCH/m4_${name}_b.clif" -I "$M4LIB" \
+    || fail "(M4) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  cmp -s "$SCRATCH/m4_${name}_p.clif" "$SCRATCH/m4_${name}_b.clif" \
+    || fail "(M4) P/B $name emit differs"
+}
+
+m4_mutlib() { # $1=name $2=module $3=sed-expr; sets M4MUT directory
+  local name=$1 mod=$2 expr=$3
+  M4MUT="$SCRATCH/m4_mutlib_$name"
+  rm -rf "$M4MUT"
+  mkdir -p "$M4MUT/std"
+  cp "$ROOT/talma_stdlib/lib/std/"*.talma "$M4MUT/std/"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/$mod.talma" > "$M4MUT/std/$mod.talma"
+  if cmp -s "$ROOT/talma_stdlib/lib/std/$mod.talma" "$M4MUT/std/$mod.talma"; then
+    fail "(M4 fault $name) sed matched nothing: $expr"
+  fi
+  return 0
+}
+
+m4_build_fault_bin() { # $1=name $2=fixture; uses M4MUT; sets M4FB
+  local name=$1 fx=$2
+  M4FB="$SCRATCH/m4_f_$name"
+  if m1_compile_root "$SCRATCH/B" "$M4T/$fx.talma" "$M4FB" \
+       "$SCRATCH/m4_f_$name.clif" -I "$M4MUT"; then
+    return 0
+  fi
+  M4FB=""
+  return 1
+}
+
+m4_vg_ok() { # $1=logfile $2=name
+  local log=$1 name=$2
+  [ -s "$log" ] || fail "(M4 valgrind) $name log missing"
+  grep -q 'ERROR SUMMARY: 0 errors' "$log" \
+    || fail "(M4 valgrind) $name summary not 0 errors: $(grep 'ERROR SUMMARY' "$log" | head -1)"
+  ! grep -qE 'Invalid (read|write)' "$log" \
+    || fail "(M4 valgrind) $name invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$log" \
+    || fail "(M4 valgrind) $name definite leak"
+}
+
+m4_make_nonutf8_runner() {
+  cat > "$SCRATCH/m4_nonutf8_run.sh" <<'SH'
+#!/bin/sh
+bin=$1; path=$2; miss=$3; work=$4
+nu="$work/m4_nu_$(printf '\377')"
+printf 'NU' > "$nu"
+exec "$bin" "$path" "$miss" "$nu"
+SH
+  chmod +x "$SCRATCH/m4_nonutf8_run.sh"
+}
+
+m4_fault_io_files() { # $1=name $2=module $3=sed-expr
+  local name=$1 mod=$2 expr=$3
+  m4_mutlib "$name" "$mod" "$expr"
+  if m4_build_fault_bin "$name" io_files; then
+    set +e
+    ( cd "$M4WORK" && ulimit -v 4000000 \
+        && timeout 10 sh "$SCRATCH/m4_nonutf8_run.sh" "$M4FB" "$M4_PATH" "$M4_MISS" "$M4WORK" >/dev/null 2>&1 )
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(M4 fault $name) io_files still exited 0 under fault"
+  fi
+}
+
+m4_fault_write_mode() { # $1=name $2=M4_WMODE $3=fixture mode arg $4=module $5=sed-expr
+  local name=$1 mode=$2 marg=$3 mod=$4 expr=$5
+  m4_mutlib "$name" "$mod" "$expr"
+  if m4_build_fault_bin "$name" io_write_modes; then
+    set +e
+    ( cd "$M4WORK" && ulimit -v 4000000; LD_PRELOAD="$SCRATCH/m4write.so" M4_WMODE="$mode" \
+        timeout 10 "$M4FB" "$M4WORK/m4_fw_$name" "$marg" >/dev/null 2>"$SCRATCH/m4_fw_$name.err" )
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(M4 fault $name) io_write_modes still exited 0 under fault"
+  fi
+}
+
+# (M4a) std/sys constants and std/io streams.
+step "(M4a) std/sys constants, std/io streams, MFL, valgrind, parent, faults"
+mkdir -p "$SCRATCH/m4_emptyI"
+m4_build_pair sys_constants sys_constants
+m1_run "$SCRATCH/m4_sys_constants_p"
+[ "$M1RC" -eq 0 ] || fail "(M4a) parent m7 sys_constants exited $M1RC"
+m1_run "$SCRATCH/m4_sys_constants_b"
+[ "$M1RC" -eq 0 ] || fail "(M4a) child m8 sys_constants exited $M1RC"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m4_emptyI" "$M4T/sys_constants.talma" \
+    > "$SCRATCH/m4_misssys_p.clif" 2>"$SCRATCH/m4_misssys_p.err" )
+M4MSYSP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m4_emptyI" "$M4T/sys_constants.talma" \
+    > "$SCRATCH/m4_misssys_b.clif" 2>"$SCRATCH/m4_misssys_b.err" )
+M4MSYSB=$?
+set -e
+[ "$M4MSYSP" -ne 0 ] || fail "(M4a before-failing) parent m7 compiled without std/sys.talma"
+grep -Fq 'module not found' "$SCRATCH/m4_misssys_p.err" \
+  || fail "(M4a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m4_misssys_p.err")"
+grep -Fq 'std/sys' "$SCRATCH/m4_misssys_p.err" \
+  || fail "(M4a before-failing) parent m7 error did not name std/sys"
+[ "$M4MSYSB" -ne 0 ] || fail "(M4a before-failing) child m8 compiled without std/sys.talma"
+grep -Fq 'module not found' "$SCRATCH/m4_misssys_b.err" \
+  || fail "(M4a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m4_misssys_b.err")"
+grep -Fq 'std/sys' "$SCRATCH/m4_misssys_b.err" \
+  || fail "(M4a before-failing) child m8 error did not name std/sys"
+
+m4_build_pair io_streams io_streams
+printf 'abcdef' > "$SCRATCH/m4_stdin"
+printf 'out-ok-2' > "$SCRATCH/m4_streams_exp_out"
+printf 'err-ok' > "$SCRATCH/m4_streams_exp_err"
+for role in p b; do
+  set +e
+  ( ulimit -v 4000000; "$SCRATCH/m4_io_streams_$role" < "$SCRATCH/m4_stdin" \
+      > "$SCRATCH/m4_streams_$role.out" 2>"$SCRATCH/m4_streams_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4a) $role io_streams exited $rc"
+  cmp -s "$SCRATCH/m4_streams_$role.out" "$SCRATCH/m4_streams_exp_out" \
+    || fail "(M4a) $role io_streams stdout differs"
+  cmp -s "$SCRATCH/m4_streams_$role.err" "$SCRATCH/m4_streams_exp_err" \
+    || fail "(M4a) $role io_streams stderr differs"
+done
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m4_emptyI" "$M4T/io_streams.talma" \
+    > "$SCRATCH/m4_missio_p.clif" 2>"$SCRATCH/m4_missio_p.err" )
+M4MIOP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m4_emptyI" "$M4T/io_streams.talma" \
+    > "$SCRATCH/m4_missio_b.clif" 2>"$SCRATCH/m4_missio_b.err" )
+M4MIOB=$?
+set -e
+[ "$M4MIOP" -ne 0 ] || fail "(M4a before-failing) parent m7 compiled without std/io.talma"
+grep -Fq 'module not found' "$SCRATCH/m4_missio_p.err" \
+  || fail "(M4a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m4_missio_p.err")"
+grep -Fq 'std/io' "$SCRATCH/m4_missio_p.err" \
+  || fail "(M4a before-failing) parent m7 error did not name std/io"
+[ "$M4MIOB" -ne 0 ] || fail "(M4a before-failing) child m8 compiled without std/io.talma"
+grep -Fq 'module not found' "$SCRATCH/m4_missio_b.err" \
+  || fail "(M4a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m4_missio_b.err")"
+grep -Fq 'std/io' "$SCRATCH/m4_missio_b.err" \
+  || fail "(M4a before-failing) child m8 error did not name std/io"
+
+s1run_mc "$SCRATCH/m4_sys_constants_b"
+[ "$EC" -eq 0 ] || fail "(M4a) sys_constants interposer run exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x}" = "0 0 0" ] \
+  || fail "(M4a) sys_constants MFL=$MALLOC $FREE $LIVE, expected 0 0 0"
+info "sys_constants MFL: $(grep '^MFL ' "$SCRATCH/s1.mem")"
+set +e
+( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m4_io_streams_b" \
+    < "$SCRATCH/m4_stdin" > "$SCRATCH/m4_streams_mc.out" 2>"$SCRATCH/m4_streams_mc.err" )
+M4SMC=$?
+set -e
+[ "$M4SMC" -eq 0 ] || fail "(M4a) io_streams interposer run exited $M4SMC"
+cmp -s "$SCRATCH/m4_streams_mc.out" "$SCRATCH/m4_streams_exp_out" \
+  || fail "(M4a) io_streams interposer stdout differs"
+grep -q 'MFL 0 0 0' "$SCRATCH/m4_streams_mc.err" \
+  || fail "(M4a) io_streams MFL not 0 0 0: $(tail -c 40 "$SCRATCH/m4_streams_mc.err")"
+info "io_streams MFL: $(grep -o 'MFL 0 0 0' "$SCRATCH/m4_streams_mc.err" | head -1)"
+if command -v valgrind >/dev/null 2>&1; then
+  M4VG=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/m4_sys_constants.vg" \
+    "$SCRATCH/m4_sys_constants_b" >/dev/null 2>&1 \
+    || fail "(M4a) valgrind errors on sys_constants"
+  m4_vg_ok "$SCRATCH/m4_sys_constants.vg" sys_constants
+  valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/m4_io_streams.vg" \
+    "$SCRATCH/m4_io_streams_b" < "$SCRATCH/m4_stdin" > "$SCRATCH/m4_streams_vg.out" \
+    2> "$SCRATCH/m4_streams_vg.err" \
+    || fail "(M4a) valgrind errors on io_streams"
+  m4_vg_ok "$SCRATCH/m4_io_streams.vg" io_streams
+  info "valgrind $M4VG clean on sys_constants and io_streams"
+else
+  info "valgrind not installed — M4a memcheck arms skipped on this host"
+fi
+m4_mutlib sys_const sys 's/(defn errnoIntr () i64 4)/(defn errnoIntr () i64 5)/'
+if m4_build_fault_bin sys_const sys_constants; then
+  m1_run "$M4FB"
+  [ "$M1RC" -ne 0 ] || fail "(M4a fault sys_const) sys_constants still exited 0 under fault"
+fi
+ok
+
+# (M4b) std/io files, open/create/truncate/append, errors, width.
+step "(M4b) std/io files, modes, errors, width, MFL, valgrind, faults"
+M4WORK="$SCRATCH/m4_work"
+mkdir -p "$M4WORK"
+M4_PATH="$M4WORK/m4_target"
+M4_MISS="$M4WORK/m4_missing"
+M4_NU="$M4WORK/m4_nu_"$'\377'
+printf 'NU' > "$M4_NU"
+m4_make_nonutf8_runner
+m4_build_pair io_files io_files
+for role in p b; do
+  rm -f "$M4_PATH"
+  set +e
+  ( cd "$M4WORK" && umask 022 && ulimit -v 4000000 \
+      && timeout 10 sh "$SCRATCH/m4_nonutf8_run.sh" "$SCRATCH/m4_io_files_$role" "$M4_PATH" "$M4_MISS" "$M4WORK" \
+         >/dev/null 2>"$SCRATCH/m4_io_files_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4b) $role io_files exited $rc: $(head -1 "$SCRATCH/m4_io_files_$role.err")"
+  [ "$(stat -c '%a' "$M4_PATH")" = "644" ] \
+    || fail "(M4b) $role created file mode $(stat -c '%a' "$M4_PATH"), expected 644"
+done
+m4_build_pair io_perm io_perm
+M4_PERM="$M4WORK/m4_perm"
+printf 'x' > "$M4_PERM"
+chmod 0444 "$M4_PERM"
+if [ "$(id -u)" -ne 0 ]; then
+  for role in p b; do
+    set +e
+    ( ulimit -v 4000000; timeout 10 "$SCRATCH/m4_io_perm_$role" "$M4_PERM" >/dev/null 2>"$SCRATCH/m4_io_perm_$role.err" )
+    rc=$?
+    set -e
+    [ "$rc" -eq 0 ] || fail "(M4b) $role io_perm exited $rc"
+  done
+  set +e
+  ( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m4_io_perm_b" "$M4_PERM" \
+      >/dev/null 2>"$SCRATCH/m4_io_perm.mfl" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4b) io_perm interposer run exited $rc"
+  grep -q '^MFL 0 0 0$' "$SCRATCH/m4_io_perm.mfl" \
+    || fail "(M4b) io_perm MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m4_io_perm.mfl" || true)"
+  info "io_perm MFL: $(grep '^MFL ' "$SCRATCH/m4_io_perm.mfl")"
+  if command -v valgrind >/dev/null 2>&1; then
+    valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/m4_io_perm.vg" \
+      "$SCRATCH/m4_io_perm_b" "$M4_PERM" >/dev/null 2>&1 \
+      || fail "(M4b) valgrind errors on io_perm"
+    m4_vg_ok "$SCRATCH/m4_io_perm.vg" io_perm
+    info "valgrind clean on io_perm"
+  fi
+else
+  info "(M4b) running as root — io_perm run/interposer/valgrind arm skipped (host condition)"
+fi
+set +e
+( cd "$M4WORK" && ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" \
+    "$SCRATCH/m4_io_files_b" "$M4_PATH" "$M4_MISS" "$M4_NU" \
+    >/dev/null 2>"$SCRATCH/m4_io_files.mfl" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M4b) io_files interposer run exited $rc"
+grep -q '^MFL 0 0 0$' "$SCRATCH/m4_io_files.mfl" \
+  || fail "(M4b) io_files MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m4_io_files.mfl" || true)"
+info "io_files MFL: $(grep '^MFL ' "$SCRATCH/m4_io_files.mfl")"
+if command -v valgrind >/dev/null 2>&1; then
+  ( cd "$M4WORK" && valgrind --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m4_io_files.vg" \
+      "$SCRATCH/m4_io_files_b" "$M4_PATH" "$M4_MISS" "$M4_NU" >/dev/null 2>&1 ) \
+    || fail "(M4b) valgrind errors on io_files"
+  m4_vg_ok "$SCRATCH/m4_io_files.vg" io_files
+  info "valgrind clean on io_files"
+fi
+m4_fault_io_files sys_last_error sys 's/(loadI32 (__errno_location))/0/'
+m4_fault_io_files io_open_nul io 's/(if (icmpEq (ioPathScanNul path len 0) 1)/(if 0/'
+m4_fault_io_files io_open_cap io '/defn ioOpenPath/,/defn openRead/ s/^                  -3$/                  -2/'
+m4_fault_io_files io_open_error io '/defn ioOpenPath/,/defn openRead/ s/^                            -1$/                            -2/'
+m4_fault_io_files io_read_error io '/defn readOnce/,/defn ioWriteGo/ s/^                    -1$/                    -2/'
+m4_fault_io_files io_close_sentinel io 's/(if (icmpEq r 0) 0 -1)/(if (icmpEq r 0) 0 -2)/'
+ok
+
+# (M4c) writeAll partial, EINTR, zero-progress, and errors.
+step "(M4c) writeAll partial/EINTR/zero-progress modes, MFL, valgrind, faults"
+cat > "$SCRATCH/m4write.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <unistd.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+static ssize_t (*real_write)(int,const void*,size_t)=0;
+static long calls=0; static int first=1; static const char *mode=0;
+static void init(void){ if(!real_write) real_write=dlsym(RTLD_NEXT,"write"); if(!mode) mode=getenv("M4_WMODE"); }
+ssize_t write(int fd,const void *buf,size_t n){
+  init();
+  if(fd<3) return real_write(fd,buf,n);
+  calls++;
+  if(mode && strcmp(mode,"partial")==0){
+    size_t m = n>0 ? 1 : 0;
+    return real_write(fd,buf,m);
+  }
+  if(mode && strcmp(mode,"eintr")==0){
+    if(first){ first=0; errno=EINTR; return -1; }
+    return real_write(fd,buf,n);
+  }
+  if(mode && strcmp(mode,"zero")==0){
+    if(first){ first=0; return 0; }
+    return real_write(fd,buf,n);
+  }
+  return real_write(fd,buf,n);
+}
+__attribute__((destructor)) static void rep(void){ if(mode) fprintf(stderr,"WRI %s %ld\n",mode,calls); }
+CEOF
+cc -shared -fPIC -o "$SCRATCH/m4write.so" "$SCRATCH/m4write.c" -ldl >/dev/null 2>&1 \
+  || fail "(M4c) m4write.so build failed"
+m4_build_pair io_write_modes io_write_modes
+for role in p b; do
+  rm -f "$M4WORK/m4_wm_$role"
+  set +e
+  ( cd "$M4WORK" && ulimit -v 4000000 \
+      && timeout 10 "$SCRATCH/m4_io_write_modes_$role" "$M4WORK/m4_wm_$role" ok \
+         >/dev/null 2>"$SCRATCH/m4_wm_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4c) $role io_write_modes normal run exited $rc"
+done
+for spec in "partial ok" "eintr ok" "zero err"; do
+  set -- $spec
+  mode=$1
+  marg=$2
+  rm -f "$M4WORK/m4_wm_$mode"
+  set +e
+  ( cd "$M4WORK" && ulimit -v 4000000; LD_PRELOAD="$SCRATCH/m4write.so" M4_WMODE="$mode" \
+      timeout 10 "$SCRATCH/m4_io_write_modes_b" "$M4WORK/m4_wm_$mode" "$marg" \
+      > "$SCRATCH/m4w_$mode.out" 2>"$SCRATCH/m4w_$mode.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4c) mode $mode io_write_modes exited $rc"
+  wri=$(grep '^WRI ' "$SCRATCH/m4w_$mode.err" || true)
+  [ -n "$wri" ] || fail "(M4c) mode $mode missing WRI line"
+  if [ "$mode" = partial ]; then
+    [ "$wri" = "WRI partial 12" ] || fail "(M4c) partial WRI '$wri', expected 'WRI partial 12'"
+  elif [ "$mode" = eintr ]; then
+    printf '%s\n' "$wri" | awk '$1=="WRI" && $2=="eintr" && $3>=2 {ok=1} END{exit !ok}' \
+      || fail "(M4c) eintr WRI '$wri', expected calls >= 2"
+  else
+    [ "$wri" = "WRI zero 1" ] || fail "(M4c) zero WRI '$wri', expected 'WRI zero 1'"
+  fi
+  info "write mode $mode: $wri"
+done
+set +e
+( cd "$M4WORK" && ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" \
+    "$SCRATCH/m4_io_write_modes_b" "$M4WORK/m4_wm_mfl" ok >/dev/null 2>"$SCRATCH/m4_wm.mfl" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M4c) io_write_modes interposer run exited $rc"
+grep -q '^MFL 0 0 0$' "$SCRATCH/m4_wm.mfl" \
+  || fail "(M4c) io_write_modes MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m4_wm.mfl" || true)"
+info "io_write_modes MFL: $(grep '^MFL ' "$SCRATCH/m4_wm.mfl")"
+if command -v valgrind >/dev/null 2>&1; then
+  ( cd "$M4WORK" && valgrind --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m4_io_write_modes.vg" \
+      "$SCRATCH/m4_io_write_modes_b" "$M4WORK/m4_wm_vg" ok >/dev/null 2>&1 ) \
+    || fail "(M4c) valgrind errors on io_write_modes"
+  m4_vg_ok "$SCRATCH/m4_io_write_modes.vg" io_write_modes
+  info "valgrind clean on io_write_modes"
+fi
+m4_fault_write_mode write_eintr eintr ok io 's/(if (icmpEq (lastError) (errnoIntr))/(if 0/'
+m4_fault_write_mode write_partial partial ok io 's/(ioWriteGo fd buf n (iadd off w))/0/'
+m4_fault_write_mode write_zero zero err io '/defn ioWriteGo/,/defn writeAll/ s/^                -1$/                0/'
+if [ -e /dev/full ]; then
+  info "(M4c) /dev/full present; optional /dev/full arm not exercised separately (io_files read-only/closed covers write errors)"
+else
+  info "(M4c) /dev/full absent — optional /dev/full arm skipped"
+fi
+ok
+
+# (M4d) fd-leak interposer and loop.
+step "(M4d) fd interposer loop: FDL 300 300 0; close_skip LIVE > 0"
+cat > "$SCRATCH/m4fd.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <stdarg.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <sys/types.h>
+static int (*r_open)(const char*,int,...)=0;
+static int (*r_openat)(int,const char*,int,...)=0;
+static int (*r_close)(int)=0;
+static long opens=0, closes=0, live=0;
+static unsigned char livefd[65536];
+static void init(void){
+  if(!r_open) r_open=dlsym(RTLD_NEXT,"open");
+  if(!r_openat) r_openat=dlsym(RTLD_NEXT,"openat");
+  if(!r_close) r_close=dlsym(RTLD_NEXT,"close");
+}
+static void track(int fd){ if(fd>=0 && fd<65536 && !livefd[fd]){ livefd[fd]=1; live++; } }
+int open(const char *path,int flags,...){
+  init();
+  mode_t mode=0;
+  if(flags & (O_CREAT|O_TMPFILE)){
+    va_list ap; va_start(ap,flags); mode=(mode_t)va_arg(ap,int); va_end(ap);
+  }
+  int fd=r_open(path,flags,mode);
+  if(fd>=0){ opens++; track(fd); }
+  return fd;
+}
+int openat(int dirfd,const char *path,int flags,...){
+  init();
+  mode_t mode=0;
+  if(flags & (O_CREAT|O_TMPFILE)){
+    va_list ap; va_start(ap,flags); mode=(mode_t)va_arg(ap,int); va_end(ap);
+  }
+  int fd=r_openat(dirfd,path,flags,mode);
+  if(fd>=0){ opens++; track(fd); }
+  return fd;
+}
+int close(int fd){
+  init();
+  int r=r_close(fd);
+  if(r==0){ closes++; if(fd>=0 && fd<65536 && livefd[fd]){ livefd[fd]=0; live--; } }
+  return r;
+}
+__attribute__((destructor)) static void rep(void){ fprintf(stderr,"FDL %ld %ld %ld\n",opens,closes,live); }
+CEOF
+cc -shared -fPIC -o "$SCRATCH/m4fd.so" "$SCRATCH/m4fd.c" -ldl >/dev/null 2>&1 \
+  || fail "(M4d) m4fd.so build failed"
+m4_build_pair io_fdloop io_fdloop
+M4_LOOP="$M4WORK/m4_loop"
+M4_LOOP_MISS="$M4WORK/m4_loop_miss"
+for role in p b; do
+  rm -f "$M4_LOOP"
+  set +e
+  ( cd "$M4WORK" && ulimit -v 4000000 \
+      && timeout 10 "$SCRATCH/m4_io_fdloop_$role" "$M4_LOOP" "$M4_LOOP_MISS" \
+         >/dev/null 2>"$SCRATCH/m4_loop_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M4d) $role io_fdloop exited $rc"
+done
+rm -f "$M4_LOOP"
+set +e
+( cd "$M4WORK" && umask 022 && ulimit -v 4000000; \
+    timeout 10 env LD_PRELOAD="$SCRATCH/m4fd.so" \
+    "$SCRATCH/m4_io_fdloop_b" "$M4_LOOP" "$M4_LOOP_MISS" \
+    >/dev/null 2>"$SCRATCH/m4_fd.log" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M4d) io_fdloop m4fd run exited $rc"
+fdl=$(grep '^FDL ' "$SCRATCH/m4_fd.log" || true)
+[ "$fdl" = "FDL 300 300 0" ] || fail "(M4d) positive FDL '$fdl', expected 'FDL 300 300 0'"
+info "io_fdloop fd interposer: $fdl"
+rm -f "$M4_LOOP"
+set +e
+( cd "$M4WORK" && ulimit -v 4000000; LD_PRELOAD="$SCRATCH/s1mc.so" \
+    timeout 10 "$SCRATCH/m4_io_fdloop_b" "$M4_LOOP" "$M4_LOOP_MISS" \
+    >/dev/null 2>"$SCRATCH/m4_loop.mfl" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M4d) io_fdloop interposer run exited $rc"
+grep -q '^MFL 0 0 0$' "$SCRATCH/m4_loop.mfl" \
+  || fail "(M4d) io_fdloop MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m4_loop.mfl" || true)"
+info "io_fdloop MFL: $(grep '^MFL ' "$SCRATCH/m4_loop.mfl")"
+if command -v valgrind >/dev/null 2>&1; then
+  rm -f "$M4_LOOP"
+  ( cd "$M4WORK" && valgrind --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m4_io_fdloop.vg" \
+      "$SCRATCH/m4_io_fdloop_b" "$M4_LOOP" "$M4_LOOP_MISS" >/dev/null 2>&1 ) \
+    || fail "(M4d) valgrind errors on io_fdloop"
+  m4_vg_ok "$SCRATCH/m4_io_fdloop.vg" io_fdloop
+  info "valgrind clean on io_fdloop"
+fi
+# Handle leaks are visible only to this fd interposer; heap/valgrind cannot see them.
+m4_mutlib close_skip io 's/(let r (close fd)/(let r (if (icmpEq fd 3) 0 (close fd))/'
+if ! m4_build_fault_bin close_skip io_fdloop; then
+  fail "(M4d fault close_skip) mutated io did not compile io_fdloop"
+fi
+rm -f "$M4WORK/m4_loop_skip"
+set +e
+( cd "$M4WORK" && umask 022 && ulimit -v 4000000; \
+    timeout 10 env LD_PRELOAD="$SCRATCH/m4fd.so" \
+    "$M4FB" "$M4WORK/m4_loop_skip" "$M4_LOOP_MISS" \
+    >/dev/null 2>"$SCRATCH/m4_fd_skip.log" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M4d fault close_skip) io_fdloop exited $rc, expected 0"
+fdskip=$(grep '^FDL ' "$SCRATCH/m4_fd_skip.log" || true)
+printf '%s\n' "$fdskip" | awk '$1=="FDL" && $4>0 {ok=1} END{exit !ok}' \
+  || fail "(M4d fault close_skip) FDL '$fdskip' has LIVE == 0"
+info "close_skip fd interposer: $fdskip"
+ok
+
+# (M4e) Fixed point, m4/m3 identity, byte-check fault, library policy.
+step "(M4e) fixed point, m4/m3 source/seed identity, library policy"
+m4_policy_check() { # $1=sys file $2=io file
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+sysp, iop = sys.argv[1], sys.argv[2]
+syssrc = open(sysp).read()
+iosrc = open(iop).read()
+def top_forms(src):
+    return [l.strip() for l in src.splitlines() if l.startswith('(')]
+sysforms = top_forms(syssrc)
+ioforms = top_forms(iosrc)
+assert not any(f.startswith('(use ') for f in sysforms), 'std/sys has a use'
+uses = [f for f in ioforms if f.startswith('(use ')]
+assert uses == ['(use "std/sys")'], uses
+def export_names(src):
+    m = re.search(r'^\(export ([^)]*)\)', src, re.M)
+    assert m, 'missing export'
+    return m.group(1).split()
+sys_exports = export_names(syssrc)
+io_exports = export_names(iosrc)
+assert sorted(sys_exports) == sorted([
+    'lastError','errnoIntr','errnoNoEnt','errnoBadFd','errnoAcces',
+    'oRdOnly','oWrOnly','oCreat','oTrunc','oAppend','mode0644']), sys_exports
+assert sorted(io_exports) == sorted([
+    'fdStdin','fdStdout','fdStderr','readOnce','writeAll',
+    'openRead','openCreate','openAppend','closeFd']), io_exports
+assert 'lastError' not in io_exports
+def extern_names(src):
+    return re.findall(r'^\(extern "([^"]+)"', src, re.M)
+assert extern_names(syssrc) == ['__errno_location']
+assert sorted(extern_names(iosrc)) == sorted(['read','write','open','close'])
+assert sorted(extern_names(iosrc)) == ['close','open','read','write']
+for name, src in [('sys', syssrc), ('io', iosrc)]:
+    assert not re.search(r'^\((data|externData|malloc|free)\b', src, re.M), name
+def bytes_decls(src):
+    return re.findall(r'^\(bytes\s+(\S+)\s+"((?:[^"\\]|\\.)*)"\)', src, re.M)
+sys_bytes = bytes_decls(syssrc)
+io_bytes = bytes_decls(iosrc)
+assert len(sys_bytes) == 0, sys_bytes
+assert len(io_bytes) == 1, io_bytes
+assert io_bytes[0][0] == 'ioPathScratch', io_bytes[0][0]
+assert len(io_bytes[0][1]) == 4096, len(io_bytes[0][1])
+PY
+}
+m4_policy_check "$ROOT/talma_stdlib/lib/std/sys.talma" \
+  "$ROOT/talma_stdlib/lib/std/io.talma" || fail "(M4e) library policy check failed"
+sed 's/^(bytes ioPathScratch "\./(bytes ioPathScratch "/' "$ROOT/talma_stdlib/lib/std/io.talma" \
+  > "$SCRATCH/m4_mut_io_policy.talma"
+cmp -s "$ROOT/talma_stdlib/lib/std/io.talma" "$SCRATCH/m4_mut_io_policy.talma" \
+  && fail "(M4e fault) scratch-length sed matched nothing"
+if m4_policy_check "$ROOT/talma_stdlib/lib/std/sys.talma" \
+     "$SCRATCH/m4_mut_io_policy.talma" >/dev/null 2>&1; then
+  fail "(M4e fault) scratch-length policy check still passed"
+fi
+cmp -s "$ROOT/talma_m4/src/compiler.talma" "$ROOT/talma_m3/src/compiler.talma" \
+  || fail "(M4e) m4 compiler source differs from m3"
+cmp -s "$ROOT/talma_m4/frozen.clif" "$ROOT/talma_m3/frozen.clif" \
+  || fail "(M4e) m4 frozen seed differs from m3"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M4e) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M4e) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M4e) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M4e) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M4e) 24e byte-identity lost"
+[ -f "$ROOT/talma_m4/frozen.clif" ] || fail "(M4e) talma_m4/frozen.clif missing"
+cmp -s "$ROOT/talma_m4/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M4e) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m4/frozen.clif")" -eq 1104842 ] \
+  || fail "(M4e) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M4SEEDHASH=$(sha256sum "$ROOT/talma_m4/frozen.clif" | awk '{print $1}')
+  [ "$M4SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M4e) frozen seed sha256 is $M4SEEDHASH"
+else
+  info "(M4e) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE4=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE4" -eq 0 ] || fail "(M4e) own clif has $PRE4 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M4e) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m4_self.clif"
+cmp -s "$SCRATCH/m4_self.clif" "$ROOT/talma_m4/frozen.clif" \
+  || fail "(M4e) frozen seed self-reproduction differs"
+sed 's/function %main/function %maiN/' "$ROOT/talma_m4/frozen.clif" \
+  > "$SCRATCH/m4_mut_frozen.clif"
+cmp -s "$ROOT/talma_m4/frozen.clif" "$SCRATCH/m4_mut_frozen.clif" \
+  && fail "(M4e fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m4/frozen.clif" "$SCRATCH/m4_mut_frozen.clif"; then
+  fail "(M4e fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m4/src/compiler.talma" \
+  > "$SCRATCH/m4_mut_src.talma"
+cmp -s "$ROOT/talma_m4/src/compiler.talma" "$SCRATCH/m4_mut_src.talma" \
+  && fail "(M4e fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m4/src/compiler.talma" "$SCRATCH/m4_mut_src.talma"; then
+  fail "(M4e fault) source identity comparison did not detect mutated copy"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M5 own feature gates: std/env (library-only tier).
+# ===========================================================================
+M5T="$ROOT/talma_m5/test"
+M5LIB="$ROOT/talma_stdlib/lib"
+
+cat > "$SCRATCH/m5_env.sh" <<'SH'
+#!/bin/sh
+mode=$1; shift
+NU=$(printf '\377\200A')
+LONG=$(printf '%*s' 2048 '' | tr ' ' x)
+case "$mode" in
+  plain)
+    exec env -i \
+      TALMA_M5_VAL=value \
+      TALMA_M5_EMPTY= \
+      TALMA_M5_LONG="$LONG" \
+      TALMA_M5_NU="$NU" \
+      "$@"
+    ;;
+  preload)
+    preload=$1; shift
+    exec env -i \
+      LD_PRELOAD="$preload" \
+      TALMA_M5_VAL=value \
+      TALMA_M5_EMPTY= \
+      TALMA_M5_LONG="$LONG" \
+      TALMA_M5_NU="$NU" \
+      "$@"
+    ;;
+  valgrind)
+    vg=$1; log=$2; shift 2
+    exec env -i \
+      TALMA_M5_VAL=value \
+      TALMA_M5_EMPTY= \
+      TALMA_M5_LONG="$LONG" \
+      TALMA_M5_NU="$NU" \
+      "$vg" --leak-check=full --error-exitcode=99 --log-file="$log" "$@"
+    ;;
+  *)
+    exit 125
+    ;;
+esac
+SH
+chmod +x "$SCRATCH/m5_env.sh"
+
+# Verify the helper constructs exactly the four TALMA_M5_* variables under env -i.
+set +e
+( ulimit -v 4000000; timeout 10 sh "$SCRATCH/m5_env.sh" plain "$(command -v env)" \
+    > "$SCRATCH/m5_env.dump" 2>"$SCRATCH/m5_env.err" )
+M5ENVRC=$?
+set -e
+[ "$M5ENVRC" -eq 0 ] || fail "(M5a) clean-env dump helper exited $M5ENVRC"
+python3 - "$SCRATCH/m5_env.dump" <<'PY'
+import sys
+raw = open(sys.argv[1], 'rb').read()
+lines = raw.split(b'\n')
+if lines and lines[-1] == b'':
+    lines.pop()
+vars = {}
+for ln in lines:
+    k, sep, v = ln.partition(b'=')
+    if not sep:
+        raise SystemExit('malformed env line')
+    vars[k] = v
+want_names = {b'TALMA_M5_VAL', b'TALMA_M5_EMPTY', b'TALMA_M5_LONG', b'TALMA_M5_NU'}
+if set(vars) != want_names:
+    raise SystemExit('unexpected environment variables: ' + repr(sorted(vars)))
+if vars[b'TALMA_M5_VAL'] != b'value':
+    raise SystemExit('VAL value differs')
+if vars[b'TALMA_M5_EMPTY'] != b'':
+    raise SystemExit('EMPTY value differs')
+if vars[b'TALMA_M5_LONG'] != b'x' * 2048:
+    raise SystemExit('LONG value differs')
+if vars[b'TALMA_M5_NU'] != bytes([255, 128, 65]):
+    raise SystemExit('NU value differs')
+PY
+info "(M5a) env -i verified: only TALMA_M5_VAL/EMPTY/LONG/NU (value, empty, 2048 x, ff8041)"
+
+# (M5a) positive matrix, P/B emit identity, before-failing, instruments.
+step "(M5a) std/env positive matrix, P/B identity, before-failing, MFL, valgrind"
+m1_compile_root "$SCRATCH/P" "$M5T/env_api.talma" "$SCRATCH/m5_env_p" \
+  "$SCRATCH/m5_env_p.clif" -I "$M5LIB" \
+  || fail "(M5a) parent m7 env_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+m1_compile_root "$SCRATCH/B" "$M5T/env_api.talma" "$SCRATCH/m5_env_b" \
+  "$SCRATCH/m5_env_b.clif" -I "$M5LIB" \
+  || fail "(M5a) child m8 env_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+cmp -s "$SCRATCH/m5_env_p.clif" "$SCRATCH/m5_env_b.clif" \
+  || fail "(M5a) P/B env_api emit differs"
+for role in p b; do
+  set +e
+  ( ulimit -v 4000000; timeout 10 sh "$SCRATCH/m5_env.sh" plain "$SCRATCH/m5_env_$role" \
+      >/dev/null 2>"$SCRATCH/m5_env_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M5a) $role env_api exited $rc: $(head -1 "$SCRATCH/m5_env_$role.err")"
+done
+mkdir -p "$SCRATCH/m5_emptyI"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m5_emptyI" "$M5T/env_api.talma" \
+    > "$SCRATCH/m5_miss_p.clif" 2>"$SCRATCH/m5_miss_p.err" )
+M5MISSP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m5_emptyI" "$M5T/env_api.talma" \
+    > "$SCRATCH/m5_miss_b.clif" 2>"$SCRATCH/m5_miss_b.err" )
+M5MISSB=$?
+set -e
+[ "$M5MISSP" -ne 0 ] || fail "(M5a before-failing) parent m7 compiled without std/env.talma"
+grep -Fq 'module not found' "$SCRATCH/m5_miss_p.err" \
+  || fail "(M5a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m5_miss_p.err")"
+grep -Fq 'std/env' "$SCRATCH/m5_miss_p.err" \
+  || fail "(M5a before-failing) parent m7 error did not name std/env"
+[ "$M5MISSB" -ne 0 ] || fail "(M5a before-failing) child m8 compiled without std/env.talma"
+grep -Fq 'module not found' "$SCRATCH/m5_miss_b.err" \
+  || fail "(M5a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m5_miss_b.err")"
+grep -Fq 'std/env' "$SCRATCH/m5_miss_b.err" \
+  || fail "(M5a before-failing) child m8 error did not name std/env"
+set +e
+( ulimit -v 4000000; timeout 10 sh "$SCRATCH/m5_env.sh" preload "$SCRATCH/s1mc.so" \
+    "$SCRATCH/m5_env_b" >/dev/null 2>"$SCRATCH/m5_env.mfl" )
+M5MFL=$?
+set -e
+[ "$M5MFL" -eq 0 ] || fail "(M5a) env_api interposer run exited $M5MFL"
+grep -qx '^MFL 0 0 0$' "$SCRATCH/m5_env.mfl" \
+  || fail "(M5a) env_api MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m5_env.mfl" || true)"
+info "env_api MFL: $(grep '^MFL ' "$SCRATCH/m5_env.mfl")"
+if command -v valgrind >/dev/null 2>&1; then
+  M5VG=$(command -v valgrind)
+  M5VGVER=$("$M5VG" --version)
+  set +e
+  ( ulimit -v 4000000; timeout 10 sh "$SCRATCH/m5_env.sh" valgrind "$M5VG" \
+      "$SCRATCH/m5_env_api.vg" "$SCRATCH/m5_env_b" >/dev/null 2>"$SCRATCH/m5_vg.err" )
+  M5VGRC=$?
+  set -e
+  [ "$M5VGRC" -eq 0 ] || fail "(M5a) valgrind errors on env_api: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m5_env_api.vg" | head -2)"
+  [ -s "$SCRATCH/m5_env_api.vg" ] || fail "(M5a) valgrind env_api log missing"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/m5_env_api.vg" \
+    || fail "(M5a) valgrind summary not 0 errors on env_api"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/m5_env_api.vg" \
+    || fail "(M5a) valgrind invalid access on env_api"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/m5_env_api.vg" \
+    || fail "(M5a) valgrind definite leak on env_api"
+  info "valgrind $M5VGVER clean on env_api ($(grep 'ERROR SUMMARY' "$SCRATCH/m5_env_api.vg" | head -1))"
+else
+  info "valgrind not installed — M5a memcheck arm skipped on this host"
+fi
+ok
+
+# (M5b) match-nonempty faults.
+step "(M5b) std/env match-nonempty faults"
+m5_lib_fault() { # $1=name $2=sed-expr
+  local name=$1 expr=$2
+  local d="$SCRATCH/m5_mutlib_$name"
+  rm -rf "$d"
+  mkdir -p "$d/std"
+  cp "$ROOT/talma_stdlib/lib/std/"*.talma "$d/std/"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/env.talma" > "$d/std/env.talma"
+  if cmp -s "$ROOT/talma_stdlib/lib/std/env.talma" "$d/std/env.talma"; then
+    fail "(M5b fault $name) sed matched nothing: $expr"
+  fi
+  local bin="$SCRATCH/m5_af_$name" clif="$SCRATCH/m5_af_$name.clif"
+  if m1_compile_root "$SCRATCH/B" "$M5T/env_api.talma" "$bin" "$clif" -I "$d"; then
+    set +e
+    ( ulimit -v 4000000; timeout 10 sh "$SCRATCH/m5_env.sh" plain "$bin" \
+        >/dev/null 2>"$SCRATCH/m5_af_$name.err" )
+    local rc=$?
+    set -e
+    info "(M5b fault $name) env_api exit $rc under mutation"
+    [ "$rc" -ne 0 ] || fail "(M5b fault $name) env_api still exited 0 under fault"
+  else
+    info "(M5b fault $name) mutated env failed to compile (fault caught)"
+  fi
+}
+m5_lib_fault env_unset '/if (icmpEq v 0)/{n;s/-1/0/;}'
+m5_lib_fault env_empty '/if (icmpEq vlen 0)/{n;s/0/-1/;}'
+m5_lib_fault env_cap 's/(if (icmpGt vlen cap)/(if (icmpGe vlen cap)/'
+m5_lib_fault env_name_nul 's/(if (icmpEq (envHasNul name nameLen 0) 1)/(if 0/'
+m5_lib_fault env_name_cap '/if (icmpGt nameLen 4095)/{n;s/-3/-2/;}'
+m5_lib_fault env_copy '/defn envCopyVal/,/defn envGet / s/(storeI8 (envByteAt src i) (iadd dst i))/(storeI8 0 (iadd dst i))/'
+m5_lib_fault env_thin '/defn envGet /,/defn envGetInto/ s/(getenv (addrOf envNameScratch))/0/'
+m5_lib_fault env_validate '/if (icmpEq out 0)/{n;s/-2/-1/;}'
+ok
+
+# (M5c) fixed point, source/seed identity, library policy, byte-check fault.
+step "(M5c) fixed point, m5/m4 source/seed identity, library policy"
+m5_policy_check() { # $1=env file $2=compiler source file
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+envp, csrc = sys.argv[1], sys.argv[2]
+src = open(envp).read()
+compiler = open(csrc).read()
+def top_forms(s):
+    return [l.strip() for l in s.splitlines() if l.startswith('(')]
+envforms = top_forms(src)
+assert not any(f.startswith('(use ') for f in envforms), 'std/env has a use'
+assert not any(f.startswith('(use ') or f.startswith('(export ') for l in compiler.splitlines() for f in [l.strip()]), 'compiler has top-level use/export'
+m = re.search(r'^\(export ([^)]*)\)', src, re.M)
+assert m, 'missing export'
+assert sorted(m.group(1).split()) == sorted(['envGet', 'envGetInto']), m.group(1)
+assert len(re.findall(r'^\(export\b', src, re.M)) == 1
+externs = re.findall(r'^\(extern "([^"]+)"', src, re.M)
+assert externs == ['getenv'], externs
+assert not re.search(r'^\((data|externData|malloc|free)\b', src, re.M), 'forbidden declaration'
+bytes_decls = re.findall(r'^\(bytes\s+(\S+)\s+"((?:[^"\\]|\\.)*)"\)', src, re.M)
+assert len(bytes_decls) == 1, bytes_decls
+assert bytes_decls[0][0] == 'envNameScratch', bytes_decls[0][0]
+assert len(bytes_decls[0][1]) == 4096, len(bytes_decls[0][1])
+assert 'std/bytes' not in src, 'std/env imports std/bytes'
+PY
+}
+m5_policy_check "$ROOT/talma_stdlib/lib/std/env.talma" "$ROOT/talma_m5/src/compiler.talma" \
+  || fail "(M5c) library policy check failed"
+sed 's/^(bytes envNameScratch "\./(bytes envNameScratch "/' "$ROOT/talma_stdlib/lib/std/env.talma" \
+  > "$SCRATCH/m5_mut_env_policy.talma"
+cmp -s "$ROOT/talma_stdlib/lib/std/env.talma" "$SCRATCH/m5_mut_env_policy.talma" \
+  && fail "(M5c fault) scratch-length sed matched nothing"
+if m5_policy_check "$SCRATCH/m5_mut_env_policy.talma" "$ROOT/talma_m5/src/compiler.talma" >/dev/null 2>&1; then
+  fail "(M5c fault) scratch-length policy check still passed"
+fi
+cmp -s "$ROOT/talma_m5/src/compiler.talma" "$ROOT/talma_m4/src/compiler.talma" \
+  || fail "(M5c) m5 compiler source differs from m4"
+cmp -s "$ROOT/talma_m5/frozen.clif" "$ROOT/talma_m4/frozen.clif" \
+  || fail "(M5c) m5 frozen seed differs from m4"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M5c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M5c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M5c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M5c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M5c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m5/frozen.clif" ] || fail "(M5c) talma_m5/frozen.clif missing"
+cmp -s "$ROOT/talma_m5/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M5c) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m5/frozen.clif")" -eq 1104842 ] \
+  || fail "(M5c) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M5SEEDHASH=$(sha256sum "$ROOT/talma_m5/frozen.clif" | awk '{print $1}')
+  [ "$M5SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M5c) frozen seed sha256 is $M5SEEDHASH"
+else
+  info "(M5c) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE5=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE5" -eq 0 ] || fail "(M5c) own clif has $PRE5 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M5c) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m5_self.clif"
+cmp -s "$SCRATCH/m5_self.clif" "$ROOT/talma_m5/frozen.clif" \
+  || fail "(M5c) frozen seed self-reproduction differs"
+sed 's/function %main/function %maiN/' "$ROOT/talma_m5/frozen.clif" \
+  > "$SCRATCH/m5_mut_frozen.clif"
+cmp -s "$ROOT/talma_m5/frozen.clif" "$SCRATCH/m5_mut_frozen.clif" \
+  && fail "(M5c fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m5/frozen.clif" "$SCRATCH/m5_mut_frozen.clif"; then
+  fail "(M5c fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m5/src/compiler.talma" \
+  > "$SCRATCH/m5_mut_src.talma"
+cmp -s "$ROOT/talma_m5/src/compiler.talma" "$SCRATCH/m5_mut_src.talma" \
+  && fail "(M5c fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m5/src/compiler.talma" "$SCRATCH/m5_mut_src.talma"; then
+  fail "(M5c fault) source identity comparison did not detect mutated copy"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M6 own feature gates: std/stat (library-only tier).
+# ===========================================================================
+M6T="$ROOT/talma_m6/test"
+M6LIB="$ROOT/talma_stdlib/lib"
+M6WORK="$SCRATCH/m6_work"
+mkdir -p "$M6WORK/dir" "$M6WORK/closed"
+python3 - "$M6WORK" <<'PY'
+import os, sys
+w = sys.argv[1]
+open(os.path.join(w, 'file.txt'), 'wb').write(b'A' * 100)
+open(os.path.join(w, 'empty.txt'), 'wb').write(b'')
+open(os.path.join(w, 'large.bin'), 'wb').write(b'B' * 1048576)
+for name, target in [('link', 'file.txt'), ('dirlink', 'dir'), ('dangling', 'no_such_target')]:
+    p = os.path.join(w, name)
+    if os.path.lexists(p):
+        os.unlink(p)
+    os.symlink(target, p)
+open(os.path.join(w, 'closed', 'inner'), 'wb').write(b'x')
+PY
+chmod 0644 "$M6WORK/file.txt" "$M6WORK/empty.txt" "$M6WORK/large.bin" "$M6WORK/closed/inner"
+chmod 0755 "$M6WORK/dir" "$M6WORK/closed"
+
+cat > "$SCRATCH/m6_abi.c" <<'CEOF'
+#include <stdio.h>
+#include <stddef.h>
+#include <sys/stat.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+  size_t exp_size = 144;
+  if (argc > 1) exp_size = (size_t)strtoull(argv[1], 0, 10);
+  size_t a_size = sizeof(struct stat);
+  size_t a_mode = offsetof(struct stat, st_mode);
+  size_t a_stsize = offsetof(struct stat, st_size);
+  size_t a_blocks = offsetof(struct stat, st_blocks);
+  int a_ifmt = S_IFMT, a_dir = S_IFDIR, a_reg = S_IFREG, a_lnk = S_IFLNK;
+  printf("m6 ABI actual: sizeof=%zu st_mode=%zu st_size=%zu st_blocks=%zu S_IFMT=%d S_IFDIR=%d S_IFREG=%d S_IFLNK=%d\n",
+         a_size, a_mode, a_stsize, a_blocks, a_ifmt, a_dir, a_reg, a_lnk);
+  printf("m6 ABI expected: sizeof=%zu st_mode=24 st_size=48 st_blocks=64 S_IFMT=61440 S_IFDIR=16384 S_IFREG=32768 S_IFLNK=40960\n",
+         exp_size);
+  if (a_size != exp_size || a_mode != 24 || a_stsize != 48 || a_blocks != 64 ||
+      a_ifmt != 61440 || a_dir != 16384 || a_reg != 32768 || a_lnk != 40960) {
+    printf("m6 ABI MISMATCH\n");
+    return 1;
+  }
+  printf("m6 ABI MATCH\n");
+  return 0;
+}
+CEOF
+cc -o "$SCRATCH/m6_abi" "$SCRATCH/m6_abi.c" >/dev/null 2>&1 \
+  || fail "(M6a ABI) probe compile failed"
+set +e
+M6ABIOUT=$(ulimit -v 4000000; timeout 10 "$SCRATCH/m6_abi" 2>&1); M6ABIRC=$?
+M6ABIBAD=$(ulimit -v 4000000; timeout 10 "$SCRATCH/m6_abi" 143 2>&1); M6ABIBADRC=$?
+set -e
+[ "$M6ABIRC" -eq 0 ] || fail "(M6a ABI) probe failed: $M6ABIOUT"
+[ "$M6ABIBADRC" -ne 0 ] || fail "(M6a ABI) mismatch probe did not fail"
+printf '%s\n' "$M6ABIBAD" | grep -q 'MISMATCH' \
+  || fail "(M6a ABI) mismatch arm missing MISMATCH: $M6ABIBAD"
+printf '%s\n' "$M6ABIBAD" | grep -q 'actual:' \
+  || fail "(M6a ABI) mismatch arm missing actual: $M6ABIBAD"
+printf '%s\n' "$M6ABIBAD" | grep -q 'expected:' \
+  || fail "(M6a ABI) mismatch arm missing expected: $M6ABIBAD"
+info "(M6a ABI) $(printf '%s' "$M6ABIOUT" | tr '\n' ';')"
+info "(M6a ABI) mismatch arm fired: $(printf '%s' "$M6ABIBAD" | tr '\n' ';')"
+
+M6ST=$(python3 - "$M6WORK/large.bin" <<'PY'
+import os, sys
+s = os.stat(sys.argv[1])
+print(f"st_size={s.st_size} st_blocks={s.st_blocks} st_blksize={s.st_blksize}")
+PY
+)
+M6FSTYPE=$(stat -f -c '%T' "$M6WORK" 2>/dev/null || echo unknown)
+info "(M6a) workspace=$M6WORK fs_type=$M6FSTYPE large.bin $M6ST"
+
+cat > "$SCRATCH/m6_run_stat.sh" <<'SH'
+#!/bin/sh
+mode=$1; work=$2; shift 2
+nu="$work/m6_nu_$(printf '\377')"
+printf 'NONUTF8' > "$nu"
+case "$mode" in
+  plain)
+    fixture=$1; shift
+    exec "$fixture" "$work/file.txt" "$work/empty.txt" "$work/large.bin" \
+      "$work/dir" "$work/link" "$work/dirlink" "$work/dangling" \
+      "$work/missing" "$work/file.txt/child" "$nu" "$@"
+    ;;
+  preload)
+    so=$1; fixture=$2; shift 2
+    exec env LD_PRELOAD="$so" "$fixture" "$work/file.txt" "$work/empty.txt" \
+      "$work/large.bin" "$work/dir" "$work/link" "$work/dirlink" \
+      "$work/dangling" "$work/missing" "$work/file.txt/child" "$nu" "$@"
+    ;;
+  valgrind)
+    vg=$1; log=$2; fixture=$3; shift 3
+    exec "$vg" --leak-check=full --error-exitcode=99 --log-file="$log" \
+      "$fixture" "$work/file.txt" "$work/empty.txt" "$work/large.bin" \
+      "$work/dir" "$work/link" "$work/dirlink" "$work/dangling" \
+      "$work/missing" "$work/file.txt/child" "$nu" "$@"
+    ;;
+  *) exit 125 ;;
+esac
+SH
+chmod +x "$SCRATCH/m6_run_stat.sh"
+
+m6_build_pair() { # $1=name $2=fixture
+  local name=$1 fx=$2
+  m1_compile_root "$SCRATCH/P" "$M6T/$fx.talma" "$SCRATCH/m6_${name}_p" \
+    "$SCRATCH/m6_${name}_p.clif" -I "$M6LIB" \
+    || fail "(M6) parent m7 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  m1_compile_root "$SCRATCH/B" "$M6T/$fx.talma" "$SCRATCH/m6_${name}_b" \
+    "$SCRATCH/m6_${name}_b.clif" -I "$M6LIB" \
+    || fail "(M6) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  cmp -s "$SCRATCH/m6_${name}_p.clif" "$SCRATCH/m6_${name}_b.clif" \
+    || fail "(M6) P/B $name emit differs"
+}
+
+m6_vg_ok() { # $1=logfile $2=name
+  local log=$1 name=$2
+  [ -s "$log" ] || fail "(M6 valgrind) $name log missing"
+  grep -q 'ERROR SUMMARY: 0 errors' "$log" \
+    || fail "(M6 valgrind) $name summary not 0 errors: $(grep 'ERROR SUMMARY' "$log" | head -1)"
+  ! grep -qE 'Invalid (read|write)' "$log" \
+    || fail "(M6 valgrind) $name invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$log" \
+    || fail "(M6 valgrind) $name definite leak"
+}
+
+# (M6a) positive matrix, P/B identity, before-failing, ABI, MFL, valgrind.
+step "(M6a) std/stat matrix, P/B identity, before-failing, ABI, MFL, valgrind"
+m6_build_pair stat_api stat_api
+m6_build_pair stat_perm stat_perm
+for role in p b; do
+  set +e
+  ( cd "$M6WORK" && ulimit -v 4000000 \
+      && timeout 10 sh "$SCRATCH/m6_run_stat.sh" plain "$M6WORK" \
+         "$SCRATCH/m6_stat_api_$role" >/dev/null 2>"$SCRATCH/m6_stat_api_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M6a) $role stat_api exited $rc: $(head -1 "$SCRATCH/m6_stat_api_$role.err")"
+done
+mkdir -p "$SCRATCH/m6_emptyI"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m6_emptyI" "$M6T/stat_api.talma" \
+    > "$SCRATCH/m6_miss_p.clif" 2>"$SCRATCH/m6_miss_p.err" )
+M6MISSP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m6_emptyI" "$M6T/stat_api.talma" \
+    > "$SCRATCH/m6_miss_b.clif" 2>"$SCRATCH/m6_miss_b.err" )
+M6MISSB=$?
+set -e
+[ "$M6MISSP" -ne 0 ] || fail "(M6a before-failing) parent m7 compiled without std/stat.talma"
+grep -Fq 'module not found' "$SCRATCH/m6_miss_p.err" \
+  || fail "(M6a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m6_miss_p.err")"
+grep -Fq 'std/stat' "$SCRATCH/m6_miss_p.err" \
+  || fail "(M6a before-failing) parent m7 error did not name std/stat"
+[ "$M6MISSB" -ne 0 ] || fail "(M6a before-failing) child m8 compiled without std/stat.talma"
+grep -Fq 'module not found' "$SCRATCH/m6_miss_b.err" \
+  || fail "(M6a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m6_miss_b.err")"
+grep -Fq 'std/stat' "$SCRATCH/m6_miss_b.err" \
+  || fail "(M6a before-failing) child m8 error did not name std/stat"
+set +e
+( cd "$M6WORK" && ulimit -v 4000000; timeout 10 sh "$SCRATCH/m6_run_stat.sh" preload "$M6WORK" \
+    "$SCRATCH/s1mc.so" "$SCRATCH/m6_stat_api_b" >/dev/null 2>"$SCRATCH/m6_stat_api.mfl" )
+M6MFL=$?
+set -e
+[ "$M6MFL" -eq 0 ] || fail "(M6a) stat_api interposer run exited $M6MFL"
+grep -qx '^MFL 30 30 0$' "$SCRATCH/m6_stat_api.mfl" \
+  || fail "(M6a) stat_api MFL not 30 30 0: $(grep '^MFL ' "$SCRATCH/m6_stat_api.mfl" || true)"
+info "stat_api MFL: $(grep '^MFL ' "$SCRATCH/m6_stat_api.mfl")"
+if command -v valgrind >/dev/null 2>&1; then
+  M6VG=$(command -v valgrind)
+  M6VGVER=$("$M6VG" --version)
+  set +e
+  ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 sh "$SCRATCH/m6_run_stat.sh" valgrind "$M6WORK" \
+      "$M6VG" "$SCRATCH/m6_stat_api.vg" "$SCRATCH/m6_stat_api_b" >/dev/null 2>"$SCRATCH/m6_stat_api_vg.err" )
+  M6VGRC=$?
+  set -e
+  [ "$M6VGRC" -eq 0 ] || fail "(M6a) valgrind errors on stat_api: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/m6_stat_api.vg" | head -2)"
+  m6_vg_ok "$SCRATCH/m6_stat_api.vg" stat_api
+  info "valgrind $M6VGVER clean on stat_api ($(grep 'ERROR SUMMARY' "$SCRATCH/m6_stat_api.vg" | head -1))"
+else
+  info "valgrind not installed — M6a stat_api memcheck arm skipped on this host"
+fi
+if [ "$(id -u)" -ne 0 ]; then
+  chmod 0000 "$M6WORK/closed"
+  set +e
+  ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m6_stat_perm_p" "$M6WORK/closed/inner" \
+      >/dev/null 2>"$SCRATCH/m6_perm_p.err" )
+  M6PP=$?
+  ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m6_stat_perm_b" "$M6WORK/closed/inner" \
+      >/dev/null 2>"$SCRATCH/m6_perm_b.err" )
+  M6PB=$?
+  ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 env LD_PRELOAD="$SCRATCH/s1mc.so" \
+      "$SCRATCH/m6_stat_perm_b" "$M6WORK/closed/inner" >/dev/null 2>"$SCRATCH/m6_stat_perm.mfl" )
+  M6PM=$?
+  if command -v valgrind >/dev/null 2>&1; then
+    M6VG=$(command -v valgrind)
+    M6VGVER=$("$M6VG" --version)
+    ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 "$M6VG" --leak-check=full --error-exitcode=99 \
+        --log-file="$SCRATCH/m6_stat_perm.vg" "$SCRATCH/m6_stat_perm_b" "$M6WORK/closed/inner" \
+        >/dev/null 2>&1 )
+    M6PV=$?
+  fi
+  chmod 700 "$M6WORK/closed"
+  set -e
+  [ "$M6PP" -eq 0 ] || fail "(M6a) parent m7 stat_perm exited $M6PP"
+  [ "$M6PB" -eq 0 ] || fail "(M6a) child m8 stat_perm exited $M6PB"
+  [ "$M6PM" -eq 0 ] || fail "(M6a) stat_perm interposer run exited $M6PM"
+  grep -qx '^MFL 2 2 0$' "$SCRATCH/m6_stat_perm.mfl" \
+    || fail "(M6a) stat_perm MFL not 2 2 0: $(grep '^MFL ' "$SCRATCH/m6_stat_perm.mfl" || true)"
+  info "stat_perm MFL: $(grep '^MFL ' "$SCRATCH/m6_stat_perm.mfl")"
+  if command -v valgrind >/dev/null 2>&1; then
+    [ "${M6PV:-1}" -eq 0 ] || fail "(M6a) valgrind errors on stat_perm"
+    m6_vg_ok "$SCRATCH/m6_stat_perm.vg" stat_perm
+    info "valgrind $M6VGVER clean on stat_perm ($(grep 'ERROR SUMMARY' "$SCRATCH/m6_stat_perm.vg" | head -1))"
+  fi
+else
+  info "(M6a) running as root — stat_perm run/interposer/valgrind arm skipped (host condition)"
+fi
+ok
+
+# (M6b) match-nonempty faults.
+step "(M6b) std/stat match-nonempty faults"
+m6_lib_fault() { # $1=name $2=sed-expr
+  local name=$1 expr=$2
+  local d="$SCRATCH/m6_mutlib_$name"
+  rm -rf "$d"
+  mkdir -p "$d/std"
+  cp "$ROOT/talma_stdlib/lib/std/"*.talma "$d/std/"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/stat.talma" > "$d/std/stat.talma"
+  if cmp -s "$ROOT/talma_stdlib/lib/std/stat.talma" "$d/std/stat.talma"; then
+    fail "(M6b fault $name) sed matched nothing: $expr"
+  fi
+  local bin="$SCRATCH/m6_af_$name" clif="$SCRATCH/m6_af_$name.clif"
+  if m1_compile_root "$SCRATCH/B" "$M6T/stat_api.talma" "$bin" "$clif" -I "$d"; then
+    set +e
+    ( cd "$M6WORK" && ulimit -v 4000000; timeout 10 sh "$SCRATCH/m6_run_stat.sh" plain "$M6WORK" \
+        "$bin" >/dev/null 2>"$SCRATCH/m6_af_$name.err" )
+    local rc=$?
+    set -e
+    info "(M6b fault $name) stat_api exit $rc under mutation"
+    [ "$rc" -ne 0 ] || fail "(M6b fault $name) stat_api still exited 0 under fault"
+  else
+    info "(M6b fault $name) mutated stat failed to compile (fault caught)"
+  fi
+}
+m6_lib_fault stat_offset_size 's/(loadI64 (iadd (addrOf statStructScratch) 48))/(loadI64 (iadd (addrOf statStructScratch) 56))/'
+m6_lib_fault stat_offset_mode 's/(loadI32 (iadd (addrOf statStructScratch) 24))/(loadI32 (iadd (addrOf statStructScratch) 28))/'
+m6_lib_fault stat_offset_blocks 's/(loadI64 (iadd (addrOf statStructScratch) 64))/(loadI64 (iadd (addrOf statStructScratch) 56))/'
+m6_lib_fault stat_mask 's/(iand (loadI32 (iadd (addrOf statStructScratch) 24)) 4294967295)/0/'
+m6_lib_fault stat_error_status 's/^                            (mkStat -1 0 0 0)/                            (mkStat 1 0 0 0)/'
+m6_lib_fault stat_lstat_swap 's/(statPathGo path len 0)/(statPathGo path len 1)/'
+m6_lib_fault stat_nul 's/(if (icmpEq (statHasNul path len 0) 1)/(if 0/'
+m6_lib_fault stat_pred 's/(icmpEq (iand mode 61440) 16384)/(icmpEq (iand mode 61440) 0)/'
+m6_lib_fault stat_cap 's/(if (icmpGt len 4095)/(if (icmpGt len 4094)/'
+ok
+
+# (M6c) fixed point, source/seed identity, library policy, byte-check fault.
+step "(M6c) fixed point, m6/m5 source/seed identity, library policy"
+m6_policy_check() { # $1=stat file $2=compiler source
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+statp, csrc = sys.argv[1], sys.argv[2]
+src = open(statp).read()
+compiler = open(csrc).read()
+top = [l.strip() for l in src.splitlines() if l.startswith('(')]
+allowed = ('(export ', '(extern ', '(bytes ', '(data ', '(defn ')
+for l in top:
+    if not l.startswith(allowed):
+        raise SystemExit('unexpected top-level form: ' + l[:80])
+exports = re.findall(r'^\(export\s+([^)]*)\)', src, re.M)
+if len(exports) != 1:
+    raise SystemExit('expected one export form')
+if sorted(exports[0].split()) != sorted(['Stat', 'statPath', 'lstatPath', 'statIsDir', 'statIsReg', 'statIsLink']):
+    raise SystemExit('export names differ: ' + exports[0])
+if any(l.startswith('(use ') for l in top):
+    raise SystemExit('std/stat has a top-level use')
+if 'std/bytes' in src:
+    raise SystemExit('std/stat imports std/bytes')
+externs = re.findall(r'^\(extern "([^"]+)"', src, re.M)
+if externs != ['malloc', 'stat', 'lstat']:
+    raise SystemExit('extern names differ: ' + repr(externs))
+datas = re.findall(r'^\(data\s+([^\s()]+)', src, re.M)
+if datas != ['Stat']:
+    raise SystemExit('data declarations differ: ' + repr(datas))
+if re.search(r'^\(externData\b', src, re.M):
+    raise SystemExit('externData present')
+norm = re.sub(r'\s+', ' ', src)
+if not re.search(r'\(data Stat \(MkStat \(status i64\) \(size i64\) \(mode i64\) \(blocks i64\)\)\)', norm):
+    raise SystemExit('Stat data declaration differs')
+bdecl = re.findall(r'^\(bytes\s+(\S+)\s+"((?:[^"\\]|\\.)*)"\)', src, re.M)
+if len(bdecl) != 2:
+    raise SystemExit('bytes declarations differ: ' + repr([n for n, _ in bdecl]))
+bmap = dict(bdecl)
+if set(bmap) != {'statPathScratch', 'statStructScratch'}:
+    raise SystemExit('bytes names differ: ' + repr(sorted(bmap)))
+if len(bmap['statPathScratch']) != 4096:
+    raise SystemExit('statPathScratch length differs: ' + str(len(bmap['statPathScratch'])))
+if len(bmap['statStructScratch']) != 144:
+    raise SystemExit('statStructScratch length differs: ' + str(len(bmap['statStructScratch'])))
+for l in compiler.splitlines():
+    if l.startswith('(use ') or l.startswith('(export '):
+        raise SystemExit('compiler has top-level use/export')
+PY
+}
+m6_policy_check "$ROOT/talma_stdlib/lib/std/stat.talma" "$ROOT/talma_m6/src/compiler.talma" \
+  || fail "(M6c) library policy check failed"
+sed 's/^(bytes statPathScratch "\./(bytes statPathScratch "/' "$ROOT/talma_stdlib/lib/std/stat.talma" \
+  > "$SCRATCH/m6_mut_stat_policy.talma"
+cmp -s "$ROOT/talma_stdlib/lib/std/stat.talma" "$SCRATCH/m6_mut_stat_policy.talma" \
+  && fail "(M6c fault) scratch-length sed matched nothing"
+if m6_policy_check "$SCRATCH/m6_mut_stat_policy.talma" "$ROOT/talma_m6/src/compiler.talma" >/dev/null 2>&1; then
+  fail "(M6c fault) scratch-length policy check still passed"
+fi
+cmp -s "$ROOT/talma_m6/src/compiler.talma" "$ROOT/talma_m5/src/compiler.talma" \
+  || fail "(M6c) m6 compiler source differs from m5"
+cmp -s "$ROOT/talma_m6/frozen.clif" "$ROOT/talma_m5/frozen.clif" \
+  || fail "(M6c) m6 frozen seed differs from m5"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M6c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M6c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M6c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M6c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M6c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m6/frozen.clif" ] || fail "(M6c) talma_m6/frozen.clif missing"
+cmp -s "$ROOT/talma_m6/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M6c) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m6/frozen.clif")" -eq 1104842 ] \
+  || fail "(M6c) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M6SEEDHASH=$(sha256sum "$ROOT/talma_m6/frozen.clif" | awk '{print $1}')
+  [ "$M6SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M6c) frozen seed sha256 is $M6SEEDHASH"
+else
+  info "(M6c) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE6=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE6" -eq 0 ] || fail "(M6c) own clif has $PRE6 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M6c) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m6_self.clif"
+cmp -s "$SCRATCH/m6_self.clif" "$ROOT/talma_m6/frozen.clif" \
+  || fail "(M6c) frozen seed self-reproduction differs"
+sed 's/function %main/function %maiN/' "$ROOT/talma_m6/frozen.clif" \
+  > "$SCRATCH/m6_mut_frozen.clif"
+cmp -s "$ROOT/talma_m6/frozen.clif" "$SCRATCH/m6_mut_frozen.clif" \
+  && fail "(M6c fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m6/frozen.clif" "$SCRATCH/m6_mut_frozen.clif"; then
+  fail "(M6c fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m6/src/compiler.talma" \
+  > "$SCRATCH/m6_mut_src.talma"
+cmp -s "$ROOT/talma_m6/src/compiler.talma" "$SCRATCH/m6_mut_src.talma" \
+  && fail "(M6c fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m6/src/compiler.talma" "$SCRATCH/m6_mut_src.talma"; then
+  fail "(M6c fault) source identity comparison did not detect mutated copy"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M7 own feature gates: std/dir (library-only tier).
+# ===========================================================================
+M7T="$ROOT/talma_m7/test"
+M7LIB="$ROOT/talma_stdlib/lib"
+M7WORK="$SCRATCH/m7_work"
+python3 - "$M7WORK" <<'PY'
+import os, sys
+w = sys.argv[1].encode()
+os.makedirs(w + b'/empty')
+os.makedirs(w + b'/main/sub')
+open(w + b'/main/alpha', 'wb').write(b'a')
+open(w + b'/main/beta', 'wb').write(b'b')
+os.symlink(b'alpha', w + b'/main/link')
+open(os.path.join(w + b'/main', b'm7_nu_' + bytes([255])), 'wb').write(b'n')
+os.makedirs(w + b'/sub')
+open(w + b'/sub/nested.txt', 'wb').write(b'nested')
+os.makedirs(w + b'/longdir')
+open(os.path.join(w + b'/longdir', b'a' * 255), 'wb').write(b'L')
+os.makedirs(w + b'/closed')
+open(w + b'/closed/inner', 'wb').write(b'x')
+open(w + b'/file.txt', 'wb').write(b'f')
+PY
+chmod 0755 "$M7WORK" "$M7WORK/empty" "$M7WORK/main" "$M7WORK/main/sub" "$M7WORK/sub" "$M7WORK/longdir" "$M7WORK/closed"
+chmod 0644 "$M7WORK/main/alpha" "$M7WORK/main/beta" "$M7WORK/sub/nested.txt" "$M7WORK/longdir/"$(python3 -c 'print("a"*255)') "$M7WORK/closed/inner" "$M7WORK/file.txt"
+chmod 0644 "$M7WORK/main/m7_nu_"$(printf '\377') 2>/dev/null || true
+
+cat > "$SCRATCH/m7_abi.c" <<'CEOF'
+#include <stdio.h>
+#include <stddef.h>
+#include <dirent.h>
+#include <limits.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+  size_t exp_size = 280;
+  if (argc > 1) exp_size = (size_t)strtoull(argv[1], 0, 10);
+  size_t a_size = sizeof(struct dirent);
+  size_t a_type = offsetof(struct dirent, d_type);
+  size_t a_name = offsetof(struct dirent, d_name);
+  int a_namemax = NAME_MAX;
+  int a_unk = DT_UNKNOWN, a_dir = DT_DIR, a_reg = DT_REG, a_lnk = DT_LNK;
+  printf("m7 ABI actual: sizeof=%zu d_type=%zu d_name=%zu NAME_MAX=%d DT_UNKNOWN=%d DT_DIR=%d DT_REG=%d DT_LNK=%d\n",
+         a_size, a_type, a_name, a_namemax, a_unk, a_dir, a_reg, a_lnk);
+  printf("m7 ABI expected: sizeof=%zu d_type=18 d_name=19 NAME_MAX=255 DT_UNKNOWN=0 DT_DIR=4 DT_REG=8 DT_LNK=10\n",
+         exp_size);
+  if (a_size != exp_size || a_type != 18 || a_name != 19 || a_namemax != 255 ||
+      a_unk != 0 || a_dir != 4 || a_reg != 8 || a_lnk != 10) {
+    printf("m7 ABI MISMATCH\n");
+    return 1;
+  }
+  printf("m7 ABI MATCH\n");
+  return 0;
+}
+CEOF
+cc -o "$SCRATCH/m7_abi" "$SCRATCH/m7_abi.c" >/dev/null 2>&1 \
+  || fail "(M7a ABI) probe compile failed"
+set +e
+M7ABIOUT=$(ulimit -v 4000000; timeout 10 "$SCRATCH/m7_abi" 2>&1); M7ABIRC=$?
+M7ABIBAD=$(ulimit -v 4000000; timeout 10 "$SCRATCH/m7_abi" 279 2>&1); M7ABIBADRC=$?
+set -e
+[ "$M7ABIRC" -eq 0 ] || fail "(M7a ABI) probe failed: $M7ABIOUT"
+[ "$M7ABIBADRC" -ne 0 ] || fail "(M7a ABI) mismatch probe did not fail"
+printf '%s\n' "$M7ABIBAD" | grep -q 'MISMATCH' \
+  || fail "(M7a ABI) mismatch arm missing MISMATCH: $M7ABIBAD"
+printf '%s\n' "$M7ABIBAD" | grep -q 'actual:' \
+  || fail "(M7a ABI) mismatch arm missing actual: $M7ABIBAD"
+printf '%s\n' "$M7ABIBAD" | grep -q 'expected:' \
+  || fail "(M7a ABI) mismatch arm missing expected: $M7ABIBAD"
+info "(M7a ABI) $(printf '%s' "$M7ABIOUT" | tr '\n' ';')"
+info "(M7a ABI) mismatch arm fired: $(printf '%s' "$M7ABIBAD" | tr '\n' ';')"
+
+cat > "$SCRATCH/m7_dtype.c" <<'CEOF'
+#include <stdio.h>
+#include <dirent.h>
+int main(int argc, char **argv) {
+  for (int a = 1; a < argc; a++) {
+    DIR *d = opendir(argv[a]);
+    if (!d) { printf("M7DT err %d\n", a - 1); return 1; }
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+      printf("M7DT %d %d ", a - 1, (int)e->d_type);
+      for (unsigned char *p = (unsigned char *)e->d_name; *p; p++) printf("%02x", *p);
+      printf("\n");
+    }
+    closedir(d);
+  }
+  return 0;
+}
+CEOF
+cc -o "$SCRATCH/m7_dtype" "$SCRATCH/m7_dtype.c" >/dev/null 2>&1 \
+  || fail "(M7a dtype) probe compile failed"
+( ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dtype" \
+    "$M7WORK/main" "$M7WORK/empty" "$M7WORK/sub" "$M7WORK/longdir" \
+    > "$SCRATCH/m7_dtype.txt" 2>"$SCRATCH/m7_dtype.err" ) \
+  || fail "(M7a dtype) probe run failed"
+python3 - "$SCRATCH/m7_dtype.txt" <<'PY'
+import sys
+raw = open(sys.argv[1], 'rb').read().split(b'\n')
+ents = {}
+for line in raw:
+    if not line.startswith(b'M7DT '):
+        continue
+    parts = line.split()
+    if len(parts) != 4:
+        raise SystemExit('malformed dtype line: ' + repr(line))
+    idx = int(parts[1]); dt = int(parts[2]); name = bytes.fromhex(parts[3].decode())
+    ents[(idx, name)] = dt
+def need(idx, name, dt):
+    if (idx, name) not in ents:
+        raise SystemExit(f'missing entry {idx} {name!r}')
+    got = ents[(idx, name)]
+    if got != dt:
+        raise SystemExit(f'entry {idx} {name!r} d_type {got}, expected {dt} (DT_UNKNOWN=0 would fail explicitly)')
+need(0, b'.', 4) if ents.get((0, b'.')) == 4 else None
+need(0, b'..', 4) if ents.get((0, b'..')) == 4 else None
+need(0, b'alpha', 8)
+need(0, b'beta', 8)
+need(0, b'sub', 4)
+need(0, b'link', 10)
+need(0, b'm7_nu_' + bytes([255]), 8)
+if len([k for k in ents if k[0] == 0]) != 7:
+    raise SystemExit('main entry count differs: ' + str(len([k for k in ents if k[0] == 0])))
+if set(k[1] for k in ents if k[0] == 1) != {b'.', b'..'}:
+    raise SystemExit('empty entries differ')
+if set(k[1] for k in ents if k[0] == 2) != {b'.', b'..', b'nested.txt'}:
+    raise SystemExit('sub entries differ')
+need(2, b'nested.txt', 8)
+if set(k[1] for k in ents if k[0] == 3) != {b'.', b'..', b'a' * 255}:
+    raise SystemExit('longdir entries differ')
+need(3, b'a' * 255, 8)
+print('M7DT observed: main dot=%s dotdot=%s alpha=%d beta=%d sub=%d link=%d nu=%d' % (
+    ents.get((0, b'.')), ents.get((0, b'..')), ents.get((0, b'alpha')),
+    ents.get((0, b'beta')), ents.get((0, b'sub')), ents.get((0, b'link')),
+    ents.get((0, b'm7_nu_' + bytes([255])))))
+PY
+info "(M7a dtype) $(tr '\n' ';' < "$SCRATCH/m7_dtype.txt")"
+M7FSTYPE=$(stat -f -c '%T' "$M7WORK" 2>/dev/null || echo unknown)
+info "(M7a) workspace=$M7WORK fs_type=$M7FSTYPE NAME_MAX=255"
+
+cat > "$SCRATCH/m7dir.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <dlfcn.h>
+#include <dirent.h>
+static long opens = 0, closes = 0, live = 0;
+static DIR *(*r_open)(const char *);
+static int (*r_close)(DIR *);
+static void init(void) {
+  if (!r_open) r_open = dlsym(RTLD_NEXT, "opendir");
+  if (!r_close) r_close = dlsym(RTLD_NEXT, "closedir");
+}
+DIR *opendir(const char *p) {
+  init();
+  DIR *d = r_open(p);
+  if (d) { opens++; live++; }
+  return d;
+}
+int closedir(DIR *d) {
+  init();
+  int r = r_close(d);
+  if (r == 0) { closes++; if (live > 0) live--; }
+  return r;
+}
+__attribute__((destructor)) static void rep(void) {
+  fprintf(stderr, "DIRL %ld %ld %ld\n", opens, closes, live);
+}
+CEOF
+cc -shared -fPIC -o "$SCRATCH/m7dir.so" "$SCRATCH/m7dir.c" -ldl >/dev/null 2>&1 \
+  || fail "(M7a dir interposer) build failed"
+
+cat > "$SCRATCH/m7err.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <dlfcn.h>
+#include <dirent.h>
+static long calls = 0;
+static struct dirent *(*r_read)(DIR *);
+struct dirent *readdir(DIR *d) {
+  if (!r_read) r_read = dlsym(RTLD_NEXT, "readdir");
+  calls++;
+  if (getenv("M7_RERR")) { errno = EACCES; return NULL; }
+  return r_read(d);
+}
+__attribute__((destructor)) static void rep(void) {
+  fprintf(stderr, "RERR %ld\n", calls);
+}
+CEOF
+cc -shared -fPIC -o "$SCRATCH/m7err.so" "$SCRATCH/m7err.c" -ldl >/dev/null 2>&1 \
+  || fail "(M7a err interposer) build failed"
+
+m7_build_pair() { # $1=name $2=fixture
+  local name=$1 fx=$2
+  m1_compile_root "$SCRATCH/P" "$M7T/$fx.talma" "$SCRATCH/m7_${name}_p" \
+    "$SCRATCH/m7_${name}_p.clif" -I "$M7LIB" \
+    || fail "(M7) parent m7 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  m1_compile_root "$SCRATCH/B" "$M7T/$fx.talma" "$SCRATCH/m7_${name}_b" \
+    "$SCRATCH/m7_${name}_b.clif" -I "$M7LIB" \
+    || fail "(M7) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
+  cmp -s "$SCRATCH/m7_${name}_p.clif" "$SCRATCH/m7_${name}_b.clif" \
+    || fail "(M7) P/B $name emit differs"
+}
+
+m7_vg_ok() { # $1=logfile $2=name
+  local log=$1 name=$2
+  [ -s "$log" ] || fail "(M7 valgrind) $name log missing"
+  grep -q 'ERROR SUMMARY: 0 errors' "$log" \
+    || fail "(M7 valgrind) $name summary not 0 errors: $(grep 'ERROR SUMMARY' "$log" | head -1)"
+  ! grep -qE 'Invalid (read|write)' "$log" \
+    || fail "(M7 valgrind) $name invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$log" \
+    || fail "(M7 valgrind) $name definite leak"
+}
+
+# (M7a) matrix, P/B identity, before-failing, ABI, instruments.
+step "(M7a) std/dir matrix, P/B identity, before-failing, ABI, instruments"
+for pair in "dir_api dir_api" "dir_validate dir_validate" "dir_fdloop dir_fdloop" "dir_err dir_err" "dir_perm dir_perm"; do
+  set -- $pair
+  m7_build_pair "$1" "$2"
+done
+for fx in dir_api dir_validate dir_fdloop dir_err dir_perm; do
+  info "(M7a) $fx P/B emit $(wc -c < "$SCRATCH/m7_${fx}_p.clif") bytes sha256 $(sha256sum "$SCRATCH/m7_${fx}_p.clif" | awk '{print $1}')"
+done
+M7API_ARGS=("$M7WORK/main" "$M7WORK/empty" "$M7WORK/sub" "$M7WORK/longdir" "$M7WORK/file.txt" "$M7WORK/missing")
+M7LOOP_ARGS=("$M7WORK/main" "$M7WORK/missing" "$M7WORK/file.txt")
+for role in p b; do
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_api_$role" "${M7API_ARGS[@]}" \
+      >/dev/null 2>"$SCRATCH/m7_api_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a) $role dir_api exited $rc: $(head -1 "$SCRATCH/m7_api_$role.err")"
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_validate_$role" \
+      >/dev/null 2>"$SCRATCH/m7_val_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a) $role dir_validate exited $rc: $(head -1 "$SCRATCH/m7_val_$role.err")"
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_fdloop_$role" "${M7LOOP_ARGS[@]}" \
+      >/dev/null 2>"$SCRATCH/m7_loop_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a) $role dir_fdloop exited $rc: $(head -1 "$SCRATCH/m7_loop_$role.err")"
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_err_$role" "$M7WORK/main" plain \
+      >/dev/null 2>"$SCRATCH/m7_err_plain_$role.err" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a) $role dir_err plain exited $rc: $(head -1 "$SCRATCH/m7_err_plain_$role.err")"
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 env LD_PRELOAD="$SCRATCH/m7err.so" M7_RERR=1 \
+      "$SCRATCH/m7_dir_err_$role" "$M7WORK/main" err >/dev/null 2>"$SCRATCH/m7_err_err_$role.log" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a) $role dir_err err exited $rc: $(head -1 "$SCRATCH/m7_err_err_$role.log")"
+  rerr=$(grep '^RERR ' "$SCRATCH/m7_err_err_$role.log" || true)
+  printf '%s\n' "$rerr" | awk '$1=="RERR" && $2>=1 {ok=1} END{exit !ok}' \
+    || fail "(M7a) $role dir_err RERR absent/zero: $rerr"
+  info "(M7a) $role dir_err err interposer: $rerr"
+done
+mkdir -p "$SCRATCH/m7_emptyI"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$SCRATCH/m7_emptyI" "$M7T/dir_api.talma" \
+    > "$SCRATCH/m7_miss_p.clif" 2>"$SCRATCH/m7_miss_p.err" )
+M7MISSP=$?
+( ulimit -v 4000000; "$SCRATCH/B" -I "$SCRATCH/m7_emptyI" "$M7T/dir_api.talma" \
+    > "$SCRATCH/m7_miss_b.clif" 2>"$SCRATCH/m7_miss_b.err" )
+M7MISSB=$?
+set -e
+[ "$M7MISSP" -ne 0 ] || fail "(M7a before-failing) parent m7 compiled without std/dir.talma"
+grep -Fq 'module not found' "$SCRATCH/m7_miss_p.err" \
+  || fail "(M7a before-failing) parent m7 missing-module stderr: $(head -1 "$SCRATCH/m7_miss_p.err")"
+grep -Fq 'std/dir' "$SCRATCH/m7_miss_p.err" \
+  || fail "(M7a before-failing) parent m7 error did not name std/dir"
+[ "$M7MISSB" -ne 0 ] || fail "(M7a before-failing) child m8 compiled without std/dir.talma"
+grep -Fq 'module not found' "$SCRATCH/m7_miss_b.err" \
+  || fail "(M7a before-failing) child m8 missing-module stderr: $(head -1 "$SCRATCH/m7_miss_b.err")"
+grep -Fq 'std/dir' "$SCRATCH/m7_miss_b.err" \
+  || fail "(M7a before-failing) child m8 error did not name std/dir"
+
+# Heap and dir-handle interposers.
+M7RUN_MFL() { # $1=log $2=expected $3..=command
+  local log=$1 want=$2; shift 2
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$@" >/dev/null 2>"$log" )
+  local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a MFL) command exited $rc: $(head -1 "$log")"
+  grep -qx "^$want$" "$log" || fail "(M7a MFL) got '$(grep '^MFL ' "$log" || true)', expected '$want'"
+  info "MFL line: $(grep '^MFL ' "$log")"
+}
+M7RUN_MFL "$SCRATCH/m7_val.mfl" "MFL 0 0 0" env LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m7_dir_validate_b"
+M7RUN_MFL "$SCRATCH/m7_api.mfl" "MFL 10 10 0" env LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m7_dir_api_b" "${M7API_ARGS[@]}"
+M7RUN_MFL "$SCRATCH/m7_loop.mfl" "MFL 100 100 0" env LD_PRELOAD="$SCRATCH/s1mc.so" "$SCRATCH/m7_dir_fdloop_b" "${M7LOOP_ARGS[@]}"
+M7RUN_DIRL() { # $1=log $2=expected $3..=command
+  local log=$1 want=$2; shift 2
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$@" >/dev/null 2>"$log" )
+  local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M7a DIRL) command exited $rc: $(head -1 "$log")"
+  grep -qx "^$want$" "$log" || fail "(M7a DIRL) got '$(grep '^DIRL ' "$log" || true)', expected '$want'"
+  info "DIRL line: $(grep '^DIRL ' "$log")"
+}
+M7RUN_DIRL "$SCRATCH/m7_val.dirl" "DIRL 0 0 0" env LD_PRELOAD="$SCRATCH/m7dir.so" "$SCRATCH/m7_dir_validate_b"
+M7RUN_DIRL "$SCRATCH/m7_api.dirl" "DIRL 10 10 0" env LD_PRELOAD="$SCRATCH/m7dir.so" "$SCRATCH/m7_dir_api_b" "${M7API_ARGS[@]}"
+M7RUN_DIRL "$SCRATCH/m7_loop.dirl" "DIRL 100 100 0" env LD_PRELOAD="$SCRATCH/m7dir.so" "$SCRATCH/m7_dir_fdloop_b" "${M7LOOP_ARGS[@]}"
+
+# Valgrind clean on non-permission fixtures.
+if command -v valgrind >/dev/null 2>&1; then
+  M7VG=$(command -v valgrind)
+  M7VGVER=$("$M7VG" --version)
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$M7VG" --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m7_api.vg" "$SCRATCH/m7_dir_api_b" "${M7API_ARGS[@]}" >/dev/null 2>&1 ); M7VGRC=$?
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$M7VG" --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m7_val.vg" "$SCRATCH/m7_dir_validate_b" >/dev/null 2>&1 ); M7VVRC=$?
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$M7VG" --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m7_loop.vg" "$SCRATCH/m7_dir_fdloop_b" "${M7LOOP_ARGS[@]}" >/dev/null 2>&1 ); M7VLRC=$?
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$M7VG" --leak-check=full --error-exitcode=99 \
+      --log-file="$SCRATCH/m7_err.vg" "$SCRATCH/m7_dir_err_b" "$M7WORK/main" plain >/dev/null 2>&1 ); M7VERRC=$?
+  set -e
+  [ "$M7VGRC" -eq 0 ] || fail "(M7a) valgrind errors on dir_api"
+  m7_vg_ok "$SCRATCH/m7_api.vg" dir_api
+  [ "$M7VVRC" -eq 0 ] || fail "(M7a) valgrind errors on dir_validate"
+  m7_vg_ok "$SCRATCH/m7_val.vg" dir_validate
+  [ "$M7VLRC" -eq 0 ] || fail "(M7a) valgrind errors on dir_fdloop"
+  m7_vg_ok "$SCRATCH/m7_loop.vg" dir_fdloop
+  [ "$M7VERRC" -eq 0 ] || fail "(M7a) valgrind errors on dir_err plain"
+  m7_vg_ok "$SCRATCH/m7_err.vg" dir_err
+  info "valgrind $M7VGVER clean on dir_api ($(grep 'ERROR SUMMARY' "$SCRATCH/m7_api.vg" | head -1))"
+  info "valgrind $M7VGVER clean on dir_validate ($(grep 'ERROR SUMMARY' "$SCRATCH/m7_val.vg" | head -1))"
+  info "valgrind $M7VGVER clean on dir_fdloop ($(grep 'ERROR SUMMARY' "$SCRATCH/m7_loop.vg" | head -1))"
+  info "valgrind $M7VGVER clean on dir_err ($(grep 'ERROR SUMMARY' "$SCRATCH/m7_err.vg" | head -1))"
+else
+  info "valgrind not installed — M7a non-permission memcheck arms skipped on this host"
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+  chmod 0000 "$M7WORK/closed"
+  set +e
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_perm_p" "$M7WORK/closed" \
+      >/dev/null 2>"$SCRATCH/m7_perm_p.err" ); M7PP=$?
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$SCRATCH/m7_dir_perm_b" "$M7WORK/closed" \
+      >/dev/null 2>"$SCRATCH/m7_perm_b.err" ); M7PB=$?
+  ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 env LD_PRELOAD="$SCRATCH/s1mc.so" \
+      "$SCRATCH/m7_dir_perm_b" "$M7WORK/closed" >/dev/null 2>"$SCRATCH/m7_perm.mfl" ); M7PM=$?
+  if command -v valgrind >/dev/null 2>&1; then
+    ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$(command -v valgrind)" --leak-check=full \
+        --error-exitcode=99 --log-file="$SCRATCH/m7_perm.vg" "$SCRATCH/m7_dir_perm_b" \
+        "$M7WORK/closed" >/dev/null 2>&1 ); M7PV=$?
+  fi
+  chmod 0700 "$M7WORK/closed"
+  set -e
+  [ "$M7PP" -eq 0 ] || fail "(M7a) parent m7 dir_perm exited $M7PP"
+  [ "$M7PB" -eq 0 ] || fail "(M7a) child m8 dir_perm exited $M7PB"
+  [ "$M7PM" -eq 0 ] || fail "(M7a) dir_perm interposer run exited $M7PM"
+  grep -qx '^MFL 0 0 0$' "$SCRATCH/m7_perm.mfl" \
+    || fail "(M7a) dir_perm MFL not 0 0 0: $(grep '^MFL ' "$SCRATCH/m7_perm.mfl" || true)"
+  info "dir_perm MFL: $(grep '^MFL ' "$SCRATCH/m7_perm.mfl")"
+  if command -v valgrind >/dev/null 2>&1; then
+    [ "${M7PV:-1}" -eq 0 ] || fail "(M7a) valgrind errors on dir_perm"
+    m7_vg_ok "$SCRATCH/m7_perm.vg" dir_perm
+    info "valgrind $M7VGVER clean on dir_perm ($(grep 'ERROR SUMMARY' "$SCRATCH/m7_perm.vg" | head -1))"
+  fi
+else
+  info "(M7a) running as root — dir_perm run/interposer/valgrind arm skipped (host condition)"
+fi
+ok
+
+# (M7b) match-nonempty faults.
+step "(M7b) std/dir match-nonempty faults"
+m7_mutlib() { # $1=name $2=sed-expr
+  local name=$1 expr=$2
+  M7MUT="$SCRATCH/m7_mutlib_$name"
+  rm -rf "$M7MUT"
+  mkdir -p "$M7MUT/std"
+  cp "$ROOT/talma_stdlib/lib/std/"*.talma "$M7MUT/std/"
+  sed "$expr" "$ROOT/talma_stdlib/lib/std/dir.talma" > "$M7MUT/std/dir.talma"
+  if cmp -s "$ROOT/talma_stdlib/lib/std/dir.talma" "$M7MUT/std/dir.talma"; then
+    fail "(M7b fault $name) sed matched nothing: $expr"
+  fi
+}
+m7_compile_mut() { # $1=name $2=fixture
+  local name=$1 fx=$2
+  M7FB="$SCRATCH/m7_af_$name"
+  m1_compile_root "$SCRATCH/B" "$M7T/$fx.talma" "$M7FB" "$SCRATCH/m7_af_$name.clif" -I "$M7MUT"
+}
+m7_fault_direct() { # $1=name $2=fixture $3=sed-expr; remaining args fixture args
+  local name=$1 fx=$2 expr=$3
+  shift 3
+  m7_mutlib "$name" "$expr"
+  if m7_compile_mut "$name" "$fx"; then
+    set +e
+    ( cd "$M7WORK" && ulimit -v 4000000; timeout 10 "$M7FB" "$@" >/dev/null 2>"$SCRATCH/m7_af_$name.err" )
+    local rc=$?
+    set -e
+    info "(M7b fault $name) $fx exit $rc under mutation"
+    [ "$rc" -ne 0 ] || fail "(M7b fault $name) $fx still exited 0 under fault"
+  else
+    info "(M7b fault $name) mutated dir failed to compile (fault caught)"
+  fi
+}
+m7_fault_direct dir_type_offset dir_api 's/(iand (loadI8 (iadd de 18)) 255)/(iand (loadI8 (iadd de 17)) 255)/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_name_offset dir_api 's/(let name (iadd de 19)/(let name (iadd de 20)/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_cap dir_api 's/(if (icmpGt nlen cap)/(if 0/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_open_nul dir_api 's/(if (icmpEq (dirHasNul path len 0) 1)/(if 0/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_open_cap dir_api 's/(if (icmpGt len 4095)/(if (icmpGt len 4094)/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_open_error dir_api '/if (icmpEq h 0)/{n;s/-1/1/;}' "${M7API_ARGS[@]}"
+m7_fault_direct dir_invalid_sentinel dir_validate 's/^      -4$/      -2/'
+m7_fault_direct dir_close_sentinel dir_api 's/(if (icmpEq r 0) 0 -1)/(if (icmpEq r 0) 1 -1)/' "${M7API_ARGS[@]}"
+m7_fault_direct dir_close_invalid dir_validate 's/^      -1$/      0/'
+
+# dir_close_skip: dir_fdloop stays exit 0 but dir interposer sees LIVE > 0.
+m7_mutlib dir_close_skip 's/(let r (closedir d)/(let r 0/'
+if ! m7_compile_mut dir_close_skip dir_fdloop; then
+  fail "(M7b fault dir_close_skip) mutated dir did not compile dir_fdloop"
+fi
+set +e
+( cd "$M7WORK" && ulimit -v 4000000; timeout 10 env LD_PRELOAD="$SCRATCH/m7dir.so" \
+    "$M7FB" "${M7LOOP_ARGS[@]}" >/dev/null 2>"$SCRATCH/m7_close_skip.log" )
+M7CSRC=$?
+set -e
+[ "$M7CSRC" -eq 0 ] || fail "(M7b fault dir_close_skip) dir_fdloop exited $M7CSRC, expected 0"
+dirl=$(grep '^DIRL ' "$SCRATCH/m7_close_skip.log" || true)
+printf '%s\n' "$dirl" | awk '$1=="DIRL" && $4>0 {ok=1} END{exit !ok}' \
+  || fail "(M7b fault dir_close_skip) DIRL '$dirl' has LIVE == 0"
+info "close_skip dir interposer: $dirl"
+
+# dir_err_sentinel: err readdir return -2 mutated to -1; dir_err err mode fails.
+m7_mutlib dir_err_sentinel '/if (icmpEq (loadI32 (__errno_location)) 0)/{n;n;s/-2/-1/;}'
+if ! m7_compile_mut dir_err_sentinel dir_err; then
+  fail "(M7b fault dir_err_sentinel) mutated dir did not compile dir_err"
+fi
+set +e
+( cd "$M7WORK" && ulimit -v 4000000; timeout 10 env LD_PRELOAD="$SCRATCH/m7err.so" M7_RERR=1 \
+    "$M7FB" "$M7WORK/main" err >/dev/null 2>"$SCRATCH/m7_err_sent.log" )
+M7ESRC=$?
+set -e
+[ "$M7ESRC" -ne 0 ] || fail "(M7b fault dir_err_sentinel) dir_err still exited 0 under fault"
+rerr=$(grep '^RERR ' "$SCRATCH/m7_err_sent.log" || true)
+printf '%s\n' "$rerr" | awk '$1=="RERR" && $2>=1 {ok=1} END{exit !ok}' \
+  || fail "(M7b fault dir_err_sentinel) RERR absent/zero: $rerr"
+info "(M7b fault dir_err_sentinel) dir_err exit $M7ESRC ($rerr)"
+ok
+
+# (M7c) fixed point, source/seed identity, library policy, byte-check fault.
+step "(M7c) fixed point, m7/m6 source/seed identity, library policy"
+m7_policy_check() { # $1=dir file $2=compiler source
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+dirp, csrc = sys.argv[1], sys.argv[2]
+src = open(dirp).read()
+compiler = open(csrc).read()
+top = [l.strip() for l in src.splitlines() if l.startswith('(')]
+allowed = ('(export ', '(extern ', '(bytes ', '(defn ')
+for l in top:
+    if not l.startswith(allowed):
+        raise SystemExit('unexpected top-level form: ' + l[:80])
+exports = re.findall(r'^\(export\s+([^)]*)\)', src, re.M)
+if len(exports) != 1:
+    raise SystemExit('expected one export form')
+if sorted(exports[0].split()) != sorted(['dirOpen', 'dirNextInto', 'dirClose']):
+    raise SystemExit('export names differ: ' + exports[0])
+if any(l.startswith('(use ') for l in top):
+    raise SystemExit('std/dir has a top-level use')
+if 'std/bytes' in src or 'std/sys' in src:
+    raise SystemExit('std/dir imports std/bytes or std/sys')
+externs = re.findall(r'^\(extern "([^"]+)"', src, re.M)
+if externs != ['opendir', 'readdir', 'closedir', '__errno_location']:
+    raise SystemExit('extern names/order differ: ' + repr(externs))
+if re.search(r'^\((data|externData|malloc|free)\b', src, re.M):
+    raise SystemExit('forbidden declaration present')
+bdecl = re.findall(r'^\(bytes\s+(\S+)\s+"((?:[^"\\]|\\.)*)"\)', src, re.M)
+if len(bdecl) != 1:
+    raise SystemExit('bytes declarations differ: ' + repr([n for n, _ in bdecl]))
+if bdecl[0][0] != 'dirPathScratch':
+    raise SystemExit('bytes name differs: ' + bdecl[0][0])
+if len(bdecl[0][1]) != 4096:
+    raise SystemExit('dirPathScratch length differs: ' + str(len(bdecl[0][1])))
+for l in compiler.splitlines():
+    if l.startswith('(use ') or l.startswith('(export '):
+        raise SystemExit('compiler has top-level use/export')
+PY
+}
+m7_policy_check "$ROOT/talma_stdlib/lib/std/dir.talma" "$ROOT/talma_m7/src/compiler.talma" \
+  || fail "(M7c) library policy check failed"
+sed 's/^(bytes dirPathScratch "\./(bytes dirPathScratch "/' "$ROOT/talma_stdlib/lib/std/dir.talma" \
+  > "$SCRATCH/m7_mut_dir_policy.talma"
+cmp -s "$ROOT/talma_stdlib/lib/std/dir.talma" "$SCRATCH/m7_mut_dir_policy.talma" \
+  && fail "(M7c fault) scratch-length sed matched nothing"
+if m7_policy_check "$SCRATCH/m7_mut_dir_policy.talma" "$ROOT/talma_m7/src/compiler.talma" >/dev/null 2>&1; then
+  fail "(M7c fault) scratch-length policy check still passed"
+fi
+cmp -s "$ROOT/talma_m7/src/compiler.talma" "$ROOT/talma_m6/src/compiler.talma" \
+  || fail "(M7c) m7 compiler source differs from m6"
+cmp -s "$ROOT/talma_m7/frozen.clif" "$ROOT/talma_m6/frozen.clif" \
+  || fail "(M7c) m7 frozen seed differs from m6"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M7c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M7c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M7c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M7c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M7c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m7/frozen.clif" ] || fail "(M7c) talma_m7/frozen.clif missing"
+cmp -s "$ROOT/talma_m7/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M7c) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m7/frozen.clif")" -eq 1104842 ] \
+  || fail "(M7c) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M7SEEDHASH=$(sha256sum "$ROOT/talma_m7/frozen.clif" | awk '{print $1}')
+  [ "$M7SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M7c) frozen seed sha256 is $M7SEEDHASH"
+else
+  info "(M7c) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE7=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE7" -eq 0 ] || fail "(M7c) own clif has $PRE7 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M7c) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m7_self.clif"
+cmp -s "$SCRATCH/m7_self.clif" "$ROOT/talma_m7/frozen.clif" \
+  || fail "(M7c) frozen seed self-reproduction differs"
+sed 's/function %main/function %maiN/' "$ROOT/talma_m7/frozen.clif" \
+  > "$SCRATCH/m7_mut_frozen.clif"
+cmp -s "$ROOT/talma_m7/frozen.clif" "$SCRATCH/m7_mut_frozen.clif" \
+  && fail "(M7c fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m7/frozen.clif" "$SCRATCH/m7_mut_frozen.clif"; then
+  fail "(M7c fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m7/src/compiler.talma" \
+  > "$SCRATCH/m7_mut_src.talma"
+cmp -s "$ROOT/talma_m7/src/compiler.talma" "$SCRATCH/m7_mut_src.talma" \
+  && fail "(M7c fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m7/src/compiler.talma" "$SCRATCH/m7_mut_src.talma"; then
+  fail "(M7c fault) source identity comparison did not detect mutated copy"
+fi
+ok
+
+# ===========================================================================
+# TALMA_M8 own feature gates: talma_build.sh driver and arc closure.
+# ===========================================================================
+M8T="$ROOT/talma_m8/test"
+M8DRV="$ROOT/talma_build.sh"
+M8A="$SCRATCH/m8a"
+M8EXP="$M8A/expected_app"
+mkdir -p "$M8A"
+printf 'm8 app ok\n' > "$M8EXP"
+
+m8_tmp_empty() { # $1=dir $2=label
+  local d=$1 label=$2
+  if find "$d" -mindepth 1 -print -quit | grep -q .; then
+    fail "(M8 $label) TMPDIR not empty: $(find "$d" -mindepth 1 -print | head -3 | tr '\n' ' ')"
+  fi
+}
+m8_no_hidden() { # $1=dir $2=label
+  local d=$1 label=$2
+  if find "$d" -maxdepth 1 -name '.talma-build*' -print -quit | grep -q .; then
+    fail "(M8 $label) hidden temp remains in $d"
+  fi
+}
+m8_prep_pre() { # $1=file
+  printf 'KEEP\n' > "$1"
+  chmod 600 "$1"
+}
+m8_check_pre() { # $1=file $2=label
+  [ -f "$1" ] || fail "(M8 $2) pre-existing output removed"
+  [ "$(cat "$1")" = "KEEP" ] || fail "(M8 $2) pre-existing output content changed"
+  [ "$(stat -c '%a' "$1")" = "600" ] || fail "(M8 $2) pre-existing output mode changed"
+}
+m8_run_prog_exact() { # $1=prog $2=rundir $3=label
+  local prog=$1 rundir=$2 label=$3
+  rm -rf "$rundir"
+  mkdir -p "$rundir"
+  set +e
+  ( cd "$rundir" && ulimit -v 4000000; timeout 10 "$prog" > "$rundir/stdout" 2>"$rundir/stderr" )
+  local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "(M8a $label) program exit $rc: $(head -1 "$rundir/stderr")"
+  cmp -s "$rundir/stdout" "$M8EXP" || fail "(M8a $label) program stdout differs: $(cat "$rundir/stdout")"
+}
+
+m8_driver_policy_check() { # $1=driver path
+  local f=$1
+  [ -f "$f" ] || fail "(M8 policy) driver missing: $f"
+  [ -x "$f" ] || fail "(M8 policy) driver not executable: $f"
+  [ "$(head -n 1 "$f")" = '#!/bin/sh' ] || fail "(M8 policy) first line is not #!/bin/sh"
+  sh -n "$f" || fail "(M8 policy) sh -n failed"
+  python3 - "$f" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+must = [
+    'ulimit -v 4000000', 'mktemp -d', 'trap', 'rm -rf', 'TMPDIR',
+    'TALMA_COMPILER', 'M8', 'assembler/target/release/talma_assembler',
+    'talma_stdlib/lib', 'cc',
+]
+for tok in must:
+    if tok not in src:
+        raise SystemExit('missing required driver token: ' + tok)
+for bad in ['#!/bin/bash', '[[', 'function ', 'declare ']:
+    if bad in src:
+        raise SystemExit('forbidden driver token: ' + bad)
+PY
+}
+
+# (M8a) driver positive, acceptance, before-failing, boundary and failure matrix.
+step "(M8a) talma_build.sh positive, acceptance, boundary, failure matrix"
+[ -x "$M8DRV" ] || fail "(M8a) talma_build.sh missing or not executable"
+sh -n "$M8DRV" || fail "(M8a) talma_build.sh sh -n failed"
+[ ! -e "$ROOT/talma_m7/talma_build.sh" ] || fail "(M8a before-failing) parent m7 unexpectedly has talma_build.sh"
+
+# Parent compiler P builds the app directly (before-failing evidence: parent lacks driver).
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" -I "$M8T/lib" -I "$ROOT/talma_stdlib/lib" "$M8T/app/main.talma" \
+    > "$M8A/parent_app.clif" 2>"$M8A/parent_app.err" )
+M8PRC=$?
+set -e
+[ "$M8PRC" -eq 0 ] || fail "(M8a parent direct) parent m7 compile failed: $(head -1 "$M8A/parent_app.err")"
+"$ASM" "$M8A/parent_app.clif" "$M8A/parent_app.o" >/dev/null 2>&1 || fail "(M8a parent direct) assembler failed"
+cc -o "$M8A/parent_app" "$M8A/parent_app.o" >/dev/null 2>&1 || fail "(M8a parent direct) link failed"
+m8_run_prog_exact "$M8A/parent_app" "$M8A/parent_run" "parent direct app"
+
+# Positive acceptance.
+mkdir -p "$M8A/out" "$M8A/cwd1" "$M8A/tmp1"
+m8_prep_pre "$M8A/out/app1"
+set +e
+( cd "$M8A/cwd1" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/tmp1" \
+    "$M8DRV" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8A/out/app1" \
+    > "$M8A/pos.out" 2>"$M8A/pos.err" )
+M8POSRC=$?
+set -e
+[ "$M8POSRC" -eq 0 ] || fail "(M8a positive) driver exit $M8POSRC: $(head -3 "$M8A/pos.err")"
+[ ! -s "$M8A/pos.out" ] || fail "(M8a positive) driver stdout not empty"
+[ ! -s "$M8A/pos.err" ] || fail "(M8a positive) driver diagnostics not empty: $(head -1 "$M8A/pos.err")"
+[ -x "$M8A/out/app1" ] || fail "(M8a positive) output not executable"
+m8_tmp_empty "$M8A/tmp1" "positive"
+m8_no_hidden "$M8A/out" "positive"
+m8_run_prog_exact "$M8A/out/app1" "$M8A/pos_run" "positive app"
+
+# Default output and relative paths.
+mkdir -p "$M8A/rel/app" "$M8A/rel/lib" "$M8A/rel/tmp"
+cp "$M8T/app/main.talma" "$M8A/rel/app/main.talma"
+cp "$M8T/lib/m8helper.talma" "$M8A/rel/lib/m8helper.talma"
+set +e
+( cd "$M8A/rel/app" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/rel/tmp" \
+    "$M8DRV" main.talma -I ../lib > "$M8A/rel.out" 2>"$M8A/rel.err" )
+M8RELR=$?
+set -e
+[ "$M8RELR" -eq 0 ] || fail "(M8a relative) driver exit $M8RELR: $(head -2 "$M8A/rel.err")"
+[ ! -s "$M8A/rel.out" ] || fail "(M8a relative) stdout not empty"
+[ ! -s "$M8A/rel.err" ] || fail "(M8a relative) stderr not empty"
+[ -x "$M8A/rel/app/main" ] || fail "(M8a relative) ./main not created executable"
+m8_tmp_empty "$M8A/rel/tmp" "relative"
+m8_no_hidden "$M8A/rel/app" "relative"
+m8_run_prog_exact "$M8A/rel/app/main" "$M8A/rel/run" "relative app"
+cp "$M8T/app/main.talma" "$M8A/rel/app/my app.talma"
+set +e
+( cd "$M8A/rel/app" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/rel/tmp" \
+    "$M8DRV" "my app.talma" -I ../lib > "$M8A/relsp.out" 2>"$M8A/relsp.err" )
+M8RELSP=$?
+set -e
+[ "$M8RELSP" -eq 0 ] || fail "(M8a stem-space) driver exit $M8RELSP: $(head -2 "$M8A/relsp.err")"
+[ -x "$M8A/rel/app/my app" ] || fail "(M8a stem-space) ./my app not created executable"
+m8_tmp_empty "$M8A/rel/tmp" "stem-space"
+m8_run_prog_exact "$M8A/rel/app/my app" "$M8A/rel/runsp" "stem-space app"
+
+# Space-safe paths with -o and default output.
+mkdir -p "$M8A/space dir/root dir" "$M8A/space dir/inc dir" "$M8A/space dir/out dir" \
+  "$M8A/space dir/cwd dir" "$M8A/space dir/tmp dir"
+cp "$M8T/app/main.talma" "$M8A/space dir/root dir/main.talma"
+cp "$M8T/lib/m8helper.talma" "$M8A/space dir/inc dir/m8helper.talma"
+set +e
+( cd "$M8A/space dir/cwd dir" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/space dir/tmp dir" \
+    "$M8DRV" "../root dir/main.talma" -I "../inc dir" -o "../out dir/out prog" \
+    > "$M8A/sp.out" 2>"$M8A/sp.err" )
+M8SPRC=$?
+set -e
+[ "$M8SPRC" -eq 0 ] || fail "(M8a space) driver exit $M8SPRC: $(head -2 "$M8A/sp.err")"
+[ ! -s "$M8A/sp.out" ] || fail "(M8a space) stdout not empty"
+[ ! -s "$M8A/sp.err" ] || fail "(M8a space) stderr not empty"
+[ -x "$M8A/space dir/out dir/out prog" ] || fail "(M8a space) output not executable"
+m8_tmp_empty "$M8A/space dir/tmp dir" "space -o"
+m8_no_hidden "$M8A/space dir/out dir" "space -o"
+m8_run_prog_exact "$M8A/space dir/out dir/out prog" "$M8A/space dir/run dir" "space -o app"
+set +e
+( cd "$M8A/space dir/cwd dir" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/space dir/tmp dir" \
+    "$M8DRV" "../root dir/main.talma" -I "../inc dir" > "$M8A/spd.out" 2>"$M8A/spd.err" )
+M8SPDRC=$?
+set -e
+[ "$M8SPDRC" -eq 0 ] || fail "(M8a space default) driver exit $M8SPDRC: $(head -2 "$M8A/spd.err")"
+[ -x "$M8A/space dir/cwd dir/main" ] || fail "(M8a space default) ./main not created"
+m8_tmp_empty "$M8A/space dir/tmp dir" "space default"
+m8_run_prog_exact "$M8A/space dir/cwd dir/main" "$M8A/space dir/run2 dir" "space default app"
+
+# Default compiler resolution in a scratch mini-repo.
+M8REPO="$M8A/m8repo"
+mkdir -p "$M8REPO/assembler/target/release" "$M8A/m8repo_cwd" "$M8A/m8repo_tmp" "$M8A/m8repo_out"
+cp "$M8DRV" "$M8REPO/talma_build.sh"
+chmod 755 "$M8REPO/talma_build.sh"
+cp -p "$SCRATCH/B" "$M8REPO/M8"
+ln -s "$ROOT/assembler/target/release/talma_assembler" "$M8REPO/assembler/target/release/talma_assembler"
+ln -s "$ROOT/talma_stdlib" "$M8REPO/talma_stdlib"
+set +e
+( cd "$M8A/m8repo_cwd" && unset TALMA_COMPILER; TMPDIR="$M8A/m8repo_tmp" \
+    "$M8REPO/talma_build.sh" "$M8T/app/main.talma" -I "$M8T/lib" \
+    -o "$M8A/m8repo_out/app" > "$M8A/m8repo.out" 2>"$M8A/m8repo.err" )
+M8REPORC=$?
+set -e
+[ "$M8REPORC" -eq 0 ] || fail "(M8a mini-repo) driver exit $M8REPORC: $(head -2 "$M8A/m8repo.err")"
+[ ! -s "$M8A/m8repo.out" ] || fail "(M8a mini-repo) stdout not empty"
+[ -x "$M8A/m8repo_out/app" ] || fail "(M8a mini-repo) output not executable"
+m8_tmp_empty "$M8A/m8repo_tmp" "mini-repo"
+m8_run_prog_exact "$M8A/m8repo_out/app" "$M8A/m8repo_run" "mini-repo app"
+
+# -I order preservation.
+mkdir -p "$M8A/order_cwd" "$M8A/order_tmp" "$M8A/order_out"
+set +e
+( cd "$M8A/order_cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/order_tmp" \
+    "$M8DRV" "$M8T/order_app/main.talma" -I "$M8T/inc_a" -I "$M8T/inc_b" \
+    -o "$M8A/order_out/a" > "$M8A/oa.out" 2>"$M8A/oa.err" )
+M8OAR=$?
+set -e
+[ "$M8OAR" -eq 0 ] || fail "(M8a order inc_a first) driver exit $M8OAR"
+set +e
+( cd "$M8A/order_cwd" && timeout 10 "$M8A/order_out/a" >/dev/null 2>&1 )
+M8OARUN=$?
+set -e
+[ "$M8OARUN" -eq 0 ] || fail "(M8a order inc_a first) program exit $M8OARUN"
+set +e
+( cd "$M8A/order_cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/order_tmp" \
+    "$M8DRV" "$M8T/order_app/main.talma" -I "$M8T/inc_b" -I "$M8T/inc_a" \
+    -o "$M8A/order_out/b" > "$M8A/ob.out" 2>"$M8A/ob.err" )
+M8OBR=$?
+set -e
+[ "$M8OBR" -eq 0 ] || fail "(M8a order inc_b first) driver exit $M8OBR"
+set +e
+( cd "$M8A/order_cwd" && timeout 10 "$M8A/order_out/b" >/dev/null 2>&1 )
+M8OBRUN=$?
+set -e
+[ "$M8OBRUN" -ne 0 ] || fail "(M8a order inc_b first) program unexpectedly exited 0"
+m8_tmp_empty "$M8A/order_tmp" "order"
+
+# Overwrite pre-existing output.
+mkdir -p "$M8A/over_cwd" "$M8A/over_tmp" "$M8A/over_out"
+printf 'old output content\n' > "$M8A/over_out/prog"
+chmod 600 "$M8A/over_out/prog"
+set +e
+( cd "$M8A/over_cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8A/over_tmp" \
+    "$M8DRV" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8A/over_out/prog" \
+    > "$M8A/over.out" 2>"$M8A/over.err" )
+M8OVR=$?
+set -e
+[ "$M8OVR" -eq 0 ] || fail "(M8a overwrite) driver exit $M8OVR: $(head -2 "$M8A/over.err")"
+[ -x "$M8A/over_out/prog" ] || fail "(M8a overwrite) output not executable"
+m8_tmp_empty "$M8A/over_tmp" "overwrite"
+m8_no_hidden "$M8A/over_out" "overwrite"
+m8_run_prog_exact "$M8A/over_out/prog" "$M8A/over_run" "overwrite app"
+
+# Failure matrix.
+M8F="$M8A/fail"
+mkdir -p "$M8F"
+# missing module
+mkdir -p "$M8F/missing/cwd" "$M8F/missing/tmp" "$M8F/missing/out"
+m8_prep_pre "$M8F/missing/out/pre"
+set +e
+( cd "$M8F/missing/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/missing/tmp" \
+    "$M8DRV" "$M8T/fail_missing.talma" -o "$M8F/missing/out/pre" \
+    > "$M8F/missing/out.stdout" 2>"$M8F/missing/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail missing) exit $rc, expected 1"
+[ ! -s "$M8F/missing/out.stdout" ] || fail "(M8a fail missing) stdout not empty"
+grep -Fq 'compile stage failed' "$M8F/missing/out.stderr" || fail "(M8a fail missing) missing compile stage"
+grep -Fq "$SCRATCH/B" "$M8F/missing/out.stderr" || fail "(M8a fail missing) missing compiler path"
+grep -Fq 'module not found' "$M8F/missing/out.stderr" || fail "(M8a fail missing) missing module not found"
+grep -Fq 'm8missing' "$M8F/missing/out.stderr" || fail "(M8a fail missing) missing module name"
+m8_check_pre "$M8F/missing/out/pre" "fail missing"
+m8_tmp_empty "$M8F/missing/tmp" "fail missing"
+m8_no_hidden "$M8F/missing/out" "fail missing"
+
+# syntax
+mkdir -p "$M8F/syntax/cwd" "$M8F/syntax/tmp" "$M8F/syntax/out"
+m8_prep_pre "$M8F/syntax/out/pre"
+set +e
+( cd "$M8F/syntax/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/syntax/tmp" \
+    "$M8DRV" "$M8T/fail_syntax.talma" -o "$M8F/syntax/out/pre" \
+    > "$M8F/syntax/out.stdout" 2>"$M8F/syntax/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail syntax) exit $rc, expected 1"
+[ ! -s "$M8F/syntax/out.stdout" ] || fail "(M8a fail syntax) stdout not empty"
+grep -Fq 'compile stage failed' "$M8F/syntax/out.stderr" || fail "(M8a fail syntax) missing compile stage"
+grep -Fq 'tier11:' "$M8F/syntax/out.stderr" || fail "(M8a fail syntax) missing compiler diagnostic"
+grep -Fq 'let' "$M8F/syntax/out.stderr" || fail "(M8a fail syntax) missing let diagnostic"
+m8_check_pre "$M8F/syntax/out/pre" "fail syntax"
+m8_tmp_empty "$M8F/syntax/tmp" "fail syntax"
+m8_no_hidden "$M8F/syntax/out" "fail syntax"
+
+# undefined function (m7 compiler diagnostic is unknown function without identifier)
+mkdir -p "$M8F/undef/cwd" "$M8F/undef/tmp" "$M8F/undef/out"
+m8_prep_pre "$M8F/undef/out/pre"
+set +e
+( cd "$M8F/undef/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/undef/tmp" \
+    "$M8DRV" "$M8T/fail_undefined.talma" -o "$M8F/undef/out/pre" \
+    > "$M8F/undef/out.stdout" 2>"$M8F/undef/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail undefined) exit $rc, expected 1"
+[ ! -s "$M8F/undef/out.stdout" ] || fail "(M8a fail undefined) stdout not empty"
+grep -Fq 'compile stage failed' "$M8F/undef/out.stderr" || fail "(M8a fail undefined) missing compile stage"
+grep -Fq 'tier11:' "$M8F/undef/out.stderr" || fail "(M8a fail undefined) missing compiler diagnostic"
+grep -Fq 'unknown function' "$M8F/undef/out.stderr" || fail "(M8a fail undefined) missing unknown function diagnostic"
+m8_check_pre "$M8F/undef/out/pre" "fail undefined"
+m8_tmp_empty "$M8F/undef/tmp" "fail undefined"
+m8_no_hidden "$M8F/undef/out" "fail undefined"
+
+# linker failure
+mkdir -p "$M8F/link/cwd" "$M8F/link/tmp" "$M8F/link/out"
+m8_prep_pre "$M8F/link/out/pre"
+set +e
+( cd "$M8F/link/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/link/tmp" \
+    "$M8DRV" "$M8T/fail_link.talma" -o "$M8F/link/out/pre" \
+    > "$M8F/link/out.stdout" 2>"$M8F/link/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail link) exit $rc, expected 1"
+[ ! -s "$M8F/link/out.stdout" ] || fail "(M8a fail link) stdout not empty"
+grep -Fq 'link stage failed' "$M8F/link/out.stderr" || fail "(M8a fail link) missing link stage"
+grep -Fq 'cc' "$M8F/link/out.stderr" || fail "(M8a fail link) missing cc"
+grep -Fq 'undefined reference' "$M8F/link/out.stderr" || fail "(M8a fail link) missing undefined reference"
+grep -Fq 'm8_link_missing_symbol' "$M8F/link/out.stderr" || fail "(M8a fail link) missing symbol"
+m8_check_pre "$M8F/link/out/pre" "fail link"
+m8_tmp_empty "$M8F/link/tmp" "fail link"
+m8_no_hidden "$M8F/link/out" "fail link"
+
+# assemble failure via fake assembler mini-repo
+M8FAKE="$M8A/fakerepo"
+mkdir -p "$M8FAKE/assembler/target/release" "$M8F/asm/cwd" "$M8F/asm/tmp" "$M8F/asm/out"
+cp "$M8DRV" "$M8FAKE/talma_build.sh"
+chmod 755 "$M8FAKE/talma_build.sh"
+cp -p "$SCRATCH/B" "$M8FAKE/M8"
+ln -s "$ROOT/talma_stdlib" "$M8FAKE/talma_stdlib"
+printf '%s\n' '#!/bin/sh' 'printf "%s\\n" "unique-fake-assembler-diagnostic-m8" >&2' 'exit 1' \
+  > "$M8FAKE/assembler/target/release/talma_assembler"
+chmod 755 "$M8FAKE/assembler/target/release/talma_assembler"
+m8_prep_pre "$M8F/asm/out/pre"
+set +e
+( cd "$M8F/asm/cwd" && unset TALMA_COMPILER; TMPDIR="$M8F/asm/tmp" \
+    "$M8FAKE/talma_build.sh" "$M8T/app/main.talma" -I "$M8T/lib" \
+    -o "$M8F/asm/out/pre" > "$M8F/asm/out.stdout" 2>"$M8F/asm/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail assemble) exit $rc, expected 1"
+[ ! -s "$M8F/asm/out.stdout" ] || fail "(M8a fail assemble) stdout not empty"
+grep -Fq 'assemble stage failed' "$M8F/asm/out.stderr" || fail "(M8a fail assemble) missing assemble stage"
+grep -Fq 'talma_assembler' "$M8F/asm/out.stderr" || fail "(M8a fail assemble) missing assembler name"
+grep -Fq 'unique-fake-assembler-diagnostic-m8' "$M8F/asm/out.stderr" || fail "(M8a fail assemble) missing fake diagnostic"
+m8_check_pre "$M8F/asm/out/pre" "fail assemble"
+m8_tmp_empty "$M8F/asm/tmp" "fail assemble"
+m8_no_hidden "$M8F/asm/out" "fail assemble"
+
+# missing compiler
+mkdir -p "$M8F/comp/cwd" "$M8F/comp/tmp"
+set +e
+( cd "$M8F/comp/cwd" && TALMA_COMPILER="$M8A/no_such_compiler" TMPDIR="$M8F/comp/tmp" \
+    "$M8DRV" "$M8T/app/main.talma" -I "$M8T/lib" \
+    > "$M8F/comp/out.stdout" 2>"$M8F/comp/out.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail missing compiler) exit $rc, expected 1"
+[ ! -s "$M8F/comp/out.stdout" ] || fail "(M8a fail missing compiler) stdout not empty"
+grep -Fq 'compile stage failed' "$M8F/comp/out.stderr" || fail "(M8a fail missing compiler) missing compile stage"
+grep -Fq "$M8A/no_such_compiler" "$M8F/comp/out.stderr" || fail "(M8a fail missing compiler) missing compiler path"
+[ ! -e "$M8F/comp/cwd/main" ] || fail "(M8a fail missing compiler) default output created"
+m8_tmp_empty "$M8F/comp/tmp" "fail missing compiler"
+
+# output failures: nonexistent parent and existing directory
+mkdir -p "$M8F/outfail/cwd" "$M8F/outfail/tmp" "$M8A/outdir"
+set +e
+( cd "$M8F/outfail/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/outfail/tmp" \
+    "$M8DRV" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8A/no_such_parent/out" \
+    > "$M8F/outfail/out1.stdout" 2>"$M8F/outfail/out1.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail output parent) exit $rc, expected 1"
+[ ! -s "$M8F/outfail/out1.stdout" ] || fail "(M8a fail output parent) stdout not empty"
+grep -Fq 'output stage failed' "$M8F/outfail/out1.stderr" || fail "(M8a fail output parent) missing output stage"
+grep -Fq "$M8A/no_such_parent/out" "$M8F/outfail/out1.stderr" || fail "(M8a fail output parent) missing target path"
+[ ! -e "$M8A/no_such_parent" ] || fail "(M8a fail output parent) parent directory unexpectedly created"
+m8_tmp_empty "$M8F/outfail/tmp" "fail output parent"
+set +e
+( cd "$M8F/outfail/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8F/outfail/tmp" \
+    "$M8DRV" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8A/outdir" \
+    > "$M8F/outfail/out2.stdout" 2>"$M8F/outfail/out2.stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "(M8a fail output dir) exit $rc, expected 1"
+[ ! -s "$M8F/outfail/out2.stdout" ] || fail "(M8a fail output dir) stdout not empty"
+grep -Fq 'output stage failed' "$M8F/outfail/out2.stderr" || fail "(M8a fail output dir) missing output stage"
+grep -Fq "$M8A/outdir" "$M8F/outfail/out2.stderr" || fail "(M8a fail output dir) missing target path"
+[ -d "$M8A/outdir" ] || fail "(M8a fail output dir) target directory removed"
+m8_tmp_empty "$M8F/outfail/tmp" "fail output dir"
+m8_no_hidden "$M8A" "fail output parent/dir"
+
+# usage errors
+M8UPRE="$M8A/uspre"
+m8_prep_pre "$M8UPRE"
+cp "$M8UPRE" "$M8A/uspre.orig"
+chmod 600 "$M8A/uspre.orig"
+m8_usage_case() { # $1=label; remaining args
+  local label=$1
+  shift
+  local d="$M8A/usage_$label"
+  mkdir -p "$d/cwd" "$d/tmp"
+  set +e
+  ( cd "$d/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$d/tmp" \
+      "$M8DRV" "$@" > "$d/stdout" 2>"$d/stderr" )
+  local rc=$?
+  set -e
+  [ "$rc" -eq 2 ] || fail "(M8a usage $label) exit $rc, expected 2"
+  [ ! -s "$d/stdout" ] || fail "(M8a usage $label) stdout not empty"
+  grep -Fq 'usage' "$d/stderr" || fail "(M8a usage $label) missing usage diagnostic"
+  [ ! -e "$d/cwd/main" ] || fail "(M8a usage $label) default output created"
+  m8_tmp_empty "$d/tmp" "usage $label"
+}
+m8_usage_case noargs
+m8_usage_case unknown -Z "$M8T/fail_missing.talma"
+m8_usage_case missI "$M8T/app/main.talma" -I
+m8_usage_case missO "$M8T/app/main.talma" -o
+m8_usage_case dupO "$M8T/app/main.talma" -o "$M8UPRE" -o "$M8UPRE"
+m8_usage_case twoPos "$M8T/app/main.talma" "$M8T/fail_missing.talma"
+m8_usage_case emptyI "$M8T/app/main.talma" -I ""
+m8_usage_case emptyO "$M8T/app/main.talma" -o ""
+[ "$(cat "$M8UPRE")" = "KEEP" ] || fail "(M8a usage) pre-existing output content changed"
+[ "$(stat -c '%a' "$M8UPRE")" = "600" ] || fail "(M8a usage) pre-existing output mode changed"
+m8_driver_policy_check "$M8DRV"
+info "(M8a) positive, default-compiler mini-repo, space paths, -I order, overwrite, failure matrix, usage, policy ok"
+ok
+
+# (M8b) match-nonempty fire-on-fault arms.
+step "(M8b) talma_build.sh match-nonempty fire-on-fault arms"
+M8B="$SCRATCH/m8b"
+mkdir -p "$M8B"
+m8_make_fault() { # $1=name $2=sed-expr; sets M8F and M8FR
+  local name=$1 expr=$2
+  local d="$M8B/$name"
+  rm -rf "$d"
+  mkdir -p "$d/assembler/target/release"
+  sed "$expr" "$M8DRV" > "$d/talma_build.sh"
+  if cmp -s "$M8DRV" "$d/talma_build.sh"; then
+    fail "(M8b fault $name) sed matched nothing: $expr"
+  fi
+  chmod 755 "$d/talma_build.sh"
+  cp -p "$SCRATCH/B" "$d/M8"
+  ln -s "$ROOT/assembler/target/release/talma_assembler" "$d/assembler/target/release/talma_assembler"
+  ln -s "$ROOT/talma_stdlib" "$d/talma_stdlib"
+  M8F="$d/talma_build.sh"
+  M8FR="$d"
+}
+
+# drop user -I forwarding
+m8_make_fault drop_user_i 's/^      I_LIST="\${I_LIST}-I$/      I_LIST="\${I_LIST}/'
+set +e
+mkdir -p "$M8FR/cwd" "$M8FR/tmp" "$M8FR/out"
+( cd "$M8FR/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8FR/tmp" \
+    "$M8F" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8FR/out/prog" \
+    > "$M8FR/stdout" 2>"$M8FR/stderr" )
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || fail "(M8b fault drop_user_i) local-module app build still exited 0"
+[ ! -e "$M8FR/out/prog" ] || fail "(M8b fault drop_user_i) output created"
+info "(M8b fault drop_user_i) driver exit $rc (user -I dropped)"
+m8_tmp_empty "$M8FR/tmp" "fault drop_user_i"
+
+# drop default stdlib root
+m8_make_fault drop_default_i 's#set -- "$@" -I "$REPO/talma_stdlib/lib" "$ROOT"#set -- "$@" "$ROOT"#'
+set +e
+mkdir -p "$M8FR/cwd" "$M8FR/tmp" "$M8FR/out"
+( cd "$M8FR/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8FR/tmp" \
+    "$M8F" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8FR/out/prog" \
+    > "$M8FR/stdout" 2>"$M8FR/stderr" )
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || fail "(M8b fault drop_default_i) std-import app build still exited 0"
+[ ! -e "$M8FR/out/prog" ] || fail "(M8b fault drop_default_i) output created"
+info "(M8b fault drop_default_i) driver exit $rc (default stdlib dropped)"
+m8_tmp_empty "$M8FR/tmp" "fault drop_default_i"
+
+# ignore compiler exit status
+m8_make_fault ignore_compile 's/if \[ "\$COMPILE_RC" -ne 0 \]; then/if [ "$COMPILE_RC" -eq 0 ]; then/'
+mkdir -p "$M8FR/cwd" "$M8FR/tmp" "$M8FR/out"
+m8_prep_pre "$M8FR/out/pre"
+set +e
+( cd "$M8FR/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8FR/tmp" \
+    "$M8F" "$M8T/fail_missing.talma" -o "$M8FR/out/pre" \
+    > "$M8FR/stdout" 2>"$M8FR/stderr" )
+rc=$?
+set -e
+if [ "$rc" -eq 1 ] && [ ! -s "$M8FR/stdout" ] && \
+   grep -Fq 'compile stage failed' "$M8FR/stderr" && \
+   grep -Fq 'module not found' "$M8FR/stderr" && \
+   grep -Fq 'm8missing' "$M8FR/stderr"; then
+  fail "(M8b fault ignore_compile) compile-failure contract still passed"
+fi
+info "(M8b fault ignore_compile) driver exit $rc (compile-stage diagnostic contract broken)"
+m8_tmp_empty "$M8FR/tmp" "fault ignore_compile"
+
+# break cleanup (trap leaves work dir)
+m8_make_fault break_cleanup 's#    rm -rf "$WORK" 2>/dev/null || true#    : "$WORK" 2>/dev/null || true#'
+mkdir -p "$M8FR/cwd" "$M8FR/tmp" "$M8FR/out"
+set +e
+( cd "$M8FR/cwd" && TALMA_COMPILER="$SCRATCH/B" TMPDIR="$M8FR/tmp" \
+    "$M8F" "$M8T/app/main.talma" -I "$M8T/lib" -o "$M8FR/out/prog" \
+    > "$M8FR/stdout" 2>"$M8FR/stderr" )
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "(M8b fault break_cleanup) driver exit $rc, expected 0"
+if find "$M8FR/tmp" -mindepth 1 -print -quit | grep -q .; then
+  if find "$M8FR/tmp" -mindepth 1 ! -path "$M8FR/tmp/talma-build.*" -print -quit | grep -q .; then
+    fail "(M8b fault break_cleanup) leftover outside TMPDIR: $(find "$M8FR/tmp" -mindepth 1 -print | head -3)"
+  fi
+  leftover=$(find "$M8FR/tmp" -mindepth 1 -print | head -3 | tr '\n' ' ')
+  info "(M8b fault break_cleanup) work dir survived in TMPDIR: $leftover"
+  find "$M8FR/tmp" -mindepth 1 -maxdepth 1 -name 'talma-build.*' -exec rm -rf {} +
+  m8_tmp_empty "$M8FR/tmp" "fault break_cleanup cleanup"
+else
+  fail "(M8b fault break_cleanup) dead fault: TMPDIR became empty (work not created under TMPDIR or cleanup still ran)"
+fi
+
+# policy fault: remove ulimit cap
+m8_make_fault policy_ulimit 's/ulimit -v 4000000/:/g'
+if m8_driver_policy_check "$M8F" >/dev/null 2>&1; then
+  fail "(M8b fault policy_ulimit) driver policy check still passed"
+fi
+info "(M8b fault policy_ulimit) driver policy check failed under ulimit removal"
+
+# syntax fault
+m8_make_fault syntax_shn 's/^set -u$/set -u (/'
+if sh -n "$M8F" >/dev/null 2>&1; then
+  fail "(M8b fault syntax_shn) sh -n still passed"
+fi
+info "(M8b fault syntax_shn) sh -n failed under injected syntax error"
+ok
+
+# (M8c) fixed point, source/seed identity, library/driver/closure policy, faults.
+step "(M8c) fixed point, m8/m7 identity, library/closure/driver policy"
+cmp -s "$ROOT/talma_m8/src/compiler.talma" "$ROOT/talma_m7/src/compiler.talma" \
+  || fail "(M8c) m8 compiler source differs from m7"
+cmp -s "$ROOT/talma_m8/frozen.clif" "$ROOT/talma_m7/frozen.clif" \
+  || fail "(M8c) m8 frozen seed differs from m7"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M8c) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M8c) gate (8) differs"
+cmp -s "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M8c) 24c byte-identity lost"
+cmp -s "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M8c) 24d byte-identity lost"
+cmp -s "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M8c) 24e byte-identity lost"
+[ -f "$ROOT/talma_m8/frozen.clif" ] || fail "(M8c) talma_m8/frozen.clif missing"
+cmp -s "$ROOT/talma_m8/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(M8c) frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_m8/frozen.clif")" -eq 1104842 ] \
+  || fail "(M8c) frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  M8SEEDHASH=$(sha256sum "$ROOT/talma_m8/frozen.clif" | awk '{print $1}')
+  [ "$M8SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(M8c) frozen seed sha256 is $M8SEEDHASH"
+else
+  info "(M8c) sha256sum unavailable — frozen seed hash check skipped"
+fi
+PRE8=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE8" -eq 0 ] || fail "(M8c) own clif has $PRE8 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(M8c) compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/m8_self.clif"
+cmp -s "$SCRATCH/m8_self.clif" "$ROOT/talma_m8/frozen.clif" \
+  || fail "(M8c) frozen seed self-reproduction differs"
+sed 's/function %main/function %maiN/' "$ROOT/talma_m8/frozen.clif" \
+  > "$SCRATCH/m8_mut_frozen.clif"
+cmp -s "$ROOT/talma_m8/frozen.clif" "$SCRATCH/m8_mut_frozen.clif" \
+  && fail "(M8c fault) frozen copy sed matched nothing"
+if cmp -s "$ROOT/talma_m8/frozen.clif" "$SCRATCH/m8_mut_frozen.clif"; then
+  fail "(M8c fault) seed identity comparison did not detect mutated copy"
+fi
+sed 's/(defn main /(defn main!/' "$ROOT/talma_m8/src/compiler.talma" \
+  > "$SCRATCH/m8_mut_src.talma"
+cmp -s "$ROOT/talma_m8/src/compiler.talma" "$SCRATCH/m8_mut_src.talma" \
+  && fail "(M8c fault) source copy sed matched nothing"
+if cmp -s "$ROOT/talma_m8/src/compiler.talma" "$SCRATCH/m8_mut_src.talma"; then
+  fail "(M8c fault) source identity comparison did not detect mutated copy"
+fi
+M8MOD=$(ls "$ROOT/talma_stdlib/lib/std" | sort | tr '\n' ' ')
+[ "$M8MOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(M8c) stdlib module set differs: $M8MOD"
+[ -s "$ROOT/talma_stdlib/ARC-CLOSURE.md" ] || fail "(M8c) ARC-CLOSURE.md missing or empty"
+m8_closure_check() { # $1=closure file
+  local f=$1
+  python3 - "$f" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+low = src.lower()
+must = ['talma_m%d' % i for i in range(1, 9)] + [
+    'item 2 is closed', 'remaining objectives', 'findings disposition']
+for tok in must:
+    if tok not in low:
+        raise SystemExit('closure missing token: ' + tok)
+PY
+}
+m8_closure_check "$ROOT/talma_stdlib/ARC-CLOSURE.md" || fail "(M8c) closure policy check failed"
+sed 's/talma_m8/talma_mX/g' "$ROOT/talma_stdlib/ARC-CLOSURE.md" > "$SCRATCH/m8_mut_closure.md"
+cmp -s "$ROOT/talma_stdlib/ARC-CLOSURE.md" "$SCRATCH/m8_mut_closure.md" \
+  && fail "(M8c fault) closure token sed matched nothing"
+if m8_closure_check "$SCRATCH/m8_mut_closure.md" >/dev/null 2>&1; then
+  fail "(M8c fault) closure token check still passed"
+fi
+m8_driver_policy_check "$M8DRV"
+# Repeat policy/syntax faults under M8c policy section.
+M8F="$SCRATCH/m8c_policy_driver"
+sed 's/ulimit -v 4000000/:/g' "$M8DRV" > "$M8F"
+chmod 755 "$M8F"
+cmp -s "$M8DRV" "$M8F" && fail "(M8c fault) policy ulimit sed matched nothing"
+if m8_driver_policy_check "$M8F" >/dev/null 2>&1; then
+  fail "(M8c fault) driver policy still passed without ulimit"
+fi
+M8F="$SCRATCH/m8c_syntax_driver"
+sed 's/^set -u$/set -u (/' "$M8DRV" > "$M8F"
+chmod 755 "$M8F"
+cmp -s "$M8DRV" "$M8F" && fail "(M8c fault) syntax sed matched nothing"
+if sh -n "$M8F" >/dev/null 2>&1; then
+  fail "(M8c fault) sh -n still passed with injected syntax error"
+fi
+info "(M8c) m8/m7 identity, fixed point, policies, closure token fault, driver faults ok"
+ok
+
+# ===========================================================================
+# TALMA_C1 own feature gates: std/option, std/result, std/error (library-only).
+# ===========================================================================
+C1T="$ROOT/talma_c1/test"
+C1LIB="$ROOT/talma_collections/lib"
+C1OLD="$ROOT/talma_stdlib/lib"
+
+c1_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c1.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c1.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c1.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c1_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c1.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c1_run() { # $1=binary -> sets C1RC
+  set +e
+  ( ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c1.out" 2>"$SCRATCH/c1.rerr" )
+  C1RC=$?
+  set -e
+  return 0
+}
+
+c1_mutlib() { # $1=name $2=module $3=sed-expr -> sets C1MUT
+  local name=$1 mod=$2 expr=$3
+  C1MUT="$SCRATCH/c1_mut_$name"
+  rm -rf "$C1MUT"
+  mkdir -p "$C1MUT/std"
+  cp "$C1LIB/std/"*.talma "$C1MUT/std/"
+  sed "$expr" "$C1LIB/std/$mod.talma" > "$C1MUT/std/$mod.talma"
+  if cmp -s "$C1LIB/std/$mod.talma" "$C1MUT/std/$mod.talma"; then
+    fail "(C1 fault $name) sed matched nothing: $expr"
+  fi
+}
+
+# (C1a) Module set, malloc externs, old stdlib hashes, standalone compile,
+# positive/boundary fixtures, before-failing arms.
+step "(C1a) c1 modules: set, malloc, standalone, positive, before-failing"
+C1MOD=$(ls "$C1LIB/std" | sort | tr '\n' ' ')
+[ "$C1MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C1a) talma_collections/lib/std module set differs: $C1MOD"
+for m in option result error; do
+  grep -Fq '(extern "malloc" ((size i64)) ptr)' "$C1LIB/std/$m.talma" \
+    || fail "(C1a) std/$m missing malloc extern"
+done
+C1OLDMOD=$(ls "$C1OLD/std" | sort | tr '\n' ' ')
+[ "$C1OLDMOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(C1a) old stdlib module set differs: $C1OLDMOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C1OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C1a) old stdlib hash changed for $file: $got"
+  done <<'HASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+HASHES
+else
+  info "(C1a) sha256sum unavailable — old stdlib hash check skipped"
+fi
+for m in option result error; do
+  c1_compile_only "$SCRATCH/B" "$C1LIB/std/$m.talma" "$SCRATCH/c1_alone_$m.clif" -I "$C1LIB" \
+    || fail "(C1a) std/$m standalone compile failed: $(head -1 "$SCRATCH/c1.err")"
+  [ -s "$SCRATCH/c1_alone_$m.clif" ] || fail "(C1a) std/$m standalone emit empty"
+  c1_compile "$SCRATCH/B" "$C1T/use_$m.talma" "$SCRATCH/c1_use_$m" "$SCRATCH/c1_use_$m.clif" -I "$C1LIB" -I "$C1OLD" \
+    || fail "(C1a) use_$m compile/link failed: $(head -1 "$SCRATCH/c1.err")"
+  c1_run "$SCRATCH/c1_use_$m"
+  [ "$C1RC" -eq 0 ] || fail "(C1a) use_$m exited $C1RC"
+done
+c1_compile "$SCRATCH/B" "$C1T/option_result_error.talma" "$SCRATCH/c1_pos" "$SCRATCH/c1_pos.clif" -I "$C1LIB" -I "$C1OLD" \
+  || fail "(C1a) positive fixture compile/link failed: $(head -1 "$SCRATCH/c1.err")"
+c1_run "$SCRATCH/c1_pos"
+[ "$C1RC" -eq 0 ] || fail "(C1a) positive fixture exited $C1RC"
+for sym in \
+  'function %v$$std_2foption$$Some$i64' \
+  'function %v$$std_2foption$$None$i64' \
+  'function %v$$std_2fresult$$Ok$i64$i64' \
+  'function %v$$std_2fresult$$Err$i64$i64' \
+  'function %v$$std_2ferror$$IoError' \
+  'function %v$$std_2ferror$$InvalidArgument' \
+  'function %v$$std_2ferror$$EmbeddedNul' \
+  'function %v$$std_2ferror$$InvalidHandle' \
+  'function %v$$std_2ferror$$OutOfRange' \
+  'function %v$$std_2ferror$$InsufficientCapacity' \
+  'function %v$$std_2ferror$$InvalidUtf8' \
+  'function %v$$std_2ferror$$SizeLimit' \
+  'function %v$$std_2ferror$$IoErrorErrnoValue' \
+  'function %v$$std_2foption$$Some$i64V' \
+  'function %v$$std_2fresult$$Ok$i64$i64V' \
+  'function %v$$std_2fresult$$Err$i64$i64E' \
+  'function %talmaDropT$$std_2foption$$Option$i64' \
+  'function %talmaDropT$$std_2fresult$$Result$i64$i64' \
+  'function %talmaDropT$$std_2ferror$$Error'; do
+  grep -Fq "$sym" "$SCRATCH/c1_pos.clif" || fail "(C1a) positive clif missing $sym"
+done
+c1_compile "$SCRATCH/B" "$C1T/boundary_nested.talma" "$SCRATCH/c1_bound" "$SCRATCH/c1_bound.clif" -I "$C1LIB" -I "$C1OLD" \
+  || fail "(C1a) boundary_nested compile/link failed: $(head -1 "$SCRATCH/c1.err")"
+c1_run "$SCRATCH/c1_bound"
+[ "$C1RC" -eq 0 ] || fail "(C1a) boundary_nested exited $C1RC"
+for sym in \
+  'function %v$$std_2foption$$Some$T$$std_2foption$$Option$i64' \
+  'function %talmaDropT$$std_2foption$$Option$T$$std_2foption$$Option$i64' \
+  'function %talmaDropT$$std_2fresult$$Result$T$$std_2foption$$Option$i64$T$$std_2ferror$$Error'; do
+  grep -Fq "$sym" "$SCRATCH/c1_bound.clif" || fail "(C1a) boundary clif missing $sym"
+done
+mkdir -p "$SCRATCH/c1_emptyI"
+for m in option result error; do
+  if c1_compile_only "$SCRATCH/B" "$C1T/use_$m.talma" "$SCRATCH/c1_bf_old_$m.clif" -I "$C1OLD"; then
+    fail "(C1a before-failing) use_$m compiled with only old root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c1.err" \
+    || fail "(C1a before-failing) old-root stderr missing module not found: $(head -1 "$SCRATCH/c1.err")"
+  grep -Fq "std/$m" "$SCRATCH/c1.err" \
+    || fail "(C1a before-failing) old-root stderr did not name std/$m: $(head -1 "$SCRATCH/c1.err")"
+  if c1_compile_only "$SCRATCH/B" "$C1T/use_$m.talma" "$SCRATCH/c1_bf_empty_$m.clif" -I "$SCRATCH/c1_emptyI"; then
+    fail "(C1a before-failing) use_$m compiled with empty root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c1.err" \
+    || fail "(C1a before-failing) empty-root stderr missing module not found: $(head -1 "$SCRATCH/c1.err")"
+  grep -Fq "std/$m" "$SCRATCH/c1.err" \
+    || fail "(C1a before-failing) empty-root stderr did not name std/$m: $(head -1 "$SCRATCH/c1.err")"
+done
+info "(C1a) c1 modules, malloc, old stdlib hashes, positive/boundary, before-failing ok"
+ok
+
+# (C1b) String-payload drop: interposer, Valgrind, fire-on-fault arms.
+step "(C1b) String-payload drop: interposer, Valgrind, fire-on-fault"
+c1_compile "$SCRATCH/B" "$C1T/string_payload.talma" "$SCRATCH/c1_str" "$SCRATCH/c1_str.clif" -I "$C1LIB" -I "$C1OLD" \
+  || fail "(C1b) string_payload compile/link failed: $(head -1 "$SCRATCH/c1.err")"
+c1_run "$SCRATCH/c1_str"
+[ "$C1RC" -eq 0 ] || fail "(C1b) string_payload exited $C1RC"
+for sym in \
+  'function %v$$std_2foption$$Some$String' \
+  'function %v$$std_2fresult$$Ok$String$T$$std_2ferror$$Error' \
+  'function %v$$std_2fresult$$Err$String$T$$std_2ferror$$Error' \
+  'function %talmaDropString' \
+  'function %talmaDropT$$std_2foption$$Option$String' \
+  'function %talmaDropT$$std_2fresult$$Result$String$T$$std_2ferror$$Error'; do
+  grep -Fq "$sym" "$SCRATCH/c1_str.clif" || fail "(C1b) string clif missing $sym"
+done
+cat > "$SCRATCH/c1mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c1mc.so" "$SCRATCH/c1mc.c" -ldl >/dev/null 2>&1 || fail "(C1b) interposer build failed"
+set +e
+( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c1mc.so" "$SCRATCH/c1_str" >"$SCRATCH/c1_str.out" 2>"$SCRATCH/c1_str.mem" )
+C1MCRC=$?
+set -e
+[ "$C1MCRC" -eq 0 ] || fail "(C1b) string_payload interposer run exited $C1MCRC"
+read _ C1MALLOC C1FREE C1LIVE < <(grep '^MFL ' "$SCRATCH/c1_str.mem" || true); :
+[ "${C1MALLOC:-x}" = "${C1FREE:-x}" ] \
+  || fail "(C1b) string_payload MALLOC=$C1MALLOC FREE=$C1FREE, expected equal"
+[ "${C1LIVE:-x}" = "0" ] || fail "(C1b) string_payload LIVE=$C1LIVE, expected 0"
+[ "${C1MALLOC:-0}" -gt 0 ] || fail "(C1b) string_payload MALLOC=$C1MALLOC, expected > 0"
+info "string_payload MFL: $(grep '^MFL ' "$SCRATCH/c1_str.mem")"
+if command -v valgrind >/dev/null 2>&1; then
+  C1VGVER=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/c1_str" >/dev/null 2>"$SCRATCH/c1_str.vg" \
+    || fail "(C1b) valgrind errors on string_payload: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c1_str.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c1_str.vg" || fail "(C1b) valgrind summary not 0 errors"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/c1_str.vg" || fail "(C1b) valgrind invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c1_str.vg" || fail "(C1b) valgrind definite leak"
+  info "valgrind $C1VGVER clean on string_payload ($(grep 'ERROR SUMMARY' "$SCRATCH/c1_str.vg" | head -1))"
+else
+  info "valgrind not installed — C1b memcheck arm skipped on this host"
+fi
+c1_mutlib opt_ctor option 's/(Some (v A))/(Sum (v A))/'
+if c1_compile "$SCRATCH/B" "$C1T/option_result_error.talma" "$SCRATCH/c1_f_opt_ctor" "$SCRATCH/c1_f_opt_ctor.clif" -I "$C1MUT" -I "$C1OLD"; then
+  fail "(C1b fault opt_ctor) positive fixture still compiled under Some->Sum"
+fi
+info "(C1b fault opt_ctor) positive fixture failed to compile under Some->Sum"
+c1_mutlib res_ctor result 's/(Ok (v A))/(Good (v A))/'
+if c1_compile "$SCRATCH/B" "$C1T/option_result_error.talma" "$SCRATCH/c1_f_res_ctor" "$SCRATCH/c1_f_res_ctor.clif" -I "$C1MUT" -I "$C1OLD"; then
+  fail "(C1b fault res_ctor) positive fixture still compiled under Ok->Good"
+fi
+info "(C1b fault res_ctor) positive fixture failed to compile under Ok->Good"
+c1_mutlib err_ctor error 's/(InvalidArgument)/(BadArgument)/'
+if c1_compile "$SCRATCH/B" "$C1T/option_result_error.talma" "$SCRATCH/c1_f_err_ctor" "$SCRATCH/c1_f_err_ctor.clif" -I "$C1MUT" -I "$C1OLD"; then
+  fail "(C1b fault err_ctor) positive fixture still compiled under InvalidArgument->BadArgument"
+fi
+info "(C1b fault err_ctor) positive fixture failed to compile under InvalidArgument->BadArgument"
+for m in option result error; do
+  c1_mutlib "malloc_$m" "$m" '/extern "malloc"/d'
+  if c1_compile_only "$SCRATCH/B" "$C1T/use_$m.talma" "$SCRATCH/c1_f_malloc_$m.clif" -I "$C1MUT"; then
+    fail "(C1b fault malloc_$m) use_$m still compiled without malloc extern"
+  fi
+  info "(C1b fault malloc_$m) compile failed under malloc removal"
+done
+c1_mutlib opt_drop option 's/(Some (v A))/(Some (v i64))/'
+if c1_compile "$SCRATCH/B" "$C1T/string_payload.talma" "$SCRATCH/c1_f_opt_drop" "$SCRATCH/c1_f_opt_drop.clif" -I "$C1MUT" -I "$C1OLD"; then
+  set +e
+  ( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c1mc.so" "$SCRATCH/c1_f_opt_drop" >/dev/null 2>"$SCRATCH/c1_f_opt_drop.mem" )
+  C1FDRC=$?
+  set -e
+  read _ _ _ C1FDLIVE < <(grep '^MFL ' "$SCRATCH/c1_f_opt_drop.mem" || true); :
+  [ "$C1FDRC" -ne 0 ] || [ "${C1FDLIVE:-0}" -gt 0 ] \
+    || fail "(C1b fault opt_drop) string_payload still clean (rc=$C1FDRC LIVE=$C1FDLIVE), dead fault"
+  info "(C1b fault opt_drop) string_payload rc=$C1FDRC LIVE=$C1FDLIVE"
+else
+  info "(C1b fault opt_drop) mutated string_payload failed to compile (fault caught)"
+fi
+c1_mutlib res_drop result 's/(Err (e E))/(Err (e i64))/'
+if c1_compile "$SCRATCH/B" "$C1T/string_payload.talma" "$SCRATCH/c1_f_res_drop" "$SCRATCH/c1_f_res_drop.clif" -I "$C1MUT" -I "$C1OLD"; then
+  set +e
+  ( ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c1mc.so" "$SCRATCH/c1_f_res_drop" >/dev/null 2>"$SCRATCH/c1_f_res_drop.mem" )
+  C1FDRC2=$?
+  set -e
+  read _ _ _ C1FDLIVE2 < <(grep '^MFL ' "$SCRATCH/c1_f_res_drop.mem" || true); :
+  [ "$C1FDRC2" -ne 0 ] || [ "${C1FDLIVE2:-0}" -gt 0 ] \
+    || fail "(C1b fault res_drop) string_payload still clean (rc=$C1FDRC2 LIVE=$C1FDLIVE2), dead fault"
+  info "(C1b fault res_drop) string_payload rc=$C1FDRC2 LIVE=$C1FDLIVE2"
+else
+  info "(C1b fault res_drop) mutated string_payload failed to compile (fault caught)"
+fi
+ok
+
+# (C1c) Boundary/failure diagnostics.
+step "(C1c) boundary and failure diagnostics"
+if c1_compile_only "$SCRATCH/B" "$C1T/fail_collision.talma" "$SCRATCH/c1_fail_collision.clif" -I "$C1LIB" -I "$C1OLD"; then
+  fail "(C1c) fail_collision unexpectedly compiled"
+fi
+grep -Fq 'import name collides with local or earlier import: Option' "$SCRATCH/c1.err" \
+  || fail "(C1c) collision diagnostic missing: $(head -1 "$SCRATCH/c1.err")"
+info "(C1c) collision diagnostic ok: $(head -1 "$SCRATCH/c1.err")"
+if c1_compile_only "$SCRATCH/B" "$C1T/fail_missing.talma" "$SCRATCH/c1_fail_missing.clif" -I "$C1LIB" -I "$C1OLD"; then
+  fail "(C1c) fail_missing unexpectedly compiled"
+fi
+grep -Fq 'module not found' "$SCRATCH/c1.err" \
+  || fail "(C1c) missing-module diagnostic missing: $(head -1 "$SCRATCH/c1.err")"
+grep -Fq 'std/noSuchModule' "$SCRATCH/c1.err" \
+  || fail "(C1c) missing-module diagnostic lacks module name: $(head -1 "$SCRATCH/c1.err")"
+info "(C1c) missing-module diagnostic ok: $(head -1 "$SCRATCH/c1.err")"
+info "(C1c) boundary/nested, Error nullary/IoError, String payload arms ran exit 0"
+ok
+
+# (C1d) Fixed point, c1/m8 source/seed identity, policies.
+step "(C1d) fixed point, c1/m8 source/seed identity, policies"
+cmp -s "$ROOT/talma_c1/src/compiler.talma" "$ROOT/talma_m8/src/compiler.talma" \
+  || fail "(C1d) c1 source differs from m8 source"
+cmp -s "$ROOT/talma_c1/frozen.clif" "$ROOT/talma_m8/frozen.clif" \
+  || fail "(C1d) c1 frozen seed differs from m8 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C1d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C1d) gate (8) differs"
+[ -f "$ROOT/talma_c1/frozen.clif" ] || fail "(C1d) talma_c1/frozen.clif missing"
+cmp -s "$ROOT/talma_c1/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C1d) c1 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c1/frozen.clif")" -eq 1104842 ] \
+  || fail "(C1d) c1 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C1SEEDHASH=$(sha256sum "$ROOT/talma_c1/frozen.clif" | awk '{print $1}')
+  [ "$C1SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C1d) c1 frozen seed sha256 is $C1SEEDHASH"
+  C1SRCHASH=$(sha256sum "$ROOT/talma_c1/src/compiler.talma" | awk '{print $1}')
+  [ "$C1SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C1d) c1 source sha256 is $C1SRCHASH"
+else
+  info "(C1d) sha256sum unavailable — c1 seed/source hash check skipped"
+fi
+PRE1=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE1" -eq 0 ] || fail "(C1d) own clif has $PRE1 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C1d) c1 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c1_self.clif"
+cmp -s "$SCRATCH/c1_self.clif" "$ROOT/talma_c1/frozen.clif" \
+  || fail "(C1d) c1 frozen seed self-reproduction differs"
+info "(C1d) c1/m8 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction ok"
+ok
+
+
+# ===========================================================================
+# TALMA_C2 own feature gates: std/buffer (library-only).
+# ===========================================================================
+C2T="$ROOT/talma_c2/test"
+C2LIB="$ROOT/talma_collections/lib"
+C2OLD="$ROOT/talma_stdlib/lib"
+
+c2_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c2.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c2.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c2.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c2_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c2.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c2_run() { # $1=binary -> sets C2RC
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c2.out" 2>"$SCRATCH/c2.rerr" ) 2>/dev/null
+  C2RC=$?
+  set -e
+  return 0
+}
+
+c2_mutlib() { # $1=name $2=sed-expr -> sets C2MUT
+  local name=$1 expr=$2
+  C2MUT="$SCRATCH/c2_mut_$name"
+  rm -rf "$C2MUT"
+  mkdir -p "$C2MUT/std"
+  cp "$C2LIB/std/"*.talma "$C2MUT/std/"
+  sed "$expr" "$C2LIB/std/buffer.talma" > "$C2MUT/std/buffer.talma"
+  if cmp -s "$C2LIB/std/buffer.talma" "$C2MUT/std/buffer.talma"; then
+    fail "(C2b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c2_expect_fail() { # $1=name $2=sed-expr $3=fixture
+  local name=$1 expr=$2 fixture=$3
+  c2_mutlib "$name" "$expr"
+  if c2_compile "$SCRATCH/B" "$fixture" "$SCRATCH/c2_f_$name" "$SCRATCH/c2_f_$name.clif" -I "$C2MUT" -I "$C2OLD"; then
+    c2_run "$SCRATCH/c2_f_$name"
+    [ "$C2RC" -ne 0 ] || fail "(C2b fault $name) fixture still exited 0 under mutation"
+    info "(C2b fault $name) fixture failed rc=$C2RC under mutation"
+  else
+    info "(C2b fault $name) fixture compile failed under mutation"
+  fi
+}
+
+c2_expect_not136() { # $1=name $2=sed-expr $3=trap fixture
+  local name=$1 expr=$2 fixture=$3
+  c2_mutlib "$name" "$expr"
+  if c2_compile "$SCRATCH/B" "$fixture" "$SCRATCH/c2_f_$name" "$SCRATCH/c2_f_$name.clif" -I "$C2MUT" -I "$C2OLD"; then
+    c2_run "$SCRATCH/c2_f_$name"
+    [ "$C2RC" -ne 136 ] || fail "(C2b fault $name) trap fixture still exits 136 under mutation"
+    info "(C2b fault $name) trap fixture rc=$C2RC (no longer 136) under mutation"
+  else
+    info "(C2b fault $name) trap fixture compile failed under mutation"
+  fi
+}
+
+# (C2a) Module set, exports, externs, standalone compile, old stdlib and c1
+# hashes, positive/boundary fixtures, before-failing arms.
+step "(C2a) c2 module: set, exports, externs, standalone, positive, before-failing"
+C2MOD=$(ls "$C2LIB/std" | sort | tr '\n' ' ')
+[ "$C2MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C2a) talma_collections/lib/std module set differs: $C2MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C2LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C2a) c1 module hash changed for $file: $got"
+  done <<'C2C1HASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+C2C1HASHES
+  while read -r want file; do
+    got=$(sha256sum "$C2OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C2a) old stdlib hash changed for $file: $got"
+  done <<'C2OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C2OLDHASHES
+else
+  info "(C2a) sha256sum unavailable — c1/old stdlib hash checks skipped"
+fi
+C2NORM=$(tr '\n' ' ' < "$C2LIB/std/buffer.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C2NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C2a) buffer.talma does not have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C2NORM")" = "(export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte bufPushByte bufAppendBytes bufAppendString bufFromString bufClear bufToBytes bufCopyRange bufToString bufFree)" ] \
+  || fail "(C2a) buffer.talma export list differs from settled contract"
+[ "$(grep -o '(use [^)]*)' <<< "$C2NORM" | wc -l | tr -d ' ')" = "2" ] \
+  || fail "(C2a) buffer.talma import count is not 2"
+grep -Fq '(use "std/result")' <<< "$C2NORM" || fail "(C2a) buffer.talma missing use std/result"
+grep -Fq '(use "std/error")' <<< "$C2NORM" || fail "(C2a) buffer.talma missing use std/error"
+! grep -Fq 'std/option' "$C2LIB/std/buffer.talma" || fail "(C2a) buffer.talma mentions std/option"
+[ "$(grep -o '(extern "' <<< "$C2NORM" | wc -l | tr -d ' ')" = "4" ] \
+  || fail "(C2a) buffer.talma extern count is not 4"
+for ex in \
+  '(extern "malloc" ((size i64)) ptr)' \
+  '(extern "free" ((p ptr)) ptr)' \
+  '(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)' \
+  '(extern "exit" ((code i32)) noreturn)'; do
+  grep -Fq "$ex" <<< "$C2NORM" || fail "(C2a) buffer.talma missing extern: $ex"
+done
+grep -Fq '(data Buffer (MkBuffer (len i64) (cap i64) (data ptr)))' <<< "$C2NORM" \
+  || fail "(C2a) buffer.talma data declaration differs from settled contract"
+! grep -q 'bufData' "$C2LIB/std/buffer.talma" \
+  || fail "(C2a) buffer.talma exposes or mentions raw bufData"
+c2_compile_only "$SCRATCH/B" "$C2LIB/std/buffer.talma" "$SCRATCH/c2_alone.clif" -I "$C2LIB" \
+  || fail "(C2a) std/buffer standalone compile failed: $(head -1 "$SCRATCH/c2.err")"
+[ -s "$SCRATCH/c2_alone.clif" ] || fail "(C2a) std/buffer standalone emit empty"
+for fn in bufNew bufEmpty bufLen bufCap bufByte bufSetByte bufPushByte \
+          bufAppendBytes bufAppendString bufFromString bufClear bufToBytes \
+          bufCopyRange bufToString bufFree; do
+  grep -Fq '%D$$buffer$$'"$fn"'(' "$SCRATCH/c2_alone.clif" \
+    || fail "(C2a) standalone buffer clif missing export $fn"
+done
+c2_compile "$SCRATCH/B" "$C2T/use_buffer.talma" "$SCRATCH/c2_use" "$SCRATCH/c2_use.clif" -I "$C2LIB" -I "$C2OLD" \
+  || fail "(C2a) use_buffer compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+c2_run "$SCRATCH/c2_use"
+[ "$C2RC" -eq 0 ] || fail "(C2a) use_buffer exited $C2RC"
+c2_compile "$SCRATCH/B" "$C2T/positive.talma" "$SCRATCH/c2_pos" "$SCRATCH/c2_pos.clif" -I "$C2LIB" -I "$C2OLD" \
+  || fail "(C2a) positive fixture compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+c2_run "$SCRATCH/c2_pos"
+[ "$C2RC" -eq 0 ] || fail "(C2a) positive fixture exited $C2RC"
+for sym in \
+  '%D$$std_2fbuffer$$bufNew(' \
+  '%D$$std_2fbuffer$$bufEmpty(' \
+  '%D$$std_2fbuffer$$bufLen(' \
+  '%D$$std_2fbuffer$$bufCap(' \
+  '%D$$std_2fbuffer$$bufByte(' \
+  '%D$$std_2fbuffer$$bufSetByte(' \
+  '%D$$std_2fbuffer$$bufPushByte(' \
+  '%D$$std_2fbuffer$$bufAppendBytes(' \
+  '%D$$std_2fbuffer$$bufAppendString(' \
+  '%D$$std_2fbuffer$$bufFromString(' \
+  '%D$$std_2fbuffer$$bufClear(' \
+  '%D$$std_2fbuffer$$bufToBytes(' \
+  '%D$$std_2fbuffer$$bufCopyRange(' \
+  '%D$$std_2fbuffer$$bufToString(' \
+  '%D$$std_2fbuffer$$bufFree(' \
+  '%v$$std_2fbuffer$$MkBuffer(' \
+  '%v$$std_2fbuffer$$MkBufferLen(' \
+  '%v$$std_2fbuffer$$MkBufferCap(' \
+  '%v$$std_2fbuffer$$MkBufferData(' \
+  '%talmaDropT$$std_2fbuffer$$Buffer('; do
+  grep -Fq "function $sym" "$SCRATCH/c2_pos.clif" \
+    || fail "(C2a) positive clif missing function $sym"
+done
+c2_compile "$SCRATCH/B" "$C2T/boundary.talma" "$SCRATCH/c2_bound" "$SCRATCH/c2_bound.clif" -I "$C2LIB" -I "$C2OLD" \
+  || fail "(C2a) boundary fixture compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+c2_run "$SCRATCH/c2_bound"
+[ "$C2RC" -eq 0 ] || fail "(C2a) boundary fixture exited $C2RC"
+mkdir -p "$SCRATCH/c2_c1only/std" "$SCRATCH/c2_emptyI"
+for m in option result error; do
+  cp "$C2LIB/std/$m.talma" "$SCRATCH/c2_c1only/std/"
+done
+for label in c1only old empty; do
+  case "$label" in
+    c1only) C2BFROOT="$SCRATCH/c2_c1only" ;;
+    old)    C2BFROOT="$C2OLD" ;;
+    empty)  C2BFROOT="$SCRATCH/c2_emptyI" ;;
+  esac
+  if c2_compile_only "$SCRATCH/B" "$C2T/use_buffer.talma" "$SCRATCH/c2_bf_$label.clif" -I "$C2BFROOT"; then
+    fail "(C2a before-failing) use_buffer compiled under $label root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c2.err" \
+    || fail "(C2a before-failing) $label root stderr missing module not found: $(head -1 "$SCRATCH/c2.err")"
+  grep -Fq 'std/buffer' "$SCRATCH/c2.err" \
+    || fail "(C2a before-failing) $label root stderr did not name std/buffer: $(head -1 "$SCRATCH/c2.err")"
+done
+info "(C2a) c2 module, exports, externs, standalone, c1/old hashes, positive/boundary, before-failing ok"
+ok
+
+# (C2b) Interposer, Valgrind, fire-on-fault arms, instrument limits.
+step "(C2b) interposer, Valgrind, fire-on-fault arms"
+c2_compile "$SCRATCH/B" "$C2T/loop.talma" "$SCRATCH/c2_loop" "$SCRATCH/c2_loop.clif" -I "$C2LIB" -I "$C2OLD" \
+  || fail "(C2b) loop fixture compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+c2_run "$SCRATCH/c2_loop"
+[ "$C2RC" -eq 0 ] || fail "(C2b) loop fixture exited $C2RC"
+cat > "$SCRATCH/c2mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,wc=0;
+static unsigned long long watch=0;
+static void*(*rm)(size_t); static void(*rf)(void*);
+__attribute__((constructor)) static void initw(void){ char *s=getenv("C2_WATCH_SIZE"); if(s){ watch=strtoull(s,0,10); } }
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; if(watch && (unsigned long long)s==watch) wc++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); if(watch) fprintf(stderr,"WATCH %llu %ld\n",watch,wc); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c2mc.so" "$SCRATCH/c2mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C2b) interposer build failed"
+for label in loop pos; do
+  if [ "$label" = loop ]; then C2BIN="$SCRATCH/c2_loop"; else C2BIN="$SCRATCH/c2_pos"; fi
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c2mc.so" "$C2BIN" >"$SCRATCH/c2_$label.out" 2>"$SCRATCH/c2_$label.mem" )
+  C2MRC=$?
+  set -e
+  [ "$C2MRC" -eq 0 ] || fail "(C2b) $label interposer run exited $C2MRC"
+  read _ C2MALLOC C2FREE C2LIVE < <(grep '^MFL ' "$SCRATCH/c2_$label.mem" || true); :
+  [ "${C2MALLOC:-x}" = "${C2FREE:-x}" ] \
+    || fail "(C2b) $label MALLOC=$C2MALLOC FREE=$C2FREE, expected equal"
+  [ "${C2LIVE:-x}" = "0" ] || fail "(C2b) $label LIVE=$C2LIVE, expected 0"
+  [ "${C2MALLOC:-0}" -gt 0 ] || fail "(C2b) $label MALLOC=$C2MALLOC, expected > 0"
+  info "$label MFL: $(grep '^MFL ' "$SCRATCH/c2_$label.mem")"
+done
+if command -v valgrind >/dev/null 2>&1; then
+  C2VGVER=$(valgrind --version)
+  for label in loop pos; do
+    if [ "$label" = loop ]; then C2BIN="$SCRATCH/c2_loop"; else C2BIN="$SCRATCH/c2_pos"; fi
+    valgrind --leak-check=full --error-exitcode=99 "$C2BIN" >/dev/null 2>"$SCRATCH/c2_${label}.vg" \
+      || fail "(C2b) valgrind errors on $label: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c2_${label}.vg" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c2_${label}.vg" || fail "(C2b) valgrind $label summary not 0 errors"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/c2_${label}.vg" || fail "(C2b) valgrind $label invalid access"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c2_${label}.vg" || fail "(C2b) valgrind $label definite leak"
+    info "valgrind $C2VGVER clean on $label ($(grep 'ERROR SUMMARY' "$SCRATCH/c2_${label}.vg" | head -1))"
+  done
+else
+  info "valgrind not installed — C2b memcheck arms skipped on this host"
+fi
+info "(C2b) instrument limits: interposer counts malloc/free only and cannot attribute a field leak; valgrind does not see RC imbalance; poison is not available on raw libc backing stores; fixed point is blind to library modules"
+c2_expect_fail growth_cand 's/(imul cap 2)/(imul cap 4)/' "$C2T/positive.talma"
+c2_expect_fail growth_floor 's/(if (icmpLt cand 16) 16 cand)/(if (icmpLt cand 8) 8 cand)/' "$C2T/positive.talma"
+c2_expect_not136 guard_byte_hi '/^(defn bufByte /,/^(defn bufSetByte / s/(icmpGe i (mkBufferLen b))/(icmpGt i (mkBufferLen b))/' "$C2T/trap_byte_hi.talma"
+c2_expect_not136 guard_set_idx_hi '/^(defn bufSetByte /,/^(defn bufPushByte / s/(icmpGe i (mkBufferLen b))/(icmpGt i (mkBufferLen b))/' "$C2T/trap_set_idx_hi.talma"
+c2_expect_not136 guard_set_val_hi '/^(defn bufSetByte /,/^(defn bufPushByte / s/(icmpGt v 255)/(icmpGt v 256)/' "$C2T/trap_set_val_hi.talma"
+c2_expect_not136 guard_set_val_neg '/^(defn bufSetByte /,/^(defn bufPushByte / s/(icmpLt v 0)/(icmpLt v -1)/' "$C2T/trap_set_val_neg.talma"
+c2_expect_not136 guard_push_val_hi '/^(defn bufPushByte /,/^(defn bufAppendBytes / s/(icmpGt v 255)/(icmpGt v 256)/' "$C2T/trap_push_val_hi.talma"
+c2_expect_not136 guard_push_val_neg '/^(defn bufPushByte /,/^(defn bufAppendBytes / s/(icmpLt v 0)/(icmpLt v -1)/' "$C2T/trap_push_val_neg.talma"
+c2_expect_not136 guard_push_len '/^(defn bufPushByte /,/^(defn bufAppendBytes / s/(icmpGe len 4294967287)/(icmpGt len 4294967287)/' "$C2T/trap_push_maxlen.talma"
+c2_expect_not136 guard_append_neg '/^(defn bufAppendBytes /,/^(defn bufAppendString / s/(icmpLt n 0)/(icmpLt n -1)/' "$C2T/trap_append_neg.talma"
+c2_expect_not136 guard_append_nullsrc '/^(defn bufAppendBytes /,/^(defn bufAppendString / s/(icmpEq src 0)/(icmpEq src 1)/' "$C2T/trap_append_nullsrc.talma"
+c2_expect_not136 guard_append_overflow '/^(defn bufAppendBytes /,/^(defn bufAppendString / s/(icmpGt n (isub 4294967287 len))/(icmpGt n (isub 4294967288 len))/' "$C2T/trap_append_overflow.talma"
+c2_expect_fail utf8_valid_check 's/(icmpNe (bytesValid data len) 1)/(icmpEq (bytesValid data len) 2)/' "$C2T/utf8_invalid.talma"
+c2_expect_fail utf8_error_variant 's/(invalidUtf8)/(sizeLimit)/' "$C2T/utf8_invalid.talma"
+c2_expect_fail copyrange_off '/^(defn bufCopyRange /,/^(defn bufToString / s/(icmpGt off len)/(icmpGe off len)/' "$C2T/boundary.talma"
+c2_expect_fail copyrange_len '/^(defn bufCopyRange /,/^(defn bufToString / s/(icmpGt n (isub len off))/(icmpGe n (isub len off))/' "$C2T/boundary.talma"
+c2_mutlib free_removed 's/(bufFreeData (mkBufferData b))/(let _ (mkBufferData b) 0)/'
+c2_compile "$SCRATCH/B" "$C2T/loop.talma" "$SCRATCH/c2_f_free_removed" "$SCRATCH/c2_f_free_removed.clif" -I "$C2MUT" -I "$C2OLD" \
+  || fail "(C2b fault free_removed) loop compile/link failed under mutation"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c2mc.so" "$SCRATCH/c2_f_free_removed" >/dev/null 2>"$SCRATCH/c2_f_free_removed.mem" )
+C2FRC=$?
+set -e
+read _ _ _ C2FLIVE < <(grep '^MFL ' "$SCRATCH/c2_f_free_removed.mem" || true); :
+[ "$C2FRC" -eq 0 ] || fail "(C2b fault free_removed) loop exited $C2FRC under mutation"
+[ "${C2FLIVE:-0}" -gt 0 ] || fail "(C2b fault free_removed) loop LIVE=$C2FLIVE, expected > 0"
+info "(C2b fault free_removed) loop rc=$C2FRC LIVE=$C2FLIVE"
+ok
+
+# (C2c) Boundary, trap, error, no-partial-write, no-String-allocation checks.
+step "(C2c) boundary, traps, UTF-8 diagnostics, no raw bufData"
+c2_compile "$SCRATCH/B" "$C2T/boundary.talma" "$SCRATCH/c2_c_bound" "$SCRATCH/c2_c_bound.clif" -I "$C2LIB" -I "$C2OLD" \
+  || fail "(C2c) boundary fixture compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+c2_run "$SCRATCH/c2_c_bound"
+[ "$C2RC" -eq 0 ] || fail "(C2c) boundary fixture exited $C2RC"
+for name in utf8_invalid utf8_noalloc utf8_valid_big; do
+  c2_compile "$SCRATCH/B" "$C2T/$name.talma" "$SCRATCH/c2_$name" "$SCRATCH/c2_$name.clif" -I "$C2LIB" -I "$C2OLD" \
+    || fail "(C2c) $name compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+  c2_run "$SCRATCH/c2_$name"
+  [ "$C2RC" -eq 0 ] || fail "(C2c) $name exited $C2RC"
+done
+C2TRAPS=0
+for tf in "$C2T"/trap_*.talma; do
+  name=$(basename "$tf" .talma)
+  c2_compile "$SCRATCH/B" "$tf" "$SCRATCH/c2_$name" "$SCRATCH/c2_$name.clif" -I "$C2LIB" -I "$C2OLD" \
+    || fail "(C2c) $name compile/link failed: $(head -1 "$SCRATCH/c2.err")"
+  c2_run "$SCRATCH/c2_$name"
+  [ "$C2RC" -eq 136 ] || fail "(C2c) $name exited $C2RC, expected 136"
+  C2TRAPS=$((C2TRAPS + 1))
+done
+[ "$C2TRAPS" -eq 15 ] || fail "(C2c) expected 15 trap fixtures, saw $C2TRAPS"
+info "(C2c) 15 trap fixtures all exit 136"
+if grep -Eq 'function %[^ (]*\$\$bufData\(' "$SCRATCH/c2_pos.clif"; then
+  fail "(C2c) raw bufData function exported in positive clif"
+fi
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c2mc.so" C2_WATCH_SIZE=1061 "$SCRATCH/c2_utf8_noalloc" >/dev/null 2>"$SCRATCH/c2_utf8_noalloc.mem" )
+C2NARC=$?
+set -e
+[ "$C2NARC" -eq 0 ] || fail "(C2c) utf8_noalloc interposer run exited $C2NARC"
+read _ C2NMALLOC C2NFREE C2NLIVE < <(grep '^MFL ' "$SCRATCH/c2_utf8_noalloc.mem" || true); :
+read _ C2NWS C2NWATCH < <(grep '^WATCH ' "$SCRATCH/c2_utf8_noalloc.mem" || true); :
+[ "${C2NMALLOC:-x}" = "${C2NFREE:-x}" ] || fail "(C2c) utf8_noalloc MALLOC/FREE differ"
+[ "${C2NLIVE:-x}" = "0" ] || fail "(C2c) utf8_noalloc LIVE=$C2NLIVE, expected 0"
+[ "${C2NWS:-x}" = "1061" ] || fail "(C2c) utf8_noalloc watch size missing"
+[ "${C2NWATCH:-x}" = "0" ] || fail "(C2c) invalid UTF-8 allocated String size 1061 ($C2NWATCH)"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c2mc.so" C2_WATCH_SIZE=1061 "$SCRATCH/c2_utf8_valid_big" >/dev/null 2>"$SCRATCH/c2_utf8_valid_big.mem" )
+C2VARC=$?
+set -e
+[ "$C2VARC" -eq 0 ] || fail "(C2c) utf8_valid_big interposer run exited $C2VARC"
+read _ C2VMALLOC C2VFREE C2VLIVE < <(grep '^MFL ' "$SCRATCH/c2_utf8_valid_big.mem" || true); :
+read _ C2VWS C2VWATCH < <(grep '^WATCH ' "$SCRATCH/c2_utf8_valid_big.mem" || true); :
+[ "${C2VMALLOC:-x}" = "${C2VFREE:-x}" ] || fail "(C2c) utf8_valid_big MALLOC/FREE differ"
+[ "${C2VLIVE:-x}" = "0" ] || fail "(C2c) utf8_valid_big LIVE=$C2VLIVE, expected 0"
+[ "${C2VWS:-x}" = "1061" ] || fail "(C2c) utf8_valid_big watch size missing"
+[ "${C2VWATCH:-0}" -ge 1 ] || fail "(C2c) String-allocation watch did not fire on valid control"
+info "(C2c) invalid UTF-8 watch 1061: $(grep '^WATCH ' "$SCRATCH/c2_utf8_noalloc.mem"); valid control: $(grep '^WATCH ' "$SCRATCH/c2_utf8_valid_big.mem")"
+info "(C2c) Result error variants, sentinel no-partial-write, SizeLimit, n==0/new-cell, data==0 free, UTF-8 matrix ok"
+ok
+
+# (C2d) Fixed point, c2/c1 source/seed identity, seed hash, policies.
+step "(C2d) fixed point, c2/c1 source/seed identity, policies"
+cmp -s "$ROOT/talma_c2/src/compiler.talma" "$ROOT/talma_c1/src/compiler.talma" \
+  || fail "(C2d) c2 source differs from c1 source"
+cmp -s "$ROOT/talma_c2/frozen.clif" "$ROOT/talma_c1/frozen.clif" \
+  || fail "(C2d) c2 frozen seed differs from c1 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C2d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C2d) gate (8) differs"
+[ -f "$ROOT/talma_c2/frozen.clif" ] || fail "(C2d) talma_c2/frozen.clif missing"
+cmp -s "$ROOT/talma_c2/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C2d) c2 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c2/frozen.clif")" -eq 1104842 ] \
+  || fail "(C2d) c2 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C2SEEDHASH=$(sha256sum "$ROOT/talma_c2/frozen.clif" | awk '{print $1}')
+  [ "$C2SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C2d) c2 frozen seed sha256 is $C2SEEDHASH"
+  C2SRCHASH=$(sha256sum "$ROOT/talma_c2/src/compiler.talma" | awk '{print $1}')
+  [ "$C2SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C2d) c2 source sha256 is $C2SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C2LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C2d) c1 module hash changed for $file: $got"
+  done <<'C2D_C1HASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+C2D_C1HASHES
+  while read -r want file; do
+    got=$(sha256sum "$C2OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C2d) old stdlib hash changed for $file: $got"
+  done <<'C2D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C2D_OLDHASHES
+else
+  info "(C2d) sha256sum unavailable — c2 seed/source/c1/old hash checks skipped"
+fi
+PRE2=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE2" -eq 0 ] || fail "(C2d) own clif has $PRE2 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C2d) c2 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c2_self.clif"
+cmp -s "$SCRATCH/c2_self.clif" "$ROOT/talma_c2/frozen.clif" \
+  || fail "(C2d) c2 frozen seed self-reproduction differs"
+C2DMOD=$(ls "$C2LIB/std" | sort | tr '\n' ' ')
+[ "$C2DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C2d) talma_collections/lib/std module set differs: $C2DMOD"
+info "(C2d) c2/c1 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, module/old hashes ok"
+ok
+
+
+# ===========================================================================
+# TALMA_C3 own feature gates: std/array (library-only).
+# ===========================================================================
+C3T="$ROOT/talma_c3/test"
+C3LIB="$ROOT/talma_collections/lib"
+C3OLD="$ROOT/talma_stdlib/lib"
+
+c3_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c3.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c3.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c3.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c3_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c3.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c3_run() { # $1=binary -> sets C3RC
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c3.out" 2>"$SCRATCH/c3.rerr" ) 2>/dev/null
+  C3RC=$?
+  set -e
+  return 0
+}
+
+c3_mutlib() { # $1=name $2=sed-expr -> sets C3MUT
+  local name=$1 expr=$2
+  C3MUT="$SCRATCH/c3_mut_$name"
+  rm -rf "$C3MUT"
+  mkdir -p "$C3MUT/std"
+  cp "$C3LIB/std/"*.talma "$C3MUT/std/"
+  sed "$expr" "$C3LIB/std/array.talma" > "$C3MUT/std/array.talma"
+  if cmp -s "$C3LIB/std/array.talma" "$C3MUT/std/array.talma"; then
+    fail "(C3b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c3_expect_fail() { # $1=name $2=sed-expr $3=fixture
+  local name=$1 expr=$2 fixture=$3
+  c3_mutlib "$name" "$expr"
+  if c3_compile "$SCRATCH/B" "$fixture" "$SCRATCH/c3_f_$name" "$SCRATCH/c3_f_$name.clif" -I "$C3MUT" -I "$C3OLD"; then
+    c3_run "$SCRATCH/c3_f_$name"
+    [ "$C3RC" -ne 0 ] || fail "(C3b fault $name) fixture still exited 0 under mutation"
+    info "(C3b fault $name) fixture failed rc=$C3RC under mutation"
+  else
+    info "(C3b fault $name) fixture compile failed under mutation"
+  fi
+}
+
+c3_expect_not136() { # $1=name $2=sed-expr $3=trap fixture
+  local name=$1 expr=$2 fixture=$3
+  c3_mutlib "$name" "$expr"
+  if c3_compile "$SCRATCH/B" "$fixture" "$SCRATCH/c3_f_$name" "$SCRATCH/c3_f_$name.clif" -I "$C3MUT" -I "$C3OLD"; then
+    c3_run "$SCRATCH/c3_f_$name"
+    [ "$C3RC" -ne 136 ] || fail "(C3b fault $name) trap fixture still exits 136 under mutation"
+    info "(C3b fault $name) trap fixture rc=$C3RC (no longer 136) under mutation"
+  else
+    info "(C3b fault $name) trap fixture compile failed under mutation"
+  fi
+}
+
+c3_expect_live() { # $1=name $2=sed-expr $3=fixture
+  local name=$1 expr=$2 fixture=$3
+  c3_mutlib "$name" "$expr"
+  c3_compile "$SCRATCH/B" "$fixture" "$SCRATCH/c3_f_$name" "$SCRATCH/c3_f_$name.clif" -I "$C3MUT" -I "$C3OLD" \
+    || fail "(C3b fault $name) fixture compile/link failed under mutation"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c3mc.so" "$SCRATCH/c3_f_$name" >/dev/null 2>"$SCRATCH/c3_f_$name.mem" )
+  local rc=$?
+  set -e
+  read _ _ _ live < <(grep '^MFL ' "$SCRATCH/c3_f_$name.mem" || true); :
+  [ "$rc" -eq 0 ] || fail "(C3b fault $name) fixture exited $rc under mutation"
+  [ "${live:-0}" -gt 0 ] || fail "(C3b fault $name) LIVE=$live, expected > 0 under mutation"
+  info "(C3b fault $name) fixture rc=$rc LIVE=$live under mutation"
+}
+
+# (C3a) Module set, exports, externs, standalone compile, old stdlib and c1/c2
+# hashes, positive/boundary/control fixtures, before-failing arms.
+step "(C3a) c3 module: set, exports, externs, standalone, positive, before-failing"
+C3MOD=$(ls "$C3LIB/std" | sort | tr '\n' ' ')
+[ "$C3MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C3a) talma_collections/lib/std module set differs: $C3MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C3LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3a) c1/c2 module hash changed for $file: $got"
+  done <<'C3_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+C3_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C3OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3a) old stdlib hash changed for $file: $got"
+  done <<'C3_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C3_OLDHASHES
+else
+  info "(C3a) sha256sum unavailable — c1/c2/old stdlib hash checks skipped"
+fi
+C3NORM=$(tr '\n' ' ' < "$C3LIB/std/array.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C3NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C3a) array.talma does not have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C3NORM")" = "(export Array arrNew arrLen arrCap arrGet arrSet arrPush arrFree)" ] \
+  || fail "(C3a) array.talma export list differs from settled contract"
+if grep -q '(use ' "$C3LIB/std/array.talma"; then
+  fail "(C3a) array.talma has use imports"
+fi
+[ "$(grep -o '(extern "' <<< "$C3NORM" | wc -l | tr -d ' ')" = "4" ] \
+  || fail "(C3a) array.talma extern count is not 4"
+for ex in \
+  '(extern "malloc" ((size i64)) ptr)' \
+  '(extern "free" ((p ptr)) ptr)' \
+  '(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)' \
+  '(extern "exit" ((code i32)) noreturn)'; do
+  grep -Fq "$ex" <<< "$C3NORM" || fail "(C3a) array.talma missing extern: $ex"
+done
+grep -Fq '(data Array (MkArray (len i64) (cap i64) (data ptr)))' <<< "$C3NORM" \
+  || fail "(C3a) array.talma data declaration differs from settled contract"
+! grep -q 'arrData' "$C3LIB/std/array.talma" \
+  || fail "(C3a) array.talma exposes or mentions raw arrData"
+c3_compile_only "$SCRATCH/B" "$C3LIB/std/array.talma" "$SCRATCH/c3_alone.clif" -I "$C3LIB" \
+  || fail "(C3a) std/array standalone compile failed: $(head -1 "$SCRATCH/c3.err")"
+[ -s "$SCRATCH/c3_alone.clif" ] || fail "(C3a) std/array standalone emit empty"
+for fn in arrNew arrLen arrCap arrGet arrSet arrPush arrFree; do
+  grep -Fq '%D$$array$$'"$fn"'(' "$SCRATCH/c3_alone.clif" \
+    || fail "(C3a) standalone array clif missing export $fn"
+done
+c3_compile "$SCRATCH/B" "$C3T/use_array.talma" "$SCRATCH/c3_use" "$SCRATCH/c3_use.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3a) use_array compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_use"
+[ "$C3RC" -eq 0 ] || fail "(C3a) use_array exited $C3RC"
+c3_compile "$SCRATCH/B" "$C3T/positive.talma" "$SCRATCH/c3_pos" "$SCRATCH/c3_pos.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3a) positive fixture compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_pos"
+[ "$C3RC" -eq 0 ] || fail "(C3a) positive fixture exited $C3RC"
+for sym in \
+  '%D$$std_2farray$$arrNew(' \
+  '%D$$std_2farray$$arrLen(' \
+  '%D$$std_2farray$$arrCap(' \
+  '%D$$std_2farray$$arrGet(' \
+  '%D$$std_2farray$$arrSet(' \
+  '%D$$std_2farray$$arrPush(' \
+  '%D$$std_2farray$$arrFree(' \
+  '%v$$std_2farray$$MkArray(' \
+  '%v$$std_2farray$$MkArrayLen(' \
+  '%v$$std_2farray$$MkArrayCap(' \
+  '%v$$std_2farray$$MkArrayData(' \
+  '%talmaDropT$$std_2farray$$Array('; do
+  grep -Fq "function $sym" "$SCRATCH/c3_pos.clif" \
+    || fail "(C3a) positive clif missing function $sym"
+done
+if grep -Eq 'function %[^ (]*\$\$arrData\(' "$SCRATCH/c3_pos.clif"; then
+  fail "(C3c) raw arrData function exported in positive clif"
+fi
+c3_compile "$SCRATCH/B" "$C3T/boundary.talma" "$SCRATCH/c3_bound" "$SCRATCH/c3_bound.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3a) boundary fixture compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_bound"
+[ "$C3RC" -eq 0 ] || fail "(C3a) boundary fixture exited $C3RC"
+c3_compile "$SCRATCH/B" "$C3T/arr_rebuild.talma" "$SCRATCH/c3_rebuild" "$SCRATCH/c3_rebuild.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3a) arr_rebuild control compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_rebuild"
+[ "$C3RC" -eq 0 ] || fail "(C3a) arr_rebuild control exited $C3RC"
+C3RST=$(sed -n '/function %D.*arrRebuild(/,/^}/p' "$SCRATCH/c3_rebuild.clif" | grep -c 'store.i64' || true)
+info "(C3a) arrRebuild control store.i64=$C3RST (T18 non-fire recorded in FREEZE_READINESS; no reuse gate claim)"
+mkdir -p "$SCRATCH/c3_c2only/std" "$SCRATCH/c3_emptyI"
+for m in option result error buffer; do
+  cp "$C3LIB/std/$m.talma" "$SCRATCH/c3_c2only/std/"
+done
+for label in c2only old empty; do
+  case "$label" in
+    c2only) C3BFROOT="$SCRATCH/c3_c2only" ;;
+    old)    C3BFROOT="$C3OLD" ;;
+    empty)  C3BFROOT="$SCRATCH/c3_emptyI" ;;
+  esac
+  if c3_compile_only "$SCRATCH/B" "$C3T/use_array.talma" "$SCRATCH/c3_bf_$label.clif" -I "$C3BFROOT"; then
+    fail "(C3a before-failing) use_array compiled under $label root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c3.err" \
+    || fail "(C3a before-failing) $label root stderr missing module not found: $(head -1 "$SCRATCH/c3.err")"
+  grep -Fq 'std/array' "$SCRATCH/c3.err" \
+    || fail "(C3a before-failing) $label root stderr did not name std/array: $(head -1 "$SCRATCH/c3.err")"
+done
+info "(C3a) c3 module, exports, externs, standalone, c1/c2/old hashes, positive/boundary, before-failing ok"
+ok
+
+# (C3b) Interposer, Valgrind, fire-on-fault arms, instrument limits.
+step "(C3b) interposer, Valgrind, fire-on-fault arms"
+c3_compile "$SCRATCH/B" "$C3T/loop.talma" "$SCRATCH/c3_loop" "$SCRATCH/c3_loop.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3b) loop fixture compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_loop"
+[ "$C3RC" -eq 0 ] || fail "(C3b) loop fixture exited $C3RC"
+cat > "$SCRATCH/c3mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c3mc.so" "$SCRATCH/c3mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C3b) interposer build failed"
+for label in loop pos; do
+  if [ "$label" = loop ]; then C3BIN="$SCRATCH/c3_loop"; else C3BIN="$SCRATCH/c3_pos"; fi
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c3mc.so" "$C3BIN" >"$SCRATCH/c3_$label.out" 2>"$SCRATCH/c3_$label.mem" )
+  C3MRC=$?
+  set -e
+  [ "$C3MRC" -eq 0 ] || fail "(C3b) $label interposer run exited $C3MRC"
+  read _ C3MALLOC C3FREE C3LIVE < <(grep '^MFL ' "$SCRATCH/c3_$label.mem" || true); :
+  [ "${C3MALLOC:-x}" = "${C3FREE:-x}" ] \
+    || fail "(C3b) $label MALLOC=$C3MALLOC FREE=$C3FREE, expected equal"
+  [ "${C3LIVE:-x}" = "0" ] || fail "(C3b) $label LIVE=$C3LIVE, expected 0"
+  [ "${C3MALLOC:-0}" -gt 0 ] || fail "(C3b) $label MALLOC=$C3MALLOC, expected > 0"
+  info "$label MFL: $(grep '^MFL ' "$SCRATCH/c3_$label.mem")"
+done
+if command -v valgrind >/dev/null 2>&1; then
+  C3VGVER=$(valgrind --version)
+  for label in loop pos; do
+    if [ "$label" = loop ]; then C3BIN="$SCRATCH/c3_loop"; else C3BIN="$SCRATCH/c3_pos"; fi
+    valgrind --leak-check=full --error-exitcode=99 "$C3BIN" >/dev/null 2>"$SCRATCH/c3_${label}.vg" \
+      || fail "(C3b) valgrind errors on $label: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c3_${label}.vg" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c3_${label}.vg" || fail "(C3b) valgrind $label summary not 0 errors"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/c3_${label}.vg" || fail "(C3b) valgrind $label invalid access"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c3_${label}.vg" || fail "(C3b) valgrind $label definite leak"
+    info "valgrind $C3VGVER clean on $label ($(grep 'ERROR SUMMARY' "$SCRATCH/c3_${label}.vg" | head -1))"
+  done
+else
+  info "valgrind not installed — C3b memcheck arms skipped on this host"
+fi
+info "(C3b) instrument limits: interposer counts malloc/free only and cannot attribute a field leak; valgrind does not see RC imbalance; poison is not available on raw libc backing stores; fixed point is blind to library modules"
+c3_expect_not136 guard_get_idx_hi '/^(defn arrGet /,/^(defn arrSet / s/(icmpGe i (mkArrayLen a))/(icmpGt i (mkArrayLen a))/' "$C3T/trap_get_idx_hi.talma"
+c3_expect_not136 guard_get_idx_neg '/^(defn arrGet /,/^(defn arrSet / s/(icmpLt i 0)/(icmpLt i -1)/' "$C3T/trap_get_idx_neg.talma"
+c3_expect_not136 guard_set_idx_hi '/^(defn arrSet /,/^(defn arrPush / s/(icmpGe i (mkArrayLen a))/(icmpGt i (mkArrayLen a))/' "$C3T/trap_set_idx_hi.talma"
+c3_expect_not136 guard_set_idx_neg '/^(defn arrSet /,/^(defn arrPush / s/(icmpLt i 0)/(icmpLt i -1)/' "$C3T/trap_set_idx_neg.talma"
+c3_expect_fail growth_cand '/^(defn arrGrowCap /,/^(defn arrNew / s/(imul cap 2)/(imul cap 4)/' "$C3T/positive.talma"
+c3_expect_fail growth_floor '/^(defn arrGrowCap /,/^(defn arrNew / s/(if (icmpLt cand 8) 8 cand)/(if (icmpLt cand 4) 4 cand)/' "$C3T/positive.talma"
+c3_expect_fail growth_threshold '/^(defn arrGrowCap /,/^(defn arrNew / s/(icmpGt cap 576460752303423487)/(icmpGt cap 5)/' "$C3T/positive.talma"
+c3_expect_fail growth_copy '/^(defn arrCopyBack /,/^(defn arrFreeData / s/(memcpy dst src (imul n 8))/(memcpy dst src 0)/' "$C3T/positive.talma"
+c3_expect_live growth_free '/^(defn arrPush /,/^(defn arrFree / s/(arrFreeData data)/(let _ data 0)/' "$C3T/positive.talma"
+c3_expect_not136 overflow_len '/^(defn arrPush /,/^(defn arrFree / s/(icmpGe len 1152921504606846975)/(icmpGt len 1152921504606846975)/' "$C3T/trap_push_maxlen.talma"
+c3_expect_fail overflow_threshold '/^(defn arrGrowCap /,/^(defn arrNew / s/(icmpGt cap 576460752303423487)/(icmpLt cap 576460752303423487)/' "$C3T/positive.talma"
+c3_expect_not136 overflow_cap '/^(defn arrNew /,/^(defn arrLen / s/(icmpGt cap 1152921504606846975)/(icmpGt cap 1152921504606846976)/' "$C3T/trap_cap_big.talma"
+c3_mutlib free_removed 's/(arrFreeData (mkArrayData a))/(let _ (mkArrayData a) 0)/'
+c3_compile "$SCRATCH/B" "$C3T/loop.talma" "$SCRATCH/c3_f_free_removed" "$SCRATCH/c3_f_free_removed.clif" -I "$C3MUT" -I "$C3OLD" \
+  || fail "(C3b fault free_removed) loop compile/link failed under mutation"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c3mc.so" "$SCRATCH/c3_f_free_removed" >/dev/null 2>"$SCRATCH/c3_f_free_removed.mem" )
+C3FRC=$?
+set -e
+read _ _ _ C3FLIVE < <(grep '^MFL ' "$SCRATCH/c3_f_free_removed.mem" || true); :
+[ "$C3FRC" -eq 0 ] || fail "(C3b fault free_removed) loop exited $C3FRC under mutation"
+[ "${C3FLIVE:-0}" -gt 0 ] || fail "(C3b fault free_removed) loop LIVE=$C3FLIVE, expected > 0"
+info "(C3b fault free_removed) loop rc=$C3FRC LIVE=$C3FLIVE"
+ok
+
+# (C3c) Boundary, traps, no raw arrData, unchanged module hashes.
+step "(C3c) boundary, traps, no raw arrData, unchanged hashes"
+c3_compile "$SCRATCH/B" "$C3T/boundary.talma" "$SCRATCH/c3_c_bound" "$SCRATCH/c3_c_bound.clif" -I "$C3LIB" -I "$C3OLD" \
+  || fail "(C3c) boundary fixture compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+c3_run "$SCRATCH/c3_c_bound"
+[ "$C3RC" -eq 0 ] || fail "(C3c) boundary fixture exited $C3RC"
+C3TRAPS=0
+for tf in "$C3T"/trap_*.talma; do
+  name=$(basename "$tf" .talma)
+  c3_compile "$SCRATCH/B" "$tf" "$SCRATCH/c3_$name" "$SCRATCH/c3_$name.clif" -I "$C3LIB" -I "$C3OLD" \
+    || fail "(C3c) $name compile/link failed: $(head -1 "$SCRATCH/c3.err")"
+  c3_run "$SCRATCH/c3_$name"
+  [ "$C3RC" -eq 136 ] || fail "(C3c) $name exited $C3RC, expected 136"
+  C3TRAPS=$((C3TRAPS + 1))
+done
+[ "$C3TRAPS" -eq 7 ] || fail "(C3c) expected 7 trap fixtures, saw $C3TRAPS"
+info "(C3c) 7 trap fixtures all exit 136"
+if grep -Eq 'function %[^ (]*\$\$arrData\(' "$SCRATCH/c3_pos.clif"; then
+  fail "(C3c) raw arrData function exported in positive clif"
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C3LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3c) c1/c2 module hash changed for $file: $got"
+  done <<'C3C_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+C3C_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C3OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3c) old stdlib hash changed for $file: $got"
+  done <<'C3C_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C3C_OLDHASHES
+else
+  info "(C3c) sha256sum unavailable — c1/c2/old hash checks skipped"
+fi
+info "(C3c) no reuse/transmute pass/fail claim in c3"
+ok
+
+# (C3d) Fixed point, c3/c2 source/seed identity, seed hash, policies.
+step "(C3d) fixed point, c3/c2 source/seed identity, policies"
+cmp -s "$ROOT/talma_c3/src/compiler.talma" "$ROOT/talma_c2/src/compiler.talma" \
+  || fail "(C3d) c3 source differs from c2 source"
+cmp -s "$ROOT/talma_c3/frozen.clif" "$ROOT/talma_c2/frozen.clif" \
+  || fail "(C3d) c3 frozen seed differs from c2 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C3d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C3d) gate (8) differs"
+[ -f "$ROOT/talma_c3/frozen.clif" ] || fail "(C3d) talma_c3/frozen.clif missing"
+cmp -s "$ROOT/talma_c3/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C3d) c3 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c3/frozen.clif")" -eq 1104842 ] \
+  || fail "(C3d) c3 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C3SEEDHASH=$(sha256sum "$ROOT/talma_c3/frozen.clif" | awk '{print $1}')
+  [ "$C3SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C3d) c3 frozen seed sha256 is $C3SEEDHASH"
+  C3SRCHASH=$(sha256sum "$ROOT/talma_c3/src/compiler.talma" | awk '{print $1}')
+  [ "$C3SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C3d) c3 source sha256 is $C3SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C3LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3d) c1/c2 module hash changed for $file: $got"
+  done <<'C3D_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+C3D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C3OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C3d) old stdlib hash changed for $file: $got"
+  done <<'C3D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C3D_OLDHASHES
+else
+  info "(C3d) sha256sum unavailable — c3 seed/source/c1/c2/old hash checks skipped"
+fi
+PRE3=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE3" -eq 0 ] || fail "(C3d) own clif has $PRE3 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C3d) c3 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c3_self.clif"
+cmp -s "$SCRATCH/c3_self.clif" "$ROOT/talma_c3/frozen.clif" \
+  || fail "(C3d) c3 frozen seed self-reproduction differs"
+C3DMOD=$(ls "$C3LIB/std" | sort | tr '\n' ' ')
+[ "$C3DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C3d) talma_collections/lib/std module set differs: $C3DMOD"
+info "(C3d) c3/c2 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, module/old hashes ok"
+ok
+
+# ===========================================================================
+# TALMA_C4 own feature gates: ordering (std/compare, std/sort), library-only.
+# ===========================================================================
+C4T="$ROOT/talma_c4/test"
+C4LIB="$ROOT/talma_collections/lib"
+C4OLD="$ROOT/talma_stdlib/lib"
+
+c4_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c4.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c4.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c4.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c4_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c4.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c4_run() { # $1=binary -> sets C4RC
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c4.out" 2>"$SCRATCH/c4.rerr" ) 2>/dev/null
+  C4RC=$?
+  set -e
+  return 0
+}
+
+c4_mutlib() { # $1=name $2=module-file $3=sed-expr -> sets C4MUT
+  local name=$1 file=$2 expr=$3
+  C4MUT="$SCRATCH/c4_mut_$name"
+  rm -rf "$C4MUT"
+  mkdir -p "$C4MUT/std"
+  cp "$C4LIB/std/"*.talma "$C4MUT/std/"
+  sed "$expr" "$C4LIB/std/$file" > "$C4MUT/std/$file"
+  if cmp -s "$C4LIB/std/$file" "$C4MUT/std/$file"; then
+    fail "(C4b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c4_expect_fail() { # $1=name $2=module-file $3=sed-expr $4=fixture
+  local name=$1 file=$2 expr=$3 fixture=$4
+  c4_mutlib "$name" "$file" "$expr"
+  if c4_compile "$SCRATCH/B" "$C4T/$fixture" "$SCRATCH/c4_f_$name" "$SCRATCH/c4_f_$name.clif" -I "$C4MUT" -I "$C4OLD"; then
+    c4_run "$SCRATCH/c4_f_$name"
+    [ "$C4RC" -ne 0 ] || fail "(C4b fault $name) fixture still exited 0 under mutation"
+    info "(C4b fault $name) fixture failed rc=$C4RC under mutation"
+  else
+    info "(C4b fault $name) fixture compile failed under mutation"
+  fi
+}
+
+c4_expect_not136() { # $1=name $2=module-file $3=sed-expr $4=trap fixture
+  local name=$1 file=$2 expr=$3 fixture=$4
+  c4_mutlib "$name" "$file" "$expr"
+  if c4_compile "$SCRATCH/B" "$C4T/$fixture" "$SCRATCH/c4_f_$name" "$SCRATCH/c4_f_$name.clif" -I "$C4MUT" -I "$C4OLD"; then
+    c4_run "$SCRATCH/c4_f_$name"
+    [ "$C4RC" -ne 136 ] || fail "(C4b fault $name) trap fixture still exits 136 under mutation"
+    info "(C4b fault $name) trap fixture rc=$C4RC (no longer 136) under mutation"
+  else
+    info "(C4b fault $name) trap fixture compile failed under mutation"
+  fi
+}
+
+# (C4a) Module set, contracts, standalone compile, prior hashes, fixtures,
+# before-failing arms.
+step "(C4a) c4 modules: set, contracts, standalone, hashes, fixtures, before-failing"
+C4MOD=$(ls "$C4LIB/std" | sort | tr '\n' ' ')
+[ "$C4MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C4a) talma_collections/lib/std module set differs: $C4MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C4LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C4a) prior c1/c2/c3 module hash changed for $file: $got"
+  done <<'C4A_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+C4A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C4OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C4a) old stdlib hash changed for $file: $got"
+  done <<'C4A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C4A_OLDHASHES
+else
+  info "(C4a) sha256sum unavailable — prior c1/c2/c3/old stdlib hash checks skipped"
+fi
+C4CNORM=$(tr '\n' ' ' < "$C4LIB/std/compare.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C4CNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C4a) compare.talma does not have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C4CNORM")" = "(export cmpI64 cmpBytes cmpString)" ] \
+  || fail "(C4a) compare.talma export list differs from settled contract"
+if grep -q '(use ' "$C4LIB/std/compare.talma"; then
+  fail "(C4a) compare.talma has use imports"
+fi
+[ "$(grep -o '(extern "' <<< "$C4CNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C4a) compare.talma extern count is not 1"
+grep -Fq '(extern "exit" ((code i32)) noreturn)' <<< "$C4CNORM" \
+  || fail "(C4a) compare.talma missing exit extern"
+! grep -q '(data ' "$C4LIB/std/compare.talma" \
+  || fail "(C4a) compare.talma declares data"
+! grep -qE 'malloc|free|memcpy' "$C4LIB/std/compare.talma" \
+  || fail "(C4a) compare.talma mentions allocation extern"
+! grep -q 'cmpByteAt\|cmpBytesGo\|cmpStringGo' <<< "$(grep -o '(export [^)]*)' <<< "$C4CNORM")" \
+  || fail "(C4a) compare.talma exports private helper"
+C4SNORM=$(tr '\n' ' ' < "$C4LIB/std/sort.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C4SNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C4a) sort.talma does not have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C4SNORM")" = "(export sortI64 sortBy)" ] \
+  || fail "(C4a) sort.talma export list differs from settled contract"
+[ "$(grep -o '(use "' <<< "$C4SNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C4a) sort.talma import count is not 1"
+grep -Fq '(use "std/array")' <<< "$C4SNORM" \
+  || fail "(C4a) sort.talma missing use std/array"
+if grep -q '(extern "' "$C4LIB/std/sort.talma"; then
+  fail "(C4a) sort.talma declares externs"
+fi
+if grep -q '(data ' "$C4LIB/std/sort.talma"; then
+  fail "(C4a) sort.talma declares data"
+fi
+! grep -q 'sortSetSlot\|sortI64Sift\|sortBySift' <<< "$(grep -o '(export [^)]*)' <<< "$C4SNORM")" \
+  || fail "(C4a) sort.talma exports private helper"
+c4_compile_only "$SCRATCH/B" "$C4LIB/std/compare.talma" "$SCRATCH/c4_cmp_alone.clif" -I "$C4LIB" \
+  || fail "(C4a) std/compare standalone compile failed: $(head -1 "$SCRATCH/c4.err")"
+[ -s "$SCRATCH/c4_cmp_alone.clif" ] || fail "(C4a) std/compare standalone emit empty"
+for fn in cmpI64 cmpBytes cmpString; do
+  grep -Fq '%D$$compare$$'"$fn"'(' "$SCRATCH/c4_cmp_alone.clif" \
+    || fail "(C4a) standalone compare clif missing export $fn"
+done
+c4_compile_only "$SCRATCH/B" "$C4LIB/std/sort.talma" "$SCRATCH/c4_sort_alone.clif" -I "$C4LIB" \
+  || fail "(C4a) std/sort standalone compile failed: $(head -1 "$SCRATCH/c4.err")"
+[ -s "$SCRATCH/c4_sort_alone.clif" ] || fail "(C4a) std/sort standalone emit empty"
+for fn in sortI64 sortBy; do
+  grep -Fq '%D$$sort$$'"$fn"'(' "$SCRATCH/c4_sort_alone.clif" \
+    || fail "(C4a) standalone sort clif missing export $fn"
+done
+c4_compile "$SCRATCH/B" "$C4T/use_compare.talma" "$SCRATCH/c4_use_compare" "$SCRATCH/c4_use_compare.clif" -I "$C4LIB" -I "$C4OLD" \
+  || fail "(C4a) use_compare compile/link failed: $(head -1 "$SCRATCH/c4.err")"
+c4_run "$SCRATCH/c4_use_compare"
+[ "$C4RC" -eq 0 ] || fail "(C4a) use_compare exited $C4RC"
+c4_compile "$SCRATCH/B" "$C4T/use_sort.talma" "$SCRATCH/c4_use_sort" "$SCRATCH/c4_use_sort.clif" -I "$C4LIB" -I "$C4OLD" \
+  || fail "(C4a) use_sort compile/link failed: $(head -1 "$SCRATCH/c4.err")"
+c4_run "$SCRATCH/c4_use_sort"
+[ "$C4RC" -eq 0 ] || fail "(C4a) use_sort exited $C4RC"
+for fixture in compare_positive cmp_null_zero sort_positive sort_boundary sort_empty_one; do
+  c4_compile "$SCRATCH/B" "$C4T/$fixture.talma" "$SCRATCH/c4_$fixture" "$SCRATCH/c4_$fixture.clif" -I "$C4LIB" -I "$C4OLD" \
+    || fail "(C4a) $fixture compile/link failed: $(head -1 "$SCRATCH/c4.err")"
+  c4_run "$SCRATCH/c4_$fixture"
+  [ "$C4RC" -eq 0 ] || fail "(C4a) $fixture exited $C4RC"
+done
+for sym in '%D$$std_2fcompare$$cmpI64(' '%D$$std_2fcompare$$cmpBytes(' '%D$$std_2fcompare$$cmpString('; do
+  grep -Fq "function $sym" "$SCRATCH/c4_compare_positive.clif" \
+    || fail "(C4a) compare_positive clif missing $sym"
+done
+for sym in '%D$$std_2fsort$$sortI64(' '%D$$std_2fsort$$sortBy('; do
+  grep -Fq "function $sym" "$SCRATCH/c4_sort_positive.clif" \
+    || fail "(C4a) sort_positive clif missing $sym"
+done
+mkdir -p "$SCRATCH/c4_c3only/std" "$SCRATCH/c4_emptyI"
+for m in array buffer error option result; do
+  cp "$C4LIB/std/$m.talma" "$SCRATCH/c4_c3only/std/"
+done
+for spec in use_compare:compare use_sort:sort; do
+  fixture=${spec%%:*}
+  mod=${spec##*:}
+  for label in c3only old empty; do
+    case "$label" in
+      c3only) C4BFROOT="$SCRATCH/c4_c3only" ;;
+      old)    C4BFROOT="$C4OLD" ;;
+      empty)  C4BFROOT="$SCRATCH/c4_emptyI" ;;
+    esac
+    if c4_compile_only "$SCRATCH/B" "$C4T/$fixture.talma" "$SCRATCH/c4_bf_${fixture}_$label.clif" -I "$C4BFROOT"; then
+      fail "(C4a before-failing) $fixture compiled under $label root"
+    fi
+    grep -Fq 'module not found' "$SCRATCH/c4.err" \
+      || fail "(C4a before-failing) $fixture $label root stderr missing module not found: $(head -1 "$SCRATCH/c4.err")"
+    grep -Fq "std/$mod" "$SCRATCH/c4.err" \
+      || fail "(C4a before-failing) $fixture $label root stderr did not name std/$mod: $(head -1 "$SCRATCH/c4.err")"
+  done
+done
+info "(C4a) c4 modules, contracts, standalone, prior/old hashes, fixtures, before-failing ok"
+ok
+
+# (C4b) Interposer, no-allocation structure, Valgrind, comparator/sort faults.
+step "(C4b) interposer, no-allocation structure, Valgrind, fire-on-fault arms"
+cat > "$SCRATCH/c4mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c4mc.so" "$SCRATCH/c4mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C4b) interposer build failed"
+for label in sort_positive sort_boundary sort_empty_one; do
+  C4BIN="$SCRATCH/c4_$label"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c4mc.so" "$C4BIN" >"$SCRATCH/c4_$label.out" 2>"$SCRATCH/c4_$label.mem" )
+  C4MRC=$?
+  set -e
+  [ "$C4MRC" -eq 0 ] || fail "(C4b) $label interposer run exited $C4MRC"
+  read _ C4MALLOC C4FREE C4LIVE < <(grep '^MFL ' "$SCRATCH/c4_$label.mem" || true); :
+  [ "${C4MALLOC:-x}" = "${C4FREE:-x}" ] \
+    || fail "(C4b) $label MALLOC=$C4MALLOC FREE=$C4FREE, expected equal"
+  [ "${C4LIVE:-x}" = "0" ] || fail "(C4b) $label LIVE=$C4LIVE, expected 0"
+  [ "${C4MALLOC:-0}" -gt 0 ] || fail "(C4b) $label MALLOC=$C4MALLOC, expected > 0"
+  info "$label MFL: $(grep '^MFL ' "$SCRATCH/c4_$label.mem")"
+done
+for fn in sortI64 sortBy sortSetSlot sortI64Sift sortI64Build sortI64Extract sortBySift sortByBuild sortByExtract; do
+  sed -n "/function %D\$\$std_2fsort\$\$$fn(/,/^}/p" "$SCRATCH/c4_sort_positive.clif" > "$SCRATCH/c4_fn.clif"
+  [ -s "$SCRATCH/c4_fn.clif" ] || fail "(C4b) emitted sort function $fn missing in clif"
+  ! grep -q 'malloc' "$SCRATCH/c4_fn.clif" \
+    || fail "(C4b) emitted sort function $fn contains malloc call"
+done
+! grep -qE 'malloc|free|memcpy|extern|\(data ' "$C4LIB/std/sort.talma" \
+  || fail "(C4b) std/sort source declares extern/data/allocation"
+info "(C4b) sortI64/sortBy/helpers emitted bodies have no malloc call; std/sort has no externs/data"
+if command -v valgrind >/dev/null 2>&1; then
+  C4VGVER=$(valgrind --version)
+  for label in sort_positive sort_boundary sort_empty_one; do
+    C4BIN="$SCRATCH/c4_$label"
+    valgrind --leak-check=full --error-exitcode=99 "$C4BIN" >/dev/null 2>"$SCRATCH/c4_${label}.vg" \
+      || fail "(C4b) valgrind errors on $label: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c4_${label}.vg" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c4_${label}.vg" || fail "(C4b) valgrind $label summary not 0 errors"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/c4_${label}.vg" || fail "(C4b) valgrind $label invalid access"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c4_${label}.vg" || fail "(C4b) valgrind $label definite leak"
+    info "valgrind $C4VGVER clean on $label ($(grep 'ERROR SUMMARY' "$SCRATCH/c4_${label}.vg" | head -1))"
+  done
+else
+  info "valgrind not installed — C4b memcheck arms skipped on this host"
+fi
+info "(C4b) instrument limits: interposer counts malloc/free only and cannot attribute a field leak; valgrind cannot see RC imbalance; poison does not cover raw libc backing stores; comparator closure allocation is caller-side and outside sortI64/sortBy; fixed point is blind to library modules"
+c4_expect_fail cmp_i64 compare.talma 's/(if (icmpLt a b)/(if (icmpGt a b)/' compare_positive.talma
+c4_expect_fail cmp_i64_sort compare.talma 's/(if (icmpLt a b)/(if (icmpGt a b)/' sort_positive.talma
+c4_expect_fail cmp_bytes compare.talma '/^(defn cmpBytesGo /,/^(defn cmpBytes / s/(if (icmpLt ba bb)/(if (icmpGt ba bb)/' compare_positive.talma
+c4_expect_fail cmp_bytes_sort compare.talma '/^(defn cmpBytesGo /,/^(defn cmpBytes / s/(if (icmpLt ba bb)/(if (icmpGt ba bb)/' sort_positive.talma
+c4_expect_fail cmp_bytes_mask compare.talma 's/(iand (loadI8 (iadd p i)) 255)/(iand (loadI8 (iadd p i)) 1)/' compare_positive.talma
+c4_expect_fail cmp_string compare.talma '/^(defn cmpStringGo /,/^(defn cmpString / s/(if (icmpLt ba bb)/(if (icmpGt ba bb)/' compare_positive.talma
+c4_expect_not136 cmp_guard compare.talma 's/(icmpLt aLen 0)/(icmpLt aLen -1)/' trap_cmpbytes_neg_a.talma
+c4_expect_fail sort_i64_swap sort.talma 's/(if (icmpGt vb vr)/(if (icmpLt vb vr)/' sort_positive.talma
+c4_expect_fail sort_by_swap sort.talma 's/(if (icmpGt c 0)/(if (icmpLt c 0)/' sort_positive.talma
+c4_expect_fail sort_by_cmp_call sort.talma 's/(cmp vb vr)/0/' sort_positive.talma
+c4_expect_fail sort_by_best sort.talma 's/(if (icmpLt c 0) c2 child)/(if (icmpLt c 0) child c2)/' sort_positive.talma
+ok
+
+# (C4c) Boundary, traps, comparator matrix, no raw backing, no min literal.
+step "(C4c) boundary, traps, comparator matrix, no raw backing, no min literal"
+c4_compile "$SCRATCH/B" "$C4T/sort_empty_one_control.talma" "$SCRATCH/c4_sort_empty_one_control" "$SCRATCH/c4_sort_empty_one_control.clif" -I "$C4LIB" -I "$C4OLD" \
+  || fail "(C4c) sort_empty_one_control compile/link failed: $(head -1 "$SCRATCH/c4.err")"
+for label in sort_empty_one sort_empty_one_control; do
+  C4BIN="$SCRATCH/c4_$label"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c4mc.so" "$C4BIN" >/dev/null 2>"$SCRATCH/c4_$label.mem2" )
+  C4ERC=$?
+  set -e
+  [ "$C4ERC" -eq 0 ] || fail "(C4c) $label interposer run exited $C4ERC"
+done
+read _ C4OMALLOC C4OFREE C4OLIVE < <(grep '^MFL ' "$SCRATCH/c4_sort_empty_one.mem2" || true); :
+read _ C4CMALLOC C4CFREE C4CLIVE < <(grep '^MFL ' "$SCRATCH/c4_sort_empty_one_control.mem2" || true); :
+[ "${C4OMALLOC:-x}" = "${C4CMALLOC:-x}" ] || fail "(C4c) sort_empty_one MALLOC=$C4OMALLOC differs from control $C4CMALLOC"
+[ "${C4OFREE:-x}" = "${C4CFREE:-x}" ] || fail "(C4c) sort_empty_one FREE=$C4OFREE differs from control $C4CFREE"
+[ "${C4OLIVE:-0}" = "0" ] || fail "(C4c) sort_empty_one LIVE=$C4OLIVE, expected 0"
+[ "${C4OMALLOC:-0}" -gt 0 ] || fail "(C4c) sort_empty_one MALLOC=$C4OMALLOC, expected > 0"
+info "(C4c) empty/one sort/control MFL equal: $(grep '^MFL ' "$SCRATCH/c4_sort_empty_one.mem2")"
+C4TRAPS=0
+for tf in "$C4T"/trap_cmpbytes_*.talma; do
+  name=$(basename "$tf" .talma)
+  c4_compile "$SCRATCH/B" "$tf" "$SCRATCH/c4_$name" "$SCRATCH/c4_$name.clif" -I "$C4LIB" -I "$C4OLD" \
+    || fail "(C4c) $name compile/link failed: $(head -1 "$SCRATCH/c4.err")"
+  c4_run "$SCRATCH/c4_$name"
+  [ "$C4RC" -eq 136 ] || fail "(C4c) $name exited $C4RC, expected 136"
+  C4TRAPS=$((C4TRAPS + 1))
+done
+[ "$C4TRAPS" -eq 4 ] || fail "(C4c) expected 4 cmpBytes trap fixtures, saw $C4TRAPS"
+info "(C4c) 4 comparator trap fixtures all exit 136"
+C4ARRS=$(grep -o 'arr[A-Z][A-Za-z]*' "$C4LIB/std/sort.talma" | sort -u | tr '\n' ' ')
+[ "$C4ARRS" = "arrGet arrLen arrSet " ] \
+  || fail "(C4c) sort.talma uses array surface other than arrLen/arrGet/arrSet: $C4ARRS"
+! grep -qE 'mkArray|loadI|storeI|malloc|free|memcpy|extern|\(data ' "$C4LIB/std/sort.talma" \
+  || fail "(C4c) sort.talma accesses raw backing or forbidden form"
+if grep -R -q -- '-9223372036854775808' "$C4LIB/std/compare.talma" "$C4LIB/std/sort.talma" "$C4T"; then
+  fail "(C4c) signed i64 min literal present in c4 source or fixtures"
+fi
+grep -Fq '(fn ((x i64) (y i64)) i64 0)' "$C4T/sort_boundary.talma" \
+  || fail "(C4c) boundary fixture missing comparator-0 multiset case"
+grep -Fq 'countVal s 1 4' "$C4T/sort_boundary.talma" \
+  || fail "(C4c) boundary fixture missing multiset count assertion"
+info "(C4c) no raw backing access in sort.talma; arr calls only arrLen/arrGet/arrSet; no signed min literal; equal-key case checks multiset not stable order"
+ok
+
+# (C4d) Fixed point, c4/c3 source/seed identity, seed hash, policies.
+step "(C4d) fixed point, c4/c3 source/seed identity, policies"
+cmp -s "$ROOT/talma_c4/src/compiler.talma" "$ROOT/talma_c3/src/compiler.talma" \
+  || fail "(C4d) c4 source differs from c3 source"
+cmp -s "$ROOT/talma_c4/frozen.clif" "$ROOT/talma_c3/frozen.clif" \
+  || fail "(C4d) c4 frozen seed differs from c3 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C4d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C4d) gate (8) differs"
+[ -f "$ROOT/talma_c4/frozen.clif" ] || fail "(C4d) talma_c4/frozen.clif missing"
+cmp -s "$ROOT/talma_c4/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C4d) c4 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c4/frozen.clif")" -eq 1104842 ] \
+  || fail "(C4d) c4 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C4SEEDHASH=$(sha256sum "$ROOT/talma_c4/frozen.clif" | awk '{print $1}')
+  [ "$C4SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C4d) c4 frozen seed sha256 is $C4SEEDHASH"
+  C4SRCHASH=$(sha256sum "$ROOT/talma_c4/src/compiler.talma" | awk '{print $1}')
+  [ "$C4SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C4d) c4 source sha256 is $C4SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C4LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C4d) prior c1/c2/c3 module hash changed for $file: $got"
+  done <<'C4D_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+C4D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C4OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C4d) old stdlib hash changed for $file: $got"
+  done <<'C4D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C4D_OLDHASHES
+else
+  info "(C4d) sha256sum unavailable — c4 seed/source/prior/old hash checks skipped"
+fi
+PRE4=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE4" -eq 0 ] || fail "(C4d) own clif has $PRE4 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C4d) c4 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c4_self.clif"
+cmp -s "$SCRATCH/c4_self.clif" "$ROOT/talma_c4/frozen.clif" \
+  || fail "(C4d) c4 frozen seed self-reproduction differs"
+C4DMOD=$(ls "$C4LIB/std" | sort | tr '\n' ' ')
+[ "$C4DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C4d) talma_collections/lib/std module set differs: $C4DMOD"
+info "(C4d) c4/c3 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, module/old hashes ok"
+ok
+
+# ===========================================================================
+# TALMA_C5 own feature gates: generic ordered Map (std/map), library-only.
+# ===========================================================================
+C5T="$ROOT/talma_c5/test"
+C5LIB="$ROOT/talma_collections/lib"
+C5OLD="$ROOT/talma_stdlib/lib"
+
+c5_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c5.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c5.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c5.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c5_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c5.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c5_run() { # $1=binary -> sets C5RC
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c5.out" 2>"$SCRATCH/c5.rerr" ) 2>/dev/null
+  C5RC=$?
+  set -e
+  return 0
+}
+
+c5_mutlib() { # $1=name $2=module-file $3=sed-expr -> sets C5MUT
+  local name=$1 file=$2 expr=$3
+  C5MUT="$SCRATCH/c5_mut_$name"
+  rm -rf "$C5MUT"
+  mkdir -p "$C5MUT/std"
+  cp "$C5LIB/std/"*.talma "$C5MUT/std/"
+  sed "$expr" "$C5LIB/std/$file" > "$C5MUT/std/$file"
+  if cmp -s "$C5LIB/std/$file" "$C5MUT/std/$file"; then
+    fail "(C5b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c5_expect_fail() { # $1=name $2=module-file $3=sed-expr $4=fixture
+  local name=$1 file=$2 expr=$3 fixture=$4
+  c5_mutlib "$name" "$file" "$expr"
+  if c5_compile "$SCRATCH/B" "$C5T/$fixture" "$SCRATCH/c5_f_$name" "$SCRATCH/c5_f_$name.clif" -I "$C5MUT" -I "$C5OLD"; then
+    c5_run "$SCRATCH/c5_f_$name"
+    [ "$C5RC" -ne 0 ] || fail "(C5b fault $name) fixture still exited 0 under mutation"
+    info "(C5b fault $name) fixture failed rc=$C5RC under mutation"
+  else
+    info "(C5b fault $name) fixture compile failed under mutation"
+  fi
+}
+
+# (C5a) Module set, contracts, standalone compile, prior hashes, fixtures,
+# before-failing arms.
+step "(C5a) c5 modules: set, contracts, standalone, hashes, fixtures, before-failing"
+C5MOD=$(ls "$C5LIB/std" | sort | tr '\n' ' ')
+[ "$C5MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C5a) talma_collections/lib/std module set differs: $C5MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C5LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C5a) prior or map module hash changed for $file: $got"
+  done <<'C5A_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+C5A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C5OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C5a) old stdlib hash changed for $file: $got"
+  done <<'C5A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C5A_OLDHASHES
+else
+  info "(C5a) sha256sum unavailable — hash checks skipped"
+fi
+C5NORM=$(tr '\n' ' ' < "$C5LIB/std/map.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C5NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C5a) map.talma must have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C5NORM")" = "(export Map mapLookup mapInsert mapRemove)" ] \
+  || fail "(C5a) map.talma export list differs from settled contract"
+[ "$(grep -o '(use "[^"]*")' <<< "$C5NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C5a) map.talma import count is not 1"
+grep -Fq '(use "std/option")' <<< "$C5NORM" \
+  || fail "(C5a) map.talma missing use std/option"
+[ "$(grep -o '(extern "[^"]*"' <<< "$C5NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C5a) map.talma extern count is not 1"
+grep -Fq '(extern "malloc" ((size i64)) ptr)' <<< "$C5NORM" \
+  || fail "(C5a) map.talma missing malloc extern"
+[ "$(grep -o '(data ' <<< "$C5NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C5a) map.talma must have exactly one data form"
+grep -Fq '(data (Map K V) (MapEmpty) (MapNode (key K) (val V) (left (Map K V)) (right (Map K V)) (height i64)))' <<< "$C5NORM" \
+  || fail "(C5a) map.talma data declaration differs from settled contract"
+if grep -qE 'Result|Error' "$C5LIB/std/map.talma"; then
+  fail "(C5a) map.talma mentions Result or Error"
+fi
+if grep -qE 'mapSize|mapKeys|mapFold|mapClear|mapData|mapIter|fold' "$C5LIB/std/map.talma"; then
+  fail "(C5a) map.talma adds a forbidden Map API surface"
+fi
+if grep -qE 'loadI|storeI|mkMap|memcpy|\(extern "free"|\(extern "exit"' "$C5LIB/std/map.talma"; then
+  fail "(C5a) map.talma exposes raw backing or forbidden extern surface"
+fi
+[ "$(grep -o 'ptr' "$C5LIB/std/map.talma" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C5a) map.talma ptr mention is not only the malloc extern"
+! grep -q 'mapNodeKey\|mapNodeVal\|mapNodeLeft\|mapNodeRight\|mapNodeHeight' <<< "$(grep -o '(export [^)]*)' <<< "$C5NORM")" \
+  || fail "(C5a) map.talma exports private helper or accessor call surface"
+c5_compile_only "$SCRATCH/B" "$C5LIB/std/map.talma" "$SCRATCH/c5_map_alone.clif" -I "$C5LIB" \
+  || fail "(C5a) std/map standalone compile failed: $(head -1 "$SCRATCH/c5.err")"
+[ -s "$SCRATCH/c5_map_alone.clif" ] || fail "(C5a) std/map standalone emit empty"
+for sym in \
+  'function %v$$map$$MapEmpty$i64$i64()' \
+  'function %v$$map$$MapNode$i64$i64(' \
+  'function %v$$map$$MapNode$i64$i64Key(' \
+  'function %v$$map$$MapNode$i64$i64Val(' \
+  'function %v$$map$$MapNode$i64$i64Left(' \
+  'function %v$$map$$MapNode$i64$i64Right(' \
+  'function %v$$map$$MapNode$i64$i64Height(' \
+  'function %talmaDropT$$map$$Map$i64$i64('; do
+  grep -Fq "$sym" "$SCRATCH/c5_map_alone.clif" \
+    || fail "(C5a) standalone map clif missing $sym"
+done
+sed -n '/function %v\$\$map\$\$MapEmpty\$i64\$i64()/,/^}/p' "$SCRATCH/c5_map_alone.clif" > "$SCRATCH/c5_empty_fn.clif"
+[ -s "$SCRATCH/c5_empty_fn.clif" ] || fail "(C5a) MapEmpty constructor body missing"
+! grep -q 'malloc' "$SCRATCH/c5_empty_fn.clif" \
+  || fail "(C5a) MapEmpty constructor allocates"
+grep -Fq 'bor' "$SCRATCH/c5_empty_fn.clif" \
+  || fail "(C5a) MapEmpty constructor is not the tagged immediate"
+sed -n '/function %v\$\$map\$\$MapNode\$i64\$i64(/,/^}/p' "$SCRATCH/c5_map_alone.clif" > "$SCRATCH/c5_node_fn.clif"
+[ -s "$SCRATCH/c5_node_fn.clif" ] || fail "(C5a) MapNode constructor body missing"
+grep -Fq 'iconst.i64 56' "$SCRATCH/c5_node_fn.clif" \
+  || fail "(C5a) MapNode cell size is not 56"
+for fixture in use_map map_positive map_boundary map_string_drop map_absent_remove map_absent_control map_alloc_shapes; do
+  c5_compile "$SCRATCH/B" "$C5T/$fixture.talma" "$SCRATCH/c5_$fixture" "$SCRATCH/c5_$fixture.clif" -I "$C5LIB" -I "$C5OLD" \
+    || fail "(C5a) $fixture compile/link failed: $(head -1 "$SCRATCH/c5.err")"
+  c5_run "$SCRATCH/c5_$fixture"
+  [ "$C5RC" -eq 0 ] || fail "(C5a) $fixture exited $C5RC"
+done
+for sym in \
+  'function %D$$std_2fmap$$mapLookup$i64$i64(' \
+  'function %D$$std_2fmap$$mapLookup$String$String(' \
+  'function %D$$std_2fmap$$mapInsert$i64$i64(' \
+  'function %D$$std_2fmap$$mapInsert$String$String(' \
+  'function %D$$std_2fmap$$mapRemove$i64$i64(' \
+  'function %D$$std_2fmap$$mapRemove$String$String(' \
+  'function %v$$std_2fmap$$MapEmpty$String$String()' \
+  'function %v$$std_2fmap$$MapNode$String$String(' \
+  'function %v$$std_2fmap$$MapNode$String$StringKey(' \
+  'function %v$$std_2fmap$$MapNode$String$StringVal(' \
+  'function %v$$std_2fmap$$MapNode$String$StringLeft(' \
+  'function %v$$std_2fmap$$MapNode$String$StringRight(' \
+  'function %v$$std_2fmap$$MapNode$String$StringHeight('; do
+  grep -Fq "$sym" "$SCRATCH/c5_map_positive.clif" \
+    || fail "(C5a) map_positive clif missing $sym"
+done
+for pat in '(mapLookup i64 i64' '(mapLookup String String' '(mapInsert i64 i64' '(mapInsert String String' '(mapRemove i64 i64' '(mapRemove String String'; do
+  grep -Fq "$pat" "$C5T/map_positive.talma" \
+    || fail "(C5a) map_positive missing explicit generic call: $pat"
+done
+grep -Fq '(mapEmpty i64 i64)' "$C5T/map_positive.talma" \
+  || fail "(C5a) map_positive missing mapEmpty constructor call"
+grep -Fq '(mapNode i64 i64' "$C5T/map_positive.talma" \
+  || fail "(C5a) map_positive missing mapNode constructor call"
+grep -Fq '(cmpI64 a b)' "$C5T/map_positive.talma" \
+  || fail "(C5a) map_positive missing cmpI64 comparator lambda"
+grep -Fq '(cmpString a b)' "$C5T/map_positive.talma" \
+  || fail "(C5a) map_positive missing cmpString comparator lambda"
+mkdir -p "$SCRATCH/c5_c4only/std" "$SCRATCH/c5_emptyI"
+for m in array buffer compare error option result sort; do
+  cp "$C5LIB/std/$m.talma" "$SCRATCH/c5_c4only/std/"
+done
+for label in c4only old empty; do
+  case "$label" in
+    c4only) C5BFROOT="$SCRATCH/c5_c4only" ;;
+    old)    C5BFROOT="$C5OLD" ;;
+    empty)  C5BFROOT="$SCRATCH/c5_emptyI" ;;
+  esac
+  if c5_compile_only "$SCRATCH/B" "$C5T/use_map.talma" "$SCRATCH/c5_bf_$label.clif" -I "$C5BFROOT"; then
+    fail "(C5a before-failing) use_map compiled under $label root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c5.err" \
+    || fail "(C5a before-failing) use_map $label root stderr missing module not found: $(head -1 "$SCRATCH/c5.err")"
+  grep -Fq 'std/map' "$SCRATCH/c5.err" \
+    || fail "(C5a before-failing) use_map $label root stderr did not name std/map: $(head -1 "$SCRATCH/c5.err")"
+done
+info "(C5a) c5 modules, contracts, standalone, prior/old hashes, fixtures, before-failing ok"
+ok
+
+# (C5b) Interposer, Valgrind, comparator/rotation/drop fault arms.
+step "(C5b) interposer, Valgrind, comparator/rotation/drop fire-on-fault arms"
+cat > "$SCRATCH/c5mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c5mc.so" "$SCRATCH/c5mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C5b) interposer build failed"
+C5BIN="$SCRATCH/c5_map_string_drop"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c5mc.so" "$C5BIN" >"$SCRATCH/c5_drop.out" 2>"$SCRATCH/c5_drop.mem" )
+C5MRC=$?
+set -e
+[ "$C5MRC" -eq 0 ] || fail "(C5b) map_string_drop interposer run exited $C5MRC"
+read _ C5MALLOC C5FREE C5LIVE < <(grep '^MFL ' "$SCRATCH/c5_drop.mem" || true); :
+[ "${C5MALLOC:-x}" = "${C5FREE:-x}" ] \
+  || fail "(C5b) map_string_drop MALLOC=$C5MALLOC FREE=$C5FREE, expected equal"
+[ "${C5LIVE:-x}" = "0" ] || fail "(C5b) map_string_drop LIVE=$C5LIVE, expected 0"
+[ "${C5MALLOC:-0}" -gt 0 ] || fail "(C5b) map_string_drop MALLOC=$C5MALLOC, expected > 0"
+info "map_string_drop MFL: $(grep '^MFL ' "$SCRATCH/c5_drop.mem")"
+if command -v valgrind >/dev/null 2>&1; then
+  C5VGVER=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$C5BIN" >/dev/null 2>"$SCRATCH/c5_drop.vg" \
+    || fail "(C5b) valgrind errors on map_string_drop: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c5_drop.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c5_drop.vg" || fail "(C5b) valgrind map_string_drop summary not 0 errors"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/c5_drop.vg" || fail "(C5b) valgrind map_string_drop invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c5_drop.vg" || fail "(C5b) valgrind map_string_drop definite leak"
+  info "valgrind $C5VGVER clean on map_string_drop ($(grep 'ERROR SUMMARY' "$SCRATCH/c5_drop.vg" | head -1))"
+else
+  info "valgrind not installed — C5b memcheck arm skipped on this host"
+fi
+info "(C5b) instrument limits: interposer counts malloc/free only and cannot attribute a field leak; valgrind cannot see RC imbalance; Map cells use existing drop synthesis and no new cell/drop rule; T18 reuse is not claimed; comparator closure allocation is caller-side and outside Map; comparator total-order violation is a caller contract error and does not make the Map memory-unsafe; fixed point is blind to library modules"
+C5CI=$(grep -c 'call_indirect' "$SCRATCH/c5_map_positive.clif" || true)
+[ "${C5CI:-0}" -ge 4 ] || fail "(C5b) comparator call path not exercised in map_positive clif (call_indirect=$C5CI)"
+c5_expect_fail cmp_eq_lookup map.talma '/^(defn (mapLookup /,/^(defn (mapHas / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' map_positive.talma
+c5_expect_fail cmp_eq_insert map.talma '/^(defn (mapInsertGo /,/^(defn (mapLookup / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' map_positive.talma
+c5_expect_fail cmp_eq_remove map.talma '/^(defn (mapRemoveGo /,/^(defn (mapInsert / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' map_positive.talma
+c5_expect_fail rotation_left map.talma 's/(if (icmpGt (isub hl hr) 1)/(if (icmpGt (isub hl hr) 5)/' map_boundary.talma
+c5_expect_fail balance_dir map.talma 's/(icmpGe llh lrh)/(icmpLt llh lrh)/' map_boundary.talma
+c5_expect_fail height_update map.talma 's/(iadd 1 (if (icmpGt hl hr) hl hr))/(iadd 0 (if (icmpGt hl hr) hl hr))/' map_boundary.talma
+c5_expect_fail variant_node map.talma 's/MapNode/MapBranch/g' map_positive.talma
+c5_expect_fail variant_empty map.talma 's/MapEmpty/MapNil/g' map_positive.talma
+c5_mutlib drop_field map.talma 's/(key K)/(key i64)/; s/(val V)/(val i64)/'
+if c5_compile "$SCRATCH/B" "$C5T/map_string_drop.talma" "$SCRATCH/c5_f_drop_field" "$SCRATCH/c5_f_drop_field.clif" -I "$C5MUT" -I "$C5OLD"; then
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c5mc.so" "$SCRATCH/c5_f_drop_field" >/dev/null 2>"$SCRATCH/c5_f_drop_field.mem" )
+  C5FDRC=$?
+  set -e
+  read _ C5FDM C5FDF C5FDL < <(grep '^MFL ' "$SCRATCH/c5_f_drop_field.mem" || true); :
+  C5FDL=${C5FDL:-0}
+  C5FIRE=0
+  if [ "$C5FDRC" -ne 0 ] || [ "$C5FDL" -gt 0 ]; then C5FIRE=1; fi
+  if [ "$C5FIRE" -eq 0 ] && command -v valgrind >/dev/null 2>&1; then
+    set +e
+    valgrind --leak-check=full "$SCRATCH/c5_f_drop_field" >/dev/null 2>"$SCRATCH/c5_f_drop_field.vg"
+    C5FDVG=$?
+    set -e
+    if [ "$C5FDVG" -ne 0 ] || grep -qE 'Invalid (read|write)' "$SCRATCH/c5_f_drop_field.vg"; then C5FIRE=1; fi
+  fi
+  [ "$C5FIRE" -eq 1 ] || fail "(C5b fault drop_field) map_string_drop still clean (rc=$C5FDRC LIVE=$C5FDL); dead fault"
+  info "(C5b fault drop_field) map_string_drop fired rc=$C5FDRC LIVE=$C5FDL"
+else
+  info "(C5b fault drop_field) map_string_drop compile failed under mutation"
+fi
+ok
+
+# (C5c) Boundary/AVL, absent-remove no-allocation, ownership, diagnostics.
+step "(C5c) boundary/AVL, absent-remove no-allocation, ownership, diagnostics"
+c5_run "$SCRATCH/c5_map_boundary"
+[ "$C5RC" -eq 0 ] || fail "(C5c) map_boundary exited $C5RC"
+c5_run "$SCRATCH/c5_map_positive"
+[ "$C5RC" -eq 0 ] || fail "(C5c) map_positive exited $C5RC"
+for label in map_absent_remove map_absent_control; do
+  C5BIN="$SCRATCH/c5_$label"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c5mc.so" "$C5BIN" >/dev/null 2>"$SCRATCH/c5_$label.mem2" )
+  C5ERC=$?
+  set -e
+  [ "$C5ERC" -eq 0 ] || fail "(C5c) $label interposer run exited $C5ERC"
+  read _ C5RMALLOC C5RFREE C5RLIVE < <(grep '^MFL ' "$SCRATCH/c5_$label.mem2" || true); :
+  [ "${C5RMALLOC:-x}" = "${C5RFREE:-x}" ] \
+    || fail "(C5c) $label MALLOC=$C5RMALLOC FREE=$C5RFREE, expected equal"
+  [ "${C5RLIVE:-x}" = "0" ] || fail "(C5c) $label LIVE=$C5RLIVE, expected 0"
+  [ "${C5RMALLOC:-0}" -gt 0 ] || fail "(C5c) $label MALLOC=$C5RMALLOC, expected > 0"
+done
+read _ C5AM C5AF C5AL < <(grep '^MFL ' "$SCRATCH/c5_map_absent_remove.mem2" || true); :
+read _ C5CM C5CF C5CL < <(grep '^MFL ' "$SCRATCH/c5_map_absent_control.mem2" || true); :
+[ "${C5AM:-x}" = "${C5CM:-x}" ] || fail "(C5c) absent remove MALLOC=$C5AM differs from control $C5CM"
+[ "${C5AF:-x}" = "${C5CF:-x}" ] || fail "(C5c) absent remove FREE=$C5AF differs from control $C5CF"
+info "(C5c) absent remove/control MFL equal: $(grep '^MFL ' "$SCRATCH/c5_map_absent_remove.mem2")"
+C5BIN="$SCRATCH/c5_map_alloc_shapes"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c5mc.so" "$C5BIN" >/dev/null 2>"$SCRATCH/c5_map_alloc_shapes.mem2" )
+C5ASRC=$?
+set -e
+[ "$C5ASRC" -eq 0 ] || fail "(C5c) map_alloc_shapes interposer run exited $C5ASRC"
+read _ C5ASM C5ASF C5ASL < <(grep '^MFL ' "$SCRATCH/c5_map_alloc_shapes.mem2" || true); :
+[ "${C5ASM:-x}" = "${C5ASF:-x}" ] || fail "(C5c) map_alloc_shapes MALLOC=$C5ASM FREE=$C5ASF, expected equal"
+[ "${C5ASL:-x}" = "0" ] || fail "(C5c) map_alloc_shapes LIVE=$C5ASL, expected 0"
+[ "${C5ASM:-0}" -gt 0 ] || fail "(C5c) map_alloc_shapes MALLOC=$C5ASM, expected > 0"
+info "map_alloc_shapes MFL: $(grep '^MFL ' "$SCRATCH/c5_map_alloc_shapes.mem2")"
+info "(C5c) AVL invariant/order/balance fixtures exit 0; shared old/new map validity checked; absent remove allocates no new MapNode (MFL equal to control); MapEmpty immediate verified in C5a; String key/value/shared-tree drop clean in C5b; module contract/no extra exports/no raw pointer surfaces verified in C5a; no Map trap fixtures (Map has no bounds/Result/trap API), comparator total-order violation is a caller contract error and not memory-unsafe"
+ok
+
+# (C5d) Fixed point, c5/c4 source/seed identity, seed hash, policies.
+step "(C5d) fixed point, c5/c4 source/seed identity, policies"
+cmp -s "$ROOT/talma_c5/src/compiler.talma" "$ROOT/talma_c4/src/compiler.talma" \
+  || fail "(C5d) c5 source differs from c4 source"
+cmp -s "$ROOT/talma_c5/frozen.clif" "$ROOT/talma_c4/frozen.clif" \
+  || fail "(C5d) c5 frozen seed differs from c4 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C5d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C5d) gate (8) differs"
+[ -f "$ROOT/talma_c5/frozen.clif" ] || fail "(C5d) talma_c5/frozen.clif missing"
+cmp -s "$ROOT/talma_c5/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C5d) c5 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c5/frozen.clif")" -eq 1104842 ] \
+  || fail "(C5d) c5 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C5SEEDHASH=$(sha256sum "$ROOT/talma_c5/frozen.clif" | awk '{print $1}')
+  [ "$C5SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C5d) c5 frozen seed sha256 is $C5SEEDHASH"
+  C5SRCHASH=$(sha256sum "$ROOT/talma_c5/src/compiler.talma" | awk '{print $1}')
+  [ "$C5SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C5d) c5 source sha256 is $C5SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C5LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C5d) prior c1/c2/c3/c4 module hash changed for $file: $got"
+  done <<'C5D_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+C5D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C5OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C5d) old stdlib hash changed for $file: $got"
+  done <<'C5D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C5D_OLDHASHES
+else
+  info "(C5d) sha256sum unavailable — c5 seed/source/prior/old hash checks skipped"
+fi
+PRE5=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE5" -eq 0 ] || fail "(C5d) own clif has $PRE5 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C5d) c5 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c5_self.clif"
+cmp -s "$SCRATCH/c5_self.clif" "$ROOT/talma_c5/frozen.clif" \
+  || fail "(C5d) c5 frozen seed self-reproduction differs"
+C5DMOD=$(ls "$C5LIB/std" | sort | tr '\n' ' ')
+[ "$C5DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C5d) talma_collections/lib/std module set differs: $C5DMOD"
+info "(C5d) c5/c4 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, module/old hashes ok"
+ok
+
+# ===========================================================================
+# TALMA_C6 own feature gates: generic ordered Set (std/set), library-only,
+# with Map+Set coexistence.
+# ===========================================================================
+C6T="$ROOT/talma_c6/test"
+C6LIB="$ROOT/talma_collections/lib"
+C6OLD="$ROOT/talma_stdlib/lib"
+
+c6_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c6.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c6.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c6.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c6_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c6.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c6_run() { # $1=binary -> sets C6RC
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$1" > "$SCRATCH/c6.out" 2>"$SCRATCH/c6.rerr" ) 2>/dev/null
+  C6RC=$?
+  set -e
+  return 0
+}
+
+c6_mutlib() { # $1=name $2=module-file $3=sed-expr -> sets C6MUT
+  local name=$1 file=$2 expr=$3
+  C6MUT="$SCRATCH/c6_mut_$name"
+  rm -rf "$C6MUT"
+  mkdir -p "$C6MUT/std"
+  cp "$C6LIB/std/"*.talma "$C6MUT/std/"
+  sed "$expr" "$C6LIB/std/$file" > "$C6MUT/std/$file"
+  if cmp -s "$C6LIB/std/$file" "$C6MUT/std/$file"; then
+    fail "(C6b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c6_expect_fail() { # $1=name $2=module-file $3=sed-expr $4=fixture
+  local name=$1 file=$2 expr=$3 fixture=$4
+  c6_mutlib "$name" "$file" "$expr"
+  if c6_compile "$SCRATCH/B" "$C6T/$fixture.talma" "$SCRATCH/c6_f_$name" "$SCRATCH/c6_f_$name.clif" -I "$C6MUT" -I "$C6OLD"; then
+    c6_run "$SCRATCH/c6_f_$name"
+    [ "$C6RC" -ne 0 ] || fail "(C6b fault $name) fixture still exited 0 under mutation"
+    info "(C6b fault $name) fixture failed rc=$C6RC under mutation"
+  else
+    info "(C6b fault $name) fixture compile failed under mutation"
+  fi
+}
+
+# (C6a) Module set, contracts, standalone compile, hashes, fixtures,
+# before-failing arms.
+step "(C6a) c6 modules: set, contracts, standalone, hashes, fixtures, before-failing"
+C6MOD=$(ls "$C6LIB/std" | sort | tr '\n' ' ')
+[ "$C6MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C6a) talma_collections/lib/std module set differs: $C6MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C6LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C6a) module hash changed for $file: $got"
+  done <<'C6A_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+C6A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C6OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C6a) old stdlib hash changed for $file: $got"
+  done <<'C6A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C6A_OLDHASHES
+else
+  info "(C6a) sha256sum unavailable — hash checks skipped"
+fi
+C6NORM=$(tr '\n' ' ' < "$C6LIB/std/set.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C6NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C6a) set.talma must have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$C6NORM")" = "(export Set setContains setInsert setRemove)" ] \
+  || fail "(C6a) set.talma export list differs from settled contract"
+[ "$(grep -o '(use "[^"]*")' <<< "$C6NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(C6a) set.talma must have zero use forms"
+if grep -qF '(use "' <<< "$C6NORM"; then
+  fail "(C6a) set.talma has a use form"
+fi
+if grep -qE 'std/option|Option|Result|Error' "$C6LIB/std/set.talma"; then
+  fail "(C6a) set.talma mentions std/option, Option, Result, or Error"
+fi
+[ "$(grep -o '(extern "[^"]*"' <<< "$C6NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C6a) set.talma extern count is not 1"
+grep -Fq '(extern "malloc" ((size i64)) ptr)' <<< "$C6NORM" \
+  || fail "(C6a) set.talma missing malloc extern"
+[ "$(grep -o '(data ' <<< "$C6NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C6a) set.talma must have exactly one data form"
+grep -Fq '(data (Set K) (SetEmpty) (SetNode (key K) (left (Set K)) (right (Set K)) (height i64)))' <<< "$C6NORM" \
+  || fail "(C6a) set.talma data declaration differs from settled contract"
+if grep -qE 'setSize|setKeys|setFold|setClear|setData|setIter|union|intersect|diff|fold' "$C6LIB/std/set.talma"; then
+  fail "(C6a) set.talma adds a forbidden Set API surface"
+fi
+if grep -qE 'loadI|storeI|memcpy|\(extern "free"|\(extern "exit"' "$C6LIB/std/set.talma"; then
+  fail "(C6a) set.talma exposes raw backing or forbidden extern surface"
+fi
+[ "$(grep -o 'ptr' "$C6LIB/std/set.talma" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C6a) set.talma ptr mention is not only the malloc extern"
+! grep -q 'setNodeKey\|setNodeLeft\|setNodeRight\|setNodeHeight\|setBootstrapEmpty\|setHeight\|setMake\|setBalance\|setInsertGo\|setRemoveGo\|setRemoveMin\|setMinKey' <<< "$(grep -o '(export [^)]*)' <<< "$C6NORM")" \
+  || fail "(C6a) set.talma exports private helper or accessor call surface"
+c6_compile_only "$SCRATCH/B" "$C6LIB/std/set.talma" "$SCRATCH/c6_set_alone.clif" -I "$C6LIB" \
+  || fail "(C6a) std/set standalone compile failed: $(head -1 "$SCRATCH/c6.err")"
+[ -s "$SCRATCH/c6_set_alone.clif" ] || fail "(C6a) std/set standalone emit empty"
+for sym in \
+  'function %v$$set$$SetEmpty$i64()' \
+  'function %v$$set$$SetNode$i64(' \
+  'function %v$$set$$SetNode$i64Key(' \
+  'function %v$$set$$SetNode$i64Left(' \
+  'function %v$$set$$SetNode$i64Right(' \
+  'function %v$$set$$SetNode$i64Height(' \
+  'function %talmaDropT$$set$$Set$i64('; do
+  grep -Fq "$sym" "$SCRATCH/c6_set_alone.clif" \
+    || fail "(C6a) standalone set clif missing $sym"
+done
+sed -n '/function %v\$\$set\$\$SetEmpty\$i64()/,/^}/p' "$SCRATCH/c6_set_alone.clif" > "$SCRATCH/c6_empty_fn.clif"
+[ -s "$SCRATCH/c6_empty_fn.clif" ] || fail "(C6a) SetEmpty constructor body missing"
+! grep -q 'malloc' "$SCRATCH/c6_empty_fn.clif" \
+  || fail "(C6a) SetEmpty constructor allocates"
+grep -Fq 'bor' "$SCRATCH/c6_empty_fn.clif" \
+  || fail "(C6a) SetEmpty constructor is not the tagged immediate"
+sed -n '/function %v\$\$set\$\$SetNode\$i64(/,/^}/p' "$SCRATCH/c6_set_alone.clif" > "$SCRATCH/c6_node_fn.clif"
+[ -s "$SCRATCH/c6_node_fn.clif" ] || fail "(C6a) SetNode constructor body missing"
+grep -Fq 'iconst.i64 48' "$SCRATCH/c6_node_fn.clif" \
+  || fail "(C6a) SetNode cell size is not 48"
+for fixture in use_set set_positive set_boundary set_string_drop set_absent_remove set_absent_control set_duplicate_insert set_duplicate_control set_alloc_shapes set_option_only map_set_coexist; do
+  c6_compile "$SCRATCH/B" "$C6T/$fixture.talma" "$SCRATCH/c6_$fixture" "$SCRATCH/c6_$fixture.clif" -I "$C6LIB" -I "$C6OLD" \
+    || fail "(C6a) $fixture compile/link failed: $(head -1 "$SCRATCH/c6.err")"
+  c6_run "$SCRATCH/c6_$fixture"
+  [ "$C6RC" -eq 0 ] || fail "(C6a) $fixture exited $C6RC"
+done
+for sym in \
+  'function %D$$std_2fset$$setContains$i64(' \
+  'function %D$$std_2fset$$setContains$String(' \
+  'function %D$$std_2fset$$setInsert$i64(' \
+  'function %D$$std_2fset$$setInsert$String(' \
+  'function %D$$std_2fset$$setRemove$i64(' \
+  'function %D$$std_2fset$$setRemove$String(' \
+  'function %v$$std_2fset$$SetEmpty$String()' \
+  'function %v$$std_2fset$$SetNode$String(' \
+  'function %v$$std_2fset$$SetNode$StringKey(' \
+  'function %v$$std_2fset$$SetNode$StringLeft(' \
+  'function %v$$std_2fset$$SetNode$StringRight(' \
+  'function %v$$std_2fset$$SetNode$StringHeight('; do
+  grep -Fq "$sym" "$SCRATCH/c6_set_positive.clif" \
+    || fail "(C6a) set_positive clif missing $sym"
+done
+for pat in '(setContains i64' '(setContains String' '(setInsert i64' '(setInsert String' '(setRemove i64' '(setRemove String'; do
+  grep -Fq "$pat" "$C6T/set_positive.talma" \
+    || fail "(C6a) set_positive missing explicit generic call: $pat"
+done
+grep -Fq '(setEmpty i64)' "$C6T/set_positive.talma" \
+  || fail "(C6a) set_positive missing setEmpty i64 constructor call"
+grep -Fq '(setEmpty String)' "$C6T/set_positive.talma" \
+  || fail "(C6a) set_positive missing setEmpty String constructor call"
+grep -Fq '(setNode i64' "$C6T/set_positive.talma" \
+  || fail "(C6a) set_positive missing setNode constructor call"
+grep -Fq '(cmpI64 a b)' "$C6T/set_positive.talma" \
+  || fail "(C6a) set_positive missing cmpI64 comparator lambda"
+grep -Fq '(cmpString a b)' "$C6T/set_positive.talma" \
+  || fail "(C6a) set_positive missing cmpString comparator lambda"
+for sym in \
+  'function %v$$std_2fmap$$MapNode$i64$i64(' \
+  'function %v$$std_2fmap$$MapNode$i64$i64Key(' \
+  'function %v$$std_2fmap$$MapNode$i64$i64Val(' \
+  'function %v$$std_2fmap$$MapNode$i64$i64Left(' \
+  'function %v$$std_2fmap$$MapNode$i64$i64Right(' \
+  'function %v$$std_2fmap$$MapNode$i64$i64Height(' \
+  'function %v$$std_2fmap$$MapEmpty$i64$i64()' \
+  'function %v$$std_2fset$$SetNode$i64(' \
+  'function %v$$std_2fset$$SetNode$i64Key(' \
+  'function %v$$std_2fset$$SetNode$i64Left(' \
+  'function %v$$std_2fset$$SetNode$i64Right(' \
+  'function %v$$std_2fset$$SetNode$i64Height(' \
+  'function %v$$std_2fset$$SetEmpty$i64()' \
+  'function %D$$std_2fmap$$mapLookup$i64$i64(' \
+  'function %D$$std_2fmap$$mapInsert$i64$i64(' \
+  'function %D$$std_2fmap$$mapRemove$i64$i64(' \
+  'function %D$$std_2fset$$setContains$i64(' \
+  'function %D$$std_2fset$$setInsert$i64(' \
+  'function %D$$std_2fset$$setRemove$i64(' \
+  'function %talmaDropT$$std_2fmap$$Map$i64$i64(' \
+  'function %talmaDropT$$std_2fset$$Set$i64(' \
+  'function %talmaDropT$$std_2fmap$$Map$String$String(' \
+  'function %talmaDropT$$std_2fset$$Set$String('; do
+  grep -Fq "$sym" "$SCRATCH/c6_map_set_coexist.clif" \
+    || fail "(C6a) map_set_coexist clif missing $sym"
+done
+mkdir -p "$SCRATCH/c6_c5only/std" "$SCRATCH/c6_emptyI"
+for m in array buffer compare error map option result sort; do
+  cp "$C6LIB/std/$m.talma" "$SCRATCH/c6_c5only/std/"
+done
+for label in c5only old empty; do
+  case "$label" in
+    c5only) C6BFROOT="$SCRATCH/c6_c5only" ;;
+    old)    C6BFROOT="$C6OLD" ;;
+    empty)  C6BFROOT="$SCRATCH/c6_emptyI" ;;
+  esac
+  if c6_compile_only "$SCRATCH/B" "$C6T/use_set.talma" "$SCRATCH/c6_bf_$label.clif" -I "$C6BFROOT"; then
+    fail "(C6a before-failing) use_set compiled under $label root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c6.err" \
+    || fail "(C6a before-failing) use_set $label root stderr missing module not found: $(head -1 "$SCRATCH/c6.err")"
+  grep -Fq 'std/set' "$SCRATCH/c6.err" \
+    || fail "(C6a before-failing) use_set $label root stderr did not name std/set: $(head -1 "$SCRATCH/c6.err")"
+done
+for col in Empty Node; do
+  C6COL="$SCRATCH/c6_col_$col"
+  mkdir -p "$C6COL/std"
+  cp "$C6LIB/std/"*.talma "$C6COL/std/"
+  if [ "$col" = "Empty" ]; then
+    sed 's/MapEmpty/Empty/g; s/mapEmpty/empty/g; s/MapNode/Node/g; s/mapNode/node/g' "$C6LIB/std/map.talma" > "$C6COL/std/map.talma"
+    sed 's/SetEmpty/Empty/g; s/setEmpty/empty/g; s/SetNode/Node/g; s/setNode/node/g' "$C6LIB/std/set.talma" > "$C6COL/std/set.talma"
+  else
+    sed 's/MapNode/Node/g; s/mapNode/node/g' "$C6LIB/std/map.talma" > "$C6COL/std/map.talma"
+    sed 's/SetNode/Node/g; s/setNode/node/g' "$C6LIB/std/set.talma" > "$C6COL/std/set.talma"
+  fi
+  cmp -s "$C6LIB/std/map.talma" "$C6COL/std/map.talma" \
+    && fail "(C6a before-failing) $col map sed matched nothing"
+  cmp -s "$C6LIB/std/set.talma" "$C6COL/std/set.talma" \
+    && fail "(C6a before-failing) $col set sed matched nothing"
+  printf '(use "std/map")\n(use "std/set")\n(defn main () i32 0)\n' > "$C6COL/root.talma"
+  if c6_compile_only "$SCRATCH/B" "$C6COL/root.talma" "$SCRATCH/c6_col_$col.clif" -I "$C6COL" -I "$C6OLD"; then
+    fail "(C6a before-failing) $col collision root compiled"
+  fi
+  grep -Fq "import name collides with local or earlier import: $col" "$SCRATCH/c6.err" \
+    || fail "(C6a before-failing) $col collision stderr missing collision: $(head -1 "$SCRATCH/c6.err")"
+done
+info "(C6a) c6 modules, contracts, standalone, prior/old hashes, fixtures, both-import symbols, before-failing module/collision ok"
+ok
+
+# (C6b) Interposer, Valgrind, comparator/rotation/anchor/collision/drop fault arms.
+step "(C6b) interposer, Valgrind, comparator/rotation/anchor/drop fire-on-fault arms"
+cat > "$SCRATCH/c6mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c6mc.so" "$SCRATCH/c6mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C6b) interposer build failed"
+C6BIN="$SCRATCH/c6_set_string_drop"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c6mc.so" "$C6BIN" >"$SCRATCH/c6_drop.out" 2>"$SCRATCH/c6_drop.mem" )
+C6MRC=$?
+set -e
+[ "$C6MRC" -eq 0 ] || fail "(C6b) set_string_drop interposer run exited $C6MRC"
+read _ C6MALLOC C6FREE C6LIVE < <(grep '^MFL ' "$SCRATCH/c6_drop.mem" || true); :
+[ "${C6MALLOC:-x}" = "${C6FREE:-x}" ] \
+  || fail "(C6b) set_string_drop MALLOC=$C6MALLOC FREE=$C6FREE, expected equal"
+[ "${C6LIVE:-x}" = "0" ] || fail "(C6b) set_string_drop LIVE=$C6LIVE, expected 0"
+[ "${C6MALLOC:-0}" -gt 0 ] || fail "(C6b) set_string_drop MALLOC=$C6MALLOC, expected > 0"
+info "set_string_drop MFL: $(grep '^MFL ' "$SCRATCH/c6_drop.mem")"
+if command -v valgrind >/dev/null 2>&1; then
+  C6VGVER=$(valgrind --version)
+  valgrind --leak-check=full --error-exitcode=99 "$C6BIN" >/dev/null 2>"$SCRATCH/c6_drop.vg" \
+    || fail "(C6b) valgrind errors on set_string_drop: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c6_drop.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c6_drop.vg" || fail "(C6b) valgrind set_string_drop summary not 0 errors"
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/c6_drop.vg" || fail "(C6b) valgrind set_string_drop invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c6_drop.vg" || fail "(C6b) valgrind set_string_drop definite leak"
+  info "valgrind $C6VGVER clean on set_string_drop ($(grep 'ERROR SUMMARY' "$SCRATCH/c6_drop.vg" | head -1))"
+else
+  info "valgrind not installed — C6b memcheck arm skipped on this host"
+fi
+info "(C6b) instrument limits: interposer counts malloc/free only and cannot attribute a field leak; valgrind cannot see RC imbalance that nets to zero; Set cells use existing drop synthesis and no new cell/drop rule; T18 reuse is not claimed; comparator closure allocation is caller-side and outside Set; comparator total-order violation is a caller contract error and does not make the Set memory-unsafe; fixed point is blind to library-only modules; poison does not cover raw libc backing stores"
+C6CI=$(grep -c 'call_indirect' "$SCRATCH/c6_set_positive.clif" || true)
+[ "${C6CI:-0}" -ge 3 ] || fail "(C6b) comparator call path not exercised in set_positive clif (call_indirect=$C6CI)"
+c6_expect_fail cmp_eq_contains set.talma '/^(defn (setContains /,/^(defn (setMinKey / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' set_positive
+c6_expect_fail cmp_eq_insert set.talma '/^(defn (setInsertGo /,/^(defn (setContains / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' set_positive
+c6_expect_fail cmp_eq_remove set.talma '/^(defn (setRemoveGo /,/^(defn (setInsert / s/(let c (cmp k nk)/(let c (iadd (cmp k nk) 1)/' set_positive
+c6_expect_fail rotation_left set.talma 's/(if (icmpGt (isub hl hr) 1)/(if (icmpGt (isub hl hr) 5)/' set_boundary
+c6_expect_fail balance_dir set.talma 's/(icmpGe llh lrh)/(icmpLt llh lrh)/' set_boundary
+c6_expect_fail height_update set.talma 's/(iadd 1 (if (icmpGt hl hr) hl hr))/(iadd 0 (if (icmpGt hl hr) hl hr))/' set_boundary
+c6_expect_fail variant_node set.talma 's/SetNode/SetBranch/g' set_positive
+c6_expect_fail variant_empty set.talma 's/SetEmpty/SetNil/g' set_positive
+c6_mutlib drop_key set.talma 's/(key K)/(key i64)/'
+if c6_compile "$SCRATCH/B" "$C6T/set_string_drop.talma" "$SCRATCH/c6_f_drop_key" "$SCRATCH/c6_f_drop_key.clif" -I "$C6MUT" -I "$C6OLD"; then
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c6mc.so" "$SCRATCH/c6_f_drop_key" >/dev/null 2>"$SCRATCH/c6_f_drop_key.mem" )
+  C6FDRC=$?
+  set -e
+  read _ C6FDM C6FDF C6FDL < <(grep '^MFL ' "$SCRATCH/c6_f_drop_key.mem" || true); :
+  C6FDL=${C6FDL:-0}
+  C6FIRE=0
+  if [ "$C6FDRC" -ne 0 ] || [ "$C6FDL" -gt 0 ]; then C6FIRE=1; fi
+  if [ "$C6FIRE" -eq 0 ] && command -v valgrind >/dev/null 2>&1; then
+    set +e
+    valgrind --leak-check=full "$SCRATCH/c6_f_drop_key" >/dev/null 2>"$SCRATCH/c6_f_drop_key.vg"
+    C6FDVG=$?
+    set -e
+    if [ "$C6FDVG" -ne 0 ] || grep -qE 'Invalid (read|write)' "$SCRATCH/c6_f_drop_key.vg"; then C6FIRE=1; fi
+  fi
+  [ "$C6FIRE" -eq 1 ] || fail "(C6b fault drop_key) set_string_drop still clean (rc=$C6FDRC LIVE=$C6FDL); dead fault"
+  info "(C6b fault drop_key) set_string_drop fired rc=$C6FDRC LIVE=$C6FDL"
+else
+  info "(C6b fault drop_key) set_string_drop compile failed under mutation"
+fi
+c6_mutlib anchor_remove set.talma '/^; Concrete instantiation anchor/,/^  (setEmpty i64))/d'
+if grep -q 'setBootstrapEmpty' "$C6MUT/std/set.talma"; then
+  fail "(C6b fault anchor_remove) setBootstrapEmpty still present in mutated set.talma"
+fi
+if c6_compile "$SCRATCH/B" "$C6T/set_option_only.talma" "$SCRATCH/c6_f_anchor_remove" "$SCRATCH/c6_f_anchor_remove.clif" -I "$C6MUT" -I "$C6OLD"; then
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/c6_f_anchor_remove" >/dev/null 2>"$SCRATCH/c6_f_anchor_remove.rerr" )
+  C6ANRC=$?
+  set -e
+  C6ANFIRE=0
+  if [ "$C6ANRC" -ne 0 ]; then C6ANFIRE=1; fi
+  if [ "$C6ANFIRE" -eq 0 ] && command -v valgrind >/dev/null 2>&1; then
+    set +e
+    valgrind --leak-check=full "$SCRATCH/c6_f_anchor_remove" >/dev/null 2>"$SCRATCH/c6_f_anchor_remove.vg"
+    C6ANVG=$?
+    set -e
+    if [ "$C6ANVG" -ne 0 ] || grep -qE 'Invalid (read|write)' "$SCRATCH/c6_f_anchor_remove.vg"; then C6ANFIRE=1; fi
+  fi
+  [ "$C6ANFIRE" -eq 1 ] || fail "(C6b fault anchor_remove) set_option_only still passed cleanly (rc=$C6ANRC); dead fault"
+  info "(C6b fault anchor_remove) set_option_only fired rc=$C6ANRC"
+else
+  info "(C6b fault anchor_remove) set_option_only compile failed under mutation"
+fi
+ok
+
+# (C6c) Boundary/AVL, no-allocation, coexistence, ownership, diagnostics.
+step "(C6c) boundary/AVL, no-allocation, coexistence, ownership, diagnostics"
+c6_run "$SCRATCH/c6_set_boundary"
+[ "$C6RC" -eq 0 ] || fail "(C6c) set_boundary exited $C6RC"
+c6_run "$SCRATCH/c6_set_positive"
+[ "$C6RC" -eq 0 ] || fail "(C6c) set_positive exited $C6RC"
+for label in set_absent_remove set_absent_control; do
+  C6BIN="$SCRATCH/c6_$label"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c6mc.so" "$C6BIN" >/dev/null 2>"$SCRATCH/c6_$label.mem2" )
+  C6ERC=$?
+  set -e
+  [ "$C6ERC" -eq 0 ] || fail "(C6c) $label interposer run exited $C6ERC"
+  read _ C6RMALLOC C6RFREE C6RLIVE < <(grep '^MFL ' "$SCRATCH/c6_$label.mem2" || true); :
+  [ "${C6RMALLOC:-x}" = "${C6RFREE:-x}" ] \
+    || fail "(C6c) $label MALLOC=$C6RMALLOC FREE=$C6RFREE, expected equal"
+  [ "${C6RLIVE:-x}" = "0" ] || fail "(C6c) $label LIVE=$C6RLIVE, expected 0"
+  [ "${C6RMALLOC:-0}" -gt 0 ] || fail "(C6c) $label MALLOC=$C6RMALLOC, expected > 0"
+done
+read _ C6AM C6AF C6AL < <(grep '^MFL ' "$SCRATCH/c6_set_absent_remove.mem2" || true); :
+read _ C6CM C6CF C6CL < <(grep '^MFL ' "$SCRATCH/c6_set_absent_control.mem2" || true); :
+[ "${C6AM:-x}" = "${C6CM:-x}" ] || fail "(C6c) absent remove MALLOC=$C6AM differs from control $C6CM"
+[ "${C6AF:-x}" = "${C6CF:-x}" ] || fail "(C6c) absent remove FREE=$C6AF differs from control $C6CF"
+info "(C6c) absent remove/control MFL equal: remove=$(grep '^MFL ' "$SCRATCH/c6_set_absent_remove.mem2") control=$(grep '^MFL ' "$SCRATCH/c6_set_absent_control.mem2")"
+for label in set_duplicate_insert set_duplicate_control; do
+  C6BIN="$SCRATCH/c6_$label"
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c6mc.so" "$C6BIN" >/dev/null 2>"$SCRATCH/c6_$label.mem2" )
+  C6ERC=$?
+  set -e
+  [ "$C6ERC" -eq 0 ] || fail "(C6c) $label interposer run exited $C6ERC"
+  read _ C6DM C6DF C6DL < <(grep '^MFL ' "$SCRATCH/c6_$label.mem2" || true); :
+  [ "${C6DM:-x}" = "${C6DF:-x}" ] \
+    || fail "(C6c) $label MALLOC=$C6DM FREE=$C6DF, expected equal"
+  [ "${C6DL:-x}" = "0" ] || fail "(C6c) $label LIVE=$C6DL, expected 0"
+  [ "${C6DM:-0}" -gt 0 ] || fail "(C6c) $label MALLOC=$C6DM, expected > 0"
+done
+read _ C6DIM C6DIF C6DIL < <(grep '^MFL ' "$SCRATCH/c6_set_duplicate_insert.mem2" || true); :
+read _ C6DCM C6DCF C6DCL < <(grep '^MFL ' "$SCRATCH/c6_set_duplicate_control.mem2" || true); :
+[ "${C6DIM:-x}" = "${C6DCM:-x}" ] || fail "(C6c) duplicate insert MALLOC=$C6DIM differs from control $C6DCM"
+[ "${C6DIF:-x}" = "${C6DCF:-x}" ] || fail "(C6c) duplicate insert FREE=$C6DIF differs from control $C6DCF"
+info "(C6c) duplicate insert/control MFL equal: insert=$(grep '^MFL ' "$SCRATCH/c6_set_duplicate_insert.mem2") control=$(grep '^MFL ' "$SCRATCH/c6_set_duplicate_control.mem2")"
+C6BIN="$SCRATCH/c6_set_alloc_shapes"
+set +e
+( ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c6mc.so" "$C6BIN" >/dev/null 2>"$SCRATCH/c6_set_alloc_shapes.mem2" )
+C6ASRC=$?
+set -e
+[ "$C6ASRC" -eq 0 ] || fail "(C6c) set_alloc_shapes interposer run exited $C6ASRC"
+read _ C6ASM C6ASF C6ASL < <(grep '^MFL ' "$SCRATCH/c6_set_alloc_shapes.mem2" || true); :
+[ "${C6ASM:-x}" = "${C6ASF:-x}" ] || fail "(C6c) set_alloc_shapes MALLOC=$C6ASM FREE=$C6ASF, expected equal"
+[ "${C6ASL:-x}" = "0" ] || fail "(C6c) set_alloc_shapes LIVE=$C6ASL, expected 0"
+[ "${C6ASM:-0}" -gt 0 ] || fail "(C6c) set_alloc_shapes MALLOC=$C6ASM, expected > 0"
+info "set_alloc_shapes MFL: $(grep '^MFL ' "$SCRATCH/c6_set_alloc_shapes.mem2")"
+c6_run "$SCRATCH/c6_map_set_coexist"
+[ "$C6RC" -eq 0 ] || fail "(C6c) map_set_coexist exited $C6RC"
+c6_run "$SCRATCH/c6_set_option_only"
+[ "$C6RC" -eq 0 ] || fail "(C6c) set_option_only exited $C6RC"
+info "(C6c) AVL invariant/order/balance fixtures exit 0; shared old/new set validity checked; absent remove and duplicate insert allocate no new SetNode (MFL equal to controls); SetEmpty immediate verified in C6a; String key/shared-tree drop clean in C6b; module contract/no raw pointer surfaces verified in C6a; no Set trap fixtures (Set has no bounds/Result/trap API), comparator total-order violation is a caller contract error and not memory-unsafe"
+ok
+
+# (C6d) Fixed point, c6/c5 source/seed identity, seed hash, policies.
+step "(C6d) fixed point, c6/c5 source/seed identity, policies"
+cmp -s "$ROOT/talma_c6/src/compiler.talma" "$ROOT/talma_c5/src/compiler.talma" \
+  || fail "(C6d) c6 source differs from c5 source"
+cmp -s "$ROOT/talma_c6/frozen.clif" "$ROOT/talma_c5/frozen.clif" \
+  || fail "(C6d) c6 frozen seed differs from c5 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C6d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C6d) gate (8) differs"
+[ -f "$ROOT/talma_c6/frozen.clif" ] || fail "(C6d) talma_c6/frozen.clif missing"
+cmp -s "$ROOT/talma_c6/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C6d) c6 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c6/frozen.clif")" -eq 1104842 ] \
+  || fail "(C6d) c6 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C6SEEDHASH=$(sha256sum "$ROOT/talma_c6/frozen.clif" | awk '{print $1}')
+  [ "$C6SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C6d) c6 frozen seed sha256 is $C6SEEDHASH"
+  C6SRCHASH=$(sha256sum "$ROOT/talma_c6/src/compiler.talma" | awk '{print $1}')
+  [ "$C6SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C6d) c6 source sha256 is $C6SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C6LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C6d) module hash changed for $file: $got"
+  done <<'C6D_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+C6D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C6OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C6d) old stdlib hash changed for $file: $got"
+  done <<'C6D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C6D_OLDHASHES
+else
+  info "(C6d) sha256sum unavailable — c6 seed/source/module/old hash checks skipped"
+fi
+PRE6=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE6" -eq 0 ] || fail "(C6d) own clif has $PRE6 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C6d) c6 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c6_self.clif"
+cmp -s "$SCRATCH/c6_self.clif" "$ROOT/talma_c6/frozen.clif" \
+  || fail "(C6d) c6 frozen seed self-reproduction differs"
+C6DMOD=$(ls "$C6LIB/std" | sort | tr '\n' ' ')
+[ "$C6DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C6d) talma_collections/lib/std module set differs: $C6DMOD"
+info "(C6d) c6/c5 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, module/old hashes ok"
+ok
+
+# ===========================================================================
+# TALMA_C7 own feature gates: error-channel wrappers (std/fallible),
+# library-only, closing phase 1 item 3.
+# ===========================================================================
+C7T="$ROOT/talma_c7/test"
+C7LIB="$ROOT/talma_collections/lib"
+C7OLD="$ROOT/talma_stdlib/lib"
+C7WORK="$SCRATCH/c7work"
+C7DIR="$SCRATCH/c7dir"
+mkdir -p "$C7WORK" "$C7DIR"
+: > "$C7DIR/alpha"
+: > "$C7DIR/beta"
+
+c7_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c7.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/c7.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/c7.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+c7_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/c7.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+c7_run_fixture() { # $1=fixture $2=binary -> sets C7RC
+  local fx=$1 bin=$2
+  set +e
+  case "$fx" in
+    fallible_args_bytes)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$bin" alpha beta > "$SCRATCH/c7.out" 2>"$SCRATCH/c7.rerr" ) 2>/dev/null
+      ;;
+    fallible_env)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 env -u C7UNSET C7VAL=v C7EMPTY= "$bin" > "$SCRATCH/c7.out" 2>"$SCRATCH/c7.rerr" ) 2>/dev/null
+      ;;
+    fallible_dir)
+      ( cd "$C7DIR" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$bin" > "$SCRATCH/c7.out" 2>"$SCRATCH/c7.rerr" ) 2>/dev/null
+      ;;
+    *)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$bin" > "$SCRATCH/c7.out" 2>"$SCRATCH/c7.rerr" ) 2>/dev/null
+      ;;
+  esac
+  C7RC=$?
+  set -e
+  return 0
+}
+
+c7_run_mfl() { # $1=fixture $2=binary $3=preload so $4=logfile -> sets C7RC
+  local fx=$1 bin=$2 so=$3 log=$4
+  set +e
+  case "$fx" in
+    fallible_args_bytes)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$so" timeout 10 "$bin" alpha beta >/dev/null 2>"$log" ) 2>/dev/null
+      ;;
+    fallible_env)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; env -u C7UNSET C7VAL=v C7EMPTY= LD_PRELOAD="$so" timeout 10 "$bin" >/dev/null 2>"$log" ) 2>/dev/null
+      ;;
+    fallible_dir)
+      ( cd "$C7DIR" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$so" timeout 10 "$bin" >/dev/null 2>"$log" ) 2>/dev/null
+      ;;
+    *)
+      ( cd "$C7WORK" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$so" timeout 10 "$bin" >/dev/null 2>"$log" ) 2>/dev/null
+      ;;
+  esac
+  C7RC=$?
+  set -e
+  return 0
+}
+
+c7_valgrind() { # $1=fixture $2=binary $3=logfile -> sets C7VGRC
+  local fx=$1 bin=$2 log=$3
+  set +e
+  case "$fx" in
+    fallible_env)
+      ( cd "$C7WORK" && env -u C7UNSET C7VAL=v C7EMPTY= valgrind --leak-check=full --error-exitcode=99 --log-file="$log" "$bin" >/dev/null 2>&1 )
+      C7VGRC=$?
+      ;;
+    fallible_dir)
+      ( cd "$C7DIR" && valgrind --leak-check=full --error-exitcode=99 --log-file="$log" "$bin" >/dev/null 2>&1 )
+      C7VGRC=$?
+      ;;
+    *)
+      ( cd "$C7WORK" && valgrind --leak-check=full --error-exitcode=99 --log-file="$log" "$bin" >/dev/null 2>&1 )
+      C7VGRC=$?
+      ;;
+  esac
+  set -e
+  return 0
+}
+
+c7_mutlib() { # $1=name $2=sed-expr -> sets C7MUT
+  local name=$1 expr=$2
+  C7MUT="$SCRATCH/c7_mut_$name"
+  rm -rf "$C7MUT"
+  mkdir -p "$C7MUT/std"
+  cp "$C7LIB/std/"*.talma "$C7MUT/std/"
+  sed "$expr" "$C7LIB/std/fallible.talma" > "$C7MUT/std/fallible.talma"
+  if cmp -s "$C7LIB/std/fallible.talma" "$C7MUT/std/fallible.talma"; then
+    fail "(C7b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+c7_expect_fail() { # $1=name $2=fixture $3=sed-expr
+  local name=$1 fixture=$2 expr=$3
+  c7_mutlib "$name" "$expr"
+  if c7_compile "$SCRATCH/B" "$C7T/$fixture.talma" "$SCRATCH/c7_f_$name" "$SCRATCH/c7_f_$name.clif" -I "$C7MUT" -I "$C7OLD"; then
+    c7_run_fixture "$fixture" "$SCRATCH/c7_f_$name"
+    [ "$C7RC" -ne 0 ] || fail "(C7b fault $name) fixture $fixture still exited 0 under mutation"
+    info "(C7b fault $name) $fixture failed rc=$C7RC under mutation"
+  else
+    info "(C7b fault $name) $fixture compile failed under mutation"
+  fi
+}
+
+c7_expect_fail_direrr() { # $1=name $2=mode $3=sed-expr
+  local name=$1 mode=$2 expr=$3
+  c7_mutlib "$name" "$expr"
+  if c7_compile "$SCRATCH/B" "$C7T/fallible_dir.talma" "$SCRATCH/c7_f_$name" "$SCRATCH/c7_f_$name.clif" -I "$C7MUT" -I "$C7OLD"; then
+    set +e
+    ( cd "$C7DIR" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c7err.so" C7_DIRERR="$mode" timeout 10 "$SCRATCH/c7_f_$name" "$mode" >/dev/null 2>"$SCRATCH/c7_f_$name.rerr" ) 2>/dev/null
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(C7b fault $name) fallible_dir mode $mode still exited 0 under mutation"
+    info "(C7b fault $name) fallible_dir mode $mode failed rc=$rc under mutation"
+  else
+    info "(C7b fault $name) fallible_dir compile failed under mutation"
+  fi
+}
+
+# (C7a) Module set, contracts, standalone compile, hashes, fixtures,
+# before-failing arms.
+step "(C7a) c7 modules: fallible, contracts, standalone, hashes, fixtures, before-failing"
+C7MOD=$(ls "$C7LIB/std" | sort | tr '\n' ' ')
+[ "$C7MOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C7a) talma_collections/lib/std module set differs: $C7MOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$C7LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C7a) module hash changed for $file: $got"
+  done <<'C7A_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+C7A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C7OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C7a) old stdlib hash changed for $file: $got"
+  done <<'C7A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C7A_OLDHASHES
+else
+  info "(C7a) sha256sum unavailable — hash checks skipped"
+fi
+C7NORM=$(tr '\n' ' ' < "$C7LIB/std/fallible.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$C7NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(C7a) fallible.talma must have exactly one export form"
+C7EXPORT_WANT='(export argCountR argIntoR stringToBytesR readOnceR writeAllR openReadR openCreateR openAppendR closeFdR envGetR envGetIntoR pathJoinR pathNormalizeR pathBaseR pathDirR pathToCStringR statPathR lstatPathR dirOpenR dirNextIntoR dirCloseR)'
+[ "$(grep -o '(export [^)]*)' <<< "$C7NORM")" = "$C7EXPORT_WANT" ] \
+  || fail "(C7a) fallible.talma export list differs from settled contract: $(grep -o '(export [^)]*)' <<< "$C7NORM")"
+C7USE_WANT='(use "std/option") (use "std/result") (use "std/error") (use "std/args") (use "std/bytes") (use "std/io") (use "std/env") (use "std/path") (use "std/stat") (use "std/dir") (use "std/sys") '
+[ "$(grep -o '(use "[^"]*")' <<< "$C7NORM" | tr '\n' ' ')" = "$C7USE_WANT" ] \
+  || fail "(C7a) fallible.talma use forms differ from settled import order"
+[ "$(grep -o '(extern [^)]*)' <<< "$C7NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(C7a) fallible.talma must have zero extern forms"
+[ "$(grep -o '(data ' <<< "$C7NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(C7a) fallible.talma must have zero data forms"
+[ "$(grep -o '(bytes ' <<< "$C7NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(C7a) fallible.talma must have zero bytes forms"
+if grep -qE 'storeI|memcpy|malloc|free' "$C7LIB/std/fallible.talma"; then
+  fail "(C7a) fallible.talma contains storeI/memcpy/malloc/free"
+fi
+C7DEFNS=$(grep -o '(defn [A-Za-z0-9]*' "$C7LIB/std/fallible.talma" | sed 's/(defn //' | sort | tr '\n' ' ')
+C7DEFNS_WANT="argCountR argIntoR closeFdR dirCloseR dirNextIntoR dirOpenR envGetIntoR envGetR fdInRange hasNul hasNulGo lstatPathR openAppendR openCreateR openReadR pathBaseR pathDirR pathJoinR pathNormalizeR pathToCStringR readOnceR statPathR stringToBytesR writeAllR "
+[ "$C7DEFNS" = "$C7DEFNS_WANT" ] \
+  || fail "(C7a) fallible.talma function set differs: $C7DEFNS"
+! grep -q 'fdInRange\|hasNul' <<< "$(grep -o '(export [^)]*)' <<< "$C7NORM")" \
+  || fail "(C7a) fallible.talma exports a private helper"
+! grep -qE 'storeI|memcpy|\(extern ' "$C7LIB/std/fallible.talma" \
+  || fail "(C7a) fallible.talma exposes raw backing or extern surface"
+c7_compile_only "$SCRATCH/B" "$C7LIB/std/fallible.talma" "$SCRATCH/c7_fallible_alone.clif" -I "$C7LIB" -I "$C7OLD" \
+  || fail "(C7a) std/fallible standalone compile failed: $(head -1 "$SCRATCH/c7.err")"
+[ -s "$SCRATCH/c7_fallible_alone.clif" ] || fail "(C7a) std/fallible standalone emit empty"
+for fn in argCountR argIntoR stringToBytesR readOnceR writeAllR openReadR openCreateR openAppendR closeFdR envGetR envGetIntoR pathJoinR pathNormalizeR pathBaseR pathDirR pathToCStringR statPathR lstatPathR dirOpenR dirNextIntoR dirCloseR; do
+  grep -Fq "function %D\$\$fallible\$\$$fn(" "$SCRATCH/c7_fallible_alone.clif" \
+    || fail "(C7a) standalone fallible clif missing wrapper $fn"
+done
+for sym in \
+  'function %v$$std_2ferror$$IoError(' \
+  'function %v$$std_2ferror$$InvalidArgument(' \
+  'function %v$$std_2ferror$$EmbeddedNul(' \
+  'function %v$$std_2ferror$$InvalidHandle(' \
+  'function %v$$std_2ferror$$OutOfRange(' \
+  'function %v$$std_2ferror$$InsufficientCapacity(' \
+  'function %v$$std_2fresult$$Ok$i64$T$$std_2ferror$$Error(' \
+  'function %v$$std_2fresult$$Err$i64$T$$std_2ferror$$Error(' \
+  'function %v$$std_2fresult$$Ok$T$$std_2foption$$Option$ptr$T$$std_2ferror$$Error(' \
+  'function %v$$std_2fresult$$Ok$T$$std_2foption$$Option$i64$T$$std_2ferror$$Error(' \
+  'function %v$$std_2fresult$$Ok$T$$std_2fstat$$Stat$T$$std_2ferror$$Error(' \
+  'function %v$$std_2foption$$Some$ptr(' \
+  'function %v$$std_2foption$$None$ptr(' \
+  'function %v$$std_2foption$$Some$i64(' \
+  'function %v$$std_2foption$$None$i64('; do
+  grep -Fq "$sym" "$SCRATCH/c7_fallible_alone.clif" \
+    || fail "(C7a) standalone fallible clif missing imported constructor/accessor $sym"
+done
+C7PRE=$(grep -o 'function %talma[A-Za-z0-9]*' "$SCRATCH/c7_fallible_alone.clif" | sed 's/function %//' | grep -v '^talmaDropT$' | sort -u | tr '\n' ' ')
+C7PRE_WANT="talmaDecRc talmaDropClosure talmaDropString talmaFree talmaIncRc talmaPoison talmaRcDebug talmaRcGuard talmaRcMax talmaStrByte talmaStrCopy talmaStrPoisonTail "
+[ "$C7PRE" = "$C7PRE_WANT" ] \
+  || fail "(C7a) standalone fallible clif has unexpected prelude set: $C7PRE"
+if grep -qE 'talmaFormatInt|talmaFormatScalar|talmaUtf8Encode|talmaStrView' "$SCRATCH/c7_fallible_alone.clif"; then
+  fail "(C7a) standalone fallible clif has new prelude function"
+fi
+for fixture in use_fallible fallible_args_bytes fallible_io fallible_env fallible_path fallible_stat fallible_dir; do
+  grep -Fq '(defn errCode' "$C7T/$fixture.talma" || fail "(C7a) $fixture missing concrete Error helper"
+  grep -Fq '(defn optI64' "$C7T/$fixture.talma" || fail "(C7a) $fixture missing concrete Option helper"
+  grep -Fq '(defn resI64' "$C7T/$fixture.talma" || fail "(C7a) $fixture missing concrete Result helper"
+  c7_compile "$SCRATCH/B" "$C7T/$fixture.talma" "$SCRATCH/c7_$fixture" "$SCRATCH/c7_$fixture.clif" -I "$C7LIB" -I "$C7OLD" \
+    || fail "(C7a) $fixture compile/link failed: $(head -1 "$SCRATCH/c7.err")"
+  c7_run_fixture "$fixture" "$SCRATCH/c7_$fixture"
+  [ "$C7RC" -eq 0 ] || fail "(C7a) $fixture exited $C7RC"
+  C7FXPRE=$(grep -o 'function %talma[A-Za-z0-9]*' "$SCRATCH/c7_$fixture.clif" | sed 's/function %//' | grep -v '^talmaDropT$' | sort -u | tr '\n' ' ')
+  for pfx in $C7FXPRE; do
+    printf '%s\n' "$C7PRE_WANT" | grep -qw "$pfx" \
+      || fail "(C7a) $fixture clif has unexpected prelude function $pfx"
+  done
+done
+for fixture in fallible_args_bytes fallible_io fallible_env fallible_path fallible_stat fallible_dir; do
+  grep -Fq '(extern "malloc"' "$C7T/$fixture.talma" || fail "(C7a) $fixture missing malloc extern"
+  grep -Fq '(extern "free"' "$C7T/$fixture.talma" || fail "(C7a) $fixture missing free extern"
+done
+c7_check_syms() { # $1=fixture $2..=wrapper names
+  local fx=$1; shift
+  for fn in "$@"; do
+    grep -Fq "function %D\$\$std_2ffallible\$\$$fn(" "$SCRATCH/c7_$fx.clif" \
+      || fail "(C7a) $fx clif missing imported wrapper $fn"
+  done
+}
+c7_check_syms fallible_args_bytes argCountR argIntoR stringToBytesR
+c7_check_syms fallible_io readOnceR writeAllR openReadR openCreateR openAppendR closeFdR
+c7_check_syms fallible_env envGetR envGetIntoR
+c7_check_syms fallible_path pathJoinR pathNormalizeR pathBaseR pathDirR pathToCStringR
+c7_check_syms fallible_stat statPathR lstatPathR
+c7_check_syms fallible_dir dirOpenR dirNextIntoR dirCloseR
+grep -Fq 'function %v$$std_2fstat$$MkStat(' "$SCRATCH/c7_fallible_stat.clif" \
+  || fail "(C7a) fallible_stat clif missing Stat constructor"
+grep -Fq 'function %v$$std_2ferror$$IoError(' "$SCRATCH/c7_fallible_io.clif" \
+  || fail "(C7a) fallible_io clif missing Error IoError constructor"
+mkdir -p "$SCRATCH/c7_c6only/std" "$SCRATCH/c7_emptyI"
+for m in array buffer compare error map option result set sort; do
+  cp "$C7LIB/std/$m.talma" "$SCRATCH/c7_c6only/std/"
+done
+for label in c6only old empty; do
+  case "$label" in
+    c6only) C7BFROOT="$SCRATCH/c7_c6only" ;;
+    old)    C7BFROOT="$C7OLD" ;;
+    empty)  C7BFROOT="$SCRATCH/c7_emptyI" ;;
+  esac
+  if c7_compile_only "$SCRATCH/B" "$C7T/use_fallible.talma" "$SCRATCH/c7_bf_$label.clif" -I "$C7BFROOT"; then
+    fail "(C7a before-failing) use_fallible compiled under $label root"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/c7.err" \
+    || fail "(C7a before-failing) use_fallible $label root stderr missing module not found: $(head -1 "$SCRATCH/c7.err")"
+  grep -Fq 'std/fallible' "$SCRATCH/c7.err" \
+    || fail "(C7a before-failing) use_fallible $label root stderr did not name std/fallible: $(head -1 "$SCRATCH/c7.err")"
+  info "(C7a before-failing $label) $(head -1 "$SCRATCH/c7.err")"
+done
+info "(C7a) c7 modules, contracts, standalone, ten-module/eight-old hashes, fixtures, emitted symbols, before-failing module ok"
+ok
+
+# (C7b) Interposer, Valgrind, forced libc errors, fire-on-fault arms.
+step "(C7b) interposer, Valgrind, forced libc errors, fire-on-fault arms"
+cat > "$SCRATCH/c7mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c7mc.so" "$SCRATCH/c7mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(C7b) interposer build failed"
+cat > "$SCRATCH/c7err.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <dlfcn.h>
+#include <dirent.h>
+static long rcalls=0, ccalls=0;
+static struct dirent *(*r_read)(DIR *);
+static int (*r_close)(DIR *);
+struct dirent *readdir(DIR *d) {
+  if (!r_read) r_read = dlsym(RTLD_NEXT,"readdir");
+  rcalls++;
+  const char *m = getenv("C7_DIRERR");
+  if (m && m[0]=='r' && m[1]==0) { errno = EACCES; return NULL; }
+  return r_read(d);
+}
+int closedir(DIR *d) {
+  if (!r_close) r_close = dlsym(RTLD_NEXT,"closedir");
+  ccalls++;
+  const char *m = getenv("C7_DIRERR");
+  if (m && m[0]=='c' && m[1]==0) { int r = r_close(d); if (r==0) { errno = EIO; return -1; } return -1; }
+  return r_close(d);
+}
+__attribute__((destructor)) static void rep(void){ if (rcalls||ccalls) fprintf(stderr,"DIRERR %ld %ld\n",rcalls,ccalls); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/c7err.so" "$SCRATCH/c7err.c" -ldl >/dev/null 2>&1 \
+  || fail "(C7b) c7err interposer build failed"
+info "(C7b) instrument limits: interposer counts malloc/free only and cannot attribute a missing free to a field; valgrind cannot see RC imbalance that nets to zero; libc-failure interposers force the failure path of the old function and do not test libc itself; fixed point is blind to library-only modules; poison does not cover raw libc backing stores; old Stat cell is allocated per stat call; envGetR pointer is libc-owned; writeAll zero-progress limit retained; T18 reuse not claimed; std/fallible adds no new tagged type or anchor"
+for fx in fallible_args_bytes fallible_io fallible_env fallible_path fallible_stat fallible_dir; do
+  c7_run_mfl "$fx" "$SCRATCH/c7_$fx" "$SCRATCH/c7mc.so" "$SCRATCH/c7_mfl_$fx.err"
+  [ "$C7RC" -eq 0 ] || fail "(C7b) $fx interposer run exited $C7RC"
+  read _ C7MALLOC C7FREE C7LIVE < <(grep '^MFL ' "$SCRATCH/c7_mfl_$fx.err" || true); :
+  [ "${C7MALLOC:-x}" = "${C7FREE:-x}" ] \
+    || fail "(C7b) $fx MALLOC=$C7MALLOC FREE=$C7FREE, expected equal"
+  [ "${C7LIVE:-x}" = "0" ] || fail "(C7b) $fx LIVE=$C7LIVE, expected 0"
+  [ "${C7MALLOC:-0}" -gt 0 ] || fail "(C7b) $fx MALLOC=$C7MALLOC, expected > 0"
+  info "$fx MFL: $(grep '^MFL ' "$SCRATCH/c7_mfl_$fx.err")"
+done
+set +e
+( cd "$C7DIR" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c7err.so" C7_DIRERR=r timeout 10 "$SCRATCH/c7_fallible_dir" r >/dev/null 2>"$SCRATCH/c7_direrr_r.err" ) 2>/dev/null
+C7DRC=$?
+set -e
+[ "$C7DRC" -eq 0 ] || fail "(C7b) forced readdir error arm exited $C7DRC: $(head -1 "$SCRATCH/c7_direrr_r.err")"
+grep -q '^DIRERR ' "$SCRATCH/c7_direrr_r.err" || fail "(C7b) forced readdir error arm missing DIRERR line"
+info "(C7b) forced readdir error: errno=EACCES(13), wrapper Err IoError 13, $(grep '^DIRERR ' "$SCRATCH/c7_direrr_r.err")"
+set +e
+( cd "$C7DIR" && ulimit -c 0; ulimit -v 4000000; LD_PRELOAD="$SCRATCH/c7err.so" C7_DIRERR=c timeout 10 "$SCRATCH/c7_fallible_dir" c >/dev/null 2>"$SCRATCH/c7_direrr_c.err" ) 2>/dev/null
+C7CRC=$?
+set -e
+[ "$C7CRC" -eq 0 ] || fail "(C7b) forced closedir error arm exited $C7CRC: $(head -1 "$SCRATCH/c7_direrr_c.err")"
+grep -q '^DIRERR ' "$SCRATCH/c7_direrr_c.err" || fail "(C7b) forced closedir error arm missing DIRERR line"
+info "(C7b) forced closedir error: errno=EIO(5), wrapper Err IoError 5, $(grep '^DIRERR ' "$SCRATCH/c7_direrr_c.err")"
+info "(C7b) write read error arms use in-range closed fd 999 EBADF(9) in fallible_io; no read-1 EIO force used"
+c7_expect_fail argcount_sentinel fallible_args_bytes '/^(defn argCountR /,/^(defn argIntoR /s/(if (icmpEq r -2)/(if (icmpEq r -3)/'
+c7_expect_fail arginto_out_of_range fallible_args_bytes '/^(defn argIntoR /,/^(defn stringToBytesR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail bytes_invalid_arg fallible_args_bytes '/^(defn stringToBytesR /,/^(defn readOnceR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail readonce_fd_range fallible_io '/^(defn readOnceR /,/^(defn writeAllR /s/(if (icmpEq (fdInRange fd) 0)/(if 0/'
+c7_expect_fail readonce_io_err fallible_io '/^(defn readOnceR /,/^(defn writeAllR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail readonce_eof fallible_io '/^(defn readOnceR /,/^(defn writeAllR /s/(ok i64 Error r)/(ok i64 Error (if (icmpEq r 0) 1 r))/'
+c7_expect_fail write_fd_range fallible_io '/^(defn writeAllR /,/^(defn openReadR /s/(if (icmpEq (fdInRange fd) 0)/(if 0/'
+c7_expect_fail write_err fallible_io '/^(defn writeAllR /,/^(defn openReadR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail openread_mapping fallible_io '/^(defn openReadR /,/^(defn openCreateR /s/(if (icmpLt fd 0)/(if 0/'
+c7_expect_fail openread_nul_order fallible_io '/^(defn openReadR /,/^(defn openCreateR /s/(icmpEq (hasNul path len) 1)/(iand (icmpEq (hasNul path len) 1) (icmpLe len 4095))/'
+c7_expect_fail openread_nul_scan fallible_io '/^(defn openReadR /,/^(defn openCreateR /s/(if (icmpEq (hasNul path len) 1)/(if 0/'
+c7_expect_fail openread_len_cap fallible_io '/^(defn openReadR /,/^(defn openCreateR /s/(if (icmpGt len 4095)/(if 0/'
+c7_expect_fail opencreate_precheck fallible_io '/^(defn openCreateR /,/^(defn openAppendR /s/(if (icmpGt len 4095)/(if 0/'
+c7_expect_fail openappend_mapping fallible_io '/^(defn openAppendR /,/^(defn closeFdR /s/(if (icmpLt fd 0)/(if 0/'
+c7_expect_fail closefd_fd_range fallible_io '/^(defn closeFdR /,/^(defn envGetR /s/(if (icmpEq (fdInRange fd) 0)/(if 0/'
+c7_expect_fail closefd_err fallible_io '/^(defn closeFdR /,/^(defn envGetR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail envget_name_rules fallible_env '/^(defn envGetR /,/^(defn envGetIntoR /s/(icmpLe nameLen 0)/(icmpLe nameLen -99)/'
+c7_expect_fail envget_nul_scan fallible_env '/^(defn envGetR /,/^(defn envGetIntoR /s/(if (icmpEq (hasNul name nameLen) 1)/(if 0/'
+c7_expect_fail envget_len_cap fallible_env '/^(defn envGetR /,/^(defn envGetIntoR /s/(if (icmpGt nameLen 4095)/(if 0/'
+c7_expect_fail envget_unset fallible_env '/^(defn envGetR /,/^(defn envGetIntoR /s/(ok (Option ptr) Error (none ptr))/(ok (Option ptr) Error (some ptr 0))/'
+c7_expect_fail envin_name_rules fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(icmpEq nameLen 0)/(icmpEq nameLen -99)/'
+c7_expect_fail envin_nul_scan fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(if (icmpEq (hasNul name nameLen) 1)/(if 0/'
+c7_expect_fail envin_len_map fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(err (Option i64) Error (insufficientCapacity))/(err (Option i64) Error (embeddedNul))/'
+c7_expect_fail envin_unset fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(ok (Option i64) Error (none i64))/(ok (Option i64) Error (some i64 0))/'
+c7_expect_fail envin_empty fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(ok (Option i64) Error (some i64 0))/(ok (Option i64) Error (none i64))/'
+c7_expect_fail envin_cap_err fallible_env '/^(defn envGetIntoR /,/^(defn pathJoinR /s/(if (icmpEq r -3)/(if (icmpEq r -99)/'
+c7_expect_fail pathjoin_mapping fallible_path '/^(defn pathJoinR /,/^(defn pathNormalizeR /s/(err i64 Error (embeddedNul))/(err i64 Error (invalidArgument))/'
+c7_expect_fail pathnorm_invalid_map fallible_path '/^(defn pathNormalizeR /,/^(defn pathBaseR /s/(err i64 Error (invalidArgument))/(err i64 Error (embeddedNul))/'
+c7_expect_fail pathbase_cap_map fallible_path '/^(defn pathBaseR /,/^(defn pathDirR /s/(if (icmpEq r -3)/(if (icmpEq r -99)/'
+c7_expect_fail pathdir_nul_map fallible_path '/^(defn pathDirR /,/^(defn pathToCStringR /s/(if (icmpEq r -2)/(if (icmpEq r -99)/'
+c7_expect_fail pathtocstr_success fallible_path '/^(defn pathToCStringR /,/^(defn statPathR /s/(ok i64 Error r)/(ok i64 Error (isub r 1))/'
+c7_expect_fail stat_status fallible_stat '/^(defn statPathR /,/^(defn lstatPathR /s/(if (icmpEq st 0)/(if (icmpEq st -1)/'
+c7_expect_fail stat_nul_scan fallible_stat '/^(defn statPathR /,/^(defn lstatPathR /s/(if (icmpEq (hasNul path len) 1)/(if 0/'
+c7_expect_fail stat_len_cap fallible_stat '/^(defn statPathR /,/^(defn lstatPathR /s/(if (icmpGt len 4095)/(if 0/'
+c7_expect_fail stat_precheck fallible_stat '/^(defn statPathR /,/^(defn lstatPathR /s/(icmpLt len 0)/(icmpLt len -99)/'
+c7_expect_fail lstat_len_cap fallible_stat '/^(defn lstatPathR /,/^(defn dirOpenR /s/(if (icmpGt len 4095)/(if 0/'
+c7_expect_fail diropen_nul_scan fallible_dir '/^(defn dirOpenR /,/^(defn dirNextIntoR /s/(if (icmpEq (hasNul path len) 1)/(if 0/'
+c7_expect_fail diropen_len_cap fallible_dir '/^(defn dirOpenR /,/^(defn dirNextIntoR /s/(if (icmpGt len 4095)/(if 0/'
+c7_expect_fail diropen_mapping fallible_dir '/^(defn dirOpenR /,/^(defn dirNextIntoR /s/(if (icmpLt h 0)/(if 0/'
+c7_expect_fail dir_handle_order fallible_dir '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (icmpLe d 0)/(if (iand (icmpLe d 0) (icmpNe out 0))/'
+c7_expect_fail dir_handle_weaken fallible_dir '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (icmpLe d 0)/(if 0/'
+c7_expect_fail dir_out_cap fallible_dir '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (ior (icmpEq out 0) (icmpLt cap 0))/(if 0/'
+c7_expect_fail dir_end fallible_dir '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_expect_fail dir_cap fallible_dir '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (icmpEq r -3)/(if (icmpEq r -99)/'
+c7_expect_fail_direrr dir_err r '/^(defn dirNextIntoR /,/^(defn dirCloseR /s/(if (icmpEq r -2)/(if (icmpEq r -99)/'
+c7_expect_fail dirclose_handle fallible_dir '/^(defn dirCloseR /,$s/(if (icmpLe d 0)/(if 0/'
+c7_expect_fail dirclose_success fallible_dir '/^(defn dirCloseR /,$s/(ok i64 Error 0)/(ok i64 Error 1)/'
+c7_expect_fail_direrr dirclose_err c '/^(defn dirCloseR /,$s/(if (icmpEq r -1)/(if (icmpEq r -99)/'
+c7_mutlib stat_drop '/^(defn statPathR /,/^(defn lstatPathR /s/(let old (if (icmpEq 1 1) s s)/(let _ 0/'
+if c7_compile "$SCRATCH/B" "$C7T/fallible_stat.talma" "$SCRATCH/c7_f_stat_drop" "$SCRATCH/c7_f_stat_drop.clif" -I "$C7MUT" -I "$C7OLD"; then
+  c7_run_mfl fallible_stat "$SCRATCH/c7_f_stat_drop" "$SCRATCH/c7mc.so" "$SCRATCH/c7_f_stat_drop.err"
+  read _ C7FDM C7FDF C7FDL < <(grep '^MFL ' "$SCRATCH/c7_f_stat_drop.err" || true); :
+  C7FDL=${C7FDL:-0}
+  [ "$C7RC" -ne 0 ] || [ "$C7FDL" -gt 0 ] \
+    || fail "(C7b fault stat_drop) fallible_stat still LIVE=0 (rc=$C7RC LIVE=$C7FDL); dead fault"
+  info "(C7b fault stat_drop) fallible_stat fired rc=$C7RC LIVE=$C7FDL"
+else
+  info "(C7b fault stat_drop) fallible_stat compile failed under mutation"
+fi
+ok
+
+# (C7c) Matrix normal + interposer, Valgrind, summary.
+step "(C7c) matrix normal/interposer, Valgrind, diagnostics"
+for fx in fallible_args_bytes fallible_io fallible_env fallible_path fallible_stat fallible_dir; do
+  c7_run_fixture "$fx" "$SCRATCH/c7_$fx"
+  [ "$C7RC" -eq 0 ] || fail "(C7c) $fx normal run exited $C7RC"
+done
+if command -v valgrind >/dev/null 2>&1; then
+  C7VGVER=$(valgrind --version)
+  for fx in fallible_io fallible_env fallible_path fallible_stat fallible_dir; do
+    c7_valgrind "$fx" "$SCRATCH/c7_$fx" "$SCRATCH/c7_$fx.vg"
+    [ "$C7VGRC" -eq 0 ] || fail "(C7c) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/c7_$fx.vg" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/c7_$fx.vg" || fail "(C7c) valgrind $fx summary not 0 errors"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/c7_$fx.vg" || fail "(C7c) valgrind $fx invalid access"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/c7_$fx.vg" || fail "(C7c) valgrind $fx definite leak"
+    info "valgrind $C7VGVER clean on $fx ($(grep 'ERROR SUMMARY' "$SCRATCH/c7_$fx.vg" | head -1))"
+  done
+else
+  info "valgrind not installed — C7c memcheck arm skipped on this host"
+fi
+info "(C7c) 21 wrappers covered over success and every sentinel/status arm; precheck-order arms verified; interposer MALLOC==FREE LIVE==0 MALLOC>0 on six matrix fixtures and stat error path drops old Stat; forced libc errors readdir EACCES(13)/closedir EIO(5) and EBADF(9) closed-fd arms verified; no new compiler/tag type; old stdlib/prior module hashes unchanged; no trap fixtures for fallible (wrappers map sentinels; libc failure is not an errno trap); single-threaded"
+ok
+
+# (C7d) Fixed point, c7/c6 source/seed identity, seed hash, policies.
+step "(C7d) fixed point, c7/c6 source/seed identity, policies"
+cmp -s "$ROOT/talma_c7/src/compiler.talma" "$ROOT/talma_c6/src/compiler.talma" \
+  || fail "(C7d) c7 source differs from c6 source"
+cmp -s "$ROOT/talma_c7/frozen.clif" "$ROOT/talma_c6/frozen.clif" \
+  || fail "(C7d) c7 frozen seed differs from c6 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(C7d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(C7d) gate (8) differs"
+[ -f "$ROOT/talma_c7/frozen.clif" ] || fail "(C7d) talma_c7/frozen.clif missing"
+cmp -s "$ROOT/talma_c7/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(C7d) c7 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_c7/frozen.clif")" -eq 1104842 ] \
+  || fail "(C7d) c7 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  C7SEEDHASH=$(sha256sum "$ROOT/talma_c7/frozen.clif" | awk '{print $1}')
+  [ "$C7SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(C7d) c7 frozen seed sha256 is $C7SEEDHASH"
+  C7SRCHASH=$(sha256sum "$ROOT/talma_c7/src/compiler.talma" | awk '{print $1}')
+  [ "$C7SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(C7d) c7 source sha256 is $C7SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$C7LIB/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C7d) module hash changed for $file: $got"
+  done <<'C7D_MODHASHES'
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+C7D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$C7OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(C7d) old stdlib hash changed for $file: $got"
+  done <<'C7D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+C7D_OLDHASHES
+else
+  info "(C7d) sha256sum unavailable — c7 seed/source/module/old hash checks skipped"
+fi
+PRE7=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$PRE7" -eq 0 ] || fail "(C7d) own clif has $PRE7 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(C7d) c7 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/c7_self.clif"
+cmp -s "$SCRATCH/c7_self.clif" "$ROOT/talma_c7/frozen.clif" \
+  || fail "(C7d) c7 frozen seed self-reproduction differs"
+C7DMOD=$(ls "$C7LIB/std" | sort | tr '\n' ' ')
+[ "$C7DMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(C7d) talma_collections/lib/std module set differs: $C7DMOD"
+info "(C7d) c7/c6 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, ten-module/eight-old hashes ok"
+ok
+
+clif_size=$(wc -c < "$SCRATCH/clif_B")
+# ===========================================================================
+# talma_o1: platform boundary contract and linux-glibc-x86_64 std/os gate.
+# The inherited c1-c7 blocks above run unchanged; O1a-O1d add the new root.
+# ===========================================================================
+O1T="$ROOT/talma_o1/test"
+O1OLD="$ROOT/talma_stdlib/lib"
+O1COL="$ROOT/talma_collections/lib"
+O1LIB="$ROOT/talma_platform/lib"
+O1TARGET="$O1LIB/targets/linux-glibc-x86_64"
+O1KEYS='osWordSize osPointerSize osPointerAlign osLongSize osLongAlign osIntSize osIntAlign osSizeTSize osSsizeTSize osOffTSize osOffTAlign osInoTSize osDevTSize osModeTSize osModeTAlign osTimeTSize osTimeTAlign osEndianLittle osPathMax osNameMax osPipeBuf osPageSize osErrnoIntr osErrnoNoEnt osErrnoBadFd osErrnoAcces osErrnoEio osORdOnly osOWrOnly osORdWr osOCreat osOTrunc osOAppend osMode0644 osSIfmt osSIfdir osSIfreg osSIfsym osDtUnknown osDtDir osDtReg osDtLnk osStatSize osStatOffDev osStatOffIno osStatOffMode osStatOffSize osStatOffBlksize osStatOffBlocks osDirentSize osDirentOffType osDirentOffName'
+O1KEYCOUNT=52
+O1EXPORT_WANT='(export osWordSize osPointerSize osPointerAlign osLongSize osLongAlign osIntSize osIntAlign osSizeTSize osSsizeTSize osOffTSize osOffTAlign osInoTSize osDevTSize osModeTSize osModeTAlign osTimeTSize osTimeTAlign osEndianLittle osPathMax osNameMax osPipeBuf osPageSize osErrnoIntr osErrnoNoEnt osErrnoBadFd osErrnoAcces osErrnoEio osLastError osErrnoClear osORdOnly osOWrOnly osORdWr osOCreat osOTrunc osOAppend osMode0644 osSIfmt osSIfdir osSIfreg osSIfsym osDtUnknown osDtDir osDtReg osDtLnk osStatSize osStatOffDev osStatOffIno osStatOffMode osStatOffSize osStatOffBlksize osStatOffBlocks osDirentSize osDirentOffType osDirentOffName osRead osWrite osOpen osClose osGetenv osMalloc osFree osMemcpy osCopyScratch osStatCall osStatReadSize osStatReadMode osStatReadBlocks osOpendir osReaddir osDirentType osDirentName osClosedir)'
+O1WRAPPERS='osLastError osErrnoClear osRead osWrite osOpen osClose osGetenv osMalloc osFree osMemcpy osCopyScratch osStatCall osStatReadSize osStatReadMode osStatReadBlocks osOpendir osReaddir osDirentType osDirentName osClosedir'
+
+o1_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/o1.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/o1.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/o1.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+o1_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/o1.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+o1_parse_mfl() { # $1=log; sets O1MALLOC O1FREE O1LIVE
+  local line
+  line=$(grep '^MFL ' "$1" | head -1 || true)
+  read -r _ O1MALLOC O1FREE O1LIVE <<< "$line"
+  :
+}
+
+o1_parse_fdir() { # $1=log; sets O1OPEN O1CLOSE O1OLIVE O1DIROPEN O1DIRCLOSE O1DIRLIVE
+  local line f_open f_close f_olive f_dir f_dclose f_dlive
+  line=$(grep '^FDIR ' "$1" | head -1 || true)
+  read -r _ f_open f_close f_olive f_dir f_dclose f_dlive <<< "$line"
+  O1OPEN=${f_open#OPEN=}
+  O1CLOSE=${f_close#CLOSE=}
+  O1OLIVE=${f_olive#OLIVE=}
+  O1DIROPEN=${f_dir#DIR=}
+  O1DIRCLOSE=${f_dclose#DCLOSE=}
+  O1DIRLIVE=${f_dlive#DLIVE=}
+  :
+}
+
+o1_run_boundary() { # $1=binary [$2=log] -> sets O1RC
+  local bin=$1 log=${2:-$SCRATCH/o1.run.err}
+  set +e
+  ( cd "$O1WORK" && ulimit -c 0; ulimit -v 4000000; env -u O1UNSET O1VAL=v timeout 10 "$bin" >/dev/null 2>"$log" ) 2>/dev/null
+  O1RC=$?
+  set -e
+  return 0
+}
+
+o1_run_boundary_preload() { # $1=binary $2=preload-so $3=log -> sets O1RC
+  local bin=$1 so=$2 log=$3
+  set +e
+  ( cd "$O1WORK" && ulimit -c 0; ulimit -v 4000000; env -u O1UNSET O1VAL=v LD_PRELOAD="$so" timeout 10 "$bin" >/dev/null 2>"$log" ) 2>/dev/null
+  O1RC=$?
+  set -e
+  return 0
+}
+
+o1_mutroot() { # $1=name $2=sed-expr -> sets O1MUT
+  local name=$1 expr=$2
+  O1MUT="$SCRATCH/o1_mut_$name"
+  rm -rf "$O1MUT"
+  mkdir -p "$O1MUT/std"
+  cp "$O1TARGET/target-id" "$O1MUT/target-id"
+  cp "$O1TARGET/std/os.talma" "$O1MUT/std/os.talma"
+  sed "$expr" "$O1TARGET/std/os.talma" > "$O1MUT/std/os.talma"
+  if cmp -s "$O1TARGET/std/os.talma" "$O1MUT/std/os.talma"; then
+    fail "(O1c fault $name) sed matched nothing: $expr"
+  fi
+}
+
+o1_expect_boundary_fail() { # $1=name $2=sed-expr
+  local name=$1 expr=$2
+  o1_mutroot "$name" "$expr"
+  if o1_compile "$SCRATCH/B" "$O1T/os_boundary.talma" "$SCRATCH/o1_f_$name" "$SCRATCH/o1_f_$name.clif" -I "$O1MUT"; then
+    o1_run_boundary "$SCRATCH/o1_f_$name" "$SCRATCH/o1_f_$name.err"
+    [ "$O1RC" -ne 0 ] || fail "(O1c fault $name) os_boundary still exited 0 under mutation"
+    info "(O1c fault $name) os_boundary failed rc=$O1RC under mutation"
+  else
+    info "(O1c fault $name) os_boundary compile failed under mutation"
+  fi
+}
+
+# (O1a) New root, contract, standalone compile, old-root hashes, fixtures,
+# emitted symbols, before-failing.
+step "(O1a) o1 platform: new root, contracts, standalone, fixtures, before-failing"
+O1WORK="$SCRATCH/o1_work"
+mkdir -p "$O1WORK/o1dir"
+printf 'known' > "$O1WORK/o1file"
+rm -f "$O1WORK/o1scratch.txt" "$O1WORK/o1missing_xyz"
+O1LIBTREE=$(ls "$O1LIB" | sort | tr '\n' ' ')
+[ "$O1LIBTREE" = "std targets " ] || fail "(O1a) talma_platform/lib entries differ: $O1LIBTREE"
+O1TARGETS=$(ls "$O1LIB/targets" | sort | tr '\n' ' ')
+[ "$O1TARGETS" = "linux-glibc-x86_64 " ] || fail "(O1a) talma_platform/lib/targets entries differ: $O1TARGETS"
+O1NEWFILES=$(cd "$ROOT" && find talma_platform/lib -type f | sort | tr '\n' ' ')
+[ "$O1NEWFILES" = "talma_platform/lib/std/plat/env.talma talma_platform/lib/std/plat/io.talma talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma talma_platform/lib/targets/linux-glibc-x86_64/target-id " ] \
+  || fail "(O1a) new-root file set differs: $O1NEWFILES"
+printf 'linux-glibc-x86_64\n' | cmp -s - "$O1TARGET/target-id" \
+  || fail "(O1a) target-id content differs from one line linux-glibc-x86_64"
+[ "$(wc -l < "$O1TARGET/target-id")" -eq 1 ] || fail "(O1a) target-id must be one line"
+O1OLDMOD=$(ls "$O1OLD/std" | sort | tr '\n' ' ')
+[ "$O1OLDMOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(O1a) old stdlib module set differs: $O1OLDMOD"
+O1COLMOD=$(ls "$O1COL/std" | sort | tr '\n' ' ')
+[ "$O1COLMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(O1a) collection module set differs: $O1COLMOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$O1COL/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O1a) collection hash changed for $file: $got"
+  done <<'O1A_MODHASHES'
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+O1A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$O1OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O1a) old stdlib hash changed for $file: $got"
+  done <<'O1A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+O1A_OLDHASHES
+else
+  fail "(O1a) sha256sum unavailable for old-root hash checks"
+fi
+O1NORM=$(tr '\n' ' ' < "$O1TARGET/std/os.talma" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$O1NORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(O1a) os.talma must have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$O1NORM")" = "$O1EXPORT_WANT" ] \
+  || fail "(O1a) os.talma export list differs: $(grep -o '(export [^)]*)' <<< "$O1NORM")"
+[ "$(grep -o '(use ' <<< "$O1NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(O1a) os.talma must have zero use forms"
+O1EXTERN_N=0
+while IFS= read -r ext; do
+  [ -n "$ext" ] || continue
+  [ "$(grep -oF "$ext" <<< "$O1NORM" | wc -l | tr -d ' ')" = "1" ] \
+    || fail "(O1a) os.talma extern missing or duplicated: $ext"
+  O1EXTERN_N=$((O1EXTERN_N+1))
+done <<'O1_EXTERNS'
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "read" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "open" ((path ptr) (flags i32) (mode i32)) i32)
+(extern "close" ((fd i32)) i32)
+(extern "getenv" ((name ptr)) ptr)
+(extern "stat" ((path ptr) (buf ptr)) i32)
+(extern "lstat" ((path ptr) (buf ptr)) i32)
+(extern "opendir" ((path ptr)) ptr)
+(extern "readdir" ((d ptr)) ptr)
+(extern "closedir" ((d ptr)) i32)
+(extern "__errno_location" () ptr)
+O1_EXTERNS
+[ "$O1EXTERN_N" -eq 14 ] || fail "(O1a) os.talma extern table count is $O1EXTERN_N"
+[ "$(grep -o '(extern "' <<< "$O1NORM" | wc -l | tr -d ' ')" = "14" ] \
+  || fail "(O1a) os.talma extern form count differs from 14"
+[ "$(grep -o '(data ' <<< "$O1NORM" | wc -l | tr -d ' ')" = "0" ] \
+  || fail "(O1a) os.talma must have zero data forms"
+if grep -qE '(^|[^A-Za-z0-9_])(Option|Result|Error)([^A-Za-z0-9_]|$)' "$O1TARGET/std/os.talma"; then
+  fail "(O1a) os.talma mentions Option/Result/Error"
+fi
+O1BYTES=$(python3 - "$O1TARGET/std/os.talma" <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+ms = re.findall(r'\(bytes ([A-Za-z0-9]+) "([^"]*)"\)', s)
+print(len(ms))
+for n, p in sorted(ms):
+    print(n, len(p))
+PY
+)
+O1BYTES_WANT=$(printf '2\nosPathScratch 4096\nosStatScratch 144')
+[ "$O1BYTES" = "$O1BYTES_WANT" ] || fail "(O1a) os.talma bytes declarations differ: $O1BYTES"
+case " $O1EXPORT_WANT " in
+  *" osPathScratch "*|*" osStatScratch "*) fail "(O1a) os.talma exports a private scratch bytes name" ;;
+esac
+O1DEFNS=$(grep -o '(defn [A-Za-z0-9]*' "$O1TARGET/std/os.talma" | sed 's/(defn //' | LC_ALL=C sort | tr '\n' ' ')
+O1DEFNS_WANT='osClose osClosedir osCopyGo osCopyScratch osDevTSize osDirentName osDirentOffName osDirentOffType osDirentSize osDirentType osDtDir osDtLnk osDtReg osDtUnknown osEndianLittle osErrnoAcces osErrnoBadFd osErrnoClear osErrnoEio osErrnoIntr osErrnoNoEnt osFree osGetenv osInoTSize osIntAlign osIntSize osLastError osLongAlign osLongSize osMalloc osMemcpy osMode0644 osModeTAlign osModeTSize osNameMax osOAppend osOCreat osORdOnly osORdWr osOTrunc osOWrOnly osOffTAlign osOffTSize osOpen osOpendir osPageSize osPathMax osPipeBuf osPointerAlign osPointerSize osRead osReaddir osSIfdir osSIfmt osSIfreg osSIfsym osSizeTSize osSsizeTSize osStatCall osStatOffBlksize osStatOffBlocks osStatOffDev osStatOffIno osStatOffMode osStatOffSize osStatReadBlocks osStatReadMode osStatReadSize osStatSize osTimeTAlign osTimeTSize osWordSize osWrite '
+[ "$O1DEFNS" = "$O1DEFNS_WANT" ] || fail "(O1a) os.talma defn set differs: $O1DEFNS"
+case " $O1EXPORT_WANT " in
+  *" osCopyGo "*) fail "(O1a) os.talma exports private helper osCopyGo" ;;
+esac
+O1SIG_N=0
+while IFS= read -r sig; do
+  [ -n "$sig" ] || continue
+  grep -Fq -- "$sig" <<< "$O1NORM" || fail "(O1a) os.talma wrapper signature differs: $sig"
+  O1SIG_N=$((O1SIG_N+1))
+done <<'O1_SIGS'
+(defn osLastError () i64
+(defn osErrnoClear () i64
+(defn osRead ((fd i64) (buf ptr) (n i64)) i64
+(defn osWrite ((fd i64) (buf ptr) (n i64)) i64
+(defn osOpen ((path ptr) (flags i64) (mode i64)) i64
+(defn osClose ((fd i64)) i64
+(defn osGetenv ((name ptr)) ptr
+(defn osMalloc ((size i64)) ptr
+(defn osFree ((p ptr)) ptr
+(defn osMemcpy ((dst ptr) (src ptr) (n i64)) ptr
+(defn osCopyScratch ((src ptr) (len i64)) ptr
+(defn osStatCall ((path ptr) (follow i64)) ptr
+(defn osStatReadSize ((p ptr)) i64
+(defn osStatReadMode ((p ptr)) i64
+(defn osStatReadBlocks ((p ptr)) i64
+(defn osOpendir ((path ptr)) i64
+(defn osReaddir ((d i64)) ptr
+(defn osDirentType ((e ptr)) i64
+(defn osDirentName ((e ptr)) ptr
+(defn osClosedir ((d i64)) i64
+O1_SIGS
+[ "$O1SIG_N" -eq 20 ] || fail "(O1a) os.talma wrapper signature count is $O1SIG_N"
+O1CONST_N=0
+while read -r cname cval; do
+  [ -n "$cname" ] || continue
+  grep -Fq -- "(defn $cname () i64 $cval)" <<< "$O1NORM" \
+    || fail "(O1a) os.talma constant $cname differs from literal $cval"
+  O1CONST_N=$((O1CONST_N+1))
+done <<'O1_CONSTS'
+osWordSize 64
+osPointerSize 8
+osPointerAlign 8
+osLongSize 8
+osLongAlign 8
+osIntSize 4
+osIntAlign 4
+osSizeTSize 8
+osSsizeTSize 8
+osOffTSize 8
+osOffTAlign 8
+osInoTSize 8
+osDevTSize 8
+osModeTSize 4
+osModeTAlign 4
+osTimeTSize 8
+osTimeTAlign 8
+osEndianLittle 1
+osPathMax 4096
+osNameMax 255
+osPipeBuf 4096
+osPageSize 4096
+osErrnoIntr 4
+osErrnoNoEnt 2
+osErrnoBadFd 9
+osErrnoAcces 13
+osErrnoEio 5
+osORdOnly 0
+osOWrOnly 1
+osORdWr 2
+osOCreat 64
+osOTrunc 512
+osOAppend 1024
+osMode0644 420
+osSIfmt 61440
+osSIfdir 16384
+osSIfreg 32768
+osSIfsym 40960
+osDtUnknown 0
+osDtDir 4
+osDtReg 8
+osDtLnk 10
+osStatSize 144
+osStatOffDev 0
+osStatOffIno 8
+osStatOffMode 24
+osStatOffSize 48
+osStatOffBlksize 56
+osStatOffBlocks 64
+osDirentSize 280
+osDirentOffType 18
+osDirentOffName 19
+O1_CONSTS
+[ "$O1CONST_N" -eq "$O1KEYCOUNT" ] || fail "(O1a) os.talma constant table count is $O1CONST_N"
+if grep -qE 'loadPtr|storePtr' "$O1TARGET/std/os.talma"; then
+  fail "(O1a) os.talma uses loadPtr/storePtr"
+fi
+if grep -n 'ptr' "$O1TARGET/std/os.talma" | grep -vE '^[0-9]+:\((extern|defn) '; then
+  fail "(O1a) os.talma ptr mention outside extern/defn signature"
+fi
+o1_compile_only "$SCRATCH/B" "$O1TARGET/std/os.talma" "$SCRATCH/o1_os_alone.clif" -I "$O1TARGET" \
+  || fail "(O1a) std/os standalone compile failed: $(head -1 "$SCRATCH/o1.err")"
+[ -s "$SCRATCH/o1_os_alone.clif" ] || fail "(O1a) std/os standalone emit empty"
+for fn in ${O1EXPORT_WANT#(export }; do
+  fn=${fn%)}
+  grep -Fq "function %D\$\$os\$\$$fn(" "$SCRATCH/o1_os_alone.clif" \
+    || fail "(O1a) standalone os clif missing export $fn"
+done
+grep -Fq 'function %D$$os$$osCopyGo(' "$SCRATCH/o1_os_alone.clif" \
+  || fail "(O1a) standalone os clif missing private helper osCopyGo"
+O1PRE=$(grep -o 'function %talma[A-Za-z0-9]*' "$SCRATCH/o1_os_alone.clif" | sed 's/function %//' | grep -v '^talmaDropT$' | sort -u | tr '\n' ' ')
+O1PRE_WANT='talmaDecRc talmaDropClosure talmaFree talmaIncRc talmaPoison talmaRcDebug talmaRcGuard talmaRcMax '
+[ "$O1PRE" = "$O1PRE_WANT" ] || fail "(O1a) standalone os clif prelude set differs: $O1PRE"
+if grep -qE 'talmaFormatInt|talmaFormatScalar|talmaUtf8Encode|talmaStrView|talmaStrCopy|talmaStrByte' "$SCRATCH/o1_os_alone.clif"; then
+  fail "(O1a) standalone os clif has format/string/view/utf8 prelude"
+fi
+o1_compile "$SCRATCH/B" "$O1T/use_os.talma" "$SCRATCH/o1_use_os" "$SCRATCH/o1_use_os.clif" -I "$O1TARGET" \
+  || fail "(O1a) use_os compile/link failed: $(head -1 "$SCRATCH/o1.err")"
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_use_os" >/dev/null 2>"$SCRATCH/o1_use_os.err" )
+O1RC=$?
+set -e
+[ "$O1RC" -eq 0 ] || fail "(O1a) use_os exited $O1RC"
+o1_compile "$SCRATCH/B" "$O1T/os_abi_probe.talma" "$SCRATCH/o1_os_abi_probe" "$SCRATCH/o1_os_abi_probe.clif" -I "$O1TARGET" \
+  || fail "(O1a) os_abi_probe compile/link failed: $(head -1 "$SCRATCH/o1.err")"
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_os_abi_probe" > "$SCRATCH/o1_talma_abi.out" 2>"$SCRATCH/o1_os_abi_probe.err" )
+O1RC=$?
+set -e
+[ "$O1RC" -eq 0 ] || fail "(O1a) os_abi_probe exited $O1RC: $(head -1 "$SCRATCH/o1_os_abi_probe.err")"
+grep -Fq 'target=linux-glibc-x86_64' "$SCRATCH/o1_talma_abi.out" \
+  || fail "(O1a) os_abi_probe missing target line"
+for k in $O1KEYS; do
+  grep -Fq "function %D\$\$std_2fos\$\$$k(" "$SCRATCH/o1_os_abi_probe.clif" \
+    || fail "(O1a) os_abi_probe clif missing imported constant symbol $k"
+done
+grep -Fq 'function %D$$std_2fos$$osWrite(' "$SCRATCH/o1_os_abi_probe.clif" \
+  || fail "(O1a) os_abi_probe clif missing imported osWrite symbol"
+o1_compile "$SCRATCH/B" "$O1T/os_boundary.talma" "$SCRATCH/o1_os_boundary" "$SCRATCH/o1_os_boundary.clif" -I "$O1TARGET" \
+  || fail "(O1a) os_boundary compile/link failed: $(head -1 "$SCRATCH/o1.err")"
+for fn in $O1WRAPPERS; do
+  grep -Fq "function %D\$\$std_2fos\$\$$fn(" "$SCRATCH/o1_os_boundary.clif" \
+    || fail "(O1a) os_boundary clif missing imported wrapper symbol $fn"
+done
+o1_run_boundary "$SCRATCH/o1_os_boundary" "$SCRATCH/o1_boundary_oa.err"
+[ "$O1RC" -eq 0 ] || fail "(O1a) os_boundary exited $O1RC"
+for label in old empty; do
+  if [ "$label" = "old" ]; then
+    if o1_compile_only "$SCRATCH/B" "$O1T/use_os.talma" "$SCRATCH/o1_bf_$label.clif" -I "$O1COL" -I "$O1OLD"; then
+      fail "(O1a before-failing) use_os compiled under old roots"
+    fi
+  else
+    mkdir -p "$SCRATCH/o1_emptyI"
+    if o1_compile_only "$SCRATCH/B" "$O1T/use_os.talma" "$SCRATCH/o1_bf_$label.clif" -I "$SCRATCH/o1_emptyI"; then
+      fail "(O1a before-failing) use_os compiled under $label root"
+    fi
+  fi
+  grep -Fq 'module not found' "$SCRATCH/o1.err" \
+    || fail "(O1a before-failing) $label stderr missing module not found: $(head -1 "$SCRATCH/o1.err")"
+  grep -Fq 'std/os' "$SCRATCH/o1.err" \
+    || fail "(O1a before-failing) $label stderr did not name std/os: $(head -1 "$SCRATCH/o1.err")"
+  info "(O1a before-failing $label) $(head -1 "$SCRATCH/o1.err")"
+done
+info "(O1a) new-root set, target-id, old-root hashes/lists, std/os contract 72 exports/14 externs/2 bytes/52 constants/20 wrapper signatures/73 defns, base-prelude standalone, fixture runs and imported symbols, before-failing ok"
+ok
+
+# (O1b) Fail-closed ABI probe, mismatch arms, host/target/module arms.
+step "(O1b) ABI probe: header vs std/os compare, mismatch/host/target/module arms"
+cc -o "$SCRATCH/o1_c_abi" "$O1TARGET/probe/target_abi.c" >/dev/null 2>&1 \
+  || { echo "ABI MISMATCH target=linux-glibc-x86_64 host=unknown field=probe_compile actual=compile_failed expected=ok" >&2; fail "(O1b) C header probe compile failed"; }
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_c_abi" > "$SCRATCH/o1_c_abi.out" 2>"$SCRATCH/o1_c_abi.err" )
+O1RC=$?
+set -e
+if [ "$O1RC" -ne 0 ]; then
+  echo "ABI MISMATCH target=linux-glibc-x86_64 host=unknown field=host actual=probe_failed expected=linux-glibc-x86_64" >&2
+  fail "(O1b) C header probe exited $O1RC: $(head -1 "$SCRATCH/o1_c_abi.err")"
+fi
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_os_abi_probe" > "$SCRATCH/o1_talma_abi.out" 2>"$SCRATCH/o1_os_abi_probe.err" )
+O1RC=$?
+set -e
+if [ "$O1RC" -ne 0 ]; then
+  echo "ABI MISMATCH target=linux-glibc-x86_64 host=linux-glibc-x86_64 field=target actual=probe_failed expected=linux-glibc-x86_64" >&2
+  fail "(O1b) Talma descriptor probe exited $O1RC: $(head -1 "$SCRATCH/o1_os_abi_probe.err")"
+fi
+cat > "$SCRATCH/o1_compare.py" <<'PY'
+import sys, re
+c_path, t_path, tid_path, keys_arg = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+keys = keys_arg.split()
+raw = open(tid_path, 'rb').read()
+if raw.endswith(b'\n'):
+    raw = raw[:-1]
+if len(raw) == 0 or b'\n' in raw or b'\r' in raw:
+    try:
+        shown = raw.decode('ascii')
+    except Exception:
+        shown = repr(raw)
+    print(f"TARGET-ID INVALID rejected={shown}")
+    sys.exit(2)
+try:
+    tid = raw.decode('ascii')
+except Exception:
+    print(f"TARGET-ID INVALID rejected={raw!r}")
+    sys.exit(2)
+if not re.fullmatch(r'[a-z0-9_]+-[a-z0-9_]+-[a-z0-9_]+', tid):
+    print(f"TARGET-ID INVALID rejected={tid}")
+    sys.exit(2)
+
+def parse(path):
+    m = {}
+    dups = []
+    bad = []
+    with open(path, 'r', errors='replace') as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if not line:
+                continue
+            if '=' not in line:
+                bad.append(line)
+                continue
+            k, v = line.split('=', 1)
+            if k in m:
+                dups.append(k)
+            m[k] = v
+    return m, dups, bad
+
+cm, cdups, cbad = parse(c_path)
+tm, tdups, tbad = parse(t_path)
+if cbad:
+    print(f"ABI MISMATCH target={tid} host=missing field=parse actual={cbad[0]} expected=key=value")
+    sys.exit(1)
+host = cm.get('host')
+if host is None:
+    print(f"ABI MISMATCH target={tid} host=missing field=host_missing actual=missing expected={tid}")
+    sys.exit(1)
+if host != tid:
+    print(f"ABI MISMATCH target={tid} host={host} field=host actual={host} expected={tid}")
+    sys.exit(1)
+if tbad:
+    print(f"ABI MISMATCH target={tid} host={host} field=parse actual={tbad[0]} expected=key=value")
+    sys.exit(1)
+ttarget = tm.get('target')
+if ttarget is None:
+    print(f"ABI MISMATCH target={tid} host={host} field=target_missing actual=missing expected={tid}")
+    sys.exit(1)
+if ttarget != tid:
+    print(f"ABI MISMATCH target={tid} host={host} field=target actual={ttarget} expected={tid}")
+    sys.exit(1)
+allowed = set(keys) | {'host', 'target'}
+for k in sorted(set(cm) - allowed):
+    print(f"ABI MISMATCH target={tid} host={host} field={k}_unexpected actual={cm[k]} expected=absent")
+    sys.exit(1)
+for k in sorted(set(tm) - allowed):
+    print(f"ABI MISMATCH target={tid} host={host} field={k}_unexpected actual={tm[k]} expected=absent")
+    sys.exit(1)
+if 'host' in cdups:
+    print(f"ABI MISMATCH target={tid} host={host} field=host_duplicate actual=duplicate expected={host}")
+    sys.exit(1)
+if 'target' in tdups:
+    print(f"ABI MISMATCH target={tid} host={host} field=target_duplicate actual=duplicate expected={tid}")
+    sys.exit(1)
+for k in keys:
+    if k not in cm or k not in tm:
+        print(f"ABI MISMATCH target={tid} host={host} field={k}_missing actual={cm.get(k, 'missing')} expected={tm.get(k, 'missing')}")
+        sys.exit(1)
+    if k in cdups or k in tdups:
+        print(f"ABI MISMATCH target={tid} host={host} field={k}_duplicate actual=duplicate expected={tm.get(k, 'missing')}")
+        sys.exit(1)
+    cv = cm[k]
+    tv = tm[k]
+    try:
+        ci = int(cv, 10)
+        ti = int(tv, 10)
+    except ValueError:
+        print(f"ABI MISMATCH target={tid} host={host} field={k} actual={cv} expected={tv}")
+        sys.exit(1)
+    if ci != ti:
+        print(f"ABI MISMATCH target={tid} host={host} field={k} actual={cv} expected={tv}")
+        sys.exit(1)
+print(f"ABI MATCH target={tid} host={host}")
+sys.exit(0)
+PY
+set +e
+python3 "$SCRATCH/o1_compare.py" "$SCRATCH/o1_c_abi.out" "$SCRATCH/o1_talma_abi.out" "$O1TARGET/target-id" "$O1KEYS" > "$SCRATCH/o1_abi_pos.out" 2>&1
+O1RC=$?
+set -e
+[ "$O1RC" -eq 0 ] || fail "(O1b) positive ABI compare exited $O1RC: $(cat "$SCRATCH/o1_abi_pos.out")"
+grep -Fxq 'ABI MATCH target=linux-glibc-x86_64 host=linux-glibc-x86_64' "$SCRATCH/o1_abi_pos.out" \
+  || fail "(O1b) positive ABI compare line differs: $(cat "$SCRATCH/o1_abi_pos.out")"
+info "(O1b) $(cat "$SCRATCH/o1_abi_pos.out")"
+
+O1MUTDIR="$SCRATCH/o1_mut_abi_const"
+rm -rf "$O1MUTDIR"
+cp -R "$O1TARGET" "$O1MUTDIR"
+sed 's/(defn osStatOffMode () i64 24)/(defn osStatOffMode () i64 25)/' "$O1TARGET/std/os.talma" > "$O1MUTDIR/std/os.talma"
+if cmp -s "$O1TARGET/std/os.talma" "$O1MUTDIR/std/os.talma"; then
+  fail "(O1b abi_talma_const) sed matched nothing"
+fi
+o1_compile "$SCRATCH/B" "$O1T/os_abi_probe.talma" "$SCRATCH/o1_abi_talma_mut1" "$SCRATCH/o1_abi_talma_mut1.clif" -I "$O1MUTDIR" \
+  || fail "(O1b abi_talma_const) Talma probe compile failed under mutation: $(head -1 "$SCRATCH/o1.err")"
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_abi_talma_mut1" > "$SCRATCH/o1_talma_abi_mut1.out" 2>"$SCRATCH/o1_talma_abi_mut1.err" )
+O1RC=$?
+set -e
+[ "$O1RC" -eq 0 ] || fail "(O1b abi_talma_const) Talma probe run exited $O1RC"
+set +e
+python3 "$SCRATCH/o1_compare.py" "$SCRATCH/o1_c_abi.out" "$SCRATCH/o1_talma_abi_mut1.out" "$O1MUTDIR/target-id" "$O1KEYS" > "$SCRATCH/o1_abi_m1.out" 2>&1
+O1RC=$?
+set -e
+[ "$O1RC" -ne 0 ] || fail "(O1b abi_talma_const) compare exited 0 under mutated constant"
+grep -Fq 'ABI MISMATCH target=linux-glibc-x86_64 host=linux-glibc-x86_64 field=osStatOffMode actual=24 expected=25' "$SCRATCH/o1_abi_m1.out" \
+  || fail "(O1b abi_talma_const) diagnostic differs: $(cat "$SCRATCH/o1_abi_m1.out")"
+info "(O1b abi_talma_const) $(cat "$SCRATCH/o1_abi_m1.out")"
+
+O1CMUT="$SCRATCH/o1_mut_target_abi.c"
+sed '/osPathMax=/s/PATH_MAX/4095/' "$O1TARGET/probe/target_abi.c" > "$O1CMUT"
+if cmp -s "$O1TARGET/probe/target_abi.c" "$O1CMUT"; then
+  fail "(O1b abi_c_override) sed matched nothing"
+fi
+cc -o "$SCRATCH/o1_c_abi_mut" "$O1CMUT" >/dev/null 2>&1 \
+  || fail "(O1b abi_c_override) mutated C probe compile failed"
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o1_c_abi_mut" > "$SCRATCH/o1_c_abi_mut.out" 2>"$SCRATCH/o1_c_abi_mut.err" )
+O1RC=$?
+set -e
+[ "$O1RC" -eq 0 ] || fail "(O1b abi_c_override) mutated C probe run exited $O1RC"
+set +e
+python3 "$SCRATCH/o1_compare.py" "$SCRATCH/o1_c_abi_mut.out" "$SCRATCH/o1_talma_abi.out" "$O1TARGET/target-id" "$O1KEYS" > "$SCRATCH/o1_abi_m2.out" 2>&1
+O1RC=$?
+set -e
+[ "$O1RC" -ne 0 ] || fail "(O1b abi_c_override) compare exited 0 under overridden C value"
+grep -Fq 'ABI MISMATCH target=linux-glibc-x86_64 host=linux-glibc-x86_64 field=osPathMax actual=4095 expected=4096' "$SCRATCH/o1_abi_m2.out" \
+  || fail "(O1b abi_c_override) diagnostic differs: $(cat "$SCRATCH/o1_abi_m2.out")"
+info "(O1b abi_c_override) $(cat "$SCRATCH/o1_abi_m2.out")"
+
+printf 'linux-glibc-aarch64\n' > "$SCRATCH/o1_tid_aarch64"
+set +e
+python3 "$SCRATCH/o1_compare.py" "$SCRATCH/o1_c_abi.out" "$SCRATCH/o1_talma_abi.out" "$SCRATCH/o1_tid_aarch64" "$O1KEYS" > "$SCRATCH/o1_abi_host.out" 2>&1
+O1RC=$?
+set -e
+[ "$O1RC" -ne 0 ] || fail "(O1b abi_host_mismatch) compare exited 0 for host/target mismatch"
+grep -Fq 'ABI MISMATCH target=linux-glibc-aarch64 host=linux-glibc-x86_64 field=host actual=linux-glibc-x86_64 expected=linux-glibc-aarch64' "$SCRATCH/o1_abi_host.out" \
+  || fail "(O1b abi_host_mismatch) diagnostic differs: $(cat "$SCRATCH/o1_abi_host.out")"
+info "(O1b abi_host_mismatch) $(cat "$SCRATCH/o1_abi_host.out")"
+
+for bad in 'Linux/glibc/x86_64' 'linux-glibc'; do
+  printf '%s\n' "$bad" > "$SCRATCH/o1_tid_bad"
+  set +e
+  python3 "$SCRATCH/o1_compare.py" "$SCRATCH/o1_c_abi.out" "$SCRATCH/o1_talma_abi.out" "$SCRATCH/o1_tid_bad" "$O1KEYS" > "$SCRATCH/o1_abi_bad.out" 2>&1
+  O1RC=$?
+  set -e
+  [ "$O1RC" -ne 0 ] || fail "(O1b malformed target-id) compare exited 0 for $bad"
+  grep -Fq 'TARGET-ID INVALID' "$SCRATCH/o1_abi_bad.out" \
+    || fail "(O1b malformed target-id) diagnostic missing TARGET-ID INVALID: $(cat "$SCRATCH/o1_abi_bad.out")"
+  grep -Fq "$bad" "$SCRATCH/o1_abi_bad.out" \
+    || fail "(O1b malformed target-id) diagnostic did not name $bad: $(cat "$SCRATCH/o1_abi_bad.out")"
+  info "(O1b malformed target-id) $(cat "$SCRATCH/o1_abi_bad.out")"
+done
+
+mkdir -p "$SCRATCH/o1_missing_root/std"
+if o1_compile_only "$SCRATCH/B" "$O1T/use_os.talma" "$SCRATCH/o1_badroot.clif" -I "$SCRATCH/o1_missing_root"; then
+  fail "(O1b missing module) use_os compiled with missing std/os.talma"
+fi
+grep -Fq 'module not found' "$SCRATCH/o1.err" || fail "(O1b missing module) stderr missing module not found"
+grep -Fq 'std/os' "$SCRATCH/o1.err" || fail "(O1b missing module) stderr did not name std/os"
+info "(O1b missing module root) $(head -1 "$SCRATCH/o1.err")"
+if o1_compile_only "$SCRATCH/B" "$O1T/use_os.talma" "$SCRATCH/o1_badlib.clif" -I "$O1LIB"; then
+  fail "(O1b missing target root) use_os compiled with -I talma_platform/lib alone"
+fi
+grep -Fq 'module not found' "$SCRATCH/o1.err" || fail "(O1b missing target root) stderr missing module not found"
+grep -Fq 'std/os' "$SCRATCH/o1.err" || fail "(O1b missing target root) stderr did not name std/os"
+info "(O1b missing target root) $(head -1 "$SCRATCH/o1.err")"
+info "(O1b) o5 note: compiler/assembler/driver CLI --target failure arms (unknown id, host != target, flag/directive mismatch before codegen/link) are o5 deliverables and out of o1 scope per ARC-PROPOSAL 3.3/3.7"
+ok
+
+# (O1c) Boundary wrappers, mutation arms, interposers, Valgrind.
+step "(O1c) boundary wrappers: normal, interposers, Valgrind, fire-on-fault arms"
+o1_run_boundary "$SCRATCH/o1_os_boundary" "$SCRATCH/o1_boundary_oc.err"
+[ "$O1RC" -eq 0 ] || fail "(O1c) os_boundary normal run exited $O1RC"
+info "(O1c) os_boundary normal run exit 0 under scratch cwd and env -u O1UNSET O1VAL=v"
+cat > "$SCRATCH/o1mc.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/o1mc.so" "$SCRATCH/o1mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(O1c) heap interposer build failed"
+o1_run_boundary_preload "$SCRATCH/o1_os_boundary" "$SCRATCH/o1mc.so" "$SCRATCH/o1_mfl_pos.err"
+[ "$O1RC" -eq 0 ] || fail "(O1c) os_boundary heap interposer run exited $O1RC"
+o1_parse_mfl "$SCRATCH/o1_mfl_pos.err"
+[ "${O1MALLOC:-x}" = "${O1FREE:-x}" ] || fail "(O1c) heap interposer MALLOC=$O1MALLOC FREE=$O1FREE not equal"
+[ "${O1LIVE:-x}" = "0" ] || fail "(O1c) heap interposer LIVE=$O1LIVE expected 0"
+[ "${O1MALLOC:-0}" -gt 0 ] || fail "(O1c) heap interposer MALLOC=$O1MALLOC expected > 0"
+info "o1_boundary MFL: $(grep '^MFL ' "$SCRATCH/o1_mfl_pos.err")"
+if command -v valgrind >/dev/null 2>&1; then
+  O1VGVER=$(valgrind --version)
+  set +e
+  ( cd "$O1WORK" && env -u O1UNSET O1VAL=v valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o1_boundary.vg" "$SCRATCH/o1_os_boundary" >/dev/null 2>&1 )
+  O1VGRC=$?
+  set -e
+  [ "$O1VGRC" -eq 0 ] || fail "(O1c) valgrind errors on os_boundary: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/o1_boundary.vg" | head -2)"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/o1_boundary.vg" || fail "(O1c) valgrind os_boundary summary not 0 errors"
+  if grep -qE 'Invalid (read|write)' "$SCRATCH/o1_boundary.vg"; then fail "(O1c) valgrind os_boundary invalid access"; fi
+  if grep -qE 'definitely lost: [1-9]' "$SCRATCH/o1_boundary.vg"; then fail "(O1c) valgrind os_boundary definite leak"; fi
+  info "valgrind $O1VGVER clean on os_boundary ($(grep 'ERROR SUMMARY' "$SCRATCH/o1_boundary.vg" | head -1))"
+else
+  info "valgrind not installed — O1c memcheck arm skipped on this host"
+fi
+cat > "$SCRATCH/o1fd.c" <<'EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdarg.h>
+#include <fcntl.h>
+#include <dlfcn.h>
+#include <dirent.h>
+static long op=0, cl=0, dop=0, dcl=0;
+static int (*r_open)(const char*, int, ...);
+static int (*r_close)(int);
+static DIR* (*r_opendir)(const char*);
+static int (*r_closedir)(DIR*);
+int open(const char *path, int flags, ...) {
+  if (!r_open) r_open = dlsym(RTLD_NEXT, "open");
+  mode_t m = 0;
+  if (flags & O_CREAT) { va_list ap; va_start(ap, flags); m = va_arg(ap, mode_t); va_end(ap); }
+  int fd = (flags & O_CREAT) ? r_open(path, flags, m) : r_open(path, flags);
+  if (fd >= 0) op++;
+  return fd;
+}
+int close(int fd) { if (!r_close) r_close = dlsym(RTLD_NEXT, "close"); int r = r_close(fd); if (r == 0) cl++; return r; }
+DIR *opendir(const char *p) { if (!r_opendir) r_opendir = dlsym(RTLD_NEXT, "opendir"); DIR *d = r_opendir(p); if (d) dop++; return d; }
+int closedir(DIR *d) { if (!r_closedir) r_closedir = dlsym(RTLD_NEXT, "closedir"); int r = r_closedir(d); if (r == 0) dcl++; return r; }
+__attribute__((destructor)) static void rep(void) { fprintf(stderr, "FDIR OPEN=%ld CLOSE=%ld OLIVE=%ld DIR=%ld DCLOSE=%ld DLIVE=%ld\n", op, cl, op-cl, dop, dcl, dop-dcl); }
+EOF
+cc -shared -fPIC -o "$SCRATCH/o1fd.so" "$SCRATCH/o1fd.c" -ldl >/dev/null 2>&1 \
+  || fail "(O1c) fd/dir interposer build failed"
+o1_run_boundary_preload "$SCRATCH/o1_os_boundary" "$SCRATCH/o1fd.so" "$SCRATCH/o1_fdir_pos.err"
+[ "$O1RC" -eq 0 ] || fail "(O1c) os_boundary fd/dir interposer run exited $O1RC"
+o1_parse_fdir "$SCRATCH/o1_fdir_pos.err"
+[ "${O1OPEN:-x}" -ge 2 ] || fail "(O1c) fd interposer OPEN=$O1OPEN expected >= 2"
+[ "${O1CLOSE:-x}" = "${O1OPEN:-x}" ] || fail "(O1c) fd interposer OPEN=$O1OPEN CLOSE=$O1CLOSE not equal"
+[ "${O1OLIVE:-x}" = "0" ] || fail "(O1c) fd interposer OLIVE=$O1OLIVE expected 0"
+[ "${O1DIROPEN:-x}" = "1" ] || fail "(O1c) dir interposer DIR=$O1DIROPEN expected 1"
+[ "${O1DIRCLOSE:-x}" = "1" ] || fail "(O1c) dir interposer DCLOSE=$O1DIRCLOSE expected 1"
+[ "${O1DIRLIVE:-x}" = "0" ] || fail "(O1c) dir interposer DLIVE=$O1DIRLIVE expected 0"
+info "o1_boundary FDIR: $(grep '^FDIR ' "$SCRATCH/o1_fdir_pos.err")"
+info "(O1c) instrument limits: heap interposer counts malloc/free calls and cannot attribute leaks to fields; Valgrind cannot see RC imbalance that nets to zero; fd/dir interposer sees libc open/close/opendir/closedir calls only; the o1 fixture closes handles and is single-threaded; the ABI probe reads compile-time headers and constants, not libc/kernel runtime behavior; o1 has no Talma RC cells beyond osMalloc/osFree; Stat data cell, portable logic, fd/dir error mapping, and fallible wrappers belong to o2-o4"
+o1_expect_boundary_fail copy_negative '/^(defn osCopyScratch /,/^(defn osStatCall /s/(if (icmpLt len 0) 0/(if (icmpLt len 0) (addrOf osPathScratch)/'
+o1_expect_boundary_fail copy_cap '/^(defn osCopyScratch /,/^(defn osStatCall /s/(icmpGe len (osPathMax))/(icmpGe len (isub (osPathMax) 1))/'
+o1_expect_boundary_fail copy_scratch '/^(defn osCopyScratch /,/^(defn osStatCall /s/(storeI8 0 (iadd (addrOf osPathScratch) len))/(storeI8 65 (iadd (addrOf osPathScratch) len))/'
+o1_expect_boundary_fail errno_clear '/^(defn osErrnoClear /,/^(defn osRead /s/(storeI32 0 (__errno_location))/(storeI32 1 (__errno_location))/'
+o1_expect_boundary_fail errno_read '/^(defn osLastError /,/^(defn osErrnoClear /s/(loadI32 (__errno_location))/0/'
+o1_expect_boundary_fail stat_size_offset '/^(defn osStatReadSize /,/^(defn osStatReadMode /s/(osStatOffSize)/(osStatOffBlocks)/'
+o1_expect_boundary_fail stat_mode_mask '/^(defn osStatReadMode /,/^(defn osStatReadBlocks /s/4294967295/0/'
+o1_expect_boundary_fail dirent_type '/^(defn osDirentType /,/^(defn osDirentName /s/(osDirentOffType)/(osDirentOffName)/'
+o1_mutroot free_skip '/^(defn osFree /,/^(defn osMemcpy /s/(free p)/p/'
+o1_compile "$SCRATCH/B" "$O1T/os_boundary.talma" "$SCRATCH/o1_f_free_skip" "$SCRATCH/o1_f_free_skip.clif" -I "$O1MUT" \
+  || fail "(O1c fault free_skip) os_boundary compile failed under mutation"
+o1_run_boundary_preload "$SCRATCH/o1_f_free_skip" "$SCRATCH/o1mc.so" "$SCRATCH/o1_f_free_skip.err"
+o1_parse_mfl "$SCRATCH/o1_f_free_skip.err"
+[ "${O1LIVE:-0}" -gt 0 ] || fail "(O1c fault free_skip) LIVE=${O1LIVE:-0}, expected > 0 (dead fault)"
+info "(O1c fault free_skip) os_boundary rc=$O1RC LIVE=$O1LIVE"
+o1_mutroot close_skip '/^(defn osClose /,/^(defn osGetenv /s/(let r (close fd) r)/0/'
+o1_compile "$SCRATCH/B" "$O1T/os_boundary.talma" "$SCRATCH/o1_f_close_skip" "$SCRATCH/o1_f_close_skip.clif" -I "$O1MUT" \
+  || fail "(O1c fault close_skip) os_boundary compile failed under mutation"
+o1_run_boundary_preload "$SCRATCH/o1_f_close_skip" "$SCRATCH/o1fd.so" "$SCRATCH/o1_f_close_skip.err"
+o1_parse_fdir "$SCRATCH/o1_f_close_skip.err"
+[ "${O1OLIVE:-0}" -gt 0 ] || fail "(O1c fault close_skip) OLIVE=${O1OLIVE:-0}, expected > 0 (dead fault)"
+info "(O1c fault close_skip) os_boundary rc=$O1RC OLIVE=$O1OLIVE"
+o1_mutroot closedir_skip '/^(defn osClosedir /,$s/(let r (closedir d) r)/0/'
+o1_compile "$SCRATCH/B" "$O1T/os_boundary.talma" "$SCRATCH/o1_f_closedir_skip" "$SCRATCH/o1_f_closedir_skip.clif" -I "$O1MUT" \
+  || fail "(O1c fault closedir_skip) os_boundary compile failed under mutation"
+o1_run_boundary_preload "$SCRATCH/o1_f_closedir_skip" "$SCRATCH/o1fd.so" "$SCRATCH/o1_f_closedir_skip.err"
+o1_parse_fdir "$SCRATCH/o1_f_closedir_skip.err"
+[ "${O1DIRLIVE:-0}" -gt 0 ] || fail "(O1c fault closedir_skip) DLIVE=${O1DIRLIVE:-0}, expected > 0 (dead fault)"
+info "(O1c fault closedir_skip) os_boundary rc=$O1RC DLIVE=$O1DIRLIVE"
+ok
+
+# (O1d) Identity, fixed point, seed, policies.
+step "(O1d) identity, fixed point, seed, new-root hashes, policies"
+cmp -s "$ROOT/talma_o1/src/compiler.talma" "$ROOT/talma_c7/src/compiler.talma" \
+  || fail "(O1d) o1 source differs from c7 source"
+cmp -s "$ROOT/talma_o1/frozen.clif" "$ROOT/talma_c7/frozen.clif" \
+  || fail "(O1d) o1 frozen seed differs from c7 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(O1d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(O1d) gate (8) differs"
+[ -f "$ROOT/talma_o1/frozen.clif" ] || fail "(O1d) talma_o1/frozen.clif missing"
+cmp -s "$ROOT/talma_o1/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(O1d) o1 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_o1/frozen.clif")" -eq 1104842 ] \
+  || fail "(O1d) o1 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  O1SEEDHASH=$(sha256sum "$ROOT/talma_o1/frozen.clif" | awk '{print $1}')
+  [ "$O1SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(O1d) o1 frozen seed sha256 is $O1SEEDHASH"
+  O1SRCHASH=$(sha256sum "$ROOT/talma_o1/src/compiler.talma" | awk '{print $1}')
+  [ "$O1SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(O1d) o1 source sha256 is $O1SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$O1COL/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O1d) collection hash changed for $file: $got"
+  done <<'O1D_MODHASHES'
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+O1D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$O1OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O1d) old stdlib hash changed for $file: $got"
+  done <<'O1D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+O1D_OLDHASHES
+  while read -r want file; do
+    got=$(sha256sum "$ROOT/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O1d) new-root hash changed for $file: $got"
+  done <<'O1D_NEWHASHES'
+b541aef2478497f08650b31719bdddd7e461aa61b0e58839897c022f151305c5 talma_platform/lib/targets/linux-glibc-x86_64/target-id
+6d5306d8ef9b2100fccfc04bf102a0ec03bb4306dc92547ee2cb10746a4366f3 talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma
+d4113d235890a8e6c93f43fe6e7a503d458700d639bbe29487226a34f1a798b6 talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c
+O1D_NEWHASHES
+else
+  fail "(O1d) sha256sum unavailable"
+fi
+O1PRE8=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$O1PRE8" -eq 0 ] || fail "(O1d) own clif has $O1PRE8 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(O1d) o1 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/o1_self.clif"
+cmp -s "$SCRATCH/o1_self.clif" "$ROOT/talma_o1/frozen.clif" \
+  || fail "(O1d) o1 frozen seed self-reproduction differs"
+O1OLDMOD=$(ls "$O1OLD/std" | sort | tr '\n' ' ')
+[ "$O1OLDMOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(O1d) old stdlib module set differs: $O1OLDMOD"
+O1COLMOD=$(ls "$O1COL/std" | sort | tr '\n' ' ')
+[ "$O1COLMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(O1d) collection module set differs: $O1COLMOD"
+O1NEWFILES=$(cd "$ROOT" && find talma_platform/lib -type f | sort | tr '\n' ' ')
+[ "$O1NEWFILES" = "talma_platform/lib/std/plat/env.talma talma_platform/lib/std/plat/io.talma talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma talma_platform/lib/targets/linux-glibc-x86_64/target-id " ] \
+  || fail "(O1d) new-root file set differs: $O1NEWFILES"
+O1TARGETS=$(ls "$O1LIB/targets" | sort | tr '\n' ' ')
+[ "$O1TARGETS" = "linux-glibc-x86_64 " ] || fail "(O1d) target root set differs: $O1TARGETS"
+info "(O1d) o1/c7 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, old-root hashes/lists, new-root files/hashes ok"
+ok
+# ===========================================================================
+# talma_o2: portable std/plat/io and std/plat/env gate over std/os.
+# The inherited c1-c7 and O1a-O1d blocks above run unchanged; O2a-O2d add the
+# portable stream and environment modules over the target boundary.
+# ===========================================================================
+O2T="$ROOT/talma_o2/test"
+O2OLD="$ROOT/talma_stdlib/lib"
+O2COL="$ROOT/talma_collections/lib"
+O2LIB="$ROOT/talma_platform/lib"
+O2TARGET="$O2LIB/targets/linux-glibc-x86_64"
+O2IO="$O2LIB/std/plat/io.talma"
+O2ENV="$O2LIB/std/plat/env.talma"
+O2IO_EXPORT='(export fdStdin fdStdout fdStderr readOnce writeAll openRead openCreate openAppend closeFd)'
+O2ENV_EXPORT='(export envGet envGetInto)'
+O2IO_DEFNS='closeFd fdStderr fdStdin fdStdout fdValid ioOpenPath ioPathScanNul ioWriteGo openAppend openCreate openRead readOnce writeAll '
+O2ENV_DEFNS='envByteAt envCopyVal envGet envGetInto envHasNul envScanValLen '
+O2IO_EXPORTS='fdStdin fdStdout fdStderr readOnce writeAll openRead openCreate openAppend closeFd'
+O2IO_HELPERS='fdValid ioWriteGo ioPathScanNul ioOpenPath'
+O2ENV_EXPORTS='envGet envGetInto'
+O2ENV_HELPERS='envByteAt envHasNul envScanValLen envCopyVal'
+O2PRE_WANT='talmaDecRc talmaDropClosure talmaFree talmaIncRc talmaPoison talmaRcDebug talmaRcGuard talmaRcMax '
+O2LONG=$(python3 -c 'print("x"*300,end="")')
+
+o2_compile() { # $1=compiler $2=root $3=outbin $4=outclif [extra args...]
+  local comp=$1 root=$2 bin=$3 clif=$4
+  shift 4
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/o2.err" )
+  local ce=$?
+  set -e
+  [ "$ce" -eq 0 ] || return 1
+  [ -s "$clif" ] || return 1
+  "$ASM" "$clif" "$SCRATCH/o2.o" >/dev/null 2>&1 || return 1
+  cc -o "$bin" "$SCRATCH/o2.o" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+o2_compile_only() { # $1=compiler $2=root $3=outclif [extra args...]
+  local comp=$1 root=$2 clif=$3
+  shift 3
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; "$comp" "$@" "$root" > "$clif" 2>"$SCRATCH/o2.err" )
+  local ce=$?
+  set -e
+  return $ce
+}
+
+o2_parse_mfl() { # $1=log; sets O2MALLOC O2FREE O2LIVE
+  local line
+  line=$(grep '^MFL ' "$1" | head -1 || true)
+  read -r _ O2MALLOC O2FREE O2LIVE <<< "$line"
+  :
+}
+
+o2_parse_fd() { # $1=log; sets O2OPEN O2CLOSE O2FLIVE
+  local line f_open f_close f_live
+  line=$(grep '^O2FD ' "$1" | head -1 || true)
+  read -r _ f_open f_close f_live <<< "$line"
+  O2OPEN=${f_open#OPEN=}
+  O2CLOSE=${f_close#CLOSE=}
+  O2FLIVE=${f_live#LIVE=}
+  :
+}
+
+o2_vg_ok() { # $1=logfile $2=name
+  local log=$1 name=$2
+  [ -s "$log" ] || fail "(O2 valgrind) $name log missing"
+  grep -q 'ERROR SUMMARY: 0 errors' "$log" \
+    || fail "(O2 valgrind) $name summary not 0 errors: $(grep 'ERROR SUMMARY' "$log" | head -1)"
+  ! grep -qE 'Invalid (read|write)' "$log" \
+    || fail "(O2 valgrind) $name invalid access"
+  ! grep -qE 'definitely lost: [1-9]' "$log" \
+    || fail "(O2 valgrind) $name definite leak"
+}
+
+o2_mutlib() { # $1=name $2=module $3=sed-expr -> sets O2MUT
+  local name=$1 mod=$2 expr=$3
+  O2MUT="$SCRATCH/o2_mut_$name"
+  rm -rf "$O2MUT"
+  mkdir -p "$O2MUT/std/plat"
+  sed "$expr" "$O2LIB/std/plat/$mod.talma" > "$O2MUT/std/plat/$mod.talma"
+  if cmp -s "$O2LIB/std/plat/$mod.talma" "$O2MUT/std/plat/$mod.talma"; then
+    fail "(O2b fault $name) sed matched nothing: $expr"
+  fi
+}
+
+o2_compile_mut() { # $1=fixture $2=outbin $3=outclif
+  local fx=$1 bin=$2 clif=$3
+  o2_compile "$SCRATCH/B" "$O2T/$fx.talma" "$bin" "$clif" \
+    -I "$O2MUT" -I "$O2TARGET" -I "$O2COL" -I "$O2OLD"
+}
+
+o2_before_fail() { # $1=fixture $2=module $3=label ; rest = -I args
+  local fx=$1 mod=$2 label=$3
+  shift 3
+  if o2_compile_only "$SCRATCH/B" "$O2T/$fx.talma" "$SCRATCH/o2_bf_${fx}_${label}.clif" "$@"; then
+    fail "(O2a before-failing $fx $label) compiled without $mod"
+  fi
+  grep -Fq 'module not found' "$SCRATCH/o2.err" \
+    || fail "(O2a before-failing $fx $label) stderr missing module not found: $(head -1 "$SCRATCH/o2.err")"
+  grep -Fq "$mod" "$SCRATCH/o2.err" \
+    || fail "(O2a before-failing $fx $label) stderr did not name $mod: $(head -1 "$SCRATCH/o2.err")"
+  info "(O2a before-failing $fx $label) $(head -1 "$SCRATCH/o2.err")"
+}
+
+# (O2a) New root, contracts, standalone compile, fixtures, before-failing.
+step "(O2a) o2 portable io/env: root, contracts, standalone, fixtures, before-failing"
+O2WORK="$SCRATCH/o2_work"
+O2IOWORK="$SCRATCH/o2_iowork"
+O2ENVWORK="$SCRATCH/o2_envwork"
+O2FDWORK="$SCRATCH/o2_fdwork"
+mkdir -p "$O2WORK" "$O2IOWORK" "$O2ENVWORK" "$O2FDWORK"
+O2STDTREE=$(ls "$O2LIB/std" | sort | tr '\n' ' ')
+[ "$O2STDTREE" = "plat " ] || fail "(O2a) talma_platform/lib/std entries differ: $O2STDTREE"
+O2PLATTREE=$(ls "$O2LIB/std/plat" | sort | tr '\n' ' ')
+[ "$O2PLATTREE" = "env.talma io.talma " ] || fail "(O2a) talma_platform/lib/std/plat entries differ: $O2PLATTREE"
+O2NEWFILES=$(cd "$ROOT" && find talma_platform/lib -type f | sort | tr '\n' ' ')
+[ "$O2NEWFILES" = "talma_platform/lib/std/plat/env.talma talma_platform/lib/std/plat/io.talma talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma talma_platform/lib/targets/linux-glibc-x86_64/target-id " ] \
+  || fail "(O2a) new-root file set differs: $O2NEWFILES"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$ROOT/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2a) new-root hash changed for $file: $got"
+  done <<'O2A_NEWHASHES'
+ff00aeac4c6d1504a5d7f97e6e30bb7ebbdc192b7679a68d251c951214fa6db6 talma_platform/lib/std/plat/io.talma
+fd25dc3808caece434901269193854ecfca2185b699899ec65caa41535eb9ab7 talma_platform/lib/std/plat/env.talma
+b541aef2478497f08650b31719bdddd7e461aa61b0e58839897c022f151305c5 talma_platform/lib/targets/linux-glibc-x86_64/target-id
+6d5306d8ef9b2100fccfc04bf102a0ec03bb4306dc92547ee2cb10746a4366f3 talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma
+d4113d235890a8e6c93f43fe6e7a503d458700d639bbe29487226a34f1a798b6 talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c
+O2A_NEWHASHES
+else
+  fail "(O2a) sha256sum unavailable for new-root hashes"
+fi
+O2OLDMOD=$(ls "$O2OLD/std" | sort | tr '\n' ' ')
+[ "$O2OLDMOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(O2a) old stdlib module set differs: $O2OLDMOD"
+O2COLMOD=$(ls "$O2COL/std" | sort | tr '\n' ' ')
+[ "$O2COLMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(O2a) collection module set differs: $O2COLMOD"
+if command -v sha256sum >/dev/null 2>&1; then
+  while read -r want file; do
+    got=$(sha256sum "$O2COL/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2a) collection hash changed for $file: $got"
+  done <<'O2A_MODHASHES'
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+O2A_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$O2OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2a) old stdlib hash changed for $file: $got"
+  done <<'O2A_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+O2A_OLDHASHES
+else
+  fail "(O2a) sha256sum unavailable for old-root hashes"
+fi
+
+O2IONORM=$(tr '\n' ' ' < "$O2IO" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$O2IONORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(O2a) io.talma must have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$O2IONORM")" = "$O2IO_EXPORT" ] \
+  || fail "(O2a) io.talma export list differs: $(grep -o '(export [^)]*)' <<< "$O2IONORM")"
+[ "$(grep -o '(use ' <<< "$O2IONORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(O2a) io.talma must have exactly one use form"
+[ "$(grep -o '(use "[^"]*")' <<< "$O2IONORM")" = '(use "std/os")' ] \
+  || fail "(O2a) io.talma use form differs: $(grep -o '(use "[^"]*")' <<< "$O2IONORM")"
+for form in '(extern ' '(data ' '(bytes '; do
+  [ "$(grep -oF "$form" <<< "$O2IONORM" | wc -l | tr -d ' ')" = "0" ] \
+    || fail "(O2a) io.talma has forbidden form $form"
+done
+if grep -qE '(^|[^A-Za-z0-9_])(Option|Result|Error)([^A-Za-z0-9_]|$)' "$O2IO"; then
+  fail "(O2a) io.talma mentions Option/Result/Error"
+fi
+O2IODEFNS=$(grep -o '(defn [A-Za-z0-9]*' "$O2IO" | sed 's/(defn //' | LC_ALL=C sort | tr '\n' ' ')
+[ "$O2IODEFNS" = "$O2IO_DEFNS" ] || fail "(O2a) io.talma defn set differs: $O2IODEFNS"
+if grep -qE 'linux|glibc|x86_64|aarch64|musl' "$O2IO"; then
+  fail "(O2a) io.talma mentions a platform identifier"
+fi
+if grep -Eq '(^|[^A-Za-z0-9_])(4095|4096|61440|16384|32768|40960|2147483648)([^A-Za-z0-9_]|$)' "$O2IO"; then
+  fail "(O2a) io.talma has a hardcoded platform number"
+fi
+if grep -Eq '(^|[^A-Za-z0-9_])(64|512|1024|420)([^A-Za-z0-9_]|$)' "$O2IO"; then
+  fail "(O2a) io.talma has a hardcoded flag or mode literal"
+fi
+if grep -qE 'icmpEq \(osLastError\) [0-9]' "$O2IO"; then
+  fail "(O2a) io.talma compares errno to a numeric literal"
+fi
+for sym in osPathMax osErrnoIntr osORdOnly osOWrOnly osOCreat osOTrunc osOAppend osMode0644 osCopyScratch osRead osWrite osOpen osClose osLastError; do
+  grep -Fq "$sym" "$O2IO" || fail "(O2a) io.talma missing boundary name $sym"
+done
+for sym in osMalloc osFree osGetenv osMemcpy; do
+  if grep -Fq "$sym" "$O2IO"; then fail "(O2a) io.talma mentions $sym"; fi
+done
+grep -Fq '(ioOpenPath path len (ior (ior (osOWrOnly) (osOCreat)) (osOTrunc)) (osMode0644))' <<< "$O2IONORM" \
+  || fail "(O2a) io.talma openCreate flag/mode composition differs"
+grep -Fq '(ioOpenPath path len (ior (ior (osOWrOnly) (osOCreat)) (osOAppend)) (osMode0644))' <<< "$O2IONORM" \
+  || fail "(O2a) io.talma openAppend flag/mode composition differs"
+grep -Fq '(ioOpenPath path len (osORdOnly) 0)' <<< "$O2IONORM" \
+  || fail "(O2a) io.talma openRead flag/mode composition differs"
+for sig in \
+  '(defn fdValid ((fd i64)) i64' \
+  '(defn fdStdin () i64 0)' \
+  '(defn fdStdout () i64 1)' \
+  '(defn fdStderr () i64 2)' \
+  '(defn readOnce ((fd i64) (buf ptr) (cap i64)) i64' \
+  '(defn ioWriteGo ((fd i64) (buf ptr) (n i64) (off i64)) i64' \
+  '(defn writeAll ((fd i64) (buf ptr) (n i64)) i64' \
+  '(defn ioPathScanNul ((p ptr) (n i64) (i i64)) i64' \
+  '(defn ioOpenPath ((path ptr) (len i64) (flags i64) (mode i64)) i64' \
+  '(defn openRead ((path ptr) (len i64)) i64' \
+  '(defn openCreate ((path ptr) (len i64)) i64' \
+  '(defn openAppend ((path ptr) (len i64)) i64' \
+  '(defn closeFd ((fd i64)) i64'; do
+  grep -Fq -- "$sig" <<< "$O2IONORM" || fail "(O2a) io.talma signature differs: $sig"
+done
+if grep -n 'ptr' "$O2IO" | grep -vE '^[0-9]+:\(defn '; then
+  fail "(O2a) io.talma ptr mention outside defn signature"
+fi
+
+O2ENVNORM=$(tr '\n' ' ' < "$O2ENV" | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//')
+[ "$(grep -o '(export [^)]*)' <<< "$O2ENVNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(O2a) env.talma must have exactly one export form"
+[ "$(grep -o '(export [^)]*)' <<< "$O2ENVNORM")" = "$O2ENV_EXPORT" ] \
+  || fail "(O2a) env.talma export list differs: $(grep -o '(export [^)]*)' <<< "$O2ENVNORM")"
+[ "$(grep -o '(use ' <<< "$O2ENVNORM" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "(O2a) env.talma must have exactly one use form"
+[ "$(grep -o '(use "[^"]*")' <<< "$O2ENVNORM")" = '(use "std/os")' ] \
+  || fail "(O2a) env.talma use form differs: $(grep -o '(use "[^"]*")' <<< "$O2ENVNORM")"
+for form in '(extern ' '(data ' '(bytes '; do
+  [ "$(grep -oF "$form" <<< "$O2ENVNORM" | wc -l | tr -d ' ')" = "0" ] \
+    || fail "(O2a) env.talma has forbidden form $form"
+done
+if grep -qE '(^|[^A-Za-z0-9_])(Option|Result|Error)([^A-Za-z0-9_]|$)' "$O2ENV"; then
+  fail "(O2a) env.talma mentions Option/Result/Error"
+fi
+O2ENVDEFNS=$(grep -o '(defn [A-Za-z0-9]*' "$O2ENV" | sed 's/(defn //' | LC_ALL=C sort | tr '\n' ' ')
+[ "$O2ENVDEFNS" = "$O2ENV_DEFNS" ] || fail "(O2a) env.talma defn set differs: $O2ENVDEFNS"
+if grep -qE 'linux|glibc|x86_64|aarch64|musl' "$O2ENV"; then
+  fail "(O2a) env.talma mentions a platform identifier"
+fi
+if grep -Eq '(^|[^A-Za-z0-9_])(4095|4096|61440|16384|32768|40960|2147483648)([^A-Za-z0-9_]|$)' "$O2ENV"; then
+  fail "(O2a) env.talma has a hardcoded platform number"
+fi
+if grep -Eq '(^|[^A-Za-z0-9_])(64|512|1024|420)([^A-Za-z0-9_]|$)' "$O2ENV"; then
+  fail "(O2a) env.talma has a hardcoded flag or mode literal"
+fi
+for sym in osPathMax osGetenv osCopyScratch; do
+  grep -Fq "$sym" "$O2ENV" || fail "(O2a) env.talma missing boundary name $sym"
+done
+if grep -Eq 'osLastError|osErrno|osMalloc|osFree|osMemcpy' "$O2ENV"; then
+  fail "(O2a) env.talma mentions errno or allocation boundary names"
+fi
+for sig in \
+  '(defn envByteAt ((p ptr) (i i64)) i64' \
+  '(defn envHasNul ((p ptr) (n i64) (i i64)) i64' \
+  '(defn envScanValLen ((p ptr) (i i64)) i64' \
+  '(defn envCopyVal ((src ptr) (dst ptr) (i i64) (n i64)) i64' \
+  '(defn envGet ((name ptr) (nameLen i64)) ptr' \
+  '(defn envGetInto ((name ptr) (nameLen i64) (out ptr) (cap i64)) i64'; do
+  grep -Fq -- "$sig" <<< "$O2ENVNORM" || fail "(O2a) env.talma signature differs: $sig"
+done
+if grep -n 'ptr' "$O2ENV" | grep -vE '^[0-9]+:\(defn '; then
+  fail "(O2a) env.talma ptr mention outside defn signature"
+fi
+
+o2_compile_only "$SCRATCH/B" "$O2IO" "$SCRATCH/o2_io_alone.clif" -I "$O2TARGET" -I "$O2LIB" \
+  || fail "(O2a) std/plat/io standalone compile failed: $(head -1 "$SCRATCH/o2.err")"
+[ -s "$SCRATCH/o2_io_alone.clif" ] || fail "(O2a) std/plat/io standalone emit empty"
+for fn in $O2IO_EXPORTS $O2IO_HELPERS; do
+  grep -Fq "function %D\$\$io\$\$$fn(" "$SCRATCH/o2_io_alone.clif" \
+    || fail "(O2a) standalone io clif missing function $fn"
+done
+for sym in osRead osWrite osOpen osClose osLastError osErrnoIntr osPathMax osCopyScratch osORdOnly osOWrOnly osOCreat osOTrunc osOAppend osMode0644; do
+  grep -Fq "function %D\$\$std_2fos\$\$$sym(" "$SCRATCH/o2_io_alone.clif" \
+    || fail "(O2a) standalone io clif missing std_2fos symbol $sym"
+done
+O2IOPRE=$(grep -o 'function %talma[A-Za-z0-9]*' "$SCRATCH/o2_io_alone.clif" | sed 's/function %//' | grep -v '^talmaDropT$' | sort -u | tr '\n' ' ')
+[ "$O2IOPRE" = "$O2PRE_WANT" ] || fail "(O2a) standalone io clif prelude set differs: $O2IOPRE"
+if grep -qE 'talmaFormatInt|talmaFormatScalar|talmaUtf8Encode|talmaStrView|talmaStrCopy|talmaStrByte' "$SCRATCH/o2_io_alone.clif"; then
+  fail "(O2a) standalone io clif has format/string/view/utf8 prelude"
+fi
+
+o2_compile_only "$SCRATCH/B" "$O2ENV" "$SCRATCH/o2_env_alone.clif" -I "$O2TARGET" -I "$O2LIB" \
+  || fail "(O2a) std/plat/env standalone compile failed: $(head -1 "$SCRATCH/o2.err")"
+[ -s "$SCRATCH/o2_env_alone.clif" ] || fail "(O2a) std/plat/env standalone emit empty"
+for fn in $O2ENV_EXPORTS $O2ENV_HELPERS; do
+  grep -Fq "function %D\$\$env\$\$$fn(" "$SCRATCH/o2_env_alone.clif" \
+    || fail "(O2a) standalone env clif missing function $fn"
+done
+for sym in osGetenv osPathMax osCopyScratch; do
+  grep -Fq "function %D\$\$std_2fos\$\$$sym(" "$SCRATCH/o2_env_alone.clif" \
+    || fail "(O2a) standalone env clif missing std_2fos symbol $sym"
+done
+O2ENVPRE=$(grep -o 'function %talma[A-Za-z0-9]*' "$SCRATCH/o2_env_alone.clif" | sed 's/function %//' | grep -v '^talmaDropT$' | sort -u | tr '\n' ' ')
+[ "$O2ENVPRE" = "$O2PRE_WANT" ] || fail "(O2a) standalone env clif prelude set differs: $O2ENVPRE"
+if grep -qE 'talmaFormatInt|talmaFormatScalar|talmaUtf8Encode|talmaStrView|talmaStrCopy|talmaStrByte' "$SCRATCH/o2_env_alone.clif"; then
+  fail "(O2a) standalone env clif has format/string/view/utf8 prelude"
+fi
+
+for fx in use_io use_env io_matrix env_matrix io_equiv env_equiv io_modes io_fdloop; do
+  o2_compile "$SCRATCH/B" "$O2T/$fx.talma" "$SCRATCH/o2_$fx" "$SCRATCH/o2_$fx.clif" \
+    -I "$O2TARGET" -I "$O2LIB" -I "$O2COL" -I "$O2OLD" \
+    || fail "(O2a) $fx compile/link failed: $(head -1 "$SCRATCH/o2.err")"
+done
+for clif in o2_use_io.clif o2_io_matrix.clif o2_io_equiv.clif o2_io_modes.clif o2_io_fdloop.clif; do
+  for fn in $O2IO_EXPORTS $O2IO_HELPERS; do
+    grep -Fq "function %D\$\$std_2fplat_2fio\$\$$fn(" "$SCRATCH/$clif" \
+      || fail "(O2a) $clif missing imported io symbol $fn"
+  done
+done
+for clif in o2_use_env.clif o2_env_matrix.clif o2_env_equiv.clif; do
+  for fn in $O2ENV_EXPORTS $O2ENV_HELPERS; do
+    grep -Fq "function %D\$\$std_2fplat_2fenv\$\$$fn(" "$SCRATCH/$clif" \
+      || fail "(O2a) $clif missing imported env symbol $fn"
+  done
+done
+
+rm -f "$O2IOWORK"/*
+set +e
+( cd "$O2IOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_use_io" >/dev/null 2>"$SCRATCH/o2_use_io.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) use_io exited $O2RC: $(head -1 "$SCRATCH/o2_use_io.err")"
+rm -f "$O2ENVWORK"/*
+set +e
+( cd "$O2ENVWORK" && ulimit -c 0; ulimit -v 4000000; env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" timeout 10 "$SCRATCH/o2_use_env" >/dev/null 2>"$SCRATCH/o2_use_env.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) use_env exited $O2RC: $(head -1 "$SCRATCH/o2_use_env.err")"
+rm -f "$O2IOWORK"/*
+set +e
+( cd "$O2IOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_matrix" >/dev/null 2>"$SCRATCH/o2_io_matrix.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) io_matrix normal run exited $O2RC: $(head -1 "$SCRATCH/o2_io_matrix.err")"
+rm -f "$O2ENVWORK"/*
+set +e
+( cd "$O2ENVWORK" && ulimit -c 0; ulimit -v 4000000; env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" timeout 10 "$SCRATCH/o2_env_matrix" >/dev/null 2>"$SCRATCH/o2_env_matrix.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) env_matrix normal run exited $O2RC: $(head -1 "$SCRATCH/o2_env_matrix.err")"
+rm -f "$O2IOWORK"/*
+set +e
+( cd "$O2IOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_equiv" >"$SCRATCH/o2_io_equiv.out" 2>"$SCRATCH/o2_io_equiv.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) io_equiv normal run exited $O2RC: $(head -1 "$SCRATCH/o2_io_equiv.err")"
+rm -f "$O2ENVWORK"/*
+set +e
+( cd "$O2ENVWORK" && ulimit -c 0; ulimit -v 4000000; env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" timeout 10 "$SCRATCH/o2_env_equiv" >/dev/null 2>"$SCRATCH/o2_env_equiv.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) env_equiv normal run exited $O2RC: $(head -1 "$SCRATCH/o2_env_equiv.err")"
+rm -f "$O2IOWORK"/*
+set +e
+( cd "$O2IOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_modes" "$O2IOWORK/o2_modes_file" ok >/dev/null 2>"$SCRATCH/o2_io_modes.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) io_modes ok normal run exited $O2RC: $(head -1 "$SCRATCH/o2_io_modes.err")"
+rm -f "$O2FDWORK"/*
+set +e
+( cd "$O2FDWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_fdloop" "$O2FDWORK/o2_fdloop_file" "$O2FDWORK/o2_fdloop_miss" >/dev/null 2>"$SCRATCH/o2_io_fdloop.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2a) io_fdloop normal run exited $O2RC: $(head -1 "$SCRATCH/o2_io_fdloop.err")"
+info "(O2a) new-root set, contracts (io 9 exports/4 helpers/13 defns; env 2 exports/4 helpers/6 defns; std/os-only import; zero extern/data/bytes; no platform identifiers or hardcoded literals), base-prelude standalone, fixtures run, imported symbols, before-failing ok"
+
+mkdir -p "$SCRATCH/o2_emptyI"
+o2_before_fail use_io std/plat/io no_platform -I "$O2TARGET" -I "$O2COL" -I "$O2OLD"
+o2_before_fail use_io std/plat/io old_roots -I "$O2COL" -I "$O2OLD"
+o2_before_fail use_io std/plat/io empty -I "$SCRATCH/o2_emptyI"
+o2_before_fail use_env std/plat/env no_platform -I "$O2TARGET" -I "$O2COL" -I "$O2OLD"
+o2_before_fail use_env std/plat/env old_roots -I "$O2COL" -I "$O2OLD"
+o2_before_fail use_env std/plat/env empty -I "$SCRATCH/o2_emptyI"
+ok
+
+# (O2b) Interposers, write modes, heap/Valgrind, fire-on-fault arms.
+step "(O2b) interposers, write modes, heap/Valgrind, fire-on-fault arms"
+cat > "$SCRATCH/o2fd.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <stdarg.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <sys/types.h>
+static int (*r_open)(const char*,int,...)=0;
+static int (*r_openat)(int,const char*,int,...)=0;
+static int (*r_close)(int)=0;
+static long opens=0, closes=0;
+static void init(void){
+  if(!r_open) r_open=dlsym(RTLD_NEXT,"open");
+  if(!r_openat) r_openat=dlsym(RTLD_NEXT,"openat");
+  if(!r_close) r_close=dlsym(RTLD_NEXT,"close");
+}
+int open(const char *path,int flags,...){
+  init();
+  mode_t mode=0;
+  if(flags & (O_CREAT|O_TMPFILE)){
+    va_list ap; va_start(ap,flags); mode=(mode_t)va_arg(ap,int); va_end(ap);
+  }
+  int fd=r_open(path,flags,mode);
+  if(fd>=0) opens++;
+  return fd;
+}
+int openat(int dirfd,const char *path,int flags,...){
+  init();
+  mode_t mode=0;
+  if(flags & (O_CREAT|O_TMPFILE)){
+    va_list ap; va_start(ap,flags); mode=(mode_t)va_arg(ap,int); va_end(ap);
+  }
+  int fd=r_openat(dirfd,path,flags,mode);
+  if(fd>=0) opens++;
+  return fd;
+}
+int close(int fd){
+  init();
+  int r=r_close(fd);
+  if(r==0) closes++;
+  return r;
+}
+__attribute__((destructor)) static void rep(void){ fprintf(stderr,"O2FD OPEN=%ld CLOSE=%ld LIVE=%ld\n",opens,closes,opens-closes); }
+CEOF
+cc -shared -fPIC -o "$SCRATCH/o2fd.so" "$SCRATCH/o2fd.c" -ldl >/dev/null 2>&1 \
+  || fail "(O2b) o2fd.so build failed"
+rm -f "$O2FDWORK"/*
+set +e
+( cd "$O2FDWORK" && umask 022 && ulimit -c 0; ulimit -v 4000000; \
+    timeout 10 env LD_PRELOAD="$SCRATCH/o2fd.so" \
+    "$SCRATCH/o2_io_fdloop" "$O2FDWORK/o2_fdloop_file" "$O2FDWORK/o2_fdloop_miss" \
+    >/dev/null 2>"$SCRATCH/o2_fd_pos.log" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2b) io_fdloop positive fd interposer run exited $O2RC"
+O2FDLINE=$(grep '^O2FD ' "$SCRATCH/o2_fd_pos.log" | head -1 || true)
+[ -n "$O2FDLINE" ] || fail "(O2b) missing O2FD line on positive fdloop"
+o2_parse_fd "$SCRATCH/o2_fd_pos.log"
+[ "${O2OPEN:-x}" -gt 0 ] || fail "(O2b) fd interposer OPEN=${O2OPEN:-x} expected > 0"
+[ "${O2OPEN:-x}" = "${O2CLOSE:-x}" ] || fail "(O2b) fd interposer OPEN=$O2OPEN CLOSE=$O2CLOSE not equal"
+[ "${O2FLIVE:-x}" = "0" ] || fail "(O2b) fd interposer LIVE=$O2FLIVE expected 0"
+info "io_fdloop positive fd interposer: $O2FDLINE"
+
+o2_mutlib close_skip io 's/(let r (osClose fd)/(let r 0/'
+if o2_compile_mut io_fdloop "$SCRATCH/o2_f_close_skip" "$SCRATCH/o2_f_close_skip.clif"; then
+  O2FDSKIPWORK="$SCRATCH/o2_fw_close_skip"
+  rm -rf "$O2FDSKIPWORK"; mkdir -p "$O2FDSKIPWORK"
+  set +e
+  ( cd "$O2FDSKIPWORK" && umask 022 && ulimit -c 0; ulimit -v 4000000; \
+      timeout 10 env LD_PRELOAD="$SCRATCH/o2fd.so" \
+      "$SCRATCH/o2_f_close_skip" "$O2FDSKIPWORK/o2_fdloop_file" "$O2FDSKIPWORK/o2_fdloop_miss" \
+      >/dev/null 2>"$SCRATCH/o2_f_close_skip.err" )
+  O2RC=$?
+  set -e
+  O2FDSKIPLINE=$(grep '^O2FD ' "$SCRATCH/o2_f_close_skip.err" | head -1 || true)
+  o2_parse_fd "$SCRATCH/o2_f_close_skip.err"
+  [ "${O2FLIVE:-0}" -gt 0 ] || fail "(O2b fault close_skip) LIVE=${O2FLIVE:-0}, expected > 0 (dead fault)"
+  info "(O2b fault close_skip) io_fdloop rc=$O2RC $O2FDSKIPLINE"
+else
+  fail "(O2b fault close_skip) mutated io did not compile io_fdloop"
+fi
+
+cat > "$SCRATCH/o2write.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <unistd.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+static ssize_t (*real_write)(int,const void*,size_t)=0;
+static long calls=0; static int first=1; static const char *mode=0;
+static void init(void){ if(!real_write) real_write=dlsym(RTLD_NEXT,"write"); if(!mode) mode=getenv("O2_WMODE"); }
+ssize_t write(int fd,const void *buf,size_t n){
+  init();
+  if(fd<3) return real_write(fd,buf,n);
+  calls++;
+  if(mode && strcmp(mode,"partial")==0){
+    size_t m = n>0 ? 1 : 0;
+    return real_write(fd,buf,m);
+  }
+  if(mode && strcmp(mode,"eintr")==0){
+    if(first){ first=0; errno=EINTR; return -1; }
+    return real_write(fd,buf,n);
+  }
+  if(mode && strcmp(mode,"zero")==0){
+    if(first){ first=0; return 0; }
+    return real_write(fd,buf,n);
+  }
+  return real_write(fd,buf,n);
+}
+__attribute__((destructor)) static void rep(void){ if(mode) fprintf(stderr,"WRI %s %ld\n",mode,calls); }
+CEOF
+cc -shared -fPIC -o "$SCRATCH/o2write.so" "$SCRATCH/o2write.c" -ldl >/dev/null 2>&1 \
+  || fail "(O2b) o2write.so build failed"
+printf 'abcdefghijkl' > "$SCRATCH/o2_w_expected"
+for mode in ok partial eintr zero; do
+  O2MODEWORK="$SCRATCH/o2_modes_$mode"
+  rm -rf "$O2MODEWORK"; mkdir -p "$O2MODEWORK"
+  set +e
+  ( cd "$O2MODEWORK" && ulimit -c 0; ulimit -v 4000000; \
+      LD_PRELOAD="$SCRATCH/o2write.so" O2_WMODE="$mode" \
+      timeout 10 "$SCRATCH/o2_io_modes" "$O2MODEWORK/o2_wfile" "$mode" \
+      >"$SCRATCH/o2_w_$mode.out" 2>"$SCRATCH/o2_w_$mode.err" )
+  O2RC=$?
+  set -e
+  [ "$O2RC" -eq 0 ] || fail "(O2b) mode $mode io_modes exited $O2RC"
+  O2WRI=$(grep '^WRI ' "$SCRATCH/o2_w_$mode.err" | head -1 || true)
+  [ -n "$O2WRI" ] || fail "(O2b) mode $mode missing WRI line"
+  if [ "$mode" = partial ]; then
+    printf '%s\n' "$O2WRI" | awk '$1=="WRI" && $2=="partial" && $3>1 {ok=1} END{exit !ok}' \
+      || fail "(O2b) partial WRI '$O2WRI', expected call count > 1"
+  elif [ "$mode" = eintr ]; then
+    printf '%s\n' "$O2WRI" | awk '$1=="WRI" && $2=="eintr" && $3>=2 {ok=1} END{exit !ok}' \
+      || fail "(O2b) eintr WRI '$O2WRI', expected call count >= 2"
+  elif [ "$mode" = zero ]; then
+    [ "$O2WRI" = "WRI zero 1" ] || fail "(O2b) zero WRI '$O2WRI', expected 'WRI zero 1'"
+  else
+    printf '%s\n' "$O2WRI" | awk '$1=="WRI" && $2=="ok" && $3>=1 {ok=1} END{exit !ok}' \
+      || fail "(O2b) ok WRI '$O2WRI', expected call count >= 1"
+  fi
+  O2WFILE="$O2MODEWORK/o2_wfile"
+  [ -f "$O2WFILE" ] || fail "(O2b) mode $mode output file missing"
+  O2WSIZE=$(wc -c < "$O2WFILE")
+  if [ "$mode" = zero ]; then
+    [ "$O2WSIZE" -eq 0 ] || fail "(O2b) mode zero wrote $O2WSIZE bytes, expected 0"
+  else
+    [ "$O2WSIZE" -eq 12 ] || fail "(O2b) mode $mode wrote $O2WSIZE bytes, expected 12"
+    cmp -s "$O2WFILE" "$SCRATCH/o2_w_expected" || fail "(O2b) mode $mode file content differs"
+  fi
+  info "write mode $mode: $O2WRI file=$O2WSIZE bytes"
+done
+
+cat > "$SCRATCH/o2mc.c" <<'CEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld\n",n,f,n-f); }
+CEOF
+cc -shared -fPIC -o "$SCRATCH/o2mc.so" "$SCRATCH/o2mc.c" -ldl >/dev/null 2>&1 \
+  || fail "(O2b) o2mc.so build failed"
+O2MFLIOWORK="$SCRATCH/o2_mfl_iowork"
+rm -rf "$O2MFLIOWORK"; mkdir -p "$O2MFLIOWORK"
+set +e
+( cd "$O2MFLIOWORK" && ulimit -c 0; ulimit -v 4000000; \
+    timeout 10 env LD_PRELOAD="$SCRATCH/o2mc.so" "$SCRATCH/o2_io_matrix" >/dev/null 2>"$SCRATCH/o2_mfl_io.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2b) io_matrix heap interposer run exited $O2RC"
+o2_parse_mfl "$SCRATCH/o2_mfl_io.err"
+[ "${O2MALLOC:-x}" = "${O2FREE:-x}" ] || fail "(O2b) io_matrix MALLOC=$O2MALLOC FREE=$O2FREE not equal"
+[ "${O2LIVE:-x}" = "0" ] || fail "(O2b) io_matrix LIVE=$O2LIVE expected 0"
+[ "${O2MALLOC:-0}" -gt 0 ] || fail "(O2b) io_matrix MALLOC=$O2MALLOC expected > 0"
+info "io_matrix MFL: $(grep '^MFL ' "$SCRATCH/o2_mfl_io.err" | head -1)"
+O2MFLENVWORK="$SCRATCH/o2_mfl_envwork"
+rm -rf "$O2MFLENVWORK"; mkdir -p "$O2MFLENVWORK"
+set +e
+( cd "$O2MFLENVWORK" && ulimit -c 0; ulimit -v 4000000; \
+    timeout 10 env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" LD_PRELOAD="$SCRATCH/o2mc.so" \
+    "$SCRATCH/o2_env_matrix" >/dev/null 2>"$SCRATCH/o2_mfl_env.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2b) env_matrix heap interposer run exited $O2RC"
+[ -n "$(grep '^MFL ' "$SCRATCH/o2_mfl_env.err" | head -1 || true)" ] || fail "(O2b) env_matrix missing MFL line"
+o2_parse_mfl "$SCRATCH/o2_mfl_env.err"
+[ "${O2LIVE:-x}" = "0" ] || fail "(O2b) env_matrix LIVE=$O2LIVE expected 0"
+[ "${O2MALLOC:-x}" = "${O2FREE:-x}" ] || fail "(O2b) env_matrix MALLOC=$O2MALLOC FREE=$O2FREE not equal"
+info "env_matrix MFL: $(grep '^MFL ' "$SCRATCH/o2_mfl_env.err" | head -1)"
+
+if command -v valgrind >/dev/null 2>&1; then
+  O2VGVER=$(valgrind --version)
+  O2VGIOWORK="$SCRATCH/o2_vg_iowork"
+  rm -rf "$O2VGIOWORK"; mkdir -p "$O2VGIOWORK"
+  if ! ( cd "$O2VGIOWORK" && ulimit -c 0; ulimit -v 4000000; valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o2_vg_io_matrix.log" "$SCRATCH/o2_io_matrix" >/dev/null 2>&1 ); then
+    fail "(O2b) valgrind errors on io_matrix"
+  fi
+  o2_vg_ok "$SCRATCH/o2_vg_io_matrix.log" io_matrix
+  info "valgrind $O2VGVER clean on io_matrix ($(grep 'ERROR SUMMARY' "$SCRATCH/o2_vg_io_matrix.log" | head -1))"
+  O2VGENVWORK="$SCRATCH/o2_vg_envwork"
+  rm -rf "$O2VGENVWORK"; mkdir -p "$O2VGENVWORK"
+  if ! ( cd "$O2VGENVWORK" && ulimit -c 0; ulimit -v 4000000; env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o2_vg_env_matrix.log" "$SCRATCH/o2_env_matrix" >/dev/null 2>&1 ); then
+    fail "(O2b) valgrind errors on env_matrix"
+  fi
+  o2_vg_ok "$SCRATCH/o2_vg_env_matrix.log" env_matrix
+  info "valgrind $O2VGVER clean on env_matrix ($(grep 'ERROR SUMMARY' "$SCRATCH/o2_vg_env_matrix.log" | head -1))"
+  O2VGMODESWORK="$SCRATCH/o2_vg_modeswork"
+  rm -rf "$O2VGMODESWORK"; mkdir -p "$O2VGMODESWORK"
+  if ! ( cd "$O2VGMODESWORK" && ulimit -c 0; ulimit -v 4000000; valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o2_vg_io_modes.log" "$SCRATCH/o2_io_modes" "$O2VGMODESWORK/o2_wfile" ok >/dev/null 2>&1 ); then
+    fail "(O2b) valgrind errors on io_modes"
+  fi
+  o2_vg_ok "$SCRATCH/o2_vg_io_modes.log" io_modes
+  info "valgrind $O2VGVER clean on io_modes ok ($(grep 'ERROR SUMMARY' "$SCRATCH/o2_vg_io_modes.log" | head -1))"
+  O2VGEQIOWORK="$SCRATCH/o2_vg_equiv_iowork"
+  rm -rf "$O2VGEQIOWORK"; mkdir -p "$O2VGEQIOWORK"
+  if ! ( cd "$O2VGEQIOWORK" && ulimit -c 0; ulimit -v 4000000; valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o2_vg_io_equiv.log" "$SCRATCH/o2_io_equiv" >/dev/null 2>&1 ); then
+    fail "(O2b) valgrind errors on io_equiv"
+  fi
+  o2_vg_ok "$SCRATCH/o2_vg_io_equiv.log" io_equiv
+  info "valgrind $O2VGVER clean on io_equiv ($(grep 'ERROR SUMMARY' "$SCRATCH/o2_vg_io_equiv.log" | head -1))"
+  O2VGEQENVWORK="$SCRATCH/o2_vg_equiv_envwork"
+  rm -rf "$O2VGEQENVWORK"; mkdir -p "$O2VGEQENVWORK"
+  if ! ( cd "$O2VGEQENVWORK" && ulimit -c 0; ulimit -v 4000000; env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" valgrind --leak-check=full --error-exitcode=99 --log-file="$SCRATCH/o2_vg_env_equiv.log" "$SCRATCH/o2_env_equiv" >/dev/null 2>&1 ); then
+    fail "(O2b) valgrind errors on env_equiv"
+  fi
+  o2_vg_ok "$SCRATCH/o2_vg_env_equiv.log" env_equiv
+  info "valgrind $O2VGVER clean on env_equiv ($(grep 'ERROR SUMMARY' "$SCRATCH/o2_vg_env_equiv.log" | head -1))"
+else
+  info "valgrind not installed — O2b memcheck arms skipped on this host"
+fi
+
+o2_fault_io_matrix() { # $1=name $2=module $3=sed-expr
+  local name=$1 mod=$2 expr=$3
+  o2_mutlib "$name" "$mod" "$expr"
+  if o2_compile_mut io_matrix "$SCRATCH/o2_f_$name" "$SCRATCH/o2_f_$name.clif"; then
+    local w="$SCRATCH/o2_fw_$name"
+    rm -rf "$w"; mkdir -p "$w"
+    set +e
+    ( cd "$w" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_f_$name" >/dev/null 2>"$SCRATCH/o2_f_$name.err" )
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(O2b fault $name) io_matrix still exited 0 under mutation"
+    info "(O2b fault $name) io_matrix failed rc=$rc under mutation"
+  else
+    info "(O2b fault $name) io_matrix compile failed under mutation"
+  fi
+}
+
+o2_fault_io_modes() { # $1=name $2=module $3=sed-expr $4=mode
+  local name=$1 mod=$2 expr=$3 mode=$4
+  o2_mutlib "$name" "$mod" "$expr"
+  if o2_compile_mut io_modes "$SCRATCH/o2_f_$name" "$SCRATCH/o2_f_$name.clif"; then
+    local w="$SCRATCH/o2_fw_$name"
+    rm -rf "$w"; mkdir -p "$w"
+    set +e
+    ( cd "$w" && ulimit -c 0; ulimit -v 4000000; \
+        LD_PRELOAD="$SCRATCH/o2write.so" O2_WMODE="$mode" \
+        timeout 10 "$SCRATCH/o2_f_$name" "$w/o2_wfile" "$mode" \
+        >/dev/null 2>"$SCRATCH/o2_f_$name.err" )
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(O2b fault $name) io_modes $mode still exited 0 under mutation"
+    local wri
+    wri=$(grep '^WRI ' "$SCRATCH/o2_f_$name.err" | head -1 || true)
+    info "(O2b fault $name) io_modes $mode failed rc=$rc under mutation${wri:+ [$wri]}"
+  else
+    info "(O2b fault $name) io_modes $mode compile failed under mutation"
+  fi
+}
+
+o2_fault_env_matrix() { # $1=name $2=module $3=sed-expr
+  local name=$1 mod=$2 expr=$3
+  o2_mutlib "$name" "$mod" "$expr"
+  if o2_compile_mut env_matrix "$SCRATCH/o2_f_$name" "$SCRATCH/o2_f_$name.clif"; then
+    local w="$SCRATCH/o2_fw_$name"
+    rm -rf "$w"; mkdir -p "$w"
+    set +e
+    ( cd "$w" && ulimit -c 0; ulimit -v 4000000; \
+        timeout 10 env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" \
+        "$SCRATCH/o2_f_$name" >/dev/null 2>"$SCRATCH/o2_f_$name.err" )
+    local rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "(O2b fault $name) env_matrix still exited 0 under mutation"
+    info "(O2b fault $name) env_matrix failed rc=$rc under mutation"
+  else
+    info "(O2b fault $name) env_matrix compile failed under mutation"
+  fi
+}
+
+o2_fault_io_matrix open_flags_create io 's/(ior (ior (osOWrOnly) (osOCreat)) (osOTrunc))/(ior (ior (osOWrOnly) (osOCreat)) (osOCreat))/'
+o2_fault_io_matrix openappend_flags io 's/(ior (ior (osOWrOnly) (osOCreat)) (osOAppend))/(ior (ior (osOWrOnly) (osOCreat)) (osOCreat))/'
+o2_fault_io_modes write_eintr io 's/(icmpEq (osLastError) (osErrnoIntr))/(icmpEq (osLastError) 0)/' eintr
+o2_fault_io_modes write_zero io '/(icmpEq w 0)/{n;s/^                -1$/                0/;}' zero
+o2_fault_io_modes write_partial io 's/(if (icmpEq w 0)/(if (ior (icmpEq w 0) (icmpLt w (isub n off)))/' partial
+o2_fault_io_matrix path_nul io 's/(if (icmpEq (ioPathScanNul path len 0) 1)/(if 0/'
+o2_fault_io_matrix path_capacity io 's/(if (icmpGe len (osPathMax))/(if (icmpGe len (isub (osPathMax) 1))/'
+o2_fault_io_matrix fd_valid io 's/(icmpLe fd 2147483647)/(icmpLe fd 2147483648)/'
+o2_fault_env_matrix env_unset env '/defn envGetInto/,$ { /(icmpEq v 0)/{n;s/-1$/-3/;} }'
+o2_fault_env_matrix env_empty env '/defn envGetInto/,$ { /(icmpEq vlen 0)/{n;s/^                                                0$/                                                -1/;} }'
+o2_fault_env_matrix env_capacity env '/defn envGetInto/,$ { /(icmpGt vlen cap)/{n;s/^                                                    -3$/                                                    -2/;} }'
+o2_fault_env_matrix env_name_nul env '/defn envGetInto/,$ s/(if (icmpEq (envHasNul name nameLen 0) 1)/(if 0/'
+o2_fault_env_matrix env_len_cap env '/defn envGetInto/,$ s/(if (icmpGe nameLen (osPathMax))/(if (icmpGe nameLen (isub (osPathMax) 1))/'
+ok
+
+# (O2c) Matrix runs, old/new equivalence, diagnostics.
+step "(O2c) matrix runs, old/new equivalence, diagnostics"
+O2CIOWORK="$SCRATCH/o2_c_iowork"
+rm -rf "$O2CIOWORK"; mkdir -p "$O2CIOWORK"
+set +e
+( cd "$O2CIOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_matrix" >/dev/null 2>"$SCRATCH/o2_c_io_matrix.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2c) io_matrix normal run exited $O2RC"
+info "(O2c) io_matrix normal exit 0: covers fd constants 0/1/2; writeAll 12 bytes, n==0, buf==0 with n==0 (-2 order), n<0, invalid fds -1/2147483648 (-2), closed in-range fd 999 (-1), readOnce bytes/EOF/second-EOF/cap0, precheck errors with buffer untouched, openCreate truncate, openAppend full concatenated bytes, missing paths, null path/negative len, runtime embedded NUL, len 4095 reaches libc (-1), len 4096 (-3), NUL+len 4096 (-2 order), closeFd valid/invalid, osMalloc/osFree buffer"
+O2CENVWORK="$SCRATCH/o2_c_envwork"
+rm -rf "$O2CENVWORK"; mkdir -p "$O2CENVWORK"
+set +e
+( cd "$O2CENVWORK" && ulimit -c 0; ulimit -v 4000000; \
+    timeout 10 env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" "$SCRATCH/o2_env_matrix" \
+    >/dev/null 2>"$SCRATCH/o2_c_env_matrix.err" )
+O2RC=$?
+set -e
+[ "$O2RC" -eq 0 ] || fail "(O2c) env_matrix normal run exited $O2RC"
+info "(O2c) env_matrix normal exit 0: covers envGet null/nameLen<=0/embedded NUL/len4096; unset 0, empty non-null NUL byte, O2VAL v, O2LONG 300 bytes; envGetInto precheck order, NUL -2, len4096 -3, NUL+len4096 -2 order, unset -1, empty 0 untouched, cap boundaries 1/0/255/299/300, output sentinel untouched on every error/empty"
+
+O2IOEQ_OLD="$SCRATCH/o2_io_equiv_old.talma"
+sed 's/(use "std\/plat\/io")/(use "std\/io")/' "$O2T/io_equiv.talma" > "$O2IOEQ_OLD"
+if cmp -s "$O2T/io_equiv.talma" "$O2IOEQ_OLD"; then
+  fail "(O2c) io_equiv old-side sed matched nothing"
+fi
+o2_compile "$SCRATCH/B" "$O2IOEQ_OLD" "$SCRATCH/o2_io_equiv_old" "$SCRATCH/o2_io_equiv_old.clif" \
+  -I "$O2COL" -I "$O2OLD" \
+  || fail "(O2c) old-side io_equiv compile/link failed: $(head -1 "$SCRATCH/o2.err")"
+O2ENVEQ_OLD="$SCRATCH/o2_env_equiv_old.talma"
+sed 's/(use "std\/plat\/env")/(use "std\/env")/' "$O2T/env_equiv.talma" > "$O2ENVEQ_OLD"
+if cmp -s "$O2T/env_equiv.talma" "$O2ENVEQ_OLD"; then
+  fail "(O2c) env_equiv old-side sed matched nothing"
+fi
+o2_compile "$SCRATCH/B" "$O2ENVEQ_OLD" "$SCRATCH/o2_env_equiv_old" "$SCRATCH/o2_env_equiv_old.clif" \
+  -I "$O2COL" -I "$O2OLD" \
+  || fail "(O2c) old-side env_equiv compile/link failed: $(head -1 "$SCRATCH/o2.err")"
+
+O2EQNEWIOWORK="$SCRATCH/o2_eq_new_io"
+O2EQOLDIOWORK="$SCRATCH/o2_eq_old_io"
+rm -rf "$O2EQNEWIOWORK" "$O2EQOLDIOWORK"
+mkdir -p "$O2EQNEWIOWORK" "$O2EQOLDIOWORK"
+set +e
+( cd "$O2EQNEWIOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_equiv" >"$SCRATCH/o2_eq_new_io.out" 2>"$SCRATCH/o2_eq_new_io.err" )
+O2NEWRC=$?
+( cd "$O2EQOLDIOWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 "$SCRATCH/o2_io_equiv_old" >"$SCRATCH/o2_eq_old_io.out" 2>"$SCRATCH/o2_eq_old_io.err" )
+O2OLDRC=$?
+set -e
+[ "$O2NEWRC" -eq 0 ] || fail "(O2c) io_equiv new exited $O2NEWRC"
+[ "$O2OLDRC" -eq 0 ] || fail "(O2c) io_equiv old exited $O2OLDRC"
+cmp -s "$SCRATCH/o2_eq_new_io.out" "$SCRATCH/o2_eq_old_io.out" || fail "(O2c) io_equiv stdout differs"
+cmp -s "$O2EQNEWIOWORK/eq_io_file" "$O2EQOLDIOWORK/eq_io_file" || fail "(O2c) io_equiv output file differs"
+info "(O2c) io_equiv new/old exit 0/0 stdout equal ($(wc -c < "$SCRATCH/o2_eq_new_io.out") bytes: $(cat "$SCRATCH/o2_eq_new_io.out")) file equal ($(wc -c < "$O2EQNEWIOWORK/eq_io_file") bytes)"
+
+O2EQNEWENVWORK="$SCRATCH/o2_eq_new_env"
+O2EQOLDENVWORK="$SCRATCH/o2_eq_old_env"
+rm -rf "$O2EQNEWENVWORK" "$O2EQOLDENVWORK"
+mkdir -p "$O2EQNEWENVWORK" "$O2EQOLDENVWORK"
+set +e
+( cd "$O2EQNEWENVWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" "$SCRATCH/o2_env_equiv" >"$SCRATCH/o2_eq_new_env.out" 2>"$SCRATCH/o2_eq_new_env.err" )
+O2NEWRC=$?
+( cd "$O2EQOLDENVWORK" && ulimit -c 0; ulimit -v 4000000; timeout 10 env -u O2UNSET O2EMPTY= O2VAL=v O2LONG="$O2LONG" "$SCRATCH/o2_env_equiv_old" >"$SCRATCH/o2_eq_old_env.out" 2>"$SCRATCH/o2_eq_old_env.err" )
+O2OLDRC=$?
+set -e
+[ "$O2NEWRC" -eq 0 ] || fail "(O2c) env_equiv new exited $O2NEWRC"
+[ "$O2OLDRC" -eq 0 ] || fail "(O2c) env_equiv old exited $O2OLDRC"
+cmp -s "$SCRATCH/o2_eq_new_env.out" "$SCRATCH/o2_eq_old_env.out" || fail "(O2c) env_equiv stdout differs"
+info "(O2c) env_equiv new/old exit 0/0 stdout equal ($(wc -c < "$SCRATCH/o2_eq_new_env.out") bytes, empty)"
+info "(O2c) coverage/limits: matrices compare old fixture-visible behavior on the baseline target; fd interposer sees libc open/openat/close only; heap interposer counts malloc/free calls and cannot attribute field leaks; Valgrind cannot see RC imbalance that nets to zero; write-mode interposer forces libc write behavior and does not test the kernel; std/plat/io and std/plat/env contain no Talma RC cells or heap allocations; single-threaded boundary scratch; std/plat/stat, std/plat/dir, std/plat/fallible, and second-target behavior are o3-o6"
+ok
+
+# (O2d) Identity, fixed point, seed, hashes, policies.
+step "(O2d) identity, fixed point, hashes, policies"
+cmp -s "$ROOT/talma_o2/src/compiler.talma" "$ROOT/talma_o1/src/compiler.talma" \
+  || fail "(O2d) o2 source differs from o1 source"
+cmp -s "$ROOT/talma_o2/frozen.clif" "$ROOT/talma_o1/frozen.clif" \
+  || fail "(O2d) o2 frozen seed differs from o1 frozen seed"
+cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(O2d) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(O2d) gate (8) differs"
+[ -f "$ROOT/talma_o2/frozen.clif" ] || fail "(O2d) talma_o2/frozen.clif missing"
+cmp -s "$ROOT/talma_o2/frozen.clif" "$SCRATCH/clif_B" \
+  || fail "(O2d) o2 frozen seed differs from converged B emit"
+[ "$(wc -c < "$ROOT/talma_o2/frozen.clif")" -eq 1104842 ] \
+  || fail "(O2d) o2 frozen seed size is not 1104842"
+if command -v sha256sum >/dev/null 2>&1; then
+  O2SEEDHASH=$(sha256sum "$ROOT/talma_o2/frozen.clif" | awk '{print $1}')
+  [ "$O2SEEDHASH" = "390b27a0593435feb9f0e9858c362c902dfa8bd46fe80167279779f929dcae3c" ] \
+    || fail "(O2d) o2 frozen seed sha256 is $O2SEEDHASH"
+  O2SRCHASH=$(sha256sum "$ROOT/talma_o2/src/compiler.talma" | awk '{print $1}')
+  [ "$O2SRCHASH" = "f0b7c6acfb2b134f7b505bd9ba537f3c7e1a70fbf46824e64680e860a3aaee0f" ] \
+    || fail "(O2d) o2 source sha256 is $O2SRCHASH"
+  while read -r want file; do
+    got=$(sha256sum "$O2COL/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2d) collection hash changed for $file: $got"
+  done <<'O2D_MODHASHES'
+9c1d140dad678e8a54bceea35b7d5a82749881701fc116e33d740fbf64262d9c array.talma
+6957ae3f20e5085bac384f28183badda97106c762c5d334e9728d5d0b89116d4 buffer.talma
+98647fbc567227c32765a9ad4dfb9d0dd35e02f73a4dbfe18d498656b8b4e0a3 compare.talma
+195f8cae3ffe90609748fdc95c4f437a95874a1f547f7296331ff7f9509ccf38 error.talma
+52addbe1535c16b675af82abd2637a4ef10c3898434cf4ed054f6b50d1f2a02b fallible.talma
+e811ea2ce7b27b2443c7a275fc1e4cdaa63e082ec871d24f0b4c5fe88455ffa9 map.talma
+69e38f583c1678e04503b6a14b9f25f7f077ce104bbb109ce073a135d9203bf7 option.talma
+35dd3b440c65577cb11c9decec1e8646ee459cf53d032fe83b961e763d9c43eb result.talma
+d55677f5fe15a4889b7d7de1ee66209fcc1a5ea31cb35bd506465bdc8f34d38e set.talma
+f6f0f826ddba63d222dbcf57cf78eff7e2f83b25630eb96700eefaa4a88dee60 sort.talma
+O2D_MODHASHES
+  while read -r want file; do
+    got=$(sha256sum "$O2OLD/std/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2d) old stdlib hash changed for $file: $got"
+  done <<'O2D_OLDHASHES'
+fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8 args.talma
+23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d bytes.talma
+0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553 dir.talma
+3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b env.talma
+fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499 io.talma
+8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667 path.talma
+8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392 stat.talma
+1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7 sys.talma
+O2D_OLDHASHES
+  while read -r want file; do
+    got=$(sha256sum "$ROOT/$file" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "(O2d) new-root hash changed for $file: $got"
+  done <<'O2D_NEWHASHES'
+ff00aeac4c6d1504a5d7f97e6e30bb7ebbdc192b7679a68d251c951214fa6db6 talma_platform/lib/std/plat/io.talma
+fd25dc3808caece434901269193854ecfca2185b699899ec65caa41535eb9ab7 talma_platform/lib/std/plat/env.talma
+b541aef2478497f08650b31719bdddd7e461aa61b0e58839897c022f151305c5 talma_platform/lib/targets/linux-glibc-x86_64/target-id
+6d5306d8ef9b2100fccfc04bf102a0ec03bb4306dc92547ee2cb10746a4366f3 talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma
+d4113d235890a8e6c93f43fe6e7a503d458700d639bbe29487226a34f1a798b6 talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c
+O2D_NEWHASHES
+else
+  fail "(O2d) sha256sum unavailable"
+fi
+O2PRE8=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaUtf8Encode\|function %talmaStrView' "$SCRATCH/clif_B" || true)
+[ "$O2PRE8" -eq 0 ] || fail "(O2d) own clif has $O2PRE8 prelude functions"
+if grep -qE '^\((use|export)([[:space:]]|\()' "$SRC"; then
+  fail "(O2d) o2 compiler source has a top-level use/export form"
+fi
+"$SCRATCH/B" < "$SRC" > "$SCRATCH/o2_self.clif"
+cmp -s "$SCRATCH/o2_self.clif" "$ROOT/talma_o2/frozen.clif" \
+  || fail "(O2d) o2 frozen seed self-reproduction differs"
+O2OLDMOD=$(ls "$O2OLD/std" | sort | tr '\n' ' ')
+[ "$O2OLDMOD" = "args.talma bytes.talma dir.talma env.talma io.talma path.talma stat.talma sys.talma " ] \
+  || fail "(O2d) old stdlib module set differs: $O2OLDMOD"
+O2COLMOD=$(ls "$O2COL/std" | sort | tr '\n' ' ')
+[ "$O2COLMOD" = "array.talma buffer.talma compare.talma error.talma fallible.talma map.talma option.talma result.talma set.talma sort.talma " ] \
+  || fail "(O2d) collection module set differs: $O2COLMOD"
+O2NEWFILES=$(cd "$ROOT" && find talma_platform/lib -type f | sort | tr '\n' ' ')
+[ "$O2NEWFILES" = "talma_platform/lib/std/plat/env.talma talma_platform/lib/std/plat/io.talma talma_platform/lib/targets/linux-glibc-x86_64/probe/target_abi.c talma_platform/lib/targets/linux-glibc-x86_64/std/os.talma talma_platform/lib/targets/linux-glibc-x86_64/target-id " ] \
+  || fail "(O2d) new-root file set differs: $O2NEWFILES"
+O2STDTREE=$(ls "$O2LIB/std" | sort | tr '\n' ' ')
+[ "$O2STDTREE" = "plat " ] || fail "(O2d) talma_platform/lib/std entries differ: $O2STDTREE"
+O2PLATTREE=$(ls "$O2LIB/std/plat" | sort | tr '\n' ' ')
+[ "$O2PLATTREE" = "env.talma io.talma " ] || fail "(O2d) talma_platform/lib/std/plat entries differ: $O2PLATTREE"
+info "(O2d) o2/o1 identity, fixed point (5)/(8), seed size/hash, zero prelude, no top-level use/export, self-reproduction, old-root hashes/lists, new-root five-file set/hashes ok"
+ok
+echo "all checks passed (.clif size: $clif_size bytes)"

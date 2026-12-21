@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn sink ((b Box)) i64 (mkX b))
+(defn rebuild () i64
+  (let old (mk 7)                  ; owned, rc1, sole owner
+    (let v (mkX old)               ; read old's field (old now dead — value extracted)
+      (let new (mk (iadd v 1))     ; SAME-SHAPE construct; old dead here
+        (sink new)))))              ; only new used; old dead since the read
+(defn main () i32 (exit (rebuild)))

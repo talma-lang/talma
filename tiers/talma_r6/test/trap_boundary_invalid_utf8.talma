@@ -1,0 +1,11 @@
+(use "std/viewprobe")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let raw (malloc 2)
+    (let _ (storeI8 192 (iadd raw 0))
+      (let _ (storeI8 175 (iadd raw 1))
+        (let s (stringCopy raw 2)
+          (let v (stringSlice s 0 2)
+            (let w (viewBoundarySlice v 0 2)
+              (exit 0))))))))

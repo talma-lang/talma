@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn f ((b Box) (c i64)) Box
+  (if (icmpEq c 0)
+      b           ; branch 1: b escapes (returned) — must NOT drop
+      (mk 99)))   ; branch 2: b DEAD — inc'd ref owned by f, leaks — param-drop target
+(defn g () i64
+  (let r (f (mk 7) 1)   ; c=1 -> branch 2, b passed (inc'd) but f never uses it
+    (mkX r)))
+(defn main () i32 (exit (g)))

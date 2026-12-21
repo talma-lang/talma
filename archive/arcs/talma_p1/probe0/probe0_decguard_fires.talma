@@ -1,0 +1,36 @@
+; Probe-0 fixture 2 — fire-on-fault: dec-below-zero fires THROUGH the dispatch.
+;
+; The gate-is-live discipline: the rc-guard (exit 135) must fire on an induced
+; fault reached VIA talmaDropAny, proving the instrument is live under the
+; dispatch entry path — not only under the compiler-injected drop paths the
+; standing gates (10)/(12) already pin.
+;
+; Shape: a live Box at rc=1; one direct talmaDecRc takes rc to 0 WITHOUT
+; freeing (talmaDecRc never frees — the walkers free); then talmaDropAny
+; dispatches to talmaDropBox, whose talmaDecRc computes new = -1 on a LIVE
+; (unpoisoned, unfreed) cell -> deterministic exit 135. A clean exit 9 here
+; means the instrument did NOT fire = dead boundary.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(data Box (Mk (x i64)))
+(data Pair (Mk2 (a i64) (b i64)))
+
+(defn talmaDropAny ((v i64)) i64
+  (if (icmpEq (iand v 1) 1)
+      1
+      (switch (loadI32 (isub v 12))
+        ((100 (let _ (talmaDropLst v) 2))
+         (101 (let _ (talmaDropBox v) 3))
+         (102 (let _ (talmaDropPair v) 4)))
+        0)))
+
+(defn main () i32
+  (let buf (malloc 8)
+    (let _ (storeI64 (mk 7) buf)
+      (let v (loadI64 buf)
+        (let _ (talmaDecRc v)
+          (let _ (talmaDropAny v)
+            (exit 9)))))))

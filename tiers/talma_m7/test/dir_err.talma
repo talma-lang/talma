@@ -1,0 +1,14 @@
+; dir_err: readdir end-vs-error fixture (args: main path, plain|err).
+(use "std/dir")
+(use "std/args")
+(use "std/sys")
+(extern "exit" ((code i32)) noreturn)
+(bytes mainPath "................................................................................................................................................................................................................................................................")
+(bytes modeBuf "................")
+(bytes out "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(defn b8 ((p ptr) (i i64)) i64 (iand (loadI8 (iadd p i)) 255))
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn drain ((h i64) (count i64)) i32
+  (let r (dirNextInto h (addrOf out) 511) (if (icmpEq r -1) (if (icmpGt count 0) 0 (exit 1)) (if (icmpGt r 0) (drain h (iadd count 1)) (exit 1)))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let n1 (argInto argc argv 1 (addrOf mainPath) 255) (let nm (argInto argc argv 2 (addrOf modeBuf) 15) (if (iand (icmpGt n1 0) (icmpLt n1 256)) (if (iand (icmpGt nm 0) (icmpLt nm 16)) (let h (dirOpen (addrOf mainPath) n1) (if (icmpGt h 0) (if (icmpEq (b8 (addrOf modeBuf) 0) 101) (let r (dirNextInto h (addrOf out) 511) (let _ (mustEq r -2) (let _ (mustEq (lastError) (errnoAcces)) (let _ (mustEq (dirClose h) 0) (exit 0))))) (if (icmpEq (b8 (addrOf modeBuf) 0) 112) (let _ (drain h 0) (let _ (mustEq (dirClose h) 0) (exit 0))) (exit 1))) (exit 1))) (exit 1)) (exit 1)))))

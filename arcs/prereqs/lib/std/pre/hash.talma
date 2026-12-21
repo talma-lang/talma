@@ -1,0 +1,16 @@
+(export hashString)
+
+; Fixed 64-bit FNV-1a-style String hash contract for the talma_r5 prototypes.
+; Offset basis 14695981039346656037 unsigned is -3750763034362895579 signed.
+; Prime 1099511628211. Bytes are folded in order 0..len-1 with no
+; normalization or encoding change.
+(defn hashStringGo ((s String) (n i64) (i i64) (h i64)) i64
+  (if (icmpGe i n)
+      h
+      (let b (iand (stringByte s i) 255)
+        (let h1 (ixor h b)
+          (hashStringGo s n (iadd i 1) (imul h1 1099511628211))))))
+
+(defn hashString ((s String)) i64
+  (let n (stringLen s)
+    (hashStringGo s n 0 (isub 0 3750763034362895579))))

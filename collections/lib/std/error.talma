@@ -1,0 +1,11 @@
+(export Error)
+(extern "malloc" ((size i64)) ptr)
+(data Error
+  (IoError (errnoValue i64))
+  (InvalidArgument)
+  (EmbeddedNul)
+  (InvalidHandle)
+  (OutOfRange)
+  (InsufficientCapacity)
+  (InvalidUtf8)
+  (SizeLimit))

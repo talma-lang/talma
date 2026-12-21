@@ -1,0 +1,65 @@
+(export BTreeSet btSetEmpty btSetContains btSetInsert btSetRemove btSetFold)
+(use "std/pre/btree_map")
+(use "std/option")
+(extern "malloc" ((size i64)) ptr)
+
+(data (BTreeSet K) (BtSet (m (BTreeMap K i64))))
+
+(defn btSetBootstrapEmpty () (BTreeSet i64) (btSetEmpty i64))
+
+(defn (btSetEmpty K) () (BTreeSet K)
+  (btSet K (btMapEmpty K i64)))
+
+(defn (btSetInsert K) ((s (BTreeSet K)) (k K) (cmp (FnType (K K) i64))) (BTreeSet K)
+  (match s
+    ((BtSet K m)
+      (let nm (btMapInsert K i64 m k 0 cmp)
+        (let d_k (if (icmpEq 1 1) k k)
+          (let d_cmp (if (icmpEq 1 1) cmp cmp)
+            (let d_m (if (icmpEq 1 1) m m)
+              (btSet K nm))))))
+    (_
+      (let d_k (if (icmpEq 1 1) k k)
+        (let d_cmp (if (icmpEq 1 1) cmp cmp)
+          (btSet K (btMapEmpty K i64)))))))
+
+(defn (btSetContains K) ((s (BTreeSet K)) (k K) (cmp (FnType (K K) i64))) i64
+  (match s
+    ((BtSet K m)
+      (let o (btMapLookup K i64 m k cmp)
+        (let d_k (if (icmpEq 1 1) k k)
+          (let d_cmp (if (icmpEq 1 1) cmp cmp)
+            (let d_m (if (icmpEq 1 1) m m)
+              (let d_o (if (icmpEq 1 1) o o)
+                (match o
+                  ((Some i64 _) 1)
+                  ((None i64) 0)
+                  (_ 0))))))))
+    (_
+      (let d_k (if (icmpEq 1 1) k k)
+        (let d_cmp (if (icmpEq 1 1) cmp cmp)
+          0)))))
+
+(defn (btSetRemove K) ((s (BTreeSet K)) (k K) (cmp (FnType (K K) i64))) (BTreeSet K)
+  (match s
+    ((BtSet K m)
+      (let nm (btMapRemove K i64 m k cmp)
+        (let d_k (if (icmpEq 1 1) k k)
+          (let d_cmp (if (icmpEq 1 1) cmp cmp)
+            (let d_m (if (icmpEq 1 1) m m)
+              (btSet K nm))))))
+    (_
+      (let d_k (if (icmpEq 1 1) k k)
+        (let d_cmp (if (icmpEq 1 1) cmp cmp)
+          (btSet K (btMapEmpty K i64)))))))
+
+(defn (btSetFold K) ((s (BTreeSet K)) (f (FnType (K i64) i64)) (acc i64)) i64
+  (match s
+    ((BtSet K m)
+      (let res (btMapFoldKeys K i64 m f acc)
+        (let d_f (if (icmpEq 1 1) f f)
+          (let d_m (if (icmpEq 1 1) m m)
+            res))))
+    (_
+      (let d_f (if (icmpEq 1 1) f f)
+        acc))))

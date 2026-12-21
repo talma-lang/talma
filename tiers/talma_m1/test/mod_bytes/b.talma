@@ -1,0 +1,2 @@
+(export msg)
+(bytes msg "ok")

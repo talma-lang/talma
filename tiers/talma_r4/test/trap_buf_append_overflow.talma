@@ -1,0 +1,7 @@
+(use "std/buffer")
+(bytes raw "A")
+
+(defn main () i32
+  (let r (let fb (mkBuffer 4294967287 0 0)
+           (let b2 (bufAppendBytes fb (addrOf raw) 1) 0))
+    (if (icmpEq r 0) 0 1)))

@@ -1,0 +1,2 @@
+(use "cmp/t")
+(export FnSig)

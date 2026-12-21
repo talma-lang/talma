@@ -1,0 +1,4 @@
+(use "std/pre/hash")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32 (let r (let k "alpha" (let h (hashString k) (if (icmpEq h -8447022563750764501) 0 1))) (if (icmpEq r 0) 0 1)))

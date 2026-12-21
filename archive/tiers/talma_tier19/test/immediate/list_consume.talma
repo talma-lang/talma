@@ -1,0 +1,13 @@
+; R1 mixed-value fixture: build a Lst (recursive, nullary Nil) and consume it.
+; Lst is immediate-eligible under B-i: recursive via (t Lst), has nullary Nil.
+; Under R1: Nil = immediate (id<<1)|1 = (0<<1)|1 = 1 (no malloc). Cons = heap.
+; Exercises: immediate emit (nil->1), immediate-aware match dispatch, the drop
+; walker recursing onto the Nil immediate (the §4 LSB skip), and the T16k
+; site-3 scrutinee-drop on a match over a recursive type (the §3c' leak arm).
+; Expected exit 0: sum(1..50) = 1275; 1275 - 1275 = 0.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn main () i32 (let xs (buildLA 50) (let s (sumList xs 0) (exit (isub s 1275)))))

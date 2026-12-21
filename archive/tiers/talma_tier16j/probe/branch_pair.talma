@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn pick ((c i64) (old Box)) i64
+  (if (icmpEq c 0)
+      (mkX old)                    ; branch A: uses old
+      (mkX (mk 99))))              ; branch B: old ABSENT -> dead-path drops old here;
+                                    ;            AND a same-shape (mk 99) constructed
+(defn g () i64 (pick 1 (mk 7)))
+(defn main () i32 (exit (g)))

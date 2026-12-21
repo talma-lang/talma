@@ -1,0 +1,56 @@
+# talma_r6 proposal: StringView, slice, and boundary-aware view semantics
+
+As-built proposal, probe, and decision tier for `talma_prereqs/ARC-PROPOSAL.md` §7 and §8.2 `talma_r6`. Baseline `main` is `1e0548b1af3464850f1e9f0b8d3fe14e73873706`. Parent seed `talma_r5/frozen.clif` is 1111902 bytes, sha256 `2ac2c6d12ebc7c51012838361dfbf6036eb09ba4fd194c27a0c552f74701a31b`; parent compiler source `talma_r5/src/compiler.talma` is 12208 lines, 629075 bytes, sha256 `f6f836b833c8acb2d4b10a84a2f32f22b98d6ac05af01016091aec76af5e8d77`. Parent gate facts: `talma_r5/check-step.sh` is 15603 lines, 897996 bytes, sha256 `0dfeb2fdc0f23004bca5d108ae8f2a3aa08bc401cf57ec83e69d832ef3293baa`.
+
+`talma_r6/src/compiler.talma` and `talma_r6/frozen.clif` are byte-identical copies of the r5 source and seed (`cmp -s` exit 0; recorded hashes and sizes above). No compiler, seed, pinned-root, runtime, assembler, driver, or old-tier edit is made. The frozen decision record is `talma_prereqs/VIEW-SEMANTICS.md` (28,000+ bytes; exact hash in `talma_r6/FREEZE_READINESS.md`). The tier adds no item 5 library, no JSON parser or serializer, no float type or operation, no regex or glob library, no phase-2 tool benchmark, no performance claim, and no compile-time scaling set.
+
+**Evidence labels.** A claim is `(measured)` when it names the command, instrument, conditions, and output; `(derived)` when it names premises and the step; `(hypothesis)` when it names the observation that would settle it. Load-bearing claims carry a falsifier.
+
+## Decision and scope as built
+
+The decision selects option (a): keep the inherited s2 `stringSlice`/`viewSlice` byte-range behavior unchanged and add boundary-aware scalar helpers over `viewDecodeAt`/`viewValid` in a fixture-local prototype module `talma_r6/test/lib/std/viewprobe.talma` (`std/viewprobe`). Rejected option (b) adds a boundary-aware slice builtin or representation change and requires a compiler change; rejected option (c) adds a deep or partial view representation with explicit owner/offset/length fields and changes the 40-byte flat view cell. no new `.talma` module under `talma_prereqs/lib/` is added; the five r5 prototype modules and README under `talma_prereqs/lib/std/pre/` stay byte-identical and pinned by `talma_r5/test/pre_root_check.py`.
+
+The record freezes the inherited 40-byte `StringView` layout (owner pointer, bytes pointer, view length; header `rc`, `type_tag = 0` unread, `size = 24`, `ctor_id = 0`), inherited `stringSlice`/`viewSlice` bounds and trap `exit 136`, `viewByte` masked `0..255`, `viewLen`, `viewDecodeAt` and `viewValid` behavior on split/truncated/invalid views, untouched `stringCopy`, V1-V14 and U1-U13 inheritance, view reuse/transmute exclusion, view poison extent 40, borrowed lifetime and alias rules with owner RC holding, checked bounds and overflow safety with remaining-length comparisons, the boundary-aware scalar slicing contract over `viewDecodeAt`/`viewValid`, copy-versus-view rules, deep and partial view representation, helper name contract and `talma_r10` registry amendment fields, compiler-change trigger (`talma_r9`), falsifiers, and non-claims.
+
+Scope as built: `talma_r6/{src/compiler.talma,frozen.clif,PROPOSAL.md,RESULTS.md,FREEZE_READINESS.md,check-step.sh,test/}`, `talma_prereqs/VIEW-SEMANTICS.md`, `.github/workflows/ci.yml`, `README.md`, `BENCHMARKS.md`, `archive/README.md`, `docs/PERFORMANCE_DISCIPLINE.md`, `docs/BACKEND_ASSEMBLER_NOTE.md`, `docs/TOOL_LANGUAGE_PLAN.md`, and `STATE.md` only if a new unfixed finding is discovered (none is). Frozen prerequisite records, `talma_prereqs/lib/std/pre/`, old roots, `talma_r5/`, `assembler/`, `talma_build.sh`, and archived paths are unchanged. `STATE.md` is restored to the carried open findings described in the charter baseline so inherited R3c stays green; its `Updated` line and merge rows are unchanged.
+
+## Fixture and probe plan as built
+
+`talma_r6/test/` commits twelve positive fixtures, thirty-four trap fixtures, the fixture-local helper module, `decision_check.py`, and `ci_policy.py`.
+
+Positive fixtures (exit 0; interposer `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`; Valgrind memcheck clean when available):
+
+- `byte_view_probe.talma`: full/empty/end views, multibyte split start/end, nested `viewSlice`, masked `viewByte`, `viewDecodeAt` continuation/truncated/negative/past-length `-1`, `viewValid` valid/invalid, empty view, and inherited V4/V5 byte behavior.
+- `view_lifetime_owner.talma`, `view_lifetime_owner_first.talma`, `view_lifetime_parent.talma`, `view_alias_overlap.talma`: owner-first and view-first drop orders, view alive after owner binding ends, child view alive after parent binding ends, alias bindings of a view, and two overlapping views over one owner.
+- `boundary_scalar_valid.talma`: valid 1/2/3/4-byte scalar sequences, full/empty/end boundary slices, continuation-start/truncated-tail/invalid UTF-8 rejection predicates, noncharacter acceptance, overflow-safe index checks, failure sentinel behavior, and no read past view length.
+- `boundary_noalloc_small.talma`, `boundary_noalloc_large.talma`: 4 and 1024 cycles of 1/2/3/4-byte scalars with equal allocation counts (constant allocation independent of scalar count) for no per-scalar allocation.
+- `copy_view_contract.talma`: `stringCopy` unchecked valid/invalid behavior, `stringCopyValid`, independent Strings after source free, independent Buffer copy after source and Buffer free, `bufCopyRange` independent output, and unchanged source/view bytes after copies.
+- `view_no_copy_small.talma`, `view_no_copy_large.talma`: 16 and 256 byte owners; exact allocation counts and requested-byte deltas showing the constant 40-byte view cell and no payload copy or second String allocation.
+- `view_deep_nested.talma`: bounded tail-recursive nested `viewSlice` chain at depth 4096, final view bytes/decode/validity correct, full release; run cap 32 GB/60 s and compile cap 4 GB/60 s.
+
+Trap fixtures (not expected interposer- or memcheck-clean; process exit bypasses cleanup; only the exit code is checked): eight `trap_slice_*` and eight `trap_view_slice_*` plus one overflow pair each for negative offset/length, offset past owner/parent, length past remaining, `i64` maximum/minimum, and overflow-shaped `(off, len)` inputs, all exit 136; ten `trap_boundary_*` range/negative/overflow/continuation/non-boundary traps exit 136; `trap_boundary_invalid_utf8`, `trap_boundary_continuation_start`, and `trap_boundary_truncated_tail` exit 137; `trap_copyvalid_neg` and `trap_copyvalid_too_long` exit 136; `trap_copyvalid_invalid` exits 137.
+
+## Derived bounds
+
+`(derived)` Slice construction is O(1) in time and allocates one fixed 40-byte view cell plus one root-owner RC increment; premises are constant-time comparisons and fixed cell size, step is the inherited `stringSlice`/`viewSlice` helper. `viewBoundaryAt` validates the view through `viewValid` (O(n)) and checks a constant index; `viewBoundaryScan` validates once and advances 1 to 4 bytes per scalar (O(n) time, O(1) auxiliary space); `viewBoundarySlice` performs O(n) validation plus O(1) slicing. Falsifier: slice cost grows with view length, boundary scan exceeds linear time across three sizes, or view allocation bytes grow with owner length. No timing or performance claim is recorded; instrument limits are recorded in `talma_r6/RESULTS.md`; the view/slice probes are not phase-2 tool benchmarks; no quiet-machine gate assertion enters CI.
+
+## Gate plan as built
+
+`talma_r6/check-step.sh` copies the r5 gate body with the documented header/current-path adaptations and appends R6a-R6f before the final size line. The standard chain builds parent P (r5) from `talma_r5/frozen.clif`, P emits r6 source to `clif_A`, A emits to `clif_B`, B emits to `clif_C`; gate (5) reports `same` and gate (8) is the hard fixed point `clif_B == clif_C`.
+
+- **R6a:** source/seed identity to r5 copies, fixed point (5)/(8), self-reproduction, zero marker/prelude, no top-level `use`/`export`, and source/seed mutation arms with match-nonempty assertions.
+- **R6b:** `decision_check.py` positive output `DECISION CHECK OK`, plus record mutations removing/altering required sections and boundary/lifetime/copy/deep/falsifier/non-claim terms requiring `DECISION CHECK FAIL`.
+- **R6c:** compile/link/run every top-level `talma_r6/test/*.talma` fixture with fixed include roots; positives exit 0 with interposer `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, Valgrind clean when available, constant allocation counts for the noalloc/no-copy pairs, and explicit trap exit-code mapping (136 or 137); trap fixtures are printed as exit-code arms, not memcheck-clean arms; `pre_root_check.py --root "$ROOT"` requires `PRE ROOT CHECK OK`.
+- **R6d:** before-failing against parent r5: r5 tree lacks `talma_prereqs/VIEW-SEMANTICS.md`, r6 records, fixtures, and validators; scratch parent-like presence check and `decision_check.py` missing-record check fail with diagnostics; `talma_r5` carries no `talma_r6/` paths.
+- **R6e:** fire-on-fault arms on scratch copies: boundary/continuation/end check mutation makes the boundary fixture fail; remaining-length/negative-bounds check mutation makes the boundary fixture fail; copy-versus-view expected-result mutation makes the copy fixture fail; lifetime/alias oracle mutation makes the lifetime fixture fail; decision-record mutation rejected; stale CI gate mutation rejected by `talma_r6/test/ci_policy.py`; inherited s2 V3/V7/V13/V14 and s3 arms remain unchanged and green, and no r6 compiler mutation arm is added. Every mutation asserts match nonempty, and compile/assemble/link failure is not accepted as a rejected runtime arm.
+- **R6f:** pins, docs, CI, executable checks, old-root manifest, `R6_HASHES`, r5 gate facts, no new `.talma` under `talma_prereqs/lib/`, no old-root/compiler changes, and non-claims.
+
+Falsifier for gate completeness: a mutation matched empty, a compile/link failure was accepted as a runtime fault, an inherited test or assertion was weakened, or R6c missed a committed positive/trap fixture.
+
+## Compiler-change trigger and falsifiers
+
+No compiler change occurs in r6. The `talma_r9` trigger is a named tool requirement (`bjq`, `bdu`, `bfd`, or `bgrep`) that cannot be met with inherited byte views plus the library helper contract within the recorded bounds and failure channels (for example a builtin boundary slice, new view cell/field/tag, view reuse/transmute, or inline `viewByte`). No trigger fires. The decision record lists the §7 falsifiers: read past view length, scalar at continuation start, changed V1-V14 behavior, view out-of-owner/double-drop, copy/view conflation, and unbounded deep/partial representation requiring an unstated compiler change.
+
+## Non-claims
+
+No item 5 library, no JSON parser or serializer, no float type or operation, no regex or glob library, no item 6 performance primitive, no phase-2 tool benchmark, no performance claim or timing, no quiet-machine gate assertion, no new shared module under `talma_prereqs/lib/std/pre/`, no new `CoreType`/`Type` cell, no `StringView` representation/tag change, no view reuse/transmute, no inline `viewByte` change, and no arbitrary capability beyond the recorded helper contract.

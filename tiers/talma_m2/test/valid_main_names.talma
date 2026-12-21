@@ -1,0 +1,1 @@
+(defn main ((n i32) (v ptr)) i32 0)

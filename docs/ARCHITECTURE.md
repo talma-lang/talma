@@ -1,0 +1,94 @@
+# Source and architecture guide
+
+This guide points a contributor to the live compiler source, compiler module
+layout, library roots, and retained records. The current tier lives at the
+repository root in `current/`; previous tiers stay under `tiers/`; retired
+tiers stay under `archive/tiers/`.
+
+## Current compiler source
+
+- Root compiler source: `current/src/compiler.talma`.
+- Compiler module sources: `current/lib/cmp/*.talma`.
+- Current frozen seed: `current/frozen.clif`.
+- Current gate: `bash current/check-step.sh`; static documentation, findings,
+  and root-hygiene check: `bash current/check-docs.sh`.
+- Current tier records: `current/PROPOSAL.md` and
+  `current/FREEZE_READINESS.md`.
+
+The compiler is a root file plus eighteen modules under `current/lib/cmp/`.
+The root file holds `main` and the module `use` forms. The module manifest
+`tiers/talma_x1/test/module_manifest.tsv` records the module ids, paths,
+ranks, dependencies, tier, and exports; `arcs/compiler/ARC-CLOSURE.md` §3
+records the same module DAG and partition.
+
+## Compiler module graph
+
+The eighteen modules and the root have ranks `0:2,1:2,2:5,3:5,4:4,root:5`.
+Every dependency edge goes to a strictly lower rank and the graph has no
+cycle.
+
+| module | path | rank | direct dependencies |
+|---|---|---:|---|
+| `cmp/base` | `current/lib/cmp/base.talma` | 0 | none |
+| `cmp/bytes` | `current/lib/cmp/bytes.talma` | 0 | none |
+| `cmp/types` | `current/lib/cmp/types.talma` | 1 | `cmp/base`, `cmp/bytes` |
+| `cmp/diag` | `current/lib/cmp/diag.talma` | 1 | `cmp/base`, `cmp/bytes` |
+| `cmp/names` | `current/lib/cmp/names.talma` | 2 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag` |
+| `cmp/lexer` | `current/lib/cmp/lexer.talma` | 2 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag` |
+| `cmp/unroll` | `current/lib/cmp/unroll.talma` | 2 | `cmp/base`, `cmp/types` |
+| `cmp/borrow` | `current/lib/cmp/borrow.talma` | 2 | `cmp/base`, `cmp/bytes`, `cmp/types` |
+| `cmp/emit` | `current/lib/cmp/emit.talma` | 2 | `cmp/base`, `cmp/bytes`, `cmp/types` |
+| `cmp/parser` | `current/lib/cmp/parser.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag` |
+| `cmp/data` | `current/lib/cmp/data.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names`, `cmp/diag` |
+| `cmp/prelude` | `current/lib/cmp/prelude.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names` |
+| `cmp/mono` | `current/lib/cmp/mono.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names` |
+| `cmp/reuse` | `current/lib/cmp/reuse.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names`, `cmp/borrow` |
+| `cmp/typecheck` | `current/lib/cmp/typecheck.talma` | 3 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag` |
+| `cmp/elab` | `current/lib/cmp/elab.talma` | 4 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names`, `cmp/data`, `cmp/diag` |
+| `cmp/rc` | `current/lib/cmp/rc.talma` | 4 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/names`, `cmp/borrow`, `cmp/reuse` |
+| `cmp/loader` | `current/lib/cmp/loader.talma` | 4 | `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag`, `cmp/lexer`, `cmp/parser`, `cmp/names` |
+| `compiler` (root) | `current/src/compiler.talma` | 5 | `cmp/base`, `cmp/types`, `cmp/unroll`, `cmp/emit`, `cmp/data`, `cmp/prelude`, `cmp/mono`, `cmp/typecheck`, `cmp/elab`, `cmp/rc`, `cmp/loader` |
+
+Links for the module graph and compiler records:
+
+- `tiers/talma_x1/test/module_manifest.tsv`: module id, path template, rank,
+  dependencies, tier, and exports.
+- `arcs/compiler/ARC-CLOSURE.md`: compiler self-modularization closure record,
+  including §3 module boundary DAG, partition, and externs.
+- `arcs/compiler/ARC-PROPOSAL.md`: compiler self-modularization arc proposal.
+- `arcs/compiler/ARC-AMENDMENT.md`: ladder amendment inserting `talma_l1`.
+- `tiers/talma_r8/COMPILER-INVENTORY.md`: read-only compiler structure and
+  ownership inventory.
+- `docs/TOOL_LANGUAGE_PLAN.md`: project direction, phase order, and scope
+  decisions.
+
+## Library and platform roots
+
+- `stdlib/lib/std/`: standard-library modules for arguments, bytes, directory,
+  environment, input/output, paths, stat, and system calls.
+- `collections/lib/std/`: arrays, buffers, comparison, error and fallible
+  wrappers, maps, options, results, sets, and sorting.
+- `platform/lib/`: portable platform modules under `platform/lib/std/plat/` and
+  target roots under `platform/lib/targets/linux-glibc-x86_64/` and
+  `platform/lib/targets/linux-glibc-aarch64/`.
+- `benchmarks/`: benchmark sources and measurement records, starting with
+  `benchmarks/strings/`.
+- `arcs/prereqs/lib/std/pre/`: prototype prerequisite modules; the frozen
+  records stay under `arcs/prereqs/`.
+
+## Tier layout and rotation rule
+
+- `current/` holds the current tier, including its compiler source, modules,
+  seed, gates, records, and tests.
+- `tiers/` holds the 53 previous retained tiers, with their frozen records,
+  gates, seeds, and sources.
+- `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
+  `archive/README.md` maps the old paths to those archive paths.
+- `arcs/` holds the remaining arc records and decision workspaces:
+  `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, and `arcs/surface/`.
+
+Rotation rule: when a new tier becomes current, the old `current/` is renamed
+to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers
+stay under `tiers/`; retired tiers stay under `archive/tiers/`. Frozen
+historical records may retain older path strings; the live paths in this
+guide use the current layout.

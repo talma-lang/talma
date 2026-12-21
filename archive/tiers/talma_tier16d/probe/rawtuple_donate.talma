@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn g ((c i64)) i64
+  (let t (let b (mk 7)
+            (let pair (tuple b 99)
+              pair))
+    (mkX (getField t 0))))
+(defn main () i32 (exit (g 0)))

@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))         ; borrowing accessor-style call
+(defn loop ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      0                                  ; base: b ABSENT -> T16G drops it (escape-classified via rd)
+      (let _ (rd b)                      ; b passed to rd (a CALL) -> escape-classified
+        (loop b (isub i 1)))))           ; tail-recursion: b NOT inc'd (move)
+(defn g ((b Box)) i64
+  (let _ (loop b 3)                      ; loop borrows b
+    (mkX b)))                            ; caller reads b AFTER -> must be live
+(defn main () i32 (exit (g (mk 7))))

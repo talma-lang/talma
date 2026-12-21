@@ -1,0 +1,93 @@
+; bgrep representative shape: line/chunk match record over StringView/bytes
+; capabilities, byte scan for a match byte, deterministic summary output.
+; No regex, glob, or item 5 byte-match library is implemented.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data BgrepChunk (BgrepChunk (lineNo i64) (hits i64) (checksum i64)))
+
+(bytes bgrepOut "................................................................")
+(bytes bgrepTag "BGREP_SHAPE lines=\0")
+(bytes bgrepMid1 " hits=\0")
+(bytes bgrepMid2 " bytes=\0")
+(bytes bgrepMid3 " sum=\0")
+(bytes bgrepNl "\n\0")
+
+(defn bgrepPutLit ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf bgrepOut) off))
+          (bgrepPutLit (iadd lit 1) (iadd off 1))))))
+
+(defn bgrepPutDecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (bgrepPutDecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf bgrepOut) off1))
+          (iadd off1 1)))))
+
+(defn bgrepPutDec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf bgrepOut) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf bgrepOut) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf bgrepOut) off))
+            (iadd off 1))
+          (bgrepPutDecGo v off))))
+
+(defn bgrepScan ((v StringView) (i i64) (n i64) (hits i64) (sum i64)) i64
+  (if (icmpGe i n)
+      (iadd (imul hits 1000000) sum)
+      (let b (iand (viewByte v i) 255)
+        (let hits1 (if (icmpEq b 97) (iadd hits 1) hits)
+          (bgrepScan v (iadd i 1) n hits1 (iadd sum b))))))
+
+(defn bgrepScanLine ((v StringView) (lineNo i64)) BgrepChunk
+  (let n (viewLen v)
+    (let packed (bgrepScan v 0 n 0 0)
+      (let hits (idiv packed 1000000)
+        (let sum (irem packed 1000000)
+          (bgrepChunk lineNo hits sum))))))
+
+(defn bgrepEmit ((lines i64) (hits i64) (bytesv i64) (sum i64)) i64
+  (let o0 (bgrepPutLit (addrOf bgrepTag) 0)
+    (let o1 (bgrepPutDec lines o0)
+      (let o2 (bgrepPutLit (addrOf bgrepMid1) o1)
+        (let o3 (bgrepPutDec hits o2)
+          (let o4 (bgrepPutLit (addrOf bgrepMid2) o3)
+            (let o5 (bgrepPutDec bytesv o4)
+              (let o6 (bgrepPutLit (addrOf bgrepMid3) o5)
+                (let o7 (bgrepPutDec sum o6)
+                  (let o8 (bgrepPutLit (addrOf bgrepNl) o7)
+                    (write 1 (addrOf bgrepOut) o8)))))))))))
+
+(defn bgrepAdd ((c BgrepChunk) (hits i64) (sum i64)) i64
+  (match c
+    ((BgrepChunk lineNo h s) (iadd (imul (iadd hits h) 100000000) (iadd sum s)))
+    (_ (iadd (imul hits 100000000) sum))))
+
+(defn main () i32
+  (let s1 "alpha beta"
+    (let s2 "gamma"
+      (let v1 (stringSlice s1 0 (stringLen s1))
+        (let v2 (stringSlice s2 0 (stringLen s2))
+          (let c1 (bgrepScanLine v1 1)
+            (let c2 (bgrepScanLine v2 2)
+              (let p1 (bgrepAdd c1 0 0)
+                (let p2 (bgrepAdd c2 0 0)
+                  (let h (idiv p1 100000000)
+                    (let sum1 (irem p1 100000000)
+                      (let packed (match c2
+                                      ((BgrepChunk lineNo h2 s2v)
+                                        (iadd (imul (iadd h h2) 100000000)
+                                              (iadd sum1 s2v)))
+                                      (_ (imul h 100000000)))
+                        (let hits (idiv packed 100000000)
+                          (let sum (irem packed 100000000)
+                            (let bytesv (iadd (stringLen s1) (stringLen s2))
+                              (let _ (bgrepEmit 2 hits bytesv sum)
+                                (exit 0)))))))))))))))))

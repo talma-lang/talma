@@ -1,0 +1,15 @@
+; V7 native poison read of freed 40-byte view cell payload.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let p (let s "abc" (let v (stringSlice s 1 2) (iadd v 0)))
+    (let b0 (iand (loadI8 p) 255)
+      (let b1 (iand (loadI8 (iadd p 8)) 255)
+        (let b2 (iand (loadI8 (iadd p 16)) 255)
+          (let b3 (iand (loadI8 (iadd p 20)) 255)
+            (let ok1 (icmpEq b0 170)
+              (let ok2 (icmpEq b1 170)
+                (let ok3 (icmpEq b2 170)
+                  (let ok4 (icmpEq b3 170)
+                    (let ok (iand ok1 (iand ok2 (iand ok3 ok4)))
+                      (if ok (exit 0) (exit 1)))))))))))))

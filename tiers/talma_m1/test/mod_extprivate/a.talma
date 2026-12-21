@@ -1,0 +1,2 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn foo () i64 1)

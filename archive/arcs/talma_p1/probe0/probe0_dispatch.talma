@@ -1,0 +1,75 @@
+; Probe-0 fixture 1 — the header-consumer probe (dispatch + tag/size sanity + LSB leg).
+;
+; Fires, for the first time, the type_tag and Size header fields as RUNTIME
+; CONSUMERS (both are written at emit — :7752 / :7753-region — and read nowhere
+; in the shipped compiler). The mechanism under test is P3's talmaDropAny shape:
+;   LSB test -> immediate skip; else (loadI32 (isub v 12)) type_tag read ->
+;   switch dispatch to the synthesized per-type walkers.
+;
+; Type erasure: values are stored into a raw malloc'd i64 array via storeI64 and
+; read back via loadI64 — the tEq Long-bridge shape (:3531), i.e. "a value whose
+; static type tells the RC machinery nothing." Erased loads are Long-typed, so
+; the RC injector adds NO inc/drop on them; the hand-written dispatch performs
+; the only reclamation. Constructed cells are stored DIRECTLY as storeI64 args
+; (owned producers, donation regime) so no scope-end drop competes.
+;
+; Expected type_tags per the vtTypeTag ordinal scheme (:3995, 100 + first-
+; occurrence ordinal over vt): Lst=100, Box=101, Pair=102.
+; Expected Size (A4: payload bytes = nFields*8): Cons=16, Mk=8, Mk2=16.
+; Expected immediate: (nil) = (0<<1)|1 = 1 (Lst is recursive + has nullary).
+;
+; Distinct failure exits: 81/82/83 tag mismatch (Lst/Box/Pair), 84 nil not
+; immediate-1, 85/86/87 size mismatch (Cons/Mk/Mk2), 91 LSB leg wrong,
+; 92/93/94 dispatch leg wrong (Lst/Box/Pair). Success: exit 42.
+;
+; Memory contract (asserted by the runner via the malloc/free interposer):
+; mallocs = 6 (buf + 3 Cons + Mk + Mk2 — note ZERO for the two Nils: the R1
+; immediate), frees = 5 (all five cells reclaimed via dispatch; the Lst walker
+; recursively frees the 3-cell chain), LIVE = 1 (the raw buf only).
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(data Box (Mk (x i64)))
+(data Pair (Mk2 (a i64) (b i64)))
+
+; the buildLA shape (talma_tier21/test/immediate/churn_consume.talma) — interiors rc=1.
+(defn buildL ((k i64)) Lst
+  (if (icmpEq k 0) (nil) (let t0 (buildL (isub k 1)) (cons k t0))))
+
+; The hand-written prototype of P3's talmaDropAny. Returns a leg code so the
+; caller can assert WHICH leg fired: 1=immediate skip, 2/3/4=Lst/Box/Pair
+; walker dispatched, 0=unknown tag (the default leg).
+(defn talmaDropAny ((v i64)) i64
+  (if (icmpEq (iand v 1) 1)
+      1
+      (switch (loadI32 (isub v 12))
+        ((100 (let _ (talmaDropLst v) 2))
+         (101 (let _ (talmaDropBox v) 3))
+         (102 (let _ (talmaDropPair v) 4)))
+        0)))
+
+(defn main () i32
+  (let buf (malloc 32)
+   (let _ (storeI64 (buildL 3) buf)
+   (let _ (storeI64 (mk 7) (iadd buf 8))
+   (let _ (storeI64 (mk2 1 2) (iadd buf 16))
+   (let _ (storeI64 (nil) (iadd buf 24))
+   ; ── observable A: type_tag VALUES match the ordinal scheme ──
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 buf) 12)) 100) 0 (exit 81))
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 (iadd buf 8)) 12)) 101) 0 (exit 82))
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 (iadd buf 16)) 12)) 102) 0 (exit 83))
+   ; ── observable A′: the R1 immediate is the tagged value 1, not a cell ──
+   (let _ (if (icmpEq (loadI64 (iadd buf 24)) 1) 0 (exit 84))
+   ; ── observable B: Size field values (first-ever Size consumer) ──
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 buf) 8)) 16) 0 (exit 85))
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 (iadd buf 8)) 8)) 8) 0 (exit 86))
+   (let _ (if (icmpEq (loadI32 (isub (loadI64 (iadd buf 16)) 8)) 16) 0 (exit 87))
+   ; ── observable C: the LSB-skip leg fires on the erased immediate ──
+   (let _ (if (icmpEq (talmaDropAny (loadI64 (iadd buf 24))) 1) 0 (exit 91))
+   ; ── observable D: tag dispatch reclaims each erased cell via its walker ──
+   (let _ (if (icmpEq (talmaDropAny (loadI64 buf)) 2) 0 (exit 92))
+   (let _ (if (icmpEq (talmaDropAny (loadI64 (iadd buf 8))) 3) 0 (exit 93))
+   (let _ (if (icmpEq (talmaDropAny (loadI64 (iadd buf 16))) 4) 0 (exit 94))
+     (exit 42))))))))))))))))))

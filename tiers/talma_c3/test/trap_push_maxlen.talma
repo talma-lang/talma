@@ -1,0 +1,5 @@
+(use "std/array")
+(defn main () i32
+  (let r (let fb (mkArray 1152921504606846975 1152921504606846976 0)
+           (let v (arrPush fb 65) 0))
+    r))

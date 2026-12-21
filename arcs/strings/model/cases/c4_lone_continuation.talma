@@ -1,0 +1,13 @@
+; Case 4: a lone continuation byte is rejected. 80..BF are continuation
+; bytes; a sequence that starts with one has no lead and cannot decode.
+; The same rule rejects a truncated two-byte sequence whose lead is present
+; but whose continuation is missing, which case 5 covers on its own.
+;
+; Failure exit codes: 41 = 0x80 accepted, 42 = 0xBF accepted.
+
+(defn main () i32
+  (let p (malloc 8)
+    (let _ (storeI8 128 p)
+      (if (icmpNe (t3St (decodeAt p 1 0)) 1) (verdict 0 41)
+        (let _ (storeI8 191 p)
+          (verdict (icmpEq (t3St (decodeAt p 1 0)) 1) 42))))))

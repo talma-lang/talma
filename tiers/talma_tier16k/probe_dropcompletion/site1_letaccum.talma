@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+; accumulator as a LET binding (not param) via a wrapper, so the existing scope-end drop
+; machinery (TLet arm) governs it. xs0 let-bound, used in cons, dead after.
+(defn buildLA ((k i64)) Lst
+  (if (icmpEq k 0) (nil)
+    (let xs0 (buildLA (isub k 1))    ; xs0 = recursive result, owned rc=1
+      (cons k xs0))))                 ; cons consumes xs0; this is the fn tail (inTail=1)
+(defn main () i32 (let ys (buildLA 5) (exit (loadI64 (isub (loadI64 (iadd ys 16)) 8)))))

@@ -1,0 +1,7 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+; matches xs, reads head only, NO recursion. Only "use" of xs is the scrutinee rebind + consH.
+(defn matchHead ((xs Lst)) i64 (match xs ((Cons h t) h) (_ 0)))
+(defn callMH ((ys Lst)) i64 (let s (matchHead ys) (iadd s 1)))   ; non-tail
+(defn main () i32 (exit 0))

@@ -1,0 +1,46 @@
+; Case 5: a truncated sequence is rejected, and it is rejected rather than
+; read past the slice end. Each arm writes the continuation bytes the lead
+; would need and then passes a length that excludes them, which is the
+; shape a truncated slice actually has: a view whose length is shorter than
+; the buffer behind it.
+;
+; C3 with n=1 (A9 present at p+1 but outside the slice),
+; E2 82 with n=2 (A2 present at p+2), F0 9F 98 with n=3 (80 present at p+3).
+;
+; decodeAt compares i+len against n before reading any continuation byte,
+; so the bytes outside the slice are never read. A decoder that validates
+; only the lead byte and then reads the continuations unconditionally reads
+; them here and returns a well-formed status for a truncated slice. That is
+; the fault this case is built to catch, and it is why the arm writes the
+; out-of-slice bytes rather than leaving them uninitialized.
+;
+; Failure exit codes: 51 = C3/n=1 accepted, 52 = E2 82/n=2 accepted,
+; 53 = F0 9F 98/n=3 accepted.
+
+(defn casePut2 ((p ptr) (a i64) (b i64)) i64
+  (let _ (storeI8 a p) (storeI8 b (iadd p 1))))
+
+(defn casePut4 ((p ptr) (a i64) (b i64) (c i64) (d i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2))
+        (storeI8 d (iadd p 3))))))
+
+(defn main () i32
+  (let p (malloc 8)
+    (let _ (storeI8 195 p)
+      (let _ (storeI8 169 (iadd p 1))
+        (if (icmpNe (t3St (decodeAt p 1 0)) 1)
+            (verdict 0 51)
+            (arm2 p))))))
+
+(defn arm2 ((p ptr)) i32
+  (let _ (casePut2 p 226 130)
+    (let _ (storeI8 162 (iadd p 2))
+      (if (icmpNe (t3St (decodeAt p 2 0)) 1)
+          (verdict 0 52)
+          (arm3 p)))))
+
+(defn arm3 ((p ptr)) i32
+  (let _ (casePut4 p 240 159 152 128)
+    (verdict (icmpEq (t3St (decodeAt p 3 0)) 1) 53)))

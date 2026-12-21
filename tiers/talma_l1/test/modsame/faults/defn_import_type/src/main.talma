@@ -1,0 +1,4 @@
+(use "cmp/a")
+(extern "exit" ((code i32)) noreturn)
+(defn A () i64 1)
+(defn main () i32 (exit 0))

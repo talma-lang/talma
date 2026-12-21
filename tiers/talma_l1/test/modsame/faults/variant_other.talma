@@ -1,0 +1,4 @@
+(extern "malloc" ((size i64)) ptr)
+(data A (B (x i64)))
+(data B (C))
+(defn main () i32 0)

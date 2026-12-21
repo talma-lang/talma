@@ -1,0 +1,29 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Box A) (MkBox (val A)))
+(data (Pair A B) (MkPair (fst A) (snd B)))
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let s1 "alpha"
+  (let s2 "beta"
+  (let b1 (mkBox String s1)
+  (let b1alias b1
+  (let v1 (match b1 ((MkBox String x) (stringLen x)) (_ -1))
+  (let _ (mustEq v1 5)
+  (let v2 (match b1alias ((MkBox String x) (stringLen x)) (_ -1))
+  (let _ (mustEq v2 5)
+  (let p1 (mkPair String String s1 s2)
+  (let p1alias p1
+  (let pv1 (match p1 ((MkPair String String a b) (iadd (stringLen a) (stringLen b))) (_ -1))
+  (let _ (mustEq pv1 9)
+  (let pv2 (match p1alias ((MkPair String String a b) (iadd (stringLen a) (stringLen b))) (_ -1))
+  (let _ (mustEq pv2 9)
+  (let val (iadd (iadd v1 v2) (iadd pv1 pv2))
+  val)))))))))))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 28) 0 1))))

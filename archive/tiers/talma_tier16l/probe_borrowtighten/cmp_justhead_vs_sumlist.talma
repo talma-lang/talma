@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn justHead ((xs Lst)) i64 (consH xs))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn callJH ((ys Lst)) i64 (let s (justHead ys) (iadd s 1)))      ; non-tail justHead
+(defn callSL ((ys Lst)) i64 (let s (sumList ys 0) (iadd s 1)))     ; non-tail sumList
+(defn main () i32 (exit 0))

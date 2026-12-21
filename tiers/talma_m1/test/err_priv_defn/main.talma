@@ -1,0 +1,3 @@
+(use "a")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32 (if (icmpEq (secret) 2) (exit 0) (exit 1)))

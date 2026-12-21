@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildNT ((k i64)) Lst
+  (if (icmpEq k 0) (nil)
+      (let r2 (let rest (buildNT (isub k 1)) (cons k rest)) r2)))
+(defn step ((n i64)) i64
+  (let r (let xs (buildNT n) 0)   ; xs built, dead, value of r=0 -> xs inTail=0 -> scope-end drop
+    (iadd r 0)))
+(defn main () i32 (exit (step 5)))

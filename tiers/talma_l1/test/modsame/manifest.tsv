@@ -1,0 +1,17 @@
+path	role	token
+single/box.talma	positive	ok
+tree/src/main.talma	positive	ok
+tree/lib/cmp/t.talma	positive_lib	-
+reexport/src/main.talma	positive	ok
+reexport/lib/cmp/t.talma	positive_lib	-
+reexport/lib/cmp/u.talma	positive_lib	-
+faults/dup_defn.talma	fault	duplicate local name: f
+faults/dup_data.talma	fault	duplicate local name: T
+faults/defn_data.talma	fault	duplicate local name: T
+faults/dup_variant.talma	fault	duplicate local name: T
+faults/variant_other.talma	fault	duplicate local name: B
+faults/import_collision/src/main.talma	fault	import name collides with local or earlier import: V
+faults/import_collision/lib/cmp/a.talma	fault_lib	-
+faults/import_collision/lib/cmp/b.talma	fault_lib	-
+faults/defn_import_type/src/main.talma	fault	import name collides with local or earlier import: A
+faults/defn_import_type/lib/cmp/a.talma	fault_lib	-

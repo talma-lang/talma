@@ -1,0 +1,7 @@
+(use "std/buffer")
+
+(defn main () i32
+  (let r (let b0 (bufNew 1)
+           (let b (bufPushByte b0 65)
+             (let x (bufByte b 1) 0)))
+    (if (icmpEq r 0) 0 1)))

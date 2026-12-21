@@ -1,0 +1,133 @@
+(use "std/os")
+(use "std/plat/io")
+(use "std/plat/env")
+(use "std/plat/stat")
+(use "std/plat/dir")
+(use "std/plat/fallible")
+(use "std/option")
+(use "std/result")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+
+(bytes okMsg "o6 platform ok\n")
+(bytes dotPath ".")
+(bytes envNo "O6_UNSET_PROBE_ENV")
+(bytes missPath "o6_missing_probe")
+(bytes dirBuf "................................................................")
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn tailSum ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (tailSum (isub n 1) (iadd acc n))))
+
+(defn addOne ((x i64)) i64
+  (iadd x 1))
+
+(defn checkTail () i32
+  (let v (tailSum 200000 0)
+    (if (icmpEq (addOne v) 20000100001) 0 1)))
+
+(defn checkWrite () i32
+  (let r (writeAllR (fdStdout) (addrOf okMsg) 15)
+    (if (icmpEq (resI64 r) 0) 0 1)))
+
+(defn errIsBadFd ((e Error)) i32
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (if (icmpEq n (osErrnoBadFd)) 0 1))
+      (_ 1))))
+
+(defn checkBadFd () i32
+  (let r (readOnceR 999 (addrOf dirBuf) 8)
+    (let ro (if (icmpEq 1 1) r r)
+      (match r
+        ((Ok i64 Error v) 1)
+        ((Err i64 Error e) (errIsBadFd e))
+        (_ 1)))))
+
+(defn errIsNoEnt ((e Error)) i32
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (if (icmpEq n (osErrnoNoEnt)) 0 1))
+      (_ 1))))
+
+(defn checkOpenMissing () i32
+  (let r (openReadR (addrOf missPath) 16)
+    (let ro (if (icmpEq 1 1) r r)
+      (match r
+        ((Ok i64 Error v) 1)
+        ((Err i64 Error e) (errIsNoEnt e))
+        (_ 1)))))
+
+(defn checkEnv () i32
+  (let r (envGetR (addrOf envNo) 18)
+    (let ro (if (icmpEq 1 1) r r)
+      (match r
+        ((Ok (Option ptr) Error o)
+          (let oo (if (icmpEq 1 1) o o)
+            (match o
+              ((Some ptr v) 0)
+              ((None ptr) 0)
+              (_ 1))))
+        (_ 1)))))
+
+(defn checkStat () i32
+  (let r (statPathR (addrOf dotPath) 1)
+    (let ro (if (icmpEq 1 1) r r)
+      (match r
+        ((Ok Stat Error s)
+          (match s
+            ((MkStat st sz md bl)
+              (if (iand (icmpEq st 0) (icmpEq (statIsDir md) 1)) 0 1))
+            (_ 1)))
+        (_ 1)))))
+
+(defn checkDirOpen () i32
+  (let r (dirOpenR (addrOf dotPath) 1)
+    (let ro (if (icmpEq 1 1) r r)
+      (match r
+        ((Ok i64 Error h)
+          (let r2 (dirNextIntoR h (addrOf dirBuf) 64)
+            (let ro2 (if (icmpEq 1 1) r2 r2)
+              (match r2
+                ((Ok (Option i64) Error o)
+                  (let oo (if (icmpEq 1 1) o o)
+                    (match o
+                      ((Some i64 v) (if (icmpEq (resI64 (dirCloseR h)) 0) 0 1))
+                      ((None i64) 1)
+                      (_ 1))))
+                (_ 1)))))
+        (_ 1)))))
+
+(defn main () i32
+  (let _ (mustEq (checkTail) 0)
+    (let _ (mustEq (checkBadFd) 0)
+      (let _ (mustEq (checkOpenMissing) 0)
+        (let _ (mustEq (checkEnv) 0)
+          (let _ (mustEq (checkStat) 0)
+            (let _ (mustEq (checkDirOpen) 0)
+              (mustEq (checkWrite) 0))))))))

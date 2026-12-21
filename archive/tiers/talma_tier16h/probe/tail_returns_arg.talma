@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn idBox ((b Box)) Box b)            ; RETURNS its arg -> escape
+(defn useBox ((b Box)) Box (idBox b))   ; tail-returns idBox(b) = b -> b ESCAPES useBox
+(defn g () i64
+  (let bb (mk 8)
+    (let r (useBox bb)                  ; bb escapes through useBox's return
+      (mkX r))))
+(defn main () i32 (exit (g)))

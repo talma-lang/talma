@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(bytes out "............")
+(defn formatInt ((n i64) (o ptr) (a i64) (c i64)) i64 999)
+(defn main () i32
+  (let r (formatInt 42 (addrOf out) 0 16)
+    (if (iand (icmpEq r 2)
+          (iand (icmpEq (loadI8 (addrOf out)) 52)
+                (icmpEq (loadI8 (iadd (addrOf out) 1)) 50)))
+      (exit 0) (exit 1))))

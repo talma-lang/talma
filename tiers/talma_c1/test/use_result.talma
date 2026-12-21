@@ -1,0 +1,3 @@
+(use "std/result")
+(defn main () i32
+  (match (ok i64 i64 1) ((Ok i64 i64 v) (if (icmpEq v 1) 0 1)) (_ 1)))

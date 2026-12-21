@@ -1,0 +1,13 @@
+; T23 §4 E4 fixture: `depth` has a drop-tracked Lst param and a body that is
+; ONLY TIf/TBuiltin/TVar/TLitInt/self-TCall (passes E2′) — so E4 (no drop-tracked
+; param) is the ONLY thing that excludes it. paramDropOwned would otherwise inject
+; a placeDeadDrop of `xs` whose dead-path structure unrolling would duplicate and
+; the name-keyed RC pass would conflate. Gate: byte-identical parent==child.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn depth ((xs Lst) (n i64)) i64
+  (if (icmpLt n 1) 0 (iadd 1 (depth xs (isub n 1)))))
+(defn main () i32
+  (let xs (cons 7 (nil))
+    (let d (depth xs 5) (exit d))))

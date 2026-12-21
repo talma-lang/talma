@@ -1,0 +1,6 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn (lenL A) ((xs (Lst A)) (acc i64)) i64
+  (match xs ((Cons A h t) (lenL A t (iadd acc 1))) (_ acc)))
+(defn main () i32 (let f lenL (exit 0)))

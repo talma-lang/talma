@@ -1,0 +1,3 @@
+(use "cmp/b")
+(export fa)
+(defn fa () i64 1)

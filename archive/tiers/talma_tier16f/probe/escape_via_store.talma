@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn stash ((cell i64) (b Box)) i64 (let _ (storeI64 b cell) (getField b 0)))
+(defn g () i64
+  (let cell (malloc 8)
+    (let b (mk 7)
+      (let _ (stash cell b)
+        (mkX (loadI64 cell))))))
+(defn main () i32 (exit (g)))

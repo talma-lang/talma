@@ -1,0 +1,32 @@
+; Case 3: an encoded surrogate is rejected. ED A0 80 is U+D800, the first
+; surrogate. Ill-formed UTF-8 per RFC 3629 section 3: "The definition of
+; UTF-8 ... does not allow the encoding of surrogate code points."
+; ED BF BF is U+DFFF, the last surrogate.
+;
+; A decoder that only checks continuation bytes accepts both and produces a
+; scalar that cannot appear in a well-formed UTF-8 stream, so a validator
+; that admits it cannot be used to check a stream it did not produce.
+;
+; The upper bound is symmetric: EE 80 80 is U+E000, the first scalar after
+; the surrogate range, and must be accepted, so the rule is a range and not
+; a blanket rejection of ED leads.
+;
+; Failure exit codes: 31 = ED A0 80 accepted, 32 = ED BF BF accepted,
+; 33 = EE 80 80 rejected (rule too wide), 34 = ED 9F BF rejected
+; (U+D7FF, the last scalar before the range).
+
+(defn casePut3 ((p ptr) (a i64) (b i64) (c i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (storeI8 c (iadd p 2)))))
+
+(defn main () i32
+  (let p (malloc 8)
+    (let _ (casePut3 p 237 160 128)
+      (if (icmpNe (t3St (decodeAt p 3 0)) 1) (verdict 0 31)
+        (let _ (casePut3 p 237 191 191)
+          (if (icmpNe (t3St (decodeAt p 3 0)) 1) (verdict 0 32)
+            (let _ (casePut3 p 238 128 128)
+              (if (icmpNe (t3St (decodeAt p 3 0)) 0) (verdict 0 33)
+                (let _ (casePut3 p 237 159 191)
+                  (verdict (icmpEq (t3St (decodeAt p 3 0)) 0) 34))))))))))

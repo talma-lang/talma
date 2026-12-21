@@ -1,0 +1,6 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (Inf A) (I (x (Inf (Lst A)))))
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn f ((y (Inf i64))) i64 0)
+(defn main () i32 (exit 0))

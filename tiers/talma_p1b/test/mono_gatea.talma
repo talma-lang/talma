@@ -1,0 +1,34 @@
+; P1b F8: the first mono-output-meets-GATE-A fixture (§4.1). mapId is the
+; canonical consume-transfer reconstruct (matched arm rebuilds the SAME variant)
+; — the exact shape the T18 static-reuse transmute (GATE-A, resultIsCtorOf)
+; fires on. Instantiated at i64 → mapId$i64. EXPECTATION NAMED BEFORE FIRING:
+; GATE-A SHOULD fire on mapId$i64 (the minted defn is byte-identical in kind to
+; a hand-written mapId that gate 20a already transmutes; resultIsCtorOf keys on
+; the ctor cons$i64, NOT the renamed self-call, so transmute firing is invariant
+; under mono). If it fires: the reuse recipe survives mono — positive pre-P4
+; signal. The observable: mapId$i64's Cons$i64 reconstruct becomes an in-place
+; store (no malloc on the reused cell), so churn is memory-flatter than a
+; non-transmuting build.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+; consume-transfer reconstruct: same-variant rebuild, single drop-tracked
+; scrutinee param — GATE-A's canonical shape.
+(defn (mapId A) ((xs (Lst A))) (Lst A)
+  (match xs ((Cons A h t) (cons A h (mapId A t))) (_ (nil A))))
+
+(defn buildI ((k i64)) (Lst i64)
+  (if (icmpEq k 0) (nil i64) (let xs0 (buildI (isub k 1)) (cons i64 k xs0))))
+(defn sumI ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sumI t (iadd acc h))) (_ acc)))
+
+(defn churn ((iters i64)) i64
+  (if (icmpEq iters 0) 0
+      (let xs (buildI 4)
+        (let ys (mapId i64 xs)
+          (let _s (sumI ys 0)
+            (churn (isub iters 1)))))))
+
+(defn main () i32 (let _ (churn 10000) (exit 0)))

@@ -1,0 +1,13 @@
+; Sharing test, balanced arm (see README). A Box double-referenced: rc 1 ->
+; 2 (inc models the share) -> 1 -> 0 (two decs). No refcount goes negative.
+; Expected: exit 0 (dec-below-zero does NOT fire under correct sharing).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn raw ((b Box)) i64 b)
+(defn main () i32
+  (let pb (raw (mk 7))
+    (let _ (talmaIncRc pb)
+      (let _ (talmaDecRc pb)
+        (let _ (talmaDecRc pb)
+          (exit 0))))))

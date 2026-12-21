@@ -1,0 +1,242 @@
+(export pathJoin pathNormalize pathBase pathDir pathToCString)
+
+(defn pathByteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn pathHasNul ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (icmpEq (pathByteAt p i) 0)
+          1
+          (pathHasNul p n (iadd i 1)))))
+
+(defn pathCopyRange ((src ptr) (srcOff i64) (dst ptr) (dstOff i64) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (pathByteAt src (iadd srcOff i)) (iadd dst (iadd dstOff i)))
+        (pathCopyRange src srcOff dst dstOff n (iadd i 1)))))
+
+(defn pathValidate1 ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (if (icmpLt pLen 0)
+      -1
+      (if (icmpLt cap 0)
+          -1
+          (if (icmpEq p 0)
+              -1
+              (if (icmpEq out 0)
+                  -1
+                  (if (icmpEq (pathHasNul p pLen 0) 1)
+                      -2
+                      0))))))
+
+(defn pathValidate2 ((a ptr) (aLen i64) (b ptr) (bLen i64) (out ptr) (cap i64)) i64
+  (if (icmpLt aLen 0)
+      -1
+      (if (icmpLt bLen 0)
+          -1
+          (if (icmpLt cap 0)
+              -1
+              (if (icmpEq out 0)
+                  -1
+                  (if (icmpEq a 0)
+                      -1
+                      (if (icmpEq b 0)
+                          -1
+                          (if (icmpEq (pathHasNul a aLen 0) 1)
+                              -2
+                              (if (icmpEq (pathHasNul b bLen 0) 1)
+                                  -2
+                                  0)))))))))
+
+(defn pathStripTrailSlash ((p ptr) (end i64)) i64
+  (if (icmpGt end 0)
+      (if (icmpEq (pathByteAt p (isub end 1)) 47)
+          (pathStripTrailSlash p (isub end 1))
+          end)
+      end))
+
+(defn pathSegStartBack ((p ptr) (i i64)) i64
+  (if (icmpGt i 0)
+      (if (icmpEq (pathByteAt p (isub i 1)) 47)
+          i
+          (pathSegStartBack p (isub i 1)))
+      i))
+
+(defn pathSegIsDot ((p ptr) (start i64) (end i64)) i64
+  (if (icmpEq (isub end start) 1)
+      (icmpEq (pathByteAt p start) 46)
+      0))
+
+(defn pathSegIsDotDot ((p ptr) (start i64) (end i64)) i64
+  (if (icmpEq (isub end start) 2)
+      (iand (icmpEq (pathByteAt p start) 46)
+            (icmpEq (pathByteAt p (iadd start 1)) 46))
+      0))
+
+; First backward pass: pending counts unmatched .., cnt counts surviving
+; normal segments, bytes sums their lengths. Returns final needed length
+; directly; O(n) time, O(1) extra scalar state, single return value.
+(defn pathNormLenGo ((p ptr) (absFlag i64) (end i64) (pending i64)
+                       (cnt i64) (bytes i64)) i64
+  (let e (pathStripTrailSlash p end)
+    (if (icmpEq e 0)
+        (if (icmpEq absFlag 1)
+            (if (icmpEq cnt 0)
+                1
+                (iadd bytes cnt))
+            (if (icmpEq (iadd pending cnt) 0)
+                1
+                (iadd (iadd (imul pending 2) bytes)
+                      (isub (iadd pending cnt) 1))))
+        (let s (pathSegStartBack p e)
+          (let len (isub e s)
+            (if (icmpEq (pathSegIsDot p s e) 1)
+                (pathNormLenGo p absFlag s pending cnt bytes)
+                (if (icmpEq (pathSegIsDotDot p s e) 1)
+                    (pathNormLenGo p absFlag s (iadd pending 1) cnt bytes)
+                    (if (icmpGt pending 0)
+                        (pathNormLenGo p absFlag s (isub pending 1) cnt bytes)
+                        (pathNormLenGo p absFlag s pending (iadd cnt 1)
+                                       (iadd bytes len))))))))))
+
+(defn pathWriteDotsBack ((out ptr) (pos i64) (count i64) (hasSuffix i64)) i64
+  (if (icmpEq count 0)
+      pos
+      (if (icmpEq hasSuffix 1)
+          (let _ (storeI8 47 (iadd out (isub pos 1)))
+            (let _ (storeI8 46 (iadd out (isub pos 2)))
+              (let _ (storeI8 46 (iadd out (isub pos 3)))
+                (pathWriteDotsBack out (isub pos 3) (isub count 1) 1))))
+          (let _ (storeI8 46 (iadd out (isub pos 2)))
+            (let _ (storeI8 46 (iadd out (isub pos 1)))
+              (pathWriteDotsBack out (isub pos 2) (isub count 1) 1))))))
+
+; Second backward pass: write surviving normal segments right-to-left into out,
+; tracking pending .. to cancel normals on the left; at the end write leading
+; .. segments, root slash, or "." and return needed.
+(defn pathNormWriteGo ((p ptr) (out ptr) (end i64) (pending i64)
+                         (pos i64) (needed i64) (absFlag i64)) i64
+  (let e (pathStripTrailSlash p end)
+    (if (icmpEq e 0)
+        (let leadUse (if (icmpEq absFlag 1) 0 pending)
+          (let suffix (if (icmpLt pos needed) 1 0)
+            (let pos2 (pathWriteDotsBack out pos leadUse suffix)
+              (if (icmpEq absFlag 1)
+                  (let _ (storeI8 47 (iadd out 0))
+                    needed)
+                  (if (icmpEq pos2 needed)
+                      (let _ (storeI8 46 (iadd out 0))
+                        needed)
+                      needed)))))
+        (let s (pathSegStartBack p e)
+          (let len (isub e s)
+            (if (icmpEq (pathSegIsDot p s e) 1)
+                (pathNormWriteGo p out s pending pos needed absFlag)
+                (if (icmpEq (pathSegIsDotDot p s e) 1)
+                    (pathNormWriteGo p out s (iadd pending 1) pos needed absFlag)
+                    (if (icmpGt pending 0)
+                        (pathNormWriteGo p out s (isub pending 1) pos needed absFlag)
+                        (let pos2 (if (icmpEq pos needed)
+                                      (isub pos len)
+                                      (let _ (storeI8 47 (iadd out (isub pos 1)))
+                                        (isub (isub pos 1) len)))
+                          (let _ (pathCopyRange p s out pos2 len 0)
+                            (pathNormWriteGo p out s pending pos2 needed absFlag)))))))))))
+
+(defn pathJoin ((a ptr) (aLen i64) (b ptr) (bLen i64) (out ptr) (cap i64)) i64
+  (let v (pathValidate2 a aLen b bLen out cap)
+    (if (icmpNe v 0)
+        v
+        (if (icmpEq bLen 0)
+            (if (icmpLt cap aLen)
+                -3
+                (let _ (pathCopyRange a 0 out 0 aLen 0)
+                  aLen))
+            (if (icmpEq (pathByteAt b 0) 47)
+                (if (icmpLt cap bLen)
+                    -3
+                    (let _ (pathCopyRange b 0 out 0 bLen 0)
+                      bLen))
+                (if (icmpEq aLen 0)
+                    (if (icmpLt cap bLen)
+                        -3
+                        (let _ (pathCopyRange b 0 out 0 bLen 0)
+                          bLen))
+                    (let sep (if (icmpEq (pathByteAt a (isub aLen 1)) 47) 0 1)
+                      (if (icmpLt cap aLen)
+                          -3
+                          (let rem (isub cap aLen)
+                            (if (icmpLt rem sep)
+                                -3
+                                (let rem2 (isub rem sep)
+                                  (if (icmpLt rem2 bLen)
+                                      -3
+                                      (let _ (pathCopyRange a 0 out 0 aLen 0)
+                                        (let off (if (icmpEq sep 1)
+                                                     (let _ (storeI8 47 (iadd out aLen))
+                                                       (iadd aLen 1))
+                                                     aLen)
+                                          (let _ (pathCopyRange b 0 out off bLen 0)
+                                            (iadd off bLen))))))))))))))))
+
+(defn pathNormalize ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let v (pathValidate1 p pLen out cap)
+    (if (icmpNe v 0)
+        v
+        (let absFlag (if (iand (icmpGt pLen 0) (icmpEq (pathByteAt p 0) 47))
+                         1 0)
+          (let needed (pathNormLenGo p absFlag pLen 0 0 0)
+            (if (icmpLt cap needed)
+                -3
+                (pathNormWriteGo p out pLen 0 needed needed absFlag)))))))
+
+(defn pathBase ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let v (pathValidate1 p pLen out cap)
+    (if (icmpNe v 0)
+        v
+        (if (icmpEq pLen 0)
+            (if (icmpLt cap 1)
+                -3
+                (let _ (storeI8 46 out) 1))
+            (let end (pathStripTrailSlash p pLen)
+              (if (icmpEq end 0)
+                  (if (icmpLt cap 1)
+                      -3
+                      (let _ (storeI8 47 out) 1))
+                  (let start (pathSegStartBack p end)
+                    (let len (isub end start)
+                      (if (icmpLt cap len)
+                          -3
+                          (let _ (pathCopyRange p start out 0 len 0)
+                            len))))))))))
+
+(defn pathLastSlash ((p ptr) (n i64) (i i64) (last i64)) i64
+  (if (icmpGe i n)
+      last
+      (pathLastSlash p n (iadd i 1)
+        (if (icmpEq (pathByteAt p i) 47) i last))))
+
+(defn pathDir ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let v (pathValidate1 p pLen out cap)
+    (if (icmpNe v 0)
+        v
+        (if (icmpEq pLen 0)
+            (if (icmpLt cap 1)
+                -3
+                (let _ (storeI8 46 out) 1))
+            (let last (pathLastSlash p pLen 0 -1)
+              (if (icmpLt last 0)
+                  (if (icmpLt cap 1)
+                      -3
+                      (let _ (storeI8 46 out) 1))
+                  (pathNormalize p (iadd last 1) out cap)))))))
+
+(defn pathToCString ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let v (pathValidate1 p pLen out cap)
+    (if (icmpNe v 0)
+        v
+        (if (icmpLe cap pLen)
+            -3
+            (let _ (pathCopyRange p 0 out 0 pLen 0)
+              (let _ (storeI8 0 (iadd out pLen))
+                pLen))))))

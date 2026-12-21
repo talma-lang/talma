@@ -1,0 +1,92 @@
+; Inherited s2/s3 byte-view probe: full/empty/end, split scalar start/end,
+; nested viewSlice, masked viewByte, viewDecodeAt sentinels, viewValid, and
+; V4/V5 byte behavior unchanged.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn checkFullEmptyEnd () i32
+  (let s5 "abcde"
+    (let vfull (stringSlice s5 0 5)
+      (let _ (mustEq (viewLen vfull) 5)
+        (let _ (mustEq (viewByte vfull 0) 97)
+          (let _ (mustEq (viewByte vfull 4) 101)
+            (let _ (mustEq (viewValid vfull) 1)
+              (let vempty (stringSlice s5 0 0)
+                (let _ (mustEq (viewLen vempty) 0)
+                  (let _ (mustEq (viewValid vempty) 1)
+                    (let _ (mustEq (viewDecodeAt vempty 0) -1)
+                      (let vend (stringSlice s5 5 0)
+                        (let _ (mustEq (viewLen vend) 0)
+                          (let _ (mustEq (viewValid vend) 1) 0))))))))))))))
+
+(defn checkNested () i32
+  (let s5 "abcde"
+    (let parent (stringSlice s5 1 3)
+      (let child (viewSlice parent 1 1)
+        (let _ (mustEq (viewLen child) 1)
+          (let _ (mustEq (viewByte child 0) 99)
+            (let _ (mustEq (viewDecodeAt child 0) 793)
+              (let _ (mustEq (viewValid child) 1)
+                (let pempty (viewSlice parent 3 0)
+                  (let _ (mustEq (viewLen pempty) 0) 0))))))))))
+
+(defn checkSplitBytes () i32
+  (let se "éA"
+    (let vse (stringSlice se 0 3)
+      (let _ (mustEq (viewLen vse) 3)
+        (let _ (mustEq (viewByte vse 0) 195)
+          (let _ (mustEq (viewByte vse 1) 169)
+            (let _ (mustEq (viewByte vse 2) 65)
+              (let _ (mustEq (viewValid vse) 1)
+                (let vsplit (stringSlice se 1 2)
+                  (let _ (mustEq (viewLen vsplit) 2)
+                    (let _ (mustEq (viewByte vsplit 0) 169)
+                      (let _ (mustEq (viewByte vsplit 1) 65)
+                        (let _ (mustEq (viewValid vsplit) 0)
+                          (let _ (mustEq (viewDecodeAt vsplit 0) -1)
+                            (let _ (mustEq (viewDecodeAt vsplit 1) 521)
+                              (let vtrunc (stringSlice se 0 1)
+                                (let _ (mustEq (viewLen vtrunc) 1)
+                                  (let _ (mustEq (viewValid vtrunc) 0)
+                                    (let _ (mustEq (viewDecodeAt vtrunc 0) -1) 0)))))))))))))))))))
+
+(defn checkDecodeSentinel () i32
+  (let sa "Aé"
+    (let va (stringSlice sa 0 3)
+      (let imin (isub (isub 0 9223372036854775807) 1)
+        (let _ (mustEq (viewDecodeAt va 0) 521)
+          (let _ (mustEq (viewDecodeAt va 1) 1866)
+            (let _ (mustEq (viewDecodeAt va 2) -1)
+              (let _ (mustEq (viewDecodeAt va 3) -1)
+                (let _ (mustEq (viewDecodeAt va -1) -1)
+                  (let _ (mustEq (viewDecodeAt va 9223372036854775807) -1)
+                    (let _ (mustEq (viewDecodeAt va imin) -1) 0)))))))))))
+
+(defn checkMaskedAndInvalid () i32
+  (let raw2 (malloc 1)
+    (let _ (storeI8 255 (iadd raw2 0))
+      (let s255 (stringCopy raw2 1)
+        (let _ (free raw2)
+          (let v255 (stringSlice s255 0 1)
+            (let _ (mustEq (viewByte v255 0) 255)
+              (let rawbad (malloc 2)
+                (let _ (storeI8 192 (iadd rawbad 0))
+                  (let _ (storeI8 175 (iadd rawbad 1))
+                    (let sinv (stringCopy rawbad 2)
+                      (let _ (free rawbad)
+                        (let vinv (stringSlice sinv 0 2)
+                          (let _ (mustEq (viewLen vinv) 2)
+                            (let _ (mustEq (viewValid vinv) 0)
+                              (let _ (mustEq (viewDecodeAt vinv 0) -1) 0))))))))))))))))
+
+(defn main () i32
+  (let _ (checkFullEmptyEnd)
+    (let _ (checkNested)
+      (let _ (checkSplitBytes)
+        (let _ (checkDecodeSentinel)
+          (let _ (checkMaskedAndInvalid)
+            (exit 0)))))))

@@ -1,0 +1,232 @@
+(use "cmp/base")
+(use "cmp/types")
+(export unrollDefns)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+; ─────────────────────────────────────────────────────────────────────────
+; T23: recursion unrolling — non-tail self-recursion → one-level body inline.
+;
+; The complement of T22 (which converts TTailCall-to-self → loop). A non-tail
+; self-call (TCall to the enclosing fn in value position, e.g. fib's
+; (iadd (fib (isub n 1)) (fib (isub n 2)))) is inlined ONE level: each self-TCall
+; is replaced by a fresh copy of the body with params substituted by the call's
+; args. One physical call then covers two logical levels — the gcc-style unroll
+; that gives fib ~2.4x at one level.
+;
+; The whole safety story is §1a of the PROPOSAL: the compiler has NO fresh-name
+; counter (names are minted from (line,col); RC passes are name-keyed). So
+; duplicating a body that BINDS names duplicates those names, and the name-keyed
+; RC passes (scope-end drop in crwTerm's TLet arm; param-drop via paramDropOwned)
+; conflate the copies → the stranded-branch leak. T23 sidesteps this by
+; UNROLLING ONLY BODIES THAT THREAD NO HEAP — the eligibility gate
+; (bodyIsUnrollEligible) is conservative-to-exclude:
+;
+;   E2′ (whitelist, ⊆ the audit's blacklist): the body contains ONLY
+;        TLitInt / TVar / TIf / TBuiltin / self-TCall. No TLet (⇒ no scope-end
+;        drop to conflate), no TSwitch/TLambda (no binders), no TTuple (no heap
+;        construction — constructors are TTuple), no NON-self TCall and no
+;        TGetField/TFnRef/TCallIndirect/TAddrOf (no heap read / closure / foreign
+;        alloc smuggled in). The whitelist is stricter than "exclude TTuple +
+;        non-self-TCall" — it also rejects TGetField/TFnRef/TCallIndirect/TAddrOf,
+;        so it can only exclude MORE, never admit something the cleared gate
+;        rejected. fib passes exactly (pure TIf/TBuiltin/TVar/TLitInt/self-TCall).
+;   E4  (no drop-tracked param): every param has tyIsDropTracked(pTy)==0. Closes
+;        the SECOND RC-injection site — paramDropOwned (:4635, from crwDefns)
+;        injects placeDeadDrop over owned drop-tracked params independently of any
+;        TLet. Without E4 a body like (defn f ((xs Lst)) .. (f ..) ..) could pass
+;        E2′ yet carry a drop-tracked Lst param → the same name-keyed conflation
+;        on the duplicated dead-path structure. fib's i64 param passes.
+;
+; E2′∧E4 ⇒ the eligible body THREADS NO DROP-TRACKED VALUE at all, so the RC
+; injector (which runs AFTER this pass, on the unrolled shape) injects nothing
+; into the duplicated fragment — single-consumption is preserved VACUOUSLY.
+;
+; The pass runs between elaborate and captureRewriteDefns (= the RC-injection
+; pass), so RC analyzes the unrolled shape. unrollDepth ships at 1.
+
+(defn unrollDepth () i64 1)
+
+
+; E2′ whitelist: 1 iff every node in `t` is in the eligible set
+; {TLitInt, TVar, TIf, TBuiltin, self-TCall (np,nl == selfNp,selfNl)}.
+; Any other node (TLet, TSwitch, TLambda, TTuple, TGetField, TFnRef, TAddrOf,
+; TCallIndirect, TTailCall*, or a TCall to a DIFFERENT function) → 0 (exclude).
+(defn bodyOnlyEligibleNodes ((t i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              1)
+    ((TVar _ _)               1)
+    ((TIf cond th el)
+      (iand (bodyOnlyEligibleNodes cond selfNp selfNl)
+       (iand (bodyOnlyEligibleNodes th selfNp selfNl)
+             (bodyOnlyEligibleNodes el selfNp selfNl))))
+    ((TBuiltin _ _ args n)    (argsOnlyEligibleNodes args n 0 selfNp selfNl))
+    ((TCall np nl args n)
+      ; only the SELF-call is allowed; a call to another fn → exclude
+      (if (icmpEq (sliceEq np nl selfNp selfNl) 0)
+          0
+          (argsOnlyEligibleNodes args n 0 selfNp selfNl)))
+    (_                        0)))
+
+(defn argsOnlyEligibleNodes ((args i64) (n i64) (i i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (bodyOnlyEligibleNodes (loadI64 (iadd args (imul i 8))) selfNp selfNl) 0)
+          0
+          (argsOnlyEligibleNodes args n (iadd i 1) selfNp selfNl))))
+
+
+; E1: 1 iff `t` contains at least one self-TCall (np,nl == selfNp,selfNl).
+(defn bodyHasSelfCall ((t i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              0)
+    ((TVar _ _)               0)
+    ((TIf cond th el)
+      (ior (bodyHasSelfCall cond selfNp selfNl)
+       (ior (bodyHasSelfCall th selfNp selfNl)
+            (bodyHasSelfCall el selfNp selfNl))))
+    ((TBuiltin _ _ args n)    (argsHaveSelfCall args n 0 selfNp selfNl))
+    ((TCall np nl args n)
+      (ior (sliceEq np nl selfNp selfNl)
+           (argsHaveSelfCall args n 0 selfNp selfNl)))
+    (_                        0)))
+
+(defn argsHaveSelfCall ((args i64) (n i64) (i i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (bodyHasSelfCall (loadI64 (iadd args (imul i 8))) selfNp selfNl)
+          1
+          (argsHaveSelfCall args n (iadd i 1) selfNp selfNl))))
+
+
+; E4: 1 iff NO param is drop-tracked.
+(defn paramsNoDropTracked ((params i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (tyIsDropTracked (pTy (listGet params i)))
+          0
+          (paramsNoDropTracked params (iadd i 1) n))))
+
+
+; The full eligibility gate: E1 ∧ E2′ ∧ E4.
+(defn defnIsUnrollEligible ((body i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (iand (bodyHasSelfCall body selfNp selfNl)
+   (iand (bodyOnlyEligibleNodes body selfNp selfNl)
+         (paramsNoDropTracked params 0 (listLen params)))))
+
+
+; substTerm: a fresh structural copy of `t` with each TVar(pnp,pnl) that is a
+; param replaced by the corresponding arg Term. Eligible bodies are binder-free,
+; so this is plain structural recursion with a param→arg lookup at TVar — no
+; scope tracking, no renaming (capture-free by E2′). `params` is the FnSig param
+; list (each entry a Param 3-tuple via pNp/pNl); `argv` is the self-call's raw
+; arg buffer (n i64 Term ptrs), aligned 1:1 with params.
+(defn substLookup ((params i64) (argv i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0                                  ; not a param → caller keeps original TVar
+      (if (sliceEq np nl (pNp (listGet params i)) (pNl (listGet params i)))
+          (loadI64 (iadd argv (imul i 8)))
+          (substLookup params argv (iadd i 1) n np nl))))
+
+
+(defn substTerm ((t i64) (params i64) (argv i64) (n i64)) i64
+  (match t
+    ((TLitInt _)              t)
+    ((TVar np nl)
+      (let r (substLookup params argv 0 n np nl)
+        (if (icmpEq r 0) t r)))          ; param → its arg; else the original TVar
+    ((TIf cond th el)
+      (tIf (substTerm cond params argv n)
+           (substTerm th params argv n)
+           (substTerm el params argv n)))
+    ((TBuiltin bnp bnl args bn)
+      (tBuiltin bnp bnl (substArgs args bn params argv n) bn))
+    ((TCall cnp cnl args cn)
+      (tCall cnp cnl (substArgs args cn params argv n) cn))
+    (_                        t)))
+       ; unreachable for eligible bodies
+(defn substArgs ((args i64) (an i64) (params i64) (argv i64) (n i64)) i64
+  (let buf (malloc (imul an 8))
+    (let _ (substArgsGo args an 0 buf params argv n)
+      buf)))
+
+(defn substArgsGo ((args i64) (an i64) (i i64) (buf i64) (params i64) (argv i64) (n i64)) i64
+  (if (icmpEq i an)
+      0
+      (let _ (storeI64 (substTerm (loadI64 (iadd args (imul i 8))) params argv n)
+                       (iadd buf (imul i 8)))
+        (substArgsGo args an (iadd i 1) buf params argv n))))
+
+
+; inlineSelfCalls: walk `t`, replacing each self-TCall (cnp,cnl == selfNp,selfNl)
+; with substTerm(origBody, params ↦ that call's args). The substituted copy still
+; contains self-TCalls (now one logical level deeper) — those are left as physical
+; calls (one-level unroll). Non-self nodes are rebuilt structurally.
+(defn inlineSelfCalls ((t i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              t)
+    ((TVar _ _)               t)
+    ((TIf cond th el)
+      (tIf (inlineSelfCalls cond origBody params selfNp selfNl)
+           (inlineSelfCalls th origBody params selfNp selfNl)
+           (inlineSelfCalls el origBody params selfNp selfNl)))
+    ((TBuiltin bnp bnl args bn)
+      (tBuiltin bnp bnl
+        (inlineSelfCallsArgs args bn origBody params selfNp selfNl) bn))
+    ((TCall cnp cnl args cn)
+      (if (sliceEq cnp cnl selfNp selfNl)
+          ; self-call → inline one level: substitute this call's args into a
+          ; fresh copy of origBody. (The args themselves are eligible-pure by
+          ; E2′, so no need to inline within them — but they may contain deeper
+          ; self-calls in arg position; rebuild them too for correctness.)
+          (substTerm origBody params
+            (inlineSelfCallsArgs args cn origBody params selfNp selfNl) cn)
+          (tCall cnp cnl
+            (inlineSelfCallsArgs args cn origBody params selfNp selfNl) cn)))
+    (_                        t)))
+
+(defn inlineSelfCallsArgs ((args i64) (an i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (let buf (malloc (imul an 8))
+    (let _ (inlineSelfCallsArgsGo args an 0 buf origBody params selfNp selfNl)
+      buf)))
+
+(defn inlineSelfCallsArgsGo ((args i64) (an i64) (i i64) (buf i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i an)
+      0
+      (let _ (storeI64
+               (inlineSelfCalls (loadI64 (iadd args (imul i 8)))
+                                origBody params selfNp selfNl)
+               (iadd buf (imul i 8)))
+        (inlineSelfCallsArgsGo args an (iadd i 1) buf origBody params selfNp selfNl))))
+
+
+; unrollDefns: the top-level pass. For each eligible defn, rewrite its body by
+; inlining self-calls one level. Non-eligible defns are byte-untouched.
+(defn unrollDefns ((prog Program) (vt i64)) i64
+  (let fns (programFns prog)
+    (let data (programData prog)
+      (let oldDefns (programDefns prog)
+        (program fns data
+          (unrollDefnsGo oldDefns 0 (listLen oldDefns) fns (listNew 16)))))))
+
+(defn unrollDefnsGo ((defns i64) (i i64) (n i64) (fns i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let np (defnEntryNp de)
+          (let nl (defnEntryNl de)
+            (let entry (fnFind fns np nl)
+              (let params (if (icmpEq entry 0) 0 (fnSigParams (fnEntrySig entry)))
+                (let body (defnEntryBody de)
+                  (let newBody
+                    (if (iand (icmpNe entry 0)
+                              (defnIsUnrollEligible body params np nl))
+                        (inlineSelfCalls body body params np nl)
+                        body)
+                    (unrollDefnsGo defns (iadd i 1) n fns
+                      (listPush acc
+                        (defnEntry np nl (defnEntryLine de) (defnEntryCol de)
+                                   newBody (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de) (defnEntrySelfNl de)))))))))))))

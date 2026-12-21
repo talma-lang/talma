@@ -1,0 +1,2 @@
+(export utilAnswer)
+(defn utilAnswer () i64 42)

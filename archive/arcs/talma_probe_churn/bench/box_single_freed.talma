@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn use3 ((n i64)) i64
+  (let r (let b (mk n)     ; b value-position (inTail=0 under outer r)
+            (mkX b))       ; accessor read (borrow), b dead after; scope-end drop
+    (iadd r 0)))
+(defn main () i32 (exit (use3 7)))

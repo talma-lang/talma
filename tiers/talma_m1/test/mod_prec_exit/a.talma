@@ -1,0 +1,3 @@
+(export foo)
+(extern "exit" ((code i32)) noreturn)
+(defn foo () i64 0)

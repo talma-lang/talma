@@ -1,0 +1,34 @@
+(export argCount argInto)
+
+(defn argsScanLen ((p ptr) (i i64)) i64
+  (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
+      i
+      (argsScanLen p (iadd i 1))))
+
+(defn argsCopyGo ((src ptr) (dst ptr) (i i64) (len i64)) i64
+  (if (icmpGe i len)
+      len
+      (let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))
+        (argsCopyGo src dst (iadd i 1) len))))
+
+(defn argCount ((argc i64)) i64
+  (if (icmpLt argc 0) -2 argc))
+
+(defn argInto ((argc i64) (argv ptr) (index i64) (out ptr) (cap i64)) i64
+  (if (icmpLt argc 0)
+      -2
+      (if (icmpEq argv 0)
+          -2
+          (if (icmpEq out 0)
+              -2
+              (if (icmpLt cap 0)
+                  -2
+                  (if (ior (icmpLt index 0) (icmpGe index argc))
+                      -1
+                      (let argp (loadPtr (iadd argv (imul index 8)))
+                        (if (icmpEq argp 0)
+                            -2
+                            (let len (argsScanLen argp 0)
+                              (if (icmpGt len cap)
+                                  -3
+                                  (argsCopyGo argp out 0 len)))))))))))

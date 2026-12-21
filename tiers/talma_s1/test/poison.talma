@@ -1,0 +1,24 @@
+; G5 native poison-read: construct a 3-byte string (len % 8 != 0), drop it,
+; then read the payload len slot and the three tail bytes from the freed cell.
+; Every byte must be the 0xAA poison (170). Run without valgrind.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(bytes lit "abc")
+
+(defn mkraw ((p ptr) (n i64)) i64
+  (let raw (let s (stringCopy p n)
+             (iadd s 0))
+    raw))
+
+(defn main () i32
+  (let raw (mkraw (addrOf lit) 3)
+    (let b0 (iand (loadI8 raw) 255)
+      (let b1 (iand (loadI8 (iadd raw 8)) 255)
+        (let b2 (iand (loadI8 (iadd raw 9)) 255)
+          (let b3 (iand (loadI8 (iadd raw 10)) 255)
+            (let c1 (icmpEq b0 170)
+              (let c2 (icmpEq b1 170)
+                (let c3 (icmpEq b2 170)
+                  (let c4 (icmpEq b3 170)
+                    (let ok (iand c1 (iand c2 (iand c3 c4)))
+                      (if ok (exit 0) (exit 1)))))))))))))

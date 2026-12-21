@@ -1,0 +1,28 @@
+; P1b F2b: cross-defn transitive fixpoint. main calls ONLY (process i64 ...).
+; process$i64's body calls (helper i64 ...) AND constructs (cons i64 ...) /
+; (nil i64). NEITHER helper$i64 NOR Lst$i64 is written anywhere at top level in
+; user source — they are minted transitively when process$i64's substituted
+; body is rescanned (§2.3). Assert: all mint, program runs correct.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+
+; helper: sum a list — generic, called ONLY from process's body (never at top level)
+(defn (helper A) ((xs (Lst A)) (acc i64)) i64
+  (match xs ((Cons A h t) (helper A t (iadd acc 1))) (_ acc)))
+
+; process: builds a list then sums it via helper — the only top-level-called generic.
+; Its body names (cons i64 ..), (nil i64), and (helper i64 ..) — all transitive.
+(defn (process A) ((seed A) (n i64)) i64
+  (let lst (mkList A seed n (nil A))
+    (helper A lst 0)))
+
+; mkList: build a list of n copies of seed — also generic, also only body-called.
+(defn (mkList A) ((seed A) (n i64) (acc (Lst A))) (Lst A)
+  (if (icmpEq n 0) acc (mkList A seed (isub n 1) (cons A seed acc))))
+
+(defn main () i32
+  ; process i64 7 4 -> builds [7,7,7,7], helper counts = 4; exit 0
+  (let r (process i64 7 4)
+    (exit (isub r 4))))

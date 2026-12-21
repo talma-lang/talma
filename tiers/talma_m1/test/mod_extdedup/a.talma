@@ -1,0 +1,3 @@
+(export fa)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn fa ((p ptr)) i64 (write 1 p 1))

@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn stash ((cell i64) (b Box)) i64 (let _ (storeI64 b cell) 0))
+; f receives b (owned). Retains b into cell (arg-inc incs at that pass).
+; b dead in f after the stash. Reads back via cell -> must stay live.
+(defn f ((cell i64) (b Box)) i64
+  (let _ (stash cell b)
+    (mkX (loadI64 cell))))
+(defn main () i32
+  (let cell (malloc 8)
+    (exit (f cell (mk 7)))))

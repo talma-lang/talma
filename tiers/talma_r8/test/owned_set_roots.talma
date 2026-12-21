@@ -1,0 +1,54 @@
+(use "std/set")
+(use "std/compare")
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+  (let k1 "alpha"
+  (let k2 "beta"
+  (let k2b "beta"
+  (let k3 "gamma"
+  (let k9 "zeta"
+  (let s0 (setEmpty String)
+  (let c0 (setContains String s0 k1 cmp)
+  (let _ (mustEq c0 0)
+  (let s1 (setInsert String s0 k1 cmp)
+  (let s2 (setInsert String s1 k2 cmp)
+  (let s3 (setInsert String s2 k3 cmp)
+  (let c1 (setContains String s3 k1 cmp)
+  (let _ (mustEq c1 1)
+  (let c2 (setContains String s3 k2 cmp)
+  (let _ (mustEq c2 1)
+  (let c3 (setContains String s3 k3 cmp)
+  (let _ (mustEq c3 1)
+  (let c9 (setContains String s3 k9 cmp)
+  (let _ (mustEq c9 0)
+  (let s3alias s3
+  (let s4 (setInsert String s3 k2b cmp)
+  (let c4 (setContains String s4 k2 cmp)
+  (let _ (mustEq c4 1)
+  (let s5 (setRemove String s4 k2 cmp)
+  (let c5 (setContains String s5 k2 cmp)
+  (let _ (mustEq c5 0)
+  (let c6 (setContains String s4 k2 cmp)
+  (let _ (mustEq c6 1)
+  (let c7 (setContains String s5 k1 cmp)
+  (let _ (mustEq c7 1)
+  (let c8 (setContains String s5 k3 cmp)
+  (let _ (mustEq c8 1)
+  (let c10 (setContains String s3alias k3 cmp)
+  (let _ (mustEq c10 1)
+  (let s6 (setRemove String s5 k9 cmp)
+  (let c11 (setContains String s6 k9 cmp)
+  (let _ (mustEq c11 0)
+  (let c12 (setContains String s6 k1 cmp)
+  (let _ (mustEq c12 1)
+  (let val (iadd c1 (iadd c4 (iadd c7 (iadd c10 c12))))
+  val)))))))))))))))))))))))))))))))))))))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 5) 0 1))))

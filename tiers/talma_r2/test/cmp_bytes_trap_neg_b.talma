@@ -1,0 +1,7 @@
+(use "std/compare")
+(extern "malloc" ((size i64)) ptr)
+(bytes raw "AAA")
+
+(defn main () i32
+  (let r (cmpBytes (addrOf raw) 1 (addrOf raw) -1)
+    (let _ r 0)))

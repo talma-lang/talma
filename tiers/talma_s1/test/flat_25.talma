@@ -1,0 +1,14 @@
+; G7 interposer flatness: 25 constructions, accessor reads through a String
+; parameter helper, and drops -> MFL 25 25 0. The helper parameter is borrow
+; only because the M3 string-builtin arm classifies a bare TVar operand borrow;
+; removing that arm leaks under the fault compiler.
+(extern "exit" ((code i32)) noreturn)
+(defn byteAtS ((s String) (i i64)) i64 (stringByte s i))
+(defn go ((n i64) (acc i64)) i64
+  (if (icmpEq n 0) acc
+    (let s "abc"
+      (let v (byteAtS s 1)
+        (go (isub n 1) (iadd acc v))))))
+(defn main () i32
+  (let r (go 25 0)
+    (if (icmpEq r 2450) (exit 0) (exit 1))))

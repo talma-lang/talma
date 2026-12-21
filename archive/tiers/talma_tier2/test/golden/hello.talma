@@ -1,0 +1,13 @@
+; Smoke test 2: hello world.
+; Exercises: data, addr-of, extern fputs, extern-data stdout, extern exit.
+; Expected: prints "hello, world\n" to stdout and exits with code 0.
+
+(data hello-msg "hello, world\n\0")
+
+(extern "fputs" ((s ptr) (stream ptr)) i32)
+(extern-data "stdout" ptr)
+(extern "exit" ((code i32)) noreturn)
+
+(defn main () i32
+  (let _ (fputs (addr-of hello-msg) (load-ptr (addr-of stdout)))
+    (exit 0)))

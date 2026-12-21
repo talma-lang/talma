@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; reuse-by-hand: make a box, then overwrite its field in place (storeI64),
+; read it back. Tests that the cell is writable-in-place and rc stays intact.
+(defn g () i64
+  (let b (mk 7)
+    (let _ (storeI64 99 (iadd b 8))   ; overwrite field x in place (p+8)
+      (mkX b))))                       ; read back -> 99 if in-place write works
+(defn main () i32 (exit (g)))

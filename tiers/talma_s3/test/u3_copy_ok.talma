@@ -1,0 +1,7 @@
+; U3 stringCopyValid: valid raw bytes -> one String cell (24+2), exact bytes, flat drop.
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "é")
+(defn main () i32
+  (let ok (let s (stringCopyValid (addrOf raw) 2)
+  (iand (icmpEq (stringLen s) 2) (iand (icmpEq (stringByte s 0) 195) (iand (icmpEq (stringByte s 1) 169) (icmpEq (stringValid s) 1)))))
+  (if ok (exit 0) (exit 1))))

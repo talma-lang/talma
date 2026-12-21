@@ -1,0 +1,6 @@
+(use "std/pre/hash")
+(use "std/pre/champ_set")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32 (let r (let cmp (fn ((a String) (b String)) i64 (let qa (if (icmpEq 1 1) a a) (let qb (if (icmpEq 1 1) b b) (cmpString a b)))) (let hf (fn ((k String)) i64 (let qh (if (icmpEq 1 1) k k) (hashString k))) (let k0 "alpha" (let k1 "beta" (let k2 "gamma" (let k9 "zeta" (let s0 (champSetEmpty String) (let s1 (champSetInsert String s0 k0 cmp hf) (let s2 (champSetInsert String s1 k1 cmp hf) (let s3 (champSetInsert String s2 k2 cmp hf) (let r1 (champSetRemove String s3 k0 cmp hf) (let r2 (champSetRemove String r1 k9 cmp hf) (let c1 (champSetContains String r2 k1 cmp hf) (let c2 (champSetContains String r2 k0 cmp hf) (let fs (fn ((k String) (acc i64)) i64 (let qk (if (icmpEq 1 1) k k) (iadd acc (stringLen k)))) (let sm (champSetFold String r2 fs 0) (if (iand (icmpEq c1 1) (iand (icmpEq c2 0) (icmpEq sm 9))) 0 1))))))))))))))))) (if (icmpEq r 0) 0 1)))

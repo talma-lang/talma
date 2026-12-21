@@ -1,0 +1,25 @@
+(use "std/set")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+      (let s0 (setEmpty i64)
+      (let s1 (setInsert i64 s0 2 cmp)
+      (let s2 (setInsert i64 s1 1 cmp)
+      (let s3 (setInsert i64 s2 3 cmp)
+      (let s4 (setRemove i64 s3 99 cmp)
+      (let _ (mustEq (setContains i64 s4 1 cmp) 1)
+      (let _ (mustEq (setContains i64 s4 2 cmp) 1)
+      (let _ (mustEq (setContains i64 s4 3 cmp) 1)
+      (let _ (mustEq (setContains i64 s3 1 cmp) 1)
+      (let _ (mustEq (setContains i64 s3 2 cmp) 1)
+      (let _ (mustEq (setContains i64 s3 3 cmp) 1)
+      (let _ (mustEq (setContains i64 s4 99 cmp) 0)
+      0)))))))))))))
+    (if (icmpEq r 0) 0 1)))

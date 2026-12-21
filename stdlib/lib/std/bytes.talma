@@ -1,0 +1,23 @@
+(export stringToBytes)
+
+(defn bytesValidate ((out ptr) (cap i64)) i64
+  (if (icmpLt cap 0)
+      -1
+      (if (icmpEq out 0)
+          -1
+          0)))
+
+(defn bytesCopyGo ((s String) (out ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (iand (stringByte s i) 255) (iadd out i))
+        (bytesCopyGo s out (iadd i 1) n))))
+
+(defn stringToBytes ((s String) (out ptr) (cap i64)) i64
+  (let v (bytesValidate out cap)
+    (if (icmpNe v 0)
+        v
+        (let n (stringLen s)
+          (if (icmpLt cap n)
+              -2
+              (bytesCopyGo s out 0 n))))))

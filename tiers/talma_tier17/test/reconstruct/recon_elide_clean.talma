@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+; non-tail reconstruct: build fresh list, each elem same (h). Then sum the fresh list.
+(defn mapId ((xs Lst)) Lst (match xs ((Cons h t) (cons h (mapId t))) (_ (nil))))
+(defn sumL ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumL t (iadd acc h))) (_ acc)))
+; one iteration: build [1,1,..1] (7 ones via buildLA? buildLA puts k..1). Use a fixed shape.
+(defn run ((n i64)) i64 (let xs (buildLA n) (let ys (mapId xs) (sumL ys 0))))
+; buildLA 7 = [7,6,5,4,3,2,1], sum = 28; mapId copies; if UAF the copy reads poison.
+(defn main () i32 (let r (run 7) (exit (isub r 21))))   ; 28-21=7

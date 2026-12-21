@@ -1,0 +1,7 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f reads b's field, but also aliases b via let c and returns c -> b escapes.
+(defn f ((b Box)) Box (let _ (getField b 0) (let c b c)))
+(defn g () i64 (let b (mk 7) (let r (f b) (mkX r))))
+(defn main () i32 (exit (g)))

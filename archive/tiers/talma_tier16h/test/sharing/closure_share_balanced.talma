@@ -1,0 +1,20 @@
+; T16A closure sharing test, balanced arm (see README). A closure record
+; double-referenced: rc 1 -> 2 (inc models the share) -> 1 -> 0 (two decs).
+; No refcount goes negative.
+;
+; The closure value is bridged to i64 via rawFn BEFORE binding, so the bound
+; name `pf` is i64-typed (NOT FnType) and does not receive T16A's auto-injected
+; scope-end closure drop — the manual inc/decs are then the only RC ops on the
+; record, exactly as the DataType arm binds raw's i64 result to avoid auto-drop.
+; The closure is born rc=1 at emitClosurePtr; passing it to rawFn is an owned
+; move (TLambda producer), no inc, so rc stays 1 entering main's body.
+; Expected: exit 0 (dec-below-zero does NOT fire under correct closure sharing).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn rawFn ((f (FnType (i64) i64))) i64 f)
+(defn main () i32
+  (let pf (rawFn (fn ((y i64)) i64 y))
+    (let _ (talmaIncRc pf)
+      (let _ (talmaDecRc pf)
+        (let _ (talmaDecRc pf)
+          (exit 0))))))

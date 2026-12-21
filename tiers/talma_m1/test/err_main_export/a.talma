@@ -1,0 +1,2 @@
+(export main)
+(defn foo () i64 1)

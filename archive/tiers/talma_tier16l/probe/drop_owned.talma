@@ -1,0 +1,15 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f owns b (escape: it drops b on branch 0). On branch 1, b is dead -> the tier
+; would drop it. Simulate: explicit drop on branch 1.
+(defn f ((b Box) (c i64)) i64
+  (if (icmpEq c 0)
+      (let v (mkX b) (let _ (talmaDropBox b) v))   ; branch 0: use + drop (owns)
+      (let _ (talmaDropBox b) 99)))                 ; branch 1: b dead -> param-drop
+; caller A: fresh-owned arg -> no inc (callee owns directly)
+(defn gFresh () i64 (f (mk 7) 1))
+; caller B: borrow arg, b live after -> scheme-a incs (rc2); callee drops (rc1);
+; caller scope-end... b read after.
+(defn gBorrow () i64 (let b (mk 7) (let _ (f b 1) (mkX b))))
+(defn main () i32 (exit (iadd (gFresh) (gBorrow))))

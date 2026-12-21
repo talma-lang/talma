@@ -1,0 +1,33 @@
+(use "std/r8out")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data (GTree A) (GLeaf) (GNode (key A) (left (GTree A)) (right (GTree A))))
+
+(defn mustEq ((a i64) (b i64)) i64 (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let s1 "root"
+  (let s2 "leaf"
+  (let leaf0 (gLeaf String)
+  (let leaf0v (match leaf0 ((GLeaf String) 0) (_ -1))
+  (let _ (mustEq leaf0v 0)
+  (let t1 (gNode String s1 (gLeaf String) (gLeaf String))
+  (let t1alias t1
+  (let v1 (match t1 ((GNode String k l r) (iadd (stringLen k) (iadd (match l ((GLeaf String) 0) (_ -1)) (match r ((GLeaf String) 0) (_ -1))))) (_ -1))
+  (let _ (mustEq v1 4)
+  (let v2 (match t1alias ((GNode String k l r) (stringLen k)) (_ -1))
+  (let _ (mustEq v2 4)
+  (let shared (gNode String s2 t1alias (gLeaf String))
+  (let sharedv (match shared ((GNode String k l r) (let lk (match l ((GNode String kl ll lr) (stringLen kl)) (_ -1)) (let rv (match r ((GLeaf String) 0) (_ -1)) (iadd (stringLen k) (iadd lk rv))))) (_ -1))
+  (let _ (mustEq sharedv 8)
+  (let t1v (match t1 ((GNode String k l r) (stringLen k)) (_ -1))
+  (let _ (mustEq t1v 4)
+  (let moved shared
+  (let mv (match moved ((GNode String k l r) (stringLen k)) (_ -1))
+  (let _ (mustEq mv 4)
+  (let val (iadd leaf0v (iadd v1 (iadd v2 (iadd sharedv (iadd t1v mv)))))
+  val))))))))))))))))))))
+    (let _ (r8Emit r)
+      (if (icmpEq r 24) 0 1))))

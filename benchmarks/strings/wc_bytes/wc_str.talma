@@ -1,0 +1,64 @@
+; Byte and word count over a String buffer (talma_s1 variant of wc.talma).
+;
+; Fills the buffer as wc.talma does, copies it into a String with stringCopy,
+; folds with the checked stringByte accessor, and drops the String.
+; Output: "<bytes> <words>\n" on stdout, matching wc.talma and the peers.
+; Length is the source constant `n`; run.sh compiles one binary per size.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+
+(defn isSep ((b i64)) i64
+  (ior (icmpEq b 32) (icmpEq b 10)))
+
+(defn countGo ((s String) (n i64) (i i64) (inw i64) (w i64)) i64
+  (if (icmpGe i n) w
+    (let b (stringByte s i)
+      (if (icmpEq (isSep b) 0)
+          (countGo s n (iadd i 1) 1 (iadd w (if (icmpEq inw 0) 1 0)))
+          (countGo s n (iadd i 1) 0 w)))))
+
+(defn countWords ((s String)) i64
+  (countGo s (stringLen s) 0 0 0))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn emit ((ob ptr) (nb i64) (nw i64)) i64
+  (let a1 (appNum ob 0 nb)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) nw)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let n 1000000
+    (let buf (malloc n)
+      (let _ (fillGo buf n 0)
+        (let w (let s (stringCopy buf n) (countWords s))
+          (let ob (malloc 64)
+            (let k (emit ob n w)
+              (let _ (write 1 ob k)
+                (exit 0)))))))))

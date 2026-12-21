@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(bytes out "XXXXXXXX")
+(defn main () i32
+  (let ok
+    (if (icmpEq (formatInt 42 (addrOf out) 0 8) 2)
+      (let s (stringCopyValid (addrOf out) 2)
+        (icmpEq (stringLen s) 2))
+      0)
+    (if ok (exit 0) (exit 801))))

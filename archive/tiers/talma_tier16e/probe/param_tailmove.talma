@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn consumeBox ((b Box)) i64 (let v (mkX b) (let _ (talmaDropBox b) v)))
+; f tail-transfers b to consumeBox. b is moved (arg-inc did NOT inc tail args).
+; If param-drop drops b here too -> consumeBox already dropped it -> double free.
+(defn f ((b Box)) i64 (consumeBox b))
+(defn main () i32 (exit (f (mk 7))))

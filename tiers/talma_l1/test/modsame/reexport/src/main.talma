@@ -1,0 +1,13 @@
+(use "cmp/u")
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes msg "ok\n")
+(defn mkFn () FnSig (fnSig 7))
+(defn describe ((s FnSig)) i64 (match s ((FnSig x) x) (_ 0)))
+(defn main () i32
+  (let v (mkFn)
+    (if (iand (icmpEq (fnSigP v) 7)
+          (iand (icmpEq (describe v) 7)
+                (icmpEq (fnSigP (mkFn)) 7)))
+      (let _ (write 1 (addrOf msg) 3) (exit 0))
+      (exit 1))))

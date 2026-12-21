@@ -1,0 +1,15 @@
+; T16D arg-inc test: heap value stored into a (data) field via a CONSTRUCTOR
+; TCall (mkP), binding in a non-tail scope. Same shape as retain_balanced but
+; the retaining "callee" is a synthesized constructor. WITHOUT arg-inc the
+; scope-end drop frees b while the Pair field holds it -> exit 170; WITH arg-inc
+; the ctor arg is inc'd -> field holds a live ref -> exit 7.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box) (b Box)))
+(defn pairA ((p Pair)) i64 (mkPA p))
+(defn g () i64
+  (let p (let b (mk 7)
+            (mkP b b))
+    (mkX (pairA p))))
+(defn main () i32 (exit (g)))

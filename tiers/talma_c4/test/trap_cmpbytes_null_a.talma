@@ -1,0 +1,5 @@
+(use "std/compare")
+(bytes raw "A")
+(defn main () i32
+  (let r (cmpBytes 0 1 (addrOf raw) 1)
+    (let _ r 0)))

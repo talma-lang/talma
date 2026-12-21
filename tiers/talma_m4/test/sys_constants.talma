@@ -1,0 +1,6 @@
+(use "std/sys")
+(extern "exit" ((code i32)) noreturn)
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn mustGe ((a i64) (b i64)) i32 (if (icmpGe a b) 0 (exit 1)))
+(defn main () i32
+  (let _ (mustEq (errnoIntr) 4) (let _ (mustEq (errnoNoEnt) 2) (let _ (mustEq (errnoBadFd) 9) (let _ (mustEq (errnoAcces) 13) (let _ (mustEq (oRdOnly) 0) (let _ (mustEq (oWrOnly) 1) (let _ (mustEq (oCreat) 64) (let _ (mustEq (oTrunc) 512) (let _ (mustEq (oAppend) 1024) (let _ (mustEq (mode0644) 420) (let e1 (lastError) (let e2 (lastError) (let _ (mustGe e1 0) (let _ (mustEq e1 e2) 0)))))))))))))))

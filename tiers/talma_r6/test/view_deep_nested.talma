@@ -1,0 +1,32 @@
+; Bounded deep nested viewSlice chain: depth 4096 tail-recursive composition,
+; final view byte-identical to the direct slice, clean full release.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn nestView ((v StringView) (i i64) (depth i64)) StringView
+  (if (icmpGe i depth)
+      v
+      (let nv (viewSlice v 0 4)
+        (let dv (if (icmpEq 1 1) v v)
+          (nestView nv (iadd i 1) depth)))))
+
+(defn checkDeep () i32
+  (let s "abcd"
+    (let v0 (stringSlice s 0 4)
+      (let vf (nestView v0 0 4096)
+        (let dv0 (if (icmpEq 1 1) v0 v0)
+          (let _ (mustEq (viewLen vf) 4)
+            (let _ (mustEq (viewByte vf 0) 97)
+              (let _ (mustEq (viewByte vf 1) 98)
+                (let _ (mustEq (viewByte vf 2) 99)
+                  (let _ (mustEq (viewByte vf 3) 100)
+                    (let _ (mustEq (viewDecodeAt vf 0) 777)
+                      (let _ (mustEq (viewValid vf) 1)
+                        (let _ (mustEq (viewLen dv0) 4) 0)))))))))))))
+
+(defn main () i32
+  (let r (checkDeep)
+    (if (icmpEq r 0) (exit 0) (exit 1))))

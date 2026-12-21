@@ -1,0 +1,83 @@
+; String building and formatting -- the second strings-shaped workload in
+; docs/PERFORMANCE_DISCIPLINE.md ("String building and formatting").
+;
+; Each record appends "key=" + decimal i + " sum=" + decimal (i*3) + "\n"
+; into one preallocated buffer, then a checksum folds the whole buffer.
+;
+; The buffer is not rebuilt per record: one malloc-sized region is written
+; forward with an append cursor, which is the shape a string builder takes
+; once the language has one. At tier23 there is no growable string, so the
+; size is fixed and the cursor is a plain i64 offset. The workload measures
+; append plus decimal formatting plus a sequential fold, which is what a
+; formatter does; it does not measure allocation strategy, which no strings
+; primitive exists to vary yet.
+;
+; Output: "<buffer-bytes> <checksum>\n" on stdout. The peers print the same.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(bytes keyTag "key=\0")
+(bytes sumTag " sum=\0")
+(bytes nlTag "\n\0")
+
+; append a NUL-terminated static string, return the new cursor
+(defn appCstr ((buf ptr) (at i64) (s i64)) i64
+  (if (icmpEq (loadI8 s) 0) at
+    (let _ (storeI8 (loadI8 s) (iadd buf at))
+      (appCstr buf (iadd at 1) (iadd s 1)))))
+
+; write the decimal digits of n least-significant first, return the end cursor
+(defn digGo ((n i64) (buf ptr) (at i64)) i64
+  (if (icmpEq n 0) at
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd buf at))
+      (digGo (idiv n 10) buf (iadd at 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+; append the decimal form of n, return the new cursor
+(defn appNum ((buf ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd buf at)) (iadd at 1))
+      (let e (digGo n buf at)
+        (let _ (revRange buf at (isub e 1))
+          e))))
+
+(defn recGo ((buf ptr) (m i64) (i i64) (acc i64)) i64
+  (if (icmpGe i m) acc
+    (let a1 (appCstr buf acc (addrOf keyTag))
+      (let a2 (appNum buf a1 i)
+        (let a3 (appCstr buf a2 (addrOf sumTag))
+          (let a4 (appNum buf a3 (imul i 3))
+            (let a5 (appCstr buf a4 (addrOf nlTag))
+              (recGo buf m (iadd i 1) a5))))))))
+
+; Sequential fold over the produced buffer. h = (h*31 + byte) & 65535.
+(defn ckGo ((p ptr) (n i64) (i i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (iand (loadI8 (iadd p i)) 255)
+      (ckGo p n (iadd i 1) (iand (iadd (imul h 31) b) 65535)))))
+
+(defn outGo ((ob ptr) (at i64) (end i64) (h i64)) i64
+  (let a1 (appNum ob at end)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) h)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let m 200000
+    (let buf (malloc (iadd (imul m 48) 64))
+      (let end (recGo buf m 0 0)
+        (let h (ckGo buf end 0 0)
+          (let ob (malloc 64)
+            (let k (outGo ob 0 end h)
+              (let _ (write 1 ob k)
+                (exit 0)))))))))

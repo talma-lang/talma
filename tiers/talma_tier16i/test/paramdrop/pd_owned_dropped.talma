@@ -1,0 +1,16 @@
+; T16I param-drop test — owned dead param IS reclaimed (the new reclamation).
+; f's b is OWNED (calleeParamEscapes==1: retained into a Pair on branch 0). On
+; branch 1 b is dead AND the branch is a value-emittable leaf (literal) — so
+; param-drop injects (talmaDropBox b) there, reclaiming the owned reference the
+; caller gave f. Parent T16h emits NO drop in f; child T16I does (STRUCTURAL).
+; Runs clean (exit 99): branch 1 drops b (rc 1->0) and returns the literal.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+(defn f ((b Box) (c i64)) i64
+  (if (icmpEq c 0)
+      (mkX (mkPA (mkP b)))
+      99))
+(defn g () i64 (f (mk 7) 1))
+(defn main () i32 (exit (g)))

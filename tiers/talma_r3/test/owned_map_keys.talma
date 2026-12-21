@@ -1,0 +1,58 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn emptyMapKeys () (Map String i64)
+  (mapEmpty String i64))
+
+(defn main () i32
+  (let r
+  (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+  (let k1 "alpha"
+  (let k1b "alpha"
+  (let k2 "beta"
+  (let k3 "gamma"
+  (let k9 "zeta"
+  (let m0 (mapEmpty String i64)
+  (let o0 (mapLookup String i64 m0 k1 cmp)
+  (let _ (match o0
+    ((Some i64 v) (mustEq v -1))
+    ((None i64) 0)
+    (_ 9))
+  (let m1 (mapInsert String i64 m0 k1 10 cmp)
+  (let m2 (mapInsert String i64 m1 k2 20 cmp)
+  (let m3 (mapInsert String i64 m2 k3 30 cmp)
+  (let o1 (mapLookup String i64 m3 k1 cmp)
+  (let _ (match o1 ((Some i64 v) (mustEq v 10)) ((None i64) (exit 2)) (_ 9))
+  (let o2 (mapLookup String i64 m3 k2 cmp)
+  (let _ (match o2 ((Some i64 v) (mustEq v 20)) ((None i64) (exit 2)) (_ 9))
+  (let o3 (mapLookup String i64 m3 k3 cmp)
+  (let _ (match o3 ((Some i64 v) (mustEq v 30)) ((None i64) (exit 2)) (_ 9))
+  (let m3alias m3
+  (let m4 (mapInsert String i64 m3 k1b 11 cmp)
+  (let o4 (mapLookup String i64 m3 k1 cmp)
+  (let _ (match o4 ((Some i64 v) (mustEq v 10)) ((None i64) (exit 3)) (_ 9))
+  (let o5 (mapLookup String i64 m4 k1 cmp)
+  (let _ (match o5 ((Some i64 v) (mustEq v 11)) ((None i64) (exit 3)) (_ 9))
+  (let m5 (mapRemove String i64 m4 k2 cmp)
+  (let o6 (mapLookup String i64 m4 k2 cmp)
+  (let _ (match o6 ((Some i64 v) (mustEq v 20)) ((None i64) (exit 4)) (_ 9))
+  (let o7 (mapLookup String i64 m5 k2 cmp)
+  (let _ (match o7 ((Some i64 v) (mustEq v -1)) ((None i64) 0) (_ 9))
+  (let o8 (mapLookup String i64 m5 k1 cmp)
+  (let _ (match o8 ((Some i64 v) (mustEq v 11)) ((None i64) (exit 5)) (_ 9))
+  (let o9 (mapLookup String i64 m5 k3 cmp)
+  (let _ (match o9 ((Some i64 v) (mustEq v 30)) ((None i64) (exit 5)) (_ 9))
+  (let o10 (mapLookup String i64 m3alias k3 cmp)
+  (let _ (match o10 ((Some i64 v) (mustEq v 30)) ((None i64) (exit 6)) (_ 9))
+  (let m6 (mapRemove String i64 m5 k9 cmp)
+  (let o11 (mapLookup String i64 m6 k9 cmp)
+  (let _ (match o11 ((Some i64 v) (mustEq v -1)) ((None i64) 0) (_ 9))
+  (let o12 (mapLookup String i64 m6 k1 cmp)
+  (let _ (match o12 ((Some i64 v) (mustEq v 11)) ((None i64) (exit 7)) (_ 9))
+0)))))))))))))))))))))))))))))))))))))))) (if (icmpEq r 0) 0 1)))

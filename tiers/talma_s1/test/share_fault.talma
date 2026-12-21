@@ -1,0 +1,10 @@
+; G6 fault arm: the share inc is removed; two decs drive rc to -1.
+; Must exit 135 from talmaDecRc.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn rawS ((s String)) i64 s)
+(defn main () i32
+  (let p (rawS "abc")
+    (let _ (talmaDecRc p)
+      (let _ (talmaDecRc p)
+        (exit 0)))))

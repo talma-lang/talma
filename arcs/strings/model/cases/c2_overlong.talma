@@ -1,0 +1,25 @@
+; Case 2: an overlong encoding is rejected. C0 AF is the two-byte form of
+; '/'; the shortest legal encoding of U+002F is 2F, one byte. A decoder that
+; only checks the length accepts C0 AF and yields a second, distinct
+; representation of '/', which breaks equality and any hash built on it.
+;
+; Also rejects E0 80 AF (three-byte overlong of '/') and F0 80 80 AF
+; (four-byte overlong), the second-byte lower bounds E0>=A0 / F0>=90.
+;
+; Failure exit codes: 21 = C0 AF accepted, 22 = E0 80 AF accepted,
+; 23 = F0 80 80 AF accepted.
+
+(defn main () i32
+  (let p (malloc 8)
+    (let _ (storeI8 192 p)
+      (let _ (storeI8 175 (iadd p 1))
+        (if (icmpNe (t3St (decodeAt p 2 0)) 1) (verdict 0 21)
+          (let _ (storeI8 224 p)
+            (let _ (storeI8 128 (iadd p 1))
+              (let _ (storeI8 175 (iadd p 2))
+                (if (icmpNe (t3St (decodeAt p 3 0)) 1) (verdict 0 22)
+                  (let _ (storeI8 240 p)
+                    (let _ (storeI8 128 (iadd p 1))
+                      (let _ (storeI8 128 (iadd p 2))
+                        (let _ (storeI8 175 (iadd p 3))
+                          (verdict (icmpEq (t3St (decodeAt p 4 0)) 1) 23))))))))))))))

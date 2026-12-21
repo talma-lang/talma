@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))
+(defn loopB ((b Box) (i i64)) i64
+  (if (icmpEq i 0) 0 (let _ (rd b) (loopB b (isub i 1)))))
+(defn g () i64 (let b (mk 7) (let _ (loopB b 2) (mkX b))))
+(defn main () i32 (exit (g)))

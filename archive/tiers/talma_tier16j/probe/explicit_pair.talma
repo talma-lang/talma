@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f owns b (it's going to drop it). Explicitly: read b, drop b, construct a new
+; Box. This is the reuse-pair shape: drop(b) then mk(...) same-shape.
+(defn f ((b Box)) Box
+  (let v (mkX b)
+    (let _ (talmaDropBox b)     ; drop the owned predecessor
+      (mk (iadd v 1)))))         ; construct same-shape -> REUSE candidate
+(defn g () i64
+  (let b1 (f (mk 7))            ; fresh-owned arg -> f owns b
+    (mkX b1)))
+(defn main () i32 (exit (g)))

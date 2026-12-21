@@ -1,0 +1,17 @@
+(export lastError errnoIntr errnoNoEnt errnoBadFd errnoAcces oRdOnly oWrOnly oCreat oTrunc oAppend mode0644)
+
+(extern "__errno_location" () ptr)
+
+(defn lastError () i64
+  (loadI32 (__errno_location)))
+
+(defn errnoIntr () i64 4)
+(defn errnoNoEnt () i64 2)
+(defn errnoBadFd () i64 9)
+(defn errnoAcces () i64 13)
+(defn oRdOnly () i64 0)
+(defn oWrOnly () i64 1)
+(defn oCreat () i64 64)
+(defn oTrunc () i64 512)
+(defn oAppend () i64 1024)
+(defn mode0644 () i64 420)

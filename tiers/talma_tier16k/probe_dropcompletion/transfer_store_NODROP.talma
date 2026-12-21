@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+; b stored into a Pair; the Pair (containing b) is returned. b must NOT be dropped here
+; (the Pair owns it). If my placeDeadDropPT drops b after the store -> UAF reading b via p.
+(defn f ((n i64)) i64
+  (let b (mk n)            ; b owned
+    (let p (mkP b)         ; b TRANSFERRED into Pair p; b not used by name after
+      (mkX (mkPA p)))))    ; read b through p -> if b was dropped, UAF
+(defn main () i32 (exit (f 7)))

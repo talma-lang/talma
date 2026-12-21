@@ -1,0 +1,21 @@
+; T16H fixpoint test — borrow-through-a-call. loop borrows b THROUGH rd (a
+; borrowing accessor call) and tail-recursion. T16f's single-pass calls b escape
+; (it can't see rd borrows); the fixpoint proves borrow through the call AND the
+; recursion cycle. STRUCTURAL: T16f g() incs b at the loop call; T16H g() does
+; NOT (the borrow-through-a-call elision). Runs clean (b read after the loop).
+; This is the T16g refuting shape (nameE: tail-threaded + accessor-borrowed)
+; that the fixpoint exists to classify as borrow.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))
+(defn loop ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      0
+      (let _ (rd b)
+        (loop b (isub i 1)))))
+(defn g () i64
+  (let b (mk 7)
+    (let _ (loop b 3)
+      (mkX b))))
+(defn main () i32 (exit (g)))

@@ -1,0 +1,19 @@
+; Owner binding ends while the view stays live (owner-first drop order).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn checkOwnerEnds () i32
+  (let v (let s "abcdef" (stringSlice s 2 3))
+    (let _ (mustEq (viewLen v) 3)
+      (let _ (mustEq (viewByte v 0) 99)
+        (let _ (mustEq (viewByte v 1) 100)
+          (let _ (mustEq (viewByte v 2) 101)
+            (let _ (mustEq (viewDecodeAt v 0) 793)
+              (let _ (mustEq (viewValid v) 1) 0))))))))
+
+(defn main () i32
+  (let _ (checkOwnerEnds)
+    (exit 0)))

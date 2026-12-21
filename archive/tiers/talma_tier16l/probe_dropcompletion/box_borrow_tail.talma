@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))                 ; pure borrow reader
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let b (mk iters)                            ; b owned
+      (let v (rd b)                              ; b borrowed (rd's param: does it escape? mkX reads -> borrow)
+        (loop (isub iters 1) (iadd acc v))))))   ; b dead, tail call absent b -> site2 pre-tail drop
+(defn main () i32 (let r (loop 10000 0) (exit (isub r (imul (idiv r 251) 251)))))

@@ -1,0 +1,67 @@
+(use "std/option")
+(use "std/result")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn optI64 ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) 0)
+    (_ 99)))
+
+(defn optOptI64 ((o (Option (Option i64)))) i64
+  (match o
+    ((Some (Option i64) v) (optI64 v))
+    ((None (Option i64)) 7)
+    (_ 99)))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (match r
+    ((Ok (Option i64) Error v) (optI64 v))
+    ((Err (Option i64) Error e) (match e
+      ((OutOfRange) 13)
+      ((SizeLimit) 17)
+      (_ 99)))
+    (_ 99)))
+
+(defn optResI64 ((o (Option (Result i64 Error)))) i64
+  (match o
+    ((Some (Result i64 Error) r) (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (match e
+        ((InvalidArgument) 3)
+        ((InvalidHandle) 5)
+        (_ 99)))
+      (_ 99)))
+    ((None (Result i64 Error)) 9)
+    (_ 99)))
+
+(defn main () i32
+  (let _ (mustEq (optOptI64 (some (Option i64) (some i64 5))) 5)
+    (let _ (mustEq (optOptI64 (some (Option i64) (none i64))) 0)
+      (let _ (mustEq (optOptI64 (none (Option i64))) 7)
+        (let _ (mustEq (resOptI64 (ok (Option i64) Error (some i64 4))) 4)
+          (let _ (mustEq (resOptI64 (ok (Option i64) Error (none i64))) 0)
+            (let _ (mustEq (resOptI64 (err (Option i64) Error (outOfRange))) 13)
+              (let _ (mustEq (resOptI64 (err (Option i64) Error (sizeLimit))) 17)
+                (let _ (mustEq (optResI64 (some (Result i64 Error) (ok i64 Error 21))) 21)
+                  (let _ (mustEq (optResI64 (some (Result i64 Error) (err i64 Error (invalidArgument)))) 3)
+                    (let _ (mustEq (optResI64 (some (Result i64 Error) (err i64 Error (invalidHandle)))) 5)
+                      (let _ (mustEq (optResI64 (none (Result i64 Error))) 9)
+                        (let _ (mustEq (match (none i64) ((Some i64 v) v) ((None i64) 11) (_ 99)) 11)
+                          (let _ (mustEq (match (none String) ((Some String s) 1) ((None String) 12) (_ 99)) 12)
+                            (let _ (mustEq (match (err i64 Error (invalidUtf8)) ((Ok i64 Error v) v) ((Err i64 Error e) (match e ((InvalidUtf8) 14) (_ 99))) (_ 99)) 14)
+                              (let _ (mustEq (match (err i64 Error (insufficientCapacity)) ((Ok i64 Error v) v) ((Err i64 Error e) (match e ((InsufficientCapacity) 15) (_ 99))) (_ 99)) 15)
+                                (let _ (mustEq (match (ioError 6) ((IoError n) n) (_ 99)) 6)
+                                  (let _ (mustEq (match (invalidArgument) ((InvalidArgument) 1) (_ 99)) 1)
+                                    (let _ (mustEq (match (embeddedNul) ((EmbeddedNul) 2) (_ 99)) 2)
+                                      (let _ (mustEq (match (invalidHandle) ((InvalidHandle) 3) (_ 99)) 3)
+                                        (let _ (mustEq (match (outOfRange) ((OutOfRange) 4) (_ 99)) 4)
+                                          (let _ (mustEq (match (insufficientCapacity) ((InsufficientCapacity) 5) (_ 99)) 5)
+                                            (let _ (mustEq (match (invalidUtf8) ((InvalidUtf8) 6) (_ 99)) 6)
+                                              (let _ (mustEq (match (sizeLimit) ((SizeLimit) 7) (_ 99)) 7)
+                                                0))))))))))))))))))))))))

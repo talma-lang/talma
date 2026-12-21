@@ -1,0 +1,7 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn (lenL A) ((xs (Lst A)) (acc i64)) i64
+  (match xs ((Cons A h t) (lenL A t (iadd acc 1))) (_ acc)))
+(defn buildI ((k i64)) (Lst i64) (if (icmpEq k 0) (nil i64) (cons i64 k (buildI (isub k 1)))))
+(defn main () i32 (let xs (buildI 3) (exit (lenL xs 0))))

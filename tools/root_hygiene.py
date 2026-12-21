@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Root hygiene checker for the talma_h2 tier.
+
+Checks the repository root against an explicit allowlist, checks the README
+layout and front door facts, checks the archive mapping, and rejects stray
+temporary or log files. It reads README.md, archive/README.md, root entries,
+and the allowlist; it never reads or asserts the contents of STATE.md.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+
+ACTIVE_TIERS = (
+    "talma_s1", "talma_s2", "talma_s3", "talma_s4",
+    "talma_m1", "talma_m2", "talma_m3", "talma_m4",
+    "talma_m5", "talma_m6", "talma_m7", "talma_m8",
+    "talma_c1", "talma_c2", "talma_c3", "talma_c4",
+    "talma_c5", "talma_c6", "talma_c7",
+    "talma_o1", "talma_o2", "talma_o3", "talma_o4",
+    "talma_o5", "talma_o6",
+    "talma_r1", "talma_r2", "talma_r3", "talma_r4",
+    "talma_r5", "talma_r6", "talma_r7", "talma_r8", "talma_r10",
+    "talma_x1", "talma_l1", "talma_x2", "talma_x3",
+    "talma_x4", "talma_x5", "talma_x6", "talma_x7",
+    "talma_d1", "talma_h1",
+    "talma_tier16i", "talma_tier16k", "talma_tier17",
+    "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
+    "talma_p1a", "talma_p1b",
+)
+ACTIVE_ARCS = ("compiler", "prereqs", "strings", "surface")
+LIVE_ROOTS = ("benchmarks", "collections", "current", "platform", "stdlib")
+SUPPORTING_DIRS = ("assembler", "docs", "tools", ".github")
+SUPPORTING_FILES = (
+    "README.md", "BENCHMARKS.md", "STATE.md", "DESIGN.md", "BASELINE.md",
+    "talma_build.sh", "rust-toolchain.toml", ".gitignore",
+)
+ALLOWED_DIRS = {"tiers", "arcs"} | set(LIVE_ROOTS) | set(SUPPORTING_DIRS) | {"archive"}
+ALLOWED_FILES = set(SUPPORTING_FILES)
+VCS_METADATA = {".git"}
+STRAY_SUFFIXES = (".log", ".tmp", ".swp", ".swo", ".bak", ".orig", ".rej", "~")
+
+README_SECTIONS = (
+    "## Source and architecture",
+    "## Current state",
+    "## Build and run",
+    "## Where documents live",
+    "## Repository layout",
+    "## Update rule",
+)
+README_TOKENS = (
+    "bash current/check-step.sh",
+    "bash current/check-docs.sh",
+    "current/frozen.clif",
+    "current/src/compiler.talma",
+    "current/lib/cmp/",
+    "stdlib/lib/std/",
+    "collections/lib/std/",
+    "platform/lib/",
+    "docs/ARCHITECTURE.md",
+    "arcs/compiler/ARC-CLOSURE.md",
+    "tiers/talma_x1/test/module_manifest.tsv",
+    "tiers/talma_r8/COMPILER-INVENTORY.md",
+    "1232448",
+    "85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4",
+    "docs/FINDINGS.md",
+    "arcs/prereqs/ARC-CLOSURE.md",
+    "arcs/compiler/ARC-CLOSURE.md",
+    "current/PROPOSAL.md",
+    "current/FREEZE_READINESS.md",
+    "arcs/surface/SURFACE-DECISION.md",
+    "keep s-expressions for the first tools",
+    "named-tool-need rule",
+    "bdu",
+    "bfd",
+    "bjq",
+    "bgrep",
+    "20-minute timeout",
+    "15-minute timeout",
+    "no performance claim",
+    "tools/root_hygiene.py",
+    "talma_s4",
+    "talma_m8",
+    "talma_c7",
+    "talma_o6",
+    "talma_r10",
+    "talma_x7",
+    "linux-glibc-aarch64",
+    "Repository layout",
+    "Current state",
+)
+ARCHIVE_TOKENS = (
+    "talma_h2",
+    "bash current/check-step.sh",
+    "current/check-step.sh",
+    "current/PROPOSAL.md",
+    "current/FREEZE_READINESS.md",
+    "docs/FINDINGS.md",
+    "talma_h1",
+    "tiers/talma_h1/check-step.sh",
+    "talma_d1",
+    "talma_x7",
+)
+REQUIRED_ARCHIVE_ROWS = (
+    "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",
+    "| `talma_p1/` | `archive/arcs/talma_p1/` |",
+    "| `docs/journey/` | `docs/history/journey/` |",
+)
+
+
+def fail(message):
+    print(f"ROOT HYGIENE FAIL: {message}")
+    sys.exit(1)
+
+
+def read(path, label):
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {label}: {exc}")
+
+
+def parse_mappings(archive_text):
+    mappings = []
+    for line in archive_text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 2:
+            continue
+        old, new = cells
+        if old in ("old path", "---") or set(old) <= set("-: "):
+            continue
+        match = re.fullmatch(r"`([^`]+)`", old)
+        new_match = re.fullmatch(r"`([^`]+)`", new)
+        if match and new_match:
+            mappings.append((match.group(1), new_match.group(1)))
+    return mappings
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    entries = sorted(root.iterdir(), key=lambda p: p.name)
+    if not entries:
+        fail("empty root")
+
+    for entry in entries:
+        name = entry.name
+        if name in VCS_METADATA:
+            continue
+        if name.endswith(STRAY_SUFFIXES) or name.startswith("#"):
+            fail(f"stray temporary or log file at root: {name}")
+        if entry.is_dir():
+            if name.startswith("talma_"):
+                fail(f"rejected root talma_* directory: {name}/")
+            if name not in ALLOWED_DIRS:
+                fail(f"undocumented root directory: {name}/")
+        else:
+            if name not in ALLOWED_FILES:
+                fail(f"undocumented root file: {name}")
+
+    readme = read(root / "README.md", "README.md")
+    positions = []
+    for heading in README_SECTIONS:
+        count = readme.count(heading + "\n")
+        if count != 1:
+            fail(f"README section {heading} count is {count} expected 1")
+        positions.append(readme.index(heading + "\n"))
+    if positions != sorted(positions):
+        fail("README sections are not in required order")
+    for token in README_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+
+    tiers_dir = root / "tiers"
+    arcs_dir = root / "arcs"
+    if not tiers_dir.is_dir():
+        fail("missing tiers/ directory")
+    if not arcs_dir.is_dir():
+        fail("missing arcs/ directory")
+    for tier in ACTIVE_TIERS:
+        if not (tiers_dir / tier).is_dir():
+            fail(f"missing tier directory under tiers/: {tier}/")
+    for arc in ACTIVE_ARCS:
+        if not (arcs_dir / arc).is_dir():
+            fail(f"missing arc directory under arcs/: {arc}/")
+    for child in sorted(tiers_dir.iterdir()):
+        if child.is_dir() and child.name not in ACTIVE_TIERS:
+            fail(f"unexpected tier directory under tiers/: {child.name}/")
+    for child in sorted(arcs_dir.iterdir()):
+        if child.is_dir() and child.name not in ACTIVE_ARCS:
+            fail(f"unexpected arc directory under arcs/: {child.name}/")
+
+    current = root / "current"
+    for rel in (
+        "src/compiler.talma",
+        "frozen.clif",
+        "check-step.sh",
+        "check-docs.sh",
+        "PROPOSAL.md",
+        "FREEZE_READINESS.md",
+    ):
+        if not (current / rel).is_file():
+            fail(f"missing current/ file: current/{rel}")
+    for rel in ("lib/cmp", "test"):
+        if not (current / rel).is_dir():
+            fail(f"missing current/ directory: current/{rel}/")
+    if not any((current / "lib" / "cmp").glob("*.talma")):
+        fail("current/lib/cmp/ has no compiler module files")
+    for rel in ("stdlib/lib/std", "collections/lib/std", "platform/lib/targets", "benchmarks/strings"):
+        if not (root / rel).is_dir():
+            fail(f"missing live root directory: {rel}/")
+
+    layout_start = readme.index("## Repository layout\n")
+    layout_end = readme.find("\n## ", layout_start + 1)
+    layout = readme[layout_start:] if layout_end == -1 else readme[layout_start:layout_end]
+    active_dirs = [entry.name for entry in entries if entry.is_dir() and entry.name not in VCS_METADATA]
+    checked_layout = 0
+    for name in active_dirs:
+        if name == "archive":
+            continue
+        if f"{name}/" not in layout:
+            fail(f"active or gate-referenced directory omitted from README layout: {name}/")
+        checked_layout += 1
+    for required in (
+        "tiers/", "arcs/", "archive/", "assembler/", "docs/", "tools/", ".github/",
+        "benchmarks/", "collections/", "current/", "platform/", "stdlib/",
+        "current/src/compiler.talma", "current/lib/cmp/",
+        "stdlib/lib/std/", "collections/lib/std/", "platform/lib/",
+        "arcs/compiler/", "arcs/prereqs/", "arcs/strings/", "arcs/surface/",
+    ):
+        if required not in layout:
+            fail(f"README layout missing required directory token: {required}")
+    for tier in ACTIVE_TIERS:
+        if f"tiers/{tier}/" not in layout:
+            fail(f"README layout missing tier directory token: tiers/{tier}/")
+    for arc in ACTIVE_ARCS:
+        if f"arcs/{arc}/" not in layout:
+            fail(f"README layout missing arc directory token: arcs/{arc}/")
+
+    archive_text = read(root / "archive" / "README.md", "archive/README.md")
+    for token in ARCHIVE_TOKENS:
+        if token not in archive_text:
+            fail(f"archive/README.md missing required token: {token}")
+    for row in REQUIRED_ARCHIVE_ROWS:
+        if row not in archive_text:
+            fail(f"archive/README.md missing required mapping row: {row}")
+    mappings = parse_mappings(archive_text)
+    if not mappings:
+        fail("archive/README.md has no mapping rows")
+    mapped_old = {old.rstrip("/") for old, _new in mappings if old.startswith("talma_")}
+    mapped_dirs = set()
+    for old, new in mappings:
+        if old.startswith("talma_") and old.endswith("/"):
+            if (root / old.rstrip("/")).exists():
+                fail(f"retired tier left at repository root: {old}")
+            target = root / new.rstrip("/")
+            if target.is_dir():
+                mapped_dirs.add(target.name.rstrip("/"))
+            else:
+                fail(f"archive mapping target missing: {new}")
+    for archive_group in ("tiers", "arcs"):
+        group = root / "archive" / archive_group
+        if not group.is_dir():
+            fail(f"missing archive directory: archive/{archive_group}/")
+        for child in sorted(group.iterdir()):
+            if child.is_dir() and child.name not in mapped_dirs:
+                fail(f"archive/{archive_group}/{child.name}/ missing from archive/README.md mapping")
+    if not mapped_old:
+        fail("archive/README.md has no archived tier mappings")
+
+    if (root / "talma_x8").exists():
+        fail("talma_x8 directory exists")
+
+    print(
+        f"ROOT HYGIENE OK: root_entries={len(entries)} "
+        f"tiers={len(ACTIVE_TIERS)} arcs={len(ACTIVE_ARCS)} "
+        f"layout_dirs={checked_layout} archive_mappings={len(mappings)} "
+        f"readme_sections={len(README_SECTIONS)} readme_tokens={len(README_TOKENS)} "
+        f"archive_tokens={len(ARCHIVE_TOKENS)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

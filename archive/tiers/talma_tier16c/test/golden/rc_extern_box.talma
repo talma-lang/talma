@@ -1,0 +1,24 @@
+; T15 external-program gate (freeze criterion, standing).
+;
+; A minimal NON-COMPILER program that declares a (data ...) type and uses
+; its constructor + accessor. Exercises the data-decl -> RC-prelude-injection
+; -> drop-walker path in a program that does NOT self-supply the RC runtime
+; support functions. This is the gate the fixed-point check is BLIND to:
+; the compiler is a privileged input (it self-supplies talmaIncRc/talmaFree/
+; etc.), so "synthesized output depends on ambient support" bugs only surface
+; on a program that isn't the compiler. The program declares its own `exit`
+; (and not `free`) to exercise the prelude's extern dedup: `exit` must be
+; deduped (program already has it), `free` must be injected (program lacks it).
+;
+; Expected: exit 5 — (mkX (mk 5)). If RC-prelude injection regresses, this
+; fails with `unknown function` (walker/accessor-inc references an undefined
+; talma* support fn) or a duplicate-extern error.
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Box (Mk (x i64)))
+
+(defn main () i32
+  (let b (mk 5)
+    (exit (mkX b))))

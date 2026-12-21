@@ -1,0 +1,334 @@
+# Talma
+
+Talma is a small, self-hosting functional programming language. It combines deterministic compiler-managed reference counting, stack-safe tail calls, inspectable algebraic data types, and direct native code generation through Cranelift into self-contained binaries with no runtime.
+
+Memory management uses compile-time reference-count elision and conservative static in-place reuse under a compile-time gate; the reuse contract is in `arcs/prereqs/OWNERSHIP-MODEL.md` §5 and measured fire/non-fire results are in `tiers/talma_r8/RESULTS.md`. No general reuse or performance claim is made.
+
+The current plan is to build a family of command-line data tools (`bdu`, `bfd`, `bjq`, `bgrep`) as the first practical target for library and performance work. That tool family is the current practical target, not a definition of the language.
+
+## Start here
+
+- [Start here](docs/START_HERE.md): project overview, current status, and reading path.
+- [Tier map](docs/TIERS.md): how the `tiers/` and `arcs/` directories relate to the tier ladder and current gate.
+- [Documentation index](docs/INDEX.md): the full map of plans, closure records, measurements, and tier records.
+- [Language plan](docs/TOOL_LANGUAGE_PLAN.md), [tracked findings](docs/FINDINGS.md), [provenance](docs/PROVENANCE.md).
+
+The repository root keeps the gate entrypoints and supporting directories. Tier directories live under `tiers/`, active arc workspaces under `arcs/`, and historical material under `archive/`; most tier directories are frozen records from completed tiers. The current correctness gate is `bash current/check-step.sh`, and the static check is `bash current/check-docs.sh`. See [docs/TIERS.md](docs/TIERS.md) for the map.
+
+## Source and architecture
+
+- Current compiler source: `current/src/compiler.talma`, with compiler modules in `current/lib/cmp/`.
+- Live library and measurement roots: `stdlib/lib/std/`, `collections/lib/std/`, `platform/lib/`, and `benchmarks/`.
+- Contributor guide: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) lists the compiler modules, module ranks, and library roots.
+- Compiler closure record: `arcs/compiler/ARC-CLOSURE.md`.
+- Module manifest: `tiers/talma_x1/test/module_manifest.tsv`.
+- Compiler inventory: `tiers/talma_r8/COMPILER-INVENTORY.md`.
+- Tier rotation: when a new tier becomes current, the old `current/` is renamed to `tiers/<tier-name>/` and the new tier becomes `current/`.
+
+## Current state
+
+Talma is self-hosting and fixed-point checked. The current correctness gate is `bash current/check-step.sh`; the current frozen seed is `current/frozen.clif` (1232448 bytes, sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`).
+
+Phase 1 items 1–4 are complete. Current development is phase 1 item 5, tool libraries only as needed by a named tool, followed by item 6 performance primitives when measured and the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep`. No performance claim is made. The detailed state and links to closure records are in [docs/START_HERE.md](docs/START_HERE.md) and [docs/INDEX.md](docs/INDEX.md).
+
+## Build and run
+
+Prerequisites: Rust 1.99.1 with `cargo` (pinned by `rust-toolchain.toml`) and `cc`.
+
+```sh
+cargo build --release --locked --manifest-path assembler/Cargo.toml
+( ulimit -v 4000000; assembler/target/release/talma_assembler current/frozen.clif M8.o )
+cc -o M8 M8.o
+```
+
+Compile a root source file with `./M8` or the driver `talma_build.sh`; run the correctness gate with `bash current/check-step.sh` and the static check with `bash current/check-docs.sh`. The full build/run details are in [docs/START_HERE.md](docs/START_HERE.md) and the reference block below.
+
+## Where documents live
+
+The reading path starts at [docs/START_HERE.md](docs/START_HERE.md), [docs/TIERS.md](docs/TIERS.md), and [docs/INDEX.md](docs/INDEX.md). The full document inventory is kept in the reference block below and in [docs/INDEX.md](docs/INDEX.md).
+
+## Repository layout
+
+- `current/` holds the current tier (`talma_h2`): `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`, records, and tests.
+- `tiers/` holds the 53 previous retained tiers; [docs/TIERS.md](docs/TIERS.md) explains the prefixes, the current tier, and the rotation rule.
+- Live library and benchmark roots: `stdlib/lib/std/`, `collections/lib/std/`, `platform/lib/`, and `benchmarks/`.
+- Arc records and decision workspaces under `arcs/`: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, and `arcs/surface/`.
+- Supporting paths: `assembler/`, `docs/`, `tools/`, `.github/`, `archive/`, and the root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`, `talma_build.sh`, `rust-toolchain.toml`, `.gitignore`.
+- Historical paths: archived tiers and parked arcs under `archive/tiers/` and `archive/arcs/`, and historical documents under `docs/history/`; `archive/README.md` maps the old paths to the new paths.
+- The collapsed directory inventory below lists the live roots, every retained tier, and every arc record directory; the rendered front page keeps the summary short.
+
+<details>
+<summary>Gate-checked directory inventory</summary>
+
+### Repository layout reference
+
+Live roots and retained tier directories:
+
+- Current tier: `current/` with `current/src/compiler.talma`, `current/lib/cmp/`,
+  `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`,
+  `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, and `current/test/`.
+- Live library and benchmark roots: `stdlib/` (`stdlib/lib/std/`), `collections/`
+  (`collections/lib/std/`), `platform/` (`platform/lib/`), and `benchmarks/`
+  (`benchmarks/strings/`).
+- Arc record directories: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`,
+  and `arcs/surface/`.
+- Retained previous tiers under `tiers/`: `tiers/talma_s1/`, `tiers/talma_s2/`,
+  `tiers/talma_s3/`, `tiers/talma_s4/`, `tiers/talma_m1/`, `tiers/talma_m2/`,
+  `tiers/talma_m3/`, `tiers/talma_m4/`, `tiers/talma_m5/`, `tiers/talma_m6/`,
+  `tiers/talma_m7/`, `tiers/talma_m8/`, `tiers/talma_c1/`, `tiers/talma_c2/`,
+  `tiers/talma_c3/`, `tiers/talma_c4/`, `tiers/talma_c5/`, `tiers/talma_c6/`,
+  `tiers/talma_c7/`, `tiers/talma_o1/`, `tiers/talma_o2/`, `tiers/talma_o3/`,
+  `tiers/talma_o4/`, `tiers/talma_o5/`, `tiers/talma_o6/`, `tiers/talma_r1/`,
+  `tiers/talma_r2/`, `tiers/talma_r3/`, `tiers/talma_r4/`, `tiers/talma_r5/`,
+  `tiers/talma_r6/`, `tiers/talma_r7/`, `tiers/talma_r8/`, `tiers/talma_r10/`,
+  `tiers/talma_x1/`, `tiers/talma_l1/`, `tiers/talma_x2/`, `tiers/talma_x3/`,
+  `tiers/talma_x4/`, `tiers/talma_x5/`, `tiers/talma_x6/`, `tiers/talma_x7/`,
+  `tiers/talma_d1/`, `tiers/talma_h1/`, the historical tiers
+  `tiers/talma_tier16i/`, `tiers/talma_tier16k/`, `tiers/talma_tier17/`,
+  `tiers/talma_tier18/`, `tiers/talma_tier21/`, `tiers/talma_tier22/`,
+  `tiers/talma_tier23/`, and the parked tiers `tiers/talma_p1a/`, `tiers/talma_p1b/`.
+- Supporting paths: `assembler/`, `docs/`, `tools/`, `.github/`, `archive/`,
+  and the root files named above.
+- Historical paths: archived tiers and parked arcs under `archive/tiers/` and
+  `archive/arcs/`, and historical documents under `docs/history/`;
+  `archive/README.md` maps the old paths to the new paths.
+
+</details>
+
+## Update rule
+
+`README.md` and `BENCHMARKS.md` are updated whenever a merged tier changes the current gate, build/run commands, or headline numbers. `README.md`, `archive/README.md`, the root allowlist, and the findings register are checked by `bash current/check-docs.sh` and `tools/root_hygiene.py`.
+
+
+## Reference index
+
+<details>
+<summary>Detailed gate-checked reference inventory</summary>
+
+### Current state reference
+
+The current correctness gate is `bash current/check-step.sh`; the static
+documentation, findings-register, and root-hygiene check is
+`bash current/check-docs.sh`. The current frozen seed is
+`current/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`). The
+`talma_h2` tier copies all nineteen `talma_h1` compiler source files and
+`tiers/talma_h1/frozen.clif` byte-identically, changes no compiler source or seed,
+and adds the tracked findings register `docs/FINDINGS.md`, the findings
+validator `current/test/findings_policy.py`, the root-hygiene checker
+`tools/root_hygiene.py`, and the H2 gate arms; its records are
+`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`.
+
+Closed arcs:
+
+- Runtime strings and bytes: `talma_s4`
+  (`arcs/strings/ARC-CLOSURE.md`).
+- Modules and standard library: `talma_m8`
+  (`stdlib/ARC-CLOSURE.md`).
+- Collections and error paths: `talma_c7`
+  (`collections/ARC-CLOSURE.md`).
+- OS/platform abstraction: `talma_o6`
+  (`platform/ARC-CLOSURE.md`), with the `linux-glibc-aarch64` target
+  verified by its host-target ABI probe.
+- Representation and sequencing prerequisites: `talma_r10`
+  (`arcs/prereqs/ARC-CLOSURE.md`).
+- Compiler self-modularization: `talma_x7`. Its records are
+`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and
+`arcs/compiler/ARC-CLOSURE.md`.
+
+Phase 1 item 4 is decided by `talma_d1` in
+`arcs/surface/SURFACE-DECISION.md`: keep s-expressions for the first tools
+`bdu`, `bfd`, `bjq`, and `bgrep`, with no parser or surface work scheduled.
+The next step is phase 1 item 5, tool libraries as needed, under the
+named-tool-need rule; each library enters only when a named tool needs it.
+
+Headline numbers: the seed is 1232448 bytes with sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`; the CI
+`check` job has a 20-minute timeout and `platform-arm64` has a 15-minute
+timeout; recent full-path measured CI durations on 2026-12-21 are 13m07s to
+14m46s (787s to 886s) for `check` and 2m12s to 2m49s (132s to 169s) for
+`platform-arm64`; no performance claim is made.
+
+The tracked findings register is `docs/FINDINGS.md`; it carries every row of
+`arcs/prereqs/ARC-CLOSURE.md` §7 and `arcs/compiler/ARC-CLOSURE.md` §7 with
+owner, reproducer or pointer, trigger, status, closure criterion, and source
+mapping. The CI policy checker is `current/test/ci_policy.py`, the
+changed-file classifier is `current/test/change_policy.py`, the static docs
+checker is `current/test/docs_policy.py` with `current/check-docs.sh`, and
+root hygiene is `tools/root_hygiene.py`.
+
+### Build and run reference
+
+Prerequisites: Rust 1.99.1 with `cargo` (pinned by `rust-toolchain.toml`) and
+`cc`.
+
+```sh
+cargo build --release --locked --manifest-path assembler/Cargo.toml
+( ulimit -v 4000000; assembler/target/release/talma_assembler current/frozen.clif M8.o )
+cc -o M8 M8.o
+```
+
+The first command builds `assembler/target/release/talma_assembler`. The next
+two assemble the current seed `current/frozen.clif` and link the `M8`
+compiler binary. The 4 GB vmem cap is the project compile cap.
+
+Direct compiler mode reads one root source file (or stdin when no positional
+root argument is given):
+
+```sh
+( ulimit -v 4000000; ./M8 path/to/root.talma > root.clif )
+( ulimit -v 4000000; ./M8 -I stdlib/lib path/to/root.talma > root.clif )
+```
+
+A root file's directory is the first module search root; `-I` directories
+follow in command-line order.
+
+`talma_build.sh` is the POSIX shell build driver:
+
+```sh
+./talma_build.sh <root.talma> [-I <module-root>]... [-o <output>]
+# example (from the repository root):
+./talma_build.sh tiers/talma_m8/test/app/main.talma -I tiers/talma_m8/test/lib -o /tmp/m8app
+```
+
+The driver compiles, assembles, and links one root. It passes user `-I` roots
+in order and appends the default `stdlib/lib`; programs that import the
+collections modules pass `-I collections/lib`. `TALMA_COMPILER` selects
+the compiler when set and non-empty, otherwise `$REPO/M8`. Platform modules
+use the roots and `--target <id>` contract recorded in
+`platform/ARC-PROPOSAL.md`; the `linux-glibc-aarch64` descriptor values
+are measured by the native `talma_o6` arm64 ABI probe (`ABI MATCH
+target=linux-glibc-aarch64 host=linux-glibc-aarch64`), which fails closed on
+any mismatch.
+
+Current correctness gate (heavy run; exits 0 with
+`all checks passed (.clif size: 1232448 bytes)`):
+
+```sh
+bash current/check-step.sh
+```
+
+The static documentation, findings-register, and root-hygiene check is
+`bash current/check-docs.sh`.
+
+CI (`.github/workflows/ci.yml`) has two active jobs: `check` on
+`ubuntu-latest` has a 20-minute timeout and `platform-arm64` on
+`ubuntu-24.04-arm` has a 15-minute timeout. A top-level concurrency block
+uses a per-push-commit group, so an earlier pending `main` push is not
+replaced; pull requests share their ref group with `cancel-in-progress` true,
+so superseded pull-request runs cancel. Each job runs the changed-file
+classifier and the static docs check, then on the heavy path restores the
+Cargo cache for `~/.cargo/registry` and `assembler/target`, installs Rust
+1.99.1, builds the assembler, runs `bash assembler/check-step.sh`, and runs
+the tier gate `bash current/check-step.sh` for `check` or
+`bash tiers/talma_o6/check-platform.sh` for `platform-arm64`. The heavy steps run on
+code, library, gate, fixture, CI, and merge changes; a docs-only or ledger-only
+change runs the classifier and static docs check and keeps the required
+`check` job green.
+
+### Where documents live reference
+
+- `docs/TOOL_LANGUAGE_PLAN.md`: direction, identity, phase order, prerequisites,
+  and scope decisions.
+- `docs/PROVENANCE.md`: public-snapshot provenance and sanitization scope.
+- `docs/ARCHITECTURE.md`: contributor guide to the current compiler source, module DAG, library roots, and tier rotation.
+- `docs/PERFORMANCE_DISCIPLINE.md`: measurement rules, instruments, gates,
+  findings register, leak-closure evidence, regression-test acceptance, and
+  root hygiene rules.
+- `docs/BACKEND_ASSEMBLER_NOTE.md`: backend and assembler state, plan, and open
+  items.
+- `docs/FINDINGS.md`: tracked findings register carrying every carried §7 row
+  of `arcs/prereqs/ARC-CLOSURE.md` and `arcs/compiler/ARC-CLOSURE.md`.
+- `tools/root_hygiene.py`: root allowlist, README layout, archive mapping, and
+  stray-file checker.
+- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current repository
+  hygiene, findings register, and root hygiene tier records.
+- `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`: retained CI
+  efficiency and policy hardening tier records.
+- `arcs/strings/ARC-CLOSURE.md`, `stdlib/ARC-CLOSURE.md`,
+  `collections/ARC-CLOSURE.md`: phase 1 closure records.
+- `platform/ARC-PROPOSAL.md`: OS/platform arc proposal.
+- `platform/ARC-CLOSURE.md`: OS/platform arc closure record.
+- `arcs/prereqs/ARC-PROPOSAL.md`: representation and sequencing prerequisites
+  arc proposal (staged; `talma_r1` freezes the policy, registry, and module-root
+  decision).
+- `arcs/prereqs/POLICY.md`: frozen structure and mutability policy and
+  prerequisite module-root and namespace decision.
+- `arcs/prereqs/STRUCTURE-REGISTRY.md`: frozen structure registry contract and
+  initial rows.
+- `arcs/prereqs/NUMERIC-COMPARATOR.md`: frozen numeric/float model statement
+  and comparator total-order contract.
+- `arcs/prereqs/OWNED-STORAGE.md`: frozen owned and drop-tracked element
+  storage decision, migration constraint, probe evidence, and falsifiers.
+- `arcs/prereqs/FAILURE-CHANNEL.md`: frozen collection failure channel
+  decision, precondition order, sentinel-to-error mapping, probe evidence, and
+  falsifiers.
+- `arcs/prereqs/MAP-SET-VERDICT.md`: frozen map/set prototype verdict and registry amendments.
+- `arcs/prereqs/VIEW-SEMANTICS.md`: frozen view/slice and boundary-aware view semantics decision, probe evidence, and falsifiers.
+- `arcs/prereqs/DEEP-STACK.md`: frozen deep-stack-safety strategy decision, depth ladder, probe matrix, and falsifiers.
+- `arcs/prereqs/OWNERSHIP-MODEL.md`: frozen single-sourced ownership model, generic/JSON ownership probes, conservative T18 reuse-gate contract, compiler-as-customer contract, and `talma_r9`/`talma_r10` decisions.
+- `arcs/prereqs/ARC-CLOSURE.md`: frozen representation and sequencing prerequisite arc closure record, final consolidated policy and registry, measurements, decisions, findings, verification, and plan pointer.
+- `arcs/compiler/ARC-PROPOSAL.md`: compiler self-modularization arc proposal (staged and approved; `talma_x1` is the first bridge tier).
+- `arcs/compiler/ARC-AMENDMENT.md`: ladder amendment inserting `talma_l1` between `talma_x1` and `talma_x2`.
+- `arcs/compiler/ARC-CLOSURE.md`: frozen compiler self-modularization arc closure record, delivered tiers, module DAG/partition/externs, discriminating fixed point, findings disposition, closure criteria, plan pointer, and non-claims.
+- `arcs/surface/SURFACE-DECISION.md`: phase 1 item 4 surface decision record (keep s-expressions for the first tools).
+- `tiers/talma_d1/PROPOSAL.md`, `tiers/talma_d1/FREEZE_READINESS.md`: retained surface decision tier records.
+- `tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, `tiers/talma_x7/check-step.sh`, `tiers/talma_x7/frozen.clif`: retained closure record tier records.
+- `tiers/talma_x6/PROPOSAL.md`, `tiers/talma_x6/FREEZE_READINESS.md`, `tiers/talma_x6/check-step.sh`, `tiers/talma_x6/frozen.clif`: retained loader-discriminating fixed-point tier records and seed.
+- `tiers/talma_x5/PROPOSAL.md`, `tiers/talma_x5/FREEZE_READINESS.md`, `tiers/talma_x5/check-step.sh`: retained loader extraction tier records.
+- `tiers/talma_x4/PROPOSAL.md`, `tiers/talma_x4/FREEZE_READINESS.md`: retained middle/back-end extraction tier records.
+- `tiers/talma_x3/PROPOSAL.md`, `tiers/talma_x3/FREEZE_READINESS.md`: retained front-end extraction tier records.
+- `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`: retained leaf-extraction tier records.
+- `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`: retained loader-fix tier records.
+- `tiers/talma_x1/PROPOSAL.md`, `tiers/talma_x1/FREEZE_READINESS.md`: retained bridge-tier records.
+- `tiers/talma_r10/PROPOSAL.md`, `tiers/talma_r10/FREEZE_READINESS.md`: retained closure tier records.
+- `arcs/prereqs/lib/std/pre/`: five prototype modules (`hash`, `btree_map`, `btree_set`, `champ_map`, `champ_set`).
+- `tiers/talma_r8/PROPOSAL.md`, `tiers/talma_r8/RESULTS.md`, `tiers/talma_r8/FREEZE_READINESS.md`: retained ownership probe records.
+- `tiers/talma_r8/COMPILER-INVENTORY.md`: read-only compiler structure and ownership inventory.
+- `tiers/talma_r7/PROPOSAL.md`, `tiers/talma_r7/RESULTS.md`, `tiers/talma_r7/FREEZE_READINESS.md`: retained deep-stack-safety records.
+- `tiers/talma_r6/PROPOSAL.md`, `tiers/talma_r6/RESULTS.md`, `tiers/talma_r6/FREEZE_READINESS.md`: retained view/slice probe records.
+- `tiers/talma_r5/PROPOSAL.md`, `tiers/talma_r5/RESULTS.md`, `tiers/talma_r5/FREEZE_READINESS.md`: retained map/set measurement records.
+- `tiers/talma_r3/PROPOSAL.md`, `tiers/talma_r3/RESULTS.md`, `tiers/talma_r3/FREEZE_READINESS.md`: owned-storage records.
+- `tiers/talma_r2/PROPOSAL.md`, `tiers/talma_r2/FREEZE_READINESS.md`: numeric/float model and comparator records.
+- `tiers/talma_r1/PROPOSAL.md`, `tiers/talma_r1/FREEZE_READINESS.md`: policy and registry decision records.
+- `tiers/talma_o6/PROPOSAL.md`, `tiers/talma_o6/FREEZE_READINESS.md`: OS/platform closure records.
+- Earlier kept tiers carry their own `PROPOSAL.md` and `FREEZE_READINESS.md`.
+- `STATE.md`: development ledger.
+- `BENCHMARKS.md` and `benchmarks/strings/README.md`: benchmark summary
+  and benchmark scripts; compiler benchmark baseline scripts and results land
+  in the following increment.
+- `DESIGN.md`: methodology and earlier design record.
+- `archive/README.md`: archive path mapping; `docs/history/` holds historical
+  prose.
+
+The retained seed chain: `current/frozen.clif` is a byte-identical copy of
+`tiers/talma_h1/frozen.clif`, is byte-identical to `tiers/talma_d1/frozen.clif` (1232448
+bytes, same sha256), is byte-identical to `tiers/talma_x7/frozen.clif`, is
+byte-identical to `tiers/talma_x6/frozen.clif`, and is byte-identical to `tiers/talma_x5/frozen.clif`.
+It is not byte-identical to `tiers/talma_x4/frozen.clif`
+(1230571 bytes, sha256
+`60d8ce6eac070c5a3e7ab43c3148c2c4c12343026918b1759bf7ec3ab9f8659d`, the
+retained x4 middle/back-end seed and `tiers/talma_x4/check-step.sh` gate), is not
+byte-identical to `tiers/talma_x3/frozen.clif` (the retained x3 front-end seed and
+`tiers/talma_x3/check-step.sh` gate), and is not byte-identical to
+`tiers/talma_x2/frozen.clif`, `tiers/talma_l1/frozen.clif`, `tiers/talma_x1/frozen.clif`,
+`tiers/talma_r10/frozen.clif`, `tiers/talma_r8/frozen.clif`, `tiers/talma_r7/frozen.clif`,
+`tiers/talma_r6/frozen.clif`, `tiers/talma_r5/frozen.clif`, `tiers/talma_r4/frozen.clif`,
+`tiers/talma_r3/frozen.clif`, `tiers/talma_r2/frozen.clif`, `tiers/talma_r1/frozen.clif`, or
+`tiers/talma_o6/frozen.clif`. Retained gate and seed paths also include
+`tiers/talma_d1/check-step.sh`, `tiers/talma_d1/frozen.clif`, `tiers/talma_h1/check-step.sh`,
+`tiers/talma_h1/frozen.clif`, `tiers/talma_x3/check-step.sh`, `tiers/talma_x3/frozen.clif`,
+`tiers/talma_x4/check-step.sh`, and `tiers/talma_x4/frozen.clif`; the tier records and
+decisions include `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`,
+`tiers/talma_d1/PROPOSAL.md`, `tiers/talma_d1/FREEZE_READINESS.md`,
+`arcs/surface/SURFACE-DECISION.md`, `arcs/compiler/ARC-PROPOSAL.md`,
+`arcs/compiler/ARC-AMENDMENT.md`, `arcs/compiler/ARC-CLOSURE.md`, and
+`docs/FINDINGS.md`.
+
+### Update rule reference
+
+`README.md` and `BENCHMARKS.md` are updated whenever a merged tier changes the
+current gate, build/run commands, or headline numbers. `README.md`,
+`archive/README.md`, the root allowlist, and the findings register are checked
+by `bash current/check-docs.sh` and `tools/root_hygiene.py`.
+</details>

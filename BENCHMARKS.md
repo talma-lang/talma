@@ -1,0 +1,350 @@
+# Talma benchmarks
+
+Measurement rules are in `docs/PERFORMANCE_DISCIPLINE.md`. Each table below
+copies headline numbers from the committed record named in the row.
+`bash benchmarks/strings/run.sh` overwrites `tiers/talma_s4/RESULTS.md` and
+needs a quiet machine; the s4 rows below come from that run. The current
+correctness gate is `bash current/check-step.sh`; the m1 module/CLI tier adds
+no runtime benchmark row and its compile-time scaling record is in
+`tiers/talma_m1/FREEZE_READINESS.md`, the m2 entry-contract/args tier records derived
+complexity and instruments in `tiers/talma_m2/FREEZE_READINESS.md`, the m3
+bytes/path library tier records derived complexity and functional instruments
+in `tiers/talma_m3/FREEZE_READINESS.md`, and the m4 sys/io library tier adds no
+runtime benchmark row and records derived complexity and functional instruments
+in `tiers/talma_m4/FREEZE_READINESS.md`, the m5 env library tier adds no runtime
+benchmark row and records derived complexity and functional instruments in
+`tiers/talma_m5/FREEZE_READINESS.md`, the m6 stat library tier adds no runtime
+benchmark row and records derived complexity and functional instruments in
+`tiers/talma_m6/FREEZE_READINESS.md`, the m7 dir library tier adds no runtime
+benchmark row and records derived complexity and functional instruments in
+`tiers/talma_m7/FREEZE_READINESS.md`, and the m8 driver tier adds no runtime
+benchmark row, records shell-level driver acceptance only in
+`tiers/talma_m8/FREEZE_READINESS.md`, and makes no performance claim; the c1
+error-path types library tier adds no runtime benchmark row, records derived
+layout/allocation, complexity, and functional instruments in
+`tiers/talma_c1/FREEZE_READINESS.md`, and makes no performance claim; the c2
+growable byte Buffer library tier adds no runtime benchmark row, records
+derived complexity, layout/allocation, and functional instruments in
+`tiers/talma_c2/FREEZE_READINESS.md`, and makes no performance claim; the c3 i64
+Array library tier adds no runtime benchmark row, records derived complexity,
+layout/allocation, and functional instruments in
+`tiers/talma_c3/FREEZE_READINESS.md`, and makes no performance claim; the c4 i64
+ordering library tier adds no runtime benchmark row, records derived
+complexity, no-allocation, and functional instruments in
+`tiers/talma_c4/FREEZE_READINESS.md`, and makes no performance claim; the c5
+generic ordered Map library tier adds no runtime benchmark row, records
+derived complexity, allocation, and functional instruments in
+`tiers/talma_c5/FREEZE_READINESS.md`, and makes no performance claim; the c6
+generic ordered Set library tier adds no runtime benchmark row, records
+derived complexity, allocation, and functional instruments in
+`tiers/talma_c6/FREEZE_READINESS.md`, and makes no performance claim; the c7
+error-channel wrappers library tier adds no runtime benchmark row, records
+derived complexity, wrapper allocation, precheck order, and functional
+instruments in `tiers/talma_c7/FREEZE_READINESS.md`, and makes no performance
+claim; the o1 platform boundary library tier adds no runtime benchmark row,
+records derived boundary complexity, ABI/contract evidence, and functional
+instruments in `tiers/talma_o1/FREEZE_READINESS.md`, and makes no performance claim; the o2
+portable stream and environment library tier adds no runtime benchmark row,
+records derived stream/environment complexity and functional instruments in
+`tiers/talma_o2/FREEZE_READINESS.md`, and makes no performance claim; the o3
+portable filesystem library tier adds no runtime benchmark row, records derived
+filesystem complexity and functional instruments in
+`tiers/talma_o3/FREEZE_READINESS.md`, and makes no performance claim; the o4
+portable fallible-wrapper library tier adds no runtime benchmark row, records
+derived wrapper allocation/precheck complexity and functional instruments in
+`tiers/talma_o4/FREEZE_READINESS.md`, and makes no performance claim; the o5
+target-selection tier adds no runtime benchmark row, records compile-time
+scaling in `tiers/talma_o5/FREEZE_READINESS.md`, and makes no performance claim; the
+o6 platform CI matrix and closure tier adds no runtime benchmark row, records
+the closure and two-job CI matrix in `tiers/talma_o6/FREEZE_READINESS.md`, and makes
+no performance claim; the r1 policy, registry, and module-root decision tier
+adds no runtime benchmark row, records the policy, registry, and root decision
+in `tiers/talma_r1/FREEZE_READINESS.md`, and makes no performance claim; the r2
+numeric/float model and comparator total-order decision tier adds no runtime
+benchmark row, records the decision in `tiers/talma_r2/FREEZE_READINESS.md`, and
+makes no performance claim; the r3 owned and drop-tracked element storage
+decision tier adds no runtime benchmark row, records the decision and probe
+evidence in `tiers/talma_r3/FREEZE_READINESS.md` and `tiers/talma_r3/RESULTS.md`, and makes
+no performance claim; the r4 collection failure channel decision tier adds no
+runtime benchmark row, records the decision and probe evidence in
+`tiers/talma_r4/FREEZE_READINESS.md` and `tiers/talma_r4/RESULTS.md`, and makes no
+performance claim.
+
+## r5 proxy measurements
+
+r5 proxy headline: `R5-CANON` output equality held across AVL/B-tree/CHAMP/control for all four workloads/distributions/sizes; B-tree set was faster than AVL by more than 10% at the largest size in four of six set configurations (see table/deltas in `tiers/talma_r5/RESULTS.md`). These proxy workloads are prerequisite structure measurements, not phase-2 tool benchmarks and make no performance claim for `bdu` or `bjq`.
+
+Source: `tiers/talma_r5/RESULTS.md` (quiet-machine N=9, host and caps recorded there).
+
+## r6 view/slice probe record
+
+r6 is a correctness and probe tier: it adds no runtime benchmark row and makes no performance claim. The view/slice and boundary-aware semantics decision is `arcs/prereqs/VIEW-SEMANTICS.md`; the committed fixture, interposer, Valgrind, and trap evidence is in `tiers/talma_r6/RESULTS.md` (correctness-only; the gate has no wall-clock timing assertion). These probes are not phase-2 tool benchmarks.
+
+## r7 deep-stack-safety probe record
+
+r7 is a correctness and probe tier: it adds no runtime benchmark row and makes no performance claim. The deep-stack-safety strategy decision is `arcs/prereqs/DEEP-STACK.md`; the caged depth-ladder, output equality, interposer, and Valgrind evidence is in `tiers/talma_r7/RESULTS.md` (correctness-only; the gate has no wall-clock timing assertion). These probes are not phase-2 tool benchmarks.
+
+## r8 ownership model and compiler-as-customer probe record
+
+r8 is a decision and probe tier: it adds no runtime benchmark row and makes no performance claim. The ownership model decision is `arcs/prereqs/OWNERSHIP-MODEL.md`; the read-only compiler inventory is `tiers/talma_r8/COMPILER-INVENTORY.md`; the fixture outputs, interposer lines, Valgrind summaries, and T18 reuse CLIF/allocation evidence are in `tiers/talma_r8/RESULTS.md` (correctness-only; the gate has no wall-clock timing assertion). These probes are not phase-2 tool benchmarks.
+
+## r10 consolidation, policy/registry freeze, and closure record
+
+r10 is a decision and closure tier: it adds no runtime benchmark row, makes no performance claim, and records no phase-2 tool benchmark. The closure record is `arcs/prereqs/ARC-CLOSURE.md` with the consolidated final policy and registry, delivered tiers, measurements, decisions, and findings disposition; the tier records are `tiers/talma_r10/PROPOSAL.md` and `tiers/talma_r10/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records and probes are not phase-2 tool benchmarks.
+
+## x1 parent-support and gate-adaptation verification
+
+x1 is a bridge tier: it copies the r10 compiler source and seed byte-identically and changes no compiler source or behavior. It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x1/PROPOSAL.md` and `tiers/talma_x1/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks.
+
+## l1 module-loader same-name type/variant fix
+
+l1 is a single-file compiler loader-fix tier: it fixes the module loader so a data type's own variant may share the type name in file-root mode, produces the new seed `tiers/talma_l1/frozen.clif` (1120553 bytes), and adds no runtime benchmark row and no performance claim. The tier records are `tiers/talma_l1/PROPOSAL.md` and `tiers/talma_l1/FREEZE_READINESS.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x2 leaf extraction and first modular seed
+
+x2 is the first modular compiler tier: it extracts `cmp/base`, `cmp/bytes`, `cmp/types`, `cmp/diag`, and `cmp/names` into `tiers/talma_x2/lib/cmp/` verbatim, keeps the remaining forms in `tiers/talma_x2/src/compiler.talma`, and freezes the first modular seed `tiers/talma_x2/frozen.clif` (1225483 bytes). It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x2/PROPOSAL.md` and `tiers/talma_x2/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x3 front-end extraction
+
+x3 is the front-end extraction tier: it extracts `cmp/lexer`, `cmp/parser`, `cmp/data`, `cmp/prelude`, `cmp/mono`, and `cmp/elab` into `tiers/talma_x3/lib/cmp/` verbatim, keeps the remaining forms in `tiers/talma_x3/src/compiler.talma`, and freezes the front-end seed `tiers/talma_x3/frozen.clif` (1227801 bytes). It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x3/PROPOSAL.md` and `tiers/talma_x3/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`, `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x4 middle/back-end extraction
+
+x4 is the middle/back-end extraction tier: it extracts `cmp/unroll`, `cmp/borrow`, `cmp/reuse`, `cmp/rc`, `cmp/typecheck`, and `cmp/emit` into `tiers/talma_x4/lib/cmp/` verbatim, keeps the remaining forms in `tiers/talma_x4/src/compiler.talma`, and freezes the middle/back-end seed `tiers/talma_x4/frozen.clif` (1230571 bytes, sha256 `60d8ce6eac070c5a3e7ab43c3148c2c4c12343026918b1759bf7ec3ab9f8659d`). It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x4/PROPOSAL.md` and `tiers/talma_x4/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_x3/PROPOSAL.md`, `tiers/talma_x3/FREEZE_READINESS.md`, `tiers/talma_x3/check-step.sh`, `tiers/talma_x3/frozen.clif`, `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`, `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x5 loader extraction and complete module DAG
+
+x5 is the loader extraction tier: it extracts `cmp/loader` into `tiers/talma_x5/lib/cmp/` verbatim, leaves the root with `main` only, completes the 18-module DAG, and freezes the complete-DAG seed `tiers/talma_x5/frozen.clif` (1232448 bytes, sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`). It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x5/PROPOSAL.md` and `tiers/talma_x5/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_x4/PROPOSAL.md`, `tiers/talma_x4/FREEZE_READINESS.md`, `tiers/talma_x4/check-step.sh`, `tiers/talma_x4/frozen.clif`, `tiers/talma_x3/PROPOSAL.md`, `tiers/talma_x3/FREEZE_READINESS.md`, `tiers/talma_x3/check-step.sh`, `tiers/talma_x3/frozen.clif`, `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`, `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x6 loader-discriminating self-host fixed point
+
+x6 is a byte-identical copy tier: it copies all nineteen `talma_x5` source files and `tiers/talma_x5/frozen.clif` byte-identically into `tiers/talma_x6/`, freezes `tiers/talma_x6/frozen.clif` (1232448 bytes, sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`, byte-identical to `tiers/talma_x5/frozen.clif`), changes no compiler source or seed, and adds four `cmp/loader` fire-on-fault arms (`loader_mapping`, `loader_mangle`, `loader_search`, `loader_cycle`) with positive controls and before-failing x5 evidence. It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x6/PROPOSAL.md` and `tiers/talma_x6/FREEZE_READINESS.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_x5/PROPOSAL.md`, `tiers/talma_x5/FREEZE_READINESS.md`, `tiers/talma_x5/check-step.sh`, `tiers/talma_x5/frozen.clif`, `tiers/talma_x4/PROPOSAL.md`, `tiers/talma_x4/FREEZE_READINESS.md`, `tiers/talma_x4/check-step.sh`, `tiers/talma_x4/frozen.clif`, `tiers/talma_x3/PROPOSAL.md`, `tiers/talma_x3/FREEZE_READINESS.md`, `tiers/talma_x3/check-step.sh`, `tiers/talma_x3/frozen.clif`, `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`, `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## x7 compiler self-modularization closure record tier
+
+x7 is the closure record tier of the compiler self-modularization arc: it copies all nineteen `talma_x6` source files and `tiers/talma_x6/frozen.clif` byte-identically into `tiers/talma_x7/`, freezes `tiers/talma_x7/frozen.clif` (1232448 bytes, sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`, byte-identical to `tiers/talma_x6/frozen.clif` and `tiers/talma_x5/frozen.clif`), changes no compiler source or seed, adds `arcs/compiler/ARC-CLOSURE.md`, and closes the arc through `talma_x7`. It adds no runtime benchmark row and makes no performance claim. The tier records are `tiers/talma_x7/PROPOSAL.md` and `tiers/talma_x7/FREEZE_READINESS.md`; the closure record is `arcs/compiler/ARC-CLOSURE.md`; the approved arc proposal is `arcs/compiler/ARC-PROPOSAL.md`; the ladder amendment is `arcs/compiler/ARC-AMENDMENT.md`; retained tier records include `tiers/talma_x6/PROPOSAL.md`, `tiers/talma_x6/FREEZE_READINESS.md`, `tiers/talma_x6/check-step.sh`, `tiers/talma_x6/frozen.clif`, `tiers/talma_x5/PROPOSAL.md`, `tiers/talma_x5/FREEZE_READINESS.md`, `tiers/talma_x5/check-step.sh`, `tiers/talma_x5/frozen.clif`, `tiers/talma_x4/PROPOSAL.md`, `tiers/talma_x4/FREEZE_READINESS.md`, `tiers/talma_x4/check-step.sh`, `tiers/talma_x4/frozen.clif`, `tiers/talma_x3/PROPOSAL.md`, `tiers/talma_x3/FREEZE_READINESS.md`, `tiers/talma_x3/check-step.sh`, `tiers/talma_x3/frozen.clif`, `tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`, `tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`, `tiers/talma_x1/PROPOSAL.md`, and `tiers/talma_x1/FREEZE_READINESS.md`. The gate is correctness-only with no wall-clock timing assertion. These records are not phase-2 tool benchmarks and make no performance claim.
+
+## d1 surface decision tier
+
+d1 is the phase-1 item-4 surface decision tier: it copies all nineteen
+`talma_x7` source files and `tiers/talma_x7/frozen.clif` byte-identically into
+`tiers/talma_d1/`, freezes `tiers/talma_d1/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
+byte-identical to `tiers/talma_x7/frozen.clif`, `tiers/talma_x6/frozen.clif`, and
+`tiers/talma_x5/frozen.clif`), changes no compiler source or seed, and records the
+surface decision in `arcs/surface/SURFACE-DECISION.md` (keep s-expressions
+for the first tools; no parser/surface work scheduled; phase 1 item 5 next
+under the named-tool-need rule; phase 2 order `bdu`, `bfd`, `bjq`, `bgrep`
+retained). It adds no runtime benchmark row and makes no performance claim.
+The tier records are `tiers/talma_d1/PROPOSAL.md` and
+`tiers/talma_d1/FREEZE_READINESS.md`; the decision record is
+`arcs/surface/SURFACE-DECISION.md`; retained records include
+`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`,
+`tiers/talma_x7/check-step.sh`, `tiers/talma_x7/frozen.clif` (byte-identical to
+`tiers/talma_x5/frozen.clif`), `tiers/talma_x6/PROPOSAL.md`,
+`tiers/talma_x6/FREEZE_READINESS.md`, `tiers/talma_x6/check-step.sh`,
+`tiers/talma_x6/frozen.clif`, `tiers/talma_x5/PROPOSAL.md`,
+`tiers/talma_x5/FREEZE_READINESS.md`, `tiers/talma_x5/check-step.sh`,
+`tiers/talma_x5/frozen.clif`, `tiers/talma_x4/PROPOSAL.md`,
+`tiers/talma_x4/FREEZE_READINESS.md`, `tiers/talma_x4/check-step.sh`,
+`tiers/talma_x4/frozen.clif`, `tiers/talma_x3/PROPOSAL.md`,
+`tiers/talma_x3/FREEZE_READINESS.md`, `tiers/talma_x3/frozen.clif`,
+`tiers/talma_x2/PROPOSAL.md`, `tiers/talma_x2/FREEZE_READINESS.md`,
+`tiers/talma_l1/PROPOSAL.md`, `tiers/talma_l1/FREEZE_READINESS.md`,
+`tiers/talma_x1/PROPOSAL.md`, `tiers/talma_x1/FREEZE_READINESS.md`,
+`arcs/compiler/ARC-AMENDMENT.md`, and `arcs/compiler/ARC-PROPOSAL.md`. The
+gate is correctness-only with no wall-clock timing assertion. These records
+are not phase-2 tool benchmarks and make no performance claim.
+
+## h1 CI efficiency and policy hardening
+
+h1 is a CI policy and workflow tier: it copies all nineteen `talma_d1`
+source files and `tiers/talma_d1/frozen.clif` byte-identically into `tiers/talma_h1/`,
+freezes `tiers/talma_h1/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
+byte-identical to `tiers/talma_d1/frozen.clif`, `tiers/talma_x7/frozen.clif`,
+`tiers/talma_x6/frozen.clif`, and `tiers/talma_x5/frozen.clif`), changes no compiler
+source or seed, and adds the Cargo cache, pull-request-only concurrency
+cancel, changed-file classifier, static docs policy checker, and H1a-H1e gate
+arms. The tier gate is `bash tiers/talma_h1/check-step.sh`; the static docs check is
+`bash tiers/talma_h1/check-docs.sh`. It adds no runtime benchmark row and makes no
+performance claim. The tier records are `tiers/talma_h1/PROPOSAL.md` and
+`tiers/talma_h1/FREEZE_READINESS.md`; retained records include
+`tiers/talma_d1/PROPOSAL.md`, `tiers/talma_d1/FREEZE_READINESS.md`, and
+`tiers/talma_d1/check-step.sh`. The gate is correctness-only with no wall-clock
+timing assertion. These records are not phase-2 tool benchmarks and make no
+performance claim.
+
+## h2 repository hygiene, findings register, and root hygiene
+
+The `talma_h2` tier is a repository hygiene, findings register, and root hygiene
+tier: it copies all nineteen `talma_h1` compiler source files and
+`tiers/talma_h1/frozen.clif` byte-identically into `current/`, freezes
+`current/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
+byte-identical to `tiers/talma_h1/frozen.clif`, `tiers/talma_d1/frozen.clif`, and the
+retained seeds), and changes no compiler source or seed. It adds the tracked
+findings register `docs/FINDINGS.md`, the findings validator
+`current/test/findings_policy.py`, the root-hygiene checker
+`tools/root_hygiene.py`, the compressed README front door, and the H2 gate
+arms. The current correctness gate is `bash current/check-step.sh`; the
+static documentation, findings, and root-hygiene check is
+`bash current/check-docs.sh`. It adds no runtime benchmark row and makes no
+performance claim; the compiler benchmark baseline and
+`benchmarks/compiler/` are deferred to the following increment and this
+tier makes no compiler benchmark claim. The tier records are
+`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`; retained records
+include `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`,
+`tiers/talma_h1/check-step.sh`, `tiers/talma_h1/frozen.clif`, `tiers/talma_d1/PROPOSAL.md`,
+`tiers/talma_d1/FREEZE_READINESS.md`, and `tiers/talma_d1/check-step.sh`. The gate is
+correctness-only with no wall-clock timing assertion. These records are not
+phase-2 tool benchmarks and make no performance claim.
+
+## Common conditions
+
+The strings arc records (`benchmarks/strings/RESULTS.md`,
+`tiers/talma_s1/RESULTS.md`, `tiers/talma_s2/RESULTS.md`, `tiers/talma_s3/RESULTS.md`,
+`tiers/talma_s4/RESULTS.md`) report
+the same machine and toolchain: AMD Ryzen 9 9950X3D 16-Core Processor, 32
+cores, Linux 7.3.8-378.current, Solus 4.9 Serenity, gcc 15.2.1 20260604,
+rustc 1.93.0, valgrind-3.25.0 where used, and perf 7.3.8 where used. Each
+script checks for no process above 5% CPU at start, times best-of-9 with
+`python3 time.perf_counter` around one exec, checks output equality with
+`cmp` before timing, applies a 32 GB vmem (`RLIMIT_AS`) and 60 s per-process
+cap to runs, and applies a 4 GB vmem cap to compiles. Ratios use medians.
+Each file records its empty-process instrument floor and its instrument
+limits. The legacy record `tiers/talma_tier23/BENCHMARK_MATRIX.md` (tier23,
+2026-06-10) reports best-of-9 on one quiet machine, Talma release
+(`rcDebug=0`, `unrollDepth=1`), C at `-O0` and `-O2`, Rust at `-O`, and
+benchmark runs under a 32 GB vmem cap. Full conditions are in each source
+file.
+
+## Legacy five-workload matrix
+
+Source: `tiers/talma_tier23/BENCHMARK_MATRIX.md` (tier23, 2026-06-10, committed
+2026-06-10). This is the latest committed record for these five workloads;
+the strings tiers did not re-run them. `BASELINE.md` is an earlier
+pre-polymorphism snapshot and differs on some rows, for example the large
+live set ratio (2.0x vs 2.3x C-O0); the numbers here come from the tier23
+record.
+
+| workload | Talma | C-O0 | C-O2 | Rust-O | T/C-O0 | T/C-O2 | T/Rust |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| W1 churn (reuse) | 3.12s | 2.17s | 1.89s | 2.36s | 1.4× | 1.7× | 1.3× |
+| W2 fib (recursion) | 0.063s | 0.109s | 0.027s | 0.062s | 0.6× | 2.3× | 1.0× |
+| W3 loop (tail-recursive) | 0.356s | 0.529s | 0.358s | 0.356s | 0.7× | 1.0× | 1.0× |
+| W4 build+fold (no reuse) | 2.28s | 1.03s | 0.91s | 1.03s | 2.2× | 2.5× | 2.2× |
+| W5 deep (live-set 1M) | 0.023s | 0.010s | 0.011s | 0.011s | 2.3× | 2.2× | 2.2× |
+
+The source notes W3 C-O2 and Rust use run-the-loop forms (`volatile`/
+`black_box`) so the loop is not eliminated. Its memory statement is W5 peak
+32 MB = 32 B × 1M cells in the byte-exact the reference project layout at scale, and its
+summary records memory as won across the arc: flat, no-GC, C-class, and
+about 1000× under Java/Scala (qualitative). The matrix summary prose calls
+churn faster than Rust, while its table records Talma 3.12s and Rust 2.36s
+(T/Rust 1.3×); `BENCHMARKS.md` uses the table values. The matrix file is
+outside this PR's scope and the prose-and-table conflict is recorded as a
+tracked finding.
+
+## Strings arc headline results
+
+Rows use the largest measured size per workload. Smaller sizes, controls,
+scaling tables, and instrument limits stay in the tier files. Size units are
+recorded in each tier file (`utf8_ops` input bytes, `json_escape_ops` escape
+counts).
+
+| record (date) | workload | size | Talma med (s) | C-O0 med (s) | C-O2 med (s) | Rust med (s) | T/C-O0 | T/C-O2 | T/Rust |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| `benchmarks/strings/RESULTS.md` (2026-12-18, P1b seed) | wc_bytes | 100000000 | 0.164344 | 0.214272 | 0.064260 | 0.064242 | 0.77x | 2.56x | 2.56x |
+| `benchmarks/strings/RESULTS.md` (2026-12-18, P1b seed) | build_fmt | 20000000 | 0.865435 | 0.965655 | 0.665102 | 0.615104 | 0.90x | 1.30x | 1.41x |
+| `tiers/talma_s1/RESULTS.md` (2026-12-19) | str_ops | 2000000 | 0.114429 | 0.064451 | 0.064412 | 0.032295 | 1.78x | 1.78x | 3.54x |
+| `tiers/talma_s1/RESULTS.md` (2026-12-19) | wc_str | 100000000 | 0.315045 | 0.214788 | 0.064654 | 0.064638 | 1.47x | 4.87x | 4.87x |
+| `tiers/talma_s2/RESULTS.md` (2026-12-19) | view_ops | 20000000 | 0.064193 | 0.063951 | 0.031990 | 0.032033 | 1.00x | 2.01x | 2.00x |
+| `tiers/talma_s3/RESULTS.md` (2026-12-19) | utf8_ops | 20000000 | 0.064218 | 0.064124 | 0.032077 | 0.032092 | 1.00x | 2.00x | 2.00x |
+| `tiers/talma_s3/RESULTS.md` (2026-12-19) | json_escape_ops | 20000000 | 0.264468 | 0.364616 | 0.114318 | 0.164337 | 0.73x | 2.31x | 1.61x |
+| `tiers/talma_s4/RESULTS.md` (2026-12-19) | format_ops | 20000000 | 2.667599 | 2.367450 | 1.716490 | 1.015554 | 1.13x | 1.55x | 2.63x |
+| `tiers/talma_s4/RESULTS.md` (2026-12-19) | build_fmt_s4 | 20000000 | 1.165459 | 0.965514 | 0.664894 | 0.614839 | 1.21x | 1.75x | 1.90x |
+
+Memory, peak-RSS, and allocation headlines stated by the sources:
+
+- `tiers/talma_s2/RESULTS.md`: view construction adds 80 requested bytes (two
+  40-byte view cells) independent of n; the 20000000 peak RSS is 40420 KiB
+  for Talma against 40676, 40904, and 41232 KiB for C-O0, C-O2, and Rust.
+- `tiers/talma_s3/RESULTS.md`: the 20000000 peak RSS is 40356 KiB for `utf8_ops`
+  (C-O0 40416, C-O2 40420, Rust 41164) and 118620 KiB for `json_escape_ops`
+  (C-O0 119192, C-O2 118940, Rust 119508); the interposer at 200000 records
+  `3 3 0 400088` for `utf8_ops` and `3 3 0 1200068` for `json_escape_ops`.
+- `tiers/talma_s1/RESULTS.md`: A7 records 1.00 malloc and 26.50 requested bytes per
+  string for shape (b) against 2.00 mallocs and 34.50 bytes for shape (a);
+  the 100000000 `wc_str` peak RSS is 196692 KiB for Talma against 99420 KiB
+  for C-O0 and C-O2 and 99888 KiB for Rust.
+- `benchmarks/strings/RESULTS.md`: records no peak RSS or interposer
+  measurement.
+- `tiers/talma_s4/RESULTS.md`: `format_ops_raw` is a pattern-specific raw control,
+  not a peer-ratio row. At 200000, 2000000, and 20000000 records it matches
+  `format_ops` output and records instruction deltas of 345000771,
+  3450000921, and 34500002556 (1725.004, 1725.000, and 1725.000 per record);
+  at 20000000 records the wall medians are 1.766530 s raw against 2.667591 s
+  format_ops (raw/helper 0.66x). The 20000000 peak RSS is 1155848 KiB for
+  `format_ops` (C-O0 1156104, C-O2 1156340, Rust 1156596) and 496572 KiB for
+  `build_fmt_s4` (C-O0 496288, C-O2 496292, Rust 496780). Interposer at
+  200000 records: `format_ops` and `format_ops_raw` 2 2 0 14400128,
+  `build_fmt_s4` 2 2 0 9600128, `w8_format_pure` 0 0 0 0, `w8_conv` 1 1 0 26,
+  `w4_bjq` 1 1 0 48. Valgrind reports 0 errors on 7 fixtures.
+
+## Reading by track
+
+- Legacy five-workload (`tiers/talma_tier23/BENCHMARK_MATRIX.md`, 2026-06-10):
+  Talma beats unoptimized C on fib (0.6×) and the scalar loop (0.7×), ties
+  Rust on fib and the scalar loop (1.0×), is 1.3× Rust on churn (3.12s vs
+  2.36s; Talma is 1.3× the Rust time), and is 2.2×-2.3× C-O0 on the two
+  allocation-without-reuse workloads.
+- Pre-feature baseline (`benchmarks/strings/RESULTS.md`, 2026-12-18):
+  the raw-buffer P1b fixtures are below C-O0 at the largest sizes (0.77×
+  `wc_bytes`, 0.90× `build_fmt`) and slower than C-O2 and Rust on both.
+- Strings s1 (`tiers/talma_s1/RESULTS.md`, 2026-12-19): at the largest sizes
+  `str_ops` is 1.78× C-O0 and 3.54× Rust, and `wc_str` is 1.47× C-O0 and
+  4.87× Rust; A6 measures a constant 18.797-18.821 retired instructions per
+  byte checked-accessor delta.
+- Views s2 (`tiers/talma_s2/RESULTS.md`, 2026-12-19): `view_ops` at 20000000 is
+  1.00× C-O0, 2.01× C-O2, and 2.00× Rust, with a fixed 80-byte view addition
+  independent of length.
+- UTF-8/JSON s3 (`tiers/talma_s3/RESULTS.md`, 2026-12-19): at 20000000 `utf8_ops`
+  is 1.00× C-O0 and 2.00× C-O2/Rust; `json_escape_ops` is 0.73× C-O0, 2.31×
+  C-O2, and 1.61× Rust.
+- Formatting s4 (`tiers/talma_s4/RESULTS.md`, 2026-12-19): at 20000000 records
+  `format_ops` is 1.13× C-O0, 1.55× C-O2, and 2.63× Rust; `build_fmt_s4` is
+  1.21× C-O0, 1.75× C-O2, and 1.90× Rust. The raw control adds a constant
+  1725.000 instructions/record delta with a 0.66× raw/helper wall ratio at
+  20000000 records.
+
+## Caveats
+
+- Each record is single-machine, single-session, best-of-9.
+- Timing includes process start; the smallest rows can be floor-influenced.
+  The recorded empty-process instrument floors are 0.001589 s baseline,
+  0.001848 s s1, 0.001592 s s2, 0.001585 s s3, and 0.001591 s s4.
+- Ratios use medians and are copied from the committed tables (two-decimal
+  rounding for the strings records; one-decimal rounding in the legacy
+  matrix). Recomputing the legacy matrix from its three-decimal displayed
+  times reproduces every ratio cell except W5 T/C-O2 and T/Rust (committed
+  2.2×, displayed-times quotient 2.1×).
+- C and Rust peers are idiomatic; flags are C `-O0` and `-O2`, Rust `-O`, as
+  recorded in each file.
+- Peak RSS, interposer, perf, and Valgrind runs are separate passes from
+  timing; Valgrind cannot see RC imbalance.
+- The s4 increment measured only the s4 workloads; the legacy matrix and
+  prior strings records were not re-run.
+
+## Full records
+
+- `benchmarks/strings/RESULTS.md`
+- `tiers/talma_s1/RESULTS.md`
+- `tiers/talma_s2/RESULTS.md`
+- `tiers/talma_s3/RESULTS.md`
+- `tiers/talma_s4/RESULTS.md`
+- `tiers/talma_tier23/BENCHMARK_MATRIX.md`
+- `docs/PERFORMANCE_DISCIPLINE.md`
+
+This file and `README.md` are updated whenever a merged tier changes the
+current gate, build/run commands, or headline numbers.

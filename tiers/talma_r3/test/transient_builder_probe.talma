@@ -1,0 +1,25 @@
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn makeOwned () (Result String Error)
+  (let s "hello"
+    (let b0 (bufNew 4)
+      (let b1 (bufAppendString b0 s)
+        (let r (bufToString b1)
+          (let f (bufFree b1)
+            r))))))
+
+(defn main () i32
+  (let r
+    (let res (makeOwned)
+      (match res
+        ((Ok String Error s) (let n (stringLen s) (mustEq n 5)))
+        ((Err String Error e) (match e ((InvalidUtf8) (exit 2)) (_ (exit 3))))
+        (_ (exit 4))))
+    (if (icmpEq r 0) 0 1)))

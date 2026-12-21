@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box) (b Box)))
+(defn pairA ((p Pair)) i64 (mkPA p))
+(defn g () i64
+  (let p (let b (mk 7)
+            (mkP b b))
+    (mkX (pairA p))))
+(defn main () i32 (exit (g)))

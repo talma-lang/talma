@@ -1,0 +1,27 @@
+; T22 §4 dual hazard: a self-direct-tail-recursive loop that CARRIES a
+; drop-tracked value across iterations as a BORROW (reads a field each
+; iteration, does not consume it), surviving all N iterations, then consumes
+; it exactly once at the base case. This catches an OVER-eager per-iteration
+; drop under repetition (the dual of the leak hazard): if loop-conversion
+; introduced a drop of `keep` inside the loop body, iteration 2 would touch a
+; freed cell — UAF / dec-below-zero, caught by the rc-guard (exit 134/135) or
+; poison segv (139).
+;
+; Correct behaviour: 1 malloc (the Box), 1 free (the single consume at base),
+; LIVE 0, exit 0. Must match between T21 and T22 — loop-conversion preserves
+; the borrow accounting, it does not add or remove a drop.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn consumeBox ((b Box)) i64 (let v (mkX b) (let _ (talmaDropBox b) v)))
+(defn loopBorrow ((keep Box) (n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      (let last (mkX keep)
+        (let _ (talmaDropBox keep)
+          (iadd acc last)))
+      (let cur (mkX keep)
+        (loopBorrow keep (isub n 1) (iadd acc 0)))))
+(defn main () i32
+  (let b (mk 0)
+    (let r (loopBorrow b 50000 0)
+      (exit r))))

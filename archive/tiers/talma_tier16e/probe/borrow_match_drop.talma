@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Node (Leaf (v i64)) (Branch (l i64) (r i64)))
+(defn inspect ((n Node) (k i64)) i64
+  (match n
+    ((Leaf v) v)
+    (_ 0)))
+(defn nodeV ((n Node)) i64 (match n ((Leaf v) v) (_ 99)))
+(defn g ((n Node)) i64
+  (let _ (inspect n 1)
+    (let _ (inspect n 2)
+      (nodeV n))))
+(defn main () i32 (exit (g (leaf 7))))

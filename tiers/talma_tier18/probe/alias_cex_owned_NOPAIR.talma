@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn useTail ((t Lst)) i64 (match t ((Cons h tt) h) (_ 0)))
+(defn f ((n i64)) i64
+  (let g (buildLA n)        ; g owned frame-local
+    (let t (consT g)        ; t = consT(g), aliases g's spine. g DEAD after this -> T16k drops g
+      (useTail t))))         ; t used AFTER g's drop -> UAF if consT inc elided
+(defn main () i32 (exit (f 5)))

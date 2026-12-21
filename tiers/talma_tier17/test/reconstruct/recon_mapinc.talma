@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn buildLA ((k i64)) Lst (if (icmpEq k 0) (nil) (let xs0 (buildLA (isub k 1)) (cons k xs0))))
+(defn mapInc ((xs Lst)) Lst (match xs ((Cons h t) (cons (iadd h 1) (mapInc t))) (_ (nil))))
+(defn loop ((iters i64) (acc i64)) i64
+  (if (icmpEq iters 0) acc
+    (let xs (buildLA 50)
+      (let ys (mapInc xs)
+        (loop (isub iters 1) (iadd acc 1))))))   ; both xs, ys dead -> frame-drops
+(defn main () i32 (let r (loop 1000 0) (exit (isub r (imul (idiv r 251) 251)))))

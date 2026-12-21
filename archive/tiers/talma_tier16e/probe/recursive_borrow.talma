@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; loop borrows b, threads it via tail-call, base case returns 0 (b absent).
+(defn loop ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      0
+      (let _ (mkX b)
+        (loop b (isub i 1)))))
+(defn g ((b Box)) i64
+  (let _ (loop b 3)
+    (mkX b)))
+(defn main () i32 (exit (g (mk 7))))

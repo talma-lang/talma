@@ -1,0 +1,237 @@
+(export r5ArgInt r5CodeFor r5MakeKey r5KeyForOp r5BuildValue r5UpdateValue r5UpdateOp r5DeleteOp
+        r5BufInit r5BufPut r5BufGet r5BufClear r5BufScan r5FreeBuf r5AccumOrdered r5AccumIter
+        r5ResetCounters r5ResetIter r5GetCount r5GetSum r5GetChecksum r5GetIterChecksum
+        r5WriteOutput r5Accum r5ChampAccum r5VerifyCheck)
+(use "std/args")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes r5kbuf "............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(bytes r5obuf "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(bytes r5arg "................................................................")
+; state: 0 buf ptr, 8 count, 16 sum, 24 checksum, 32 iter_checksum
+(bytes r5state "................................................................")
+(bytes r5litBdu "srv/bdu/common/\0")
+(bytes r5litBjm "object.member.\0")
+(bytes r5litSch "schema.field.\0")
+(bytes r5oId "R5-ID workload=\0")
+(bytes r5oCan "R5-CANON workload=\0")
+(bytes r5oShape " shape=\0")
+(bytes r5oN " n=\0")
+(bytes r5oDist " dist=\0")
+(bytes r5oSurv " survive=\0")
+(bytes r5oSum " sum=\0")
+(bytes r5oCk " checksum=\0")
+(bytes r5oNl "\n\0")
+(bytes r5oIter "R5-ITER workload=\0")
+(bytes r5oIterCk " iter_checksum=\0")
+(defn r5Load8 ((p ptr)) i64 (iand (loadI8 p) 255))
+(defn r5Put8 ((p ptr) (b i64)) i64 (let _ (storeI8 (iand b 255) p) 0))
+(defn r5Put64 ((p ptr) (v i64)) i64 (let _ (storeI64 v p) 0))
+(defn r5Load64 ((p ptr)) i64 (loadI64 p))
+(defn r5ScanZero ((p ptr) (cap i64) (i i64)) i64
+  (if (icmpGe i cap) i
+    (if (icmpEq (r5Load8 (iadd p i)) 0) i
+      (r5ScanZero p cap (iadd i 1)))))
+(defn r5ParseDigits ((p ptr) (n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n) acc
+    (let d (isub (r5Load8 (iadd p i)) 48)
+      (if (ior (icmpLt d 0) (icmpGt d 9)) -1
+        (r5ParseDigits p n (iadd i 1) (iadd (imul acc 10) d))))))
+(defn r5ArgInt ((argc i64) (argv ptr) (idx i64)) i64
+  (let rc (argInto argc argv idx (addrOf r5arg) 60)
+    (if (icmpLt rc 0) -1
+      (r5ParseDigits (addrOf r5arg) rc 0 0))))
+(defn r5PutDigit6 ((v i64) (off i64)) i64
+  (let _ (r5Put8 (iadd (addrOf r5kbuf) off) (iadd 48 (irem (idiv v 100000) 10)))
+    (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 1)) (iadd 48 (irem (idiv v 10000) 10)))
+      (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 2)) (iadd 48 (irem (idiv v 1000) 10)))
+        (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 3)) (iadd 48 (irem (idiv v 100) 10)))
+          (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 4)) (iadd 48 (irem (idiv v 10) 10)))
+            (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 5)) (iadd 48 (irem v 10)))
+              (iadd off 6))))))))
+(defn r5PutDigit10 ((v i64) (off i64)) i64
+  (let _ (r5Put8 (iadd (addrOf r5kbuf) off) (iadd 48 (irem (idiv v 1000000000) 10)))
+    (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 1)) (iadd 48 (irem (idiv v 100000000) 10)))
+      (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 2)) (iadd 48 (irem (idiv v 10000000) 10)))
+        (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 3)) (iadd 48 (irem (idiv v 1000000) 10)))
+          (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 4)) (iadd 48 (irem (idiv v 100000) 10)))
+            (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 5)) (iadd 48 (irem (idiv v 10000) 10)))
+              (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 6)) (iadd 48 (irem (idiv v 1000) 10)))
+                (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 7)) (iadd 48 (irem (idiv v 100) 10)))
+                  (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 8)) (iadd 48 (irem (idiv v 10) 10)))
+                    (let _ (r5Put8 (iadd (addrOf r5kbuf) (iadd off 9)) (iadd 48 (irem v 10)))
+                      (iadd off 10))))))))))))
+(defn r5PutByte ((b i64) (off i64)) i64
+  (let _ (r5Put8 (iadd (addrOf r5kbuf) off) b) (iadd off 1)))
+(defn r5PutLit ((lit ptr) (off i64)) i64
+  (if (icmpEq (r5Load8 lit) 0) off
+    (r5PutLit (iadd lit 1) (r5PutByte (r5Load8 lit) off))))
+(defn r5FillPath ((code i64) (len i64) (off i64) (p i64)) i64
+  (if (icmpGe p len) off
+    (let b (if (iand (icmpGt p 0) (icmpEq (irem p 5) 4))
+                47
+                (iadd 97 (irem (iadd (imul code 31) (imul p 17)) 26)))
+      (r5FillPath code len (r5PutByte b off) (iadd p 1)))))
+(defn r5FillShort ((code i64) (len i64) (off i64) (p i64)) i64
+  (if (icmpGe p len) off
+    (let b (iadd 97 (irem (iadd (iadd (imul code 13) (imul p 7)) 3) 26))
+      (r5FillShort code len (r5PutByte b off) (iadd p 1)))))
+(defn r5FillLong ((code i64) (len i64) (off i64) (p i64)) i64
+  (if (icmpGe p len) off
+    (let m (irem p 7)
+      (let b (if (icmpEq m 5) 195
+               (if (icmpEq m 6) 169
+                 (iadd 97 (irem (iadd (imul code 11) (imul p 5)) 26))))
+        (r5FillLong code len (r5PutByte b off) (iadd p 1))))))
+(defn r5MakeKey ((workload i64) (dist i64) (code i64) (n i64)) String
+  (if (icmpEq workload 1)
+      (let cv (iadd (imul code 48271) 7)
+        (let dev (idiv cv 100000000)
+          (let ino (irem cv 100000000)
+            (let off (r5PutDigit10 dev 0)
+              (let off2 (r5PutByte 58 off)
+                (let end (r5PutDigit10 ino off2)
+                  (stringCopy (addrOf r5kbuf) end)))))))
+      (let off0 (r5PutDigit6 code 0)
+        (let off (r5PutByte 47 off0)
+          (if (icmpEq workload 0)
+              (if (icmpEq dist 1)
+                  (let pfx (r5PutLit (addrOf r5litBdu) off)
+                    (let slen (iadd 1 (irem (iadd (imul code 13) 5) 39))
+                      (let e (r5FillShort code slen pfx 0)
+                        (stringCopy (addrOf r5kbuf) e))))
+                  (let tlen (iadd 1 (irem (iadd (iadd (imul code 37) (imul dist 11)) 9) 57))
+                    (let e (r5FillPath code tlen off 0)
+                      (stringCopy (addrOf r5kbuf) e))))
+              (if (icmpEq workload 2)
+                  (if (icmpEq dist 2)
+                      (let slen (iadd 1000 (irem (iadd (imul code 13) 7) 18))
+                        (let e (r5FillLong code slen off 0)
+                          (stringCopy (addrOf r5kbuf) e)))
+                      (if (icmpEq dist 1)
+                          (let pfx (r5PutLit (addrOf r5litBjm) off)
+                            (let slen (iadd 1 (irem (iadd (imul code 11) 3) 8))
+                              (let e (r5FillShort code slen pfx 0)
+                                (stringCopy (addrOf r5kbuf) e))))
+                          (let slen (iadd 1 (irem (iadd (imul code 17) 1) 4))
+                            (let e (r5FillShort code slen off 0)
+                              (stringCopy (addrOf r5kbuf) e)))))
+                  (if (icmpEq dist 1)
+                      (let pfx (r5PutLit (addrOf r5litSch) off)
+                        (let slen (iadd 1 (irem (iadd (imul code 7) 1) 6))
+                          (let e (r5FillShort code slen pfx 0)
+                            (stringCopy (addrOf r5kbuf) e))))
+                      (let slen (iadd 1 (irem (iadd (imul code 19) 2) 3))
+                        (let e (r5FillShort code slen off 0)
+                          (stringCopy (addrOf r5kbuf) e))))))))))
+(defn r5IsDup ((workload i64) (dist i64)) i64
+  (ior (iand (icmpEq workload 1) (icmpEq dist 2))
+       (ior (iand (icmpEq workload 2) (icmpEq dist 3))
+            (iand (icmpEq workload 3) (icmpEq dist 2)))))
+(defn r5DupCode ((i i64)) i64
+  (if (icmpEq (irem i 4) 3)
+      (let p (isub i 1)
+        (if (icmpEq (irem p 4) 3) (r5DupCode p)
+          (isub p (idiv (iadd p 1) 4))))
+      (isub i (idiv (iadd i 1) 4))))
+(defn r5CodeFor ((workload i64) (dist i64) (i i64) (n i64)) i64
+  (if (icmpEq (r5IsDup workload dist) 1)
+      (r5DupCode i)
+      (if (iand (icmpEq workload 0) (icmpEq dist 0))
+          (iand (iadd (imul i 48271) 7) (isub n 1))
+          (if (ior (iand (icmpEq workload 0) (icmpEq dist 2))
+                   (iand (icmpEq workload 1) (icmpEq dist 1)))
+              (isub (isub n 1) i)
+              i))))
+(defn r5KeyForOp ((workload i64) (dist i64) (i i64) (n i64)) String
+  (r5MakeKey workload dist (r5CodeFor workload dist i n) n))
+(defn r5BuildValue ((code i64) (i i64)) i64
+  (iadd (imul code 3) (iadd 11 (irem i 7))))
+(defn r5UpdateValue ((code i64)) i64
+  (iadd (imul code 5) 777))
+(defn r5UpdateOp ((dist i64) (j i64) (n i64)) i64
+  (irem (iadd (imul j 10) 3) n))
+(defn r5DeleteOp ((dist i64) (j i64) (n i64)) i64
+  (irem (iadd (imul j 7) 1) n))
+(defn r5MixStep ((h i64) (code i64) (val i64)) i64
+  (let h1 (iadd (imul h 1099511628211) (iadd code 17))
+    (iadd (imul h1 1099511628211) (iadd val 31))))
+(defn r5ResetCounters () i64
+  (let _ (r5Put64 (iadd (addrOf r5state) 8) 0)
+    (let _ (r5Put64 (iadd (addrOf r5state) 16) 0)
+      (let _ (r5Put64 (iadd (addrOf r5state) 24) 0)
+        (let _ (r5Put64 (iadd (addrOf r5state) 32) 0) 0)))))
+(defn r5ResetIter () i64
+  (let _ (r5Put64 (iadd (addrOf r5state) 32) 0) 0))
+(defn r5AccumOrdered ((code i64) (val i64)) i64
+  (let c (r5Load64 (iadd (addrOf r5state) 8))
+    (let s (r5Load64 (iadd (addrOf r5state) 16))
+      (let h (r5Load64 (iadd (addrOf r5state) 24))
+        (let _ (r5Put64 (iadd (addrOf r5state) 8) (iadd c 1))
+          (let _ (r5Put64 (iadd (addrOf r5state) 16) (iadd s val))
+            (let _ (r5Put64 (iadd (addrOf r5state) 24) (r5MixStep h code val)) 0)))))))
+(defn r5AccumIter ((code i64) (val i64)) i64
+  (let c (r5Load64 (iadd (addrOf r5state) 8))
+    (let s (r5Load64 (iadd (addrOf r5state) 16))
+      (let h (r5Load64 (iadd (addrOf r5state) 32))
+        (let _ (r5Put64 (iadd (addrOf r5state) 8) (iadd c 1))
+          (let _ (r5Put64 (iadd (addrOf r5state) 16) (iadd s val))
+            (let _ (r5Put64 (iadd (addrOf r5state) 32) (iadd (imul h 1099511628211) (iadd code val))) 0)))))))
+(defn r5FillSent ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI64 -1 (iadd p (imul i 8)))
+      (r5FillSent p n (iadd i 1)))))
+(defn r5BufInit ((n i64)) i64
+  (let p (malloc (imul (iadd n 1) 8))
+    (let _ (r5Put64 (addrOf r5state) p)
+      (let _ (r5FillSent p n 0) 0))))
+(defn r5BufPut ((code i64) (val i64)) i64
+  (let p (r5Load64 (addrOf r5state))
+    (let _ (storeI64 val (iadd p (imul code 8))) 0)))
+(defn r5BufGet ((code i64)) i64
+  (let p (r5Load64 (addrOf r5state))
+    (if (icmpEq p 0) -1 (loadI64 (iadd p (imul code 8))))))
+(defn r5BufClear ((code i64)) i64
+  (let p (r5Load64 (addrOf r5state))
+    (let _ (storeI64 -1 (iadd p (imul code 8))) 0)))
+(defn r5FreeBuf () i64
+  (let p (r5Load64 (addrOf r5state))
+    (if (icmpEq p 0) 0
+      (let _ (free p)
+        (let _ (r5Put64 (addrOf r5state) 0) 0)))))
+(defn r5ScanBuf ((p ptr) (n i64) (i i64) (cnt i64) (sum i64) (h i64)) i64
+  (if (icmpGe i n)
+      (let _ (r5Put64 (iadd (addrOf r5state) 8) cnt)
+        (let _ (r5Put64 (iadd (addrOf r5state) 16) sum)
+          (let _ (r5Put64 (iadd (addrOf r5state) 24) h) 0)))
+      (let v (loadI64 (iadd p (imul i 8)))
+        (if (icmpLt v 0)
+            (r5ScanBuf p n (iadd i 1) cnt sum h)
+            (r5ScanBuf p n (iadd i 1) (iadd cnt 1) (iadd sum v) (r5MixStep h i v))))))
+(defn r5BufScan ((n i64)) i64
+  (let p (r5Load64 (addrOf r5state))
+    (if (icmpEq p 0) 0
+      (r5ScanBuf p n 0 0 0 0))))
+(defn r5Accum ((mode i64) (code i64) (val i64)) i64
+  (if (icmpEq mode 2) (r5AccumIter code val) (r5AccumOrdered code val)))
+(defn r5ChampAccum ((mode i64) (code i64) (val i64)) i64
+  (if (icmpEq mode 2) (r5AccumIter code val) (r5BufPut code val)))
+(defn r5GetCount () i64 (r5Load64 (iadd (addrOf r5state) 8)))
+(defn r5GetSum () i64 (r5Load64 (iadd (addrOf r5state) 16)))
+(defn r5GetChecksum () i64 (r5Load64 (iadd (addrOf r5state) 24)))
+(defn r5GetIterChecksum () i64 (r5Load64 (iadd (addrOf r5state) 32)))
+(defn r5OutByte ((b i64) (pos i64)) i64
+  (let _ (storeI8 (iand b 255) (iadd (addrOf r5obuf) pos))
+    (iadd pos 1)))
+(defn r5OutLit ((s ptr) (pos i64)) i64
+  (if (icmpEq (r5Load8 s) 0) pos
+    (r5OutLit (iadd s 1) (r5OutByte (r5Load8 s) pos))))
+(defn r5PutInt ((v i64) (pos i64)) i64
+  (formatInt v (addrOf r5obuf) pos 640))
+(defn r5WriteOutput ((workload i64) (shape i64) (n i64) (dist i64) (mode i64)) i64
+  (if (icmpEq mode 2) (let z0 (r5OutLit (addrOf r5oIter) 0) (let z1 (r5PutInt workload z0) (let z2 (r5OutLit (addrOf r5oShape) z1) (let z3 (r5PutInt shape z2) (let z4 (r5OutLit (addrOf r5oN) z3) (let z5 (r5PutInt n z4) (let z6 (r5OutLit (addrOf r5oDist) z5) (let z7 (r5PutInt dist z6) (let z8 (r5OutLit (addrOf r5oIterCk) z7) (let z9 (r5PutInt (r5GetIterChecksum) z8) (let z10 (r5OutLit (addrOf r5oNl) z9) (write 1 (addrOf r5obuf) z10)))))))))))) (let _ (let z0 (r5OutLit (addrOf r5oId) 0) (let z1 (r5PutInt workload z0) (let z2 (r5OutLit (addrOf r5oShape) z1) (let z3 (r5PutInt shape z2) (let z4 (r5OutLit (addrOf r5oN) z3) (let z5 (r5PutInt n z4) (let z6 (r5OutLit (addrOf r5oDist) z5) (let z7 (r5PutInt dist z6) (let z8 (r5OutLit (addrOf r5oNl) z7) (write 1 (addrOf r5obuf) z8)))))))))) (let z0 (r5OutLit (addrOf r5oCan) 0) (let z1 (r5PutInt workload z0) (let z2 (r5OutLit (addrOf r5oN) z1) (let z3 (r5PutInt n z2) (let z4 (r5OutLit (addrOf r5oDist) z3) (let z5 (r5PutInt dist z4) (let z6 (r5OutLit (addrOf r5oSurv) z5) (let z7 (r5PutInt (r5GetCount) z6) (let z8 (r5OutLit (addrOf r5oSum) z7) (let z9 (r5PutInt (r5GetSum) z8) (let z10 (r5OutLit (addrOf r5oCk) z9) (let z11 (r5PutInt (r5GetChecksum) z10) (let z12 (r5OutLit (addrOf r5oNl) z11) (write 1 (addrOf r5obuf) z12)))))))))))))))))
+
+(defn r5VerifyCheck ((mode i64) (misses i64)) i64
+  (if (iand (icmpEq mode 0) (icmpGt misses 0)) (exit 1) 0))

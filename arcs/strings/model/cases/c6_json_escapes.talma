@@ -1,0 +1,124 @@
+; Case 6: JSON \u escapes, the shape bjq needs. Two forms are covered.
+;
+; \u00e9 is a single BMP escape: four hex digits naming U+00E9, which a
+; serializer emits as C3 A9. There is no surrogate machinery.
+;
+; \ud83d\ude00 is a surrogate pair: two \u escapes, the first a high
+; surrogate (D800..DBFF), the second a low surrogate (DC00..DFFF), which
+; together name U+1F600. The scalar is
+;   0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00),
+; here 0x10000 + 0 + 0 = 0x1F600, encoded as UTF-8 F0 9F 98 80.
+;
+; The pair is what a scalar-level model makes necessary: a lone high or low
+; surrogate is not a scalar and case 3 rejects its UTF-8 encoding, so the
+; pair must be combined before encoding rather than carried as two scalars.
+;
+; Failure exit codes: 61 = escaped single scalar wrong, 62 = escaped single
+; scalar's UTF-8 encoding not C3 A9, 63 = pair combined to the wrong scalar,
+; 64 = pair's UTF-8 encoding not F0 9F 98 80, 65 = the encoded pair is not
+; valid UTF-8 (the join and the validator disagree).
+
+(defn hexVal ((b i64)) i64
+  (if (icmpLe b 57)
+      (isub b 48)
+      (if (icmpLe b 70)
+          (iadd (isub b 65) 10)
+          (iadd (isub b 97) 10))))
+
+; combine4 reads four ASCII hex digits at p+at and returns the 16-bit value.
+(defn combine4 ((p ptr) (at i64)) i64
+  (let h0 (ishl (hexVal (byteAt p at)) 12)
+    (let h1 (ishl (hexVal (byteAt p (iadd at 1))) 8)
+      (let h2 (ishl (hexVal (byteAt p (iadd at 2))) 4)
+        (ior h0 (ior h1 (ior h2 (hexVal (byteAt p (iadd at 3))))))))))
+
+(defn isHighSurrogate ((s i64)) i64
+  (iand (icmpGe s 55296) (icmpLe s 56319)))
+
+(defn isLowSurrogate ((s i64)) i64
+  (iand (icmpGe s 56320) (icmpLe s 57343)))
+
+; joinPair combines a high and a low surrogate into one scalar.
+(defn joinPair ((hi i64) (lo i64)) i64
+  (iadd 65536 (iadd (ishl (isub hi 55296) 10) (isub lo 56320))))
+
+; utf8Len gives the encoded length of a scalar: 1, 2, 3 or 4 bytes.
+(defn utf8Len ((s i64)) i64
+  (if (icmpLt s 128) 1
+    (if (icmpLt s 2048) 2
+      (if (icmpLt s 65536) 3 4))))
+
+; putBytes encodes one scalar at p. Caller sizes the buffer with utf8Len.
+(defn putBytes ((p ptr) (s i64)) i64
+  (if (icmpLt s 128)
+      (storeI8 s p)
+    (if (icmpLt s 2048)
+        (let _ (storeI8 (ior 192 (ishr s 6)) p)
+          (storeI8 (ior 128 (iand s 63)) (iadd p 1)))
+      (if (icmpLt s 65536)
+          (let _ (storeI8 (ior 224 (ishr s 12)) p)
+            (let _ (storeI8 (ior 128 (iand (ishr s 6) 63)) (iadd p 1))
+              (storeI8 (ior 128 (iand s 63)) (iadd p 2))))
+          (let _ (storeI8 (ior 240 (ishr s 18)) p)
+            (let _ (storeI8 (ior 128 (iand (ishr s 12) 63)) (iadd p 1))
+              (let _ (storeI8 (ior 128 (iand (ishr s 6) 63)) (iadd p 2))
+                (storeI8 (ior 128 (iand s 63)) (iadd p 3)))))))))
+
+; putHex4 writes the four ASCII digits of a 16-bit value at p+at.
+(defn putHex4 ((p ptr) (at i64) (v i64)) i64
+  (let _ (storeI8 (hexDigit (iand (ishr v 12) 15)) (iadd p at))
+    (let _ (storeI8 (hexDigit (iand (ishr v 8) 15)) (iadd p (iadd at 1)))
+      (let _ (storeI8 (hexDigit (iand (ishr v 4) 15)) (iadd p (iadd at 2)))
+        (storeI8 (hexDigit (iand v 15)) (iadd p (iadd at 3)))))))
+
+(defn hexDigit ((d i64)) i64
+  (if (icmpLt d 10) (iadd 48 d) (iadd 87 d)))
+
+; The single-escape arm: digits "00e9" at src, scalar 233, bytes C3 A9.
+(defn armSingle ((src ptr) (out ptr)) i64
+  (let _ (putHex4 src 0 233)
+    (let s1 (combine4 src 0)
+      (let _ (putBytes out s1)
+        (if (icmpNe s1 233)
+            61
+            (if (icmpNe (byteAt out 0) 195)
+                62
+                (if (icmpNe (byteAt out 1) 169) 62 0)))))))
+
+; The pair arm: digits "d83d" "de00" at src, scalar 128512, bytes F0 9F 98 80.
+(defn armPair ((src ptr) (out ptr)) i64
+  (let _ (putHex4 src 0 55357)
+    (let _ (putHex4 src 4 56832)
+      (let hi (combine4 src 0)
+        (let lo (combine4 src 4)
+          (if (icmpEq (isHighSurrogate hi) 0)
+              63
+              (if (icmpEq (isLowSurrogate lo) 0)
+                  63
+                  (let sc (joinPair hi lo)
+                    (let _ (putBytes out sc)
+                      (if (icmpNe sc 128512)
+                          63
+                          (if (icmpNe (utf8Len sc) 4)
+                              64
+                              (armPairBytes out))))))))))))
+
+(defn armPairBytes ((out ptr)) i64
+  (if (icmpNe (byteAt out 0) 240)
+      64
+      (if (icmpNe (byteAt out 1) 159)
+          64
+          (if (icmpNe (byteAt out 2) 152)
+              64
+              (if (icmpNe (byteAt out 3) 128)
+                  64
+                  (if (icmpEq (validUtf8 out 4) 0) 65 0))))))
+
+(defn main () i32
+  (let src (malloc 32)
+    (let out (malloc 32)
+      (let e1 (armSingle src out)
+        (if (icmpNe e1 0)
+            (verdict 0 e1)
+            (let e2 (armPair src out)
+              (verdict (icmpEq e2 0) e2)))))))

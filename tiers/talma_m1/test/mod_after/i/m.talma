@@ -1,0 +1,2 @@
+(export v)
+(defn v () i64 7)

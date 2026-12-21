@@ -1,0 +1,4 @@
+(export Pair)
+(extern "malloc" ((size i64)) ptr)
+(data Pair (Mk (a i64) (b i64)))
+(defn secret () i64 9)

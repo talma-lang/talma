@@ -1,0 +1,87 @@
+; bfd representative shape: path/segment records, fallible traversal returning
+; an explicit Ok/Err result record, deterministic summary output. No filesystem
+; lookup or path resolution is implemented.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data BfdSeg (BfdSeg (name String) (len i64)))
+(data BfdPath
+  (BfdPathNil (mark i64))
+  (BfdPathCons (seg BfdSeg) (rest BfdPath)))
+(data BfdResult
+  (BfdOk (path String) (total i64))
+  (BfdErr (path String) (code i64)))
+
+(bytes bfdOut "................................................................")
+(bytes bfdTag "BFD_SHAPE ok=\0")
+(bytes bfdMid1 " errs=\0")
+(bytes bfdMid2 " total=\0")
+(bytes bfdMid3 " code=\0")
+(bytes bfdNl "\n\0")
+
+(defn bfdPutLit ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf bfdOut) off))
+          (bfdPutLit (iadd lit 1) (iadd off 1))))))
+
+(defn bfdPutDecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (bfdPutDecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf bfdOut) off1))
+          (iadd off1 1)))))
+
+(defn bfdPutDec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf bfdOut) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf bfdOut) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf bfdOut) off))
+            (iadd off 1))
+          (bfdPutDecGo v off))))
+
+(defn bfdL ((s BfdSeg)) i64
+  (match s ((BfdSeg n l) l) (_ 0)))
+
+(defn bfdWalk ((ps BfdPath) (path String) (acc i64)) BfdResult
+  (match ps
+    ((BfdPathNil m) (bfdOk path acc))
+    ((BfdPathCons seg rest)
+      (let l (bfdL seg)
+        (if (icmpGt l 4)
+            (bfdErr path l)
+            (bfdWalk rest path (iadd acc l)))))
+    (_ (bfdOk path acc))))
+
+(defn bfdEmit ((okv i64) (errs i64) (total i64) (code i64)) i64
+  (let o0 (bfdPutLit (addrOf bfdTag) 0)
+    (let o1 (bfdPutDec okv o0)
+      (let o2 (bfdPutLit (addrOf bfdMid1) o1)
+        (let o3 (bfdPutDec errs o2)
+          (let o4 (bfdPutLit (addrOf bfdMid2) o3)
+            (let o5 (bfdPutDec total o4)
+              (let o6 (bfdPutLit (addrOf bfdMid3) o5)
+                (let o7 (bfdPutDec code o6)
+                  (let o8 (bfdPutLit (addrOf bfdNl) o7)
+                    (write 1 (addrOf bfdOut) o8)))))))))))
+
+(defn main () i32
+  (let path "src"
+    (let s1 (bfdSeg "a" 3)
+      (let s2 (bfdSeg "bb" 4)
+        (let s3 (bfdSeg "cccccc" 6)
+          (let good (bfdPathCons s1 (bfdPathCons s2 (bfdPathNil 0)))
+            (let bad (bfdPathCons s1 (bfdPathCons s3 (bfdPathNil 0)))
+              (let r1 (bfdWalk good path 0)
+                (let r2 (bfdWalk bad path 0)
+                  (let okv (match r1 ((BfdOk p t) 1) (_ 0))
+                    (let total (match r1 ((BfdOk p t) t) (_ 0))
+                      (let errs (match r2 ((BfdErr p c) 1) (_ 0))
+                        (let code (match r2 ((BfdErr p c) c) (_ 0))
+                          (let _ (bfdEmit okv errs total code)
+                            (exit 0)))))))))))))))

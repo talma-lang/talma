@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; useBox passes b to mkX (a non-tail call). mkX borrows its param (getField).
+; So useBox's b borrows-through-the-call. T16f can't see it; the fixpoint can.
+(defn useBox ((b Box)) i64 (mkX b))
+(defn g () i64
+  (let b (mk 7)
+    (let r (let bb (mk 8)
+              (let _ (useBox bb)
+                42))
+      r)))
+(defn main () i32 (exit (g)))

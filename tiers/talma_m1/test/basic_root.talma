@@ -1,0 +1,7 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes msg "ok\n")
+(defn helper ((x i64)) i64 (iadd x 1))
+(defn main () i32
+  (let _ (write 1 (addrOf msg) 3)
+    (if (icmpEq (helper 41) 42) (exit 0) (exit 1))))

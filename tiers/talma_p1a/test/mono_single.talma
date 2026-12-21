@@ -1,0 +1,15 @@
+; P1a smoke test: a single instantiation of a generic Lst at i64.
+; Exercises: template collection, applied-type annotation rewrite (Lst i64),
+; ctor-call rewrite (cons i64 .., nil i64), pattern-head rewrite (Cons i64 ..),
+; minting of Lst$i64 with substituted field types, and the Nil$i64 immediate.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn sumL ((xs (Lst i64)) (acc i64)) i64
+  (match xs ((Cons i64 h t) (sumL t (iadd acc h))) (_ acc)))
+(defn build ((n i64) (acc (Lst i64))) (Lst i64)
+  (if (icmpEq n 0) acc (build (isub n 1) (cons i64 n acc))))
+(defn main () i32
+  (let xs (build 5 (nil i64))      ; 5+4+3+2+1 = 15
+    (let s (sumL xs 0)
+      (exit (isub s 15)))))

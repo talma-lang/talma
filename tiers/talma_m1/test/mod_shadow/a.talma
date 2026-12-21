@@ -1,0 +1,2 @@
+(export foo)
+(defn foo ((x i64)) i64 (iadd x 1))

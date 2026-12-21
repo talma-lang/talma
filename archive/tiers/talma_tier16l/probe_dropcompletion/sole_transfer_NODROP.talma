@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(data Pair (MkP (a Box)))
+(defn consumePair ((p Pair)) i64 (let v (mkX (mkPA p)) (let _ (talmaDropPair p) v)))
+(defn f ((n i64)) i64
+  (let b (mk n) (let p (mkP b) (consumePair p))))   ; b -> p (sole owner) -> consumePair drops p (frees b)
+(defn main () i32 (exit (f 7)))

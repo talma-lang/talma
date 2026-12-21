@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn headOr0 ((xs Lst)) i64 (match xs ((Cons h t) h) (_ 0)))
+(defn step () i64
+  (let xs (cons 7 (nil))
+    (let rborn (loadI64 (isub xs 8))      ; inline rc read (no call) -> expect 1
+      (let v (headOr0 xs)                 ; the match consumer
+        (let rafter (loadI64 (isub xs 8)) ; rc after -> the unbalanced delta
+          (iadd (imul rborn 10) rafter))))))
+(defn main () i32 (exit (step)))

@@ -1,0 +1,70 @@
+; utf8_ops -- s3 validation + scalar iteration workload. Fill a deterministic
+; well-formed UTF-8 buffer of n bytes (pattern A, e-acute, euro, emoji = 10
+; bytes/4 scalars), validate with bytesValid and stringCopyValid, iterate with
+; utf8DecodeAt folding scalars, print "<scalar-count> <hash>\n".
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes pat "Aé€😀")
+
+(defn fillGo ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let k (irem i 10)
+      (let _ (storeI8 (iand (loadI8 (iadd src k)) 255) (iadd dst i))
+        (fillGo dst src n (iadd i 1))))))
+
+(defn foldGo ((s String) (i i64) (len i64) (st i64)) i64
+  (if (icmpGe i len) st
+    (let packed (utf8DecodeAt s i)
+      (if (icmpLt packed 0) -1
+        (let sc (ishr packed 3)
+          (let next (iadd i (iand packed 7))
+            (let cnt (iadd (ishr st 16) 1)
+              (let hash (iand (iadd (imul (iand st 65535) 31) sc) 65535)
+                (let st2 (iadd (ishl cnt 16) hash)
+                  (foldGo s next len st2))))))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn emit ((ob ptr) (nc i64) (nh i64)) i64
+  (let a1 (appNum ob 0 nc)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) nh)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let n 200000
+    (let base (malloc n)
+      (let _ (fillGo base (addrOf pat) n 0)
+        (let ok (bytesValid base n)
+          (let s (stringCopyValid base n)
+            (let _ (free base)
+              (let st (foldGo s 0 (stringLen s) 0)
+                (let nc (ishr st 16)
+                  (let nh (iand st 65535)
+                    (let ob (malloc 64)
+                      (let k (emit ob nc nh)
+                        (let _ (write 1 ob k)
+                          (let _ (free ob)
+                            (if (iand (icmpEq ok 1) (icmpGe st 0))
+                                (exit 0) (exit 1))))))))))))))))

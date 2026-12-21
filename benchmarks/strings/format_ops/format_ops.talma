@@ -1,0 +1,68 @@
+; format_ops -- s4 formatting workload: formatScalar + formatInt into one
+; fixed caller buffer, fold bytes, print "<buffer-bytes> <checksum>\n".
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(defn recGo ((buf ptr) (cap i64) (m i64) (i i64) (at i64) (mn i64)) i64
+  (if (icmpGe i m) at
+    (let a1 (formatScalar 65 buf at cap)
+    (let a2 (formatScalar 233 buf a1 cap)
+    (let a3 (formatScalar 8364 buf a2 cap)
+    (let a4 (formatScalar 128512 buf a3 cap)
+    (let a5 (formatScalar 0 buf a4 cap)
+    (let a6 (formatScalar 65534 buf a5 cap)
+    (let a7 (formatInt 0 buf a6 cap)
+    (let a8 (formatInt 42 buf a7 cap)
+    (let a9 (formatInt -42 buf a8 cap)
+    (let a10 (formatInt 9223372036854775807 buf a9 cap)
+    (let a11 (formatInt mn buf a10 cap)
+      (recGo buf cap m (iadd i 1) a11 mn))))))))))))))
+
+(defn ckGo ((p ptr) (n i64) (i i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (iand (loadI8 (iadd p i)) 255)
+      (ckGo p n (iadd i 1) (iand (iadd (imul h 31) b) 65535)))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appPos ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn outGo ((ob ptr) (at i64) (end i64) (h i64)) i64
+  (let a1 (appPos ob at end)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appPos ob (iadd a1 1) h)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let m 200000
+    (let cap (iadd (imul m 72) 64)
+      (let buf (malloc cap)
+        (let mn (isub (isub 0 9223372036854775807) 1)
+          (let end (recGo buf cap m 0 0 mn)
+            (let h (ckGo buf end 0 0)
+              (let ob (malloc 64)
+                (let k (outGo ob 0 end h)
+                  (let _ (write 1 ob k)
+                    (let _ (free ob)
+                      (let _ (free buf)
+                        (exit 0))))))))))))
+)

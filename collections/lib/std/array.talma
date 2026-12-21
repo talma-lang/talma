@@ -1,0 +1,69 @@
+(export Array arrNew arrLen arrCap arrGet arrSet arrPush arrFree)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(data Array (MkArray (len i64) (cap i64) (data ptr)))
+
+(defn arrCopyBack ((dst ptr) (src ptr) (n i64)) i64
+  (if (icmpGt n 0)
+      (let _ (memcpy dst src (imul n 8)) 0)
+      0))
+
+(defn arrFreeData ((d ptr)) i64
+  (if (icmpEq d 0)
+      0
+      (let _ (free d) 0)))
+
+(defn arrGrowCap ((cap i64) (need i64)) i64
+  (let cand (if (icmpGt cap 576460752303423487) 1152921504606846975 (imul cap 2))
+    (let c1 (if (icmpLt cand 8) 8 cand)
+      (let newCap (if (icmpGt c1 need) c1 need)
+        (if (icmpGt newCap 1152921504606846975)
+            (exit 136)
+            newCap)))))
+
+(defn arrNew ((cap i64)) Array
+  (if (ior (icmpLt cap 0) (icmpGt cap 1152921504606846975))
+      (exit 136)
+      (if (icmpEq cap 0)
+          (mkArray 0 0 0)
+          (let d (malloc (imul cap 8))
+            (mkArray 0 cap d)))))
+
+(defn arrLen ((a Array)) i64
+  (mkArrayLen a))
+
+(defn arrCap ((a Array)) i64
+  (mkArrayCap a))
+
+(defn arrGet ((a Array) (i i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i (mkArrayLen a)))
+      (exit 136)
+      (loadI64 (iadd (mkArrayData a) (imul i 8)))))
+
+(defn arrSet ((a Array) (i i64) (v i64)) Array
+  (if (ior (icmpLt i 0) (icmpGe i (mkArrayLen a)))
+      (exit 136)
+      (let _ (storeI64 v (iadd (mkArrayData a) (imul i 8)))
+        a)))
+
+(defn arrPush ((a Array) (v i64)) Array
+  (let len (mkArrayLen a)
+    (if (icmpGe len 1152921504606846975)
+        (exit 136)
+        (let nlen (iadd len 1)
+          (let cap (mkArrayCap a)
+            (let data (mkArrayData a)
+              (if (icmpLt len cap)
+                  (let _ (storeI64 v (iadd data (imul len 8)))
+                    (mkArray nlen cap data))
+                  (let newCap (arrGrowCap cap nlen)
+                    (let nd (malloc (imul newCap 8))
+                      (let _ (arrCopyBack nd data len)
+                        (let _ (arrFreeData data)
+                          (let _ (storeI64 v (iadd nd (imul len 8)))
+                            (mkArray nlen newCap nd)))))))))))))
+
+(defn arrFree ((a Array)) i64
+  (arrFreeData (mkArrayData a)))

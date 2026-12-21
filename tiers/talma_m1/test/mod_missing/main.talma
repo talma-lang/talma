@@ -1,0 +1,2 @@
+(use "nope")
+(defn main () i32 0)

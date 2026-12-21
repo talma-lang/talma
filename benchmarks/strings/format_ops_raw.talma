@@ -1,0 +1,70 @@
+; format_ops_raw -- pattern-specific raw control for format_ops. Same corpus,
+; scalar pattern bytes and decimal digits written with inline storeI8/idiv/irem
+; code; no formatScalar or formatInt calls.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn putScalars ((p ptr) (at i64)) i64 (let _ (storeI8 65 (iadd p (iadd at 0))) (let _ (storeI8 195 (iadd p (iadd at 1))) (let _ (storeI8 169 (iadd p (iadd at 2))) (let _ (storeI8 226 (iadd p (iadd at 3))) (let _ (storeI8 130 (iadd p (iadd at 4))) (let _ (storeI8 172 (iadd p (iadd at 5))) (let _ (storeI8 240 (iadd p (iadd at 6))) (let _ (storeI8 159 (iadd p (iadd at 7))) (let _ (storeI8 152 (iadd p (iadd at 8))) (let _ (storeI8 128 (iadd p (iadd at 9))) (let _ (storeI8 0 (iadd p (iadd at 10))) (let _ (storeI8 239 (iadd p (iadd at 11))) (let _ (storeI8 191 (iadd p (iadd at 12))) (let _ (storeI8 190 (iadd p (iadd at 13))) (iadd at 14))))))))))))))))
+
+(defn putMin ((p ptr) (at i64)) i64 (let _ (storeI8 45 (iadd p (iadd at 0))) (let _ (storeI8 57 (iadd p (iadd at 1))) (let _ (storeI8 50 (iadd p (iadd at 2))) (let _ (storeI8 50 (iadd p (iadd at 3))) (let _ (storeI8 51 (iadd p (iadd at 4))) (let _ (storeI8 51 (iadd p (iadd at 5))) (let _ (storeI8 55 (iadd p (iadd at 6))) (let _ (storeI8 50 (iadd p (iadd at 7))) (let _ (storeI8 48 (iadd p (iadd at 8))) (let _ (storeI8 51 (iadd p (iadd at 9))) (let _ (storeI8 54 (iadd p (iadd at 10))) (let _ (storeI8 56 (iadd p (iadd at 11))) (let _ (storeI8 53 (iadd p (iadd at 12))) (let _ (storeI8 52 (iadd p (iadd at 13))) (let _ (storeI8 55 (iadd p (iadd at 14))) (let _ (storeI8 55 (iadd p (iadd at 15))) (let _ (storeI8 53 (iadd p (iadd at 16))) (let _ (storeI8 56 (iadd p (iadd at 17))) (let _ (storeI8 48 (iadd p (iadd at 18))) (let _ (storeI8 56 (iadd p (iadd at 19))) (iadd at 20))))))))))))))))))))))
+
+(defn digGo ((n i64) (p ptr) (at i64)) i64
+  (if (icmpEq n 0) at
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p at))
+      (digGo (idiv n 10) p (iadd at 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appPos ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn appNeg ((p ptr) (at i64) (n i64)) i64
+  (let _ (storeI8 45 (iadd p at))
+    (appPos p (iadd at 1) (isub 0 n))))
+
+(defn recGo ((buf ptr) (cap i64) (m i64) (i i64) (at i64)) i64
+  (if (icmpGe i m) at
+    (let a1 (putScalars buf at)
+    (let a2 (appPos buf a1 0)
+    (let a3 (appPos buf a2 42)
+    (let a4 (appNeg buf a3 -42)
+    (let a5 (appPos buf a4 9223372036854775807)
+    (let a6 (putMin buf a5)
+      (recGo buf cap m (iadd i 1) a6)))))))))
+
+(defn ckGo ((p ptr) (n i64) (i i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (iand (loadI8 (iadd p i)) 255)
+      (ckGo p n (iadd i 1) (iand (iadd (imul h 31) b) 65535)))))
+
+(defn outGo ((ob ptr) (at i64) (end i64) (h i64)) i64
+  (let a1 (appPos ob at end)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appPos ob (iadd a1 1) h)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let m 200000
+    (let cap (iadd (imul m 72) 64)
+      (let buf (malloc cap)
+        (let end (recGo buf cap m 0 0)
+          (let h (ckGo buf end 0 0)
+            (let ob (malloc 64)
+              (let k (outGo ob 0 end h)
+                (let _ (write 1 ob k)
+                  (let _ (free ob)
+                    (let _ (free buf)
+                      (exit 0)))))))))))
+)

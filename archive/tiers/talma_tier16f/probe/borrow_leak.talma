@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; useBox only READS b (borrow) — never stores/returns it.
+(defn useBox ((b Box)) i64 (mkX b))
+(defn g () i64
+  (let b (mk 7)        ; rc 1
+    (let r (useBox b)  ; arg-inc: rc 1->2; useBox borrows; scope-end drop: rc 2->1 -> LEAK +1
+      r)))
+(defn main () i32 (exit (g)))

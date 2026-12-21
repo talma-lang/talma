@@ -1,0 +1,21 @@
+; view_drop_live -- M9b own-drop observation: construct and drop views while
+; the owner String stays live (owner rc > 1). View construction/drop are O(1)
+; in owner length. Source constants n (owner length) and k (iterations).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+(defn loop ((i i64) (k i64) (s i64) (n i64) (acc i64)) i64
+  (if (icmpGe i k) acc
+    (let next (let v (stringSlice s 0 n) (viewLen v))
+      (loop (iadd i 1) k s n (iadd acc next)))))
+(defn main () i32
+  (let n 16
+    (let k 100000
+      (let base (malloc n)
+        (let _ (fillGo base n 0)
+          (let s (stringCopy base n)
+            (let r (loop 0 k s n 0)
+              (if (icmpGe r 0) (exit 0) (exit 1)))))))))

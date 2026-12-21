@@ -1,0 +1,15 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn rd ((b Box)) i64 (mkX b))
+; loopBad BORROWS b (reads via rd), but WRONGLY drops it on the base case.
+; The caller still owns b -> dropping it here frees a live value -> UAF.
+(defn loopBad ((b Box) (i i64)) i64
+  (if (icmpEq i 0)
+      (let _ (talmaDropBox b) 0)     ; WRONG: dropping a borrowed param
+      (let _ (rd b) (loopBad b (isub i 1)))))
+(defn g () i64
+  (let b (mk 7)
+    (let _ (loopBad b 2)
+      (mkX b))))                      ; caller reads b after -> UAF if loopBad freed it
+(defn main () i32 (exit (g)))

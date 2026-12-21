@@ -1,0 +1,15 @@
+(extern "exit" ((code i32)) noreturn)
+
+(defn step ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (step (isub n 1) (iadd acc 1))))
+
+(defn twice ((x i64)) i64
+  (iadd x x))
+
+(defn main () i32
+  (let r (step 1000000 0)
+    (if (icmpEq (twice 500000) r)
+        (exit 0)
+        (exit 1))))

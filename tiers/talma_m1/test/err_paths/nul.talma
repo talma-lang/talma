@@ -1,0 +1,2 @@
+(use "a\0b")
+(defn main () i32 0)

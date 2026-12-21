@@ -1,0 +1,2 @@
+(use "a")
+(defn main () i32 (if (icmpEq (foo) 0) (exit 0) (exit 1)))

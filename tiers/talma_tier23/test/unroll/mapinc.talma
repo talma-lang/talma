@@ -1,0 +1,20 @@
+; T23 §4 Direction 2: the RC-carrying non-tail reconstruct. mapInc has a match
+; (TSwitch) + heap construction (cons = TTuple) → E2′ EXCLUDES it. Gate: T23-built
+; mapInc churn is BYTE-IDENTICAL to the T22 (parent) emit — T23 changes nothing
+; about a non-eligible function. (Its absolute LIVE is a pre-existing T18
+; reconstruct-reuse property of this combinator shape, NOT a T23 concern; the
+; dispositive T23 fact is byte-identity parent==child.)
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn mapInc ((xs Lst)) Lst
+  (match xs ((Cons h t) (cons (iadd h 1) (mapInc t))) (_ (nil))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn build ((n i64) (acc Lst)) Lst (if (icmpEq n 0) acc (build (isub n 1) (cons n acc))))
+(defn churn ((iters i64)) i64
+  (if (icmpEq iters 0) 0
+      (let xs (build 4 (nil))
+        (let ys (mapInc xs)
+          (let _s (sumList ys 0)
+            (churn (isub iters 1)))))))
+(defn main () i32 (let _ (churn 20000) (exit 0)))

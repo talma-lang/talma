@@ -1,0 +1,18 @@
+(use "std/pre/btree_map")
+(use "std/option")
+(use "std/compare")
+(use "std/r5gen")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn buildMap ((m (BTreeMap String i64)) (i i64) (n i64) (wl i64) (dist i64) (cmp (FnType (String String) i64))) (BTreeMap String i64)
+  (if (icmpGe i n) (let dc (if (icmpEq 1 1) cmp cmp) m) (let k (r5KeyForOp wl dist i n) (let v (r5BuildValue (r5CodeFor wl dist i n) i) (let m2 (btMapInsert String i64 m k v cmp) (let dk (if (icmpEq 1 1) k k) (let dm (if (icmpEq 1 1) m m) (buildMap m2 (iadd i 1) n wl dist cmp))))))))
+(defn lookupMap ((m (BTreeMap String i64)) (i i64) (n i64) (wl i64) (dist i64) (cmp (FnType (String String) i64)) (acc i64)) i64
+  (if (icmpGe i n) (let dc (if (icmpEq 1 1) cmp cmp) acc) (let k (r5KeyForOp wl dist i n) (let o (btMapLookup String i64 m k cmp) (let miss (match o ((Some i64 x) 0) ((None i64) 1) (_ 2)) (let dk (if (icmpEq 1 1) k k) (let do (if (icmpEq 1 1) o o) (lookupMap m (iadd i 1) n wl dist cmp (iadd acc miss)))))))))
+(defn updateMap ((m (BTreeMap String i64)) (j i64) (mcount i64) (n i64) (wl i64) (dist i64) (cmp (FnType (String String) i64))) (BTreeMap String i64)
+  (if (icmpGe j mcount) (let dc (if (icmpEq 1 1) cmp cmp) m) (let u (r5UpdateOp dist j n) (let k (r5KeyForOp wl dist u n) (let v (r5UpdateValue (r5CodeFor wl dist u n)) (let m2 (btMapInsert String i64 m k v cmp) (let dk (if (icmpEq 1 1) k k) (let dm (if (icmpEq 1 1) m m) (updateMap m2 (iadd j 1) mcount n wl dist cmp)))))))))
+(defn removeMap ((m (BTreeMap String i64)) (j i64) (mcount i64) (n i64) (wl i64) (dist i64) (cmp (FnType (String String) i64))) (BTreeMap String i64)
+  (if (icmpGe j mcount) (let dc (if (icmpEq 1 1) cmp cmp) m) (let u (r5DeleteOp dist j n) (let k (r5KeyForOp wl dist u n) (let m2 (btMapRemove String i64 m k cmp) (let dk (if (icmpEq 1 1) k k) (let dm (if (icmpEq 1 1) m m) (removeMap m2 (iadd j 1) mcount n wl dist cmp))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let rr
+    (let mode (r5ArgInt argc argv 1) (let wl (r5ArgInt argc argv 2) (let dist (r5ArgInt argc argv 3) (let n (r5ArgInt argc argv 4) (let mcount (idiv n 10) (let cmp (fn ((a String) (b String)) i64 (let qa (if (icmpEq 1 1) a a) (let qb (if (icmpEq 1 1) b b) (cmpString a b)))) (let m0 (btMapEmpty String i64) (let m1 (buildMap m0 0 n wl dist cmp) (let misses (lookupMap m1 0 n wl dist cmp 0) (let m2 (updateMap m1 0 mcount n wl dist cmp) (let m3 (removeMap m2 0 mcount n wl dist cmp) (let _chk (r5VerifyCheck mode misses) (let _rs (r5ResetCounters) (let fs (fn ((k String) (v i64) (acc i64)) i64 (let qk (if (icmpEq 1 1) k k) (let qv (if (icmpEq 1 1) v v) (let code (iadd (imul (iadd (imul (iadd (imul (iadd (imul (iadd (imul (isub (stringByte k 0) 48) 10) (isub (stringByte k 1) 48)) 10) (isub (stringByte k 2) 48)) 10) (isub (stringByte k 3) 48)) 10) (isub (stringByte k 4) 48)) 10) (isub (stringByte k 5) 48)) (let _ (r5Accum mode code v) acc))))) (let _fold (btMapFold String i64 m3 fs 0) (let _out (r5WriteOutput wl 1 n dist mode) 0))))))))))))))))
+    (if (icmpEq rr 0) 0 1)))

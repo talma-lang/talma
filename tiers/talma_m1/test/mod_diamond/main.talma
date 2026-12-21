@@ -1,0 +1,5 @@
+(use "a")
+(use "a")
+(use "b")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32 (if (iand (icmpEq (av) 5) (icmpEq (bv) 6)) (exit 0) (exit 1)))

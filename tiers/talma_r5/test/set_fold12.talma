@@ -1,0 +1,8 @@
+(use "std/pre/btree_set")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let qa (if (icmpEq 1 1) a a) (let qb (if (icmpEq 1 1) b b) (cmpString a b)))) (let k0 "key00" (let k1 "key01" (let k2 "key02" (let k3 "key03" (let k4 "key04" (let k5 "key05" (let k6 "key06" (let k7 "key07" (let k8 "key08" (let k9 "key09" (let k10 "key10" (let k11 "key11" (let s0 (btSetEmpty String) (let s1 (btSetInsert String s0 k0 cmp) (let s2 (btSetInsert String s1 k1 cmp) (let s3 (btSetInsert String s2 k2 cmp) (let s4 (btSetInsert String s3 k3 cmp) (let s5 (btSetInsert String s4 k4 cmp) (let s6 (btSetInsert String s5 k5 cmp) (let s7 (btSetInsert String s6 k6 cmp) (let s8 (btSetInsert String s7 k7 cmp) (let s9 (btSetInsert String s8 k8 cmp) (let s10 (btSetInsert String s9 k9 cmp) (let s11 (btSetInsert String s10 k10 cmp) (let s12 (btSetInsert String s11 k11 cmp) (let fs (fn ((k String) (a i64)) i64 (let qk (if (icmpEq 1 1) k k) (iadd a 1))) (let sm (btSetFold String s12 fs 0) 0))))))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

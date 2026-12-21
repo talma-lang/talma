@@ -1,0 +1,87 @@
+; utf8_ops_raw -- raw-load/raw-decode control for utf8_ops. Same corpus,
+; validation (bytesValid + stringCopyValid) and output; decodes scalars with
+; raw loadI8 arithmetic instead of the utf8DecodeAt helper call.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes pat "Aé€😀")
+
+(defn fillGo ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let k (irem i 10)
+      (let _ (storeI8 (iand (loadI8 (iadd src k)) 255) (iadd dst i))
+        (fillGo dst src n (iadd i 1))))))
+
+(defn rawFoldGo ((bp i64) (i i64) (len i64) (cnt i64) (h i64)) i64
+  (if (icmpGe i len) (iadd (ishl cnt 16) h)
+    (let p (iadd bp i)
+      (let b0 (iand (loadI8 p) 255)
+        (if (icmpLt b0 128)
+            (rawFoldGo bp (iadd i 1) len (iadd cnt 1)
+                       (iand (iadd (imul h 31) b0) 65535))
+            (if (icmpLt b0 224)
+                (let b1 (iand (loadI8 (iadd p 1)) 255)
+                  (let sc (ior (ishl (iand b0 31) 6) (iand b1 63))
+                    (rawFoldGo bp (iadd i 2) len (iadd cnt 1)
+                               (iand (iadd (imul h 31) sc) 65535))))
+                (if (icmpLt b0 240)
+                    (let b1 (iand (loadI8 (iadd p 1)) 255)
+                      (let b2 (iand (loadI8 (iadd p 2)) 255)
+                        (let sc (ior (ishl (iand b0 15) 12)
+                                  (ior (ishl (iand b1 63) 6) (iand b2 63)))
+                          (rawFoldGo bp (iadd i 3) len (iadd cnt 1)
+                                     (iand (iadd (imul h 31) sc) 65535)))))
+                    (let b1 (iand (loadI8 (iadd p 1)) 255)
+                      (let b2 (iand (loadI8 (iadd p 2)) 255)
+                        (let b3 (iand (loadI8 (iadd p 3)) 255)
+                          (let sc (ior (ishl (iand b0 7) 18)
+                                    (ior (ishl (iand b1 63) 12)
+                                      (ior (ishl (iand b2 63) 6) (iand b3 63))))
+                            (rawFoldGo bp (iadd i 4) len (iadd cnt 1)
+                                       (iand (iadd (imul h 31) sc) 65535)))))))))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn emit ((ob ptr) (nc i64) (nh i64)) i64
+  (let a1 (appNum ob 0 nc)
+    (let _ (storeI8 32 (iadd ob a1))
+      (let a2 (appNum ob (iadd a1 1) nh)
+        (let _ (storeI8 10 (iadd ob a2))
+          (iadd a2 1))))))
+
+(defn main () i32
+  (let st (let n 200000
+            (let base (malloc n)
+              (let _ (fillGo base (addrOf pat) n 0)
+                (let ok (bytesValid base n)
+                  (let s (stringCopyValid base n)
+                    (let _ (free base)
+                      (if (icmpEq ok 1)
+                          (rawFoldGo (iadd s 8) 0 (stringLen s) 0 0)
+                          -1)))))))
+    (let nc (ishr st 16)
+      (let nh (iand st 65535)
+        (let ob (malloc 64)
+          (let k (emit ob nc nh)
+            (let _ (write 1 ob k)
+              (let _ (free ob)
+                (if (icmpGe st 0) (exit 0) (exit 1))))))))))

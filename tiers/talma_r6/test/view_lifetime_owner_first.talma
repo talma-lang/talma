@@ -1,0 +1,21 @@
+; View binding drops first while the owner binding stays live (view-first order).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn checkViewDropsBeforeOwner () i32
+  (let s "abcdef"
+    (let inner (let v (stringSlice s 1 3)
+                 (let _ (mustEq (viewLen v) 3)
+                   (let _ (mustEq (viewByte v 0) 98)
+                     (let _ (mustEq (viewByte v 2) 100) 0))))
+      (let _ (mustEq inner 0)
+        (let _ (mustEq (stringLen s) 6)
+          (let _ (mustEq (stringByte s 0) 97)
+            (let _ (mustEq (stringByte s 5) 102) 0)))))))
+
+(defn main () i32
+  (let _ (checkViewDropsBeforeOwner)
+    (exit 0)))

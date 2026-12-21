@@ -1,0 +1,6 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data (Lst A) (Nil) (Cons (h A) (t (Lst A))))
+(defn (loop A) ((x A) (n i64)) i64
+  (if (icmpEq n 0) 0 (loop (Lst A) (cons A x (nil A)) (isub n 1))))
+(defn main () i32 (exit (loop i64 5 3)))

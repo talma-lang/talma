@@ -1,0 +1,51 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+      (let k1 "alpha"
+      (let k2 "beta"
+      (let k3 "gamma"
+      (let k9 "zeta"
+      (let v1 "one"
+      (let v2 "two"
+      (let v3 "three"
+      (let v2b "second"
+      (let m0 (mapEmpty String String)
+      (let oa (mapLookup String String m0 k1 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) -1)) ((None String) (mustEq -1 -1)) (_ (mustEq -2 -1)))
+      (let m1 (mapInsert String String m0 k1 v1 cmp)
+      (let m2 (mapInsert String String m1 k2 v2 cmp)
+      (let m3 (mapInsert String String m2 k3 v3 cmp)
+      (let oa (mapLookup String String m3 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 3)) ((None String) (mustEq -1 3)) (_ (mustEq -2 3)))
+      (let oa (mapLookup String String m1 k1 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 3)) ((None String) (mustEq -1 3)) (_ (mustEq -2 3)))
+      (let oa (mapLookup String String m1 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) -1)) ((None String) (mustEq -1 -1)) (_ (mustEq -2 -1)))
+      (let m4 (mapInsert String String m3 k2 v2b cmp)
+      (let oa (mapLookup String String m4 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 6)) ((None String) (mustEq -1 6)) (_ (mustEq -2 6)))
+      (let oa (mapLookup String String m3 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 3)) ((None String) (mustEq -1 3)) (_ (mustEq -2 3)))
+      (let m5 (mapRemove String String m4 k2 cmp)
+      (let oa (mapLookup String String m5 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) -1)) ((None String) (mustEq -1 -1)) (_ (mustEq -2 -1)))
+      (let oa (mapLookup String String m5 k1 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 3)) ((None String) (mustEq -1 3)) (_ (mustEq -2 3)))
+      (let oa (mapLookup String String m5 k3 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 5)) ((None String) (mustEq -1 5)) (_ (mustEq -2 5)))
+      (let oa (mapLookup String String m4 k2 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 6)) ((None String) (mustEq -1 6)) (_ (mustEq -2 6)))
+      (let m6 (mapRemove String String m5 k9 cmp)
+      (let oa (mapLookup String String m6 k1 cmp)
+      (let _ (match oa ((Some String x) (mustEq (stringLen x) 3)) ((None String) (mustEq -1 3)) (_ (mustEq -2 3)))
+      0))))))))))))))))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

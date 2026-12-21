@@ -1,0 +1,11 @@
+; Smoke test 1: function-only path. main returns 42.
+;
+; Exercises: function declaration + definition, local return-value, no
+; externs, no data sections. Verifies cranelift-reader → ObjectModule →
+; .o → linker → executable end-to-end.
+
+function %main() -> i32 system_v {
+block0:
+    v0 = iconst.i32 42
+    return v0
+}

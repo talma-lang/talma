@@ -1,0 +1,70 @@
+; A7 shape (a): same JSON-shaped corpus as shape_b.talma, but each string is
+; a user data cell (Mks (len i64) (p ptr)) plus a separately malloc'd and
+; explicitly freed payload. Byte access is raw loadI8 over the payload.
+; Output: "<hash>\n".
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data StrA (Mks (len i64) (p ptr)))
+
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+
+(defn mkStrA ((base ptr) (len i64)) StrA
+  (let p (malloc len)
+    (let _ (memcpy p base len)
+      (mks len p))))
+
+(defn foldAGo ((p ptr) (i i64) (n i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (let b (iand (loadI8 (iadd p i)) 255)
+      (foldAGo p (iadd i 1) n (iand (iadd (imul h 31) b) 65535)))))
+
+(defn foldA ((a StrA) (h i64)) i64
+  (foldAGo (mksP a) 0 (mksLen a) h))
+
+(defn corpusGo ((it i64) (n i64) (base ptr) (h i64)) i64
+  (if (icmpGe it n) h
+    (let len (iadd (irem it 4) 1)
+      (let next
+        (let a (mkStrA base len)
+          (let h1 (foldA a h)
+            (let _ (free (mksP a))
+              h1)))
+        (corpusGo (iadd it 1) n base next)))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn main () i32
+  (let n 20000
+    (let base (malloc 32)
+      (let _ (fillGo base 32 0)
+        (let h (corpusGo 0 n base 0)
+          (let ob (malloc 64)
+            (let k (appNum ob 0 h)
+              (let _ (storeI8 10 (iadd ob k))
+                (let _ (write 1 ob (iadd k 1))
+                  (exit 0))))))))))

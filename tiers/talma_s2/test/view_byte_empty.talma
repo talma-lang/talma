@@ -1,0 +1,7 @@
+; V3 empty view byte access traps 136.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abc"
+    (let v (stringSlice s 3 0)
+      (let b (viewByte v 0)
+        (exit 0)))))

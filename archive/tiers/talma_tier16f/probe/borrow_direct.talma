@@ -1,0 +1,10 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; useBox reads b's field DIRECTLY via getField (TGetField), not via the mkX accessor call.
+(defn useBox ((b Box)) i64 (getField b 0))
+(defn g () i64
+  (let b (mk 7)
+    (let r (useBox b)
+      r)))
+(defn main () i32 (exit (g)))

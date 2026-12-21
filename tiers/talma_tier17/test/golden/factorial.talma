@@ -1,0 +1,20 @@
+; Smoke test 1: tail-recursive factorial.
+; Exercises: defn, let, if, icmpEq, isub, imul, recursive call (both tail
+; and non-tail), extern with noreturn return type.
+; Expected: program exits with (fact 5) = 120. Input chosen so the result
+; fits in a u8 exit code; if tail-call lowering breaks, larger inputs blow
+; the stack.
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn factGo ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (factGo (isub n 1) (imul n acc))))
+
+(defn fact ((n i64)) i64
+  (factGo n 1))
+
+(defn main () i32
+  (let r (fact 5)
+    (exit r)))

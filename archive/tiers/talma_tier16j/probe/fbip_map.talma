@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t i64)))
+; mapInc: the FBIP reuse pattern. xs matched, h/t extracted, then a SAME-SHAPE
+; Cons reconstructed with h+1 and the same t. For Perceus: reuse xs's cell.
+; xs's t ESCAPES into the new cons (so t is owned ==1); xs itself is dead after
+; extraction. Is xs owned (droppable->reuse token) or borrow (never dropped)?
+(defn mapInc ((xs Lst)) Lst
+  (match xs
+    ((Cons h t) (cons (iadd h 1) t))
+    (_ (nil))))
+(defn main () i32 (exit 0))

@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+; f's param b read via getField; then an inner (let b (mk 9) ...) shadows it and
+; returns the shadow. The param b itself only borrows (getField); the shadow escapes.
+(defn f ((b Box)) i64
+  (let v (getField b 0)
+    (let b (mk 9)
+      (let w (getField b 0)
+        (iadd v w)))))
+(defn g () i64 (let b (mk 7) (let r (f b) r)))
+(defn main () i32 (exit (g)))

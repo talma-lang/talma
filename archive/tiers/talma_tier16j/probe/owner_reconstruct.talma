@@ -1,0 +1,11 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Box (Mk (x i64)))
+(defn consume ((b Box)) i64 (let v (mkX b) (let _ (talmaDropBox b) v))  )
+; owner: makes old (owns it), reconstructs new same-shape, old must die.
+; To get old's drop to FIRE before new and pair: old dead, new built, result used.
+(defn owner () i64
+  (let old (mk 7)
+    (let new (mk (iadd (consume old) 1))   ; consume DROPS old (rc1->0); new built after
+      (mkX new))))
+(defn main () i32 (exit (owner)))

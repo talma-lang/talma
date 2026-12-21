@@ -1,0 +1,112 @@
+; bjq representative shape: JSON-value ADT (JNull/JBool/JInt/JStr/JArr/JObj),
+; pattern-matched traversal, integer/string filtering/summary, deterministic
+; output. No JSON parser or serializer and no item 5 JSON library.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data JVal
+  (JNull)
+  (JBool (b i64))
+  (JInt (n i64))
+  (JStr (s String))
+  (JArr (items JArrList))
+  (JObj (members JObjList)))
+(data JArrList
+  (JArrNil (mark i64))
+  (JArrCons (head JVal) (tail JArrList)))
+(data JObjList
+  (JObjNil (mark i64))
+  (JObjCons (key String) (val JVal) (tail JObjList)))
+
+(bytes bjqOut "................................................................")
+(bytes bjqTag "BJQ_SHAPE ints=\0")
+(bytes bjqMid1 " sum=\0")
+(bytes bjqMid2 " strs=\0")
+(bytes bjqMid3 " chars=\0")
+(bytes bjqNl "\n\0")
+
+(defn bjqPutLit ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf bjqOut) off))
+          (bjqPutLit (iadd lit 1) (iadd off 1))))))
+
+(defn bjqPutDecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (bjqPutDecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf bjqOut) off1))
+          (iadd off1 1)))))
+
+(defn bjqPutDec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf bjqOut) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf bjqOut) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf bjqOut) off))
+            (iadd off 1))
+          (bjqPutDecGo v off))))
+
+; Array-list traversal: count ints, sum ints, count strings, sum string chars.
+(data JStats (JStats (ints i64) (sum i64) (strs i64) (chars i64)))
+
+(defn jArrWalk ((xs JArrList) (st JStats)) JStats
+  (match xs
+    ((JArrNil m) st)
+    ((JArrCons h rest)
+      (let st1
+        (match h
+          ((JInt n) (match st ((JStats i s r c) (jStats (iadd i 1) (iadd s n) r c)) (_ st)))
+          ((JStr x) (match st ((JStats i s r c) (jStats i s (iadd r 1) (iadd c (stringLen x)))) (_ st)))
+          (_ st))
+        (jArrWalk rest st1)))
+    (_ st)))
+
+(defn jObjWalk ((ms JObjList) (st JStats)) JStats
+  (match ms
+    ((JObjNil m) st)
+    ((JObjCons k v rest)
+      (let st1
+        (match v
+          ((JInt n) (match st ((JStats i s r c) (jStats (iadd i 1) (iadd s n) r c)) (_ st)))
+          ((JStr x) (match st ((JStats i s r c) (jStats i s (iadd r 1) (iadd c (stringLen x)))) (_ st)))
+          ((JArr xs) (jArrWalk xs st))
+          (_ st))
+        (jObjWalk rest st1)))
+    (_ st)))
+
+(defn bjqEmit ((st JStats)) i64
+  (match st
+    ((JStats ints sum strs chars)
+      (let o0 (bjqPutLit (addrOf bjqTag) 0)
+        (let o1 (bjqPutDec ints o0)
+          (let o2 (bjqPutLit (addrOf bjqMid1) o1)
+            (let o3 (bjqPutDec sum o2)
+              (let o4 (bjqPutLit (addrOf bjqMid2) o3)
+                (let o5 (bjqPutDec strs o4)
+                  (let o6 (bjqPutLit (addrOf bjqMid3) o5)
+                    (let o7 (bjqPutDec chars o6)
+                      (let o8 (bjqPutLit (addrOf bjqNl) o7)
+                        (write 1 (addrOf bjqOut) o8)))))))))))
+    (_ (exit 1))))
+
+(defn main () i32
+  (let k1 "a"
+    (let k2 "b"
+      (let k3 "c"
+        (let s1 "xy"
+          (let items (jArrCons (jInt 5)
+                        (jArrCons (jStr s1)
+                          (jArrCons (jBool 1)
+                            (jArrCons (jNull) (jArrNil 0)))))
+            (let members (jObjCons k1 (jInt 7)
+                            (jObjCons k2 (jArr items)
+                              (jObjCons k3 (jNull) (jObjNil 0))))
+              (let obj (jObj members)
+                (let st (match obj ((JObj members) (jObjWalk members (jStats 0 0 0 0))) (_ (jStats 0 0 0 0)))
+                  (let _ (bjqEmit st)
+                    (exit 0)))))))))))

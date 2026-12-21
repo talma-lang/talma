@@ -1,0 +1,9 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data LstS (NilS) (ConsS (head String) (tail LstS)))
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32 (let r (let s1 "alpha" (let sdup1 "dup" (let sdup2 "dup" (let nil0 (nilS) (let tail1 (consS sdup1 nil0) (let n2 (consS sdup2 tail1) (let n1 (consS s1 n2) (let tailalias tail1 (let v1 (match n1 ((ConsS h1 t1) (let l1 (stringLen h1) (match t1 ((ConsS h2 t2) (let l2 (stringLen h2) (match t2 ((ConsS h3 t3) (let l3 (stringLen h3) (match t3 ((NilS) (iadd l1 (iadd l2 l3))) (_ -50)))) (_ -40)))) (_ -30)))) (_ -20)) (let _ (mustEq v1 11) (let v2 (match tailalias ((ConsS ha ta) (let la (stringLen ha) (match ta ((NilS) la) (_ -10)))) (_ -11)) (let _ (mustEq v2 3) (let v3 (match n1 ((ConsS h t) (stringLen h)) (_ -1)) (let _ (mustEq v3 5) (let v4 (match tailalias ((ConsS ha ta) (let la (stringLen ha) (match ta ((NilS) la) (_ -10)))) (_ -11)) (let _ (mustEq v4 3) (let v5 (match nil0 ((NilS) 0) (_ -1)) (let _ (mustEq v5 0) 0)))))))))))))))))) (if (icmpEq r 0) 0 1)))

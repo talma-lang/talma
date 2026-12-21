@@ -1,0 +1,461 @@
+# Talma tool-language plan
+
+**Status:** decided 2026-12-18; progress updated 2026-12-21. This document is
+authoritative where `DESIGN.md` conflicts with it. `DESIGN.md` stays in tree
+as the record of the methodology and the earlier destination framing; a
+direction-update block at its top and pointers at §1.5, §1.6, and §13 mark
+where this plan narrows or supersedes it.
+
+## Status and authority
+
+The decision below resets Talma's direction. It retires the reference project laboratory
+role and the P2 pause lift condition, and narrows the general-purpose ML-family
+target to the features the tools need.
+
+- **Authority.** Where this plan and `DESIGN.md` disagree, this plan wins.
+  `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for measurement rules and is
+  a required companion to this plan.
+- **Retired: the reference project laboratory role.** The framing in `DESIGN.md` §1.6 ("Talma
+  as a laboratory for the reference project's projected substrate") is retired as Talma's
+  operating mode. The reference project conformance is no longer a constraint on Talma's
+  type-system or runtime decisions. Cross-project notes remain as reference;
+  no Talma decision waits on an event from the reference project.
+- **Retired: P2 pause lift condition.** The condition in the pre-public
+  historical handover record (P2 PAUSE block) lifts nothing, because it is
+  retired with the laboratory role. The polymorphism arc stays parked: P2 has
+  no pending trigger. Resuming P2, GADTs, typeclasses, or any other parked
+  feature needs a new decision that names the tool that needs it and the
+  feature requirement that motivates it.
+- **Narrowed: general-purpose ML target.** The target in `DESIGN.md` §1.5 is
+  narrowed to what the tools need. Its unneeded parts are listed under "Retire"
+  below.
+- **Current status (2026-12-20).** Phase 1 items 1, 2, and 3 are complete:
+  runtime strings and bytes at `talma_s4` (`arcs/strings/ARC-CLOSURE.md`),
+  modules and the small standard library at `talma_m8`
+  (`stdlib/ARC-CLOSURE.md`), and collections and error paths at
+  `talma_c7` (`collections/ARC-CLOSURE.md`). The OS/platform abstraction
+  arc is closed at `talma_o6` (`platform/ARC-CLOSURE.md`), with both
+  native targets `linux-glibc-x86_64` and `linux-glibc-aarch64` verified by
+  their host-target ABI probes and platform gates. Backend and assembler maintenance is delivered on
+  Cranelift 0.137.1 with Rust 1.99.1 and `assembler/check-step.sh`
+  (`docs/BACKEND_ASSEMBLER_NOTE.md`). Phase 1 item 4 is decided by `talma_d1`
+  in `arcs/surface/SURFACE-DECISION.md` (keep s-expressions for the first
+  tools; no parser/surface work is scheduled), and item 5 is next under the
+  named-tool-need rule; the representation and sequencing prerequisite arc
+  closes at `talma_r10`
+  (`arcs/prereqs/ARC-CLOSURE.md`); its staging proposal is
+  `arcs/prereqs/ARC-PROPOSAL.md`; `talma_r1`
+  freezes the structure and mutability policy (`arcs/prereqs/POLICY.md`), the
+  structure registry (`arcs/prereqs/STRUCTURE-REGISTRY.md`), and the
+  prerequisite module root and namespace decision (`arcs/prereqs/lib/` with
+  `std/pre/`). `talma_r2` settles the numeric and float model statement and the
+  comparator total-order contract (`arcs/prereqs/NUMERIC-COMPARATOR.md`); it
+  adds no float type or operation and makes no performance claim. `talma_r3`
+  settles the owned and drop-tracked element storage decision
+  (`arcs/prereqs/OWNED-STORAGE.md`), records the pinned `Array`/`Buffer`
+  migration constraint, and makes no performance claim. `talma_r5` settles the measured map/set alternatives and T18 reuse re-probe in `arcs/prereqs/MAP-SET-VERDICT.md`. `talma_r6` settles the `StringView`, slice, and boundary-aware view semantics in `arcs/prereqs/VIEW-SEMANTICS.md` (option (a): inherited byte views preserved and boundary-aware helpers over `viewDecodeAt`/`viewValid`) and records no item 5 or phase-2 implementation. `talma_r7` settles the deep-stack-safety strategy in `arcs/prereqs/DEEP-STACK.md` (option (a): explicit heap worklist and flat walker plus bounded recursion guard) and records no item 5 or phase-2 implementation. `talma_r8` settles the single-sourced ownership model, generic/JSON ownership probes, conservative T18 reuse-gate contract, and compiler-as-customer inventory in `arcs/prereqs/OWNERSHIP-MODEL.md` and `tiers/talma_r8/COMPILER-INVENTORY.md`; no compiler source or seed changes and no item 5 or phase-2 implementation is recorded. `talma_r9` is skipped with the recorded no-trigger decision in `arcs/prereqs/OWNERSHIP-MODEL.md` §8 and no `talma_r9/` directory. `talma_r10` closes the prerequisite arc at `arcs/prereqs/ARC-CLOSURE.md`, consolidating the final policy and registry and carrying the measurements, decisions with falsifiers, findings disposition, verification, and closure criteria; item 5 is next under the named-tool-need rule, and no item 5 implementation is recorded. Phase 2
+  remains ordered `bdu`, `bfd`, `bjq`, `bgrep`. The compiler
+  self-modularization arc is closed through `talma_x7` at
+  `arcs/compiler/ARC-CLOSURE.md`; `talma_x6` is the loader-discriminating
+  self-host fixed-point byte-identical copy tier with four loader/mangling
+  fire-on-fault arms (`tiers/talma_x6/PROPOSAL.md`, `tiers/talma_x6/FREEZE_READINESS.md`),
+  and `talma_x7` is the closure record tier (`tiers/talma_x7/PROPOSAL.md`,
+  `tiers/talma_x7/FREEZE_READINESS.md`, `tiers/talma_x7/check-step.sh`); `talma_d1` is the
+  phase 1 item 4 surface decision tier (`tiers/talma_d1/PROPOSAL.md`,
+  `tiers/talma_d1/FREEZE_READINESS.md`, `arcs/surface/SURFACE-DECISION.md`), which
+  decides to keep s-expressions for the first tools and schedules no
+  parser/surface work; `talma_h1` is the CI efficiency and policy hardening
+  tier (`tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`), which adds
+  the Cargo cache, pull-request-only concurrency cancel, changed-file
+  classifier, static docs checker, and CI policy checker without a compiler
+  source or seed change; `talma_h2` is the repository hygiene, findings
+  register, and root hygiene tier (`current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`), which adds the tracked register
+  `docs/FINDINGS.md` with its validator, the root-hygiene checker
+  `tools/root_hygiene.py`, and the compressed README front door without a
+  compiler source or seed change; phase 1 item 5 is next under the
+  named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
+  retained, inherited gates remain green, and no performance claim is made.
+
+## Identity
+
+Talma is a small, self-hosting functional programming language. It combines
+deterministic compiler-managed reference counting, stack-safe tail calls,
+inspectable algebraic data types, and direct native code generation through
+Cranelift into self-contained binaries with no runtime.
+
+The current plan is to build a family of command-line data tools (`bdu`, `bfd`,
+`bjq`, `bgrep`) as the first practical target for library and performance work.
+That tool family is the current practical target, not a definition of the
+language.
+
+The properties that define it:
+
+- **Deterministic memory, no garbage collector.** Memory is managed by compiler
+  inserted reference counting, with compile-time reference-count elision and
+  conservative static in-place reuse under a compile-time gate. No GC pauses,
+  no programmer ownership annotations. The reuse contract is in
+  `arcs/prereqs/OWNERSHIP-MODEL.md` §5 and measured fire/non-fire results are
+  in `tiers/talma_r8/RESULTS.md`; no general reuse or performance claim is made.
+- **Stack-safe tail calls.** Tail calls compile to loops or tail calls and run
+  in constant stack. Non-tail recursion is not stack-safe on arbitrary depth:
+  T23 unrolls one level and still uses the stack per level. Deep structural
+  recursion over nested data needs an explicit worklist or continuation, or a
+  future feature (see "Open items").
+- **Inspectable ADTs.** Sum and product types with pattern matching, visible in
+  the type declarations and inspectable in diagnostics.
+- **Native output.** Cranelift codegen produces self-contained binaries with no
+  host runtime.
+
+Talma is not a second the reference project and is not shaped around lambe or any other tool.
+lambe and rumil are sources of ideas, not constraints. When a design question
+has two defensible answers and neither a tool requirement nor an invariant
+settles it, the decision records the tool workload that decided it.
+
+## Phase 1 feature order
+
+Phase 1 produces the prerequisites for Blood-class tools. The order is the
+default sequence of arcs; an arc can move earlier when a named tool needs it,
+and the arc's proposal records that reason. Each item is one or more tiers
+under the existing tier discipline.
+
+1. **Runtime strings and bytes (complete: `talma_s1`–`talma_s4`;
+   `arcs/strings/ARC-CLOSURE.md`).** Length-prefixed and immutable, with slices
+   or byte views and checked indexing. Unicode is early: UTF-8-aware strings,
+   with the exact scalar/grapheme model decided in the strings arc (see "Open
+   items").
+2. **Modules and a small standard library (complete: `talma_m1`–`talma_m8`;
+   `stdlib/ARC-CLOSURE.md`).** Standard input/output, arguments,
+   environment, file read and write, paths, directory traversal, and stat. A
+   user-facing build driver that compiles, assembles, and links a program.
+3. **Collections and error paths (complete: `talma_c1`–`talma_c7`; `collections/ARC-CLOSURE.md`).**
+   Arrays and byte buffers, maps and sets, sorting, and `Result`/`Option` error
+   paths for fallible operations such as file access and parsing.
+4. **Brace-scoped surface, or an explicit later decision to keep
+   s-expressions for the first tools (decided: keep s-expressions for the
+   first tools; `talma_d1`, `arcs/surface/SURFACE-DECISION.md`).** The plan
+   did not pre-decide the surface; the arc made the call against the first
+   tools' source code and decided to keep s-expressions for `bdu`, `bfd`,
+   `bjq`, and `bgrep`, with no parser/surface work scheduled and item 5 next
+   under the named-tool-need rule.
+
+### Prerequisites before item 5
+
+Representation and sequencing prerequisites are settled before item 5 starts.
+Every obligation below is resolved by a named frozen record with a pointer;
+`arcs/prereqs/ARC-CLOSURE.md` is the closure record that consolidates the
+final policy, registry, measurements, decisions, findings, and closure criteria,
+and the arcs close at `tiers/talma_r10/frozen.clif`. `talma_r1` freezes the policy,
+registry contract, public-type classification, and module root and namespace
+decision, `talma_r2` settles the numeric and float model statement and the
+comparator total-order contract in `arcs/prereqs/NUMERIC-COMPARATOR.md`,
+`talma_r3` settles the owned and drop-tracked element storage decision in
+`arcs/prereqs/OWNED-STORAGE.md`, `talma_r4` settles the collection failure
+channel decision in `arcs/prereqs/FAILURE-CHANNEL.md`, `talma_r5` settles the
+map/set algorithm verdict in `arcs/prereqs/MAP-SET-VERDICT.md`, `talma_r6`
+settles the view and slice semantics in `arcs/prereqs/VIEW-SEMANTICS.md`,
+`talma_r7` settles the deep-stack-safety strategy in
+`arcs/prereqs/DEEP-STACK.md`, `talma_r8` settles the single-sourced ownership
+model and compiler-as-customer contract in `arcs/prereqs/OWNERSHIP-MODEL.md`,
+`talma_r9` is skipped with the recorded no-trigger decision in
+`arcs/prereqs/OWNERSHIP-MODEL.md` §8, and `talma_r10` closes the arc at
+`arcs/prereqs/ARC-CLOSURE.md`. No prerequisite obligation below remains open.
+
+- **Structure and mutability policy.** Settled by `talma_r1` in
+  `arcs/prereqs/POLICY.md` and consolidated in `arcs/prereqs/ARC-CLOSURE.md`:
+  public collections are immutable by default, internal transients that never
+  escape are allowed, and exposed mutable types are named with their mutability
+  frozen explicitly.
+- **Structure registry.** Settled by `talma_r1` in
+  `arcs/prereqs/STRUCTURE-REGISTRY.md` and consolidated in
+  `arcs/prereqs/ARC-CLOSURE.md`: each row records the role, the name contract,
+  the algorithm verdict, the evidence, and the replacement trigger.
+- **Measured map and set alternatives.** Settled by `talma_r5` in
+  `arcs/prereqs/MAP-SET-VERDICT.md`: AVL (`std/map`/`std/set`) is retained as
+  the pinned baseline; B-tree and CHAMP prototype results are recorded with the
+  pre-stated 10% median replacement trigger; T18 reuse re-probe records no
+  fired allocation change on the measured shapes and no reuse claim.
+- **Owned and drop-tracked element storage.** Settled by `talma_r3` in
+  `arcs/prereqs/OWNED-STORAGE.md`: option (a) ADT node/wrapper ownership with
+  automatic RC drop, the alias/move/drop contract, the transient builder rule,
+  and the pinned `Array`/`Buffer` migration constraint. Item 5 libraries and
+  later tiers remain separate.
+- **Collection failure channel.** Settled by `talma_r4` in
+  `arcs/prereqs/FAILURE-CHANNEL.md`: the collection failure channel uses option (a) and retains trapping accessors
+  with `exit 136` for bounds and capacity, keeps recoverable `Option`/`Result`
+  values for missing keys and membership, and keeps the 21 `std/fallible`
+  wrapper precondition order and sentinel-to-error mapping pinned.
+- **StringView and slice semantics.** Settled by `talma_r6` in
+  `arcs/prereqs/VIEW-SEMANTICS.md`: option (a) keeps s2 `stringSlice`/`viewSlice`
+  byte views unchanged and defines boundary-aware helpers `viewBoundaryAt`,
+  `viewBoundaryScan`, and `viewBoundarySlice` over `viewDecodeAt`/`viewValid`
+  (fixture-local prototype; consolidated in `arcs/prereqs/ARC-CLOSURE.md`), with
+  borrowed lifetime/alias, checked bounds, copy-versus-view, and deep/partial
+  representation rules recorded in that record. Item 5 libraries and later
+  tiers remain separate.
+- **Numeric and float model and comparator total order.** Settled by
+  `talma_r2` in `arcs/prereqs/NUMERIC-COMPARATOR.md`: option (a) keeps signed
+  `i64` with explicit arithmetic and boundary conventions, defers floats to
+  item 5 until a named tool needs them, and fixes the comparator total-order
+  contracts over integers, bytes, and strings with falsifiers.
+- **Deep-stack-safety strategy.** Settled by `talma_r7` in
+  `arcs/prereqs/DEEP-STACK.md`: option (a) explicit heap worklist or flat
+  depth-indexed walker with explicit release, plus bounded recursion limit
+  4096 and exit 64 guard; compiler continuations remain a conditional
+  `talma_r9` trigger. Item 5 libraries and later tiers remain separate.
+- **Single-sourced ownership model.** Settled by `talma_r8` in
+  `arcs/prereqs/OWNERSHIP-MODEL.md`: one model across libraries and compiler
+  for public persistent RC values, private transients, single-owner raw
+  backing release, borrowed `StringView` owner references, error-path ADTs,
+  and conservative reuse gates, with the `talma_r9` trigger decision and
+  `talma_r10` registry amendments consolidated in `arcs/prereqs/ARC-CLOSURE.md`.
+  Item 5 libraries and later tiers remain separate.
+- **Compiler as a customer.** Settled by `talma_r8` in
+  `arcs/prereqs/OWNERSHIP-MODEL.md` and recorded read-only in
+  `tiers/talma_r8/COMPILER-INVENTORY.md`: the compiler consumes the same ownership
+  and drop rules for its source records, helpers, prelude injections, drop
+  synthesis, and reuse paths; compiler self-modularization path updates
+  remain a separate later decision.
+
+Every prerequisite obligation above is resolved by a named frozen record with
+evidence and a falsifier, and `arcs/prereqs/ARC-CLOSURE.md` consolidates the
+final policy, registry, measurements, decisions, findings, and closure
+criteria. The prerequisite arc closes at `tiers/talma_r10/frozen.clif`, and item 5
+starts next under the named-tool-need rule.
+
+5. **Tool libraries as needed.** Floats and numeric parsing and formatting, a
+   JSON parser and serializer, and regex or glob libraries, added when the
+   chosen tool needs each one. Item 5 starts only after the prerequisites
+   subsection above is settled.
+6. **Performance primitives only when a tool needs them.** Candidates are T24
+   unroll depth, memchr or SIMD primitives, and threads. Each enters only with
+   a named tool and a measurement showing the need.
+
+## Cross-cutting arcs and maintenance
+
+These are separate from the phase-1 feature ladder. Each starts with its own
+proposal and is not folded into an unrelated tier.
+
+- **OS/platform abstraction.** The stdlib arc pins 64-bit Linux/glibc:
+  `std/sys` owns host constants and errno, while `std/stat` and `std/dir`
+  record measured struct layouts and fail closed on an ABI mismatch. The
+  platform arc defines the boundary: compile target versus host, per-platform
+  modules below one OS boundary (`std/sys` or `std/os`) with portable stdlib
+  modules above, explicit widths, errno, flags, and layouts, target selection
+  in the compiler, assembler, and build driver, and at least two platform
+  implementations (for example Linux glibc x86-64, Linux glibc aarch64, Linux
+  musl, macOS arm64/x86-64; Windows only on a named tool need). Platform names
+  stay below the boundary; higher modules carry no conditionals. The arc
+  carries a platform CI matrix and ABI probes that fail closed. The arc is
+  delivered through `talma_o6` (`talma_o1`–`talma_o6`) with both native targets
+  verified (`platform/ARC-CLOSURE.md`).
+- **Compiler self-modularization.** The whole-program module system is
+  delivered (`talma_m1`), but the compiler source is still one file (12,153
+  lines at `talma_m8`) because the parent compiler cannot yet parse module
+  forms. A separate arc, after the module base is stable, splits the compiler
+  itself into modules and makes the module loader discriminating in the
+  self-host fixed point. Its proposal settles the module boundary DAG, export
+  surface, name-mangling and CLIF comparison policy, bootstrap chain,
+  diagnostics with module paths, and compile-time measurement; implementation
+  is staged in bridge tiers and preserves all inherited gates and behavior.
+  `talma_x1` begins the bridge-tier implementation (parent-support and
+  gate-adaptation verification; no compiler source change; `tiers/talma_x1/PROPOSAL.md`)
+  under the approved `arcs/compiler/ARC-PROPOSAL.md`; `talma_l1` fixed the
+  loader same-name type/variant defect (`tiers/talma_l1/PROPOSAL.md`,
+  `arcs/compiler/ARC-AMENDMENT.md`), and `talma_x2` delivers the first leaf
+  extraction from the `talma_l1` seed (`tiers/talma_x2/PROPOSAL.md`,
+  `tiers/talma_x2/FREEZE_READINESS.md`), and `talma_x3` delivers the front-end
+  extraction of `cmp/lexer`, `cmp/parser`, `cmp/data`, `cmp/prelude`,
+  `cmp/mono`, and `cmp/elab` from the `talma_x2` seed (`tiers/talma_x3/PROPOSAL.md`,
+  `tiers/talma_x3/FREEZE_READINESS.md`), and `talma_x4` delivers the middle/back-end
+  extraction of `cmp/unroll`, `cmp/borrow`, `cmp/reuse`, `cmp/rc`,
+  `cmp/typecheck`, and `cmp/emit` from the `talma_x3` seed
+  (`tiers/talma_x4/PROPOSAL.md`, `tiers/talma_x4/FREEZE_READINESS.md`), and `talma_x5`
+  delivers the loader extraction of `cmp/loader` with a root that keeps only
+  `main` from the `talma_x4` seed (`tiers/talma_x5/PROPOSAL.md`,
+  `tiers/talma_x5/FREEZE_READINESS.md`), and `talma_x6` delivers the
+  loader-discriminating self-host fixed point as a byte-identical source and
+  seed copy tier with four `cmp/loader` fire-on-fault arms and positive
+  controls (`tiers/talma_x6/PROPOSAL.md`, `tiers/talma_x6/FREEZE_READINESS.md`), and
+  `talma_x7` delivers the closure record tier at
+  `arcs/compiler/ARC-CLOSURE.md` with the closure validator and X7a-X7f arms
+  (`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, `tiers/talma_x7/check-step.sh`);
+  the compiler self-modularization arc is closed through `talma_x7`.
+- **Backend, Cranelift, and assembler maintenance (Talma side).**
+  `assembler/` is Talma's canonical `talma_assembler` on Cranelift 0.137.1
+  with Rust 1.99.1 (`rust-toolchain.toml`), `TALMA_ASM_OPT_LEVEL`, the
+  `define_function` error format, and `assembler/check-step.sh`
+  (`docs/BACKEND_ASSEMBLER_NOTE.md`). the reference project's `talma/assembler` is a read-only
+  reference copy and is not changed from Talma. A later Cranelift upgrade
+  requires a new MSRV and CLIF drift check, and the current gate and frozen
+  seed must stay green. A later, separate assessment may consider the reference project
+  consuming the Talma assembler; no the reference project change, dependency, or sync is made
+  now. Direct emission, a Talma-written assembler or object writer, and a
+  second backend are banked options, not scheduled: they need a named
+  toolchain or backend requirement and a bounded spike. the reference project's waist design
+  (`Codegen`; the reference project ADRs 005/009) is design reference only: useful principles
+  are a narrow boundary, fail-closed errors, explicit widths, traps distinct
+  from errors, and a second implementation before claiming abstraction; its
+  typeclass `impl` mechanism is not copied. The backend and assembler note
+  records the state, plan, and open items (`docs/BACKEND_ASSEMBLER_NOTE.md`).
+
+## Scope decisions
+
+- **Checked bounds are in scope.** Slices and arrays are bounds-checked; safe
+  operations cannot read or write out of bounds. Raw pointers and `extern`
+  declarations sit at a small FFI/unsafe boundary, marked in the surface, and
+  are not the default way to write a tool. Falsifier: a phase-2 tool cannot
+  reach the stated performance target with checked bounds on the stated
+  workload, and the missing capability is a raw-memory operation no safe
+  primitive covers.
+- **WASM is a later candidate.** Cranelift already underlies both Talma and
+  the reference project, so a Talma WASM path could serve as an example for the reference project's later
+  backend. It is not scheduled in phase 1 or phase 2. Open item: the timing of
+  the evaluation.
+- **Typed effects are deferred.** Effect rows are outside phase 1 and phase 2.
+  A tool that needs observable effects uses the standard-library operations
+  and error paths.
+- **Refinement types are deferred.** They are outside phase 1 and phase 2.
+- **No general-purpose features unless a tool needs them.** A feature enters
+  the plan only with a named tool requirement or as a prerequisite for a
+  phase-1 item. HKT, GADTs, typeclasses, associated types, and the P2
+  existential slice remain deferred. The polymorphism arc stays parked.
+- **Unicode is decided in the strings arc.** This plan commits to UTF-8-aware
+  strings and early Unicode support; it does not choose the scalar/grapheme
+  model. The strings arc proposal decides that model and records the
+  workloads that test it.
+
+## Working principles and regression tests
+
+Correctness, performance, memory safety, and non-leakage are separate
+obligations. Proving a change works in one measurement does not discharge the
+others, and a one-off proof is not a deliverable.
+
+- Every behavior change, bug fix, or new feature lands with committed
+  regression tests in the tier's `check-step.sh` or the appropriate test suite,
+  run by CI. The test must fail on the previous compiler/source state and pass
+  after the change. A fix that cannot show the before-failing test is not
+  complete.
+- Every new gate or test keeps both arms: the positive arm proves the feature
+  fires; the fire-on-fault arm removes or corrupts the feature and requires the
+  test to fail. A test that still passes under the induced fault is dead and
+  must be fixed.
+- Cover boundaries and failure modes, not only the happy path: empty, maximum,
+  minimum, invalid or malformed input, overflow, out-of-bounds, leak, UAF, and
+  poison where applicable. A fixed bug keeps its minimal reproducer as a
+  permanent regression test; an unfixed finding records its reproducer and
+  owner.
+- Correctness tests do not replace memory or performance evidence. Every
+  ownership/RC change is fired under the interposer, poison, dec-below-zero,
+  or Valgrind instruments as appropriate; every performance claim follows
+  `docs/PERFORMANCE_DISCIPLINE.md` with commands, machine, flags, caps, N,
+  variance, baseline, and instrument limits. A performance change adds or
+  updates the regression check and benchmark record that guard the claimed
+  improvement.
+- Do not delete, skip, weaken, or loosen existing tests, gates, thresholds, or
+  inherited cases. Inherited gates stay green; a red gate is fixed in code.
+- Run the current tier gate, model corpus, fixed point, and affected benchmarks
+  before claiming readiness; report the commands and observed outputs. The
+  acceptance rule is that new tests fail against the old or induced-fault
+  state before the change and pass after it, verified by the tier's gate.
+
+### Documentation rules
+
+The root `README.md` is the front door. Each benchmark `RESULTS.md` opens with
+a summary while full detail stays below. `BENCHMARKS.md` holds the latest
+headline results across tiers. The root README and benchmark summary are
+updated whenever a merged tier changes the current gate, build/run commands,
+or headline numbers. Every documentation claim matches the code and gates.
+Open and carried findings live in the tracked register `docs/FINDINGS.md`,
+validated by `current/test/findings_policy.py`, and root layout, the README
+layout section, and the archive mapping are checked by `tools/root_hygiene.py`
+through `bash current/check-docs.sh`. compiler benchmark baseline rules and
+`benchmarks/compiler/` land in the following increment; no compiler
+benchmark claim is made here.
+
+## Phase 2 competitor
+
+Phase 2 builds a competitor to the `bdu` tool family. The phase-2 order
+`bdu`, `bfd`, `bjq`, `bgrep` is retained:
+
+1. **`bdu` first.** Directory traversal, stat, sizes, sorting, and output.
+   The workload is syscall-bound; it needs no regex, floats, or JSON.
+2. **`bfd` next.**
+3. **`bjq` optional later.**
+4. **`bgrep` last.**
+
+"Compete" means a result recorded with all of the following:
+
+- **Workloads** stated in advance, with command lines and input corpora.
+- **Peer**: GNU `du` or a Rust `du`, with version and flags recorded.
+- **Machine** named.
+- **Best-of-N** runs, with N recorded.
+- **Output equality** with the peer on each workload.
+- **Reported numbers**: wall time, peak RSS, and binary size.
+
+The benchmark result is the falsifier. A result that does not meet the recorded
+comparison on the stated workload falsifies the claim that the phase-1
+prerequisite order is sufficient for that tool; the missing feature is named
+and brought back into the order. For `bdu`, wall time near parity with GNU `du`
+is a hypothesis to test, not an assumption; the syscall-bound property predicts
+that the language runtime is a small share of wall time, and the measurement
+tests that prediction.
+
+## Keep and retire
+
+**Keep:**
+
+- Self-hosting and the fixed-point gate.
+- Tier discipline: one feature per tier, written in the previous tier's source
+  language, self-hosting at freeze.
+- Runtime instruments: poison traps, dec-below-zero traps, the malloc/free
+  interposer, and header guards.
+- Static reuse, TCO, and the 32-byte layout where it helps.
+- The existing benchmark workloads (list churn, fib, scalar loop, build+fold,
+  large live set).
+
+**Retire:**
+
+- the reference project conformance as a constraint on Talma's type-system and runtime
+  decisions, and the laboratory mode in `DESIGN.md` §1.6.
+- The P2 pause lift condition and any dependency on a the reference project event.
+- The unneeded parts of the general-purpose target in `DESIGN.md` §1.5: effect
+  rows, HKT, GADTs, typeclasses with associated types, currying by default,
+  and the full brace-scoped surface as an unconditional destination.
+
+## Measurement
+
+`docs/PERFORMANCE_DISCIPLINE.md` is required for every tier and every runtime
+or library feature. A tier's `PROPOSAL` and `FREEZE_READINESS` carry the
+asymptotic analysis and the measurements that document requires, or state why
+no measurement applies. No performance claim is recorded without the command
+and the conditions.
+
+## Open items
+
+- **Unicode scalar/grapheme model**: decided in the strings arc as UTF-8
+  scalar-level validation and iteration, with graphemes deferred
+  (`arcs/strings/ARC-PROPOSAL.md` §3).
+- **Surface choice**: decided at phase 1 item 4: keep s-expressions for the
+  first tools (`talma_d1`, `arcs/surface/SURFACE-DECISION.md`); no
+  parser/surface work is scheduled, and item 5 is next under the
+  named-tool-need rule.
+- **WASM timing and backend portfolio**: Cranelift is the current backend;
+  direct emission, a Talma-written assembler, and a WASM backend are banked
+  options in the cross-cutting maintenance section; no evaluation is
+  scheduled.
+- **OS/platform scope**: 64-bit Linux/glibc x86-64 and aarch64 are supported
+  through the platform abstraction layer; the arc is closed at `talma_o6`
+  (`platform/ARC-CLOSURE.md`).
+- **Compiler self-modularization**: closed through `talma_x7` at
+  `arcs/compiler/ARC-CLOSURE.md`; the modular DAG, export surface, seed chain,
+  discriminating self-host fixed point, findings disposition, and closure
+  criteria are recorded there.
+- **Resuming parked features**: P2, GADTs, HKT, typeclasses, typed effects,
+  and refinement types need a named tool requirement and a new decision.
+- **Deep structural recursion stack safety**: settled by `talma_r7` in
+  `arcs/prereqs/DEEP-STACK.md`: explicit heap worklist or flat walker with
+  explicit release, plus bounded recursion limit 4096 and exit 64 guard;
+  compiler continuations are a conditional `talma_r9` trigger.
+- **Phase-2 comparison thresholds**: the exact comparison bar for `bdu`, `bfd`,
+  `bjq`, and `bgrep` is set when each tool's benchmark is defined.

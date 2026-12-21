@@ -1,0 +1,3 @@
+(export FnSig)
+(extern "malloc" ((size i64)) ptr)
+(data FnSig (FnSig (p i64)))

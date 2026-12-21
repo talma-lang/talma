@@ -1,0 +1,14 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn build ((k i64) (xs Lst)) Lst (if (icmpEq k 0) xs (build (isub k 1) (cons k xs))))
+(defn mapInc ((xs Lst)) Lst (match xs ((Cons h t) (cons (iadd h 1) (mapInc t))) (_ (nil))))
+(defn sumList ((xs Lst) (acc i64)) i64 (match xs ((Cons h t) (sumList t (iadd acc h))) (_ acc)))
+(defn step ((n i64)) i64
+  (let xs (build n (nil))
+    (let ys (mapInc xs)
+      (let s (sumList ys 0)
+        (let _ (talmaDropLst xs)        ; HAND-INJECTED frame-end drop of xs
+          (let _ (talmaDropLst ys)      ; HAND-INJECTED frame-end drop of ys
+            s))))))
+(defn main () i32 (let r (step 5) (exit (isub r (imul (idiv r 251) 251)))))

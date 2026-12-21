@@ -1,0 +1,88 @@
+; bdu representative shape: directory-entry record accumulation, size sum,
+; order comparison (largest size), deterministic summary output. No filesystem
+; traversal or stat; stands in for bdu traversal/sort/output source shape.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data BduEntry (BduEntry (path String) (size i64)))
+(data BduList
+  (BduEnd (mark i64))
+  (BduCons (head BduEntry) (tail BduList)))
+
+(bytes bduOut "................................................................")
+(bytes bduTag "BDU_SHAPE entries=\0")
+(bytes bduMid1 " total=\0")
+(bytes bduMid2 " max=\0")
+(bytes bduNl "\n\0")
+
+(defn bduPutLit ((lit ptr) (off i64)) i64
+  (let b (iand (loadI8 lit) 255)
+    (if (icmpEq b 0)
+        off
+        (let _ (storeI8 b (iadd (addrOf bduOut) off))
+          (bduPutLit (iadd lit 1) (iadd off 1))))))
+
+(defn bduPutDecGo ((v i64) (off i64)) i64
+  (if (icmpEq v 0)
+      off
+      (let off1 (bduPutDecGo (idiv v 10) off)
+        (let _ (storeI8 (iadd 48 (irem v 10)) (iadd (addrOf bduOut) off1))
+          (iadd off1 1)))))
+
+(defn bduPutDec ((v i64) (off i64)) i64
+  (if (icmpLt v 0)
+      (let _ (storeI8 45 (iadd (addrOf bduOut) off))
+        (let off1 (iadd off 1)
+          (let _ (storeI8 48 (iadd (addrOf bduOut) off1))
+            (iadd off1 1))))
+      (if (icmpEq v 0)
+          (let _ (storeI8 48 (iadd (addrOf bduOut) off))
+            (iadd off 1))
+          (bduPutDecGo v off))))
+
+(defn bduSz ((e BduEntry)) i64
+  (match e ((BduEntry p s) s) (_ 0)))
+
+(defn bduTotal ((xs BduList) (acc i64)) i64
+  (match xs
+    ((BduEnd m) acc)
+    ((BduCons e rest) (bduTotal rest (iadd acc (bduSz e))))
+    (_ acc)))
+
+(defn bduCount ((xs BduList) (acc i64)) i64
+  (match xs
+    ((BduEnd m) acc)
+    ((BduCons e rest) (bduCount rest (iadd acc 1)))
+    (_ acc)))
+
+(defn bduMax ((xs BduList) (best i64)) i64
+  (match xs
+    ((BduEnd m) best)
+    ((BduCons e rest)
+      (let s (bduSz e)
+        (bduMax rest (if (icmpGt s best) s best))))
+    (_ best)))
+
+(defn bduEmit ((cnt i64) (total i64) (maxv i64)) i64
+  (let o0 (bduPutLit (addrOf bduTag) 0)
+    (let o1 (bduPutDec cnt o0)
+      (let o2 (bduPutLit (addrOf bduMid1) o1)
+        (let o3 (bduPutDec total o2)
+          (let o4 (bduPutLit (addrOf bduMid2) o3)
+            (let o5 (bduPutDec maxv o4)
+              (let o6 (bduPutLit (addrOf bduNl) o5)
+                (write 1 (addrOf bduOut) o6)))))))))
+
+(defn main () i32
+  (let p1 "src"
+    (let p2 "lib"
+      (let p3 "docs"
+        (let xs (bduCons (bduEntry p1 3)
+                  (bduCons (bduEntry p2 7)
+                    (bduCons (bduEntry p3 12) (bduEnd 0))))
+          (let cnt (bduCount xs 0)
+            (let total (bduTotal xs 0)
+              (let maxv (bduMax xs 0)
+                (let _ (bduEmit cnt total maxv)
+                  (exit 0))))))))))

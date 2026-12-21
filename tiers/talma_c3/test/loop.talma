@@ -1,0 +1,33 @@
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+
+(defn loop ((i i64) (n i64) (acc i64)) i64
+  (let r
+    (if (icmpGe i n)
+        acc
+        (let a (arrNew 0)
+          (let p1 (arrPush a (iadd i 1))
+            (let p2 (arrPush p1 (iadd i 2))
+              (let s1 (arrSet p2 0 (iadd i 10))
+                (let l (arrLen s1)
+                  (let c (arrCap s1)
+                    (let v0 (arrGet s1 0)
+                      (let v1 (arrGet p2 1)
+                        (let _ (if (icmpEq s1 p2) 0 (exit 9))
+                          (let f (arrFree s1)
+                            (if (icmpEq l 2)
+                                (if (icmpEq c 8)
+                                    (if (icmpEq v0 (iadd i 10))
+                                        (if (icmpEq v1 (iadd i 2))
+                                            (if (icmpEq f 0)
+                                                (loop (iadd i 1) n (iadd acc l))
+                                                (exit 3))
+                                            (exit 4))
+                                        (exit 5))
+                                    (exit 6))
+                                (exit 7)))))))))))))
+    r))
+
+(defn main () i32
+  (let s (loop 0 8 0)
+    (if (icmpEq s 16) 0 (exit 8))))

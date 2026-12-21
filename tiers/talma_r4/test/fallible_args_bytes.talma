@@ -1,0 +1,133 @@
+(use "std/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn allByte ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) v)
+          (allByte p (iadd i 1) n v)
+          0)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn checkArgCount ((argc i32) (argv ptr)) i32
+  (let a (let r (argCountR argc) (resI64 r))
+    (let _ (mustEq a 3)
+      (let b (let r (argCountR -1) (resI64 r))
+        (let _ (mustEq b -101)
+          (let c (let r (argCountR 0) (resI64 r))
+            (mustEq c 0)))))))
+
+(defn checkArgInto ((argc i32) (argv ptr) (out ptr)) i32
+  (let _ (fill out 0 16 90)
+    (let a (let r (argIntoR argc argv 1 out 16) (resI64 r))
+      (let _ (mustEq a 5)
+        (let _ (mustEq (b8 out 0) 97)
+          (let _ (mustEq (b8 out 1) 108)
+            (let _ (mustEq (b8 out 2) 112)
+              (let _ (mustEq (b8 out 3) 104)
+                (let _ (mustEq (b8 out 4) 97)
+                  (let _ (mustEq (b8 out 5) 90)
+                    (let _ (fill out 0 16 90)
+                      (let b (let r (argIntoR argc argv 2 out 16) (resI64 r))
+                        (let _ (mustEq b 4)
+                          (let _ (mustEq (b8 out 0) 98)
+                            (let _ (mustEq (b8 out 1) 101)
+                              (let _ (mustEq (b8 out 2) 116)
+                                (let _ (mustEq (b8 out 3) 97)
+                                  (let _ (mustEq (b8 out 4) 90)
+                                    (let c (let r (argIntoR argc argv -1 out 16) (resI64 r))
+                                      (let _ (mustEq c -104)
+                                        (let d (let r (argIntoR argc argv 3 out 16) (resI64 r))
+                                          (let _ (mustEq d -104)
+                                            (let e (let r (argIntoR argc argv 99 out 16) (resI64 r))
+                                              (let _ (mustEq e -104)
+                                                (let f (let r (argIntoR argc argv argc out 16) (resI64 r))
+                                                  (let _ (mustEq f -104)
+                                                    (let g (let r (argIntoR argc 0 1 out 16) (resI64 r))
+                                                      (let _ (mustEq g -101)
+                                                        (let h (let r (argIntoR argc argv 1 0 16) (resI64 r))
+                                                          (let _ (mustEq h -101)
+                                                            (let i (let r (argIntoR argc argv 1 out -1) (resI64 r))
+                                                              (let _ (mustEq i -101)
+                                                                (let j (let r (argIntoR -1 argv 0 out 16) (resI64 r))
+                                                                  (let _ (mustEq j -101)
+                                                                    (let _ (fill out 0 16 90)
+                                                                      (let k (let r (argIntoR argc argv 1 out 4) (resI64 r))
+                                                                        (let _ (mustEq k -105)
+                                                                          (let _ (mustEq (allByte out 0 16 90) 1)
+                                                                            (let l (let r (argIntoR argc argv 1 out 0) (resI64 r))
+                                                                              (mustEq l -105))))))))))))))))))))))))))))))))))))))))
+
+(defn checkStringToBytes ((out ptr)) i32
+  (let s "alpha"
+    (let _ (fill out 0 16 90)
+      (let a (let r (stringToBytesR s out 16) (resI64 r))
+        (let _ (mustEq a 5)
+          (let _ (mustEq (b8 out 0) 97)
+            (let _ (mustEq (b8 out 1) 108)
+              (let _ (mustEq (b8 out 2) 112)
+                (let _ (mustEq (b8 out 3) 104)
+                  (let _ (mustEq (b8 out 4) 97)
+                    (let _ (mustEq (b8 out 5) 90)
+                      (let _ (fill out 0 16 90)
+                        (let b (let r (stringToBytesR s out -1) (resI64 r))
+                          (let _ (mustEq b -101)
+                            (let _ (mustEq (allByte out 0 16 90) 1)
+                              (let c (let r (stringToBytesR s 0 16) (resI64 r))
+                                (let _ (mustEq c -101)
+                                  (let _ (fill out 0 16 90)
+                                    (let d (let r (stringToBytesR s out 2) (resI64 r))
+                                      (let _ (mustEq d -105)
+                                        (mustEq (allByte out 0 16 90) 1)))))))))))))))))))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let out (malloc 64)
+    (let _ (checkArgCount argc argv)
+      (let _ (checkArgInto argc argv out)
+        (let _ (checkStringToBytes out)
+          (let _ (free out)
+            0))))))
