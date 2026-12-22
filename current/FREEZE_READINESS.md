@@ -44,11 +44,13 @@ against `tiers/talma_h2/` (copy identity 20/20), and every sha256 equals its
 `tiers/talma_h2/` counterpart. `current/frozen.clif` is 1232448 bytes with
 sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`; the
 seed delta from `tiers/talma_h2/frozen.clif` is 0. The tier file list is 29
-expected files with no stray or temporary files. All 28 `tiers/talma_h2/` files
-match their pinned baseline hashes (28/28 unchanged); `tiers/talma_h2` has 28
-files and `tiers/talma_d1` has 32 files with `D1_HASHES rows=35`. Falsifier:
-any copy byte or hash differs, the seed size or hash changes, any pinned
-`talma_h2` hash differs, or an unexpected file appears.
+expected files with no stray or temporary files. All 27 `tiers/talma_h1/` files
+match their pinned baseline hashes (pinned h1, 27/27 unchanged), and all 28
+`tiers/talma_h2/` files match their pinned baseline hashes (pinned h2, 28/28
+unchanged); `tiers/talma_h2` has 28 files and `tiers/talma_d1` has 32 files
+with `D1_HASHES rows=35`. Falsifier: any copy byte or hash differs, the seed
+size or hash changes, any pinned `talma_h1` or `talma_h2` hash differs, or an
+unexpected file appears.
 
 Pinned `tiers/talma_h2/` hashes from baseline `ccb793e`:
 
@@ -179,11 +181,12 @@ prints `heavy=true`. The classifier selftest covers both new docs as
 case.
 
 `(measured)` H3a-H3g positive and fire-on-fault arms in
-`current/check-step.sh` ran in the local gate with 93 fire-on-fault arms
-rejected: H3a 2, H3b 47 (11 compiler benchmark policy and 36 CI workflow), H3c 1
-plus the classifier selftest, H3d 23 (22 docs-policy and 1 wrapper propagation),
-H3e 2 README structure, H3f 8 findings, and H3g 10 root hygiene. They cover copy
-identity and pinned `talma_h2` hashes,
+`current/check-step.sh` ran in the local gate with 94 fire-on-fault arms
+rejected: H3a 3 (extra-file copy, changed-seed copy, and h1 pin mutation), H3b
+47 (11 compiler benchmark policy and 36 CI workflow), H3c 1 plus the classifier
+selftest, H3d 23 (22 docs-policy and 1 wrapper propagation), H3e 2 README
+structure, H3f 8 findings, and H3g 10 root hygiene. They cover copy identity,
+the 27/27 `talma_h1` pins, and the 28/28 `talma_h2` pins,
 compiler benchmark policy faults, `--check` equality and source-mutation
 mismatch, docs wrapper and docs-policy faults including stale deferred phrases
 and removed tokens, PROPOSAL/FREEZE/README/archive tokens and no timing/ledger
@@ -195,9 +198,9 @@ Falsifier: any listed fault mutation exits 0 or any positive arm fails.
 
 `(measured)` On this host `/usr/bin/time -p bash current/check-step.sh` exited
 0 with final line `all checks passed (.clif size: 1232448 bytes)` and reported
-`real 264.55`, `user 323.20`, `sys 24.28` seconds. `bash current/check-docs.sh`
+`real 266.61`, `user 324.69`, `sys 24.65` seconds. `bash current/check-docs.sh`
 reported `real 0.11` seconds (three runs: 0.11, 0.11, 0.11). The isolated
-H3a-H3g tail harness reported `real 5.87` seconds. `bash benchmarks/compiler/run.sh`
+H3a-H3g tail harness reported `real 6.06` seconds. `bash benchmarks/compiler/run.sh`
 full baseline reported `real 12.919` seconds (`user 11.270`, `sys 0.579`), and
 `bash benchmarks/compiler/run.sh --check` reported `real 0.82` seconds.
 
@@ -213,9 +216,9 @@ Local gate timing table:
 
 | phase | seconds |
 |---|---:|
-| full local gate `/usr/bin/time -p bash current/check-step.sh` | 264.55 |
+| full local gate `/usr/bin/time -p bash current/check-step.sh` | 266.61 |
 | `bash current/check-docs.sh` | 0.11 |
-| H3a-H3g arms (isolated tail harness with same setup) | 5.87 |
+| H3a-H3g arms (isolated tail harness with same setup) | 6.06 |
 | `bash benchmarks/compiler/run.sh` (full baseline) | 12.919 |
 | `bash benchmarks/compiler/run.sh --check` | 0.82 |
 

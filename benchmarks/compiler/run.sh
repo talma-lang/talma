@@ -564,7 +564,7 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
         add(f"| {fixture['label']} median (s) | {fmt_s(fixture['stats']['median'])} |")
     add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
     add(f"| source | `{display(src)}` (sha256 `{src_sha}`) |")
-    add("| record | `benchmarks/compiler/RESULTS.md` |")
+    add(f"| record | `{display(out)}` |")
     add("| performance claim | no performance claim beyond these measured conditions |")
     add("")
     add("## Conditions")

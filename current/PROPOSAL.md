@@ -45,11 +45,12 @@ byte-identically from `tiers/talma_h2/`; `cmp -s` exits 0 for all 20 pairs and
 every sha256 equals its `tiers/talma_h2/` counterpart (copy identity 20/20).
 The seed is 1232448 bytes with sha256
 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`; the delta
-from `tiers/talma_h2/frozen.clif` is 0. All 28 `tiers/talma_h2/` files match
-their pinned baseline hashes (28/28 unchanged); `D1_HASHES rows=35` and the 32
-`talma_d1` files remain unchanged. Falsifier: any copy byte or hash differs,
-the seed size or hash changes, any pinned `talma_h2` hash differs, or
-`D1_HASHES` changes.
+from `tiers/talma_h2/frozen.clif` is 0. All 27 `tiers/talma_h1/` files match
+their pinned baseline hashes (pinned h1, 27/27 unchanged), and all 28
+`tiers/talma_h2/` files match their pinned baseline hashes (pinned h2, 28/28
+unchanged); `D1_HASHES rows=35` and the 32 `talma_d1` files remain unchanged.
+Falsifier: any copy byte or hash differs, the seed size or hash changes, any
+pinned `talma_h1` or `talma_h2` hash differs, or `D1_HASHES` changes.
 
 ## Compiler benchmark protocol and baseline evidence
 
@@ -120,7 +121,7 @@ README and archive tokens. `docs/FINDINGS.md` keeps all 76 carried rows with
 `current/test/findings_policy.py`; no new finding is recorded.
 `current/check-step.sh` retargets the current tier to `talma_h3`, builds the
 parent from `tiers/talma_h2/frozen.clif`, keeps every inherited pin and gate,
-and adds H3a-H3g positive and fire-on-fault arms (93 fire-on-fault arms in the
+and adds H3a-H3g positive and fire-on-fault arms (94 fire-on-fault arms in the
 gate log, plus the classifier selftest assertions). Falsifier: a required fact or
 assertion is dropped, a fault mutation passes, or a positive arm fails.
 

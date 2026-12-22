@@ -23845,7 +23845,7 @@ ok
 
 # ============================================================================
 # talma_h3: compiler-performance baseline tier.
-# H3a-H3g verify byte-identical h2 copy identity, pinned h2 files unchanged,
+# H3a-H3g verify byte-identical h2 copy identity, pinned h1 and h2 files unchanged,
 # the compiler benchmark policy and equality check arms, the CI policy, the
 # changed-file classifier, the static docs checker, the findings register
 # validator, root hygiene, docs/layout/archive checks, d1 pins unchanged, and
@@ -23888,7 +23888,7 @@ H3BENCHPOL="$H3T/compiler_benchmark_policy.py"
 H3FINDINGS="$H3T/findings_policy.py"
 H3PARENT="$ROOT/talma_h2"
 
-step "(H3a) copy identity, file list, seed, pinned h2 files, d1 pins, fixed point"
+step "(H3a) copy identity, file list, seed, pinned h1 and h2 files, d1 pins, fixed point"
 for f in "$H3P" "$H3F" "$H3GATE" "$H3DOCS" "$H3SEED" "$H3SRC_ROOT" \
   "$H3SRC_BASE" "$H3SRC_BYTES" "$H3SRC_TYPES" "$H3SRC_DIAG" "$H3SRC_NAMES" \
   "$H3SRC_LEXER" "$H3SRC_UNROLL" "$H3SRC_BORROW" "$H3SRC_EMIT" "$H3SRC_PARSER" \
@@ -23979,6 +23979,74 @@ bc20b2ad54bff2ff843f0102b7fcdb711d72915618f81865fa807bf8526eed41 talma_h2/test/d
 162ca98658a886405408c33f21ace8152480d0923bafd6c8ee21ff02c5321897 talma_h2/test/findings_policy.py
 H3_H2_PINS
 [ "$H3P2PINCOUNT" -eq 28 ] || fail "(H3a pinned h2) pin row count is $H3P2PINCOUNT expected 28"
+H3H1FILES=$( cd "$ROOT" && find -L talma_h1 -type f | LC_ALL=C sort | tr '\n' ' ' )
+H3H1FILESEXPECT="talma_h1/FREEZE_READINESS.md talma_h1/PROPOSAL.md talma_h1/check-docs.sh talma_h1/check-step.sh talma_h1/frozen.clif talma_h1/lib/cmp/base.talma talma_h1/lib/cmp/borrow.talma talma_h1/lib/cmp/bytes.talma talma_h1/lib/cmp/data.talma talma_h1/lib/cmp/diag.talma talma_h1/lib/cmp/elab.talma talma_h1/lib/cmp/emit.talma talma_h1/lib/cmp/lexer.talma talma_h1/lib/cmp/loader.talma talma_h1/lib/cmp/mono.talma talma_h1/lib/cmp/names.talma talma_h1/lib/cmp/parser.talma talma_h1/lib/cmp/prelude.talma talma_h1/lib/cmp/rc.talma talma_h1/lib/cmp/reuse.talma talma_h1/lib/cmp/typecheck.talma talma_h1/lib/cmp/types.talma talma_h1/lib/cmp/unroll.talma talma_h1/src/compiler.talma talma_h1/test/change_policy.py talma_h1/test/ci_policy.py talma_h1/test/docs_policy.py "
+[ "$H3H1FILES" = "$H3H1FILESEXPECT" ] || fail "(H3a) talma_h1 file list differs: $H3H1FILES"
+cat > "$SCRATCH/h3_h1_pins.txt" <<'H3_H1_PINS'
+c5c648892d87e3d3fa9c299aa2555fe31c632b1eea385b09d274254a12d6d7df talma_h1/FREEZE_READINESS.md
+3dd750470d552d4a171e3656f3b61044787a555c6e08b71fa3f4156bf893b780 talma_h1/PROPOSAL.md
+b3b5168a16594008b5fbf1f49ba37ffbccb236e168b3592f2101891f7594af76 talma_h1/check-docs.sh
+68926f62c42c745cb870b18e37bba03bb93b1a0c7eb7dc9541f91747a1cf251b talma_h1/check-step.sh
+85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4 talma_h1/frozen.clif
+0d7735f21697f3cc9a6519cb5cb89b75c1ffdb84eebc3b8043777dd9f924d43f talma_h1/lib/cmp/base.talma
+4131ca308600646ab8963695f5a6989659793235704c774f598142801fa55e90 talma_h1/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610 talma_h1/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2 talma_h1/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f talma_h1/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb talma_h1/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99 talma_h1/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1 talma_h1/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71 talma_h1/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072 talma_h1/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6 talma_h1/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a talma_h1/lib/cmp/parser.talma
+5ea7604eed1437ce28c45c849a014df4bb4a882433f37b745c0ae149edee25ba talma_h1/lib/cmp/prelude.talma
+2459a0e62c09a9e794a42103ba5a4e61bf69b3a950fc4eb9e1b42aea2013735a talma_h1/lib/cmp/rc.talma
+76438d196a6365dc1a9428270cdcfcdea53edc6abe35393304f134106609cb96 talma_h1/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39 talma_h1/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f talma_h1/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986 talma_h1/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b talma_h1/src/compiler.talma
+e41e91d3ec1a2fac81fe42144cc927d80e1381c831276de8084a918491a92934 talma_h1/test/change_policy.py
+c51997d0a976a7b40c5649cfbec056b5fc06891dd51104c3b4ca5e7940171653 talma_h1/test/ci_policy.py
+30130e5c3d775132ec11ecd594817c2000dc3c30c533ac46e33f55e29f58046d talma_h1/test/docs_policy.py
+H3_H1_PINS
+H3H1PINCOUNT=0
+while read -r want file; do
+  [ -n "$want" ] || continue
+  got=$(sha256sum "$ROOT/$file" 2>/dev/null | awk '{print $1}')
+  [ "$got" = "$want" ] || fail "(H3a pinned h1) hash changed $file: $got expected $want"
+  H3H1PINCOUNT=$((H3H1PINCOUNT+1))
+done < "$SCRATCH/h3_h1_pins.txt"
+[ "$H3H1PINCOUNT" -eq 27 ] || fail "(H3a pinned h1) pin row count is $H3H1PINCOUNT expected 27"
+h3_h1_pins_check() { # $1=tree dir
+  local tree=$1 count=0 want file got rel
+  while read -r want file; do
+    [ -n "$want" ] || continue
+    rel=${file#talma_h1/}
+    got=$(sha256sum "$tree/$rel" 2>/dev/null | awk '{print $1}')
+    if [ "$got" != "$want" ]; then
+      echo "H3 H1 PIN FAIL: hash changed $file: $got expected $want" >&2
+      return 1
+    fi
+    count=$((count+1))
+  done < "$SCRATCH/h3_h1_pins.txt"
+  [ "$count" -eq 27 ] || { echo "H3 H1 PIN FAIL: pin row count is $count expected 27" >&2; return 1; }
+  return 0
+}
+h3_h1_pins_check "$ROOT/talma_h1" > "$SCRATCH/h3_h1_pin_positive.out" 2>&1 || fail "(H3a) h1 pin check positive failed: $(cat "$SCRATCH/h3_h1_pin_positive.out")"
+rm -rf "$SCRATCH/h3_h1_pin_fault"
+mkdir -p "$SCRATCH/h3_h1_pin_fault"
+cp -a "$REPO/tiers/talma_h1/." "$SCRATCH/h3_h1_pin_fault/"
+printf '\n' >> "$SCRATCH/h3_h1_pin_fault/PROPOSAL.md"
+cmp -s "$REPO/tiers/talma_h1/PROPOSAL.md" "$SCRATCH/h3_h1_pin_fault/PROPOSAL.md" && fail "(H3a fault h1_pin) mutation matched nothing"
+set +e
+h3_h1_pins_check "$SCRATCH/h3_h1_pin_fault" > "$SCRATCH/h3_h1_pin_fault.out" 2>&1
+h3h1rc=$?
+set -e
+[ "$h3h1rc" -ne 0 ] || fail "(H3a fault h1_pin) h1 pin check passed mutated tree"
+grep -Fq 'H3 H1 PIN FAIL' "$SCRATCH/h3_h1_pin_fault.out" || fail "(H3a fault h1_pin) missing H3 H1 PIN FAIL diagnostic"
+info "(H3a fault h1_pin) $(head -1 "$SCRATCH/h3_h1_pin_fault.out")"
 (cd "$ROOT" && sha256sum -c --quiet talma_d1/D1_HASHES) || fail "(H3a) talma_d1/D1_HASHES check failed"
 [ "$(grep -cE '^[0-9a-f]{64} ' "$ROOT/talma_d1/D1_HASHES" || true)" -eq 35 ] || fail "(H3a) D1_HASHES row count is not 35"
 [ "$(cd "$ROOT" && find -L talma_d1 -type f | wc -l | tr -d ' ')" -eq 32 ] || fail "(H3a) talma_d1 file count is not 32"
@@ -24015,7 +24083,7 @@ set -e
 [ "$h3rdc" -ne 0 ] || fail "(H3a fault changed_seed_byte) copy check passed scratch copy with changed seed byte"
 grep -Fq 'H3 COPY CHECK FAIL' "$SCRATCH/h3_copy_seed.out" || fail "(H3a fault changed_seed_byte) missing H3 COPY CHECK FAIL diagnostic"
 info "(H3a fault changed_seed_byte) $(head -1 "$SCRATCH/h3_copy_seed.out")"
-info "(H3a) copy identity 20/20 vs talma_h2, seed 1232448 bytes sha256 $H3SEEDHASH delta=0, h3 file list 29 files, h2 file list 28 files pinned $H3P2PINCOUNT/28 unchanged, no stray files, h3 self-reproduction fixed point, d1 pins 35 rows and 32 d1 files unchanged, copy check extra-file and changed-seed faults rejected ok"
+info "(H3a) copy identity 20/20 vs talma_h2, seed 1232448 bytes sha256 $H3SEEDHASH delta=0, h3 file list 29 files, h1 file list 27 files pinned $H3H1PINCOUNT/27 unchanged, h2 file list 28 files pinned $H3P2PINCOUNT/28 unchanged, no stray files, h3 self-reproduction fixed point, d1 pins 35 rows and 32 d1 files unchanged, copy check extra-file/changed-seed and h1 pin faults rejected ok"
 ok
 
 step "(H3b) compiler benchmark policy and CI policy positive and fire-on-fault arms"
@@ -24930,7 +24998,7 @@ info "(H3g) $(cat "$SCRATCH/h3_root_hygiene_positive.out"); $h2gfaults fire-on-f
 ok
 
 step "(H3e) docs, README structure, archive, layout, pins, forbidden tokens, no timing/ledger assertion"
-for tok in 'talma_h3' 'tiers/talma_h2/' 'tiers/talma_h2/frozen.clif' 'current/frozen.clif' '1232448' '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4' 'no performance claim' 'no runtime benchmark row' '(measured)' '(derived)' '(hypothesis)' 'falsifier' 'copy identity' '20/20' 'D1_HASHES rows=35' 'not phase-2 tool benchmarks' 'docs/FINDINGS.md' 'findings_policy.py' 'tools/root_hygiene.py' 'compiler_benchmark_policy.py' 'benchmarks/compiler/run.sh' 'benchmarks/compiler/README.md' 'benchmarks/compiler/RESULTS.md' 'pinned baseline hashes' '76' '28/28' '10%' 'current/PROPOSAL.md' 'current/FREEZE_READINESS.md' 'talma_h2' 'benchmarks/compiler/' 'current/test/compiler_benchmark_policy.py'; do
+for tok in 'talma_h3' 'tiers/talma_h2/' 'tiers/talma_h2/frozen.clif' 'current/frozen.clif' '1232448' '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4' 'no performance claim' 'no runtime benchmark row' '(measured)' '(derived)' '(hypothesis)' 'falsifier' 'copy identity' '20/20' 'D1_HASHES rows=35' 'not phase-2 tool benchmarks' 'docs/FINDINGS.md' 'findings_policy.py' 'tools/root_hygiene.py' 'compiler_benchmark_policy.py' 'benchmarks/compiler/run.sh' 'benchmarks/compiler/README.md' 'benchmarks/compiler/RESULTS.md' 'pinned baseline hashes' 'pinned h1' 'pinned h2' '76' '27/27' '28/28' '10%' 'current/PROPOSAL.md' 'current/FREEZE_READINESS.md' 'talma_h2' 'benchmarks/compiler/' 'current/test/compiler_benchmark_policy.py'; do
   grep -Fq -- "$tok" "$H3P" || fail "(H3e) PROPOSAL missing $tok"
   grep -Fq -- "$tok" "$H3F" || fail "(H3e) FREEZE missing $tok"
 done
