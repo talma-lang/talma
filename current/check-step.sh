@@ -25596,7 +25596,7 @@ k2_valgrind_clean() { # $1=bin tag $2=tag
 k2_valgrind_leaks() { # $1=bin $2=tag
   if ! command -v valgrind >/dev/null 2>&1; then
     info "(K2 Valgrind skip) valgrind not installed on this host for $2"
-    return 1
+    return 0
   fi
   set +e
   ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$1" ) >/dev/null 2>"$SCRATCH/k2_${2}.vg"

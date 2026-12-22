@@ -168,7 +168,9 @@ no `Invalid read`/`Invalid write` and no definitely lost blocks. Instrument
 limits: the interposer counts libc `malloc`/`free` calls only and cannot
 attribute allocation sites, see overreads, or observe non-libc storage;
 Valgrind cannot see reference-count imbalance that nets to zero and provides
-no timing claim; no Valgrind host skip was needed on this host.
+no timing claim; no Valgrind host skip was needed on this host, and on hosts
+without valgrind the K2 arms record an explicit named `(K2 Valgrind skip)`
+host skip rather than failing the gate.
 
 ## Fire-on-fault arms
 
