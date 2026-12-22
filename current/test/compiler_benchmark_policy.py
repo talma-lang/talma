@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k4 tier.
+"""Static compiler benchmark record policy checker for the talma_k5 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -89,8 +89,8 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
     "| timing instrument |", "| quiet check |", "| empty-process floor |",
     "| peak RSS instrument |", "| allocation instrument |", "| parent seed |",
-    "tiers/talma_k2/frozen.clif", "1266105",
-    "38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27",
+    "tiers/talma_k4/frozen.clif", "1275431",
+    "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60",
     "4 GB vmem", "60 s per process", "time.perf_counter", "min (s)",
     "median (s)", "max (s)", "variance (s^2)", "population variance",
     "clif bytes", "clif sha256", "seed equality", "equal (`cmp` exit 0)",
@@ -212,36 +212,34 @@ def main():
         if pattern.search(results):
             fail("RESULTS carries a numeric timing threshold or wall-clock pass/fail rule")
 
-    parent_seed = root / "tiers" / "talma_k2" / "frozen.clif"
+    parent_seed = root / "tiers" / "talma_k4" / "frozen.clif"
     try:
         parent_seed_bytes = parent_seed.read_bytes()
     except OSError as exc:
         fail(f"cannot read parent seed: {exc}")
     parent_seed_sha = hashlib.sha256(parent_seed_bytes).hexdigest()
-    if parent_seed_sha != "38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27":
-        fail(f"retained parent k2 seed hash differs: {parent_seed_sha}")
-    if len(parent_seed_bytes) != 1266105:
-        fail(f"retained parent k2 seed size differs: {len(parent_seed_bytes)}")
+    if parent_seed_sha != "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60":
+        fail(f"retained parent k4 seed hash differs: {parent_seed_sha}")
+    if len(parent_seed_bytes) != 1275431:
+        fail(f"retained parent k4 seed size differs: {len(parent_seed_bytes)}")
 
     try:
         current_seed_bytes = (root / "current" / "frozen.clif").read_bytes()
         current_src_bytes = (root / "current" / "src" / "compiler.talma").read_bytes()
+        current_borrow_bytes = (root / "current" / "lib" / "cmp" / "borrow.talma").read_bytes()
     except OSError as exc:
         fail(f"cannot read current seed/source: {exc}")
     current_seed_sha = hashlib.sha256(current_seed_bytes).hexdigest()
     current_src_sha = hashlib.sha256(current_src_bytes).hexdigest()
+    current_borrow_sha = hashlib.sha256(current_borrow_bytes).hexdigest()
     if current_seed_sha == baseline_seed_sha:
         fail("current/frozen.clif equals the retained baseline seed; new seed expected")
     if current_seed_sha == parent_seed_sha:
-        fail("current/frozen.clif equals the retained parent k2 seed; new child seed expected")
-    k3_seed = root / "tiers" / "talma_k3" / "frozen.clif"
-    try:
-        k3_seed_bytes = k3_seed.read_bytes()
-    except OSError as exc:
-        fail(f"cannot read retained k3 seed: {exc}")
-    k3_seed_sha = hashlib.sha256(k3_seed_bytes).hexdigest()
-    if current_seed_sha != k3_seed_sha or k3_seed_sha != "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60":
-        fail(f"current/frozen.clif differs from retained k3 seed: {current_seed_sha} vs {k3_seed_sha}")
+        fail("current/frozen.clif equals the retained parent k4 seed; new child seed expected")
+    if len(current_seed_bytes) != 1277522 or current_seed_sha != "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8":
+        fail(f"current/frozen.clif differs from recorded k5 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+    if current_borrow_sha != "6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6":
+        fail(f"current/lib/cmp/borrow.talma hash differs from recorded k5 change: {current_borrow_sha}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -249,7 +247,7 @@ def main():
             fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
-        "tiers/talma_k2/frozen.clif",
+        "tiers/talma_k4/frozen.clif",
         str(len(parent_seed_bytes)),
         parent_seed_sha,
         "current/frozen.clif",
@@ -293,7 +291,7 @@ def main():
         f"baseline_seed={len(baseline_seed_bytes)}/{baseline_seed_sha[:12]} "
         f"parent_seed={len(parent_seed_bytes)}/{parent_seed_sha[:12]} "
         f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
-        f"k3_seed={len(k3_seed_bytes)}/{k3_seed_sha[:12]} "
+        f"borrow_sha={current_borrow_sha[:12]} "
         f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
         f"fixture_rows={len(FIXTURE_ROWS)}"
     )

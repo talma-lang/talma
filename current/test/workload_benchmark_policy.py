@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k4 tool-shaped workload corpus.
+"""Static policy checker for the talma_k5 tool-shaped workload corpus.
 
 Checks the workload runner, README protocol, RESULTS record shape and tokens,
 all five Talma/C/Rust source sets, unchanged benchmarks/strings and
@@ -252,19 +252,19 @@ def main():
                 f"digest={digest} expected {expected_digest}"
             )
 
-    seed = root / "current" / "frozen.clif"
+    seed = root / "tiers" / "talma_k4" / "frozen.clif"
     try:
         seed_bytes = seed.read_bytes()
     except OSError as exc:
-        fail(f"cannot read current/frozen.clif: {exc}")
+        fail(f"cannot read retained tiers/talma_k4/frozen.clif: {exc}")
     seed_sha = hashlib.sha256(seed_bytes).hexdigest()
     if len(seed_bytes) != SEED_SIZE or seed_sha != SEED_SHA:
         fail(
-            f"current/frozen.clif facts changed: size={len(seed_bytes)} sha256={seed_sha}"
+            f"retained k4 baseline seed facts changed: size={len(seed_bytes)} sha256={seed_sha}"
         )
     for token in ("current/frozen.clif", str(SEED_SIZE), SEED_SHA):
         if token not in results:
-            fail(f"RESULTS missing current seed fact: {token}")
+            fail(f"RESULTS missing baseline seed fact: {token}")
 
     print(
         "WORKLOAD BENCHMARK POLICY OK: "
