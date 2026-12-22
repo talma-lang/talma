@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k3 tier.
+"""Static documentation policy checker for the talma_k4 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -194,7 +194,26 @@ README_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'copy identity 39/39',
+    'tiers/talma_k3/PROPOSAL.md',
+    'tiers/talma_k3/FREEZE_READINESS.md',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/RESULTS.md',
+    'benchmarks/workloads/run.sh',
 )
 
 ARCHITECTURE_TOKENS = (
@@ -246,7 +265,23 @@ ARCHITECTURE_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'copy identity 39/39',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/run.sh',
+    'benchmarks/workloads/RESULTS.md',
 )
 
 BENCHMARK_TOKENS = (
@@ -368,7 +403,27 @@ BENCHMARK_TOKENS = (
     'K3f',
     '57 previous retained tiers',
     '## k3 literal, tuple, and F3 defect closure',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    '## k4 tool-shaped pre-tool benchmark workloads',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/RESULTS.md',
+    'benchmarks/workloads/run.sh',
+    'named-tool-need rule',
+    'no timing threshold',
+    'pre-tool',
+    'byte-equal',
+    'seed delta 0',
 )
 
 ARCHIVE_TOKENS = (
@@ -436,7 +491,22 @@ ARCHIVE_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'benchmarks/workloads/',
+    'tiers/talma_k3/PROPOSAL.md',
+    'tiers/talma_k3/FREEZE_READINESS.md',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
 )
 
 PERFORMANCE_TOKENS = (
@@ -506,7 +576,28 @@ PERFORMANCE_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/run.sh',
+    'benchmarks/workloads/RESULTS.md',
+    'no timing threshold',
+    'pre-tool',
+    'named-tool-need rule',
+    'archive/arcs/talma_probe_churn/',
+    'copy identity 20/20',
 )
 
 BACKEND_TOKENS = (
@@ -574,7 +665,18 @@ BACKEND_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    'benchmarks/workloads/',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'copy identity 20/20',
 )
 
 PLAN_TOKENS = (
@@ -680,7 +782,23 @@ PLAN_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/run.sh',
+    'benchmarks/workloads/RESULTS.md',
+    'no phase-2 tool',
 )
 FINDINGS_TOKENS = (
     '# Tracked findings register',
@@ -738,7 +856,24 @@ FINDINGS_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/RESULTS.md',
+    'benchmarks/workloads/run.sh',
+    'pre-tool',
 )
 
 README_NEGATIVE_TOKENS = (
@@ -800,7 +935,25 @@ START_TOKENS = (
     'K3f',
     '57 previous retained tiers',
     '1,275,431',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/PROPOSAL.md',
+    'tiers/talma_k3/FREEZE_READINESS.md',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/run.sh',
+    'benchmarks/workloads/RESULTS.md',
 )
 
 TIERS_TOKENS = (
@@ -853,7 +1006,23 @@ TIERS_TOKENS = (
     'K3f',
     '57 previous retained tiers',
     'raw-`ptr`-field exclusion',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/PROPOSAL.md',
+    'tiers/talma_k3/FREEZE_READINESS.md',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/frozen.clif',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/',
 )
 
 INDEX_TOKENS = (
@@ -909,7 +1078,24 @@ INDEX_TOKENS = (
     'K3a',
     'K3f',
     '57 previous retained tiers',
-
+    'talma_k4',
+    'tiers/talma_k3/',
+    '58 previous retained tiers',
+    '40 files',
+    'F037',
+    'F051',
+    'K4a',
+    'K4b',
+    'K4c',
+    'K4d',
+    'current/test/workload_benchmark_policy.py',
+    'tiers/talma_k3/COMPILER_BENCHMARK.md',
+    'tiers/talma_k3/PROPOSAL.md',
+    'tiers/talma_k3/FREEZE_READINESS.md',
+    'benchmarks/workloads/',
+    'benchmarks/workloads/README.md',
+    'benchmarks/workloads/run.sh',
+    'benchmarks/workloads/RESULTS.md',
 )
 
 COMPILER_README_TOKENS = (
@@ -1079,6 +1265,8 @@ def main():
         ("docs/ARCHITECTURE.md", architecture),
         ("benchmarks/compiler/README.md", compiler_readme),
         ("benchmarks/compiler/RESULTS.md", compiler_results),
+        ("benchmarks/workloads/README.md", read(root, "benchmarks/workloads/README.md")),
+        ("benchmarks/workloads/RESULTS.md", read(root, "benchmarks/workloads/RESULTS.md")),
     ]
     check_forbidden_role_tokens(live_docs)
     check_stale_deferred(live_docs)

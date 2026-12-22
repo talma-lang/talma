@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k3 tier.
+"""Findings register policy checker for the talma_k4 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -244,6 +244,35 @@ def main():
             "ABCD", "MFL 2 2 0", "MALLOC == FREE", "LIVE == 0",
             "MALLOC > 0", "Valgrind", "raw `ptr` fields remain unowned",
             "K3d", "10%",
+        ),
+        "F037": (
+            "current/FREEZE_READINESS.md",
+            "benchmarks/workloads/README.md",
+            "benchmarks/workloads/RESULTS.md",
+            "benchmarks/workloads/run.sh",
+            "benchmarks/workloads/literal_search/literal_search.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "benchmarks/workloads/json_filter/json_filter.talma",
+            "benchmarks/workloads/expr_interp/expr_interp.talma",
+            "benchmarks/workloads/sort_map/sort_map.talma",
+            "benchmarks/workloads/literal_search/",
+            "benchmarks/workloads/dir_walk/",
+            "benchmarks/workloads/json_filter/",
+            "benchmarks/workloads/expr_interp/",
+            "benchmarks/workloads/sort_map/",
+            "K4b", "K4c", "talma_k5", "named-tool-need rule",
+        ),
+        "F051": (
+            "current/FREEZE_READINESS.md",
+            "benchmarks/workloads/README.md",
+            "benchmarks/workloads/RESULTS.md",
+            "benchmarks/workloads/run.sh",
+            "benchmarks/workloads/literal_search/",
+            "benchmarks/workloads/dir_walk/",
+            "benchmarks/workloads/json_filter/",
+            "benchmarks/workloads/expr_interp/",
+            "benchmarks/workloads/sort_map/",
+            "K4b", "K4c", "talma_k5", "named-tool-need rule",
         ),
     }
     for rid, tokens in target_tokens.items():

@@ -8,11 +8,12 @@ The repository root keeps the live roots and supporting directories
 root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 `talma_build.sh`, `rust-toolchain.toml`, and `.gitignore`.
 
-- `current/` holds the current tier (`talma_k3`): `current/src/compiler.talma`,
-  `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`,
-  `current/check-docs.sh`, `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
-  and `current/test/`.
-- `tiers/` holds the 57 previous retained tiers, including `tiers/talma_k2/` and `tiers/talma_k1/`: `tiers/talma_s1` through
+- `current/` holds the current tier (`talma_k4`, 40 files):
+  `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`,
+  `current/check-step.sh`, `current/check-docs.sh`, `current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`, and `current/test/` including
+  `current/test/workload_benchmark_policy.py`.
+- `tiers/` holds the 58 previous retained tiers, including `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`: `tiers/talma_s1` through
   `tiers/talma_s4`, `tiers/talma_m1` through `tiers/talma_m8`, `tiers/talma_c1`
   through `tiers/talma_c7`, `tiers/talma_o1` through `tiers/talma_o6`,
   `tiers/talma_r1`, `tiers/talma_r2`, `tiers/talma_r3`, `tiers/talma_r4`,
@@ -20,32 +21,39 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
   `tiers/talma_r10`, `tiers/talma_x1`, `tiers/talma_l1`, `tiers/talma_x2`,
   `tiers/talma_x3`, `tiers/talma_x4`, `tiers/talma_x5`, `tiers/talma_x6`,
   `tiers/talma_x7`, `tiers/talma_d1`, `tiers/talma_h1`, `tiers/talma_h2`,
-  `tiers/talma_h3`, `tiers/talma_k1`, `tiers/talma_k2`, the gate-referenced
+  `tiers/talma_h3`, `tiers/talma_k1`, `tiers/talma_k2`, `tiers/talma_k3`, the gate-referenced
   historical tiers `tiers/talma_tier16i`, `tiers/talma_tier16k`,
   `tiers/talma_tier17`, `tiers/talma_tier18`, `tiers/talma_tier21`,
   `tiers/talma_tier22`, and `tiers/talma_tier23`, and the polymorphism tiers
   `tiers/talma_p1a` and `tiers/talma_p1b`, with their records, gates, seeds,
   and sources.
 - Live library and benchmark roots are `stdlib/`, `collections/`, `platform/`,
-  and `benchmarks/`.
+  and `benchmarks/`, including `benchmarks/workloads/`.
 - Arc records and decision workspaces live under `arcs/`: `arcs/compiler/`,
   `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/`
   (`arcs/closure/ARC-PROPOSAL.md`).
 - Supporting paths are `assembler/`, `docs/`, `tools/`, `.github/`, and the
   archive.
 
-The current gate is `bash current/check-step.sh`; the current literal, tuple,
-and F3 defect closure tier is `current/` (`talma_k3`, `current/check-step.sh`,
+The current gate is `bash current/check-step.sh`; the current tool-shaped
+pre-tool benchmark corpus tier is `current/` (`talma_k4`, `current/check-step.sh`,
 records `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, and
 `current/COMPILER_BENCHMARK.md`) with the closure arc proposal
-`arcs/closure/ARC-PROPOSAL.md`, resolved findings `F069`, `F077`, `F013`, and
-`F061`, and gate arms `K3a`-`K3f`, a current seed of 1275431 bytes (sha256
-`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), retained
-`tiers/talma_k2/` and `tiers/talma_k1/`; the retained `talma_k2` tier records
+`arcs/closure/ARC-PROPOSAL.md`, resolved findings `F037` and `F051`, and gate
+arms `K4a`, `K4b`, `K4c`, `K4d`, no compiler source, loader, or seed change (copy identity
+20/20, seed delta 0), and a current seed of 1275431 bytes (sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`) identical
+to retained `tiers/talma_k3/frozen.clif`. Retained `tiers/talma_k3/` is the
+literal, tuple, and F3 defect closure tier (`talma_k3`, records
+`tiers/talma_k3/PROPOSAL.md`, `tiers/talma_k3/FREEZE_READINESS.md`, and
+`tiers/talma_k3/COMPILER_BENCHMARK.md`) with resolved findings `F069`, `F077`,
+`F013`, and `F061` and gate arms `K3a`-`K3f`; retained `tiers/talma_k3/` (39
+files), `tiers/talma_k2/`, and `tiers/talma_k1/` stay recorded; the retained
+`talma_k2` tier records
 resolved findings `F020`, `F027`, `F045`, and `F065`, gate arms `K2a`-`K2f`,
 and seed 1266105 bytes sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; the
-historical 56 previous retained tiers count stays in retained tier records; the
+historical 56 previous retained tiers count stays in retained tier records; retained `tiers/talma_k3/` keeps the 57 previous retained tiers count; the
 retained compiler-performance
 baseline tier is `tiers/talma_h3/` with protocol and record under
 `benchmarks/compiler/`, the retained repository hygiene, findings register, and
@@ -67,7 +75,7 @@ old root-relative path strings.
 ## Relocation note
 
 The live layout uses `current/` for the current tier, `tiers/` for the
-57 previous retained tiers, `arcs/` for the remaining arc records and decision
+58 previous retained tiers, `arcs/` for the remaining arc records and decision
 workspaces, and the root library roots `stdlib/`, `collections/`, `platform/`,
 and `benchmarks/`. When a new tier becomes current, the old `current/` is
 renamed to `tiers/<tier-name>/` and the new tier becomes `current/`. Earlier

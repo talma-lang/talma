@@ -1,0 +1,794 @@
+#!/usr/bin/env bash
+# Tool-shaped pre-tool benchmark runner for Talma.
+#
+# Default: build the current compiler from the seed, build C -O0/-O2 and
+# Rust -O peers, generate deterministic inputs, check output equality with
+# cmp, run one warm-up and N=9 timed runs with python3 time.perf_counter,
+# run a separate peak-RSS pass with os.fork/os.wait4 ru_maxrss, and write
+# benchmarks/workloads/RESULTS.md (or --out <path>).
+#
+# --check: no timing, no quiet-machine requirement, no record write. Builds
+# the compiler, compiles each selected workload for Talma, C -O0, C -O2, and
+# Rust -O, and compares outputs byte-for-byte with cmp at all three sizes.
+#
+# Flags: --seed <path>, --out <path>, --workloads-root <path>,
+# --workload <name> (repeatable or comma-separated), --check.
+
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+export TALMA_WORKLOAD_ROOT="$ROOT"
+export TALMA_WORKLOAD_SCRIPT="$HERE"
+exec python3 - "$@" <<'PY'
+import argparse
+import hashlib
+import os
+import pathlib
+import platform
+import resource
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(os.environ["TALMA_WORKLOAD_ROOT"]).resolve()
+ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
+RUN_CAP = 32_000_000_000
+COMPILE_CAP = 4_000_000_000
+TIME_CAP = 60
+N = 9
+WARMUP = 1
+
+WORKLOADS = ("literal_search", "dir_walk", "json_filter", "expr_interp", "sort_map")
+SIZES = {
+    "literal_search": (16_000_000, 64_000_000, 256_000_000),
+    "dir_walk": (1024, 4096, 16384),
+    "json_filter": (100_000, 400_000, 1_600_000),
+    "expr_interp": (500_000, 2_000_000, 8_000_000),
+    "sort_map": (200_000, 800_000, 3_200_000),
+}
+SIZE_UNITS = {
+    "literal_search": "buffer bytes",
+    "dir_walk": "generated files",
+    "json_filter": "JSON records",
+    "expr_interp": "8-instruction groups",
+    "sort_map": "i64 elements",
+}
+
+
+class BenchError(Exception):
+    pass
+
+
+def display(path):
+    path = pathlib.Path(path)
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fail(message):
+    print(f"WORKLOAD BENCHMARK FAIL: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def check_fail(message):
+    print(f"WORKLOAD BENCHMARK CHECK FAIL: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def preexec_caps(cap):
+    def _set():
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+        resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
+    return _set
+
+
+def run_capped(cmd, cap=COMPILE_CAP, stdout=subprocess.DEVNULL,
+               stderr=subprocess.PIPE, timeout=TIME_CAP):
+    try:
+        return subprocess.run(
+            [str(part) for part in cmd],
+            stdout=stdout,
+            stderr=stderr,
+            preexec_fn=preexec_caps(cap),
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BenchError(f"timeout after {timeout}s: {cmd[0]}") from exc
+    except OSError as exc:
+        raise BenchError(f"cannot run {cmd[0]}: {exc}") from exc
+
+
+def quiet_check():
+    out = subprocess.run(
+        ["ps", "-eo", "pid=,ppid=,pcpu=,comm="],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    ).stdout
+    rows = []
+    parents = {}
+    for line in out.splitlines():
+        fields = line.split(None, 3)
+        if len(fields) < 4:
+            continue
+        try:
+            pid, ppid, cpu = int(fields[0]), int(fields[1]), float(fields[2])
+        except ValueError:
+            continue
+        rows.append((pid, cpu, fields[3]))
+        parents[pid] = ppid
+    skip = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in skip:
+        skip.add(pid)
+        pid = parents.get(pid, 0)
+    busy = []
+    for pid, cpu, name in rows:
+        if pid in skip:
+            continue
+        if cpu > 5.0:
+            busy.append(f"{name}({cpu:g}%)")
+    if busy:
+        fail("processes above 5% CPU at start: " + " ".join(busy[:6]))
+    return "machine quiet at start (no process above 5% CPU)"
+
+
+def line_of(cmd):
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          text=True, check=False)
+    return (proc.stdout.splitlines() or [""])[0].strip()
+
+
+def host_metadata():
+    cpu = platform.processor() or "unknown"
+    lscpu = shutil.which("lscpu")
+    if lscpu:
+        proc = subprocess.run([lscpu], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True, check=False)
+        for line in proc.stdout.splitlines():
+            if line.startswith("Model name:"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    distro = "unknown"
+    release = pathlib.Path("/etc/os-release")
+    if release.is_file():
+        for line in release.read_text(encoding="utf-8").splitlines():
+            if line.startswith("PRETTY_NAME="):
+                distro = line.split("=", 1)[1].strip().strip('"')
+                break
+    return {
+        "host": line_of(["hostname"]) or platform.node(),
+        "kernel": line_of(["uname", "-sr"]) or platform.release(),
+        "cpu": cpu,
+        "cores": str(os.cpu_count() or 0),
+        "distro": distro,
+        "python": platform.python_version(),
+        "gcc": line_of(["gcc", "--version"]) if shutil.which("gcc") else "gcc unavailable",
+        "rustc": line_of(["rustc", "--version"]) if shutil.which("rustc") else "rustc unavailable",
+        "cc": line_of(["cc", "--version"]) if shutil.which("cc") else "cc unavailable",
+    }
+
+
+def build_compiler(seed, scratch, label):
+    obj = scratch / f"{label}.o"
+    binary = scratch / label
+    proc = run_capped([ASM, seed, obj])
+    if proc.returncode != 0:
+        raise BenchError(f"assembler on {display(seed)} failed rc={proc.returncode}")
+    proc = run_capped(["cc", "-o", binary, obj])
+    if proc.returncode != 0:
+        raise BenchError(f"cc on {label} failed rc={proc.returncode}")
+    return binary
+
+
+def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib"):
+    clif = scratch / f"{name}.clif"
+    obj = scratch / f"{name}.o"
+    binary = scratch / name
+    proc = subprocess.run(
+        [str(compiler), "-I", str(lib), str(src)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        preexec_fn=preexec_caps(COMPILE_CAP),
+        timeout=TIME_CAP,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise BenchError(f"talma compile failed {display(src)}: "
+                         f"{proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    if not proc.stdout:
+        raise BenchError(f"talma compile produced empty CLIF: {display(src)}")
+    clif.write_bytes(proc.stdout)
+    proc = run_capped([ASM, clif, obj])
+    if proc.returncode != 0:
+        raise BenchError(f"assembler on {display(clif)} failed rc={proc.returncode}")
+    proc = run_capped(["cc", "-o", binary, obj])
+    if proc.returncode != 0:
+        raise BenchError(f"cc on {name} failed rc={proc.returncode}")
+    return binary
+
+
+def build_peers(wroot, scratch, name):
+    src_base = wroot / name / name
+    talma_src = src_base.with_suffix(".talma")
+    c_src = src_base.with_suffix(".c")
+    rs_src = src_base.with_suffix(".rs")
+    for label, path in (("Talma", talma_src), ("C", c_src), ("Rust", rs_src)):
+        if not path.is_file():
+            raise BenchError(f"missing {label} peer source: {display(path)}")
+    bins = {}
+    c0 = scratch / f"{name}_c0"
+    c2 = scratch / f"{name}_c2"
+    rs = scratch / f"{name}_rs"
+    proc = run_capped(["gcc", "-O0", "-o", c0, c_src])
+    if proc.returncode != 0:
+        raise BenchError(f"gcc -O0 failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    proc = run_capped(["gcc", "-O2", "-o", c2, c_src])
+    if proc.returncode != 0:
+        raise BenchError(f"gcc -O2 failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    proc = run_capped(["rustc", "-O", "-o", rs, rs_src])
+    if proc.returncode != 0:
+        raise BenchError(f"rustc -O failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    bins["c0"] = c0
+    bins["c2"] = c2
+    bins["rust"] = rs
+    bins["src_talma"] = talma_src
+    bins["src_c"] = c_src
+    bins["src_rs"] = rs_src
+    return bins
+
+
+def write_tree(root_dir, nfiles):
+    root_dir.mkdir(parents=True, exist_ok=True)
+    for i in range(nfiles):
+        p = root_dir / f"a{i % 3}" / f"b{(i // 3) % 4}" / f"c{(i // 12) % 2}"
+        p.mkdir(parents=True, exist_ok=True)
+        size = 1 + ((i * 37 + 11) % 97)
+        data = bytes((((j * 37) + 11) & 255) for j in range(size))
+        (p / f"f{i:05d}.bin").write_bytes(data)
+
+
+def args_for(name, size, tree_paths):
+    if name == "dir_walk":
+        return [str(tree_paths[size])]
+    return [str(size)]
+
+
+def run_capture(cmd, cap=RUN_CAP):
+    proc = run_capped(cmd, cap=cap, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        raise BenchError(f"run failed rc={proc.returncode}: {display(cmd[0])} "
+                         f"{proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    return proc.stdout
+
+
+def cmp_files(path_a, path_b):
+    proc = subprocess.run(["cmp", "-s", str(path_a), str(path_b)], check=False)
+    return proc.returncode == 0
+
+
+def timed_once(cmd):
+    t0 = time.perf_counter()
+    proc = run_capped(cmd, cap=RUN_CAP, stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL)
+    dt = time.perf_counter() - t0
+    if proc.returncode != 0:
+        raise BenchError(f"timed command failed rc={proc.returncode}: {display(cmd[0])}")
+    return dt
+
+
+def measure_times(cmd):
+    for _ in range(WARMUP):
+        timed_once(cmd)
+    times = [timed_once(cmd) for _ in range(N)]
+    return {
+        "min": min(times),
+        "median": statistics.median(times),
+        "variance": statistics.pvariance(times),
+    }
+
+
+def peak_rss_kib(cmd):
+    pid = os.fork()
+    if pid == 0:
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (RUN_CAP, RUN_CAP))
+            resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, 1)
+            os.dup2(devnull, 2)
+            os.execvp(str(cmd[0]), [str(part) for part in cmd])
+        finally:
+            os._exit(127)
+    _, status, rusage = os.wait4(pid, 0)
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        raise BenchError(f"peak RSS pass failed: {display(cmd[0])}")
+    return rusage.ru_maxrss
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="benchmarks/workloads/run.sh",
+        description="Talma tool-shaped pre-tool benchmark runner",
+    )
+    parser.add_argument("--seed", default=str(ROOT / "current" / "frozen.clif"))
+    parser.add_argument("--out", default=str(ROOT / "benchmarks" / "workloads" / "RESULTS.md"))
+    parser.add_argument("--workloads-root", default=str(ROOT / "benchmarks" / "workloads"))
+    parser.add_argument("--workload", action="append", default=None)
+    parser.add_argument("--check", action="store_true")
+    return parser.parse_args(argv)
+
+
+def selected_workloads(raw):
+    if not raw:
+        return list(WORKLOADS)
+    names = []
+    for item in raw:
+        for part in item.split(","):
+            name = part.strip()
+            if not name:
+                continue
+            if name not in WORKLOADS:
+                fail(f"unknown workload selector: {name}")
+            if name not in names:
+                names.append(name)
+    if not names:
+        fail("no workloads selected")
+    return names
+
+
+def prepare_sources(wroot, names):
+    for name in names:
+        base = wroot / name / name
+        for ext in (".talma", ".c", ".rs"):
+            path = base.with_suffix(ext)
+            if not path.is_file():
+                fail(f"missing source: {display(path)}")
+
+
+def build_all(compiler, wroot, scratch, names):
+    built = {}
+    for name in names:
+        bins = build_peers(wroot, scratch, name)
+        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma")
+        built[name] = bins
+    return built
+
+
+def make_trees(scratch, names, only_for_check):
+    trees = {}
+    for name in names:
+        if name != "dir_walk":
+            continue
+        trees[name] = {}
+        for size in SIZES[name]:
+            path = scratch / f"tree_{size}"
+            write_tree(path, size)
+            trees[name][size] = path
+    return trees
+
+
+def run_check(args, seed, wroot, names, scratch):
+    if not ASM.is_file():
+        check_fail(f"missing assembler: {display(ASM)}")
+    if not shutil.which("gcc"):
+        check_fail("missing gcc")
+    if not shutil.which("rustc"):
+        check_fail("missing rustc")
+    if not shutil.which("cmp"):
+        check_fail("missing cmp")
+    try:
+        compiler = build_compiler(seed, scratch, "check_compiler")
+        built = build_all(compiler, wroot, scratch, names)
+        trees = make_trees(scratch, names, True)
+    except BenchError as exc:
+        check_fail(str(exc))
+    for name in names:
+        bins = built[name]
+        for size in SIZES[name]:
+            argv = args_for(name, size, trees.get(name, {}))
+            outs = {}
+            for impl in ("talma", "c0", "c2", "rust"):
+                data = run_capture([bins[impl]] + argv)
+                path = scratch / f"check_{name}_{size}_{impl}.out"
+                path.write_bytes(data)
+                outs[impl] = path
+            for impl in ("c0", "c2", "rust"):
+                if not cmp_files(outs["talma"], outs[impl]):
+                    check_fail(
+                        f"output mismatch workload={name} size={size} "
+                        f"talma vs {impl} "
+                        f"(talma={outs['talma'].read_bytes()[:80]!r}, "
+                        f"{impl}={outs[impl].read_bytes()[:80]!r})"
+                    )
+            print(f"WORKLOAD BENCHMARK CHECK OK: workload={name} size={size} "
+                  "talma/c0/c2/rust byte-equal")
+    print(f"WORKLOAD BENCHMARK CHECK OK: workloads={len(names)} "
+          f"sizes=3 output=byte-equal no timing performed no record written")
+
+
+def run_full(args, seed, wroot, names, out, scratch):
+    quiet = quiet_check()
+    meta = host_metadata()
+    seed_bytes = seed.read_bytes()
+    seed_sha = sha256_bytes(seed_bytes)
+    if not ASM.is_file():
+        fail(f"missing assembler: {display(ASM)}")
+    for tool in ("gcc", "rustc", "cmp"):
+        if not shutil.which(tool):
+            fail(f"missing {tool}")
+
+    noop_c = scratch / "noop.c"
+    noop = scratch / "noop"
+    noop_c.write_text("int main(void){ return 0; }\n", encoding="utf-8")
+    proc = run_capped(["gcc", "-O2", "-o", noop, noop_c])
+    if proc.returncode != 0:
+        raise BenchError("gcc empty-process fixture build failed")
+    floor_times = []
+    for _ in range(WARMUP):
+        timed_once([noop])
+    for _ in range(N):
+        floor_times.append(timed_once([noop]))
+    floor = min(floor_times)
+
+    try:
+        compiler = build_compiler(seed, scratch, "child_compiler")
+        built = build_all(compiler, wroot, scratch, names)
+        trees = make_trees(scratch, names, False)
+    except BenchError as exc:
+        fail(str(exc))
+
+    results = {}
+    rss = {}
+    equality = {}
+    for name in names:
+        bins = built[name]
+        results[name] = {}
+        rss[name] = {}
+        equality[name] = {}
+        for size in SIZES[name]:
+            argv = args_for(name, size, trees.get(name, {}))
+            outs = {}
+            try:
+                for impl in ("talma", "c0", "c2", "rust"):
+                    data = run_capture([bins[impl]] + argv)
+                    path = scratch / f"eq_{name}_{size}_{impl}.out"
+                    path.write_bytes(data)
+                    outs[impl] = path
+            except BenchError as exc:
+                fail(str(exc))
+            for impl in ("c0", "c2", "rust"):
+                if not cmp_files(outs["talma"], outs[impl]):
+                    fail(f"output mismatch before timing: workload={name} "
+                         f"size={size} talma vs {impl}")
+            equality[name][size] = outs["talma"].read_text(encoding="utf-8").strip()
+            results[name][size] = {}
+            rss[name][size] = {}
+            for impl in ("talma", "c0", "c2", "rust"):
+                try:
+                    results[name][size][impl] = measure_times([bins[impl]] + argv)
+                except BenchError as exc:
+                    fail(str(exc))
+            for impl in ("talma", "c0", "c2", "rust"):
+                try:
+                    rss[name][size][impl] = peak_rss_kib([bins[impl]] + argv)
+                except BenchError as exc:
+                    fail(str(exc))
+
+    lines = []
+    add = lines.append
+    add("# Tool-shaped benchmark workloads (talma_k4 pre-tool baseline)")
+    add("")
+    add("## At a glance")
+    add("")
+    add(
+        "Single-host, single-session measurements with one warm-up and N=9 timed runs "
+        "per workload, size, and implementation. Ratios use medians; output equality "
+        "was checked byte-for-byte with `cmp` before timing. No timing threshold is "
+        "asserted and no phase-2 tool claim is made."
+    )
+    add("")
+    add("| workload | largest size | Talma med (s) | C-O0 med (s) | C-O2 med (s) | Rust med (s) | T/C-O0 | T/C-O2 | T/Rust | output equality |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    for name in names:
+        size = SIZES[name][-1]
+        r = results[name][size]
+        tm = r["talma"]["median"]
+        c0 = r["c0"]["median"]
+        c2 = r["c2"]["median"]
+        rs = r["rust"]["median"]
+        add(
+            f"| {name} | {size} ({SIZE_UNITS[name]}) | {tm:.6f} | {c0:.6f} | "
+            f"{c2:.6f} | {rs:.6f} | {tm/c0:.2f}x | {tm/c2:.2f}x | {tm/rs:.2f}x | "
+            "byte-equal (`cmp` exit 0) |"
+        )
+    add("")
+    add("## Conditions")
+    add("")
+    add("| item | value |")
+    add("|---|---|")
+    add(f"| host | {meta['host']} |")
+    add(f"| cpu | {meta['cpu']} |")
+    add(f"| cores | {meta['cores']} |")
+    add(f"| kernel | {meta['kernel']} |")
+    add(f"| distro | {meta['distro']} |")
+    add(f"| gcc | {meta['gcc']} |")
+    add(f"| rustc | {meta['rustc']} |")
+    add(f"| python | {meta['python']} |")
+    add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
+    add("| compiler build | `talma_assembler <seed> child.o; cc -o child_compiler child.o` |")
+    add(f"| best-of | N={N} |")
+    add(f"| warm-up | {WARMUP} |")
+    add("| C flags | `-O0`, `-O2` |")
+    add("| Rust flags | `-O` |")
+    add("| benchmark run cap | 32 GB vmem (`RLIMIT_AS`, 32000000000 bytes) |")
+    add("| compile cap | 4 GB vmem (`RLIMIT_AS`, 4000000000 bytes) |")
+    add("| benchmark time cap | 60 s per process (`RLIMIT_CPU` and wall timeout) |")
+    add("| timing instrument | `python3 time.perf_counter` around one exec, one warm-up and N=9 timed runs |")
+    add(f"| quiet check | {quiet} |")
+    add(f"| instrument floor | {floor:.6f} s (empty C process, best of {N}) |")
+    add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
+    add("| output equality | raw stdout of Talma, C-O0, C-O2, and Rust compared with `cmp` before timing |")
+    add("| workload root | `" + display(wroot) + "` |")
+    add("")
+    add("Workload sizes:")
+    add("")
+    add("| workload | sizes | unit |")
+    add("|---|---|---|")
+    for name in names:
+        add(f"| {name} | {', '.join(str(s) for s in SIZES[name])} | {SIZE_UNITS[name]} |")
+    add("")
+    add("Source paths:")
+    add("")
+    add("| workload | Talma | C | Rust |")
+    add("|---|---|---|---|")
+    for name in names:
+        bins = built[name]
+        add(f"| {name} | `{display(bins['src_talma'])}` | `{display(bins['src_c'])}` | `{display(bins['src_rs'])}` |")
+    add("")
+    add("## Results per workload")
+    add("")
+    add(
+        "Times are in seconds. Each cell reports the minimum, median, and population "
+        "variance (`statistics.pvariance`, dividing by 9) over the N=9 timed runs for "
+        "that workload, size, and implementation. Ratio columns use medians."
+    )
+    add("")
+    for name in names:
+        add(f"### {name}")
+        add("")
+        add("| size | Talma min | Talma med | Talma var | C-O0 min | C-O0 med | C-O0 var | C-O2 min | C-O2 med | C-O2 var | Rust min | Rust med | Rust var | T/C-O0 | T/C-O2 | T/Rust |")
+        add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
+        for size in SIZES[name]:
+            r = results[name][size]
+            t = r["talma"]
+            c0 = r["c0"]
+            c2 = r["c2"]
+            rs = r["rust"]
+            add(
+                f"| {size} | {t['min']:.6f} | {t['median']:.6f} | {t['variance']:.3e} | "
+                f"{c0['min']:.6f} | {c0['median']:.6f} | {c0['variance']:.3e} | "
+                f"{c2['min']:.6f} | {c2['median']:.6f} | {c2['variance']:.3e} | "
+                f"{rs['min']:.6f} | {rs['median']:.6f} | {rs['variance']:.3e} | "
+                f"{t['median']/c0['median']:.2f}x | {t['median']/c2['median']:.2f}x | "
+                f"{t['median']/rs['median']:.2f}x |"
+            )
+        add("")
+        add(f"Output at each size: " + "; ".join(
+            f"{size}: `{equality[name][size]}`" for size in SIZES[name]
+        ))
+        add("")
+    add("## Scaling")
+    add("")
+    add(
+        "Three sizes per workload. The derived expectation and falsifier are stated "
+        "per workload; the measured step ratios use Talma medians."
+    )
+    add("")
+    expectations = {
+        "literal_search": (
+            "Linear in buffer bytes: generation, overlay, and the single naive scan "
+            "touch each byte or offset a constant number of times (literal length 6). "
+            "Falsifier: a measured Talma median step ratio materially above the size "
+            "ratio within the measured regime."
+        ),
+        "dir_walk": (
+            "Linear in visited directory entries and files: one opendir/readdir/stat "
+            "pass per entry. Filesystem and page-cache sensitive. Falsifier: a measured "
+            "Talma median step ratio materially above the file-count ratio within the "
+            "measured regime."
+        ),
+        "json_filter": (
+            "Linear in record count: generation writes a bounded-size record and the "
+            "parser consumes each byte and field once. Falsifier: a measured Talma "
+            "median step ratio materially above the record-count ratio within the "
+            "measured regime."
+        ),
+        "expr_interp": (
+            "Linear in instruction count (8 instructions per group): generation writes "
+            "constant work per word and the interpreter executes one pass with constant "
+            "stack depth. Falsifier: a measured Talma median step ratio materially above "
+            "the group-count ratio within the measured regime."
+        ),
+        "sort_map": (
+            "O(n log n) for in-place heapsort plus O(n) map/fold; a 4x size step is "
+            "expected to grow modestly above 4x because log n rises. Falsifier: a "
+            "measured Talma median step ratio materially above the n log n prediction "
+            "within the measured regime."
+        ),
+    }
+    for name in names:
+        sizes = SIZES[name]
+        ratios = []
+        for prev, cur in zip(sizes, sizes[1:]):
+            tm_prev = results[name][prev]["talma"]["median"]
+            tm_cur = results[name][cur]["talma"]["median"]
+            ratios.append(f"{prev}->{cur}: {tm_cur/tm_prev:.2f}x")
+        add(f"- `{name}` ({', '.join(str(s) for s in sizes)}): Talma median step ratios "
+            + "; ".join(ratios) + ". " + expectations[name])
+    add("")
+    add("## Peak RSS")
+    add("")
+    add(
+        "Separate `os.fork`/`os.wait4` pass recording `ru_maxrss` (KiB) at the largest "
+        "size for each workload and implementation. Peak RSS includes the loader and "
+        "runtime and has no phase attribution."
+    )
+    add("")
+    add("| workload | size | Talma (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
+    add("|---|---:|---:|---:|---:|---:|")
+    for name in names:
+        size = SIZES[name][-1]
+        r = rss[name][size]
+        add(
+            f"| {name} | {size} | {r['talma']} | {r['c0']} | {r['c2']} | {r['rust']} |"
+        )
+    add("")
+    add("## Output equality")
+    add("")
+    add(
+        "Every workload and size was checked before timing: raw stdout of Talma, "
+        "C-O0, C-O2, and Rust was captured into files and compared byte-for-byte with "
+        "`cmp` (Talma vs each of the three peers). A mismatch fails the run before any "
+        "timing. Directory-walk output is independent of the temporary tree path; "
+        "the deterministic tree is generated by `benchmarks/workloads/run.sh`."
+    )
+    add("")
+    add("## Coverage and no-trigger decisions")
+    add("")
+    add("| tool-shaped workload | coverage decision |")
+    add("|---|---|")
+    add("| Byte or word count over a buffer | Covered by existing `benchmarks/strings/wc_bytes/` (`wc.talma`, `wc.talma` String path `wc_str.talma`); no duplicate created. |")
+    add("| String building and formatting | Covered by existing `benchmarks/strings/build_fmt/` (baseline and s4) and `benchmarks/strings/format_ops/`; `str_ops/`, `json_escape_ops/`, and `utf8_ops/` provide existing string coverage. No duplicate created. |")
+    add("| Literal search over a large buffer | New `benchmarks/workloads/literal_search/`. |")
+    add("| Directory walk with size sum | New `benchmarks/workloads/dir_walk/`. |")
+    add("| JSON parse and filter | New `benchmarks/workloads/json_filter/`; `benchmarks/strings/json_escape_ops/` covers escape parsing/joining and is not duplicated. |")
+    add("| Expression interpreter loop | New `benchmarks/workloads/expr_interp/`. |")
+    add("| Sort and map churn | New `benchmarks/workloads/sort_map/`; raw-array sort workload, not the `F004` map/set comparison (`F004` remains `talma_k5` scope). |")
+    add("")
+    add(
+        "The five historical workloads named in `docs/PERFORMANCE_DISCIPLINE.md` "
+        "(`list churn`, `fib`, `scalar loop`, `build+fold`, `large live set`) are not "
+        "recreated in this tier; their measurements and sources remain in retained "
+        "tier records (`tiers/talma_tier17`, `tiers/talma_tier21`, `tiers/talma_tier22`, "
+        "`tiers/talma_tier23`, and `archive/arcs/talma_probe_churn/`)."
+    )
+    add("")
+    add(
+        "No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented. These are "
+        "pre-tool candidate benchmark workloads under the named-tool-need rule, not "
+        "phase-2 comparison results and not claims of completed tools."
+    )
+    add("")
+    add(
+        "`F037` and `F051` closure evidence: this corpus, `benchmarks/workloads/README.md`, "
+        "`benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, the five "
+        "workload source directories, the gate "
+        "arms `K4b` and `K4c`, and `current/FREEZE_READINESS.md`. `F004`, `F008`, "
+        "`F011`, `F029`, `F035`, `F072`, and `F074` remain `talma_k5` scope and are "
+        "not closed here."
+    )
+    add("")
+    add("## Instrument limits")
+    add("")
+    add(
+        "- Timing includes process start and cannot separate generation, parsing, "
+        "scanning, or transformation phases, nor user from system time."
+    )
+    add(
+        "- The empty-process floor is an empty C process under the same timing "
+        "instrument; smallest rows can be floor-influenced."
+    )
+    add(
+        "- Peak RSS includes loader/runtime and has no phase attribution."
+    )
+    add(
+        "- Directory walk is filesystem and page-cache sensitive; repeated timed runs "
+        "absorb tree metadata in cache after the warm-up, and the measurement includes "
+        "opendir/readdir/stat calls. Each `statPath` call returns a one-cell `Stat` "
+        "value (recorded `F008`/`F029` observation); this workload does not close "
+        "`F008` or `F029`."
+    )
+    add(
+        "- `perf` and Valgrind are not used for the baseline timing claim in this "
+        "record; the measurement uses `python3 time.perf_counter` and "
+        "`os.fork`/`os.wait4` `ru_maxrss` only."
+    )
+    add(
+        "- The JSON, bytecode, and buffer generators run in the measured process and "
+        "are linear in the input size; the measurement includes generation time."
+    )
+    add(
+        "- Single-host, single-session, one warm-up and N=9 timed runs; ratios use "
+        "medians and are rounded to two decimals."
+    )
+    add("")
+    add("## Non-claims")
+    add("")
+    add(
+        "- No timing threshold or pass/fail timing rule is asserted in this record, "
+        "the runner, or CI."
+    )
+    add(
+        "- No performance claim is made beyond the recorded measurements and their "
+        "conditions."
+    )
+    add(
+        "- No phase-2 tool, general JSON library, or new language/library feature is "
+        "implemented or claimed."
+    )
+    add(
+        "- No closure is claimed for `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, "
+        "or `F074`; those remain `talma_k5` scope."
+    )
+    add(
+        "- This is a pre-tool candidate corpus under the named-tool-need rule, not a "
+        "phase-2 tool comparison result."
+    )
+    add("")
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(tmp, out)
+    print(f"wrote {display(out)}")
+
+
+def main():
+    args = parse_args(sys.argv[1:])
+    seed = pathlib.Path(args.seed).resolve()
+    wroot = pathlib.Path(args.workloads_root).resolve()
+    out = pathlib.Path(args.out).resolve()
+    names = selected_workloads(args.workload)
+    if not seed.is_file():
+        fail(f"missing seed: {display(seed)}")
+    if not wroot.is_dir():
+        fail(f"missing workloads root: {display(wroot)}")
+    prepare_sources(wroot, names)
+    scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-workloads-"))
+    try:
+        if args.check:
+            run_check(args, seed, wroot, names, scratch)
+        else:
+            run_full(args, seed, wroot, names, out, scratch)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BenchError as exc:
+        fail(str(exc))
+PY

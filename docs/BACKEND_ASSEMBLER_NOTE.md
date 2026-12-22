@@ -6,16 +6,22 @@ The upgrade described below is delivered: `assembler/` pins Cranelift 0.137.1,
 root `rust-toolchain.toml` pins Rust 1.99.1, `TALMA_ASM_OPT_LEVEL` and the
 `define_function` error format are implemented, and `assembler/check-step.sh`
 runs in CI. The current correctness gate is `bash current/check-step.sh` and
-the current tier is `talma_k3` with frozen seed `current/frozen.clif` (1275431
+the current tier is `talma_k4` with frozen seed `current/frozen.clif` (1275431
 bytes, sha256
-`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`); its
-literal, tuple, and F3 defect closure resolves `F069`, `F077`, `F013`, and
-`F061` with gate arms `K3a`-`K3f` and records the parent-versus-child delta in
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`),
+byte-identical to retained `tiers/talma_k3/frozen.clif` (copy identity 20/20
+for compiler sources and seed, seed delta 0); `talma_k4` changes no compiler
+source, loader, or seed, adds `benchmarks/workloads/`, resolves `F037` and
+`F051`, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and
+`current/test/workload_benchmark_policy.py`. Retained `tiers/talma_k3/` is the
+literal, tuple, and F3 defect closure tier: it resolves `F069`, `F077`, `F013`,
+and `F061` with gate arms `K3a`-`K3f` and records the parent-versus-child delta
+in `tiers/talma_k3/COMPILER_BENCHMARK.md`, byte-identical to
 `current/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k2/` has frozen seed
 `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`) and its
 compiler RC and drop-placement closure resolves `F020`, `F027`, `F045`, and
-`F065` with gate arms `K2a`-`K2f`. The tier map holds 57 previous retained tiers including `tiers/talma_k2/` and `tiers/talma_k1/`. Retained `tiers/talma_k1/` preserves the
+`F065` with gate arms `K2a`-`K2f`. The tier map holds 58 previous retained tiers including `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/` (retained `tiers/talma_k3/` keeps the 57 previous retained tiers count). Retained `tiers/talma_k1/` preserves the
 prior seed chain with 1232448 bytes and sha256
 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`, a
 byte-identical copy of `tiers/talma_h1/frozen.clif`, `tiers/talma_d1/frozen.clif`

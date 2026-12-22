@@ -3,6 +3,7 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 python3 -B "$REPO/current/test/docs_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" "$@"
+python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/findings_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/closure_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" "$@"

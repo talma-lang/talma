@@ -1,0 +1,129 @@
+; sort_map -- deterministic in-place heapsort plus map/fold transform.
+;
+; Size argv[1] is the element count. Element i is
+; ((i * 1103515245 + 12345) >> 8) & 65535 computed in i64. The array is
+; sorted ascending with the same in-place heapsort as the C and Rust peers,
+; then mapped as y = (x * 3 + 7) & 65535 and folded into a sum and a rolling
+; hash h = (h * 31 + y) & 65535. Output:
+;
+;   "<n> <sum> <hash>\n"
+;
+; This is a raw-array sort workload, not the F004 map/set data-structure
+; comparison; F004 remains talma_k5 scope.
+
+(use "std/args")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(bytes argbuf "................................................................")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn argGo ((n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n) acc
+    (let b (isub (jb (addrOf argbuf) i) 48)
+      (if (ior (icmpLt b 0) (icmpGt b 9))
+          (exit 2)
+          (argGo n (iadd i 1) (iadd (imul acc 10) b))))))
+
+(defn parseSize ((argc i32) (argv ptr)) i64
+  (let n (argInto argc argv 1 (addrOf argbuf) 63)
+    (if (icmpLt n 0) (exit 2) (argGo n 0 0))))
+
+(defn fillGo ((arr ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let v (iand (ishr (iadd (imul i 1103515245) 12345) 8) 65535)
+      (let _ (storeI64 v (iadd arr (imul i 8)))
+        (fillGo arr n (iadd i 1))))))
+
+(defn sift ((arr ptr) (end i64) (root i64)) i64
+  (let child (iadd (imul root 2) 1)
+    (if (icmpGe child end) 0
+      (let c2 (iadd child 1)
+        (let best (if (icmpLt c2 end)
+                      (let v1 (loadI64 (iadd arr (imul child 8)))
+                        (let v2 (loadI64 (iadd arr (imul c2 8)))
+                          (if (icmpLt v1 v2) c2 child)))
+                      child)
+          (let vb (loadI64 (iadd arr (imul best 8)))
+            (let vr (loadI64 (iadd arr (imul root 8)))
+              (if (icmpGt vb vr)
+                  (let _ (storeI64 vb (iadd arr (imul root 8)))
+                    (let _ (storeI64 vr (iadd arr (imul best 8)))
+                      (sift arr end best)))
+                  0))))))))
+
+(defn buildGo ((arr ptr) (len i64) (i i64)) i64
+  (if (icmpLt i 0)
+      0
+      (let _ (sift arr len i)
+        (buildGo arr len (isub i 1)))))
+
+(defn extractGo ((arr ptr) (end i64)) i64
+  (if (icmpLe end 0)
+      0
+      (let rv (loadI64 arr)
+        (let ev (loadI64 (iadd arr (imul end 8)))
+          (let _ (storeI64 ev arr)
+            (let _ (storeI64 rv (iadd arr (imul end 8)))
+              (let _ (sift arr end 0)
+                (extractGo arr (isub end 1)))))))))
+
+; State layout: sum at 0, hash at 8.
+(defn mapFold ((arr ptr) (n i64) (i i64) (st ptr)) i64
+  (if (icmpGe i n) 0
+      (let x (loadI64 (iadd arr (imul i 8)))
+        (let y (iand (iadd (imul x 3) 7) 65535)
+          (let _ (storeI64 (iadd (loadI64 st) y) st)
+            (let _ (storeI64 (iand (iadd (imul (loadI64 (iadd st 8)) 31) y) 65535) (iadd st 8))
+              (mapFold arr n (iadd i 1) st)))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn appSpNum ((p ptr) (at i64) (n i64)) i64
+  (let _ (storeI8 32 (iadd p at))
+    (appNum p (iadd at 1) n)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let n (parseSize argc argv)
+    (if (icmpLe n 0) (exit 2)
+      (let arr (malloc (imul n 8))
+        (let _ (fillGo arr n 0)
+          (let _ (buildGo arr n (isub (idiv n 2) 1))
+            (let _ (extractGo arr (isub n 1))
+              (let st (malloc 16)
+                (let _ (storeI64 0 st)
+                  (let _ (storeI64 0 (iadd st 8))
+                    (let _ (mapFold arr n 0 st)
+                      (let ob (malloc 128)
+                        (let a1 (appNum ob 0 n)
+                          (let a2 (appSpNum ob a1 (loadI64 st))
+                            (let a3 (appSpNum ob a2 (loadI64 (iadd st 8)))
+                              (let _ (storeI8 10 (iadd ob a3))
+                                (let k (iadd a3 1)
+                                  (let _ (write 1 ob k)
+                                    (let _ (free ob)
+                                      (let _ (free st)
+                                        (let _ (free arr)
+                                          (exit 0))))))))))))))))))))))

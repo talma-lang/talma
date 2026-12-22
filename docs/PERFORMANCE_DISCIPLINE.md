@@ -53,7 +53,7 @@ The corpus holds small meaningful programs with sources committed in the
 repository, idiomatic C and Rust peers, the compiler flags for each, and an
 output-equality check.
 
-**Existing five workloads, kept:**
+**Historical five workloads, kept in retained records:**
 
 - List churn (build, map, fold, discard)
 - Recursion (`fib`)
@@ -61,15 +61,34 @@ output-equality check.
 - Build and fold without reuse
 - Large live set
 
-**Add tool-shaped programs:**
+These five are not recreated under live `benchmarks/` in `talma_k4`; their
+measurements and sources remain in retained records (`tiers/talma_tier17`,
+`tiers/talma_tier21`, `tiers/talma_tier22`, `tiers/talma_tier23`, and
+`archive/arcs/talma_probe_churn/`).
 
-- Byte or word count over a buffer
-- Literal search over a large buffer
-- Directory walk with size sum
-- JSON parse and filter
-- Expression interpreter loop
-- Sort and map churn
-- String building and formatting
+**Tool-shaped programs:**
+
+- Byte or word count over a buffer: covered by existing
+  `benchmarks/strings/wc_bytes/` (`wc.talma`, `wc_str.talma`); no duplicate.
+- String building and formatting: covered by existing
+  `benchmarks/strings/build_fmt/` (baseline and s4) and
+  `benchmarks/strings/format_ops/`; existing `str_ops/`, `json_escape_ops/`,
+  and `utf8_ops/` cover further string operations; no duplicate.
+- Literal search over a large buffer: `benchmarks/workloads/literal_search/`.
+- Directory walk with size sum: `benchmarks/workloads/dir_walk/`.
+- JSON parse and filter: `benchmarks/workloads/json_filter/`;
+  `json_escape_ops/` covers escape parsing and joining and is not duplicated.
+- Expression interpreter loop: `benchmarks/workloads/expr_interp/`.
+- Sort and map churn: `benchmarks/workloads/sort_map/`; raw-array sort
+  workload, not the `F004` map/set comparison.
+
+The committed pre-tool corpus is `benchmarks/workloads/` with protocol
+`benchmarks/workloads/README.md`, runner `benchmarks/workloads/run.sh`,
+record `benchmarks/workloads/RESULTS.md`, static checker
+`current/test/workload_benchmark_policy.py`, and gate arms `K4a`, `K4b`, `K4c`,
+`K4d`. These are pre-tool candidates
+under the named-tool-need rule, not phase-2 tool benchmarks and not claims of
+completed tools.
 
 **Run rules:**
 
@@ -166,10 +185,15 @@ evidence in `closure criterion`; in retained `tiers/talma_k2/` the rows `F020`,
 `F027`, `F045`, and `F065` close with recorded before-failing, after-passing,
 Valgrind, and fire-on-fault `K2a`-`K2f` evidence in
 `tiers/talma_k2/FREEZE_READINESS.md` and
-`tiers/talma_k2/COMPILER_BENCHMARK.md`, and in `talma_k3` the rows `F069`, `F077`,
-`F013`, and `F061` close with recorded before-failing, after-passing, Valgrind,
-and fire-on-fault `K3a`-`K3f` evidence in `current/FREEZE_READINESS.md` and
-`current/COMPILER_BENCHMARK.md`; consolidation of duplicate findings is allowed
+`tiers/talma_k2/COMPILER_BENCHMARK.md`, in retained `tiers/talma_k3/` the rows
+`F069`, `F077`, `F013`, and `F061` close with recorded before-failing,
+after-passing, Valgrind, and fire-on-fault `K3a`-`K3f` evidence in
+`tiers/talma_k3/FREEZE_READINESS.md` and
+`tiers/talma_k3/COMPILER_BENCHMARK.md`, and in current `talma_k4` the rows
+`F037` and `F051` close with recorded pre-tool workload corpus evidence in
+`benchmarks/workloads/README.md`, `benchmarks/workloads/RESULTS.md`,
+`benchmarks/workloads/run.sh`, the five workload directories,
+`current/FREEZE_READINESS.md`, and gate arms `K4b` and `K4c`; consolidation of duplicate findings is allowed
 only when the row lists every source row it covers and the mapping covers every
 source row exactly once. Review the register at every handover. The validator
 is `current/test/findings_policy.py`; it reads both closure records read-only
@@ -197,13 +221,18 @@ buffers released at exit) and recorded reopen trigger. The retained
 `tiers/talma_k2/` closure adds before-failing and after-passing interposer and
 Valgrind evidence for `F020`, `F027`, `F045`, and `F065`, with fire-on-fault
 arms `K2a`-`K2f` and the parent-versus-child compiler benchmark delta in
-`tiers/talma_k2/COMPILER_BENCHMARK.md`. The current `talma_k3` closure adds
-before-failing and after-passing evidence for `F069`, `F077`, `F013`, and
+`tiers/talma_k2/COMPILER_BENCHMARK.md`. The retained `tiers/talma_k3/` closure
+adds before-failing and after-passing evidence for `F069`, `F077`, `F013`, and
 `F061`, with `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0` for the data and raw
 `ptr` fixtures, Valgrind clean on `F069`/`F013`/`F061`, recorded raw tuple
 scratch Valgrind observation on `F077`, fire-on-fault arms `K3a`-`K3f`, and the
 parent-versus-child compiler benchmark delta in
-`current/COMPILER_BENCHMARK.md`.
+`tiers/talma_k3/COMPILER_BENCHMARK.md`. The current `talma_k4` closure adds
+the pre-tool workload corpus evidence for `F037` and `F051` in
+`benchmarks/workloads/README.md`, `benchmarks/workloads/RESULTS.md`,
+`benchmarks/workloads/run.sh`, the five workload sources,
+`current/FREEZE_READINESS.md`, and gate arms `K4b` and `K4c`; the corpus makes
+no phase-2 tool claim and asserts no timing threshold.
 
 ## Regression-test acceptance
 
@@ -235,21 +264,25 @@ The compiler-performance baseline protocol is `benchmarks/compiler/run.sh`,
 with committed protocol notes in `benchmarks/compiler/README.md` and the
 committed baseline record `benchmarks/compiler/RESULTS.md` first recorded at
 retained `tiers/talma_h3/` and unchanged in retained `tiers/talma_k1/` and
-`tiers/talma_k2/`; the retained `tiers/talma_k2/` seed is 1266105 bytes with
-sha256
+`tiers/talma_k2/` and retained `tiers/talma_k3/`; the retained
+`tiers/talma_k2/` seed is 1266105 bytes with sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and the
-current `talma_k3` seed is 1275431 bytes with sha256
-`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, with its
-delta record in `current/COMPILER_BENCHMARK.md`. Every
+current `talma_k4` seed is 1275431 bytes with sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`,
+byte-identical to retained `tiers/talma_k3/frozen.clif` (copy identity 20/20,
+seed delta 0; current tree 40 files), with `current/COMPILER_BENCHMARK.md` byte-identical to retained
+`tiers/talma_k3/COMPILER_BENCHMARK.md`. Every
 compiler-source or loader-changing tier runs
 `bash benchmarks/compiler/run.sh --parent-seed <parent-seed>` and records the
 parent-versus-child delta in `current/FREEZE_READINESS.md` (or the new-tier
 record). A tier that changes no
 compiler pass records why, for example byte-identical copy identity between
-the parent and child compiler source and seed. The tier map holds 57 previous
-retained tiers, including `tiers/talma_k2/`, `tiers/talma_k1/`,
-`tiers/talma_h2/`, and `tiers/talma_h3/`; the historical 56 previous retained
-tiers count stays in retained records; the current tier is `talma_k3`. The map holds 57 previous retained tiers including `tiers/talma_k2/`.
+the parent and child compiler source and seed. The tier map holds 58 previous
+retained tiers, including `tiers/talma_k3/`, `tiers/talma_k2/`,
+`tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; the historical
+56 previous retained tiers count stays in retained records and retained
+`tiers/talma_k3/` keeps the 57 previous retained tiers count; the current tier is `talma_k4`. The map
+holds 58 previous retained tiers including `tiers/talma_k3/`.
 
 The pre-stated margin for this and later tiers is 10%. A regression is a
 parent-to-child relative increase above 10% in self-compile median wall time,
@@ -265,9 +298,17 @@ pass/fail threshold and no CI check asserts a wall-clock value. For retained `ta
 and `tiers/talma_k1/` the parent-versus-child delta is 0 (derived) by
 byte-identical source and seed (20/20 copy identity, seed delta 0); for the
 retained `talma_k2` tier the measured parent-versus-child delta is recorded in
-`tiers/talma_k2/COMPILER_BENCHMARK.md`, and for the current `talma_k3` tier it
-is recorded in `current/COMPILER_BENCHMARK.md`; each stays within the 10%
-margin, with the falsifier of any claim being a source or
-seed byte difference, a parent-versus-child emitted CLIF sha difference, or a
-measured delta above the margin. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md` carries the
-staged closure roadmap and its closure evidence rules.
+`tiers/talma_k2/COMPILER_BENCHMARK.md`, for retained `tiers/talma_k3/` it is
+recorded in `tiers/talma_k3/COMPILER_BENCHMARK.md`, and for the current
+`talma_k4` tier it is 0 (derived) by byte-identical compiler source and seed
+(copy identity 20/20, seed delta 0), with `current/COMPILER_BENCHMARK.md`
+byte-identical to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`; each stays
+within the 10% margin, with the falsifier of any claim being a source or seed
+byte difference, a parent-versus-child emitted CLIF sha difference, or a
+measured delta above the margin. The workload corpus protocol is
+`benchmarks/workloads/README.md` with runner `benchmarks/workloads/run.sh`,
+record `benchmarks/workloads/RESULTS.md`, and static policy
+`current/test/workload_benchmark_policy.py`; no timing threshold is a
+pass/fail rule and no CI job runs the N=9 timing pass. The closure arc proposal
+`arcs/closure/ARC-PROPOSAL.md` carries the staged closure roadmap and its
+closure evidence rules.

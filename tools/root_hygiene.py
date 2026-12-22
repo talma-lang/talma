@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k3 tier.
+"""Root hygiene checker for the talma_k4 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -25,6 +25,7 @@ ACTIVE_TIERS = (
     "talma_x1", "talma_l1", "talma_x2", "talma_x3",
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
+    "talma_k3",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -127,6 +128,21 @@ README_TOKENS = (
     "K3a",
     "K3f",
     "57 previous retained tiers",
+    "talma_k4",
+    "tiers/talma_k3/",
+    "58 previous retained tiers",
+    "40 files",
+    "benchmarks/workloads/",
+    "benchmarks/workloads/README.md",
+    "benchmarks/workloads/RESULTS.md",
+    "benchmarks/workloads/run.sh",
+    "F037",
+    "F051",
+    "K4a",
+    "K4b",
+    "K4c",
+    "K4d",
+    "current/test/workload_benchmark_policy.py",
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
@@ -168,6 +184,17 @@ ARCHIVE_TOKENS = (
     "K3a",
     "K3f",
     "57 previous retained tiers",
+    "talma_k4",
+    "tiers/talma_k3/",
+    "58 previous retained tiers",
+    "benchmarks/workloads/",
+    "F037",
+    "F051",
+    "K4a",
+    "K4b",
+    "K4c",
+    "K4d",
+    "current/test/workload_benchmark_policy.py",
 )
 REQUIRED_ARCHIVE_ROWS = (
     "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",
@@ -279,9 +306,12 @@ def main():
             fail(f"missing current/ directory: current/{rel}/")
     if not any((current / "lib" / "cmp").glob("*.talma")):
         fail("current/lib/cmp/ has no compiler module files")
-    for rel in ("stdlib/lib/std", "collections/lib/std", "platform/lib/targets", "benchmarks/strings", "benchmarks/compiler"):
+    for rel in ("stdlib/lib/std", "collections/lib/std", "platform/lib/targets", "benchmarks/strings", "benchmarks/compiler", "benchmarks/workloads"):
         if not (root / rel).is_dir():
             fail(f"missing live root directory: {rel}/")
+    for rel in ("benchmarks/workloads/README.md", "benchmarks/workloads/run.sh", "benchmarks/workloads/RESULTS.md"):
+        if not (root / rel).is_file():
+            fail(f"missing required workload file: {rel}")
 
     layout_start = readme.index("## Repository layout\n")
     layout_end = readme.find("\n## ", layout_start + 1)
@@ -296,7 +326,7 @@ def main():
         checked_layout += 1
     for required in (
         "tiers/", "arcs/", "archive/", "assembler/", "docs/", "tools/", ".github/",
-        "benchmarks/", "benchmarks/compiler/", "collections/", "current/", "platform/", "stdlib/",
+        "benchmarks/", "benchmarks/compiler/", "benchmarks/workloads/", "collections/", "current/", "platform/", "stdlib/",
         "current/src/compiler.talma", "current/lib/cmp/",
         "stdlib/lib/std/", "collections/lib/std/", "platform/lib/",
         "arcs/compiler/", "arcs/prereqs/", "arcs/strings/", "arcs/surface/",

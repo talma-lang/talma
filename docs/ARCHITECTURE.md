@@ -13,13 +13,20 @@ tiers stay under `archive/tiers/`.
 - Current gate: `bash current/check-step.sh`; static documentation, findings,
   and root-hygiene check: `bash current/check-docs.sh`.
 - Current tier records: `current/PROPOSAL.md` and
-  `current/FREEZE_READINESS.md`; the current `talma_k3` closure changes
+  `current/FREEZE_READINESS.md`; the current `talma_k4` tier rotates
+  `talma_k3` to retained `tiers/talma_k3/` (39 files, 58 previous retained
+  tiers), changes no compiler source, loader, or seed (copy identity 20/20,
+  seed delta 0; retained `tiers/talma_k3/` copy identity 39/39; current tree 40 files), adds `benchmarks/workloads/` with the
+  five pre-tool workloads, resolves `F037` and `F051`, and adds gate arms
+  `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py`. Retained
+  `tiers/talma_k3/` changes
   `cmp/base` decimal formatting for `i64` min and `cmp/prelude` implicit
   `malloc` extern injection for compiler-synthesized tuple/data/closure
   allocation, closes `F069`, `F077`, `F013`, and `F061` with gate arms
   `K3a`-`K3f`, freezes the 1275431-byte seed with sha256
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
-  records the delta in `current/COMPILER_BENCHMARK.md`. Retained
+  records the delta in `tiers/talma_k3/COMPILER_BENCHMARK.md` (byte-identical
+  to `current/COMPILER_BENCHMARK.md`). Retained
   `tiers/talma_k2/` changes `cmp/borrow`, `cmp/rc`, and `cmp/reuse` drop
   placement and literal temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field
   exclusion preserves the recorded Array/Buffer non-fire contract), closes
@@ -87,18 +94,22 @@ Links for the module graph and compiler records:
   target roots under `platform/lib/targets/linux-glibc-x86_64/` and
   `platform/lib/targets/linux-glibc-aarch64/`.
 - `benchmarks/`: benchmark sources and measurement records, including
-  `benchmarks/strings/` and `benchmarks/compiler/`.
+  `benchmarks/strings/`, `benchmarks/compiler/`, and `benchmarks/workloads/`
+  (`benchmarks/workloads/README.md`, `benchmarks/workloads/run.sh`, and
+  `benchmarks/workloads/RESULTS.md`).
 - `arcs/prereqs/lib/std/pre/`: prototype prerequisite modules; the frozen
   records stay under `arcs/prereqs/`.
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_k3`), including its compiler
-  source, modules, seed, gates, records, and tests.
-- `tiers/` holds the 57 previous retained tiers, including `tiers/talma_k2/`,
-  `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`, with their
-  frozen records, gates, seeds, and sources; the historical 56 previous
-  retained tiers count stays recorded in retained tiers.
+- `current/` holds the current tier (`talma_k4`, 40 files), including its
+  compiler source, modules, seed, gates, records, tests, and
+  `current/test/workload_benchmark_policy.py`.
+- `tiers/` holds the 58 previous retained tiers, including `tiers/talma_k3/`,
+  `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and
+  `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the
+  historical 56 previous retained tiers count stays recorded in retained tiers
+  and retained `tiers/talma_k3/` keeps the 57 previous retained tiers count.
 - `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
   `archive/README.md` maps the old paths to those archive paths.
 - `arcs/` holds the remaining arc records and decision workspaces:
