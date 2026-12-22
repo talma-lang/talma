@@ -60,6 +60,32 @@
 ;   (3) every non-default case AND the default reconstruct the SAME variant they
 ;       matched (armsTransmute), with the default also allowed to be a non-heap
 ;       leaf. Conservative-to-no-transmute on any deviation.
+; Check whether a data type declares a raw ptr field. Array/Buffer carry raw
+; backing pointers with explicit release; GATE-A consume-transfer must not
+; transmute them in place, matching the recorded Array/Buffer non-fire contract.
+(defn typeHasPtrField ((vt i64) (tNp i64) (tNl i64)) i64
+  (typeHasPtrFieldGo vt tNp tNl 0 (listLen vt)))
+
+
+(defn typeHasPtrFieldGo ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet vt i)
+        (if (iand (sliceEq tNp tNl (veTnp e) (veTnl e))
+                  (fieldsHavePtr (veFields e) 0 (listLen (veFields e))))
+            1
+            (typeHasPtrFieldGo vt tNp tNl (iadd i 1) n)))))
+
+
+(defn fieldsHavePtr ((fl i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let typeSI (listGet fl (iadd i 1))
+        (if (sliceEqCstr (sIdentPtr typeSI) (sIdentLen typeSI) (addrOf tyPtrName))
+            1
+            (fieldsHavePtr fl (iadd i 2) n)))))
+
+
 (defn defnConsumeTransfers ((de i64) (fns i64) (borrows i64) (vt i64)) i64
   (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
     (if (icmpEq entry 0)
@@ -70,8 +96,11 @@
                 (let p (listGet params 0)
                   (if (iand (icmpEq (tagOf (pTy p)) (tagDataType))
                         (iand (tyIsDropTracked (pTy p))
+                          (iand (icmpEq (typeHasPtrField vt
+                                            (dataTypeNp (pTy p))
+                                            (dataTypeNl (pTy p))) 0)
                               (icmpEq (calleeParamEscapes borrows
-                                          (defnEntryNp de) (defnEntryNl de) 0) 0)))
+                                          (defnEntryNp de) (defnEntryNl de) 0) 0))))
                       (ctBodyShape (defnEntryBody de) (pNp p) (pNl p) vt)
                       0))
                 0))))))

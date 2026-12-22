@@ -78,12 +78,19 @@ target to the features the tools need.
   `tiers/talma_h3/FREEZE_READINESS.md`), which adds
   `benchmarks/compiler/run.sh`, `benchmarks/compiler/README.md`, and the
   measured `benchmarks/compiler/RESULTS.md` protocol without a compiler source
-  or seed change; the current `talma_k1` tier
-  (`current/PROPOSAL.md`, `current/FREEZE_READINESS.md`) opens the closure arc
-  `arcs/closure/ARC-PROPOSAL.md`, adds `F077` (`closure:1`), retires the
-  non-shipped CHAMP prototype findings, and closes the compiler-buffer findings
-  by measured bound without a compiler source or seed change; phase 1 item 5
-  is next under the named-tool-need rule, the
+  or seed change; retained `tiers/talma_k1/`
+  (`tiers/talma_k1/PROPOSAL.md`, `tiers/talma_k1/FREEZE_READINESS.md`) opened
+  the closure arc `arcs/closure/ARC-PROPOSAL.md`, added `F077` (`closure:1`),
+  retired the non-shipped CHAMP prototype findings, and closed the
+  compiler-buffer findings by measured bound without a compiler source or seed
+  change; the current `talma_k2` tier (`current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`) rotates `talma_k1` to `tiers/talma_k1/`,
+  changes `cmp/borrow` and `cmp/rc` drop placement and literal temporaries,
+  resolves `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f`,
+  freezes seed 1266105 bytes sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and
+  records the parent-versus-child delta in `current/COMPILER_BENCHMARK.md`;
+  phase 1 item 5 is next under the named-tool-need rule, the
   phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained, inherited gates
   remain green, and no performance claim is made.
 
@@ -383,8 +390,9 @@ through `bash current/check-docs.sh`. The compiler-performance baseline
 protocol and record are `benchmarks/compiler/README.md`,
 `benchmarks/compiler/run.sh`, and `benchmarks/compiler/RESULTS.md`, landed at
 `talma_h3` and retained at `tiers/talma_h3/` with the measurement rules in
-`docs/PERFORMANCE_DISCIPLINE.md`; no performance claim is made beyond the
-recorded measurements. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md`
+`docs/PERFORMANCE_DISCIPLINE.md`; the current `talma_k2` parent-versus-child
+delta is in `current/COMPILER_BENCHMARK.md` and makes no performance claim
+beyond the recorded measurements. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md`
 stages `talma_k1` through `talma_k5` for the carried leak and bottleneck rows.
 
 ## Phase 2 competitor

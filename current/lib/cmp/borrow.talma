@@ -176,20 +176,11 @@
     ((TCall cnp cnl args n)      (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
     ((TTailCall cnp cnl args n)  (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
     ((TSwitch scr cases ncases def)
-                                 ; R1: the match scrutinee is a pure tag-read borrow.
-                                 ; Pre-R1 it is (getField (TVar t) 0) — the TGetField
-                                 ; arm below returns 0 (borrow). Under R1, for an
-                                 ; immediate-eligible type it is the immediate-aware
-                                 ; tag-expr (if (iand t 1) (ishr t 1) (getField t 0)),
-                                 ; whose (iand/ishr t 1) sub-terms hold a BARE (TVar t)
-                                 ; → the generic walk would wrongly score it ESCAPE and
-                                 ; flip the consumer's param borrow→owned (a spurious
-                                 ; arg-inc, an unbalanced leak — FIRED: churn LIVE=50000).
-                                 ; It reads the tag and retains nothing → borrow. Same
-                                 ; EXACT-shape recognition as scrIsTagReadOnly (§3c′);
-                                 ; this is its borrow-CLASSIFICATION analogue. Skip the
-                                 ; scrutinee walk when it is exactly that shape.
-                                 (ior (if (isImmediateTagExpr scr np nl)
+                                 ; The match scrutinee is a pure tag-read borrow in
+                                 ; both A5/A4 pointer layouts and the immediate-aware
+                                 ; shape. Skip the scrutinee walk when scrIsTagReadOnly
+                                 ; recognizes it; otherwise walk structurally.
+                                 (ior (if (scrIsTagReadOnly scr np nl)
                                           0
                                           (paramEscapesFix scr np nl sigs))
                                   (ior (paramEscapesFixCases cases ncases 0 np nl sigs)

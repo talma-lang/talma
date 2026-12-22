@@ -223,7 +223,7 @@ phase-2 tool benchmarks.
 ## k1 closure arc intake and first leak closures
 
 The current `talma_k1` tier rotates the baseline `talma_h3` tier into
-`tiers/talma_h3/` (55 previous retained tiers in `tiers/`) and copies all
+`tiers/talma_h3/` (55 previous retained tiers at that freeze; the current tree retains 56 previous tiers including `tiers/talma_k1/`) and copies all
 nineteen `tiers/talma_h3/` compiler source files and `tiers/talma_h3/frozen.clif`
 byte-identically into `current/` (copy identity 20/20, seed delta 0, seed
 1232448 bytes sha256
@@ -247,12 +247,42 @@ correctness-only with no wall-clock timing assertion, no performance claim is
 made beyond the recorded compiler baseline measurements, and these records are
 not phase-2 tool benchmarks.
 
+## k2 compiler RC and drop-placement closure
+
+The current `talma_k2` tier rotates `talma_k1` into retained `tiers/talma_k1/`
+(56 previous retained tiers) and changes `current/lib/cmp/borrow.talma`,
+`current/lib/cmp/rc.talma`, and `current/lib/cmp/reuse.talma` for the compiler
+RC and drop-placement closure; the `reuse.talma` change is the GATE-A
+raw-`ptr`-field exclusion that preserves the recorded Array/Buffer non-fire
+contract.
+tag-read borrow classification closes `F027`/`F065` (`MFL 5 1 4` and minimal
+`MFL 1 0 1`), direct String-literal argument temporary release closes `F020`
+(`tiers/talma_s3/test/u2_wrappers.talma`, `u4_decode.talma`, and
+`current/test/f020_literal_temp.talma`), and self tail-call owned-parameter
+move closes `F045` (`MFL 17 1 16`). It freezes the new child seed
+`current/frozen.clif` (1266105 bytes, sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`), keeps
+parent seed `tiers/talma_k1/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`), records
+before-failing and after-passing interposer and Valgrind evidence with
+fire-on-fault arms `K2a`-`K2f`, and records the parent-versus-child compiler
+benchmark delta in `current/COMPILER_BENCHMARK.md`. It adds no runtime
+benchmark row and makes no performance claim beyond the recorded compiler
+baseline measurements.
+
 ## Compiler-performance baseline
 
-The current compiler and seed are byte-identical to retained `tiers/talma_h3/`
-in `talma_k1` (copy identity 20/20, seed delta 0), so the parent-versus-child
-delta for this tier is 0 (derived); the baseline record below stays
-`benchmarks/compiler/RESULTS.md`.
+The committed baseline record `benchmarks/compiler/RESULTS.md` stays unchanged
+and is verified against retained `tiers/talma_k1/` baseline seed and source
+files (the `talma_k1` tier had parent-versus-child delta 0 (derived) by
+byte-identical copy identity 20/20 and seed delta 0 against `tiers/talma_h3/`).
+The current `talma_k2` tier records the nonzero parent-versus-child delta in
+`current/COMPILER_BENCHMARK.md` using `--parent-seed
+tiers/talma_k1/frozen.clif`; no matched metric increases above the 10%
+regression margin, the single M=500 negative delta is a parent variance
+outlier already present in the committed baseline (`benchmarks/compiler/RESULTS.md`
+single M=500 variance) and is not claimed as a compiler speedup, and the
+record asserts no timing pass/fail threshold.
 
 Source: `benchmarks/compiler/RESULTS.md` (N=9 best-of-9 with one warm-up,
 empty-process floor 0.001799 s, host `hakim-linux`, kernel

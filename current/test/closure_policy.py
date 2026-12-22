@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static closure-arc policy checker for the talma_k1 tier.
+"""Static closure-arc policy checker for the talma_k2 tier.
 
 Checks the closure arc proposal, the tracked findings rows for the first
 closure increment and the tuple row, and the current tier freeze record for
@@ -48,18 +48,27 @@ REGISTER_COLUMNS = (
 )
 
 FREEZE_TOKENS = (
-    "copy identity 20/20", "seed delta 0", "tiers/talma_h3/",
-    "29", "30 files", "no compiler source", "compiler benchmark",
-    "parent-versus-child delta", "derived",
+    "talma_k2", "tiers/talma_k1/", "1266105",
+    "38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27",
+    "copy identity 20/20", "seed delta 0", "tiers/talma_h3/", "29",
+    "30 files", "35 files", "no compiler source", "compiler benchmark",
+    "parent-versus-child delta", "10%", "(measured)", "(derived)",
+    "(hypothesis)", "falsifier", "before-failing", "after-passing",
+    "fire-on-fault", "Valgrind", "valgrind-3.28.1", "MALLOC == FREE",
+    "LIVE == 0", "MALLOC > 0", "MFL 5 1 4", "MFL 1 0 1", "MFL 17 1 16",
+    "MFL 17 17 0", "current/COMPILER_BENCHMARK.md",
+    "tiers/talma_k1/frozen.clif", "F020", "F027", "F045", "F065",
+    "K1a", "K1b", "K1c", "K1d", "K1e", "K1f",
+    "K2a", "K2b", "K2c", "K2d", "K2e", "K2f",
     "champ_map.talma", "exit 136", "champ_collision_trap.talma",
     "MFL 17 14 3", "champ_map_draft.talma", "non-shipped",
-    "arcs/prereqs/lib/std/pre/champ_map.talma",
-    "collections/lib", "-I arcs/prereqs/lib -I collections/lib -I stdlib/lib",
+    "arcs/prereqs/lib/std/pre/champ_map.talma", "collections/lib",
+    "-I arcs/prereqs/lib -I collections/lib -I stdlib/lib",
     "151192", "114703032", "3668348", "3668293", "632428", "1232448",
     "bufGrow", "listGrow", "geometric", "process-lifetime",
-    "benchmarks/compiler/RESULTS.md", "reopen",
+    "benchmarks/compiler/RESULTS.md", "reopen", "pinned k1", "30/30",
     "DOCS POLICY OK", "CLOSURE POLICY OK", "ROOT HYGIENE OK",
-    "K1a", "K1b", "K1c", "K1d", "K1e", "K1f", "no performance claim",
+    "no performance claim",
 )
 
 TIMING_PATTERNS = (

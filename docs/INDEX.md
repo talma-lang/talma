@@ -40,17 +40,22 @@ document map.
 
 ## Tier records
 
-- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current closure arc
-  intake and first leak closure tier records for `talma_k1`; the current
-  compiler source is `current/src/compiler.talma` and modules are under
-  `current/lib/cmp/`.
+- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
+  `current/COMPILER_BENCHMARK.md`: current `talma_k2` compiler RC and
+  drop-placement closure tier records, `F020`/`F027`/`F045`/`F065` closure
+  evidence, gate arms `K2a`-`K2f`, and parent-versus-child compiler benchmark
+  delta; the current compiler source is `current/src/compiler.talma` and
+  modules are under `current/lib/cmp/`.
+- `tiers/talma_k1/PROPOSAL.md`, `tiers/talma_k1/FREEZE_READINESS.md`: retained
+  closure arc intake tier records.
 - `tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`: retained
   compiler-performance baseline tier records.
 - `current/check-step.sh`, `current/check-docs.sh`, `current/frozen.clif`: current
-  gate, static check, and frozen seed.
-- `tiers/`: the 55 previous retained tier directories, including
-  `tiers/talma_h2/` and `tiers/talma_h3/`. Retired tiers are under
-  `archive/tiers/`.
+  gate, static check, and frozen seed (1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`).
+- `tiers/`: the 56 previous retained tier directories, including
+  `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`. Retired tiers
+  are under `archive/tiers/`.
 - `tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`: retained
   repository-hygiene, findings-register, and root-hygiene records.
 - `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`: CI efficiency and
@@ -78,7 +83,9 @@ document map.
 - `BENCHMARKS.md`, `benchmarks/strings/README.md`, and
   `benchmarks/compiler/README.md`: benchmark summary and benchmark scripts;
   `benchmarks/compiler/RESULTS.md` is the committed compiler-performance
-  baseline record.
+  baseline record and `current/COMPILER_BENCHMARK.md` is the current
+  `talma_k2` parent-versus-child delta record. The current tier is `talma_k2`
+  with retained `tiers/talma_k1/`.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.
 - `docs/history/`: historical prose and journey chapters.

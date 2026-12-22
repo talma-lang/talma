@@ -8,11 +8,11 @@ The repository root keeps the live roots and supporting directories
 root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 `talma_build.sh`, `rust-toolchain.toml`, and `.gitignore`.
 
-- `current/` holds the current tier (`talma_k1`): `current/src/compiler.talma`,
+- `current/` holds the current tier (`talma_k2`): `current/src/compiler.talma`,
   `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`,
   `current/check-docs.sh`, `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
   and `current/test/`.
-- `tiers/` holds the 55 previous retained tiers: `tiers/talma_s1` through
+- `tiers/` holds the 56 previous retained tiers, including `tiers/talma_k1/`: `tiers/talma_s1` through
   `tiers/talma_s4`, `tiers/talma_m1` through `tiers/talma_m8`, `tiers/talma_c1`
   through `tiers/talma_c7`, `tiers/talma_o1` through `tiers/talma_o6`,
   `tiers/talma_r1`, `tiers/talma_r2`, `tiers/talma_r3`, `tiers/talma_r4`,
@@ -20,7 +20,7 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
   `tiers/talma_r10`, `tiers/talma_x1`, `tiers/talma_l1`, `tiers/talma_x2`,
   `tiers/talma_x3`, `tiers/talma_x4`, `tiers/talma_x5`, `tiers/talma_x6`,
   `tiers/talma_x7`, `tiers/talma_d1`, `tiers/talma_h1`, `tiers/talma_h2`,
-  `tiers/talma_h3`, the gate-referenced
+  `tiers/talma_h3`, `tiers/talma_k1`, the gate-referenced
   historical tiers `tiers/talma_tier16i`, `tiers/talma_tier16k`,
   `tiers/talma_tier17`, `tiers/talma_tier18`, `tiers/talma_tier21`,
   `tiers/talma_tier22`, and `tiers/talma_tier23`, and the polymorphism tiers
@@ -34,10 +34,14 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 - Supporting paths are `assembler/`, `docs/`, `tools/`, `.github/`, and the
   archive.
 
-The current gate is `bash current/check-step.sh`; the current closure arc intake
-and first leak closure tier is `current/` (`current/check-step.sh`, records
-`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`) with the closure arc
-proposal `arcs/closure/ARC-PROPOSAL.md`, the retained compiler-performance
+The current gate is `bash current/check-step.sh`; the current compiler RC and
+drop-placement closure tier is `current/` (`talma_k2`, `current/check-step.sh`,
+records `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, and
+`current/COMPILER_BENCHMARK.md`) with the closure arc proposal
+`arcs/closure/ARC-PROPOSAL.md`, resolved findings `F020`, `F027`, `F045`, and
+`F065`, and gate arms `K2a`-`K2f`, a current seed of 1266105 bytes (sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`), retained
+`tiers/talma_k1/`, the retained compiler-performance
 baseline tier is `tiers/talma_h3/` with protocol and record under
 `benchmarks/compiler/`, the retained repository hygiene, findings register, and
 root hygiene tier is `tiers/talma_h2/`, the tracked register is
@@ -58,7 +62,7 @@ old root-relative path strings.
 ## Relocation note
 
 The live layout uses `current/` for the current tier, `tiers/` for the
-55 previous retained tiers, `arcs/` for the remaining arc records and decision
+56 previous retained tiers, `arcs/` for the remaining arc records and decision
 workspaces, and the root library roots `stdlib/`, `collections/`, `platform/`,
 and `benchmarks/`. When a new tier becomes current, the old `current/` is
 renamed to `tiers/<tier-name>/` and the new tier becomes `current/`. Earlier

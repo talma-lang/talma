@@ -13,7 +13,15 @@ tiers stay under `archive/tiers/`.
 - Current gate: `bash current/check-step.sh`; static documentation, findings,
   and root-hygiene check: `bash current/check-docs.sh`.
 - Current tier records: `current/PROPOSAL.md` and
-  `current/FREEZE_READINESS.md`.
+  `current/FREEZE_READINESS.md`; the current `talma_k2` closure changes
+  `cmp/borrow`, `cmp/rc`, and `cmp/reuse` drop placement and literal
+  temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field exclusion preserves the
+  recorded Array/Buffer non-fire contract), closes
+  `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f`, freezes the
+  1266105-byte seed with sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and
+  records the delta in `current/COMPILER_BENCHMARK.md`; retained
+  `tiers/talma_k1/` holds the prior closure intake tier.
 
 The compiler is a root file plus eighteen modules under `current/lib/cmp/`.
 The root file holds `main` and the module `use` forms. The module manifest
@@ -80,10 +88,11 @@ Links for the module graph and compiler records:
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_k1`), including its compiler
+- `current/` holds the current tier (`talma_k2`), including its compiler
   source, modules, seed, gates, records, and tests.
-- `tiers/` holds the 55 previous retained tiers, including `tiers/talma_h2/`
-  and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources.
+- `tiers/` holds the 56 previous retained tiers, including `tiers/talma_k1/`,
+  `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates,
+  seeds, and sources.
 - `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
   `archive/README.md` maps the old paths to those archive paths.
 - `arcs/` holds the remaining arc records and decision workspaces:
