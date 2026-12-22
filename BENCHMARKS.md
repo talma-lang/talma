@@ -130,9 +130,11 @@ resolved with evidence in `benchmarks/workloads/README.md`,
 workload paths, `current/FREEZE_READINESS.md`, and gate arms `K4b` and `K4c`.
 No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented; these are
 pre-tool candidates under the named-tool-need rule and make no phase-2 tool
-claim. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` remain
-`talma_k5` scope. No timing threshold is a pass/fail rule and no CI job runs
-the N=9 timing pass.
+claim. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` stay
+deferred to the `talma_k6` bottleneck closure stage per
+`arcs/closure/ARC-AMENDMENT.md` (not closed in `talma_k5`; `F008` and `F029`
+remain `documented`). No timing threshold is a pass/fail rule and no CI job
+runs the N=9 timing pass.
 
 At a glance from `benchmarks/workloads/RESULTS.md` (single host, single
 session, one warm-up, N=9, largest size per workload; ratios use medians;

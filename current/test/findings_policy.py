@@ -278,7 +278,7 @@ def main():
             "benchmarks/workloads/json_filter/",
             "benchmarks/workloads/expr_interp/",
             "benchmarks/workloads/sort_map/",
-            "K4b", "K4c", "talma_k5", "named-tool-need rule",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
         ),
         "F051": (
             "current/FREEZE_READINESS.md",
@@ -290,7 +290,7 @@ def main():
             "benchmarks/workloads/json_filter/",
             "benchmarks/workloads/expr_interp/",
             "benchmarks/workloads/sort_map/",
-            "K4b", "K4c", "talma_k5", "named-tool-need rule",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
         ),
         "F078": (
             "current/FREEZE_READINESS.md",

@@ -50,8 +50,11 @@ field reads and `call %talmaDropT$$std_2fstat$$Stat(v3)` using `v3` only, and
 no drop of `v2`. The reference count goes `1 -> 2 -> 1`, leaving the original
 binding cell live. The match lowering binds a synthetic temporary to `s`; the
 rewritten body wraps that alias in `talmaIncRc(tVar s)`, and
-`paramEscapesFix` treated the synthetic `talmaIncRc` call as a transfer of
-`s`, so `placeDeadDropPT` stopped before dropping the original binding.
+`paramEscapesFix` counted the direct `(talmaIncRc s)` let value as an escape of
+`s` through its general `TLet`/`TCall` escape rule, so `placeDeadDropPT` stopped
+before dropping the original binding; the child change adds `incAliasOfVar` and
+a `TLet` arm that does not count the direct incremented alias as an escape of
+`s`.
 
 `(measured)` After the child compiler change in `current/lib/cmp/borrow.talma`,
 the minimal fixture records `MFL 1 1 0` (`MALLOC == FREE`, `LIVE == 0`,

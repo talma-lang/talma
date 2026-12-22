@@ -308,7 +308,9 @@ def main():
             "benchmarks/workloads/RESULTS.md", "benchmarks/workloads/run.sh",
             "benchmarks/workloads/literal_search/", "benchmarks/workloads/dir_walk/",
             "benchmarks/workloads/json_filter/", "benchmarks/workloads/expr_interp/",
-            "benchmarks/workloads/sort_map/", "K4b", "K4c", "talma_k5",
+            "benchmarks/workloads/sort_map/", "K4b", "K4c", "talma_k6",
+            "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`",
+            "F008", "F029", "documented",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
