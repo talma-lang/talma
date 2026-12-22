@@ -44,18 +44,24 @@ The full document map is in `docs/INDEX.md`.
 - The live library roots are `stdlib/lib/std/`, `collections/lib/std/`, and
   `platform/lib/`; benchmark sources and records live under `benchmarks/`,
   including `benchmarks/strings/` and `benchmarks/compiler/`.
-- The current tier `talma_k1` rotates baseline `talma_h3` to `tiers/talma_h3/`
-  and copies the `tiers/talma_h3/` compiler source and seed byte-identically
-  (copy identity 20/20, seed delta 0); it opens `arcs/closure/ARC-PROPOSAL.md`,
-  adds findings-register row `F077` (`closure:1`), retires the non-shipped CHAMP
-  collision prototype findings with the shipped fail-closed `exit 136` guard,
-  and closes the compiler-buffer findings by the recorded measured bound
-  (151192 KiB peak RSS, 114703032 requested bytes, `bufGrow` and `listGrow`
-  geometric growth). The retained `tiers/talma_h3/` tier holds the
+- The current tier `talma_k2` rotates `talma_k1` to retained
+  `tiers/talma_k1/` and changes `cmp/borrow` and `cmp/rc` for drop placement
+  and literal temporaries: it closes `F020`, `F027`, `F045`, and `F065` with
+  before-failing and after-passing interposer and Valgrind evidence and gate
+  arms `K2a`-`K2f`, and records the parent-versus-child compiler benchmark
+  delta in `current/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k1/` opens
+  `arcs/closure/ARC-PROPOSAL.md`, adds `F077` (`closure:1`), retires the
+  non-shipped CHAMP collision prototype findings with the shipped fail-closed
+  `exit 136` guard, and closes compiler-buffer findings by the recorded
+  measured bound (151192 KiB peak RSS, 114703032 requested bytes, `bufGrow`
+  and `listGrow` geometric growth). Retained `tiers/talma_h3/` holds the
   compiler-performance baseline at `benchmarks/compiler/RESULTS.md` with
-  protocol `benchmarks/compiler/README.md`.
-- The current frozen seed is `current/frozen.clif` (1,232,448 bytes, sha256
+  protocol `benchmarks/compiler/README.md`; retained `tiers/talma_k1/frozen.clif`
+  preserves the `talma_h3` seed byte-identically (copy identity 20/20, seed
+  delta 0, 1,232,448 bytes, sha256
   `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`).
+- The current frozen seed is `current/frozen.clif` (1,262,790 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`).
 - Current correctness gate: `bash current/check-step.sh`.
 - Current static documentation, findings, and root-hygiene check:
   `bash current/check-docs.sh`.
@@ -88,7 +94,7 @@ Run the correctness gate:
 bash current/check-step.sh
 ```
 
-The current gate finishes with `all checks passed (.clif size: 1232448 bytes)`.
+The current gate finishes with `all checks passed (.clif size: 1266105 bytes)`.
 The static check is `bash current/check-docs.sh`.
 
 ## Repository map
@@ -97,8 +103,8 @@ The static check is `bash current/check-docs.sh`.
   `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`,
   `current/check-docs.sh`, `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
   and `current/test/`.
-- `tiers/` holds the 55 previous retained tiers, including `tiers/talma_h2/`
-  and `tiers/talma_h3/`; `docs/TIERS.md` explains the prefixes and the current
+- `tiers/` holds the 56 previous retained tiers, including `tiers/talma_k1/`,
+  `tiers/talma_h2/`, and `tiers/talma_h3/`; `docs/TIERS.md` explains the prefixes and the current
   gate. Retired tiers are under `archive/tiers/`.
 - Live library and benchmark roots are `stdlib/lib/std/`, `collections/lib/std/`,
   `platform/lib/`, and `benchmarks/`.

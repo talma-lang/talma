@@ -75,6 +75,159 @@
                               (listPush acc de2) fns data borrows vt transmutes))))))))))))
 
 
+; F045: tail-recursive ADT builder ownership. An owned parameter passed into a
+; retaining constructor within a self tail-call is moved (frame reference
+; transferred) when it occurs exactly once across the tail-call arguments.
+; crwTermArgs inc-wrapped that single bare TVar use assuming the binding stays
+; owned; at a self tail-call the frame's reference moves into the argument, so
+; drop the wrapper and let the constructed structure own that reference.
+(defn rcCountUses ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                  0)
+    ((TVar bnp bnl)               (sliceEq np nl bnp bnl))
+    ((TLet _ _ val body)          (iadd (rcCountUses val np nl)
+                                        (rcCountUses body np nl)))
+    ((TIf cond th el)             (iadd (rcCountUses cond np nl)
+                                     (iadd (rcCountUses th np nl)
+                                           (rcCountUses el np nl))))
+    ((TCall _ _ args n)           (rcCountUsesArgs args n 0 np nl))
+    ((TTailCall _ _ args n)       (rcCountUsesArgs args n 0 np nl))
+    ((TSwitch scr cases ncases def)
+                                  (iadd (rcCountUses scr np nl)
+                                     (iadd (rcCountUsesCases cases ncases 0 np nl)
+                                           (rcCountUses def np nl))))
+    ((TTuple els n)               (rcCountUsesArgs els n 0 np nl))
+    ((TGetField tup _)            (rcCountUses tup np nl))
+    ((TAddrOf _ _)                0)
+    ((TBuiltin _ _ args n)        (rcCountUsesArgs args n 0 np nl))
+    ((TFnRef _ _)                 0)
+    ((TCallIndirect callee args n)
+                                  (iadd (rcCountUses callee np nl)
+                                        (rcCountUsesArgs args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+                                  (iadd (rcCountUses callee np nl)
+                                        (rcCountUsesArgs args n 0 np nl)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (rcCountUses body np nl))
+    (_                            0)))
+
+
+(defn rcCountUsesArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (iadd (rcCountUses a np nl)
+              (rcCountUsesArgs args n (iadd i 1) np nl)))))
+
+
+(defn rcCountUsesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (iadd (rcCountUses (caseBody c) np nl)
+              (rcCountUsesCases cases n (iadd i 1) np nl)))))
+
+
+; Rewrite (talmaIncRc (TVar np nl)) to (TVar np nl) inside a term expression.
+(defn dropIncVar ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                  t)
+    ((TVar _ _)                   t)
+    ((TLet bnp bnl val body)      (tLet bnp bnl (dropIncVar val np nl)
+                                       (dropIncVar body np nl)))
+    ((TIf cond th el)             (tIf (dropIncVar cond np nl)
+                                       (dropIncVar th np nl)
+                                       (dropIncVar el np nl)))
+    ((TCall cnp cnl args n)
+      (if (iand (sliceEqCstr cnp cnl (addrOf synthIncRc))
+                (iand (icmpEq n 1)
+                  (let a0 (loadI64 args)
+                    (iand (icmpEq (tagOf a0) (tagTVar))
+                          (sliceEq np nl (tVarNp a0) (tVarNl a0))))))
+          (tVar np nl)
+          (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n)))
+    ((TTailCall cnp cnl args n)
+      (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n))
+    ((TSwitch scr cases ncases def)
+      (tSwitch (dropIncVar scr np nl)
+        (dropIncVarCases cases ncases 0 (listNew 4) np nl) ncases
+        (dropIncVar def np nl)))
+    ((TTuple els n)               (tTuple (dropIncVarArgs els n 0 np nl) n))
+    ((TGetField tup idx)          (tGetField (dropIncVar tup np nl) idx))
+    ((TAddrOf _ _)                t)
+    ((TBuiltin bnp bnl args n)
+      (tBuiltin bnp bnl (dropIncVarArgs args n 0 np nl) n))
+    ((TFnRef _ _)                 t)
+    ((TCallIndirect callee args n)
+      (tCallIndirect (dropIncVar callee np nl)
+                     (dropIncVarArgs args n 0 np nl) n))
+    ((TTailCallIndirect callee args n)
+      (tTailCallIndirect (dropIncVar callee np nl)
+                         (dropIncVarArgs args n 0 np nl) n))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      (tLambda lnp lnl line col params ret (dropIncVar body np nl)
+               captures selfNp selfNl))
+    (_                            t)))
+
+
+(defn dropIncVarArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (let out (malloc (imul n 8))
+    (let _ (dropIncVarArgsGo args n 0 out np nl)
+      out)))
+
+
+(defn dropIncVarArgsGo ((args i64) (n i64) (i i64) (out i64)
+                          (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let _ (storeI64 (dropIncVar a np nl) (iadd out (imul i 8)))
+          (dropIncVarArgsGo args n (iadd i 1) out np nl)))))
+
+
+(defn dropIncVarCases ((cases i64) (n i64) (i i64) (acc i64)
+                         (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (dropIncVarCases cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c) (dropIncVar (caseBody c) np nl)))
+          np nl))))
+
+
+; Walk the tail spine; at a self tail call with exactly one use of the owned
+; parameter across its arguments, move that reference (strip the inc wrapper).
+(defn tailMoveParam ((body i64) (selfNp i64) (selfNl i64) (np i64) (nl i64)) i64
+  (match body
+    ((TTailCall cnp cnl args n)
+      (if (iand (sliceEq selfNp selfNl cnp cnl)
+                (icmpEq (rcCountUsesArgs args n 0 np nl) 1))
+          (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n)
+          body))
+    ((TLet bnp bnl val b)
+      (if (sliceEq np nl bnp bnl)
+          body
+          (tLet bnp bnl val (tailMoveParam b selfNp selfNl np nl))))
+    ((TIf cond th el)
+      (tIf cond (tailMoveParam th selfNp selfNl np nl)
+               (tailMoveParam el selfNp selfNl np nl)))
+    ((TSwitch scr cases ncases def)
+      (tSwitch scr (tailMoveParamCases cases ncases 0 (listNew 4)
+                                        selfNp selfNl np nl)
+        ncases (tailMoveParam def selfNp selfNl np nl)))
+    (_ body)))
+
+
+(defn tailMoveParamCases ((cases i64) (n i64) (i i64) (acc i64)
+                            (selfNp i64) (selfNl i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (tailMoveParamCases cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c)
+            (tailMoveParam (caseBody c) selfNp selfNl np nl)))
+          selfNp selfNl np nl))))
+
+
 ; T16L M2: seed the borrowEnv with the defn's borrow params (base-1 of aliasSafe).
 ; calleeParamEscapes(borrows, self, i)==0 ⟺ param i is fixpoint-proven borrow.
 ; T16L M2 decision at a TLet binding `t = val`. Returns (newVal2, isSafe):
@@ -173,9 +326,11 @@
             (if (icmpEq (calleeParamEscapes borrows selfNp selfNl i) 0)
                 ; borrow-classified → EXCLUDE (caller owns; dropping UAFs)
                 (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows)
-                ; owned → drop on dead-not-escaping sub-positions
-                (paramDropOwned params (iadd i 1) n selfNp selfNl
-                  (placeDeadDrop (pNp p) (pNl p) (pTy p) body) borrows))))))
+                ; owned → move the frame reference on self tail-call argument
+                ; positions, then drop on dead-not-escaping sub-positions
+                (let moved (tailMoveParam body selfNp selfNl (pNp p) (pNl p))
+                  (paramDropOwned params (iadd i 1) n selfNp selfNl
+                    (placeDeadDrop (pNp p) (pNl p) (pTy p) moved) borrows)))))))
 
 
 ; Build the drop-call TCall for a heap-typed `ty`. argTerm is the Term
@@ -709,6 +864,107 @@
           valTerm)))
 
 
+; F020: direct String-literal argument temporaries. Literal lowering emits
+; (stringCopy (addrOf __strlitN) len), a fresh tracked String cell per
+; evaluation. When that expression is passed directly as an argument to a
+; borrow/read site, the consumer does not drop it; bind it to a synthetic
+; temporary and drop it after the call returns.
+(defn litCopySym ((t i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (icmpEq n 2) (sliceEqCstr bnp bnl (addrOf biStringCopy)))
+          (let a0 (loadI64 args)
+            (if (icmpEq (tagOf a0) (tagTAddrOf)) a0 0))
+          0))
+    (_ 0)))
+
+
+(defn litTempName ((np i64) (nl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf synthRcDropTmp))
+      (let b2 (bufPushBytes b1 np nl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+; Build a (name, value) temporary entry for a literal-copy argument.
+(defn litTempEntry ((term i64)) i64
+  (let sym (litCopySym term)
+    (let (np nl) (litTempName (tAddrOfNp sym) (tAddrOfNl sym))
+      (tuple np nl term))))
+
+
+; Collect literal temporaries for borrow-filtered positions. maskMode=0 means
+; all positions; maskMode=1 means only positions whose escMask bit is 0
+; (borrow-classified callee params); maskMode=2 means only positions whose
+; escMask bit is 1 (owned-classified callee params).
+(defn litCollect ((args i64) (n i64) (i i64) (maskMode i64) (escMask i64)
+                    (outArgs i64) (entries i64)) i64
+  (if (icmpEq i n)
+      (tuple outArgs entries)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let want (if (icmpEq (litCopySym a) 0)
+                      0
+                      (if (icmpEq maskMode 0)
+                          1
+                          (if (icmpEq escMask 0)
+                              0
+                              (let bit (loadI64 (iadd escMask (imul i 8)))
+                                (if (icmpEq maskMode 1)
+                                    (icmpEq bit 0)
+                                    bit)))))
+          (if (icmpEq want 0)
+              (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                (litCollect args n (iadd i 1) maskMode escMask outArgs entries))
+              (let e (litTempEntry a)
+                (let tmpTerm (tVar (getField e 0) (getField e 1))
+                  (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
+                    (litCollect args n (iadd i 1) maskMode escMask outArgs
+                                (listPush entries e))))))))))
+
+
+(defn wrapLitBinds ((entries i64) (n i64) (i i64) (inner i64)) i64
+  (if (icmpEq i n)
+      inner
+      (let e (listGet entries i)
+        (tLet (getField e 0) (getField e 1) (getField e 2)
+          (wrapLitBinds entries n (iadd i 1) inner)))))
+
+
+(defn wrapLitDrops ((entries i64) (n i64) (i i64) (inner i64)) i64
+  (if (icmpEq i n)
+      inner
+      (let e (listGet entries i)
+        (tLet (addrOf kwUnderscore) 1
+          (buildDropCall (prim (string)) (tVar (getField e 0) (getField e 1)))
+          (wrapLitDrops entries n (iadd i 1) inner)))))
+
+
+; Wrap callTerm so literal temporaries are released after the call returns.
+(defn wrapLitCall ((callTerm i64) (args i64) (n i64) (maskMode i64)
+                     (escMask i64)) i64
+  (let outArgs (malloc (imul n 8))
+    (let res (litCollect args n 0 maskMode escMask outArgs (listNew 8))
+      (let newArgs (getField res 0)
+        (let entries (getField res 1)
+          (let nEnt (listLen entries)
+            (if (icmpEq nEnt 0)
+                (tuple callTerm args 0)
+                (let call2 (swapCallArgs callTerm newArgs n)
+                  (let resTerm (tLet (addrOf synthRcDropTmp) 8 call2
+                                 (wrapLitDrops entries nEnt 0
+                                   (tVar (addrOf synthRcDropTmp) 8)))
+                    (let wrapped (wrapLitBinds entries nEnt 0 resTerm)
+                      (tuple wrapped newArgs 1)))))))))))
+
+
+(defn swapCallArgs ((term i64) (args i64) (n i64)) i64
+  (match term
+    ((TCall np nl _ _)         (tCall np nl args n))
+    ((TBuiltin np nl _ _)      (tBuiltin np nl args n))
+    ((TTailCall np nl _ _)     (tTailCall np nl args n))
+    (_                         term)))
+
+
 ; tagTVar is the synthesized tag-accessor for the Term/TVar variant (same
 ; mechanism as tagTEof, used hand-written at line ~1267). Declaration order:
 ; TLitInt=0, TVar=1; tagTVar returns 1.
@@ -821,7 +1077,8 @@
             (let retTy (if (icmpEq entry 0)
                             (tLong)
                             (fnSigRet (fnEntrySig entry)))
-              (tuple retTy (tCall np nl newArgs n)))))))
+              (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1 escMask)
+                (tuple retTy (getField wrapped 0))))))))
     ((TTailCall np nl args n)
       ; tail-call args are MOVES (no inc) — incArgs=0, mask irrelevant.
       (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
@@ -855,7 +1112,8 @@
                                 (sliceEqCstr np nl (addrOf biViewSlice)))
                            (prim (stringView))
                            (tLong)))
-          (tuple retTy (tBuiltin np nl newArgs n)))))
+          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0)
+            (tuple retTy (getField wrapped 0))))))
     ((TFnRef np nl)
       (let entry (fnFind fns np nl)
         (let ty (if (icmpEq entry 0)

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k1 tier.
+"""Static compiler benchmark record policy checker for the talma_k2 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
-benchmark README protocol tokens; and the committed RESULTS sections, fields,
-fixture rows, seed/source facts, output equality, parent-versus-child delta,
-and instrument limits. It asserts no numeric timing threshold and no
-wall-clock pass/fail rule.
+benchmark README protocol tokens; the unchanged baseline RESULTS record whose
+seed/source provenance is verified against retained tiers/talma_k1 baseline
+files (not mutable current/); and the new current/COMPILER_BENCHMARK.md record
+with parent seed, current child seed/source facts, self-compile and six scaling
+delta rows, and no numeric timing threshold.
 """
 
 import argparse
@@ -16,21 +17,9 @@ import subprocess
 import sys
 
 RUN_REQUIRED_TOKENS = (
-    "--seed",
-    "--src",
-    "--lib",
-    "--out",
-    "--parent-seed",
-    "--check",
-    "time.perf_counter",
-    "RLIMIT_AS",
-    "RLIMIT_CPU",
-    "LD_PRELOAD",
-    "ru_maxrss",
-    "cmp",
-    "250",
-    "500",
-    "1000",
+    "--seed", "--src", "--lib", "--out", "--parent-seed", "--check",
+    "time.perf_counter", "RLIMIT_AS", "RLIMIT_CPU", "LD_PRELOAD",
+    "ru_maxrss", "cmp", "250", "500", "1000",
 )
 
 README_REQUIRED_TOKENS = (
@@ -40,132 +29,46 @@ README_REQUIRED_TOKENS = (
     "current/frozen.clif",
     "current/src/compiler.talma",
     "current/lib",
-    "--seed",
-    "--src",
-    "--lib",
-    "--out",
-    "--parent-seed",
-    "--check",
-    "5% CPU",
-    "ulimit -v 4000000",
-    "RLIMIT_AS",
-    "60 s",
-    "talma_assembler",
-    "cc",
-    "python3 time.perf_counter",
-    "N=9",
-    "warm-up",
-    "min",
-    "median",
-    "max",
-    "population variance",
-    "ru_maxrss",
-    "os.fork",
-    "os.wait4",
-    "LD_PRELOAD",
-    "malloc",
-    "free",
-    "live",
-    "requested bytes",
-    "cmp",
-    "250",
-    "500",
-    "1000",
-    "K=10",
-    "K=20",
-    "K=40",
-    "per=25",
-    "25 definitions",
-    "byte-identical",
-    "same host and session",
-    "above 10%",
-    "Pre-stated regression margin",
-    "No timing threshold is a pass/fail rule",
-    "no CI job asserts a wall-clock value",
-    "performs no timing",
-    "no compiler source",
-    "no loader pass",
-    "no performance claim",
-    "not a phase-2 tool benchmark",
-    "copy identity 20/20",
-    "seed delta 0",
-    "process start",
-    "cannot separate read, load, parse",
-    "no phase attribution",
-    "cannot attribute allocation sites",
-    "overreads",
-    "reference-count imbalance",
-    "determinism and self-reproduction only",
-    "not runtime correctness",
-    "Three sizes per shape",
+    "--seed", "--src", "--lib", "--out", "--parent-seed", "--check",
+    "5% CPU", "ulimit -v 4000000", "RLIMIT_AS", "60 s", "talma_assembler",
+    "cc", "python3 time.perf_counter", "N=9", "warm-up", "min", "median",
+    "max", "population variance", "ru_maxrss", "os.fork", "os.wait4",
+    "LD_PRELOAD", "malloc", "free", "live", "requested bytes", "cmp",
+    "250", "500", "1000", "K=10", "K=20", "K=40", "per=25", "25 definitions",
+    "byte-identical", "same host and session", "above 10%",
+    "Pre-stated regression margin", "No timing threshold is a pass/fail rule",
+    "no CI job asserts a wall-clock value", "performs no timing",
+    "no compiler source", "no loader pass", "no performance claim",
+    "not a phase-2 tool benchmark", "copy identity 20/20", "seed delta 0",
+    "process start", "cannot separate read, load, parse",
+    "no phase attribution", "cannot attribute allocation sites", "overreads",
+    "reference-count imbalance", "determinism and self-reproduction only",
+    "not runtime correctness", "Three sizes per shape",
     "not an isolated loader bound",
 )
 
 RESULTS_SECTIONS = (
-    "## Summary",
-    "## Conditions",
-    "## Self-compile",
-    "## Scaling: single-file",
-    "## Scaling: modules",
-    "## Output equality",
-    "## Parent-versus-child delta",
+    "## Summary", "## Conditions", "## Self-compile", "## Scaling: single-file",
+    "## Scaling: modules", "## Output equality", "## Parent-versus-child delta",
     "## Instrument limits",
 )
 
 RESULTS_REQUIRED_TOKENS = (
-    "| host |",
-    "| kernel |",
-    "| cpu |",
-    "| cores |",
-    "| distro |",
-    "| python |",
-    "| compiler toolchain |",
-    "| assembler |",
-    "| seed path |",
-    "| seed size |",
-    "| seed sha256 |",
-    "| source path |",
-    "| source sha256 |",
-    "| caps |",
-    "| best-of | N=9 |",
-    "| warm-up | 1 |",
-    "| timing instrument |",
-    "| quiet check |",
-    "| empty-process floor |",
-    "| peak RSS instrument |",
-    "| allocation instrument |",
-    "4 GB vmem",
-    "60 s per process",
-    "time.perf_counter",
-    "min (s)",
-    "median (s)",
-    "max (s)",
-    "variance (s^2)",
-    "population variance",
-    "clif bytes",
-    "clif sha256",
-    "seed equality",
-    "equal (`cmp` exit 0)",
-    "Peak RSS",
-    "ru_maxrss",
-    "malloc count",
-    "free count",
-    "live count",
-    "requested bytes",
-    "malloc=",
-    "total definitions",
-    "step median ratio",
-    "Step median ratios:",
-    "byte-for-byte",
-    "byte-identical",
-    "do not verify runtime correctness",
-    "Parent-versus-child delta",
-    "--parent-seed",
-    "same host and session",
-    "10%",
-    "0 (derived)",
-    "Instrument limits",
-    "Timing includes process start",
+    "| host |", "| kernel |", "| cpu |", "| cores |", "| distro |",
+    "| python |", "| compiler toolchain |", "| assembler |", "| seed path |",
+    "| seed size |", "| seed sha256 |", "| source path |", "| source sha256 |",
+    "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
+    "| timing instrument |", "| quiet check |", "| empty-process floor |",
+    "| peak RSS instrument |", "| allocation instrument |", "4 GB vmem",
+    "60 s per process", "time.perf_counter", "min (s)", "median (s)",
+    "max (s)", "variance (s^2)", "population variance", "clif bytes",
+    "clif sha256", "seed equality", "equal (`cmp` exit 0)", "Peak RSS",
+    "ru_maxrss", "malloc count", "free count", "live count",
+    "requested bytes", "malloc=", "total definitions", "step median ratio",
+    "Step median ratios:", "byte-for-byte", "byte-identical",
+    "do not verify runtime correctness", "Parent-versus-child delta",
+    "--parent-seed", "same host and session", "10%", "0 (derived)",
+    "Instrument limits", "Timing includes process start",
     "cannot separate read, load, parse, typecheck, or emit",
     "user from system time",
     "Peak RSS includes the loader and runtime and has no phase attribution",
@@ -176,9 +79,39 @@ RESULTS_REQUIRED_TOKENS = (
     "no timing pass/fail threshold",
 )
 
+CURRENT_RECORD_SECTIONS = RESULTS_SECTIONS
+
+CURRENT_RECORD_REQUIRED_TOKENS = (
+    "# Compiler-performance baseline",
+    "| host |", "| kernel |", "| cpu |", "| cores |", "| distro |",
+    "| python |", "| compiler toolchain |", "| assembler |", "| seed path |",
+    "| seed size |", "| seed sha256 |", "| source path |", "| source sha256 |",
+    "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
+    "| timing instrument |", "| quiet check |", "| empty-process floor |",
+    "| peak RSS instrument |", "| allocation instrument |", "| parent seed |",
+    "4 GB vmem", "60 s per process", "time.perf_counter", "min (s)",
+    "median (s)", "max (s)", "variance (s^2)", "population variance",
+    "clif bytes", "clif sha256", "seed equality", "equal (`cmp` exit 0)",
+    "Peak RSS", "ru_maxrss", "malloc count", "free count", "live count",
+    "requested bytes", "malloc=", "total definitions", "step median ratio",
+    "Step median ratios:", "byte-for-byte", "byte-identical",
+    "do not verify runtime correctness", "Parent-versus-child delta",
+    "same host and session", "10%", "Instrument limits",
+    "no timing pass/fail threshold", "no performance claim",
+    "child minus parent", "relative",
+    "| self-compile median wall time (s) |",
+    "| self-compile peak RSS (KiB) |",
+    "| self-compile malloc |", "| self-compile free |",
+    "| self-compile live |", "| self-compile requested_bytes |",
+    "| single M=250 median (s) |", "| single M=500 median (s) |",
+    "| single M=1000 median (s) |",
+    "| modules K=10 per=25 median (s) |",
+    "| modules K=20 per=25 median (s) |",
+    "| modules K=40 per=25 median (s) |",
+)
+
 FIXTURE_ROWS = (
-    "| single M=250 | 250 |",
-    "| single M=500 | 500 |",
+    "| single M=250 | 250 |", "| single M=500 | 500 |",
     "| single M=1000 | 1000 |",
     "| modules K=10 per=25 | 10 | 25 | 250 |",
     "| modules K=20 per=25 | 20 | 25 | 500 |",
@@ -228,10 +161,7 @@ def main():
         fail("benchmarks/compiler/run.sh is not executable")
     syntax = subprocess.run(
         ["bash", "-n", str(runner)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
     )
     if syntax.returncode != 0:
         fail(f"benchmarks/compiler/run.sh bash -n failed: {syntax.stderr.strip()}")
@@ -248,22 +178,26 @@ def main():
             fail(f"RESULTS section {section} count is {count} expected 1")
     require_tokens("benchmarks/compiler/RESULTS.md", results, RESULTS_REQUIRED_TOKENS)
 
-    seed = root / "current" / "frozen.clif"
+    baseline_seed = root / "tiers" / "talma_k1" / "frozen.clif"
+    baseline_src = root / "tiers" / "talma_k1" / "src" / "compiler.talma"
     try:
-        seed_bytes = seed.read_bytes()
+        baseline_seed_bytes = baseline_seed.read_bytes()
+        baseline_src_bytes = baseline_src.read_bytes()
     except OSError as exc:
-        fail(f"cannot read current/frozen.clif: {exc}")
-    seed_sha = hashlib.sha256(seed_bytes).hexdigest()
-    for token in ("current/frozen.clif", str(len(seed_bytes)), seed_sha):
+        fail(f"cannot read retained baseline files: {exc}")
+    baseline_seed_sha = hashlib.sha256(baseline_seed_bytes).hexdigest()
+    baseline_src_sha = hashlib.sha256(baseline_src_bytes).hexdigest()
+    if baseline_seed_sha != "85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4":
+        fail(f"retained baseline seed hash differs: {baseline_seed_sha}")
+    if len(baseline_seed_bytes) != 1232448:
+        fail(f"retained baseline seed size differs: {len(baseline_seed_bytes)}")
+    if baseline_src_sha != "e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b":
+        fail(f"retained baseline source hash differs: {baseline_src_sha}")
+    for token in ("current/frozen.clif", str(len(baseline_seed_bytes)),
+                  baseline_seed_sha):
         if token not in results:
             fail(f"RESULTS seed fact mismatch: missing {token}")
-
-    src = root / "current" / "src" / "compiler.talma"
-    try:
-        src_sha = hashlib.sha256(src.read_bytes()).hexdigest()
-    except OSError as exc:
-        fail(f"cannot read current/src/compiler.talma: {exc}")
-    for token in ("current/src/compiler.talma", src_sha):
+    for token in ("current/src/compiler.talma", baseline_src_sha):
         if token not in results:
             fail(f"RESULTS source fact mismatch: missing {token}")
 
@@ -272,17 +206,71 @@ def main():
             fail(f"RESULTS missing fixture row: {row}")
     if "| self-compile |" not in results:
         fail("RESULTS missing self-compile table row")
-
     for pattern in THRESHOLD_PATTERNS:
         if pattern.search(results):
             fail("RESULTS carries a numeric timing threshold or wall-clock pass/fail rule")
+
+    try:
+        current_seed_bytes = (root / "current" / "frozen.clif").read_bytes()
+        current_src_bytes = (root / "current" / "src" / "compiler.talma").read_bytes()
+    except OSError as exc:
+        fail(f"cannot read current seed/source: {exc}")
+    current_seed_sha = hashlib.sha256(current_seed_bytes).hexdigest()
+    current_src_sha = hashlib.sha256(current_src_bytes).hexdigest()
+    if current_seed_sha == baseline_seed_sha:
+        fail("current/frozen.clif equals the retained baseline seed; new seed expected")
+    record = read(root, "current/COMPILER_BENCHMARK.md")
+    for section in CURRENT_RECORD_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
+    require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
+    for token in (
+        "tiers/talma_k1/frozen.clif",
+        str(len(baseline_seed_bytes)),
+        baseline_seed_sha,
+        "current/frozen.clif",
+        str(len(current_seed_bytes)),
+        current_seed_sha,
+        "current/src/compiler.talma",
+        current_src_sha,
+    ):
+        if token not in record:
+            fail(f"COMPILER_BENCHMARK missing required fact: {token}")
+    for row in FIXTURE_ROWS:
+        if row not in record:
+            fail(f"COMPILER_BENCHMARK missing scaling fixture row: {row}")
+    delta_section = record.split("## Parent-versus-child delta\n", 1)
+    if len(delta_section) != 2:
+        fail("COMPILER_BENCHMARK missing Parent-versus-child delta section")
+    delta_text = delta_section[1].split("## Instrument limits\n", 1)[0]
+    for row_token in (
+        "| self-compile median wall time (s) |",
+        "| self-compile peak RSS (KiB) |",
+        "| self-compile malloc |", "| self-compile free |",
+        "| self-compile live |", "| self-compile requested_bytes |",
+        "| single M=250 median (s) |", "| single M=500 median (s) |",
+        "| single M=1000 median (s) |",
+        "| modules K=10 per=25 median (s) |",
+        "| modules K=20 per=25 median (s) |",
+        "| modules K=40 per=25 median (s) |",
+    ):
+        if row_token not in delta_text:
+            fail(f"COMPILER_BENCHMARK delta section missing row: {row_token}")
+    for pattern in THRESHOLD_PATTERNS:
+        if pattern.search(record):
+            fail("COMPILER_BENCHMARK carries a numeric timing threshold or wall-clock pass/fail rule")
 
     print(
         "COMPILER BENCHMARK POLICY OK: "
         f"run=executable bash_n=ok run_tokens={len(RUN_REQUIRED_TOKENS)} "
         f"readme_tokens={len(README_REQUIRED_TOKENS)} "
         f"results_sections={len(RESULTS_SECTIONS)} "
-        f"results_tokens={len(RESULTS_REQUIRED_TOKENS)} fixture_rows={len(FIXTURE_ROWS)}"
+        f"results_tokens={len(RESULTS_REQUIRED_TOKENS)} "
+        f"baseline_seed={len(baseline_seed_bytes)}/{baseline_seed_sha[:12]} "
+        f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
+        f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
+        f"fixture_rows={len(FIXTURE_ROWS)}"
     )
 
 

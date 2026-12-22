@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k1 tier.
+"""Static documentation policy checker for the talma_k2 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -99,7 +99,7 @@ README_TOKENS = (
     'benchmarks/compiler/README.md',
     'benchmarks/compiler/RESULTS.md',
     'current/test/compiler_benchmark_policy.py',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     '0.665344',
     '151192',
     '3668348',
@@ -171,6 +171,19 @@ README_TOKENS = (
     'tiers/talma_x1/test/module_manifest.tsv',
     'tiers/talma_r8/COMPILER-INVENTORY.md',
     'Source and architecture',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
+    'tiers/talma_k1/PROPOSAL.md',
+    'tiers/talma_k1/FREEZE_READINESS.md',
 )
 
 ARCHITECTURE_TOKENS = (
@@ -188,7 +201,7 @@ ARCHITECTURE_TOKENS = (
     'tiers/talma_h3/',
     'arcs/closure/',
     'arcs/closure/ARC-PROPOSAL.md',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'arcs/compiler/ARC-CLOSURE.md',
     'arcs/compiler/ARC-PROPOSAL.md',
     'arcs/compiler/ARC-AMENDMENT.md',
@@ -201,6 +214,17 @@ ARCHITECTURE_TOKENS = (
     'cmp/base',
     'cmp/loader',
     'rotation rule',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 BENCHMARK_TOKENS = (
@@ -212,7 +236,7 @@ BENCHMARK_TOKENS = (
     '## Compiler-performance baseline',
     'talma_k1',
     'tiers/talma_h3/',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'arcs/closure/ARC-PROPOSAL.md',
     'F077',
     'closure:1',
@@ -299,6 +323,18 @@ BENCHMARK_TOKENS = (
     'tiers/talma_x7/check-step.sh',
     'tiers/talma_x7/frozen.clif',
     'tools/root_hygiene.py',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
+    '## k2 compiler RC and drop-placement closure',
 )
 
 ARCHIVE_TOKENS = (
@@ -316,7 +352,7 @@ ARCHIVE_TOKENS = (
     'arcs/closure/',
     'arcs/closure/ARC-PROPOSAL.md',
     'benchmarks/compiler/',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'current/FREEZE_READINESS.md',
     'current/PROPOSAL.md',
     'current/check-step.sh',
@@ -345,6 +381,17 @@ ARCHIVE_TOKENS = (
     '| `docs/journey/` | `docs/history/journey/` |',
     '| `talma_p1/` | `archive/arcs/talma_p1/` |',
     '| `talma_tier1/` | `archive/tiers/talma_tier1/` |',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 PERFORMANCE_TOKENS = (
@@ -358,7 +405,7 @@ PERFORMANCE_TOKENS = (
     'docs/FINDINGS.md',
     'talma_k1',
     'tiers/talma_h3/',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'arcs/closure/ARC-PROPOSAL.md',
     'closure:<n>',
     'current/test/closure_policy.py',
@@ -388,6 +435,22 @@ PERFORMANCE_TOKENS = (
     'current/test/findings_policy.py',
     'tiers/talma_o6/check-platform.sh',
     'tools/root_hygiene.py',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
+    'compiler benchmark delta',
+    'Valgrind',
+    'before-failing',
+    'after-passing',
+    'fire-on-fault',
 )
 
 BACKEND_TOKENS = (
@@ -434,6 +497,17 @@ BACKEND_TOKENS = (
     'tiers/talma_x7/PROPOSAL.md',
     'tiers/talma_x7/check-step.sh',
     'tiers/talma_x7/frozen.clif',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 PLAN_TOKENS = (
@@ -518,6 +592,17 @@ PLAN_TOKENS = (
     'tiers/talma_x7/PROPOSAL.md',
     'tools/root_hygiene.py',
     'typeclasses',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 FINDINGS_TOKENS = (
     '# Tracked findings register',
@@ -548,6 +633,23 @@ FINDINGS_TOKENS = (
     'arcs/prereqs/ARC-CLOSURE.md',
     'arcs/compiler/ARC-CLOSURE.md',
     'current/test/findings_policy.py',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
+    'MALLOC == FREE',
+    'LIVE == 0',
+    'MFL 5 1 4',
+    'MFL 1 0 1',
+    'MFL 17 1 16',
+    'MFL 17 17 0',
 )
 
 README_NEGATIVE_TOKENS = (
@@ -581,12 +683,23 @@ START_TOKENS = (
     'benchmarks/compiler/',
     'benchmarks/compiler/README.md',
     'benchmarks/compiler/RESULTS.md',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'copy identity 20/20',
     'seed delta 0',
     '1,232,448',
     '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4',
     'No performance claim',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 TIERS_TOKENS = (
@@ -608,7 +721,7 @@ TIERS_TOKENS = (
     'CHAMP',
     'exit 136',
     'benchmarks/compiler/',
-    '55 previous retained tiers',
+    '56 previous retained tiers',
     'bash current/check-step.sh',
     'bash current/check-docs.sh',
     'current/frozen.clif',
@@ -617,6 +730,17 @@ TIERS_TOKENS = (
     '`archive/tiers/`',
     '`archive/arcs/`',
     'archive/README.md',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 INDEX_TOKENS = (
@@ -649,8 +773,19 @@ INDEX_TOKENS = (
     'tiers/talma_h3/',
     'arcs/closure/ARC-PROPOSAL.md',
     'compiler-performance baseline',
-    '55 previous retained tier',
+    '56 previous retained tier',
     'archive/README.md',
+    'talma_k2',
+    'tiers/talma_k1/',
+    '1266105',
+    '38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27',
+    'current/COMPILER_BENCHMARK.md',
+    'F020',
+    'F027',
+    'F045',
+    'F065',
+    'K2a',
+    'K2f',
 )
 
 COMPILER_README_TOKENS = (

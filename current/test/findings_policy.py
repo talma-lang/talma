@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k1 tier.
+"""Findings register policy checker for the talma_k2 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -183,6 +183,47 @@ def main():
     expected_numbers = list(range(1, len(closure_numbers) + 1))
     if closure_numbers != expected_numbers:
         fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
+
+    by_id = {row["id"]: row for row in rows}
+    target_tokens = {
+        "F020": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f020_literal_temp.talma",
+            "tiers/talma_s3/test/u2_wrappers.talma",
+            "tiers/talma_s3/test/u4_decode.talma",
+            "MALLOC == FREE", "LIVE == 0", "Valgrind", "K2c",
+        ),
+        "F027": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+        "F045": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f045_tail_builder.talma",
+            "MFL 17 1 16", "MFL 17 17 0", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2d",
+        ),
+        "F065": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "tiers/talma_r3/test/owned_diag_helper_param.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+    }
+    for rid, tokens in target_tokens.items():
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing target row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in tokens:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing evidence token: {token}")
 
     kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
     print(
