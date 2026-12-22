@@ -1,0 +1,143 @@
+; expr_interp -- deterministic bytecode generation and interpreter loop.
+;
+; Size argv[1] is the number of 8-instruction groups. The generated stream
+; has one prefix PUSH 0 instruction plus 8 instructions per group, each word
+; encoding op in the low 8 bits and a 16-bit immediate in bits 8..23.
+;
+; Per group g:
+;   PUSH a, PUSH b, op1(g), PUSH c, op2(g), SWAP, ADD, XORI imm(g)
+; with a=(g*37+11)&65535, b=(g*17+3)&65535, c=(g*13+7)&65535,
+; op1 = 1+(g%6), op2 = 1+((g+2)%6), imm=(g*53+19)&65535.
+; Opcodes: 0 PUSH, 1 ADD, 2 SUB, 3 MUL, 4 XOR, 5 AND, 6 OR, 7 DUP,
+; 8 SWAP, 9 DROP, 10 XORI, 11 ADDI. Arithmetic results are masked to 16 bits.
+;
+; Output: "<instruction-count> <stack-top>\n".
+
+(use "std/args")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(bytes argbuf "................................................................")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn argGo ((n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n) acc
+    (let b (isub (jb (addrOf argbuf) i) 48)
+      (if (ior (icmpLt b 0) (icmpGt b 9))
+          (exit 2)
+          (argGo n (iadd i 1) (iadd (imul acc 10) b))))))
+
+(defn parseSize ((argc i32) (argv ptr)) i64
+  (let n (argInto argc argv 1 (addrOf argbuf) 63)
+    (if (icmpLt n 0) (exit 2) (argGo n 0 0))))
+
+(defn mkWord ((op i64) (imm i64)) i64
+  (iadd op (ishl imm 8)))
+
+(defn genGroup ((code ptr) (base i64) (g i64)) i64
+  (let _ (storeI64 (mkWord 0 (iand (iadd (imul g 37) 11) 65535)) code)
+    (let _ (storeI64 (mkWord 0 (iand (iadd (imul g 17) 3) 65535)) (iadd code 8))
+      (let _ (storeI64 (mkWord (iadd 1 (irem g 6)) 0) (iadd code 16))
+        (let _ (storeI64 (mkWord 0 (iand (iadd (imul g 13) 7) 65535)) (iadd code 24))
+          (let _ (storeI64 (mkWord (iadd 1 (irem (iadd g 2) 6)) 0) (iadd code 32))
+            (let _ (storeI64 (mkWord 8 0) (iadd code 40))
+              (let _ (storeI64 (mkWord 1 0) (iadd code 48))
+                (storeI64 (mkWord 10 (iand (iadd (imul g 53) 19) 65535)) (iadd code 56))))))))))
+
+(defn genGo ((code ptr) (base i64) (g i64) (m i64)) i64
+  (if (icmpGe g m) base
+    (let _ (genGroup (iadd code base) base g)
+      (genGo code (iadd base 64) (iadd g 1) m))))
+
+(defn binOp ((op i64) (a i64) (b i64)) i64
+  (if (icmpEq op 1) (iand (iadd a b) 65535)
+    (if (icmpEq op 2) (iand (iadd (iadd a 65536) (isub 0 b)) 65535)
+      (if (icmpEq op 3) (iand (imul a b) 65535)
+        (if (icmpEq op 4) (iand (ixor a b) 65535)
+          (if (icmpEq op 5) (iand a b)
+            (iand (ior a b) 65535)))))))
+
+(defn execGo ((code ptr) (n i64) (pc i64) (stk ptr) (sp i64)) i64
+  (if (icmpGe pc n)
+      sp
+      (let w (loadI64 (iadd code (imul pc 8)))
+        (let op (iand w 255)
+          (let imm (iand (ishr w 8) 65535)
+            (if (icmpEq op 0)
+                (let _ (storeI64 imm (iadd stk (imul sp 8)))
+                  (execGo code n (iadd pc 1) stk (iadd sp 1)))
+                (if (iand (icmpGe op 1) (icmpLe op 6))
+                    (let b (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                      (let a (loadI64 (iadd stk (imul (isub sp 2) 8)))
+                        (let v (binOp op a b)
+                          (let _ (storeI64 v (iadd stk (imul (isub sp 2) 8)))
+                            (execGo code n (iadd pc 1) stk (isub sp 1))))))
+                    (if (icmpEq op 7)
+                        (let v (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                          (let _ (storeI64 v (iadd stk (imul sp 8)))
+                            (execGo code n (iadd pc 1) stk (iadd sp 1))))
+                        (if (icmpEq op 8)
+                            (let b (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                              (let a (loadI64 (iadd stk (imul (isub sp 2) 8)))
+                                (let _ (storeI64 b (iadd stk (imul (isub sp 2) 8)))
+                                  (let _ (storeI64 a (iadd stk (imul (isub sp 1) 8)))
+                                    (execGo code n (iadd pc 1) stk sp)))))
+                            (if (icmpEq op 9)
+                                (execGo code n (iadd pc 1) stk (isub sp 1))
+                                (if (icmpEq op 10)
+                                    (let a (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                                      (let _ (storeI64 (iand (ixor a imm) 65535) (iadd stk (imul (isub sp 1) 8)))
+                                        (execGo code n (iadd pc 1) stk sp)))
+                                    (if (icmpEq op 11)
+                                        (let a (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                                          (let _ (storeI64 (iand (iadd a imm) 65535) (iadd stk (imul (isub sp 1) 8)))
+                                            (execGo code n (iadd pc 1) stk sp)))
+                                        (exit 3)))))))))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let m (parseSize argc argv)
+    (if (icmpLt m 0) (exit 2)
+      (let nwords (iadd 1 (imul m 8))
+        (let code (malloc (imul nwords 8))
+          (let _ (storeI64 (mkWord 0 0) code)
+            (let _ (genGo code 8 0 m)
+              (let stk (malloc 128)
+                (let sp (execGo code nwords 0 stk 0)
+                  (if (icmpLe sp 0)
+                      (exit 3)
+                      (let res (loadI64 (iadd stk (imul (isub sp 1) 8)))
+                        (let ob (malloc 128)
+                          (let a1 (appNum ob 0 nwords)
+                            (let _ (storeI8 32 (iadd ob a1))
+                              (let a2 (appNum ob (iadd a1 1) res)
+                                (let _ (storeI8 10 (iadd ob a2))
+                                  (let k (iadd a2 1)
+                                    (let _ (write 1 ob k)
+                                      (let _ (free ob)
+                                        (let _ (free stk)
+                                          (let _ (free code)
+                                            (exit 0))))))))))))))))))))))

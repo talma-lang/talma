@@ -1,0 +1,1610 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/names")
+(use "cmp/borrow")
+(use "cmp/reuse")
+(use "cmp/typecheck")
+(export captureRewriteDefns liftLambdas)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+(defn captureRewriteDefns ((prog Program) (vt i64)) i64
+  (let oldDefns (programDefns prog)
+    (let fns (programFns prog)
+      (let data (programData prog)
+        ; T16H: precompute borrow-signatures via the call-graph FIXPOINT
+        ; (paramEscapesFix iterated to convergence over the ORIGINAL bodies).
+        ; A param passed only to borrowing callee-params is itself proven
+        ; borrow — borrow-through-a-call. crwDefns then consults the converged
+        ; table at each TCall arg-pass to elide incs (the +1-leak reduction
+        ; beyond T16f's caller-blind single pass).
+        (let borrows (buildBorrowSigsFix oldDefns fns)
+          ; T18: GATE-A — the consume-transfer set (defns whose param is
+          ; transmuted into a same-variant result). Built over the ORIGINAL
+          ; bodies (pre-rewrite), consulted by crwDefns (the body rewrite) and
+          ; crwTerm (GATE-B call-site propagation).
+          (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
+          (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
+                                    (listNew 16) fns data borrows vt transmutes)
+            (program fns data newDefns))))))))
+
+
+(defn crwDefns ((defns i64) (i i64) (n i64) (acc i64)
+                  (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+          (let sig (fnEntrySig entry)
+            (let env (tEnvFromParams (fnSigParams sig) 0
+                                       (listLen (fnSigParams sig)) 0)
+              ; T16L M2: seed the borrowEnv (base-1) with this defn's BORROW params
+              ; (calleeParamEscapes(self, i)==0) — the alias-safe base case.
+              (let be0 (seedBorrowEnv (fnSigParams sig) 0
+                                        (listLen (fnSigParams sig))
+                                        (defnEntryNp de) (defnEntryNl de)
+                                        borrows 0)
+              ; a defn body is in tail position (its value is the return) → inTail 1.
+              (let (_ty newBody0) (crwTerm (defnEntryBody de)
+                                            env fns data 1 borrows be0 vt transmutes)
+               ; T16I param-drop: drop each OWNED (calleeParamEscapes==1, fixpoint-
+               ; proven) tracked param on its dead-not-escaping paths, reusing C's
+               ; placeDeadDrop. Borrow-classified params (==0) are EXCLUDED — the
+               ; caller owns them; dropping one is the recurring UAF (T16e/g).
+               (let newBody1 (paramDropOwned (fnSigParams sig) 0
+                                              (listLen (fnSigParams sig))
+                                              (defnEntryNp de) (defnEntryNl de)
+                                              newBody0 borrows)
+               ; T18 GATE-A: if this defn is consume-transfer, rewrite its matched
+               ; arms' same-variant reconstruct into IN-PLACE transmute (overwrite
+               ; the scrutinee cell's fields, return the cell — no malloc, no free).
+               ; Operates on the post-crwTerm body (T17 elision already applied).
+               (let newBody (if (icmpEq (transmuteSetHas transmutes
+                                            (defnEntryNp de) (defnEntryNl de)) 0)
+                                newBody1
+                                (transmuteBody newBody1 vt))
+                (let de2 (defnEntry (defnEntryNp de) (defnEntryNl de)
+                                      (defnEntryLine de) (defnEntryCol de)
+                                      newBody (defnEntryCaptures de)
+                                      (defnEntryTakesClosure de)
+                                      (defnEntrySelfNp de)
+                                      (defnEntrySelfNl de))
+                  (crwDefns defns (iadd i 1) n
+                              (listPush acc de2) fns data borrows vt transmutes))))))))))))
+
+
+; F045: tail-recursive ADT builder ownership. An owned parameter passed into a
+; retaining constructor within a self tail-call is moved (frame reference
+; transferred) when it occurs exactly once across the tail-call arguments.
+; crwTermArgs inc-wrapped that single bare TVar use assuming the binding stays
+; owned; at a self tail-call the frame's reference moves into the argument, so
+; drop the wrapper and let the constructed structure own that reference.
+(defn rcCountUses ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                  0)
+    ((TVar bnp bnl)               (sliceEq np nl bnp bnl))
+    ((TLet _ _ val body)          (iadd (rcCountUses val np nl)
+                                        (rcCountUses body np nl)))
+    ((TIf cond th el)             (iadd (rcCountUses cond np nl)
+                                     (iadd (rcCountUses th np nl)
+                                           (rcCountUses el np nl))))
+    ((TCall _ _ args n)           (rcCountUsesArgs args n 0 np nl))
+    ((TTailCall _ _ args n)       (rcCountUsesArgs args n 0 np nl))
+    ((TSwitch scr cases ncases def)
+                                  (iadd (rcCountUses scr np nl)
+                                     (iadd (rcCountUsesCases cases ncases 0 np nl)
+                                           (rcCountUses def np nl))))
+    ((TTuple els n)               (rcCountUsesArgs els n 0 np nl))
+    ((TGetField tup _)            (rcCountUses tup np nl))
+    ((TAddrOf _ _)                0)
+    ((TBuiltin _ _ args n)        (rcCountUsesArgs args n 0 np nl))
+    ((TFnRef _ _)                 0)
+    ((TCallIndirect callee args n)
+                                  (iadd (rcCountUses callee np nl)
+                                        (rcCountUsesArgs args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+                                  (iadd (rcCountUses callee np nl)
+                                        (rcCountUsesArgs args n 0 np nl)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (rcCountUses body np nl))
+    (_                            0)))
+
+
+(defn rcCountUsesArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (iadd (rcCountUses a np nl)
+              (rcCountUsesArgs args n (iadd i 1) np nl)))))
+
+
+(defn rcCountUsesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (iadd (rcCountUses (caseBody c) np nl)
+              (rcCountUsesCases cases n (iadd i 1) np nl)))))
+
+
+; Rewrite (talmaIncRc (TVar np nl)) to (TVar np nl) inside a term expression.
+(defn dropIncVar ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                  t)
+    ((TVar _ _)                   t)
+    ((TLet bnp bnl val body)      (tLet bnp bnl (dropIncVar val np nl)
+                                       (dropIncVar body np nl)))
+    ((TIf cond th el)             (tIf (dropIncVar cond np nl)
+                                       (dropIncVar th np nl)
+                                       (dropIncVar el np nl)))
+    ((TCall cnp cnl args n)
+      (if (iand (sliceEqCstr cnp cnl (addrOf synthIncRc))
+                (iand (icmpEq n 1)
+                  (let a0 (loadI64 args)
+                    (iand (icmpEq (tagOf a0) (tagTVar))
+                          (sliceEq np nl (tVarNp a0) (tVarNl a0))))))
+          (tVar np nl)
+          (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n)))
+    ((TTailCall cnp cnl args n)
+      (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n))
+    ((TSwitch scr cases ncases def)
+      (tSwitch (dropIncVar scr np nl)
+        (dropIncVarCases cases ncases 0 (listNew 4) np nl) ncases
+        (dropIncVar def np nl)))
+    ((TTuple els n)               (tTuple (dropIncVarArgs els n 0 np nl) n))
+    ((TGetField tup idx)          (tGetField (dropIncVar tup np nl) idx))
+    ((TAddrOf _ _)                t)
+    ((TBuiltin bnp bnl args n)
+      (tBuiltin bnp bnl (dropIncVarArgs args n 0 np nl) n))
+    ((TFnRef _ _)                 t)
+    ((TCallIndirect callee args n)
+      (tCallIndirect (dropIncVar callee np nl)
+                     (dropIncVarArgs args n 0 np nl) n))
+    ((TTailCallIndirect callee args n)
+      (tTailCallIndirect (dropIncVar callee np nl)
+                         (dropIncVarArgs args n 0 np nl) n))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      (tLambda lnp lnl line col params ret (dropIncVar body np nl)
+               captures selfNp selfNl))
+    (_                            t)))
+
+
+(defn dropIncVarArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (let out (malloc (imul n 8))
+    (let _ (dropIncVarArgsGo args n 0 out np nl)
+      out)))
+
+
+(defn dropIncVarArgsGo ((args i64) (n i64) (i i64) (out i64)
+                          (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let _ (storeI64 (dropIncVar a np nl) (iadd out (imul i 8)))
+          (dropIncVarArgsGo args n (iadd i 1) out np nl)))))
+
+
+(defn dropIncVarCases ((cases i64) (n i64) (i i64) (acc i64)
+                         (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (dropIncVarCases cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c) (dropIncVar (caseBody c) np nl)))
+          np nl))))
+
+
+; Walk the tail spine; at a self tail call with exactly one use of the owned
+; parameter across its arguments, move that reference (strip the inc wrapper).
+(defn tailMoveParam ((body i64) (selfNp i64) (selfNl i64) (np i64) (nl i64)) i64
+  (match body
+    ((TTailCall cnp cnl args n)
+      (if (iand (sliceEq selfNp selfNl cnp cnl)
+                (icmpEq (rcCountUsesArgs args n 0 np nl) 1))
+          (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n)
+          body))
+    ((TLet bnp bnl val b)
+      (if (sliceEq np nl bnp bnl)
+          body
+          (tLet bnp bnl val (tailMoveParam b selfNp selfNl np nl))))
+    ((TIf cond th el)
+      (tIf cond (tailMoveParam th selfNp selfNl np nl)
+               (tailMoveParam el selfNp selfNl np nl)))
+    ((TSwitch scr cases ncases def)
+      (tSwitch scr (tailMoveParamCases cases ncases 0 (listNew 4)
+                                        selfNp selfNl np nl)
+        ncases (tailMoveParam def selfNp selfNl np nl)))
+    (_ body)))
+
+
+(defn tailMoveParamCases ((cases i64) (n i64) (i i64) (acc i64)
+                            (selfNp i64) (selfNl i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (tailMoveParamCases cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c)
+            (tailMoveParam (caseBody c) selfNp selfNl np nl)))
+          selfNp selfNl np nl))))
+
+
+; T16L M2: seed the borrowEnv with the defn's borrow params (base-1 of aliasSafe).
+; calleeParamEscapes(borrows, self, i)==0 ⟺ param i is fixpoint-proven borrow.
+; T16L M2 decision at a TLet binding `t = val`. Returns (newVal2, isSafe):
+;   - newVal2: `newVal` with the accessor-inc ELIDED (rewritten to raw getField) iff
+;     the elision conjuncts hold; else `newVal` unchanged.
+;   - isSafe: 1 iff this binding is ALIAS-SAFE (enters the borrowEnv) — base-2 (pure
+;     rebind of an in-env name) OR (rec) (the elided accessor result).
+;
+; (rec)/ELISION conjuncts (the derived gate):
+;   C2: val is a HEAP-field accessor call `(tCall acc [TVar g])` with g ∈ borrowEnv
+;       (aliasSafe(g)), recovered via accessorSlotOf (slot ≥ 1 ⟺ heap accessor).
+;   C1: this binding `t` is borrow-tail-passed-only in `body`
+;       (tailPassedToBorrowOnly).
+;   Both ⟹ rewrite val to `(tGetField (tVar g) slot)` (structural read, no inc),
+;   and the binding is alias-safe (its own inc is elided — the (rec) base).
+; base-2: val is exactly `(tVar y)` with y ∈ borrowEnv → alias-safe, val unchanged.
+; else: not alias-safe, val unchanged.
+;
+; `newVal` here is the post-incIfBorrow val; but incIfBorrow only wraps a bare TVar
+; producer (never a TCall), so for the accessor-call case newVal == the raw TCall.
+(defn m2Decide ((np i64) (nl i64) (val i64) (newVal i64) (body i64)
+                  (vt i64) (borrows i64) (be i64)) i64
+  ; base-2: pure rebind of an in-env name
+  (if (iand (icmpEq (tagOf val) (tagTVar))
+            (borrowEnvHas be (tVarNp val) (tVarNl val)))
+      (tuple newVal 1)
+      ; (rec)/elision: heap-accessor call on g ∈ borrowEnv, t borrow-tail-passed-only
+      (if (icmpEq (tagOf val) (tagTCall))
+          (let g (m2AccessorArg val)               ; the (TVar g) arg, or 0
+            (if (icmpEq g 0)
+                (tuple newVal 0)
+                (let slot (accessorSlotOf vt
+                                            (tCallNp val) (tCallNl val))
+                  (if (iand (icmpGt slot 0)
+                       (iand (borrowEnvHas be (tVarNp g) (tVarNl g))
+                             (borrowConsumedOnly body np nl borrows)))
+                      ; ELIDE: raw getField, no inc; binding is alias-safe (rec)
+                      (tuple (tGetField (tVar (tVarNp g) (tVarNl g)) slot) 1)
+                      (tuple newVal 0)))))
+          (tuple newVal 0))))
+
+
+; The single (TVar) argument of a 1-arg call, or 0 if not that shape.
+(defn m2AccessorArg ((val i64)) i64
+  (if (icmpEq (tCallN val) 1)
+      (let a (loadI64 (tCallArgs val))
+        (if (icmpEq (tagOf a) (tagTVar)) a 0))
+      0))
+
+
+(defn seedBorrowEnv ((params i64) (i i64) (n i64) (selfNp i64) (selfNl i64)
+                       (borrows i64) (be i64)) i64
+  (if (icmpEq i n)
+      be
+      (let p (listGet params i)
+        ; T16L M2 soundness: a borrow param enters the borrowEnv ONLY if it is a
+        ; tracked DataType (tyIsDropTracked) — NOT an i64-bridged param. The RC
+        ; discipline is DataType-gated (the T15 standing invariant): an i64-bridged
+        ; param (the compiler's own Term/Type walkers: valueEmittable((t i64)),
+        ; usedBelow, etc.) is in the donation/bridge regime where the accessor-inc
+        ; is load-bearing differently — eliding it there is a UAF (the self-compile
+        ; exit-134). So alias-safety is restricted to genuinely RC-tracked values,
+        ; exactly the churn/rumil shape (sumList((xs Lst))). param 0's index i maps
+        ; to its declared type via pTy.
+        (if (iand (icmpEq (calleeParamEscapes borrows selfNp selfNl i) 0)
+                  (tyIsDropTracked (pTy p)))
+            (seedBorrowEnv params (iadd i 1) n selfNp selfNl borrows
+                           (borrowEnvAdd be (pNp p) (pNl p)))
+            (seedBorrowEnv params (iadd i 1) n selfNp selfNl borrows be)))))
+
+
+; T16I param-drop: fold placeDeadDrop over the OWNED tracked params of a defn.
+; A param is droppable iff (1) tyIsDropTracked (the RC gate — only DataType/
+; FnType params carry a refcount the callee could own) AND (2) the fixpoint
+; proved it OWNED, not a borrow: calleeParamEscapes(borrows, selfNp, selfNl,
+; i)==1. The fixpoint's signal is per-call-site-complete (T16h): ==1 ⟹ every
+; caller gave the callee an owned reference (fresh→no-inc, borrow→scheme-a-inc),
+; so a dead-path drop here consumes exactly that owned reference; ==0 ⟹ the
+; callee borrows (a borrow-through-a-call the fixpoint sees) ⟹ NEVER drop (caller
+; owns it — the eighth-attempt UAF guard). placeDeadDrop then injects the drop
+; only where the param is totally absent and value-emittable (dead-not-escaping):
+; the SAME machinery C uses, applied to the param binding-site.
+;
+; Classification stability: an owned param is escape-classified because it
+; escapes on some LIVE path (return/store/consume); the injected drop lands only
+; on a DEAD path (placeDeadDrop's absence condition), adding no escape on a live
+; path — so re-running the fixpoint on the post-drop body keeps it ==1 (the drop
+; is itself a consuming call). The self-host fixed-point is the empirical check.
+(defn paramDropOwned ((params i64) (i i64) (n i64) (selfNp i64) (selfNl i64)
+                        (body i64) (borrows i64)) i64
+  (if (icmpEq i n)
+      body
+      (let p (listGet params i)
+        (if (icmpEq (tyIsDropTracked (pTy p)) 0)
+            (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows)
+            (if (icmpEq (calleeParamEscapes borrows selfNp selfNl i) 0)
+                ; borrow-classified → EXCLUDE (caller owns; dropping UAFs)
+                (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows)
+                ; owned → move the frame reference on self tail-call argument
+                ; positions, then drop on dead-not-escaping sub-positions
+                (let moved (tailMoveParam body selfNp selfNl (pNp p) (pNl p))
+                  (paramDropOwned params (iadd i 1) n selfNp selfNl
+                    (placeDeadDrop (pNp p) (pNl p) (pTy p) moved) borrows)))))))
+
+
+; Build the drop-call TCall for a heap-typed `ty`. argTerm is the Term
+; producing the value to drop (typically a TVar).
+;   DataType → (talmaDrop<TypeName> argTerm), the per-type walker named by the
+;              type's name slice (ty fields 1/2).
+;   FnType   → (talmaDropClosure argTerm), the generic record-drop prelude defn.
+;              [T16A] A closure's static FnType is NAMELESS (fields 1/2 are
+;              params/nParams, not a name — Type decl ~669), so no per-type
+;              walker name is recoverable; the generic record-drop frees the
+;              record and leaves captures untouched. See
+;              RC_INJECTION_ENUMERATION.md §5 FnType bullet.
+(defn buildDropCall ((ty Type) (argTerm i64)) i64
+  (let argBuf (let bf (malloc 8) (let _ (storeI64 argTerm bf) bf))
+    (if (icmpEq (tagOf ty) (tagFnType))
+        (tCall (addrOf synthDropClosure) 16 argBuf 1)
+        (if (icmpEq (tagOf ty) (tagPrim))
+            (if (icmpEq (tagOf (primKind ty)) (tagString))
+                (tCall (addrOf synthDropString) 15 argBuf 1)
+                (if (icmpEq (tagOf (primKind ty)) (tagStringView))
+                    (tCall (addrOf synthDropStringView) 19 argBuf 1)
+                    (let (dNp dNl) (synthDropName (loadI64 (iadd ty (imul (readFieldBase) 8)))
+                                                   (loadI64 (iadd ty (imul (iadd (readFieldBase) 1) 8))))
+                      (tCall dNp dNl argBuf 1))))
+            (let (dNp dNl) (synthDropName (loadI64 (iadd ty (imul (readFieldBase) 8)))
+                                           (loadI64 (iadd ty (imul (iadd (readFieldBase) 1) 8))))
+              (tCall dNp dNl argBuf 1))))))
+
+
+; tailEscapes: does the value bound to (np,nl) escape as `body`'s result?
+; (suppression case B, RC_INJECTION_ENUMERATION.md §4). Walks body's TAIL
+; SPINE — the SAME tree-recursion emitTail performs (line ~5730) — returning
+; 1 iff some tail-leaf is (TVar np nl). The recursion shape MUST stay
+; structurally identical to emitTail; divergence is a UAF (drop on escaping)
+; or leak (suppress on non-escaping). Match structure mirrors emitTail's:
+;   TLet -> recurse body ; TIf -> recurse th OR el ; TSwitch -> any case OR def ;
+;   TVar -> leaf name-match ; everything else -> leaf, returns 0 (a TCall/etc.
+;   tail leaf does NOT escape the binding as result — CROSS-LINK A: sound under
+;   §3's owned-return contract).
+(defn tailEscapes ((body i64) (np i64) (nl i64)) i64
+  (match body
+    ((TVar bnp bnl)            (sliceEq np nl bnp bnl))
+    ((TLet _ _ _ b)            (tailEscapes b np nl))
+    ((TIf _ th el)             (ior (tailEscapes th np nl)
+                                     (tailEscapes el np nl)))
+    ((TSwitch _ cases n def)   (ior (tailEscapesCases cases n 0 np nl)
+                                     (tailEscapes def np nl)))
+    (_                         0)))
+
+
+(defn tailEscapesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (tailEscapes (caseBody c) np nl)
+            1
+            (tailEscapesCases cases n (iadd i 1) np nl)))))
+
+
+; ── T16L M2: borrowed-accessor-inc elision ────────────────────────────────
+;
+; accessorSlotOf: is callee (cnp,cnl) a synthesized HEAP-field accessor, and if
+; so what payload slot does it read? Returns slot (1-indexed, ≥1) or 0 (not a
+; heap accessor). Rebuilds the accessor name per (variant, heap field) from vt and
+; matches — the same naming `expandVariantFields` used at synth. Only HEAP fields
+; get an inc-wrapped accessor (isHeapTypeName gate at synth), so only those are
+; elision candidates; primitive-field accessors return 0 here (no inc to elide).
+(defn accessorSlotOf ((vt i64) (cnp i64) (cnl i64)) i64
+  (accessorSlotOfGo vt 0 (listLen vt) cnp cnl))
+
+
+(defn accessorSlotOfGo ((vt i64) (i i64) (n i64) (cnp i64) (cnl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet vt i)
+        ; R2′: the recovered slot must match where the ACCESSOR reads (set by
+        ; expandVariantFields' base = emitFieldBase). A5 base 1 (tag@slot0); A4 base 0
+        ; (ctor_id in header). This drives the M2 elision's raw getField slot — keying it
+        ; on the A5 base under A4 read one slot too high (+16 vs +8) → UAF/0-drop (fired).
+        (let s (accessorSlotInVariant (veVnp e) (veVnl e) (veFields e) 0
+                                        (listLen (veFields e)) (emitFieldBase) cnp cnl)
+          (if (icmpEq s 0)
+              (accessorSlotOfGo vt (iadd i 1) n cnp cnl)
+              s)))))
+
+
+; Walk one variant's (nameSI,typeSI) field pairs; for each HEAP field, build its
+; accessor name and compare to (cnp,cnl). Return its slot if matched, else 0.
+; slot is 1-indexed (slot 0 = tag). Non-heap fields advance the slot but are not
+; accessor-inc candidates (their accessor has no inc).
+(defn accessorSlotInVariant ((vp i64) (vl i64) (fl i64) (i i64) (n i64)
+                               (slot i64) (cnp i64) (cnl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let nameSI (listGet fl i)
+        (let typeSI (listGet fl (iadd i 1))
+          (let tp (sIdentPtr typeSI)
+          (let tl (sIdentLen typeSI)
+            (if (icmpEq (isHeapTypeName tp tl) 0)
+                ; primitive field — not an inc'd accessor; advance slot
+                (accessorSlotInVariant vp vl fl (iadd i 2) n (iadd slot 1) cnp cnl)
+                (let (aNp aNl) (synthAccessorName vp vl
+                                  (sIdentPtr nameSI) (sIdentLen nameSI))
+                  (if (sliceEq aNp aNl cnp cnl)
+                      slot
+                      (accessorSlotInVariant vp vl fl (iadd i 2) n
+                                               (iadd slot 1) cnp cnl))))))))))
+
+
+; T16L M2 — C1: is (np,nl) used ONLY as a tail-call argument to a PROVEN-BORROW
+; callee param, and nowhere else? This is the "t borrow-tail-passed-only"
+; disposition. Returns 1 iff every occurrence of (np,nl) in `body` is a direct
+; (TVar np nl) argument at position j of a tail call whose callee's param j the
+; fixpoint proves borrow (calleeParamEscapes==0). ANY other occurrence (non-tail
+; use, nested in an arg expr, owned-param tail-pass, multiple uses, a use in a
+; non-tail-call position) → 0 (keep the inc — conservative).
+;
+; Structure mirrors tailEscapes/usedBelow: we walk to the tail positions; in a
+; TTailCall we accept a bare-TVar arg to a borrow param and require the name be
+; ABSENT from every other arg; in any non-tail sub-position the name must be
+; ABSENT (usedBelow==0). A frame has one tail spine, so the recursion follows it.
+(defn tailPassedToBorrowOnly ((body i64) (np i64) (nl i64) (borrows i64)) i64
+  (match body
+    ((TTailCall cnp cnl args n)
+      (tpboArgs args n 0 np nl borrows cnp cnl 0))
+    ((TLet _ _ val b)
+      ; the name must be ABSENT from the let-val (any use there is non-tail) and
+      ; the disposition continues in the body.
+      (if (icmpEq (usedBelow val np nl) 0)
+          (tailPassedToBorrowOnly b np nl borrows)
+          0))
+    ((TIf cond th el)
+      (if (icmpEq (usedBelow cond np nl) 0)
+          (iand (tailPassedToBorrowOnly th np nl borrows)
+                (tailPassedToBorrowOnly el np nl borrows))
+          0))
+    ((TSwitch scr cases ncases def)
+      (if (icmpEq (usedBelow scr np nl) 0)
+          (iand (tpboCases cases ncases 0 np nl borrows)
+                (tailPassedToBorrowOnly def np nl borrows))
+          0))
+    ; any other tail leaf: the name must be absent (a bare TVar tail-return is an
+    ; ESCAPE, not a borrow-tail-pass → not eligible).
+    (_ (icmpEq (usedBelow body np nl) 0))))
+
+
+; Check a tail call's args: the name may appear as a bare (TVar np nl) at a
+; BORROW-param position (and is then "consumed by a borrow tail-pass"); it must be
+; absent from every other arg. `seen` tracks that we matched it exactly once at a
+; borrow position. Returns 1 iff every occurrence is such a borrow-tail-pass.
+(defn tpboArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                  (borrows i64) (cnp i64) (cnl i64) (seen i64)) i64
+  (if (icmpEq i n)
+      1
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (iand (icmpEq (tagOf a) (tagTVar))
+                  (sliceEq np nl (tVarNp a) (tVarNl a)))
+            ; bare TVar of the name at arg i: eligible iff callee param i is borrow
+            (if (icmpEq (calleeParamEscapes borrows cnp cnl i) 0)
+                (tpboArgs args n (iadd i 1) np nl borrows cnp cnl 1)
+                0)                                   ; owned param → keep inc
+            ; not the bare name here: the name must be ABSENT from this arg
+            (if (icmpEq (usedBelow a np nl) 0)
+                (tpboArgs args n (iadd i 1) np nl borrows cnp cnl seen)
+                0)))))
+
+
+(defn tpboCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (borrows i64)) i64
+  (if (icmpEq i n)
+      1
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (icmpEq (tailPassedToBorrowOnly (caseBody c) np nl borrows) 0)
+            0
+            (tpboCases cases n (iadd i 1) np nl borrows)))))
+
+
+; T17 — C1′: borrowConsumedOnly. The widening of C1 (tailPassedToBorrowOnly) for
+; the NON-TAIL reconstruct shape (`(cons (f h) (mapInc t))`, `(node (mapT l)
+; (mapT r))`, and the construction-free `(iadd h (sumNT t))`). Returns 1 iff
+; (np,nl) NEVER ESCAPES `body` — i.e. every use is a non-retaining borrow.
+;
+; This is **exactly F1** (every use of t is a borrow → eliding t's inc is
+; balanced), and it is computed by the tier's OWN audited escape oracle,
+; `paramEscapesFix` — the same predicate placeDeadDropPT's transfer guard and the
+; per-call-site fixpoint use. `paramEscapesFix(body,t,borrows)==0` ⟺ t is, on every
+; path: consumed as a borrow-classified call arg (TAIL **or NON-TAIL** — it makes no
+; distinction, which is precisely the widening past tpbo's tail-only restriction),
+; or read structurally via TGetField-of-bare-TVar, or absent. It returns 1 (escape)
+; for any retain: a bare-TVar value/return, a TTuple/store-builtin/ctor-arg retain,
+; an owned-param call position, an indirect/unknown callee, or a lambda capture.
+; Reusing it (vs a hand-rolled walk) means the elision's F1 is the SAME notion of
+; "borrow" the rest of the RC arc is built on — no second, drifting definition.
+;
+; WHY F1 alone is NOT the full soundness condition (the §2 flag, fired): F1 holds
+; for the `worker` UAF shape too (`(let s (sumList t 0) (iadd h s))` — t borrow-
+; consumed by sumList, paramEscapesFix==0), yet there t DIES mid-frame and T16k
+; pre-tail-DROPS it. Eliding t's inc while that drop fires decs g's spine → UAF
+; (fired: exit 134). So the boundary is **F2 (t must never be DROPPED)**, enforced
+; separately at the crwTerm TLet arm: an elided binding (one whose accessor-inc this
+; gate removed) is drop-suppressed — it owns nothing, so any drop on it is a
+; spurious dec on g's spine. Elision and drop-suppression are ONE atomic decision
+; (see m2Elided / the TLet drop gate). F1 (this predicate) + F2 (drop-suppression)
+; together are the airtight gate; C2 (aliasSafe(g), unchanged) guarantees g's spine
+; outlives the frame so the borrow reads are valid.
+;
+; Conservative-to-keep-inc: paramEscapesFix is conservative-to-escape (unsure →
+; returns 1 → not borrow-consumed-only → inc kept), so the gate inherits that.
+(defn borrowConsumedOnly ((body i64) (np i64) (nl i64) (borrows i64)) i64
+  (icmpEq (paramEscapesFix body np nl borrows) 0))
+
+
+; T16L M2 — the borrowEnv: a list of (np,nl) name slices proven ALIAS-SAFE (a
+; pure borrow this frame neither owns nor drops). Seeded with the defn's borrow
+; params (base-1); extended at each TLet by aliasSafe (base-2 pure rebind of an
+; in-env name; rec accessor result whose own inc this gate elides). A name in the
+; borrowEnv is never the target of a frame-drop-to-zero across an alias's use —
+; so it is safe to alias-without-inc. Conservative: absence → not alias-safe.
+(defn borrowEnvHas ((be i64) (np i64) (nl i64)) i64
+  (if (icmpEq be 0)
+      0
+      (if (sliceEq np nl (getField be 1) (getField be 2))
+          1
+          (borrowEnvHas (getField be 0) np nl))))
+
+
+(defn borrowEnvAdd ((be i64) (np i64) (nl i64)) i64
+  (tuple be np nl))
+
+
+; T16C placeDeadDrop: caller-side dead-path drop placement (the tier's
+; feature). Given a tracked heap binding (np,nl):ty whose scope-end drop T15
+; SUPPRESSES (inTail=1 tail-position body, or tail-escape), descend `body`'s
+; structure and inject (drop (tVar np nl)) at each maximal sub-position where
+; (np,nl) is TOTALLY ABSENT (¬usedBelow). Returns the rewritten body.
+;
+; The placement is SOUND because a drop lands only where the name does not
+; appear at all on that sub-path — so nothing there used it, returned it,
+; tail-transferred it, or retained it into a container (finding 5: retain-vs-
+; borrow is undeterminable, so "appears as a call arg" must NOT be dropped).
+; Total absence sidesteps that entirely.
+;
+; Descent rule (mirrors emitTail's tail structure — the three-pass invariant,
+; RC_INJECTION_ENUMERATION.md §4):
+;   - If (np,nl) is absent in the whole node → wrap the node with the drop
+;     (maximal placement; one drop covers the whole dead sub-tree). This is the
+;     pick/42-arm case.
+;   - Else the name appears somewhere here. Recurse ONLY into tail-position
+;     sub-terms whose own drop can be placed independently:
+;       TLet  → body is tail; the let-VALUE is trunk (non-tail). If the name
+;               appears in the let-val it is USED here → do not drop in this
+;               whole TLet (the val consumes/transfers it); leave as-is. Only
+;               descend into the body when the name is absent from the val.
+;       TIf   → both arms are tail and independent; recurse each. (cond is
+;               trunk: if the name is in the cond it's used → the whole TIf
+;               keeps it, no drop here — guarded by the per-arm absence check
+;               inside the recursion, since a name in cond also can't be absent
+;               from... no: cond-presence doesn't block arm-drop. See below.)
+;       TSwitch → like TIf: scrutinee trunk, cases+def tail arms, recurse each.
+;   - At a tail LEAF (call/var/literal/...) where the name still appears, it is
+;     used/transferred at that leaf → no drop (suppress, as T15 does).
+;
+; TRUNK SUBTLETY (the no-double-free guard): for TLet, if (np,nl) appears in
+; the let-VALUE, the value uses/consumes/transfers/retains it — we must NOT
+; drop the binding anywhere in this TLet (descending into the body and dropping
+; there would free a value the val may have retained). So the TLet recursion
+; descends into the body ONLY when ¬usedBelow(val). For TIf/TSwitch the cond/
+; scrutinee is evaluated before BOTH arms; if the name appears in the cond it
+; is used before either arm, but the arms may still not use it — dropping in a
+; dead arm is still sound (the cond's use already completed; the value is the
+; binding's, not transferred by a mere icmp/scrutinee read). EXCEPT if the cond
+; RETAINS it (cond is a call storing it) — same finding-5 hazard. So we also
+; gate TIf/TSwitch arm-descent on ¬usedBelow(cond/scr): if the name appears in
+; the cond/scrutinee at all, conservatively place no drop in this construct
+; (leak, sound — over-suppression bias). This is stricter than necessary for a
+; pure-read cond but is the sound-without-callee-knowledge rule (§1.3/finding 5).
+; valueEmittable: can `t` be emitted in VALUE position (wrapped by
+; wrapScopeEndDrop's (let __t t ...))? emitValue (5627) TRAPS on TTailCall /
+; TTailCallIndirect (they belong only in tail position), and recurses into
+; TLet body / TIf arms / TSwitch arms — so a tail call in any value-reachable
+; tail position makes the node un-wrappable (the precise-tail trap §5 / the
+; T15 verifier-error finding). Returns 1 iff `t`'s tail positions are all
+; value-emittable (no tail call). Mirrors emitTail's tail structure: TLet→body,
+; TIf→both arms, TSwitch→cases+def; tail calls → 0; every other leaf → 1.
+(defn valueEmittable ((t i64)) i64
+  (match t
+    ((TTailCall _ _ _ _)         0)
+    ((TTailCallIndirect _ _ _)   0)
+    ((TLet _ _ _ b)              (valueEmittable b))
+    ((TIf _ th el)               (iand (valueEmittable th) (valueEmittable el)))
+    ((TSwitch _ cases n def)     (iand (valueEmittableCases cases n 0)
+                                       (valueEmittable def)))
+    (_                           1)))
+
+
+(defn valueEmittableCases ((cases i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      1
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (icmpEq (valueEmittable (caseBody c)) 0)
+            0
+            (valueEmittableCases cases n (iadd i 1))))))
+
+
+; T16K pre-tail drop helper: inject (let _ (drop) body) — the drop runs BEFORE
+; body via buildDropCall (off the arg-inc path, finding-1). Sound only where the
+; name is dead in body (no live use after this point).
+(defn preTailDrop ((np i64) (nl i64) (ty Type) (body i64)) i64
+  (tLet (addrOf kwUnderscore) 1 (buildDropCall ty (tVar np nl)) body))
+
+
+; T16K placeDeadDropPT: like placeDeadDrop but, in the LET-BOUND scope-end path
+; (crwTerm TLet, NOT param-drop), also places a PRE-TAIL drop where the existing
+; placeDeadDrop leaks: a value whose last use is a non-tail consume in a let-val,
+; dead in the continuation, where the continuation ends in a tail call. This is
+; site 2 (the caller passing a structure to a consumer, then tail-recursing) and
+; site 3 (the match scrutinee dead after its arm's field accessors).
+; Distinct from placeDeadDrop (used by param-drop) so the param path keeps its
+; conservative T16i behavior — params are a separate site (round-3 finding).
+;
+; THE NO-DOUBLE-FREE CORE (§3 transfer guard, threaded `sigs`): the descent must
+; STOP AT THE FIRST TRANSFER STEP. At every intervening let-val we check
+; `paramEscapesFix(val, (np,nl), sigs)`: if that val lets the name ESCAPE (a
+; TTuple/store/ctor-arg/TCall-arg that retains, or a tail-transfer) the name is
+; OWNED DOWNSTREAM by the new holder → STOP, no drop (dropping would double-free;
+; the holder reclaims it). Only descend past a val that BORROWS the name
+; (TGetField-of-bare-TVar, a non-retaining read). Conservative-to-escape: when
+; paramEscapesFix is unsure it returns escape → stop → leak → sound. The stop is
+; at the transfer step, TOTAL over the descent — never walk past a live transfer
+; and drop later (the ninth refutation).
+(defn placeDeadDropPT ((np i64) (nl i64) (ty Type) (body i64) (sigs i64)) i64
+  (if (iand (icmpEq (usedBelow body np nl) 0)
+            (valueEmittable body))
+      (wrapScopeEndDrop np nl ty body)
+      (match body
+        ((TLet bnp bnl val b)
+          ; (1) binder shadows → stop (inner is a different binding).
+          ; (2) TRANSFER GUARD: if this val lets the name escape (retains/transfers
+          ;     it), the name is owned downstream → STOP, no drop (no-double-free).
+          ; (3) the name is dead in `b` → this is its last (borrowing) use → drop at
+          ;     b's start. (4) still live in `b` → descend past this borrowing val.
+          (if (sliceEq np nl bnp bnl)
+              body
+              (if (paramEscapesFix val np nl sigs)
+                  body                                   ; (2) transfer → STOP
+                  (if (icmpEq (usedBelow b np nl) 0)
+                      (tLet bnp bnl val (preTailDrop np nl ty b))      ; (3) drop
+                      (tLet bnp bnl val (placeDeadDropPT np nl ty b sigs))))))  ; (4)
+        ((TIf cond th el)
+          ; a use in the cond may retain (finding 5) → conservative no-drop.
+          (if (usedBelow cond np nl)
+              body
+              (tIf cond (placeDeadDropPT np nl ty th sigs)
+                        (placeDeadDropPT np nl ty el sigs))))
+        ((TSwitch scr cases ncases def)
+          ; The match-lowering scrutinee (getField t 0) is a pure tag-read borrow:
+          ; descend the arms and drop t where it dies (after the arm's accessors).
+          ; Any OTHER use of the name in scr may retain → conservative no-drop.
+          (if (iand (usedBelow scr np nl)
+                    (icmpEq (scrIsTagReadOnly scr np nl) 0))
+              body
+              (tSwitch scr (placeDeadDropPTCases np nl ty cases ncases 0 (listNew 4) sigs)
+                       ncases (placeDeadDropPT np nl ty def sigs))))
+        ; name absent but node is a tail call (not value-emittable) → pre-tail drop.
+        (_ (if (icmpEq (usedBelow body np nl) 0)
+               (preTailDrop np nl ty body)
+               body)))))
+
+
+(defn placeDeadDropPTCases ((np i64) (nl i64) (ty Type) (cases i64) (n i64)
+                              (i i64) (acc i64) (sigs i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (placeDeadDropPTCases np nl ty cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c)
+                          (placeDeadDropPT np nl ty (caseBody c) sigs))) sigs))))
+
+
+(defn placeDeadDrop ((np i64) (nl i64) (ty Type) (body i64)) i64
+  (if (iand (icmpEq (usedBelow body np nl) 0)
+            (valueEmittable body))
+      ; name absent in the whole node AND the node is value-emittable (no tail
+      ; call in tail position) → drop it here (maximal placement).
+      (wrapScopeEndDrop np nl ty body)
+      ; either the name appears, OR the node is a tail call (can't wrap, frame
+      ; gone — leak, sound, as T15). Recurse into independently-droppable tail
+      ; arms; each arm re-checks both conditions. (A tail-call leaf with the
+      ; name absent falls through the match's default → no drop → leak.)
+      (match body
+        ((TLet bnp bnl val b)
+          ; descend into the body only if the val does NOT use the name
+          ; (else the val consumed/transferred/retained it — leave whole TLet).
+          ; also: don't rebind-shadow — if this TLet rebinds (np,nl), the inner
+          ; (np,nl) is a different binding; stop (the name below is shadowed).
+          (if (ior (usedBelow val np nl)
+                   (sliceEq np nl bnp bnl))
+              body
+              (tLet bnp bnl val (placeDeadDrop np nl ty b))))
+        ((TIf cond th el)
+          ; if the name is in the cond it may be retained there (finding 5) →
+          ; conservatively no drop in this construct. Else recurse both arms.
+          (if (usedBelow cond np nl)
+              body
+              (tIf cond (placeDeadDrop np nl ty th)
+                        (placeDeadDrop np nl ty el))))
+        ((TSwitch scr cases ncases def)
+          (if (usedBelow scr np nl)
+              body
+              (tSwitch scr (placeDeadDropCases np nl ty cases ncases 0 (listNew 4))
+                       ncases (placeDeadDrop np nl ty def))))
+        ; any other node where the name appears = a leaf use/transfer → no drop.
+        (_ body))))
+
+
+(defn placeDeadDropCases ((np i64) (nl i64) (ty Type) (cases i64) (n i64)
+                            (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (placeDeadDropCases np nl ty cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c)
+                          (placeDeadDrop np nl ty (caseBody c))))))))
+
+
+; T16C usedBelow: does (np,nl) occur ANYWHERE in `t`? Returns 1/0.
+; The total-absence predicate for caller-side dead-path drop
+; (RC_INJECTION_ENUMERATION.md §4, T16C). C drops a tracked binding on a
+; TIf/TSwitch arm iff usedBelow returns 0 for that arm — total absence
+; subsumes ¬use, ¬escape, ¬tail-transfer, AND ¬retain (if the name never
+; appears, nothing on the arm could have used/returned/transferred/retained
+; it), so the drop needs ZERO callee retain-vs-borrow knowledge.
+;
+; Mirrors collectFreeVars's (~3783) tag coverage exactly, reduced to a
+; single-name boolean — EXCEPT the TLambda arm, which **recurses the body**
+; rather than skipping it. A value captured by a lambda on the arm is LIVE
+; (verified: a captured box read through the closure → live). collectFreeVars
+; skips nested-TLambda bodies for capture-dedup; usedBelow must NOT, or it
+; under-detects a captured-live value → UAF. C runs inside captureRewriteDefns,
+; BEFORE liftLambdas, so the lambda body is still inline (the captured TVar is
+; a literal sub-term) — recursing it is complete and order-robust (does not
+; depend on the captures field being populated yet).
+;
+; OVER-DETECTION BIAS (the no-double-free invariant): a false 1 ("used")
+; suppresses a drop → leak (sound); a false 0 ("absent") drops a live value →
+; UAF. So when uncertain, return 1. Recursing the lambda body honors this: it
+; may false-match a TVar shadowed by the lambda's own same-named param (→ leak,
+; safe), never under-detects.
+; [T16H] The T16f single-pass `paramEscapes` (caller-blind: every call-arg an
+; escape) is SUPERSEDED by `paramEscapesFix` (the call-graph fixpoint, above).
+; Removed — paramEscapesFix is strictly more precise (borrow-through-a-call) and
+; carries the same conservative-to-borrow / escape-on-uncertainty discipline.
+
+(defn usedBelow ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                 0)
+    ((TVar bnp bnl)              (sliceEq np nl bnp bnl))
+    ((TLet _ _ val body)         (ior (usedBelow val np nl)
+                                       (usedBelow body np nl)))
+    ((TIf cond th el)            (ior (usedBelow cond np nl)
+                                  (ior (usedBelow th np nl)
+                                       (usedBelow el np nl))))
+    ((TCall _ _ args n)          (usedBelowArgs args n 0 np nl))
+    ((TTailCall _ _ args n)      (usedBelowArgs args n 0 np nl))
+    ((TSwitch scr cases ncases def)
+                                 (ior (usedBelow scr np nl)
+                                  (ior (usedBelowCases cases ncases 0 np nl)
+                                       (usedBelow def np nl))))
+    ((TTuple els n)              (usedBelowArgs els n 0 np nl))
+    ((TGetField tup _)           (usedBelow tup np nl))
+    ((TAddrOf _ _)               0)
+    ((TBuiltin _ _ args n)       (usedBelowArgs args n 0 np nl))
+    ((TFnRef _ _)                0)
+    ((TCallIndirect callee args n)
+                                 (ior (usedBelow callee np nl)
+                                      (usedBelowArgs args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+                                 (ior (usedBelow callee np nl)
+                                      (usedBelowArgs args n 0 np nl)))
+    ; THE divergence from collectFreeVars: recurse the (inline) lambda body.
+    ((TLambda _ _ _ _ _ _ body _ _ _)
+                                 (usedBelow body np nl))
+    (_                           0)))
+
+
+(defn usedBelowArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (usedBelow a np nl)
+            1
+            (usedBelowArgs args n (iadd i 1) np nl)))))
+
+
+(defn usedBelowCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (usedBelow (caseBody c) np nl)
+            1
+            (usedBelowCases cases n (iadd i 1) np nl)))))
+
+
+; Wrap `body` so that after it evaluates, the heap binding (np,nl):ty is
+; dropped, and body's value is preserved:
+;   (let __t-drop body (let _ (talmaDrop<T> (tVar np nl)) (tVar __t-drop)))
+; Used for scope-end drop of a heap-typed TLet binding. The caller gates this
+; on the two syntactic suppression cases (§4): not the `_` binder, and not
+; tailEscapes. The drop's inc-balance comes from consume-site inc on any
+; sharing use of (np,nl) inside body. The injected __t-drop temp is exempt
+; from its own drop by construction (single-pass crwTerm; CROSS-LINK B).
+(defn wrapScopeEndDrop ((np i64) (nl i64) (ty Type) (body i64)) i64
+  (let dropCall (buildDropCall ty (tVar np nl))
+    (tLet (addrOf synthRcDropTmp) 8 body
+      (tLet (addrOf kwUnderscore) 1 dropCall
+        (tVar (addrOf synthRcDropTmp) 8)))))
+
+
+; Consume-site inc (§2): a heap value CONSUMED via a borrow producer (TVar)
+; is inc'd, since the borrowed binding still owns it and will drop it at its
+; own scope-end. Owned producers (TCall/TTuple/TLambda/etc., per §3's contract
+; for calls) are moved (no inc). `valTerm` is the consumed Term, `vty` its
+; type. Returns valTerm wrapped in (talmaIncRc valTerm) iff it's a heap-typed
+; TVar; otherwise valTerm unchanged. talmaIncRc's param is i64 so the
+; DataType-typed TVar bridges in (Long-as-universal).
+(defn incIfBorrow ((valTerm i64) (vty Type)) i64
+  (if (icmpEq (tyIsDropTracked vty) 0)
+      valTerm
+      (if (icmpEq (tagOf valTerm) (tagTVar))
+          (let argBuf (let bf (malloc 8) (let _ (storeI64 valTerm bf) bf))
+            (tCall (addrOf synthIncRc) 10 argBuf 1))
+          valTerm)))
+
+
+; F020: direct String-literal argument temporaries. Literal lowering emits
+; (stringCopy (addrOf __strlitN) len), a fresh tracked String cell per
+; evaluation. When that expression is passed directly as an argument to a
+; borrow/read site, the consumer does not drop it; bind it to a synthetic
+; temporary and drop it after the call returns.
+(defn litCopySym ((t i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (icmpEq n 2) (sliceEqCstr bnp bnl (addrOf biStringCopy)))
+          (let a0 (loadI64 args)
+            (if (icmpEq (tagOf a0) (tagTAddrOf)) a0 0))
+          0))
+    (_ 0)))
+
+
+(defn litTempName ((np i64) (nl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf synthRcDropTmp))
+      (let b2 (bufPushBytes b1 np nl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+; Build a (name, value) temporary entry for a literal-copy argument.
+(defn litTempEntry ((term i64)) i64
+  (let sym (litCopySym term)
+    (let (np nl) (litTempName (tAddrOfNp sym) (tAddrOfNl sym))
+      (tuple np nl term))))
+
+
+; Collect literal temporaries for borrow-filtered positions. maskMode=0 means
+; all positions; maskMode=1 means only positions whose escMask bit is 0
+; (borrow-classified callee params); maskMode=2 means only positions whose
+; escMask bit is 1 (owned-classified callee params).
+(defn litCollect ((args i64) (n i64) (i i64) (maskMode i64) (escMask i64)
+                    (outArgs i64) (entries i64)) i64
+  (if (icmpEq i n)
+      (tuple outArgs entries)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let want (if (icmpEq (litCopySym a) 0)
+                      0
+                      (if (icmpEq maskMode 0)
+                          1
+                          (if (icmpEq escMask 0)
+                              0
+                              (let bit (loadI64 (iadd escMask (imul i 8)))
+                                (if (icmpEq maskMode 1)
+                                    (icmpEq bit 0)
+                                    bit)))))
+          (if (icmpEq want 0)
+              (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                (litCollect args n (iadd i 1) maskMode escMask outArgs entries))
+              (let e (litTempEntry a)
+                (let tmpTerm (tVar (getField e 0) (getField e 1))
+                  (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
+                    (litCollect args n (iadd i 1) maskMode escMask outArgs
+                                (listPush entries e))))))))))
+
+
+(defn wrapLitBinds ((entries i64) (n i64) (i i64) (inner i64)) i64
+  (if (icmpEq i n)
+      inner
+      (let e (listGet entries i)
+        (tLet (getField e 0) (getField e 1) (getField e 2)
+          (wrapLitBinds entries n (iadd i 1) inner)))))
+
+
+(defn wrapLitDrops ((entries i64) (n i64) (i i64) (inner i64)) i64
+  (if (icmpEq i n)
+      inner
+      (let e (listGet entries i)
+        (tLet (addrOf kwUnderscore) 1
+          (buildDropCall (prim (string)) (tVar (getField e 0) (getField e 1)))
+          (wrapLitDrops entries n (iadd i 1) inner)))))
+
+
+; Wrap callTerm so literal temporaries are released after the call returns.
+(defn wrapLitCall ((callTerm i64) (args i64) (n i64) (maskMode i64)
+                     (escMask i64)) i64
+  (let outArgs (malloc (imul n 8))
+    (let res (litCollect args n 0 maskMode escMask outArgs (listNew 8))
+      (let newArgs (getField res 0)
+        (let entries (getField res 1)
+          (let nEnt (listLen entries)
+            (if (icmpEq nEnt 0)
+                (tuple callTerm args 0)
+                (let call2 (swapCallArgs callTerm newArgs n)
+                  (let resTerm (tLet (addrOf synthRcDropTmp) 8 call2
+                                 (wrapLitDrops entries nEnt 0
+                                   (tVar (addrOf synthRcDropTmp) 8)))
+                    (let wrapped (wrapLitBinds entries nEnt 0 resTerm)
+                      (tuple wrapped newArgs 1)))))))))))
+
+
+(defn swapCallArgs ((term i64) (args i64) (n i64)) i64
+  (match term
+    ((TCall np nl _ _)         (tCall np nl args n))
+    ((TBuiltin np nl _ _)      (tBuiltin np nl args n))
+    ((TTailCall np nl _ _)     (tTailCall np nl args n))
+    (_                         term)))
+
+
+; tagTVar is the synthesized tag-accessor for the Term/TVar variant (same
+; mechanism as tagTEof, used hand-written at line ~1267). Declaration order:
+; TLitInt=0, TVar=1; tagTVar returns 1.
+
+; Walk a Term threading a tEnv; return (Type, rewrittenTerm).
+; Mirror tcExpr's tEnv shape (TLet extends env, TVar reads
+; env, TLambda is the rewrite site). Other arms recurse,
+; computing types when the result needs them, returning the
+; rewritten subterms reassembled into the parent.
+; T15: crwTerm threads `inTail` (mirroring elabExpr/elabLet/elabIf's `tail`
+; param; structurally identical to emitTail's tail-position walk — the
+; three-pass invariant in RC_INJECTION_ENUMERATION.md §4). inTail gates the
+; scope-end drop: a tail-position let-body's drop is suppressed (can't place a
+; drop after a tail call / noreturn arm — verifier error). Sub-position
+; propagation: let-val→0, let-body→inTail; if-cond→0, arms→inTail; switch-scr→0,
+; cases/def→inTail; lambda-body→1 (new function scope); all call args / callee /
+; getField tup → 0 (non-tail). Consume-inc is position-INDEPENDENT (a borrow
+; rebind needs the inc even in tail position, else a tail-callee's drop
+; double-frees the source's value), so it is NOT gated by inTail.
+(defn crwTerm ((t Term) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+  (match t
+    ((TLitInt _)              (tuple (tLong) t))
+    ((TVar np nl)
+      (let ty (tEnvFind env np nl)
+        ; Name not found in env: TVar resolves to top-level or
+        ; was missed by elab. Top-level lookups don't enter
+        ; tEnv; default to Long. typeCheck validates names
+        ; properly post-rewrite.
+        (if (icmpEq ty 0)
+            (tuple (tLong) t)
+            (tuple ty t))))
+    ((TLet np nl val body)
+      (let (vty newVal0) (crwTerm val env fns data 0 borrows be vt transmutes)
+       ; clause (3) consume-inc: borrow producer (heap TVar) → inc.
+       (let newVal (incIfBorrow newVal0 vty)
+        ; T16L M2: decide alias-safety of THIS binding and whether to ELIDE the
+        ; accessor-inc. (rec)/elision: val is a HEAP accessor call (consT) on a
+        ; source g ∈ borrowEnv (C2 aliasSafe(g)), AND this binding is borrow-tail-
+        ; passed-only in the body (C1). If both: rewrite val to the raw getField
+        ; (no inc) and mark the binding alias-safe. base-2: val is a pure rebind of
+        ; an in-env name → alias-safe (no rewrite — incIfBorrow already a no-op-ish
+        ; pass-through, M1 handles its escape). Else: not alias-safe.
+        (let (newVal2 isSafe)
+          (m2Decide np nl val newVal body vt borrows be)
+        ; T17 F2 — the elision drop-suppression. An ELIDED binding (the (rec) case:
+        ; m2Decide rewrote val to a raw getField, so newVal2 != newVal) owns
+        ; NOTHING — the inc that would have made it own a reference was removed. So
+        ; ANY drop on it (scope-end or T16k pre-tail/dead-path) is a spurious dec on
+        ; g's spine → the worker-shape UAF (fired: exit 134). Suppress BOTH drop
+        ; paths for an elided binding. base-2 (M1 rebind: newVal2 == newVal) is
+        ; unaffected — it was never dropped (it aliases an in-env borrow), so the
+        ; guard is a no-op there; only the genuinely-rewritten (rec) elision is
+        ; suppressed. This is the F2 half of the airtight gate (F1 = the elision
+        ; predicate borrowConsumedOnly; C2 = aliasSafe(g), unchanged).
+        (let elided (iand isSafe (icmpEq (icmpEq newVal2 newVal) 0))
+        (let (bty newBody) (crwTerm body
+                                       (tEnvExtend env np nl vty)
+                                       fns data inTail borrows
+                                       (if (icmpEq isSafe 0) be
+                                           (borrowEnvAdd be np nl))
+                                       vt transmutes)
+        ; T18 GATE-B: if this binding is CONSUMED by a consume-transfer call in the
+        ; body, its cells are repurposed into that call's result — the result's drop
+        ; reclaims them, so this binding must NOT also be dropped (else double-free,
+        ; fired exit 135). Suppress its drop, same as `elided` (case E).
+        (let consumedCT (consumedByTransmute newBody np nl transmutes)
+          ; clause (2) scope-end drop, gated by THREE suppression cases plus T17's
+          ; elision-suppression (case D: elided → owns nothing → never drop):
+          ;   inTail=1 (tail-position body — case C, can't place the drop),
+          ;   `_` binder (case A), value escapes via tail spine (case B),
+          ;   elided (case D — T17).
+          (if (iand (icmpEq consumedCT 0)
+               (iand (icmpEq elided 0)
+                (iand (icmpEq inTail 0)
+                 (iand (tyIsDropTracked vty)
+                  (iand (icmpEq (sliceEqCstr np nl (addrOf kwUnderscore)) 0)
+                        (icmpEq (tailEscapes newBody np nl) 0))))))
+              ; T15 scope-end drop (unchanged): inTail=0, tracked, named, non-
+              ; escaping, not-elided, not-consumed-by-transmute → drop at scope-end.
+              (tuple bty (tLet np nl newVal2
+                            (wrapScopeEndDrop np nl vty newBody)))
+              ; T16C caller-side dead-path drop: where T15 SUPPRESSES (inTail=1
+              ; or tail-escapes), a tracked, non-`_`, NON-ELIDED binding may still be
+              ; dead (absent) on some branch of the body — drop it there.
+              ; placeDeadDrop injects a drop at each maximal sub-position where
+              ; (np,nl) is totally absent AND value-emittable (no tail call).
+              ; This is purely ADDITIVE to T15's path (disjoint: the T15 path is
+              ; inTail=0-only; this runs only when that path didn't fire), so no
+              ; double-drop. `_`/untracked/ELIDED/consumed-by-transmute → undropped.
+              (if (iand (icmpEq consumedCT 0)
+                   (iand (icmpEq elided 0)
+                    (iand (tyIsDropTracked vty)
+                          (icmpEq (sliceEqCstr np nl (addrOf kwUnderscore)) 0))))
+                  (tuple bty (tLet np nl newVal2
+                                (placeDeadDropPT np nl vty newBody borrows)))
+                  (tuple bty (tLet np nl newVal2 newBody)))))))))))
+    ((TIf cond th el)
+      (let (_cty newCond) (crwTerm cond env fns data 0 borrows be vt transmutes)
+        (let (tty newTh) (crwTerm th env fns data inTail borrows be vt transmutes)
+          (let (_ety newEl) (crwTerm el env fns data inTail borrows be vt transmutes)
+            (tuple tty (tIf newCond newTh newEl))))))
+    ((TCall np nl args n)
+      ; T16F: per-param arg-inc. Pass the callee's escape-mask; crwTermArgsGo
+      ; incs arg i iff the callee's param i ESCAPES (mask[i]==1). A proven-borrow
+      ; param (mask[i]==0) is NOT inc'd — the +1 borrow-leak elimination. Unknown
+      ; callee → mask 0 → inc all (conservative-to-borrow, = T16d behavior).
+      (let escMask (borrowMaskFor borrows np nl)
+        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes)
+          (let entry (fnFind fns np nl)
+            (let retTy (if (icmpEq entry 0)
+                            (tLong)
+                            (fnSigRet (fnEntrySig entry)))
+              (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1 escMask)
+                (tuple retTy (getField wrapped 0))))))))
+    ((TTailCall np nl args n)
+      ; tail-call args are MOVES (no inc) — incArgs=0, mask irrelevant.
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+        (let entry (fnFind fns np nl)
+          (let retTy (if (icmpEq entry 0)
+                          (tLong)
+                          (fnSigRet (fnEntrySig entry)))
+            (tuple retTy (tTailCall np nl newArgs n))))))
+    ((TSwitch scr cases ncases def)
+      (let (_sty newScr) (crwTerm scr env fns data 0 borrows be vt transmutes)
+        (let newCases (crwTermCases cases ncases env fns data inTail borrows be vt transmutes)
+          (let (dty newDef) (crwTerm def env fns data inTail borrows be vt transmutes)
+            (tuple dty (tSwitch newScr newCases ncases newDef))))))
+    ((TTuple els n)
+      ; raw tuple elements: donation regime, never inc'd (T16d; incing segfaults
+      ; self-compile — the bridged-non-heap hazard). incArgs=0.
+      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes)
+        (tuple (tLong) (tTuple newEls n))))
+    ((TGetField tup idx)
+      (let (_ty newTup) (crwTerm tup env fns data 0 borrows be vt transmutes)
+        (tuple (tLong) (tGetField newTup idx))))
+    ((TAddrOf _ _)            (tuple (prim (ptr)) t))
+    ((TBuiltin np nl args n)
+      ; builtin operands: not inc'd (T16d). incArgs=0.
+      ; stringCopy yields Prim(String) so a TLet-bound copy is drop-tracked.
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+        (let retTy (if (ior (sliceEqCstr np nl (addrOf biStringCopy))
+                            (sliceEqCstr np nl (addrOf biStringCopyValid)))
+                       (prim (string))
+                       (if (ior (sliceEqCstr np nl (addrOf biStringSlice))
+                                (sliceEqCstr np nl (addrOf biViewSlice)))
+                           (prim (stringView))
+                           (tLong)))
+          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0)
+            (tuple retTy (getField wrapped 0))))))
+    ((TFnRef np nl)
+      (let entry (fnFind fns np nl)
+        (let ty (if (icmpEq entry 0)
+                     (tLong)
+                     (fnSigToFnType (fnEntrySig entry)))
+          (tuple ty t))))
+    ((TCallIndirect callee args n)
+      ; indirect callee is unknown at this site (a closure value) → no borrow
+      ; signature available → mask 0 → inc all args (conservative-to-borrow).
+      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
+        (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes)
+          (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
+                          (fnTypeRet cTy)
+                          (tLong))
+            (tuple retTy (tCallIndirect newCallee newArgs n))))))
+    ((TTailCallIndirect callee args n)
+      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
+        (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+          (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
+                          (fnTypeRet cTy)
+                          (tLong))
+            (tuple retTy (tTailCallIndirect newCallee newArgs n))))))
+    ((TLambda lnp lnl line col params ret body _oldCaptures selfNp selfNl)
+      ; T13: capture analysis. The body is walked under a tEnv
+      ; that DOES include the lambda's params (so internal TVars
+      ; to params resolve correctly). Free variables are the
+      ; TVar names found in the body whose tEnv binding is in
+      ; `env` (the enclosing environment) but not in the lambda's
+      ; own params and not top-level.
+      ;
+      ; Recursive structure: walk the body with the lambda's
+      ; param-extended tEnv to rewrite nested TLambdas; collect
+      ; the body's free variables relative to `env`.
+      ;
+      ; T14a: when the source TLambda has selfNp != 0 (a fn-rec
+      ; form), seed the body-walk's tEnv with (selfNp, selfNl,
+      ; ownFnType) so the self-name is treated as a binding
+      ; (not a free variable). The self-name is structurally a
+      ; binding of the closure pointer at runtime; tEnv-seeding
+      ; mirrors how params are seeded — params extend tEnv so
+      ; param TVars don't surface as captures. Without this,
+      ; collectFreeVars would walk the body and find the self-
+      ; name as a TVar reading from `env` (it isn't there) →
+      ; tEnvFind returns 0 → not a capture, which happens to
+      ; be correct, BUT the body's tEnv for nested rewrites
+      ; needs the self-name visible so any inner TLambda that
+      ; references it captures it correctly. Seed bodyEnv (for
+      ; the rewrite walk); collectFreeVars's enclosingEnv stays
+      ; `env` so the self-name doesn't leak into THIS lambda's
+      ; captures list (it's a binding here, not a capture). A
+      ; nested lambda inside body that references the self-name
+      ; sees it via crwTerm's bodyEnv at this level, then —
+      ; recursively — its own crwTerm walk treats bodyEnv as
+      ; its enclosingEnv, so the self-name resolves to
+      ; ownFnType and IS captured by the inner lambda via the
+      ; regular capture-by-value path.
+      (let ownFnType (fnSigToFnType (fnSig params ret (ccTail)))
+        (let bodyEnv0 (tEnvFromParams params 0 (listLen params) env)
+          (let bodyEnv (if (icmpEq selfNp 0)
+                            bodyEnv0
+                            (tEnvExtend bodyEnv0 selfNp selfNl ownFnType))
+            ; lambda body is a NEW function scope — its body is tail-position.
+            ; T16L M2: reset borrowEnv to EMPTY (0) inside the lambda — a binding's
+            ; alias-safety doesn't cross the closure boundary (a captured value's
+            ; disposition isn't this frame's), so prove nothing alias-safe here →
+            ; no elision inside lambdas (sound, conservative; the borrow fixpoint
+            ; for lambda params isn't this `borrows` table's `self` anyway).
+            (let (_bty newBody) (crwTerm body bodyEnv fns data 1 borrows 0 vt transmutes)
+              (let captures (collectFreeVars newBody params env fns data
+                                                (listNew 4))
+                (tuple ownFnType
+                        (tLambda lnp lnl line col params ret newBody
+                                  captures selfNp selfNl))))))))
+    (_                        (tuple (tLong) t))))
+
+
+; crwTermArgs: rewrite call args. `incArgs` is the master gate (1 = this is an
+; inc-eligible non-tail transfer site; 0 = move/donation, never inc). `escMask`
+; is the callee's per-param escape-mask ptr (T16F): when incArgs=1, arg i is
+; inc'd iff escMask[i]==1 (param escapes) OR escMask==0 (unknown callee →
+; conservative inc-all). A proven-borrow param (escMask!=0 ∧ escMask[i]==0) is
+; NOT inc'd — the +1 borrow-leak elimination. `borrows` threads to crwTerm for
+; the recursive rewrite of each arg's subterms.
+(defn crwTermArgs ((args i64) (n i64) (env i64) (fns i64) (data i64)
+                     (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+  (let buf (malloc (imul n 8))
+    (let _ (crwTermArgsGo args n 0 buf env fns data incArgs escMask borrows be vt transmutes)
+      buf)))
+
+
+(defn crwTermArgsGo ((args i64) (n i64) (i i64) (buf i64)
+                       (env i64) (fns i64) (data i64)
+                       (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        ; call args are non-tail positions → inTail 0.
+        (let (aty newA0) (crwTerm a env fns data 0 borrows be vt transmutes)
+          ; T16D arg-pass ownership accounting + T16F borrow-elision:
+          ; inc this arg iff incArgs=1 AND the callee's param i ESCAPES (or the
+          ; callee is unknown, escMask==0 → inc, conservative). A proven-borrow
+          ; param is NOT inc'd (the +1 leak elimination). incIfBorrow still gates
+          ; on heap-type + TVar-producer, so non-heap / owned args never inc.
+          (let doInc (if (icmpEq incArgs 0)
+                          0
+                          (if (icmpEq escMask 0)
+                              1                              ; unknown callee → inc
+                              (loadI64 (iadd escMask (imul i 8))))) ; escape bit
+            (let newA (if (icmpEq doInc 0) newA0 (incIfBorrow newA0 aty))
+              (let _ (storeI64 newA (iadd buf (imul i 8)))
+                (crwTermArgsGo args n (iadd i 1) buf env fns data
+                               incArgs escMask borrows be vt transmutes))))))))
+
+
+(defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+  (crwTermCasesGo cases n 0 (listNew 4) env fns data inTail borrows be vt transmutes))
+
+
+(defn crwTermCasesGo ((cases i64) (n i64) (i i64) (acc i64)
+                        (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        ; switch-case bodies inherit the switch's tail-position.
+        (let (_bty newBody) (crwTerm (caseBody c) env fns data inTail borrows be vt transmutes)
+          (crwTermCasesGo cases n (iadd i 1)
+                           (listPush acc (caseCell (caseTag c) newBody))
+                           env fns data inTail borrows be vt transmutes)))))
+
+
+; T13: collect free variables from a lambda body Term that
+; resolve to enclosing-scope bindings (i.e. captures). Walks
+; the Term tree; on each TVar, if the name isn't in the
+; lambda's own params and IS in `enclosingEnv`, record a
+; (np, nl, type) Param 3-tuple in `acc`. Skip nested-TLambda
+; bodies — those have their own captures populated; their
+; own free variables relative to *this* lambda's enclosing
+; scope are already recorded by the recursive
+; crwTerm/captureRewrite pass at the OUTER level. (T13 doesn't
+; exercise nested lambdas; the conservative skip avoids
+; double-counting if T14+ surfaces them.)
+;
+; Deduplication: skip names already in acc. Multiple
+; references to the same captured name use one slot.
+(defn collectFreeVars ((t Term) (params i64) (enclosingEnv i64)
+                          (fns i64) (data i64) (acc i64)) i64
+  (match t
+    ((TLitInt _)        acc)
+    ((TVar np nl)
+      (if (paramListContains params np nl)
+          acc
+      (if (icmpNe (fnFind fns np nl) 0)
+          acc
+      (if (icmpNe (dataFind data np nl) 0)
+          acc
+      (if (capturesContains acc np nl)
+          acc
+          (let ty (tEnvFind enclosingEnv np nl)
+            (if (icmpEq ty 0)
+                acc
+                (listPush acc (param np nl ty)))))))))
+    ((TLet _ _ val body)
+      (let acc1 (collectFreeVars val params enclosingEnv fns data acc)
+        (collectFreeVars body params enclosingEnv fns data acc1)))
+    ((TIf cond th el)
+      (let acc1 (collectFreeVars cond params enclosingEnv fns data acc)
+        (let acc2 (collectFreeVars th params enclosingEnv fns data acc1)
+          (collectFreeVars el params enclosingEnv fns data acc2))))
+    ((TCall _ _ args n)
+      (collectFreeVarsArgs args n 0 params enclosingEnv fns data acc))
+    ((TTailCall _ _ args n)
+      (collectFreeVarsArgs args n 0 params enclosingEnv fns data acc))
+    ((TSwitch scr cases ncases def)
+      (let acc1 (collectFreeVars scr params enclosingEnv fns data acc)
+        (let acc2 (collectFreeVarsCases cases ncases 0 params enclosingEnv
+                                          fns data acc1)
+          (collectFreeVars def params enclosingEnv fns data acc2))))
+    ((TTuple els n)
+      (collectFreeVarsArgs els n 0 params enclosingEnv fns data acc))
+    ((TGetField tup _)
+      (collectFreeVars tup params enclosingEnv fns data acc))
+    ((TAddrOf _ _)      acc)
+    ((TBuiltin _ _ args n)
+      (collectFreeVarsArgs args n 0 params enclosingEnv fns data acc))
+    ((TFnRef _ _)       acc)
+    ((TCallIndirect callee args n)
+      (let acc1 (collectFreeVars callee params enclosingEnv fns data acc)
+        (collectFreeVarsArgs args n 0 params enclosingEnv fns data acc1)))
+    ((TTailCallIndirect callee args n)
+      (let acc1 (collectFreeVars callee params enclosingEnv fns data acc)
+        (collectFreeVarsArgs args n 0 params enclosingEnv fns data acc1)))
+    ((TLambda _ _ _ _ _ _ _ _ _ _)
+      ; Nested lambda: its own captures field carries its free
+      ; variables relative to ITS enclosing env. From our
+      ; perspective it's a value, not a name reference — no
+      ; capture contribution from walking inside.
+      acc)
+    (_                  acc)))
+
+
+(defn collectFreeVarsArgs ((args i64) (n i64) (i i64) (params i64)
+                              (enclosingEnv i64) (fns i64) (data i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let acc1 (collectFreeVars a params enclosingEnv fns data acc)
+          (collectFreeVarsArgs args n (iadd i 1) params enclosingEnv
+                                  fns data acc1)))))
+
+
+(defn collectFreeVarsCases ((cases i64) (n i64) (i i64) (params i64)
+                               (enclosingEnv i64) (fns i64) (data i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let acc1 (collectFreeVars (caseBody c) params enclosingEnv fns data acc)
+          (collectFreeVarsCases cases n (iadd i 1) params enclosingEnv
+                                   fns data acc1)))))
+
+
+; True iff (np, nl) names a binding in the Param 3-tuple list.
+(defn paramListContains ((params i64) (np i64) (nl i64)) i64
+  (paramListContainsGo params np nl 0 (listLen params)))
+
+
+(defn paramListContainsGo ((params i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let p (listGet params i)
+        (if (sliceEq np nl (pNp p) (pNl p))
+            1
+            (paramListContainsGo params np nl (iadd i 1) n)))))
+
+
+; True iff (np, nl) is already in the captures accumulator.
+; Used for dedup so the same captured name isn't recorded twice.
+(defn capturesContains ((acc i64) (np i64) (nl i64)) i64
+  (paramListContains acc np nl))
+
+
+; T13 (P2): liftLambdas runs after captureRewriteDefns and
+; before typeCheck. Two phases:
+;
+;   Phase 1 — lift TLambdas. Walk every (post-rewrite) user
+;   defn body collecting TLambda nodes; register each as an
+;   FnEntry and DefnEntry. Lifted DefnEntries carry their
+;   captures and takesClosure=1 (set by collectLambdas).
+;
+;   Phase 2 — propagate takesClosure to TFnRef-reachable
+;   user defns. Walk every body in the (now-lifted)
+;   programDefns collecting (np, nl) names that appear in
+;   any TFnRef node. For each (np, nl) that names a user
+;   defn (i.e. a DefnEntry whose body isn't a synthesized
+;   lambda), set takesClosure=1 on that DefnEntry. This is
+;   what makes bufGrowCap's emit-side __closure synthesis
+;   trigger without source-level edits — the T11 dogfood's
+;   TFnRef nodes flag bufGrowCap as TFnRef-reachable.
+;
+;   **Discriminator note (audit-resolved 2026-05-21).** What
+;   takesClosure semantically marks is "called via
+;   TCallIndirect" (the call shape requires the synthesized
+;   __closure parameter so the CLIF sigref matches). Phase 2
+;   uses "appears in TFnRef" as a proxy because in T13.A's
+;   source the two coincide: bufGrowCap is the only TFnRef
+;   target, and every bufGrowCap call goes through
+;   TCallIndirect via the kwBufGrowCap special-case in
+;   elabCall. The proxy diverges in principle if a future
+;   tier introduces a TFnRef-reaching site that doesn't
+;   lead to a TCallIndirect (e.g. a let-bound TFnRef stored
+;   for identity comparison and never called). Not a T13
+;   correctness issue — sets are equal here. A future tier
+;   that surfaces the divergence either tightens the
+;   discriminator or accepts the over-flagging (a defn
+;   marked takesClosure=1 unnecessarily emits a synthesized
+;   block0 Ptr param that's never read; bounded waste).
+(defn liftLambdas ((prog Program)) i64
+  (let oldFns (programFns prog)
+    (let oldDefns (programDefns prog)
+      (let (newFns newDefns) (liftWalkDefns oldDefns 0 (listLen oldDefns)
+                                              oldFns oldDefns)
+        ; Phase 2: propagate takesClosure to TFnRef-reachable
+        ; defns. Walk every body in newDefns, collect TFnRef
+        ; (np, nl) names, then update DefnEntry takesClosure
+        ; flags.
+        (let tfnRefSet (collectTFnRefs newDefns 0 (listLen newDefns) (listNew 4))
+          (let updatedDefns (markTFnRefReachable newDefns 0 (listLen newDefns)
+                                                  (listNew 16) tfnRefSet)
+            (program newFns (programData prog) updatedDefns)))))))
+
+
+; Walk every defn body collecting (np, nl) names that appear
+; in any TFnRef node. Returned list is a Param 3-tuple list
+; with type-slot left as 0 (unused — we only key on np/nl
+; via paramListContains).
+(defn collectTFnRefs ((defns i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let acc1 (collectTFnRefsTerm (defnEntryBody de) acc)
+          (collectTFnRefs defns (iadd i 1) n acc1)))))
+
+
+(defn collectTFnRefsTerm ((t Term) (acc i64)) i64
+  (match t
+    ((TLitInt _)        acc)
+    ((TVar _ _)         acc)
+    ((TLet _ _ val body)
+      (let acc1 (collectTFnRefsTerm val acc)
+        (collectTFnRefsTerm body acc1)))
+    ((TIf cond th el)
+      (let acc1 (collectTFnRefsTerm cond acc)
+        (let acc2 (collectTFnRefsTerm th acc1)
+          (collectTFnRefsTerm el acc2))))
+    ((TCall _ _ args n)
+      (collectTFnRefsArgs args n 0 acc))
+    ((TTailCall _ _ args n)
+      (collectTFnRefsArgs args n 0 acc))
+    ((TSwitch scr cases ncases def)
+      (let acc1 (collectTFnRefsTerm scr acc)
+        (let acc2 (collectTFnRefsCases cases ncases 0 acc1)
+          (collectTFnRefsTerm def acc2))))
+    ((TTuple els n)
+      (collectTFnRefsArgs els n 0 acc))
+    ((TGetField tup _)  (collectTFnRefsTerm tup acc))
+    ((TAddrOf _ _)      acc)
+    ((TBuiltin _ _ args n)
+      (collectTFnRefsArgs args n 0 acc))
+    ((TFnRef np nl)
+      (if (paramListContains acc np nl)
+          acc
+          (listPush acc (param np nl 0))))
+    ((TCallIndirect callee args n)
+      (let acc1 (collectTFnRefsTerm callee acc)
+        (collectTFnRefsArgs args n 0 acc1)))
+    ((TTailCallIndirect callee args n)
+      (let acc1 (collectTFnRefsTerm callee acc)
+        (collectTFnRefsArgs args n 0 acc1)))
+    ((TLambda _ _ _ _ _ _ body _ _ _)
+      ; Walk inside the lambda body too; nested TFnRefs
+      ; surface here even though this lambda itself is
+      ; TLambda-shaped (not TFnRef). At T13 lambda bodies
+      ; lift to top-level defns, so the inner TFnRefs are
+      ; reachable from the lifted defn's body iteration.
+      (collectTFnRefsTerm body acc))
+    (_                  acc)))
+
+
+(defn collectTFnRefsArgs ((args i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let acc1 (collectTFnRefsTerm a acc)
+          (collectTFnRefsArgs args n (iadd i 1) acc1)))))
+
+
+(defn collectTFnRefsCases ((cases i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let acc1 (collectTFnRefsTerm (caseBody c) acc)
+          (collectTFnRefsCases cases n (iadd i 1) acc1)))))
+
+
+; For each DefnEntry, copy with takesClosure updated to
+; reflect TFnRef-reachability. Lifted defns already have
+; takesClosure=1 from collectLambdas; user defns flip from
+; 0 to 1 if their (np, nl) appears in tfnRefSet.
+(defn markTFnRefReachable ((defns i64) (i i64) (n i64) (acc i64) (tfnRefSet i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let already (defnEntryTakesClosure de)
+          (let needsFlag (paramListContains tfnRefSet
+                                              (defnEntryNp de) (defnEntryNl de))
+            (let newFlag (ior already needsFlag)
+              (let de2 (defnEntry (defnEntryNp de) (defnEntryNl de)
+                                    (defnEntryLine de) (defnEntryCol de)
+                                    (defnEntryBody de) (defnEntryCaptures de)
+                                    newFlag
+                                    (defnEntrySelfNp de)
+                                    (defnEntrySelfNl de))
+                (markTFnRefReachable defns (iadd i 1) n
+                                        (listPush acc de2) tfnRefSet))))))))
+
+
+(defn liftWalkDefns ((defns i64) (i i64) (n i64) (fnsAcc i64) (defnsAcc i64)) i64
+  (if (icmpEq i n)
+      (tuple fnsAcc defnsAcc)
+      (let de (listGet defns i)
+        (let body (defnEntryBody de)
+          (let (fns1 defns1) (collectLambdas body fnsAcc defnsAcc)
+            (liftWalkDefns defns (iadd i 1) n fns1 defns1))))))
+
+
+; Walk a Term, accumulating (FnEntry, DefnEntry) for every TLambda.
+; Pre-order, left-to-right; matches collectRefs' shape so the
+; iteration is intuitive and predictable. Each TLambda found pushes
+; a new FnEntry (with the lambda's signature) and a new DefnEntry
+; (with the lambda's body) onto the accumulators.
+;
+; The lambda body itself is recursively walked because nested
+; lambdas would themselves need lifting — though T12 source has no
+; nested lambdas (a no-capture lambda's body can only reference
+; its own parameters and top-level names; references to top-level
+; lambdas through TFnRef-by-name don't introduce nested TLambdas).
+; Future-tier readers: if T13 capture introduces lambda-returning-
+; lambda patterns, a fixpoint extension here lifts them too.
+(defn collectLambdas ((t Term) (fns i64) (defns i64)) i64
+  (match t
+    ((TLitInt _)        (tuple fns defns))
+    ((TVar _ _)         (tuple fns defns))
+    ((TLet _ _ val body)
+      (let (fns1 defns1) (collectLambdas val fns defns)
+        (collectLambdas body fns1 defns1)))
+    ((TIf cond th el)
+      (let (fns1 defns1) (collectLambdas cond fns defns)
+        (let (fns2 defns2) (collectLambdas th fns1 defns1)
+          (collectLambdas el fns2 defns2))))
+    ((TCall _ _ args n)
+      (collectLambdasArgs args n 0 fns defns))
+    ((TTailCall _ _ args n)
+      (collectLambdasArgs args n 0 fns defns))
+    ((TSwitch scr cases n def)
+      (let (fns1 defns1) (collectLambdas scr fns defns)
+        (let (fns2 defns2) (collectLambdasCases cases n 0 fns1 defns1)
+          (collectLambdas def fns2 defns2))))
+    ((TTuple els n)
+      (collectLambdasArgs els n 0 fns defns))
+    ((TGetField tup _)  (collectLambdas tup fns defns))
+    ((TAddrOf _ _)      (tuple fns defns))
+    ((TBuiltin _ _ args n)
+      (collectLambdasArgs args n 0 fns defns))
+    ((TFnRef _ _)       (tuple fns defns))
+    ((TCallIndirect callee args n)
+      (let (fns1 defns1) (collectLambdas callee fns defns)
+        (collectLambdasArgs args n 0 fns1 defns1)))
+    ((TTailCallIndirect callee args n)
+      (let (fns1 defns1) (collectLambdas callee fns defns)
+        (collectLambdasArgs args n 0 fns1 defns1)))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      ; T13 (P2): register the lifted defn. The FnSig stored
+      ; in programFns is the **user-visible** shape — what
+      ; the user wrote, what typeCheck sees, what the FnType
+      ; exposes through tcExpr. No __closure parameter
+      ; appears in the FnSig.
+      ;
+      ; The closure-pointer threading lives entirely on the
+      ; emit side (P2): emitFunction synthesizes a leading
+      ; __closure: Ptr block0 parameter when the DefnEntry's
+      ; takesClosure flag is set, and emitCallIndirectValue
+      ; prepends the closure pointer at every indirect call
+      ; site uniformly. Per audit course-correction
+      ; 2026-05-21: emit-time synthesis preserves user-source
+      ; cleanliness across the closures arc.
+      ;
+      ; takesClosure is set to 1 on lifted defns because
+      ; every lifted lambda is reachable via TFnRef
+      ; (emitLambdaValue routes through emitFnRefByName).
+      ; The lift pre-pass post-step also walks for TFnRef
+      ; nodes and sets takesClosure=1 on any user defn
+      ; whose name appears.
+      ;
+      ; T14a: the lifted DefnEntry carries selfNp/selfNl from
+      ; the source TLambda. typeCheckGo seeds the lifted
+      ; body's tEnv with the self-name → ownFnType (TC-a);
+      ; emitFunction binds the self-name in eenv to the
+      ; closure-pointer vid (R-a). For a non-recursive
+      ; (fn ...) source the values are 0/0 — both consumers
+      ; check the sentinel and skip seeding when 0.
+      (let fns2 (listPush fns
+                  (fnEntry lnp lnl
+                            (fnSig params ret (ccTail))
+                            0))
+        (let defns2 (listPush defns
+                      (defnEntry lnp lnl line col body captures 1
+                                   selfNp selfNl))
+          (collectLambdas body fns2 defns2))))
+    (_                  (tuple fns defns))))
+
+
+(defn collectLambdasArgs ((args i64) (n i64) (i i64) (fns i64) (defns i64)) i64
+  (if (icmpEq i n)
+      (tuple fns defns)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (fns1 defns1) (collectLambdas a fns defns)
+          (collectLambdasArgs args n (iadd i 1) fns1 defns1)))))
+
+
+(defn collectLambdasCases ((cases i64) (n i64) (i i64) (fns i64) (defns i64)) i64
+  (if (icmpEq i n)
+      (tuple fns defns)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let (fns1 defns1) (collectLambdas (caseBody c) fns defns)
+          (collectLambdasCases cases n (iadd i 1) fns1 defns1)))))

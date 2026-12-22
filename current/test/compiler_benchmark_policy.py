@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k3 tier.
+"""Static compiler benchmark record policy checker for the talma_k4 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -234,6 +234,14 @@ def main():
         fail("current/frozen.clif equals the retained baseline seed; new seed expected")
     if current_seed_sha == parent_seed_sha:
         fail("current/frozen.clif equals the retained parent k2 seed; new child seed expected")
+    k3_seed = root / "tiers" / "talma_k3" / "frozen.clif"
+    try:
+        k3_seed_bytes = k3_seed.read_bytes()
+    except OSError as exc:
+        fail(f"cannot read retained k3 seed: {exc}")
+    k3_seed_sha = hashlib.sha256(k3_seed_bytes).hexdigest()
+    if current_seed_sha != k3_seed_sha or k3_seed_sha != "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60":
+        fail(f"current/frozen.clif differs from retained k3 seed: {current_seed_sha} vs {k3_seed_sha}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -285,6 +293,7 @@ def main():
         f"baseline_seed={len(baseline_seed_bytes)}/{baseline_seed_sha[:12]} "
         f"parent_seed={len(parent_seed_bytes)}/{parent_seed_sha[:12]} "
         f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
+        f"k3_seed={len(k3_seed_bytes)}/{k3_seed_sha[:12]} "
         f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
         f"fixture_rows={len(FIXTURE_ROWS)}"
     )

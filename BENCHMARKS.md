@@ -70,6 +70,53 @@ runtime benchmark row, records the decision and probe evidence in
 `tiers/talma_r4/FREEZE_READINESS.md` and `tiers/talma_r4/RESULTS.md`, and makes no
 performance claim.
 
+## k4 tool-shaped pre-tool benchmark workloads
+
+The current `talma_k4` tier rotates `talma_k3` into retained
+`tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every
+compiler source, loader, and seed byte-identical to `tiers/talma_k3/` (copy
+identity 20/20, seed delta 0; current file count 40 files; current seed
+1275431 bytes sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), and
+adds the committed pre-tool workload corpus under `benchmarks/workloads/`
+with five new workloads (`literal_search`, `dir_walk`, `json_filter`,
+`expr_interp`, `sort_map`) and Talma, C, and Rust peers. It adds no compiler
+runtime benchmark row, changes no compiler source or seed, and needs no
+compiler benchmark rerun: the parent-versus-child compiler delta is 0
+(derived) by copy identity 20/20 and seed delta 0, with falsifier any source
+or seed byte difference. Existing byte/word count (`benchmarks/strings/wc_bytes/`)
+and string building/formatting (`benchmarks/strings/build_fmt/`,
+`benchmarks/strings/format_ops/`) are covered without duplicate sources; the
+historical five workloads stay in retained tier records. `F037` and `F051` are
+resolved with evidence in `benchmarks/workloads/README.md`,
+`benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, the five
+workload paths, `current/FREEZE_READINESS.md`, and gate arms `K4b` and `K4c`.
+No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented; these are
+pre-tool candidates under the named-tool-need rule and make no phase-2 tool
+claim. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` remain
+`talma_k5` scope. No timing threshold is a pass/fail rule and no CI job runs
+the N=9 timing pass.
+
+At a glance from `benchmarks/workloads/RESULTS.md` (single host, single
+session, one warm-up, N=9, largest size per workload; ratios use medians;
+output equality checked with `cmp` before timing):
+
+| workload | largest size | Talma med (s) | C-O0 med (s) | C-O2 med (s) | Rust med (s) | T/C-O0 | T/C-O2 | T/Rust | output equality |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| literal_search | 256000000 | 0.415021 | 0.264815 | 0.114751 | 0.214980 | 1.57x | 3.62x | 1.93x | byte-equal (`cmp` exit 0) |
+| dir_walk | 16384 | 0.032148 | 0.016122 | 0.016053 | 0.016100 | 1.99x | 2.00x | 2.00x | byte-equal (`cmp` exit 0) |
+| json_filter | 1600000 | 0.264744 | 0.264793 | 0.114508 | 0.064543 | 1.00x | 2.31x | 4.10x | byte-equal (`cmp` exit 0) |
+| expr_interp | 8000000 | 0.164724 | 0.214912 | 0.114807 | 0.114839 | 0.77x | 1.43x | 1.43x | byte-equal (`cmp` exit 0) |
+| sort_map | 3200000 | 0.314836 | 0.414935 | 0.264699 | 0.264718 | 0.76x | 1.19x | 1.19x | byte-equal (`cmp` exit 0) |
+
+The full conditions, per-size min/median/population-variance tables, scaling
+expectations and falsifiers, peak RSS, output equality, coverage decisions,
+instrument limits, and non-claims are in `benchmarks/workloads/RESULTS.md`
+with protocol in `benchmarks/workloads/README.md`; the checker is
+`current/test/workload_benchmark_policy.py` and the gate arms are `K4a`, `K4b`, `K4c`, `K4d`.
+No performance claim is made beyond the recorded measurements and their
+conditions; no timing threshold is asserted.
+
 ## r5 proxy measurements
 
 r5 proxy headline: `R5-CANON` output equality held across AVL/B-tree/CHAMP/control for all four workloads/distributions/sizes; B-tree set was faster than AVL by more than 10% at the largest size in four of six set configurations (see table/deltas in `tiers/talma_r5/RESULTS.md`). These proxy workloads are prerequisite structure measurements, not phase-2 tool benchmarks and make no performance claim for `bdu` or `bjq`.
@@ -249,26 +296,28 @@ not phase-2 tool benchmarks.
 
 ## k3 literal, tuple, and F3 defect closure
 
-The current `talma_k3` tier rotates `talma_k2` into retained
-`tiers/talma_k2/` (57 previous retained tiers) and changes
-`current/lib/cmp/base.talma` for exact `i64` min decimal formatting and
-`current/lib/cmp/prelude.talma` for the implicit `malloc` extern on
+The retained `talma_k3` tier rotates `talma_k2` into retained
+`tiers/talma_k2/` (57 previous retained tiers) and changed
+`tiers/talma_k3/lib/cmp/base.talma` for exact `i64` min decimal formatting and
+`tiers/talma_k3/lib/cmp/prelude.talma` for the implicit `malloc` extern on
 compiler-synthesized tuple/data/closure allocation through the existing
-name-only prelude dedup path. It resolves `F069`, `F077`, `F013`, and `F061`
+name-only prelude dedup path. It resolved `F069`, `F077`, `F013`, and `F061`
 with before-failing and after-passing reproducers
-`current/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`,
+`tiers/talma_k3/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`,
 interposer and Valgrind evidence with host skips named, and gate arms
-`K3a`-`K3f`. It freezes the new child seed `current/frozen.clif` (1275431 bytes,
-sha256
-`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`),
-keeps parent seed `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
+`K3a`-`K3f`. It froze the child seed `tiers/talma_k3/frozen.clif` (1275431
+bytes, sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), kept
+parent seed `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`), and
-records the parent-versus-child compiler benchmark delta in
-`current/COMPILER_BENCHMARK.md`; every matched metric stays within the 10%
-regression margin and no speedup is claimed. It adds no runtime benchmark row
-and makes no performance claim beyond the recorded compiler baseline
+recorded the parent-versus-child compiler benchmark delta in
+`tiers/talma_k3/COMPILER_BENCHMARK.md`; every matched metric stayed within the
+10% regression margin and no speedup is claimed. It added no runtime benchmark
+row and makes no performance claim beyond the recorded compiler baseline
 measurements; these records are not phase-2 tool benchmarks and assert no
-timing pass/fail threshold. The retained `talma_k2` section below records
+timing pass/fail threshold. The current `talma_k4` tier keeps
+`current/COMPILER_BENCHMARK.md` byte-identical to retained
+`tiers/talma_k3/COMPILER_BENCHMARK.md`. The retained `talma_k2` section below records
 `F020`, `F027`, `F045`, and `F065` resolved with `MFL 5 1 4`, `MFL 1 0 1`, and
 `MFL 17 1 16` parent evidence and child `MALLOC == FREE`, `LIVE == 0`,
 `MALLOC > 0`; retained `tiers/talma_k1/` records the closure intake tier and the
@@ -309,12 +358,14 @@ tiers/talma_k1/frozen.clif`; no matched metric increases above the 10%
 regression margin, the single M=500 negative delta is a parent variance
 outlier already present in the committed baseline (`benchmarks/compiler/RESULTS.md`
 single M=500 variance) and is not claimed as a compiler speedup, and the
-record asserts no timing pass/fail threshold. The current `talma_k3` tier
-records its parent-versus-child delta in `current/COMPILER_BENCHMARK.md`
-using `--parent-seed tiers/talma_k2/frozen.clif`; every matched metric stays
-within the 10% regression margin, no speedup is claimed for small negative
-rows within run variance, and the record asserts no timing pass/fail
-threshold.
+record asserts no timing pass/fail threshold. The retained `talma_k3` tier
+records its parent-versus-child delta in
+`tiers/talma_k3/COMPILER_BENCHMARK.md` using `--parent-seed
+tiers/talma_k2/frozen.clif`; every matched metric stays within the 10%
+regression margin, no speedup is claimed for small negative rows within run
+variance, and the record asserts no timing pass/fail threshold. The current
+`talma_k4` tier makes no compiler source or seed change and places its
+byte-identical copy at `current/COMPILER_BENCHMARK.md`.
 
 Source: `benchmarks/compiler/RESULTS.md` (N=9 best-of-9 with one warm-up,
 empty-process floor 0.001799 s, host `hakim-linux`, kernel

@@ -19,19 +19,28 @@ directories under `arcs/`.
 | `talma_l` | module-loader fix | `talma_l1` |
 | `talma_d` | phase-1 item-4 surface decision | `talma_d1` |
 | `talma_h` | CI and repository hardening | `talma_h1`, `talma_h2`, `talma_h3` |
-| `talma_k` | closure arc leak and bottleneck closures | `talma_k1`, `talma_k2`, `talma_k3` |
+| `talma_k` | closure arc leak and bottleneck closures | `talma_k1`, `talma_k2`, `talma_k3`, `talma_k4` |
 | `talma_tier*` | retained historical tiers | `talma_tier16i`, `talma_tier16k`, `talma_tier17`, `talma_tier18`, `talma_tier21`, `talma_tier22`, `talma_tier23` |
 | `talma_p1a`, `talma_p1b` | parked polymorphism tiers | `talma_p1a`, `talma_p1b` |
 
 ## What is current
 
-The current tier is the directory `current/` (`talma_k3`). It holds the current
-compiler source `current/src/compiler.talma`, the modules under
+The current tier is the directory `current/` (`talma_k4`, 40 files). It holds
+the current compiler source `current/src/compiler.talma`, the modules under
 `current/lib/cmp/`, the seed `current/frozen.clif`, the gates
 `current/check-step.sh` and `current/check-docs.sh`, the records
 `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, and
-`current/COMPILER_BENCHMARK.md`, fixtures under `current/test/`, and the tests.
-The current `talma_k3` tier rotates `talma_k2` to retained
+`current/COMPILER_BENCHMARK.md`, fixtures under `current/test/` including
+`current/test/workload_benchmark_policy.py`, and the tests.
+The current `talma_k4` tier rotates `talma_k3` to retained
+`tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every compiler
+source, loader, and seed byte-identical to `tiers/talma_k3/` (copy identity
+20/20, seed delta 0), adds `benchmarks/workloads/` with the five pre-tool
+workloads and `benchmarks/workloads/RESULTS.md`, resolves `F037` and `F051`,
+and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py`.
+Retained `tiers/talma_k3/` records are `tiers/talma_k3/PROPOSAL.md`,
+`tiers/talma_k3/FREEZE_READINESS.md`, and
+`tiers/talma_k3/COMPILER_BENCHMARK.md`; it rotates `talma_k2` to retained
 `tiers/talma_k2/`, changes `cmp/base` decimal formatting for `i64` min and
 `cmp/prelude` implicit `malloc` extern injection for compiler-synthesized
 tuple/data/closure allocation, closes `F069`, `F077`, `F013`, and `F061` with
@@ -56,7 +65,10 @@ compiler-performance baseline at `benchmarks/compiler/`.
 - Current static documentation, findings, and root-hygiene check:
   `bash current/check-docs.sh`.
 - Current seed: `current/frozen.clif` (1275431 bytes, sha256
-  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`);
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`),
+  byte-identical to retained `tiers/talma_k3/frozen.clif` (copy identity 39/39
+  for retained `tiers/talma_k3/`, compiler source and seed copy identity 20/20,
+  seed delta 0);
   retained `tiers/talma_k2/frozen.clif` preserves the prior 1266105-byte seed
   with sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`,
   and retained `tiers/talma_k1/frozen.clif` preserves the 1,232,448-byte seed
@@ -65,7 +77,8 @@ compiler-performance baseline at `benchmarks/compiler/`.
   a named tool; then item 6 performance primitives when measured; then the
   phase-2 order `bdu`, `bfd`, `bjq`, `bgrep`.
 - Live library and benchmark roots: `stdlib/lib/std/`, `collections/lib/std/`,
-  `platform/lib/`, and `benchmarks/`, including `benchmarks/compiler/`.
+  `platform/lib/`, and `benchmarks/`, including `benchmarks/compiler/` and
+  `benchmarks/workloads/`.
 - Arc records and decision workspaces under `arcs/`: `arcs/compiler/`,
   `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/` with
   `arcs/closure/ARC-PROPOSAL.md`.
@@ -73,8 +86,8 @@ compiler-performance baseline at `benchmarks/compiler/`.
 ## Current tier rotation rule
 
 When a new tier becomes current, the old `current/` is renamed to
-`tiers/<tier-name>/` and the new tier becomes `current/`. The 57 previous retained tiers stay under `tiers/`, including `tiers/talma_k2/`,
-`tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the historical 56 previous retained tiers count is kept in the retained tier records;
+`tiers/<tier-name>/` and the new tier becomes `current/`. The 58 previous retained tiers stay under `tiers/`, including `tiers/talma_k3/`,
+`tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the historical 56 previous retained tiers count is kept in the retained tier records and retained `tiers/talma_k3/` keeps the 57 previous retained tiers count;
 retired tiers and parked arcs stay under `archive/tiers/` and
 `archive/arcs/`. The root library and benchmark roots `stdlib/`, `collections/`,
 `platform/`, and `benchmarks/` stay at the repository root as live code and
@@ -102,11 +115,14 @@ measurement roots.
   `F020`, `F027`, `F045`, and `F065` with
   `tiers/talma_k2/COMPILER_BENCHMARK.md` and gate arms `K2a`-`K2f`, and
   `talma_k3` resolves `F069`, `F077`, `F013`, and `F061` with
-  `current/COMPILER_BENCHMARK.md` and gate arms `K3a`-`K3f`.
+  `tiers/talma_k3/COMPILER_BENCHMARK.md` and gate arms `K3a`-`K3f`, and current
+  `talma_k4` resolves `F037` and `F051` with `benchmarks/workloads/README.md`,
+  `benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`,
+  `current/FREEZE_READINESS.md`, and gate arms `K4a`, `K4b`, `K4c`, `K4d`.
 
 ## Frozen records and archives
 
-The 57 directories under `tiers/` are previous retained tier records with
+The 58 directories under `tiers/` are previous retained tier records with
 `PROPOSAL.md`, `FREEZE_READINESS.md`, `check-step.sh`, and `frozen.clif`. The
 gate chain references their historical paths, so they remain under `tiers/`.
 Arc records and decision workspaces live under `arcs/`: `arcs/compiler/`,

@@ -1,0 +1,310 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(export tokenize)
+
+
+
+
+; ---------------------------------------------------------------------------
+; 7. lexer
+;
+; The lexer threads an immutable state tuple through the source buffer:
+;
+;   (tuple src-ptr src-len byte-offset line col)
+;
+; Each token-producing function takes a state, returns a (state, token)
+; 2-tuple -- except errors, which call lex-die and never return.
+;
+; The output of the lexer is a list of Token tuples (see the tag table in
+; the README). Tokens carry (line, col) for error reporting; the byte
+; ranges they refer to (TInt's value, TIdent's bytes) live either inline
+; (TInt) or as (ptr, len) into the original source buffer (TIdent,
+; TString).
+; ---------------------------------------------------------------------------
+
+; Lexer state accessors.
+(defn lsSrc ((s i64)) i64 (getField s 0))
+
+(defn lsEnd ((s i64)) i64 (getField s 1))
+   ; one past last valid offset
+(defn lsOff ((s i64)) i64 (getField s 2))
+
+(defn lsLine ((s i64)) i64 (getField s 3))
+
+(defn lsCol  ((s i64)) i64 (getField s 4))
+
+
+; Make an initial lexer state from a (ptr, len) source.
+(defn lsMake ((ptr i64) (len i64)) i64
+  (tuple ptr len 0 1 1))
+
+
+; True iff there's at least one byte left.
+(defn lsHas ((s i64)) i64 (icmpLt (lsOff s) (lsEnd s)))
+
+
+; Peek the byte at the current offset, or -1 at EOF.
+(defn lsPeek ((s i64)) i64
+  (if (lsHas s)
+      (loadI8 (iadd (lsSrc s) (lsOff s)))
+      -1))
+
+
+; Peek the byte at offset+k, or -1 if out of range.
+(defn lsPeekAt ((s i64) (k i64)) i64
+  (let i (iadd (lsOff s) k)
+    (if (icmpLt i (lsEnd s))
+        (loadI8 (iadd (lsSrc s) i))
+        -1)))
+
+
+; Consume one byte, returning the new state. Updates line/col: a 0x0a
+; (LF) advances line, resets col to 1; everything else just bumps col.
+; Caller is responsible for not calling at EOF.
+(defn lsAdvance ((s i64)) i64
+  (let b (loadI8 (iadd (lsSrc s) (lsOff s)))
+    (if (icmpEq b 10)
+        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (iadd (lsLine s) 1) 1)
+        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (lsLine s) (iadd (lsCol s) 1)))))
+
+
+; Character class predicates. T1 only deals with ASCII inside source
+; (non-ASCII bytes inside string literals are rejected; outside literals
+; the lexer doesn't care because it operates byte-wise).
+(defn isDigit ((b i64)) i64
+  (iand (icmpGe b 48) (icmpLe b 57)))
+
+
+(defn isHexDigit ((b i64)) i64
+  (ior (isDigit b)
+       (ior (iand (icmpGe b 65) (icmpLe b 70))
+            (iand (icmpGe b 97) (icmpLe b 102)))))
+
+
+(defn hexValue ((b i64)) i64
+  (if (isDigit b)
+      (isub b 48)
+      (if (icmpLe b 70)
+          (iadd (isub b 65) 10)
+          (iadd (isub b 97) 10))))
+
+
+(defn isIdentStart ((b i64)) i64
+  (ior (iand (icmpGe b 97) (icmpLe b 122))      ; a-z
+       (ior (iand (icmpGe b 65) (icmpLe b 90))  ; A-Z
+            (icmpEq b 95))))
+                     ; _
+
+(defn isIdentChar ((b i64)) i64
+  (ior (isIdentStart b)
+       (ior (isDigit b)
+            (icmpEq b 45))))
+                     ; -
+
+(defn isWhitespace ((b i64)) i64
+  (ior (icmpEq b 32)                             ; space
+       (ior (icmpEq b 9)                         ; tab
+            (ior (icmpEq b 13)                   ; CR
+                 (icmpEq b 10)))))
+               ; LF
+
+; Skip whitespace and `;`-line comments. Returns a new state pointing at
+; the first significant byte (or EOF).
+(defn lsSkipTrivia ((s i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      s
+      (let b (lsPeek s)
+        (if (isWhitespace b)
+            (lsSkipTrivia (lsAdvance s))
+            (if (icmpEq b 59)                    ; ';'
+                (lsSkipTrivia (lsSkipLineComment s))
+                s)))))
+
+
+(defn lsSkipLineComment ((s i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      s
+      (let b (lsPeek s)
+        (if (icmpEq b 10)
+            s
+            (lsSkipLineComment (lsAdvance s))))))
+
+
+; Token constructors and accessors are synthesized by the (data Token ...)
+; declaration in section 3. Constructors: tLParen, tRParen, tLBracket,
+; tRBracket, tInt, tString, tIdent, tEof. Accessors: tLParenLine, tIntValue,
+; tStringPtr, etc. All read slot 0 for the tag (no shared tokTag accessor
+; since each variant has its own).
+
+; Lex one token from state `s`. Returns a 2-tuple (new-state, token).
+; The wrapper that produces a list of tokens lives below.
+(defn lexOne ((s i64)) i64
+  (let s1 (lsSkipTrivia s)
+    (let line (lsLine s1)
+      (let col (lsCol s1)
+        (if (icmpEq (lsHas s1) 0)
+            (tuple (lsAdvanceNoop s1) (tEof line col))
+            (lexOneGo s1 line col (lsPeek s1)))))))
+
+
+; Identity-like state op for the EOF case. We can't return s1 directly
+; from the if-branch because the typed shape needs to match the other
+; branch (a 2-tuple), so we wrap it.
+(defn lsAdvanceNoop ((s i64)) i64 s)
+
+
+; Dispatch on the first byte. Each branch returns a (state, token) tuple.
+; The body is a sequence of unary tag-checks followed by a default-error
+; tail. Written as a flat switch-style chain rather than nested `if`s
+; would have been cleaner, but T1's `switch` only matches integer tags
+; against the scrutinee -- and our scrutinee IS an integer byte, so we
+; can use it directly.
+(defn lexOneGo ((s i64) (line i64) (col i64) (b i64)) i64
+  (switch b
+    ((40 (tuple (lsAdvance s) (tLParen   line col)))
+     (41 (tuple (lsAdvance s) (tRParen   line col)))
+     (91 (tuple (lsAdvance s) (tLBracket line col)))
+     (93 (tuple (lsAdvance s) (tRBracket line col)))
+     (34 (lexString s line col))
+     (45 (lexAfterMinus s line col)))
+    (lexOneDefault s line col b)))
+
+
+; Default branch of lex-one-go's switch. Handles digits and idents (which
+; are class-based, not single-byte literals) and falls through to a hard
+; error for any unrecognized byte.
+(defn lexOneDefault ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (isDigit b)
+      (lexInt s line col 0)
+      (if (isIdentStart b)
+          (lexIdent s line col)
+          (lexDie line col (addrOf errBadByte)))))
+
+
+; A `-` is part of a negative integer iff the next byte is a digit;
+; otherwise it's not a legal token (per T0's rule).
+(defn lexAfterMinus ((s i64) (line i64) (col i64)) i64
+  (let s1 (lsAdvance s)
+    (if (isDigit (lsPeek s1))
+        (lexInt s1 line col 1)
+        (lexDie line col (addrOf errBareMinus)))))
+
+
+; Integer literal. `negative` is 0 or 1; the leading `-` (if any) was
+; already consumed by lex-after-minus. Decimal by default; `0x` switches
+; to hex.
+(defn lexInt ((s i64) (line i64) (col i64) (negative i64)) i64
+  (let b0 (lsPeek s)
+    (if (iand (icmpEq b0 48)                     ; '0'
+              (lexIntIsX (lsPeekAt s 1)))
+        (lexHex (lsAdvance (lsAdvance s)) line col negative)
+        (lexDec s line col negative 0))))
+
+
+(defn lexIntIsX ((b i64)) i64
+  (ior (icmpEq b 120) (icmpEq b 88)))
+           ; 'x' or 'X'
+
+(defn lexDec ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (let b (lsPeek s)
+    (if (isDigit b)
+        (lexDec (lsAdvance s) line col negative
+                 (iadd (imul acc 10) (isub b 48)))
+        (lexIntFinish s line col negative acc))))
+
+
+(defn lexHex ((s i64) (line i64) (col i64) (negative i64)) i64
+  (if (icmpEq (isHexDigit (lsPeek s)) 0)
+      (lexDie line col (addrOf errHexEmpty))
+      (lexHexGo s line col negative 0)))
+
+
+(defn lexHexGo ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (let b (lsPeek s)
+    (if (isHexDigit b)
+        (lexHexGo (lsAdvance s) line col negative
+                    (iadd (imul acc 16) (hexValue b)))
+        (lexIntFinish s line col negative acc))))
+
+
+(defn lexIntFinish ((s i64) (line i64) (col i64) (negative i64) (acc i64)) i64
+  (if (isIdentChar (lsPeek s))
+      (lexDie line col (addrOf errIntThenId))
+      (let v (if (icmpEq negative 0) acc (ineg acc))
+        (tuple s (tInt line col v)))))
+
+
+; Identifier: ident-start, then any number of ident-chars. The token's
+; (ptr, len) point into the original source buffer.
+(defn lexIdent ((s i64) (line i64) (col i64)) i64
+  (let startOff (lsOff s)
+    (let s2 (lexIdentRest s)
+      (tuple s2
+             (tIdent line col
+                       (iadd (lsSrc s) startOff)
+                       (isub (lsOff s2) startOff))))))
+
+
+(defn lexIdentRest ((s i64)) i64
+  (if (isIdentChar (lsPeek s))
+      (lexIdentRest (lsAdvance s))
+      s))
+
+
+; String literal: opening `"` is at the cursor. We lex until the closing
+; quote, decoding the four legal escapes (\n \0 \\ \") into a fresh byte
+; buffer (we can't slice the source because escapes require translation).
+(defn lexString ((s i64) (line i64) (col i64)) i64
+  (let s1 (lsAdvance s)                          ; consume opening "
+    (let b0 (bufNew 16)
+      (lexStringGo s1 line col b0))))
+
+
+(defn lexStringGo ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      (lexDie line col (addrOf errUntermStr))
+      (lexStringStep s line col b (lsPeek s))))
+
+
+(defn lexStringStep ((s i64) (line i64) (col i64) (b i64) (byte i64)) i64
+  (if (icmpEq byte 34)                           ; '"' -- close
+      (tuple (lsAdvance s) (tString line col (bufData b) (bufLen b)))
+      (if (icmpEq byte 10)                       ; LF inside string
+          (lexDie (lsLine s) (lsCol s) (addrOf errNewlineStr))
+          (if (icmpGt byte 127)
+              (lexDie (lsLine s) (lsCol s) (addrOf errNonAscii))
+              (if (icmpEq byte 92)               ; '\\' -- escape
+                  (lexStringEscape (lsAdvance s) line col b)
+                  (lexStringGo (lsAdvance s) line col (bufPush b byte)))))))
+
+
+(defn lexStringEscape ((s i64) (line i64) (col i64) (b i64)) i64
+  (if (icmpEq (lsHas s) 0)
+      (lexDie line col (addrOf errUntermStr))
+      (let nxt (lsPeek s)
+        (if (icmpEq nxt 110)                     ; 'n' → 0x0a
+            (lexStringGo (lsAdvance s) line col (bufPush b 10))
+            (if (icmpEq nxt 48)                  ; '0' → 0x00
+                (lexStringGo (lsAdvance s) line col (bufPush b 0))
+                (if (icmpEq nxt 92)              ; '\\'
+                    (lexStringGo (lsAdvance s) line col (bufPush b 92))
+                    (if (icmpEq nxt 34)          ; '"'
+                        (lexStringGo (lsAdvance s) line col (bufPush b 34))
+                        (lexDie (lsLine s) (lsCol s)
+                                 (addrOf errBadEscape)))))))))
+
+
+; Tokenize an entire source buffer. Returns a list of Token tuples
+; including the trailing TEof.
+(defn tokenize ((src i64) (len i64)) i64
+  (tokenizeGo (lsMake src len) (listNew 64)))
+
+
+(defn tokenizeGo ((s i64) (acc i64)) i64
+  (let (s2 tok) (lexOne s)
+    (let acc2 (listPush acc tok)
+      (if (icmpEq (tagOf tok) (tagTEof))
+          acc2
+          (tokenizeGo s2 acc2)))))

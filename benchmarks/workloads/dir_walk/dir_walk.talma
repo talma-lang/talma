@@ -1,0 +1,132 @@
+; dir_walk -- recursive directory walk with regular-file count and size sum.
+;
+; argv[1] is the root path of a deterministically generated temporary tree
+; (created by benchmarks/workloads/run.sh). The walker counts directories
+; including the root, counts regular files, and sums st_size of regular
+; files. Output is independent of the temporary path:
+;
+;   "<files> <dirs> <bytes>\n"
+;
+; Uses the live std/dir, std/stat, and std/path modules unchanged. Each
+; statPath call returns a one-cell Stat value, consistent with the recorded
+; F008/F029 observation; this workload does not close those rows.
+
+(use "std/args")
+(use "std/dir")
+(use "std/stat")
+(use "std/path")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(bytes outbuf "................................................................")
+(bytes pathLevels "x")
+
+(defn isDot ((name ptr) (nlen i64)) i64
+  (if (icmpEq nlen 1)
+      (icmpEq (iand (loadI8 name) 255) 46)
+      (if (icmpEq nlen 2)
+          (iand (icmpEq (iand (loadI8 name) 255) 46)
+                (icmpEq (iand (loadI8 (iadd name 1)) 255) 46))
+          0)))
+
+; Layout of acc (24 bytes): dirs at 0, files at 8, bytes at 16.
+(defn walkEntries ((h i64) (path ptr) (pathLen i64) (depth i64)
+                   (pathBufs ptr) (nameBuf ptr) (acc ptr)) i64
+  (let r (dirNextInto h nameBuf 255)
+    (if (icmpEq r -1)
+        (let _ (dirClose h) 0)
+        (if (icmpLt r 0)
+            (let _ (dirClose h) -1)
+            (let nlen (ishr r 8)
+              (if (icmpEq (isDot nameBuf nlen) 1)
+                  (walkEntries h path pathLen depth pathBufs nameBuf acc)
+                  (if (icmpGe depth 16)
+                      (let _ (dirClose h) -1)
+                      (let child (iadd pathBufs (imul (iadd depth 1) 4096))
+                        (let clen (pathJoin path pathLen nameBuf nlen child 4095)
+                          (if (icmpLt clen 0)
+                              (let _ (dirClose h) -1)
+                              (let s (statPath child clen)
+                                (let v (match s
+                                  ((MkStat st sz md bl)
+                                    (if (icmpNe st 0)
+                                        (let _ (dirClose h) -1)
+                                        (if (icmpEq (statIsDir md) 1)
+                                            (let rc (walkDir child clen (iadd depth 1) pathBufs nameBuf acc)
+                                              (if (icmpEq rc 0)
+                                                  (walkEntries h path pathLen depth pathBufs nameBuf acc)
+                                                  -1))
+                                            (if (icmpEq (statIsReg md) 1)
+                                                (let _ (storeI64 (iadd (loadI64 (iadd acc 8)) 1) (iadd acc 8))
+                                                  (let _ (storeI64 (iadd (loadI64 (iadd acc 16)) sz) (iadd acc 16))
+                                                    (walkEntries h path pathLen depth pathBufs nameBuf acc)))
+                                                (walkEntries h path pathLen depth pathBufs nameBuf acc)))))
+                                  (_ (let _ (dirClose h) -1)))
+                                  v))))))))))))
+
+(defn walkDir ((path ptr) (pathLen i64) (depth i64)
+               (pathBufs ptr) (nameBuf ptr) (acc ptr)) i64
+  (if (icmpGt depth 16)
+      -1
+      (let h (dirOpen path pathLen)
+        (if (icmpLt h 0)
+            -1
+            (let _ (storeI64 (iadd (loadI64 acc) 1) acc)
+              (walkEntries h path pathLen depth pathBufs nameBuf acc))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn appSpNum ((p ptr) (at i64) (n i64)) i64
+  (let _ (storeI8 32 (iadd p at))
+    (appNum p (iadd at 1) n)))
+
+(defn emit ((ob ptr) (acc ptr)) i64
+  (let a1 (appNum ob 0 (loadI64 (iadd acc 8)))
+    (let a2 (appSpNum ob a1 (loadI64 acc))
+      (let a3 (appSpNum ob a2 (loadI64 (iadd acc 16)))
+        (let _ (storeI8 10 (iadd ob a3))
+          (iadd a3 1))))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let root (malloc 4096)
+    (let rlen (argInto argc argv 1 root 4095)
+      (if (icmpLt rlen 0)
+          (exit 2)
+          (let paths (malloc (imul 17 4096))
+            (let name (malloc 300)
+              (let acc (malloc 24)
+                (let _ (storeI64 0 acc)
+                  (let _ (storeI64 0 (iadd acc 8))
+                    (let _ (storeI64 0 (iadd acc 16))
+                      (let rc (walkDir root rlen 0 paths name acc)
+                        (if (icmpNe rc 0)
+                            (exit 1)
+                            (let ob (malloc 128)
+                              (let k (emit ob acc)
+                                (let _ (write 1 ob k)
+                                  (let _ (free ob)
+                                    (let _ (free acc)
+                                      (let _ (free name)
+                                        (let _ (free paths)
+                                          (let _ (free root)
+                                            (exit 0)))))))))))))))))))))

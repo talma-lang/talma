@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static closure-arc policy checker for the talma_k3 tier.
+"""Static closure-arc policy checker for the talma_k4 tier.
 
 Checks the closure arc proposal, the tracked findings rows for the first
 closure increment and the tuple row, and the current tier freeze record for
@@ -74,6 +74,13 @@ FREEZE_TOKENS = (
     "benchmarks/compiler/RESULTS.md", "reopen", "pinned k1", "30/30",
     "DOCS POLICY OK", "CLOSURE POLICY OK", "ROOT HYGIENE OK",
     "no performance claim",
+    "talma_k4", "tiers/talma_k3/", "benchmarks/workloads/",
+    "benchmarks/workloads/README.md", "benchmarks/workloads/RESULTS.md",
+    "benchmarks/workloads/run.sh", "current/test/workload_benchmark_policy.py",
+    "F037", "F051", "K4a", "K4b", "K4c", "K4d",
+    "copy identity 39/39", "40 files", "58", "pre-tool",
+    "no timing threshold", "no phase-2 tool claim",
+    "benchmarks/compiler/RESULTS.md",
 )
 
 TIMING_PATTERNS = (
@@ -201,6 +208,19 @@ def main():
         for token in (
             "benchmarks/compiler/RESULTS.md", "current/FREEZE_READINESS.md",
             "arcs/closure/ARC-PROPOSAL.md", "151192", "114703032", "Reopen",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+    for rid in ("F037", "F051"):
+        row = by_id[rid]
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in (
+            "current/FREEZE_READINESS.md", "benchmarks/workloads/README.md",
+            "benchmarks/workloads/RESULTS.md", "benchmarks/workloads/run.sh",
+            "benchmarks/workloads/literal_search/", "benchmarks/workloads/dir_walk/",
+            "benchmarks/workloads/json_filter/", "benchmarks/workloads/expr_interp/",
+            "benchmarks/workloads/sort_map/", "K4b", "K4c", "talma_k5",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")

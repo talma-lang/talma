@@ -1,0 +1,218 @@
+; json_filter -- deterministic JSON generation, fixture-local parse, and
+; numeric field filter.
+;
+; Each record is generated in the same byte form in Talma, C, and Rust:
+;
+;   {"id":<i>,"score":<s>,"tag":"t\"<d>\u0030","nest":{"x":<x>,"y":<y>}}
+;
+; with s = (i*37+11) % 1000, d = i % 10, x = (i*13+5) % 17, y = (i*7+9) % 13.
+; The array is parsed by a fixture-local parser that handles string escapes
+; (\" and \uXXXX for this ASCII corpus) and nested objects. Records with
+; score % 11 == 3 are selected. Output:
+;
+;   "<count> <acc>\n"
+;
+; where acc folds (id + score + x + y + decoded-tag-length) as
+; acc = (acc*31 + sum) & 65535. Size is argv[1] record count.
+
+(use "std/args")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(bytes argbuf "................................................................")
+(bytes jtmp "........")
+(bytes jout "................")
+
+(bytes gOpen "{\"id\":\0")
+(bytes gScore ",\"score\":\0")
+(bytes gTag ",\"tag\":\"t\\\"\0")
+(bytes gUni "\\u0030\"\0")
+(bytes gNest ",\"nest\":{\"x\":\0")
+(bytes gY ",\"y\":\0")
+(bytes gEnd "}}\0")
+
+(bytes pOpen "[\0")
+(bytes pOpenId "{\"id\":\0")
+(bytes pScore ",\"score\":\0")
+(bytes pTag ",\"tag\":\"\0")
+(bytes pNest ",\"nest\":{\"x\":\0")
+(bytes pY ",\"y\":\0")
+(bytes pEnd "}}\0")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn parseSize ((argc i32) (argv ptr)) i64
+  (let n (argInto argc argv 1 (addrOf argbuf) 63)
+    (if (icmpLt n 0) (exit 2)
+      (let v (argGo n 0 0) v))))
+
+(defn argGo ((n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n) acc
+    (let b (isub (jb (addrOf argbuf) i) 48)
+      (if (ior (icmpLt b 0) (icmpGt b 9))
+          (exit 2)
+          (argGo n (iadd i 1) (iadd (imul acc 10) b))))))
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+
+(defn genGo ((buf ptr) (at i64) (i i64) (m i64)) i64
+  (if (icmpGe i m) at
+    (let a0 (if (icmpGt i 0)
+                (let _ (storeI8 44 (iadd buf at)) (iadd at 1))
+                at)
+      (let a1 (appStr buf a0 (addrOf gOpen))
+        (let a2 (appNum buf a1 i)
+          (let a3 (appStr buf a2 (addrOf gScore))
+            (let a4 (appNum buf a3 (irem (iadd (imul i 37) 11) 1000))
+              (let a5 (appStr buf a4 (addrOf gTag))
+                (let a6 (appNum buf a5 (irem i 10))
+                  (let a7 (appStr buf a6 (addrOf gUni))
+                    (let a8 (appStr buf a7 (addrOf gNest))
+                      (let a9 (appNum buf a8 (irem (iadd (imul i 13) 5) 17))
+                        (let a10 (appStr buf a9 (addrOf gY))
+                          (let a11 (appNum buf a10 (irem (iadd (imul i 7) 9) 13))
+                            (let a12 (appStr buf a11 (addrOf gEnd))
+                              (genGo buf a12 (iadd i 1) m))))))))))))))))
+
+(defn jExpect ((p ptr) (i i64) (lit ptr) (k i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpEq (jb p (iadd i k)) lb)
+            (jExpect p i lit (iadd k 1))
+            -1))))
+
+(defn jNumGo ((p ptr) (i i64) (acc i64) (digits i64)) i64
+  (let b (jb p i)
+    (if (iand (icmpGe b 48) (icmpLe b 57))
+        (jNumGo p (iadd i 1) (iadd (imul acc 10) (isub b 48)) (iadd digits 1))
+        (if (icmpEq digits 0)
+            -1
+            (let _ (storeI64 acc (addrOf jtmp))
+              i)))))
+
+(defn jStrGo ((p ptr) (i i64) (decoded i64)) i64
+  (let b (jb p i)
+    (if (icmpEq b 34)
+        (let _ (storeI64 decoded (addrOf jtmp))
+          (iadd i 1))
+        (if (icmpEq b 92)
+            (let e (jb p (iadd i 1))
+              (if (icmpEq e 117)
+                  (let end (iadd i 6)
+                    (let ok (jHex4 p (iadd i 2) 0)
+                      (if (icmpEq ok 0) -1 (jStrGo p end (iadd decoded 1)))))
+                  (if (icmpEq e 0) -1 (jStrGo p (iadd i 2) (iadd decoded 1)))))
+            (if (icmpEq b 0)
+                -1
+                (jStrGo p (iadd i 1) (iadd decoded 1)))))))
+
+(defn jHex4 ((p ptr) (i i64) (k i64)) i64
+  (if (icmpEq k 4) 1
+    (let b (jb p (iadd i k))
+      (if (iand (icmpGe b 48) (icmpLe b 57))
+          (jHex4 p i (iadd k 1))
+          (if (iand (icmpGe b 97) (icmpLe b 102))
+              (jHex4 p i (iadd k 1))
+              (if (iand (icmpGe b 65) (icmpLe b 70))
+                  (jHex4 p i (iadd k 1))
+                  0))))))
+
+(defn jRec ((p ptr) (i i64)) i64
+  (let i0 (jExpect p i (addrOf pOpenId) 0)
+    (if (icmpLt i0 0) -1
+      (let i1 (jNumGo p i0 0 0)
+        (if (icmpLt i1 0) -1
+          (let id (loadI64 (addrOf jtmp))
+            (let i2 (jExpect p i1 (addrOf pScore) 0)
+              (if (icmpLt i2 0) -1
+                (let i3 (jNumGo p i2 0 0)
+                  (if (icmpLt i3 0) -1
+                    (let score (loadI64 (addrOf jtmp))
+                      (let i4 (jExpect p i3 (addrOf pTag) 0)
+                        (if (icmpLt i4 0) -1
+                          (let i5 (jStrGo p i4 0)
+                            (if (icmpLt i5 0) -1
+                              (let taglen (loadI64 (addrOf jtmp))
+                                (let i6 (jExpect p i5 (addrOf pNest) 0)
+                                  (if (icmpLt i6 0) -1
+                                    (let i7 (jNumGo p i6 0 0)
+                                      (if (icmpLt i7 0) -1
+                                        (let x (loadI64 (addrOf jtmp))
+                                          (let i8 (jExpect p i7 (addrOf pY) 0)
+                                            (if (icmpLt i8 0) -1
+                                              (let i9 (jNumGo p i8 0 0)
+                                                (if (icmpLt i9 0) -1
+                                                  (let y (loadI64 (addrOf jtmp))
+                                                    (let i10 (jExpect p i9 (addrOf pEnd) 0)
+                                                      (if (icmpLt i10 0) -1
+                                                        (let _ (if (icmpEq (irem score 11) 3)
+                                                                  (let c (loadI64 (addrOf jout))
+                                                                    (let a (loadI64 (iadd (addrOf jout) 8))
+                                                                      (let sum (iadd (iadd (iadd id score) (iadd x y)) taglen)
+                                                                        (let _ (storeI64 (iadd c 1) (addrOf jout))
+                                                                          (storeI64 (iand (iadd (imul a 31) sum) 65535) (iadd (addrOf jout) 8))))))
+                                                                  0)
+                                                          i10)))))))))))))))))))))))))))))
+
+(defn jArrayGo ((p ptr) (i i64) (count i64) (n i64)) i64
+  (let e (jRec p i)
+    (if (icmpLt e 0) -1
+      (if (icmpGe (iadd count 1) n)
+          (if (icmpEq (jb p e) 93) (iadd e 1) -1)
+          (if (icmpEq (jb p e) 44)
+              (jArrayGo p (iadd e 1) (iadd count 1) n)
+              -1)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let m (parseSize argc argv)
+    (if (icmpLe m 0) (exit 2)
+      (let cap (iadd (imul m 128) 64)
+        (let buf (malloc cap)
+          (let _ (storeI8 91 (iadd buf 0))
+            (let end0 (genGo buf 1 0 m)
+              (let _ (storeI8 93 (iadd buf end0))
+                (let genLen (iadd end0 1)
+                  (let _ (storeI64 0 (addrOf jout))
+                    (let _ (storeI64 0 (iadd (addrOf jout) 8))
+                      (let p1 (jExpect buf 0 (addrOf pOpen) 0)
+                        (let end1 (if (icmpLt p1 0) -1 (jArrayGo buf p1 0 m))
+                          (if (icmpNe end1 genLen)
+                              (exit 1)
+                              (let ob (malloc 64)
+                                (let a1 (appNum ob 0 (loadI64 (addrOf jout)))
+                                  (let _ (storeI8 32 (iadd ob a1))
+                                    (let a2 (appNum ob (iadd a1 1) (loadI64 (iadd (addrOf jout) 8)))
+                                      (let _ (storeI8 10 (iadd ob a2))
+                                        (let k (iadd a2 1)
+                                          (let _ (write 1 ob k)
+                                            (let _ (free ob)
+                                              (let _ (free buf)
+                                                (exit 0))))))))))))))))))))))))
