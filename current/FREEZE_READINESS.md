@@ -120,7 +120,8 @@ b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k3
 cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k3/test/f069_i64min.talma
 adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k3/test/f077_tuple_no_malloc.talma
 f375472923780f547253a4f243783bea7bb29bd647613bbd560bf0be27d2837e  tiers/talma_k3/test/findings_policy.py
-62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k3/test/owned_diag_helper_param.talma```
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k3/test/owned_diag_helper_param.talma
+```
 
 ## No compiler source or seed change
 
@@ -282,12 +283,18 @@ is made beyond the recorded measurements and their conditions.
 
 ## Retained talma_k3 baseline detail
 
+> Historical snapshot of the retained `talma_k3` tier at its freeze. In this
+> subsection, `current/`, `current tier`, and `current/...` paths refer to
+> `talma_k3` as it stood at that freeze, not to the current `talma_k4` tier.
+> Live retained evidence paths are under `tiers/talma_k3/`.
+
 
 Built from `tiers/talma_k2/frozen.clif`; inherited s1-s4, m1-m8, c1-c7,
 o1-o6, r1-r10, x1, l1, x2-x7, d1, h1, h2, h3, k1, and k2 gates, the model
 corpus, old-root hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed
-points stay green on the x86_64 host. This is the as-built record for
-`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`. The tier rotates
+points stay green on the x86_64 host. At the talma_k3 freeze this was the as-built record for the then-current tier
+records, retained as `tiers/talma_k3/PROPOSAL.md` and
+`tiers/talma_k3/FREEZE_READINESS.md`. The tier rotates
 `talma_k2` to retained `tiers/talma_k2/`, changes the compiler sources
 `current/lib/cmp/base.talma` and `current/lib/cmp/prelude.talma`, freezes the
 new child seed, closes `F069`, `F077`, `F013`, and `F061`, and records the
@@ -301,7 +308,7 @@ instrument, conditions, and output; `(derived)` when it names premises and the
 step; `(hypothesis)` when it names the observation that would settle it.
 Load-bearing claims carry a falsifier.
 
-## Baseline facts
+### Baseline facts
 
 - Baseline commit `8ed55ee3099a86f07c658baf4448fed63ee1d59c` on `main`, clean
   tree; `tiers/talma_k2/` did not exist; local `current/` was `talma_k2` with
@@ -321,7 +328,7 @@ Load-bearing claims carry a falsifier.
   `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`), and
   retained `tiers/talma_h3/` has 29 files; retained `tiers/talma_h2/` has 28
   files and `tiers/talma_h1/` has 27 files.
-- Current tier `talma_k3` at `current/` has 39 files. The two changed compiler
+- At the talma_k3 freeze, current tier `talma_k3` at then-current `current/` had 39 files. The two changed compiler
   sources are `current/lib/cmp/base.talma` (sha256
   `939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c`) and
   `current/lib/cmp/prelude.talma` (sha256
@@ -348,7 +355,7 @@ Load-bearing claims carry a falsifier.
   `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
   `docs/FINDINGS.md` has `rows=77` and `closure=1`.
 
-## Rotation, copy identity, pins, and file list
+### Rotation, copy identity, pins, and file list
 
 `(measured)` `tiers/talma_k2/` is a byte-identical copy of baseline `current/`
 (35 files, modes preserved): `cmp -s` exits 0 for all 35 files and every sha256
@@ -358,7 +365,7 @@ files match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
 `tiers/talma_k1/` files match pinned k1 (30/30), and all 35 `tiers/talma_k2/`
 files match pinned k2 (35/35); `D1_HASHES rows=35` and 32 `talma_d1` files stay
 unchanged, the model corpus stays green, and old-root hashes stay unchanged.
-The current file list is 39 files: the 35 carried files plus
+The talma_k3 file list at its freeze was 39 files: the 35 carried files plus
 `current/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`.
 The historical 56 previous retained tiers count remains in retained records,
 the retained `talma_k1` freeze had 30 files, and the retained `talma_k2`
@@ -405,7 +412,7 @@ f12132241708db27aefa671e33dee9f22043c39aa3f2ddca546f29aab68c94b3  tiers/talma_k2
 62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k2/test/owned_diag_helper_param.talma
 ```
 
-## Before-failing and after-passing evidence
+### Before-failing and after-passing evidence
 
 `(measured)` Parent compiler `P` was built from
 `tiers/talma_k2/frozen.clif` with `assembler/target/release/talma_assembler`
@@ -475,7 +482,7 @@ Valgrind cannot see reference-count imbalance that nets to zero and provides
 no timing claim; peak RSS includes the loader and runtime; self-compile
 equality measures determinism and self-reproduction only.
 
-## Fire-on-fault arms
+### Fire-on-fault arms
 
 `(measured)` `current/check-step.sh` retains the inherited h1/h2/h3/k1/k2 pins,
 model corpus, old-root and frozen-record checks, and the inherited arms K1a,
@@ -535,7 +542,7 @@ closures keep `F020`, `F027`, `F045`, and `F065` resolved with parent `MFL 5 1
 `K2a`-`K2f`; retained `talma_k1` changed no compiler source and closed the
 CHAMP and compiler-buffer rows.
 
-## Compiler benchmark parent-versus-child delta
+### Compiler benchmark parent-versus-child delta
 
 `(measured)` Command:
 `bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k2/frozen.clif --out current/COMPILER_BENCHMARK.md`
@@ -563,12 +570,12 @@ speedup is claimed. The full record is `current/COMPILER_BENCHMARK.md`, and
 complexity is documented in `current/PROPOSAL.md` with premises, step, and
 falsifier.
 
-## Policies, docs, local gate timing, and CI projection
+### Policies, docs, local gate timing, and CI projection
 
 `(measured)` `bash current/check-docs.sh` exits 0 and prints
 `DOCS POLICY OK`, `COMPILER BENCHMARK POLICY OK`,
 `FINDINGS POLICY OK: rows=77 sources=prereqs=51,compiler=25,closure=1`,
-`CLOSURE POLICY OK`, and `ROOT HYGIENE OK: ... tiers=57 arcs=5 ...`.
+`CLOSURE POLICY OK`, and `ROOT HYGIENE OK: ... tiers=57 arcs=5 ...` at the talma_k3 freeze.
 The checker set is `current/test/findings_policy.py`,
 `tools/root_hygiene.py`, `current/test/compiler_benchmark_policy.py`,
 `current/test/closure_policy.py`, and `current/test/docs_policy.py`; no runtime
@@ -590,12 +597,12 @@ is below 13 minutes and the 16-minute 80% ceiling (960 s), and projected
 under 5 s static addition; no CI job runs N=9 timing, asserts a wall-clock
 value, or asserts a timing pass/fail threshold.
 
-## Carried notes and tracked findings
+### Carried notes and tracked findings
 
 `(measured)` Instrument references are `benchmarks/compiler/README.md` and
 `benchmarks/compiler/RESULTS.md`; the retained `talma_k2` fixtures keep
 `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` parent evidence,
-and the current `talma_k3` fixtures record `MFL 1 1 0`, `MFL 2 2 0`, and
+and the retained `talma_k3` fixtures record `MFL 1 1 0`, `MFL 2 2 0`, and
 `MFL 3 0 3`; these records are not phase-2 tool benchmarks.
 
 `(derived)` This tier adds no runtime benchmark row and its records are not

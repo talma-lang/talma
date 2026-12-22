@@ -240,6 +240,11 @@ row is deleted.
 
 ## Retained talma_k3 baseline detail
 
+> Historical snapshot of the retained `talma_k3` tier at its freeze. In this
+> subsection, `current/`, `current tier`, and `current/...` paths refer to
+> `talma_k3` as it stood at that freeze, not to the current `talma_k4` tier.
+> Live retained evidence paths are under `tiers/talma_k3/`.
+
 
 As-built proposal for the closure-arc literal, tuple, and F3 defect closure
 tier: rotate `talma_k2` to retained `tiers/talma_k2/`, change the compiler
@@ -251,16 +256,17 @@ name-only prelude dedup path), freeze the new child seed, close `F069`,
 interposer and Valgrind evidence with host skips named, fire-on-fault arms
 `K3a`-`K3f`, and record the parent-versus-child compiler benchmark delta. The
 parent tier is `talma_k2`; the baseline is `main` at
-`8ed55ee3099a86f07c658baf4448fed63ee1d59c`, clean tree. This record is
-`current/PROPOSAL.md`; tier evidence is recorded in
-`current/FREEZE_READINESS.md` and `current/COMPILER_BENCHMARK.md`.
+`8ed55ee3099a86f07c658baf4448fed63ee1d59c`, clean tree. At the talma_k3
+freeze this record was at then-current `current/PROPOSAL.md`, with evidence in
+then-current tier records retained as `tiers/talma_k3/FREEZE_READINESS.md`
+and `tiers/talma_k3/COMPILER_BENCHMARK.md`.
 
 **Evidence labels.** A claim is `(measured)` when it names the command,
 instrument, conditions, and output; `(derived)` when it names premises and the
 step; `(hypothesis)` when it names the observation that would settle it.
 Load-bearing claims carry a falsifier.
 
-## Baseline and scope
+### Baseline and scope
 
 `(measured)` At baseline `8ed55ee3099a86f07c658baf4448fed63ee1d59c`, `current/`
 is `talma_k2` with 35 files; `current/frozen.clif` is 1266105 bytes with sha256
@@ -285,7 +291,7 @@ plus `current/COMPILER_BENCHMARK.md`. No `arcs/**` record, `STATE.md`,
 `.github/workflows/ci.yml`, `benchmarks/compiler/RESULTS.md`, frozen tier
 other than the new copy, or archive changes.
 
-## Rotation and copy identity
+### Rotation and copy identity
 
 `(measured)` All thirty-five `tiers/talma_k2/` files match the baseline
 `current/` tree byte-for-byte with modes preserved (copy identity 35/35). The
@@ -323,7 +329,7 @@ clif_B -> B -> clif_C` yields `clif_A == clif_B` and `cmp` exit 0 between
 any other compiler source differs, `clif_B != clif_C`, or the seed size or
 hash differs.
 
-## Compiler changes and derived complexity
+### Compiler changes and derived complexity
 
 `(derived)` In `current/lib/cmp/base.talma`, `bufPushDec` keeps the zero and
 non-negative paths and routes negative values to `bufPushDecNeg`, which recurses
@@ -359,7 +365,7 @@ a tuple/data/closure program without a `malloc` extern still crashes or has no
 with no allocation emits an unused `malloc` declaration, or explicit
 `(malloc ...)` without an extern compiles.
 
-## Findings closure and benchmark margin
+### Findings closure and benchmark margin
 
 `(measured)` `docs/FINDINGS.md` keeps all 76 carried rows mapped exactly once
 plus `F077` with source `closure:1` (`rows=77
@@ -413,7 +419,7 @@ baseline `benchmarks/compiler/RESULTS.md` is unchanged and its provenance is
 verified against retained `tiers/talma_k1/`. Falsifier: any relative delta
 above 10%, or a missing required benchmark field.
 
-## Non-claims and CI projection
+### Non-claims and CI projection
 
 `(derived)` `talma_k3` adds no runtime benchmark row and makes no performance
 claim beyond the recorded compiler baseline and delta measurements; these
@@ -443,7 +449,7 @@ under the 12-minute 80% ceiling. Falsifier: local full-gate addition exceeds
 than 5 seconds, or a wall-clock pass/fail assertion is introduced. No CI job
 runs N=9 timing or asserts a wall-clock threshold.
 
-## Retained closure evidence
+### Retained closure evidence
 
 `(derived)` Retained closure evidence from `talma_k1` and `talma_k2` stays
 referenced through `benchmarks/compiler/README.md`, `benchmarks/compiler/RESULTS.md`,

@@ -296,26 +296,28 @@ not phase-2 tool benchmarks.
 
 ## k3 literal, tuple, and F3 defect closure
 
-The current `talma_k3` tier rotates `talma_k2` into retained
-`tiers/talma_k2/` (57 previous retained tiers) and changes
-`current/lib/cmp/base.talma` for exact `i64` min decimal formatting and
-`current/lib/cmp/prelude.talma` for the implicit `malloc` extern on
+The retained `talma_k3` tier rotates `talma_k2` into retained
+`tiers/talma_k2/` (57 previous retained tiers) and changed
+`tiers/talma_k3/lib/cmp/base.talma` for exact `i64` min decimal formatting and
+`tiers/talma_k3/lib/cmp/prelude.talma` for the implicit `malloc` extern on
 compiler-synthesized tuple/data/closure allocation through the existing
-name-only prelude dedup path. It resolves `F069`, `F077`, `F013`, and `F061`
+name-only prelude dedup path. It resolved `F069`, `F077`, `F013`, and `F061`
 with before-failing and after-passing reproducers
-`current/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`,
+`tiers/talma_k3/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`,
 interposer and Valgrind evidence with host skips named, and gate arms
-`K3a`-`K3f`. It freezes the new child seed `current/frozen.clif` (1275431 bytes,
-sha256
-`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`),
-keeps parent seed `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
+`K3a`-`K3f`. It froze the child seed `tiers/talma_k3/frozen.clif` (1275431
+bytes, sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), kept
+parent seed `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`), and
-records the parent-versus-child compiler benchmark delta in
-`current/COMPILER_BENCHMARK.md`; every matched metric stays within the 10%
-regression margin and no speedup is claimed. It adds no runtime benchmark row
-and makes no performance claim beyond the recorded compiler baseline
+recorded the parent-versus-child compiler benchmark delta in
+`tiers/talma_k3/COMPILER_BENCHMARK.md`; every matched metric stayed within the
+10% regression margin and no speedup is claimed. It added no runtime benchmark
+row and makes no performance claim beyond the recorded compiler baseline
 measurements; these records are not phase-2 tool benchmarks and assert no
-timing pass/fail threshold. The retained `talma_k2` section below records
+timing pass/fail threshold. The current `talma_k4` tier keeps
+`current/COMPILER_BENCHMARK.md` byte-identical to retained
+`tiers/talma_k3/COMPILER_BENCHMARK.md`. The retained `talma_k2` section below records
 `F020`, `F027`, `F045`, and `F065` resolved with `MFL 5 1 4`, `MFL 1 0 1`, and
 `MFL 17 1 16` parent evidence and child `MALLOC == FREE`, `LIVE == 0`,
 `MALLOC > 0`; retained `tiers/talma_k1/` records the closure intake tier and the
@@ -356,12 +358,14 @@ tiers/talma_k1/frozen.clif`; no matched metric increases above the 10%
 regression margin, the single M=500 negative delta is a parent variance
 outlier already present in the committed baseline (`benchmarks/compiler/RESULTS.md`
 single M=500 variance) and is not claimed as a compiler speedup, and the
-record asserts no timing pass/fail threshold. The current `talma_k3` tier
-records its parent-versus-child delta in `current/COMPILER_BENCHMARK.md`
-using `--parent-seed tiers/talma_k2/frozen.clif`; every matched metric stays
-within the 10% regression margin, no speedup is claimed for small negative
-rows within run variance, and the record asserts no timing pass/fail
-threshold.
+record asserts no timing pass/fail threshold. The retained `talma_k3` tier
+records its parent-versus-child delta in
+`tiers/talma_k3/COMPILER_BENCHMARK.md` using `--parent-seed
+tiers/talma_k2/frozen.clif`; every matched metric stays within the 10%
+regression margin, no speedup is claimed for small negative rows within run
+variance, and the record asserts no timing pass/fail threshold. The current
+`talma_k4` tier makes no compiler source or seed change and places its
+byte-identical copy at `current/COMPILER_BENCHMARK.md`.
 
 Source: `benchmarks/compiler/RESULTS.md` (N=9 best-of-9 with one warm-up,
 empty-process floor 0.001799 s, host `hakim-linux`, kernel

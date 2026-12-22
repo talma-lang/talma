@@ -92,14 +92,14 @@ target to the features the tools need.
   `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and
   records the parent-versus-child delta in
   `tiers/talma_k2/COMPILER_BENCHMARK.md`;
-  the current `talma_k3` tier (`current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`) rotates `talma_k2` to `tiers/talma_k2/`,
+  the retained `talma_k3` tier (`tiers/talma_k3/PROPOSAL.md`,
+  `tiers/talma_k3/FREEZE_READINESS.md`) rotates `talma_k2` to `tiers/talma_k2/`,
   changes `cmp/base` decimal formatting for `i64` min and `cmp/prelude`
   implicit `malloc` extern injection, resolves `F069`, `F077`, `F013`, and
   `F061` with gate arms `K3a`-`K3f`, freezes seed 1275431 bytes sha256
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
-  records the parent-versus-child delta in `current/COMPILER_BENCHMARK.md`
-  at its freeze;
+  records the parent-versus-child delta in
+  `tiers/talma_k3/COMPILER_BENCHMARK.md`;
   the current `talma_k4` tier (`current/PROPOSAL.md`,
   `current/FREEZE_READINESS.md`) rotates `talma_k3` to retained
   `tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every
@@ -110,8 +110,9 @@ target to the features the tools need.
   resolves `F037` and `F051` with recorded evidence, and adds gate arms
   `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py` without
   implementing a phase-2 tool; `benchmarks/compiler/RESULTS.md` stays
-  unchanged and no compiler benchmark rerun applies because the derived
-  parent-versus-child delta is 0. Phase 1 item 5 is next under the
+  unchanged, `current/COMPILER_BENCHMARK.md` stays byte-identical to retained
+  `tiers/talma_k3/COMPILER_BENCHMARK.md`, and no compiler benchmark rerun
+  applies because the derived parent-versus-child delta is 0. Phase 1 item 5 is next under the
   named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
   retained, inherited gates remain green, and no performance claim is made.
   The tier map holds 58 previous retained tiers including `tiers/talma_k3/`;

@@ -65,7 +65,7 @@ The full document map is in `docs/INDEX.md`.
   with before-failing and after-passing reproducers, interposer and Valgrind
   evidence with host skips named, and gate arms `K3a`-`K3f`, and records the
   parent-versus-child compiler benchmark delta in
-  `current/COMPILER_BENCHMARK.md` at its freeze. Retained `tiers/talma_k2/` rotates
+  `tiers/talma_k3/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k2/` rotates
   `talma_k1` to retained `tiers/talma_k1/`, closes `F020`, `F027`, `F045`, and
   `F065` with gate arms `K2a`-`K2f`, and preserves the prior closure evidence.
   Retained `tiers/talma_k1/` opens
