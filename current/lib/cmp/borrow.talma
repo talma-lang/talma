@@ -155,6 +155,21 @@
 ; evidence"; a 1 means "escapes, or could not be proven borrow". Conservative-
 ; at-convergence = escape: an unknown callee (calleeParamEscapes→1) forces
 ; escape, never a borrow guess.
+; A direct synthesized talmaIncRc call bound as a let value creates an extra
+; reference for an alias binding; it does not move the original binding's owned
+; reference. Recognize that shape at the TLet arm so dead-drop placement can
+; drop the original binding after the incremented alias finishes.
+(defn incAliasOfVar ((val i64) (np i64) (nl i64)) i64
+  (match val
+    ((TCall cnp cnl args n)
+      (if (iand (icmpEq n 1) (sliceEqCstr cnp cnl (addrOf synthIncRc)))
+          (let a (loadI64 args)
+            (if (iand (icmpEq (tagOf a) (tagTVar))
+                      (sliceEq np nl (tVarNp a) (tVarNl a)))
+                1 0))
+          0))
+    (_ 0)))
+
 (defn paramEscapesFix ((t i64) (np i64) (nl i64) (sigs i64)) i64
   (match t
     ((TLitInt _)                 0)
@@ -168,8 +183,10 @@
       (if (iand (icmpEq (tagOf val) (tagTVar))
                 (sliceEq np nl (tVarNp val) (tVarNl val)))
           (paramEscapesFix body bnp bnl sigs)
-          (ior (paramEscapesFix val np nl sigs)
-               (paramEscapesFix body np nl sigs))))
+          (if (icmpEq (incAliasOfVar val np nl) 1)
+              (paramEscapesFix body np nl sigs)
+              (ior (paramEscapesFix val np nl sigs)
+                   (paramEscapesFix body np nl sigs)))))
     ((TIf cond th el)            (ior (paramEscapesFix cond np nl sigs)
                                   (ior (paramEscapesFix th np nl sigs)
                                        (paramEscapesFix el np nl sigs))))

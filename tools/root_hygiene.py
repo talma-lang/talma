@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k4 tier.
+"""Root hygiene checker for the talma_k5 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -25,7 +25,7 @@ ACTIVE_TIERS = (
     "talma_x1", "talma_l1", "talma_x2", "talma_x3",
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
-    "talma_k3",
+    "talma_k3", "talma_k4",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -143,6 +143,24 @@ README_TOKENS = (
     "K4c",
     "K4d",
     "current/test/workload_benchmark_policy.py",
+    "talma_k5",
+    "tiers/talma_k4/",
+    "59 previous retained tiers",
+    "42 files",
+    "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "F078",
+    "closure:2",
+    "K5a",
+    "K5b",
+    "K5c",
+    "arcs/closure/ARC-AMENDMENT.md",
+    "talma_k6",
+    "borrow.talma",
+    "tiers/talma_k4/PROPOSAL.md",
+    "tiers/talma_k4/FREEZE_READINESS.md",
+    "tiers/talma_k4/COMPILER_BENCHMARK.md",
+    "tiers/talma_k4/frozen.clif",
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
@@ -195,6 +213,21 @@ ARCHIVE_TOKENS = (
     "K4c",
     "K4d",
     "current/test/workload_benchmark_policy.py",
+    "talma_k5",
+    "tiers/talma_k4/",
+    "59 previous retained tiers",
+    "42 files",
+    "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "F078",
+    "closure:2",
+    "K5a",
+    "K5b",
+    "K5c",
+    "arcs/closure/ARC-AMENDMENT.md",
+    "talma_k6",
+    "borrow.talma",
+    "58 previous retained tiers",
 )
 REQUIRED_ARCHIVE_ROWS = (
     "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",

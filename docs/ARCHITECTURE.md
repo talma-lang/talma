@@ -12,21 +12,31 @@ tiers stay under `archive/tiers/`.
 - Current frozen seed: `current/frozen.clif`.
 - Current gate: `bash current/check-step.sh`; static documentation, findings,
   and root-hygiene check: `bash current/check-docs.sh`.
-- Current tier records: `current/PROPOSAL.md` and
-  `current/FREEZE_READINESS.md`; the current `talma_k4` tier rotates
-  `talma_k3` to retained `tiers/talma_k3/` (39 files, 58 previous retained
-  tiers), changes no compiler source, loader, or seed (copy identity 20/20,
-  seed delta 0; retained `tiers/talma_k3/` copy identity 39/39; current tree 40 files), adds `benchmarks/workloads/` with the
+- Current tier records: `current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`, and `current/COMPILER_BENCHMARK.md`; the
+  current `talma_k5` tier rotates
+  `talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59
+  previous retained tiers), changes only `current/lib/cmp/borrow.talma` in
+  the compiler source, regenerates `current/frozen.clif` to 1277522 bytes with
+  sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`,
+  adds `current/test/f078_stat_binding_drop.talma` and
+  `current/test/f078_nested_let_control.talma`, records `F078` (`closure:2`),
+  adds `arcs/closure/ARC-AMENDMENT.md`, and adds gate arms `K5a`, `K5b`,
+  `K5c`; `F008` and `F029` stay `documented` and their one-cell `Stat`
+  measurement/re-justification moves to `talma_k6`. Retained
+  `tiers/talma_k4/` rotates `talma_k3` to retained `tiers/talma_k3/` (39
+  files, 58 previous retained tiers, copy identity 39/39), keeps every compiler source, loader,
+  and seed byte-identical to `tiers/talma_k3/` (copy identity 20/20, seed
+  delta 0; 40 files at its freeze), adds `benchmarks/workloads/` with the
   five pre-tool workloads, resolves `F037` and `F051`, and adds gate arms
-  `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py`. Retained
-  `tiers/talma_k3/` changes
+  `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py`.
+  Retained `tiers/talma_k3/` changes
   `cmp/base` decimal formatting for `i64` min and `cmp/prelude` implicit
   `malloc` extern injection for compiler-synthesized tuple/data/closure
   allocation, closes `F069`, `F077`, `F013`, and `F061` with gate arms
   `K3a`-`K3f`, freezes the 1275431-byte seed with sha256
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
-  records the delta in `tiers/talma_k3/COMPILER_BENCHMARK.md` (byte-identical
-  to `current/COMPILER_BENCHMARK.md`). Retained
+  records the delta in `tiers/talma_k3/COMPILER_BENCHMARK.md`. Retained
   `tiers/talma_k2/` changes `cmp/borrow`, `cmp/rc`, and `cmp/reuse` drop
   placement and literal temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field
   exclusion preserves the recorded Array/Buffer non-fire contract), closes
@@ -79,6 +89,9 @@ Links for the module graph and compiler records:
 - `arcs/compiler/ARC-AMENDMENT.md`: ladder amendment inserting `talma_l1`.
 - `arcs/closure/ARC-PROPOSAL.md`: closure arc proposal and staged leak and
   bottleneck closure roadmap.
+- `arcs/closure/ARC-AMENDMENT.md`: stage split adding the `talma_k5`
+  compiler RC/drop-placement closure for `F078` and moving the bottleneck
+  measurement and closure record stage to `talma_k6`.
 - `tiers/talma_r8/COMPILER-INVENTORY.md`: read-only compiler structure and
   ownership inventory.
 - `docs/TOOL_LANGUAGE_PLAN.md`: project direction, phase order, and scope
@@ -102,19 +115,22 @@ Links for the module graph and compiler records:
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_k4`, 40 files), including its
-  compiler source, modules, seed, gates, records, tests, and
-  `current/test/workload_benchmark_policy.py`.
-- `tiers/` holds the 58 previous retained tiers, including `tiers/talma_k3/`,
-  `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and
-  `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the
-  historical 56 previous retained tiers count stays recorded in retained tiers
-  and retained `tiers/talma_k3/` keeps the 57 previous retained tiers count.
+- `current/` holds the current tier (`talma_k5`, 42 files), including its
+  compiler source, modules, seed, gates, records, tests, the `F078` fixtures,
+  and `current/test/workload_benchmark_policy.py`.
+- `tiers/` holds the 59 previous retained tiers, including `tiers/talma_k4/`,
+  `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`,
+  `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates,
+  seeds, and sources; the historical 56 previous retained tiers count stays
+  recorded in retained tiers, retained `tiers/talma_k3/` keeps the 57
+  previous retained tiers count, and retained `tiers/talma_k4/` records the
+  58 previous retained tiers count at its freeze.
 - `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
   `archive/README.md` maps the old paths to those archive paths.
 - `arcs/` holds the remaining arc records and decision workspaces:
   `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and
-  `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md`.
+  `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md` and
+  `arcs/closure/ARC-AMENDMENT.md`.
 
 Rotation rule: when a new tier becomes current, the old `current/` is renamed
 to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers

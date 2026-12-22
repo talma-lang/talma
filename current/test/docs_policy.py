@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k4 tier.
+"""Static documentation policy checker for the talma_k5 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -214,6 +214,21 @@ README_TOKENS = (
     'benchmarks/workloads/README.md',
     'benchmarks/workloads/RESULTS.md',
     'benchmarks/workloads/run.sh',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 ARCHITECTURE_TOKENS = (
@@ -282,6 +297,21 @@ ARCHITECTURE_TOKENS = (
     'benchmarks/workloads/README.md',
     'benchmarks/workloads/run.sh',
     'benchmarks/workloads/RESULTS.md',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 BENCHMARK_TOKENS = (
@@ -414,6 +444,7 @@ BENCHMARK_TOKENS = (
     'K4c',
     'K4d',
     'current/test/workload_benchmark_policy.py',
+    '## k5 compiler RC/drop-placement closure',
     '## k4 tool-shaped pre-tool benchmark workloads',
     'benchmarks/workloads/',
     'benchmarks/workloads/README.md',
@@ -424,6 +455,21 @@ BENCHMARK_TOKENS = (
     'pre-tool',
     'byte-equal',
     'seed delta 0',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 ARCHIVE_TOKENS = (
@@ -507,6 +553,21 @@ ARCHIVE_TOKENS = (
     'tiers/talma_k3/FREEZE_READINESS.md',
     'tiers/talma_k3/COMPILER_BENCHMARK.md',
     'tiers/talma_k3/frozen.clif',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 PERFORMANCE_TOKENS = (
@@ -799,6 +860,21 @@ PLAN_TOKENS = (
     'benchmarks/workloads/run.sh',
     'benchmarks/workloads/RESULTS.md',
     'no phase-2 tool',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 FINDINGS_TOKENS = (
     '# Tracked findings register',
@@ -874,6 +950,21 @@ FINDINGS_TOKENS = (
     'benchmarks/workloads/RESULTS.md',
     'benchmarks/workloads/run.sh',
     'pre-tool',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 README_NEGATIVE_TOKENS = (
@@ -954,6 +1045,21 @@ START_TOKENS = (
     'benchmarks/workloads/README.md',
     'benchmarks/workloads/run.sh',
     'benchmarks/workloads/RESULTS.md',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 TIERS_TOKENS = (
@@ -1023,6 +1129,21 @@ TIERS_TOKENS = (
     'tiers/talma_k3/frozen.clif',
     'benchmarks/workloads/',
     'benchmarks/workloads/',
+    'talma_k5',
+    'tiers/talma_k4/',
+    '59 previous retained tiers',
+    '42 files',
+    '1277522',
+    '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F078',
+    'closure:2',
+    'K5a',
+    'K5b',
+    'K5c',
+    'arcs/closure/ARC-AMENDMENT.md',
+    'talma_k6',
+    'borrow.talma',
+    'copy identity 40/40',
 )
 
 INDEX_TOKENS = (

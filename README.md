@@ -27,7 +27,7 @@ The repository root keeps the gate entrypoints and supporting directories. Tier 
 
 ## Current state
 
-Talma is self-hosting and fixed-point checked. The current tier is `talma_k4`, the tool-shaped pre-tool benchmark corpus tier that rotates `talma_k3` to retained `tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every compiler source, loader, and seed byte-identical to `tiers/talma_k3/` (copy identity 20/20, seed delta 0; current seed 1275431 bytes, sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), adds the five committed pre-tool workloads under `benchmarks/workloads/` with Talma, C, and Rust peers, protocol, runner, and `benchmarks/workloads/RESULTS.md`, resolves `F037` and `F051` with recorded evidence, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and the checker `current/test/workload_benchmark_policy.py`. Retained `tiers/talma_k3/` is the literal, tuple, and F3 defect closure tier that rotates `talma_k2` to retained `tiers/talma_k2/`, fixes `bufPushDec` decimal formatting of `i64` min in `cmp/base` and the implicit `malloc` extern for compiler-synthesized tuple/data/closure allocation in `cmp/prelude`, resolves `F069`, `F077`, `F013`, and `F061` with before-failing and after-passing fixtures, interposer and Valgrind evidence, and gate arms `K3a`-`K3f`, and records the parent-versus-child compiler benchmark delta in `tiers/talma_k3/COMPILER_BENCHMARK.md` (the current `current/COMPILER_BENCHMARK.md` copy is byte-identical). Retained `tiers/talma_k2/` rotates `talma_k1` to retained `tiers/talma_k1/` and closed `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f` and seed 1266105 bytes sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` stay recorded. The current correctness gate is `bash current/check-step.sh`; the current frozen seed is `current/frozen.clif` (1275431 bytes, sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`).
+Talma is self-hosting and fixed-point checked. The current tier is `talma_k5`, the compiler RC/drop-placement closure tier that rotates `talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous retained tiers in the current map), changes only `current/lib/cmp/borrow.talma` in the compiler source so dead-drop placement drops the original `statPath` binding as well as the incremented alias, regenerates `current/frozen.clif` to 1277522 bytes with sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`, adds `current/test/f078_stat_binding_drop.talma` and `current/test/f078_nested_let_control.talma`, records `F078` with source `closure:2` and status `resolved`, adds gate arms `K5a`, `K5b`, and `K5c`, and records `arcs/closure/ARC-AMENDMENT.md` splitting the bottleneck measurement and closure record stage to `talma_k6`. `F008` and `F029` stay `documented`; their one-cell `Stat` measurement/re-justification moves to `talma_k6`. Retained `tiers/talma_k4/` is the tool-shaped pre-tool benchmark corpus tier that rotates `talma_k3` to retained `tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every compiler source, loader, and seed byte-identical to `tiers/talma_k3/` (copy identity 20/20, seed delta 0; 40 files at its freeze; seed 1275431 bytes, sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), adds the five committed pre-tool workloads under `benchmarks/workloads/` with Talma, C, and Rust peers, protocol, runner, and `benchmarks/workloads/RESULTS.md`, resolves `F037` and `F051` with recorded evidence, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and the checker `current/test/workload_benchmark_policy.py`; retained records are `tiers/talma_k4/PROPOSAL.md`, `tiers/talma_k4/FREEZE_READINESS.md`, `tiers/talma_k4/COMPILER_BENCHMARK.md`, and `tiers/talma_k4/frozen.clif`. Retained `tiers/talma_k3/` is the literal, tuple, and F3 defect closure tier that rotates `talma_k2` to retained `tiers/talma_k2/`, fixes `bufPushDec` decimal formatting of `i64` min in `cmp/base` and the implicit `malloc` extern for compiler-synthesized tuple/data/closure allocation in `cmp/prelude`, resolves `F069`, `F077`, `F013`, and `F061` with before-failing and after-passing fixtures, interposer and Valgrind evidence, and gate arms `K3a`-`K3f`, and records the parent-versus-child compiler benchmark delta in `tiers/talma_k3/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k2/` rotates `talma_k1` to retained `tiers/talma_k1/` and closed `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f` and seed 1266105 bytes sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` stay recorded. The current correctness gate is `bash current/check-step.sh`; the current frozen seed is `current/frozen.clif` (1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`).
 
 Phase 1 items 1–4 are complete. Current development is phase 1 item 5, tool libraries only as needed by a named tool, followed by item 6 performance primitives when measured and the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep`. No performance claim is made. The detailed state and links to closure records are in [docs/START_HERE.md](docs/START_HERE.md) and [docs/INDEX.md](docs/INDEX.md).
 
@@ -49,10 +49,10 @@ The reading path starts at [docs/START_HERE.md](docs/START_HERE.md), [docs/TIERS
 
 ## Repository layout
 
-- `current/` holds the current tier (`talma_k4`, 40 files): `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`, records, `current/COMPILER_BENCHMARK.md`, fixtures, tests, and `current/test/workload_benchmark_policy.py`.
-- `tiers/` holds the 58 previous retained tiers, including `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; [docs/TIERS.md](docs/TIERS.md) explains the prefixes, the current tier, and the rotation rule.
+- `current/` holds the current tier (`talma_k5`, 42 files): `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`, records, `current/COMPILER_BENCHMARK.md`, fixtures including `current/test/f078_stat_binding_drop.talma` and `current/test/f078_nested_let_control.talma`, tests, and `current/test/workload_benchmark_policy.py`.
+- `tiers/` holds the 59 previous retained tiers, including `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; [docs/TIERS.md](docs/TIERS.md) explains the prefixes, the current tier, and the rotation rule.
 - Live library and benchmark roots: `stdlib/lib/std/`, `collections/lib/std/`, `platform/lib/`, and `benchmarks/`, including `benchmarks/compiler/`, `benchmarks/strings/`, and `benchmarks/workloads/`.
-- Arc records and decision workspaces under `arcs/`: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md`.
+- Arc records and decision workspaces under `arcs/`: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md` and `arcs/closure/ARC-AMENDMENT.md`.
 - Supporting paths: `assembler/`, `docs/`, `tools/`, `.github/`, `archive/`, and the root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`, `talma_build.sh`, `rust-toolchain.toml`, `.gitignore`.
 - Historical paths: archived tiers and parked arcs under `archive/tiers/` and `archive/arcs/`, and historical documents under `docs/history/`; `archive/README.md` maps the old paths to the new paths.
 - The collapsed directory inventory below lists the live roots, every retained tier, and every arc record directory; the rendered front page keeps the summary short.
@@ -71,7 +71,8 @@ Live roots and retained tier directories:
   (`collections/lib/std/`), `platform/` (`platform/lib/`), and `benchmarks/`
   (`benchmarks/strings/`, `benchmarks/compiler/`, and `benchmarks/workloads/`).
 - Arc record directories: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`,
-  `arcs/surface/`, and `arcs/closure/` (`arcs/closure/ARC-PROPOSAL.md`).
+  `arcs/surface/`, and `arcs/closure/` (`arcs/closure/ARC-PROPOSAL.md` and
+  `arcs/closure/ARC-AMENDMENT.md`).
 - Retained previous tiers under `tiers/`: `tiers/talma_s1/`, `tiers/talma_s2/`,
   `tiers/talma_s3/`, `tiers/talma_s4/`, `tiers/talma_m1/`, `tiers/talma_m2/`,
   `tiers/talma_m3/`, `tiers/talma_m4/`, `tiers/talma_m5/`, `tiers/talma_m6/`,
@@ -83,10 +84,10 @@ Live roots and retained tier directories:
   `tiers/talma_r6/`, `tiers/talma_r7/`, `tiers/talma_r8/`, `tiers/talma_r10/`,
   `tiers/talma_x1/`, `tiers/talma_l1/`, `tiers/talma_x2/`, `tiers/talma_x3/`,
   `tiers/talma_x4/`, `tiers/talma_x5/`, `tiers/talma_x6/`, `tiers/talma_x7/`,
-  `tiers/talma_d1/`, `tiers/talma_h1/`, `tiers/talma_h2/`, `tiers/talma_h3/`, `tiers/talma_k1/`, `tiers/talma_k2/`, `tiers/talma_k3/`, the historical tiers
+  `tiers/talma_d1/`, `tiers/talma_h1/`, `tiers/talma_h2/`, `tiers/talma_h3/`, `tiers/talma_k1/`, `tiers/talma_k2/`, `tiers/talma_k3/`, `tiers/talma_k4/`, the historical tiers
   `tiers/talma_tier16i/`, `tiers/talma_tier16k/`, `tiers/talma_tier17/`,
   `tiers/talma_tier18/`, `tiers/talma_tier21/`, `tiers/talma_tier22/`,
-  `tiers/talma_tier23/`, and the parked tiers `tiers/talma_p1a/`, `tiers/talma_p1b/`; the current map holds 58 previous retained tiers.
+  `tiers/talma_tier23/`, and the parked tiers `tiers/talma_p1a/`, `tiers/talma_p1b/`; the current map holds 59 previous retained tiers (retained `tiers/talma_k4/` records the 58 previous retained tiers count at its freeze).
 - Supporting paths: `assembler/`, `docs/`, `tools/`, `.github/`, `archive/`,
   and the root files named above.
 - Historical paths: archived tiers and parked arcs under `archive/tiers/` and
@@ -137,16 +138,25 @@ and `listGrow` geometric growth). The retained `tiers/talma_k2/` tier rotates
 `F065` with before-failing and after-passing fixtures, interposer and Valgrind
 evidence, fire-on-fault arms `K2a`-`K2f`, and the parent-versus-child compiler
 benchmark record `tiers/talma_k2/COMPILER_BENCHMARK.md`; its retained records
-are `tiers/talma_k2/PROPOSAL.md` and `tiers/talma_k2/FREEZE_READINESS.md`. The current `talma_k4` tier rotates
-`talma_k3` to retained `tiers/talma_k3/` (58 previous retained tiers), keeps
-every compiler source, loader, and seed byte-identical to `tiers/talma_k3/`
-(copy identity 20/20, seed delta 0), adds `benchmarks/workloads/` with
-`benchmarks/workloads/README.md`, `benchmarks/workloads/run.sh`, and
-`benchmarks/workloads/RESULTS.md`, resolves `F037` and `F051`, and adds gate
-arms `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py`; the compiler
-benchmark current record stays byte-identical to retained
-`tiers/talma_k3/COMPILER_BENCHMARK.md` and no compiler benchmark rerun applies
-because the derived parent-versus-child delta is 0. Retained
+are `tiers/talma_k2/PROPOSAL.md` and `tiers/talma_k2/FREEZE_READINESS.md`. The current `talma_k5` tier rotates
+`talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59
+previous retained tiers), changes only `current/lib/cmp/borrow.talma` in the
+compiler source, regenerates `current/frozen.clif` to 1277522 bytes with
+sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`,
+adds `current/test/f078_stat_binding_drop.talma` and
+`current/test/f078_nested_let_control.talma`, records `F078` (`closure:2`),
+adds `arcs/closure/ARC-AMENDMENT.md`, and adds gate arms `K5a`, `K5b`, `K5c`;
+`F008` and `F029` stay `documented` and their one-cell `Stat`
+measurement/re-justification moves to `talma_k6`, which resumes the
+bottleneck measurement and closure record stage. Retained `tiers/talma_k4/`
+rotates `talma_k3` to retained `tiers/talma_k3/` (58 previous retained
+tiers), keeps every compiler source, loader, and seed byte-identical to
+`tiers/talma_k3/` (copy identity 20/20, seed delta 0; 40 files at its freeze),
+adds `benchmarks/workloads/` with `benchmarks/workloads/README.md`,
+`benchmarks/workloads/run.sh`, and `benchmarks/workloads/RESULTS.md`,
+resolves `F037` and `F051`, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and
+`current/test/workload_benchmark_policy.py`; its compiler benchmark record is
+`tiers/talma_k4/COMPILER_BENCHMARK.md`. Retained
 `tiers/talma_k3/` rotates `talma_k2` to retained `tiers/talma_k2/`, resolves
 `F069`, `F077`, `F013`, and `F061` with gate arms `K3a`-`K3f`, freezes seed
 1275431 bytes sha256
@@ -206,8 +216,12 @@ mapping, plus `F077` with source `closure:1`; `F069`, `F077`, `F013`, and `F061`
 policy checker is `current/test/workload_benchmark_policy.py`. The new workload
 corpus records are `benchmarks/workloads/README.md`, `benchmarks/workloads/run.sh`,
 and `benchmarks/workloads/RESULTS.md`; `F037` and `F051` are `resolved` in
-current `talma_k4` with evidence in those records, `current/FREEZE_READINESS.md`,
-and gate arms `K4b` and `K4c`. The closure arc roadmap is
+retained `tiers/talma_k4/` with evidence in those records, `current/FREEZE_READINESS.md`,
+and gate arms `K4b` and `K4c`; `F078` (`closure:2`) is `resolved` in current
+`talma_k5` with evidence in `current/FREEZE_READINESS.md`,
+`current/COMPILER_BENCHMARK.md`, `current/test/f078_stat_binding_drop.talma`,
+`current/test/f078_nested_let_control.talma`, and
+`arcs/closure/ARC-AMENDMENT.md`. The closure arc roadmap is
 `arcs/closure/ARC-PROPOSAL.md`.
 
 ### Build and run reference
@@ -294,11 +308,13 @@ change runs the classifier and static docs check and keeps the required
   of `arcs/prereqs/ARC-CLOSURE.md` and `arcs/compiler/ARC-CLOSURE.md`.
 - `tools/root_hygiene.py`: root allowlist, README layout, archive mapping, and
   stray-file checker.
-- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current `talma_k4`
-  tool-shaped pre-tool benchmark corpus tier records, closure evidence for
-  `F037` and `F051`, gate arms `K4a`, `K4b`, `K4c`, `K4d`, and the no-compiler-change record.
-- `current/COMPILER_BENCHMARK.md`: current compiler benchmark delta record,
-  byte-identical to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`.
+- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current `talma_k5`
+  compiler RC/drop-placement closure tier records, `F078` (`closure:2`)
+  evidence, gate arms `K5a`, `K5b`, `K5c`, the `current/lib/cmp/borrow.talma`
+  change, and the `talma_k6` bottleneck-stage deferral.
+- `current/COMPILER_BENCHMARK.md`: current compiler benchmark
+  parent-versus-child delta record from parent seed
+  `tiers/talma_k4/frozen.clif` to child seed `current/frozen.clif`.
 - `benchmarks/workloads/README.md`, `benchmarks/workloads/run.sh`,
   `benchmarks/workloads/RESULTS.md`: k4 pre-tool workload protocol, runner,
   and measured record; the current checker is
@@ -387,10 +403,15 @@ The retained `tiers/talma_k2/frozen.clif` seed is 1266105 bytes with sha256
 not byte-identical to `tiers/talma_k1/frozen.clif`; the retained
 `tiers/talma_k3/frozen.clif` seed is 1275431 bytes with sha256
 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
-the current `talma_k4` seed `current/frozen.clif` is byte-identical to retained
-`tiers/talma_k3/frozen.clif` (copy identity 39/39 for the retained tier,
-compiler source and seed copy identity 20/20, seed delta 0) and is not
-byte-identical to `tiers/talma_k2/frozen.clif`. The retained k1 seed is
+the retained `tiers/talma_k4/frozen.clif` seed is 1275431 bytes with sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; the current
+`talma_k5` seed `current/frozen.clif` is 1277522 bytes with sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`, is not
+byte-identical to `tiers/talma_k4/frozen.clif`, and changes
+`current/lib/cmp/borrow.talma`. Retained `tiers/talma_k3/frozen.clif` stays
+1275431 bytes (copy identity 39/39 for the retained tier, compiler source and
+seed copy identity 20/20, seed delta 0) and is not byte-identical to
+`tiers/talma_k2/frozen.clif`. The retained k1 seed is
 not byte-identical to `tiers/talma_x4/frozen.clif`
 (1230571 bytes, sha256
 `60d8ce6eac070c5a3e7ab43c3148c2c4c12343026918b1759bf7ec3ab9f8659d`, the

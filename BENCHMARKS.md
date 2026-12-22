@@ -70,9 +70,46 @@ runtime benchmark row, records the decision and probe evidence in
 `tiers/talma_r4/FREEZE_READINESS.md` and `tiers/talma_r4/RESULTS.md`, and makes no
 performance claim.
 
+## k5 compiler RC/drop-placement closure
+
+The current `talma_k5` tier (42 files) rotates `talma_k4` into retained
+`tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous retained tiers
+in the current map), changes only `current/lib/cmp/borrow.talma` in the
+compiler source so dead-drop placement drops the original `statPath` binding
+as well as the incremented alias, regenerates `current/frozen.clif` to 1277522
+bytes with sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`, adds
+`current/test/f078_stat_binding_drop.talma` and
+`current/test/f078_nested_let_control.talma`, resolves `F078` (`closure:2`),
+and adds `arcs/closure/ARC-AMENDMENT.md`, gate arms `K5a`, `K5b`, and `K5c`.
+`F008` and `F029` stay `documented`; their one-cell `Stat`
+measurement/re-justification and the bottleneck closure stage move to
+`talma_k6`, with `current/BOTTLENECK_RESULTS.md` and
+`arcs/closure/ARC-CLOSURE.md` deferred to that tier.
+
+Compiler benchmark parent-versus-child delta from
+`current/COMPILER_BENCHMARK.md`, parent seed `tiers/talma_k4/frozen.clif`
+(1275431 bytes, sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), child
+seed `current/frozen.clif` (1277522 bytes): self-compile median wall time
+0.665385 s child versus 0.665533 s parent (-0.02%), peak RSS 158076 versus
+158076 KiB (0.00%), interposer malloc/free/live/requested bytes
+3849383/55/3849328/119980344 versus 3849383/55/3849328/119980344 (0.00%,
+0.00%, 0.00%, 0.00%); six scaling medians within -2.26% to +1.99%; no
+metric increase above the 10% margin. Functional evidence: parent minimal
+reproducer `MFL 1 0 1` with Valgrind `definitely lost: 48 bytes in 1 blocks`;
+child `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0` (`MFL 1 1 0`); nested-let
+control balanced `MFL 1 1 0` on both; `dir_walk` parent 1024 `MFL 1108 45
+1063` and `dir_walk` child `MFL 1108 1108 0` at 1024, `MFL 4180 4180 0` at
+4096, `MFL 16468 16468 0` at 16384 with byte-equal outputs. The frozen
+workload record `benchmarks/workloads/RESULTS.md` stays unchanged; command
+`bash benchmarks/workloads/run.sh --check` exits 0 with five workloads and
+three sizes byte-equal and no timing or record write. No timing threshold is
+asserted and no performance claim is made beyond these measured conditions.
+
 ## k4 tool-shaped pre-tool benchmark workloads
 
-The current `talma_k4` tier rotates `talma_k3` into retained
+The retained `tiers/talma_k4/` tier rotates `talma_k3` into retained
 `tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every
 compiler source, loader, and seed byte-identical to `tiers/talma_k3/` (copy
 identity 20/20, seed delta 0; current file count 40 files; current seed
@@ -93,9 +130,11 @@ resolved with evidence in `benchmarks/workloads/README.md`,
 workload paths, `current/FREEZE_READINESS.md`, and gate arms `K4b` and `K4c`.
 No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented; these are
 pre-tool candidates under the named-tool-need rule and make no phase-2 tool
-claim. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` remain
-`talma_k5` scope. No timing threshold is a pass/fail rule and no CI job runs
-the N=9 timing pass.
+claim. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` stay
+deferred to the `talma_k6` bottleneck closure stage per
+`arcs/closure/ARC-AMENDMENT.md` (not closed in `talma_k5`; `F008` and `F029`
+remain `documented`). No timing threshold is a pass/fail rule and no CI job
+runs the N=9 timing pass.
 
 At a glance from `benchmarks/workloads/RESULTS.md` (single host, single
 session, one warm-up, N=9, largest size per workload; ratios use medians;
@@ -315,9 +354,10 @@ recorded the parent-versus-child compiler benchmark delta in
 10% regression margin and no speedup is claimed. It added no runtime benchmark
 row and makes no performance claim beyond the recorded compiler baseline
 measurements; these records are not phase-2 tool benchmarks and assert no
-timing pass/fail threshold. The current `talma_k4` tier keeps
-`current/COMPILER_BENCHMARK.md` byte-identical to retained
-`tiers/talma_k3/COMPILER_BENCHMARK.md`. The retained `talma_k2` section below records
+timing pass/fail threshold. Retained `tiers/talma_k4/` keeps
+`tiers/talma_k4/COMPILER_BENCHMARK.md` byte-identical to retained
+`tiers/talma_k3/COMPILER_BENCHMARK.md`; current `talma_k5` records its
+parent-versus-child delta in `current/COMPILER_BENCHMARK.md`. The retained `talma_k2` section below records
 `F020`, `F027`, `F045`, and `F065` resolved with `MFL 5 1 4`, `MFL 1 0 1`, and
 `MFL 17 1 16` parent evidence and child `MALLOC == FREE`, `LIVE == 0`,
 `MALLOC > 0`; retained `tiers/talma_k1/` records the closure intake tier and the

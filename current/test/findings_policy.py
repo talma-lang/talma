@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k4 tier.
+"""Findings register policy checker for the talma_k5 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
 once with the required columns and enum values, and requires closure-arc source
-keys to be unique and contiguous from closure:1.
+keys to be unique and contiguous from closure:1, requires F077 source closure:1
+and F078 source closure:2, and preserves the documented F008/F029 statuses.
 """
 
 import argparse
@@ -137,6 +138,7 @@ def main():
     closure_counts = {}
     kinds = {kind: 0 for kind in KINDS}
     f077_source = None
+    f078_source = None
 
     for index, row in enumerate(rows, 1):
         row_label = f"docs/FINDINGS.md row {index}"
@@ -162,6 +164,8 @@ def main():
                 source_counts[key] += 1
         if values["id"] == "F077":
             f077_source = keys
+        if values["id"] == "F078":
+            f078_source = keys
 
     for key in expected_sources:
         count = source_counts[key]
@@ -170,10 +174,16 @@ def main():
         if count > 1:
             fail(f"carried row mapped {count} times: {key}")
 
+    if len(rows) != 78:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
     if "F077" not in ids:
         fail("F077 row missing")
     if f077_source != ["closure:1"]:
         fail(f"F077 source must be closure:1, got {f077_source!r}")
+    if "F078" not in ids:
+        fail("F078 row missing")
+    if f078_source != ["closure:2"]:
+        fail(f"F078 source must be closure:2, got {f078_source!r}")
     closure_numbers = []
     for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
         number = int(key.split(":")[1])
@@ -183,8 +193,16 @@ def main():
     expected_numbers = list(range(1, len(closure_numbers) + 1))
     if closure_numbers != expected_numbers:
         fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
+    if closure_numbers != [1, 2]:
+        fail(f"closure source keys are {closure_numbers} expected [1, 2]")
 
     by_id = {row["id"]: row for row in rows}
+    for rid in ("F008", "F029"):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing carried row {rid}")
+        if row["status"] != "documented":
+            fail(f"{rid} status is {row['status']} expected documented (deferred to talma_k6)")
     target_tokens = {
         "F020": (
             "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
@@ -260,7 +278,7 @@ def main():
             "benchmarks/workloads/json_filter/",
             "benchmarks/workloads/expr_interp/",
             "benchmarks/workloads/sort_map/",
-            "K4b", "K4c", "talma_k5", "named-tool-need rule",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
         ),
         "F051": (
             "current/FREEZE_READINESS.md",
@@ -272,7 +290,22 @@ def main():
             "benchmarks/workloads/json_filter/",
             "benchmarks/workloads/expr_interp/",
             "benchmarks/workloads/sort_map/",
-            "K4b", "K4c", "talma_k5", "named-tool-need rule",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
+        ),
+        "F078": (
+            "current/FREEZE_READINESS.md",
+            "current/COMPILER_BENCHMARK.md",
+            "current/test/f078_stat_binding_drop.talma",
+            "current/test/f078_nested_let_control.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "tiers/talma_k4/frozen.clif",
+            "MFL 1 0 1", "MFL 1 1 0",
+            "MFL 1108 45 1063", "MFL 1108 1108 0",
+            "MFL 4180 4180 0", "MFL 16468 16468 0",
+            "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+            "Valgrind", "48 bytes in 1 blocks",
+            "51,024 bytes in 1,063 blocks", "146 errors from 146 contexts",
+            "K5a", "K5b", "K5c", "10%", "talma_k6", "F008", "F029",
         ),
     }
     for rid, tokens in target_tokens.items():

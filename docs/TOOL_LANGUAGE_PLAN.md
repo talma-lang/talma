@@ -100,23 +100,40 @@ target to the features the tools need.
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
   records the parent-versus-child delta in
   `tiers/talma_k3/COMPILER_BENCHMARK.md`;
-  the current `talma_k4` tier (`current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`) rotates `talma_k3` to retained
+  the current `talma_k5` tier (`current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`, current tree 42 files) rotates `talma_k4` to
+  retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous
+  retained tiers), changes only `current/lib/cmp/borrow.talma` in the compiler source,
+  regenerates `current/frozen.clif` to 1277522 bytes with sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`, adds
+  `current/test/f078_stat_binding_drop.talma` and
+  `current/test/f078_nested_let_control.talma`, resolves `F078`
+  (`closure:2`), adds `arcs/closure/ARC-AMENDMENT.md`, adds gate arms `K5a`,
+  `K5b`, `K5c`, and records the parent-versus-child delta in
+  `current/COMPILER_BENCHMARK.md`; `F008` and `F029` stay `documented` and
+  their one-cell `Stat` measurement/re-justification moves to `talma_k6`,
+  which resumes the bottleneck measurement and closure record stage
+  (`F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`;
+  `current/BOTTLENECK_RESULTS.md`; `arcs/closure/ARC-CLOSURE.md`). The
+  retained `tiers/talma_k4/` tier (`tiers/talma_k4/PROPOSAL.md`,
+  `tiers/talma_k4/FREEZE_READINESS.md`,
+  `tiers/talma_k4/COMPILER_BENCHMARK.md`) rotates `talma_k3` to retained
   `tiers/talma_k3/` (39 files, 58 previous retained tiers), keeps every
   compiler source, loader, and seed byte-identical to `tiers/talma_k3/` (copy
-  identity 20/20, seed delta 0; current tree 40 files), adds the five committed pre-tool workloads
-  under `benchmarks/workloads/` with `benchmarks/workloads/README.md`,
-  `benchmarks/workloads/run.sh`, and `benchmarks/workloads/RESULTS.md`,
-  resolves `F037` and `F051` with recorded evidence, and adds gate arms
-  `K4a`, `K4b`, `K4c`, `K4d` and `current/test/workload_benchmark_policy.py` without
-  implementing a phase-2 tool; `benchmarks/compiler/RESULTS.md` stays
-  unchanged, `current/COMPILER_BENCHMARK.md` stays byte-identical to retained
-  `tiers/talma_k3/COMPILER_BENCHMARK.md`, and no compiler benchmark rerun
-  applies because the derived parent-versus-child delta is 0. Phase 1 item 5 is next under the
+  identity 20/20, seed delta 0; 40 files at its freeze), adds the five
+  committed pre-tool workloads under `benchmarks/workloads/` with
+  `benchmarks/workloads/README.md`, `benchmarks/workloads/run.sh`, and
+  `benchmarks/workloads/RESULTS.md`, resolves `F037` and `F051` with recorded
+  evidence, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and
+  `current/test/workload_benchmark_policy.py` without implementing a phase-2
+  tool; `benchmarks/compiler/RESULTS.md` stays unchanged, and its derived
+  parent-versus-child delta is 0. Phase 1 item 5 is next under the
   named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
   retained, inherited gates remain green, and no performance claim is made.
-  The tier map holds 58 previous retained tiers including `tiers/talma_k3/`;
-  retained `tiers/talma_k3/` keeps the 57 previous retained tiers count.
+  The tier map holds 59 previous retained tiers including
+  `tiers/talma_k4/` and `tiers/talma_k3/`; retained `tiers/talma_k3/` keeps
+  the 57 previous retained tiers count, and retained `tiers/talma_k4/` records
+  the 58 previous retained tiers count at its freeze.
 
 ## Identity
 
@@ -415,17 +432,26 @@ protocol and record are `benchmarks/compiler/README.md`,
 `benchmarks/compiler/run.sh`, and `benchmarks/compiler/RESULTS.md`, landed at
 `talma_h3` and retained at `tiers/talma_h3/` with the measurement rules in
 `docs/PERFORMANCE_DISCIPLINE.md`; the retained `talma_k2` and `talma_k3`
-parent-versus-child deltas are in `current/COMPILER_BENCHMARK.md` (byte-identical
-to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`) and the current `talma_k4`
-tier makes no compiler source or seed change (derived delta 0). The k4
-pre-tool workload corpus record is `benchmarks/workloads/RESULTS.md` with
-protocol `benchmarks/workloads/README.md`, runner
+parent-versus-child deltas are in `tiers/talma_k2/COMPILER_BENCHMARK.md` and
+`tiers/talma_k3/COMPILER_BENCHMARK.md`, and the current `talma_k5`
+parent-versus-child delta is in `current/COMPILER_BENCHMARK.md` (parent seed
+`tiers/talma_k4/frozen.clif`, child seed `current/frozen.clif` 1277522 bytes
+sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`,
+changed source `current/lib/cmp/borrow.talma`). The retained
+`tiers/talma_k4/` pre-tool workload corpus record is
+`benchmarks/workloads/RESULTS.md` with protocol
+`benchmarks/workloads/README.md`, runner
 `benchmarks/workloads/run.sh`, and checker
 `current/test/workload_benchmark_policy.py`; `F037` and `F051` close with
-that evidence and gate arms `K4b` and `K4c`, with no phase-2 tool claim.
-and make no performance claim beyond the recorded measurements. The closure
+that evidence and gate arms `K4b` and `K4c`, with no phase-2 tool claim,
+and current `talma_k5` closes `F078` (`closure:2`) with the compiler
+RC/drop-placement evidence and gate arms `K5a`, `K5b`, `K5c`. The closure
 arc proposal `arcs/closure/ARC-PROPOSAL.md`
-stages `talma_k1` through `talma_k5` for the carried leak and bottleneck rows.
+stages `talma_k1` through `talma_k5` for the carried leak and bottleneck rows;
+`arcs/closure/ARC-AMENDMENT.md` splits the compiler RC/drop-placement closure
+into `talma_k5` and resumes the bottleneck measurement and closure record
+stage in `talma_k6` with `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and
+`F074`, `current/BOTTLENECK_RESULTS.md`, and `arcs/closure/ARC-CLOSURE.md`.
 
 ## Phase 2 competitor
 
