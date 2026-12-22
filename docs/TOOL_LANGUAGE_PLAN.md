@@ -69,13 +69,17 @@ target to the features the tools need.
   the Cargo cache, pull-request-only concurrency cancel, changed-file
   classifier, static docs checker, and CI policy checker without a compiler
   source or seed change; `talma_h2` is the repository hygiene, findings
-  register, and root hygiene tier (`current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`), which adds the tracked register
+  register, and root hygiene tier, retained at `tiers/talma_h2/PROPOSAL.md`
+  and `tiers/talma_h2/FREEZE_READINESS.md`, which adds the tracked register
   `docs/FINDINGS.md` with its validator, the root-hygiene checker
   `tools/root_hygiene.py`, and the compressed README front door without a
-  compiler source or seed change; phase 1 item 5 is next under the
-  named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
-  retained, inherited gates remain green, and no performance claim is made.
+  compiler source or seed change; `talma_h3` is the compiler-performance
+  baseline tier (`current/PROPOSAL.md`, `current/FREEZE_READINESS.md`), which
+  adds `benchmarks/compiler/run.sh`, `benchmarks/compiler/README.md`, and the
+  measured `benchmarks/compiler/RESULTS.md` protocol without a compiler source
+  or seed change; phase 1 item 5 is next under the named-tool-need rule, the
+  phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained, inherited gates
+  remain green, and no performance claim is made.
 
 ## Identity
 
@@ -369,9 +373,11 @@ or headline numbers. Every documentation claim matches the code and gates.
 Open and carried findings live in the tracked register `docs/FINDINGS.md`,
 validated by `current/test/findings_policy.py`, and root layout, the README
 layout section, and the archive mapping are checked by `tools/root_hygiene.py`
-through `bash current/check-docs.sh`. compiler benchmark baseline rules and
-`benchmarks/compiler/` land in the following increment; no compiler
-benchmark claim is made here.
+through `bash current/check-docs.sh`. The compiler-performance baseline
+protocol and record are `benchmarks/compiler/README.md`,
+`benchmarks/compiler/run.sh`, and `benchmarks/compiler/RESULTS.md`, landed at
+`talma_h3` with the measurement rules in `docs/PERFORMANCE_DISCIPLINE.md`; no
+performance claim is made beyond the recorded measurements.
 
 ## Phase 2 competitor
 

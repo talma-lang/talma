@@ -39,13 +39,15 @@ document map.
 ## Tier records
 
 - `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current
-  repository-hygiene, findings-register, and root-hygiene records; the current
+  compiler-performance baseline tier records for `talma_h3`; the current
   compiler source is `current/src/compiler.talma` and modules are under
   `current/lib/cmp/`.
 - `current/check-step.sh`, `current/check-docs.sh`, `current/frozen.clif`: current
   gate, static check, and frozen seed.
-- `tiers/`: the 53 previous retained tier directories. Retired tiers are under
-  `archive/tiers/`.
+- `tiers/`: the 54 previous retained tier directories, including
+  `tiers/talma_h2/`. Retired tiers are under `archive/tiers/`.
+- `tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`: retained
+  repository-hygiene, findings-register, and root-hygiene records.
 - `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`: CI efficiency and
   policy hardening records.
 - `tiers/talma_d1/PROPOSAL.md`, `tiers/talma_d1/FREEZE_READINESS.md`: surface decision
@@ -68,8 +70,10 @@ document map.
 
 ## Benchmarks and operating records
 
-- `BENCHMARKS.md` and `benchmarks/strings/README.md`: benchmark summary
-  and benchmark scripts.
+- `BENCHMARKS.md`, `benchmarks/strings/README.md`, and
+  `benchmarks/compiler/README.md`: benchmark summary and benchmark scripts;
+  `benchmarks/compiler/RESULTS.md` is the committed compiler-performance
+  baseline record.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.
 - `docs/history/`: historical prose and journey chapters.

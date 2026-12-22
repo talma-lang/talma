@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_h2 tier.
+"""Root hygiene checker for the talma_h3 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -24,7 +24,7 @@ ACTIVE_TIERS = (
     "talma_r5", "talma_r6", "talma_r7", "talma_r8", "talma_r10",
     "talma_x1", "talma_l1", "talma_x2", "talma_x3",
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
-    "talma_d1", "talma_h1",
+    "talma_d1", "talma_h1", "talma_h2",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -86,12 +86,21 @@ README_TOKENS = (
     "talma_o6",
     "talma_r10",
     "talma_x7",
+    "talma_h3",
+    "tiers/talma_h2/",
+    "benchmarks/compiler/",
+    "benchmarks/compiler/RESULTS.md",
+    "current/test/compiler_benchmark_policy.py",
+    "54 previous retained tiers",
     "linux-glibc-aarch64",
     "Repository layout",
     "Current state",
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
+    "talma_h3",
+    "tiers/talma_h2/",
+    "benchmarks/compiler/",
     "bash current/check-step.sh",
     "current/check-step.sh",
     "current/PROPOSAL.md",
@@ -212,7 +221,7 @@ def main():
             fail(f"missing current/ directory: current/{rel}/")
     if not any((current / "lib" / "cmp").glob("*.talma")):
         fail("current/lib/cmp/ has no compiler module files")
-    for rel in ("stdlib/lib/std", "collections/lib/std", "platform/lib/targets", "benchmarks/strings"):
+    for rel in ("stdlib/lib/std", "collections/lib/std", "platform/lib/targets", "benchmarks/strings", "benchmarks/compiler"):
         if not (root / rel).is_dir():
             fail(f"missing live root directory: {rel}/")
 
@@ -229,7 +238,7 @@ def main():
         checked_layout += 1
     for required in (
         "tiers/", "arcs/", "archive/", "assembler/", "docs/", "tools/", ".github/",
-        "benchmarks/", "collections/", "current/", "platform/", "stdlib/",
+        "benchmarks/", "benchmarks/compiler/", "collections/", "current/", "platform/", "stdlib/",
         "current/src/compiler.talma", "current/lib/cmp/",
         "stdlib/lib/std/", "collections/lib/std/", "platform/lib/",
         "arcs/compiler/", "arcs/prereqs/", "arcs/strings/", "arcs/surface/",
