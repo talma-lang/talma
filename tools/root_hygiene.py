@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_h3 tier.
+"""Root hygiene checker for the talma_k1 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -24,12 +24,12 @@ ACTIVE_TIERS = (
     "talma_r5", "talma_r6", "talma_r7", "talma_r8", "talma_r10",
     "talma_x1", "talma_l1", "talma_x2", "talma_x3",
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
-    "talma_d1", "talma_h1", "talma_h2",
+    "talma_d1", "talma_h1", "talma_h2", "talma_h3",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
 )
-ACTIVE_ARCS = ("compiler", "prereqs", "strings", "surface")
+ACTIVE_ARCS = ("compiler", "prereqs", "strings", "surface", "closure")
 LIVE_ROOTS = ("benchmarks", "collections", "current", "platform", "stdlib")
 SUPPORTING_DIRS = ("assembler", "docs", "tools", ".github")
 SUPPORTING_FILES = (
@@ -87,11 +87,22 @@ README_TOKENS = (
     "talma_r10",
     "talma_x7",
     "talma_h3",
+    "talma_k1",
     "tiers/talma_h2/",
+    "tiers/talma_h3/",
+    "arcs/closure/",
+    "arcs/closure/ARC-PROPOSAL.md",
     "benchmarks/compiler/",
     "benchmarks/compiler/RESULTS.md",
     "current/test/compiler_benchmark_policy.py",
-    "54 previous retained tiers",
+    "current/test/closure_policy.py",
+    "CHAMP",
+    "exit 136",
+    "151192",
+    "114703032",
+    "bufGrow",
+    "listGrow",
+    "55 previous retained tiers",
     "linux-glibc-aarch64",
     "Repository layout",
     "Current state",
@@ -99,7 +110,12 @@ README_TOKENS = (
 ARCHIVE_TOKENS = (
     "talma_h2",
     "talma_h3",
+    "talma_k1",
     "tiers/talma_h2/",
+    "tiers/talma_h3/",
+    "arcs/closure/",
+    "arcs/closure/ARC-PROPOSAL.md",
+    "55 previous retained tiers",
     "benchmarks/compiler/",
     "bash current/check-step.sh",
     "current/check-step.sh",
@@ -242,6 +258,7 @@ def main():
         "current/src/compiler.talma", "current/lib/cmp/",
         "stdlib/lib/std/", "collections/lib/std/", "platform/lib/",
         "arcs/compiler/", "arcs/prereqs/", "arcs/strings/", "arcs/surface/",
+        "arcs/closure/",
     ):
         if required not in layout:
             fail(f"README layout missing required directory token: {required}")

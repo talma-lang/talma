@@ -200,9 +200,9 @@ phase-2 tool benchmarks and make no performance claim.
 
 ## h3 compiler-performance baseline
 
-The `talma_h3` current tier copies all nineteen `talma_h2` compiler source
-files and `tiers/talma_h2/frozen.clif` byte-identically into `current/`, freezes
-`current/frozen.clif` (1232448 bytes, sha256
+The retained `talma_h3` tier copies all nineteen `talma_h2` compiler source
+files and `tiers/talma_h2/frozen.clif` byte-identically into `tiers/talma_h3/`,
+freezes `tiers/talma_h3/frozen.clif` (1232448 bytes, sha256
 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
 byte-identical to `tiers/talma_h2/frozen.clif`), and changes no compiler source
 or seed. It adds the compiler-performance baseline protocol
@@ -210,16 +210,49 @@ or seed. It adds the compiler-performance baseline protocol
 `benchmarks/compiler/RESULTS.md`, the static policy checker
 `current/test/compiler_benchmark_policy.py`, and the H3 gate arms. The current
 correctness gate is `bash current/check-step.sh`; the static documentation,
-findings, root-hygiene, and compiler-benchmark check is
-`bash current/check-docs.sh`. The tier records are `current/PROPOSAL.md` and
+findings, closure-policy, root-hygiene, and compiler-benchmark check is
+`bash current/check-docs.sh`. The retained tier records are
+`tiers/talma_h3/PROPOSAL.md` and `tiers/talma_h3/FREEZE_READINESS.md`;
+retained records include `tiers/talma_h2/PROPOSAL.md`,
+`tiers/talma_h2/FREEZE_READINESS.md`, `tiers/talma_h2/check-step.sh`, and
+`tiers/talma_h2/frozen.clif`. It adds no runtime benchmark row and makes no
+performance claim beyond the recorded compiler baseline; the gate is
+correctness-only with no wall-clock timing assertion, and these records are not
+phase-2 tool benchmarks.
+
+## k1 closure arc intake and first leak closures
+
+The current `talma_k1` tier rotates the baseline `talma_h3` tier into
+`tiers/talma_h3/` (55 previous retained tiers in `tiers/`) and copies all
+nineteen `tiers/talma_h3/` compiler source files and `tiers/talma_h3/frozen.clif`
+byte-identically into `current/` (copy identity 20/20, seed delta 0, seed
+1232448 bytes sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`). It opens
+`arcs/closure/ARC-PROPOSAL.md`, extends `docs/FINDINGS.md` with source grammar
+`closure:<n>` and row `F077` (`closure:1`, `rows=77`, `closure=1`, all 76 carried rows kept),
+retires the non-shipped CHAMP collision prototype findings `F043`/`F046`/`F066`
+with shipped fail-closed `exit 136` guard evidence and the recorded prototype
+measurement `MFL 17 14 3`, and closes compiler-buffer findings `F049`/`F070` by
+the recorded measured bound from `benchmarks/compiler/RESULTS.md` (peak RSS
+151192 KiB, interposer malloc=3668348 free=55 live=3668293
+requested_bytes=114703032 for 632428 source bytes across 19 files and 1232448
+emitted CLIF bytes; `bufGrow` and `listGrow` geometric growth and
+process-lifetime buffers released at exit). It adds
+`current/test/closure_policy.py`, changes no compiler source or seed, and adds
+no runtime benchmark row. The tier records are `current/PROPOSAL.md` and
 `current/FREEZE_READINESS.md`; retained records include
-`tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`,
-`tiers/talma_h2/check-step.sh`, and `tiers/talma_h2/frozen.clif`. It adds no
-runtime benchmark row and makes no performance claim beyond the recorded
-compiler baseline; the gate is correctness-only with no wall-clock timing
-assertion, and these records are not phase-2 tool benchmarks.
+`tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`,
+`tiers/talma_h3/check-step.sh`, and `tiers/talma_h3/frozen.clif`. The gate is
+correctness-only with no wall-clock timing assertion, no performance claim is
+made beyond the recorded compiler baseline measurements, and these records are
+not phase-2 tool benchmarks.
 
 ## Compiler-performance baseline
+
+The current compiler and seed are byte-identical to retained `tiers/talma_h3/`
+in `talma_k1` (copy identity 20/20, seed delta 0), so the parent-versus-child
+delta for this tier is 0 (derived); the baseline record below stays
+`benchmarks/compiler/RESULTS.md`.
 
 Source: `benchmarks/compiler/RESULTS.md` (N=9 best-of-9 with one warm-up,
 empty-process floor 0.001799 s, host `hakim-linux`, kernel

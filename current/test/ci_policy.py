@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Policy checker for the talma_h3 CI workflow."""
+"""Policy checker for the talma_k1 CI workflow."""
 
 import re
 import sys

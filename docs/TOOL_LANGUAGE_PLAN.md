@@ -73,11 +73,17 @@ target to the features the tools need.
   and `tiers/talma_h2/FREEZE_READINESS.md`, which adds the tracked register
   `docs/FINDINGS.md` with its validator, the root-hygiene checker
   `tools/root_hygiene.py`, and the compressed README front door without a
-  compiler source or seed change; `talma_h3` is the compiler-performance
-  baseline tier (`current/PROPOSAL.md`, `current/FREEZE_READINESS.md`), which
-  adds `benchmarks/compiler/run.sh`, `benchmarks/compiler/README.md`, and the
+  compiler source or seed change; `talma_h3` is the retained
+  compiler-performance baseline tier (`tiers/talma_h3/PROPOSAL.md`,
+  `tiers/talma_h3/FREEZE_READINESS.md`), which adds
+  `benchmarks/compiler/run.sh`, `benchmarks/compiler/README.md`, and the
   measured `benchmarks/compiler/RESULTS.md` protocol without a compiler source
-  or seed change; phase 1 item 5 is next under the named-tool-need rule, the
+  or seed change; the current `talma_k1` tier
+  (`current/PROPOSAL.md`, `current/FREEZE_READINESS.md`) opens the closure arc
+  `arcs/closure/ARC-PROPOSAL.md`, adds `F077` (`closure:1`), retires the
+  non-shipped CHAMP prototype findings, and closes the compiler-buffer findings
+  by measured bound without a compiler source or seed change; phase 1 item 5
+  is next under the named-tool-need rule, the
   phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained, inherited gates
   remain green, and no performance claim is made.
 
@@ -376,8 +382,10 @@ layout section, and the archive mapping are checked by `tools/root_hygiene.py`
 through `bash current/check-docs.sh`. The compiler-performance baseline
 protocol and record are `benchmarks/compiler/README.md`,
 `benchmarks/compiler/run.sh`, and `benchmarks/compiler/RESULTS.md`, landed at
-`talma_h3` with the measurement rules in `docs/PERFORMANCE_DISCIPLINE.md`; no
-performance claim is made beyond the recorded measurements.
+`talma_h3` and retained at `tiers/talma_h3/` with the measurement rules in
+`docs/PERFORMANCE_DISCIPLINE.md`; no performance claim is made beyond the
+recorded measurements. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md`
+stages `talma_k1` through `talma_k5` for the carried leak and bottleneck rows.
 
 ## Phase 2 competitor
 

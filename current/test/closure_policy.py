@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Static closure-arc policy checker for the talma_k1 tier.
+
+Checks the closure arc proposal, the tracked findings rows for the first
+closure increment and the tuple row, and the current tier freeze record for
+copy identity, retirement evidence, measured compiler-buffer bound, rationale,
+and the no-timing-threshold rule.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+
+PROPOSAL_SECTIONS = (
+    "# Closure arc proposal: leak and bottleneck closures",
+    "## Objective and authority",
+    "## Current-baseline facts",
+    "## Stage plan",
+    "## Carried row inventory",
+    "## Closure evidence rules",
+    "## Compiler benchmark margin and CI timing rule",
+    "## Non-claims",
+    "## Falsifiers",
+)
+
+INVENTORY_IDS = (
+    "F020", "F027", "F043", "F045", "F046", "F049", "F065", "F066", "F070",
+    "F004", "F008", "F011", "F029", "F035", "F037", "F051", "F072", "F074",
+    "F013", "F061", "F069", "F077",
+)
+
+PROPOSAL_TOKENS = (
+    "talma_k1", "talma_k2", "talma_k3", "talma_k4", "talma_k5",
+    "closure criterion", "before-failing", "after-passing", "fire-on-fault",
+    "interposer", "Valgrind", "host skips named", "No carried row is deleted",
+    "no performance claim", "no runtime benchmark row",
+    "not a phase-2 tool benchmark", "10%", "16-minute", "12-minute",
+    "CHAMP", "exit 136", "MFL 17 14 3", "champ_map_draft.talma",
+    "bufGrow", "listGrow", "geometric", "process-lifetime", "151192",
+    "114703032", "3668348", "3668293", "632428", "1232448",
+    "benchmarks/compiler/RESULTS.md", "current/FREEZE_READINESS.md", "Falsifiers",
+)
+
+REGISTER_COLUMNS = (
+    "id", "kind", "owner", "reproducer or pointer", "trigger", "status",
+    "closure criterion", "source", "carried disposition",
+)
+
+FREEZE_TOKENS = (
+    "copy identity 20/20", "seed delta 0", "tiers/talma_h3/",
+    "29", "30 files", "no compiler source", "compiler benchmark",
+    "parent-versus-child delta", "derived",
+    "champ_map.talma", "exit 136", "champ_collision_trap.talma",
+    "MFL 17 14 3", "champ_map_draft.talma", "non-shipped",
+    "arcs/prereqs/lib/std/pre/champ_map.talma",
+    "151192", "114703032", "3668348", "3668293", "632428", "1232448",
+    "bufGrow", "listGrow", "geometric", "process-lifetime",
+    "benchmarks/compiler/RESULTS.md", "reopen",
+    "DOCS POLICY OK", "CLOSURE POLICY OK", "ROOT HYGIENE OK",
+    "K1a", "K1b", "K1c", "K1d", "K1e", "K1f", "no performance claim",
+)
+
+TIMING_PATTERNS = (
+    re.compile(
+        r"(?i)\b(?:timing|wall-clock|wall clock)\s+(?:threshold|pass/fail)"
+        r"\s*(?:is|:)\s*\d"
+    ),
+    re.compile(r"(?i)\b(?:pass|fail)\s+(?:if|when)\b"),
+    re.compile(
+        r"(?i)\b(?:must|required|threshold|limit)\b[^\n]{0,40}"
+        r"\b\d+(?:\.\d+)?\s*(?:s|ms|seconds|%)\b"
+    ),
+)
+
+
+def fail(message):
+    print(f"CLOSURE POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read(root, rel):
+    path = root / rel
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def require_tokens(label, text, tokens):
+    normalized = re.sub(r"\s+", " ", text)
+    for token in tokens:
+        wanted = re.sub(r"\s+", " ", token)
+        if wanted not in normalized:
+            fail(f"{label} missing required token: {token}")
+
+
+def parse_register(text):
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if all(column in cells for column in REGISTER_COLUMNS):
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail("docs/FINDINGS.md missing register header")
+    rows = []
+    for line in lines[header_index + 2:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail("docs/FINDINGS.md row cell count differs from header")
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    proposal = read(root, "arcs/closure/ARC-PROPOSAL.md")
+    for section in PROPOSAL_SECTIONS:
+        count = proposal.count(section + "\n")
+        if count != 1:
+            fail(f"closure proposal section {section} count is {count} expected 1")
+    for rid in INVENTORY_IDS:
+        if f"| {rid} |" not in proposal:
+            fail(f"closure proposal inventory missing row {rid}")
+    require_tokens("arcs/closure/ARC-PROPOSAL.md", proposal, PROPOSAL_TOKENS)
+
+    findings = read(root, "docs/FINDINGS.md")
+    if "closure:<n>" not in findings:
+        fail("docs/FINDINGS.md header missing closure:<n> source grammar")
+    rows = parse_register(findings)
+    by_id = {row["id"]: row for row in rows}
+    if len(rows) != 77:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 77")
+    for number in range(1, 78):
+        rid = f"F{number:03d}"
+        if rid not in by_id:
+            fail(f"docs/FINDINGS.md missing row {rid}")
+    f077 = by_id.get("F077")
+    if f077 is None:
+        fail("docs/FINDINGS.md missing F077")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source"):
+        if not f077[field]:
+            fail(f"F077 has empty {field}")
+    if f077["kind"] != "correctness":
+        fail(f"F077 kind is {f077['kind']} expected correctness")
+    if f077["owner"] != "compiler/tuple lowering tier":
+        fail(f"F077 owner is {f077['owner']}")
+    if f077["status"] != "open":
+        fail(f"F077 status is {f077['status']} expected open")
+    if f077["source"] != "closure:1":
+        fail(f"F077 source is {f077['source']} expected closure:1")
+    for token in (
+        "tiers/talma_m3/FREEZE_READINESS.md", "tuple", "before-failing",
+        "after-passing", "fire-on-fault", "F013", "F061",
+    ):
+        if token not in f077["reproducer or pointer"] + " " + f077["closure criterion"]:
+            fail(f"F077 missing required token: {token}")
+    for rid in ("F043", "F046", "F066"):
+        row = by_id[rid]
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in (
+            "current/FREEZE_READINESS.md", "arcs/closure/ARC-PROPOSAL.md",
+            "exit 136", "champ_map.talma",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+    for rid in ("F049", "F070"):
+        row = by_id[rid]
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in (
+            "benchmarks/compiler/RESULTS.md", "current/FREEZE_READINESS.md",
+            "arcs/closure/ARC-PROPOSAL.md", "151192", "114703032", "Reopen",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+
+    freeze = read(root, "current/FREEZE_READINESS.md")
+    require_tokens("current/FREEZE_READINESS.md", freeze, FREEZE_TOKENS)
+    proposal_text = read(root, "current/PROPOSAL.md")
+    for rel, text in (
+        ("arcs/closure/ARC-PROPOSAL.md", proposal),
+        ("current/FREEZE_READINESS.md", freeze),
+        ("current/PROPOSAL.md", proposal_text),
+    ):
+        for pattern in TIMING_PATTERNS:
+            if pattern.search(text):
+                fail(f"{rel} carries a timing threshold or pass/fail timing rule")
+
+    print(
+        "CLOSURE POLICY OK: "
+        f"proposal_sections={len(PROPOSAL_SECTIONS)} "
+        f"inventory_rows={len(INVENTORY_IDS)} "
+        f"register_rows={len(rows)} "
+        f"proposal_tokens={len(PROPOSAL_TOKENS)} "
+        f"freeze_tokens={len(FREEZE_TOKENS)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

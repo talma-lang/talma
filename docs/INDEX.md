@@ -35,17 +35,22 @@ document map.
 - `platform/ARC-PROPOSAL.md`
 - `arcs/prereqs/ARC-PROPOSAL.md`
 - `arcs/compiler/ARC-PROPOSAL.md`, `arcs/compiler/ARC-AMENDMENT.md`
+- `arcs/closure/ARC-PROPOSAL.md`: active closure arc proposal and staged
+  leak and bottleneck closure roadmap.
 
 ## Tier records
 
-- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current
-  compiler-performance baseline tier records for `talma_h3`; the current
+- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current closure arc
+  intake and first leak closure tier records for `talma_k1`; the current
   compiler source is `current/src/compiler.talma` and modules are under
   `current/lib/cmp/`.
+- `tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`: retained
+  compiler-performance baseline tier records.
 - `current/check-step.sh`, `current/check-docs.sh`, `current/frozen.clif`: current
   gate, static check, and frozen seed.
-- `tiers/`: the 54 previous retained tier directories, including
-  `tiers/talma_h2/`. Retired tiers are under `archive/tiers/`.
+- `tiers/`: the 55 previous retained tier directories, including
+  `tiers/talma_h2/` and `tiers/talma_h3/`. Retired tiers are under
+  `archive/tiers/`.
 - `tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`: retained
   repository-hygiene, findings-register, and root-hygiene records.
 - `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`: CI efficiency and

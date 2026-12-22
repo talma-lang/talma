@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_h3 tier.
+"""Static compiler benchmark record policy checker for the talma_k1 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; and the committed RESULTS sections, fields,
