@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_h3 tier.
+"""Findings register policy checker for the talma_k1 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
-once with the required columns and enum values.
+once with the required columns and enum values, and requires closure-arc source
+keys to be unique and contiguous from closure:1.
 """
 
 import argparse
@@ -26,7 +27,7 @@ CLOSURES = (
     ("prereqs", "arcs/prereqs/ARC-CLOSURE.md", "## 7. Findings disposition", 51),
     ("compiler", "arcs/compiler/ARC-CLOSURE.md", "## 7. Findings and risks disposition", 25),
 )
-SOURCE_RE = re.compile(r"^(prereqs|compiler):7:([1-9][0-9]*)$")
+SOURCE_RE = re.compile(r"^(?:(prereqs|compiler):7:([1-9][0-9]*)|closure:([1-9][0-9]*))$")
 
 
 def fail(message):
@@ -113,7 +114,7 @@ def check_source_cell(cell, row_label, valid_sources):
         if not match:
             fail(f"{row_label} has malformed source key: {part}")
         key = part
-        if key not in valid_sources:
+        if not key.startswith("closure:") and key not in valid_sources:
             fail(f"{row_label} references unknown source row: {key}")
         keys.append(key)
     return keys
@@ -133,7 +134,9 @@ def main():
     header, rows = parse_register(root)
     ids = set()
     source_counts = {key: 0 for key in expected_sources}
+    closure_counts = {}
     kinds = {kind: 0 for kind in KINDS}
+    f077_source = None
 
     for index, row in enumerate(rows, 1):
         row_label = f"docs/FINDINGS.md row {index}"
@@ -153,7 +156,12 @@ def main():
                 fail(f"{row_label} has empty {field}")
         keys = check_source_cell(values["source"], row_label, valid_sources)
         for key in keys:
-            source_counts[key] += 1
+            if key.startswith("closure:"):
+                closure_counts[key] = closure_counts.get(key, 0) + 1
+            else:
+                source_counts[key] += 1
+        if values["id"] == "F077":
+            f077_source = keys
 
     for key in expected_sources:
         count = source_counts[key]
@@ -162,11 +170,26 @@ def main():
         if count > 1:
             fail(f"carried row mapped {count} times: {key}")
 
+    if "F077" not in ids:
+        fail("F077 row missing")
+    if f077_source != ["closure:1"]:
+        fail(f"F077 source must be closure:1, got {f077_source!r}")
+    closure_numbers = []
+    for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
+        number = int(key.split(":")[1])
+        if count != 1:
+            fail(f"closure row mapped {count} times: {key}")
+        closure_numbers.append(number)
+    expected_numbers = list(range(1, len(closure_numbers) + 1))
+    if closure_numbers != expected_numbers:
+        fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
+
     kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
     print(
         f"FINDINGS POLICY OK: rows={len(rows)} "
         f"sources=prereqs={sum(1 for k in expected_sources if k.startswith('prereqs:'))}"
-        f",compiler={sum(1 for k in expected_sources if k.startswith('compiler:'))} "
+        f",compiler={sum(1 for k in expected_sources if k.startswith('compiler:'))}"
+        f",closure={len(closure_numbers)} "
         f"kinds={kind_summary}"
     )
 

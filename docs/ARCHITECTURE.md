@@ -57,6 +57,8 @@ Links for the module graph and compiler records:
   including §3 module boundary DAG, partition, and externs.
 - `arcs/compiler/ARC-PROPOSAL.md`: compiler self-modularization arc proposal.
 - `arcs/compiler/ARC-AMENDMENT.md`: ladder amendment inserting `talma_l1`.
+- `arcs/closure/ARC-PROPOSAL.md`: closure arc proposal and staged leak and
+  bottleneck closure roadmap.
 - `tiers/talma_r8/COMPILER-INVENTORY.md`: read-only compiler structure and
   ownership inventory.
 - `docs/TOOL_LANGUAGE_PLAN.md`: project direction, phase order, and scope
@@ -78,14 +80,15 @@ Links for the module graph and compiler records:
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_h3`), including its compiler
+- `current/` holds the current tier (`talma_k1`), including its compiler
   source, modules, seed, gates, records, and tests.
-- `tiers/` holds the 54 previous retained tiers, including `tiers/talma_h2/`,
-  with their frozen records, gates, seeds, and sources.
+- `tiers/` holds the 55 previous retained tiers, including `tiers/talma_h2/`
+  and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources.
 - `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
   `archive/README.md` maps the old paths to those archive paths.
 - `arcs/` holds the remaining arc records and decision workspaces:
-  `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, and `arcs/surface/`.
+  `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and
+  `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md`.
 
 Rotation rule: when a new tier becomes current, the old `current/` is renamed
 to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers

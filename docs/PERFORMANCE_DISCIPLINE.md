@@ -130,8 +130,8 @@ others, and a one-off proof is not a deliverable.
   a performance gate.
 - **Shared CI runs the correctness gate.** Required CI runs the current
   tier's `check-step.sh` (currently `current/check-step.sh`; retained prior
-  gates include `tiers/talma_h2/check-step.sh` and
-  `tiers/talma_h1/check-step.sh`) and the platform gate
+  gates include `tiers/talma_h3/check-step.sh`, `tiers/talma_h2/check-step.sh`,
+  and `tiers/talma_h1/check-step.sh`) and the platform gate
   `tiers/talma_o6/check-platform.sh`; both CI jobs are correctness gates with no
   quiet-machine timing assertion; the static documentation, findings, and
   root-hygiene check `bash current/check-docs.sh` runs before the heavy
@@ -156,22 +156,37 @@ The tracked register is `docs/FINDINGS.md`, the single place for carried and
 open findings. Each row records a unique `id`, a `kind` from `leak`,
 `performance`, `correctness`, `diagnostic`, or `compatibility`, a non-empty
 `owner`, `reproducer or pointer`, `trigger`, `status`, `closure criterion`,
-and a machine-readable `source` mapping to the frozen closure records. The
-register carries every data row of `arcs/prereqs/ARC-CLOSURE.md` §7 and
-`arcs/compiler/ARC-CLOSURE.md` §7. No carried row is dropped; open findings
-stay open; consolidation of duplicate findings is allowed only when the row
-lists every source row it covers and the mapping covers every source row
-exactly once. Review the register at every handover. The validator is
-`current/test/findings_policy.py`; it reads both closure records read-only
-and checks the columns, enum values, duplicate ids, and full source coverage.
+and a machine-readable `source` mapping to the frozen closure records
+`<record>:7:<row>` or to closure-arc rows `closure:<n>` with positive integers
+unique and contiguous from 1. The register carries every data row of
+`arcs/prereqs/ARC-CLOSURE.md` §7 and `arcs/compiler/ARC-CLOSURE.md` §7 plus
+the closure-arc rows (`F077` uses `closure:1`). No carried row is dropped; open
+findings stay open; a closure sets `resolved` only with recorded closure
+evidence in `closure criterion`; consolidation of duplicate findings is allowed
+only when the row lists every source row it covers and the mapping covers every
+source row exactly once. Review the register at every handover. The validator
+is `current/test/findings_policy.py`; it reads both closure records read-only
+and checks the columns, enum values, duplicate ids, closure-key contiguity and
+uniqueness, `F077` source `closure:1`, and full source coverage. The closure
+policy checker is `current/test/closure_policy.py`, called from
+`bash current/check-docs.sh`.
 
 ## Leak-closure evidence
 
 Every leak or bottleneck closure carries a register row, a before-failing
-reproducer, an after-passing fix, interposer and Valgrind evidence where
-available with host skips named explicitly, and a fire-on-fault arm. A
-missing leak in one instrument does not clear a leak observed by another;
-state the instrument limits with the evidence.
+reproducer, an after-passing fix or documented retirement or re-justification,
+interposer and Valgrind evidence where available with host skips named
+explicitly, and a fire-on-fault arm. A missing leak in one instrument does not
+clear a leak observed by another; state the instrument limits with the
+evidence. The closure arc proposal is `arcs/closure/ARC-PROPOSAL.md` with the
+staged `talma_k1` through `talma_k5` split and per-row closure criteria. First
+closures in `talma_k1`: the CHAMP collision prototype findings `F043`/`F046`/
+`F066` retire with the shipped fail-closed `exit 136` guard, trap fixture exit
+136, non-shipped draft check, and recorded prototype measurement `MFL 17 14 3`;
+the compiler-buffer findings `F049`/`F070` close by the recorded measured bound
+(peak RSS 151192 KiB, interposer requested_bytes=114703032 for 632428 source
+bytes, geometric `bufGrow`/`listGrow` growth, process-lifetime buffers released
+at exit) and recorded reopen trigger.
 
 ## Regression-test acceptance
 
@@ -201,13 +216,15 @@ and is wired into `bash current/check-docs.sh` and CI.
 
 The compiler-performance baseline protocol is `benchmarks/compiler/run.sh`,
 with committed protocol notes in `benchmarks/compiler/README.md` and the
-committed baseline record `benchmarks/compiler/RESULTS.md` at `talma_h3`.
-Every compiler-source or loader-changing tier runs
+committed baseline record `benchmarks/compiler/RESULTS.md` first recorded at
+retained `tiers/talma_h3/` and unchanged in current `talma_k1`. Every
+compiler-source or loader-changing tier runs
 `bash benchmarks/compiler/run.sh --parent-seed <parent-seed>` and records the
 parent-versus-child delta in `current/FREEZE_READINESS.md` (or the new-tier
 record). A tier that changes no
 compiler pass records why, for example byte-identical copy identity between
-the parent and child compiler source and seed.
+the parent and child compiler source and seed. The tier map holds 55 previous
+retained tiers, including `tiers/talma_h3/`; the current tier is `talma_k1`.
 
 The pre-stated margin for this and later tiers is 10%. A regression is a
 parent-to-child relative increase above 10% in self-compile median wall time,
@@ -220,6 +237,8 @@ measured values, the reason, the owner, and the closure criterion.
 CI checks script presence and syntax, output equality, and static presence and
 required fields of the measurement record. No CI job makes compiler timing a
 pass/fail threshold and no CI check asserts a wall-clock value. For `talma_h3`
-the parent-versus-child delta is 0 (derived) by byte-identical source and seed
-(20/20 copy identity, seed delta 0); the falsifier is any source or seed byte
-difference or any parent-versus-child emitted CLIF sha difference.
+and `talma_k1` the parent-versus-child delta is 0 (derived) by byte-identical
+source and seed (20/20 copy identity, seed delta 0); the falsifier is any
+source or seed byte difference or any parent-versus-child emitted CLIF sha
+difference. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md` carries the
+staged closure roadmap and its closure evidence rules.

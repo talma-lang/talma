@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Changed-file classifier for the talma_h3 CI fast path.
+"""Changed-file classifier for the talma_k1 CI fast path.
 
 The fast path applies only when every changed path is in the static
 documentation and ledger allowlist and the event is not a repository merge

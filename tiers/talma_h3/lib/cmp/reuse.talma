@@ -1,0 +1,474 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/names")
+(use "cmp/borrow")
+(export buildTransmuteSet consumedByTransmute transmuteBody transmuteSetHas)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+; Strip the leading accessor-let chain of an arm body: descend past every
+; (TLet b (accessor on g) inner) — where val is a TCall on (TVar g) OR a raw
+; TGetField on (TVar g) (the T17-elided accessor) — to the arm's RESULT expr.
+; (We do not need to verify the accessor identity precisely here; GATE-A's
+; soundness is the SAME-VARIANT-RECONSTRUCT result check + the borrow/dead gate,
+; not the binder shape.) A non-let result returns as-is.
+(defn stripArmBinds ((body i64) (gnp i64) (gnl i64)) i64
+  (if (icmpEq (tagOf body) (tagTLet))
+      (stripArmBinds (tLetBody body) gnp gnl)
+      body))
+
+
+; Is `result` a (tail-)call to synthCtorName(variant-entry ve)? — the same-variant
+; reconstruct. The arm result sits in TAIL position of the defn, so elab emits it
+; as a TTailCall to the synth ctor (NOT a TCall). Accept both (they share the
+; (np,nl,args,n) layout, so tCallNp/tCallArgs read either).
+(defn resultIsCtorOf ((result i64) (ve i64)) i64
+  (if (ior (icmpEq (tagOf result) (tagTCall))
+           (icmpEq (tagOf result) (tagTTailCall)))
+      (let (cnp cnl) (synthCtorName (veVnp ve) (veVnl ve))
+        (sliceEq (tCallNp result) (tCallNl result) cnp cnl))
+      0))
+
+
+; GATE-A over one arm: the case body must, after stripping binds, be a same-
+; variant reconstruct (TCall to this case's ctor). The default arm: must be a
+; same-variant reconstruct too OR a NON-allocating leaf (a TVar / TLitInt — e.g.
+; `(_ (nil))` is a Nil reconstruct via ctor; but a literal default like `0` is a
+; non-heap leaf, harmless). Conservative: anything else → 0 (not transmutable).
+(defn armTransmutes ((caseT i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (let ve (vtFindByTag vt (caseTag caseT))
+    (if (icmpEq ve 0)
+        0
+        (resultIsCtorOf (stripArmBinds (caseBody caseT) gnp gnl) ve))))
+
+(defn armsTransmute ((cases i64) (n i64) (i i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (armTransmutes (loadI64 (iadd cases (imul i 8))) gnp gnl vt) 0)
+          0
+          (armsTransmute cases n (iadd i 1) gnp gnl vt))))
+
+
+; GATE-A: does this defn consume-transfer? Requires:
+;   (1) exactly ONE param, drop-tracked, BORROW-classified (calleeParamEscapes==0)
+;       — the consumed cell the caller still nominally owns (the borrow-default
+;       shape; an owned-escaping param is a different class, §3 of the PROPOSAL).
+;   (2) body = TLet g (TVar param) (TSwitch (TGetField (TVar g) 0) cases def)
+;       — the canonical match-on-the-param lowering, g aliasing the param.
+;   (3) every non-default case AND the default reconstruct the SAME variant they
+;       matched (armsTransmute), with the default also allowed to be a non-heap
+;       leaf. Conservative-to-no-transmute on any deviation.
+(defn defnConsumeTransfers ((de i64) (fns i64) (borrows i64) (vt i64)) i64
+  (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+    (if (icmpEq entry 0)
+        0
+        (let sig (fnEntrySig entry)
+          (let params (fnSigParams sig)
+            (if (icmpEq (listLen params) 1)
+                (let p (listGet params 0)
+                  (if (iand (icmpEq (tagOf (pTy p)) (tagDataType))
+                        (iand (tyIsDropTracked (pTy p))
+                              (icmpEq (calleeParamEscapes borrows
+                                          (defnEntryNp de) (defnEntryNl de) 0) 0)))
+                      (ctBodyShape (defnEntryBody de) (pNp p) (pNl p) vt)
+                      0))
+                0))))))
+
+; Match the body shape (2)+(3): TLet g (TVar param) (TSwitch (TGetField g 0) ...).
+(defn ctBodyShape ((body i64) (pnp i64) (pnl i64) (vt i64)) i64
+  (if (icmpEq (tagOf body) (tagTLet))
+      ; the let-val must be exactly (TVar param) — g aliases the param
+      (let val (tLetVal body)
+        (if (iand (icmpEq (tagOf val) (tagTVar))
+                  (sliceEq (tVarNp val) (tVarNl val) pnp pnl))
+            (let gnp (tLetNp body)
+              (let gnl (tLetNl body)
+                (let inner (tLetBody body)
+                  (if (icmpEq (tagOf inner) (tagTSwitch))
+                      ; every matched arm same-variant-reconstructs, and the
+                      ; default arm is OK (same-type ctor / non-heap leaf).
+                      (if (iand (armsTransmute (tSwitchCases inner) (tSwitchN inner)
+                                                 0 gnp gnl vt)
+                                (defArmOk (tSwitchDef inner) gnp gnl vt))
+                          1 0)
+                      0))))
+            0))
+      0))
+
+
+; The default arm is OK if it same-variant-reconstructs (handled like a case but
+; it has no tag, so we accept a ctor call to ANY variant of the type, or a
+; non-heap leaf TLitInt/TVar). Conservative: a TCall that is a ctor → ok (it
+; allocates a FRESH cell, which is fine — the default path does not transmute the
+; scrutinee, it builds new; only the matched arms transmute). A non-ctor call →
+; not ok (could retain). TLitInt → ok. Else → 0.
+(defn defArmOk ((def i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (let r (stripArmBinds def gnp gnl)
+    (if (icmpEq (tagOf r) (tagTLitInt))
+        1
+        (if (ior (icmpEq (tagOf r) (tagTCall))
+                 (icmpEq (tagOf r) (tagTTailCall)))
+            ; a ctor (tail-)call (fresh alloc on the default path) is fine; a
+            ; non-ctor call might retain g — but g is not bound in the default
+            ; arm's binds on this shape, so a ctor or nil() default is the common
+            ; case. (Default-arm result is also tail-position → TTailCall.)
+            (ctorCallOk r vt)
+            0))))
+
+
+; Is this TCall a constructor of SOME variant in vt? (the default-arm allocates
+; fresh; we just need it not to be an arbitrary retaining call. A ctor name
+; matches synthCtorName of some variant.)
+(defn ctorCallOk ((result i64) (vt i64)) i64
+  (ctorCallOkGo result vt 0 (listLen vt)))
+
+(defn ctorCallOkGo ((result i64) (vt i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let ve (listGet vt i)
+        (let (cnp cnl) (synthCtorName (veVnp ve) (veVnl ve))
+          (if (sliceEq (tCallNp result) (tCallNl result) cnp cnl)
+              1
+              (ctorCallOkGo result vt (iadd i 1) n))))))
+
+
+; ── GATE-B: the whole-program call-site precondition ──
+;
+; GATE-A is per-defn structural; GATE-B confirms it across ALL call sites. A
+; candidate D is confirmed consume-transfer iff EVERY call to D in the program
+; passes its argument either (a) as a NON-variable expression (an owned, freshly-
+; produced value — no live alias possible, always consumed-into-output), or (b) as
+; a bare TVar that occurs EXACTLY ONCE in its enclosing defn body. occurs-once ⟹
+; the consumed name is read nowhere else ⟹ no binding aliases its cells (any alias
+; would be a 2nd occurrence) ⟹ dead-after-the-call and not-aliased — exactly the
+; consumed-into-output condition. A single violating call site disqualifies D
+; (the callee can't be specialized per-caller). Conservative-to-no-transmute:
+; rejects some valid multi-use-but-dead cases, never admits an aliased one.
+; The fired boundaries (shared/read-after → exit 135) are excluded here.
+
+; Count occurrences of (np,nl) as a bare TVar anywhere in t (full-tree).
+(defn countVarUses ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _)                 0)
+    ((TVar bnp bnl)              (if (sliceEq np nl bnp bnl) 1 0))
+    ((TLet _ _ val body)         (iadd (countVarUses val np nl)
+                                       (countVarUses body np nl)))
+    ((TIf cond th el)            (iadd (countVarUses cond np nl)
+                                  (iadd (countVarUses th np nl)
+                                        (countVarUses el np nl))))
+    ((TCall _ _ args n)          (countVarUsesArgs args n 0 np nl))
+    ((TTailCall _ _ args n)      (countVarUsesArgs args n 0 np nl))
+    ((TSwitch scr cases ncases def)
+                                 (iadd (countVarUses scr np nl)
+                                  (iadd (countVarUsesCases cases ncases 0 np nl)
+                                        (countVarUses def np nl))))
+    ((TTuple els n)              (countVarUsesArgs els n 0 np nl))
+    ((TGetField tup _)           (countVarUses tup np nl))
+    ((TAddrOf _ _)               0)
+    ((TBuiltin _ _ args n)       (countVarUsesArgs args n 0 np nl))
+    ((TFnRef _ _)                0)
+    ((TCallIndirect callee args n)
+                                 (iadd (countVarUses callee np nl)
+                                       (countVarUsesArgs args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+                                 (iadd (countVarUses callee np nl)
+                                       (countVarUsesArgs args n 0 np nl)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (countVarUses body np nl))
+    (_                           0)))
+
+(defn countVarUsesArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (iadd (countVarUses (loadI64 (iadd args (imul i 8))) np nl)
+            (countVarUsesArgs args n (iadd i 1) np nl))))
+
+(defn countVarUsesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (iadd (countVarUses (caseBody (loadI64 (iadd cases (imul i 8)))) np nl)
+            (countVarUsesCases cases n (iadd i 1) np nl))))
+
+
+; Check every call to (cnp,cnl) inside `enclosingBody` satisfies GATE-B: the arg
+; is a non-TVar (owned) OR a TVar occurring exactly once in `enclosingBody`.
+; Returns 1 iff all calls in this body are OK (no offending call site here).
+(defn gateBInBody ((t i64) (cnp i64) (cnl i64) (enclosingBody i64)) i64
+  (match t
+    ((TLitInt _)                 1)
+    ((TVar _ _)                  1)
+    ((TLet _ _ val body)         (iand (gateBInBody val cnp cnl enclosingBody)
+                                       (gateBInBody body cnp cnl enclosingBody)))
+    ((TIf cond th el)            (iand (gateBInBody cond cnp cnl enclosingBody)
+                                  (iand (gateBInBody th cnp cnl enclosingBody)
+                                        (gateBInBody el cnp cnl enclosingBody))))
+    ((TCall np nl args n)
+      (iand (if (sliceEq np nl cnp cnl)
+                (gateBArgOk args n enclosingBody)
+                1)
+            (gateBInBodyArgs args n 0 cnp cnl enclosingBody)))
+    ((TTailCall np nl args n)
+      (iand (if (sliceEq np nl cnp cnl)
+                (gateBArgOk args n enclosingBody)
+                1)
+            (gateBInBodyArgs args n 0 cnp cnl enclosingBody)))
+    ((TSwitch scr cases ncases def)
+      (iand (gateBInBody scr cnp cnl enclosingBody)
+       (iand (gateBInBodyCases cases ncases 0 cnp cnl enclosingBody)
+             (gateBInBody def cnp cnl enclosingBody))))
+    ((TTuple els n)              (gateBInBodyArgs els n 0 cnp cnl enclosingBody))
+    ((TGetField tup _)           (gateBInBody tup cnp cnl enclosingBody))
+    ((TAddrOf _ _)               1)
+    ((TBuiltin _ _ args n)       (gateBInBodyArgs args n 0 cnp cnl enclosingBody))
+    ((TFnRef _ _)                1)
+    ((TCallIndirect callee args n)
+      (iand (gateBInBody callee cnp cnl enclosingBody)
+            (gateBInBodyArgs args n 0 cnp cnl enclosingBody)))
+    ((TTailCallIndirect callee args n)
+      (iand (gateBInBody callee cnp cnl enclosingBody)
+            (gateBInBodyArgs args n 0 cnp cnl enclosingBody)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (gateBInBody body cnp cnl enclosingBody))
+    (_                           1)))
+
+(defn gateBInBodyArgs ((args i64) (n i64) (i i64) (cnp i64) (cnl i64) (enc i64)) i64
+  (if (icmpEq i n)
+      1
+      (iand (gateBInBody (loadI64 (iadd args (imul i 8))) cnp cnl enc)
+            (gateBInBodyArgs args n (iadd i 1) cnp cnl enc))))
+
+(defn gateBInBodyCases ((cases i64) (n i64) (i i64) (cnp i64) (cnl i64) (enc i64)) i64
+  (if (icmpEq i n)
+      1
+      (iand (gateBInBody (caseBody (loadI64 (iadd cases (imul i 8)))) cnp cnl enc)
+            (gateBInBodyCases cases n (iadd i 1) cnp cnl enc))))
+
+
+; A consume-transfer call must take exactly one arg; it is OK iff the arg is a
+; non-TVar (owned, no alias) OR a TVar occurring exactly once in the enclosing
+; body. (n!=1 → not the single-param shape GATE-A admits → reject, defensive.)
+(defn gateBArgOk ((args i64) (n i64) (enc i64)) i64
+  (if (icmpEq n 1)
+      (let a (loadI64 args)
+        (if (icmpEq (tagOf a) (tagTVar))
+            (icmpEq (countVarUses enc (tVarNp a) (tVarNl a)) 1)
+            1))                                  ; non-TVar arg → owned, OK
+      0))
+
+
+; GATE-B drop-suppression predicate (used in crwTerm's TLet arm): is (np,nl)
+; consumed as the single arg of a CONSUME-TRANSFER call somewhere in `body`? If so,
+; its cells are repurposed into that call's result (consumed-into-output), and the
+; caller must NOT drop it (the result's own drop reclaims the cells) — else the
+; double-free (fired: exit 135). GATE-B already proved (np,nl) occurs exactly once
+; here (or the candidate wouldn't be in `transmutes`), so this single consuming use
+; is its only use → suppressing the drop is exactly right.
+(defn consumedByTransmute ((body i64) (np i64) (nl i64) (transmutes i64)) i64
+  (match body
+    ((TLitInt _)                 0)
+    ((TVar _ _)                  0)
+    ((TLet _ _ val b)            (ior (consumedByTransmute val np nl transmutes)
+                                      (consumedByTransmute b np nl transmutes)))
+    ((TIf cond th el)            (ior (consumedByTransmute cond np nl transmutes)
+                                  (ior (consumedByTransmute th np nl transmutes)
+                                       (consumedByTransmute el np nl transmutes))))
+    ((TCall cnp cnl args n)      (ior (cbtCallHit cnp cnl args n np nl transmutes)
+                                      (cbtArgs args n 0 np nl transmutes)))
+    ((TTailCall cnp cnl args n)  (ior (cbtCallHit cnp cnl args n np nl transmutes)
+                                      (cbtArgs args n 0 np nl transmutes)))
+    ((TSwitch scr cases ncases def)
+                                 (ior (consumedByTransmute scr np nl transmutes)
+                                  (ior (cbtCases cases ncases 0 np nl transmutes)
+                                       (consumedByTransmute def np nl transmutes))))
+    ((TTuple els n)              (cbtArgs els n 0 np nl transmutes))
+    ((TGetField tup _)           (consumedByTransmute tup np nl transmutes))
+    ((TBuiltin _ _ args n)       (cbtArgs args n 0 np nl transmutes))
+    ((TCallIndirect callee args n)
+                                 (ior (consumedByTransmute callee np nl transmutes)
+                                      (cbtArgs args n 0 np nl transmutes)))
+    ((TTailCallIndirect callee args n)
+                                 (ior (consumedByTransmute callee np nl transmutes)
+                                      (cbtArgs args n 0 np nl transmutes)))
+    ((TLambda _ _ _ _ _ _ b _ _ _) (consumedByTransmute b np nl transmutes))
+    (_                           0)))
+
+; A call hits iff it targets a consume-transfer defn AND its single arg is exactly
+; (TVar np nl).
+(defn cbtCallHit ((cnp i64) (cnl i64) (args i64) (n i64) (np i64) (nl i64) (transmutes i64)) i64
+  (if (iand (icmpEq n 1) (transmuteSetHas transmutes cnp cnl))
+      (let a (loadI64 args)
+        (if (iand (icmpEq (tagOf a) (tagTVar))
+                  (sliceEq np nl (tVarNp a) (tVarNl a)))
+            1 0))
+      0))
+
+(defn cbtArgs ((args i64) (n i64) (i i64) (np i64) (nl i64) (transmutes i64)) i64
+  (if (icmpEq i n)
+      0
+      (ior (consumedByTransmute (loadI64 (iadd args (imul i 8))) np nl transmutes)
+           (cbtArgs args n (iadd i 1) np nl transmutes))))
+
+(defn cbtCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (transmutes i64)) i64
+  (if (icmpEq i n)
+      0
+      (ior (consumedByTransmute (caseBody (loadI64 (iadd cases (imul i 8)))) np nl transmutes)
+           (cbtCases cases n (iadd i 1) np nl transmutes))))
+
+
+; GATE-B over the whole program: every call to (cnp,cnl) in every defn body is OK.
+(defn gateBHolds ((defns i64) (cnp i64) (cnl i64)) i64
+  (gateBHoldsGo defns 0 (listLen defns) cnp cnl))
+
+(defn gateBHoldsGo ((defns i64) (i i64) (n i64) (cnp i64) (cnl i64)) i64
+  (if (icmpEq i n)
+      1
+      (let body (defnEntryBody (listGet defns i))
+        (if (icmpEq (gateBInBody body cnp cnl body) 0)
+            0
+            (gateBHoldsGo defns (iadd i 1) n cnp cnl)))))
+
+
+; Build the consume-transfer name-set: a list of (np,nl) of defns that GATE-A
+; (structural) AND GATE-B (whole-program call-site) both prove consume-transfer.
+; Parallel to `borrows`; threaded into crwDefns/crwTerm.
+(defn buildTransmuteSet ((defns i64) (fns i64) (borrows i64) (vt i64)) i64
+  (buildTransmuteSetGo defns 0 (listLen defns) fns borrows vt (listNew 8)))
+
+(defn buildTransmuteSetGo ((defns i64) (i i64) (n i64) (fns i64) (borrows i64)
+                             (vt i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (buildTransmuteSetGo defns (iadd i 1) n fns borrows vt
+          (if (iand (defnConsumeTransfers de fns borrows vt)
+                    (gateBHolds defns (defnEntryNp de) (defnEntryNl de)))
+              (listPush acc (ctNameCell (defnEntryNp de) (defnEntryNl de)))
+              acc)))))
+
+(defn ctNameCell ((np i64) (nl i64)) i64
+  (tuple np nl))
+
+(defn transmuteSetHas ((ts i64) (np i64) (nl i64)) i64
+  (transmuteSetHasGo ts np nl 0 (listLen ts)))
+
+(defn transmuteSetHasGo ((ts i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (listGet ts i)
+        (if (sliceEq np nl (getField c 0) (getField c 1))
+            1
+            (transmuteSetHasGo ts np nl (iadd i 1) n)))))
+
+
+; T18 GATE-A body rewrite. The post-crwTerm body of a consume-transfer defn is
+;   TLet g (TVar param) (TSwitch (TGetField g 0) cases def)
+; Rewrite each NON-default arm so its same-variant reconstruct
+; `(TCall ctor [f0 f1 …])` becomes the in-place transmute on g:
+;   (let _ (storeI64 f0 (iadd g 8))
+;     (let _ (storeI64 f1 (iadd g 16)) …
+;        g))                          ; return the repurposed cell, rc untouched
+; The arm's accessor-let chain (the field reads) is KEPT — the recursion and field
+; transforms read the OLD fields into SSA values BEFORE the stores clobber the
+; slots (the SSA-materialize substructure-safety). The default arm is left as-is
+; (it allocates fresh; it does not transmute the scrutinee — g is the matched
+; cell, but the default path didn't match a variant whose cell we'd repurpose).
+(defn transmuteBody ((body i64) (vt i64)) i64
+  ; descend the outer TLet g (TVar param) wrapper, rewrite the inner TSwitch arms
+  (if (icmpEq (tagOf body) (tagTLet))
+      (let inner (tLetBody body)
+        (if (icmpEq (tagOf inner) (tagTSwitch))
+            (let gnp (tLetNp body)
+              (let gnl (tLetNl body)
+                (tLet gnp gnl (tLetVal body)
+                  (tSwitch (tSwitchScr inner)
+                           (transmuteCases (tSwitchCases inner) (tSwitchN inner) 0
+                                            gnp gnl vt (listNew 4))
+                           (tSwitchN inner)
+                           ; default arm: if it is a NULLARY same-type ctor (the
+                           ; `(_ (nil))` terminator), REUSE the matched cell —
+                           ; return g instead of allocating fresh. The Nil cell
+                           ; has no heap fields, so returning it in place is a pure
+                           ; reuse (else the input terminator leaks — fired). Other
+                           ; defaults (TLitInt, non-nullary) keep their original.
+                           (transmuteDefault (tSwitchDef inner) gnp gnl vt)))))
+            body))
+      body))
+
+
+; Rewrite the default arm: if its result (after binds) is a NULLARY ctor (zero
+; args) of vt, return g (reuse the matched nullary cell in place). Else unchanged.
+(defn transmuteDefault ((def i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (transmuteDefaultGo def gnp gnl vt))
+
+(defn transmuteDefaultGo ((d i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (if (icmpEq (tagOf d) (tagTLet))
+      (tLet (tLetNp d) (tLetNl d) (tLetVal d)
+            (transmuteDefaultGo (tLetBody d) gnp gnl vt))
+      ; result position
+      (if (iand (ior (icmpEq (tagOf d) (tagTCall))
+                     (icmpEq (tagOf d) (tagTTailCall)))
+                (iand (icmpEq (tCallN d) 0)              ; NULLARY ctor (no fields)
+                      (ctorCallOk d vt)))                ; a same-type ctor
+          (tVar gnp gnl)                                 ; reuse the cell: return g
+          d)))
+
+
+(defn transmuteCases ((cases i64) (n i64) (i i64) (gnp i64) (gnl i64)
+                        (vt i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (transmuteCases cases n (iadd i 1) gnp gnl vt
+          (listPush acc (caseCell (caseTag c)
+                          (transmuteArm (caseBody c) (caseTag c) gnp gnl vt)))))))
+
+
+; Rewrite one arm: descend its accessor-let chain (rebuilding the TLets), and at
+; the result — if it is the same-variant ctor call — replace with the in-place
+; store sequence returning g. If it is not a ctor call (e.g. the elided shape
+; left something else), leave it (conservative; GATE-A proved it IS the ctor, so
+; this fires).
+(defn transmuteArm ((armBody i64) (tag i64) (gnp i64) (gnl i64) (vt i64)) i64
+  (if (icmpEq (tagOf armBody) (tagTLet))
+      (tLet (tLetNp armBody) (tLetNl armBody) (tLetVal armBody)
+            (transmuteArm (tLetBody armBody) tag gnp gnl vt))
+      ; result position: rewrite the same-variant (tail-)ctor call into in-place
+      ; stores returning g. Both TCall and TTailCall are accepted (the arm result
+      ; is in tail position → TTailCall; share the (np,nl,args,n) layout).
+      (if (ior (icmpEq (tagOf armBody) (tagTCall))
+               (icmpEq (tagOf armBody) (tagTTailCall)))
+          (buildTransmuteStores (tCallArgs armBody) (tCallN armBody) 0 gnp gnl)
+          armBody)))
+
+
+; Build (let _ (storeI64 arg_i (iadd g (8*(i+1)))) … g). Field i goes to slot i+1
+; (slot 0 is the tag, which the same-variant reconstruct does not change). The
+; arg Terms are the (already-rewritten) field values; they reference SSA bindings
+; materialized by the arm's accessor-lets BEFORE these stores execute.
+(defn buildTransmuteStores ((args i64) (n i64) (i i64) (gnp i64) (gnl i64)) i64
+  (if (icmpEq i n)
+      (tVar gnp gnl)                       ; return the repurposed cell
+      (let argTerm (loadI64 (iadd args (imul i 8)))
+        ; R2′: transmute writes in-place into a cell THIS binary built → EMIT-side. Field j at
+        ; payload slot emitFieldBase+j (A5: j+1; A4: j).
+        (let off (imul (iadd (emitFieldBase) i) 8)
+          (let storeCall (buildStoreI64 argTerm (tGetFieldAddr gnp gnl off))
+            (tLet (addrOf kwUnderscore) 1 storeCall
+              (buildTransmuteStores args n (iadd i 1) gnp gnl)))))))
+
+
+; (storeI64 val ptr) as a TBuiltin. The builtin name (np,nl) must carry the EXACT
+; cstr length (emitBuiltinDispatch dispatches via sliceEqCstr, which checks len).
+(defn buildStoreI64 ((valTerm i64) (ptrTerm i64)) i64
+  (let argBuf (malloc 16)
+    (let _ (storeI64 valTerm argBuf)
+      (let _ (storeI64 ptrTerm (iadd argBuf 8))
+        (tBuiltin (addrOf biStoreI64) (cstrLen (addrOf biStoreI64)) argBuf 2)))))
+
+
+; (iadd (tVar g) off) — the address of g's slot at byte offset `off`.
+(defn tGetFieldAddr ((gnp i64) (gnl i64) (off i64)) i64
+  (let argBuf (malloc 16)
+    (let _ (storeI64 (tVar gnp gnl) argBuf)
+      (let _ (storeI64 (tLitInt off) (iadd argBuf 8))
+        (tBuiltin (addrOf biIadd) (cstrLen (addrOf biIadd)) argBuf 2)))))
