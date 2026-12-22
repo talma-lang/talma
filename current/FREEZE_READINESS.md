@@ -156,7 +156,13 @@ fire-on-fault checks stay enforced.
   scratch behavior and not part of the F077 no-malloc emit closure. Positive
   control: the same fixture with `(extern "malloc" ((size i64)) ptr)` prepended
   compiles through child `B` to one `%malloc` declaration and call, runs with
-  output `F077 ok` and exit 0, with no duplicate-extern diagnostic.
+  output `F077 ok` and exit 0, with no duplicate-extern diagnostic. Parent
+  control measured on the same explicit-`malloc` control compiled by `P` from
+  `tiers/talma_k2/frozen.clif`: output `F077 ok`, interposer `MFL 3 0 3`, and
+  Valgrind `definitely lost: 48 bytes in 3 blocks` with `ERROR SUMMARY: 3
+  errors from 3 contexts`, the same observation as child `B`; the raw tuple
+  scratch behavior is therefore unchanged from parent k2 and pre-exists the k3
+  emit fix.
 - `F013`: `current/test/f013_data_no_malloc.talma` (`(data Box (MkBox (v
   i64)))` constructor allocation, construction, and match with no `malloc`
   extern). Parent `P` crashes compiling with exit 139. Child `B` compiles,

@@ -139,7 +139,12 @@ parent evidence on `P` built from `tiers/talma_k2/frozen.clif`:
   exit 0. Interposer `MFL 3 0 3`; Valgrind reports three 16-byte raw tuple
   scratch blocks definitely lost (unowned tuple scratch, no invalid read or
   write). The explicit-`malloc` positive control emits one `%malloc` entry and
-  runs identically.
+  runs identically; the same explicit-`malloc` control compiled by parent `P`
+  from `tiers/talma_k2/frozen.clif` also produces output `F077 ok`, interposer
+  `MFL 3 0 3`, and Valgrind `definitely lost: 48 bytes in 3 blocks` with
+  `ERROR SUMMARY: 3 errors from 3 contexts`, matching child `B` and showing the
+  raw tuple scratch behavior is unchanged from parent k2 and pre-exists the k3
+  emit fix.
 - `F013`: parent crashes with exit 139 compiling
   `current/test/f013_data_no_malloc.talma`; child `B` compiles, assembles, and
   runs with output `F013 ok` and exit 0, interposer `MFL 1 1 0` (`MALLOC ==

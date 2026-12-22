@@ -83,13 +83,15 @@ target to the features the tools need.
   the closure arc `arcs/closure/ARC-PROPOSAL.md`, added `F077` (`closure:1`),
   retired the non-shipped CHAMP prototype findings, and closed the
   compiler-buffer findings by measured bound without a compiler source or seed
-  change; the retained `tiers/talma_k2/` tier (`current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`) rotates `talma_k1` to `tiers/talma_k1/`,
-  changes `cmp/borrow` and `cmp/rc` drop placement and literal temporaries,
-  resolves `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f`,
-  freezes seed 1266105 bytes sha256
+  change; the retained `tiers/talma_k2/` tier (`tiers/talma_k2/PROPOSAL.md`,
+  `tiers/talma_k2/FREEZE_READINESS.md`) rotates `talma_k1` to `tiers/talma_k1/`,
+  changes `cmp/borrow`, `cmp/rc`, and `cmp/reuse` drop placement and literal
+  temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field exclusion preserves the
+  recorded Array/Buffer non-fire contract), resolves `F020`, `F027`, `F045`,
+  and `F065` with gate arms `K2a`-`K2f`, freezes seed 1266105 bytes sha256
   `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and
-  records the parent-versus-child delta in `current/COMPILER_BENCHMARK.md`;
+  records the parent-versus-child delta in
+  `tiers/talma_k2/COMPILER_BENCHMARK.md`;
   the current `talma_k3` tier (`current/PROPOSAL.md`,
   `current/FREEZE_READINESS.md`) rotates `talma_k2` to `tiers/talma_k2/`,
   changes `cmp/base` decimal formatting for `i64` min and `cmp/prelude`

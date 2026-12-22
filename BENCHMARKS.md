@@ -277,23 +277,23 @@ timing pass/fail threshold. The retained `talma_k2` section below records
 ## k2 compiler RC and drop-placement closure
 
 The retained `talma_k2` tier rotates `talma_k1` into retained `tiers/talma_k1/`
-(56 previous retained tiers) and changes `current/lib/cmp/borrow.talma`,
-`current/lib/cmp/rc.talma`, and `current/lib/cmp/reuse.talma` for the compiler
-RC and drop-placement closure; the `reuse.talma` change is the GATE-A
-raw-`ptr`-field exclusion that preserves the recorded Array/Buffer non-fire
-contract.
+(56 previous retained tiers) and changes `tiers/talma_k2/lib/cmp/borrow.talma`,
+`tiers/talma_k2/lib/cmp/rc.talma`, and `tiers/talma_k2/lib/cmp/reuse.talma` for
+the compiler RC and drop-placement closure; the `reuse.talma` change is the
+GATE-A raw-`ptr`-field exclusion that preserves the recorded Array/Buffer
+non-fire contract.
 tag-read borrow classification closes `F027`/`F065` (`MFL 5 1 4` and minimal
 `MFL 1 0 1`), direct String-literal argument temporary release closes `F020`
 (`tiers/talma_s3/test/u2_wrappers.talma`, `u4_decode.talma`, and
-`current/test/f020_literal_temp.talma`), and self tail-call owned-parameter
-move closes `F045` (`MFL 17 1 16`). It freezes the new child seed
-`current/frozen.clif` (1266105 bytes, sha256
+`tiers/talma_k2/test/f020_literal_temp.talma`), and self tail-call
+owned-parameter move closes `F045` (`MFL 17 1 16`). It freezes the retained
+child seed `tiers/talma_k2/frozen.clif` (1266105 bytes, sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`), keeps
 parent seed `tiers/talma_k1/frozen.clif` (1232448 bytes, sha256
 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`), records
 before-failing and after-passing interposer and Valgrind evidence with
 fire-on-fault arms `K2a`-`K2f`, and records the parent-versus-child compiler
-benchmark delta in `current/COMPILER_BENCHMARK.md`. It adds no runtime
+benchmark delta in `tiers/talma_k2/COMPILER_BENCHMARK.md`. It adds no runtime
 benchmark row and makes no performance claim beyond the recorded compiler
 baseline measurements.
 
@@ -304,7 +304,7 @@ and is verified against retained `tiers/talma_k1/` baseline seed and source
 files (the `talma_k1` tier had parent-versus-child delta 0 (derived) by
 byte-identical copy identity 20/20 and seed delta 0 against `tiers/talma_h3/`).
 The retained `talma_k2` tier records the nonzero parent-versus-child delta in
-`current/COMPILER_BENCHMARK.md` using `--parent-seed
+`tiers/talma_k2/COMPILER_BENCHMARK.md` using `--parent-seed
 tiers/talma_k1/frozen.clif`; no matched metric increases above the 10%
 regression margin, the single M=500 negative delta is a parent variance
 outlier already present in the committed baseline (`benchmarks/compiler/RESULTS.md`

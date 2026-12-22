@@ -88,10 +88,11 @@ document map.
 - `BENCHMARKS.md`, `benchmarks/strings/README.md`, and
   `benchmarks/compiler/README.md`: benchmark summary and benchmark scripts;
   `benchmarks/compiler/RESULTS.md` is the committed compiler-performance
-  baseline record and `current/COMPILER_BENCHMARK.md` is the current
-  `talma_k2` parent-versus-child delta record; the current `talma_k3` delta
-  record is `current/COMPILER_BENCHMARK.md`. The current tier is `talma_k3`
-  with retained `tiers/talma_k2/` and `tiers/talma_k1/`.
+  baseline record, `tiers/talma_k2/COMPILER_BENCHMARK.md` is the retained
+  `talma_k2` parent-versus-child delta record, and
+  `current/COMPILER_BENCHMARK.md` is the current `talma_k3`
+  parent-versus-child delta record. The current tier is `talma_k3` with
+  retained `tiers/talma_k2/` and `tiers/talma_k1/`.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.
 - `docs/history/`: historical prose and journey chapters.

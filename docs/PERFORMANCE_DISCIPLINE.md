@@ -162,10 +162,11 @@ unique and contiguous from 1. The register carries every data row of
 `arcs/prereqs/ARC-CLOSURE.md` §7 and `arcs/compiler/ARC-CLOSURE.md` §7 plus
 the closure-arc rows (`F077` uses `closure:1`). No carried row is dropped; open
 findings stay open; a closure sets `resolved` only with recorded closure
-evidence in `closure criterion`; in `talma_k2` the rows `F020`, `F027`, `F045`,
-and `F065` close with recorded before-failing, after-passing, Valgrind, and
-fire-on-fault `K2a`-`K2f` evidence in `current/FREEZE_READINESS.md` and
-`current/COMPILER_BENCHMARK.md`, and in `talma_k3` the rows `F069`, `F077`,
+evidence in `closure criterion`; in retained `tiers/talma_k2/` the rows `F020`,
+`F027`, `F045`, and `F065` close with recorded before-failing, after-passing,
+Valgrind, and fire-on-fault `K2a`-`K2f` evidence in
+`tiers/talma_k2/FREEZE_READINESS.md` and
+`tiers/talma_k2/COMPILER_BENCHMARK.md`, and in `talma_k3` the rows `F069`, `F077`,
 `F013`, and `F061` close with recorded before-failing, after-passing, Valgrind,
 and fire-on-fault `K3a`-`K3f` evidence in `current/FREEZE_READINESS.md` and
 `current/COMPILER_BENCHMARK.md`; consolidation of duplicate findings is allowed
@@ -196,7 +197,7 @@ buffers released at exit) and recorded reopen trigger. The retained
 `tiers/talma_k2/` closure adds before-failing and after-passing interposer and
 Valgrind evidence for `F020`, `F027`, `F045`, and `F065`, with fire-on-fault
 arms `K2a`-`K2f` and the parent-versus-child compiler benchmark delta in
-`current/COMPILER_BENCHMARK.md`. The current `talma_k3` closure adds
+`tiers/talma_k2/COMPILER_BENCHMARK.md`. The current `talma_k3` closure adds
 before-failing and after-passing evidence for `F069`, `F077`, `F013`, and
 `F061`, with `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0` for the data and raw
 `ptr` fixtures, Valgrind clean on `F069`/`F013`/`F061`, recorded raw tuple
@@ -263,9 +264,10 @@ required fields of the measurement record. No CI job makes compiler timing a
 pass/fail threshold and no CI check asserts a wall-clock value. For retained `talma_h3`
 and `tiers/talma_k1/` the parent-versus-child delta is 0 (derived) by
 byte-identical source and seed (20/20 copy identity, seed delta 0); for the
-retained `talma_k2` tier and the current `talma_k3` tier the measured
-parent-versus-child delta is recorded in `current/COMPILER_BENCHMARK.md` and
-stays within the 10% margin, with the falsifier of any claim being a source or
+retained `talma_k2` tier the measured parent-versus-child delta is recorded in
+`tiers/talma_k2/COMPILER_BENCHMARK.md`, and for the current `talma_k3` tier it
+is recorded in `current/COMPILER_BENCHMARK.md`; each stays within the 10%
+margin, with the falsifier of any claim being a source or
 seed byte difference, a parent-versus-child emitted CLIF sha difference, or a
 measured delta above the margin. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md` carries the
 staged closure roadmap and its closure evidence rules.

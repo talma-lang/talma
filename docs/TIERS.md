@@ -99,9 +99,10 @@ measurement roots.
   tools).
 - Active closure arc: `arcs/closure/ARC-PROPOSAL.md` stages `talma_k1` through
   `talma_k5` over every carried leak and performance row; `talma_k2` resolves
-  `F020`, `F027`, `F045`, and `F065` with `current/COMPILER_BENCHMARK.md` and
-  gate arms `K2a`-`K2f`, and `talma_k3` resolves `F069`, `F077`, `F013`, and
-  `F061` with `current/COMPILER_BENCHMARK.md` and gate arms `K3a`-`K3f`.
+  `F020`, `F027`, `F045`, and `F065` with
+  `tiers/talma_k2/COMPILER_BENCHMARK.md` and gate arms `K2a`-`K2f`, and
+  `talma_k3` resolves `F069`, `F077`, `F013`, and `F061` with
+  `current/COMPILER_BENCHMARK.md` and gate arms `K3a`-`K3f`.
 
 ## Frozen records and archives
 
