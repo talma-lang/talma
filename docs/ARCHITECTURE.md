@@ -71,17 +71,17 @@ Links for the module graph and compiler records:
 - `platform/lib/`: portable platform modules under `platform/lib/std/plat/` and
   target roots under `platform/lib/targets/linux-glibc-x86_64/` and
   `platform/lib/targets/linux-glibc-aarch64/`.
-- `benchmarks/`: benchmark sources and measurement records, starting with
-  `benchmarks/strings/`.
+- `benchmarks/`: benchmark sources and measurement records, including
+  `benchmarks/strings/` and `benchmarks/compiler/`.
 - `arcs/prereqs/lib/std/pre/`: prototype prerequisite modules; the frozen
   records stay under `arcs/prereqs/`.
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier, including its compiler source, modules,
-  seed, gates, records, and tests.
-- `tiers/` holds the 53 previous retained tiers, with their frozen records,
-  gates, seeds, and sources.
+- `current/` holds the current tier (`talma_h3`), including its compiler
+  source, modules, seed, gates, records, and tests.
+- `tiers/` holds the 54 previous retained tiers, including `tiers/talma_h2/`,
+  with their frozen records, gates, seeds, and sources.
 - `archive/tiers/` holds retired tiers, and `archive/arcs/` holds parked arcs;
   `archive/README.md` maps the old paths to those archive paths.
 - `arcs/` holds the remaining arc records and decision workspaces:

@@ -177,28 +177,78 @@ performance claim.
 
 ## h2 repository hygiene, findings register, and root hygiene
 
-The `talma_h2` tier is a repository hygiene, findings register, and root hygiene
-tier: it copies all nineteen `talma_h1` compiler source files and
-`tiers/talma_h1/frozen.clif` byte-identically into `current/`, freezes
-`current/frozen.clif` (1232448 bytes, sha256
+The retained `talma_h2` tier is a repository hygiene, findings register, and
+root hygiene tier: it copied all nineteen `talma_h1` compiler source files and
+`tiers/talma_h1/frozen.clif` byte-identically into `tiers/talma_h2/`, froze
+`tiers/talma_h2/frozen.clif` (1232448 bytes, sha256
 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
 byte-identical to `tiers/talma_h1/frozen.clif`, `tiers/talma_d1/frozen.clif`, and the
-retained seeds), and changes no compiler source or seed. It adds the tracked
+retained seeds), and changed no compiler source or seed. It added the tracked
 findings register `docs/FINDINGS.md`, the findings validator
-`current/test/findings_policy.py`, the root-hygiene checker
+`tiers/talma_h2/test/findings_policy.py`, the root-hygiene checker
 `tools/root_hygiene.py`, the compressed README front door, and the H2 gate
-arms. The current correctness gate is `bash current/check-step.sh`; the
-static documentation, findings, and root-hygiene check is
-`bash current/check-docs.sh`. It adds no runtime benchmark row and makes no
-performance claim; the compiler benchmark baseline and
-`benchmarks/compiler/` are deferred to the following increment and this
-tier makes no compiler benchmark claim. The tier records are
-`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`; retained records
-include `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`,
+arms. It added no runtime benchmark row and made no performance claim; the
+compiler benchmark baseline could not be recorded at `talma_h2` because that
+tier changed no compiler pass, and the work landed in `talma_h3` at
+`benchmarks/compiler/RESULTS.md`. The retained records are
+`tiers/talma_h2/PROPOSAL.md` and `tiers/talma_h2/FREEZE_READINESS.md`;
+retained records include `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`,
 `tiers/talma_h1/check-step.sh`, `tiers/talma_h1/frozen.clif`, `tiers/talma_d1/PROPOSAL.md`,
 `tiers/talma_d1/FREEZE_READINESS.md`, and `tiers/talma_d1/check-step.sh`. The gate is
 correctness-only with no wall-clock timing assertion. These records are not
 phase-2 tool benchmarks and make no performance claim.
+
+## h3 compiler-performance baseline
+
+The `talma_h3` current tier copies all nineteen `talma_h2` compiler source
+files and `tiers/talma_h2/frozen.clif` byte-identically into `current/`, freezes
+`current/frozen.clif` (1232448 bytes, sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`,
+byte-identical to `tiers/talma_h2/frozen.clif`), and changes no compiler source
+or seed. It adds the compiler-performance baseline protocol
+`benchmarks/compiler/run.sh`, `benchmarks/compiler/README.md`, the measured
+`benchmarks/compiler/RESULTS.md`, the static policy checker
+`current/test/compiler_benchmark_policy.py`, and the H3 gate arms. The current
+correctness gate is `bash current/check-step.sh`; the static documentation,
+findings, root-hygiene, and compiler-benchmark check is
+`bash current/check-docs.sh`. The tier records are `current/PROPOSAL.md` and
+`current/FREEZE_READINESS.md`; retained records include
+`tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`,
+`tiers/talma_h2/check-step.sh`, and `tiers/talma_h2/frozen.clif`. It adds no
+runtime benchmark row and makes no performance claim beyond the recorded
+compiler baseline; the gate is correctness-only with no wall-clock timing
+assertion, and these records are not phase-2 tool benchmarks.
+
+## Compiler-performance baseline
+
+Source: `benchmarks/compiler/RESULTS.md` (N=9 best-of-9 with one warm-up,
+empty-process floor 0.001799 s, host `hakim-linux`, kernel
+`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores,
+seed `current/frozen.clif` 1232448 bytes sha256
+`85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`, source
+sha256 `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`,
+4 GB vmem and 60 s per-process caps). Parent and child runs must use the same
+host and session; the pre-stated regression margin is 10%. These rows make no
+performance claim beyond the recorded measurements and assert no timing
+pass/fail threshold.
+
+| metric | value |
+|---|---:|
+| self-compile median wall time (s) | 0.665344 |
+| self-compile peak RSS (KiB) | 151192 |
+| self-compile malloc count | 3668348 |
+| self-compile free count | 55 |
+| self-compile live count | 3668293 |
+| self-compile requested bytes | 114703032 |
+| single M=250 median (s) | 0.016103 |
+| single M=500 median (s) | 0.064434 |
+| single M=1000 median (s) | 0.114498 |
+| modules K=10 per=25 median (s) | 0.016136 |
+| modules K=20 per=25 median (s) | 0.032238 |
+| modules K=40 per=25 median (s) | 0.114507 |
+
+Protocol and limits: `benchmarks/compiler/README.md`; measurement rules:
+`docs/PERFORMANCE_DISCIPLINE.md`.
 
 ## Common conditions
 

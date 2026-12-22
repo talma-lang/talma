@@ -1,0 +1,773 @@
+#!/usr/bin/env bash
+# Compiler-performance baseline runner for Talma.
+#
+# Defaults: seed current/frozen.clif, source current/src/compiler.talma with
+# -I current/lib, output benchmarks/compiler/RESULTS.md. Supports --seed,
+# --src, --lib, --out, --parent-seed, and --check.
+#
+# Run rules: quiet check before timing or writing; best-of-9 with one warm-up;
+# min/median/max/population variance; 4 GB vmem and 60 s per-process caps;
+# self-compile output equality with the seed checked with cmp before timing;
+# separate peak-RSS pass with os.fork/os.wait4 ru_maxrss; separate
+# LD_PRELOAD malloc/free interposer pass; scaling fixtures at 250/500/1000
+# definitions in single-file and module shapes with two-run CLIF equality.
+
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+export TALMA_REPO_ROOT="$ROOT"
+exec python3 - "$@" <<'PY'
+import argparse
+import hashlib
+import os
+import pathlib
+import platform
+import re
+import resource
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(os.environ["TALMA_REPO_ROOT"]).resolve()
+ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
+CAP_BYTES = 4_000_000_000
+TIME_CAP = 60
+N = 9
+WARMUP = 1
+
+
+class BenchError(Exception):
+    pass
+
+
+def display(path):
+    path = pathlib.Path(path)
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fail(message):
+    print(f"COMPILER BENCHMARK FAIL: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def check_fail(message):
+    print(f"COMPILER BENCHMARK CHECK FAIL: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def preexec_caps():
+    resource.setrlimit(resource.RLIMIT_AS, (CAP_BYTES, CAP_BYTES))
+    resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
+
+
+def run_capped(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+               env=None, timeout=TIME_CAP):
+    try:
+        return subprocess.run(
+            [str(part) for part in cmd],
+            stdout=stdout,
+            stderr=stderr,
+            env=env,
+            preexec_fn=preexec_caps,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BenchError(f"timeout after {timeout}s: {cmd[0]}") from exc
+    except OSError as exc:
+        raise BenchError(f"cannot run {cmd[0]}: {exc}") from exc
+
+
+def quiet_check():
+    out = subprocess.run(
+        ["ps", "-eo", "pid=,ppid=,pcpu=,comm="],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    ).stdout
+    rows = []
+    parents = {}
+    for line in out.splitlines():
+        fields = line.split(None, 3)
+        if len(fields) < 4:
+            continue
+        try:
+            pid, ppid, cpu = int(fields[0]), int(fields[1]), float(fields[2])
+        except ValueError:
+            continue
+        rows.append((pid, cpu, fields[3]))
+        parents[pid] = ppid
+    skip = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in skip:
+        skip.add(pid)
+        pid = parents.get(pid, 0)
+    busy = []
+    for pid, cpu, name in rows:
+        if pid in skip:
+            continue
+        if cpu > 5.0:
+            busy.append(f"{name}({cpu:g}%)")
+    if busy:
+        fail("processes above 5% CPU at start: " + " ".join(busy[:6]))
+    return "machine quiet at start (no process above 5% CPU)"
+
+
+def build_compiler(seed, scratch, label):
+    obj = scratch / f"{label}.o"
+    binary = scratch / label
+    proc = run_capped([ASM, seed, obj], timeout=TIME_CAP)
+    if proc.returncode != 0:
+        raise BenchError(f"assembler on {display(seed)} failed rc={proc.returncode}")
+    proc = run_capped(["cc", "-o", binary, obj], timeout=TIME_CAP)
+    if proc.returncode != 0:
+        raise BenchError(f"cc on {label} failed rc={proc.returncode}")
+    return binary
+
+
+def compile_capture(compiler, src, lib=None):
+    cmd = [compiler]
+    if lib is not None:
+        cmd += ["-I", lib]
+    cmd += [src]
+    proc = run_capped(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", "replace").splitlines()[:2]
+        raise BenchError(f"compile failed rc={proc.returncode}: {' '.join(err)}")
+    if not proc.stdout:
+        raise BenchError(f"compile produced empty CLIF: {display(src)}")
+    return proc.stdout
+
+
+def cmp_bytes_through_files(data_a, path_a, data_b, path_b):
+    path_a.write_bytes(data_a)
+    path_b.write_bytes(data_b)
+    proc = subprocess.run(["cmp", "-s", str(path_a), str(path_b)], check=False)
+    return proc.returncode == 0
+
+
+def timed_once(cmd):
+    t0 = time.perf_counter()
+    proc = run_capped(cmd, timeout=TIME_CAP)
+    dt = time.perf_counter() - t0
+    if proc.returncode != 0:
+        raise BenchError(f"timed command failed rc={proc.returncode}: {display(cmd[0])}")
+    return dt
+
+
+def measure_times(cmd, runs=N, warmup=WARMUP):
+    for _ in range(warmup):
+        timed_once(cmd)
+    times = [timed_once(cmd) for _ in range(runs)]
+    return {
+        "min": min(times),
+        "median": statistics.median(times),
+        "max": max(times),
+        "variance": statistics.pvariance(times),
+        "runs": runs,
+    }
+
+
+def peak_rss_kib(cmd):
+    pid = os.fork()
+    if pid == 0:
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (CAP_BYTES, CAP_BYTES))
+            resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, 1)
+            os.dup2(devnull, 2)
+            os.execvp(str(cmd[0]), [str(part) for part in cmd])
+        finally:
+            os._exit(127)
+    _, status, rusage = os.wait4(pid, 0)
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        raise BenchError(f"peak RSS pass failed: {display(cmd[0])}")
+    return rusage.ru_maxrss
+
+
+def write(path, text):
+    pathlib.Path(path).write_text(text, encoding="utf-8")
+
+
+def gen_single(path, n):
+    lines = ['(extern "exit" ((code i32)) noreturn)']
+    for i in range(n):
+        if i == 0:
+            lines.append(f'(defn f{i} ((x i64)) i64 (iadd x 0))')
+        else:
+            lines.append(f'(defn f{i} ((x i64)) i64 (f{i-1} (iadd x 1)))')
+    lines.append(f'(defn main () i32 (if (icmpEq (f{n-1} 0) {n-1}) (exit 0) (exit 1)))')
+    write(path, "\n".join(lines) + "\n")
+
+
+def gen_modules(root_dir, k, per):
+    root_dir.mkdir(parents=True, exist_ok=True)
+    uses = []
+    calls = []
+    for j in range(k):
+        lines = []
+        for i in range(per):
+            name = f"m{j}_f{i}"
+            if i == 0:
+                lines.append(f"(defn {name} ((x i64)) i64 (iadd x {j}))")
+            else:
+                lines.append(f"(defn {name} ((x i64)) i64 (m{j}_f{i-1} (iadd x 1)))")
+        lines.append(f"(export m{j}_f{per-1})")
+        write(root_dir / f"m{j}.talma", "\n".join(lines) + "\n")
+        uses.append(f'(use "m{j}")')
+        calls.append(f"(m{j}_f{per-1} {j})")
+    expr = calls[0]
+    for call in calls[1:]:
+        expr = f"(iadd {expr} {call})"
+    want = (k * (k - 1) // 2) * per
+    root = "\n".join(uses + [
+        '(extern "exit" ((code i32)) noreturn)',
+        f"(defn main () i32 (if (icmpEq {expr} {want}) (exit 0) (exit 1)))",
+    ]) + "\n"
+    write(root_dir / "main.talma", root)
+
+
+def build_interposer(scratch):
+    source = scratch / "mcb.c"
+    library = scratch / "mcb.so"
+    write(source, r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MB %ld %ld %ld %ld\n",n,f,n-f,b); }
+''')
+    proc = run_capped(["cc", "-shared", "-fPIC", "-o", library, source, "-ldl"],
+                      timeout=TIME_CAP)
+    if proc.returncode != 0:
+        raise BenchError("cc interposer build failed")
+    return library
+
+
+def interposer_counts(compiler, src, lib, interposer):
+    cmd = [compiler]
+    if lib is not None:
+        cmd += ["-I", lib]
+    cmd += [src]
+    env = os.environ.copy()
+    env["LD_PRELOAD"] = str(interposer)
+    proc = run_capped(cmd, stderr=subprocess.PIPE, env=env)
+    if proc.returncode != 0:
+        raise BenchError(f"interposer compile failed rc={proc.returncode}")
+    text = proc.stderr.decode("utf-8", "replace")
+    match = re.search(r"^MB (\d+) (\d+) (\d+) (\d+)$", text, re.MULTILINE)
+    if not match:
+        raise BenchError("interposer output missing MB line")
+    return {
+        "malloc": int(match.group(1)),
+        "free": int(match.group(2)),
+        "live": int(match.group(3)),
+        "requested_bytes": int(match.group(4)),
+    }
+
+
+def line_of(cmd):
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          text=True, check=False)
+    return (proc.stdout.splitlines() or [""])[0].strip()
+
+
+def host_metadata():
+    cpu = platform.processor() or "unknown"
+    lscpu = shutil.which("lscpu")
+    if lscpu:
+        proc = subprocess.run([lscpu], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True, check=False)
+        for line in proc.stdout.splitlines():
+            if line.startswith("Model name:"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    distro = "unknown"
+    release = pathlib.Path("/etc/os-release")
+    if release.is_file():
+        for line in release.read_text(encoding="utf-8").splitlines():
+            if line.startswith("PRETTY_NAME="):
+                distro = line.split("=", 1)[1].strip().strip('"')
+                break
+    kernel = line_of(["uname", "-sr"]) or platform.release()
+    host = line_of(["hostname"]) or platform.node()
+    cores = str(os.cpu_count() or 0)
+    cc_version = line_of(["cc", "--version"]) if shutil.which("cc") else "cc unavailable"
+    gcc_version = line_of(["gcc", "--version"]) if shutil.which("gcc") else "gcc unavailable"
+    toolchain = f"{cc_version}; {gcc_version}"
+    return {
+        "host": host,
+        "kernel": kernel,
+        "cpu": cpu,
+        "cores": cores,
+        "distro": distro,
+        "python": platform.python_version(),
+        "toolchain": toolchain,
+    }
+
+
+def fmt_s(value):
+    return f"{value:.6f}"
+
+
+def fmt_var(value):
+    return f"{value:.3e}"
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="benchmarks/compiler/run.sh",
+        description="Talma compiler-performance baseline runner",
+    )
+    parser.add_argument("--seed", default=str(ROOT / "current" / "frozen.clif"))
+    parser.add_argument("--src", default=str(ROOT / "current" / "src" / "compiler.talma"))
+    parser.add_argument("--lib", default=str(ROOT / "current" / "lib"))
+    parser.add_argument("--out", default=str(ROOT / "benchmarks" / "compiler" / "RESULTS.md"))
+    parser.add_argument("--parent-seed", default=None)
+    parser.add_argument("--check", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args(sys.argv[1:])
+    seed = pathlib.Path(args.seed).resolve()
+    src = pathlib.Path(args.src).resolve()
+    lib = pathlib.Path(args.lib).resolve()
+    out = pathlib.Path(args.out).resolve()
+    parent_seed = pathlib.Path(args.parent_seed).resolve() if args.parent_seed else None
+
+    for label, path in (("assembler", ASM), ("seed", seed), ("source", src),
+                        ("parent seed", parent_seed)):
+        if path is None:
+            continue
+        if not path.is_file():
+            fail(f"missing {label}: {path}")
+    if not lib.is_dir():
+        fail(f"missing lib directory: {lib}")
+    if not shutil.which("cc"):
+        fail("missing cc toolchain")
+    if not shutil.which("cmp"):
+        fail("missing cmp")
+
+    scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-compiler-bench-"))
+    try:
+        if args.check:
+            run_check(seed, src, lib, scratch)
+            return
+        run_full(seed, src, lib, out, parent_seed, scratch)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def run_check(seed, src, lib, scratch):
+    compiler = build_compiler(seed, scratch, "check_compiler")
+    seed_bytes = seed.read_bytes()
+    emitted = compile_capture(compiler, src, lib)
+    if not cmp_bytes_through_files(
+        emitted, scratch / "check_self.clif", seed_bytes, scratch / "check_seed.clif"
+    ):
+        check_fail(
+            "self-compile CLIF differs from seed "
+            f"({len(emitted)} bytes sha256 {sha256_bytes(emitted)} vs "
+            f"{len(seed_bytes)} bytes sha256 {sha256_bytes(seed_bytes)})"
+        )
+    fixture = scratch / "check_single_250.talma"
+    gen_single(fixture, 250)
+    c1 = compile_capture(compiler, fixture)
+    c2 = compile_capture(compiler, fixture)
+    if not cmp_bytes_through_files(
+        c1, scratch / "check_fix1.clif", c2, scratch / "check_fix2.clif"
+    ):
+        check_fail("fixture two-run CLIF inequality (single M=250)")
+    print(
+        f"COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed "
+        f"({len(seed_bytes)} bytes, sha256 {sha256_bytes(seed_bytes)})"
+    )
+    print(
+        f"COMPILER BENCHMARK CHECK OK: fixture two-run CLIF equality "
+        f"(single M=250, {len(c1)} bytes, sha256 {sha256_bytes(c1)})"
+    )
+    print("COMPILER BENCHMARK CHECK OK: no timing performed and no output written")
+
+
+def run_full(seed, src, lib, out, parent_seed, scratch):
+    quiet = quiet_check()
+    meta = host_metadata()
+    seed_bytes = seed.read_bytes()
+    seed_sha = sha256_bytes(seed_bytes)
+    src_bytes = src.read_bytes()
+    src_sha = sha256_bytes(src_bytes)
+
+    child = build_compiler(seed, scratch, "child_compiler")
+    parent = None
+    parent_meta = None
+    if parent_seed is not None:
+        parent = build_compiler(parent_seed, scratch, "parent_compiler")
+        parent_bytes = parent_seed.read_bytes()
+        parent_meta = {
+            "path": display(parent_seed),
+            "size": len(parent_bytes),
+            "sha256": sha256_bytes(parent_bytes),
+        }
+
+    noop_c = scratch / "noop.c"
+    noop = scratch / "noop"
+    write(noop_c, "int main(void){ return 0; }\n")
+    proc = run_capped(["cc", "-O2", "-o", noop, noop_c], timeout=TIME_CAP)
+    if proc.returncode != 0:
+        raise BenchError("cc empty-process fixture build failed")
+    floor_stats = measure_times([noop], runs=N, warmup=WARMUP)
+    floor = floor_stats["min"]
+
+    interposer = build_interposer(scratch)
+
+    # Self-compile workload.
+    self_cmd = [child, "-I", lib, src]
+    self_clif = compile_capture(child, src, lib)
+    if not cmp_bytes_through_files(
+        self_clif, scratch / "self.clif", seed_bytes, scratch / "seed.clif"
+    ):
+        fail(
+            "self-compile CLIF differs from seed before timing "
+            f"({len(self_clif)} bytes sha256 {sha256_bytes(self_clif)} vs "
+            f"{len(seed_bytes)} bytes sha256 {seed_sha})"
+        )
+    self_stats = measure_times(self_cmd, runs=N, warmup=WARMUP)
+    self_rss = peak_rss_kib(self_cmd)
+    self_alloc = interposer_counts(child, src, lib, interposer)
+    self_cli_bytes = len(self_clif)
+    self_cli_sha = sha256_bytes(self_clif)
+
+    parent_self_stats = None
+    parent_self_rss = None
+    parent_self_alloc = None
+    if parent is not None:
+        parent_self_cmd = [parent, "-I", lib, src]
+        if not compile_capture(parent, src, lib):
+            raise BenchError("parent self-compile produced empty CLIF")
+        parent_self_stats = measure_times(parent_self_cmd, runs=N, warmup=WARMUP)
+        parent_self_rss = peak_rss_kib(parent_self_cmd)
+        parent_self_alloc = interposer_counts(parent, src, lib, interposer)
+
+    # Scaling fixtures.
+    fixtures = []
+    for m in (250, 500, 1000):
+        path = scratch / f"single_{m}.talma"
+        gen_single(path, m)
+        fixtures.append({
+            "label": f"single M={m}",
+            "shape": "single",
+            "params": f"M={m}",
+            "total": m,
+            "modules": 1,
+            "per": m,
+            "path": path,
+        })
+    for k in (10, 20, 40):
+        per = 25
+        mod_dir = scratch / f"mod_{k}"
+        gen_modules(mod_dir, k, per)
+        fixtures.append({
+            "label": f"modules K={k} per={per}",
+            "shape": "modules",
+            "params": f"K={k} per={per}",
+            "total": k * per,
+            "modules": k,
+            "per": per,
+            "path": mod_dir / "main.talma",
+        })
+
+    for idx, fixture in enumerate(fixtures, 1):
+        c1 = compile_capture(child, fixture["path"])
+        c2 = compile_capture(child, fixture["path"])
+        if not cmp_bytes_through_files(
+            c1, scratch / f"fix_{idx}_a.clif", c2, scratch / f"fix_{idx}_b.clif"
+        ):
+            fail(f"fixture two-run CLIF inequality before timing: {fixture['label']}")
+        fixture["clif_bytes"] = len(c1)
+        fixture["clif_sha"] = sha256_bytes(c1)
+        fixture["stats"] = measure_times([child, fixture["path"]], runs=N, warmup=WARMUP)
+        if parent is not None:
+            if not compile_capture(parent, fixture["path"]):
+                raise BenchError(f"parent compile produced empty CLIF: {fixture['label']}")
+            fixture["parent_stats"] = measure_times(
+                [parent, fixture["path"]], runs=N, warmup=WARMUP
+            )
+
+    # Per-step median ratios.
+    for shape in ("single", "modules"):
+        group = [f for f in fixtures if f["shape"] == shape]
+        prev = None
+        for fixture in group:
+            if prev is None:
+                fixture["ratio"] = "base"
+            else:
+                fixture["ratio"] = f"{fixture['stats']['median'] / prev['stats']['median']:.2f}x"
+            prev = fixture
+        group[0]["ratio_prev"] = None
+        for a, b in zip(group, group[1:]):
+            b["ratio_prev"] = f"{a['label']}->{b['label']}: {b['ratio']}"
+    single_fixtures = [f for f in fixtures if f["shape"] == "single"]
+    module_fixtures = [f for f in fixtures if f["shape"] == "modules"]
+
+    lines = []
+    add = lines.append
+    add("# Compiler-performance baseline")
+    add("")
+    add("## Summary")
+    add("")
+    add(
+        f"Measured on `{meta['host']}` (`{meta['kernel']}`, {meta['cpu']}, "
+        f"{meta['cores']} cores) with the compiler built from `{display(seed)}` "
+        f"({len(seed_bytes)} bytes, sha256 `{seed_sha}`) compiling "
+        f"`{display(src)}` with `-I {display(lib)}` (source sha256 `{src_sha}`). "
+        f"Self-compile median wall time {fmt_s(self_stats['median'])} s "
+        f"(min {fmt_s(self_stats['min'])} s, max {fmt_s(self_stats['max'])} s, "
+        f"population variance {fmt_var(self_stats['variance'])}), peak RSS "
+        f"{self_rss} KiB, interposer malloc/free/live/requested bytes "
+        f"{self_alloc['malloc']}/{self_alloc['free']}/{self_alloc['live']}/"
+        f"{self_alloc['requested_bytes']}. "
+        "Scaling medians: single-file "
+        + ", ".join(f"{f['label']}={fmt_s(f['stats']['median'])} s" for f in single_fixtures)
+        + "; modules "
+        + ", ".join(f"{f['label']}={fmt_s(f['stats']['median'])} s" for f in module_fixtures)
+        + ". Self-compile CLIF equals the seed byte-for-byte and every fixture emits "
+        "byte-identical CLIF across two compiles. These are single-host single-session "
+        "best-of-9 measurements; no timing pass/fail threshold is asserted and no "
+        "performance claim is made beyond the recorded measurements."
+    )
+    add("")
+    add("| metric | value |")
+    add("|---|---|")
+    add(f"| self-compile median wall time (s) | {fmt_s(self_stats['median'])} |")
+    add(f"| self-compile peak RSS (KiB) | {self_rss} |")
+    add(f"| self-compile malloc count | {self_alloc['malloc']} |")
+    add(f"| self-compile free count | {self_alloc['free']} |")
+    add(f"| self-compile live count | {self_alloc['live']} |")
+    add(f"| self-compile requested bytes | {self_alloc['requested_bytes']} |")
+    for fixture in fixtures:
+        add(f"| {fixture['label']} median (s) | {fmt_s(fixture['stats']['median'])} |")
+    add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
+    add(f"| source | `{display(src)}` (sha256 `{src_sha}`) |")
+    add(f"| record | `{display(out)}` |")
+    add("| performance claim | no performance claim beyond these measured conditions |")
+    add("")
+    add("## Conditions")
+    add("")
+    add("| item | value |")
+    add("|---|---|")
+    add(f"| host | {meta['host']} |")
+    add(f"| kernel | {meta['kernel']} |")
+    add(f"| cpu | {meta['cpu']} |")
+    add(f"| cores | {meta['cores']} |")
+    add(f"| distro | {meta['distro']} |")
+    add(f"| python | {meta['python']} |")
+    add(f"| compiler toolchain | {meta['toolchain']} |")
+    add(f"| assembler | `{display(ASM)}` |")
+    add(f"| seed path | `{display(seed)}` |")
+    add(f"| seed size | {len(seed_bytes)} bytes |")
+    add(f"| seed sha256 | `{seed_sha}` |")
+    add(f"| source path | `{display(src)}` |")
+    add(f"| source sha256 | `{src_sha}` |")
+    add(f"| lib path | `{display(lib)}` |")
+    add("| caps | 4 GB vmem (`RLIMIT_AS` / `ulimit -v 4000000`) and 60 s per process (`RLIMIT_CPU` and wall timeout) |")
+    add(f"| best-of | N={N} |")
+    add(f"| warm-up | {WARMUP} |")
+    add("| timing instrument | `python3 time.perf_counter` around one process exec |")
+    add(f"| quiet check | {quiet} |")
+    add(f"| empty-process floor | {fmt_s(floor)} s (empty C process, best of {N}) |")
+    add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
+    add("| allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |")
+    add(f"| parent seed | {('`' + parent_meta['path'] + '`') if parent_meta else 'not supplied'} |")
+    add("")
+    add("## Self-compile")
+    add("")
+    add(
+        f"Command: `<compiler> -I {display(lib)} {display(src)}`; output captured for "
+        f"the equality check and discarded during timing. One warm-up and N={N} timed runs."
+    )
+    add("")
+    add("| workload | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | seed equality |")
+    add("|---|---:|---:|---:|---:|---:|---|---|")
+    add(
+        f"| self-compile | {fmt_s(self_stats['min'])} | {fmt_s(self_stats['median'])} | "
+        f"{fmt_s(self_stats['max'])} | {fmt_var(self_stats['variance'])} | "
+        f"{self_cli_bytes} | `{self_cli_sha}` | equal (`cmp` exit 0) |"
+    )
+    add("")
+    add(
+        f"Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): {self_rss} KiB for `self-compile`."
+    )
+    add("")
+    add(
+        "Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): "
+        f"`malloc={self_alloc['malloc']} free={self_alloc['free']} "
+        f"live={self_alloc['live']} requested_bytes={self_alloc['requested_bytes']}`."
+    )
+    add("")
+    add("| metric | value |")
+    add("|---|---:|")
+    add(f"| peak RSS (KiB) | {self_rss} |")
+    add(f"| malloc count | {self_alloc['malloc']} |")
+    add(f"| free count | {self_alloc['free']} |")
+    add(f"| live count | {self_alloc['live']} |")
+    add(f"| requested bytes | {self_alloc['requested_bytes']} |")
+    add("")
+    add("## Scaling: single-file")
+    add("")
+    add(
+        "Fixture shape: 250, 500, and 1000 chained definitions in one root file; each "
+        f"fixture is compiled twice with byte-identical CLIF checked before timing; "
+        f"one warm-up and N={N} timed compiles per fixture."
+    )
+    add("")
+    add("| fixture | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |")
+    add("|---|---:|---:|---:|---:|---:|---:|---|---:|")
+    for fixture in single_fixtures:
+        st = fixture["stats"]
+        add(
+            f"| {fixture['label']} | {fixture['total']} | {fmt_s(st['min'])} | "
+            f"{fmt_s(st['median'])} | {fmt_s(st['max'])} | {fmt_var(st['variance'])} | "
+            f"{fixture['clif_bytes']} | `{fixture['clif_sha']}` | {fixture['ratio']} |"
+        )
+    add("")
+    add(
+        "Step median ratios: "
+        + "; ".join(f["ratio_prev"] for f in single_fixtures if f.get("ratio_prev"))
+        + "."
+    )
+    add("")
+    add("## Scaling: modules")
+    add("")
+    add(
+        "Fixture shape: K=10, 20, and 40 modules of per=25 definitions each (total 250, "
+        f"500, and 1000 definitions); each fixture is compiled twice with byte-identical "
+        f"CLIF checked before timing; one warm-up and N={N} timed compiles per fixture."
+    )
+    add("")
+    add("| fixture | modules | per module | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|")
+    for fixture in module_fixtures:
+        st = fixture["stats"]
+        add(
+            f"| {fixture['label']} | {fixture['modules']} | {fixture['per']} | "
+            f"{fixture['total']} | {fmt_s(st['min'])} | {fmt_s(st['median'])} | "
+            f"{fmt_s(st['max'])} | {fmt_var(st['variance'])} | "
+            f"{fixture['clif_bytes']} | `{fixture['clif_sha']}` | {fixture['ratio']} |"
+        )
+    add("")
+    add(
+        "Step median ratios: "
+        + "; ".join(f["ratio_prev"] for f in module_fixtures if f.get("ratio_prev"))
+        + "."
+    )
+    add("")
+    add("## Output equality")
+    add("")
+    add(
+        f"Self-compile: emitted CLIF from the compiler built from `{display(seed)}` equals "
+        f"`{display(seed)}` byte-for-byte (`cmp` exit 0; {self_cli_bytes} bytes, sha256 "
+        f"`{self_cli_sha}`)."
+    )
+    add(
+        "Scaling: each of the six generated fixtures was compiled twice before timing and "
+        "the two CLIF outputs are byte-identical (`cmp` exit 0)."
+    )
+    add(
+        "The equality checks verify determinism and self-reproduction only; they do not "
+        "verify runtime correctness of emitted code."
+    )
+    add("")
+    add("## Parent-versus-child delta")
+    add("")
+    if parent is not None:
+        add(
+            f"Parent seed `{parent_meta['path']}` ({parent_meta['size']} bytes, sha256 "
+            f"`{parent_meta['sha256']}`) and child seed `{display(seed)}` ({len(seed_bytes)} "
+            f"bytes, sha256 `{seed_sha}`) were built and measured on the same host and "
+            f"session with one warm-up and N={N}. Delta is child minus parent; relative "
+            "is delta divided by parent times 100%. The pre-stated regression margin is "
+            "10%: a relative increase above 10% in any matched metric is a regression to "
+            "fix or record as an accepted measured tradeoff. This record asserts no timing "
+            "pass/fail threshold."
+        )
+        add("")
+        add("| metric | parent | child | delta (child-parent) | relative |")
+        add("|---|---:|---:|---:|---:|")
+        def delta_row(label, pval, cval, fmt="{:.6f}"):
+            diff = cval - pval
+            rel = (diff / pval * 100.0) if pval else 0.0
+            add(
+                f"| {label} | {fmt.format(pval)} | {fmt.format(cval)} | "
+                f"{fmt.format(diff)} | {rel:+.2f}% |"
+            )
+        delta_row("self-compile median wall time (s)", parent_self_stats["median"], self_stats["median"])
+        delta_row("self-compile peak RSS (KiB)", parent_self_rss, self_rss, "{:.0f}")
+        for key in ("malloc", "free", "live", "requested_bytes"):
+            delta_row(f"self-compile {key}", parent_self_alloc[key], self_alloc[key], "{:.0f}")
+        for fixture in fixtures:
+            delta_row(f"{fixture['label']} median (s)", fixture["parent_stats"]["median"], fixture["stats"]["median"])
+    else:
+        add(
+            "Parent seed not supplied (`--parent-seed` absent); no parent compiler was "
+            "built and no parent-versus-child measurement was run for this record. Parent "
+            "and child runs must use the same host and session; the pre-stated regression "
+            "margin is 10% for compiler-changing tiers. For a tier whose compiler source "
+            "and seed are byte-identical to its parent (copy identity 20/20, seed delta "
+            "0), the parent-versus-child delta is 0 (derived) by copy identity; falsifier: "
+            "any source or seed byte difference or any parent-versus-child emitted CLIF "
+            "sha difference. Measured run variance is recorded in the scaling tables and "
+            "is not a byte-identity falsifier."
+        )
+    add("")
+    add("## Instrument limits")
+    add("")
+    add(
+        "- Timing includes process start and cannot separate read, load, parse, typecheck, "
+        "or emit phases, nor user from system time."
+    )
+    add(
+        "- Peak RSS includes the loader and runtime and has no phase attribution."
+    )
+    add(
+        "- The interposer sees libc `malloc`/`free` calls and requested bytes; it cannot "
+        "attribute allocation sites, see overreads, or detect reference-count imbalance."
+    )
+    add(
+        "- CLIF equality checks determinism and self-reproduction only, not runtime "
+        "correctness."
+    )
+    add(
+        "- Three sizes per shape support an observation of scaling, not an isolated loader "
+        "bound."
+    )
+    add("")
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    write(tmp, "\n".join(lines) + "\n")
+    os.replace(tmp, out)
+    print(f"wrote {display(out)}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BenchError as exc:
+        fail(str(exc))
+PY

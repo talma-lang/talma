@@ -129,8 +129,9 @@ others, and a one-off proof is not a deliverable.
 - **`check-step.sh` keeps correctness.** It is the correctness gate; it is not
   a performance gate.
 - **Shared CI runs the correctness gate.** Required CI runs the current
-  tier's `check-step.sh` (currently `current/check-step.sh`; the retained
-  prior gate is `tiers/talma_h1/check-step.sh`) and the platform gate
+  tier's `check-step.sh` (currently `current/check-step.sh`; retained prior
+  gates include `tiers/talma_h2/check-step.sh` and
+  `tiers/talma_h1/check-step.sh`) and the platform gate
   `tiers/talma_o6/check-platform.sh`; both CI jobs are correctness gates with no
   quiet-machine timing assertion; the static documentation, findings, and
   root-hygiene check `bash current/check-docs.sh` runs before the heavy
@@ -198,6 +199,27 @@ and is wired into `bash current/check-docs.sh` and CI.
 
 ## Compiler-performance baseline
 
-Compiler-performance baseline rules and `benchmarks/compiler/` land in
-the following increment. This tier records no compiler benchmark measurement
-and makes no compiler benchmark or performance claim.
+The compiler-performance baseline protocol is `benchmarks/compiler/run.sh`,
+with committed protocol notes in `benchmarks/compiler/README.md` and the
+committed baseline record `benchmarks/compiler/RESULTS.md` at `talma_h3`.
+Every compiler-source or loader-changing tier runs
+`bash benchmarks/compiler/run.sh --parent-seed <parent-seed>` and records the
+parent-versus-child delta in `current/FREEZE_READINESS.md` (or the new-tier
+record). A tier that changes no
+compiler pass records why, for example byte-identical copy identity between
+the parent and child compiler source and seed.
+
+The pre-stated margin for this and later tiers is 10%. A regression is a
+parent-to-child relative increase above 10% in self-compile median wall time,
+self-compile peak RSS, any interposer count (malloc, free, live, requested
+bytes), or any matched scaling fixture median, measured on the same host and
+session with N=9. A regression beyond 10% is either fixed or recorded as an
+accepted measured tradeoff in the tier's `FREEZE_READINESS.md` with both
+measured values, the reason, the owner, and the closure criterion.
+
+CI checks script presence and syntax, output equality, and static presence and
+required fields of the measurement record. No CI job makes compiler timing a
+pass/fail threshold and no CI check asserts a wall-clock value. For `talma_h3`
+the parent-versus-child delta is 0 (derived) by byte-identical source and seed
+(20/20 copy identity, seed delta 0); the falsifier is any source or seed byte
+difference or any parent-versus-child emitted CLIF sha difference.

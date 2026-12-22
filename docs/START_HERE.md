@@ -42,7 +42,12 @@ The full document map is in `docs/INDEX.md`.
   source is `current/src/compiler.talma`, with modules under
   `current/lib/cmp/`.
 - The live library roots are `stdlib/lib/std/`, `collections/lib/std/`, and
-  `platform/lib/`; benchmark sources and records live under `benchmarks/`.
+  `platform/lib/`; benchmark sources and records live under `benchmarks/`,
+  including `benchmarks/strings/` and `benchmarks/compiler/`.
+- The current tier `talma_h3` copies the `tiers/talma_h2/` compiler source and
+  seed byte-identically (copy identity 20/20, seed delta 0) and adds the
+  compiler-performance baseline at `benchmarks/compiler/RESULTS.md` with
+  protocol `benchmarks/compiler/README.md`.
 - The current frozen seed is `current/frozen.clif` (1,232,448 bytes, sha256
   `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`).
 - Current correctness gate: `bash current/check-step.sh`.
@@ -85,8 +90,9 @@ The static check is `bash current/check-docs.sh`.
   `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`,
   `current/check-docs.sh`, `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
   and `current/test/`.
-- `tiers/` holds the 53 previous retained tiers; `docs/TIERS.md` explains the
-  prefixes and the current gate. Retired tiers are under `archive/tiers/`.
+- `tiers/` holds the 54 previous retained tiers, including `tiers/talma_h2/`;
+  `docs/TIERS.md` explains the prefixes and the current gate. Retired tiers are
+  under `archive/tiers/`.
 - Live library and benchmark roots are `stdlib/lib/std/`, `collections/lib/std/`,
   `platform/lib/`, and `benchmarks/`.
 - Arc records and decision workspaces are under `arcs/`: `arcs/compiler/`,

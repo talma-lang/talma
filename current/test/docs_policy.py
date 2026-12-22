@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_h2 tier.
+"""Static documentation policy checker for the talma_h3 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -76,6 +76,22 @@ README_TOKENS = (
     'tiers/talma_h1/check-step.sh',
     'tiers/talma_h1/frozen.clif',
     'talma_h2',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'tiers/talma_h2/PROPOSAL.md',
+    'tiers/talma_h2/FREEZE_READINESS.md',
+    'tiers/talma_h2/frozen.clif',
+    'benchmarks/compiler/',
+    'benchmarks/compiler/run.sh',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
+    'current/test/compiler_benchmark_policy.py',
+    '54 previous retained tiers',
+    '0.665344',
+    '151192',
+    '3668348',
+    '3668293',
+    '114703032',
     'current/',
     'current/FREEZE_READINESS.md',
     'current/PROPOSAL.md',
@@ -152,6 +168,10 @@ ARCHITECTURE_TOKENS = (
     'collections/lib/std/',
     'platform/lib/',
     'benchmarks/',
+    'benchmarks/compiler/',
+    'talma_h3',
+    'tiers/talma_h2/',
+    '54 previous retained tiers',
     'arcs/compiler/ARC-CLOSURE.md',
     'arcs/compiler/ARC-PROPOSAL.md',
     'arcs/compiler/ARC-AMENDMENT.md',
@@ -170,6 +190,8 @@ BENCHMARK_TOKENS = (
     '## d1 surface decision tier',
     '## h1 CI efficiency and policy hardening',
     '## h2 repository hygiene, findings register, and root hygiene',
+    '## h3 compiler-performance baseline',
+    '## Compiler-performance baseline',
     '1230571',
     '1232448',
     '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4',
@@ -180,9 +202,7 @@ BENCHMARK_TOKENS = (
     'bash current/check-docs.sh',
     'compiler benchmark',
     'correctness-only',
-    'deferred',
     'docs/FINDINGS.md',
-    'following increment',
     'no performance claim',
     'no runtime benchmark row',
     'not phase-2 tool benchmarks',
@@ -197,6 +217,23 @@ BENCHMARK_TOKENS = (
     'tiers/talma_h1/check-step.sh',
     'tiers/talma_h1/frozen.clif',
     'talma_h2',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'tiers/talma_h2/PROPOSAL.md',
+    'tiers/talma_h2/FREEZE_READINESS.md',
+    'tiers/talma_h2/check-step.sh',
+    'tiers/talma_h2/frozen.clif',
+    'benchmarks/compiler/',
+    'benchmarks/compiler/run.sh',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
+    'current/test/compiler_benchmark_policy.py',
+    '0.665344',
+    '151192',
+    '3668348',
+    '3668293',
+    '114703032',
+    'no timing pass/fail threshold',
     'current/FREEZE_READINESS.md',
     'current/PROPOSAL.md',
     'current/check-step.sh',
@@ -243,6 +280,10 @@ ARCHIVE_TOKENS = (
     'talma_h1',
     'tiers/talma_h1/check-step.sh',
     'talma_h2',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'benchmarks/compiler/',
+    '54 previous retained tiers',
     'current/FREEZE_READINESS.md',
     'current/PROPOSAL.md',
     'current/check-step.sh',
@@ -282,9 +323,20 @@ PERFORMANCE_TOKENS = (
     'bash current/check-docs.sh',
     'currently `current/check-step.sh`',
     'docs/FINDINGS.md',
-    'following increment',
-    'no compiler benchmark or performance claim',
     'benchmarks/compiler/',
+    'benchmarks/compiler/run.sh',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
+    'current/FREEZE_READINESS.md',
+    '--parent-seed',
+    'above 10%',
+    'self-compile median wall time',
+    'self-compile peak RSS',
+    'No CI job makes compiler timing a pass/fail threshold',
+    'no CI check asserts a wall-clock value',
+    '20/20 copy identity',
+    'seed delta 0',
+    'tiers/talma_h2/check-step.sh',
     'tiers/talma_h1/check-step.sh',
     'current/check-step.sh',
     'current/test/findings_policy.py',
@@ -358,9 +410,8 @@ PLAN_TOKENS = (
     'bjq',
     'closed through `talma_x7`',
     'collection failure channel',
-    'compiler benchmark',
+    'compiler-performance baseline',
     'docs/FINDINGS.md',
-    'following increment',
     'item 4',
     'item 5',
     'keep s-expressions for the first tools',
@@ -378,6 +429,12 @@ PLAN_TOKENS = (
     'current/FREEZE_READINESS.md',
     'current/PROPOSAL.md',
     'current/test/findings_policy.py',
+    'talma_h3',
+    'tiers/talma_h2/PROPOSAL.md',
+    'tiers/talma_h2/FREEZE_READINESS.md',
+    'benchmarks/compiler/run.sh',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
     'talma_l1',
     'talma_r10',
     'talma_r2',
@@ -445,6 +502,14 @@ START_TOKENS = (
     'bash current/check-step.sh',
     'bash current/check-docs.sh',
     'current/frozen.clif',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'benchmarks/compiler/',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
+    '54 previous retained tiers',
+    'copy identity 20/20',
+    'seed delta 0',
     '1,232,448',
     '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4',
     'No performance claim',
@@ -460,6 +525,10 @@ TIERS_TOKENS = (
     'talma_x7',
     'talma_d1',
     'talma_h2',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'benchmarks/compiler/',
+    '54 previous retained tiers',
     'bash current/check-step.sh',
     'bash current/check-docs.sh',
     'current/frozen.clif',
@@ -492,7 +561,65 @@ INDEX_TOKENS = (
     'arcs/compiler/ARC-AMENDMENT.md',
     'tiers/talma_r8/COMPILER-INVENTORY.md',
     'benchmarks/strings/README.md',
+    'benchmarks/compiler/README.md',
+    'benchmarks/compiler/RESULTS.md',
+    'talma_h3',
+    'tiers/talma_h2/',
+    'compiler-performance baseline',
+    '54 previous retained tier',
     'archive/README.md',
+)
+
+COMPILER_README_TOKENS = (
+    '# Compiler-performance baseline',
+    'benchmarks/compiler/run.sh',
+    'benchmarks/compiler/RESULTS.md',
+    'current/frozen.clif',
+    '--check',
+    '--parent-seed',
+    'no compiler source',
+    'no loader pass',
+    'no performance claim',
+    'not a phase-2 tool benchmark',
+    '10%',
+    'Instrument limits',
+    'malloc',
+    'free',
+    'live',
+    'requested bytes',
+    'byte-identical',
+    'N=9',
+)
+
+COMPILER_RESULTS_TOKENS = (
+    '## Summary',
+    '## Conditions',
+    '## Self-compile',
+    '## Scaling: single-file',
+    '## Scaling: modules',
+    '## Output equality',
+    '## Parent-versus-child delta',
+    '## Instrument limits',
+    '1232448',
+    '85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4',
+    'N=9',
+    'empty-process floor',
+    'peak RSS',
+    'malloc',
+    'requested bytes',
+    'single M=250',
+    'single M=1000',
+    'modules K=10 per=25',
+    'modules K=40 per=25',
+    'no performance claim',
+)
+
+STALE_DEFERRED_PHRASES = (
+    'following increment',
+    'deferred to the following increment',
+    'compiler benchmark baseline rules and',
+    'compiler benchmark baseline scripts and results land',
+    'no compiler benchmark or performance claim',
 )
 
 FORBIDDEN_ROLE_TOKENS = re.compile(
@@ -519,8 +646,10 @@ def read(root, rel):
 
 
 def require_tokens(label, text, tokens):
+    normalized = re.sub(r"\s+", " ", text)
     for token in tokens:
-        if token not in text:
+        wanted = re.sub(r"\s+", " ", token)
+        if wanted not in normalized:
             fail(f"{label} missing required token: {token}")
 
 
@@ -532,6 +661,13 @@ def check_forbidden_role_tokens(docs):
                     f"{rel}:{lineno} carries forbidden role/process/run-id/"
                     "budget/goal/stop-boundary token"
                 )
+
+
+def check_stale_deferred(docs):
+    for rel, text in docs:
+        for phrase in STALE_DEFERRED_PHRASES:
+            if phrase in text:
+                fail(f"{rel} carries stale deferred phrase: {phrase}")
 
 
 def check_readme(root):
@@ -581,23 +717,29 @@ def main():
     require_tokens("docs/INDEX.md", index, INDEX_TOKENS)
     architecture = read(root, "docs/ARCHITECTURE.md")
     require_tokens("docs/ARCHITECTURE.md", architecture, ARCHITECTURE_TOKENS)
+    compiler_readme = read(root, "benchmarks/compiler/README.md")
+    require_tokens("benchmarks/compiler/README.md", compiler_readme, COMPILER_README_TOKENS)
+    compiler_results = read(root, "benchmarks/compiler/RESULTS.md")
+    require_tokens("benchmarks/compiler/RESULTS.md", compiler_results, COMPILER_RESULTS_TOKENS)
     if "skip" not in plan.lower():
         fail("docs/TOOL_LANGUAGE_PLAN.md missing case-insensitive skip statement")
-    check_forbidden_role_tokens(
-        [
-            ("README.md", read(root, "README.md")),
-            ("BENCHMARKS.md", benchmarks),
-            ("archive/README.md", archive),
-            ("docs/PERFORMANCE_DISCIPLINE.md", performance),
-            ("docs/BACKEND_ASSEMBLER_NOTE.md", backend),
-            ("docs/TOOL_LANGUAGE_PLAN.md", plan),
-            ("docs/FINDINGS.md", findings),
-            ("docs/START_HERE.md", start),
-            ("docs/TIERS.md", tiers),
-            ("docs/INDEX.md", index),
-            ("docs/ARCHITECTURE.md", architecture),
-        ]
-    )
+    live_docs = [
+        ("README.md", read(root, "README.md")),
+        ("BENCHMARKS.md", benchmarks),
+        ("archive/README.md", archive),
+        ("docs/PERFORMANCE_DISCIPLINE.md", performance),
+        ("docs/BACKEND_ASSEMBLER_NOTE.md", backend),
+        ("docs/TOOL_LANGUAGE_PLAN.md", plan),
+        ("docs/FINDINGS.md", findings),
+        ("docs/START_HERE.md", start),
+        ("docs/TIERS.md", tiers),
+        ("docs/INDEX.md", index),
+        ("docs/ARCHITECTURE.md", architecture),
+        ("benchmarks/compiler/README.md", compiler_readme),
+        ("benchmarks/compiler/RESULTS.md", compiler_results),
+    ]
+    check_forbidden_role_tokens(live_docs)
+    check_stale_deferred(live_docs)
 
     print(
         "DOCS POLICY OK: "
@@ -611,7 +753,9 @@ def main():
         f"start tokens={len(START_TOKENS)} "
         f"tiers tokens={len(TIERS_TOKENS)} "
         f"index tokens={len(INDEX_TOKENS)} "
-        f"architecture tokens={len(ARCHITECTURE_TOKENS)}"
+        f"architecture tokens={len(ARCHITECTURE_TOKENS)} "
+        f"compiler_readme tokens={len(COMPILER_README_TOKENS)} "
+        f"compiler_results tokens={len(COMPILER_RESULTS_TOKENS)}"
     )
 
 
