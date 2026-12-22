@@ -1,14 +1,16 @@
 # Public snapshot provenance
 
-This repository is the public snapshot of Talma. The source tree, tier records,
-closure records, fixed-point seeds, gates, benchmarks, and measurement
-artifacts are public and inspectable. The private pre-public commit history is
-not published.
+This repository is the public Talma repository and the active development tree.
+The source tree, tier records, closure records, fixed-point seeds, gates,
+benchmarks, and measurement artifacts are public and inspectable. The private
+pre-public commit history is not published.
 
-Recorded merge commits, pull-request numbers, action-run links, and local
-measurement paths in older tier records refer to the pre-public development
-history. In sanitized records, `<repo>` denotes the checkout root. The public
-snapshot layout uses `current/` for the current tier, `stdlib/`, `collections/`,
+Public history begins with the initial public import. Recorded merge commits,
+pull-request numbers, action-run links, and local measurement paths in older
+tier records refer to the pre-public development history. STATE.md starts an
+empty public development ledger rather than carrying pre-public ledger rows. In
+sanitized records, `<repo>` denotes the checkout root. The public snapshot
+layout uses `current/` for the current tier, `stdlib/`, `collections/`,
 `platform/`, and `benchmarks/` for live library and benchmark roots, `arcs/`
 for arc records, `tiers/` for previous retained tiers, and `archive/` for
 retired material; frozen records may retain old root-relative paths.

@@ -25,6 +25,7 @@ ALLOWLIST = {
     "docs/TIERS.md",
     "docs/INDEX.md",
     "docs/ARCHITECTURE.md",
+    "docs/PROVENANCE.md",
     "STATE.md",
 }
 
