@@ -54,6 +54,7 @@ FREEZE_TOKENS = (
     "champ_map.talma", "exit 136", "champ_collision_trap.talma",
     "MFL 17 14 3", "champ_map_draft.talma", "non-shipped",
     "arcs/prereqs/lib/std/pre/champ_map.talma",
+    "collections/lib", "-I arcs/prereqs/lib -I collections/lib -I stdlib/lib",
     "151192", "114703032", "3668348", "3668293", "632428", "1232448",
     "bufGrow", "listGrow", "geometric", "process-lifetime",
     "benchmarks/compiler/RESULTS.md", "reopen",

@@ -127,12 +127,13 @@ fail-closed distinct full-hash collision guard `(exit 136)` at line 17 of the
 shipped module. The draft
 `tiers/talma_r5/test/diagnostics/champ_collision_leak/champ_map_draft.talma`
 contains direct `ChampBucketCons` entries and is non-shipped; it lives outside
-live roots and no live root imports it (scan of `stdlib/`, `collections/`,
-`platform/`, `arcs/prereqs/lib/`, `current/`, and `benchmarks/` finds only its
-own definition and the frozen `tiers/talma_r5/` diagnostic references). The
+live roots. The live-root scan of `stdlib/`, `collections/`, `platform/`,
+`arcs/prereqs/lib/`, `current/`, and `benchmarks/` finds no `champ_map_draft`
+import; occurrences of `champ_map_draft` are confined to the non-shipped draft
+and frozen r5 diagnostics under `tiers/talma_r5/`. The
 trap fixture `tiers/talma_r5/test/champ_collision_trap.talma` compiles with the
 current `talma_k1` compiler and seed and exits 136 under the recorded 4 GB vmem
-and 60 s caps with fixture roots `-I arcs/prereqs/lib -I stdlib/lib`. The
+and 60 s caps with fixture roots `-I arcs/prereqs/lib -I collections/lib -I stdlib/lib`. The
 earlier prototype measurement `MFL 17 14 3` and the rationale that arbitrary
 collision buckets are deferred and not shipped are recorded. The K1c
 fire-on-fault arm mutates a scratch copy of `champ_map.talma` from `exit 136` to
@@ -200,10 +201,10 @@ missing-proposal fault; K1c compiler benchmark `--check` equality positive and
 mutated-source mismatch fault, classifier selftest, and CHAMP trap exit 136
 positive with shipped guard, no draft import, and `exit 136` to `exit 0`
 mutation fault; K1d static docs checker positive with 22 docs-policy and 1
-wrapper fire-on-fault arms, and closure policy positive with 14 fire-on-fault
+wrapper fire-on-fault arms, and closure policy positive with 15 fire-on-fault
 arms covering bound values, rationale, evidence pointers, missing sections and
-inventory rows, timing threshold injection, `F077`, CHAMP, and buffer status
-changes; K1e findings policy `rows=77
+inventory rows, timing threshold injection, root-token removal (`collections/lib`),
+`F077`, CHAMP, and buffer status changes; K1e findings policy `rows=77
 sources=prereqs=51,compiler=25,closure=1` positive with the 8 inherited fault
 arms plus malformed `closure:<n>`, duplicate closure key, missing `F077`, and
 blank `F077` faults (13 total); K1f docs, README structure, archive, layout,

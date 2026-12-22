@@ -25042,6 +25042,7 @@ make("proposal_missing_evidence_pointer", "arcs/closure/ARC-PROPOSAL.md", replac
 make("proposal_missing_section", "arcs/closure/ARC-PROPOSAL.md", remove_text("## Non-claims\n"))
 make("proposal_missing_inventory_row", "arcs/closure/ARC-PROPOSAL.md", replace_once("| F077 |", "| X077 |"))
 make("freeze_missing_bound", "current/FREEZE_READINESS.md", replace_once("114703032", "0"))
+make("freeze_missing_root_token", "current/FREEZE_READINESS.md", replace_once("collections/lib", "collectionsX/lib"))
 make("freeze_missing_rationale", "current/FREEZE_READINESS.md", replace_once("geometric", "growth"))
 make("freeze_missing_evidence_pointer", "current/FREEZE_READINESS.md", replace_once("benchmarks/compiler/RESULTS.md", "benchmarks/compiler/OTHER.md"))
 make("freeze_timing_threshold", "current/FREEZE_READINESS.md", lambda t: t + "\nTiming threshold: 1.5 s must be met.\n")
@@ -25052,7 +25053,7 @@ make("buffer_status_changed", "docs/FINDINGS.md", findings_mutate("F049", "statu
 make("findings_evidence_pointer", "docs/FINDINGS.md", findings_mutate("F049", "closure criterion", sub=("benchmarks/compiler/RESULTS.md", "benchmarks/compiler/OTHER.md")))
 PYK1D
 k1dfaults=0
-for k1dcase in proposal_missing_bound proposal_missing_rationale proposal_missing_evidence_pointer proposal_missing_section proposal_missing_inventory_row freeze_missing_bound freeze_missing_rationale freeze_missing_evidence_pointer freeze_timing_threshold missing_f077 f077_status_changed champ_status_changed buffer_status_changed findings_evidence_pointer; do
+for k1dcase in proposal_missing_bound proposal_missing_rationale proposal_missing_evidence_pointer proposal_missing_section proposal_missing_inventory_row freeze_missing_bound freeze_missing_root_token freeze_missing_rationale freeze_missing_evidence_pointer freeze_timing_threshold missing_f077 f077_status_changed champ_status_changed buffer_status_changed findings_evidence_pointer; do
   set +e
   python3 -B "$H3CLOSURE" --root "$SCRATCH/k1_closure_faults/$k1dcase" > "$SCRATCH/k1_closure_$k1dcase.out" 2>&1
   k1drc=$?

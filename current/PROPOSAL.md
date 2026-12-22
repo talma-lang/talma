@@ -102,7 +102,8 @@ fail-closed distinct full-hash collision `exit 136`, the draft
 `tiers/talma_r5/test/diagnostics/champ_collision_leak/champ_map_draft.talma`
 is non-shipped and is not imported by live roots, and the trap fixture
 `tiers/talma_r5/test/champ_collision_trap.talma` exits 136 under the current
-compiler with the fixture roots. The prototype measurement `MFL 17 14 3` and
+compiler with fixture roots `-I arcs/prereqs/lib -I collections/lib -I stdlib/lib`.
+The prototype measurement `MFL 17 14 3` and
 the rationale that arbitrary collision buckets are deferred and not shipped are
 recorded. Falsifier: the shipped guard is absent, the trap fixture does not
 exit 136, or a live root imports the draft.
