@@ -1,8 +1,11 @@
 # talma_k2 proposal: compiler RC and drop-placement closure
 
 As-built proposal for the closure-arc compiler RC and drop-placement tier:
-rotate `talma_k1` to retained `tiers/talma_k1/`, change `current/lib/cmp/borrow.talma`
-and `current/lib/cmp/rc.talma`, freeze the new child seed, close `F020`, `F027`,
+rotate `talma_k1` to retained `tiers/talma_k1/`, change the compiler sources
+`current/lib/cmp/borrow.talma`, `current/lib/cmp/rc.talma`, and
+`current/lib/cmp/reuse.talma` (the reuse change is the GATE-A raw-`ptr`-field
+exclusion preserving the recorded Array/Buffer non-fire contract), freeze the
+new child seed, close `F020`, `F027`,
 `F045`, and `F065` with before-failing and after-passing reproducers, interposer
 and Valgrind evidence, fire-on-fault arms `K2a`-`K2f`, and record the
 parent-versus-child compiler benchmark delta. The parent tier is `talma_k1`;
@@ -54,14 +57,15 @@ match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
 32 `talma_d1` files stay unchanged. Falsifier: any copy byte, pinned hash, or
 file count differs.
 
-`(measured)` The new `current/` changes only
+`(measured)` The new `current/` changes the three compiler sources
 `current/lib/cmp/borrow.talma` (sha256
-`5213d0ab10b96e4569b1c132713fbde1dca590ad2ea644be3aefe826409b7058`) and
+`5213d0ab10b96e4569b1c132713fbde1dca590ad2ea644be3aefe826409b7058`),
 `current/lib/cmp/rc.talma` (sha256
 `6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7`), and
 `current/lib/cmp/reuse.talma` (sha256
-`0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538`) among
-compiler sources; the source root remains `e357c7f2...`, and the new child
+`0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538`, the
+GATE-A raw-`ptr`-field exclusion preserving the recorded Array/Buffer non-fire
+contract); the source root remains `e357c7f2...`, and the new child
 seed `current/frozen.clif` is 1266105 bytes with sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, delta
 +33657 bytes against the parent seed. The build chain `P -> clif_A -> A ->
@@ -146,9 +150,12 @@ and interposer malloc/free/live/requested bytes 3781568/55/3781513/118004696
 versus 3819552/55/3819497/119138056 (+1.00% malloc, 0.00% free, +1.00% live,
 +0.96% requested bytes). All six scaling medians stay within -0.11% to +0.03%
 except the parent single M=500 outlier of 0.064470 s versus child 0.032279 s.
-The pre-stated 10% margin is met on every matched metric; the committed
-baseline `benchmarks/compiler/RESULTS.md` is unchanged and its provenance is
-verified against retained `tiers/talma_k1/`. Falsifier: any relative delta
+No matched metric increases above the 10% regression margin; the single M=500
+negative delta is a parent variance outlier already present in the committed
+baseline (`benchmarks/compiler/RESULTS.md` single M=500 variance) and is not
+claimed as a compiler speedup. The committed baseline
+`benchmarks/compiler/RESULTS.md` is unchanged and its provenance is verified
+against retained `tiers/talma_k1/`. Falsifier: any relative delta
 above 10%, or a missing required benchmark field.
 
 ## Non-claims and CI projection

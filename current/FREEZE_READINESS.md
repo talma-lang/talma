@@ -5,8 +5,11 @@ r1-r10, x1, l1, x2-x7, d1, h1, h2, h3, and k1 gates, the model corpus, old-root
 hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green
 on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and
 `current/FREEZE_READINESS.md`. The tier rotates `talma_k1` to retained
-`tiers/talma_k1/`, changes only `current/lib/cmp/borrow.talma` and
-`current/lib/cmp/rc.talma`, freezes the new child seed, closes `F020`, `F027`,
+`tiers/talma_k1/`, changes the three compiler sources
+`current/lib/cmp/borrow.talma`, `current/lib/cmp/rc.talma`, and
+`current/lib/cmp/reuse.talma` (the reuse change is the GATE-A raw-`ptr`-field
+exclusion preserving the recorded Array/Buffer non-fire contract), freezes the
+new child seed, closes `F020`, `F027`,
 `F045`, and `F065`, and records the parent-versus-child compiler benchmark
 delta in `current/COMPILER_BENCHMARK.md`. Baseline `talma_k1` changed no
 compiler source or seed; the inherited `K1a`, `K1b`, `K1c`, `K1d`, `K1e`, and
@@ -232,7 +235,10 @@ M=250 0.016180/0.016197 (-0.11%), single M=500 0.032279/0.064470 (-49.93%,
 parent variance outlier), single M=1000 0.114593/0.114560 (+0.03%), modules
 K=10 0.016126/0.016182 (-0.35%), modules K=20 0.032278/0.032307 (-0.09%),
 modules K=40 0.114548/0.114568 (-0.02%).
-The pre-stated 10% margin is met on every matched metric; the full record is
+No matched metric increases above the 10% regression margin; the single M=500
+negative delta is a parent variance outlier already present in the committed
+baseline (`benchmarks/compiler/RESULTS.md` single M=500 variance) and is not
+claimed as a compiler speedup. The full record is
 `current/COMPILER_BENCHMARK.md`, and `benchmarks/compiler/RESULTS.md` stays
 unchanged. `(derived)` compile-time complexity is documented in
 `current/PROPOSAL.md` with premises, step, and falsifier.

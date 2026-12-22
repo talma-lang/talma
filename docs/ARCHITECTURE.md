@@ -14,7 +14,9 @@ tiers stay under `archive/tiers/`.
   and root-hygiene check: `bash current/check-docs.sh`.
 - Current tier records: `current/PROPOSAL.md` and
   `current/FREEZE_READINESS.md`; the current `talma_k2` closure changes
-  `cmp/borrow` and `cmp/rc` drop placement and literal temporaries, closes
+  `cmp/borrow`, `cmp/rc`, and `cmp/reuse` drop placement and literal
+  temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field exclusion preserves the
+  recorded Array/Buffer non-fire contract), closes
   `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f`, freezes the
   1266105-byte seed with sha256
   `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and

@@ -45,8 +45,10 @@ The full document map is in `docs/INDEX.md`.
   `platform/lib/`; benchmark sources and records live under `benchmarks/`,
   including `benchmarks/strings/` and `benchmarks/compiler/`.
 - The current tier `talma_k2` rotates `talma_k1` to retained
-  `tiers/talma_k1/` and changes `cmp/borrow` and `cmp/rc` for drop placement
-  and literal temporaries: it closes `F020`, `F027`, `F045`, and `F065` with
+  `tiers/talma_k1/` and changes `cmp/borrow`, `cmp/rc`, and `cmp/reuse` for drop
+  placement and literal temporaries (the `cmp/reuse` GATE-A raw-`ptr`-field
+  exclusion preserves the recorded Array/Buffer non-fire contract): it closes
+  `F020`, `F027`, `F045`, and `F065` with
   before-failing and after-passing interposer and Valgrind evidence and gate
   arms `K2a`-`K2f`, and records the parent-versus-child compiler benchmark
   delta in `current/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k1/` opens
@@ -60,7 +62,7 @@ The full document map is in `docs/INDEX.md`.
   preserves the `talma_h3` seed byte-identically (copy identity 20/20, seed
   delta 0, 1,232,448 bytes, sha256
   `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`).
-- The current frozen seed is `current/frozen.clif` (1,262,790 bytes, sha256
+- The current frozen seed is `current/frozen.clif` (1,266,105 bytes, sha256
   `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`).
 - Current correctness gate: `bash current/check-step.sh`.
 - Current static documentation, findings, and root-hygiene check:
