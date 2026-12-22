@@ -165,6 +165,9 @@ findings stay open; a closure sets `resolved` only with recorded closure
 evidence in `closure criterion`; in `talma_k2` the rows `F020`, `F027`, `F045`,
 and `F065` close with recorded before-failing, after-passing, Valgrind, and
 fire-on-fault `K2a`-`K2f` evidence in `current/FREEZE_READINESS.md` and
+`current/COMPILER_BENCHMARK.md`, and in `talma_k3` the rows `F069`, `F077`,
+`F013`, and `F061` close with recorded before-failing, after-passing, Valgrind,
+and fire-on-fault `K3a`-`K3f` evidence in `current/FREEZE_READINESS.md` and
 `current/COMPILER_BENCHMARK.md`; consolidation of duplicate findings is allowed
 only when the row lists every source row it covers and the mapping covers every
 source row exactly once. Review the register at every handover. The validator
@@ -189,10 +192,16 @@ fixture exit 136, non-shipped draft check, and recorded prototype measurement
 `MFL 17 14 3`; the compiler-buffer findings `F049`/`F070` close by the recorded
 measured bound (peak RSS 151192 KiB, interposer requested_bytes=114703032 for
 632428 source bytes, geometric `bufGrow`/`listGrow` growth, process-lifetime
-buffers released at exit) and recorded reopen trigger. The current `talma_k2`
-closure adds before-failing and after-passing interposer and Valgrind evidence
-for `F020`, `F027`, `F045`, and `F065`, with fire-on-fault arms `K2a`-`K2f` and
-the parent-versus-child compiler benchmark delta in
+buffers released at exit) and recorded reopen trigger. The retained
+`tiers/talma_k2/` closure adds before-failing and after-passing interposer and
+Valgrind evidence for `F020`, `F027`, `F045`, and `F065`, with fire-on-fault
+arms `K2a`-`K2f` and the parent-versus-child compiler benchmark delta in
+`current/COMPILER_BENCHMARK.md`. The current `talma_k3` closure adds
+before-failing and after-passing evidence for `F069`, `F077`, `F013`, and
+`F061`, with `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0` for the data and raw
+`ptr` fixtures, Valgrind clean on `F069`/`F013`/`F061`, recorded raw tuple
+scratch Valgrind observation on `F077`, fire-on-fault arms `K3a`-`K3f`, and the
+parent-versus-child compiler benchmark delta in
 `current/COMPILER_BENCHMARK.md`.
 
 ## Regression-test acceptance
@@ -224,18 +233,22 @@ and is wired into `bash current/check-docs.sh` and CI.
 The compiler-performance baseline protocol is `benchmarks/compiler/run.sh`,
 with committed protocol notes in `benchmarks/compiler/README.md` and the
 committed baseline record `benchmarks/compiler/RESULTS.md` first recorded at
-retained `tiers/talma_h3/` and unchanged in retained `tiers/talma_k1/`; the
-current `talma_k2` seed is 1266105 bytes with sha256
-`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and its
-delta record is `current/COMPILER_BENCHMARK.md`. Every
+retained `tiers/talma_h3/` and unchanged in retained `tiers/talma_k1/` and
+`tiers/talma_k2/`; the retained `tiers/talma_k2/` seed is 1266105 bytes with
+sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and the
+current `talma_k3` seed is 1275431 bytes with sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, with its
+delta record in `current/COMPILER_BENCHMARK.md`. Every
 compiler-source or loader-changing tier runs
 `bash benchmarks/compiler/run.sh --parent-seed <parent-seed>` and records the
 parent-versus-child delta in `current/FREEZE_READINESS.md` (or the new-tier
 record). A tier that changes no
 compiler pass records why, for example byte-identical copy identity between
-the parent and child compiler source and seed. The tier map holds 56 previous
-retained tiers, including `tiers/talma_k1/`, `tiers/talma_h2/`, and
-`tiers/talma_h3/`; the current tier is `talma_k2`.
+the parent and child compiler source and seed. The tier map holds 57 previous
+retained tiers, including `tiers/talma_k2/`, `tiers/talma_k1/`,
+`tiers/talma_h2/`, and `tiers/talma_h3/`; the historical 56 previous retained
+tiers count stays in retained records; the current tier is `talma_k3`. The map holds 57 previous retained tiers including `tiers/talma_k2/`.
 
 The pre-stated margin for this and later tiers is 10%. A regression is a
 parent-to-child relative increase above 10% in self-compile median wall time,
@@ -250,8 +263,9 @@ required fields of the measurement record. No CI job makes compiler timing a
 pass/fail threshold and no CI check asserts a wall-clock value. For retained `talma_h3`
 and `tiers/talma_k1/` the parent-versus-child delta is 0 (derived) by
 byte-identical source and seed (20/20 copy identity, seed delta 0); for the
-current `talma_k2` tier the measured parent-versus-child delta is recorded in
-`current/COMPILER_BENCHMARK.md` and stays within the 10% margin, with the
-falsifier of any claim being a source or seed byte difference, a parent-versus-
-child emitted CLIF sha difference, or a measured delta above the margin. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md` carries the
+retained `talma_k2` tier and the current `talma_k3` tier the measured
+parent-versus-child delta is recorded in `current/COMPILER_BENCHMARK.md` and
+stays within the 10% margin, with the falsifier of any claim being a source or
+seed byte difference, a parent-versus-child emitted CLIF sha difference, or a
+measured delta above the margin. The closure arc proposal `arcs/closure/ARC-PROPOSAL.md` carries the
 staged closure roadmap and its closure evidence rules.

@@ -53,12 +53,93 @@
             (externDeclaredGo forms np nl (iadd i 1) n)))))
 
 
+; Implicit malloc extern for compiler-synthesized tuple/data/closure
+; allocation. Injected only when the expanded forms contain a tuple or lambda
+; form and no explicit source-level malloc call; an explicit user malloc
+; extern dedups by name through mergePreludeForms. A program with no
+; synthesized allocation and no explicit malloc gets no declaration.
+(bytes allocExternPrelude "(extern \"malloc\" ((size i64)) ptr)\0")
+
+
+(defn nodeUsesImplicitAllocList ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesImplicitAlloc (formItem node i)) 1)
+          1
+          (nodeUsesImplicitAllocList node (iadd i 1) n))))
+
+
+(defn nodeUsesImplicitAlloc ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSList))
+      (if (icmpEq (sListCount node) 0)
+          0
+          (let head (formItem node 0)
+            (if (iand (icmpEq (sTag head) (tagSIdent))
+                      (ior (sliceEqCstr (sIdentPtr head) (sIdentLen head) (addrOf kwTuple))
+                      (ior (sliceEqCstr (sIdentPtr head) (sIdentLen head) (addrOf kwFn))
+                           (sliceEqCstr (sIdentPtr head) (sIdentLen head) (addrOf kwFnRec)))))
+                1
+                (nodeUsesImplicitAllocList node 0 (sListCount node)))))
+      0))
+
+
+(defn formsUseImplicitAllocList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesImplicitAlloc (listGet forms i)) 1)
+          1
+          (formsUseImplicitAllocList forms (iadd i 1) n))))
+
+
+(defn formsUseImplicitAlloc ((forms i64)) i64
+  (formsUseImplicitAllocList forms 0 (listLen forms)))
+
+
+(defn nodeUsesExplicitMallocList ((node Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesExplicitMalloc (formItem node i)) 1)
+          1
+          (nodeUsesExplicitMallocList node (iadd i 1) n))))
+
+
+(defn nodeUsesExplicitMalloc ((node Surface)) i64
+  (if (icmpEq (sTag node) (tagSList))
+      (if (icmpEq (sListCount node) 0)
+          0
+          (let head (formItem node 0)
+            (if (iand (icmpEq (sTag head) (tagSIdent))
+                      (sliceEqCstr (sIdentPtr head) (sIdentLen head) (addrOf clMallocName)))
+                1
+                (nodeUsesExplicitMallocList node 0 (sListCount node)))))
+      0))
+
+
+(defn formsUseExplicitMallocList ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (nodeUsesExplicitMalloc (listGet forms i)) 1)
+          1
+          (formsUseExplicitMallocList forms (iadd i 1) n))))
+
+
+(defn formsUseExplicitMalloc ((forms i64)) i64
+  (formsUseExplicitMallocList forms 0 (listLen forms)))
+
+
 ; Inject the RC runtime prelude. Parse rcPrelude into forms; for each, if
 ; it's an extern already present in `forms`, skip (dedup); otherwise prepend.
+; A synthesized-allocation program without an explicit malloc call receives
+; the implicit malloc extern through the same name-only dedup path.
 ; Returns the augmented forms list.
 (defn injectRcPrelude ((forms i64)) i64
   (let pre (parseUnit (tokenize (addrOf rcPrelude) (cstrLen (addrOf rcPrelude))))
-    (mergePreludeForms pre 0 (listLen pre) forms)))
+    (let merged (mergePreludeForms pre 0 (listLen pre) forms)
+      (if (iand (icmpEq (formsUseImplicitAlloc forms) 1)
+                (icmpEq (formsUseExplicitMalloc forms) 0))
+          (let mpre (parseUnit (tokenize (addrOf allocExternPrelude) (cstrLen (addrOf allocExternPrelude))))
+            (mergePreludeForms mpre 0 (listLen mpre) merged))
+          merged))))
 
 
 (defn mergePreludeForms ((pre i64) (i i64) (n i64) (forms i64)) i64

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k2 tier.
+"""Findings register policy checker for the talma_k3 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -213,6 +213,37 @@ def main():
             "tiers/talma_r3/test/owned_diag_helper_param.talma",
             "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
             "Valgrind", "K2b",
+        ),
+        "F069": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f069_i64min.talma",
+            "tiers/talma_k2/frozen.clif",
+            "expected immediate 64-bit integer operand",
+            "iconst.i64 -9223372036854775808",
+            "K3b", "Valgrind", "10%",
+        ),
+        "F077": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f077_tuple_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "F077 ok", "%malloc", "MFL 3 0 3", "Valgrind", "K3c",
+            "F013", "F061",
+        ),
+        "F013": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f013_data_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "F013 ok", "MALLOC == FREE", "LIVE == 0",
+            "MALLOC > 0", "Valgrind", "K3d", "10%",
+        ),
+        "F061": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f061_raw_ptr_field.talma",
+            "current/test/f013_data_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "ABCD", "MFL 2 2 0", "MALLOC == FREE", "LIVE == 0",
+            "MALLOC > 0", "Valgrind", "raw `ptr` fields remain unowned",
+            "K3d", "10%",
         ),
     }
     for rid, tokens in target_tokens.items():

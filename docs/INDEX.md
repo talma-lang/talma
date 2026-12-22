@@ -41,21 +41,26 @@ document map.
 ## Tier records
 
 - `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
-  `current/COMPILER_BENCHMARK.md`: current `talma_k2` compiler RC and
-  drop-placement closure tier records, `F020`/`F027`/`F045`/`F065` closure
-  evidence, gate arms `K2a`-`K2f`, and parent-versus-child compiler benchmark
-  delta; the current compiler source is `current/src/compiler.talma` and
-  modules are under `current/lib/cmp/`.
+  `current/COMPILER_BENCHMARK.md`: current `talma_k3` literal, tuple, and F3
+  defect closure tier records, `F069`/`F077`/`F013`/`F061` closure evidence,
+  gate arms `K3a`-`K3f`, and parent-versus-child compiler benchmark delta; the
+  current compiler source is `current/src/compiler.talma` and modules are under
+  `current/lib/cmp/`. Retained `tiers/talma_k2/` records the compiler RC and
+  drop-placement closure of `F020`/`F027`/`F045`/`F065` with gate arms
+  `K2a`-`K2f`.
 - `tiers/talma_k1/PROPOSAL.md`, `tiers/talma_k1/FREEZE_READINESS.md`: retained
   closure arc intake tier records.
 - `tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`: retained
   compiler-performance baseline tier records.
 - `current/check-step.sh`, `current/check-docs.sh`, `current/frozen.clif`: current
-  gate, static check, and frozen seed (1266105 bytes, sha256
-  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`).
-- `tiers/`: the 56 previous retained tier directories, including
-  `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`. Retired tiers
-  are under `archive/tiers/`.
+  gate, static check, and frozen seed (1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`);
+  retained `tiers/talma_k2/frozen.clif` preserves the 1266105-byte seed with
+  sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
+- `tiers/`: the 57 previous retained tier directories, including
+  `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and
+  `tiers/talma_h3/`; the historical 56 previous retained tier count stays in
+  retained records. Retired tiers are under `archive/tiers/`. The tier map holds 57 previous retained tiers including `tiers/talma_k2/`.
 - `tiers/talma_h2/PROPOSAL.md`, `tiers/talma_h2/FREEZE_READINESS.md`: retained
   repository-hygiene, findings-register, and root-hygiene records.
 - `tiers/talma_h1/PROPOSAL.md`, `tiers/talma_h1/FREEZE_READINESS.md`: CI efficiency and
@@ -84,8 +89,9 @@ document map.
   `benchmarks/compiler/README.md`: benchmark summary and benchmark scripts;
   `benchmarks/compiler/RESULTS.md` is the committed compiler-performance
   baseline record and `current/COMPILER_BENCHMARK.md` is the current
-  `talma_k2` parent-versus-child delta record. The current tier is `talma_k2`
-  with retained `tiers/talma_k1/`.
+  `talma_k2` parent-versus-child delta record; the current `talma_k3` delta
+  record is `current/COMPILER_BENCHMARK.md`. The current tier is `talma_k3`
+  with retained `tiers/talma_k2/` and `tiers/talma_k1/`.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.
 - `docs/history/`: historical prose and journey chapters.

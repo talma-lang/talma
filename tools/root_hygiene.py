@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k2 tier.
+"""Root hygiene checker for the talma_k3 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -24,7 +24,7 @@ ACTIVE_TIERS = (
     "talma_r5", "talma_r6", "talma_r7", "talma_r8", "talma_r10",
     "talma_x1", "talma_l1", "talma_x2", "talma_x3",
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
-    "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1",
+    "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -116,6 +116,17 @@ README_TOKENS = (
     "linux-glibc-aarch64",
     "Repository layout",
     "Current state",
+    "talma_k3",
+    "tiers/talma_k2/",
+    "1275431",
+    "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60",
+    "F069",
+    "F077",
+    "F013",
+    "F061",
+    "K3a",
+    "K3f",
+    "57 previous retained tiers",
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
@@ -146,6 +157,17 @@ ARCHIVE_TOKENS = (
     "tiers/talma_h1/check-step.sh",
     "talma_d1",
     "talma_x7",
+    "talma_k3",
+    "tiers/talma_k2/",
+    "1275431",
+    "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60",
+    "F069",
+    "F077",
+    "F013",
+    "F061",
+    "K3a",
+    "K3f",
+    "57 previous retained tiers",
 )
 REQUIRED_ARCHIVE_ROWS = (
     "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",

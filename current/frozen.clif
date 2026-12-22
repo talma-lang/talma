@@ -339,6 +339,7 @@
 ;@data B$$cmp_2fbytes$$mlPreMalloc "malloc\0"
 ;@data B$$cmp_2fbytes$$mlPreMemcpy "memcpy\0"
 ;@data B$$cmp_2fdiag$$mlDiagState "................"
+;@data B$$cmp_2fprelude$$allocExternPrelude "(extern \"malloc\" ((size i64)) ptr)\0"
 ;@externfunc malloc (i64) -> i64
 ;@externfunc memcpy (i64, i64, i64) -> i64
 ;@externfunc memcmp (i64, i64, i64) -> i32
@@ -537,7 +538,9 @@ function %D$$cmp_2fbase$$bufPushDec(i64, i64) -> i64 tail {
     sig0 = (i64, i64) -> i64 tail
     fn0 = %D$$cmp_2fbase$$bufPush sig0
     sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbase$$bufPushDecGo sig1
+    fn1 = %D$$cmp_2fbase$$bufPushDecNeg sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$bufPushDecGo sig2
 block0(v0: i64, v1: i64):
     v2 = iconst.i64 0
     v3 = icmp eq v1, v2
@@ -554,10 +557,34 @@ block2:
 block3:
     v9 = iconst.i64 45
     v10 = call fn0(v0, v9)
-    v11 = ineg v1
-    return_call fn1(v10, v11)
+    return_call fn1(v10, v1)
 block4:
-    return_call fn1(v0, v1)
+    return_call fn2(v0, v1)
+}
+
+function %D$$cmp_2fbase$$bufPushDecNeg(i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbase$$bufPushDecNeg sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$bufPush sig1
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = icmp eq v1, v2
+    v4 = sextend.i64 v3
+    brif v4, block1, block2
+block1:
+    return v0
+block2:
+    v5 = iconst.i64 10
+    v6 = sdiv v1, v5
+    v7 = iconst.i64 10
+    v8 = srem v1, v7
+    v9 = call fn0(v0, v6)
+    v10 = iconst.i64 0
+    v11 = isub v10, v8
+    v12 = iconst.i64 48
+    v13 = iadd v11, v12
+    return_call fn1(v9, v13)
 }
 
 function %D$$cmp_2fbase$$bufPushDecGo(i64, i64) -> i64 tail {
@@ -16407,8 +16434,297 @@ block5:
     jump block1(v5, v6, v7, v24, v9)
 }
 
+function %D$$cmp_2fprelude$$nodeUsesImplicitAllocList(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$nodeUsesImplicitAlloc sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fprelude$$nodeUsesImplicitAllocList sig2
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = call fn1(v3, v4)
+    v10 = call fn0(v9)
+    v11 = iconst.i64 1
+    v12 = icmp eq v10, v11
+    v13 = sextend.i64 v12
+    brif v13, block4, block5
+block4:
+    v14 = iconst.i64 1
+    return v14
+block5:
+    v15 = iconst.i64 1
+    v16 = iadd v4, v15
+    jump block1(v3, v16, v5)
+}
+
+function %D$$cmp_2fprelude$$nodeUsesImplicitAlloc(i64) -> i64 tail {
+    gv0 = symbol colocated %B$$cmp_2fbytes$$kwTuple
+    gv1 = symbol colocated %B$$cmp_2fbytes$$kwFn
+    gv2 = symbol colocated %B$$cmp_2fbytes$$kwFnRec
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2ftypes$$sTag sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %talmaIncRc sig1
+    sig2 = () -> i64 tail
+    fn2 = %tagV$$cmp_2ftypes$$SList sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %v$$cmp_2ftypes$$SListCount sig3
+    sig4 = (i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2fnames$$formItem sig4
+    sig5 = () -> i64 tail
+    fn5 = %tagV$$cmp_2ftypes$$SIdent sig5
+    sig6 = (i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2fbase$$sliceEqCstr sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SIdentPtr sig7
+    sig8 = (i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$SIdentLen sig8
+    sig9 = (i64, i64, i64) -> i64 tail
+    fn9 = %D$$cmp_2fprelude$$nodeUsesImplicitAllocList sig9
+block0(v0: i64):
+    v1 = call fn1(v0)
+    v2 = call fn0(v1)
+    v3 = call fn2()
+    v4 = icmp eq v2, v3
+    v5 = sextend.i64 v4
+    brif v5, block1, block2
+block1:
+    v6 = call fn3(v0)
+    v7 = iconst.i64 0
+    v8 = icmp eq v6, v7
+    v9 = sextend.i64 v8
+    brif v9, block3, block4
+block3:
+    v10 = iconst.i64 0
+    return v10
+block4:
+    v11 = iconst.i64 0
+    v12 = call fn4(v0, v11)
+    v13 = call fn0(v12)
+    v14 = call fn5()
+    v15 = icmp eq v13, v14
+    v16 = sextend.i64 v15
+    v17 = call fn7(v12)
+    v18 = call fn8(v12)
+    v19 = symbol_value.i64 gv0
+    v20 = call fn6(v17, v18, v19)
+    v21 = call fn7(v12)
+    v22 = call fn8(v12)
+    v23 = symbol_value.i64 gv1
+    v24 = call fn6(v21, v22, v23)
+    v25 = call fn7(v12)
+    v26 = call fn8(v12)
+    v27 = symbol_value.i64 gv2
+    v28 = call fn6(v25, v26, v27)
+    v29 = bor v24, v28
+    v30 = bor v20, v29
+    v31 = band v16, v30
+    brif v31, block5, block6
+block5:
+    v32 = iconst.i64 1
+    return v32
+block6:
+    v33 = iconst.i64 0
+    v34 = call fn3(v0)
+    return_call fn9(v0, v33, v34)
+block2:
+    v35 = iconst.i64 0
+    return v35
+}
+
+function %D$$cmp_2fprelude$$formsUseImplicitAllocList(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$nodeUsesImplicitAlloc sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listGet sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fprelude$$formsUseImplicitAllocList sig2
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = call fn1(v3, v4)
+    v10 = call fn0(v9)
+    v11 = iconst.i64 1
+    v12 = icmp eq v10, v11
+    v13 = sextend.i64 v12
+    brif v13, block4, block5
+block4:
+    v14 = iconst.i64 1
+    return v14
+block5:
+    v15 = iconst.i64 1
+    v16 = iadd v4, v15
+    jump block1(v3, v16, v5)
+}
+
+function %D$$cmp_2fprelude$$formsUseImplicitAlloc(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$formsUseImplicitAllocList sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listLen sig1
+block0(v0: i64):
+    v1 = iconst.i64 0
+    v2 = call fn1(v0)
+    return_call fn0(v0, v1, v2)
+}
+
+function %D$$cmp_2fprelude$$nodeUsesExplicitMallocList(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$nodeUsesExplicitMalloc sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fprelude$$nodeUsesExplicitMallocList sig2
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = call fn1(v3, v4)
+    v10 = call fn0(v9)
+    v11 = iconst.i64 1
+    v12 = icmp eq v10, v11
+    v13 = sextend.i64 v12
+    brif v13, block4, block5
+block4:
+    v14 = iconst.i64 1
+    return v14
+block5:
+    v15 = iconst.i64 1
+    v16 = iadd v4, v15
+    jump block1(v3, v16, v5)
+}
+
+function %D$$cmp_2fprelude$$nodeUsesExplicitMalloc(i64) -> i64 tail {
+    gv0 = symbol colocated %B$$cmp_2fbytes$$clMallocName
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2ftypes$$sTag sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %talmaIncRc sig1
+    sig2 = () -> i64 tail
+    fn2 = %tagV$$cmp_2ftypes$$SList sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %v$$cmp_2ftypes$$SListCount sig3
+    sig4 = (i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2fnames$$formItem sig4
+    sig5 = () -> i64 tail
+    fn5 = %tagV$$cmp_2ftypes$$SIdent sig5
+    sig6 = (i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2fbase$$sliceEqCstr sig6
+    sig7 = (i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$SIdentPtr sig7
+    sig8 = (i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$SIdentLen sig8
+    sig9 = (i64, i64, i64) -> i64 tail
+    fn9 = %D$$cmp_2fprelude$$nodeUsesExplicitMallocList sig9
+block0(v0: i64):
+    v1 = call fn1(v0)
+    v2 = call fn0(v1)
+    v3 = call fn2()
+    v4 = icmp eq v2, v3
+    v5 = sextend.i64 v4
+    brif v5, block1, block2
+block1:
+    v6 = call fn3(v0)
+    v7 = iconst.i64 0
+    v8 = icmp eq v6, v7
+    v9 = sextend.i64 v8
+    brif v9, block3, block4
+block3:
+    v10 = iconst.i64 0
+    return v10
+block4:
+    v11 = iconst.i64 0
+    v12 = call fn4(v0, v11)
+    v13 = call fn0(v12)
+    v14 = call fn5()
+    v15 = icmp eq v13, v14
+    v16 = sextend.i64 v15
+    v17 = call fn7(v12)
+    v18 = call fn8(v12)
+    v19 = symbol_value.i64 gv0
+    v20 = call fn6(v17, v18, v19)
+    v21 = band v16, v20
+    brif v21, block5, block6
+block5:
+    v22 = iconst.i64 1
+    return v22
+block6:
+    v23 = iconst.i64 0
+    v24 = call fn3(v0)
+    return_call fn9(v0, v23, v24)
+block2:
+    v25 = iconst.i64 0
+    return v25
+}
+
+function %D$$cmp_2fprelude$$formsUseExplicitMallocList(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$nodeUsesExplicitMalloc sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listGet sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fprelude$$formsUseExplicitMallocList sig2
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = call fn1(v3, v4)
+    v10 = call fn0(v9)
+    v11 = iconst.i64 1
+    v12 = icmp eq v10, v11
+    v13 = sextend.i64 v12
+    brif v13, block4, block5
+block4:
+    v14 = iconst.i64 1
+    return v14
+block5:
+    v15 = iconst.i64 1
+    v16 = iadd v4, v15
+    jump block1(v3, v16, v5)
+}
+
+function %D$$cmp_2fprelude$$formsUseExplicitMalloc(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fprelude$$formsUseExplicitMallocList sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listLen sig1
+block0(v0: i64):
+    v1 = iconst.i64 0
+    v2 = call fn1(v0)
+    return_call fn0(v0, v1, v2)
+}
+
 function %D$$cmp_2fprelude$$injectRcPrelude(i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$rcPrelude
+    gv1 = symbol colocated %B$$cmp_2fprelude$$allocExternPrelude
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2fparser$$parseUnit sig0
     sig1 = (i64, i64) -> i64 tail
@@ -16419,6 +16735,10 @@ function %D$$cmp_2fprelude$$injectRcPrelude(i64) -> i64 tail {
     fn3 = %D$$cmp_2fprelude$$mergePreludeForms sig3
     sig4 = (i64) -> i64 tail
     fn4 = %D$$cmp_2fbase$$listLen sig4
+    sig5 = (i64) -> i64 tail
+    fn5 = %D$$cmp_2fprelude$$formsUseImplicitAlloc sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %D$$cmp_2fprelude$$formsUseExplicitMalloc sig6
 block0(v0: i64):
     v1 = symbol_value.i64 gv0
     v2 = symbol_value.i64 gv0
@@ -16427,7 +16747,28 @@ block0(v0: i64):
     v5 = call fn0(v4)
     v6 = iconst.i64 0
     v7 = call fn4(v5)
-    return_call fn3(v5, v6, v7, v0)
+    v8 = call fn3(v5, v6, v7, v0)
+    v9 = call fn5(v0)
+    v10 = iconst.i64 1
+    v11 = icmp eq v9, v10
+    v12 = sextend.i64 v11
+    v13 = call fn6(v0)
+    v14 = iconst.i64 0
+    v15 = icmp eq v13, v14
+    v16 = sextend.i64 v15
+    v17 = band v12, v16
+    brif v17, block1, block2
+block1:
+    v18 = symbol_value.i64 gv1
+    v19 = symbol_value.i64 gv1
+    v20 = call fn2(v19)
+    v21 = call fn1(v18, v20)
+    v22 = call fn0(v21)
+    v23 = iconst.i64 0
+    v24 = call fn4(v22)
+    return_call fn3(v22, v23, v24, v8)
+block2:
+    return v8
 }
 
 function %D$$cmp_2fprelude$$mergePreludeForms(i64, i64, i64, i64) -> i64 tail {

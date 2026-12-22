@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Findings register policy checker for the talma_k2 tier.
+
+Parses the two frozen closure records read-only and the tracked register
+docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
+once with the required columns and enum values, and requires closure-arc source
+keys to be unique and contiguous from closure:1.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+
+REQUIRED_COLUMNS = (
+    "id",
+    "kind",
+    "owner",
+    "reproducer or pointer",
+    "trigger",
+    "status",
+    "closure criterion",
+    "source",
+)
+KINDS = ("leak", "performance", "correctness", "diagnostic", "compatibility")
+CLOSURES = (
+    ("prereqs", "arcs/prereqs/ARC-CLOSURE.md", "## 7. Findings disposition", 51),
+    ("compiler", "arcs/compiler/ARC-CLOSURE.md", "## 7. Findings and risks disposition", 25),
+)
+SOURCE_RE = re.compile(r"^(?:(prereqs|compiler):7:([1-9][0-9]*)|closure:([1-9][0-9]*))$")
+
+
+def fail(message):
+    print(f"FINDINGS POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read_text(path, label):
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {label}: {exc}")
+
+
+def parse_closure_rows(root, label, rel, section, expected):
+    text = read_text(root / rel, rel)
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip().startswith(section):
+            start = index
+            break
+    if start is None:
+        fail(f"{rel} missing section {section}")
+    index = start
+    while index < len(lines) and not lines[index].startswith("|"):
+        index += 1
+    if index >= len(lines):
+        fail(f"{rel} section {section} has no table")
+    header = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+    index += 2
+    rows = []
+    while index < len(lines) and lines[index].startswith("|"):
+        cells = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail(f"{rel} section 7 row {len(rows) + 1} has {len(cells)} cells expected {len(header)}")
+        rows.append(dict(zip(header, cells)))
+        index += 1
+    if len(rows) != expected:
+        fail(f"{rel} section 7 row count is {len(rows)} expected {expected}")
+    keys = [f"{label}:7:{i}" for i in range(1, expected + 1)]
+    return keys
+
+
+def parse_register(root):
+    rel = "docs/FINDINGS.md"
+    text = read_text(root / rel, rel)
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if all(column in cells for column in REQUIRED_COLUMNS):
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail(f"{rel} missing register table header with required columns")
+    rows = []
+    for index in range(header_index + 2, len(lines)):
+        line = lines[index]
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail(f"{rel} row {len(rows) + 1} has {len(cells)} cells expected {len(header)}")
+        rows.append(dict(zip(header, cells)))
+    if not rows:
+        fail(f"{rel} has no data rows")
+    return header, rows
+
+
+def check_source_cell(cell, row_label, valid_sources):
+    if not cell:
+        fail(f"{row_label} has empty source")
+    parts = [part.strip() for part in re.split(r"[,;]", cell) if part.strip()]
+    if not parts:
+        fail(f"{row_label} has empty source")
+    keys = []
+    for part in parts:
+        match = SOURCE_RE.match(part)
+        if not match:
+            fail(f"{row_label} has malformed source key: {part}")
+        key = part
+        if not key.startswith("closure:") and key not in valid_sources:
+            fail(f"{row_label} references unknown source row: {key}")
+        keys.append(key)
+    return keys
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    expected_sources = []
+    for label, rel, section, expected in CLOSURES:
+        expected_sources.extend(parse_closure_rows(root, label, rel, section, expected))
+    valid_sources = set(expected_sources)
+
+    header, rows = parse_register(root)
+    ids = set()
+    source_counts = {key: 0 for key in expected_sources}
+    closure_counts = {}
+    kinds = {kind: 0 for kind in KINDS}
+    f077_source = None
+
+    for index, row in enumerate(rows, 1):
+        row_label = f"docs/FINDINGS.md row {index}"
+        values = {name: row[name] for name in REQUIRED_COLUMNS}
+        if not values["id"]:
+            fail(f"{row_label} has empty id")
+        if values["id"] in ids:
+            fail(f"duplicate id: {values['id']}")
+        ids.add(values["id"])
+        row_label = f"docs/FINDINGS.md row {index} (id {values['id']})"
+        kind = values["kind"]
+        if kind not in KINDS:
+            fail(f"{row_label} has invalid kind: {kind!r}")
+        kinds[kind] += 1
+        for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion"):
+            if not values[field]:
+                fail(f"{row_label} has empty {field}")
+        keys = check_source_cell(values["source"], row_label, valid_sources)
+        for key in keys:
+            if key.startswith("closure:"):
+                closure_counts[key] = closure_counts.get(key, 0) + 1
+            else:
+                source_counts[key] += 1
+        if values["id"] == "F077":
+            f077_source = keys
+
+    for key in expected_sources:
+        count = source_counts[key]
+        if count == 0:
+            fail(f"carried row dropped or unmapped: {key}")
+        if count > 1:
+            fail(f"carried row mapped {count} times: {key}")
+
+    if "F077" not in ids:
+        fail("F077 row missing")
+    if f077_source != ["closure:1"]:
+        fail(f"F077 source must be closure:1, got {f077_source!r}")
+    closure_numbers = []
+    for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
+        number = int(key.split(":")[1])
+        if count != 1:
+            fail(f"closure row mapped {count} times: {key}")
+        closure_numbers.append(number)
+    expected_numbers = list(range(1, len(closure_numbers) + 1))
+    if closure_numbers != expected_numbers:
+        fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
+
+    by_id = {row["id"]: row for row in rows}
+    target_tokens = {
+        "F020": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f020_literal_temp.talma",
+            "tiers/talma_s3/test/u2_wrappers.talma",
+            "tiers/talma_s3/test/u4_decode.talma",
+            "MALLOC == FREE", "LIVE == 0", "Valgrind", "K2c",
+        ),
+        "F027": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+        "F045": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f045_tail_builder.talma",
+            "MFL 17 1 16", "MFL 17 17 0", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2d",
+        ),
+        "F065": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "tiers/talma_r3/test/owned_diag_helper_param.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+    }
+    for rid, tokens in target_tokens.items():
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing target row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in tokens:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing evidence token: {token}")
+
+    kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
+    print(
+        f"FINDINGS POLICY OK: rows={len(rows)} "
+        f"sources=prereqs={sum(1 for k in expected_sources if k.startswith('prereqs:'))}"
+        f",compiler={sum(1 for k in expected_sources if k.startswith('compiler:'))}"
+        f",closure={len(closure_numbers)} "
+        f"kinds={kind_summary}"
+    )
+
+
+if __name__ == "__main__":
+    main()
