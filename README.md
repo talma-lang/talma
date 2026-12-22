@@ -27,7 +27,7 @@ The repository root keeps the gate entrypoints and supporting directories. Tier 
 
 ## Current state
 
-Talma is self-hosting and fixed-point checked. The current tier is `talma_k2`, the compiler RC and drop-placement closure tier that rotates `talma_k1` to retained `tiers/talma_k1/`, changes `cmp/borrow` tag-read classification, `cmp/rc` drop placement and literal temporaries, and the `cmp/reuse` GATE-A raw-`ptr`-field exclusion that preserves the recorded Array/Buffer non-fire contract for `MFL 5 1 4`/`MFL 1 0 1` (`F027`/`F065`), direct String-literal argument temporaries (`F020`), and tail-recursive ADT builder references (`F045`), freezes the new seed, and records the parent-versus-child compiler benchmark delta in `current/COMPILER_BENCHMARK.md`. The current correctness gate is `bash current/check-step.sh`; the current frozen seed is `current/frozen.clif` (1266105 bytes, sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`).
+Talma is self-hosting and fixed-point checked. The current tier is `talma_k3`, the literal, tuple, and F3 defect closure tier that rotates `talma_k2` to retained `tiers/talma_k2/`, fixes `bufPushDec` decimal formatting of `i64` min in `cmp/base` and the implicit `malloc` extern for compiler-synthesized tuple/data/closure allocation in `cmp/prelude`, resolves `F069`, `F077`, `F013`, and `F061` with before-failing and after-passing fixtures, interposer and Valgrind evidence, and gate arms `K3a`-`K3f`, and records the parent-versus-child compiler benchmark delta in `current/COMPILER_BENCHMARK.md`. Retained `tiers/talma_k2/` rotates `talma_k1` to retained `tiers/talma_k1/` and closed `F020`, `F027`, `F045`, and `F065` with gate arms `K2a`-`K2f` and seed 1266105 bytes sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` stay recorded. The current correctness gate is `bash current/check-step.sh`; the current frozen seed is `current/frozen.clif` (1275431 bytes, sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`).
 
 Phase 1 items 1–4 are complete. Current development is phase 1 item 5, tool libraries only as needed by a named tool, followed by item 6 performance primitives when measured and the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep`. No performance claim is made. The detailed state and links to closure records are in [docs/START_HERE.md](docs/START_HERE.md) and [docs/INDEX.md](docs/INDEX.md).
 
@@ -49,8 +49,8 @@ The reading path starts at [docs/START_HERE.md](docs/START_HERE.md), [docs/TIERS
 
 ## Repository layout
 
-- `current/` holds the current tier (`talma_k2`): `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`, records, `current/COMPILER_BENCHMARK.md`, fixtures, and tests.
-- `tiers/` holds the 56 previous retained tiers, including `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; [docs/TIERS.md](docs/TIERS.md) explains the prefixes, the current tier, and the rotation rule.
+- `current/` holds the current tier (`talma_k3`): `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`, `current/check-step.sh`, `current/check-docs.sh`, records, `current/COMPILER_BENCHMARK.md`, fixtures, and tests.
+- `tiers/` holds the 57 previous retained tiers, including `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; [docs/TIERS.md](docs/TIERS.md) explains the prefixes, the current tier, and the rotation rule.
 - Live library and benchmark roots: `stdlib/lib/std/`, `collections/lib/std/`, `platform/lib/`, and `benchmarks/`, including `benchmarks/compiler/`.
 - Arc records and decision workspaces under `arcs/`: `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md`.
 - Supporting paths: `assembler/`, `docs/`, `tools/`, `.github/`, `archive/`, and the root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`, `talma_build.sh`, `rust-toolchain.toml`, `.gitignore`.
@@ -83,7 +83,7 @@ Live roots and retained tier directories:
   `tiers/talma_r6/`, `tiers/talma_r7/`, `tiers/talma_r8/`, `tiers/talma_r10/`,
   `tiers/talma_x1/`, `tiers/talma_l1/`, `tiers/talma_x2/`, `tiers/talma_x3/`,
   `tiers/talma_x4/`, `tiers/talma_x5/`, `tiers/talma_x6/`, `tiers/talma_x7/`,
-  `tiers/talma_d1/`, `tiers/talma_h1/`, `tiers/talma_h2/`, `tiers/talma_h3/`, `tiers/talma_k1/`, the historical tiers
+  `tiers/talma_d1/`, `tiers/talma_h1/`, `tiers/talma_h2/`, `tiers/talma_h3/`, `tiers/talma_k1/`, `tiers/talma_k2/`, the historical tiers
   `tiers/talma_tier16i/`, `tiers/talma_tier16k/`, `tiers/talma_tier17/`,
   `tiers/talma_tier18/`, `tiers/talma_tier21/`, `tiers/talma_tier22/`,
   `tiers/talma_tier23/`, and the parked tiers `tiers/talma_p1a/`, `tiers/talma_p1b/`.
@@ -110,8 +110,8 @@ Live roots and retained tier directories:
 The current correctness gate is `bash current/check-step.sh`; the static
 documentation, findings-register, and root-hygiene check is
 `bash current/check-docs.sh`. The current frozen seed is
-`current/frozen.clif` (1266105 bytes, sha256
-`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`). The
+`current/frozen.clif` (1275431 bytes, sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`). The
 retained `talma_h2` tier copies all nineteen `talma_h1` compiler source files and
 `tiers/talma_h1/frozen.clif` byte-identically, changes no compiler source or seed,
 and adds the tracked findings register `docs/FINDINGS.md`, the findings
@@ -132,12 +132,17 @@ seed delta 0), opened `arcs/closure/ARC-PROPOSAL.md`, added the closure policy
 non-shipped CHAMP collision prototype findings with the shipped fail-closed
 `exit 136` guard, and closed the compiler-buffer findings by the recorded
 measured bound (`151192` KiB peak RSS, `114703032` requested bytes, `bufGrow`
-and `listGrow` geometric growth). The current `talma_k2` tier rotates `talma_k1`
-to retained `tiers/talma_k1/`, closes `F020`, `F027`, `F045`, and `F065` with
-before-failing and after-passing fixtures, interposer and Valgrind evidence,
-fire-on-fault arms `K2a`-`K2f`, and the parent-versus-child compiler benchmark
-record `current/COMPILER_BENCHMARK.md`; its records are `current/PROPOSAL.md`
-and `current/FREEZE_READINESS.md`.
+and `listGrow` geometric growth). The retained `tiers/talma_k2/` tier rotates
+`talma_k1` to retained `tiers/talma_k1/`, closes `F020`, `F027`, `F045`, and
+`F065` with before-failing and after-passing fixtures, interposer and Valgrind
+evidence, fire-on-fault arms `K2a`-`K2f`, and the parent-versus-child compiler
+benchmark record `tiers/talma_k2/COMPILER_BENCHMARK.md`; its retained records
+are `tiers/talma_k2/PROPOSAL.md` and `tiers/talma_k2/FREEZE_READINESS.md`. The current `talma_k3` tier rotates
+`talma_k2` to retained `tiers/talma_k2/`, resolves `F069`, `F077`, `F013`,
+and `F061` with gate arms `K3a`-`K3f`, freezes seed 1275431 bytes sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
+records the parent-versus-child compiler benchmark delta; retained
+`tiers/talma_k1/` and `tiers/talma_k2/` keep the historical 56 previous retained tiers count at their freezes and the current tree holds 57 previous retained tiers.
 
 Closed arcs:
 
@@ -180,7 +185,7 @@ beyond the recorded measurements.
 The tracked findings register is `docs/FINDINGS.md`; it carries every row of
 `arcs/prereqs/ARC-CLOSURE.md` §7 and `arcs/compiler/ARC-CLOSURE.md` §7 with
 owner, reproducer or pointer, trigger, status, closure criterion, and source
-mapping, plus `F077` with source `closure:1`; `F020`, `F027`, `F045`, and `F065` are resolved in `talma_k2` with recorded evidence in `current/FREEZE_READINESS.md` and `current/COMPILER_BENCHMARK.md`, and the `talma_k2` gate arms are `K2a`-`K2f`. The findings validator is
+mapping, plus `F077` with source `closure:1`; `F069`, `F077`, `F013`, and `F061` are resolved in current `talma_k3` with recorded evidence in `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and the four current fixtures, and the current gate arms are `K3a`-`K3f`. The retained `tiers/talma_k2/` tier records `F020`, `F027`, `F045`, and `F065` resolved with evidence in `tiers/talma_k2/FREEZE_READINESS.md` and `tiers/talma_k2/COMPILER_BENCHMARK.md`, with arms `K2a`-`K2f`. The findings validator is
 `current/test/findings_policy.py`, the closure policy checker is
 `current/test/closure_policy.py`, the CI policy checker is
 `current/test/ci_policy.py`, the changed-file classifier is
@@ -274,10 +279,14 @@ change runs the classifier and static docs check and keeps the required
   of `arcs/prereqs/ARC-CLOSURE.md` and `arcs/compiler/ARC-CLOSURE.md`.
 - `tools/root_hygiene.py`: root allowlist, README layout, archive mapping, and
   stray-file checker.
-- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current `talma_k2`
-  compiler RC and drop-placement closure tier records.
-- `current/COMPILER_BENCHMARK.md`: current `talma_k2` parent-versus-child
+- `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`: current `talma_k3`
+  literal, tuple, and F3 defect closure tier records.
+- `current/COMPILER_BENCHMARK.md`: current `talma_k3` parent-versus-child
   compiler benchmark delta record.
+- `tiers/talma_k2/PROPOSAL.md`, `tiers/talma_k2/FREEZE_READINESS.md`: retained
+  `talma_k2` compiler RC and drop-placement closure tier records.
+- `tiers/talma_k2/COMPILER_BENCHMARK.md`: retained `talma_k2`
+  parent-versus-child compiler benchmark delta record.
 - `tiers/talma_k1/PROPOSAL.md`, `tiers/talma_k1/FREEZE_READINESS.md`: retained
   closure arc intake tier records.
 - `tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`: retained
@@ -350,9 +359,12 @@ is byte-identical to `tiers/talma_h1/frozen.clif`,
 is byte-identical to `tiers/talma_d1/frozen.clif` (1232448
 bytes, same sha256), is byte-identical to `tiers/talma_x7/frozen.clif`, is
 byte-identical to `tiers/talma_x6/frozen.clif`, and is byte-identical to `tiers/talma_x5/frozen.clif`.
-The current `talma_k2` seed `current/frozen.clif` is 1266105 bytes with sha256
+The retained `tiers/talma_k2/frozen.clif` seed is 1266105 bytes with sha256
 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27` and is
-not byte-identical to `tiers/talma_k1/frozen.clif`. The retained k1 seed is
+not byte-identical to `tiers/talma_k1/frozen.clif`; the current `talma_k3` seed
+`current/frozen.clif` is 1275431 bytes with sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60` and is
+not byte-identical to `tiers/talma_k2/frozen.clif`. The retained k1 seed is
 not byte-identical to `tiers/talma_x4/frozen.clif`
 (1230571 bytes, sha256
 `60d8ce6eac070c5a3e7ab43c3148c2c4c12343026918b1759bf7ec3ab9f8659d`, the

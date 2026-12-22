@@ -82,14 +82,24 @@
 
 
 ; Append the decimal representation of a signed i64. Negative numbers
-; print a leading `-`; the magnitude is then walked via buf-push-dec-go,
-; which only handles non-negative inputs.
+; print a leading `-` and walk the negative magnitude directly so -2^63
+; (whose negation overflows i64) still emits all digits. Non-negative
+; inputs use buf-push-dec-go.
 (defn bufPushDec ((b i64) (n i64)) i64
   (if (icmpEq n 0)
       (bufPush b 48)                              ; '0'
       (if (icmpLt n 0)
-          (bufPushDecGo (bufPush b 45) (ineg n))   ; '-' then |n|
+          (bufPushDecNeg (bufPush b 45) n)        ; '-' then negative walk
           (bufPushDecGo b n))))
+
+
+(defn bufPushDecNeg ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      b
+      (let q (idiv n 10)
+        (let r (irem n 10)
+          (let pre (bufPushDecNeg b q)
+            (bufPush pre (iadd (isub 0 r) 48)))))))
 
 
 (defn bufPushDecGo ((b i64) (n i64)) i64

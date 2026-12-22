@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static closure-arc policy checker for the talma_k2 tier.
+"""Static closure-arc policy checker for the talma_k3 tier.
 
 Checks the closure arc proposal, the tracked findings rows for the first
 closure increment and the tuple row, and the current tier freeze record for
@@ -60,6 +60,11 @@ FREEZE_TOKENS = (
     "tiers/talma_k1/frozen.clif", "F020", "F027", "F045", "F065",
     "K1a", "K1b", "K1c", "K1d", "K1e", "K1f",
     "K2a", "K2b", "K2c", "K2d", "K2e", "K2f",
+    "K3a", "K3b", "K3c", "K3d", "K3e", "K3f",
+    "talma_k3", "tiers/talma_k2/", "1275431",
+    "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60",
+    "copy identity 35/35", "39 files", "57", "tiers/talma_k2/frozen.clif",
+    "F069", "F077", "F013", "F061", "MFL 2 2 0", "MFL 1 1 0", "MFL 3 0 3",
     "champ_map.talma", "exit 136", "champ_collision_trap.talma",
     "MFL 17 14 3", "champ_map_draft.talma", "non-shipped",
     "arcs/prereqs/lib/std/pre/champ_map.talma", "collections/lib",
@@ -167,13 +172,15 @@ def main():
         fail(f"F077 kind is {f077['kind']} expected correctness")
     if f077["owner"] != "compiler/tuple lowering tier":
         fail(f"F077 owner is {f077['owner']}")
-    if f077["status"] != "open":
-        fail(f"F077 status is {f077['status']} expected open")
+    if f077["status"] != "resolved":
+        fail(f"F077 status is {f077['status']} expected resolved")
     if f077["source"] != "closure:1":
         fail(f"F077 source is {f077['source']} expected closure:1")
     for token in (
         "tiers/talma_m3/FREEZE_READINESS.md", "tuple", "before-failing",
-        "after-passing", "fire-on-fault", "F013", "F061",
+        "after-passing", "fire-on-fault", "F013", "F061", "K3c", "K3d",
+        "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+        "current/test/f077_tuple_no_malloc.talma",
     ):
         if token not in f077["reproducer or pointer"] + " " + f077["closure criterion"]:
             fail(f"F077 missing required token: {token}")

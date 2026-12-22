@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k2 tier.
+"""Static documentation policy checker for the talma_k3 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -183,7 +183,18 @@ README_TOKENS = (
     'K2a',
     'K2f',
     'tiers/talma_k1/PROPOSAL.md',
-    'tiers/talma_k1/FREEZE_READINESS.md',
+    'tiers/talma_k1/FREEZE_READINESS.md',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 ARCHITECTURE_TOKENS = (
@@ -224,7 +235,18 @@ ARCHITECTURE_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 BENCHMARK_TOKENS = (
@@ -334,7 +356,19 @@ BENCHMARK_TOKENS = (
     'F065',
     'K2a',
     'K2f',
-    '## k2 compiler RC and drop-placement closure',
+    '## k2 compiler RC and drop-placement closure',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+    '## k3 literal, tuple, and F3 defect closure',
+
 )
 
 ARCHIVE_TOKENS = (
@@ -391,7 +425,18 @@ ARCHIVE_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 PERFORMANCE_TOKENS = (
@@ -450,7 +495,18 @@ PERFORMANCE_TOKENS = (
     'Valgrind',
     'before-failing',
     'after-passing',
-    'fire-on-fault',
+    'fire-on-fault',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 BACKEND_TOKENS = (
@@ -507,7 +563,18 @@ BACKEND_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 PLAN_TOKENS = (
@@ -602,7 +669,18 @@ PLAN_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 FINDINGS_TOKENS = (
     '# Tracked findings register',
@@ -649,7 +727,18 @@ FINDINGS_TOKENS = (
     'MFL 5 1 4',
     'MFL 1 0 1',
     'MFL 17 1 16',
-    'MFL 17 17 0',
+    'MFL 17 17 0',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 README_NEGATIVE_TOKENS = (
@@ -699,7 +788,19 @@ START_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+    '1,275,431',
+
 )
 
 TIERS_TOKENS = (
@@ -740,7 +841,19 @@ TIERS_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+    'raw-`ptr`-field exclusion',
+
 )
 
 INDEX_TOKENS = (
@@ -785,7 +898,18 @@ INDEX_TOKENS = (
     'F045',
     'F065',
     'K2a',
-    'K2f',
+    'K2f',    'talma_k3',
+    'tiers/talma_k2/',
+    '1275431',
+    'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60',
+    'F069',
+    'F077',
+    'F013',
+    'F061',
+    'K3a',
+    'K3f',
+    '57 previous retained tiers',
+
 )
 
 COMPILER_README_TOKENS = (
