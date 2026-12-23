@@ -9,17 +9,35 @@ measurement protocol before performance work starts and before downstream
 application work starts. `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for
 measurement rules and is a required companion to this proposal.
 
-Progress in `talma_k9` is recorded in `docs/PERFORMANCE_PROGRESS.md`, and the
-post-change compiler baseline values are recorded in
-`docs/PERFORMANCE_BASELINE.md`. The `talma_k9` increment is the bounded
-compiler hot-accessor and call-overhead reduction change from a child seed of
-1281727 bytes with sha256
+Progress in `talma_k10` is recorded in `docs/PERFORMANCE_PROGRESS.md`, and the
+before/after `dir_walk` values are recorded in `docs/PERFORMANCE_BASELINE.md`.
+The `talma_k10` baseline is clean `main` commit
+`459a619c32fdbaac05dbba304fa39a6b7ac9065e`.
+The `talma_k10` increment is the bounded stdlib direct-load/store
+path/dir/stat optimization that rotates `talma_k9` into `tiers/talma_k9/` (48
+files, copy identity 48/48, 64 previous retained tiers), keeps 49 files in `current/`
+with compiler source and seed byte-identical to `tiers/talma_k9/`
+(1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`; delta 0),
+and changes only `stdlib/lib/std/dir.talma` (sha256
+`c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0`),
+`stdlib/lib/std/path.talma` (sha256
+`2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e`), and
+`stdlib/lib/std/stat.talma` (sha256
+`aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd`); `T-W2`,
+`T-D1`, and `T-D2` are met and `T-D3` is
+not met with its gap, owner, trigger, and falsifier recorded in the progress
+record. The previous `talma_k9` increment was the bounded compiler
+hot-accessor and call-overhead reduction change from a child seed of 1281727
+bytes with sha256
 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`; the
 previous `talma_k8` history remains recorded in the progress record and
 baseline record. The previous `talma_k8` increment was the bounded compiler
-buffer and list state-cell change; the protocol, targets, and CI non-assertion
-in this document stay unchanged, and target outcomes are recorded in the
-progress record.
+buffer and list state-cell change; the post-change compiler baseline and
+protocol, targets, and CI non-assertion in this document stay unchanged, and
+target outcomes are recorded in the progress record. The `talma_k10` record adds
+`current/test/k10_dir_walk_probe.talma`, arms `K10a`, `K10b`, `K10c`, and
+`K10d`, and no CI timing assertion.
 
 Baseline facts at the `talma_k7` proposal baseline commit `0facd40edd2bea296cf62bb54cfbc51fac0d3d3b`:
 `current/` holds `talma_k6` with 44 files; `current/frozen.clif` is 1277522

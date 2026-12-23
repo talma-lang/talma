@@ -1,3 +1,110 @@
+# talma_k10 proposal: bounded stdlib dir_walk direct-load/store optimization
+
+As-built proposal for the `talma_k10` tier: rotate `talma_k9` into retained
+`tiers/talma_k9/` (48 files, same modes, copy identity 48/48, 48 pinned sha256
+rows; 64 previous retained tiers after this rotation), optimize only
+`stdlib/lib/std/dir.talma`, `stdlib/lib/std/path.talma`, and
+`stdlib/lib/std/stat.talma` by replacing per-byte helper calls in their copy
+and NUL-scan loops with direct `(loadI8 (iadd ...))`/`storeI8` expressions,
+keep compiler source and `current/frozen.clif` byte-identical to
+`tiers/talma_k9/` (20/20 copy identity, seed delta 0; current tree 49 files),
+add `current/test/k10_dir_walk_probe.talma`, update
+`docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`,
+`docs/PERFORMANCE_MILESTONE.md`, current records, policies, and gates, and add
+gate arms `K10a`, `K10b`, `K10c`, and `K10d`. The parent tier is `talma_k9`;
+the baseline is clean `main` at `459a619c32fdbaac05dbba304fa39a6b7ac9065e`.
+This record is `current/PROPOSAL.md`; tier evidence is in
+`current/FREEZE_READINESS.md`, `docs/PERFORMANCE_PROGRESS.md`,
+`docs/PERFORMANCE_BASELINE.md`, and `current/COMPILER_BENCHMARK.md`.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+`(measured)` Baseline on `main` `459a619c32fdbaac05dbba304fa39a6b7ac9065e`:
+`current/` is `talma_k9` with 48 files, `current/frozen.clif` is 1281727 bytes
+with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`,
+`tiers/` has 63 retained tiers and no `tiers/talma_k9/`, and
+`docs/FINDINGS.md` has `rows=79` and `closure=3` with open `F079`. Live
+stdlib baseline hashes: `dir.talma`
+`0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553`, `path.talma`
+`8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667`, and
+`stat.talma`
+`8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392`.
+
+`(derived)` The new retained tier is `tiers/talma_k9/`, a byte-identical copy
+of baseline `current/` (48 files, same modes, copy identity 48/48, 48 pinned
+sha256 rows). The new current tier is `talma_k10` at `current/` with 49 files:
+the 48 copied files with updated records, policies, and gates plus
+`current/test/k10_dir_walk_probe.talma`. `tiers/` holds 64 previous retained
+tiers. Falsifier: any copy byte, pin hash, file count, or seed byte differs.
+
+`(measured)` The bounded stdlib change edits only the three allowed modules:
+`stdlib/lib/std/dir.talma` sha256
+`c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0`,
+`stdlib/lib/std/path.talma` sha256
+`2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e`, and
+`stdlib/lib/std/stat.talma` sha256
+`aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd`.
+The other five stdlib modules keep the baseline hashes (`args.talma`
+`fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8`, `bytes.talma`
+`23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d`, `env.talma`
+`3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b`, `io.talma`
+`fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499`, and
+`sys.talma` `1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7`).
+Exports, signatures, error codes, scratch buffer sizes, the one-cell `Stat`
+carrier, and allocation behavior are unchanged. Falsifier: any other stdlib
+module changes, any export or error-code behavior differs, or the structural
+guard in `K10b` finds a per-byte helper call in the hot loops.
+
+`(measured)` Compiler source and seed are byte-identical to `tiers/talma_k9/`:
+the nineteen compiler sources plus `current/frozen.clif` match 20/20 and the
+seed delta is 0; `current/frozen.clif` is 1281727 bytes with sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`. The
+fixed-point chain `clif_A == clif_B == clif_C == current/frozen.clif` holds by
+`cmp` exit 0. `(derived)` The parent-versus-child compiler benchmark delta is
+0 by source/seed copy identity, so no compiler benchmark timing rerun is
+required; falsifier: any compiler source or seed byte difference, any emitted
+CLIF sha difference, or any measured matched-metric delta above 0.
+`bash benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal
+to the seed and fixture two-run equality.
+
+`(measured)` `dir_walk` at 16384 generated files (N=9) on `hakim-linux`, same
+host/session, quiet check, caps, output equality `16384 40 802777`: Talma
+median 0.032215 s before and 0.016018 s after (`-50.28%`), C-O2 0.016098 s
+before and 0.016028 s after, Rust 0.016100 s before and 0.016090 s after;
+T/C-O2 2.00x to 1.00x and T/Rust 2.00x to 1.00x; peak RSS 16304 to 16456 KiB.
+Extended `dir_walk` at N=21 and 16384 files: Talma median 0.032218 s before and
+0.016682 s after (`-48.22%`), C-O2 median 0.016052 s before and 0.015843 s
+after, Rust median 0.016086 s before and 0.015900 s after; T/C-O2 2.01x to
+1.05x and T/Rust 2.00x to 1.05x; output equality `cmp` exit 0 and empty-process
+floor 0.001805 s before and 0.001851 s after. Target outcomes: `T-W2` met
+(0.016018 s at or below 0.020 s, T/C-O2 1.00x and T/Rust 1.00x at or below
+1.25x), `T-D1` met (0.016682 s at or below 0.020 s), `T-D2` met (1.02x and
+1.05x at or below 1.25x), and `T-D3` not met under the protocol because the
+N=21 median 0.016682 s is 9.01x the N=21 floor median 0.001851 s, below the
+10x floor-separation goal; remaining gap 0.001828 s to the 10x floor boundary
+0.018510 s, owner later workload/instrument tier, trigger floor-separation
+re-evaluation or larger-size `dir_walk` protocol, falsifier measured N=21
+median below 10x the N=21 empty-process floor. No timing value is a CI
+pass/fail rule and no CI job gains a timing assertion.
+
+`(derived)` The probe `current/test/k10_dir_walk_probe.talma` has expected
+stdout `K10 PROBE\n` (10 bytes) and exit 0; it exercises `pathJoin`,
+`pathNormalize`, `pathBase`, `pathDir`, `pathToCString`, `statPath`, `dirOpen`,
+`dirNextInto`, and `dirClose` boundary cases without filesystem-tree dependence
+beyond one nonexistent path. Gate arms `K10a`, `K10b`, `K10c`, and `K10d`
+cover rotation/pins/current list/compiler identity/stdlib allowlist/fixed
+point/workloads check, structural direct-load/store guard, probe/Valgrind/
+interposer/dir_walk outputs/fault stdlibs, and findings/docs/root/milestone/
+progress/workload policy with eight fire-on-fault arms. No new primitive,
+compiler pass, workload source, or CI timing assertion is added;
+`docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3` with open
+`F079` and seven resolved `talma_k6` rows.
+
+# Historical talma_k9 snapshot
+
 # talma_k9 proposal: bounded compiler hot-accessor and call-overhead reduction
 
 As-built proposal for the `talma_k9` tier: rotate `talma_k8` into retained `tiers/talma_k8/` (47 files, same modes, copy identity 47/47; 63 previous retained tiers after this rotation), reduce compiler-internal call overhead in the four allowed modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerate `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, add `current/test/k9_compiler_probe.talma`, update `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, `docs/PERFORMANCE_MILESTONE.md`, current records, policies, and gates, and add gate arms `K9a`, `K9b`, `K9c`, and `K9d`. The parent tier is `talma_k8`; the baseline is clean `main` at `f18a2f7d55120df8db69815e7fc100cdcaa9dfee`. This record is `current/PROPOSAL.md`; tier evidence is in `current/FREEZE_READINESS.md`, `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `current/COMPILER_BENCHMARK.md`.

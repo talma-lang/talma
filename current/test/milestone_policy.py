@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k9.
+"""Static pre-application performance milestone policy checker for talma_k10.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -69,6 +69,16 @@ MILESTONE_TOKENS = (
     "T-D1", "T-D2", "T-D3",
     "talma_k9", "bounded compiler hot-accessor and call-overhead reduction",
     "1281727", "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e",
+    "tiers/talma_k9/", "48 files", "copy identity 48/48",
+    "64 previous retained tiers", "49 files",
+    "bounded stdlib direct-load/store", "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma",
+    "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
 )
 
 BASELINE_SECTIONS = (
@@ -85,6 +95,7 @@ BASELINE_SECTIONS = (
     "## Compiler self-compile baseline",
     "## Post-change compiler baseline",
     "## talma_k9 post-change compiler baseline",
+    "## talma_k10 dir_walk baseline",
     "## Extended dir_walk baseline",
     "## Instrument limits",
     "## Non-claims",
@@ -142,6 +153,22 @@ BASELINE_TOKENS = (
     "0.615107", "0.615028", "0.615267", "7.216e-09", "110716", "110696", "110460",
     "2320927", "2320872", "83488752", "0.001781",
     "e44d65dddcf23e642ad0566665108ee2195897fcdd00db848ddf08d46e2b06f5",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e", "tiers/talma_k9/",
+    "48 files", "copy identity 48/48", "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553",
+    "8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667",
+    "8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "0.032215", "0.016018", "0.016098", "0.016028", "0.016100", "0.016090",
+    "0.032218", "0.016682", "0.016084", "0.016363", "0.016052", "0.015843",
+    "0.016086", "0.015900", "0.001811", "0.001783", "0.001805", "0.001851",
+    "16304", "16456", "15736", "15540", "9.01x", "9.23x", "17.85x",
+    "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
+    "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
 )
 
 PROGRESS_SECTIONS = (
@@ -193,10 +220,29 @@ PROGRESS_TOKENS = (
     "100000000", "2320872", "K9a", "K9b", "K9c", "K9d",
     "175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0",
     "133 errors from 17 contexts",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e", "tiers/talma_k9/",
+    "48 files", "copy identity 48/48", "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "6cd80047707fcabd0d5cb455c6c304725e61344e1d89aee09bf1f66fa9854aa4",
+    "8f7987af13e5593f3a10a447931e9dd87a3c138b366b2e1eaeab34354ae1c417",
+    "97489", "162802", "162801", "5800152", "4 allocs", "4 frees",
+    "ERROR SUMMARY: 0 errors from 0 contexts",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "0.032215", "0.016018", "0.016098", "0.016028", "0.016100", "0.016090",
+    "0.032218", "0.016682", "0.016084", "0.016363", "0.016052", "0.015843",
+    "0.016086", "0.015900", "0.001811", "0.001783", "0.001805", "0.001851",
+    "16304", "16456", "15736", "15540", "9.01x", "9.23x", "17.85x",
+    "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
+    "K10a", "K10b", "K10c", "K10d", "not met", "met",
+    "pathCopyRange", "dirOpen", "compiler-binary host skip",
 )
 PROGRESS_OUTCOMES = {
     "T-C1": "met", "T-C2": "met", "T-C3": "not met",
     "T-C4": "not met", "T-C5": "met",
+    "T-W2": "met", "T-D1": "met", "T-D2": "met", "T-D3": "not met",
 }
 
 RECORD_TOKENS = (
@@ -232,6 +278,15 @@ RECORD_TOKENS = (
     "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
     "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
     "0.214759", "110696", "83488752",
+    "talma_k10", "tiers/talma_k9/", "48 files", "copy identity 48/48",
+    "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "K10a", "K10b", "K10c", "K10d", "459a619c32fdbaac05dbba304fa39a6b7ac9065e",
+    "T-W2", "T-D1", "T-D2", "T-D3", "not met",
 )
 
 FROZEN_RECORD_HASHES = {
@@ -432,6 +487,12 @@ def main():
     ]
     if len(k8_pin_lines) != 47:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k8 pin rows is {len(k8_pin_lines)} expected 47")
+    k9_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k9/", line)
+    ]
+    if len(k9_pin_lines) != 48:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k9 pin rows is {len(k9_pin_lines)} expected 48")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -497,7 +558,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47"
+        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48"
     )
 
 
