@@ -9,20 +9,17 @@
 
 (data Stat (MkStat (status i64) (size i64) (mode i64) (blocks i64)))
 
-(defn statByteAt ((p ptr) (i i64)) i64
-  (iand (loadI8 (iadd p i)) 255))
-
 (defn statHasNul ((p ptr) (n i64) (i i64)) i64
   (if (icmpGe i n)
       0
-      (if (icmpEq (statByteAt p i) 0)
+      (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
           1
           (statHasNul p n (iadd i 1)))))
 
 (defn statCopyPath ((src ptr) (dst ptr) (i i64) (n i64)) i64
   (if (icmpGe i n)
       n
-      (let _ (storeI8 (statByteAt src i) (iadd dst i))
+      (let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))
         (statCopyPath src dst (iadd i 1) n))))
 
 (defn statPathGo ((path ptr) (len i64) (follow i64)) Stat

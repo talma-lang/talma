@@ -390,6 +390,75 @@ timing value in this section is a pass/fail rule, and the frozen
 `benchmarks/compiler/RESULTS.md` and `benchmarks/workloads/RESULTS.md` stay
 unchanged.
 
+## talma_k10 dir_walk baseline
+
+`(measured)` Baseline commit `459a619c32fdbaac05dbba304fa39a6b7ac9065e` is
+`talma_k9` with 48 files and seed 1281727 bytes sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`. The
+`talma_k10` increment rotates `talma_k9` to retained `tiers/talma_k9/` (48
+files, copy identity 48/48, 48 pinned hashes; 64 previous retained tiers) and
+keeps 49 files in `current/` with compiler source and seed byte-identical
+(20/20, seed delta 0). The three changed live stdlib modules baseline hashes were
+`dir.talma` `0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553`,
+`path.talma` `8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667`,
+and `stat.talma` `8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392`;
+after optimization the three modules are
+`stdlib/lib/std/dir.talma` sha256
+`c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0`,
+`stdlib/lib/std/path.talma` sha256
+`2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e`, and
+`stdlib/lib/std/stat.talma` sha256
+`aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd`; the
+probe is `current/test/k10_dir_walk_probe.talma`. Commands:
+`bash benchmarks/workloads/run.sh --seed current/frozen.clif --workload
+dir_walk --out /tmp/k10_before_dirwalk.md`, `python3 -B
+current/test/dir_walk_extended.py --seed current/frozen.clif --out
+/tmp/k10_before_extdirwalk.md`, and the same `after` commands on the same
+quiet `hakim-linux` host/session with 32 GB vmem and 60 s per run, 4 GB vmem
+compile cap, one warm-up, and `cmp` exit 0 output equality before timing.
+
+`(measured)` N=9 `dir_walk` before and after:
+
+| size | phase | Talma min (s) | Talma median (s) | Talma var (s^2) | C-O0 median (s) | C-O2 median (s) | Rust median (s) | T/C-O2 | T/Rust | output |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1024 | before | 0.003847 | 0.003875 | 3.323e-09 | 0.001809 | 0.001807 | 0.001833 | 2.14x | 2.11x | `1024 40 50200` |
+| 1024 | after | 0.001814 | 0.001889 | 4.261e-07 | 0.001821 | 0.001812 | 0.001822 | 1.04x | 1.04x | `1024 40 50200` |
+| 4096 | before | 0.007827 | 0.007969 | 7.190e-09 | 0.003873 | 0.003883 | 0.003867 | 2.05x | 2.06x | `4096 40 200677` |
+| 4096 | after | 0.003825 | 0.003874 | 1.588e-06 | 0.003872 | 0.003870 | 0.003882 | 1.00x | 1.00x | `4096 40 200677` |
+| 16384 | before | 0.032145 | 0.032215 | 2.414e-09 | 0.016092 | 0.016098 | 0.016100 | 2.00x | 2.00x | `16384 40 802777` |
+| 16384 | after | 0.015945 | 0.016018 | 4.646e-09 | 0.016098 | 0.016028 | 0.016090 | 1.00x | 1.00x | `16384 40 802777` |
+
+Largest-size peak RSS: 16304 KiB (Talma before) and 16456 KiB (Talma after);
+before peers were 16504 KiB each and after peers were 16456 KiB each.
+Empty-process floor: 0.001811 s before and 0.001783 s after (best of 9). The
+recorded k7 largest-size baseline was Talma median 0.031886 s, C-O2 0.015789 s,
+Rust 0.015891 s, ratios 2.02x/2.01x; same-session before is Talma 0.032215 s
+(2.00x/2.00x) and after is Talma 0.016018 s (1.00x/1.00x).
+
+`(measured)` Extended N=21 `dir_walk` at 16384 files before and after:
+Talma before min/median/max/variance 0.016202 s / 0.032218 s / 0.032354 s /
+2.209e-05 s^2, after 0.016097 s / 0.016682 s / 0.032679 s / 6.314e-05 s^2;
+C-O0 before median 0.016084 s, after 0.016363 s; C-O2 before 0.016052 s, after
+0.015843 s; Rust before 0.016086 s, after 0.015900 s; ratios before T/C-O0
+2.00x, T/C-O2 2.01x, T/Rust 2.00x, after T/C-O0 1.02x, T/C-O2 1.05x, T/Rust
+1.05x; floor before min/median/max/variance 0.001681 s / 0.001805 s /
+0.001991 s / 4.457e-09 s^2, after 0.001807 s / 0.001851 s / 0.001990 s /
+1.965e-09 s^2; floor separation before 17.85x median and 19.17x min, after
+9.01x median and 9.23x min; peak RSS before Talma 15736 KiB, after 15540 KiB;
+output `16384 40 802777` with `cmp` exit 0 before timing on both runs. The
+recorded k7 extended baseline was Talma median 0.020448 s, C-O0 0.011302 s,
+C-O2 0.010797 s, Rust 0.012367 s, floor separation 26.37x median.
+
+Target outcomes recorded in `docs/PERFORMANCE_PROGRESS.md`: `T-W2` met,
+`T-D1` met, `T-D2` met, `T-D3` not met (0.016682 s is 9.01x floor median,
+below 10x; remaining gap 0.001828 s to 0.018510 s; owner later
+workload/instrument tier; trigger floor-separation re-evaluation or
+larger-size protocol; falsifier measured N=21 median below 10x floor). No
+timing value is a CI pass/fail rule and no CI job gains a timing assertion; no
+improvement claim is made beyond these measured conditions. Gate arms `K10a`,
+`K10b`, `K10c`, and `K10d` cover rotation, structural direct-load/store checks,
+probe/fault evidence, and policy checks; no CI timing assertion is added.
+
 ## Instrument limits
 
 - Timing includes process start and cannot separate generation, parsing,
