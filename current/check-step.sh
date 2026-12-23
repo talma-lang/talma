@@ -33770,10 +33770,12 @@ k16b_run_mfl() { # $1 tag; sets K16EC K16M K16F K16L K16B
   K16L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k16b_${tag}.mem")
   K16B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k16b_${tag}.mem")
 }
+K16VG=0
 k16b_valgrind() { # $1 tag
   local tag=$1
   if ! command -v valgrind >/dev/null 2>&1; then
-    echo "K16B VALGRIND SKIP: valgrind not installed for $tag" >&2; return 0
+    info "(K16b Valgrind skip) valgrind not installed for $tag"
+    return 0
   fi
   set +e
   ( ulimit -c 0; ulimit -v 32000000; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k16b_${tag}" ) >/dev/null 2>"$SCRATCH/k16b_${tag}.vg"
@@ -33782,6 +33784,9 @@ k16b_valgrind() { # $1 tag
 }
 k16b_vg_clean() { # $1 tag
   local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
   [ "$K16VG" -eq 0 ] || { echo "K16B VALGRIND FAIL: $tag rc=$K16VG" >&2; return 1; }
   grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag not zero" >&2; return 1; }
   ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag unclean" >&2; return 1; }
@@ -33789,9 +33794,26 @@ k16b_vg_clean() { # $1 tag
 }
 k16b_vg_parent_leak() { # $1 tag
   local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
   grep -Fq 'definitely lost: 40 bytes in 1 blocks' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag missing 40-byte leak" >&2; return 1; }
   ! grep -qE 'Invalid (read|write)' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag invalid access" >&2; return 1; }
   return 0
+}
+k16b_vg_zero_opt() { # $1 tag; optional Valgrind zero-summary check
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  [ "$K16VG" -eq 0 ] && grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg"
+}
+k16b_vg_clean_opt() { # $1 tag; optional Valgrind clean check
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  k16b_vg_clean "$tag"
 }
 K16_REPRO="$REPO/tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma"
 K16_DROP="$REPO/current/test/f079_buffer_rebuild_drop.talma"
@@ -33910,20 +33932,24 @@ for spec in "disabled k16b_patch_disabled.py" "corrupt k16b_patch_corrupt.py" "o
     k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault corrupt) control compile failed"
     k16b_run_mfl "f_${label}_control"
     k16b_valgrind "f_${label}_control" || true
-    if [ "$K16B_FR_EC" -eq 0 ] && [ "$K16B_FR_MFL" = "3 3 0 82" ] && [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && [ "$K16VG" -eq 0 ] && grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_f_${label}_control.vg"; then
+    if [ "$K16B_FR_EC" -eq 0 ] && [ "$K16B_FR_MFL" = "3 3 0 82" ] && [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_zero_opt "f_${label}_control"; then
       fail "(K16b fault corrupt) guard and repro/control/interposer/Valgrind all accepted corrupt drop target"
     fi
   else
     k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault overbroad) control compile failed"
     k16b_run_mfl "f_${label}_control"
     k16b_valgrind "f_${label}_control" || true
-    if [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && [ "$K16VG" -eq 0 ] && grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_f_${label}_control.vg" && ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16b_f_${label}_control.vg"; then
+    if [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_clean_opt "f_${label}_control"; then
       fail "(K16b fault overbroad) control/interposer/Valgrind all accepted bare-TVar drop"
     fi
   fi
   info "(K16b fault $label) compiled, assembled, linked, run, and rejected"
 done
-info "(K16b) parent k14 repro/drop MFL 3 2 1 82 and Valgrind definitely lost 40 bytes in 1 blocks no invalid access; child k16 byte-identical output MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 Valgrind clean; control MFL 3 3 0 82 Valgrind clean on both; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
+if command -v valgrind >/dev/null 2>&1; then
+  info "(K16b) parent k14 repro/drop MFL 3 2 1 82 and Valgrind definitely lost 40 bytes in 1 blocks no invalid access; child k16 byte-identical output MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 Valgrind clean; control MFL 3 3 0 82 Valgrind clean on both; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
+else
+  info "(K16b Valgrind skip) valgrind not installed; parent k14 MFL 3 2 1 82 and child k16 MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 checked by interposer; parent/child parity; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
+fi
 ok
 
 step "(K16c) inherited probe/workload parity, Valgrind, interposer, host skip and parity guards, arr_rebuild MFL, benchmark delta"

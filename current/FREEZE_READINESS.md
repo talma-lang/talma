@@ -44,7 +44,12 @@ fire-on-fault arms; K16b checks the structural F079 guard positive, parent-k14
 before-failing `MFL 3 2 1 82` and Valgrind definitely lost 40 bytes in 1
 blocks, child-k16 after-passing `MFL 3 3 0 82` with Valgrind clean, bound-let
 control clean on both, and three fault compilers (fix disabled, corrupted drop
-target, overbroad bare-TVar drop) compiled, linked, run, and rejected; K16c
+target, overbroad bare-TVar drop) compiled, linked, run, and rejected; when
+Valgrind is absent, `K16b` follows the inherited host-skip behavior with a
+`K16b Valgrind skip` message and keeps the structural CLIF guard, interposer
+`MFL` assertions, parent/child parity, and all three fault-compiler rejection
+checks active without reading missing `.vg` logs, while hosts with Valgrind
+keep every parent leak/child clean/control clean assertion; K16c
 checks parent/child parity for the k14/k13/k12/k11/k10/k9/k8 probes and five
 workloads, compiled-probe Valgrind cleanliness, interposer counts parent
 27369/0/27369/990144 child 27171/0/27171/987712, `arr_rebuild` `MFL 4 4 0
