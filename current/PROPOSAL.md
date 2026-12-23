@@ -34,9 +34,11 @@ and emits the address term `p` followed by one `uload8.i64 base` instruction in
 place of `load.i8 base` + `sextend.i64` + `band`. Nothing else about `loadI8`
 emission, `iand`, `i8`/`i32`/`i64` loads and stores, or other codegen changes.
 The two changed compiler files are `current/lib/cmp/emit.talma` and
-`current/lib/cmp/bytes.talma`; `current/src/compiler.talma` and the other 17
-compiler modules stay byte-identical to `tiers/talma_k12/`, as do all eight
-stdlib modules.
+`current/lib/cmp/bytes.talma`; `current/src/compiler.talma` keeps its hash and
+the other 16 `current/lib/cmp/*.talma` modules stay byte-identical to
+`tiers/talma_k12/` (17 unchanged compiler source files including
+`current/src/compiler.talma`); all eight stdlib modules keep their recorded k12
+hashes.
 
 Semantic derivation: in CLIF `load.i8` returns `i8` and the current emission
 sign-extends it via `sextend.i64`; for any loaded byte `b` in `0..255`,

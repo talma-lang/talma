@@ -12,8 +12,8 @@ retained tiers in the current map), keeps 52 files in `current/`, changes only
 `current/lib/cmp/bytes.talma` (sha256
 `6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`), keeps
 `current/src/compiler.talma` at sha256
-`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` and the
-other 17 compiler modules byte-identical to `tiers/talma_k12/`, adds
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` unchanged, leaves the
+other 16 `current/lib/cmp/*.talma` modules byte-identical to `tiers/talma_k12/` (17 unchanged compiler source files including `current/src/compiler.talma`), adds
 `current/test/k13_byte_mask_probe.talma`, and regenerates `current/frozen.clif`
 to 1327650 bytes sha256
 `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a` from

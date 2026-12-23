@@ -13,9 +13,10 @@ holds 67 previous retained tiers. The two changed compiler files are
 `current/lib/cmp/bytes.talma` (sha256
 `6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`);
 `current/src/compiler.talma` keeps sha256
-`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` and the
-other 17 compiler modules and all eight stdlib modules stay byte-identical to
-`tiers/talma_k12/`. The new probe is `current/test/k13_byte_mask_probe.talma`
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules stay byte-identical to `tiers/talma_k12/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k12 hashes. The new probe is `current/test/k13_byte_mask_probe.talma`
 (sha256 `5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b`);
 its expected stdout is the 10-byte stream `K13 PROBE\n` and exit 0.
 
@@ -138,9 +139,10 @@ self-emit equal the seed. `current/lib/cmp/emit.talma` sha256 is
 `current/lib/cmp/bytes.talma` sha256 is
 `6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`;
 `current/src/compiler.talma` keeps
-`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 17
-compiler modules and all eight stdlib modules are byte-identical to
-`tiers/talma_k12/`.
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules are byte-identical to `tiers/talma_k12/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k12 hashes.
 
 ## Compiler benchmark and T-C outcomes
 
