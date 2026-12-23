@@ -83,7 +83,10 @@ the 30 s local addition target; -10.44 s against the earlier k14 local
 verified #15 merge baseline 710 s with the measured local addition is at or
 below 740 s against the 960 s 80% ceiling, and `platform-arm64` stays near
 115 s against the 720 s ceiling; no timing run or timing pass/fail threshold
-is added to CI. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
+is added to CI. `(measured)` CI run `51388853187` for substantive PR head
+`b581bc7d719872bbfbce864c7d577502c65521b5` is green: `check` job
+17:01:25Z-17:13:37Z (732 s) and `platform-arm64` job 17:01:23Z-17:03:16Z
+(113 s), both below the 960 s and 720 s ceilings. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
 52 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 /
 k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 / k13 52,
 the exact 54-file current list, new seed, two-module compiler allowlist plus 17
