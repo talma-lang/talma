@@ -1,5 +1,6 @@
 ; K11 inline probe: exercises post-RC leaf-call inlining eligibility and
-; exclusions. Expected stdout is "K11 PROBE\n" (11 bytes) and exit 0.
+; exclusions. Expected stdout is the 11-byte stream "K11 PROBE\n\0" (the bytes
+; literal appends a trailing NUL) and exit 0.
 (use "cmp/base")
 (extern "write" ((fd i32) (buf ptr) (n i64)) i64)
 (extern "malloc" ((size i64)) ptr)

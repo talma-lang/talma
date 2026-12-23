@@ -14,7 +14,9 @@ bytes) and `current/lib/cmp/unroll.talma` (sha256
 bytes); the other 17 compiler modules and all eight stdlib modules stay
 byte-identical to `tiers/talma_k10/`. The new probe is
 `current/test/k11_inline_probe.talma` (sha256
-`04c84040917ae98c02d695226d573103442e6f7368346ca703debdbdfcec9f86`).
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`);
+its expected stdout is the 11-byte stream `K11 PROBE\n\0` with trailing NUL
+and exit 0.
 `current/frozen.clif` is 1312916 bytes sha256
 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`; fixed
 point: `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B

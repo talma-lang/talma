@@ -19,7 +19,7 @@ previous retained tiers. The bounded compiler change edits only
 `current/lib/cmp/unroll.talma` (sha256
 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), adds
 `current/test/k11_inline_probe.talma` (sha256
-`04c84040917ae98c02d695226d573103442e6f7368346ca703debdbdfcec9f86`), and
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`), and
 leaves the other 17 compiler modules and all eight stdlib modules unchanged.
 No new primitive, no T24 unroll-depth change, no stdlib change, and no
 `emit.talma` codegen-rule change is in scope.
@@ -169,7 +169,7 @@ measured N=21 median below 10x the empty-process floor under the protocol.
 ## Probe, helper, and instrument evidence
 
 `(measured)` `current/test/k11_inline_probe.talma` has expected stdout
-`K11 PROBE\n` (11 bytes) and exit 0. It covers: (a) a pure eligible leaf
+the 11-byte stream `K11 PROBE\n\0` (a trailing NUL) and exit 0. It covers: (a) a pure eligible leaf
 helper with i64/ptr params used in a loop; (b) a helper whose parameter names
 match caller variables; (c) a recursive helper left as a call; (d) a helper
 with a store side effect left as a call and executed once; (e) an eligible
@@ -181,7 +181,7 @@ Compiled CLIF is 28104 bytes sha256
 `5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc` under
 the child compiler and 28835 bytes sha256
 `9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a` under the
-parent compiler; both binaries exit 0 with `K11 PROBE\n`. `literal_search`
+parent compiler; both binaries exit 0 with the 11-byte `K11 PROBE\n\0` stream. `literal_search`
 child CLIF has `scanGo` with 0 `call` instructions and no `matchAt` call while
 `matchAt` remains a defn; the parent k10 compiler still emits the `matchAt`
 call in `scanGo`.

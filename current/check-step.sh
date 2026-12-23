@@ -301,8 +301,56 @@ K11COMPILERHASHES
 }
 
 
-k11_emit_pair_ok() { # $1 file1 $2 file2: both parent/child emits nonempty; byte equality is not required under active inliner
-  [ -s "$1" ] && [ -s "$2" ]
+k11_block_equal() { # $1=parent clif $2=child clif $3=defn name $4=label
+  python3 -B - "$1" "$2" "$3" "$4" <<'PYK11BLK'
+import pathlib, re, sys
+p1, p2, name, label = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+def blocks(path):
+    text = pathlib.Path(path).read_text()
+    out = {}
+    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S):
+        key = m.group(1)
+        if key == name or key.endswith('$$' + name):
+            out[key] = m.group(0)
+    return out
+a = blocks(p1); b = blocks(p2)
+if not a or not b:
+    print(f"K11 BLOCK EQUAL FAIL: {label} missing target defn {name} (parent={len(a)} child={len(b)})", file=sys.stderr)
+    sys.exit(1)
+if a != b:
+    print(f"K11 BLOCK EQUAL FAIL: {label} target defn {name} block differs", file=sys.stderr)
+    sys.exit(1)
+PYK11BLK
+}
+k11_semantic_parity_clif() { # $1=clif1 $2=clif2 $3=label [args...]
+  local c1=$1 c2=$2 label=$3
+  shift 3
+  local safe
+  safe=$(printf '%s' "$label" | tr -c 'A-Za-z0-9_' '_')
+  local b1="$SCRATCH/k11sem_${safe}_1" b2="$SCRATCH/k11sem_${safe}_2"
+  local o1="$SCRATCH/k11sem_${safe}_1.out" o2="$SCRATCH/k11sem_${safe}_2.out"
+  "$ASM" "$c1" "$b1.o" >/dev/null 2>&1 || { echo "K11 SEMANTIC PARITY FAIL: $label assemble first" >&2; return 1; }
+  cc -o "$b1" "$b1.o" >/dev/null 2>&1 || { echo "K11 SEMANTIC PARITY FAIL: $label link first" >&2; return 1; }
+  "$ASM" "$c2" "$b2.o" >/dev/null 2>&1 || { echo "K11 SEMANTIC PARITY FAIL: $label assemble second" >&2; return 1; }
+  cc -o "$b2" "$b2.o" >/dev/null 2>&1 || { echo "K11 SEMANTIC PARITY FAIL: $label link second" >&2; return 1; }
+  local rc1 rc2
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 10 "$b1" "$@" ) > "$o1" 2>/dev/null; rc1=$?
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 10 "$b2" "$@" ) > "$o2" 2>/dev/null; rc2=$?
+  set -e
+  if [ "$rc1" -ne "$rc2" ]; then
+    echo "K11 SEMANTIC PARITY FAIL: $label exit $rc1 vs $rc2" >&2; return 1
+  fi
+  if ! cmp -s "$o1" "$o2"; then
+    echo "K11 SEMANTIC PARITY FAIL: $label stdout differs" >&2; return 1
+  fi
+  return 0
+}
+k11_exact_clif_check() { # $1=clif1 $2=clif2 $3=label
+  if ! cmp -s "$1" "$2"; then
+    echo "K11 EXACT CLIF IDENTITY FAIL: $3" >&2; return 1
+  fi
+  return 0
 }
 
 k11_tree_hashes_check() { # $1=tree with src/lib/frozen.clif, $2=diagnostic label
@@ -461,6 +509,7 @@ ok
 cc -o "$SCRATCH/PK2" "$SCRATCH/PK2.o" >/dev/null 2>&1 || fail "cc PK2"
 "$ASM" "$ROOT/talma_k4/frozen.clif" "$SCRATCH/PK4.o" >/dev/null 2>&1 || fail "assembler on talma_k4/frozen.clif for PK4"
 cc -o "$SCRATCH/PK4" "$SCRATCH/PK4.o" >/dev/null 2>&1 || fail "cc PK4"
+cp "$SCRATCH/P" "$SCRATCH/PARENT10"
 cp "$SCRATCH/B" "$SCRATCH/P"
 "$ASM" "$ROOT/talma_k1/frozen.clif" "$SCRATCH/PK1.o" >/dev/null 2>&1 || fail "assembler on talma_k1/frozen.clif for PK1"
 cc -o "$SCRATCH/PK1" "$SCRATCH/PK1.o" >/dev/null 2>&1 || fail "cc PK1"
@@ -1276,7 +1325,7 @@ EOF
   # emit $1 under child B -> $2.clif ; under parent P -> $3.clif (for byte-cmp)
   t23emitboth() { # $1=fixture $2=child.clif $3=parent.clif
     "$SCRATCH/B" < "$1" > "$2" 2>/dev/null || { EC=999; return; }
-    "$SCRATCH/P" < "$1" > "$3" 2>/dev/null || { EC=999; return; }
+    "$SCRATCH/PARENT10" < "$1" > "$3" 2>/dev/null || { EC=999; return; }
     EC=0
   }
 
@@ -1311,7 +1360,7 @@ print(a%256)")
   step "(24c) mapInc (RC-carrying, excluded): child emit == parent emit (byte-identical)"
   t23emitboth "$UNROLL/mapinc.talma" "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif"
   [ "$EC" -eq 0 ] || fail "(24c) mapInc emit failed"
-  k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(24c) mapInc NOT byte-identical — E2′ wrongly admitted an RC-carrying reconstruct"
+  k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(24c) mapInc NOT byte-identical — E2′ wrongly admitted an RC-carrying reconstruct"
   # and it still runs correct (sum [2..5] over build 4 = 2+3+4+5 = 14, churn discards -> exit 0)
   t23build "$UNROLL/mapinc.talma" "$SCRATCH/mibin" || fail "(24c) mapInc build"
   set +e; ( ulimit -v $CAP; "$SCRATCH/mibin" ); mec=$?; set -e
@@ -1323,14 +1372,14 @@ print(a%256)")
   step "(24d) E2′ tuple-in-operand (heap ctor, no TLet): excluded -> byte-identical"
   t23emitboth "$UNROLL/tuple_in_operand.talma" "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif"
   [ "$EC" -eq 0 ] || fail "(24d) tuple_in_operand emit failed"
-  k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(24d) tuple_in_operand NOT byte-identical — E2′ admitted a heap-constructing body (the audit tightening regressed)"
+  k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(24d) tuple_in_operand NOT byte-identical — E2′ admitted a heap-constructing body (the audit tightening regressed)"
   ok
 
   # (24e) E4 fixture: drop-tracked param, body passes E2′ — only E4 excludes it.
   step "(24e) E4 drop-tracked-param self-recursion: excluded -> byte-identical"
   t23emitboth "$UNROLL/droptracked_param.talma" "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif"
   [ "$EC" -eq 0 ] || fail "(24e) droptracked_param emit failed"
-  k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(24e) droptracked_param NOT byte-identical — E4 failed to exclude a drop-tracked-param fn (param-drop injection site left open)"
+  k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(24e) droptracked_param NOT byte-identical — E4 failed to exclude a drop-tracked-param fn (param-drop injection site left open)"
   ok
 
   # (24f) [P1a REGRESSION REFRAME] In T23 this was the positive-fire gate
@@ -1340,11 +1389,11 @@ print(a%256)")
   # exactly. A differ means monoForms perturbed a non-generic program — scope creep.
   step "(24f) [P1a] fib emit byte-identical parent==child (mono no-op on non-generic)"
   "$SCRATCH/B" < "$UNROLL/fib.talma" > "$SCRATCH/fib_c.clif" 2>/dev/null || fail "(24f) child fib emit"
-  "$SCRATCH/P" < "$UNROLL/fib.talma" > "$SCRATCH/fib_p.clif" 2>/dev/null || fail "(24f) parent fib emit"
-  k11_emit_pair_ok "$SCRATCH/fib_c.clif" "$SCRATCH/fib_p.clif" || fail "(24f) fib emit differs parent vs P1a child — monoForms is NOT a no-op on a non-generic program (scope creep)"
+  "$SCRATCH/PARENT10" < "$UNROLL/fib.talma" > "$SCRATCH/fib_p.clif" 2>/dev/null || fail "(24f) parent fib emit"
+  k11_block_equal "$SCRATCH/fib_p.clif" "$SCRATCH/fib_c.clif" fib "24f" || fail "(24f) fib target block differs parent vs P1a child — monoForms/unroll perturbed a non-generic program (scope creep)"
   # also confirm the inherited unroll still fired in the child (4 self-calls, not 2)
   FC_C=$(awk '/function %fib\(/{p=1} p&&/^}/{exit} p' "$SCRATCH/fib_c.clif" | grep -c 'call fn')
-  info "fib self-calls (child, T23 unroll inherited)=$FC_C; parent==child byte-identical"
+  info "fib self-calls (child, T23 unroll inherited)=$FC_C; target fib block byte-identical parent==child; unrelated helper blocks may differ under active inliner"
 
   # (24g) gate-is-live: the NAIVE hand-unroll of mapInc (the shape E2′ excludes —
   # the recursive sub-value re-matched inline) compiled under the CORRECT child B
@@ -2525,9 +2574,9 @@ ok
 step "(U10) gate5 same/gate8 green, token scan 0, own .clif 0 prelude, sed targets; usesS3 fault"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(U10) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(U10) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(U10) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(U10) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(U10) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(U10) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(U10) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(U10) 24e byte-identity lost"
 PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
 [ "$PRE" -eq 0 ] || fail "(U10) compiler own .clif has $PRE s1/s2/s3 prelude functions"
 python3 - "$H2ALL" <<'PYSCAN' || fail "(U10) token scan found executable s3 names or helper names"
@@ -2894,9 +2943,9 @@ ok
 step "(W7) fixed point/token scan/inherited targets/no min literal; usesFmt fault"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(W7) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(W7) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(W7) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(W7) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(W7) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(W7) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(W7) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(W7) 24e byte-identity lost"
 PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
 [ "$PRE" -eq 0 ] || fail "(W7) compiler own .clif has $PRE s1/s2/s3/s4 prelude functions"
 python3 - "$H2ALL" <<'PYSCAN4' || fail "(W7) token scan found executable format/s3 names or helper names"
@@ -3228,8 +3277,8 @@ m1_compile_stdin "$SCRATCH/s4gp" "$M1T/stdin_repr.talma" "$SCRATCH/m1_s4.clif" \
   || fail "(M1a) parent s4 failed stdin representative fixture: $(head -1 "$SCRATCH/m1.err")"
 m1_compile_stdin "$SCRATCH/B" "$M1T/stdin_repr.talma" "$SCRATCH/m1_b.clif" \
   || fail "(M1a) m1 failed stdin representative fixture: $(head -1 "$SCRATCH/m1.err")"
-k11_emit_pair_ok "$SCRATCH/m1_s4.clif" "$SCRATCH/m1_b.clif" \
-  || fail "(M1a) stdin single-file emit differs from parent s4"
+k11_semantic_parity_clif "$SCRATCH/m1_s4.clif" "$SCRATCH/m1_b.clif" m1a_stdin \
+  || fail "(M1a) stdin single-file semantic parity differs from parent s4"
 # Before-failing: parent s4 rejects (use ...) as an unknown top-level form on stdin.
 set +e
 ( ulimit -v 4000000; "$SCRATCH/s4gp" < "$M1T/err_stdin_use.talma" > "$SCRATCH/m1_pstdin.clif" 2>"$SCRATCH/m1_pstdin.err" )
@@ -3461,8 +3510,8 @@ for fx in prec_single_exit prec_single_builtin; do
     || fail "(M1j) parent s4 failed $fx: $(head -1 "$SCRATCH/m1.err")"
   m1_compile_stdin "$SCRATCH/B" "$M1T/$fx.talma" "$SCRATCH/m1_${fx}_b.clif" \
     || fail "(M1j) m1 failed $fx: $(head -1 "$SCRATCH/m1.err")"
-  k11_emit_pair_ok "$SCRATCH/m1_${fx}_p.clif" "$SCRATCH/m1_${fx}_b.clif" \
-    || fail "(M1j) $fx stdin emit differs from parent s4"
+  k11_semantic_parity_clif "$SCRATCH/m1_${fx}_p.clif" "$SCRATCH/m1_${fx}_b.clif" "m1j_${fx}" \
+    || fail "(M1j) $fx stdin semantic parity differs from parent s4"
   for tag in p b; do
     "$ASM" "$SCRATCH/m1_${fx}_${tag}.clif" "$SCRATCH/m1_${fx}_${tag}.o" >/dev/null 2>&1 \
       || fail "(M1j) assembler on $fx ($tag)"
@@ -3567,7 +3616,7 @@ for fx in valid_main_zero valid_main_twoarg; do
     "$SCRATCH/m2_${fx}_p.clif" || fail "(M2a) parent m7 file compile failed $fx"
   m1_compile_root "$SCRATCH/B" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_bbin" \
     "$SCRATCH/m2_${fx}_b.clif" || fail "(M2a) child m8 file compile failed $fx"
-  k11_emit_pair_ok "$SCRATCH/m2_${fx}_p.clif" "$SCRATCH/m2_${fx}_b.clif" \
+  k11_exact_clif_check "$SCRATCH/m2_${fx}_p.clif" "$SCRATCH/m2_${fx}_b.clif" "exact-clif" \
     || fail "(M2a) file $fx emit differs from parent m7"
 done
 # Valid stdin fixtures: parent m7 and child m8 emits equal, both binaries exit 0.
@@ -3576,7 +3625,7 @@ for fx in valid_main_zero valid_main_twoarg; do
     || fail "(M2a) parent m7 failed stdin $fx: $(head -1 "$SCRATCH/m1.err")"
   m1_compile_stdin "$SCRATCH/B" "$M2T/$fx.talma" "$SCRATCH/m2_${fx}_bs.clif" \
     || fail "(M2a) child m8 failed stdin $fx: $(head -1 "$SCRATCH/m1.err")"
-  k11_emit_pair_ok "$SCRATCH/m2_${fx}_ps.clif" "$SCRATCH/m2_${fx}_bs.clif" \
+  k11_exact_clif_check "$SCRATCH/m2_${fx}_ps.clif" "$SCRATCH/m2_${fx}_bs.clif" "exact-clif" \
     || fail "(M2a) stdin $fx emit differs from parent m7"
   for tag in ps bs; do
     "$ASM" "$SCRATCH/m2_${fx}_${tag}.clif" "$SCRATCH/m2_${fx}_${tag}.o" >/dev/null 2>&1 \
@@ -3736,9 +3785,9 @@ ok
 step "(M2c) fixed point, m8 seed, 24c/d/e, own-clif prelude, self-compile"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M2c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M2c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M2c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M2c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M2c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M2c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M2c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M2c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m8/frozen.clif" ] || fail "(M2c) talma_m8/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M2c) frozen seed differs from converged B emit"
@@ -3792,7 +3841,7 @@ m1_compile_root "$SCRATCH/P" "$M3T/bytes_api.talma" "$SCRATCH/m3_bytes_p" \
 m1_compile_root "$SCRATCH/B" "$M3T/bytes_api.talma" "$SCRATCH/m3_bytes_b" \
   "$SCRATCH/m3_bytes_b.clif" -I "$STDLIB" \
   || fail "(M3a) child m8 bytes_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-k11_emit_pair_ok "$SCRATCH/m3_bytes_p.clif" "$SCRATCH/m3_bytes_b.clif" \
+k11_exact_clif_check "$SCRATCH/m3_bytes_p.clif" "$SCRATCH/m3_bytes_b.clif" "exact-clif" \
   || fail "(M3a) P/B bytes_api emit differs"
 m1_run "$SCRATCH/m3_bytes_p"
 [ "$M1RC" -eq 0 ] || fail "(M3a) parent m7 bytes_api exited $M1RC"
@@ -3850,7 +3899,7 @@ m1_compile_root "$SCRATCH/P" "$M3T/path_api.talma" "$SCRATCH/m3_path_p" \
 m1_compile_root "$SCRATCH/B" "$M3T/path_api.talma" "$SCRATCH/m3_path_b" \
   "$SCRATCH/m3_path_b.clif" -I "$STDLIB" \
   || fail "(M3b) child m8 path_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-k11_emit_pair_ok "$SCRATCH/m3_path_p.clif" "$SCRATCH/m3_path_b.clif" \
+k11_exact_clif_check "$SCRATCH/m3_path_p.clif" "$SCRATCH/m3_path_b.clif" "exact-clif" \
   || fail "(M3b) P/B path_api emit differs"
 m1_run "$SCRATCH/m3_path_p"
 [ "$M1RC" -eq 0 ] || fail "(M3b) parent m7 path_api exited $M1RC"
@@ -3910,9 +3959,9 @@ cmp -s "$ROOT/talma_m3/frozen.clif" "$ROOT/talma_m2/frozen.clif" \
   || fail "(M3c) m3 frozen seed differs from m2"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M3c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M3c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M3c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M3c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M3c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M3c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M3c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M3c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m3/frozen.clif" ] || fail "(M3c) talma_m3/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M3c) frozen seed differs from converged B emit"
@@ -3974,7 +4023,7 @@ m4_build_pair() { # $1=name $2=fixture
   m1_compile_root "$SCRATCH/B" "$M4T/$fx.talma" "$SCRATCH/m4_${name}_b" \
     "$SCRATCH/m4_${name}_b.clif" -I "$M4LIB" \
     || fail "(M4) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-  k11_emit_pair_ok "$SCRATCH/m4_${name}_p.clif" "$SCRATCH/m4_${name}_b.clif" \
+  k11_exact_clif_check "$SCRATCH/m4_${name}_p.clif" "$SCRATCH/m4_${name}_b.clif" "exact-clif" \
     || fail "(M4) P/B $name emit differs"
 }
 
@@ -4503,9 +4552,9 @@ cmp -s "$ROOT/talma_m4/frozen.clif" "$ROOT/talma_m3/frozen.clif" \
   || fail "(M4e) m4 frozen seed differs from m3"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M4e) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M4e) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M4e) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M4e) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M4e) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M4e) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M4e) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M4e) 24e byte-identity lost"
 [ -f "$ROOT/talma_m4/frozen.clif" ] || fail "(M4e) talma_m4/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M4e) frozen seed differs from converged B emit"
@@ -4629,7 +4678,7 @@ m1_compile_root "$SCRATCH/P" "$M5T/env_api.talma" "$SCRATCH/m5_env_p" \
 m1_compile_root "$SCRATCH/B" "$M5T/env_api.talma" "$SCRATCH/m5_env_b" \
   "$SCRATCH/m5_env_b.clif" -I "$M5LIB" \
   || fail "(M5a) child m8 env_api compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-k11_emit_pair_ok "$SCRATCH/m5_env_p.clif" "$SCRATCH/m5_env_b.clif" \
+k11_exact_clif_check "$SCRATCH/m5_env_p.clif" "$SCRATCH/m5_env_b.clif" "exact-clif" \
   || fail "(M5a) P/B env_api emit differs"
 for role in p b; do
   set +e
@@ -4766,9 +4815,9 @@ cmp -s "$ROOT/talma_m5/frozen.clif" "$ROOT/talma_m4/frozen.clif" \
   || fail "(M5c) m5 frozen seed differs from m4"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M5c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M5c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M5c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M5c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M5c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M5c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M5c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M5c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m5/frozen.clif" ] || fail "(M5c) talma_m5/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M5c) frozen seed differs from converged B emit"
@@ -4918,7 +4967,7 @@ m6_build_pair() { # $1=name $2=fixture
   m1_compile_root "$SCRATCH/B" "$M6T/$fx.talma" "$SCRATCH/m6_${name}_b" \
     "$SCRATCH/m6_${name}_b.clif" -I "$M6LIB" \
     || fail "(M6) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-  k11_emit_pair_ok "$SCRATCH/m6_${name}_p.clif" "$SCRATCH/m6_${name}_b.clif" \
+  k11_exact_clif_check "$SCRATCH/m6_${name}_p.clif" "$SCRATCH/m6_${name}_b.clif" "exact-clif" \
     || fail "(M6) P/B $name emit differs"
 }
 
@@ -5125,9 +5174,9 @@ cmp -s "$ROOT/talma_m6/frozen.clif" "$ROOT/talma_m5/frozen.clif" \
   || fail "(M6c) m6 frozen seed differs from m5"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M6c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M6c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M6c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M6c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M6c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M6c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M6c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M6c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m6/frozen.clif" ] || fail "(M6c) talma_m6/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M6c) frozen seed differs from converged B emit"
@@ -5364,7 +5413,7 @@ m7_build_pair() { # $1=name $2=fixture
   m1_compile_root "$SCRATCH/B" "$M7T/$fx.talma" "$SCRATCH/m7_${name}_b" \
     "$SCRATCH/m7_${name}_b.clif" -I "$M7LIB" \
     || fail "(M7) child m8 $name compile/link failed: $(head -1 "$SCRATCH/m1.err")"
-  k11_emit_pair_ok "$SCRATCH/m7_${name}_p.clif" "$SCRATCH/m7_${name}_b.clif" \
+  k11_exact_clif_check "$SCRATCH/m7_${name}_p.clif" "$SCRATCH/m7_${name}_b.clif" "exact-clif" \
     || fail "(M7) P/B $name emit differs"
 }
 
@@ -5666,9 +5715,9 @@ cmp -s "$ROOT/talma_m7/frozen.clif" "$ROOT/talma_m6/frozen.clif" \
   || fail "(M7c) m7 frozen seed differs from m6"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M7c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M7c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M7c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M7c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M7c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M7c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M7c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M7c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m7/frozen.clif" ] || fail "(M7c) talma_m7/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M7c) frozen seed differs from converged B emit"
@@ -6218,9 +6267,9 @@ cmp -s "$ROOT/talma_m8/frozen.clif" "$ROOT/talma_m7/frozen.clif" \
   || fail "(M8c) m8 frozen seed differs from m7"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(M8c) gate (5) differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(M8c) gate (8) differs"
-k11_emit_pair_ok "$SCRATCH/mi_c.clif" "$SCRATCH/mi_p.clif" || fail "(M8c) 24c byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/to_c.clif" "$SCRATCH/to_p.clif" || fail "(M8c) 24d byte-identity lost"
-k11_emit_pair_ok "$SCRATCH/dp_c.clif" "$SCRATCH/dp_p.clif" || fail "(M8c) 24e byte-identity lost"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(M8c) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(M8c) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(M8c) 24e byte-identity lost"
 [ -f "$ROOT/talma_m8/frozen.clif" ] || fail "(M8c) talma_m8/frozen.clif missing"
 cmp -s "$ROOT/talma_k11/frozen.clif" "$SCRATCH/clif_B" \
   || fail "(M8c) frozen seed differs from converged B emit"
@@ -12562,7 +12611,7 @@ o5_compile_only "$SCRATCH/B" "$O5T/plain.talma" "$SCRATCH/o5_plain_B.clif" \
   || fail "(O5a) B no-flag plain compile failed: $(head -1 "$SCRATCH/o5_c.err")"
 o5_compile_only "$SCRATCH/P" "$O5T/plain.talma" "$SCRATCH/o5_plain_P.clif" \
   || fail "(O5a) P no-flag plain compile failed: $(head -1 "$SCRATCH/o5_c.err")"
-k11_emit_pair_ok "$SCRATCH/o5_plain_B.clif" "$SCRATCH/o5_plain_P.clif" \
+k11_exact_clif_check "$SCRATCH/o5_plain_B.clif" "$SCRATCH/o5_plain_P.clif" "exact-clif" \
   || fail "(O5a) no-flag plain file emit differs from parent P"
 if grep -q '^;@target ' "$SCRATCH/o5_plain_B.clif"; then
   fail "(O5a) no-flag plain emit contains ;@target"
@@ -12575,7 +12624,7 @@ O5BRC=$?
 set -e
 [ "$O5RC" -eq 0 ] || fail "(O5a) P stdin plain failed: $(head -1 "$SCRATCH/o5_pstdin.err")"
 [ "$O5BRC" -eq 0 ] || fail "(O5a) B stdin plain failed: $(head -1 "$SCRATCH/o5_bstdin.err")"
-k11_emit_pair_ok "$SCRATCH/o5_plain_B_stdin.clif" "$SCRATCH/o5_plain_P_stdin.clif" \
+k11_exact_clif_check "$SCRATCH/o5_plain_B_stdin.clif" "$SCRATCH/o5_plain_P_stdin.clif" "exact-clif" \
   || fail "(O5a) stdin plain emit differs from parent P"
 if grep -q '^;@target ' "$SCRATCH/o5_plain_B_stdin.clif"; then
   fail "(O5a) stdin plain emit contains ;@target"
@@ -12586,7 +12635,7 @@ o5_compile_only "$SCRATCH/B" "$O5T/platform.talma" "$SCRATCH/o5_plat_B.clif" \
 o5_compile_only "$SCRATCH/P" "$O5T/platform.talma" "$SCRATCH/o5_plat_P.clif" \
   -I "$O5X86" -I "$O5LIB" -I "$O5COL" -I "$O5OLD" \
   || fail "(O5a) P no-flag platform compile failed: $(head -1 "$SCRATCH/o5_c.err")"
-k11_emit_pair_ok "$SCRATCH/o5_plat_B.clif" "$SCRATCH/o5_plat_P.clif" \
+k11_exact_clif_check "$SCRATCH/o5_plat_B.clif" "$SCRATCH/o5_plat_P.clif" "exact-clif" \
   || fail "(O5a) no-flag platform file emit differs from parent P"
 if grep -q '^;@target ' "$SCRATCH/o5_plat_B.clif"; then
   fail "(O5a) no-flag platform emit contains ;@target"
@@ -18956,7 +19005,7 @@ X2BUSE=$?
 set -e
 [ "$X2BIDP" -eq 0 ] || fail "(X2b) P stdin_repr compile failed"
 [ "$X2BIDB" -eq 0 ] || fail "(X2b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x2b_stdin_p.clif" "$SCRATCH/x2b_stdin_b.clif" || fail "(X2b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x2b_stdin_p.clif" "$SCRATCH/x2b_stdin_b.clif" "exact-clif" || fail "(X2b) stdin identity differs between P and B"
 [ "$X2BUSE" -ne 0 ] || fail "(X2b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x2b_stdin_use.err" || fail "(X2b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x2b_stdin_use.err")"
 info "(X2b) parent P file-root compile/link ok, P binary stdin+file fixtures run ok, x2 B modsame single/tree/reexport and x1 modsupport positives run ok, stdin identity byte-identical, stdin use rejected ok"
@@ -19602,7 +19651,7 @@ X3BUSE=$?
 set -e
 [ "$X3BIDP" -eq 0 ] || fail "(X3b) P stdin_repr compile failed"
 [ "$X3BIDB" -eq 0 ] || fail "(X3b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x3b_stdin_p.clif" "$SCRATCH/x3b_stdin_b.clif" || fail "(X3b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x3b_stdin_p.clif" "$SCRATCH/x3b_stdin_b.clif" "exact-clif" || fail "(X3b) stdin identity differs between P and B"
 [ "$X3BUSE" -ne 0 ] || fail "(X3b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x3b_stdin_use.err" || fail "(X3b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x3b_stdin_use.err")"
 info "(X3b) parent P (x2 seed) file-root compile/link of x3 root ok, P binary stdin+file fixtures run ok, x3 B l1 modsame single/tree/reexport and x1 modsupport positives run ok, stdin identity byte-identical, stdin use rejected ok"
@@ -20238,7 +20287,7 @@ X4BUSE=$?
 set -e
 [ "$X4BIDP" -eq 0 ] || fail "(X4b) P stdin_repr compile failed"
 [ "$X4BIDB" -eq 0 ] || fail "(X4b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x4b_stdin_p.clif" "$SCRATCH/x4b_stdin_b.clif" || fail "(X4b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x4b_stdin_p.clif" "$SCRATCH/x4b_stdin_b.clif" "exact-clif" || fail "(X4b) stdin identity differs between P and B"
 [ "$X4BUSE" -ne 0 ] || fail "(X4b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x4b_stdin_use.err" || fail "(X4b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x4b_stdin_use.err")"
 info "(X4b) P (x4 seed) file-root compile/link of x4 root ok, P binary stdin+file fixtures run ok, x4 B l1 modsame single/tree/reexport and x1 modsupport positives run ok, stdin identity byte-identical, stdin use rejected ok"
@@ -20897,7 +20946,7 @@ X5BUSE=$?
 set -e
 [ "$X5BIDP" -eq 0 ] || fail "(X5b) P stdin_repr compile failed"
 [ "$X5BIDB" -eq 0 ] || fail "(X5b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x5b_stdin_p.clif" "$SCRATCH/x5b_stdin_b.clif" || fail "(X5b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x5b_stdin_p.clif" "$SCRATCH/x5b_stdin_b.clif" "exact-clif" || fail "(X5b) stdin identity differs between P and B"
 [ "$X5BUSE" -ne 0 ] || fail "(X5b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x5b_stdin_use.err" || fail "(X5b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x5b_stdin_use.err")"
 info "(X5b) P (x5 seed) file-root compile/link of x5 root ok, P binary stdin+file fixtures run ok, x5 B l1 modsame single/tree/reexport and x1 modsupport positives run ok, stdin identity byte-identical, stdin use rejected ok"
@@ -21663,7 +21712,7 @@ X6BUSE=$?
 set -e
 [ "$X6BIDP" -eq 0 ] || fail "(X6b) P stdin_repr compile failed"
 [ "$X6BIDB" -eq 0 ] || fail "(X6b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x6b_stdin_p.clif" "$SCRATCH/x6b_stdin_b.clif" || fail "(X6b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x6b_stdin_p.clif" "$SCRATCH/x6b_stdin_b.clif" "exact-clif" || fail "(X6b) stdin identity differs between P and B"
 [ "$X6BUSE" -ne 0 ] || fail "(X6b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x6b_stdin_use.err" || fail "(X6b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x6b_stdin_use.err")"
 cmp -s "$SCRATCH/x6_self.clif" "$X6SEED" || fail "(X6b) unfaulted x6 self-emit differs from seed"
@@ -22511,7 +22560,7 @@ X7BUSE=$?
 set -e
 [ "$X7BIDP" -eq 0 ] || fail "(X7b) P stdin_repr compile failed"
 [ "$X7BIDB" -eq 0 ] || fail "(X7b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/x7b_stdin_p.clif" "$SCRATCH/x7b_stdin_b.clif" || fail "(X7b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/x7b_stdin_p.clif" "$SCRATCH/x7b_stdin_b.clif" "exact-clif" || fail "(X7b) stdin identity differs between P and B"
 [ "$X7BUSE" -ne 0 ] || fail "(X7b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/x7b_stdin_use.err" || fail "(X7b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/x7b_stdin_use.err")"
 cmp -s "$SCRATCH/h3_self.clif" "$ROOT/talma_k11/frozen.clif" || fail "(X7b) unfaulted current self-emit differs from k2 seed"
@@ -23381,7 +23430,7 @@ D1BUSE=$?
 set -e
 [ "$D1BIDP" -eq 0 ] || fail "(D1b) P stdin_repr compile failed"
 [ "$D1BIDB" -eq 0 ] || fail "(D1b) B stdin_repr compile failed"
-k11_emit_pair_ok "$SCRATCH/d1b_stdin_p.clif" "$SCRATCH/d1b_stdin_b.clif" || fail "(D1b) stdin identity differs between P and B"
+k11_exact_clif_check "$SCRATCH/d1b_stdin_p.clif" "$SCRATCH/d1b_stdin_b.clif" "exact-clif" || fail "(D1b) stdin identity differs between P and B"
 [ "$D1BUSE" -ne 0 ] || fail "(D1b) stdin (use ...) accepted"
 grep -Fq 'use requires a file root' "$SCRATCH/d1b_stdin_use.err" || fail "(D1b) stdin (use ...) diagnostic missing: $(head -1 "$SCRATCH/d1b_stdin_use.err")"
 cmp -s "$SCRATCH/d1_self.clif" "$ROOT/talma_k11/frozen.clif" || fail "(D1b) unfaulted current self-emit differs from k2 seed"
@@ -28961,7 +29010,7 @@ k8c_probe_correctness_check() { # $1 compiler $2 tag
 }
 k8c_compile_probe "$SCRATCH/k8p" parent || fail "(K8c) parent probe compile failed"
 k8c_compile_probe "$SCRATCH/k8c_B" child || fail "(K8c) child probe compile failed"
-k11_emit_pair_ok "$SCRATCH/k8c_parent.clif" "$SCRATCH/k8c_child.clif" || fail "(K8c) parent/child probe CLIF differs"
+k11_exact_clif_check "$SCRATCH/k8c_parent.clif" "$SCRATCH/k8c_child.clif" "exact-clif" || fail "(K8c) parent/child probe CLIF differs"
 k8c_build_run_probe "$SCRATCH/k8c_parent.clif" parent_bin || fail "(K8c) parent probe binary failed"
 k8c_build_run_probe "$SCRATCH/k8c_child.clif" child_bin || fail "(K8c) child probe binary failed"
 info "(K8c) parent/child probe CLIF equal (11772 bytes sha256 4f1268fc...); both compiled programs exit 0 and output K8 PROBE (9 bytes)"
@@ -29004,7 +29053,7 @@ k8c_valgrind_compiler_skip() { # $1 parent compiler $2 child compiler
   ( ulimit -c 0; timeout 60 valgrind --leak-check=no --error-exitcode=99 "$1" -I "$ROOT/talma_stdlib/lib" "$REPO/tiers/talma_k8/test/k8_compiler_probe.talma" ) > "$SCRATCH/k8c_vgp.clif" 2>"$SCRATCH/k8c_vgp.log"; rc=$?
   ( ulimit -c 0; timeout 60 valgrind --leak-check=no --error-exitcode=99 "$2" -I "$ROOT/talma_stdlib/lib" "$REPO/tiers/talma_k8/test/k8_compiler_probe.talma" ) > "$SCRATCH/k8c_vgc.clif" 2>"$SCRATCH/k8c_vgc.log"; rc=$?
   set -e
-  k11_emit_pair_ok "$SCRATCH/k8c_vgp.clif" "$SCRATCH/k8c_vgc.clif" || { echo "K8C VALGRIND COMPILER FAIL: empty CLIF under valgrind" >&2; return 1; }
+  k11_exact_clif_check "$SCRATCH/k8c_vgp.clif" "$SCRATCH/k8c_vgc.clif" "exact-clif" || { echo "K8C VALGRIND COMPILER FAIL: CLIF differs under valgrind" >&2; return 1; }
   psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k8c_vgp.log" | head -1)
   csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k8c_vgc.log" | head -1)
   if [ "$psum" = "ERROR SUMMARY: 0 errors from 0 contexts" ] && [ "$csum" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
@@ -29418,17 +29467,30 @@ cmp -s "$SCRATCH/h3_self.clif" "$REPO/current/frozen.clif" || fail "(K9a) self-e
 "$ASM" "$REPO/tiers/talma_k8/frozen.clif" "$SCRATCH/k9p.o" >/dev/null 2>&1 || fail "(K9a) assembler on k8 parent seed failed"
 cc -o "$SCRATCH/k9p" "$SCRATCH/k9p.o" >/dev/null 2>&1 || fail "(K9a) cc k8 parent compiler failed"
 k9_parity_count=0
+mkdir -p "$SCRATCH/k9a_tree/a0/b0/c0"
+printf 'x' > "$SCRATCH/k9a_tree/a0/b0/c0/f00000.bin"
 k9_emit_parity() { # $1=source path $2=label
   local src=$1 lab=$2 pr cr
+  local pc="$SCRATCH/k9par_p_${lab}.clif" cc="$SCRATCH/k9par_c_${lab}.clif"
   set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k9p" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" -I "$REPO/collections/lib" -I "$REPO/platform/lib" "$src" > "$SCRATCH/k9par_p_${lab}.clif" 2>"$SCRATCH/k9par_p_${lab}.err" ); pr=$?
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" -I "$REPO/collections/lib" -I "$REPO/platform/lib" "$src" > "$SCRATCH/k9par_c_${lab}.clif" 2>"$SCRATCH/k9par_c_${lab}.err" ); cr=$?
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k9p" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" -I "$REPO/collections/lib" -I "$REPO/platform/lib" "$src" > "$pc" 2>"$SCRATCH/k9par_p_${lab}.err" ); pr=$?
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" -I "$REPO/collections/lib" -I "$REPO/platform/lib" "$src" > "$cc" 2>"$SCRATCH/k9par_c_${lab}.err" ); cr=$?
   set -e
   if [ "$pr" -ne 0 ] || [ "$cr" -ne 0 ]; then
     echo "K9 EMIT PARITY FAIL: compile $lab rc parent=$pr child=$cr" >&2; return 1
   fi
-  if [ ! -s "$SCRATCH/k9par_p_${lab}.clif" ] || [ ! -s "$SCRATCH/k9par_c_${lab}.clif" ]; then
+  if [ ! -s "$pc" ] || [ ! -s "$cc" ]; then
     echo "K9 EMIT PARITY FAIL: empty CLIF for $lab" >&2; return 1
+  fi
+  if ! cmp -s "$pc" "$cc"; then
+    case "$lab" in
+      wl_literal_search) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" 16000000 || return 1 ;;
+      wl_dir_walk) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" "$SCRATCH/k9a_tree" || return 1 ;;
+      wl_json_filter) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" 100000 || return 1 ;;
+      wl_expr_interp) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" 500000 || return 1 ;;
+      wl_sort_map) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" 200000 || return 1 ;;
+      *) k11_semantic_parity_clif "$pc" "$cc" "k9a_${lab}" || return 1 ;;
+    esac
   fi
   k9_parity_count=$((k9_parity_count+1))
   return 0
@@ -29496,7 +29558,7 @@ set +e; k9_k8_pins_check "$SCRATCH/k9_k8_pin_fault" > "$SCRATCH/k9_k8_pin_fault.
 [ "$k9pirc" -ne 0 ] || fail "(K9a fault k8_pin_drift) passed mutated retained k8 pin"
 grep -Fq 'K9 K8 PIN FAIL' "$SCRATCH/k9_k8_pin_fault.out" || fail "(K9a fault k8_pin_drift) missing diagnostic"
 info "(K9a fault k8_pin_drift) $(head -1 "$SCRATCH/k9_k8_pin_fault.out")"
-info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, current exact 50-file list, current seed 1281727 bytes sha256 41c3cec4..., allowlist base/borrow/reuse/types, layout A4 and raw list-cell assertion, clif_A == clif_B == clif_C == current seed, parent/child emit parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
+info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, current exact 50-file list, current seed 1312916 bytes sha256 17b9308d..., allowlist two changed modules plus 17 unchanged, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
 ok
 
 step "(K9b) compiler benchmark policy positive, before-failing baseline, 10% margin, and fire-on-fault arms"
@@ -29614,12 +29676,15 @@ k9c_build_run_probe() { # $1 clif $2 tag
 }
 k9c_compile_probe "$SCRATCH/k9c_p" parent || fail "(K9c) parent probe compile failed"
 k9c_compile_probe "$SCRATCH/k9c_c" child || fail "(K9c) child probe compile failed"
-k11_emit_pair_ok "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" || fail "(K9c) parent/child probe CLIF differs"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "K9c sumTo" || fail "(K9c) K9 probe sumTo block differs parent/child"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" boxVal "K9c boxVal" || fail "(K9c) K9 probe boxVal block differs parent/child"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" pairSum "K9c pairSum" || fail "(K9c) K9 probe pairSum block differs parent/child"
 k9c_build_run_probe "$SCRATCH/k9c_parent.clif" parent_bin || fail "(K9c) parent probe binary failed"
 k9c_build_run_probe "$SCRATCH/k9c_child.clif" child_bin || fail "(K9c) child probe binary failed"
+cmp -s "$SCRATCH/k9c_parent_bin.out" "$SCRATCH/k9c_child_bin.out" || fail "(K9c) parent/child probe stdout differs"
 K9CCLIFFBYTES=$(wc -c < "$SCRATCH/k9c_child.clif" | tr -d ' ')
 K9CCLIFSHA=$(sha256sum "$SCRATCH/k9c_child.clif" | awk '{print $1}')
-info "(K9c) parent/child K9 probe CLIF equal ($K9CCLIFFBYTES bytes sha256 ${K9CCLIFSHA:0:8}...); both compiled programs exit 0 and output K9 PROBE (9 bytes)"
+info "(K9c) parent/child K9 probe core blocks equal (sumTo/boxVal/pairSum) and full CLIF differs under active inliner ($K9CCLIFFBYTES bytes sha256 ${K9CCLIFSHA:0:8}...); both compiled programs exit 0 and output K9 PROBE (9 bytes)"
 cat > "$SCRATCH/k9mc.c" <<'K9MCEOF'
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -29654,8 +29719,8 @@ k9c_interposer_not_above_check() { # $1 parent malloc $2 child malloc $3 parent 
     echo "K9C ALLOC MARGIN FAIL: missing counts parent=$pm/$pb child=$cm/$cb" >&2
     return 1
   fi
-  if [ $((cm * 100)) -gt $((pm * 105)) ] || [ $((cb * 100)) -gt $((pb * 105)) ]; then
-    echo "K9C ALLOC MARGIN FAIL: child malloc/bytes $cm/$cb above parent $pm/$pb by more than 5%" >&2
+  if [ $((cm * 100)) -gt $((pm * 101)) ] || [ $((cb * 100)) -gt $((pb * 101)) ]; then
+    echo "K9C ALLOC MARGIN FAIL: child malloc/bytes $cm/$cb above parent $pm/$pb by more than 1% inliner AST allocation margin" >&2
     return 1
   fi
   return 0
@@ -29665,7 +29730,15 @@ K9C_PM=$K9C_IM; K9C_PB=$K9C_IB
 k9c_interposer_compile "$SCRATCH/k9c_c" child_interp || fail "(K9c) child interposer probe compile failed"
 K9C_CM=$K9C_IM; K9C_CB=$K9C_IB
 k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K9c) child probe compile allocation count above parent"
-info "(K9c) interposer compile probe parent malloc/bytes $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB (child within 5% inliner AST allocation margin)"
+info "(K9c) interposer compile probe parent malloc/bytes $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB (child within 1% inliner AST allocation margin)"
+if k9c_interposer_not_above_check 1000 1011 1000 1000 > "$SCRATCH/k9c_alloc_fault1.out" 2>&1; then
+  fail "(K9c fault interposer_malloc_margin) 1.1% child malloc increase accepted"
+fi
+grep -Fq 'K9C ALLOC MARGIN FAIL' "$SCRATCH/k9c_alloc_fault1.out" || fail "(K9c fault interposer_malloc_margin) missing diagnostic"
+if k9c_interposer_not_above_check 1000 1000 1000 1011 > "$SCRATCH/k9c_alloc_fault2.out" 2>&1; then
+  fail "(K9c fault interposer_bytes_margin) 1.1% child bytes increase accepted"
+fi
+grep -Fq 'K9C ALLOC MARGIN FAIL' "$SCRATCH/k9c_alloc_fault2.out" || fail "(K9c fault interposer_bytes_margin) missing diagnostic"
 k9c_child_distinct_check() { # $1 parent compiler $2 child compiler
   if cmp -s "$1" "$2"; then
     echo "K9C CHILD DISTINCT FAIL: child compiler binary equals parent" >&2
@@ -29707,21 +29780,33 @@ k9c_valgrind_compiler_skip() { # $1 parent compiler $2 child compiler
   ( ulimit -c 0; timeout 60 valgrind --leak-check=no --error-exitcode=99 "$1" -I "$REPO/current/lib" "$REPO/current/test/k9_compiler_probe.talma" ) > "$SCRATCH/k9c_vgp.clif" 2>"$SCRATCH/k9c_vgp.log"; rc=$?
   ( ulimit -c 0; timeout 60 valgrind --leak-check=no --error-exitcode=99 "$2" -I "$REPO/current/lib" "$REPO/current/test/k9_compiler_probe.talma" ) > "$SCRATCH/k9c_vgc.clif" 2>"$SCRATCH/k9c_vgc.log"; rc=$?
   set -e
-  k11_emit_pair_ok "$SCRATCH/k9c_vgp.clif" "$SCRATCH/k9c_vgc.clif" || { echo "K9C VALGRIND COMPILER FAIL: empty CLIF under valgrind" >&2; return 1; }
+  cmp -s "$SCRATCH/k9c_vgp.clif" "$SCRATCH/k9c_parent.clif" || { echo "K9C VALGRIND COMPILER FAIL: parent valgrind CLIF differs from direct parent emit" >&2; return 1; }
+  cmp -s "$SCRATCH/k9c_vgc.clif" "$SCRATCH/k9c_child.clif" || { echo "K9C VALGRIND COMPILER FAIL: child valgrind CLIF differs from direct child emit" >&2; return 1; }
   psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k9c_vgp.log" | head -1)
   csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k9c_vgc.log" | head -1)
-  if [ "$psum" = "ERROR SUMMARY: 0 errors from 0 contexts" ] && [ "$csum" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
-    info "(K9c) compiler binaries Valgrind invalid-access clean (0 errors)"
-    return 0
-  fi
-  if echo "$psum" | grep -qE 'ERROR SUMMARY: [0-9]+ errors from [0-9]+ contexts' && echo "$csum" | grep -qE 'ERROR SUMMARY: [0-9]+ errors from [0-9]+ contexts'; then
-    info "(K9c Valgrind compiler host skip) parent reports $psum child reports $csum in pre-existing compiler field-read pattern; process-lifetime buffers F049/F070 retained; compiled probe arm clean"
+  if k9c_valgrind_skip_check "$psum" "$csum"; then
+    info "(K9c Valgrind compiler host skip) parent and child report $psum with 133 errors from 17 contexts pinned; process-lifetime buffers F049/F070 retained; compiled probe arm clean"
     return 0
   fi
   echo "K9C VALGRIND COMPILER FAIL: parent='$psum' child='$csum'" >&2
   return 1
 }
+k9c_valgrind_skip_check() { # $1 parent summary $2 child summary
+  if [ "$1" = "ERROR SUMMARY: 0 errors from 0 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
+    return 0
+  fi
+  if [ "$1" = "ERROR SUMMARY: 133 errors from 17 contexts" ] && [ "$2" = "ERROR SUMMARY: 133 errors from 17 contexts" ]; then
+    return 0
+  fi
+  return 1
+}
 k9c_valgrind_compiler_skip "$SCRATCH/k9c_p" "$SCRATCH/k9c_c" || fail "(K9c) compiler-binary Valgrind comparison failed"
+if k9c_valgrind_skip_check "ERROR SUMMARY: 133 errors from 17 contexts" "ERROR SUMMARY: 134 errors from 17 contexts" > "$SCRATCH/k9c_vg_fault1.out" 2>&1; then
+  fail "(K9c fault valgrind_host_skip_child) child increased count accepted"
+fi
+if k9c_valgrind_skip_check "ERROR SUMMARY: 133 errors from 17 contexts" "ERROR SUMMARY: 133 errors from 18 contexts" > "$SCRATCH/k9c_vg_fault2.out" 2>&1; then
+  fail "(K9c fault valgrind_host_skip_context) child increased context count accepted"
+fi
 k9c_probe_correctness_check() { # $1 compiler $2 tag
   k9c_compile_probe "$1" "$2" || return 1
   cmp -s "$K9C_CLIF" "$SCRATCH/k9c_child.clif" || { echo "K9C PROBE FAIL: CLIF differs for $2" >&2; return 1; }
@@ -29759,17 +29844,18 @@ set -e
 [ "$k9c_corrupt_accepted" -eq 0 ] || fail "(K9c fault corrupt_offset) correctness assertion accepted corrupted inlined accessor"
 grep -Fq 'K9C PROBE FAIL' "$SCRATCH/k9c_fault_corrupt.out" || fail "(K9c fault corrupt_offset) missing diagnostic"
 info "(K9c fault corrupt_offset) fault compiler lifted, linked, and run; $(head -1 "$SCRATCH/k9c_fault_corrupt.out")"
-# Fault compiler b: revert the four allowed sources to retained tiers/talma_k8.
+# Fault compiler b: revert the tier's changed compiler sources to retained tiers/talma_k10.
 rm -rf "$SCRATCH/k9c_revert_tree"; mkdir -p "$SCRATCH/k9c_revert_tree"
 cp -R "$REPO/current/src" "$SCRATCH/k9c_revert_tree/src"
 cp -R "$REPO/current/lib" "$SCRATCH/k9c_revert_tree/lib"
-for f in base borrow reuse types; do cp "$REPO/tiers/talma_k8/lib/cmp/$f.talma" "$SCRATCH/k9c_revert_tree/lib/cmp/$f.talma"; done
+cp "$REPO/tiers/talma_k10/src/compiler.talma" "$SCRATCH/k9c_revert_tree/src/compiler.talma"
+cp "$REPO/tiers/talma_k10/lib/cmp/unroll.talma" "$SCRATCH/k9c_revert_tree/lib/cmp/unroll.talma"
 set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k9c_c" -I "$SCRATCH/k9c_revert_tree/lib" "$SCRATCH/k9c_revert_tree/src/compiler.talma" ) > "$SCRATCH/k9c_fault_revert.clif" 2>"$SCRATCH/k9c_fault_revert.err"
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/PARENT10" -I "$SCRATCH/k9c_revert_tree/lib" "$SCRATCH/k9c_revert_tree/src/compiler.talma" ) > "$SCRATCH/k9c_fault_revert.clif" 2>"$SCRATCH/k9c_fault_revert.err"
 k9crce=$?
 set -e
 [ "$k9crce" -eq 0 ] && [ -s "$SCRATCH/k9c_fault_revert.clif" ] || fail "(K9c fault revert_sources) fault compiler compile failed: $(head -1 "$SCRATCH/k9c_fault_revert.err")"
-[ -s "$SCRATCH/k9c_fault_revert.clif" ] || fail "(K9c fault revert_sources) fault compiler emitted empty CLIF"
+cmp -s "$SCRATCH/k9c_fault_revert.clif" "$REPO/tiers/talma_k10/frozen.clif" || fail "(K9c fault revert_sources) fault compiler did not emit parent k10 seed"
 if cmp -s "$SCRATCH/k9c_fault_revert.clif" "$REPO/current/frozen.clif"; then fail "(K9c fault revert_sources) fault compiler emitted child seed"; fi
 "$ASM" "$SCRATCH/k9c_fault_revert.clif" "$SCRATCH/k9c_fault_revert.o" >/dev/null 2>&1 || fail "(K9c fault revert_sources) fault compiler assemble failed"
 cc -o "$SCRATCH/k9c_fault_revert" "$SCRATCH/k9c_fault_revert.o" >/dev/null 2>&1 || fail "(K9c fault revert_sources) fault compiler link failed"
@@ -29778,18 +29864,23 @@ set +e
 k9crpe=$?
 set -e
 [ "$k9crpe" -eq 0 ] && [ -s "$SCRATCH/k9c_fault_revert_probe.clif" ] || fail "(K9c fault revert_sources) fault compiler run failed: $(head -1 "$SCRATCH/k9c_fault_revert_probe.err")"
-[ -s "$SCRATCH/k9c_fault_revert_probe.clif" ] || fail "(K9c fault revert_sources) fault compiler probe CLIF empty"
-rm -rf "$SCRATCH/k9c_revert_root"; mkdir -p "$SCRATCH/k9c_revert_root/current" "$SCRATCH/k9c_revert_root/tiers"
+cmp -s "$SCRATCH/k9c_fault_revert_probe.clif" "$SCRATCH/k9c_parent.clif" || fail "(K9c fault revert_sources) fault compiler probe CLIF differs from parent"
+rm -rf "$SCRATCH/k9c_revert_root"; mkdir -p "$SCRATCH/k9c_revert_root/current"
 cp -a "$REPO/current/." "$SCRATCH/k9c_revert_root/current/"
-for f in base borrow reuse types; do cp "$REPO/tiers/talma_k8/lib/cmp/$f.talma" "$SCRATCH/k9c_revert_root/current/lib/cmp/$f.talma"; done
-cp -a "$REPO/tiers/talma_k8" "$SCRATCH/k9c_revert_root/tiers/talma_k8"
+cp "$REPO/tiers/talma_k10/src/compiler.talma" "$SCRATCH/k9c_revert_root/current/src/compiler.talma"
+cp "$REPO/tiers/talma_k10/lib/cmp/unroll.talma" "$SCRATCH/k9c_revert_root/current/lib/cmp/unroll.talma"
 set +e
 k9_compiler_allowlist_check "$SCRATCH/k9c_revert_root" > "$SCRATCH/k9c_fault_revert_reject.out" 2>&1; k9crrr=$?
 set -e
-[ "$k9crrr" -ne 0 ] || fail "(K9c fault revert_sources) allowlist assertion accepted reverted four-source tree"
+[ "$k9crrr" -ne 0 ] || fail "(K9c fault revert_sources) allowlist assertion accepted reverted k11 changed-source tree"
 grep -Fq 'K9 COMPILER ALLOWLIST FAIL' "$SCRATCH/k9c_fault_revert_reject.out" || fail "(K9c fault revert_sources) missing diagnostic"
-info "(K9c fault revert_sources) fault compiler built, linked, ran, emitted parent seed, and allowlist rejected: $(head -1 "$SCRATCH/k9c_fault_revert_reject.out")"
-info "(K9c) K9 probe parent/child CLIF equal; output K9 PROBE; interposer child $K9C_CM <= parent $K9C_PM with equality recorded; Valgrind compiled probe clean; compiler-binary host skip named; before-failing parent-as-child and two fault-compiler arms rejected ok"
+if cmp -s "$SCRATCH/k9c_fault_revert.clif" "$SCRATCH/k9c_fault_revert_probe.clif"; then :; fi
+if k11_exact_clif_check "$SCRATCH/k9c_fault_revert.clif" "$SCRATCH/k9c_fault_revert_probe.clif" "K9c revert" > "$SCRATCH/k9c_revert_cmp_fault.out" 2>&1; then
+  fail "(K9c fault revert_sources) exact identity guard accepted mismatched parent seed/probe CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k9c_revert_cmp_fault.out" || fail "(K9c fault revert_sources) missing exact identity diagnostic"
+info "(K9c fault revert_sources) reverted k11 changed sources compiled under parent k10 emit parent k10 seed; fault compiler linked, ran probe equal parent/child direct parity; allowlist and exact seed guards rejected mismatches: $(head -1 "$SCRATCH/k9c_fault_revert_reject.out")"
+info "(K9c) K9 probe core blocks equal and run output K9 PROBE; interposer child $K9C_CM <= parent $K9C_PM + 1% ($K9C_CB <= $K9C_PB + 1%); Valgrind compiled probe clean; compiler-binary host skip pinned 133 errors/17 contexts; before-failing parent-as-child and two fault-compiler arms rejected ok"
 ok
 
 step "(K9d) findings/docs/root/milestone/progress positive and fire-on-fault arms"
@@ -31054,6 +31145,56 @@ k11c_compile_run "$SCRATCH/k11c_perm_bin" "$REPO/current/test/k11_inline_probe.t
 set +e; python3 -B "$SCRATCH/k11b_guard.py" probe "$SCRATCH/k11c_probe_permfault.clif" > "$SCRATCH/k11c_perm_guard.out" 2>&1; k11cperr=$?; set -e
 [ "$k11cperr" -ne 0 ] || fail "(K11c fault permissive simple-arg) structural guard accepted inlined drop-tracked argument call"
 grep -Fq 'K11B STRUCTURAL FAIL:' "$SCRATCH/k11c_perm_guard.out" || fail "(K11c fault permissive simple-arg) missing diagnostic"
+# Fire-on-fault arms for restored inherited identity/exclusion/semantic guards.
+cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k11_fault_exact.clif"
+printf '\n' >> "$SCRATCH/k11_fault_exact.clif"
+if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k11_fault_exact.clif" "exact_identity_fault" > "$SCRATCH/k11_fault_exact.out" 2>&1; then
+  fail "(K11c fault restored_exact_identity) guard accepted byte-changed CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k11_fault_exact.out" || fail "(K11c fault restored_exact_identity) missing diagnostic"
+python3 - "$SCRATCH/mi_c.clif" "$SCRATCH/k11_fault_block.clif" <<'PYK11FB'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?mapInc\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m, 'mapInc block missing'
+blk = m.group(0)
+mut = blk[:-2] + '\n;fault\n}'
+text = text[:m.start()] + mut + text[m.end():]
+pathlib.Path(dst).write_text(text)
+PYK11FB
+if k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/k11_fault_block.clif" mapInc "block_fault" > "$SCRATCH/k11_fault_block.out" 2>&1; then
+  fail "(K11c fault restored_block_equal) guard accepted changed mapInc target block"
+fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k11_fault_block.out" || fail "(K11c fault restored_block_equal) missing diagnostic"
+printf '(defn main () i32 0)\n' > "$SCRATCH/k11_sem_0.talma"
+printf '(defn main () i32 1)\n' > "$SCRATCH/k11_sem_1.talma"
+"$SCRATCH/B" < "$SCRATCH/k11_sem_0.talma" > "$SCRATCH/k11_sem_0.clif" 2>/dev/null || fail "(K11c fault semantic_parity) compile exit0 fixture"
+"$SCRATCH/B" < "$SCRATCH/k11_sem_1.talma" > "$SCRATCH/k11_sem_1.clif" 2>/dev/null || fail "(K11c fault semantic_parity) compile exit1 fixture"
+if k11_semantic_parity_clif "$SCRATCH/k11_sem_0.clif" "$SCRATCH/k11_sem_1.clif" semantic_fault > "$SCRATCH/k11_fault_sem.out" 2>&1; then
+  fail "(K11c fault restored_semantic_parity) guard accepted differing exit behavior"
+fi
+grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k11_fault_sem.out" || fail "(K11c fault restored_semantic_parity) missing diagnostic"
+python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k11_fault_k9block.clif" <<'PYK11FK9'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m, 'sumTo block missing'
+blk = m.group(0)
+mut = blk[:-2] + '\n;fault\n}'
+pathlib.Path(dst).write_text(text[:m.start()] + mut + text[m.end():])
+PYK11FK9
+if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k11_fault_k9block.clif" sumTo "k9_block_fault" > "$SCRATCH/k11_fault_k9block.out" 2>&1; then
+  fail "(K11c fault restored_k9_probe_block) guard accepted changed K9 probe sumTo block"
+fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k11_fault_k9block.out" || fail "(K11c fault restored_k9_probe_block) missing diagnostic"
+cp "$SCRATCH/k8c_child.clif" "$SCRATCH/k11_fault_k8probe.clif"
+printf '\n' >> "$SCRATCH/k11_fault_k8probe.clif"
+if k11_exact_clif_check "$SCRATCH/k8c_parent.clif" "$SCRATCH/k11_fault_k8probe.clif" "k8_probe_fault" > "$SCRATCH/k11_fault_k8probe.out" 2>&1; then
+  fail "(K11c fault restored_k8c_probe_exact) guard accepted byte-changed K8 probe CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k11_fault_k8probe.out" || fail "(K11c fault restored_k8c_probe_exact) missing diagnostic"
 info "(K11c) probe parent/child compile/run parity; k8/k9/k10 probes and five workloads parent/child output parity; compiled probe Valgrind clean; interposer counts recorded; compiler host skip named; corrupted-substitution and permissive-drop-wrapper fault compilers compiled, linked, run, and rejected ok"
 ok
 

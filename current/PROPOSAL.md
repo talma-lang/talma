@@ -45,16 +45,12 @@ above 10%. The change is confined to `current/src/compiler.talma` (sha256
 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and
 `current/lib/cmp/unroll.talma` (sha256
 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), with
-new probe `current/test/k11_inline_probe.talma`. The new pass is post-RC
-leaf-call inlining: it runs after `captureRewriteDefns` and before
-`liftLambdas`/`typeCheck`/emission, inlining non-tail direct calls to
-non-recursive, takesClosure=0, binder-free leaf helpers with scalar i64/ptr
-parameters and return, pure whitelisted operations, at most 96 Term nodes
-(counting every Term node including builtin arguments), and simple TVar or
-TLitInt arguments. Drop-tracked arguments wrapped in talmaIncRc are call terms
-and fail the simple-argument rule. The fixed point is `clif_A != clif_B` with
-`clif_B == clif_C == current/frozen.clif`, A/B self-emit equal to seed, and
-`clif_A` 1330267 bytes sha256
+new probe `current/test/k11_inline_probe.talma` (sha256
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`; expected
+stdout the 11-byte stream `K11 PROBE\n\0` with trailing NUL, exit 0). The new
+pass is post-RC leaf-call inlining as described above. The fixed point is
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal to seed, and `clif_A` 1330267 bytes sha256
 `5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8`; the k2
 precedent records clif_A 1273026 bytes sha256
 `be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937` and clif_B

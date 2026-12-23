@@ -151,8 +151,8 @@ within 1.00% relative change; all matched deltas are within the 10% margin.
 `T-C1`, `T-C2`, and `T-C5` are met; `T-C3` and `T-C4` are not met under the
 unchanged `F049`/`F070` process-lifetime tradeoff.
 
-Probe: `current/test/k11_inline_probe.talma` expected stdout `K11 PROBE\n`
-(10 bytes) and exit 0; parent CLIF 28835 bytes sha256
+Probe: `current/test/k11_inline_probe.talma` expected stdout the 11-byte stream `K11 PROBE\n\0`
+(trailing NUL) and exit 0; parent CLIF 28835 bytes sha256
 `9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a`; child
 CLIF 28104 bytes sha256
 `5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc`;
