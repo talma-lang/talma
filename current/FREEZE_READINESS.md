@@ -60,7 +60,10 @@ real 282.91 s against the recorded k12 local 284.00 s (delta -1.09 s, below the
 and `ROOT HYGIENE OK`. Projected CI `check` from the verified merge baseline
 720 s with at most a 30 s gate addition is at or below 750 s against the 960 s
 80% ceiling, and `platform-arm64` stays near 111 s against the 720 s ceiling;
-no timing run or timing pass/fail threshold is added to CI. Observed arms: K13a checks rotation, retained k12 copy
+no timing run or timing pass/fail threshold is added to CI. `(measured)` CI run
+`51358569181` for head `53e59d9e9d961930bbfe073ea902c43c3f240a3e` is green:
+`check` job 14:39:54Z-14:52:21Z (747 s) and `platform-arm64` job
+14:39:52Z-14:41:02Z (70 s), both below the 960 s and 720 s ceilings. Observed arms: K13a checks rotation, retained k12 copy
 identity 51/51 and 51 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 /
 k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 /
 k12 51, the exact 52-file current list, new seed, two-module compiler allowlist
