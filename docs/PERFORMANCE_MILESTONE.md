@@ -1,0 +1,279 @@
+# Pre-application performance milestone proposal
+
+## Status and authority
+
+Status: proposed in the `talma_k7` tier on 2026-12-23. Authority:
+`docs/TOOL_LANGUAGE_PLAN.md` §"Pre-application performance milestone" and
+§"Open items" require a recorded proposal with explicit targets and a
+measurement protocol before performance work starts and before downstream
+application work starts. `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for
+measurement rules and is a required companion to this proposal.
+
+Baseline facts at this tier's baseline commit `0facd40edd2bea296cf62bb54cfbc51fac0d3d3b`:
+`current/` holds `talma_k6` with 44 files; `current/frozen.clif` is 1277522
+bytes with sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; the
+retained records are `benchmarks/workloads/RESULTS.md` and
+`benchmarks/compiler/RESULTS.md`; `docs/FINDINGS.md` carries `rows=79` with
+open `F079` (`closure:3`).
+
+## Scope
+
+In scope for the milestone:
+
+- all five `benchmarks/workloads/` workloads at their largest sizes:
+  `literal_search` 256000000 buffer bytes, `dir_walk` 16384 generated files,
+  `json_filter` 1600000 JSON records, `expr_interp` 8000000 8-instruction
+  groups, and `sort_map` 3200000 i64 elements;
+- the compiler self-compile metrics in `benchmarks/compiler/RESULTS.md`:
+  median wall time, peak RSS, interposer malloc/free/live/requested bytes, and
+  the allocation-drop gap (`live` count and `free` count);
+- an extended `dir_walk` measurement that raises N and repetition so the
+  reported median is separated from the empty-process timing floor and is less
+  sensitive to a single outlier.
+
+Out of scope for this increment: compiler source, loader, seed, workload
+source, or benchmark runner changes; new language primitives, libraries, or
+tools; downstream application implementation; any performance improvement
+claim. This increment records the proposal and the current-condition baseline
+only.
+
+## Pre-application decision gate
+
+The milestone gates downstream application work and phase 1 item 5 library
+work. The gate has three parts, each recorded in tree:
+
+1. This proposal records the targets, protocol, instrument limits, and
+   falsifiers before any target measurement.
+2. `docs/PERFORMANCE_BASELINE.md` records the current-condition baseline
+   measured under this protocol, including the five workloads, the compiler
+   self-compile metrics, and the extended `dir_walk` measurement, with output
+   equality and instrument limits.
+3. A later performance increment measures each target under this protocol and
+   records for each target whether the recorded goal is met, with the command,
+   conditions, variance, and falsifier. A target that is not met keeps its
+   owner and trigger in the record; downstream work does not start on a
+   partially met milestone without an explicit recorded waiver naming the
+   unmet targets.
+
+This increment closes part 1 and part 2 only. It records no target as met and
+makes no improvement claim.
+
+## Non-claims
+
+- No performance improvement is claimed in `talma_k7`. The baseline record
+  measures current conditions only.
+- No new primitive, tool, library, compiler feature, or downstream application
+  is added.
+- No phase-2 tool claim is made; there is no phase-2 tool claim and the
+  downstream tools `bdu`, `bfd`, `bjq`, and `bgrep` remain in separate
+  repositories and start only after this milestone and a recorded toolchain
+  contract.
+- No timing value is a shared-CI pass/fail rule, and no CI job gains a timing
+  assertion. Target numbers in this document are recorded goals for the
+  milestone decision, not gate assertions.
+- Open `F079` (`closure:3`) stays open; the extended `dir_walk` measurement
+  does not claim to close it or any other carried finding.
+
+## Measurement protocol
+
+Every measurement in this milestone uses the following protocol.
+
+### Quiet host and caps
+
+- A quiet-host check runs before timing or writing: any process above 5% CPU
+  at start fails the run before timing (`ps -eo pid=,ppid=,pcpu=,comm=`).
+- Per-compile caps: 4 GB virtual memory (`RLIMIT_AS` 4000000000 bytes) and a
+  60 s per-process cap (`RLIMIT_CPU` and wall timeout).
+- Per-benchmark-run caps: 32 GB virtual memory (`RLIMIT_AS` 32000000000
+  bytes) and a 60 s per-process cap (`RLIMIT_CPU` and wall timeout).
+- One warm-up run precedes N timed runs. Each timed run wraps one process exec
+  with `python3 time.perf_counter`.
+- Reported statistics are minimum, median, maximum, and population variance
+  (`statistics.pvariance`). Ratios use medians.
+- The empty-process floor is an empty C process built with `gcc -O2`, timed
+  under the same instrument with the same warm-up and N.
+
+### Workload protocol
+
+- Command: `bash benchmarks/workloads/run.sh --seed current/frozen.clif --out
+  /tmp/talma_k7_workloads.md` (scratch output outside the repository).
+- The runner builds the compiler from `current/frozen.clif` with
+  `talma_assembler` and `cc`, compiles each workload for Talma with
+  `-I stdlib/lib`, C with `gcc -O0` and `gcc -O2`, and Rust with `rustc -O`.
+- Raw stdout of Talma, C-O0, C-O2, and Rust is captured and compared
+  byte-for-byte with `cmp` for every workload and size before any timing. A
+  mismatch aborts the run before timing.
+- Deterministic inputs are those in `benchmarks/workloads/README.md`; no large
+  corpus is committed, and `dir_walk` tree generation is outside timing.
+- One warm-up and N=9 timed runs are measured per workload, size, and
+  implementation; a separate `os.fork`/`os.wait4` peak-RSS pass records
+  `ru_maxrss` in KiB at the largest size.
+- The committed `benchmarks/workloads/RESULTS.md` is frozen and is not
+  rewritten by this increment.
+
+### Compiler self-compile protocol
+
+- Command: `bash benchmarks/compiler/run.sh --seed current/frozen.clif --src
+  current/src/compiler.talma --lib current/lib --out
+  /tmp/talma_k7_compiler.md` (scratch output outside the repository; no
+  `--parent-seed` is required because the compiler source and seed are
+  byte-identical to `tiers/talma_k6/`).
+- The compiler is built from `current/frozen.clif`; self-compile compiles
+  `current/src/compiler.talma` with `-I current/lib`.
+- Before timing, emitted CLIF is compared byte-for-byte with
+  `current/frozen.clif` using `cmp`; each of the six scaling fixtures is
+  compiled twice and the two CLIF outputs are compared with `cmp`.
+- One warm-up and N=9 timed runs record min, median, max, and population
+  variance; a separate `os.fork`/`os.wait4` pass records `ru_maxrss` KiB; a
+  separate `LD_PRELOAD` malloc/free interposer records malloc count, free
+  count, live count, and requested bytes.
+- Scaling fixtures are single-file M=250, 500, 1000 and modules K=10, 20, 40
+  with per=25 definitions.
+- The committed `benchmarks/compiler/RESULTS.md` is frozen and is not rewritten
+  by this increment.
+
+### Extended dir_walk protocol
+
+Pre-stated before running: extend `dir_walk` at 16384 generated files to N=21
+timed runs with one warm-up, measured for Talma, C-O0, C-O2, and Rust, using a
+scratch script in `/tmp` that mirrors `benchmarks/workloads/run.sh` compiler
+build, peer flags (`gcc -O0`, `gcc -O2`, `rustc -O`), caps, quiet check, and
+empty-process floor.
+
+- Tree generation: under a temporary root outside the repository, create
+  `a{i % 3}/b{(i // 3) % 4}/c{(i // 12) % 2}/f{i:05d}.bin` for
+  `i` in `0..16383`, with size `1 + ((i * 37 + 11) % 97)` bytes and byte `j`
+  equal to `((j * 37) + 11) & 255`. The tree is generated once outside timing.
+- Output equality: raw stdout of each implementation is compared
+  byte-for-byte with `cmp` against Talma before any timing; a mismatch aborts
+  before timing. The expected output is `16384 40 802777`.
+- Timing: one warm-up and N=21 timed runs per implementation with
+  `python3 time.perf_counter` around one process exec; min, median, maximum,
+  and population variance are recorded; ratios use medians.
+- Floor separation: the median is reported together with the empty-process
+  floor measured under the same instrument, warm-up, and N=21.
+- Caps and output cleanup: 32 GB vmem and 60 s per process; scratch tree and
+  binaries are removed after the measurement.
+- N=21 and 16384 files are chosen to move the reported median well clear of
+  the empty-process floor and reduce sensitivity to a single outlier.
+
+### Conditions and instruments
+
+Each record names host, kernel, CPU, cores, distro, gcc, rustc, Python
+version, seed path/size/sha256, compiler source path/sha256, flags, caps, N,
+warm-up, quiet-check result, empty-process floor, exact commands, and the
+sha256 values of frozen records. Instruments are `python3 time.perf_counter`,
+`os.fork`/`os.wait4` with `ru_maxrss`, and the `LD_PRELOAD` malloc/free
+interposer. `perf` and Valgrind are not used for timing in this milestone.
+
+## Improvement targets
+
+Each target is a recorded goal for the milestone decision. The baseline value
+names the committed reference measurement (`benchmarks/workloads/RESULTS.md`
+or `benchmarks/compiler/RESULTS.md`) and the current-condition value recorded
+in `docs/PERFORMANCE_BASELINE.md` under this protocol. Every target is
+measured on the same host and session with the protocol above; a target is met
+only when a later record shows the measured comparison at or below the goal
+with output equality preserved. None of these numbers is a CI pass/fail rule.
+
+### Workload targets
+
+Common conditions for T-W1 through T-W5: single host and session under the
+workload protocol; largest size per workload; N=9 with one warm-up; quiet host
+check; 32 GB vmem and 60 s per process; output equality with `cmp` exit 0
+before timing; ratios from medians. Common falsifier: a measured median ratio
+or absolute median above the named goal under the same conditions, or a
+`cmp` mismatch, or a missing recorded condition. Baseline reference values are
+the committed `benchmarks/workloads/RESULTS.md` k4 numbers; the baseline
+record `docs/PERFORMANCE_BASELINE.md` records the same fields for the current
+seed.
+
+| id | workload and size | baseline value (committed reference) | comparison and goal | falsifier |
+|---|---|---|---|---|
+| T-W1 | `literal_search` 256000000 buffer bytes | Talma median 0.415021 s, C-O0 0.264815 s, C-O2 0.114751 s, Rust 0.214980 s; T/C-O0 1.57x, T/C-O2 3.62x, T/Rust 1.93x | Talma median at or below 0.250 s; T/C-O2 at or below 2.00x; T/Rust at or below 1.25x | measured Talma median above 0.250 s, T/C-O2 above 2.00x, or T/Rust above 1.25x under the protocol |
+| T-W2 | `dir_walk` 16384 generated files | Talma median 0.032148 s, C-O0 0.016122 s, C-O2 0.016053 s, Rust 0.016100 s; T/C-O0 1.99x, T/C-O2 2.00x, T/Rust 2.00x; instrument floor 0.001700 s | Talma median at or below 0.020 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.25x | measured Talma median above 0.020 s, T/C-O2 above 1.25x, or T/Rust above 1.25x under the protocol |
+| T-W3 | `json_filter` 1600000 JSON records | Talma median 0.264744 s, C-O0 0.264793 s, C-O2 0.114508 s, Rust 0.064543 s; T/C-O0 1.00x, T/C-O2 2.31x, T/Rust 4.10x | Talma median at or below 0.080 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.50x | measured Talma median above 0.080 s, T/C-O2 above 1.25x, or T/Rust above 1.50x under the protocol |
+| T-W4 | `expr_interp` 8000000 8-instruction groups | Talma median 0.164724 s, C-O0 0.214912 s, C-O2 0.114807 s, Rust 0.114839 s; T/C-O0 0.77x, T/C-O2 1.43x, T/Rust 1.43x | Talma median at or below 0.130 s; T/C-O2 at or below 1.10x; T/Rust at or below 1.10x | measured Talma median above 0.130 s, T/C-O2 above 1.10x, or T/Rust above 1.10x under the protocol |
+| T-W5 | `sort_map` 3200000 i64 elements | Talma median 0.314836 s, C-O0 0.414935 s, C-O2 0.264699 s, Rust 0.264718 s; T/C-O0 0.76x, T/C-O2 1.19x, T/Rust 1.19x | Talma median at or below 0.280 s; T/C-O2 at or below 1.05x; T/Rust at or below 1.05x | measured Talma median above 0.280 s, T/C-O2 above 1.05x, or T/Rust above 1.05x under the protocol |
+
+### Compiler self-compile targets
+
+Common conditions for T-C1 through T-C5: single host and session under the
+compiler self-compile protocol; compiler built from `current/frozen.clif`;
+compile of `current/src/compiler.talma` with `-I current/lib`; N=9 with one
+warm-up; 4 GB vmem and 60 s per process; quiet host check; emitted CLIF equal
+to `current/frozen.clif` by `cmp` exit 0 before timing; scaling fixtures
+byte-identical across two compiles. Baseline reference values are the
+committed `benchmarks/compiler/RESULTS.md` numbers: median wall time
+0.665344 s, peak RSS 151192 KiB, interposer malloc/free/live/requested bytes
+3668348/55/3668293/114703032. The baseline record records current-condition
+values for the same fields.
+
+| id | metric | baseline value (committed reference) | comparison and goal | falsifier |
+|---|---|---|---|---|
+| T-C1 | self-compile median wall time | 0.665344 s (min 0.665189 s, max 0.665487 s, variance 1.071e-08 s^2) | median at or below 0.550 s | measured median above 0.550 s under the protocol |
+| T-C2 | self-compile peak RSS | 151192 KiB | at or below 140000 KiB | measured peak RSS above 140000 KiB under the protocol |
+| T-C3 | self-compile live count (allocation-drop gap) | live 3668293, malloc 3668348, free 55 | live at or below 1000 with malloc greater than free | measured live count above 1000 or malloc not greater than free under the protocol |
+| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |
+| T-C5 | self-compile requested bytes | 114703032 | at or below 100000000 | measured requested bytes above 100000000 under the protocol |
+
+### Extended dir_walk targets
+
+Conditions for T-D1 through T-D3: single host and session under the extended
+`dir_walk` protocol at 16384 generated files; deterministic tree generated
+outside timing; N=21 with one warm-up; 32 GB vmem and 60 s per process; quiet
+host check; output equality with `cmp` exit 0 before timing and expected
+output `16384 40 802777`; ratios from medians. Baseline reference values from
+the committed `benchmarks/workloads/RESULTS.md` 16384 row: Talma median
+0.032148 s, C-O0 0.016122 s, C-O2 0.016053 s, Rust 0.016100 s, T/C-O2 2.00x,
+T/Rust 2.00x, population variance 4.421e-05 s^2 against an empty-process floor
+of 0.001700 s. The baseline record records the N=21 values under this
+protocol.
+
+| id | metric | baseline value (committed reference) | comparison and goal | falsifier |
+|---|---|---|---|---|
+| T-D1 | extended Talma median at 16384 files | 0.032148 s at N=9 | median at or below 0.020 s at N=21 | measured N=21 median above 0.020 s under the protocol |
+| T-D2 | extended T/C-O2 and T/Rust ratios | T/C-O2 2.00x, T/Rust 2.00x at N=9 | T/C-O2 at or below 1.25x and T/Rust at or below 1.25x at N=21 | measured ratio above 1.25x for either peer under the protocol |
+| T-D3 | floor separation at 16384 files | empty-process floor 0.001700 s; Talma median 0.032148 s at N=9 | Talma N=21 median at least 10x the N=21 empty-process floor | measured N=21 median below 10x the N=21 empty-process floor under the protocol |
+
+## Instrument limits
+
+- Timing includes process start and cannot separate generation, parsing,
+  scanning, transformation, or emission phases, nor user from system time.
+- The empty-process floor is one empty C process under the same instrument;
+  small medians can be influenced by process start and scheduling.
+- Peak RSS includes the loader and runtime and has no phase attribution.
+- The interposer sees libc `malloc`/`free` calls and requested bytes; it cannot
+  attribute allocation sites, see non-libc storage, see overreads, or detect
+  reference-count imbalance. Process-lifetime compiler buffers remain live at
+  exit and appear in the live count.
+- Workload generators run in the measured process and their time is included.
+- `dir_walk` is filesystem and page-cache sensitive; timed runs are warm after
+  the warm-up, and each `statPath` call returns a one-cell `Stat` value.
+- `perf stat` is whole-process and is not used for the baseline timing claim;
+  measurements are single-host, single-session, best-of-N.
+- CLIF equality checks determinism and self-reproduction only, not runtime
+  correctness.
+
+## Falsifiers
+
+- Proposal-level falsifier: a target that names no baseline value, comparison,
+  conditions, or falsifier, or a baseline record that omits output-equality
+  evidence, caps, N, variance, floor, or instrument limits.
+- Measurement-level falsifier: any `cmp` mismatch before timing, nonzero peer
+  or Talma exit, self-compile CLIF differing from `current/frozen.clif`, or an
+  interposer run with unexpected `MALLOC != FREE` or `LIVE > 0` beyond the
+  recorded compiler process-lifetime behavior or open `F079`.
+- Milestone-level falsifier: a later record claiming a target met without the
+  command, host conditions, variance, and output equality, or claiming a
+  downstream start before parts 1 and 2 of the pre-application decision gate
+  are recorded.
+
+## CI non-assertion
+
+No CI job runs a timing measurement for this milestone, and no timing value in
+this proposal or in `docs/PERFORMANCE_BASELINE.md` is a pass/fail rule. CI
+checks the static presence and required fields of the proposal, baseline
+record, and policy checker through `bash current/check-docs.sh`, with no
+timing measurement and no wall-clock comparison.

@@ -14,7 +14,7 @@ tiers stay under `archive/tiers/`.
   and root-hygiene check: `bash current/check-docs.sh`.
 - Current tier records: `current/PROPOSAL.md`,
   `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and
-  `current/BOTTLENECK_RESULTS.md`. `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. Retained `tiers/talma_k5/` previously rotated
+  `current/BOTTLENECK_RESULTS.md`. `talma_k7` is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k6/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), adds `docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md`, adds `current/test/milestone_policy.py` wired into `current/check-docs.sh`, adds gate arms `K7a`, `K7b`, `K7c`, and `K7d`, keeps the current tree at 45 files, changes no compiler source, seed, or workload timing behavior, asserts no timing threshold and no performance improvement claim, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k6` tier is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. Retained `tiers/talma_k5/` previously rotated
   `talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59
   previous retained tiers), changes only `current/lib/cmp/borrow.talma` in
   the compiler source, regenerates `current/frozen.clif` to 1277522 bytes with
@@ -117,10 +117,10 @@ Links for the module graph and compiler records:
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_k6`, 44 files); retained `tiers/talma_k5/` holds 42 files with copy identity 42/42. The current tree includes its
+- `current/` holds the current tier (`talma_k7`, 45 files); retained `tiers/talma_k6/` holds 44 files with copy identity 44/44. The current tree includes its
   compiler source, modules, seed, gates, records, tests, the `F078` fixtures,
-  and `current/test/workload_benchmark_policy.py`.
-- `tiers/` holds the 60 previous retained tiers, including `tiers/talma_k5/`, `tiers/talma_k4/`,
+  `current/test/milestone_policy.py`, and `current/test/workload_benchmark_policy.py`.
+- `tiers/` holds the 61 previous retained tiers, including `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`,
   `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`,
   `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates,
   seeds, and sources; the historical 56 previous retained tiers count stays
@@ -132,7 +132,10 @@ Links for the module graph and compiler records:
 - `arcs/` holds the remaining arc records and decision workspaces:
   `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and
   `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md` and
-  `arcs/closure/ARC-AMENDMENT.md`.
+  `arcs/closure/ARC-AMENDMENT.md`. The `talma_k7` milestone records are
+  `docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md` with the
+  static checker `current/test/milestone_policy.py`, gate arms `K7a`, `K7b`,
+  `K7c`, `K7d`, no timing threshold, and no performance improvement claim.
 
 Rotation rule: when a new tier becomes current, the old `current/` is renamed
 to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers

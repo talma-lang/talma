@@ -90,6 +90,16 @@ record `benchmarks/workloads/RESULTS.md`, static checker
 under the named-tool-need rule, not phase-2 tool benchmarks and not claims of
 completed tools.
 
+The pre-application performance milestone proposal is
+`docs/PERFORMANCE_MILESTONE.md` and the current-condition baseline record is
+`docs/PERFORMANCE_BASELINE.md`, checked statically by
+`current/test/milestone_policy.py` with gate arms `K7a`, `K7b`, `K7c`, and
+`K7d`. The `talma_k7` tier holds 45 current files, 61 previous retained tiers,
+and retained `tiers/talma_k6/` with 44 files and copy identity 44/44. The
+milestone states recorded goals, protocol, instrument limits, and falsifiers;
+no timing threshold is asserted, no CI timing assertion is added, and no
+performance improvement claim is made in this increment.
+
 **Run rules:**
 
 - Run on a quiet machine; check for busy processes before timing.
@@ -171,7 +181,7 @@ others, and a one-off proof is not a deliverable.
 
 ## Findings register
 
-`talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. The bottleneck stage detail is `current/BOTTLENECK_RESULTS.md` and the arc closure record is `arcs/closure/ARC-CLOSURE.md`; the validator is `current/test/bottleneck_policy.py`. The seven rows `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` are resolved with recorded re-justification and reopen triggers.
+`talma_k7` is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k6/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), adds `docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md`, adds `current/test/milestone_policy.py` wired into `current/check-docs.sh` (`MILESTONE POLICY OK`), adds gate arms `K7a`, `K7b`, `K7c`, and `K7d`, keeps the current tree at 45 files, changes no compiler source, seed, or workload timing behavior, asserts no timing threshold and no performance improvement claim, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k6` tier is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. The bottleneck stage detail is `current/BOTTLENECK_RESULTS.md` and the arc closure record is `arcs/closure/ARC-CLOSURE.md`; the validator is `current/test/bottleneck_policy.py`. The seven rows `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` are resolved with recorded re-justification and reopen triggers.
 
 The tracked register is `docs/FINDINGS.md`, the single place for carried and
 open findings. Each row records a unique `id`, a `kind` from `leak`,
