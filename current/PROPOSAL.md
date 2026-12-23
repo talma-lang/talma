@@ -1,3 +1,129 @@
+# talma_k14 proposal: compiler branchless select lowering for pure scalar value-position conditionals in the sort_map T-W5 ratio gap
+
+Gate arms `K14a`, `K14b`, `K14c`, and `K14d` cover this tier.
+
+Baseline commit on `main` is `029bf9d0d8164e77f051d6447f34ba0392481deb`
+(squash merge `bc652d424dca9d50f1a588fb8a3b5709267d9ee3`, PR #16 `talma_k13`,
+clean tree). The parent seed is `tiers/talma_k13/frozen.clif` (1327650 bytes,
+sha256 `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`).
+The tier rotates `talma_k13` into retained `tiers/talma_k13/` with 52 files and
+copy identity 52/52 while `current/` has 53 files and `tiers/` has 68 previous
+retained tiers. The parent compiler record is
+`current/COMPILER_BENCHMARK.md` with `tiers/talma_k13/frozen.clif` as parent
+seed.
+
+Measured gap (`measured`): under the corrected blocking-wait/SIGALRM-watchdog
+instrument (N=9, one warm-up, quiet host, output equality before timing),
+`T-W5` (`sort_map`, 3200000 i64 elements) measured Talma median 0.277455 s,
+C-O2 median 0.256875 s, Rust median 0.261348 s, T/C-O2 1.08x, and T/Rust
+1.06x. The goals are median at or below 0.280 s and both ratios at or below
+1.05x; the median goal already passes while both ratios do not. The hot
+`sort_map` `sift` inner value conditional `(if (icmpLt v1 v2) c2 child)` has
+scalar `TVar` arms under a data-dependent comparison; branchless `select`
+(`cmov`) can avoid misprediction while the C-O2 and Rust peers use optimized
+branch/cmov code. Do not promise a speedup for `T-W3`; record all workload
+outcomes honestly. Falsifier: measured Talma median above 0.280 s, T/C-O2
+above 1.05x, T/Rust above 1.05x, or a `cmp` output mismatch under the
+corrected protocol.
+
+Objective and scope: in `current/lib/cmp/emit.talma` (with the `select` CLIF
+string constant added in `current/lib/cmp/bytes.talma`), lower a pure scalar
+value-position `TIf` to one CLIF `select` instruction instead of a `brif` plus
+two branch blocks plus merge jump-arg blocks. A `TIf` in value position is
+emitted as one `select` only when the condition Term is emitted normally
+(once) and evaluates to the same 0/1/nonzero truth the existing `brif`
+consumes, and both arm Terms are select-safe scalar value expressions. The
+arm whitelist is recursive: `TLitInt`, `TVar`, total pure `TBuiltin` ops
+(`iadd`, `isub`, `imul`, `iand`, `ior`, `ixor`, `ineg`, `icmpEq`, `icmpNe`,
+`icmpLt`, `icmpLe`, `icmpGt`, `icmpGe`) with the op's arity, and nested
+select-safe `TIf` (all three subterms safe). Each arm is bounded to at most 16
+Term nodes. Neither arm may contain `TLet`, calls (`TCall`, `TCallIndirect`,
+`TTailCall`, `TTailCallIndirect`), loads/stores (`loadI8`, `loadI32`,
+`loadI64`, `loadPtr`, `storeI8`, `storeI32`, `storeI64`, `storePtr`),
+`TGetField`, `TTuple`, `TAddrOf`, `TFnRef`, `TLambda`, `TSwitch`, `idiv`,
+`irem`, shifts, or any other trapping or effecting term. Non-matching `TIf`s
+keep the existing branch/block lowering; tail-position `emitTailIf` keeps its
+existing lowering.
+
+Semantic derivation (`derived`): the whitelisted arm terms are integer
+constants, variable lookups, wrapping total integer arithmetic and
+comparisons, and nested selections over the same whitelist. They allocate no
+memory, perform no call, load, store, or trap, and read no mutable state other
+to the extent a captured-name `TVar` reads the valid closure record. Both arms
+may therefore be evaluated before the `select`: evaluation order, reference
+counts, and memory state of the surrounding program are unchanged, and the
+result is the then-arm value when the condition is nonzero and the else-arm
+value when it is zero, matching `brif` plus jump-arg merge. The emitted form
+uses `select vC, vThen, vElse` with i64 arms and a condition value produced by
+the existing emitter. The committed
+`assembler/target/release/talma_assembler` accepts `select` with an `i8`
+comparison result or an `i64` 0/1/nonzero condition and i64 arms; a host
+assembly/link/run check confirmed that nonzero selects the first arm and zero
+selects the second arm.
+
+Bounded complexity (`derived`): one local emission decision per value-position
+`TIf` with a bounded recursive arm walk of at most 16 nodes per arm; no new
+pass, module, primitive, or assembler change. Rejected alternatives: changing
+workload source is forbidden; speculative loads or calls in arms are rejected
+because they can trap or change effects; changing tail-position lowering is
+rejected because the hot shape is value position; a new primitive, SIMD,
+memchr, or thread is unnecessary for this ratio gap. Falsifier: any output
+difference or trap on the probe or workloads, any unmasked or effecting arm
+lowered to `select`, any non-selectable `if` changed, or `T-W5` ratios still
+above 1.05x after measurement. If the ratios remain above 1.05x, record the
+honest remaining gap and do not weaken the target.
+
+Planned gate arms: `K14a` rotation, retained k13 copy identity and pins, exact
+53-file current list, two-module allowlist plus 17 unchanged compiler source
+files, stdlib hashes, fixed-point chain, compiler/workload `--check`, and
+fire-on-fault arms; `K14b` structural `select` guard on the probe and
+`sort_map`, non-safe branch/block preservation, parent k13 before-failing, and
+three fault compilers (disabled, swapped operands, overbroad load/effecting
+arm) compiled, linked, run, and rejected; `K14c` probe parent/child parity,
+inherited probes and five workload sources output parity, compiled-probe
+Valgrind, interposer and host-skip pins, parity guards, and corrupted/permissive
+fault compilers; `K14d` findings, docs, root, milestone, progress, and workload
+policy positive and fire-on-fault arms.
+
+As-built outcome: the change is confined to `current/lib/cmp/emit.talma`
+(sha256 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`)
+and `current/lib/cmp/bytes.talma` (sha256
+`468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, and the
+other 16 `current/lib/cmp/*.talma` modules stay byte-identical to
+`tiers/talma_k13/` (17 unchanged compiler source files including
+`current/src/compiler.talma`). `current/frozen.clif` is 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`; fixed
+point from parent seed `tiers/talma_k13/frozen.clif` gives `clif_A` 1339587
+bytes sha256 `398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031`,
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, and A/B
+self-emit equal to the seed. New probe
+`current/test/k14_select_probe.talma` has expected stdout the 10-byte stream
+`K14 PROBE\n` and exit 0; parent k13 CLIF is 16861 bytes sha256
+`54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e` and
+child k14 CLIF is 16491 bytes sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`.
+
+Corrected-instrument outcomes (`T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`,
+`T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-C3`, and `T-C4` not met):
+`T-W5` is met with same-session before 0.274415 s to after 0.183057 s, C-O2
+0.257602 s, Rust 0.259745 s, T/C-O2 0.71x, T/Rust 0.70x, and output equality;
+`T-W1` remains met at 0.162792 s, T/C-O2 1.78x, T/Rust 0.82x; `T-W2` remains
+met at 0.011482 s, T/C-O2 1.20x, T/Rust 1.01x; `T-W3` remains not met at
+0.141501 s, T/C-O2 1.99x, T/Rust 2.81x; `T-W4` remains met at 0.087818 s,
+T/C-O2 0.96x, T/Rust 0.89x; extended `dir_walk` N=21 after median 0.011575 s,
+T/C-O2 1.22x, T/Rust 1.03x, floor separation 14.30x; compiler self-compile
+median moved from 0.186240 s parent to 0.185602 s child with every matched
+compiler delta within the 10% margin; `T-C1`, `T-C2`, and `T-C5` met; `T-C3`
+and `T-C4` not met under the closed `F049`/`F070` process-lifetime tradeoff.
+`F079` stays open with `rows=79`, `closure=3`, no new findings row, no timing
+threshold, and no CI timing assertion. Rotation facts: `tiers/talma_k13/` has
+52 files and copy identity 52/52 (52 pinned sha256 rows); `current/` has 53
+files; `tiers/` has 68 previous retained tiers.
+
+---
+
 # talma_k13 proposal: compiler masked byte-load peephole for the literal_search T-W1 ratio gap
 
 Gate arms `K13a`, `K13b`, `K13c`, and `K13d` cover this tier.

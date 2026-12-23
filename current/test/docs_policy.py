@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k13 tier.
+"""Static documentation policy checker for the talma_k14 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -1861,6 +1861,42 @@ K13_STALE_OUTCOME_PHRASES = (
     'records `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met',
 )
 
+K14_DOC_TOKENS = (
+    'talma_k14',
+    'tiers/talma_k13/',
+    'copy identity 52/52',
+    '68 previous retained tiers',
+    '53 files',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    'current/test/k14_select_probe.talma',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'branchless select lowering',
+    'T-W5',
+    'K14a',
+    'K14b',
+    'K14c',
+    'K14d',
+    'clif_A != clif_B',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'no CI timing assertion',
+)
+
+K14_CORRECTED_OUTCOME_TOKENS = (
+    'Corrected-instrument outcomes (`T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-C3`, and `T-C4` not met',
+    'pre-correction',
+)
+
+K14_STALE_OUTCOME_PHRASES = (
+    'The current tier is `talma_k13`',
+    'The current `talma_k13`',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1995,6 +2031,11 @@ def main():
         for stale in K13_STALE_OUTCOME_PHRASES:
             if stale in text:
                 fail(f"{label} carries stale k12 current-tier phrase: {stale}")
+        require_tokens(label, text, K14_DOC_TOKENS)
+        require_tokens(label, text, K14_CORRECTED_OUTCOME_TOKENS)
+        for stale in K14_STALE_OUTCOME_PHRASES:
+            if stale in text:
+                fail(f"{label} carries stale k13 current-tier phrase: {stale}")
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2040,7 +2081,9 @@ def main():
         f"k12_doc_tokens={len(K12_DOC_TOKENS)} "
         f"k12_outcome_tokens={len(K12_CORRECTED_OUTCOME_TOKENS)} "
         f"k13_doc_tokens={len(K13_DOC_TOKENS)} "
-        f"k13_outcome_tokens={len(K13_CORRECTED_OUTCOME_TOKENS)}"
+        f"k13_outcome_tokens={len(K13_CORRECTED_OUTCOME_TOKENS)} "
+        f"k14_doc_tokens={len(K14_DOC_TOKENS)} "
+        f"k14_outcome_tokens={len(K14_CORRECTED_OUTCOME_TOKENS)}"
     )
 
 

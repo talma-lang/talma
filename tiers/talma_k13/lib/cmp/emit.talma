@@ -1,0 +1,2570 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(export cwBuf cwMake emitProgram emitTargetMarker)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+
+; --- CodeWriter primitives -----------------------------------------------
+
+(defn cwMake ((conv CallConv) (buf i64)) i64 (tuple 0 0 conv buf))
+
+(defn cwNv   ((cw i64)) i64 (getField cw 0))
+
+(defn cwNb   ((cw i64)) i64 (getField cw 1))
+
+(defn cwConv ((cw i64)) i64 (getField cw 2))
+
+(defn cwBuf  ((cw i64)) i64 (getField cw 3))
+
+
+(defn cwWithBuf ((cw i64) (b i64)) i64
+  (tuple (cwNv cw) (cwNb cw) (cwConv cw) b))
+
+
+; Reset value-id and block-id counters; keeps the buffer.
+(defn cwReset ((cw i64) (conv CallConv)) i64
+  (tuple 0 0 conv (cwBuf cw)))
+
+
+; Allocate a fresh value-id; returns (cw', n).
+(defn cwFreshV ((cw i64)) i64
+  (let n (cwNv cw)
+    (tuple (tuple (iadd n 1) (cwNb cw) (cwConv cw) (cwBuf cw)) n)))
+
+
+; Allocate a fresh block-id; returns (cw', n).
+(defn cwFreshB ((cw i64)) i64
+  (let n (cwNb cw)
+    (tuple (tuple (cwNv cw) (iadd n 1) (cwConv cw) (cwBuf cw)) n)))
+
+
+
+; --- Buffer writers (cw -> cw') ------------------------------------------
+
+(defn cwByte ((cw i64) (b i64)) i64
+  (cwWithBuf cw (bufPush (cwBuf cw) b)))
+
+
+(defn cwCstr ((cw i64) (cstr i64)) i64
+  (cwWithBuf cw (bufPushCstr (cwBuf cw) cstr)))
+
+
+(defn cwBytes ((cw i64) (ptr i64) (n i64)) i64
+  (cwWithBuf cw (bufPushBytes (cwBuf cw) ptr n)))
+
+
+(defn cwDec ((cw i64) (n i64)) i64
+  (cwWithBuf cw (bufPushDec (cwBuf cw) n)))
+
+
+(defn cwVid ((cw i64) (n i64)) i64
+  (cwDec (cwCstr cw (addrOf clVeeName)) n))
+
+
+(defn cwBid ((cw i64) (n i64)) i64
+  (cwDec (cwCstr cw (addrOf clBlockName)) n))
+
+
+(defn cwInd ((cw i64)) i64 (cwCstr cw (addrOf clIndent)))
+
+
+
+; --- Type and convention rendering ---------------------------------------
+
+; T9 dogfood: cwTy dispatches via (match ...) on CoreType. The
+; surface text rendered (i8/i32/i64/ptr/noreturn) deliberately
+; matches what T8's parseType accepts, even though the internal
+; CoreType vocabulary is Byte/Int/Long/Ptr/Noreturn — diagnostics
+; and CLIF output stay on the surface form per audit fold-in (A).
+; The unsigned/float/boolean/char/string/unit/short variants are
+; constructively unreachable from T9's surface but appear here as
+; explicit arms so a future surface-shift tier can add their
+; renderings without restructuring this site.
+(defn cwTy ((cw i64) (ty CoreType)) i64
+  (if (ior (icmpEq (tagOf ty) (tagString))
+           (icmpEq (tagOf ty) (tagStringView)))
+      (cwCstr cw (addrOf clI64Name))
+      (match ty
+        ((Byte)     (cwCstr cw (addrOf clI8Name)))
+        ((Int)      (cwCstr cw (addrOf clI32Name)))
+        ((Long)     (cwCstr cw (addrOf clI64Name)))
+        ((Ptr)      (cwCstr cw (addrOf clI64Name)))      ; ptr -> i64 in CLIF
+        ((Noreturn) (cwCstr cw (addrOf clNoreturnName)))
+        (_          (cwCstr cw (addrOf clNoreturnName))))))
+
+
+; Render a Type as CLIF text. DataType and FnType both emit "i64"
+; (heap-pointer lowering for DataType; function-pointer-as-i64
+; for FnType). Prim unwraps via primKind and delegates to cwTy.
+;
+; **Caller invariant.** cwAnyTy renders Prim-Noreturn as
+; "noreturn" via cwTy's Noreturn arm. Callers that must NOT emit
+; "noreturn" in their output context (e.g. the function-header
+; "-> noreturn" suppression in cwFnRet, or callee-param positions
+; where Prim-Noreturn is illegal-by-elaboration) handle the
+; noreturn case upstream of the cwAnyTy call. cwWriteParamTypes
+; and cwWriteBlock0Params reach cwAnyTy for parameter positions
+; where parseOneParam's noreturn-as-param check (line ~1501)
+; already rejects Prim-Noreturn at elaboration time, so cwAnyTy
+; never sees Prim-Noreturn from those sites. cwFnRet and cwDirRet
+; check noreturn upstream and skip the cwAnyTy invocation when
+; the type is Prim-Noreturn.
+;
+; T12: FnType branch added per PROPOSAL §6. Same physical
+; lowering as DataType — FnType values are i64 function pointers.
+(defn cwAnyTy ((cw i64) (ty Type)) i64
+  (if (ior (icmpEq (tagOf ty) (tagDataType))
+           (icmpEq (tagOf ty) (tagFnType)))
+      (cwCstr cw (addrOf clI64Name))
+      (cwTy cw (primKind ty))))
+
+
+
+; T10b2b: tag-comparison via Path A.
+(defn cwConvName ((cw i64) (cv CallConv)) i64
+  (if (icmpEq (tagOf cv) (tagCcTail))
+      (cwCstr cw (addrOf clTailName))
+      (cwCstr cw (addrOf clSystemvName))))
+
+
+; Function-header return clause: empty for noreturn, else " -> <ty>".
+;
+; T10b2a: noreturn check goes through typeToEmitTag so DataType
+; returns (post-T10b2b synthesizer change) take the non-noreturn
+; arm. The non-noreturn render goes through cwAnyTy which renders
+; DataType as "i64" and Prim via cwTy.
+(defn cwFnRet ((cw i64) (ty Type)) i64
+  (if (icmpEq (typeToEmitTag ty) (tagNoreturn))
+      cw
+      (cwAnyTy (cwCstr cw (addrOf clArrowSp)) ty)))
+
+
+; Directive return clause: noreturn renders as "noreturn".
+;
+; T10b2a: same shape as cwFnRet — typeToEmitTag for the noreturn
+; gate, cwAnyTy for the non-noreturn render.
+(defn cwDirRet ((cw i64) (ty Type)) i64
+  (if (icmpEq (typeToEmitTag ty) (tagNoreturn))
+      (cwCstr cw (addrOf clNoreturnName))
+      (cwAnyTy cw ty)))
+
+
+
+; --- Bytes encoder for ;@data directives ---------------------------------
+;
+; Mirrors T0's _encodeBytes: the assembler accepts only \n \0 \\ \" plus
+; printable ASCII (0x20..0x7E) inside data literals. T1 masks the i8
+; load result to a byte before classification.
+
+(defn cwEncodeBytes ((cw i64) (ptr i64) (n i64)) i64
+  (let cw1 (cwByte cw 34)
+    (let cw2 (cwEncodeBytesGo cw1 ptr n 0)
+      (cwByte cw2 34))))
+
+
+(defn cwEncodeBytesGo ((cw i64) (ptr i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let raw (loadI8 (iadd ptr i))
+        (let b (iand raw 255)
+          (cwEncodeBytesGo (cwEncodeByte cw b) ptr n (iadd i 1))))))
+
+
+(defn cwEncodeByte ((cw i64) (b i64)) i64
+  (if (icmpEq b 10) (cwByte (cwByte cw 92) 110)
+  (if (icmpEq b 0)  (cwByte (cwByte cw 92) 48)
+  (if (icmpEq b 92) (cwByte (cwByte cw 92) 92)
+  (if (icmpEq b 34) (cwByte (cwByte cw 92) 34)
+      (cwByte cw b))))))
+
+
+
+; --- Single-instruction emitters ----------------------------------------
+;
+; Each helper emits exactly one .clif line and returns either a fresh
+; (cw', vid) for value-producing instructions or just cw' for statements.
+; cstr arguments are null-terminated; the convention is that operator
+; cstrs that precede an operand carry their trailing space (e.g.
+; "iadd ", "load.i64 ").
+
+; "    vR = iconst.i64 N\n" -> (cw, R). T3 dogfoods destructuring let
+; here as the existence proof for the new surface form.
+(defn cwiIconst ((cw i64) (n i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 (addrOf clIconstSp))
+    (let cw5 (cwDec cw4 n)
+    (let cw6 (cwByte cw5 10)
+      (tuple cw6 r)))))))))
+
+
+; "    vR = <op>vA, vB\n" -> (cw, R); op-cstr ends with a space.
+(defn cwiBinop ((cw i64) (opCstr i64) (a i64) (b i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 opCstr)
+    (let cw5 (cwVid cw4 a)
+    (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+    (let cw7 (cwVid cw6 b)
+    (let cw8 (cwByte cw7 10)
+      (tuple cw8 r)))))))))))
+
+
+; "    vR = <op>vA\n" -> (cw, R); op-cstr ends with a space.
+(defn cwiUnop ((cw i64) (opCstr i64) (a i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 opCstr)
+    (let cw5 (cwVid cw4 a)
+    (let cw6 (cwByte cw5 10)
+      (tuple cw6 r)))))))))
+
+
+; "    vR = icmp <pred> vA, vB\n" -> (cw, R); pred-cstr is e.g. "eq\0".
+(defn cwiIcmp ((cw i64) (predCstr i64) (a i64) (b i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 (addrOf clIcmpSp))
+    (let cw5 (cwCstr cw4 predCstr)
+    (let cw6 (cwByte cw5 32)
+    (let cw7 (cwVid cw6 a)
+    (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+    (let cw9 (cwVid cw8 b)
+    (let cw10 (cwByte cw9 10)
+      (tuple cw10 r)))))))))))))
+
+
+; "    vR = sextend.i64 vA\n" -> (cw, R)
+(defn cwiSextend ((cw i64) (a i64)) i64
+  (cwiUnop cw (addrOf clSextendSp) a))
+
+
+; "    vR = ireduce.<width> vA\n" -> (cw, R); width-cstr "i32\0" or "i8\0"
+(defn cwiIreduce ((cw i64) (widthCstr i64) (a i64)) i64
+  (if (sliceEqCstr (addrOf clI32Name) 3 widthCstr)
+      (cwiUnop cw (addrOf clIreduceI32Sp) a)
+      (cwiUnop cw (addrOf clIreduceI8Sp) a)))
+
+
+; "    vR = load.<width> vBase[+off]\n" -> (cw, R). off==0 omits the
+; "+0" suffix to match T0's emit.dart byte layout.
+(defn cwiLoadOff ((cw i64) (widthCstr i64) (base i64) (off i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 widthCstr)
+    (let cw5 (cwVid cw4 base)
+    (let cw6 (if (icmpEq off 0) cw5 (cwDec (cwByte cw5 43) off))
+    (let cw7 (cwByte cw6 10)
+      (tuple cw7 r))))))))))
+
+
+; "    store.<width> vVal, vBase[+off]\n" -> cw'
+(defn cwiStoreOff ((cw i64) (widthCstr i64) (val i64) (base i64) (off i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 widthCstr)
+    (let cw3 (cwVid cw2 val)
+    (let cw4 (cwCstr cw3 (addrOf clCommaSp))
+    (let cw5 (cwVid cw4 base)
+    (let cw6 (if (icmpEq off 0) cw5 (cwDec (cwByte cw5 43) off))
+      (cwByte cw6 10))))))))
+
+
+
+; --- Control-flow emitters ----------------------------------------------
+
+; "    brif vC, blockA, blockB\n"
+(defn cwcBrif ((cw i64) (vc i64) (ba i64) (bb i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clBrifSp))
+    (let cw3 (cwVid cw2 vc)
+    (let cw4 (cwCstr cw3 (addrOf clCommaSp))
+    (let cw5 (cwBid cw4 ba)
+    (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+    (let cw7 (cwBid cw6 bb)
+      (cwByte cw7 10)))))))))
+
+
+; "    jump blockN\n"
+(defn cwcJump ((cw i64) (b i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 b)
+      (cwByte cw3 10)))))
+
+
+; "    jump blockN(vM)\n"
+(defn cwcJumpArg ((cw i64) (b i64) (v i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 b)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwVid cw4 v)
+    (let cw6 (cwByte cw5 41)
+      (cwByte cw6 10))))))))
+
+
+; "blockN:\n"
+(defn cwcBlockHeader ((cw i64) (b i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 58)
+      (cwByte cw2 10))))
+
+
+; "blockN(vM: i64):\n"
+(defn cwcMergeHeader ((cw i64) (b i64) (v i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 40)
+    (let cw3 (cwVid cw2 v)
+    (let cw4 (cwByte cw3 58)
+    (let cw5 (cwByte cw4 32)
+    (let cw6 (cwCstr cw5 (addrOf clI64Name))
+    (let cw7 (cwByte cw6 41)
+    (let cw8 (cwByte cw7 58)
+      (cwByte cw8 10))))))))))
+
+
+; "    return vV\n"
+(defn cwcReturn ((cw i64) (v i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clReturnSp))
+    (let cw3 (cwVid cw2 v)
+      (cwByte cw3 10)))))
+
+
+; "    trap user1\n"
+(defn cwcTrap ((cw i64)) i64
+  (cwCstr cw (addrOf clTrapLine)))
+
+
+
+; --- Pre-scan: collect fn / data references in first-seen order ---------
+
+(defn nameref ((np i64) (nl i64)) i64 (tuple np nl))
+
+(defn nrNp ((r i64)) i64 (getField r 0))
+
+(defn nrNl ((r i64)) i64 (getField r 1))
+
+
+(defn namerefFind ((lst i64) (np i64) (nl i64)) i64
+  (namerefFindGo lst np nl 0 (listLen lst)))
+
+
+(defn namerefFindGo ((lst i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      -1
+      (let r (listGet lst i)
+        (if (sliceEq np nl (nrNp r) (nrNl r))
+            i
+            (namerefFindGo lst np nl (iadd i 1) n)))))
+
+
+(defn namerefAdd ((lst i64) (np i64) (nl i64)) i64
+  (if (icmpGe (namerefFind lst np nl) 0)
+      lst
+      (listPush lst (nameref np nl))))
+
+
+; Walk a Term, accumulating fn and data refs. Returns (fns', data') as
+; a 2-tuple. Pre-order, left-to-right; (tuple ...) implicitly references
+; malloc, matching T0.
+;
+; T7 dogfood: this defn pattern-matches each Term variant via (match ...)
+; and inlines the per-shape recursion that was scattered across
+; collectRefsLet / collectRefsIf / collectRefsSwitch / collectRefsCall /
+; collectRefsTuple in T6. The default _ arm is mandatory at T7 (every
+; Term variant is enumerated above; the arm is runtime-unreachable).
+(defn collectRefs ((t Term) (fns i64) (data i64)) i64
+  (match t
+    ((TLitInt _)        (tuple fns data))
+    ((TVar _ _)         (tuple fns data))
+    ((TLet _ _ val body)
+      (let (fns1 data1) (collectRefs val fns data)
+        (collectRefs body fns1 data1)))
+    ((TIf cond th el)
+      (let (fns1 data1) (collectRefs cond fns data)
+        (let (fns2 data2) (collectRefs th fns1 data1)
+          (collectRefs el fns2 data2))))
+    ((TCall np nl args n)
+      (let fns2 (namerefAdd fns np nl)
+        (collectRefsArgs args n 0 fns2 data)))
+    ((TTailCall np nl args n)
+      (let fns2 (namerefAdd fns np nl)
+        (collectRefsArgs args n 0 fns2 data)))
+    ((TSwitch scr cases n def)
+      (let (fns1 data1) (collectRefs scr fns data)
+        (let (fns2 data2) (collectRefsCases cases n 0 fns1 data1)
+          (collectRefs def fns2 data2))))
+    ((TTuple els n)
+      (let fns2 (namerefAdd fns (addrOf clMallocName) 6)
+        (collectRefsArgs els n 0 fns2 data)))
+    ((TGetField tup _)  (collectRefs tup fns data))
+    ((TAddrOf np nl)    (tuple fns (namerefAdd data np nl)))
+    ((TBuiltin np nl args n)
+      (let fns1 (if (sliceEqCstr np nl (addrOf biStringByte))
+                         (namerefAdd fns (addrOf strByteName) 12)
+                         (if (sliceEqCstr np nl (addrOf biStringCopy))
+                         (namerefAdd fns (addrOf strCopyName) 12)
+                         (if (sliceEqCstr np nl (addrOf biViewByte))
+                         (namerefAdd fns (addrOf viewByteName) 13)
+                         (if (sliceEqCstr np nl (addrOf biStringSlice))
+                         (namerefAdd fns (addrOf strViewName) 12)
+                         (if (sliceEqCstr np nl (addrOf biViewSlice))
+                         (namerefAdd fns (addrOf viewSliceName) 14)
+                         (if (sliceEqCstr np nl (addrOf biBytesValid))
+                         (namerefAdd fns (addrOf u8BytesValidName) 15)
+                         (if (sliceEqCstr np nl (addrOf biStringValid))
+                         (namerefAdd fns (addrOf u8StrValidName) 13)
+                         (if (sliceEqCstr np nl (addrOf biViewValid))
+                         (namerefAdd fns (addrOf u8ViewValidName) 14)
+                         (if (sliceEqCstr np nl (addrOf biStringCopyValid))
+                         (namerefAdd fns (addrOf u8StrCopyValidName) 17)
+                         (if (sliceEqCstr np nl (addrOf biUtf8DecodeAt))
+                         (namerefAdd fns (addrOf u8Utf8DecodeAtName) 17)
+                         (if (sliceEqCstr np nl (addrOf biViewDecodeAt))
+                         (namerefAdd fns (addrOf u8ViewDecodeAtName) 17)
+                         (if (sliceEqCstr np nl (addrOf biUtf8ScalarLen))
+                         (namerefAdd fns (addrOf u8Utf8ScalarLenName) 18)
+                         (if (sliceEqCstr np nl (addrOf biUtf8Encode))
+                         (namerefAdd fns (addrOf u8Utf8EncodeName) 15)
+                         (if (sliceEqCstr np nl (addrOf biFormatInt))
+                         (namerefAdd fns (addrOf u8FormatIntName) 14)
+                         (if (sliceEqCstr np nl (addrOf biFormatScalar))
+                         (namerefAdd fns (addrOf u8FormatScalarName) 17)
+                         fns)))))))))))))))
+        (collectRefsArgs args n 0 fns1 data)))
+    ; T11: TFnRef adds the named function to fnRefs so emitFnDecls
+    ; produces fnN = %name sigN; the func_addr.i64 emit then
+    ; references the fnN. TCallIndirect / TTailCallIndirect walk
+    ; the callee Term plus the args; the callee's fn references
+    ; bubble up through the recursive collectRefs call.
+    ;
+    ; T13 (P2): TFnRef now wraps the func_addr.i64 in a 1-slot
+    ; closure record (slot 0 = fn-ptr, no captures). The
+    ; closure record allocation calls malloc, so register the
+    ; malloc reference too — same shape as TTuple's
+    ; collectRefs arm.
+    ((TFnRef np nl)
+      (let fns1 (namerefAdd fns np nl)
+        (let fns2 (namerefAdd fns1 (addrOf clMallocName) 6)
+          (tuple fns2 data))))
+    ((TCallIndirect callee args n)
+      (let (fns1 data1) (collectRefs callee fns data)
+        (collectRefsArgs args n 0 fns1 data1)))
+    ((TTailCallIndirect callee args n)
+      (let (fns1 data1) (collectRefs callee fns data)
+        (collectRefsArgs args n 0 fns1 data1)))
+    ; T12 PROPOSAL §3.4: TLambda adds the lifted name (np, nl)
+    ; to fnRefs so the enclosing defn's emitFnDecls produces
+    ; the corresponding sigN/fnN pair; emit's TLambda arm then
+    ; emits func_addr.i64 against that fnN. The lambda's BODY
+    ; is NOT walked here — the body becomes its own CLIF
+    ; function (registered by liftLambdas) with its own
+    ; collectRefs invocation when emit visits the lifted defn.
+    ;
+    ; T13 (P2): emitLambdaValue now allocates a closure record
+    ; (slot 0 = fn-ptr, slots 1..N = capture vids), which
+    ; calls malloc. Register malloc — same shape as TTuple
+    ; and the TFnRef arm.
+    ((TLambda np nl _ _ _ _ _ _ _ _)
+      (let fns1 (namerefAdd fns np nl)
+        (let fns2 (namerefAdd fns1 (addrOf clMallocName) 6)
+          (tuple fns2 data))))
+    (_                  (tuple fns data))))
+   ; mandatory default per T7; unreachable
+
+(defn collectRefsCases ((cases i64) (n i64) (i i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let (fns1 data1) (collectRefs (caseBody c) fns data)
+          (collectRefsCases cases n (iadd i 1) fns1 data1)))))
+
+
+(defn collectRefsArgs ((args i64) (n i64) (i i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (fns1 data1) (collectRefs a fns data)
+          (collectRefsArgs args n (iadd i 1) fns1 data1)))))
+
+
+
+; --- Ctx and Env ---------------------------------------------------------
+
+; T12: emitCtx widens to carry feenv (function-type emit env)
+; and paramSigs (the per-defn list of FnType parameter types
+; whose sigref-only declarations live in the preamble).
+;
+; feenv is set once at emitFunction's prologue for FnType-typed
+; parameters and stays read-only during body emit. T12 doesn't
+; let-bind lambda values; that case extends feenv per let, which
+; would require threading the env through emitTailLet /
+; emitValueLet rather than holding it in ctx. The threading is
+; a mechanical extension a future tier (T13 or later) lands when
+; substrate demands it; ctx-only is the option-preserving choice
+; for T12 because deferral imposes no ongoing threading cost
+; (per [[feedback-option-preservation-not-deferral]]).
+; T13 extends emitCtx with two fields:
+;
+;   - capturesTable: a list of Param 3-tuples (np, nl, type)
+;     describing the current defn's captured names in slot
+;     order. Slot 0 of the closure record is the function
+;     pointer; slot i+1 is captures[i]. emitValue's TVar arm
+;     consults capturesTable to dispatch captured-name reads
+;     to closure-slot loads. Empty for user defns and
+;     no-capture lifted defns.
+;
+;   - closureVid: the vid bound to __closure inside the
+;     current defn, or -1 if takesClosure=0 (i.e. the defn
+;     doesn't accept a closure pointer). When closureVid is
+;     non-negative, captured-name TVar reads load from
+;     (loadI64 (iadd closureVid (slot * 8))) where slot is
+;     1-indexed (slot 0 holds the fn-ptr; captures live at
+;     slot 1 onward).
+; R2 (A4): emitCtx widens with `vt` (the variant table), threaded from main through
+; emitProgram/emitDefns/emitFunction. emitTuple reads it via ecVt to fork ctor_id placement
+; on recursive-ness (vtTypeIsRecursive) and to derive the type_tag (vtTypeTag). vt is the
+; single bundle — recursive-ness and type_tag both derive from it, so no separate precomputed
+; map is threaded (per the audit's one-slot refinement). Read-only on the emit path.
+; T22: ec widens with three fields for self-tail-call → loop conversion:
+;   enclNp/enclNl — the ENCLOSING function's name slice. emitTailTailcall
+;     compares the callee (np,nl) against this to detect a self-tail-call.
+;     (ecSig is the FnSig only — it carries no name; the enclosing identity
+;     must be threaded explicitly. PROPOSAL §1a.)
+;   loopHdr — the loop-header block id when this defn is loop-converted, or
+;     -1 when it is not (the sentinel; emitTailTailcall takes the return_call
+;     path on -1). Allocated in emitFunction after the prologue once the
+;     pre-scan proves the body contains a self-direct-tail-call.
+(defn emitCtx ((sig FnSig) (unit i64) (fns i64) (data i64) (feenv i64) (paramSigs i64) (capturesTable i64) (closureVid i64) (vt i64) (enclNp i64) (enclNl i64) (loopHdr i64)) i64
+  (tuple sig unit fns data feenv paramSigs capturesTable closureVid vt enclNp enclNl loopHdr))
+
+
+(defn ecSig            ((c i64)) i64 (getField c 0))
+
+(defn ecProg           ((c i64)) i64 (getField c 1))
+
+(defn ecFns            ((c i64)) i64 (getField c 2))
+
+(defn ecData           ((c i64)) i64 (getField c 3))
+
+(defn ecFeenv          ((c i64)) i64 (getField c 4))
+
+(defn ecParamSigs      ((c i64)) i64 (getField c 5))
+
+(defn ecCapturesTable  ((c i64)) i64 (getField c 6))
+
+(defn ecClosureVid     ((c i64)) i64 (getField c 7))
+
+(defn ecVt             ((c i64)) i64 (getField c 8))
+
+(defn ecEnclNp         ((c i64)) i64 (getField c 9))
+
+(defn ecEnclNl         ((c i64)) i64 (getField c 10))
+
+(defn ecLoopHdr        ((c i64)) i64 (getField c 11))
+
+
+; T22: rebuild a ctx with the loop-header block id set (used by emitFunction's
+; eligible path after blockL is allocated; all other fields copied through).
+(defn ecWithLoop ((c i64) (loopHdr i64)) i64
+  (emitCtx (ecSig c) (ecProg c) (ecFns c) (ecData c) (ecFeenv c)
+           (ecParamSigs c) (ecCapturesTable c) (ecClosureVid c) (ecVt c)
+           (ecEnclNp c) (ecEnclNl c) loopHdr))
+
+
+(defn eenvEmpty () i64 0)
+
+
+(defn eenvExtend ((parent i64) (np i64) (nl i64) (vid i64)) i64
+  (tuple parent np nl vid))
+
+
+; Returns the value-id, or -1 if not bound (elaborator bug).
+(defn eenvLookup ((env i64) (np i64) (nl i64)) i64
+  (if (icmpEq env 0)
+      -1
+      (if (sliceEq np nl (getField env 1) (getField env 2))
+          (getField env 3)
+          (eenvLookup (getField env 0) np nl))))
+
+
+; --- T12 emit-time function-type environment (feenv) ------------------
+;
+; PROPOSAL §2.3 E2 + §13/§14 substrate findings: F1 (first-class
+; function values) means TCallIndirect callees can be TVars
+; resolving to FnType-typed bindings, not just TFnRefs. T11.A's
+; emit path assumed every TCallIndirect callee is a TFnRef
+; (line 3984 walks tFnRefNp/Nl directly).
+;
+; feenv is a cons-list parallel to eenv carrying the FnSig of
+; every FnType-typed binding visible at emit time:
+;
+;   - **FnType-typed parameters.** Bound at emitFunction's
+;     prologue. The param is itself the function pointer (no
+;     underlying lifted-name; the param IS the value). A sigref-
+;     only declaration ("sigN = ..." with no paired "fnN = ...")
+;     lives in the function's preamble — see paramSigs below.
+;
+;   - **let-bound TFnRef values.** Bound when emitTailLet /
+;     emitValueLet visits a TLet whose val is a TFnRef. The
+;     underlying name is in fnRefs; the sigIdx is namerefFind
+;     against fnRefs. The FnSig comes from fnFind on programFns.
+;
+; Cells carry (parent, np, nl, sigIdx, sig). sigIdx indexes the
+; combined sigref namespace at the call site (fnRefs first, then
+; paramSigs); see emitFunction's preamble emit logic.
+
+(defn feenvEmpty () i64 0)
+
+
+(defn feenvExtend ((parent i64) (np i64) (nl i64) (sigIdx i64) (sig FnSig)) i64
+  (tuple parent np nl sigIdx sig))
+
+
+; Returns the (sigIdx, sig) tuple, or 0 if not bound. The 0
+; sentinel is safe because a successful lookup yields an
+; (sigIdx, sig) heap tuple whose pointer is always nonzero.
+(defn feenvLookup ((fenv i64) (np i64) (nl i64)) i64
+  (if (icmpEq fenv 0)
+      0
+      (if (sliceEq np nl (getField fenv 1) (getField fenv 2))
+          (tuple (getField fenv 3) (getField fenv 4))
+          (feenvLookup (getField fenv 0) np nl))))
+
+
+
+; --- Coercion ------------------------------------------------------------
+
+; Coerce an i64 vid to the target type. Returns (cw, vid). T9 escape
+; hatch: target is a Type wrapper (Prim) at T9 for callee-arg
+; positions; this site dispatches on the inner CoreType tag.
+;
+; T10b2a: dispatch goes through typeToEmitTag so DataType targets
+; (post-T10b2b parameter migrations) take the Long-equivalent
+; pass-through arm.
+(defn cwiCoerceFromI64 ((cw i64) (vid i64) (target Type)) i64
+  (let tt (typeToEmitTag target)
+    (if (icmpEq tt (tagLong))
+        (tuple cw vid)
+    (if (icmpEq tt (tagPtr))
+        (tuple cw vid)
+    (if (icmpEq tt (tagInt))
+        (cwiUnop cw (addrOf clIreduceI32Sp) vid)
+        (cwiUnop cw (addrOf clIreduceI8Sp) vid))))))
+
+
+
+; --- Renderers for callee signatures and decl preambles -----------------
+
+; Write a callee signature: "(t1, t2)<ret> <conv>"
+(defn cwWriteCallSig ((cw i64) (csig i64)) i64
+  (let cw1 (cwByte cw 40)
+    (let cw2 (cwWriteParamTypes cw1 (fnSigParams csig)
+                                    0 (listLen (fnSigParams csig)))
+    (let cw3 (cwByte cw2 41)
+    (let cw4 (cwFnRet cw3 (fnSigRet csig))
+    (let cw5 (cwByte cw4 32)
+      (cwConvName cw5 (fnSigConv csig))))))))
+
+
+; T13 (P2): write a callee signature with a synthetic leading
+; Ptr param. Used at every site where the rendered sigref
+; describes a TCallIndirect call shape — fnRefs entries whose
+; DefnEntry has takesClosure=1, and paramSigs entries
+; (FnType-typed parameters always go through indirect calls
+; under R1).
+;
+; Shape: "(i64, t1, t2)<ret> <conv>" — leading "i64" is the
+; closure pointer rendering (Ptr lowers to i64 in CLIF). When
+; the user's params list is empty, the rendering is just
+; "(i64)<ret> <conv>" (no comma-separator).
+(defn cwWriteCallSigWithPtr ((cw i64) (csig i64)) i64
+  (let cw1 (cwByte cw 40)
+    (let cw2 (cwCstr cw1 (addrOf clI64Name))
+      (let n (listLen (fnSigParams csig))
+        (let cw3 (if (icmpEq n 0)
+                     cw2
+                     (cwCstr cw2 (addrOf clCommaSp)))
+          (let cw4 (cwWriteParamTypes cw3 (fnSigParams csig) 0 n)
+            (let cw5 (cwByte cw4 41)
+              (let cw6 (cwFnRet cw5 (fnSigRet csig))
+                (let cw7 (cwByte cw6 32)
+                  (cwConvName cw7 (fnSigConv csig)))))))))))
+
+
+; T10b2a: param-type rendering goes through cwAnyTy so DataType
+; param types (post-T10b2b parameter migrations) render as "i64".
+; Prim-Noreturn at this site is illegal-by-elaboration
+; (parseOneParam at line ~1501 rejects it), so cwAnyTy's caller
+; invariant holds.
+(defn cwWriteParamTypes ((cw i64) (params i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let p (listGet params i)
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+          (cwWriteParamTypes (cwAnyTy cw1 (pTy p)) params (iadd i 1) n)))))
+
+
+; Look up the externness of a data symbol (for symbol vs symbol-colocated).
+(defn isDataExtern ((tbl i64) (np i64) (nl i64)) i64
+  (let e (dataFind tbl np nl)
+    (if (icmpEq e 0) 0 (dataEntryIsExtern e))))
+
+
+; "    gvN = symbol [colocated] %name\n"  for each data ref.
+(defn emitDataDecls ((cw i64) (refs i64) (unit i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let r (listGet refs i)
+        (let np (nrNp r)
+        (let nl (nrNl r)
+        (let isExt (isDataExtern (programData unit) np nl)
+        (let cw1 (cwInd cw)
+        (let cw2 (cwCstr cw1 (addrOf clGvName))
+        (let cw3 (cwDec cw2 i)
+        (let cw4 (cwCstr cw3 (addrOf clEqSp))
+        (let cw5 (if (icmpEq isExt 1)
+                     (cwCstr cw4 (addrOf clSymbolPct))
+                     (cwCstr cw4 (addrOf clSymbolClPct)))
+        (let cw6 (cwBytes cw5 np nl)
+        (let cw7 (cwByte cw6 10)
+          (emitDataDecls cw7 refs unit (iadd i 1) n))))))))))))))
+
+
+; "    sigN = (...) <ret> <conv>\n    fnN = %name sigN\n"
+;
+; T13 (P2): the sigN shape includes a synthetic leading Ptr
+; if the corresponding DefnEntry has takesClosure=1. The
+; emitted CLIF function declaration (rendered separately at
+; emitFunction-time) prepends the same synthetic Ptr to its
+; block0 params, so the fn0/sig0 pairing matches. Per
+; audit-resolved 2026-05-21 (a): emitFnDecls reads
+; programDefns by name to consult the takesClosure flag.
+; Externs (which never have a DefnEntry) keep their
+; user-visible signatures unchanged; they're never
+; TFnRef-reachable per T13's substrate.
+(defn emitFnDecls ((cw i64) (refs i64) (unit i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let r (listGet refs i)
+        (let np (nrNp r)
+        (let nl (nrNl r)
+        (let entry (fnFind (programFns unit) np nl)
+        (let csig (fnEntrySig entry)
+        (let takesClosure (defnTakesClosureByName (programDefns unit) np nl)
+        (let cw1 (cwInd cw)
+        (let cw2 (cwCstr cw1 (addrOf clSigName))
+        (let cw3 (cwDec cw2 i)
+        (let cw4 (cwCstr cw3 (addrOf clEqSp))
+        (let cw5 (if (icmpEq takesClosure 1)
+                     (cwWriteCallSigWithPtr cw4 csig)
+                     (cwWriteCallSig cw4 csig))
+        (let cw6 (cwByte cw5 10)
+        (let cw7 (cwInd cw6)
+        (let cw8 (cwCstr cw7 (addrOf clFnName))
+        (let cw9 (cwDec cw8 i)
+        (let cwa (cwCstr cw9 (addrOf clEqSp))
+        (let cwb (cwByte cwa 37)
+        (let cwc (cwBytes cwb np nl)
+        (let cwd (cwByte cwc 32)
+        (let cwe (cwCstr cwd (addrOf clSigName))
+        (let cwf (cwDec cwe i)
+        (let cwg (cwByte cwf 10)
+          (emitFnDecls cwg refs unit (iadd i 1) n)))))))))))))))))))))))))
+
+
+; T13 (P2): look up takesClosure for a defn by name. Returns
+; 0 if no DefnEntry matches (extern-only, no user/lifted defn
+; with this name). Walks programDefns linearly — same shape
+; as fnFind / dataFind. Substrate cost: O(programDefns
+; length) per emitFnDecls iteration; bounded.
+(defn defnTakesClosureByName ((defns i64) (np i64) (nl i64)) i64
+  (defnTakesClosureByNameGo defns np nl 0 (listLen defns)))
+
+
+(defn defnTakesClosureByNameGo ((defns i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let de (listGet defns i)
+        (if (sliceEq np nl (defnEntryNp de) (defnEntryNl de))
+            (defnEntryTakesClosure de)
+            (defnTakesClosureByNameGo defns np nl (iadd i 1) n)))))
+
+
+
+; --- Builtin op dispatch -------------------------------------------------
+;
+; Returns the cstr of the Cranelift mnemonic (with trailing space) for a
+; binary builtin op, or 0 if not a binary op. We compare by slice against
+; each known op name.
+
+(defn opBinaryCstr ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biIadd))    (addrOf clIaddSp)
+  (if (sliceEqCstr np nl (addrOf biIsub))    (addrOf clIsubSp)
+  (if (sliceEqCstr np nl (addrOf biImul))    (addrOf clImulSp)
+  (if (sliceEqCstr np nl (addrOf biIdiv))    (addrOf clSdivSp)
+  (if (sliceEqCstr np nl (addrOf biIrem))    (addrOf clSremSp)
+  (if (sliceEqCstr np nl (addrOf biIand))    (addrOf clBandSp)
+  (if (sliceEqCstr np nl (addrOf biIor))     (addrOf clBorSp)
+  (if (sliceEqCstr np nl (addrOf biIxor))    (addrOf clBxorSp)
+  (if (sliceEqCstr np nl (addrOf biIshl))    (addrOf clIshlSp)
+  (if (sliceEqCstr np nl (addrOf biIshr))    (addrOf clSshrSp)
+  (if (sliceEqCstr np nl (addrOf biIushr))   (addrOf clUshrSp)
+      0))))))))))))
+
+
+; Returns the icmp predicate cstr for a comparison op, or 0 if not one.
+(defn opIcmpCstr ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biIcmpEq)) (addrOf clCmpEq)
+  (if (sliceEqCstr np nl (addrOf biIcmpNe)) (addrOf clCmpNe)
+  (if (sliceEqCstr np nl (addrOf biIcmpLt)) (addrOf clCmpSlt)
+  (if (sliceEqCstr np nl (addrOf biIcmpLe)) (addrOf clCmpSle)
+  (if (sliceEqCstr np nl (addrOf biIcmpGt)) (addrOf clCmpSgt)
+  (if (sliceEqCstr np nl (addrOf biIcmpGe)) (addrOf clCmpSge)
+      0)))))))
+
+
+; Returns 0=not-load, 1=i8, 2=i32, 3=i64, 4=ptr (treated as i64).
+(defn opLoadKind ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biLoadI8))  1
+  (if (sliceEqCstr np nl (addrOf biLoadI32)) 2
+  (if (sliceEqCstr np nl (addrOf biLoadI64)) 3
+  (if (sliceEqCstr np nl (addrOf biLoadPtr)) 4
+      0)))))
+
+
+(defn opStoreKind ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf biStoreI8))  1
+  (if (sliceEqCstr np nl (addrOf biStoreI32)) 2
+  (if (sliceEqCstr np nl (addrOf biStoreI64)) 3
+  (if (sliceEqCstr np nl (addrOf biStorePtr)) 4
+      0)))))
+
+
+
+; --- Forward declaration: emit-value and emit-tail are mutually recursive
+;     across the if/switch/let/call/builtin shapes. T1's two-pass elab
+;     collects all signatures first, so source order doesn't matter -- we
+;     can list helpers in the order most useful for reading.
+
+
+; --- Value-position emit -------------------------------------------------
+;
+; (cw, env, ctx, t) -> (cw', vid)
+
+; Two distinct trap arms below: TTailCall is an elaborator-bug guard
+; (the elaborator should never produce a tail-call Term in a context
+; that flows to emitValue; tail calls go through emitTail). The
+; mandatory _ arm is the structural-impossibility backstop required
+; by T7's mandate -- every Term variant is enumerated above, so this
+; is unreachable, but T7 requires the arm exist. Both bodies are
+; (cwcTrap cw) but for distinct reasons; preserved as a documented
+; invariant rather than redundancy.
+; T13 (P2): TVar value-position emit. Dispatches on whether
+; the name is a captured name (in the per-defn captures table
+; recorded on ctx) or a regular eenv binding.
+;
+; Captured names lower to a slot read against the closure
+; pointer: (loadI64 (iadd closureVid (slot+1)*8)) — slot 0
+; holds the function pointer; captures[i] is at slot i+1 of
+; the closure record. The +1 offset bakes the function-
+; pointer slot into the address arithmetic.
+;
+; Regular bindings lower to a plain eenv lookup (T1+ path).
+(defn emitTVarValue ((cw i64) (env i64) (ctx i64) (np i64) (nl i64)) i64
+  (let captures (ecCapturesTable ctx)
+    (let slot (capturesTableSlot captures np nl 0 (listLen captures))
+      (if (icmpGe slot 0)
+          ; Captured name → closure-slot load.
+          (let closureVid (ecClosureVid ctx)
+            (cwiLoadOff cw (addrOf clLoadI64Sp) closureVid
+                         (imul (iadd slot 1) 8)))
+          ; Regular eenv binding.
+          (tuple cw (eenvLookup env np nl))))))
+
+
+; Look up a captured name's slot index in the captures table.
+; Returns -1 if not found. Captures are stored as Param 3-tuples
+; (np, nl, type); the slot index is the position in the list
+; (slot 0 of the closure record holds the fn-ptr, so capture[i]
+; lives at closure-slot i+1 — the +1 is applied at the call
+; site, not here).
+(defn capturesTableSlot ((captures i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      -1
+      (let p (listGet captures i)
+        (if (sliceEq np nl (pNp p) (pNl p))
+            i
+            (capturesTableSlot captures np nl (iadd i 1) n)))))
+
+
+(defn emitValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (match t
+    ((TLitInt value)             (cwiIconst cw value))
+    ((TVar np nl)                (emitTVarValue cw env ctx np nl))
+    ((TLet _ _ _ _)              (emitValueLet cw env ctx t))
+    ((TIf _ _ _)                 (emitValueIf cw env ctx t))
+    ((TCall _ _ _ _)             (emitCallValue cw env ctx t))
+    ; Elaborator bug if reached: TTailCall belongs in tail position.
+    ((TTailCall _ _ _ _)         (tuple (cwcTrap cw) 0))
+    ((TSwitch _ _ _ _)           (emitValueSwitch cw env ctx t))
+    ((TTuple _ _)                (emitTuple cw env ctx t))
+    ((TGetField tup idx)
+      (let (cw1 base) (emitValue cw env ctx tup)
+        (cwiLoadOff cw1 (addrOf clLoadI64Sp) base (imul idx 8))))
+    ((TAddrOf _ _)               (emitAddrof cw ctx t))
+    ((TBuiltin _ _ _ _)          (emitBuiltin cw env ctx t))
+    ; T11: TFnRef emits func_addr.i64 fnN; TCallIndirect emits
+    ; call_indirect against a sigref. TTailCallIndirect belongs
+    ; in tail position; reaching it here is an elaborator bug.
+    ((TFnRef _ _)                (emitFnRef cw ctx t))
+    ((TCallIndirect _ _ _)       (emitCallIndirectValue cw env ctx t))
+    ((TTailCallIndirect _ _ _)   (tuple (cwcTrap cw) 0))
+    ; T12: TLambda lowers to func_addr.i64 against the lifted
+    ; defn's name (registered by liftLambdas in programFns and
+    ; added to the enclosing defn's fnRefs by collectRefs).
+    ((TLambda _ _ _ _ _ _ _ _ _ _)   (emitLambdaValue cw env ctx t))
+    ; Structurally unreachable; mandatory per T7 §2b.
+    (_                           (tuple (cwcTrap cw) 0))))
+
+
+(defn emitValueLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
+    (emitValue cw1
+                (eenvExtend env (tLetNp t) (tLetNl t) v)
+                ctx
+                (tLetBody t))))
+
+
+(defn emitValueIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
+    (let (cw2 bThen)  (cwFreshB cw1)
+    (let (cw3 bElse)  (cwFreshB cw2)
+    (let (cw4 bMerge) (cwFreshB cw3)
+    (let cw5 (cwcBrif cw4 vc bThen bElse)
+    (let cw6 (cwcBlockHeader cw5 bThen)
+    (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
+    (let cw8 (cwcJumpArg cw7 bMerge vt)
+    (let cw9 (cwcBlockHeader cw8 bElse)
+    (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
+    (let cwb (cwcJumpArg cwa bMerge ve)
+    (let (cwc vM)     (cwFreshV cwb)
+    (let cwd (cwcMergeHeader cwc bMerge vM)
+      (tuple cwd vM)))))))))))))))
+
+
+; Switch in value position: sequential icmp+brif, then case bodies and
+; default each jump to a merge block carrying the value.
+(defn emitValueSwitch ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let scr   (tSwitchScr t)
+    (let cases (tSwitchCases t)
+    (let n     (tSwitchN t)
+    (let def   (tSwitchDef t)
+    (let (cw1 vs)     (emitValue cw env ctx scr)
+    (let (cw2 cbs)    (allocBlocks cw1 n)
+    (let (cw3 defB)   (cwFreshB cw2)
+    (let (cw4 mergeB) (cwFreshB cw3)
+    (let cw5 (emitSwitchChain cw4 vs cases n 0 cbs defB)
+    (let cw6 (emitSwitchCasesValue cw5 env ctx cases n 0 cbs mergeB)
+    (let cw7 (cwcBlockHeader cw6 defB)
+    (let (cw8 vd)     (emitValue cw7 env ctx def)
+    (let cw9 (cwcJumpArg cw8 mergeB vd)
+    (let (cwa vM)     (cwFreshV cw9)
+    (let cwb (cwcMergeHeader cwa mergeB vM)
+      (tuple cwb vM)))))))))))))))))
+
+
+; Allocate `n` fresh block-ids; returns (cw, list-of-ints).
+(defn allocBlocks ((cw i64) (n i64)) i64
+  (allocBlocksGo cw n 0 (listNew 4)))
+
+
+(defn allocBlocksGo ((cw i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (tuple cw acc)
+      (let p (cwFreshB cw)
+        (allocBlocksGo (getField p 0) n (iadd i 1)
+                         (listPush acc (getField p 1))))))
+
+
+; The icmp-chain for a switch:
+;   for each case (i): vT = iconst.i64 tag_i; vC = icmp eq vs, vT;
+;                      brif vC, caseBlock_i, nextBlock; nextBlock:
+;   then: jump defaultBlock
+(defn emitSwitchChain ((cw i64) (vs i64) (cases i64) (n i64) (i i64) (cbs i64) (defB i64)) i64
+  (if (icmpEq i n)
+      (cwcJump cw defB)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let (cw1 tagV)  (cwiIconst cw (caseTag c))
+        (let (cw2 cmpV)  (cwiIcmp cw1 (addrOf clCmpEq) vs tagV)
+        (let (cw3 nextB) (cwFreshB cw2)
+        (let cw4 (cwcBrif cw3 cmpV (listGet cbs i) nextB)
+        (let cw5 (cwcBlockHeader cw4 nextB)
+          (emitSwitchChain cw5 vs cases n (iadd i 1) cbs defB)))))))))
+
+
+; Emit each case body (value position): "blockN:" then body, jump to merge.
+(defn emitSwitchCasesValue ((cw i64) (env i64) (ctx i64) (cases i64) (n i64) (i i64) (cbs i64) (mergeB i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let cw1 (cwcBlockHeader cw (listGet cbs i))
+          (let (cw2 v) (emitValue cw1 env ctx (caseBody c))
+            (let cw3 (cwcJumpArg cw2 mergeB v)
+              (emitSwitchCasesValue cw3 env ctx cases n (iadd i 1) cbs mergeB)))))))
+
+
+; --- Calls (value position) ----------------------------------------------
+
+; Emit args and return (cw, vid-list, n). vid-list is a heap block of n
+; i64 vid integers. Each arg is coerced to the callee's declared param
+; type.
+(defn emitCallArgs ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitCallArgsGo cw env ctx csig args n 0 buf)))
+
+
+(defn emitCallArgsGo ((cw i64) (env i64) (ctx i64) (csig i64) (args i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (cw1 raw) (emitValue cw env ctx a)
+          (let target (pTy (listGet (fnSigParams csig) i))
+          (let (cw2 v) (cwiCoerceFromI64 cw1 raw target)
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitCallArgsGo cw2 env ctx csig args n (iadd i 1) buf))))))))
+
+
+; Write "fnN(arg0, arg1, ...)" given a block of arg vid ints.
+(defn cwWriteCallTail ((cw i64) (fnIdx i64) (vids i64) (n i64)) i64
+  (let cw1 (cwCstr cw (addrOf clFnName))
+    (let cw2 (cwDec cw1 fnIdx)
+    (let cw3 (cwByte cw2 40)
+    (let cw4 (cwWriteVidList cw3 vids n 0)
+      (cwByte cw4 41))))))
+
+
+(defn cwWriteVidList ((cw i64) (vids i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+          (cwWriteVidList (cwVid cw1 v) vids n (iadd i 1))))))
+
+
+; Non-tail call in value position. Returns (cw, vid). For noreturn callees
+; the elaborator only emits TCall in tail position, so this code path is
+; never exercised on a noreturn target -- but if it were, vid=0 would
+; fall through to the surrounding context and Cranelift would reject it,
+; which is the safe failure mode.
+(defn emitCallValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let np (tCallNp t)
+    (let nl (tCallNl t)
+    (let args (tCallArgs t)
+    (let n (tCallN t)
+    (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
+    (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+    (let fnIdx (namerefFind (ecFns ctx) np nl)
+    (let ret (fnSigRet csig)
+    ; T10b2a: callee-return dispatch goes through typeToEmitTag
+    ; so a DataType-returning callee (post-T10b2b synthesizer
+    ; change) takes the wide-type "single fresh vid" arm. Was
+    ; T9 escape hatch comment.
+    (let rt (typeToEmitTag ret)
+    (if (icmpEq rt (tagNoreturn))
+        (let cw2 (cwCstr (cwInd cw1) (addrOf clCallSp))
+          (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
+            (tuple (cwByte cw3 10) 0)))
+    (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
+        ; i64 / ptr: result is a single fresh vid.
+        (let (cw2 r) (cwFreshV cw1)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 r)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallSp))
+          (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
+            (tuple (cwByte cw7 10) r)))))))
+        ; i32 / i8: emit "vRaw = call ..." then sextend.i64 to vR.
+        (let (cw2 raw) (cwFreshV cw1)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 raw)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallSp))
+          (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
+          (let cw8 (cwByte cw7 10)
+            (cwiSextend cw8 raw))))))))))))))))))))
+
+
+; --- Tuple, get-field, addr-of (value position) -------------------------
+
+; T15 F-1: emitTuple partitions on the enclosing defn's declared
+; return type (fnSigRet (ecSig ctx)). A DataType return means this
+; TTuple is a constructor body — allocate (1 + n) * 8 bytes,
+; install a refcount header at base+0, fields at base+8+, and
+; return the payload pointer base+8. Any other return type means a
+; raw scratch tuple (bufNew, listNew, lex-state, parser pp) —
+; allocate n * 8 bytes with no header and return the base, the
+; T14b shape. The partition is verified exhaustive against the
+; substrate per PROPOSAL §4.3.
+; R2′ (tier21 / A4-done-right): a constructor body (DataType return) emits the Fungal ObjectHeader,
+; UNIFORM across all headered types, ctor_id IN the header (byte-exact Fungal). Layout:
+;   [rc:u32@0 | type_tag:u32@4 | size:u32@8 | ctor_id:u32@12][field0:i64@16 | field1@24 | ...]
+; payload pointer = base+16. The tag (vids[0]) is now the header ctor_id at base+12 (NOT a payload
+; slot); fields (vids[1..]) at payload slots 0,1,... (base+16+j*8). Every tag-read routes through
+; `tagOf` = (loadI32 (isub p 4)); field accessors read slot j (shifted down 1 from A5). Cons =
+; 16 (header) + 16 (2 fields) = 32B byte-exact Fungal, peak back to C-parity. size = payload bytes
+; = (n-1)*8 (fields only; the tag is in the header).
+(defn emitTuple ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let els (tTupleEls t)
+    (let n (tTupleN t)
+    (let retTy (fnSigRet (ecSig ctx))
+    (let hdr (icmpEq (tagOf retTy) (tagDataType))
+    (let (cw1 vids)   (emitValueList cw env ctx els n)
+    ; type_tag from the parent DataType name. retTy is a Type value → its np/nl are FIELDS, which
+    ; under A4-done-right sit at payload slots 0,1 (the :7309 hand-shift site).
+    (let ttag (if hdr (vtTypeTag (ecVt ctx)
+                        (loadI64 (iadd retTy (imul (readFieldBase) 8)))
+                        (loadI64 (iadd retTy (imul (iadd (readFieldBase) 1) 8)))) 0)
+    ; alloc bytes (EMIT-side): headered A5 = 16 + n*8 (tag@slot0 + fields); A4 = 16 + (n-1)*8
+    ; (ctor_id in header, only fields in payload). Raw tuple = n*8 (unchanged).
+    (let payN (if (icmpEq (emitLayout) (layoutA4)) (isub n 1) n)
+    (let allocBytes (if hdr (iadd 16 (imul payN 8)) (imul n 8))
+    (let (cw2 sizeV)  (cwiIconst cw1 allocBytes)
+    (let mallSig (let me (fnFind (programFns (ecProg ctx))
+                                    (addrOf clMallocName) 6)
+                    (fnEntrySig me))
+    (let (cw3 argSize) (cwiCoerceFromI64 cw2 sizeV (pTy (listGet (fnSigParams mallSig) 0)))
+    (let mallIdx (namerefFind (ecFns ctx) (addrOf clMallocName) 6)
+    (let (cw4 rawPtr) (cwFreshV cw3)
+    (let cw5 (cwCstr (cwInd cw4) (addrOf clVeeName))
+    (let cw6 (cwDec cw5 rawPtr)
+    (let cw7 (cwCstr cw6 (addrOf clEqSp))
+    (let cw8 (cwCstr cw7 (addrOf clCallSp))
+    (let argBuf (let b (malloc 8) (let _ (storeI64 argSize b) b))
+    (let cw9 (cwWriteCallTail cw8 mallIdx argBuf 1)
+    (let cwa (cwByte cw9 10)
+      (if hdr
+          (emitHeaderStores cwa rawPtr vids n ttag (imul payN 8))
+          (let cwb (emitTupleStores cwa rawPtr vids n 0)
+            (tuple cwb rawPtr))))))))))))))))))))))))
+
+
+(defn emitValueList ((cw i64) (env i64) (ctx i64) (els i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitValueListGo cw env ctx els n 0 buf)))
+
+
+(defn emitValueListGo ((cw i64) (env i64) (ctx i64) (els i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let e (loadI64 (iadd els (imul i 8)))
+        (let (cw1 v) (emitValue cw env ctx e)
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitValueListGo cw1 env ctx els n (iadd i 1) buf))))))
+
+
+(defn emitTupleStores ((cw i64) (rawPtr i64) (vids i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let cw1 (cwiStoreOff cw (addrOf clStoreI64Sp) v rawPtr (imul i 8))
+          (emitTupleStores cw1 rawPtr vids n (iadd i 1))))))
+
+
+; R2 (A4): store a u32 header constant `k` at byte offset `off` from rawPtr.
+; iconst.i64 → ireduce.i32 → store.i32 (Cranelift store.i32 needs an i32 operand).
+(defn emitU32HdrStore ((cw i64) (rawPtr i64) (off i64) (k i64)) i64
+  (let (cw1 vk) (cwiIconst cw k)
+    (let (cw2 vk32) (cwiIreduce cw1 (addrOf clI32Name) vk)
+      (cwiStoreOff cw2 (addrOf clStoreI32Sp) vk32 rawPtr off))))
+
+
+; R2 (A4): store i64 payload values from vids[start..n) at base+baseOff+(j)*8.
+; Used for both layouts' fields (the field VALUES stay i64 — only header fields are u32).
+(defn emitPayloadStores ((cw i64) (rawPtr i64) (vids i64) (start i64) (n i64) (baseOff i64) (j i64)) i64
+  (if (icmpEq start n)
+      cw
+      (let v (loadI64 (iadd vids (imul start 8)))
+        (let cw1 (cwiStoreOff cw (addrOf clStoreI64Sp) v rawPtr (iadd baseOff (imul j 8)))
+          (emitPayloadStores cw1 rawPtr vids (iadd start 1) n baseOff (iadd j 1))))))
+
+
+; R2′: emit the ObjectHeader + payload, EMIT-side (gated emitLayout). Header base+0/4/8: rc=1:u32,
+; type_tag=ttag:u32, size=payBytes:u32.
+;   A5: byte 12 reserved; payload vids[0..n) i64 at base+16+i*8 (ctor_id=vids[0] @ payload slot 0).
+;   A4: ctor_id=vids[0] as u32 @ base+12; fields vids[1..n) i64 at base+16+j*8 (ctor_id in header).
+; Returns (cw, payloadPtr=base+16).
+(defn emitHeaderStores ((cw i64) (rawPtr i64) (vids i64) (n i64) (ttag i64) (payBytes i64)) i64
+  (let cwR (emitU32HdrStore cw rawPtr 0 1)               ; rc = 1
+    (let cwT (emitU32HdrStore cwR rawPtr 4 ttag)         ; type_tag
+      (let cwS (emitU32HdrStore cwT rawPtr 8 payBytes)   ; size (payload bytes)
+        (let cwBody (if (icmpEq (emitLayout) (layoutA4))
+                        ; A4: ctor_id u32 @ byte 12, fields vids[1..) @ base+16
+                        (let cwC (let v0 (loadI64 vids)
+                                   (let (cwc0 v032) (cwiIreduce cwS (addrOf clI32Name) v0)
+                                     (cwiStoreOff cwc0 (addrOf clStoreI32Sp) v032 rawPtr 12)))
+                          (emitPayloadStores cwC rawPtr vids 1 n 16 0))
+                        ; A5: full payload vids[0..) @ base+16 (tag at slot 0)
+                        (emitPayloadStores cwS rawPtr vids 0 n 16 0))
+          (let (cw4 v16) (cwiIconst cwBody 16)
+            (cwiBinop cw4 (addrOf clIaddSp) rawPtr v16)))))))
+
+
+(defn emitAddrof ((cw i64) (ctx i64) (t Term)) i64
+  (let np (tAddrOfNp t)
+    (let nl (tAddrOfNl t)
+    (let gvIdx (namerefFind (ecData ctx) np nl)
+    (let (cw1 r) (cwFreshV cw)
+    (let cw2 (cwCstr (cwInd cw1) (addrOf clVeeName))
+    (let cw3 (cwDec cw2 r)
+    (let cw4 (cwCstr cw3 (addrOf clEqSp))
+    (let cw5 (cwCstr cw4 (addrOf clSymbolValSp))
+    (let cw6 (cwCstr cw5 (addrOf clGvName))
+    (let cw7 (cwDec cw6 gvIdx)
+      (tuple (cwByte cw7 10) r))))))))))))
+
+
+
+; --- Builtins (value position) ------------------------------------------
+
+(defn emitBuiltin ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let np (tBuiltinNp t)
+    (let nl (tBuiltinNl t)
+    (let args (tBuiltinArgs t)
+    (let n (tBuiltinN t)
+      (emitBuiltinDispatch cw env ctx np nl args n))))))
+
+
+(defn emitBuiltinStringLen ((cw i64) (env i64) (ctx i64) (args i64)) i64
+  (let (cw1 base) (emitValue cw env ctx (loadI64 args))
+    (cwiLoadOff cw1 (addrOf clLoadI64Sp) base 0)))
+
+
+(defn emitBuiltinViewLen ((cw i64) (env i64) (ctx i64) (args i64)) i64
+  (let (cw1 base) (emitValue cw env ctx (loadI64 args))
+    (cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)))
+
+
+(defn emitBuiltinCallArgs ((cw i64) (env i64) (ctx i64) (args i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let (cw1 v) (emitValue cw env ctx (loadI64 (iadd args (imul i 8))))
+        (let _ (storeI64 v (iadd buf (imul i 8)))
+          (emitBuiltinCallArgs cw1 env ctx args n (iadd i 1) buf)))))
+
+
+(defn emitBuiltinStrCall ((cw i64) (env i64) (ctx i64) (helperP i64) (helperL i64)
+                            (args i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (let (cw1 vids) (emitBuiltinCallArgs cw env ctx args n 0 buf)
+      (let fnIdx (namerefFind (ecFns ctx) helperP helperL)
+        (let (cw2 r) (cwFreshV cw1)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 r)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallSp))
+          (let cw7 (cwWriteCallTail cw6 fnIdx vids n)
+            (tuple (cwByte cw7 10) r)))))))))))
+
+
+; Match `(iand (loadI8 p) 255)` and `(iand 255 (loadI8 p))` and return the
+; loadI8 address term, or 0 for any other iand shape. The width argument is
+; a TLitInt 255 and the load is a one-argument TBuiltin loadI8.
+(defn maskedByteLoadBase ((args i64) (n i64)) i64
+  (if (icmpEq n 2)
+      (let a0 (loadI64 args)
+        (let a1 (loadI64 (iadd args 8))
+          (let m1 (match a1
+                    ((TLitInt v) (if (icmpEq v 255) 1 0))
+                    (_ 0))
+            (if (icmpEq m1 1)
+                (loadI8BaseTerm a0)
+                (let m0 (match a0
+                          ((TLitInt v) (if (icmpEq v 255) 1 0))
+                          (_ 0))
+                  (if (icmpEq m0 1)
+                      (loadI8BaseTerm a1)
+                      0))))))
+      0))
+
+
+(defn loadI8BaseTerm ((t i64)) i64
+  (match t
+    ((TBuiltin np nl args n)
+      (if (iand (icmpEq n 1)
+                (sliceEqCstr np nl (addrOf biLoadI8)))
+          (loadI64 args)
+          0))
+    (_ 0)))
+
+
+(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64
+  (let (cw1 base) (emitValue cw env ctx baseTerm)
+    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))
+
+
+(defn emitBuiltinDispatch ((cw i64) (env i64) (ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
+  (let mb (if (sliceEqCstr np nl (addrOf biIand)) (maskedByteLoadBase args n) 0)
+    (if (icmpNe mb 0)
+        (emitMaskedByteLoad cw env ctx mb)
+  (let bin (opBinaryCstr np nl)
+    (if (icmpNe bin 0)
+        (emitBuiltinBinary cw env ctx bin args)
+    (if (sliceEqCstr np nl (addrOf biIneg))
+        (emitBuiltinIneg cw env ctx args)
+    (let cmp (opIcmpCstr np nl)
+      (if (icmpNe cmp 0)
+          (emitBuiltinIcmp cw env ctx cmp args)
+      (let lk (opLoadKind np nl)
+        (if (icmpNe lk 0)
+            (emitBuiltinLoad cw env ctx lk args)
+        (let sk (opStoreKind np nl)
+          (if (icmpNe sk 0)
+              (emitBuiltinStore cw env ctx sk args)
+          (if (sliceEqCstr np nl (addrOf biStringLen))
+              (emitBuiltinStringLen cw env ctx args)
+          (if (sliceEqCstr np nl (addrOf biStringByte))
+              (emitBuiltinStrCall cw env ctx (addrOf strByteName) 12 args n)
+          (if (sliceEqCstr np nl (addrOf biStringCopy))
+              (emitBuiltinStrCall cw env ctx (addrOf strCopyName) 12 args n)
+          (if (sliceEqCstr np nl (addrOf biViewLen))
+              (emitBuiltinViewLen cw env ctx args)
+          (if (sliceEqCstr np nl (addrOf biViewByte))
+              (emitBuiltinStrCall cw env ctx (addrOf viewByteName) 13 args n)
+          (if (sliceEqCstr np nl (addrOf biStringSlice))
+              (emitBuiltinStrCall cw env ctx (addrOf strViewName) 12 args n)
+          (if (sliceEqCstr np nl (addrOf biViewSlice))
+              (emitBuiltinStrCall cw env ctx (addrOf viewSliceName) 14 args n)
+              ; Should be unreachable -- elab whitelists builtins.
+              (if (sliceEqCstr np nl (addrOf biBytesValid))
+              (emitBuiltinStrCall cw env ctx (addrOf u8BytesValidName) 15 args n)
+              (if (sliceEqCstr np nl (addrOf biStringValid))
+              (emitBuiltinStrCall cw env ctx (addrOf u8StrValidName) 13 args n)
+              (if (sliceEqCstr np nl (addrOf biViewValid))
+              (emitBuiltinStrCall cw env ctx (addrOf u8ViewValidName) 14 args n)
+              (if (sliceEqCstr np nl (addrOf biStringCopyValid))
+              (emitBuiltinStrCall cw env ctx (addrOf u8StrCopyValidName) 17 args n)
+              (if (sliceEqCstr np nl (addrOf biUtf8DecodeAt))
+              (emitBuiltinStrCall cw env ctx (addrOf u8Utf8DecodeAtName) 17 args n)
+              (if (sliceEqCstr np nl (addrOf biViewDecodeAt))
+              (emitBuiltinStrCall cw env ctx (addrOf u8ViewDecodeAtName) 17 args n)
+              (if (sliceEqCstr np nl (addrOf biUtf8ScalarLen))
+              (emitBuiltinStrCall cw env ctx (addrOf u8Utf8ScalarLenName) 18 args n)
+              (if (sliceEqCstr np nl (addrOf biUtf8Encode))
+              (emitBuiltinStrCall cw env ctx (addrOf u8Utf8EncodeName) 15 args n)
+              (if (sliceEqCstr np nl (addrOf biFormatInt))
+              (emitBuiltinStrCall cw env ctx (addrOf u8FormatIntName) 14 args n)
+              (if (sliceEqCstr np nl (addrOf biFormatScalar))
+              (emitBuiltinStrCall cw env ctx (addrOf u8FormatScalarName) 17 args n)
+              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))))
+
+
+(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vb) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+      (cwiBinop cw2 opCstr va vb))))
+
+
+(defn emitBuiltinIneg ((cw i64) (env i64) (ctx i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    (cwiUnop cw1 (addrOf clInegSp) va)))
+
+
+; "vRaw = icmp <pred> a, b" then "vR = sextend.i64 vRaw".
+(defn emitBuiltinIcmp ((cw i64) (env i64) (ctx i64) (predCstr i64) (args i64)) i64
+  (let (cw1 va)  (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vb)  (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+    (let (cw3 raw) (cwiIcmp cw2 predCstr va vb)
+      (cwiSextend cw3 raw)))))
+
+
+; lk: 1=i8, 2=i32, 3=i64, 4=ptr.
+(defn emitBuiltinLoad ((cw i64) (env i64) (ctx i64) (lk i64) (args i64)) i64
+  (let (cw1 va) (emitValue cw env ctx (loadI64 args))
+    ; i64/ptr lower the same way (a single load.i64 with no sextend);
+    ; narrow widths sextend after the load.
+    (switch lk
+      ((1 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI8Sp) va 0)
+            (cwiSextend cw2 raw)))
+       (2 (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI32Sp) va 0)
+            (cwiSextend cw2 raw))))
+      (cwiLoadOff cw1 (addrOf clLoadI64Sp) va 0))))
+
+
+(defn emitBuiltinStore ((cw i64) (env i64) (ctx i64) (sk i64) (args i64)) i64
+  (let (cw1 vraw) (emitValue cw env ctx (loadI64 args))
+    (let (cw2 vptr) (emitValue cw1 env ctx (loadI64 (iadd args 8)))
+    ; For narrow stores, ireduce the value first; i64/ptr keep the raw vid.
+    (let (cw3 vval) (switch sk
+                      ((1 (cwiIreduce cw2 (addrOf clI8Name) vraw))
+                       (2 (cwiIreduce cw2 (addrOf clI32Name) vraw)))
+                      (tuple cw2 vraw))
+    (let widthCstr (switch sk
+                      ((1 (addrOf clStoreI8Sp))
+                       (2 (addrOf clStoreI32Sp)))
+                      (addrOf clStoreI64Sp))
+    (let cw4 (cwiStoreOff cw3 widthCstr vval vptr 0)
+    ; Store yields no value at the Cranelift level, but emit-value's
+    ; contract is to return a vid; we synthesize an iconst.i64 0 to
+    ; match T0's emit.dart behavior.
+      (cwiIconst cw4 0)))))))
+
+
+
+; --- T22: self-direct-tail-call pre-scan --------------------------------
+;
+; Walk the tail-position skeleton of a body deciding whether it contains a
+; direct TTailCall whose (np,nl) equals the enclosing (enp,enl). The walk
+; mirrors emitTail's descent EXACTLY — the only positions a tail call can
+; legally sit: TLet-body, TIf-both-branches, TSwitch-arms-and-default. A
+; TTailCall at the current position is the hit; every other Term shape
+; (TCall in tail position, TTailCallIndirect, leaves) is a miss — it does
+; not recurse into value-position sub-terms (a self-call buried in a
+; non-tail position is NOT loop-convertible and must stay a real call).
+;
+; Returns 1 iff the body would emit at least one self-direct-tail-jump under
+; T22 (so emitFunction opens a loop header), else 0. TTailCallIndirect is
+; ignored (direct-only — a variable-bound callee can't be statically known
+; to be the enclosing function; PROPOSAL §6).
+(defn bodyHasSelfTailCall ((t Term) (enp i64) (enl i64)) i64
+  (let tg (tagOf t)
+    (if (icmpEq tg (tagTTailCall))
+        (if (sliceEq (tTailCallNp t) (tTailCallNl t) enp enl) 1 0)
+    (if (icmpEq tg (tagTLet))
+        (bodyHasSelfTailCall (tLetBody t) enp enl)
+    (if (icmpEq tg (tagTIf))
+        (ior (bodyHasSelfTailCall (tIfTh t) enp enl)
+             (bodyHasSelfTailCall (tIfEl t) enp enl))
+    (if (icmpEq tg (tagTSwitch))
+        (ior (switchCasesHaveSelfTailCall (tSwitchCases t) (tSwitchN t) 0 enp enl)
+             (bodyHasSelfTailCall (tSwitchDef t) enp enl))
+        0))))))
+
+
+(defn switchCasesHaveSelfTailCall ((cases i64) (n i64) (i i64) (enp i64) (enl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (icmpEq (bodyHasSelfTailCall (caseBody c) enp enl) 1)
+            1
+            (switchCasesHaveSelfTailCall cases n (iadd i 1) enp enl)))))
+
+
+
+; --- Tail-position emit -------------------------------------------------
+;
+; (cw, env, ctx, t) -> cw'
+
+; The mandatory _ arm captures every leaf Term shape (TLitInt, TVar,
+; TTuple, TGetField, TAddrOf, TBuiltin, TFnRef, TLambda) under one
+; body that delegates to emitTailLeaf, which emits the value then
+; emits a return. T11 adds TCallIndirect and TTailCallIndirect as
+; explicit non-leaf arms; TFnRef and T12's TLambda ARE leaves
+; (emit the func_addr value, then return) so they fall through to
+; emitTailLeaf via the default arm.
+(defn emitTail ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (match t
+    ((TLet _ _ _ _)              (emitTailLet cw env ctx t))
+    ((TIf _ _ _)                 (emitTailIf cw env ctx t))
+    ((TCall _ _ _ _)             (emitTailCall cw env ctx t))
+    ((TTailCall _ _ _ _)         (emitTailTailcall cw env ctx t))
+    ((TSwitch _ _ _ _)           (emitTailSwitch cw env ctx t))
+    ((TCallIndirect _ _ _)       (emitTailCallIndirect cw env ctx t))
+    ((TTailCallIndirect _ _ _)   (emitTailTailcallIndirect cw env ctx t))
+    (_                           (emitTailLeaf cw env ctx t))))
+
+
+(defn emitTailLet ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let (cw1 v) (emitValue cw env ctx (tLetVal t))
+    (emitTail cw1
+               (eenvExtend env (tLetNp t) (tLetNl t) v)
+               ctx
+               (tLetBody t))))
+
+
+(defn emitTailIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let (cw1 vc)    (emitValue cw env ctx (tIfCond t))
+    (let (cw2 bThen) (cwFreshB cw1)
+    (let (cw3 bElse) (cwFreshB cw2)
+    (let cw4 (cwcBrif cw3 vc bThen bElse)
+    (let cw5 (cwcBlockHeader cw4 bThen)
+    (let cw6 (emitTail cw5 env ctx (tIfTh t))
+    (let cw7 (cwcBlockHeader cw6 bElse)
+      (emitTail cw7 env ctx (tIfEl t))))))))))
+
+
+(defn emitTailSwitch ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let scr   (tSwitchScr t)
+    (let cases (tSwitchCases t)
+    (let n     (tSwitchN t)
+    (let def   (tSwitchDef t)
+    (let (cw1 vs)   (emitValue cw env ctx scr)
+    (let (cw2 cbs)  (allocBlocks cw1 n)
+    (let (cw3 defB) (cwFreshB cw2)
+    (let cw4 (emitSwitchChain cw3 vs cases n 0 cbs defB)
+    (let cw5 (emitSwitchCasesTail cw4 env ctx cases n 0 cbs)
+    (let cw6 (cwcBlockHeader cw5 defB)
+      (emitTail cw6 env ctx def))))))))))))
+
+
+(defn emitSwitchCasesTail ((cw i64) (env i64) (ctx i64) (cases i64) (n i64) (i i64) (cbs i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let cw1 (cwcBlockHeader cw (listGet cbs i))
+          (let cw2 (emitTail cw1 env ctx (caseBody c))
+            (emitSwitchCasesTail cw2 env ctx cases n (iadd i 1) cbs))))))
+
+
+; T22: emit self-jump args coercion-free — each arg as a plain i64 value
+; (emitValue's contract: every returned vid is i64). The loop-header block
+; params are uniformly i64 (block0 renders Long/Ptr/DataType/FnType as i64,
+; and narrow Int/Byte params are sextended to i64 in the prologue and the
+; body env binds the widened i64 vid — PROPOSAL §1b, confirmed against
+; readAllGo's ireduce.i32 and talmaPoison's ptr param). So the jump must
+; carry the raw i64 value, NOT emitCallArgs's narrow-coerced vid (an
+; ireduce.i32 vid into an i64 block param is a type error Cranelift rejects).
+(defn emitSelfJumpArgs ((cw i64) (env i64) (ctx i64) (args i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitSelfJumpArgsGo cw env ctx args n 0 buf)))
+
+
+(defn emitSelfJumpArgsGo ((cw i64) (env i64) (ctx i64) (args i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let (cw1 v) (emitValue cw env ctx a)
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitSelfJumpArgsGo cw1 env ctx args n (iadd i 1) buf))))))
+
+
+; "    jump blockL(v0, v1, ...)\n" — the loop back-edge carrying new args.
+(defn cwWriteSelfJump ((cw i64) (hdr i64) (vids i64) (n i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 hdr)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwWriteVidList cw4 vids n 0)
+    (let cw6 (cwByte cw5 41)
+      (cwByte cw6 10))))))))
+
+
+; Tail call: emit args (coerced), then "    return_call fnN(vargs)\n".
+;
+; T22: a tail call whose callee (np,nl) equals the enclosing (np,nl) AND
+; whose enclosing defn was loop-converted (ecLoopHdr != -1) is emitted as a
+; loop back-edge `jump blockL(args)` instead of `return_call`. The args are
+; emitted coercion-free (emitSelfJumpArgs). Self-recursion through a closure
+; (takesClosure=1) never reaches here as a direct TTailCall — it is a
+; TCallIndirect/TTailCallIndirect (PROPOSAL §6), so the (-1) sentinel from a
+; non-converted defn and the direct-name match are both necessary. Every
+; other tail call (cross-function, or a self-call in a non-converted defn)
+; keeps the return_call path unchanged.
+(defn emitTailTailcall ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let np (tTailCallNp t)
+    (let nl (tTailCallNl t)
+    (let args (tTailCallArgs t)
+    (let n (tTailCallN t)
+    (if (iand (icmpNe (ecLoopHdr ctx) -1)
+              (sliceEq np nl (ecEnclNp ctx) (ecEnclNl ctx)))
+        ; Self-tail-call → loop back-edge.
+        (let (cw1 vids) (emitSelfJumpArgs cw env ctx args n)
+          (cwWriteSelfJump cw1 (ecLoopHdr ctx) vids n))
+        ; Non-self (or non-converted) → return_call as T21.
+        (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
+        (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+        (let fnIdx (namerefFind (ecFns ctx) np nl)
+        (let cw2 (cwCstr (cwInd cw1) (addrOf clReturnCallSp))
+        (let cw3 (cwWriteCallTail cw2 fnIdx vids n)
+          (cwByte cw3 10))))))))))))
+
+
+; Non-tail call in tail position: emit the call (which may or may not
+; produce a value), then return / trap.
+;
+; T10b2a: noreturn check on callee return goes through
+; typeToEmitTag so DataType-returning callees take the
+; non-noreturn arm.
+(defn emitTailCall ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let np (tCallNp t)
+    (let nl (tCallNl t)
+    (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
+    (let (cw1 v) (emitCallValue cw env ctx t)
+    (if (icmpEq (typeToEmitTag (fnSigRet csig)) (tagNoreturn))
+        (cwcTrap cw1)
+        (emitReturnCoerced cw1 v (ecSig ctx))))))))
+
+
+; Leaf shape (litint, var, tuple, get-field, addr-of, builtin,
+; fn-ref) in tail position: emit as a value then return.
+(defn emitTailLeaf ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let (cw1 v) (emitValue cw env ctx t)
+    (emitReturnCoerced cw1 v (ecSig ctx))))
+
+
+; --- T11: indirect-call emit helpers --------------------------------------
+
+; TFnRef / TLambda: emit "vR = func_addr.i64 fnN" given the
+; named function's index in ctx's fnRefs list. Mirrors
+; emitAddrof's shape but for function pointers rather than data
+; symbols, and uses the fnN (sigref-paired function reference)
+; rather than the gvN (data reference). collectRefs adds the
+; (np, nl) to fnRefs at the TFnRef / TLambda site, so
+; emitFnDecls produces the corresponding `fnN = %name sigN`
+; preamble line.
+;
+; T12: emitFnRef refactored to take (np, nl) directly so TLambda
+; can route through it via tLambdaNp / tLambdaNl. Same shape as
+; T11's TFnRef path; the lifted lambda's name is registered in
+; fnRefs by the TLambda arm of collectRefs.
+(defn emitFnRefByName ((cw i64) (ctx i64) (np i64) (nl i64)) i64
+  (let fnIdx (namerefFind (ecFns ctx) np nl)
+    (let (cw1 r) (cwFreshV cw)
+    (let cw2 (cwCstr (cwInd cw1) (addrOf clVeeName))
+    (let cw3 (cwDec cw2 r)
+    (let cw4 (cwCstr cw3 (addrOf clEqSp))
+    (let cw5 (cwCstr cw4 (addrOf clFuncAddrSp))
+    (let cw6 (cwCstr cw5 (addrOf clFnName))
+    (let cw7 (cwDec cw6 fnIdx)
+      (tuple (cwByte cw7 10) r))))))))))
+
+
+; T13 R1 + T15: every FnType-typed value is a closure-record
+; pointer, now under the negative-offset refcount header.
+; emitClosurePtr allocates (1 + 1 + nCaps) i64 slots: refcount at
+; base+0, fn-ptr at base+8 (payload offset 0 — preserved so T13
+; R1's slot-0 load and T14b's recoverIndirectCallSig read it
+; unchanged), captures at base+16+ (payload offsets 8+). Returns
+; the payload pointer base+8, like emitTuple's headered path.
+; Every closure record is RC-tracked (PROPOSAL §4 — no F-1
+; partition; closures always carry the header).
+;
+; Allocation shape parallels emitTuple's headered path: emit a
+; size-iconst, call malloc with that size coerced to the
+; param type, then store refcount + fn-ptr + per-capture vid,
+; then compute and return the payload pointer (base+8).
+;
+; T12 dogfood compatibility: an applyI64Fn-style call site
+; that received a bare TFnRef value at T12 now receives a
+; closure pointer. The call site (emitCallIndirectValue)
+; loads payload slot 0 to recover the function pointer; the user
+; args go through unchanged unless the callee's FnSig prepends
+; __closure (capturing lifted defns only — see refined R1
+; in PROPOSAL §5).
+; R2 (A4): closures conform to the SAME ObjectHeader as recursive ADT cells (Fungal closure.rs:
+; closures use RcPtr::allocate(CLOSURE_TYPE_TAG, ...) — the same RcPtr/ObjectHeader as ADTs).
+; Layout: [rc:u32@0 | type_tag=CLOSURE@4 | size:u32@8 | pad@12][fn_ptr:i64@16 | captures@24+].
+; payload pointer = base+16 (NOT base+8 — the widened header). fn_ptr stays payload slot 0
+; (getField clo 0 / recoverIndirectCallSig unchanged); captures at payload slot 1+. The shared
+; RC primitives read rc:u32 at p-16, uniform with ADTs. Alloc = 16 (header) + 8 (fn_ptr) +
+; nCaps*8.  CLOSURE type_tag = a reserved builtin-range tag (1-99 per Fungal; closures aren't
+; user types). size = payload bytes = (1 + nCaps)*8.
+(defn emitClosurePtr ((cw i64) (ctx i64) (vFnPtr i64) (capVids i64) (nCaps i64)) i64
+  (let allocBytes (iadd 16 (imul (iadd 1 nCaps) 8))
+    (let (cw1 sizeV) (cwiIconst cw allocBytes)
+      (let mallSig (let me (fnFind (programFns (ecProg ctx))
+                                      (addrOf clMallocName) 6)
+                      (fnEntrySig me))
+        (let (cw2 argSize) (cwiCoerceFromI64 cw1 sizeV
+                                                 (pTy (listGet
+                                                        (fnSigParams mallSig)
+                                                        0)))
+          (let mallIdx (namerefFind (ecFns ctx)
+                                       (addrOf clMallocName) 6)
+            (let (cw3 rawPtr) (cwFreshV cw2)
+              (let cw4 (cwCstr (cwInd cw3) (addrOf clVeeName))
+              (let cw5 (cwDec cw4 rawPtr)
+              (let cw6 (cwCstr cw5 (addrOf clEqSp))
+              (let cw7 (cwCstr cw6 (addrOf clCallSp))
+              (let argBuf (let b (malloc 8)
+                             (let _ (storeI64 argSize b) b))
+              (let cw8 (cwWriteCallTail cw7 mallIdx argBuf 1)
+              (let cw9 (cwByte cw8 10)
+              ; ObjectHeader: rc=1:u32@0, type_tag=CLOSURE:u32@4, size:u32@8 (pad@12 unset)
+              (let cwR (emitU32HdrStore cw9 rawPtr 0 1)
+              (let cwT (emitU32HdrStore cwR rawPtr 4 (closureTypeTag))
+              (let cwS (emitU32HdrStore cwT rawPtr 8 (imul (iadd 1 nCaps) 8))
+              ; base+16 = fn-ptr (payload slot 0)
+              (let cwA (cwiStoreOff cwS (addrOf clStoreI64Sp)
+                                       vFnPtr rawPtr 16)
+              ; base+24+ = captured vids (payload slot 1+)
+              (let cwB (emitClosureCaptureStores cwA rawPtr
+                                                    capVids nCaps 0)
+              ; payload pointer = base+16
+              (let (cwC v16) (cwiIconst cwB 16)
+                (cwiBinop cwC (addrOf clIaddSp) rawPtr v16)))))))))))))))))))))
+
+
+; R2 (A4): the CLOSURE type_tag (Fungal reserves a CLOSURE_TYPE_TAG in the builtin 1-99 range).
+(defn closureTypeTag () i64 1)
+
+
+; R2 (A4): captures store at base+24+i*8 = (i+3)*8 from the allocation base — header(16) +
+; fn-ptr(base+16) then captures from base+24. (Was (i+2)*8 under the 8B header.)
+(defn emitClosureCaptureStores ((cw i64) (rawPtr i64) (vids i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let cw1 (cwiStoreOff cw (addrOf clStoreI64Sp) v rawPtr
+                                  (imul (iadd i 3) 8))
+          (emitClosureCaptureStores cw1 rawPtr vids n (iadd i 1))))))
+
+
+; T13 R1: TFnRef now wraps the function pointer in a 1-slot
+; closure record — every FnType-typed value is a closure
+; pointer. The 1-slot record has fn-ptr at slot 0 and no
+; captures (TFnRef can't capture; if it could it would be a
+; TLambda).
+(defn emitFnRef ((cw i64) (ctx i64) (t Term)) i64
+  (let (cw1 vFnPtr) (emitFnRefByName cw ctx (tFnRefNp t) (tFnRefNl t))
+    (emitClosurePtr cw1 ctx vFnPtr 0 0)))
+
+
+; T13 R1: TLambda value-position emit. The lambda has been
+; lifted to a top-level defn (by liftLambdas pre-pass) named
+; (np, nl). The closure record contains the function pointer
+; at slot 0, then the captured-value vids in captures-list
+; order (slots 1..N). Emit each capture's value via emitValue
+; with its name resolved through the current eenv — captures
+; are bindings the enclosing defn already has in eenv.
+(defn emitLambdaValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let lnp (tLambdaNp t)
+    (let lnl (tLambdaNl t)
+      (let captures (tLambdaCaptures t)
+        (let nCaps (listLen captures)
+          (let (cw1 vFnPtr) (emitFnRefByName cw ctx lnp lnl)
+            (let (cw2 capVids) (emitCaptureValueList cw1 env ctx
+                                                       captures nCaps)
+              (emitClosurePtr cw2 ctx vFnPtr capVids nCaps))))))))
+
+
+; Emit the captured-value vids in captures-list order. Each
+; capture is a Param 3-tuple (np, nl, ty); emit a TVar Term
+; lookup against the enclosing eenv to recover the vid.
+(defn emitCaptureValueList ((cw i64) (env i64) (ctx i64) (captures i64) (n i64)) i64
+  (let buf (malloc (imul n 8))
+    (emitCaptureValueListGo cw env ctx captures n 0 buf)))
+
+
+(defn emitCaptureValueListGo ((cw i64) (env i64) (ctx i64) (captures i64)
+                                 (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      (tuple cw buf)
+      (let cap (listGet captures i)
+        (let v (eenvLookup env (pNp cap) (pNl cap))
+          (let _ (storeI64 v (iadd buf (imul i 8)))
+            (emitCaptureValueListGo cw env ctx captures n (iadd i 1) buf))))))
+
+
+; T11: write a call_indirect-shaped suffix
+; "sigN, vCallee(arg0, arg1, ...)" given the sigref index, callee
+; vid, and arg vid list. Used by both value-position and tail-
+; position indirect-call emit.
+(defn cwWriteCallIndirectTail ((cw i64) (sigIdx i64) (vCallee i64) (vids i64) (n i64)) i64
+  (let cw1 (cwCstr cw (addrOf clSigName))
+    (let cw2 (cwDec cw1 sigIdx)
+    (let cw3 (cwCstr cw2 (addrOf clCommaSp))
+    (let cw4 (cwVid cw3 vCallee)
+    (let cw5 (cwByte cw4 40)
+    (let cw6 (cwWriteVidList cw5 vids n 0)
+      (cwByte cw6 41))))))))
+
+
+; T12 PROPOSAL §2.3 + 2026-05-20 mid-implementation finding:
+; recover the (csig, sigIdx) pair for an indirect-call callee.
+; T11 had a single shape (callee is TFnRef whose name is in
+; programFns + fnRefs). T12 widens to two shapes:
+;
+;   (a) Callee is TFnRef. The lifted/known name is in fnRefs;
+;       sigIdx = namerefFind fnRefs; FnSig = fnEntrySig (fnFind
+;       programFns). T11's path.
+;
+;   (b) Callee is TVar bound to an FnType-typed parameter (D1's
+;       dogfood). feenv yields (sigIdx, FnSig) directly — no
+;       name-trace, no fnFind step. The sigIdx already includes
+;       the (listLen fnRefs) offset per N1 (shared sigref
+;       namespace).
+;
+; Future-tier readers: a let-bound TFnRef value (case (a) under
+; an alias) is structurally case (a) too, but T12's emit-tEnv
+; isn't extended at let sites — emitTailLet / emitValueLet
+; doesn't seed feenv. The dogfood passes the lambda directly
+; as a call argument, never through a let. T13 or a future
+; tier extends feenv at let sites when substrate demands it.
+;
+; Returns (csig, sigIdx).
+(defn recoverIndirectCallSig ((ctx i64) (callee Term)) i64
+  (if (icmpEq (tagOf callee) (tagTFnRef))
+      ; (a) TFnRef callee.
+      (let entry (fnFind (programFns (ecProg ctx))
+                            (tFnRefNp callee) (tFnRefNl callee))
+        (let csig (fnEntrySig entry)
+          (let sigIdx (namerefFind (ecFns ctx)
+                                      (tFnRefNp callee) (tFnRefNl callee))
+            (tuple csig sigIdx))))
+      ; (b) TVar callee — feenv lookup. The match guard at the
+      ; caller (emitCallIndirectValue / emitTailTailcallIndirect)
+      ; ensures we only reach this branch on a callee that does
+      ; resolve in feenv; an unresolved TVar callee is an
+      ; elaborator/typeCheck bug.
+      (let (sigIdx csig) (feenvLookup (ecFeenv ctx)
+                                         (tVarNp callee) (tVarNl callee))
+        (tuple csig sigIdx))))
+
+
+; T11/T12 introducer / T13 (P2) refinement: TCallIndirect
+; lowering in value position.
+;
+; T11 (frozen): callee is TFnRef (bufGrowCap dogfood); emit
+; the func_addr.i64 directly and call through it.
+;
+; T12 widened callees to TVar (FnType-typed parameter; the
+; D1 dogfood at applyI64Fn). recoverIndirectCallSig recovers
+; the (csig, sigIdx) pair from feenv when callee is a TVar.
+;
+; T13 (P2, audit-resolved 2026-05-21): the value emitted from
+; the callee Term is now a CLOSURE-RECORD pointer, not a bare
+; function pointer. Two extra emit-time steps:
+;   (1) Load slot 0 of the closure record to recover the
+;       actual function pointer (vFnPtr).
+;   (2) Prepend vCallee (the closure pointer) to the user
+;       args before call_indirect — every TFnRef-reachable
+;       callable's emitted CLIF function takes a leading
+;       __closure: Ptr param under (P2).
+; The sigref shape (declared in the preamble) already
+; matches: emitFnDecls / emitParamSigDecls render with
+; cwWriteCallSigWithPtr when applicable.
+(defn emitCallIndirectValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let callee (tCallIndirectCallee t)
+    (let args (tCallIndirectArgs t)
+    (let n (tCallIndirectN t)
+    (let (csig sigIdx) (recoverIndirectCallSig ctx callee)
+    (let (cw0 vCallee) (emitValue cw env ctx callee)
+    (let (cw1 vids) (emitCallArgs cw0 env ctx csig args n)
+    ; T13: extract slot 0 (function pointer) from the closure
+    ; record; prepend the closure pointer to the user args.
+    (let (cwL vFnPtr) (cwiLoadOff cw1 (addrOf clLoadI64Sp) vCallee 0)
+    (let vidsWithClosure (prependVidToList vCallee vids n)
+    (let nWithClosure (iadd n 1)
+    (let ret (fnSigRet csig)
+    (let rt (typeToEmitTag ret)
+    (if (icmpEq rt (tagNoreturn))
+        (let cw2 (cwCstr (cwInd cwL) (addrOf clCallIndSp))
+          (let cw3 (cwWriteCallIndirectTail cw2 sigIdx vFnPtr
+                                              vidsWithClosure
+                                              nWithClosure)
+            (tuple (cwByte cw3 10) 0)))
+    (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
+        ; i64 / ptr: result is a single fresh vid.
+        (let (cw2 r) (cwFreshV cwL)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 r)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallIndSp))
+          (let cw7 (cwWriteCallIndirectTail cw6 sigIdx vFnPtr
+                                               vidsWithClosure
+                                               nWithClosure)
+            (tuple (cwByte cw7 10) r)))))))
+        ; i32 / i8: emit "vRaw = call_indirect ..." then sextend.i64 to vR.
+        (let (cw2 raw) (cwFreshV cwL)
+          (let cw3 (cwCstr (cwInd cw2) (addrOf clVeeName))
+          (let cw4 (cwDec cw3 raw)
+          (let cw5 (cwCstr cw4 (addrOf clEqSp))
+          (let cw6 (cwCstr cw5 (addrOf clCallIndSp))
+          (let cw7 (cwWriteCallIndirectTail cw6 sigIdx vFnPtr
+                                               vidsWithClosure
+                                               nWithClosure)
+            (let cw8 (cwByte cw7 10)
+              (cwiSextend cw8 raw))))))))))))))))))))))
+
+
+; T13 (P2): prepend a single vid to a vid-list buffer.
+; vids is a malloc'd block of n i64-vid values; returns a new
+; malloc'd block of n+1 vids with vClosure at slot 0 and the
+; original vids shifted to slots 1..n.
+(defn prependVidToList ((vClosure i64) (vids i64) (n i64)) i64
+  (let buf (malloc (imul (iadd n 1) 8))
+    (let _ (storeI64 vClosure buf)
+      (let _ (prependVidToListGo vids n 0 buf)
+        buf))))
+
+
+(defn prependVidToListGo ((vids i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      0
+      (let v (loadI64 (iadd vids (imul i 8)))
+        (let _ (storeI64 v (iadd buf (imul (iadd i 1) 8)))
+          (prependVidToListGo vids n (iadd i 1) buf)))))
+
+
+; T14b (E-2): shared helper for "return_call_indirect sigN,
+; vFnPtr(closure-ptr, args)" emit. Two callers:
+;
+;   - emitTailTailcallIndirect (T11/T12 introducer; T13 P2
+;     refinement) for IR-level TTailCallIndirect — produced by
+;     elab via callOrTailcallIndirect when the by-name TFnRef
+;     callee satisfies the four conditions at elab time
+;     (bufGrowCap recursive self-call from T11's dogfood).
+;
+;   - emitTailCallIndirect's C2 branch (T14b) for IR-level
+;     TCallIndirect in tail position when the four conditions
+;     hold at emit time (TVar callees: lambda variables, self-
+;     name binders from T14a's fn-rec).
+;
+; Shape per T13 P2: extract slot 0 of the closure record to
+; recover vFnPtr; prepend the closure pointer (= the recovered
+; callee value pre-load) as the synthetic __closure first arg;
+; emit `return_call_indirect sigN, vFnPtr(args...)`.
+(defn emitReturnCallIndirectShape ((cw i64) (env i64) (ctx i64)
+                                     (callee Term) (args i64) (n i64)
+                                     (csig FnSig) (sigIdx i64)) i64
+  (let (cw0 vCallee) (emitValue cw env ctx callee)
+    (let (cw1 vids) (emitCallArgs cw0 env ctx csig args n)
+    ; T13 (P2): extract slot 0; prepend closure pointer.
+    (let (cwL vFnPtr) (cwiLoadOff cw1 (addrOf clLoadI64Sp) vCallee 0)
+    (let vidsWithClosure (prependVidToList vCallee vids n)
+    (let nWithClosure (iadd n 1)
+    (let cw2 (cwCstr (cwInd cwL) (addrOf clRetCallIndSp))
+    (let cw3 (cwWriteCallIndirectTail cw2 sigIdx vFnPtr
+                                         vidsWithClosure
+                                         nWithClosure)
+      (cwByte cw3 10)))))))))
+
+
+; T11/T12: TCallIndirect in tail position. T14b refinement (C2):
+; when the four-condition rule holds (caller ccTail, callee
+; ccTail, callee non-noreturn, tail-position implicit from
+; emitTail dispatch), promote to return_call_indirect — the
+; stack-reusing tail-call shape. Otherwise (C1 fallback): emit
+; the call-and-return pattern (call_indirect → return_value or
+; trap on noreturn callee).
+;
+; The four-condition check is encoded in three places now:
+; callOrTailcall (line 2659, direct calls), callOrTailcallIndirect
+; (line 2638, TFnRef-callee indirect calls), and here
+; (TVar-callee indirect calls). All three encodings test the
+; same conditions at the same level — call-shape decision —
+; differing only in whether the FnSig is recoverable at elab
+; time (the two elab sites) or at emit time (this site, where
+; recoverIndirectCallSig provides csig and ecSig ctx provides
+; the caller's sig).
+(defn emitTailCallIndirect ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let callee (tCallIndirectCallee t)
+    (let args (tCallIndirectArgs t)
+    (let n (tCallIndirectN t)
+    (let (csig sigIdx) (recoverIndirectCallSig ctx callee)
+    ; T14b C2: four-condition check.
+    ;   (1) tail position is implicit (we're in emitTail).
+    ;   (2) caller curConv: fnSigConv (ecSig ctx) tag.
+    ;   (3) callee conv: fnSigConv csig tag.
+    ;   (4) callee non-noreturn: typeToEmitTag (fnSigRet csig).
+    (let myConv (fnSigConv (ecSig ctx))
+    (let cMy    (icmpEq (tagOf myConv) (tagCcTail))
+    (let cTail  (icmpEq (tagOf (fnSigConv csig)) (tagCcTail))
+    (let cNoret (icmpNe (typeToEmitTag (fnSigRet csig)) (tagNoreturn))
+    (if (iand cMy (iand cTail cNoret))
+        ; C2 path: return_call_indirect via shared helper.
+        (emitReturnCallIndirectShape cw env ctx callee args n csig sigIdx)
+        ; C1 fallback: call-and-return / trap on noreturn.
+        (let (cw1 v) (emitCallIndirectValue cw env ctx t)
+          (if (icmpEq (typeToEmitTag (fnSigRet csig)) (tagNoreturn))
+              (cwcTrap cw1)
+              (emitReturnCoerced cw1 v (ecSig ctx))))))))))))))
+
+
+; T11/T12 introducer / T13 (P2) refinement / T14b (E-2)
+; helper-extracted: TTailCallIndirect lowering. The IR-level
+; TTailCallIndirect is produced by elab when callOrTailcallIndirect
+; verified the four conditions for a by-name TFnRef callee
+; (T11's bufGrowCap dogfood). Emit-time the shape is
+; identical to emitTailCallIndirect's C2 branch — both call
+; emitReturnCallIndirectShape.
+(defn emitTailTailcallIndirect ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let callee (tTailCallIndirectCallee t)
+    (let args (tTailCallIndirectArgs t)
+    (let n (tTailCallIndirectN t)
+    (let (csig sigIdx) (recoverIndirectCallSig ctx callee)
+      (emitReturnCallIndirectShape cw env ctx callee args n csig sigIdx))))))
+
+
+; "    return v\n" or with ireduce for narrow returns; trap for noreturn
+; (a function declared noreturn that produces a value is a contradiction
+; the elaborator doesn't reject, so we trap to keep emit total).
+;
+; T10b2a: enclosing-defn return-type dispatch goes through
+; typeToEmitTag so DataType returns (post-T10b2b parameter
+; migrations on defns declaring variant returns) take the
+; wide-type arm. Was T9 escape hatch comment.
+(defn emitReturnCoerced ((cw i64) (v i64) (sig FnSig)) i64
+  (let ret (fnSigRet sig)
+  (let rt (typeToEmitTag ret)
+    (if (icmpEq rt (tagNoreturn))
+        (cwcTrap cw)
+    (if (iand (icmpNe rt (tagInt)) (icmpNe rt (tagByte)))
+        (cwcReturn cw v)
+    (if (icmpEq rt (tagInt))
+        (let (cwR vR) (cwiIreduce cw (addrOf clI32Name) v)
+          (cwcReturn cwR vR))
+        (let (cwR vR) (cwiIreduce cw (addrOf clI8Name) v)
+          (cwcReturn cwR vR))))))))
+
+
+
+; --- Function-level emit -------------------------------------------------
+;
+; For each defn, write:
+;   function %<name>(<param-types>)<ret> <conv> {
+;       <gv0..gvK declarations>
+;       <sig0/fn0 .. sigJ/fnJ declarations>
+;   block0(v0: t0, v1: t1, ...):
+;       <sextend prologue for narrow params>
+;       <body in tail position>
+;   }
+;
+; Entry-block param vids are v0..v(M-1) so they line up with the block
+; header. Narrow params get widened to i64 via sextend; the widened vid
+; is what the body sees in env.
+
+; For a defn body with params P0..PM-1, allocate vid 0..M-1 for the
+; raw block params. Narrow-typed params additionally allocate a
+; widened vid (M, M+1, ...) and bind it in the env. Returns
+; (cw, env, raw-vids, widen-vids-or-minus1) where widen-vids[i] is -1
+; if param i was already i64/ptr.
+(defn allocParamVids ((cw i64) (params i64) (m i64)) i64
+  ; Pass 1: allocate v0..v(M-1) for the raw block params, in order.
+  (let rawBuf (malloc (imul m 8))
+    (let (cw1 _ignored) (allocRawVidsGo cw 0 m rawBuf)
+      ; Pass 2: walk params; for each narrow type allocate a widened vid
+      ; (in order) and bind it in env; for i64/ptr just bind the raw vid.
+      (let widBuf (malloc (imul m 8))
+        (let pBind (bindParamVidsGo cw1 0 m (eenvEmpty) params rawBuf widBuf)
+          (tuple pBind (tuple rawBuf widBuf)))))))
+
+
+(defn allocRawVidsGo ((cw i64) (i i64) (m i64) (rawBuf i64)) i64
+  (if (icmpEq i m)
+      (tuple cw 0)
+      (let (cw1 rv) (cwFreshV cw)
+        (let _ (storeI64 rv (iadd rawBuf (imul i 8)))
+          (allocRawVidsGo cw1 (iadd i 1) m rawBuf)))))
+
+
+; T10b2a: param-type dispatch goes through typeToEmitTag so a
+; DataType-typed param (post-T10b2b parameter migrations) takes
+; the wide-type "no widening needed" arm — DataType lowers to
+; i64 physically, same as Long/Ptr.
+(defn bindParamVidsGo ((cw i64) (i i64) (m i64) (env i64) (params i64) (rawBuf i64) (widBuf i64)) i64
+  (if (icmpEq i m)
+      (tuple cw env)
+      (let par (listGet params i)
+        (let ty (pTy par)
+          (let np (pNp par)
+            (let nl (pNl par)
+              (let rv (loadI64 (iadd rawBuf (imul i 8)))
+              (let tt (typeToEmitTag ty)
+                (if (ior (icmpEq tt (tagLong)) (icmpEq tt (tagPtr)))
+                    (let _ (storeI64 -1 (iadd widBuf (imul i 8)))
+                      (bindParamVidsGo cw (iadd i 1) m
+                                          (eenvExtend env np nl rv)
+                                          params rawBuf widBuf))
+                    (let (cw1 wv) (cwFreshV cw)
+                      (let _ (storeI64 wv (iadd widBuf (imul i 8)))
+                        (bindParamVidsGo cw1 (iadd i 1) m
+                                            (eenvExtend env np nl wv)
+                                            params rawBuf widBuf))))))))))))
+
+
+; T12: collect FnType-typed parameters into a paramSigs list and
+; build a feenv binding each FnType-typed parameter name to its
+; (sigIdx, FnSig). Per audit's N1 (shared sigref numbering, fnRefs
+; first): paramSigs sigIdx values start at (listLen fnRefs) so
+; the combined namespace stays flat.
+;
+; paramSigs entries are FnType values directly (cwWriteCallSig
+; takes an FnSig; we synthesize one from the FnType's pieces with
+; a synthetic empty Param list — only the types matter for the
+; preamble emit, since paramSigs sigref lines have no fnN partner
+; whose signature would carry param names).
+;
+; Returns (paramSigs-list, feenv).
+(defn collectParamSigs ((params i64) (m i64) (fnRefsLen i64)) i64
+  (collectParamSigsGo params 0 m fnRefsLen (listNew 4) (feenvEmpty)))
+
+
+(defn collectParamSigsGo ((params i64) (i i64) (m i64) (base i64)
+                            (psAcc i64) (feenv i64)) i64
+  (if (icmpEq i m)
+      (tuple psAcc feenv)
+      (let par (listGet params i)
+        (let ty (pTy par)
+          (if (icmpEq (tagOf ty) (tagFnType))
+              ; FnType param. Synthesize an FnSig from the FnType
+              ; (the FnSig shape paramSigs emit needs). The FnSig's
+              ; params field is a Param 3-tuple list; we build one
+              ; with placeholder names since paramSigs emit only
+              ; reads pTy via cwWriteParamTypes.
+              (let psigs (fnTypeToParamFnSig ty)
+                (let sigIdx (iadd base (listLen psAcc))
+                  (let psAcc1 (listPush psAcc psigs)
+                    (let feenv1 (feenvExtend feenv (pNp par) (pNl par)
+                                                sigIdx psigs)
+                      (collectParamSigsGo params (iadd i 1) m base
+                                            psAcc1 feenv1)))))
+              (collectParamSigsGo params (iadd i 1) m base psAcc feenv))))))
+
+
+; T12: build an FnSig from an FnType. Inverse-ish of fnSigToFnType
+; (line 2654). The Param list carries placeholder ("_") names since
+; the FnType doesn't carry param names — only paramSigs preamble
+; emit consumes this, and cwWriteParamTypes reads pTy not pNp/pNl.
+(defn fnTypeToParamFnSig ((ty Type)) FnSig
+  (let n (fnTypeNParams ty)
+    (let paramArr (fnTypeParams ty)
+      (let plist (fnTypeToParamFnSigGo paramArr n 0 (listNew 4))
+        (fnSig plist (fnTypeRet ty) (fnTypeConv ty))))))
+
+
+(defn fnTypeToParamFnSigGo ((paramArr i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let pty (loadI64 (iadd paramArr (imul i 8)))
+        (fnTypeToParamFnSigGo paramArr n (iadd i 1)
+                                (listPush acc (param 0 0 pty))))))
+
+
+; T12 introducer / T13 (P2) refinement: emit paramSigs preamble
+; entries — sigref-only declarations with no paired fnref. Each
+; entry's sigref index starts at (listLen fnRefs); the i
+; parameter here is the offset *within* paramSigs.
+;
+; Under T13's R1, every FnType-typed parameter receives a
+; closure-record pointer at runtime, and every call through such
+; a parameter is a TCallIndirect whose call_indirect prepends
+; the closure pointer. The sigref shape therefore renders with a
+; synthetic leading Ptr — same shape as TFnRef-reachable defns'
+; sigrefs in emitFnDecls. cwWriteCallSigWithPtr handles the
+; rendering.
+(defn emitParamSigDecls ((cw i64) (paramSigs i64) (base i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let psig (listGet paramSigs i)
+        (let cw1 (cwInd cw)
+        (let cw2 (cwCstr cw1 (addrOf clSigName))
+        (let cw3 (cwDec cw2 (iadd base i))
+        (let cw4 (cwCstr cw3 (addrOf clEqSp))
+        (let cw5 (cwWriteCallSigWithPtr cw4 psig)
+        (let cw6 (cwByte cw5 10)
+          (emitParamSigDecls cw6 paramSigs base (iadd i 1) n))))))))))
+
+
+; "block0(v0: t0, v1: t1, ...):\n" using the raw vid block. Consumes a
+; fresh block-id so subsequent fresh-b allocations start at block1, to
+; match T0 which calls freshBlock() for the entry block too.
+(defn cwWriteBlock0 ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
+  (let (cwB _) (cwFreshB cw)
+    (cwWriteBlock0Go cwB params rawBuf m)))
+
+
+(defn cwWriteBlock0Go ((cw i64) (params i64) (rawBuf i64) (m i64)) i64
+  (if (icmpEq m 0)
+      (cwCstr cw (addrOf clBlock0Colon))
+      (let cw1 (cwCstr cw (addrOf clBlockName))
+        (let cw2 (cwByte cw1 48)                      ; '0'
+        (let cw3 (cwByte cw2 40)
+        (let cw4 (cwWriteBlock0Params cw3 params rawBuf m 0)
+        (let cw5 (cwByte cw4 41)
+        (let cw6 (cwByte cw5 58)
+          (cwByte cw6 10)))))))))
+
+
+; T10b2a: block0-param-type rendering goes through cwAnyTy.
+; Prim-Noreturn at this site is illegal-by-elaboration
+; (parseOneParam rejects noreturn parameters), so cwAnyTy's
+; caller invariant holds.
+(defn cwWriteBlock0Params ((cw i64) (params i64) (rawBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let p (listGet params i)
+        (let rv (loadI64 (iadd rawBuf (imul i 8)))
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+        (let cw2 (cwVid cw1 rv)
+        (let cw3 (cwByte cw2 58)
+        (let cw4 (cwByte cw3 32)
+        (let cw5 (cwAnyTy cw4 (pTy p))
+          (cwWriteBlock0Params cw5 params rawBuf m (iadd i 1)))))))))))
+
+
+; sextend prologue: for each narrow param, emit "    vWide = sextend.i64 vRaw\n".
+(defn cwWritePrologue ((cw i64) (params i64) (rawBuf i64) (widBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let wv (loadI64 (iadd widBuf (imul i 8)))
+        (if (icmpEq wv -1)
+            (cwWritePrologue cw params rawBuf widBuf m (iadd i 1))
+            (let rv (loadI64 (iadd rawBuf (imul i 8)))
+              (let cw1 (cwInd cw)
+              (let cw2 (cwVid cw1 wv)
+              (let cw3 (cwCstr cw2 (addrOf clEqSp))
+              (let cw4 (cwCstr cw3 (addrOf clSextendSp))
+              (let cw5 (cwVid cw4 rv)
+              (let cw6 (cwByte cw5 10)
+                (cwWritePrologue cw6 params rawBuf widBuf m (iadd i 1)))))))))))))
+
+
+; --- T22: loop-header machinery (self-tail-call → loop) -----------------
+;
+; A loop-converted function emits:
+;
+;   block0(v0: t0, ...):                 ; param decls (one-time)
+;       <sextend prologue>               ; narrow→i64 widening (one-time)
+;       jump blockL(w0, w1, ...)         ; w_i = effective i64 env vid for param i
+;   blockL(p0: i64, p1: i64, ...):       ; loop header; p_i fresh i64 vids
+;       <body, env: param name -> p_i>   ; self-tail-calls jump blockL(newargs)
+;
+; The loop-header params are uniformly i64 (PROPOSAL §1b): the body works on
+; widened i64 vids for every param regardless of declared type. w_i is the
+; effective vid block0 bound into env — widBuf[i] if the param was narrow
+; (sextended), else rawBuf[i] (Long/Ptr/DataType/FnType, bound raw).
+
+; Allocate m fresh i64 vids for the loop-header params. Returns (cw', pBuf).
+(defn allocLoopVids ((cw i64) (m i64)) i64
+  (let pBuf (malloc (imul m 8))
+    (allocLoopVidsGo cw 0 m pBuf)))
+
+
+(defn allocLoopVidsGo ((cw i64) (i i64) (m i64) (pBuf i64)) i64
+  (if (icmpEq i m)
+      (tuple cw pBuf)
+      (let (cw1 pv) (cwFreshV cw)
+        (let _ (storeI64 pv (iadd pBuf (imul i 8)))
+          (allocLoopVidsGo cw1 (iadd i 1) m pBuf)))))
+
+
+; The effective i64 vid block0 bound into env for param i: the widened vid
+; (widBuf[i]) when the param was narrow, else the raw vid (rawBuf[i]). This
+; is exactly bindParamVidsGo's binding choice, recovered for the initial jump.
+(defn loopEffVid ((rawBuf i64) (widBuf i64) (i i64)) i64
+  (let wv (loadI64 (iadd widBuf (imul i 8)))
+    (if (icmpEq wv -1)
+        (loadI64 (iadd rawBuf (imul i 8)))
+        wv)))
+
+
+; Build the loop body env: bind each param name to its loop-header vid p_i.
+; Mirrors bindParamVidsGo's left-to-right iteration with eenvExtend prepending,
+; so name shadowing matches block0's env. All p_i are i64 (no widening — the
+; loop header declares i64 params). Only reached for takesClosure=0 defns
+; (PROPOSAL §6), so params are exactly the user params with no __closure cell.
+(defn bindLoopEnv ((params i64) (i i64) (m i64) (env i64) (pBuf i64)) i64
+  (if (icmpEq i m)
+      env
+      (let par (listGet params i)
+        (let pv (loadI64 (iadd pBuf (imul i 8)))
+          (bindLoopEnv params (iadd i 1) m
+                       (eenvExtend env (pNp par) (pNl par) pv)
+                       pBuf)))))
+
+
+; "blockL(p0: i64, p1: i64, ...):\n" — the loop-header block declaration.
+(defn cwWriteLoopHeader ((cw i64) (hdr i64) (pBuf i64) (m i64)) i64
+  (let cw1 (cwBid cw hdr)
+    (let cw2 (cwByte cw1 40)
+    (let cw3 (cwWriteLoopHeaderParams cw2 pBuf m 0)
+    (let cw4 (cwByte cw3 41)
+    (let cw5 (cwByte cw4 58)
+      (cwByte cw5 10)))))))
+
+
+(defn cwWriteLoopHeaderParams ((cw i64) (pBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let pv (loadI64 (iadd pBuf (imul i 8)))
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+        (let cw2 (cwVid cw1 pv)
+        (let cw3 (cwByte cw2 58)
+        (let cw4 (cwByte cw3 32)
+        (let cw5 (cwCstr cw4 (addrOf clI64Name))
+          (cwWriteLoopHeaderParams cw5 pBuf m (iadd i 1))))))))))
+
+
+; "    jump blockL(w0, w1, ...)\n" — the initial entry into the loop from
+; block0, carrying the effective env vid for each param.
+(defn cwWriteInitialJump ((cw i64) (hdr i64) (rawBuf i64) (widBuf i64) (m i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+    (let cw3 (cwBid cw2 hdr)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwWriteInitialJumpArgs cw4 rawBuf widBuf m 0)
+    (let cw6 (cwByte cw5 41)
+      (cwByte cw6 10))))))))
+
+
+(defn cwWriteInitialJumpArgs ((cw i64) (rawBuf i64) (widBuf i64) (m i64) (i i64)) i64
+  (if (icmpEq i m)
+      cw
+      (let v (loopEffVid rawBuf widBuf i)
+        (let cw1 (if (icmpEq i 0) cw (cwCstr cw (addrOf clCommaSp)))
+          (cwWriteInitialJumpArgs (cwVid cw1 v) rawBuf widBuf m (iadd i 1))))))
+
+
+
+; Emit one function's full text. Returns a new cw.
+;
+; T13 (P2): when defnE has takesClosure=1, synthesize a leading
+; __closure: Ptr block0 parameter and seed ctx with the closure-
+; pointer vid + the per-defn captures table. The body's TVar
+; reads to captured names dispatch via the captures table to
+; slot loads against the closure-pointer vid; user params bind
+; in eenv normally.
+(defn emitFunction ((cw i64) (defnE i64) (unit i64) (vt i64)) i64
+  (let np (defnEntryNp defnE)
+    (let nl (defnEntryNl defnE)
+    (let body (defnEntryBody defnE)
+    (let captures (defnEntryCaptures defnE)
+    (let takesClosure (defnEntryTakesClosure defnE)
+    (let selfNp (defnEntrySelfNp defnE)
+    (let selfNl (defnEntrySelfNl defnE)
+    (let entry (fnFind (programFns unit) np nl)
+    (let sig (fnEntrySig entry)
+    (let conv (fnSigConv sig)
+    (let cw0 (cwReset cw conv)
+    (let userParams (fnSigParams sig)
+    ; T13 (P2): emitParams = userParams with __closure: Ptr
+    ; prepended when takesClosure=1. allocParamVids /
+    ; cwWriteParamTypes / cwWriteBlock0 / cwWritePrologue all
+    ; consume emitParams so block0 declares the synthetic Ptr
+    ; param at v0 and user params shift to v1..vM.
+    (let emitParams (if (icmpEq takesClosure 1)
+                         (prependClosureParam userParams)
+                         userParams)
+    (let m (listLen emitParams)
+    (let (pBind bufs)        (allocParamVids cw0 emitParams m)
+    (let (cw1 envFull)       pBind
+    (let (rawBuf widBuf)   bufs
+    ; T13 (P2): closureVid is v0 when takesClosure=1 (raw vid
+    ; of the __closure param, before sextend — Ptr params don't
+    ; get widened). When takesClosure=0, closureVid is -1
+    ; (sentinel; emit dispatch checks for -1).
+    (let closureVid (if (icmpEq takesClosure 1)
+                         (loadI64 rawBuf)
+                         -1)
+    ; T13 (P2): user-visible env (without __closure) — strips
+    ; the synthetic __closure binding from envFull so eenv
+    ; lookups by name don't accidentally surface __closure.
+    ; Concretely: __closure is the OUTERMOST cell of envFull
+    ; (eenvExtend prepends), so envUser = (getField envFull 0)
+    ; if takesClosure=1, else envFull itself. This relies on
+    ; bindParamVidsGo's left-to-right param iteration with
+    ; eenvExtend prepending each binding (so the last-bound
+    ; param sits at the outermost cell). For T13's __closure-
+    ; prepended emitParams, __closure is bound LAST since it's
+    ; index 0 of the iteration's reverse order... wait, no:
+    ; bindParamVidsGo iterates index 0 first and eenvExtend
+    ; prepends, so __closure (at index 0) is bound FIRST and
+    ; sits at the deepest cell, with user params at outermost
+    ; cells. eenvLookup walks outermost-first, so user params
+    ; shadow __closure if there's a name collision. The
+    ; "__closure" name starts with "_" which is forbidden for
+    ; user identifiers (per is-ident-start at line 791), so
+    ; collision is structurally impossible. envFull is fine
+    ; to use directly.
+    ; T14a (R-a): when this defn is a lifted recursive lambda
+    ; (selfNp != 0), bind the self-name in the body-emit eenv
+    ; to closureVid. The closure pointer IS the self-value —
+    ; emitTVarValue's existing fallback path (capturesTable
+    ; lookup → eenv lookup) returns closureVid for a TVar read
+    ; of the self-name without any new dispatch. The self-name
+    ; is NOT in the captures table (it's not an enclosing-
+    ; scope capture), so capturesTableSlot returns -1 and the
+    ; lookup falls through to eenv.
+    (let env (if (icmpEq selfNp 0)
+                 envFull
+                 (eenvExtend envFull selfNp selfNl closureVid))
+    (let (fnRefs dataRefs)   (collectRefs body (listNew 4) (listNew 4))
+    ; T12: collect FnType-typed parameters into paramSigs and
+    ; build feenv. sigIdx values for paramSigs start at
+    ; (listLen fnRefs) per N1.
+    (let (paramSigs0 feenv0) (collectParamSigs userParams
+                                                   (listLen userParams)
+                                                   (listLen fnRefs))
+    ; T14a (substrate finding 2026-05-23): a TCallIndirect with
+    ; a TVar callee needs the callee's (sigIdx, sig) recoverable
+    ; via recoverIndirectCallSig. The TVar branch reads feenv;
+    ; emitParamSigDecls needs a paramSigs entry for the matching
+    ; sigref line. The audit-time framing (R-a + the eenv-binds-
+    ; self-to-closureVid recommendation) underspecified this
+    ; emit-side detail: the vid lookup is correct (eenv returns
+    ; closureVid), but the *sig* lookup for the indirect-call
+    ; sigref isn't set up by R-a alone. The self-name lives in
+    ; eenv (vid binding) and needs a parallel feenv entry
+    ; (sigref binding) so the TCallIndirect-with-self-callee
+    ; site dispatches symmetrically with FnType-typed-parameter
+    ; callees (D1/D-y both go through feenv → recoverIndirectCallSig
+    ; (b) branch). The self-name's sig IS the lifted defn's own
+    ; sig — when takesClosure=1 (always true for lifted lambdas
+    ; under T13's P2), the sigref renders with leading Ptr via
+    ; cwWriteCallSigWithPtr (same path paramSigs already takes).
+    ;
+    ; This is the closures arc's "audit-time framing of emit-
+    ; side mechanics tends to underspecify substrate detail"
+    ; pattern (T11 lexDie pivot, T12 feenv keying revision,
+    ; T13 R1 representation iteration, T13 (P1)→(P2) course-
+    ; correction). Per [[feedback-strict-audit-is-the-point]] +
+    ; [[feedback-decisions-against-current-state]]: surface and
+    ; resolve in-tier; the self-name's emit machinery is
+    ; (eenv-binding for the vid, paramSigs/feenv-pair for the
+    ; sigref) — both honest extensions of existing infra.
+    (let (paramSigs feenv) (if (icmpEq selfNp 0)
+                                (tuple paramSigs0 feenv0)
+                                (let sigIdxSelf (iadd (listLen fnRefs)
+                                                        (listLen paramSigs0))
+                                  (let paramSigs1 (listPush paramSigs0 sig)
+                                    (let feenv1 (feenvExtend feenv0 selfNp selfNl
+                                                                sigIdxSelf sig)
+                                      (tuple paramSigs1 feenv1)))))
+    ; T13 (P2): ctx carries capturesTable and closureVid so
+    ; emitValue's TVar arm dispatches captured-name reads to
+    ; closure-slot loads.
+    ; T22: ctx carries the enclosing (np,nl) for self-tail-call detection and
+    ; a loop-header sentinel (-1 = not loop-converted). The eligible path below
+    ; rebuilds ctx with the real loop-header id once blockL is allocated.
+    (let ctx (emitCtx sig unit fnRefs dataRefs feenv paramSigs
+                       captures closureVid vt np nl -1)
+    ; -- header --
+    (let cw2 (cwCstr cw1 (addrOf clFnPct))
+    (let cw3 (cwBytes cw2 np nl)
+    (let cw4 (cwByte cw3 40)
+    (let cw5 (cwWriteParamTypes cw4 emitParams 0 m)
+    (let cw6 (cwByte cw5 41)
+    (let cw7 (cwFnRet cw6 (fnSigRet sig))
+    (let cw8 (cwByte cw7 32)
+    (let cw9 (cwConvName cw8 conv)
+    (let cwa (cwCstr cw9 (addrOf clOpenBrace))
+    ; -- declarations preamble --
+    (let cwb (emitDataDecls cwa dataRefs unit 0 (listLen dataRefs))
+    (let cwc (emitFnDecls cwb fnRefs unit 0 (listLen fnRefs))
+    ; T12: paramSigs preamble — sigref-only declarations for
+    ; FnType-typed parameters.
+    (let cwc2 (emitParamSigDecls cwc paramSigs (listLen fnRefs)
+                                    0 (listLen paramSigs))
+    ; -- block0 header --
+    (let cwd (cwWriteBlock0 cwc2 emitParams rawBuf m)
+    ; -- sextend prologue --
+    (let cwe (cwWritePrologue cwd emitParams rawBuf widBuf m 0)
+    ; -- body in tail position --
+    ; T22: a function gets a loop header iff its body contains a direct
+    ; self-tail-call AND it is not a closure (takesClosure=0) and not a
+    ; lifted recursive lambda (selfNp=0) — both of those recurse indirectly
+    ; (TCallIndirect/TTailCallIndirect), never as a direct TTailCall to the
+    ; enclosing name, so they are structurally outside the conversion
+    ; (PROPOSAL §6). The eligible path opens blockL AFTER the one-time
+    ; prologue (so param-binding + sextend stay out of the loop), rebinds
+    ; the body env to the loop-header vids, and rebuilds ctx with the
+    ; loop-header id so emitTailTailcall's self-jump fires.
+    (let loopEligible (iand (iand (icmpEq takesClosure 0) (icmpEq selfNp 0))
+                            (icmpEq (bodyHasSelfTailCall body np nl) 1))
+    (let cwf (if (icmpEq loopEligible 1)
+                 (let (cwL hdr)   (cwFreshB cwe)
+                   (let (cwL2 pBuf) (allocLoopVids cwL m)
+                     (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
+                       (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
+                         (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                           (let ctxL (ecWithLoop ctx hdr)
+                             (emitTail cwL4 envL ctxL body)))))))
+                 (emitTail cwe env ctx body))
+    ; -- closing brace --
+      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))
+
+
+
+; --- Program-level emit -------------------------------------------------
+;
+; Layout (matches T0 emit.dart):
+;   1. ;@data, ;@externdata, ;@externfunc directives in source order.
+;   2. blank line if any directive was written.
+;   3. one function block per local defn, blank line between consecutive.
+
+(defn emitTargetMarker ((cw i64) (p i64) (l i64)) i64
+  (let cw1 (cwCstr cw (addrOf clDirTargetSp))
+    (let cw2 (cwBytes cw1 p l)
+      (cwByte cw2 10))))
+
+
+(defn emitProgram ((cw i64) (unit i64) (vt i64)) i64
+  (let cw1 (emitDataDirectives cw (programData unit) 0 (listLen (programData unit)))
+    (let cw2 (emitExtfnDirectives cw1 (programFns unit) 0 (listLen (programFns unit)))
+    (let anyDir (ior (icmpGt (listLen (programData unit)) 0)
+                      (anyExternFn (programFns unit) 0 (listLen (programFns unit))))
+    (let cw3 (if (icmpEq anyDir 1) (cwByte cw2 10) cw2)
+      (emitDefns cw3 unit (programDefns unit) 0 (listLen (programDefns unit)) vt))))))
+
+
+(defn anyExternFn ((tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (fnEntryIsExtern (listGet tbl i)) 1)
+          1
+          (anyExternFn tbl (iadd i 1) n))))
+
+
+(defn emitDataDirectives ((cw i64) (tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let e (listGet tbl i)
+        (if (icmpEq (dataEntryIsExtern e) 1)
+            ; ;@externdata <name>\n
+            (let cw1 (cwCstr cw (addrOf clDirExtdataSp))
+              (let cw2 (cwBytes cw1 (dataEntryNp e) (dataEntryNl e))
+                (let cw3 (cwByte cw2 10)
+                  (emitDataDirectives cw3 tbl (iadd i 1) n))))
+            ; ;@data <name> "<bytes>"\n
+            (let cw1 (cwCstr cw (addrOf clDirDataSp))
+              (let cw2 (cwBytes cw1 (dataEntryNp e) (dataEntryNl e))
+                (let cw3 (cwByte cw2 32)
+                  (let cw4 (cwEncodeBytes cw3 (dataEntryBp e) (dataEntryBl e))
+                    (let cw5 (cwByte cw4 10)
+                      (emitDataDirectives cw5 tbl (iadd i 1) n))))))))))
+
+
+; ;@externfunc <name> (<params>) -> <ret>\n  -- only for externs.
+(defn emitExtfnDirectives ((cw i64) (tbl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let e (listGet tbl i)
+        (if (icmpEq (fnEntryIsExtern e) 0)
+            (emitExtfnDirectives cw tbl (iadd i 1) n)
+            (let cw1 (cwCstr cw (addrOf clDirExtfuncSp))
+              (let cw2 (cwBytes cw1 (fnEntryNp e) (fnEntryNl e))
+                (let cw3 (cwByte cw2 32)
+                (let cw4 (cwByte cw3 40)
+                (let cw5 (cwWriteParamTypes cw4
+                                                (fnSigParams (fnEntrySig e))
+                                                0
+                                                (listLen (fnSigParams (fnEntrySig e))))
+                (let cw6 (cwByte cw5 41)
+                (let cw7 (cwCstr cw6 (addrOf clArrowSp))
+                (let cw8 (cwDirRet cw7 (fnSigRet (fnEntrySig e)))
+                (let cw9 (cwByte cw8 10)
+                  (emitExtfnDirectives cw9 tbl (iadd i 1) n))))))))))))))
+
+
+(defn emitDefns ((cw i64) (unit i64) (defns i64) (i i64) (n i64) (vt i64)) i64
+  (if (icmpEq i n)
+      cw
+      (let cw1 (emitFunction cw (listGet defns i) unit vt)
+        (let cw2 (if (icmpLt (iadd i 1) n) (cwByte cw1 10) cw1)
+          (emitDefns cw2 unit defns (iadd i 1) n vt)))))

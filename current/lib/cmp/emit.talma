@@ -951,20 +951,25 @@
 
 
 (defn emitValueIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
-    (let (cw2 bThen)  (cwFreshB cw1)
-    (let (cw3 bElse)  (cwFreshB cw2)
-    (let (cw4 bMerge) (cwFreshB cw3)
-    (let cw5 (cwcBrif cw4 vc bThen bElse)
-    (let cw6 (cwcBlockHeader cw5 bThen)
-    (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
-    (let cw8 (cwcJumpArg cw7 bMerge vt)
-    (let cw9 (cwcBlockHeader cw8 bElse)
-    (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
-    (let cwb (cwcJumpArg cwa bMerge ve)
-    (let (cwc vM)     (cwFreshV cwb)
-    (let cwd (cwcMergeHeader cwc bMerge vM)
-      (tuple cwd vM)))))))))))))))
+  (if (icmpEq (selectSafeIf t) 1)
+      (let (cw1 vc) (emitValue cw env ctx (tIfCond t))
+        (let (cw2 vt) (emitValue cw1 env ctx (tIfTh t))
+          (let (cw3 ve) (emitValue cw2 env ctx (tIfEl t))
+            (cwiSelect cw3 vc vt ve))))
+      (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
+        (let (cw2 bThen)  (cwFreshB cw1)
+        (let (cw3 bElse)  (cwFreshB cw2)
+        (let (cw4 bMerge) (cwFreshB cw3)
+        (let cw5 (cwcBrif cw4 vc bThen bElse)
+        (let cw6 (cwcBlockHeader cw5 bThen)
+        (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
+        (let cw8 (cwcJumpArg cw7 bMerge vt)
+        (let cw9 (cwcBlockHeader cw8 bElse)
+        (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
+        (let cwb (cwcJumpArg cwa bMerge ve)
+        (let (cwc vM)     (cwFreshV cwb)
+        (let cwd (cwcMergeHeader cwc bMerge vM)
+          (tuple cwd vM))))))))))))))))
 
 
 ; Switch in value position: sequential icmp+brif, then case bodies and
@@ -2568,3 +2573,102 @@
       (let cw1 (emitFunction cw (listGet defns i) unit vt)
         (let cw2 (if (icmpLt (iadd i 1) n) (cwByte cw1 10) cw1)
           (emitDefns cw2 unit defns (iadd i 1) n vt)))))
+
+
+; --- K14 branchless select lowering for pure scalar value conditionals ---
+
+; Emit "    vR = select vC, vX, vY\n" -> (cw, R).
+(defn cwiSelect ((cw i64) (c i64) (x i64) (y i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+    (let cw2 (cwVid cw1 r)
+    (let cw3 (cwCstr cw2 (addrOf clEqSp))
+    (let cw4 (cwCstr cw3 (addrOf clSelectSp))
+    (let cw5 (cwVid cw4 c)
+    (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+    (let cw7 (cwVid cw6 x)
+    (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+    (let cw9 (cwVid cw8 y)
+    (let cwa (cwByte cw9 10)
+      (tuple cwa r)))))))))))))
+
+
+; 1 when (np,nl) is a whitelisted total pure builtin with arity n.
+; Fast length dispatch then ASCII prefix bytes ('i'=105, 'a'=97, 'd'=100,
+; 'E'=69, 'N'=78, 'L'=76, 'G'=71, 't'=116) before sliceEqCstr.
+(defn selectSafeBuiltin ((np i64) (nl i64) (n i64)) i64
+  (if (icmpEq n 1)
+      (if (iand (icmpEq nl 4) (sliceEqCstr np nl (addrOf biIneg)))
+          1 0)
+      (if (icmpEq n 2)
+          (if (icmpEq nl 3)
+              (if (sliceEqCstr np nl (addrOf biIor)) 1 0)
+              (if (icmpEq nl 4)
+                  (if (iand (icmpEq (loadI8 (iadd np 1)) 97)
+                            (icmpEq (loadI8 (iadd np 3)) 100))
+                      (if (icmpEq (loadI8 (iadd np 2)) 100)
+                          (if (sliceEqCstr np nl (addrOf biIadd)) 1 0)
+                          (if (sliceEqCstr np nl (addrOf biIand)) 1 0))
+                      (if (ior (sliceEqCstr np nl (addrOf biIsub))
+                            (ior (sliceEqCstr np nl (addrOf biImul))
+                              (ior (sliceEqCstr np nl (addrOf biIxor))
+                                (sliceEqCstr np nl (addrOf biIneg)))))
+                          1 0))
+                  (if (icmpEq nl 6)
+                      (if (icmpEq (loadI8 (iadd np 4)) 69)
+                          (if (sliceEqCstr np nl (addrOf biIcmpEq)) 1 0)
+                          (if (icmpEq (loadI8 (iadd np 4)) 78)
+                              (if (sliceEqCstr np nl (addrOf biIcmpNe)) 1 0)
+                              (if (icmpEq (loadI8 (iadd np 4)) 76)
+                                  (if (icmpEq (loadI8 (iadd np 5)) 116)
+                                      (if (sliceEqCstr np nl (addrOf biIcmpLt)) 1 0)
+                                      (if (sliceEqCstr np nl (addrOf biIcmpLe)) 1 0))
+                                  (if (icmpEq (loadI8 (iadd np 4)) 71)
+                                      (if (icmpEq (loadI8 (iadd np 5)) 116)
+                                          (if (sliceEqCstr np nl (addrOf biIcmpGt)) 1 0)
+                                          (if (sliceEqCstr np nl (addrOf biIcmpGe)) 1 0))
+                                      0))))
+                      0)))
+          0)))
+
+
+; Walk a builtin argument list; returns remaining budget or -1 when unsafe.
+(defn selectSafeArgs ((args i64) (n i64) (i i64) (budget i64)) i64
+  (if (icmpEq i n)
+      budget
+      (if (icmpLe budget 0)
+          -1
+          (let b (selectSafeArm (loadI64 (iadd args (imul i 8))) budget)
+            (if (icmpLt b 0)
+                -1
+                (selectSafeArgs args n (iadd i 1) b))))))
+
+
+; Returns remaining budget (>=0) when Term is select-safe, else -1.
+(defn selectSafeArm ((t i64) (budget i64)) i64
+  (if (icmpLe budget 0)
+      -1
+      (let tg (tagOf t)
+        (if (icmpEq tg (tagTLitInt))
+            (isub budget 1)
+        (if (icmpEq tg (tagTVar))
+            (isub budget 1)
+        (if (icmpEq tg (tagTIf))
+            (let b1 (selectSafeArm (getField t 0) (isub budget 1))
+              (if (icmpLt b1 0)
+                  -1
+                  (let b2 (selectSafeArm (getField t 1) b1)
+                    (if (icmpLt b2 0)
+                        -1
+                        (selectSafeArm (getField t 2) b2)))))
+        (if (icmpEq tg (tagTBuiltin))
+            (if (icmpEq (selectSafeBuiltin (getField t 0) (getField t 1) (getField t 3)) 1)
+                (selectSafeArgs (getField t 2) (getField t 3) 0 (isub budget 1))
+                -1)
+            -1)))))))
+
+
+(defn selectSafeIf ((t i64)) i64
+  (if (icmpGe (selectSafeArm (getField t 1) 16) 0)
+      (if (icmpGe (selectSafeArm (getField t 2) 16) 0) 1 0)
+      0))
