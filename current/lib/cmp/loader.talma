@@ -566,7 +566,7 @@
                                   (let _ (storeI64 labelP (iadd mod 104))
                                     (let _ (storeI64 labelL (iadd mod 112))
                                       (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
-                                        (let stack2 (listPush stack mod)
+                                        (let stack2 (mlPushCopy stack mod)
                                           (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
                                             (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
                                               mod)))))))))))))))))))))
@@ -1077,11 +1077,21 @@
                              (listPush acc child2) tenv)))))
 
 
+(defn mlPushCopy ((l i64) (x i64)) i64
+  (mlPushCopyGo l 0 (listLen l) (listNew (iadd (listLen l) 1)) x))
+
+
+(defn mlPushCopyGo ((l i64) (i i64) (n i64) (acc i64) (x i64)) i64
+  (if (icmpEq i n)
+      (listPush acc x)
+      (mlPushCopyGo l (iadd i 1) n (listPush acc (listGet l i)) x)))
+
+
 (defn mlEnvAdd ((env i64) (node i64)) i64
   (if (icmpEq (sTag node) (tagSIdent))
       (if (icmpEq (isUnderscore node) 1)
           env
-          (listPush env (mlPair (sIdentPtr node) (sIdentLen node))))
+          (mlPushCopy env (mlPair (sIdentPtr node) (sIdentLen node))))
       env))
 
 

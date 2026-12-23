@@ -140,7 +140,7 @@ target to the features the tools need.
   parent-versus-child delta is 0. Phase 1 item 5 is next under the
   named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
   retained, inherited gates remain green, and no performance claim is made.
-  `talma_k7` is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), adds `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, and `current/test/milestone_policy.py`, and adds gate arms `K7a`, `K7b`, `K7c`, and `K7d` with no timing threshold and no performance improvement claim; the current tree holds 45 files. The previous `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
+  `talma_k8` is the bounded compiler buffer/list allocation-reduction tier: it rotates `talma_k7` into retained `tiers/talma_k7/` (45 files, copy identity 45/45; 62 previous retained tiers in the current map), changes only `current/lib/cmp/base.talma` with minimal call-site adjustments in `current/lib/cmp/loader.talma` and `current/lib/cmp/prelude.talma`, regenerates `current/frozen.clif` to 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, adds `current/test/k8_compiler_probe.talma`, `current/test/dir_walk_extended.py`, and `docs/PERFORMANCE_PROGRESS.md`, updates `docs/PERFORMANCE_BASELINE.md` and `docs/PERFORMANCE_MILESTONE.md`, adds gate arms `K8a`, `K8b`, `K8c`, and `K8d`, keeps the current tree at 47 files, records `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold and no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k7` tier is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), adds `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, and `current/test/milestone_policy.py`, and adds gate arms `K7a`, `K7b`, `K7c`, and `K7d` with no timing threshold and no performance improvement claim; the current tree holds 45 files. The previous `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
 
   The tier map holds 60 previous retained tiers (retained
   `tiers/talma_k5/` records the 59 previous retained tiers count) including
@@ -516,17 +516,22 @@ tests that prediction.
 
 ### Pre-application performance milestone
 
-The `talma_k7` proposal is `docs/PERFORMANCE_MILESTONE.md` and the
-current-condition baseline measurement record is
-`docs/PERFORMANCE_BASELINE.md`; the static checker is
-`current/test/milestone_policy.py` with gate arms `K7a`, `K7b`, `K7c`, and
-`K7d`. The tier holds 45 current files, 61 previous retained tiers, and
-retained `tiers/talma_k6/` with 44 files and copy identity 44/44. The proposal
-sets recorded goals T-W1 through T-W5 for the five workloads, T-C1 through T-C5
-for compiler self-compile metrics, and T-D1 through T-D3 for the extended
-`dir_walk` N=21 measurement, each with baseline value, comparison, conditions,
-and falsifier. No timing threshold is asserted, no CI timing assertion is
-added, and no performance improvement claim is made in this increment.
+The `talma_k8` progress record is `docs/PERFORMANCE_PROGRESS.md`, the proposal
+is `docs/PERFORMANCE_MILESTONE.md`, and the baseline record including
+post-change compiler values is `docs/PERFORMANCE_BASELINE.md`; the static
+checker is `current/test/milestone_policy.py` with gate arms `K8a`, `K8b`,
+`K8c`, and `K8d`. The tier holds 47 current files, 62 previous retained tiers,
+and retained `tiers/talma_k7/` with 45 files and copy identity 45/45. The
+previous `talma_k7` tier held 45 current files, 61 previous retained tiers, and
+retained `tiers/talma_k6/` with 44 files and copy identity 44/44, with gate
+arms `K7a`, `K7b`, `K7c`, and `K7d`. The proposal sets recorded goals T-W1
+through T-W5 for the five workloads, T-C1 through T-C5 for compiler
+self-compile metrics, and T-D1 through T-D3 for the extended `dir_walk` N=21
+measurement, each with baseline value, comparison, conditions, and falsifier;
+progress records `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not
+met with the process-lifetime tradeoff. No timing threshold is asserted, no CI
+timing assertion is added, and no performance improvement claim is made in this
+increment.
 
 The measured baseline is in `benchmarks/workloads/RESULTS.md`,
 `benchmarks/compiler/RESULTS.md`, and `BENCHMARKS.md`. The committed workload
@@ -647,17 +652,21 @@ and the conditions.
   explicit release, plus bounded recursion limit 4096 and exit 64 guard;
   compiler continuations are a conditional `talma_r9` trigger.
 - **Pre-application performance milestone and downstream contract**: the
-  `talma_k7` proposal `docs/PERFORMANCE_MILESTONE.md` records the explicit
-  targets and protocol, and `docs/PERFORMANCE_BASELINE.md` records the
-  current-condition baseline for the five workloads, compiler self-compile
-  metrics, and extended `dir_walk`; the bootstrap/toolchain contract for the
-  external `bdu`, `bfd`, `bjq`, and `bgrep` repositories remains to be recorded
-  in a proposal before the relevant work starts, and each tool's comparison
-  bar is set when its external benchmark is defined. The milestone proposal
-  carries no timing threshold and no performance improvement claim, with
-  static checker `current/test/milestone_policy.py` and gate arms `K7a`, `K7b`,
-  `K7c`, `K7d`, 45 current files, 61 previous retained tiers, and retained
-  `tiers/talma_k6/` copy identity 44/44.
+  `talma_k8` progress record `docs/PERFORMANCE_PROGRESS.md`, proposal
+  `docs/PERFORMANCE_MILESTONE.md`, and baseline `docs/PERFORMANCE_BASELINE.md`
+  record the explicit targets, protocol, post-change compiler baseline, and
+  target outcomes for the five workloads, compiler self-compile metrics, and
+  extended `dir_walk`; the previous `talma_k7` proposal and baseline recorded
+  the pre-change baseline and gate arms `K7a`, `K7b`, `K7c`, `K7d`, 45 current
+  files, 61 previous retained tiers, and retained `tiers/talma_k6/` copy
+  identity 44/44. The bootstrap/toolchain contract for the external `bdu`,
+  `bfd`, `bjq`, and `bgrep` repositories remains to be recorded in a proposal
+  before the relevant work starts, and each tool's comparison bar is set when
+  its external benchmark is defined. The milestone records carry no timing
+  threshold and no performance improvement claim, with static checker
+  `current/test/milestone_policy.py` and gate arms `K8a`, `K8b`, `K8c`, `K8d`,
+  47 current files, 62 previous retained tiers, and retained `tiers/talma_k7/`
+  copy identity 45/45.
 - **Self-hosted developer tooling**: the live Python checkers and benchmark
   runners are a deferred consumer; prerequisites and migration order are in
   "Performance milestone and deferred consumers", and no rewrite is scheduled.

@@ -242,6 +242,66 @@ match the recorded compiler process-lifetime allocation behavior in
 measurement); no unexpected `MALLOC != FREE` or `LIVE > 0` appears beyond that
 recorded behavior, and open `F079` stays open.
 
+## Post-change compiler baseline
+
+This section records the post-change `talma_k8` compiler self-compile values
+under the same protocol and host/session, while the pre-change `talma_k7`
+baseline above stays preserved as history. Target outcomes and the
+`T-C3`/`T-C4` process-lifetime tradeoff are recorded in
+`docs/PERFORMANCE_PROGRESS.md`.
+
+Command:
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k7/frozen.clif --out current/COMPILER_BENCHMARK.md`.
+Conditions: compiler self-compile protocol in `docs/PERFORMANCE_MILESTONE.md`;
+parent seed `tiers/talma_k7/frozen.clif` (1277522 bytes, sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`); child
+seed `current/frozen.clif` (1278610 bytes, sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`); N=9 with
+one warm-up; quiet host check; 4 GB vmem and 60 s per compile; empty-process
+floor 0.001856 s (best of 9); emitted CLIF equality with `cmp` exit 0 before
+timing.
+
+Changed compiler source allowlist: `current/lib/cmp/base.talma` sha256
+`5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4`,
+`current/lib/cmp/loader.talma` sha256
+`2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381`, and
+`current/lib/cmp/prelude.talma` sha256
+`ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160`.
+`current/src/compiler.talma` keeps sha256
+`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`.
+
+| metric | parent compiler | child compiler |
+|---|---:|---:|
+| self-compile min (s) | 0.765831 (separate parent run) | 0.715829 |
+| self-compile median (s) | 0.765946 | 0.716012 |
+| self-compile max (s) | 0.818675 (separate parent run) | 0.716514 |
+| self-compile population variance (s^2) | 4.575e-04 (separate parent run) | 5.991e-08 |
+| self-compile peak RSS (KiB) | 156992 | 109680 |
+| interposer malloc count | 3856972 | 2308582 |
+| interposer free count | 55 | 55 |
+| interposer live count | 3856917 | 2308527 |
+| interposer requested bytes | 120198960 | 83115760 |
+| single M=250 median (s) | 0.016822 | 0.016862 |
+| single M=500 median (s) | 0.065361 | 0.065353 |
+| single M=1000 median (s) | 0.114838 | 0.115288 |
+| modules K=10 per=25 median (s) | 0.016693 | 0.016706 |
+| modules K=20 per=25 median (s) | 0.064321 | 0.032480 |
+| modules K=40 per=25 median (s) | 0.115197 | 0.114702 |
+
+The separate parent full-statistics run `/tmp/k8_parent_selfcompile.py`
+(sha256 `f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3`)
+recorded parent minimum 0.765831 s, median 0.766223 s, maximum 0.818675 s,
+population variance 4.575e-04 s^2, peak RSS 157312 KiB, and interposer
+3856972/55/3856917/120198960. `current/COMPILER_BENCHMARK.md` records the
+parent-versus-child delta and every matched relative delta stays within the
+pre-stated 10% margin. The child self-compile CLIF equals `current/frozen.clif`
+byte-for-byte (1278610 bytes, sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`), and each
+of the six scaling fixtures emits byte-identical CLIF across two compiles. No
+timing value in this section is a pass/fail rule, and the frozen
+`benchmarks/compiler/RESULTS.md` and `benchmarks/workloads/RESULTS.md` stay
+unchanged.
+
 ## Extended dir_walk baseline
 
 Command: `python3 -B /tmp/talma_k7_ext_dirwalk.py`. Conditions: extended

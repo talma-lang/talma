@@ -9,6 +9,13 @@ measurement protocol before performance work starts and before downstream
 application work starts. `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for
 measurement rules and is a required companion to this proposal.
 
+Progress in `talma_k8` is recorded in `docs/PERFORMANCE_PROGRESS.md`, and the
+post-change compiler baseline values are recorded in
+`docs/PERFORMANCE_BASELINE.md`. The `talma_k8` increment is the bounded
+compiler buffer and list state-cell change; the protocol, targets, and CI
+non-assertion in this document stay unchanged, and target outcomes are
+recorded in the progress record.
+
 Baseline facts at this tier's baseline commit `0facd40edd2bea296cf62bb54cfbc51fac0d3d3b`:
 `current/` holds `talma_k6` with 44 files; `current/frozen.clif` is 1277522
 bytes with sha256

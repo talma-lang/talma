@@ -133,13 +133,14 @@
 ; the implicit malloc extern through the same name-only dedup path.
 ; Returns the augmented forms list.
 (defn injectRcPrelude ((forms i64)) i64
-  (let pre (parseUnit (tokenize (addrOf rcPrelude) (cstrLen (addrOf rcPrelude))))
-    (let merged (mergePreludeForms pre 0 (listLen pre) forms)
-      (if (iand (icmpEq (formsUseImplicitAlloc forms) 1)
-                (icmpEq (formsUseExplicitMalloc forms) 0))
-          (let mpre (parseUnit (tokenize (addrOf allocExternPrelude) (cstrLen (addrOf allocExternPrelude))))
-            (mergePreludeForms mpre 0 (listLen mpre) merged))
-          merged))))
+  (let implicit (formsUseImplicitAlloc forms)
+    (let explicit (formsUseExplicitMalloc forms)
+      (let pre (parseUnit (tokenize (addrOf rcPrelude) (cstrLen (addrOf rcPrelude))))
+        (let merged (mergePreludeForms pre 0 (listLen pre) forms)
+          (if (iand (icmpEq implicit 1) (icmpEq explicit 0))
+              (let mpre (parseUnit (tokenize (addrOf allocExternPrelude) (cstrLen (addrOf allocExternPrelude))))
+                (mergePreludeForms mpre 0 (listLen mpre) merged))
+              merged))))))
 
 
 (defn mergePreludeForms ((pre i64) (i i64) (n i64) (forms i64)) i64

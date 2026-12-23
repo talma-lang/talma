@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Static pre-application performance milestone policy checker for talma_k7.
+
+Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md, the
+current tier records, the five workload targets and baseline rows, the compiler
+self-compile metrics, the extended dir_walk protocol and baseline, the frozen
+record hashes, the findings register expectations (rows=79, closure=3, open
+F079, seven resolved k6 rows with unchanged carried dispositions), and the
+absence of a numeric timing threshold, CI timing assertion, or performance
+improvement claim in this increment. Reads only static files; performs no
+timing and no writes.
+"""
+
+import argparse
+import hashlib
+import pathlib
+import re
+import sys
+
+MILESTONE_SECTIONS = (
+    "# Pre-application performance milestone proposal",
+    "## Status and authority",
+    "## Scope",
+    "## Pre-application decision gate",
+    "## Non-claims",
+    "## Measurement protocol",
+    "### Quiet host and caps",
+    "### Workload protocol",
+    "### Compiler self-compile protocol",
+    "### Extended dir_walk protocol",
+    "### Conditions and instruments",
+    "## Improvement targets",
+    "### Workload targets",
+    "### Compiler self-compile targets",
+    "### Extended dir_walk targets",
+    "## Instrument limits",
+    "## Falsifiers",
+    "## CI non-assertion",
+)
+MILESTONE_TOKENS = (
+    "talma_k7", "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b", "talma_k6",
+    "44 files", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "benchmarks/workloads/RESULTS.md", "benchmarks/compiler/RESULTS.md",
+    "docs/FINDINGS.md", "rows=79", "F079", "closure:3",
+    "recorded proposal", "recorded goals",
+    "No performance improvement is claimed", "no phase-2 tool claim",
+    "No timing value is a shared-CI pass/fail rule",
+    "no CI job gains a timing assertion",
+    "quiet-host", "5% CPU", "RLIMIT_AS", "4000000000", "32000000000",
+    "60 s", "N=9", "N=21", "one warm-up", "population variance",
+    "statistics.pvariance", "empty-process floor", "output equality", "cmp",
+    "byte-for-byte", "current/frozen.clif", "current/src/compiler.talma",
+    "Instrument limits", "falsifier", "pre-application decision gate",
+    "bdu", "bfd", "bjq", "bgrep",
+    "literal_search", "256000000", "dir_walk", "16384", "json_filter",
+    "1600000", "expr_interp", "8000000", "sort_map", "3200000",
+    "extended `dir_walk`", "allocation-drop gap", "requested bytes",
+    "peak RSS", "malloc", "free", "live",
+    "0.415021", "0.032148", "0.264744", "0.164724", "0.314836",
+    "0.665344", "151192", "3668348", "55", "3668293", "114703032",
+    "0.001700",
+    "baseline value", "comparison and goal", "T-W1", "T-W2", "T-W3",
+    "T-W4", "T-W5", "T-C1", "T-C2", "T-C3", "T-C4", "T-C5",
+    "T-D1", "T-D2", "T-D3",
+)
+
+BASELINE_SECTIONS = (
+    "# Pre-application performance baseline measurement record",
+    "## At a glance",
+    "## Conditions",
+    "## Commands and frozen records",
+    "## Workload baseline",
+    "### literal_search",
+    "### dir_walk",
+    "### json_filter",
+    "### expr_interp",
+    "### sort_map",
+    "## Compiler self-compile baseline",
+    "## Extended dir_walk baseline",
+    "## Instrument limits",
+    "## Non-claims",
+)
+BASELINE_TOKENS = (
+    "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
+    "hakim-linux", "Linux 7.3.8-378.current",
+    "AMD Ryzen 9 9950X3D 16-Core Processor", "32",
+    "Solus 4.9 Serenity", "gcc (Solus) 15.2.1 20260604",
+    "rustc 1.99.1", "3.14.11", "current/frozen.clif", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "current/src/compiler.talma",
+    "e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b",
+    "4 GB vmem", "32 GB vmem", "60 s", "N=9", "N=21", "one warm-up",
+    "quiet check", "empty-process floor", "0.001524", "0.001869",
+    "0.000594", "0.000775", "min", "median", "variance", "peak RSS",
+    "Ratios", "output equality", "cmp` exit 0",
+    "benchmarks/workloads/run.sh --seed current/frozen.clif",
+    "benchmarks/compiler/run.sh --seed current/frozen.clif",
+    "/tmp/talma_k7_ext_dirwalk.py",
+    "34650d82e9eabeb99c0b393bcb6a9637ecaffe6f88e9e520b216c88dd96f582d",
+    "frozen and were not rewritten",
+    "arcs/closure/ARC-PROPOSAL.md", "arcs/closure/ARC-AMENDMENT.md",
+    "benchmarks/workloads/RESULTS.md",
+    "benchmarks/workloads/dir_walk/dir_walk.talma",
+    "benchmarks/compiler/RESULTS.md",
+    "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
+    "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
+    "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
+    "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
+    "0.465266", "0.031886", "0.264774", "0.214826", "0.415175",
+    "0.765880", "158624", "3849383", "3849328", "119980344",
+    "0.020448", "0.011302", "0.010797", "0.012367", "1.89x", "1.65x",
+    "251496", "16684", "107300", "501504", "26440",
+    "16384 40 802777", "a{i % 3}", "No target", "No performance improvement is claimed",
+    "No timing value", "no CI job gains a timing assertion",
+    "F079", "rows=79", "closure=3", "seven `talma_k6` rows stay resolved",
+    "bdu", "bfd", "bjq", "bgrep", "Instrument limits",
+    "cannot separate", "no phase attribution", "interposer",
+    "filesystem and page-cache sensitive",
+)
+
+RECORD_TOKENS = (
+    "talma_k7", "tiers/talma_k6/", "44 files", "copy identity 44/44",
+    "44/44", "61 previous retained tiers", "45 files",
+    "current/test/milestone_policy.py",
+    "docs/PERFORMANCE_MILESTONE.md", "docs/PERFORMANCE_BASELINE.md",
+    "K7a", "K7b", "K7c", "K7d", "20/20", "seed delta 0", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b",
+    "F079", "closure:3", "rows=79",
+    "no timing threshold", "no performance improvement claim",
+    "56 previous retained tiers", "57 previous retained tiers",
+    "58 previous retained tiers", "59 previous retained tiers",
+    "60 previous retained tiers", "current/COMPILER_BENCHMARK.md",
+    "no phase-2 tool claim",
+)
+
+FROZEN_RECORD_HASHES = {
+    "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
+    "arcs/closure/ARC-AMENDMENT.md": "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
+    "benchmarks/workloads/RESULTS.md": "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "benchmarks/workloads/dir_walk/dir_walk.talma": "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
+    "benchmarks/compiler/RESULTS.md": "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
+}
+
+CARRIED_DISPOSITIONS = {
+    "F004": "deferred; owned by `talma_r5` measurement against B-tree/CHAMP; AVL retained",
+    "F008": "carried/documented; one 48-byte `Stat` cell per call; no non-allocating carrier in this arc",
+    "F011": "open; `talma_r5` re-probes chosen map/set shapes and `talma_r8` re-probes generic/JSON shapes; non-fire records mechanism, owner, trigger; no reuse claim without measured evidence",
+    "F029": "carried/documented; `talma_r1` registry records one-cell `Stat` and single-threaded scratch; item 6 threads must revisit",
+    "F035": "carried; no formatting trap or emission change; `talma_r4` failure channel does not silently change s4 builtins",
+    "F072": "carried; `check` timeout 20 minutes and `platform-arm64` timeout 15 minutes; measured spread `9m20s`-`14m20s` plus x6 `9m20s`/`9m52s`/`13m24s` and post-merge `12m44s`/`13m31s`; `14m00s` warning reference; correctness-only, no timing assertion",
+    "F074": "derived `O(M^2)` graph and `O(N)` lookup/rewrite bounds; no throughput claim; 18 modules bound `18^2 = 324` per full scan",
+}
+TARGET_IDS = ("T-W1", "T-W2", "T-W3", "T-W4", "T-W5",
+              "T-C1", "T-C2", "T-C3", "T-C4", "T-C5",
+              "T-D1", "T-D2", "T-D3")
+
+REGISTER_COLUMNS = (
+    "id", "kind", "owner", "reproducer or pointer", "trigger", "status",
+    "closure criterion", "source", "carried disposition",
+)
+
+TIMING_PATTERNS = (
+    re.compile(
+        r"(?i)\b(?:timing|wall-clock|wall clock)\s+(?:threshold|pass/fail)"
+        r"\s*(?:is|:)\s*\d"
+    ),
+    re.compile(r"(?i)\b(?:pass|fail)\s+(?:if|when)\b"),
+    re.compile(
+        r"(?i)\b(?:must|required|threshold|limit)\b[^\n]{0,40}"
+        r"\b\d+(?:\.\d+)?\s*(?:s|ms|seconds|%)\b"
+    ),
+)
+CI_PATTERNS = (
+    re.compile(
+        r"(?i)\bCI\b[^\n]{0,40}\b(?:asserts?|requires?|enforces?|"
+        r"fails?\s+on|passes?\s+on)\b[^\n]{0,30}"
+        r"\b(?:timing|wall[- ]clock|\d+(?:\.\d+)?\s*s)\b"
+    ),
+)
+CLAIM_PATTERNS = (
+    re.compile(
+        r"(?i)(?<!no )(?<!No )\bperformance improvement\s+(?:is|was)\s+claimed\b"
+    ),
+    re.compile(r"(?i)\bT-[A-Z]\d+\s+(?:is|was)\s+met\b"),
+    re.compile(r"(?i)\bmilestone\s+(?:is|was)\s+met\b"),
+)
+
+
+def fail(message):
+    print(f"MILESTONE POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def require_tokens(label, text, tokens):
+    normalized = re.sub(r"\s+", " ", text)
+    for token in tokens:
+        wanted = re.sub(r"\s+", " ", token)
+        if wanted not in normalized:
+            fail(f"{label} missing required token: {token}")
+
+
+def parse_register(text):
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if all(column in cells for column in REGISTER_COLUMNS):
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail("docs/FINDINGS.md missing register header")
+    rows = []
+    for line in lines[header_index + 2:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail("docs/FINDINGS.md row cell count differs from header")
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def check_target_rows(milestone):
+    for tid in TARGET_IDS:
+        lines = [line for line in milestone.splitlines()
+                 if line.startswith(f"| {tid} |")]
+        if len(lines) != 1:
+            fail(f"milestone target row {tid} count is {len(lines)} expected 1")
+        cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
+        if len(cells) != 5 or any(not cell for cell in cells):
+            fail(f"milestone target row {tid} missing baseline value, comparison, or falsifier")
+        if "under the protocol" not in cells[4]:
+            fail(f"milestone target row {tid} falsifier missing protocol condition")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    for rel, expected in FROZEN_RECORD_HASHES.items():
+        try:
+            data = (root / rel).read_bytes()
+        except OSError as exc:
+            fail(f"cannot read frozen record {rel}: {exc}")
+        got = hashlib.sha256(data).hexdigest()
+        if got != expected:
+            fail(f"frozen record {rel} changed: sha256 {got} expected {expected}")
+
+    milestone = read(root, "docs/PERFORMANCE_MILESTONE.md")
+    for section in MILESTONE_SECTIONS:
+        count = milestone.count(section + "\n")
+        if count != 1:
+            fail(f"milestone section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, MILESTONE_TOKENS)
+    check_target_rows(milestone)
+
+    baseline = read(root, "docs/PERFORMANCE_BASELINE.md")
+    for section in BASELINE_SECTIONS:
+        count = baseline.count(section + "\n")
+        if count != 1:
+            fail(f"baseline section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, BASELINE_TOKENS)
+    if "No timing value" not in baseline or "pass/fail rule" not in baseline:
+        fail("baseline missing no-timing-rule statement")
+    if "no performance improvement is claimed" not in baseline.lower():
+        fail("baseline missing no-improvement-claim statement")
+
+    for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
+        text = read(root, rel)
+        require_tokens(rel, text, RECORD_TOKENS)
+    freeze = read(root, "current/FREEZE_READINESS.md")
+    pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k6/", line)
+    ]
+    if len(pin_lines) != 44:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k6 pin rows is {len(pin_lines)} expected 44")
+
+    findings = read(root, "docs/FINDINGS.md")
+    rows = parse_register(findings)
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    by_id = {row["id"]: row for row in rows}
+    for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"docs/FINDINGS.md missing row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        if row["carried disposition"] != CARRIED_DISPOSITIONS[rid]:
+            fail(f"{rid} carried disposition changed")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("docs/FINDINGS.md missing F079")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+        "current/FREEZE_READINESS.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing token: {token}")
+
+    for rel, text in (
+        ("docs/PERFORMANCE_MILESTONE.md", milestone),
+        ("docs/PERFORMANCE_BASELINE.md", baseline),
+        ("current/PROPOSAL.md", read(root, "current/PROPOSAL.md")),
+        ("current/FREEZE_READINESS.md", freeze),
+    ):
+        for pattern in TIMING_PATTERNS:
+            if pattern.search(text):
+                fail(f"{rel} carries a numeric timing threshold or pass/fail rule")
+        for pattern in CI_PATTERNS:
+            for line in text.splitlines():
+                if pattern.search(line) and not re.search(
+                    r"(?i)\bno\s+CI\s+(?:job|check)\b", line
+                ):
+                    fail(f"{rel} carries a CI timing assertion")
+        for pattern in CLAIM_PATTERNS:
+            if pattern.search(text):
+                fail(f"{rel} carries a performance improvement claim")
+
+    print(
+        "MILESTONE POLICY OK: "
+        f"milestone_sections={len(MILESTONE_SECTIONS)} "
+        f"baseline_sections={len(BASELINE_SECTIONS)} "
+        f"targets={len(TARGET_IDS)} workloads=5 compiler_metrics=5 "
+        f"extended_dir_walk=1 frozen_records={len(FROZEN_RECORD_HASHES)} "
+        f"findings=79 closure=3 open=1 k6_pins=44"
+    )
+
+
+if __name__ == "__main__":
+    main()

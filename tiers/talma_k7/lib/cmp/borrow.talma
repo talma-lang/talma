@@ -1,0 +1,468 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(export borrowMaskFor buildBorrowSigsFix calleeParamEscapes paramEscapesFix scrIsTagReadOnly)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+; --- T12 lift pre-pass ---------------------------------------------------
+;
+; PROPOSAL §5.1: walks every existing DefnEntry's body collecting
+; TLambda nodes, registering each one as an FnEntry in programFns
+; and a DefnEntry in programDefns. Pure function from Program →
+; Program; runs between elaborate and typeCheck (see main).
+;
+; Why a pre-pass rather than elab-time registration: under V2, elab
+; stays pure (returns Term, no side effects on programDefns). The
+; pre-pass between elab and typeCheck is the structural consequence
+; of V2's settlement (audit-resolved 2026-05-20 — see PROPOSAL §3.2
+; sub-resolution). The "small elab-time side-effect" alternative
+; reopens V1's accumulator-threading question.
+;
+; Iteration order: walk programDefns in original order; for each
+; defn body, walk via collectLambdas in pre-order; for each TLambda
+; found, push (FnEntry, DefnEntry) pair onto the new tables.
+; Lifted defns appear in programDefns AFTER user-written ones, so
+; typeCheckGo's main loop processes user defns first, then lifted
+; defns. Lifted defn bodies may themselves contain TLambdas (lambda
+; returning lambda) — those don't lift here (single-pass). The
+; recursive case isn't exercised by T12's source per N1 (no
+; capture, no closures returning closures); a future tier extends
+; to a fixpoint pass when nested lambdas land.
+
+; --- T13 capture-analysis pre-pass ---------------------------
+;
+; PROPOSAL §4 + audit-resolved 2026-05-21 (parallel walker over
+; tcExpr-signature-extension): for every TLambda in every user
+; defn's body, compute the captures list — the (np, nl, type)
+; 3-tuples for free variables that resolve to enclosing-scope
+; bindings (not params, not top-level). Returns rewritten user
+; defns with TLambda's captures field populated; liftLambdas
+; reads the populated field when registering lifted defns.
+;
+; Pass order: elab → captureRewriteDefns → liftLambdas →
+; typeCheck → emit. captureRewriteDefns runs BEFORE liftLambdas
+; because liftLambdas reads each TLambda's captures field to
+; populate the lifted DefnEntry's captures.
+;
+; The walker mirrors tcExpr's tEnv-building shape: TLet
+; extends the tEnv with the let-bound name + value's type;
+; TLambda nodes in the body trigger capture analysis against
+; the current tEnv. Validation is NOT performed — typeCheck
+; runs after lift and validates the user-and-lifted defns
+; together.
+;
+; The body's free variables are the TVars whose names:
+;   - aren't in the lambda's own params, AND
+;   - aren't top-level (no fnFind / dataFind hit), AND
+;   - DO have a tEnv binding at the introducer site.
+;
+; The capture's type comes from the tEnv binding directly.
+; Let-bound captures' types are known here because crwTerm
+; computes the let-value's type (mirroring tcExpr's TLet arm)
+; before walking the body.
+;
+; Type computation: crwTerm returns (Type, Term') tuples — the
+; type lets the walker thread tEnv updates correctly at TLet
+; nodes; the rewritten Term carries TLambda nodes with
+; populated captures fields. Unlike tcExpr, crwTerm doesn't
+; validate — it just records, threads, and rewrites TLambdas.
+; All other Term variants pass through structurally unchanged.
+
+; T16F borrow-signature table. One entry per defn:
+;   (np, nl, escapeMaskPtr, nParams)
+; escapeMaskPtr[i] = 1 if param i ESCAPES the body (paramEscapes), else 0
+; (borrowed). Consulted at each TCall arg-pass: a heap borrow arg passed at
+; index i to callee (np,nl) is INC-elided iff that callee's escapeMask[i]==0.
+; Conservative-to-borrow: a callee with NO entry (extern, indirect, unknown)
+; defaults to escape (inc as T16d) — see borrowSigParamEscapes.
+(defn borrowSigEntry ((np i64) (nl i64) (maskPtr i64) (nParams i64)) i64
+  (tuple np nl maskPtr nParams))
+
+(defn bsNp     ((e i64)) i64 (getField e 0))
+
+(defn bsNl     ((e i64)) i64 (getField e 1))
+
+(defn bsMask   ((e i64)) i64 (getField e 2))
+
+(defn bsNParams ((e i64)) i64 (getField e 3))
+
+
+; [T16H] The T16f single-pass `buildEscapeMask`/`buildBorrowSigs` (caller-blind:
+; every call-arg an escape) are SUPERSEDED by the call-graph fixpoint
+; (buildBorrowSigsFix, below). Removed — the fixpoint computes a strictly more
+; precise signature (borrow-through-a-call) at the same elision point.
+
+; Lookup: does callee (np,nl)'s param i escape? Returns 1 (escape/inc) for any
+; callee NOT in the table (extern/unknown) or any out-of-range index — the
+; conservative-to-borrow default (inc as T16d, never elide on a guess).
+(defn borrowSigFind ((sigs i64) (np i64) (nl i64)) i64
+  (borrowSigFindGo sigs 0 (listLen sigs) np nl))
+
+(defn borrowSigFindGo ((sigs i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet sigs i)
+        (if (sliceEq np nl (bsNp e) (bsNl e))
+            e
+            (borrowSigFindGo sigs (iadd i 1) n np nl)))))
+
+
+; Fetch callee (np,nl)'s escape-mask ptr, or 0 if the callee is unknown
+; (extern/indirect/not-in-table). A 0 mask means "inc every arg" — the
+; conservative-to-borrow default (crwTermArgsGo treats escMask==0 as inc-all).
+; NOTE a 0-param callee also yields 0 here, but it has no args so the inc loop
+; never runs; the only operative case of escMask==0 is the unknown callee.
+(defn borrowMaskFor ((sigs i64) (np i64) (nl i64)) i64
+  (let e (borrowSigFind sigs np nl)
+    (if (icmpEq e 0)
+        0
+        (bsMask e))))
+
+
+; calleeParamEscapes: does callee (np,nl)'s param i escape, per the CURRENT
+; signature table `sigs`? Returns 1 (escape) for any unknown callee
+; (extern/indirect/not-in-table) or out-of-range index — the conservative
+; default (the fixpoint never proves borrow through a callee it can't see).
+(defn calleeParamEscapes ((sigs i64) (np i64) (nl i64) (i i64)) i64
+  (let e (borrowSigFind sigs np nl)
+    (if (icmpEq e 0)
+        1
+        (if (icmpGe i (bsNParams e))
+            1
+            (loadI64 (iadd (bsMask e) (imul i 8)))))))
+
+
+; ── T16H borrow-through-a-call fixpoint ────────────────────────────────────
+;
+; paramEscapesFix generalizes T16f's paramEscapes from caller-blind to
+; call-graph-aware: a param passed as arg j to a KNOWN callee C escapes iff C's
+; param j escapes (consulting the CURRENT signature table `sigs`), rather than
+; T16f's blanket "any call-arg escapes". Everything else is identical to
+; paramEscapes (bare-TVar use / store / tuple / capture / return → escape;
+; direct TGetField target → borrow). This holds for BOTH TCall and TTailCall:
+; the tail-call "move" disposition is about inc-at-pass, NOT about whether the
+; value escapes the current frame — a value tail-passed to a BORROWING callee
+; does not escape (verified: useBox=(mkX b) borrows b; useBox=(idBox b) escapes
+; b because idBox returns its arg). Indirect calls stay escape (unknown callee).
+;
+; CONVERGENCE (greatest fixpoint, optimistic start). Masks start all-0 (borrow);
+; each iteration recomputes every param's bit and can only flip 0→1 (escape) as
+; evidence forces — monotone, so it terminates (finite bits) and a self/mutually-
+; recursive borrow that no evidence forces to escape STAYS borrow (the whole
+; point). At convergence, a 0 bit means "borrow proven on complete call-graph
+; evidence"; a 1 means "escapes, or could not be proven borrow". Conservative-
+; at-convergence = escape: an unknown callee (calleeParamEscapes→1) forces
+; escape, never a borrow guess.
+; A direct synthesized talmaIncRc call bound as a let value creates an extra
+; reference for an alias binding; it does not move the original binding's owned
+; reference. Recognize that shape at the TLet arm so dead-drop placement can
+; drop the original binding after the incremented alias finishes.
+(defn incAliasOfVar ((val i64) (np i64) (nl i64)) i64
+  (match val
+    ((TCall cnp cnl args n)
+      (if (iand (icmpEq n 1) (sliceEqCstr cnp cnl (addrOf synthIncRc)))
+          (let a (loadI64 args)
+            (if (iand (icmpEq (tagOf a) (tagTVar))
+                      (sliceEq np nl (tVarNp a) (tVarNl a)))
+                1 0))
+          0))
+    (_ 0)))
+
+(defn paramEscapesFix ((t i64) (np i64) (nl i64) (sigs i64)) i64
+  (match t
+    ((TLitInt _)                 0)
+    ((TVar bnp bnl)              (sliceEq np nl bnp bnl))  ; bare value-use → escape
+    ((TLet bnp bnl val body)
+      ; T16L M1 alias-rebind: a pure rebind (tLet g (tVar np nl) ..) is NOT a retain
+      ; — it aliases. The escape question transfers to the alias (bnp,bnl): the name
+      ; escapes iff the ALIAS escapes in body. (The bare (tVar np nl) in val position
+      ; is the spurious match-scrutinee escape; do not count it.) Any OTHER val: the
+      ; original rule (escape iff val escapes the name or body does).
+      (if (iand (icmpEq (tagOf val) (tagTVar))
+                (sliceEq np nl (tVarNp val) (tVarNl val)))
+          (paramEscapesFix body bnp bnl sigs)
+          (if (icmpEq (incAliasOfVar val np nl) 1)
+              (paramEscapesFix body np nl sigs)
+              (ior (paramEscapesFix val np nl sigs)
+                   (paramEscapesFix body np nl sigs)))))
+    ((TIf cond th el)            (ior (paramEscapesFix cond np nl sigs)
+                                  (ior (paramEscapesFix th np nl sigs)
+                                       (paramEscapesFix el np nl sigs))))
+    ((TCall cnp cnl args n)      (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
+    ((TTailCall cnp cnl args n)  (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
+    ((TSwitch scr cases ncases def)
+                                 ; The match scrutinee is a pure tag-read borrow in
+                                 ; both A5/A4 pointer layouts and the immediate-aware
+                                 ; shape. Skip the scrutinee walk when scrIsTagReadOnly
+                                 ; recognizes it; otherwise walk structurally.
+                                 (ior (if (scrIsTagReadOnly scr np nl)
+                                          0
+                                          (paramEscapesFix scr np nl sigs))
+                                  (ior (paramEscapesFixCases cases ncases 0 np nl sigs)
+                                       (paramEscapesFix def np nl sigs))))
+    ((TTuple els n)              (paramEscapesFixArgsAny els n 0 np nl sigs)) ; retain → escape
+    ((TGetField tup _)
+      (if (icmpEq (tagOf tup) (tagTVar))
+          0                                  ; field read of a var → borrow (or absent)
+          (paramEscapesFix tup np nl sigs)))
+    ((TAddrOf _ _)               0)
+    ((TBuiltin bnp bnl args n)
+      (if (ior (sliceEqCstr bnp bnl (addrOf biFormatInt)) (ior (sliceEqCstr bnp bnl (addrOf biFormatScalar)) (ior (sliceEqCstr bnp bnl (addrOf biStringLen)) (ior (sliceEqCstr bnp bnl (addrOf biStringByte)) (ior (sliceEqCstr bnp bnl (addrOf biStringCopy)) (ior (sliceEqCstr bnp bnl (addrOf biStringSlice)) (ior (sliceEqCstr bnp bnl (addrOf biViewSlice)) (ior (sliceEqCstr bnp bnl (addrOf biViewLen)) (ior (sliceEqCstr bnp bnl (addrOf biViewByte)) (ior (sliceEqCstr bnp bnl (addrOf biBytesValid)) (ior (sliceEqCstr bnp bnl (addrOf biStringValid)) (ior (sliceEqCstr bnp bnl (addrOf biViewValid)) (ior (sliceEqCstr bnp bnl (addrOf biStringCopyValid)) (ior (sliceEqCstr bnp bnl (addrOf biUtf8DecodeAt)) (ior (sliceEqCstr bnp bnl (addrOf biViewDecodeAt)) (ior (sliceEqCstr bnp bnl (addrOf biUtf8ScalarLen)) (sliceEqCstr bnp bnl (addrOf biUtf8Encode))))))))))))))))))
+          (paramEscapesFixArgsBorrow args n 0 np nl sigs)
+          (paramEscapesFixArgsAny args n 0 np nl sigs))) ; store* RETAINS → escape
+    ((TFnRef _ _)                0)
+    ((TCallIndirect callee args n)
+                                 (ior (paramEscapesFix callee np nl sigs)
+                                      (paramEscapesFixArgsAny args n 0 np nl sigs))) ; unknown callee → escape
+    ((TTailCallIndirect callee args n)
+                                 (ior (paramEscapesFix callee np nl sigs)
+                                      (paramEscapesFixArgsAny args n 0 np nl sigs)))
+    ((TLambda _ _ _ _ _ _ body _ _ _)
+                                 (paramEscapesFix body np nl sigs))   ; capture → escape
+    (_                           0)))
+
+
+; Args of a KNOWN direct callee (cnp,cnl): arg j escapes iff it is EXACTLY
+; (TVar np nl) and callee param j escapes — OR it is a larger expr in which the
+; name escapes by paramEscapesFix's other arms. An arg that is exactly the param
+; var passed to a borrowing callee-param does NOT escape (the borrow-through).
+(defn paramEscapesFixArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                             (sigs i64) (cnp i64) (cnl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc (if (iand (icmpEq (tagOf a) (tagTVar))
+                           (sliceEq np nl (tVarNp a) (tVarNl a)))
+                     ; arg is exactly the param var → escape iff callee borrows-not
+                     (calleeParamEscapes sigs cnp cnl i)
+                     ; larger arg expr → recurse (name escapes by structure)
+                     (paramEscapesFix a np nl sigs))
+          (if esc 1 (paramEscapesFixArgs args n (iadd i 1) np nl sigs cnp cnl))))))
+
+
+; Args of an UNKNOWN-disposition site (tuple/builtin/indirect): the name in any
+; arg escapes (no callee signature to consult — conservative).
+(defn paramEscapesFixArgsAny ((args i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (paramEscapesFix a np nl sigs)
+            1
+            (paramEscapesFixArgsAny args n (iadd i 1) np nl sigs)))))
+
+
+; Args of the s1 string builtins: a bare param TVar operand is a borrow;
+; a larger operand expression is still walked structurally.
+(defn paramEscapesFixArgsBorrow ((args i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc (if (iand (icmpEq (tagOf a) (tagTVar))
+                           (sliceEq np nl (tVarNp a) (tVarNl a)))
+                     0
+                     (paramEscapesFix a np nl sigs))
+          (if esc 1 (paramEscapesFixArgsBorrow args n (iadd i 1) np nl sigs))))))
+
+
+(defn paramEscapesFixCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (paramEscapesFix (caseBody c) np nl sigs)
+            1
+            (paramEscapesFixCases cases n (iadd i 1) np nl sigs)))))
+
+
+; Build the signature TABLE with all masks 0 (optimistic = all borrow). Same
+; shape as buildBorrowSigs but the masks are zero-initialized for the iteration.
+(defn buildBorrowSigsZero ((defns i64) (i i64) (n i64) (fns i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+          (if (icmpEq entry 0)
+              (buildBorrowSigsZero defns (iadd i 1) n fns acc)
+              (let params (fnSigParams (fnEntrySig entry))
+                (let np (listLen params)
+                  (let maskPtr (if (icmpEq np 0) 0 (malloc (imul np 8)))
+                    (let _ (zeroMask maskPtr 0 np)
+                      (buildBorrowSigsZero defns (iadd i 1) n fns
+                        (listPush acc (borrowSigEntry (defnEntryNp de)
+                                                        (defnEntryNl de)
+                                                        maskPtr np))))))))))))
+
+
+(defn zeroMask ((maskPtr i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (storeI64 0 (iadd maskPtr (imul i 8)))
+        (zeroMask maskPtr (iadd i 1) n))))
+
+
+; One fixpoint iteration: recompute every defn's mask in place from the current
+; `sigs`. Returns 1 if ANY bit flipped (0→1), else 0. A param's new bit is the
+; OR of its old bit and the freshly-computed paramEscapesFix (monotone: never
+; clears a set bit — guarantees termination). A non-tracked param's bit stays 0
+; (it is never inc'd regardless; incIfBorrow gates on tyIsDropTracked).
+(defn fixIterate ((defns i64) (i i64) (n i64) (fns i64) (sigs i64) (changed i64)) i64
+  (if (icmpEq i n)
+      changed
+      (let de (listGet defns i)
+        (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+          (if (icmpEq entry 0)
+              (fixIterate defns (iadd i 1) n fns sigs changed)
+              (let e (borrowSigFind sigs (defnEntryNp de) (defnEntryNl de))
+                (if (icmpEq e 0)
+                    (fixIterate defns (iadd i 1) n fns sigs changed)
+                    (let params (fnSigParams (fnEntrySig entry))
+                      (let ch2 (fixUpdateMask params 0 (listLen params)
+                                              (defnEntryBody de) (bsMask e) sigs changed)
+                        (fixIterate defns (iadd i 1) n fns sigs ch2))))))))))
+
+
+; Update one defn's mask over its params. For each param, compute its escape bit
+; from the body via paramEscapesFix (consulting sigs); OR it into the stored bit;
+; record if it flipped. The escape bit is computed for EVERY param regardless of
+; its DECLARED type — a callee's param-escape is a property of the body, and the
+; declared type lies under the Long-bridge: a synthesized walker declares its
+; param `(p i64)` yet is called with a tracked heap value (DataType bridges to
+; Long). Gating on tyIsDropTracked here would leave such a param at the
+; optimistic borrow default, and a caller passing a heap value to it (e.g.
+; consumeBox → talmaDropBox) would wrongly elide its inc → double-free (the T16H
+; fixpoint bug). The tyIsDropTracked gate belongs at the CALLER's elision
+; (incIfBorrow already applies it), NOT at signature construction.
+(defn fixUpdateMask ((params i64) (i i64) (n i64) (body i64) (maskPtr i64)
+                       (sigs i64) (changed i64)) i64
+  (if (icmpEq i n)
+      changed
+      (let p (listGet params i)
+        (let old (loadI64 (iadd maskPtr (imul i 8)))
+          (let new (ior old (paramEscapesFix body (pNp p) (pNl p) sigs))
+            (let _ (storeI64 new (iadd maskPtr (imul i 8)))
+              (let ch2 (if (icmpEq new old) changed 1)
+                (fixUpdateMask params (iadd i 1) n body maskPtr sigs ch2))))))))
+
+
+; Drive the iteration to convergence (no bit flips). Bounded by the bit count
+; (monotone 0→1) so it terminates; a generous guard cap mirrors the
+; finite-lattice height. Returns the converged sigs.
+(defn fixConverge ((defns i64) (n i64) (fns i64) (sigs i64) (guard i64)) i64
+  (if (icmpEq guard 0)
+      sigs
+      (let changed (fixIterate defns 0 n fns sigs 0)
+        (if (icmpEq changed 0)
+            sigs
+            (fixConverge defns n fns sigs (isub guard 1))))))
+
+
+; Build the converged borrow-signature table: zero-init (optimistic all-borrow),
+; iterate paramEscapesFix to a fixed point. The guard cap (a large constant
+; bound on iterations) is a safety backstop; monotone convergence reaches the
+; fixpoint in at most (total tracked params) iterations.
+(defn buildBorrowSigsFix ((defns i64) (fns i64)) i64
+  (let n (listLen defns)
+    (let sigs (buildBorrowSigsZero defns 0 n fns (listNew 16))
+      (fixConverge defns n fns sigs 100000))))
+
+
+; --- R1 §3c′ helpers: recognize the immediate-aware tag-expr as a tag-read borrow ---
+;
+; Is `t` exactly (TVar np nl)? (the matched scrutinee name)
+(defn isTVarOf ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TVar bnp bnl) (sliceEq np nl bnp bnl))
+    (_ 0)))
+
+; R2′ §3c′ re-walk: recognize the POINTER-BRANCH ctor_id tag-read over `t`, in BOTH layouts.
+;   A5 shape: (getField (TVar t) 0)            — ctor_id at payload slot 0
+;   A4 shape: (loadI32 (isub (TVar t) 4))      — ctor_id u32 in the header at p−4
+; UNCONDITIONAL both-shapes (not layout-gated), and that is REQUIRED, not merely safe: the SKEW
+; generation reads one layout and writes the other IN THE SAME PASS (a skew compiler emit=A4/read=A5
+; processes A5-elaborated input Terms while its own A4 elabMatch writes loadI32 scrutinees), so both
+; shapes are live in one generation's type-check/rewrite. A layout-gated matcher keyed on one layout
+; would miss the other mid-migration → recognizer fails → leak/double-free. Both shapes here.
+; EXACT-in-effect (two precise shapes; anything else → 0): the no-UAF boundary, per R1's §3c′ —
+; a non-tag-read use of t classified as a borrow lets placeDeadDropPT drop a live t → double-free.
+; Sound because a field-read can never appear in tSwitch-scrutinee position (only elabMatch produces
+; scrutinees; rewrite passes copy them) — so the only shapes here ARE these two tag-reads.
+(defn isTagGetField ((t i64) (np i64) (nl i64)) i64
+  (if (isTagGetFieldA5 t np nl)
+      1
+      (isTagReadA4 t np nl)))
+
+; A5: exactly (getField (TVar np nl) 0).
+(defn isTagGetFieldA5 ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TGetField tup idx)
+      (if (icmpEq idx 0) (isTVarOf tup np nl) 0))
+    (_ 0)))
+
+; A4: exactly (loadI32 (isub (TVar np nl) 4)) — loadI32 (1 arg) of isub (2 args: TVar-t, TLitInt-4).
+(defn isTagReadA4 ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (icmpEq n 1) (sliceEqCstr bnp bnl (addrOf biLoadI32)))
+          (isCtorIdSubA4 (loadI64 args) np nl)
+          0))
+    (_ 0)))
+
+; the (isub (TVar np nl) 4) inside the A4 tag-read.
+(defn isCtorIdSubA4 ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (icmpEq n 2) (sliceEqCstr bnp bnl (addrOf biIsub)))
+          (iand (isTVarOf (loadI64 args) np nl)
+                (isTLitIntOf (loadI64 (iadd args 8)) 4))
+          0))
+    (_ 0)))
+
+; Is `t` exactly (BUILTIN biName [ (TVar np nl) , (TLitInt lit) ])? — a 2-arg
+; builtin whose first arg is the scrutinee name and second is the int literal
+; `lit`. Used to recognize (iand t 1) and (ishr t 1) precisely.
+(defn isBuiltin2VarLit ((t i64) (biName i64) (lit i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (icmpEq n 2)
+                (sliceEqCstr bnp bnl biName))
+          (iand (isTVarOf (loadI64 args) np nl)
+                (isTLitIntOf (loadI64 (iadd args 8)) lit))
+          0))
+    (_ 0)))
+
+(defn isTLitIntOf ((t i64) (lit i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v lit))
+    (_ 0)))
+
+; R1: is `scr` EXACTLY the §3b immediate-aware tag-expr over the scrutinee name
+;   (if (iand t 1) (ishr t 1) (getField t 0)) ?
+; Matched EXACTLY — same `t` in all three positions, the precise ops/literals
+; §3b emits. Anything wider returns 0 (conservative): classifying a non-tag-read
+; use of `t` as a borrow would let placeDeadDropPT drop `t` while it is still
+; retained → double-free. So the matcher is deliberately as narrow as §3b's emit.
+(defn isImmediateTagExpr ((scr i64) (np i64) (nl i64)) i64
+  (match scr
+    ((TIf cond th el)
+      (iand (isBuiltin2VarLit cond (addrOf biIand) 1 np nl)
+        (iand (isBuiltin2VarLit th (addrOf biIshr) 1 np nl)
+              (isTagGetField el np nl))))
+    (_ 0)))
+
+
+; T16K: is `scr` a pure tag-read borrow of the name (np,nl)? Two accepted shapes:
+;   (1) the bare tag-read (getField (tVar np nl) 0) — the pre-R1 match lowering;
+;   (2) [R1 §3c′] the immediate-aware tag-expr (if (iand t 1) (ishr t 1)
+;       (getField t 0)) — the R1 match lowering for an immediate-carrying type.
+; Both READ the tag word / extract the immediate id and RETAIN NOTHING, so
+; placeDeadDropPT may descend a match's arms (where the scrutinee dies after
+; extraction) without treating the dispatch as a retaining use. This is the
+; genuine mirror of §3b: §3b teaches the lowering to read the tag immediate-aware;
+; §3c′ teaches the drop-placement predicate to recognize that same shape as the
+; same pure borrow, so the T16k site-3 scrutinee-drop keeps firing on
+; match-over-a-recursive-type (else a leak regression on the T16L-flat shape).
+(defn scrIsTagReadOnly ((scr i64) (np i64) (nl i64)) i64
+  (if (isTagGetField scr np nl)
+      1
+      (isImmediateTagExpr scr np nl)))

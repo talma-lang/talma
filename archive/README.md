@@ -8,12 +8,12 @@ The repository root keeps the live roots and supporting directories
 root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 `talma_build.sh`, `rust-toolchain.toml`, and `.gitignore`.
 
-- `current/` holds the current tier (`talma_k7`, 45 files):
+- `current/` holds the current tier (`talma_k8`, 47 files):
   `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`,
   `current/check-step.sh`, `current/check-docs.sh`, `current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, the `F078` fixtures, and `current/test/`
-  including `current/test/milestone_policy.py`, `current/test/bottleneck_policy.py`, and `current/test/workload_benchmark_policy.py`; retained `tiers/talma_k6/` holds 44 files with copy identity 44/44.
-- `tiers/` holds the 61 previous retained tiers, including `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`: `tiers/talma_s1` through
+  `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, `current/test/k8_compiler_probe.talma`, `current/test/dir_walk_extended.py`, the `F078` fixtures, and `current/test/`
+  including `current/test/milestone_policy.py`, `current/test/bottleneck_policy.py`, and `current/test/workload_benchmark_policy.py`; retained `tiers/talma_k7/` holds 45 files with copy identity 45/45.
+- `tiers/` holds the 62 previous retained tiers, including `tiers/talma_k7/`, `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`: `tiers/talma_s1` through
   `tiers/talma_s4`, `tiers/talma_m1` through `tiers/talma_m8`, `tiers/talma_c1`
   through `tiers/talma_c7`, `tiers/talma_o1` through `tiers/talma_o6`,
   `tiers/talma_r1`, `tiers/talma_r2`, `tiers/talma_r3`, `tiers/talma_r4`,
@@ -32,7 +32,16 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 - Arc records and decision workspaces live under `arcs/`: `arcs/compiler/`,
   `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/`
   (`arcs/closure/ARC-PROPOSAL.md` and `arcs/closure/ARC-AMENDMENT.md`).
-- `talma_k7` milestone records: `docs/PERFORMANCE_MILESTONE.md` and
+- `talma_k8` milestone records: `docs/PERFORMANCE_MILESTONE.md`,
+  `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_PROGRESS.md`, static
+  checker `current/test/milestone_policy.py` with `MILESTONE POLICY OK`, gate
+  arms `K8a`, `K8b`, `K8c`, `K8d`, no timing threshold, no CI timing assertion,
+  no performance improvement claim, 47 current files, 62 previous retained
+  tiers, retained `tiers/talma_k7/` 45 files copy identity 45/45, target
+  outcomes `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met
+  with the process-lifetime tradeoff, and seed 1278610 bytes sha256
+  `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`.
+- Previous `talma_k7` milestone records: `docs/PERFORMANCE_MILESTONE.md` and
   `docs/PERFORMANCE_BASELINE.md`, static checker
   `current/test/milestone_policy.py` with `MILESTONE POLICY OK`, gate arms
   `K7a`, `K7b`, `K7c`, `K7d`, no timing threshold, no performance improvement
@@ -41,7 +50,7 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 - Supporting paths are `assembler/`, `docs/`, `tools/`, `.github/`, and the
   archive.
 
-The current gate is `bash current/check-step.sh`; the current pre-application performance milestone proposal and baseline record tier is `current/` (`talma_k7`, 45 files, bound `tiers/talma_k6/` 44 files copy identity 44/44, 61 previous retained tiers, `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, `current/test/milestone_policy.py` with `MILESTONE POLICY OK`, gate arms `K7a`, `K7b`, `K7c`, `K7d`, no timing threshold, no performance improvement claim, and seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). The previous bottleneck measurement and closure record tier is `current/` (`talma_k6`, 44 files, records `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and `current/BOTTLENECK_RESULTS.md`, `arcs/closure/ARC-CLOSURE.md`, retained `tiers/talma_k5/` 42 files copy identity 42/42, 60 previous retained tiers at its freeze, gate arms `K6a`, `K6b`, `K6c`, `K6d`, `current/test/bottleneck_policy.py`, resolved re-justified `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`, and seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). The retained compiler RC/drop-placement closure tier is `tiers/talma_k5/` (`talma_k5`, 42 files,
+The current gate is `bash current/check-step.sh`; the current bounded compiler buffer/list tier is `current/` (`talma_k8`, 47 files, bound `tiers/talma_k7/` 45 files copy identity 45/45, 62 previous retained tiers, `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, `docs/PERFORMANCE_PROGRESS.md`, `current/test/milestone_policy.py` with `MILESTONE POLICY OK`, gate arms `K8a`, `K8b`, `K8c`, `K8d`, no timing threshold, no CI timing assertion, no performance improvement claim, and seed 1278610 bytes sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`). The previous pre-application performance milestone proposal and baseline record tier was `talma_k7` (45 files, 61 previous retained tiers, retained `tiers/talma_k6/` 44 files copy identity 44/44, gate arms `K7a`, `K7b`, `K7c`, `K7d`, and seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). The previous bottleneck measurement and closure record tier is `current/` (`talma_k6`, 44 files, records `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and `current/BOTTLENECK_RESULTS.md`, `arcs/closure/ARC-CLOSURE.md`, retained `tiers/talma_k5/` 42 files copy identity 42/42, 60 previous retained tiers at its freeze, gate arms `K6a`, `K6b`, `K6c`, `K6d`, `current/test/bottleneck_policy.py`, resolved re-justified `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`, and seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). The retained compiler RC/drop-placement closure tier is `tiers/talma_k5/` (`talma_k5`, 42 files,
 `current/check-step.sh`, records `current/PROPOSAL.md`,
 `current/FREEZE_READINESS.md`, and `current/COMPILER_BENCHMARK.md`) with
 `arcs/closure/ARC-AMENDMENT.md`, resolved finding `F078` (`closure:2`), gate
