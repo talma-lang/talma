@@ -36,7 +36,7 @@ LIVE_ROOTS = ("benchmarks", "collections", "current", "platform", "stdlib")
 SUPPORTING_DIRS = ("assembler", "docs", "tools", ".github")
 SUPPORTING_FILES = (
     "README.md", "BENCHMARKS.md", "STATE.md", "DESIGN.md", "BASELINE.md",
-    "talma_build.sh", "rust-toolchain.toml", ".gitignore",
+    "LICENSE", "talma_build.sh", "rust-toolchain.toml", ".gitignore",
 )
 ALLOWED_DIRS = {"tiers", "arcs"} | set(LIVE_ROOTS) | set(SUPPORTING_DIRS) | {"archive"}
 ALLOWED_FILES = set(SUPPORTING_FILES)
