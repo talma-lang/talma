@@ -35,13 +35,22 @@ document map.
 - `platform/ARC-PROPOSAL.md`
 - `arcs/prereqs/ARC-PROPOSAL.md`
 - `arcs/compiler/ARC-PROPOSAL.md`, `arcs/compiler/ARC-AMENDMENT.md`
-- `arcs/closure/ARC-PROPOSAL.md`: active closure arc proposal and staged
-  leak and bottleneck closure roadmap.
+- `arcs/closure/ARC-PROPOSAL.md`: closure arc proposal and staged leak and
+  bottleneck closure roadmap.
+- `arcs/closure/ARC-AMENDMENT.md`: stage split for the `talma_k5` compiler
+  closure and `talma_k6` bottleneck stage.
+- `arcs/closure/ARC-CLOSURE.md`: closure arc closure record covering
+  `talma_k1` through `talma_k6`, every carried row, frozen records, compiler
+  benchmark delta history, CI timing summary, closure criteria, and non-claims.
+- `current/BOTTLENECK_RESULTS.md`: bottleneck measurement and closure record
+  for `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`.
 
 ## Tier records
 
 - `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`,
-  `current/COMPILER_BENCHMARK.md`: current `talma_k4` tool-shaped pre-tool
+  `current/COMPILER_BENCHMARK.md`, `current/BOTTLENECK_RESULTS.md`: current
+  `talma_k6` bottleneck measurement and closure record tier records (44 files)
+  with `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. Retained `tiers/talma_k5/` holds the `talma_k5` snapshot. Previous current `talma_k4` tool-shaped pre-tool
   benchmark corpus tier records (40 files), `F037`/`F051` closure evidence, gate arms
   `K4a`, `K4b`, `K4c`, `K4d`, no-compiler-change rationale, and compiler benchmark record
   byte-identical to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`; the
@@ -56,13 +65,17 @@ document map.
 - `tiers/talma_h3/PROPOSAL.md`, `tiers/talma_h3/FREEZE_READINESS.md`: retained
   compiler-performance baseline tier records.
 - `current/check-step.sh`, `current/check-docs.sh`, `current/frozen.clif`: current
-  gate, static check, and frozen seed (1275431 bytes, sha256
-  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`);
+  gate, static check, and frozen seed (1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`);
+  retained `tiers/talma_k4/frozen.clif` keeps 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`;
   retained `tiers/talma_k2/frozen.clif` preserves the 1266105-byte seed with
   sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
-- `tiers/`: the 58 previous retained tier directories, including
-  `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`,
-  and `tiers/talma_h3/`; the historical 56 previous retained tier count stays
+- `tiers/`: the 60 previous retained tier directories, including
+  `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`,
+  `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`; retained
+  `tiers/talma_k5/` records the 59 previous retained tiers count, and the
+  historical 58 previous retained tiers count stays in retained tiers; the historical 56 previous retained tier count stays
   in retained records and retained `tiers/talma_k3/` keeps the 57 previous retained tiers count.
   Retired tiers are under `archive/tiers/`. The tier map holds 58 previous
   retained tiers including `tiers/talma_k3/`.
@@ -100,8 +113,10 @@ document map.
   is byte-identical to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`.
   `benchmarks/workloads/RESULTS.md` is the k4 pre-tool workload record with
   `F037`/`F051` closure evidence and gate arms `K4b`/`K4c`; the checker is
-  `current/test/workload_benchmark_policy.py`. The current tier is `talma_k4`
-  with retained `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`.
+  `current/test/workload_benchmark_policy.py` and
+  `current/test/bottleneck_policy.py`. The current tier is `talma_k6` with
+  retained `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`,
+  `tiers/talma_k2/`, and `tiers/talma_k1/`.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.
 - `docs/history/`: historical prose and journey chapters.
