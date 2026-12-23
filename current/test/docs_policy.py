@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k11 tier.
+"""Static documentation policy checker for the talma_k12 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -1786,6 +1786,33 @@ K11_DOC_TOKENS = (
     'no CI timing assertion',
 )
 
+K12_DOC_TOKENS = (
+    'talma_k12',
+    'tiers/talma_k11/',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1323570',
+    '9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5',
+    'current/test/k12_inline_probe.talma',
+    'current/src/compiler.talma',
+    'current/lib/cmp/unroll.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71',
+    'single-use pure-argument',
+    'T-W4',
+    'T-W3',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'no CI timing assertion',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1910,6 +1937,7 @@ def main():
         require_tokens(label, text, K9_DOC_TOKENS)
         require_tokens(label, text, K10_DOC_TOKENS)
         require_tokens(label, text, K11_DOC_TOKENS)
+        require_tokens(label, text, K12_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -1951,7 +1979,8 @@ def main():
         f"k8_doc_tokens={len(K8_DOC_TOKENS)} "
         f"k9_doc_tokens={len(K9_DOC_TOKENS)} "
         f"k10_doc_tokens={len(K10_DOC_TOKENS)} "
-        f"k11_doc_tokens={len(K11_DOC_TOKENS)}"
+        f"k11_doc_tokens={len(K11_DOC_TOKENS)} "
+        f"k12_doc_tokens={len(K12_DOC_TOKENS)}"
     )
 
 

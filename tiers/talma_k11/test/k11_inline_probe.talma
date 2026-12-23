@@ -1,0 +1,105 @@
+; K11 inline probe: exercises post-RC leaf-call inlining eligibility and
+; exclusions. Expected stdout is the 11-byte stream "K11 PROBE\n\0" (the bytes
+; literal appends a trailing NUL) and exit 0.
+(use "cmp/base")
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes probeMsg "K11 PROBE\n")
+
+; (a) pure eligible leaf helper with i64 and ptr parameters, used in a loop.
+(defn leafLoadInc ((p ptr) (off i64)) i64
+  (iadd (loadI64 (iadd p off)) 1))
+
+(defn loopGo ((p ptr) (n i64) (off i64) (acc i64)) i64
+  (if (icmpGe off n)
+      acc
+      (loopGo p n (iadd off 8) (iadd acc (leafLoadInc p off)))))
+
+; (b) helper whose parameter names collide with caller variable names.
+(defn shadowSwap ((x i64) (y i64)) i64
+  (isub y x))
+
+; (f) simple eligible helper used in nested TLet/TIf expression positions.
+(defn leafAdd ((x i64) (y i64)) i64
+  (iadd x y))
+
+; (e) eligible helper with a non-simple argument site that must remain a call.
+(defn doubleArg ((x i64)) i64
+  (iadd x x))
+
+; (c) recursive helper: ineligible, must remain a call.
+(defn recSum ((n i64)) i64
+  (if (icmpEq n 0)
+      0
+      (iadd n (recSum (isub n 1)))))
+
+; (d) store side-effect helper: ineligible, must remain a call and run once.
+(defn bumpCell ((p ptr)) i64
+  (storeI64 (iadd (loadI64 p) 1) p))
+
+; (g) scalar-param eligible helper called with a drop-tracked Box argument.
+(data Box (MkBox (v i64)))
+
+(defn idI64 ((x i64)) i64
+  x)
+
+; (h) applyI64Fn/FnType closure-call reproducer.
+
+(defn checkLoop () i32
+  (let p (malloc 32)
+    (let _ (storeI64 1 p)
+      (let _ (storeI64 2 (iadd p 8))
+        (let _ (storeI64 3 (iadd p 16))
+          (let _ (storeI64 4 (iadd p 24))
+            (let s (loopGo p 32 0 0)
+              (let _ (free p)
+                (if (icmpEq s 14) 0 1)))))))))
+
+(defn checkShadow ((x i64) (y i64)) i32
+  (let r (shadowSwap x y)
+    (if (icmpEq r (isub y x)) 0 1)))
+
+(defn checkNested () i32
+  (let z (leafAdd 1 2)
+    (if (icmpEq (leafAdd z 3) 6) 0 1)))
+
+(defn checkNonSimple () i32
+  (if (icmpEq (doubleArg (iadd 20 1)) 42) 0 1))
+
+(defn checkRecursive () i32
+  (if (icmpEq (iadd 1 (recSum 4)) 11) 0 1))
+
+(defn checkStoreOnce () i32
+  (let c (malloc 8)
+    (let _ (storeI64 0 c)
+      (let _ (bumpCell c)
+        (let v (loadI64 c)
+          (let _ (free c)
+            (if (icmpEq v 1) 0 1)))))))
+
+(defn checkDropArg () i32
+  (let b (mkBox 7)
+    (let r (idI64 b)
+      (let _ (free (isub b 16))
+        (if (icmpEq r 0) 1 0)))))
+
+(defn checkClosure () i32
+  (let g (fn ((a i64)) i64 (iadd a 1))
+    (let r (applyI64Fn g 41)
+      (let _ (free (isub g 16))
+        (if (icmpEq r 42) 0 1)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let a (checkLoop)
+    (let b (checkShadow 10 4)
+      (let c (checkNested)
+        (let d (checkNonSimple)
+          (let e (checkRecursive)
+            (let f (checkStoreOnce)
+              (let g (checkDropArg)
+                (let h (checkClosure)
+                  (let total (iadd (iadd (iadd a b) (iadd c d)) (iadd (iadd e f) (iadd g h)))
+                    (if (icmpEq total 0)
+                        (let _ (write 1 (addrOf probeMsg) 11) 0)
+                        1)))))))))))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k11.
+"""Static pre-application performance milestone policy checker for talma_k12.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -37,6 +37,7 @@ MILESTONE_SECTIONS = (
     "## Instrument limits",
     "## Falsifiers",
     "## CI non-assertion",
+
 )
 MILESTONE_TOKENS = (
     "talma_k7", "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b", "talma_k6",
@@ -88,6 +89,27 @@ MILESTONE_TOKENS = (
     "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
     "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
     "clif_A != clif_B", "no CI timing assertion",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1323570',
+    '9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1312916',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'no CI timing assertion',
 )
 
 BASELINE_SECTIONS = (
@@ -109,6 +131,7 @@ BASELINE_SECTIONS = (
     "## Extended dir_walk baseline",
     "## Instrument limits",
     "## Non-claims",
+    "## talma_k12 pure-argument inlining baseline",
 )
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
@@ -188,6 +211,60 @@ BASELINE_TOKENS = (
     "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
     "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
     "clif_A != clif_B", "no CI timing assertion",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1323570',
+    '9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1312916',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71',
+    'single-use pure-argument',
+    'T-W4',
+    'T-W3',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'no CI timing assertion',
+    '0.214865',
+    '0.214888',
+    '0.164616',
+    '0.114805',
+    '0.314915',
+    '0.016102',
+    '0.016103',
+    '0.016050',
+    '0.016113',
+    '8.89x',
+    '8.86x',
+    '0.002087',
+    '0.018200',
+    '0.214790',
+    '0.214823',
+    '2427910',
+    '2429000',
+    '2427855',
+    '2428945',
+    '87060280',
+    '87088224',
+    '116432',
+    '57883',
+    '57877',
+    '2089656',
+    '2089352',
+    '70 errors from 14 contexts',
+    '74 errors from 14 contexts',
+    '133 errors from 17 contexts',
+    '1322440',
+    'd3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746',
 )
 
 PROGRESS_SECTIONS = (
@@ -202,6 +279,15 @@ PROGRESS_SECTIONS = (
     "## talma_k11 rejected pre-RC design",
     "## Remaining gaps and next step",
     "## Non-claims",
+    "## talma_k12 summary",
+    "## talma_k12 conditions and commands",
+    "## talma_k12 compiler fixed point and source allowlist",
+    "## talma_k12 before and after compiler self-compile measurements",
+    "## talma_k12 target outcomes",
+    "## talma_k12 probe, helper, and instrument evidence",
+    "## talma_k12 fire-on-fault and gate evidence",
+    "## talma_k12 remaining gaps and next step",
+    "## talma_k12 non-claims",
 )
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
@@ -281,12 +367,78 @@ PROGRESS_TOKENS = (
     "9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a",
     "5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc",
     "74 errors from 14 contexts", "scanGo",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1323570',
+    '9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'T-W4',
+    'T-W3',
+    '1322440',
+    'd3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746',
+    '0.214790',
+    '0.214823',
+    '116432',
+    '2427910',
+    '2429000',
+    '2427855',
+    '2428945',
+    '87060280',
+    '87088224',
+    '0.214865',
+    '0.214888',
+    '0.214741',
+    '0.164616',
+    '0.164866',
+    '0.114805',
+    '0.315282',
+    '0.314915',
+    '0.016102',
+    '0.016103',
+    '0.016050',
+    '0.016113',
+    '8.89x',
+    '8.86x',
+    '0.001805',
+    '0.001820',
+    '0.084616',
+    '0.034915',
+    '0.002087',
+    '0.018200',
+    '57883',
+    '57877',
+    '2089656',
+    '2089352',
+    '70 errors from 14 contexts',
+    '74 errors from 14 contexts',
+    '133 errors from 17 contexts',
+    '29027',
+    '28913',
+    'd9fc33ffbd7a2f4edcefd15421421387c10eb46201697a87b3412329c6a70d49',
+    '8b4fe1842a8dd0367338dffe5211fbfd5d28a3910c147905bb800d083db0c370',
 )
 PROGRESS_OUTCOMES = {
     "T-C1": "met", "T-C2": "met", "T-C3": "not met",
     "T-C4": "not met", "T-C5": "met",
     "T-W1": "met", "T-W2": "met", "T-W3": "not met",
-    "T-W4": "not met", "T-W5": "not met",
+    "T-W4": "met", "T-W5": "not met",
     "T-D1": "met", "T-D2": "met", "T-D3": "not met",
 }
 
@@ -342,6 +494,32 @@ RECORD_TOKENS = (
     "post-RC leaf-call inlining", "K11a", "K11b", "K11c", "K11d",
     "clif_A != clif_B", "T-W1", "applyI64Fn", "FnType", "tcCallIndirect",
     "rejected-design", "compiler/RC ownership tier", "pre-RC",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1323570',
+    '9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'T-W4',
+    'T-W3',
+    '1322440',
+    'd3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746',
 )
 
 FROZEN_RECORD_HASHES = {
@@ -554,6 +732,12 @@ def main():
     ]
     if len(k10_pin_lines) != 49:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k10 pin rows is {len(k10_pin_lines)} expected 49")
+    k11_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k11/", line)
+    ]
+    if len(k11_pin_lines) != 50:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k11 pin rows is {len(k11_pin_lines)} expected 50")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -619,7 +803,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49"
+        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50"
     )
 
 

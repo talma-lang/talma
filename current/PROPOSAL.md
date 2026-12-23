@@ -1,3 +1,107 @@
+# talma_k12 proposal: bounded single-use pure-argument extension of leaf-call inlining
+
+Gate arms `K12a`, `K12b`, `K12c`, and `K12d` cover this tier.
+
+Baseline commit on `main` is `d388143b599c0ef8922b3378672e9abf3438f56e`
+(merge `65f21db3cff8b746ebf4bd40870e0dd54461cc9b`, PR #13, with the ledger
+commit `d388143b599c0ef8922b3378672e9abf3438f56e` clean). The parent seed is
+`tiers/talma_k11/frozen.clif` (1312916 bytes, sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). The
+tier rotates `talma_k11` into retained `tiers/talma_k11/` with 50 files and
+copy identity 50/50 while `current/` has 51 files and `tiers/` has 66
+retained tiers. Measured k11 outcomes: `T-W4` (`expr_interp`, 8000000
+groups) after median 0.164742 s against goal 0.130 s, gap 0.034742 s, with
+T/C-O2 and T/Rust 1.44x against 1.10x; `T-W3` (`json_filter`, 1600000
+records) after median 0.214775 s against goal 0.080 s, gap 0.134775 s, with
+T/C-O2 1.87x and T/Rust 3.33x against 1.25x and 1.50x. `T-W4` is the named
+target; `T-W3` is recorded as an additionally affected open target.
+
+Gap derivation from emitted CLIF (`tiers/talma_k11/frozen.clif` compiler
+build, `cmp` output equality): `expr_interp` `genGroup` emits 6 calls to
+`mkWord` in the k11 child CLIF, one for each computed argument (four pure
+arithmetic arguments and two arguments containing `irem`); only the two
+literal-argument `mkWord` sites are inlined by k11. `json_filter` `jExpect`
+and `jHex4` each retain a `jb` call with an `(iadd i k)` argument, and
+`jStrGo` retains a `jb` call with `(iadd i 1)`; `jb` has a single-use scalar
+parameter `i` in `(iadd p i)`. Chosen scope: one bounded argument-extension
+rule in the existing post-RC leaf-call inliner in `current/lib/cmp/unroll.talma`;
+no new primitive, no T24 unroll-depth change, no stdlib change, and no
+codegen-rule change. `current/src/compiler.talma` and the other 18 compiler
+modules stay byte-identical to `tiers/talma_k11/`.
+
+Exact new argument rule: an argument that is not a simple `TVar` or
+`TLitInt` is accepted only when (a) it is a pure scalar arithmetic or
+comparison expression using only `TLitInt`, `TVar`, and `TBuiltin` operations
+from `iadd`, `isub`, `imul`, `iand`, `ior`, `ixor`, `ineg`, `icmpEq`,
+`icmpNe`, `icmpLt`, `icmpLe`, `icmpGt`, and `icmpGe` (no loads, stores,
+calls, shifts, `idiv`/`irem`, `TLet`, fields, pointers or addresses, or
+indirect terms), with at most 16 Term nodes counted over that argument
+subtree; and (b) the corresponding callee parameter occurs exactly once as a
+`TVar` in the eligible callee body. Simple `TVar`/`TLitInt` arguments keep
+the k11 behavior and are allowed regardless of parameter occurrence count. A
+direct non-tail `TCall` is inlined only when all arguments satisfy their rule
+per position. All k11 callee-eligibility rules stay unchanged: post-RC
+placement (after `captureRewriteDefns`, before `liftLambdas`/`typeCheck`),
+direct non-tail `TCall` only, callee in `programDefns` with `takesClosure=0`
+and no recursion, every parameter and return non-drop-tracked scalar
+`i64`/`ptr`, binder-free body with only `TLitInt`, param `TVar`, `TIf`, and
+whitelisted pure `TBuiltin` ops, body at most 96 Term nodes, and all body
+`TVar`s are callee params.
+
+Safety argument: non-simple accepted arguments contain no loads, stores,
+calls, or potentially trapping division/shift operations, so they are total
+wrapping scalar arithmetic/comparison expressions. Requiring exact-once
+occurrence of the corresponding parameter ensures the substituted argument
+term is evaluated exactly once, so there is no observable duplication, no
+dead-effect removal, and no evaluation-order change. Substitution uses the
+existing `substTerm`/`substLookup` path; eligible bodies have no binders, so
+no capture or rename is needed. Post-RC placement preserves RC as in k11:
+`talmaIncRc`-wrapped drop-tracked arguments remain non-simple `TCall` terms
+and are excluded.
+
+Complexity bound: one structural pass over definitions and Terms; each
+candidate call checks a bounded argument subtree (at most 16 nodes) and a
+bounded callee body (at most 96 nodes) per parameter for exact-once use;
+total work is linear in program Term count with these fixed bounds and no
+superlinear loop. No allocation or codegen rule is added to emitted programs;
+compiler-side allocation changes are measured in the compiler benchmark.
+
+Predicted effect: `expr_interp` `genGroup` calls fall from 6 to 2 (the two
+`irem`-argument `mkWord` calls remain), so `T-W4` is expected to meet its
+median and ratio goals; `json_filter` `jExpect` and `jHex4` lose their `jb`
+calls and `jStrGo` loses its `jb` call, so `T-W3` is expected to improve
+without being claimed met unless all three goals are formally measured met.
+Falsifiers: any output or exit mismatch; any Valgrind unclean result; any
+structural call not removed on the target; `T-W4` goals not met under the
+protocol; or any matched compiler benchmark metric regression above 10%.
+
+As-built outcome: the change is confined to `current/lib/cmp/unroll.talma`
+(sha256 `f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 18
+compiler modules and all eight stdlib modules stay byte-identical to
+`tiers/talma_k11/`; the retained tree holds 50 files with copy identity 50/50
+and 50 pins, and `tiers/` holds 66 previous retained tiers. New probe
+`current/test/k12_inline_probe.talma` has expected stdout `K12 PROBE\n` (10
+bytes, write length 10 with the bytes-literal trailing NUL not written) and
+exit 0. `current/frozen.clif` is 1323570 bytes sha256
+`9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5`; fixed point
+from parent seed `tiers/talma_k11/frozen.clif` gives `clif_A` 1322440 bytes
+sha256 `d3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746`,
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, and A/B
+self-emit equal to the seed. Measured outcomes: `T-W4` met (`expr_interp`
+median 0.164866 s before to 0.114805 s after, T/C-O2 and T/Rust 1.00x, output
+`64000001 29913`); `T-W1`, `T-W2`, `T-D1`, and `T-D2` stayed met; `T-W3`
+improved to 0.164616 s but remains not met with gap 0.084616 s and ratios
+1.44x/2.55x; `T-W5` and `T-D3` remain not met with gaps in
+`docs/PERFORMANCE_PROGRESS.md`; `T-C1`, `T-C2`, and `T-C5` met with every
+compiler benchmark matched delta within the 10% margin; `T-C3`/`T-C4` remain
+not met under the closed `F049`/`F070` process-lifetime tradeoff. `F079` stays
+open with `rows=79`, `closure=3`, no new findings row, no timing threshold,
+and no CI timing assertion.
+
+---
+
 # talma_k11 proposal: bounded compiler post-RC leaf-call inlining
 
 Gate arms `K11a`, `K11b`, `K11c`, and `K11d` cover this tier.
