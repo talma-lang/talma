@@ -30,6 +30,7 @@ DEFAULT_SEED = ROOT / "current" / "frozen.clif"
 DEFAULT_OUT = ROOT / "benchmarks" / "hyperfart" / "DIRWALK_PILOT.md"
 DEFAULT_HYPERFART = "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart"
 IMPLS = ("talma", "c0", "c2", "rust", "noop")
+RSS_SAMPLES = 21
 
 
 class PilotError(Exception):
@@ -212,6 +213,7 @@ def summarize(values):
         "median": statistics.median(values),
         "max": max(values),
         "variance": statistics.pvariance(values),
+        "spread": max(values) - min(values),
     }
 
 
@@ -264,8 +266,8 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
     add(f"- pre-timing output equality: `talma`, `c0`, `c2`, `rust` raw stdout is "
         f"byte-equal with `cmp` exit 0 and equals `{pre_output!r}`; checked before timing")
     add(f"- fixed measurement order: for each impl in "
-        f"`talma, c0, c2, rust, noop`: Python `measure_times` then Python "
-        f"`peak_rss_kib` then one hyperfart invocation")
+        f"`talma, c0, c2, rust, noop`: Python `measure_times` then "
+        f"{RSS_SAMPLES} Python `peak_rss_kib` samples then one hyperfart invocation")
     add(f"- session window (UTC): `{session_start}` to `{session_end}`")
     add(f"- scratch root: `{scratch}` (removed on exit)")
     add("")
@@ -277,8 +279,10 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
     add("- `measure_times(cmd)`: one warm-up then N=21 timed runs; each run is")
     add("  `run_capped(cmd, cap=32000000000, timeout=60)` with `time.perf_counter`")
     add("  around a blocking `Popen.wait` and a one-shot 60 s `SIGALRM` watchdog.")
-    add("- `peak_rss_kib(cmd)`: one `os.fork`/`os.wait4` run with `RLIMIT_AS=32000000000`, "
-        "`RLIMIT_CPU=60`, reporting `ru_maxrss` in KiB.")
+    add(f"- `peak_rss_kib(cmd)`: M={RSS_SAMPLES} `os.fork`/`os.wait4` runs per impl "
+        "(including `noop`) with `RLIMIT_AS=32000000000`, `RLIMIT_CPU=60`, each "
+        "reporting `ru_maxrss` in KiB; the record reports min/median/max and the "
+        "`max - min` spread.")
     add("- measured command for `talma`, `c0`, `c2`, `rust`: `<scratch>/dir_walk_* "
         "<scratch>/tree_16384`; for `noop`: `<scratch>/noop`.")
     add("")
@@ -330,46 +334,53 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
     add("")
     add("## Python instrument results")
     add("")
-    add("| impl | min (s) | median (s) | max (s) | variance (s^2) | peak RSS (KiB) |")
-    add("|---|---:|---:|---:|---:|---:|")
+    add("| impl | min (s) | median (s) | max (s) | variance (s^2) | "
+        "peak RSS min (KiB) | median (KiB) | max (KiB) | RSS spread (B) |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for impl in ("talma", "c0", "c2", "rust"):
         r = py_times[impl]
+        m = py_rss[impl]
         add(f"| {impl} | {r['min']:.6f} | {r['median']:.6f} | {r['max']:.6f} | "
-            f"{r['variance']:.3e} | {py_rss[impl]} |")
+            f"{r['variance']:.3e} | {m['min']:.0f} | {m['median']:.0f} | "
+            f"{m['max']:.0f} | {m['spread'] * 1024.0:.0f} |")
     add("")
-    add("Empty-process floor (`noop`, one C process under the same Python path):")
+    add(f"Empty-process floor (`noop`, one C process under the same Python path, "
+        f"M={RSS_SAMPLES} RSS samples):")
     add("")
-    add("| impl | min (s) | median (s) | max (s) | variance (s^2) | peak RSS (KiB) |")
-    add("|---|---:|---:|---:|---:|---:|")
+    add("| impl | min (s) | median (s) | max (s) | variance (s^2) | "
+        "peak RSS min (KiB) | median (KiB) | max (KiB) | RSS spread (B) |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     r = py_times["noop"]
+    m = py_rss["noop"]
     add(f"| noop | {r['min']:.6f} | {r['median']:.6f} | {r['max']:.6f} | "
-        f"{r['variance']:.3e} | {py_rss['noop']} |")
+        f"{r['variance']:.3e} | {m['min']:.0f} | {m['median']:.0f} | "
+        f"{m['max']:.0f} | {m['spread'] * 1024.0:.0f} |")
     add("")
     add(py_ratio_text(mod, py_times))
     add("")
     add("## Hyperfart instrument results")
     add("")
     add("| impl | min (s) | median (s) | max (s) | variance (s^2) | peak RSS min (B) | "
-        "median (B) | max (B) | median (KiB) |")
-    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+        "median (B) | max (B) | RSS spread (B) | median (KiB) |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for impl in ("talma", "c0", "c2", "rust"):
         r = hf_times[impl]
         m = hf_rss[impl]
         add(f"| {impl} | {r['min']:.6f} | {r['median']:.6f} | {r['max']:.6f} | "
             f"{r['variance']:.3e} | {m['min']:.0f} | {m['median']:.0f} | "
-            f"{m['max']:.0f} | {m['median'] / 1024:.1f} |")
+            f"{m['max']:.0f} | {m['spread']:.0f} | {m['median'] / 1024:.1f} |")
     add("")
     add("Empty-process floor (`noop`, through `prlimit --as=32000000000 --cpu=60 -- "
         "<noop>`):")
     add("")
     add("| impl | min (s) | median (s) | max (s) | variance (s^2) | peak RSS min (B) | "
-        "median (B) | max (B) | median (KiB) |")
-    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+        "median (B) | max (B) | RSS spread (B) | median (KiB) |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     r = hf_times["noop"]
     m = hf_rss["noop"]
     add(f"| noop | {r['min']:.6f} | {r['median']:.6f} | {r['max']:.6f} | "
         f"{r['variance']:.3e} | {m['min']:.0f} | {m['median']:.0f} | "
-        f"{m['max']:.0f} | {m['median'] / 1024:.1f} |")
+        f"{m['max']:.0f} | {m['spread']:.0f} | {m['median'] / 1024:.1f} |")
     add("")
     add(hf_ratio_text(mod, hf_times))
     add("")
@@ -377,34 +388,42 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
     add("")
     add("| impl | wall median Python (s) | wall median hyperfart (s) | "
         "delta median (s) | delta median (%) | delta min (s) | delta min (%) | "
-        "RSS Python (KiB) | RSS hyperfart median (B) | delta RSS (B) | delta RSS (%) |")
+        "RSS Python median (KiB) | RSS hyperfart median (B) | delta median RSS (B) | "
+        "delta median RSS (%) |")
     add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for impl in IMPLS:
         p = py_times[impl]
         h = hf_times[impl]
-        py_rss_b = float(py_rss[impl]) * 1024.0
+        py_rss_b = float(py_rss[impl]["median"]) * 1024.0
         hf_rss_b = hf_rss[impl]["median"]
         add(f"| {impl} | {p['median']:.6f} | {h['median']:.6f} | "
             f"{h['median'] - p['median']:+.6f} | "
             f"{pct_diff(h['median'], p['median']):+.2f}% | "
             f"{h['min'] - p['min']:+.6f} | {pct_diff(h['min'], p['min']):+.2f}% | "
-            f"{py_rss[impl]} | {hf_rss_b:.0f} | {hf_rss_b - py_rss_b:+.0f} | "
+            f"{py_rss[impl]['median']:.0f} | {hf_rss_b:.0f} | "
+            f"{hf_rss_b - py_rss_b:+.0f} | "
             f"{pct_diff(hf_rss_b, py_rss_b):+.2f}% |")
     add("")
-    add("The Python instrument reports peak RSS in KiB from one `os.fork`/`os.wait4`")
-    add("pass; the hyperfart instrument reports peak RSS in bytes per recorded run")
-    add("from `wait4` (min/median/max across N=21 shown above).")
+    add(f"The Python instrument reports peak RSS in KiB from M={RSS_SAMPLES} "
+        "`os.fork`/`os.wait4` samples per impl (median shown in the difference "
+        "table; min/median/max and spread shown above); the hyperfart instrument "
+        "reports peak RSS in bytes per recorded run from `wait4` (min/median/max "
+        f"and spread across N={mod.N} shown above).")
     add("")
     add("## Empty-process floor and separation")
     add("")
     add(f"- Python floor: min {py_times['noop']['min']:.6f} s, median "
         f"{py_times['noop']['median']:.6f} s, max {py_times['noop']['max']:.6f} s, "
-        f"variance {py_times['noop']['variance']:.3e} s^2; floor peak RSS "
-        f"{py_rss['noop']} KiB.")
+        f"variance {py_times['noop']['variance']:.3e} s^2; floor peak RSS median "
+        f"{py_rss['noop']['median']:.0f} KiB (min {py_rss['noop']['min']:.0f} KiB, "
+        f"max {py_rss['noop']['max']:.0f} KiB, spread "
+        f"{py_rss['noop']['spread'] * 1024.0:.0f} B).")
     add(f"- Hyperfart floor: min {hf_times['noop']['min']:.6f} s, median "
         f"{hf_times['noop']['median']:.6f} s, max {hf_times['noop']['max']:.6f} s, "
         f"variance {hf_times['noop']['variance']:.3e} s^2; floor peak RSS median "
-        f"{hf_rss['noop']['median']:.0f} B ({hf_rss['noop']['median'] / 1024:.1f} KiB).")
+        f"{hf_rss['noop']['median']:.0f} B ({hf_rss['noop']['median'] / 1024:.1f} KiB, "
+        f"min {hf_rss['noop']['min']:.0f} B, max {hf_rss['noop']['max']:.0f} B, "
+        f"spread {hf_rss['noop']['spread']:.0f} B).")
     add("- Floor separation (Talma median divided by floor):")
     add(f"  - Python: median separation "
         f"{py_times['talma']['median'] / py_times['noop']['median']:.2f}x, "
@@ -420,8 +439,9 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
     add("Hyperfart brackets `posix_spawnp` and `wait4` plus its own small work and")
     add("reports peak RSS in bytes per run from `wait4`. The Python timed path brackets")
     add("`run_capped` with `time.perf_counter`; Python's timed path includes its")
-    add("cap/watchdog setup, and its peak RSS is measured in a separate one-run")
-    add("`os.fork`/`os.wait4` pass in KiB. Hyperfart's timed path includes the extra")
+    add("cap/watchdog setup, and its peak RSS is measured in a separate series of")
+    add(f"M={RSS_SAMPLES} `os.fork`/`os.wait4` passes in KiB. Hyperfart's timed "
+        "path includes the extra")
     add("`prlimit` exec that applies the same `RLIMIT_AS` and `RLIMIT_CPU` caps (and")
     add("hyperfart itself has no per-run wall timeout or RLIMIT; the pilot wrapper puts")
     add("an outer wall timeout around the whole invocation). The noop floor through")
@@ -431,32 +451,34 @@ def build_record(mod, args, meta, provenance, provenance_note, scratch, compiler
         f"{hf_times['noop']['median'] - py_times['noop']['median']:+.6f} s "
         f"({pct_diff(hf_times['noop']['median'], py_times['noop']['median']):+.2f}%).")
     add(f"- peak RSS median delta at the floor (hyperfart minus Python): "
-        f"{hf_rss['noop']['median'] - float(py_rss['noop']) * 1024.0:+.0f} B "
-        f"({pct_diff(hf_rss['noop']['median'], float(py_rss['noop']) * 1024.0):+.2f}%).")
+        f"{hf_rss['noop']['median'] - float(py_rss['noop']['median']) * 1024.0:+.0f} B "
+        f"({pct_diff(hf_rss['noop']['median'], float(py_rss['noop']['median']) * 1024.0):+.2f}%); "
+        f"Python floor RSS spread {py_rss['noop']['spread'] * 1024.0:.0f} B, "
+        f"hyperfart floor RSS spread {hf_rss['noop']['spread']:.0f} B.")
     add(f"- workload wall median deltas range from "
         f"{min(hf_times[i]['median'] - py_times[i]['median'] for i in ('talma', 'c0', 'c2', 'rust')):+.6f} s to "
         f"{max(hf_times[i]['median'] - py_times[i]['median'] for i in ('talma', 'c0', 'c2', 'rust')):+.6f} s.")
     add(f"- workload peak RSS median deltas range from "
-        f"{min(hf_rss[i]['median'] - float(py_rss[i]) * 1024.0 for i in ('talma', 'c0', 'c2', 'rust')):+.0f} B to "
-        f"{max(hf_rss[i]['median'] - float(py_rss[i]) * 1024.0 for i in ('talma', 'c0', 'c2', 'rust')):+.0f} B.")
+        f"{min(hf_rss[i]['median'] - float(py_rss[i]['median']) * 1024.0 for i in ('talma', 'c0', 'c2', 'rust')):+.0f} B to "
+        f"{max(hf_rss[i]['median'] - float(py_rss[i]['median']) * 1024.0 for i in ('talma', 'c0', 'c2', 'rust')):+.0f} B.")
     add("")
-    add("The peak-RSS difference is consistent with the Linux inherited-parent RSS")
-    add("floor: the child inherits the parent's resident pages until `exec` replaces")
-    add("the address space, and the Python and hyperfart parent resident sets differ;")
-    add("the noop floor exposes that inherited-parent contribution rather than a")
-    add("workload working-set difference. Wall-time differences are read against the")
-    add("observed variance and the noop floor above; no value is tuned or used as a")
-    add("threshold.")
+    add("The peak-RSS median difference is read against the noop floor delta and")
+    add("the measured Python and hyperfart RSS spreads above; the Linux")
+    add("inherited-parent RSS floor contributes to both paths because the child")
+    add("inherits the parent's resident pages until `exec` replaces the address")
+    add("space, and the Python and hyperfart parent resident sets differ. Wall-time")
+    add("differences are read against the observed spread and the noop floor above;")
+    add("no value is tuned or used as a threshold.")
     add("")
     add("## Instrument limits")
     add("")
     add("- Linux inherited-parent RSS floor: pages inherited from the parent at spawn")
     add("  count toward the child's `ru_maxrss` until `exec` replaces the address")
     add("  space, so small commands (and the floor) report a parent-dominated peak.")
-    add("- One-run versus per-run RSS: the Python path measures peak RSS once in a")
-    add("  separate `os.fork`/`os.wait4` pass in KiB, while hyperfart reports bytes")
-    add("  per recorded run from `wait4` (`ru_maxrss` of its child, not a separate")
-    add("  descendant peak).")
+    add(f"- RSS sampling: the Python path calls `peak_rss_kib` M={RSS_SAMPLES} times")
+    add("  per impl in separate `os.fork`/`os.wait4` passes in KiB, so its spread is")
+    add("  measured; hyperfart reports bytes per recorded run from `wait4`")
+    add("  (`ru_maxrss` of its child, not a separate descendant peak).")
     add("- No per-run wall timeout in hyperfart: `prlimit` applies `RLIMIT_AS` and")
     add("  `RLIMIT_CPU` and execs the workload, but hyperfart has no per-run wall")
     add("  timeout; only the pilot wrapper's outer wall timeout covers the whole")
@@ -515,28 +537,37 @@ def hf_ratio_text(mod, times):
 def build_verdict(mod, py_times, py_rss, hf_times, hf_rss):
     impls = ("talma", "c0", "c2", "rust")
     # Observed wall spread: the largest max-minus-min range across the N runs of
-    # the four workloads on either instrument. Observed hyperfart RSS spread:
-    # the largest max-minus-min range across its N runs of the four workloads;
-    # the Python RSS instrument takes one run, so it has no measured spread.
+    # the four workloads on either instrument. Observed RSS spread: the larger of
+    # the largest Python per-instance RSS range (M samples) and the largest
+    # hyperfart per-run RSS range (N runs), both across the four workloads.
     floor_wall_delta = hf_times["noop"]["median"] - py_times["noop"]["median"]
     adjusted_wall = {
         i: (hf_times[i]["median"] - py_times[i]["median"]) - floor_wall_delta
         for i in impls
     }
     max_wall_delta = max(abs(value) for value in adjusted_wall.values())
+    wall_ranges = []
+    for i in impls:
+        wall_ranges.append(("Python", i, py_times[i]))
+        wall_ranges.append(("hyperfart", i, hf_times[i]))
+    wall_range_inst, wall_range_impl, wall_range = max(
+        wall_ranges, key=lambda item: item[2]["max"] - item[2]["min"])
     max_py_spread = max(py_times[i]["max"] - py_times[i]["min"] for i in impls)
     max_hf_spread = max(hf_times[i]["max"] - hf_times[i]["min"] for i in impls)
     max_spread = max(max_py_spread, max_hf_spread)
     wall_unexplained = max_wall_delta > max_spread
 
     floor_rss_delta = (
-        hf_rss["noop"]["median"] - float(py_rss["noop"]) * 1024.0)
+        hf_rss["noop"]["median"] - float(py_rss["noop"]["median"]) * 1024.0)
     adjusted_rss = {
-        i: (hf_rss[i]["median"] - float(py_rss[i]) * 1024.0) - floor_rss_delta
+        i: (hf_rss[i]["median"] - float(py_rss[i]["median"]) * 1024.0)
+           - floor_rss_delta
         for i in impls
     }
     max_rss_delta = max(abs(value) for value in adjusted_rss.values())
-    max_rss_spread = max(hf_rss[i]["max"] - hf_rss[i]["min"] for i in impls)
+    max_py_rss_spread = max(py_rss[i]["spread"] * 1024.0 for i in impls)
+    max_hf_rss_spread = max(hf_rss[i]["spread"] for i in impls)
+    max_rss_spread = max(max_py_rss_spread, max_hf_rss_spread)
     rss_unexplained = max_rss_delta > max_rss_spread
 
     rss_readings = ", ".join(
@@ -544,9 +575,15 @@ def build_verdict(mod, py_times, py_rss, hf_times, hf_rss):
     spread_definition = (
         f"Observed wall spread is the largest max-minus-min range across the "
         f"N={mod.N} workload runs on either instrument ({max_spread:.6f} s); "
-        f"observed hyperfart RSS spread is the largest max-minus-min range "
-        f"across its N={mod.N} workload runs ({max_rss_spread:.0f} B), and the "
-        "Python RSS instrument takes one run and has no measured spread")
+        f"the largest single-instrument wall range is {wall_range_inst} "
+        f"{wall_range_impl} (min {wall_range['min']:.6f} s, median "
+        f"{wall_range['median']:.6f} s, max {wall_range['max']:.6f} s). "
+        f"Observed RSS spread is the larger of the largest Python per-instance "
+        f"RSS max-minus-min range across the four workloads (M={RSS_SAMPLES} "
+        f"samples per impl, {max_py_rss_spread:.0f} B) and the largest hyperfart "
+        f"per-run RSS max-minus-min range across the four workloads "
+        f"(N={mod.N} runs per impl, {max_hf_rss_spread:.0f} B): "
+        f"{max_rss_spread:.0f} B")
     if wall_unexplained or rss_unexplained:
         failures = []
         if wall_unexplained:
@@ -556,40 +593,40 @@ def build_verdict(mod, py_times, py_rss, hf_times, hf_rss):
                 f"({max_spread:.6f} s)")
         if rss_unexplained:
             failures.append(
-                f"largest floor-adjusted peak-RSS difference "
-                f"({max_rss_delta:.0f} B) exceeds the observed hyperfart RSS "
-                f"spread ({max_rss_spread:.0f} B)")
+                f"largest floor-adjusted median peak-RSS difference "
+                f"({max_rss_delta:.0f} B) exceeds the observed RSS spread "
+                f"({max_rss_spread:.0f} B)")
         return (
             "Verdict: the timing/RSS comparison does not support replacing the "
             "Python loop in a later tier without further investigation: "
             + "; and ".join(failures) + ". "
             + spread_definition + ". "
-            f"The noop floor deltas are {floor_wall_delta:+.6f} s wall and "
-            f"{floor_rss_delta:+.0f} B peak RSS; floor-adjusted workload "
-            f"peak-RSS deltas are {rss_readings}. A difference beyond the floor and spread "
-            "is a stop condition. Falsifier for this refusal: a repeat "
-            "measurement where the floor-adjusted wall median difference and "
-            "floor-adjusted peak-RSS difference are within their observed "
-            "spreads, with unchanged ordering and output equality and equivalent "
-            "caps/timeout. Follow-up changes are listed below.")
+            f"The noop floor median deltas are {floor_wall_delta:+.6f} s wall "
+            f"and {floor_rss_delta:+.0f} B peak RSS; floor-adjusted workload "
+            f"median peak-RSS deltas are {rss_readings}. A difference beyond the "
+            "floor and spread is a stop condition. Falsifier for this refusal: "
+            "a repeat measurement where the floor-adjusted wall median "
+            "difference and floor-adjusted median peak-RSS difference are within "
+            "their observed spreads, with unchanged ordering and output equality "
+            "and equivalent caps/timeout. Follow-up changes are listed below.")
     return (
-        "Verdict: the timing/RSS comparison supports replacing the Python loop for "
-        "this runner in a later tier, subject to carrying the `prlimit` caps, the "
-        "outer wall timeout, and the inherited-parent RSS floor caveat into that "
-        "tier's record. The pre-timing output equality held and the measurement "
-        "order is fixed. "
+        "Verdict: the timing/RSS comparison supports replacing the Python loop "
+        "for this runner in a later tier, subject to carrying the `prlimit` "
+        "caps, the outer wall timeout, and the inherited-parent RSS floor caveat "
+        "into that tier's record. The pre-timing output equality held and the "
+        "measurement order is fixed. "
         + spread_definition + ". "
         f"The largest floor-adjusted wall median difference is "
         f"{max_wall_delta:.6f} s, within the observed wall spread "
-        f"({max_spread:.6f} s). The noop floor peak-RSS delta is "
-        f"{floor_rss_delta:+.0f} B; the largest floor-adjusted workload peak-RSS "
-        f"difference is {max_rss_delta:.0f} B ({rss_readings}), within the "
-        f"observed hyperfart RSS spread ({max_rss_spread:.0f} B), so the "
-        "peak-RSS difference is consistent with the measured inherited-parent "
-        "floor reading. Falsifier: a repeat measurement with a floor-adjusted "
-        "wall median difference or floor-adjusted peak-RSS difference beyond its "
-        "observed spread, changed ordering or output equality, or inability to "
-        "preserve caps/timeout equivalence. Follow-up changes are listed below.")
+        f"({max_spread:.6f} s). The noop floor median peak-RSS delta is "
+        f"{floor_rss_delta:+.0f} B; the largest floor-adjusted workload median "
+        f"peak-RSS difference is {max_rss_delta:.0f} B ({rss_readings}), within "
+        f"the observed RSS spread ({max_rss_spread:.0f} B), consistent with the "
+        "measured inherited-parent floor reading. Falsifier: a repeat "
+        "measurement with a floor-adjusted wall median difference or "
+        "floor-adjusted median peak-RSS difference beyond its observed spread, "
+        "changed ordering or output equality, or inability to preserve "
+        "caps/timeout equivalence. Follow-up changes are listed below.")
 
 
 def parse_args(argv):
@@ -670,7 +707,8 @@ def main():
             for impl in IMPLS:
                 cmd = [bins[impl]] if impl == "noop" else [bins[impl], str(tree)]
                 py_times[impl] = mod.measure_times(cmd)
-                py_rss[impl] = mod.peak_rss_kib(cmd)
+                py_rss[impl] = summarize(
+                    [mod.peak_rss_kib(cmd) for _ in range(RSS_SAMPLES)])
                 command = hyperfart_workload_command(
                     prlimit, mod, impl, bins[impl], tree)
                 hf_commands[impl] = command
@@ -680,11 +718,7 @@ def main():
                               hf_outer_timeout)
                 wall, mem = parse_hyperfart_json(json_path, mod, mod.N)
                 hf_times[impl] = summarize(wall)
-                hf_rss[impl] = {
-                    "min": min(mem),
-                    "median": statistics.median(mem),
-                    "max": max(mem),
-                }
+                hf_rss[impl] = summarize(mem)
             session_end = utc_now()
             args.base_commit = (
                 first_line(["git", "-C", str(ROOT), "merge-base", "HEAD", "main"])
