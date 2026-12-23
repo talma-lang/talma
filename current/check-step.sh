@@ -31915,8 +31915,38 @@ set -e
 [ "$k12drrc" -ne 0 ] || fail "(K12d fault root_layout_token) root hygiene passed mutated layout token"
 grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k12d_root_fault.out" || fail "(K12d fault root_layout_token) missing diagnostic"
 k12dfaults=$((k12dfaults+1))
-[ "$k12dfaults" -eq 8 ] || fail "(K12d) fault count is $k12dfaults expected 8"
-info "(K12d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=66 arcs=5; F079 open; k11_pins=50; current 51 files; new seed; K12 arms present; 8 inherited fault arms rejected ok"
+# K12d outcome-token and stale-outcome phrase fire-on-fault arms on scratch copies
+rm -rf "$SCRATCH/k12d_outcome_base"; mkdir -p "$SCRATCH/k12d_outcome_base"
+for rel in README.md BENCHMARKS.md archive/README.md   docs/PERFORMANCE_DISCIPLINE.md docs/BACKEND_ASSEMBLER_NOTE.md   docs/TOOL_LANGUAGE_PLAN.md docs/FINDINGS.md docs/START_HERE.md   docs/TIERS.md docs/INDEX.md docs/ARCHITECTURE.md   docs/PERFORMANCE_MILESTONE.md docs/PERFORMANCE_BASELINE.md   docs/PERFORMANCE_PROGRESS.md current/PROPOSAL.md current/FREEZE_READINESS.md   arcs/prereqs/ARC-CLOSURE.md arcs/compiler/ARC-CLOSURE.md   arcs/closure/ARC-PROPOSAL.md arcs/closure/ARC-AMENDMENT.md   benchmarks/workloads/RESULTS.md benchmarks/workloads/dir_walk/dir_walk.talma   benchmarks/compiler/RESULTS.md benchmarks/compiler/README.md   benchmarks/workloads/README.md; do
+  mkdir -p "$SCRATCH/k12d_outcome_base/$(dirname "$rel")"
+  cp -a "$REPO/$rel" "$SCRATCH/k12d_outcome_base/$rel"
+done
+cp -a "$SCRATCH/k12d_outcome_base" "$SCRATCH/k12d_stale_outcome"
+printf '\nrecords `T-W1`, `T-W2`, `T-W4`, `T-D1`, and `T-D2` met\n' >> "$SCRATCH/k12d_stale_outcome/README.md"
+set +e
+python3 -B "$REPO/current/test/docs_policy.py" --root "$SCRATCH/k12d_stale_outcome" > "$SCRATCH/k12d_stale_outcome.out" 2>&1; k12dso=$?
+set -e
+[ "$k12dso" -ne 0 ] || fail "(K12d fault k12_stale_outcome_phrase) docs policy passed stale pre-correction outcome phrase"
+grep -Fq 'carries stale pre-correction k12 outcome phrase:' "$SCRATCH/k12d_stale_outcome.out" || fail "(K12d fault k12_stale_outcome_phrase) missing diagnostic"
+info "(K12d fault k12_stale_outcome_phrase) $(head -1 "$SCRATCH/k12d_stale_outcome.out")"
+k12dfaults=$((k12dfaults+1))
+cp -a "$SCRATCH/k12d_outcome_base" "$SCRATCH/k12d_missing_outcome"
+python3 - "$SCRATCH/k12d_missing_outcome/README.md" <<'PYK12DOUT'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding="utf-8")
+old = "Corrected-instrument outcomes ("
+assert old in s
+p.write_text(s.replace(old, "Corrected outcomes ("), encoding="utf-8")
+PYK12DOUT
+set +e
+python3 -B "$REPO/current/test/docs_policy.py" --root "$SCRATCH/k12d_missing_outcome" > "$SCRATCH/k12d_missing_outcome.out" 2>&1; k12dmo=$?
+set -e
+[ "$k12dmo" -ne 0 ] || fail "(K12d fault k12_corrected_outcome_token) docs policy passed missing corrected-outcome phrase"
+grep -Fq 'missing required token: Corrected-instrument outcomes (' "$SCRATCH/k12d_missing_outcome.out" || fail "(K12d fault k12_corrected_outcome_token) missing diagnostic"
+info "(K12d fault k12_corrected_outcome_token) $(head -1 "$SCRATCH/k12d_missing_outcome.out")"
+k12dfaults=$((k12dfaults+1))
+[ "$k12dfaults" -eq 10 ] || fail "(K12d) fault count is $k12dfaults expected 10"
+info "(K12d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=66 arcs=5; F079 open; k11_pins=50; current 51 files; new seed; K12 arms present; 10 fault arms (8 inherited plus 2 K12d outcome-token/stale-phrase arms) rejected ok"
 ok
 
 echo "all checks passed (.clif size: $clif_size bytes)"

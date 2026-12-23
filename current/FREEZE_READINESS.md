@@ -68,14 +68,14 @@ added.
 
 `(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
 exits 0 with final line `all checks passed (.clif size: 1324308 bytes)` and
-`real 278.13` s against the recorded k11 local 269.11 s (+9.02 s, at or below
+`real 284.00` s against the recorded k11 local 269.11 s (+14.89 s, at or below
 the 30 s local addition target); `bash -n current/check-step.sh` exits 0 and
 `bash current/check-docs.sh` exits 0. `(measured)` CI run `51328567312` for
 head `23c6689766a6aea3dd31dafbeb75fdcb09bd732f` is green: `check` job
 12:09:14Z-12:20:51Z (697 s) and `platform-arm64` job 12:09:12Z-12:11:11Z
 (119 s). Projection uses both bases named by the charter: 586 s merge base
-plus the 9.02 s local gate addition is 595.02 s, and 688 s conservative base
-plus 9.02 s is 697.02 s (observed `check` 697 s), both below the 16-minute
+plus the 14.89 s local gate addition is 600.89 s, and 688 s conservative base
+plus 14.89 s is 702.89 s (observed `check` 697 s), both below the 16-minute
 (960 s) 80% ceiling; observed `platform-arm64` 119 s is below the 12-minute
 (720 s) ceiling. Final closeout head `bb42c4c80468cd50edbff36f32b72c237feeb53e`
 (run `51330950321`) is also green: `check` job 12:21:38Z-12:33:18Z (700 s) and
@@ -107,7 +107,11 @@ probe and `133 errors from 17 contexts` on the k9 probe) with fault arms
 rejecting +1 error and +1 context, and corrupted/permissive fault compilers;
 K12d checks findings/docs/root/milestone/progress/workload policies positive
 (`rows=79`, `closure=3`, `F079` open, `tiers=66`, `k11_pins=50`, 51 current
-files, new seed, K12 arms) and inherited fault arms.
+files, new seed, K12 arms) and ten fire-on-fault arms: the eight inherited
+fault arms plus two K12d outcome arms on scratch copies of `README.md` that
+reintroduce a `K12_STALE_OUTCOME_PHRASES` string (rejected with `carries stale
+pre-correction k12 outcome phrase:`) and remove the `K12_CORRECTED_OUTCOME_TOKENS`
+phrase (rejected with the missing-token diagnostic).
 
 `(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
 the policies, with preserved assertions and thresholds:
