@@ -30,10 +30,14 @@ target to the features the tools need.
   narrowed to what the tools need. Its unneeded parts are listed under "Retire"
   below.
 - **Current direction (2026-12-23).** Performance comes before downstream
-  applications. Complete the carried leak and bottleneck closure work,
-  including the deferred `talma_k6` stage, then meet a recorded pre-application
-  performance milestone. The downstream tools (`bdu`, `bfd`, `bjq`, `bgrep`)
-  live in separate repositories and start only after that milestone; the
+  applications. The carried leak and bottleneck closure work, including the
+  `talma_k6` bottleneck measurement and closure record stage, and the
+  `talma_k7` pre-application performance proposal and baseline are recorded.
+  The `talma_k8` bounded compiler buffer/list increment records `T-C1` not met,
+  `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime
+  tradeoff. The downstream tools (`bdu`, `bfd`, `bjq`, `bgrep`) live in
+  separate repositories and start only after the milestone is recorded as met
+  or an explicit recorded waiver names the unmet targets; the
   phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained for those external
   repositories. The rewrite of live Python checkers and runners into Talma is
   a separate deferred consumer with its prerequisites recorded below. No
