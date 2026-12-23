@@ -1,3 +1,96 @@
+# talma_k13 proposal: compiler masked byte-load peephole for the literal_search T-W1 ratio gap
+
+Gate arms `K13a`, `K13b`, `K13c`, and `K13d` cover this tier.
+
+Baseline commit on `main` is `e351501538f23155b84202b3fb65e4f940d20a43`
+(squash merge `d093dca4d4a7044b65276f8d8f1e7e92094c422f`, PR #14 `talma_k12`,
+clean tree). The parent seed is `tiers/talma_k12/frozen.clif` (1324308 bytes,
+sha256 `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`).
+The tier rotates `talma_k12` into retained `tiers/talma_k12/` with 51 files and
+copy identity 51/51 while `current/` has 52 files and `tiers/` has 67 previous
+retained tiers. The parent compiler record is
+`current/COMPILER_BENCHMARK.md` with `tiers/talma_k12/frozen.clif` as parent
+seed.
+
+Measured gap: under the corrected blocking-wait/SIGALRM-watchdog instrument
+(N=9, one warm-up, quiet host, output equality before timing), `T-W1`
+(`literal_search`, 256000000 buffer bytes) measured before median 0.185830 s
+with C-O2 median 0.091798 s, Rust median 0.198819 s, T/C-O2 2.02x, and T/Rust
+0.93x; the corrected `talma_k12` record had median 0.186682 s and T/C-O2 2.04x
+against the 2.00x goal (median goal 0.250 s and T/Rust goal 1.25x were already
+met). The hot `literal_search` `matchAt`/`scanGo` loop performs one masked byte
+load per offset over 256M offsets, and `json_filter`'s `jb` helper uses the
+same `(iand (loadI8 ...) 255)` shape; `json_filter` is recorded as an
+observation, not a second target claim. Falsifier: measured Talma median above
+0.250 s, T/C-O2 above 2.00x, T/Rust above 1.25x, or a `cmp` output mismatch
+under the corrected protocol.
+
+Exact pattern and scope: a pattern-specific CLIF emission peephole in
+`current/lib/cmp/emit.talma` (with the `uload8.i64` CLIF op string constant
+added in `current/lib/cmp/bytes.talma`) matches the Term shape
+`(TBuiltin iand ...)` where one argument is the literal `255` and the other is
+`(TBuiltin loadI8 ... (p))`, in both operand orders of the commutative `iand`,
+and emits the address term `p` followed by one `uload8.i64 base` instruction in
+place of `load.i8 base` + `sextend.i64` + `band`. Nothing else about `loadI8`
+emission, `iand`, `i8`/`i32`/`i64` loads and stores, or other codegen changes.
+The two changed compiler files are `current/lib/cmp/emit.talma` and
+`current/lib/cmp/bytes.talma`; `current/src/compiler.talma` keeps its hash and
+the other 16 `current/lib/cmp/*.talma` modules stay byte-identical to
+`tiers/talma_k12/` (17 unchanged compiler source files including
+`current/src/compiler.talma`); all eight stdlib modules keep their recorded k12
+hashes.
+
+Semantic derivation: in CLIF `load.i8` returns `i8` and the current emission
+sign-extends it via `sextend.i64`; for any loaded byte `b` in `0..255`,
+`(sextend.i64 (load.i8 p)) & 255` equals `uextend.i64 (load.i8 p)`, which
+`uload8.i64 p` computes directly. The committed
+`assembler/target/release/talma_assembler` accepts `uload8.i64` in emitted
+CLIF. The same byte is loaded from the same address once; no trap, store, call,
+or alias effect changes. Bounded cost: the match is local to one builtin
+emission site with no new pass, module, primitive, or assembler change.
+Falsifier: any output difference on a byte with the high bit set (128-255),
+any change to an unmasked `loadI8` (byte 255 must still sign-extend to -1),
+any change to `(iand x 255)` for a non-load `x`, or measured no
+improvement/regression beyond the stated conditions.
+
+Rejected alternatives: changing workload source is forbidden; a broad `loadI8`
+sign-extension change is rejected because unmasked byte loads must keep signed
+semantics; a new primitive, SIMD, memchr, thread, or stdlib change is
+unnecessary for this ratio gap.
+
+As-built outcome: the change is confined to `current/lib/cmp/emit.talma`
+(sha256 `59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b`)
+and `current/lib/cmp/bytes.talma` (sha256
+`6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`.
+`current/frozen.clif` is 1327650 bytes sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`; fixed
+point from parent seed `tiers/talma_k12/frozen.clif` gives `clif_A` 1328552
+bytes sha256 `1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd`,
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, and A/B
+self-emit equal to the seed. New probe
+`current/test/k13_byte_mask_probe.talma` has expected stdout the 10-byte stream
+`K13 PROBE\n` and exit 0; parent k12 CLIF is 11360 bytes sha256
+`69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99` and
+child k13 CLIF is 10358 bytes sha256
+`21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076`.
+
+Corrected-instrument outcomes (`T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`,
+`T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met):
+`T-W1` is met with same-session before 0.185830 s to after 0.160059 s, C-O2
+0.091052 s, Rust 0.198807 s, T/C-O2 1.76x, T/Rust 0.81x, and output equality;
+`T-W3` remains not met at 0.140290 s, T/C-O2 2.00x, T/Rust 2.79x; `T-W5`
+remains not met at 0.277455 s, T/C-O2 1.08x, T/Rust 1.06x; extended `dir_walk`
+N=21 after median 0.011706 s, T/C-O2 1.23x, T/Rust 1.05x, floor separation
+13.73x; `T-C1`, `T-C2`, and `T-C5` met with child self-compile median 0.182140 s
+below parent 0.184092 s and every matched compiler delta within the 10% margin;
+`T-C3`/`T-C4` remain not met under the closed `F049`/`F070` process-lifetime
+tradeoff. `F079` stays open with `rows=79`, `closure=3`, no new findings row, no
+timing threshold, and no CI timing assertion.
+
+---
+
 # talma_k12 proposal: bounded single-use pure-argument extension of leaf-call inlining
 
 Gate arms `K12a`, `K12b`, `K12c`, and `K12d` cover this tier.

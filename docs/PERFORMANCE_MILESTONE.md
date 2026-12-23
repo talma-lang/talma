@@ -2,30 +2,63 @@
 
 ## Status and authority
 
-Status for the current tier: `talma_k12` is the bounded single-use pure-argument
-extension of post-RC leaf-call inlining on clean `main` commit
-`d388143b599c0ef8922b3378672e9abf3438f56e`. It rotates `talma_k11` into
-retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous
-retained tiers in the current map), keeps 51 files in `current/`, changes only
-`current/lib/cmp/unroll.talma` (sha256
-`ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), keeps
+Status for the current tier: `talma_k13` is the bounded compiler masked byte-load
+peephole tier on clean `main` commit
+`e351501538f23155b84202b3fb65e4f940d20a43`. It rotates `talma_k12` into
+retained `tiers/talma_k12/` (51 files, copy identity 51/51; 67 previous
+retained tiers in the current map), keeps 52 files in `current/`, changes only
+`current/lib/cmp/emit.talma` (sha256
+`59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b`) and
+`current/lib/cmp/bytes.talma` (sha256
+`6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`), keeps
 `current/src/compiler.talma` at sha256
-`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, adds
-`current/test/k12_inline_probe.talma`, and regenerates `current/frozen.clif`
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` unchanged, leaves the
+other 16 `current/lib/cmp/*.talma` modules byte-identical to `tiers/talma_k12/` (17 unchanged compiler source files including `current/src/compiler.talma`), adds
+`current/test/k13_byte_mask_probe.talma`, and regenerates `current/frozen.clif`
+to 1327650 bytes sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a` from
+parent seed `tiers/talma_k12/frozen.clif` (1324308 bytes, sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`). The
+fixed-point record is `clif_A != clif_B` with `clif_B == clif_C ==
+current/frozen.clif` following the `talma_k2` precedent; `clif_A` is 1328552
+bytes sha256 `1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd`.
+Gate arms `K13a`, `K13b`, `K13c`, and `K13d` cover the change; corrected-instrument
+outcomes (`T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and
+`T-C5` met; `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with gaps) are in
+`docs/PERFORMANCE_PROGRESS.md`; corrected and historical pre-correction
+measurements are in `docs/PERFORMANCE_BASELINE.md`. `T-W1` is met with
+`literal_search` median 0.160059 s, T/C-O2 1.76x, and T/Rust 0.81x; `T-W3`
+remains not met at 0.140290 s with ratios 2.00x and 2.79x; `T-W5` remains not
+met at 0.277455 s with ratios 1.08x and 1.06x. The preceding `talma_k12` record
+had `literal_search` median 0.186682 s and T/C-O2 2.04x; extended `dir_walk`
+N=21 after median is 0.011706 s with floor separation 13.73x; compiler
+self-compile median moved from 0.184092 s parent to 0.182140 s child; the k13
+probe parent CLIF is 11360 bytes sha256
+`69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99` and child
+CLIF is 10358 bytes sha256
+`21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076`. Target
+values in this proposal are unchanged. No timing threshold is asserted and no CI timing assertion is
+added.
+
+Previous retained status: `talma_k12` was the bounded single-use pure-argument
+extension of post-RC leaf-call inlining on clean `main` commit
+`d388143b599c0ef8922b3378672e9abf3438f56e`. It rotated `talma_k11` into
+retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous
+retained tiers in the current map), kept 51 files in `current/`, changed only
+`current/lib/cmp/unroll.talma` (sha256
+`ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), kept
+`current/src/compiler.talma` at sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, added
+`current/test/k12_inline_probe.talma`, and regenerated `current/frozen.clif`
 to 1324308 bytes sha256
 `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3` from
 parent seed `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256
-`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). The
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). Gate arms `K12a`, `K12b`, `K12c`, and `K12d` covered it; the
 fixed-point record is `clif_A != clif_B` with `clif_B == clif_C ==
-current/frozen.clif` following the `talma_k2` precedent. Gate arms `K12a`,
-`K12b`, `K12c`, and `K12d` cover the change; the corrected-instrument target
-outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5`
-met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with gaps) are in
-`docs/PERFORMANCE_PROGRESS.md`; the corrected and historical pre-correction
-baseline measurements are in `docs/PERFORMANCE_BASELINE.md`. The target values
-in this proposal are unchanged. The stopped pre-RC design is recorded as a
-rejected-design limit in the tier records. No timing threshold is asserted and
-no CI timing assertion is added.
+current/frozen.clif` following the `talma_k2` precedent. Its
+corrected-instrument outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`,
+`T-C2`, and `T-C5` met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with
+gaps) are preserved in `docs/PERFORMANCE_PROGRESS.md`.
 
 Previous retained status: `talma_k11` was the bounded compiler post-RC
 leaf-call inlining increment on clean `main` commit
