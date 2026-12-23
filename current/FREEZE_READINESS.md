@@ -10,8 +10,9 @@ the current map), changes no compiler source, seed, or workload timing
 behavior (compiler source and seed copy identity 20/20 against
 `tiers/talma_k5/`, seed delta 0; current tree 44 files), writes
 `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or
-re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`, and
-adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus
+re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`, adds
+open tracking row `F079` (`closure:3`) for the measured 40-byte leak on
+`reuse_buffer_nofire`, and adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus
 `current/test/bottleneck_policy.py`. Retained `talma_k1`, `talma_k2`,
 `talma_k3`, `talma_k4`, and `talma_k5` gates and inherited `K1a`-`K1f`,
 `K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, and `K5a`-`K5c` arms remain green;
@@ -68,7 +69,7 @@ Load-bearing claims carry a falsifier.
   `current/frozen.clif` byte-for-byte.
 - Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
   `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
-  `docs/FINDINGS.md` has `rows=78` and `closure=2`; `arcs/closure/ARC-PROPOSAL.md`,
+  `docs/FINDINGS.md` has `rows=79` and `closure=3` with open row `F079`; `arcs/closure/ARC-PROPOSAL.md`,
   `arcs/closure/ARC-AMENDMENT.md`, `benchmarks/workloads/RESULTS.md`,
   `benchmarks/workloads/dir_walk/dir_walk.talma`, and
   `benchmarks/compiler/RESULTS.md` stay unchanged.
@@ -162,7 +163,7 @@ to the seed and two fixture compiles byte-identical.
 caps, variance, instrument limits, owner, trigger, reopen condition, falsifier,
 and smallest counterexample check; `arcs/closure/ARC-CLOSURE.md` records the
 full carried closure-arc inventory (`F004`, `F008`, `F011`, `F029`, `F035`,
-`F072`, `F074`, the 22 inventory rows, `F077`, and `F078`). Key evidence:
+`F072`, `F074`, the 22 inventory rows, `F077`, `F078`, and open `F079`). Key evidence:
 
 - `F004`: committed `tiers/talma_r5/RESULTS.md` largest-size deltas show
   B-tree set faster than AVL beyond the 10% margin in four of six
@@ -182,12 +183,17 @@ full carried closure-arc inventory (`F004`, `F008`, `F011`, `F029`, `F035`,
   `osStatScratch` single-threaded scratch bytes; no thread-safety claim.
 - `F011`: `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0` and
   `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` records `MFL 3 2 1`
-  with the carried 40-byte helper-cell leak from `tiers/talma_r8/RESULTS.md`;
+  with Valgrind `definitely lost: 40 bytes in 1 blocks` and no invalid access;
   both emit zero in-place `store.i64` in `arrRebuild`/`bufRebuild` and exit 0;
   the positive control `reuse_fires_clean.talma` emits two `store.i64` in
   `mapId` and exits 7; the GATE-A raw `ptr` field exclusion in
-  `current/lib/cmp/reuse.talma:66-106` is the recorded mechanism; no reuse
-  claim.
+  `current/lib/cmp/reuse.talma:66-106` is the recorded non-fire mechanism; no
+  reuse claim. The measured 40-byte leak is a defect tracked by open finding
+  `F079` (`closure:3`) with before-failing `MFL 3 2 1` and Valgrind
+  `definitely lost: 40 bytes in 1 blocks`; its after-passing requirement is
+  `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a
+  fire-on-fault arm, and it is not accepted under resolved `F011`, `F027`, or
+  `F065`.
 - `F035`: `format_ops` and `format_ops_raw` at 200000, 2000000, and 20000000
   records produce byte-equal outputs and a constant 1701.0 instructions/record
   delta (deltas 340200766, 3402000934, 34020033744); retained
@@ -207,15 +213,15 @@ Instrument limits: the interposer counts libc `malloc`/`free` only and cannot
 attribute sites, see overreads, or observe non-libc storage; Valgrind cannot
 see live RC internals and its slowdown bars timing claims; `perf stat` has no
 phase attribution and wall time includes process start; `dir_walk` is
-filesystem and page-cache sensitive; `reuse_buffer_nofire` has a recorded
-carried 40-byte helper-cell leak, not a reuse fire; no timing threshold is
-asserted and no phase-2 tool benchmark is claimed.
+filesystem and page-cache sensitive; `reuse_buffer_nofire` records the open
+`F079` 40-byte definite-lost leak as before-failing evidence, not a reuse
+fire; no timing threshold is asserted and no phase-2 tool benchmark is claimed.
 
 ## Policies, fire-on-fault arms, local gate timing, and CI projection
 
 `(measured)` Static policy outputs: `DOCS POLICY OK`, `COMPILER BENCHMARK
 POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
-`FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2`,
+`FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3`,
 `CLOSURE POLICY OK`, `BOTTLENECK POLICY OK`, and
 `ROOT HYGIENE OK: ... tiers=60 arcs=5 ...`. Checkers are
 `current/test/findings_policy.py`, `current/test/closure_policy.py`,
@@ -232,49 +238,63 @@ POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
   changed compiler source, and retained k5 pin drift.
 - `K6b` bottleneck/closure/findings policy positive and fault arms: missing
   `BOTTLENECK_RESULTS.md` or `ARC-CLOSURE.md` section or finding row, wrong
-  finding status, changed carried disposition, removed instrument-limit or
-  falsifier token, injected numeric timing threshold, mutated frozen records
-  (`ARC-PROPOSAL.md`, `ARC-AMENDMENT.md`, benchmark RESULTS, `dir_walk`), and
-  mutated `ARC-CLOSURE.md` evidence row are rejected; before-failing
-  reproducer against the baseline tree fails (missing records and documented
+  finding status (including wrong `F079` status), changed carried disposition,
+  removed instrument-limit or falsifier token, injected numeric timing
+  threshold, mutated frozen records (`ARC-PROPOSAL.md`, `ARC-AMENDMENT.md`,
+  benchmark RESULTS, `dir_walk`), and mutated `ARC-CLOSURE.md` evidence row are
+  rejected (14 mutation faults); before-failing reproducer against the
+  baseline tree fails (missing records, missing `F079` row, and baseline
   statuses), then passes after the change.
 - `K6c` bounded functional measurement arms: `f078_stat_binding_drop.talma`
   compiles and runs exit 0 with `MFL 1 1 0` and emitted CLIF `Stat` allocation
   size 48; `dir_walk` at 1024 files outputs `1024 40 50200` with balanced
   `MFL 1108 1108 0`; `reuse_buffer_nofire.talma` and `arr_rebuild.talma`
-  compile and run exit 0 with no fired reuse and no invalid access (the
-  recorded helper-cell leak on `reuse_buffer_nofire` is carried and named);
-  a fire-on-fault arm mutates the reuse gate property in scratch and requires
-  the arm to fail with a diagnostic; no timing run in CI.
+  compile and run exit 0 with no fired reuse and no invalid access, with the
+  `reuse_buffer_nofire` `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in
+  1 blocks` recorded as before-failing evidence for open finding `F079`
+  (checked as an `open` row) rather than an accepted exception. The two
+  fire-on-fault arms are: substitute the parent leaking compiler on the
+  `f078_stat_binding_drop.talma` fixture and require `K6C BALANCE FAIL` on
+  `MFL 1 0 1`; and apply `k6c_check_no_fire` to the firing control
+  `reuse_fires_clean.talma` (`mapId` store.i64=2, exit 7) and require
+  `K6C NOFIRE FAIL`. No timing run in CI.
 - `K6d` findings/docs/root/closure positive and fault arms: findings policy
-  `rows=78 sources=prereqs=51,compiler=25,closure=2`; docs policy positive;
+  `rows=79 sources=prereqs=51,compiler=25,closure=3`; docs policy positive;
   root hygiene positive with `tiers=60 arcs=5`; fault arms reject wrong
-  `F008`/`F029` status, missing `F004` evidence token, changed carried
-  disposition, mutated k6 docs token, mutated root layout token, and mutated
-  frozen record pin.
+  `F008`/`F029` status, wrong `F079` status, missing `F004` evidence token,
+  missing `F079` evidence token, changed carried disposition, mutated k6 docs
+  token, mutated root layout token, and mutated frozen record pin (9 faults).
 
 `(measured)` Local gate timings on this host:
 `/usr/bin/time -p bash current/check-step.sh` exits 0 with final line
-`all checks passed (.clif size: 1277522 bytes)` and reports `real 322.29`
-seconds; `bash current/check-docs.sh` reports `real 0.25` seconds.
+`all checks passed (.clif size: 1277522 bytes)` and reports `real 292.47`
+seconds (an earlier passing run reported `real 322.29` seconds); `bash
+current/check-docs.sh` reports `real 0.25` seconds.
 The retained `talma_k5` local gate baseline is 293.90 s and retained `talma_k4`
-is 281.41 s, so the `talma_k6` local full-gate addition is 28.39 seconds
-against retained `talma_k5` (40.88 seconds against retained `talma_k4`), under
-the 30-second local-addition bound. Arm counts: K6a has 5 fire-on-fault arms,
-K6b has 13 mutation faults plus 1 before-failing reproducer, K6c has 2
-fire-on-fault arms, and K6d has 7 fire-on-fault arms. `(derived)` Projection: k5 merge
-`check` 602 s plus the measured local addition stays at or below 13 minutes
-(780 s) under the 16-minute 80% ceiling; k5 merge `platform-arm64` 111 s plus
-the measured static docs addition stays at or below 2 minutes (120 s) under
-the 12-minute 80% ceiling. No CI job runs N=9 timing or asserts a timing
+is 281.41 s, so the latest `talma_k6` local full-gate addition is -1.43 seconds
+against retained `talma_k5` and 11.06 seconds against retained `talma_k4`; the
+earlier passing run was 28.39 seconds against k5 and 40.88 seconds against k4,
+and both measured runs stay under the 30-second local-addition bound. Arm
+counts: K6a has 5 fire-on-fault arms, K6b has 14 mutation faults plus 1
+before-failing reproducer, K6c has 2 fire-on-fault arms, and K6d has 9
+fire-on-fault arms. `(derived)` Projection: k5 merge `check` 602 s plus the
+larger observed local addition (28.39 s) gives 630.39 s, staying at or below 13
+minutes (780 s) under the 16-minute 80% ceiling; k5 merge `platform-arm64` 111
+s plus the measured static docs addition stays at or below 2 minutes (120 s)
+under the 12-minute 80% ceiling. No CI job runs N=9 timing or asserts a timing
 pass/fail threshold.
 
 ## Carried notes and tracked findings
 
-- `docs/FINDINGS.md` has 78 rows; `F004`, `F008`, `F011`, `F029`, `F035`,
+- `docs/FINDINGS.md` has 79 rows; `F004`, `F008`, `F011`, `F029`, `F035`,
   `F072`, and `F074` are resolved with recorded re-justification and reopen
-  triggers; `F077` (`closure:1`) and `F078` (`closure:2`) stay resolved; all
-  carried dispositions remain unchanged and no row is deleted or re-sourced.
+  triggers; `F077` (`closure:1`) and `F078` (`closure:2`) stay resolved; open
+  `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status
+  `open`) tracks the measured 40-byte leak on `reuse_buffer_nofire` with
+  before-failing `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1
+  blocks`, after-passing `MALLOC == FREE`/`LIVE == 0`/Valgrind clean/`MFL 3 3
+  0`, and a fire-on-fault arm; it is not closed in `talma_k6`; all carried
+  dispositions remain unchanged and no row is deleted or re-sourced.
 - `arcs/closure/ARC-PROPOSAL.md`, `arcs/closure/ARC-AMENDMENT.md`,
   `benchmarks/workloads/RESULTS.md`,
   `benchmarks/workloads/dir_walk/dir_walk.talma`, and

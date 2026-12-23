@@ -251,6 +251,13 @@ README_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 ARCHITECTURE_TOKENS = (
@@ -356,6 +363,13 @@ ARCHITECTURE_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 BENCHMARK_TOKENS = (
@@ -535,6 +549,13 @@ BENCHMARK_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 ARCHIVE_TOKENS = (
@@ -655,6 +676,13 @@ ARCHIVE_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 PERFORMANCE_TOKENS = (
@@ -770,6 +798,13 @@ PERFORMANCE_TOKENS = (
     'arcs/closure/ARC-CLOSURE.md',
     '1277522',
     '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 BACKEND_TOKENS = (
@@ -1007,6 +1042,13 @@ PLAN_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 FINDINGS_TOKENS = (
     '# Tracked findings register',
@@ -1119,6 +1161,13 @@ FINDINGS_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 README_NEGATIVE_TOKENS = (
@@ -1235,6 +1284,13 @@ START_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 TIERS_TOKENS = (
@@ -1341,6 +1397,13 @@ TIERS_TOKENS = (
     'current/test/bottleneck_policy.py',
     'current/BOTTLENECK_RESULTS.md',
     'arcs/closure/ARC-CLOSURE.md',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 INDEX_TOKENS = (
@@ -1439,6 +1502,13 @@ INDEX_TOKENS = (
     'arcs/closure/ARC-CLOSURE.md',
     '1277522',
     '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 
 COMPILER_README_TOKENS = (

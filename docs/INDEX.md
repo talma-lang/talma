@@ -122,3 +122,5 @@ document map.
 - `docs/history/`: historical prose and journey chapters.
 - `archive/README.md`: archive path mapping; retired tiers and parked arcs live
   under `archive/tiers/` and `archive/arcs/`.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

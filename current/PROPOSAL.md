@@ -6,8 +6,9 @@ previous retained tiers after this rotation), keep compiler source and seed
 byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; current
 tree 44 files), write `current/BOTTLENECK_RESULTS.md` and
 `arcs/closure/ARC-CLOSURE.md`, resolve or re-justify `F004`, `F008`, `F011`,
-`F029`, `F035`, `F072`, and `F074`, and add gate arms `K6a`, `K6b`, `K6c`, and
-`K6d` plus `current/test/bottleneck_policy.py`. The parent tier is `talma_k5`;
+`F029`, `F035`, `F072`, and `F074`, add open tracking row `F079` (`closure:3`)
+for the measured 40-byte leak on `reuse_buffer_nofire`, and add gate arms
+`K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`. The parent tier is `talma_k5`;
 the baseline is `main` at `7fa8ada3a9f6cacf7ab22852ad566e7934f348e3`, clean
 tree. This record is `current/PROPOSAL.md`; tier evidence is recorded in
 `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, and
@@ -79,31 +80,44 @@ largest-size deltas with a current-seed `R5-CANON` functional cross-check.
 147456`) and module-private single-threaded scratch bytes on both Linux target
 modules, with no thread-safety claim. `F011` records non-fire with zero
 `store.i64` in both reproducers and the firing control (two stores, exit 7)
-with no reuse claim. `F035` records a constant 1701.0 instructions/record
+with no reuse claim; the `reuse_buffer_nofire` `MFL 3 2 1` and Valgrind
+`definitely lost: 40 bytes in 1 blocks` leak is tracked as open `F079`
+(`closure:3`) with before-failing evidence and after-passing requirement
+`MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a
+fire-on-fault arm, not accepted under resolved `F011`. `F035` records a constant 1701.0 instructions/record
 helper delta, byte-equal outputs, and `w8_format_pure` `0 0 0 0`.
 `F072` records CI durations, unchanged 20/15-minute timeouts, and no timing
 pass/fail rule. `F074` records the derived `O(M^2)` graph and `O(N)`
 lookup/rewrite bounds and fixed-N=1000 medians 0.096290 s, 0.094073 s, and
 0.096337 s at K=10, 20, and 40 modules with step ratios 0.98x and 1.02x.
 `arcs/closure/ARC-CLOSURE.md` records all carried closure-arc rows including
-the 22 inventory rows, `F077`, and `F078`, the findings mapping `rows=78`,
+the 22 inventory rows, `F077`, `F078`, and open `F079`, the findings mapping
+`rows=79` and `closure=3`,
 frozen record sha256 values, compiler benchmark delta history, CI timing
 summary, closure criteria, falsifier, and non-claims.
 
 ## Findings closure and gate margin
 
-`(measured)` `docs/FINDINGS.md` keeps all 78 rows with carried dispositions
-unchanged and sets `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`
-to `resolved` with evidence tokens pointing to `current/BOTTLENECK_RESULTS.md`
-and `arcs/closure/ARC-CLOSURE.md`, owner, trigger, and reopen condition.
-`current/test/findings_policy.py` requires the seven resolved rows and
-unchanged carried dispositions; `current/test/closure_policy.py` pins
+`(measured)` `docs/FINDINGS.md` keeps all carried rows with carried
+dispositions unchanged, sets `F004`, `F008`, `F011`, `F029`, `F035`, `F072`,
+and `F074` to `resolved` with evidence tokens pointing to
+`current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, owner,
+trigger, and reopen condition, and adds open `F079` (`closure:3`, kind `leak`,
+owner compiler/RC ownership tier, status `open`, before-failing `MFL 3 2 1`
+and Valgrind `definitely lost: 40 bytes in 1 blocks`, after-passing `MALLOC ==
+FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm); the
+register carries 79 rows and closure keys 1-3.
+`current/test/findings_policy.py` requires the seven resolved rows, open
+`F079`, and unchanged carried dispositions; `current/test/closure_policy.py` pins
 `arcs/closure/ARC-AMENDMENT.md` and checks the two new records; new
 `current/test/bottleneck_policy.py` statically checks the records, findings,
 frozen hashes, fields, and the no-timing-threshold and no-phase-2-tool rules.
 Gate arms `K6a`-`K6d` cover rotation/copy identity, policy positive and
-fire-on-fault arms with a before-failing reproducer, bounded functional
-measurements with a fire-on-fault arm, and findings/docs/root/closure faults.
+fire-on-fault arms with a before-failing reproducer (14 mutation faults in
+K6b), bounded functional measurements with two fire-on-fault arms in K6c
+(parent-compiler balance substitution and firing-control no-fire check), and
+findings/docs/root/closure faults (9 faults in K6d including `F079` status and
+`F079` evidence faults).
 Static validators are wired into `bash current/check-docs.sh`.
 
 ## Non-claims and CI projection
@@ -111,7 +125,11 @@ Static validators are wired into `bash current/check-docs.sh`.
 `(derived)` `talma_k6` makes no compiler, seed, or workload timing behavior
 change; no performance claim beyond the recorded conditions; no phase-2 tool
 benchmark claim; no reuse claim; no thread-safety claim; and no timing
-threshold.
+threshold. Open `F079` (`closure:3`) is not closed in `talma_k6` and records
+the measured 40-byte leak on `reuse_buffer_nofire` with before-failing `MFL 3
+2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`, and after-passing
+requirement `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a
+fire-on-fault arm.
 Projection: k5 merge `check` 602 s plus the measured local gate
 addition stays at or below 13 minutes (780 s) under the 16-minute 80% ceiling;
 k5 merge `platform-arm64` 111 s plus the static docs addition stays at or below

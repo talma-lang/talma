@@ -186,6 +186,13 @@ README_TOKENS = (
     'arcs/closure/ARC-CLOSURE.md',
     '1277522',
     '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
@@ -278,6 +285,13 @@ ARCHIVE_TOKENS = (
     'arcs/closure/ARC-CLOSURE.md',
     '1277522',
     '4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8',
+    'F079',
+    'closure:3',
+    'MFL 3 2 1',
+    'MFL 3 3 0',
+    'definitely lost: 40 bytes in 1 blocks',
+    'rows=79',
+    'closure=3',
 )
 REQUIRED_ARCHIVE_ROWS = (
     "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",

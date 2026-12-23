@@ -15,7 +15,7 @@ counterexample check. No timing value is a shared-CI pass/fail rule.
 |---|---|---|---|
 | `F004` | out-of-scope deferral with owner and trigger | Committed r5 proxy deltas: B-tree set faster than AVL at the largest size in four of six set configurations (-16.26%, -23.74%, -15.87%, -15.34%); CHAMP map slower than AVL by +37.60% to +52.74%; B-tree map spans -8.45% to +4.63%. Current-seed functional cross-check reproduces byte-equal `R5-CANON` lines across shapes and control. | resolved with reopen trigger |
 | `F008` | measured tradeoff | One `statPath` call allocates one 48-byte `Stat` cell; `MFL 1 1 0` and requested bytes 48 on `current/test/f078_stat_binding_drop.talma`. `dir_walk` at 1024 files outputs `1024 40 50200` with `MFL 1108 1108 0` and requested bytes 1437844; at 4096 files outputs `4096 40 200677` with `MFL 4180 4180 0` and requested bytes 1585300; the requested-bytes delta is `48 * 3072 = 147456`. | resolved with reopen trigger |
-| `F011` | proven constraint | `arrRebuild` and `bufRebuild` emit zero in-place `store.i64`; both reproducers exit 0. The positive control `reuse_fires_clean.talma` emits two `store.i64` in `mapId` and exits 7. The `Array`/`Buffer` raw `ptr` field exclusion and eligibility gate reject transmute. | resolved with reopen trigger |
+| `F011` | proven constraint | `arrRebuild` and `bufRebuild` emit zero in-place `store.i64`; both reproducers exit 0. The positive control `reuse_fires_clean.talma` emits two `store.i64` in `mapId` and exits 7. The `Array`/`Buffer` raw `ptr` field exclusion and eligibility gate reject transmute. The measured 40-byte leak on `reuse_buffer_nofire` is tracked as open finding `F079` (`closure:3`), not accepted under `F011`. | resolved with reopen trigger |
 | `F029` | proven constraint (out-of-scope deferral to item 6 threads or API later tier) | `Stat` is one 48-byte cell per call; `osPathScratch` and `osStatScratch` are module-private single-threaded scratch bytes on both Linux target modules. No thread-safety claim. | resolved with reopen trigger |
 | `F035` | measured tradeoff | `format_ops` helper calls versus pattern-specific raw control: instruction delta is 340200766, 3402000934, and 34020033744 at 200000, 2000000, and 20000000 records, a constant 1701.0 instructions per record. Outputs match byte-for-byte; `w8_format_pure` allocates `0 0 0 0`. | resolved with reopen trigger |
 | `F072` | measured operational record | CI runs: k5 merge `check` 602 s and `platform-arm64` 111 s; k4 merge 520 s and 106 s; ledger and baseline docs-only fast-path runs 7-8 s. Local gate and projection recorded below. CI timeouts stay 20 minutes and 15 minutes; no timing pass/fail assertion exists. | resolved with reopen trigger |
@@ -242,12 +242,19 @@ and linked:
 | `tiers/talma_c3/test/arr_rebuild.talma` | `arrRebuild` in-place `store.i64` count 0 | 0 | `MFL 4 4 0` | 136 | `ERROR SUMMARY: 0 errors from 0 contexts` |
 | `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` | `bufRebuild` in-place `store.i64` count 0 | 0 | `MFL 3 2 1` | 82 | `definitely lost: 40 bytes in 1 blocks`, one error, no `Invalid read` or `Invalid write` |
 
-The `reuse_buffer_nofire` result matches the carried c1/c2 helper-cell
-exception recorded in `tiers/talma_r8/RESULTS.md` (`MFL 3 2 1 82`, one 40-byte
-definitely-lost cell, carried helper exception, no invalid access); the
-current seed gives `MFL 4 4 0` on `arr_rebuild`, while retained
-`tiers/talma_r8/RESULTS.md` recorded `MFL 4 3 1 136` before the `talma_k5`
-drop-placement change. Neither rebuild function emits a fired transmute store.
+The `reuse_buffer_nofire` measurement records `MFL 3 2 1` and Valgrind
+`definitely lost: 40 bytes in 1 blocks` with one error and no invalid access.
+That 40-byte leak is a measured defect tracked as open finding `F079`
+(`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) in
+`docs/FINDINGS.md` and `arcs/closure/ARC-CLOSURE.md`; it is not accepted as an
+exception under resolved `F011`, `F027`, or `F065`. Its before-failing
+evidence is `MFL 3 2 1` plus Valgrind `definitely lost: 40 bytes in 1 blocks`
+(also recorded in `tiers/talma_r8/RESULTS.md` with requested bytes 82); its
+after-passing requirement is `MALLOC == FREE`, `LIVE == 0`, Valgrind clean,
+`MFL 3 3 0`, and a fire-on-fault arm. The current seed gives `MFL 4 4 0` on
+`arr_rebuild`, while retained `tiers/talma_r8/RESULTS.md` recorded
+`MFL 4 3 1 136` before the `talma_k5` drop-placement change. Neither rebuild
+function emits a fired transmute store.
 
 Positive control (`(measured)`): `tiers/talma_tier18/test/reuse/reuse_fires_clean.talma`
 compiled with `B -I collections/lib`, assembled, and linked; `mapId` emits
@@ -289,10 +296,10 @@ counts are not runtime allocation measurements.
 Caps: compile 4 GB vmem and 60 s; run 32 GB vmem and 60 s.
 
 Variance: functional runs; exit codes and store counts are deterministic; the
-`reuse_buffer_nofire` one-block helper leak is recorded in `tiers/talma_r8/RESULTS.md`
-and is not a reuse fire.
+`reuse_buffer_nofire` 40-byte leak is open finding `F079` and is not a reuse
+fire.
 
-Instrument limits: Valgrind reports the recorded helper-cell leak but no
+Instrument limits: Valgrind reports the open `F079` 40-byte leak but no
 invalid access; interposer cannot attribute the leak to reuse; static store
 counts show absence of transmute emission for these fixtures only.
 
@@ -311,7 +318,8 @@ unmet without a recorded decision.
 
 Smallest counterexample check: the two committed reproducers emit zero fired
 allocation stores and exit 0, and the control emits two `store.i64` in `mapId`
-and exits 7. No reuse claim is made.
+and exits 7. `reuse_buffer_nofire` reproduces the before-failing `F079`
+40-byte leak; no reuse claim is made and `F079` stays open.
 
 ## F029 one-cell `Stat` and single-threaded scratch
 
@@ -491,16 +499,18 @@ All four runs report `conclusion: success`. `.github/workflows/ci.yml` keeps
 `platform-arm64`; 80% ceilings are 16 minutes (960 s) for `check` and 12
 minutes (720 s) for `platform-arm64`. The current tier records local gate
 timings in `current/FREEZE_READINESS.md`: `/usr/bin/time -p bash current/check-step.sh`
-reports real 322.29 s and `bash current/check-docs.sh` reports real 0.25 s.
-The retained `talma_k5` local gate baseline is 293.90 s and retained
-`talma_k4` is 281.41 s, so the k6 local full-gate addition is 28.39 s against
-k5 (40.88 s against k4).
+reports real 292.47 s (earlier passing run real 322.29 s) and `bash
+current/check-docs.sh` reports real 0.25 s. The retained `talma_k5` local gate
+baseline is 293.90 s and retained `talma_k4` is 281.41 s, so the latest k6
+local full-gate addition is -1.43 s against k5 (11.06 s against k4) and the
+earlier passing run was 28.39 s against k5 (40.88 s against k4); both measured
+runs stay under the 30-second local-addition bound.
 
 Projection method: the k5 full-path merge run gives the 602 s `check` baseline
 and 111 s `platform-arm64` baseline; the projected k6 `check` is that baseline
-plus the measured local k6 full-gate addition (602 + 28.39 = 630.39 s, about
-10m17s), and projected `platform-arm64` is that baseline plus the measured
-static docs addition (0.25 s versus the 0.20 s k5 static time, 111 s).
+plus the larger observed local k6 full-gate addition (602 + 28.39 = 630.39 s,
+about 10m30s), and projected `platform-arm64` is that baseline plus the
+measured static docs addition (0.25 s versus the 0.20 s k5 static time, 111 s).
 Projected `check` stays at or below 13 minutes (780 s) under the 16-minute 80%
 ceiling, and projected `platform-arm64` stays at or below 2 minutes (120 s)
 under the 12-minute 80% ceiling.
@@ -634,5 +644,7 @@ derived `M^2`/`N` bound would refute this closure.
 - No compiler source, seed, or workload timing behavior change occurs in
   `talma_k6`; the compiler source and seed are byte-identical to retained
   `tiers/talma_k5/` (copy identity 20/20, seed delta 0).
-- No reuse claim is made for `Array` or `Buffer`; no thread-safety claim is
-  made for `Stat` or the shared platform scratch bytes.
+- No reuse claim is made for `Array` or `Buffer`; the 40-byte leak on
+  `reuse_buffer_nofire` is open finding `F079` (`closure:3`) and is not closed
+  in `talma_k6`; no thread-safety claim is made for `Stat` or the shared
+  platform scratch bytes.

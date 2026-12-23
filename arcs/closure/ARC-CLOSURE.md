@@ -19,9 +19,10 @@ RC and drop-placement change. `talma_k3` closes `F069`, `F077`, `F013`, and
 the committed tool-shaped pre-tool workload corpus and closes `F037` and
 `F051`. `talma_k5` closes `F078` with a compiler drop-placement change and the
 `ARC-AMENDMENT.md` stage split. `talma_k6` measures or re-justifies `F004`,
-`F008`, `F011`, `F029`, `F035`, `F072`, and `F074`, writes
-`current/BOTTLENECK_RESULTS.md`, and closes this arc with no compiler source,
-seed, or workload timing behavior change.
+`F008`, `F011`, `F029`, `F035`, `F072`, and `F074`, adds open tracking row
+`F079` for the measured 40-byte leak on `reuse_buffer_nofire` (`closure:3`),
+writes `current/BOTTLENECK_RESULTS.md`, and closes this arc with no compiler
+source, seed, or workload timing behavior change.
 
 ## Delivered tiers
 
@@ -32,7 +33,7 @@ seed, or workload timing behavior change.
 | `talma_k3` | changes `cmp/base` decimal formatting for `i64` min and `cmp/prelude` implicit `malloc` extern injection; new seed 1275431 bytes sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60` | `F069`, `F077`, `F013`, `F061`; gates `K3a`-`K3f` | `tiers/talma_k3/PROPOSAL.md`, `tiers/talma_k3/FREEZE_READINESS.md`, `tiers/talma_k3/COMPILER_BENCHMARK.md` |
 | `talma_k4` | rotates `talma_k3` to `tiers/talma_k3/`; no compiler source or seed change (copy identity 20/20, seed delta 0); adds `benchmarks/workloads/` corpus | `F037`, `F051`; gates `K4a`-`K4d` | `tiers/talma_k4/PROPOSAL.md`, `tiers/talma_k4/FREEZE_READINESS.md`, `tiers/talma_k4/COMPILER_BENCHMARK.md` |
 | `talma_k5` | rotates `talma_k4` to `tiers/talma_k4/` (40 files, copy identity 40/40); changes only `current/lib/cmp/borrow.talma`; new seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8` | `F078`; gates `K5a`, `K5b`, `K5c`; records `ARC-AMENDMENT.md` stage split | `current/PROPOSAL.md` retained `tiers/talma_k4/` detail, `current/FREEZE_READINESS.md` retained detail, retained `tiers/talma_k5/` snapshot |
-| `talma_k6` | rotates `talma_k5` to retained `tiers/talma_k5/` (42 files, copy identity 42/42); no compiler source or seed change (copy identity 20/20, seed delta 0; seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`) | `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`; gates `K6a`-`K6d`; `current/BOTTLENECK_RESULTS.md`; this record | `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md` |
+| `talma_k6` | rotates `talma_k5` to retained `tiers/talma_k5/` (42 files, copy identity 42/42); no compiler source or seed change (copy identity 20/20, seed delta 0; seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`) | `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`; open tracking row `F079` (`closure:3`); gates `K6a`-`K6d`; `current/BOTTLENECK_RESULTS.md`; this record | `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md` |
 
 ## Baseline and seed chain
 
@@ -75,7 +76,7 @@ self-emit equals `current/frozen.clif` byte-for-byte.
 | `F070` | compiler:7:19 | resolved | closed in `talma_k1` by the same measured memory bound and geometric-growth rationale as `F049`; 632428 source bytes and 1232448 emitted CLIF bytes recorded | `benchmarks/compiler/RESULTS.md`, `current/FREEZE_READINESS.md`, `arcs/closure/ARC-PROPOSAL.md` | reopen on later compile-memory bound or measured peak RSS/live-bytes increase |
 | `F004` | prereqs:7:4 | resolved | re-justified in `talma_k6`: AVL retained; r5 measured largest-size deltas recorded; current-seed functional cross-check reproduces byte-equal `R5-CANON`; no pinned `std/map`/`std/set` replacement | `current/BOTTLENECK_RESULTS.md`, `arcs/prereqs/MAP-SET-VERDICT.md` §8, `tiers/talma_r5/RESULTS.md` | owner phase-2 `bdu`/`bjq` or later library tier; trigger first named tool workload measurement at three or more sizes or pre-application performance milestone |
 | `F008` | prereqs:7:8 | resolved | re-justified in `talma_k6`: one 48-byte `Stat` cell per `statPath` call measured (`MFL 1 1 0`, requested 48); `dir_walk` balanced at 1024 and 4096 files; `F078` original leak fixed | `current/BOTTLENECK_RESULTS.md`, `arcs/prereqs/FAILURE-CHANNEL.md` §8, `current/test/f078_stat_binding_drop.talma`, `benchmarks/workloads/RESULTS.md` | owner phase-2 `bdu` measurement or item 6 / API later tier; trigger measured phase-2 workload where per-stat allocation blocks comparison or item 6 threads/API revisits `Stat` |
-| `F011` | prereqs:7:11 | resolved | re-justified in `talma_k6`: recorded non-fire mechanism is the GATE-A raw `ptr` field exclusion in `current/lib/cmp/reuse.talma:66-106`; `arrRebuild` and `bufRebuild` emit zero `store.i64`; positive control fires with two stores and exit 7; no reuse claim | `current/BOTTLENECK_RESULTS.md`, `current/lib/cmp/reuse.talma`, `tiers/talma_c3/test/arr_rebuild.talma`, `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma`, `tiers/talma_tier18/test/reuse/reuse_fires_clean.talma` | owner compiler/reuse tier; trigger named tool requirement needing reuse on `Array`/`Buffer` or later fired-reuse probe with clean soundness |
+| `F011` | prereqs:7:11 | resolved | re-justified in `talma_k6`: recorded non-fire mechanism is the GATE-A raw `ptr` field exclusion in `current/lib/cmp/reuse.talma:66-106`; `arrRebuild` and `bufRebuild` emit zero `store.i64`; positive control fires with two stores and exit 7; the measured 40-byte leak on `reuse_buffer_nofire` is tracked separately as open `F079` (`closure:3`), not accepted under resolved `F011`; no reuse claim | `current/BOTTLENECK_RESULTS.md`, `current/lib/cmp/reuse.talma`, `tiers/talma_c3/test/arr_rebuild.talma`, `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma`, `tiers/talma_tier18/test/reuse/reuse_fires_clean.talma` | owner compiler/reuse tier; trigger named tool requirement needing reuse on `Array`/`Buffer` or later fired-reuse probe with clean soundness |
 | `F029` | prereqs:7:29 | resolved | re-justified in `talma_k6`: one-cell `Stat` 48 bytes per call and module-private single-threaded `osPathScratch`/`osStatScratch` on both Linux targets; no thread-safety claim | `current/BOTTLENECK_RESULTS.md`, `platform/lib/targets/linux-glibc-x86_64/std/os.talma:18-19,111-125`, `platform/lib/targets/linux-glibc-aarch64/std/os.talma:18-19,111-125`, `arcs/prereqs/STRUCTURE-REGISTRY.md` | owner phase-2 `bdu` / item 6 threads / API later tier; trigger item 6 threads or phase-2 measurement revisits `Stat` carrier and scratch |
 | `F035` | prereqs:7:35 | resolved | re-justified in `talma_k6`: helper calls are direct `formatScalar`/`formatInt`; instruction delta is constant 1701.0 per record across 200000, 2000000, and 20000000 records; outputs byte-equal; `w8_format_pure` allocates 0 0 0 0 | `current/BOTTLENECK_RESULTS.md`, `benchmarks/strings/format_ops/format_ops.talma`, `benchmarks/strings/format_ops_raw.talma`, `tiers/talma_s4/RESULTS.md`, `tiers/talma_s4/test/w8_format_pure.talma` | owner later library/API or performance tier; trigger pre-application performance milestone or named tool workload where formatting helper overhead is measured to matter |
 | `F037` | prereqs:7:37 | resolved | closed in `talma_k4`: committed pre-tool workload corpus, protocol, runner, results, output equality, no timing threshold; gates `K4b`/`K4c`; not a phase-2 tool benchmark | `benchmarks/workloads/README.md`, `benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, `current/FREEZE_READINESS.md` | n/a |
@@ -87,14 +88,16 @@ self-emit equals `current/frozen.clif` byte-for-byte.
 | `F069` | compiler:7:18 | resolved | closed in `talma_k3`: parent emits malformed i64-min CLIF and assembler rejects; child emits `iconst.i64 -9223372036854775808`; program exits 0; Valgrind clean; gate `K3b` | `tiers/talma_k3/FREEZE_READINESS.md`, `current/test/f069_i64min.talma` | n/a |
 | `F077` | closure:1 | resolved | added in `talma_k1`; closed in `talma_k3`: parent exits 139 on tuple/destructuring with no `malloc`; child injects implicit `malloc`, output `F077 ok`, `MFL 3 0 3` on the raw tuple scratch control and Valgrind three 16-byte lost raw scratch blocks without invalid access; gate `K3c` and shared `K3d` | `tiers/talma_k3/FREEZE_READINESS.md`, `current/test/f077_tuple_no_malloc.talma`, `current/FREEZE_READINESS.md` | n/a |
 | `F078` | closure:2 | resolved | added and closed in `talma_k5`: parent `MFL 1 0 1` and `MFL 1108 45 1063`; child `MFL 1 1 0` and `MFL 1108 1108 0`; nested-let control balanced; `dir_walk` outputs equal; gates `K5a`-`K5c`; one-cell `Stat` `F008`/`F029` moved to `talma_k6` | `current/FREEZE_READINESS.md` retained k5 detail, `current/COMPILER_BENCHMARK.md`, `current/test/f078_stat_binding_drop.talma`, `current/test/f078_nested_let_control.talma`, `arcs/closure/ARC-AMENDMENT.md` | n/a |
+| `F079` | closure:3 | open | open in `talma_k6`: current-seed measurement of `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` records before-failing `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1 blocks` with no invalid access; after-passing requirement is `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm; measured defect, not an accepted exception under resolved `F011`, `F027`, or `F065`; not closed in `talma_k6` | `current/BOTTLENECK_RESULTS.md`, `docs/FINDINGS.md`, `current/FREEZE_READINESS.md`, `tiers/talma_r8/RESULTS.md`, `tiers/talma_r8/FREEZE_READINESS.md` | owner compiler/RC ownership tier; trigger named tool need or later ownership/RC tier |
 
 ## Findings register mapping summary
 
-`docs/FINDINGS.md` carries 78 rows: 51 mapped from
+`docs/FINDINGS.md` carries 79 rows: 51 mapped from
 `arcs/prereqs/ARC-CLOSURE.md` §7 (`prereqs:7:1` through `prereqs:7:51`), 25
 mapped from `arcs/compiler/ARC-CLOSURE.md` §7 (`compiler:7:1` through
-`compiler:7:25`), plus `closure:1` (`F077`) and `closure:2` (`F078`), for
-`rows=78 sources=prereqs=51,compiler=25,closure=2`. Kind counts are leak=9,
+`compiler:7:25`), plus `closure:1` (`F077`), `closure:2` (`F078`), and
+`closure:3` (`F079`, status `open`), for
+`rows=79 sources=prereqs=51,compiler=25,closure=3`. Kind counts are leak=10,
 performance=9, correctness=28, diagnostic=12, compatibility=20. Every carried
 source row is mapped once, every closure key is unique and contiguous from 1,
 no row is deleted, and each row's carried disposition text stays unchanged.
@@ -107,8 +110,9 @@ The validators are `current/test/findings_policy.py`,
 disposition class, measurement or derivation, command, instrument, caps,
 variance, instrument limits, owner, trigger, reopen condition, falsifier, and
 smallest counterexample check for `F004`, `F008`, `F011`, `F029`, `F035`,
-`F072`, and `F074`. Its `At a glance` table and `Non-claims` section are
-authoritative for the `talma_k6` stage.
+`F072`, and `F074`; it records open finding `F079` (`closure:3`) for the
+40-byte leak on `reuse_buffer_nofire`. Its `At a glance` table and
+`Non-claims` section are authoritative for the `talma_k6` stage.
 
 ## Frozen records
 
@@ -147,10 +151,11 @@ and `benchmarks/compiler/RESULTS.md`.
 `51206474042` (`7fa8ada`) docs-only fast path 8 s and 7 s; k4 merge run
 `51183798596` (`33a7f74`) 520 s (8m40s) and 106 s (1m46s). Local `talma_k5`
 full-gate real time is 293.90 s and local `talma_k4` is 281.41 s; local
-`talma_k6` full-gate real time is 322.29 s (addition 28.39 s against k5 and
-40.88 s against k4), and local `talma_k6` static check real time is 0.25 s.
-Projected `check` is 602 + 28.39 = 630.39 s and projected `platform-arm64`
-is 111 s. `.github/workflows/ci.yml` timeouts stay 20
+`talma_k6` full-gate real time is 292.47 s (addition -1.43 s against k5 and
+11.06 s against k4; earlier passing run 322.29 s, addition 28.39 s against k5
+and 40.88 s against k4), and local `talma_k6` static check real time is 0.25
+s. Projected `check` using the larger observed addition is 602 + 28.39 =
+630.39 s and projected `platform-arm64` is 111 s. `.github/workflows/ci.yml` timeouts stay 20
 minutes for `check` and 15 minutes for `platform-arm64`, with 80% ceilings of
 16 minutes (960 s) and 12 minutes (720 s). Projected `check` stays at or below
 13 minutes (780 s) and projected `platform-arm64` at or below 2 minutes (120
@@ -161,7 +166,12 @@ s); no CI job asserts a timing pass/fail threshold.
 The arc closes when all of the following hold:
 
 - Every carried row of `arcs/closure/ARC-PROPOSAL.md` plus `F077` and `F078`
-  is mapped once in `docs/FINDINGS.md` with unchanged carried disposition text.
+  is mapped once in `docs/FINDINGS.md` with unchanged carried disposition text;
+  open tracking row `F079` (`closure:3`) carries the before-failing `MFL 3 2 1`
+  and Valgrind `definitely lost: 40 bytes in 1 blocks` evidence and the
+  after-passing requirement `MALLOC == FREE`, `LIVE == 0`, Valgrind clean,
+  `MFL 3 3 0`, and a fire-on-fault arm, and stays open with no closure in
+  `talma_k6`.
 - Every leak and correctness row has before-failing and after-passing
   evidence, interposer and Valgrind evidence where available with host skips
   named, and fire-on-fault arms for gate changes.
@@ -202,6 +212,8 @@ mutation that passes refutes this closure record.
 - No timing threshold and no timing pass/fail rule is asserted in CI or in the
   closure records.
 - No pinned `std/map` or `std/set` replacement is claimed.
-- No `Array`/`Buffer` reuse claim and no thread-safety claim is made.
+- No `Array`/`Buffer` reuse claim and no thread-safety claim is made; open
+  finding `F079` (`closure:3`) tracks the measured 40-byte leak on
+  `reuse_buffer_nofire` and is not closed in `talma_k6`.
 - No compiler source, seed, or workload timing behavior change occurs in
   `talma_k6`.

@@ -2,7 +2,7 @@
 """Static closure-arc policy checker for the talma_k5 tier.
 
 Checks the closure arc proposal, the talma_k5 amendment, the tracked findings
-rows including F078, the frozen records unchanged, and the current tier freeze
+rows including F078 and open tracking row F079, the frozen records unchanged, and the current tier freeze
 record for copy identity, retirement evidence, compiler-buffer bound, F078
 evidence, the talma_k6 deferral, and the no-timing-threshold rule.
 """
@@ -82,6 +82,8 @@ BOTTLENECK_TOKENS = (
     "trigger", "reopen", "falsifier", "smallest counterexample check",
     "no phase-2 tool benchmark", "no timing threshold",
     "MFL 1 1 0", "MFL 1108 1108 0", "MFL 4 4 0", "MFL 3 2 1",
+    "F079", "closure:3", "MFL 3 3 0", "40 bytes", "open",
+    "before-failing", "after-passing", "fire-on-fault",
     "0 0 0 0", "1701.0", "R5-CANON", "-16.26%", "-23.74%",
     "-15.87%", "-15.34%", "+37.60%", "+52.74%", "602 s", "111 s",
     "O(M^2)", "O(N)", "0.096290", "0.094073", "0.096337",
@@ -113,10 +115,13 @@ CLOSURE_TOKENS = (
     "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
     "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
     "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
-    "current/BOTTLENECK_RESULTS.md", "rows=78", "prereqs=51",
-    "compiler=25", "closure=2", "no phase-2 tool",
+    "current/BOTTLENECK_RESULTS.md", "rows=79", "prereqs=51",
+    "compiler=25", "closure=3", "no phase-2 tool",
     "no timing threshold", "0 (derived)",
     "instrument limits", "falsifier", "smallest counterexample check",
+    "F079", "closure:3", "MFL 3 2 1", "MFL 3 3 0",
+    "definitely lost: 40 bytes in 1 blocks", "open",
+    "before-failing", "after-passing", "fire-on-fault",
 )
 
 
@@ -186,6 +191,9 @@ FREEZE_TOKENS = (
     "60 previous retained tiers", "44 files", "copy identity 42/42",
     "current/test/bottleneck_policy.py",
     "F004", "F008", "F011", "F029", "F035", "F072", "F074",
+    "F079", "closure:3", "MFL 3 2 1", "MFL 3 3 0",
+    "definitely lost: 40 bytes in 1 blocks", "open",
+    "before-failing", "after-passing", "fire-on-fault",
 )
 
 TIMING_PATTERNS = (
@@ -294,9 +302,9 @@ def main():
         fail("docs/FINDINGS.md header missing closure:<n> source grammar")
     rows = parse_register(findings)
     by_id = {row["id"]: row for row in rows}
-    if len(rows) != 78:
-        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
-    for number in range(1, 79):
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    for number in range(1, 80):
         rid = f"F{number:03d}"
         if rid not in by_id:
             fail(f"docs/FINDINGS.md missing row {rid}")
@@ -349,6 +357,31 @@ def main():
     ):
         if token not in f078["closure criterion"]:
             fail(f"F078 closure criterion missing token: {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("docs/FINDINGS.md missing F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing token: {token}")
     for rid in ("F008", "F029"):
         row = by_id[rid]
         if row["status"] != "resolved":
@@ -415,6 +448,16 @@ def main():
             fail(f"closure record missing inventory row {rid}")
         if "| resolved |" not in row_lines[0]:
             fail(f"closure record row {rid} is not resolved")
+    f079_rows = [
+        line for line in closure.splitlines()
+        if line.startswith("| `F079` |")
+    ]
+    if not f079_rows:
+        fail("closure record missing open tracking row F079")
+    if "| open |" not in f079_rows[0]:
+        fail("closure record row F079 is not open")
+    if "| resolved |" in f079_rows[0]:
+        fail("closure record row F079 is marked resolved")
 
     freeze = read(root, "current/FREEZE_READINESS.md")
     require_tokens("current/FREEZE_READINESS.md", freeze, FREEZE_TOKENS)

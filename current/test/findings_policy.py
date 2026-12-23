@@ -4,8 +4,9 @@
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
 once with the required columns and enum values, and requires closure-arc source
-keys to be unique and contiguous from closure:1, requires F077 source closure:1
-and F078 source closure:2, checks the seven bottleneck rows resolved and preserves their carried dispositions.
+keys to be unique and contiguous from closure:1, requires F077 source closure:1,
+F078 source closure:2, open tracking row F079 source closure:3, checks the
+seven bottleneck rows resolved, and preserves their carried dispositions.
 """
 
 import argparse
@@ -139,6 +140,7 @@ def main():
     kinds = {kind: 0 for kind in KINDS}
     f077_source = None
     f078_source = None
+    f079_source = None
 
     for index, row in enumerate(rows, 1):
         row_label = f"docs/FINDINGS.md row {index}"
@@ -166,6 +168,8 @@ def main():
             f077_source = keys
         if values["id"] == "F078":
             f078_source = keys
+        if values["id"] == "F079":
+            f079_source = keys
 
     for key in expected_sources:
         count = source_counts[key]
@@ -174,8 +178,8 @@ def main():
         if count > 1:
             fail(f"carried row mapped {count} times: {key}")
 
-    if len(rows) != 78:
-        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
     if "F077" not in ids:
         fail("F077 row missing")
     if f077_source != ["closure:1"]:
@@ -184,6 +188,10 @@ def main():
         fail("F078 row missing")
     if f078_source != ["closure:2"]:
         fail(f"F078 source must be closure:2, got {f078_source!r}")
+    if "F079" not in ids:
+        fail("F079 row missing")
+    if f079_source != ["closure:3"]:
+        fail(f"F079 source must be closure:3, got {f079_source!r}")
     closure_numbers = []
     for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
         number = int(key.split(":")[1])
@@ -193,8 +201,8 @@ def main():
     expected_numbers = list(range(1, len(closure_numbers) + 1))
     if closure_numbers != expected_numbers:
         fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
-    if closure_numbers != [1, 2]:
-        fail(f"closure source keys are {closure_numbers} expected [1, 2]")
+    if closure_numbers != [1, 2, 3]:
+        fail(f"closure source keys are {closure_numbers} expected [1, 2, 3]")
 
     by_id = {row["id"]: row for row in rows}
     for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
@@ -386,6 +394,31 @@ def main():
         for token in tokens:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing evidence token: {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("missing open tracking row F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source", "carried disposition"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing evidence token: {token}")
 
     kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
     print(

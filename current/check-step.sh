@@ -25128,7 +25128,7 @@ ok
 step "(K1e) findings policy positive and fire-on-fault arms"
 python3 -B "$H3T/findings_policy.py" --root "$ROOT" > "$SCRATCH/h3_findings_positive.out" 2>&1 || fail "(K1e) findings policy failed: $(cat "$SCRATCH/h3_findings_positive.out")"
 grep -Fq 'FINDINGS POLICY OK:' "$SCRATCH/h3_findings_positive.out" || fail "(K1e) findings policy output missing OK"
-grep -Fq 'rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/h3_findings_positive.out" || fail "(K1e) findings policy row count/source line differs"
+grep -Fq 'rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/h3_findings_positive.out" || fail "(K1e) findings policy row count/source line differs"
 python3 -B - "$REPO" "$SCRATCH/h3_findings_faults" <<'PYH3F'
 import pathlib
 import shutil
@@ -25861,7 +25861,7 @@ ok
 
 step "(K2f) findings status/evidence faults, docs/root tokens, no timing/ledger assertion"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k2_find_positive.out" 2>&1 || fail "(K2f) findings policy failed: $(cat "$SCRATCH/k2_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k2_find_positive.out" || fail "(K2f) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k2_find_positive.out" || fail "(K2f) findings policy output differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k2_closure_positive.out" 2>&1 || fail "(K2f) closure policy failed: $(cat "$SCRATCH/k2_closure_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k2_closure_positive.out" || fail "(K2f) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k2_docs_positive.out" 2>&1 || fail "(K2f) docs policy failed: $(cat "$SCRATCH/k2_docs_positive.out")"
@@ -25945,7 +25945,7 @@ rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "(K2f fault ledger_scan) ledger scan passed injected line"
 grep -Fq 'K2 LEDGER SCAN FAIL' "$SCRATCH/k2_ledger_fault.out" || fail "(K2f fault ledger_scan) missing diagnostic"
-info "(K2f) findings/closure/docs/root positive; rows=78 sources=prereqs=51,compiler=25,closure=2; $k2ffaults target status/evidence faults rejected; tokens talma_k3/tiers/talma_k1/56/K2a-K2f ok; timing/ledger scans positive and faults rejected ok"
+info "(K2f) findings/closure/docs/root positive; rows=79 sources=prereqs=51,compiler=25,closure=3; $k2ffaults target status/evidence faults rejected; tokens talma_k3/tiers/talma_k1/56/K2a-K2f ok; timing/ledger scans positive and faults rejected ok"
 ok
 
 
@@ -26348,7 +26348,7 @@ ok
 
 step "(K3f) findings/closure/docs/root positive and fire-on-fault arms"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k3_find_positive.out" 2>&1 || fail "(K3f) findings policy failed: $(cat "$SCRATCH/k3_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k3_find_positive.out" || fail "(K3f) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k3_find_positive.out" || fail "(K3f) findings policy output differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k3_closure_positive.out" 2>&1 || fail "(K3f) closure policy failed: $(cat "$SCRATCH/k3_closure_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k3_closure_positive.out" || fail "(K3f) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k3_docs_positive.out" 2>&1 || fail "(K3f) docs policy failed: $(cat "$SCRATCH/k3_docs_positive.out")"
@@ -26462,7 +26462,7 @@ for case in readme_tiers_k2 archive_k3_token; do
   info "(K3f fault $case) $(head -1 "$SCRATCH/k3_root_$case.out")"
   k3rootfaults=$((k3rootfaults+1))
 done
-info "(K3f) findings/closure/docs/root positive; rows=78 sources=prereqs=51,compiler=25,closure=2; $k3ffaults target status/evidence faults, $k3docfaults docs token faults, $k3rootfaults root token faults rejected; tokens talma_k3/tiers/talma_k2/57/F069/F077/F013/F061/K3a/K3f ok"
+info "(K3f) findings/closure/docs/root positive; rows=79 sources=prereqs=51,compiler=25,closure=3; $k3ffaults target status/evidence faults, $k3docfaults docs token faults, $k3rootfaults root token faults rejected; tokens talma_k3/tiers/talma_k2/57/F069/F077/F013/F061/K3a/K3f ok"
 ok
 
 
@@ -26694,7 +26694,7 @@ ok
 
 step "(K4d) findings/closure/docs/root/frozen-record checks and fire-on-fault arms"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k4_find_positive.out" 2>&1 || fail "(K4d) findings policy failed: $(cat "$SCRATCH/k4_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k4_find_positive.out" || fail "(K4d) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k4_find_positive.out" || fail "(K4d) findings policy output differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k4_closure_positive.out" 2>&1 || fail "(K4d) closure policy failed: $(cat "$SCRATCH/k4_closure_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k4_closure_positive.out" || fail "(K4d) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k4_docs_positive.out" 2>&1 || fail "(K4d) docs policy failed: $(cat "$SCRATCH/k4_docs_positive.out")"
@@ -26842,7 +26842,7 @@ for case in readme_tiers_k3 archive_k4_token; do
   info "(K4d fault $case) $(head -1 "$SCRATCH/k4_root_$case.out")"
   k4rootfaults=$((k4rootfaults+1))
 done
-info "(K4d) findings/closure/docs/root/frozen-record positive; rows=78 sources=prereqs=51,compiler=25,closure=2; F037/F051 status/evidence faults=$k4ffaults, docs token faults=$k4docfaults, root token faults=$k4rootfaults, frozen record fault=1 rejected; tokens talma_k4/tiers/talma_k3/58/F037/F051/K4a-K4d ok"
+info "(K4d) findings/closure/docs/root/frozen-record positive; rows=79 sources=prereqs=51,compiler=25,closure=3; F037/F051 status/evidence faults=$k4ffaults, docs token faults=$k4docfaults, root token faults=$k4rootfaults, frozen record fault=1 rejected; tokens talma_k4/tiers/talma_k3/58/F037/F051/K4a-K4d ok"
 ok
 
 
@@ -27008,7 +27008,7 @@ ok
 
 step "(K5b) closure/measurement policy and frozen-record positive and fire-on-fault arms"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k5b_find_positive.out" 2>&1 || fail "(K5b) findings policy failed: $(cat "$SCRATCH/k5b_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k5b_find_positive.out" || fail "(K5b) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k5b_find_positive.out" || fail "(K5b) findings policy output differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k5b_closure_positive.out" 2>&1 || fail "(K5b) closure policy failed: $(cat "$SCRATCH/k5b_closure_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k5b_closure_positive.out" || fail "(K5b) closure policy output differs"
 python3 -B "$H3BENCHPOL" --root "$REPO" > "$SCRATCH/k5b_benchpol_positive.out" 2>&1 || fail "(K5b) compiler benchmark policy failed: $(cat "$SCRATCH/k5b_benchpol_positive.out")"
@@ -27266,7 +27266,7 @@ if k5c_check_balanced fault_revert > "$SCRATCH/k5c_fault_revert.out" 2>&1; then 
 grep -Fq 'K5C BALANCE FAIL' "$SCRATCH/k5c_fault_revert.out" || fail "(K5c fault revert_fix) missing balance diagnostic"
 info "(K5c fault revert_fix) $(head -1 "$SCRATCH/k5c_fault_revert.out")"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k5c_find_positive.out" 2>&1 || fail "(K5c) findings policy failed: $(cat "$SCRATCH/k5c_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k5c_find_positive.out" || fail "(K5c) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k5c_find_positive.out" || fail "(K5c) findings policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k5c_docs_positive.out" 2>&1 || fail "(K5c) docs policy failed: $(cat "$SCRATCH/k5c_docs_positive.out")"
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k5c_docs_positive.out" || fail "(K5c) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k5c_root_positive.out" 2>&1 || fail "(K5c) root hygiene failed: $(cat "$SCRATCH/k5c_root_positive.out")"
@@ -27497,7 +27497,7 @@ ok
 
 step "(K6b) bottleneck/closure/findings policy positive, before-failing, and fire-on-fault arms"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k6b_find_positive.out" 2>&1 || fail "(K6b) findings policy failed: $(cat "$SCRATCH/k6b_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k6b_find_positive.out" || fail "(K6b) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k6b_find_positive.out" || fail "(K6b) findings policy output differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k6b_closure_positive.out" 2>&1 || fail "(K6b) closure policy failed: $(cat "$SCRATCH/k6b_closure_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k6b_closure_positive.out" || fail "(K6b) closure policy output differs"
 python3 -B "$REPO/current/test/bottleneck_policy.py" --root "$REPO" > "$SCRATCH/k6b_bn_positive.out" 2>&1 || fail "(K6b) bottleneck policy failed: $(cat "$SCRATCH/k6b_bn_positive.out")"
@@ -27518,6 +27518,8 @@ for l in lines:
         hdr=[c.strip() for c in l.strip().strip("|").split("|")]; break
 st=hdr.index("status"); out=[]
 for l in lines:
+    if l.startswith("| F079 |"):
+        continue
     if l.startswith("| F"):
         rid=l.strip().strip("|").split("|")[0].strip()
         if rid in statuses:
@@ -27592,6 +27594,7 @@ make("missing_bottleneck_section", drop_line("current/BOTTLENECK_RESULTS.md","##
 make("missing_bottleneck_row", drop_line("current/BOTTLENECK_RESULTS.md","| `F004` |"))
 make("missing_closure_row", drop_line("arcs/closure/ARC-CLOSURE.md","| `F004` |"))
 make("wrong_status", row_mut("F008","status","open"))
+make("wrong_F079_status", row_mut("F079","status","resolved"))
 make("changed_carried_disposition", row_mut("F004","carried disposition","changed disposition"))
 make("removed_instrument_limit_token", lambda d: rw(d,"current/BOTTLENECK_RESULTS.md",lambda s: s.replace("Instrument limits: the interposer counts libc allocations only;","Notes: the interposer counts libc allocations only;",1)))
 make("injected_timing_threshold", lambda d: rw(d,"current/BOTTLENECK_RESULTS.md",lambda s: s+"\nTiming threshold: 1.5 s must be met.\n"))
@@ -27615,8 +27618,8 @@ for f in "$SCRATCH/k6b_cases"/*; do
   if [ "$bnr" -ne 0 ]; then info "(K6b fault $case) $(head -1 "$SCRATCH/k6b_bn_$case.out")"; else info "(K6b fault $case) $(head -1 "$SCRATCH/k6b_fi_$case.out")"; fi
   k6bfaults=$((k6bfaults+1))
 done
-[ "$k6bfaults" -eq 13 ] || fail "(K6b) fault count is $k6bfaults expected 13"
-info "(K6b) $(cat "$SCRATCH/k6b_find_positive.out"); closure policy positive; bottleneck policy positive; before-failing baseline rejected (missing records and documented statuses); $k6bfaults mutation faults rejected ok"
+[ "$k6bfaults" -eq 14 ] || fail "(K6b) fault count is $k6bfaults expected 14"
+info "(K6b) $(cat "$SCRATCH/k6b_find_positive.out"); closure policy positive; bottleneck policy positive; before-failing baseline rejected (missing records, missing F079 row, and baseline statuses); $k6bfaults mutation faults rejected ok"
 ok
 
 step "(K6c) bounded functional measurements: f078 48-byte Stat, dir_walk 1024, Array/Buffer non-fire, control, Valgrind skip naming, fire-on-fault"
@@ -27693,7 +27696,7 @@ k6c_valgrind_no_invalid() {
   ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" "$@" ) >/dev/null 2>"$log"
   set -e
   if grep -qE 'Invalid (read|write)' "$log"; then echo "K6C VALGRIND FAIL: $tag invalid access" >&2; return 1; fi
-  grep -Fq 'definitely lost: 40 bytes in 1 blocks' "$log" || { echo "K6C VALGRIND FAIL: $tag missing recorded carried 40-byte helper-cell leak" >&2; return 1; }
+  grep -Fq 'definitely lost: 40 bytes in 1 blocks' "$log" || { echo "K6C VALGRIND FAIL: $tag missing open F079 40-byte definite-lost evidence" >&2; return 1; }
   return 0
 }
 k6c_compile "$SCRATCH/B" "$REPO/current/test/f078_stat_binding_drop.talma" f078 || fail "(K6c) f078 compile failed"
@@ -27733,10 +27736,11 @@ info "(K6c) arr_rebuild exit 0 MFL 4 4 0 store.i64=0, Valgrind clean or host ski
 k6c_compile "$SCRATCH/B" "$REPO/tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma" reuse_buffer_nofire || fail "(K6c) reuse_buffer_nofire compile failed"
 k6c_run_mfl reuse_buffer_nofire
 [ "$K6CEC" -eq 0 ] || fail "(K6c) reuse_buffer_nofire exit $K6CEC"
-[ "$K6CM $K6CF $K6CL" = "3 2 1" ] || fail "(K6c) reuse_buffer_nofire MFL '$K6CM $K6CF $K6CL' expected recorded carried '3 2 1'"
+[ "$K6CM $K6CF $K6CL" = "3 2 1" ] || fail "(K6c) reuse_buffer_nofire MFL '$K6CM $K6CF $K6CL' expected open F079 before-failing '3 2 1'"
 k6c_check_no_fire "$SCRATCH/k6c_reuse_buffer_nofire.clif" bufRebuild reuse_buffer_nofire || fail "(K6c) reuse_buffer_nofire fired reuse"
-k6c_valgrind_no_invalid "$SCRATCH/k6c_reuse_buffer_nofire" reuse_buffer_nofire || fail "(K6c) reuse_buffer_nofire Valgrind invalid access or missing carried exception"
-info "(K6c) reuse_buffer_nofire exit 0 MFL 3 2 1 recorded carried helper-cell exception, store.i64=0, no invalid access"
+k6c_valgrind_no_invalid "$SCRATCH/k6c_reuse_buffer_nofire" reuse_buffer_nofire || fail "(K6c) reuse_buffer_nofire Valgrind invalid access or missing open F079 definite-lost evidence"
+python3 -B -c 'import pathlib,re,sys; t=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"); m=re.search(r"(?m)^\| F079 \| leak \| compiler/RC ownership tier \|.*$",t); sys.exit(0 if m and "| open |" in m.group(0) else 1)' "$REPO/docs/FINDINGS.md" || fail "(K6c) F079 open tracking row for reuse_buffer_nofire missing or not open"
+info "(K6c) reuse_buffer_nofire exit 0 MFL 3 2 1 open F079 before-failing evidence, store.i64=0, no invalid access"
 k6c_compile "$SCRATCH/B" "$REPO/tiers/talma_tier18/test/reuse/reuse_fires_clean.talma" reuse_fires_clean || fail "(K6c) reuse_fires_clean compile failed"
 k6c_run_mfl reuse_fires_clean
 [ "$K6CEC" -eq 7 ] || fail "(K6c) reuse_fires_clean exit $K6CEC expected 7"
@@ -27752,12 +27756,12 @@ info "(K6c fault parent_compiler) $(head -1 "$SCRATCH/k6c_fault_parent.out")"
 if k6c_check_no_fire "$SCRATCH/k6c_reuse_fires_clean.clif" mapId fault_fire_control > "$SCRATCH/k6c_fault_fire.out" 2>&1; then fail "(K6c fault fire_control) no-fire assertion accepted firing control"; fi
 grep -Fq 'K6C NOFIRE FAIL' "$SCRATCH/k6c_fault_fire.out" || fail "(K6c fault fire_control) missing diagnostic"
 info "(K6c fault fire_control) $(head -1 "$SCRATCH/k6c_fault_fire.out")"
-info "(K6c) f078 48-byte Stat and balanced 1 1 0, dir_walk 1024 output 1024 40 50200 MFL 1108 1108 0, arr_rebuild 4 4 0 no-fire, reuse_buffer_nofire 3 2 1 recorded carried no-fire, control 2 stores exit 7, two fault arms rejected ok"
+info "(K6c) f078 48-byte Stat and balanced 1 1 0, dir_walk 1024 output 1024 40 50200 MFL 1108 1108 0, arr_rebuild 4 4 0 no-fire, reuse_buffer_nofire 3 2 1 open F079 before-failing no-fire evidence, control 2 stores exit 7, two fault arms rejected ok"
 ok
 
 step "(K6d) findings/docs/root/closure/bottleneck positive and fire-on-fault arms"
 python3 -B "$H3FINDINGS" --root "$REPO" > "$SCRATCH/k6d_find_positive.out" 2>&1 || fail "(K6d) findings policy failed: $(cat "$SCRATCH/k6d_find_positive.out")"
-grep -Fq 'FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2' "$SCRATCH/k6d_find_positive.out" || fail "(K6d) findings policy output differs"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k6d_find_positive.out" || fail "(K6d) findings policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k6d_docs_positive.out" 2>&1 || fail "(K6d) docs policy failed: $(cat "$SCRATCH/k6d_docs_positive.out")"
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k6d_docs_positive.out" || fail "(K6d) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k6d_root_positive.out" 2>&1 || fail "(K6d) root hygiene failed: $(cat "$SCRATCH/k6d_root_positive.out")"
@@ -27785,8 +27789,10 @@ def make(label, rid, kind):
     for l in lines:
         if l.startswith("| F") and l.strip().strip("|").split("|")[0].strip()==rid:
             found=True; cells=[c.strip() for c in l.strip().strip("|").split("|")]
-            if kind=="status": cells[st]="documented" if rid=="F029" else "open"
-            elif kind=="evidence": cells[cc]=cells[cc].replace("-16.26%","removed",1)
+            if kind=="status": cells[st]=("documented" if rid=="F029" else ("resolved" if rid=="F079" else "open"))
+            elif kind=="evidence":
+                if rid=="F004": cells[cc]=cells[cc].replace("-16.26%","removed",1)
+                else: cells[cc]=cells[cc].replace("MFL 3 3 0","removed",1)
             elif kind=="disposition": cells[cd]="changed disposition"
             l="| "+" | ".join(cells)+" |\n"
         outl.append(l)
@@ -27794,11 +27800,13 @@ def make(label, rid, kind):
     p.write_text("".join(outl),encoding="utf-8")
 make("wrong_F008_status","F008","status")
 make("wrong_F029_status","F029","status")
+make("wrong_F079_status","F079","status")
 make("missing_F004_evidence","F004","evidence")
+make("missing_F079_evidence","F079","evidence")
 make("changed_F004_disposition","F004","disposition")
 PYK6DFF
 k6dfaults=0
-for case in wrong_F008_status wrong_F029_status missing_F004_evidence changed_F004_disposition; do
+for case in wrong_F008_status wrong_F029_status wrong_F079_status missing_F004_evidence missing_F079_evidence changed_F004_disposition; do
   set +e
   python3 -B "$H3FINDINGS" --root "$SCRATCH/k6d_find_faults/$case" > "$SCRATCH/k6d_fi_$case.out" 2>&1; rc=$?
   set -e
@@ -27857,8 +27865,8 @@ grep -Fq 'BOTTLENECK POLICY FAIL' "$SCRATCH/k6d_frozen_fault_bn.out" || fail "(K
 grep -Fq 'CLOSURE POLICY FAIL' "$SCRATCH/k6d_frozen_fault_cl.out" || fail "(K6d fault frozen_pin) closure missing diagnostic"
 info "(K6d fault frozen_pin) $(head -1 "$SCRATCH/k6d_frozen_fault_bn.out")"
 k6dfaults=$((k6dfaults+1))
-[ "$k6dfaults" -eq 7 ] || fail "(K6d) fault count is $k6dfaults expected 7"
-info "(K6d) findings/docs/root/closure/bottleneck positive; rows=78 sources=prereqs=51,compiler=25,closure=2; tiers=60 arcs=5; $k6dfaults target status/evidence/disposition/docs/root/frozen faults rejected ok"
+[ "$k6dfaults" -eq 9 ] || fail "(K6d) fault count is $k6dfaults expected 9"
+info "(K6d) findings/docs/root/closure/bottleneck positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=60 arcs=5; $k6dfaults target status/evidence/disposition/docs/root/frozen faults including F079 status and evidence rejected ok"
 ok
 
 

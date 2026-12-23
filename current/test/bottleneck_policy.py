@@ -2,7 +2,7 @@
 """Static bottleneck-stage policy checker for the talma_k6 tier.
 
 Checks current/BOTTLENECK_RESULTS.md, arcs/closure/ARC-CLOSURE.md, the seven
-target findings rows and their carried dispositions, the frozen record hashes,
+target findings rows, open tracking row F079, their carried dispositions, the frozen record hashes,
 the measurement fields, and the no-timing-threshold and no-phase-2-tool rules.
 Reads only static files; performs no timing and no writes.
 """
@@ -19,7 +19,7 @@ INVENTORY_IDS = (
     "F004", "F008", "F011", "F029", "F035", "F037", "F051", "F072", "F074",
     "F013", "F061", "F069", "F077",
 )
-CLOSURE_IDS = INVENTORY_IDS + ("F078",)
+CLOSURE_IDS = INVENTORY_IDS + ("F078", "F079")
 
 FROZEN_RECORD_HASHES = {
     "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
@@ -70,6 +70,8 @@ BOTTLENECK_TOKENS = (
     "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
     "no phase-2 tool benchmark", "no timing threshold",
     "MFL 1 1 0", "MFL 1108 1108 0", "MFL 4 4 0", "MFL 3 2 1",
+    "F079", "closure:3", "MFL 3 3 0", "40 bytes", "open",
+    "before-failing", "after-passing", "fire-on-fault",
     "0 0 0 0", "1701.0", "R5-CANON", "602 s", "111 s",
     "O(M^2)", "O(N)", "smallest counterexample check",
 )
@@ -92,10 +94,12 @@ CLOSURE_TOKENS = (
     "talma_k1", "talma_k2", "talma_k3", "talma_k4", "talma_k5", "talma_k6",
     "copy identity 20/20", "copy identity 42/42", "seed delta 0",
     "1277522", "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
-    "current/BOTTLENECK_RESULTS.md", "rows=78", "prereqs=51",
-    "compiler=25", "closure=2", "no phase-2 tool benchmark",
+    "current/BOTTLENECK_RESULTS.md", "rows=79", "prereqs=51",
+    "compiler=25", "closure=3", "no phase-2 tool benchmark",
     "no timing threshold", "0 (derived)", "instrument limits", "falsifier",
-    "smallest counterexample check",
+    "smallest counterexample check", "F079", "closure:3", "MFL 3 2 1",
+    "MFL 3 3 0", "definitely lost: 40 bytes in 1 blocks", "open",
+    "before-failing", "after-passing", "fire-on-fault",
 )
 
 REGISTER_COLUMNS = (
@@ -222,7 +226,7 @@ def main():
         if count != 1:
             fail(f"ARC-CLOSURE.md section {section} count is {count} expected 1")
     require_tokens("arcs/closure/ARC-CLOSURE.md", closure, CLOSURE_TOKENS)
-    for rid in CLOSURE_IDS:
+    for rid in INVENTORY_IDS + ("F077", "F078"):
         row_lines = [
             line for line in closure.splitlines()
             if line.startswith(f"| `{rid}` |")
@@ -231,6 +235,14 @@ def main():
             fail(f"ARC-CLOSURE.md missing disposition row {rid}")
         if "| resolved |" not in row_lines[0]:
             fail(f"ARC-CLOSURE.md disposition row {rid} is not resolved")
+    f079_rows = [
+        line for line in closure.splitlines()
+        if line.startswith("| `F079` |")
+    ]
+    if not f079_rows:
+        fail("ARC-CLOSURE.md missing open tracking row F079")
+    if "| open |" not in f079_rows[0] or "| resolved |" in f079_rows[0]:
+        fail("ARC-CLOSURE.md disposition row F079 is not open")
     for line in closure.splitlines():
         if re.search(r"phase-2 tool", line, re.IGNORECASE):
             if not re.search(r"\bno\b|\bnot\b|non-claims", line, re.IGNORECASE):
@@ -246,8 +258,8 @@ def main():
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
-    if len(rows) != 78:
-        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
     by_id = {row["id"]: row for row in rows}
     for rid in TARGET_IDS:
         row = by_id.get(rid)
@@ -267,10 +279,35 @@ def main():
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("docs/FINDINGS.md missing open tracking row F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "carried disposition"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing {token}")
 
     print(
         "BOTTLENECK POLICY OK: "
-        f"findings={len(TARGET_IDS)} inventory={len(CLOSURE_IDS)} "
+        f"findings={len(TARGET_IDS)} inventory={len(CLOSURE_IDS)} open=1 "
         f"bottleneck_sections={len(BOTTLENECK_SECTIONS)} "
         f"closure_sections={len(CLOSURE_SECTIONS)} "
         f"frozen_records={len(FROZEN_RECORD_HASHES)}"
