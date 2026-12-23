@@ -633,6 +633,27 @@ Smallest counterexample check: the smallest generated module fixture compiles
 deterministically across two runs; a measured three-size step above the
 derived `M^2`/`N` bound would refute this closure.
 
+## F079 buffer rebuild temporary drop closure
+
+`(measured)` Added in `talma_k16` without changing the `F011`, `F049`, or
+`F070` dispositions or the `T-C3`/`T-C4` text. Before-failing parent compiler from
+`tiers/talma_k14/frozen.clif` on
+`tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` and
+`current/test/f079_buffer_rebuild_drop.talma` exits 0 with empty stdout,
+interposer `MFL 3 2 1 82`, and Valgrind `definitely lost: 40 bytes in 1 blocks`
+with no invalid access. After-passing child compiler from `current/frozen.clif` on the same
+fixtures exits 0 with byte-identical output (empty stdout), interposer `MFL 3 3 0 82`
+(`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`), and Valgrind
+`ERROR SUMMARY: 0 errors from 0 contexts` with no invalid access. Bound-let
+control `current/test/f079_buffer_rebuild_control.talma` gives `MFL 3 3 0 82`
+and Valgrind clean on both parent and child. The emitted-CLIF structural guard
+positive and fault compilers for disabled fix, corrupted drop target, and
+overbroad bare-TVar drop compile, assemble, link, run, and are rejected by
+`K16b`. `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` on
+both parent k14 and child k16 without claiming `F011` or `arr_rebuild` closed.
+`F079` is resolved in `docs/FINDINGS.md` with `closure:3`, and the register
+keeps `rows=79` and `closure=3`.
+
 ## Non-claims
 
 - No phase-2 tool benchmark is claimed; no phase-2 tool benchmark is

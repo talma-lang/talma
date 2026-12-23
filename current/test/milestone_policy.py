@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k13.
+"""Static pre-application performance milestone policy checker for talma_k16.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -209,6 +209,45 @@ MILESTONE_TOKENS = (
     '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
 )
 
+
+K16_TOKENS = (
+    'talma_k16', 'talma_k14', 'tiers/talma_k14/', 'copy identity 54/54',
+    '69 previous retained tiers', '56 files', '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1351823', '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1350425', 'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'current/test/f079_buffer_rebuild_drop.talma',
+    'current/test/f079_buffer_rebuild_control.talma',
+    'current/lib/cmp/rc.talma',
+    '32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca',
+    'current/lib/cmp/borrow.talma',
+    'f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3',
+    'F079', 'closure:3', 'compiler/RC ownership tier',
+    'before-failing', 'MFL 3 2 1', 'definitely lost: 40 bytes in 1 blocks',
+    'after-passing', 'MALLOC == FREE', 'LIVE == 0', 'MALLOC > 0',
+    'MFL 3 3 0', 'Valgrind clean', 'byte-identical output',
+    'fire-on-fault', 'K16a', 'K16b', 'K16c', 'K16d',
+    'clif_A != clif_B', 'docs/PERFORMANCE_PROGRESS.md',
+    'no timing threshold', 'no CI timing assertion',
+    '0.177639', '117884', '2468649', '2468593', '88864584',
+    '0.005291', '0.012302', '0.034138', '0.005216', '0.010158', '0.025041',
+    'MFL 4 4 0 136', 'LICENSE POLICY OK',
+)
+K16_BASELINE_SECTIONS = (
+    "## talma_k16 ownership temporary closure baseline",
+)
+K16_PROGRESS_SECTIONS = (
+    "## talma_k16 summary",
+    "## talma_k16 conditions and commands",
+    "## talma_k16 compiler fixed point and source allowlist",
+    "## talma_k16 before and after compiler self-compile measurements",
+    "## talma_k16 target outcomes",
+    "## talma_k16 probe, helper, and instrument evidence",
+    "## talma_k16 fire-on-fault and gate evidence",
+    "## talma_k16 remaining gaps and next step",
+    "## talma_k16 non-claims",
+)
+
 BASELINE_SECTIONS = (
     "# Pre-application performance baseline measurement record",
     "## At a glance",
@@ -231,7 +270,7 @@ BASELINE_SECTIONS = (
     "## talma_k12 pure-argument inlining baseline",
     "## talma_k13 masked byte-load peephole baseline",
     "## talma_k14 branchless select lowering baseline",
-)
+) + K16_BASELINE_SECTIONS
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
     "hakim-linux", "Linux 7.3.8-378.current",
@@ -514,7 +553,7 @@ PROGRESS_SECTIONS = (
     "## talma_k14 fire-on-fault and gate evidence",
     "## talma_k14 remaining gaps and next step",
     "## talma_k14 non-claims",
-)
+) + K16_PROGRESS_SECTIONS
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
     "tiers/talma_k7/frozen.clif", "1277522",
@@ -1120,6 +1159,7 @@ def main():
         if count != 1:
             fail(f"milestone section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K16_TOKENS)
     check_target_rows(milestone)
 
     baseline = read(root, "docs/PERFORMANCE_BASELINE.md")
@@ -1128,6 +1168,7 @@ def main():
         if count != 1:
             fail(f"baseline section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K16_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1139,6 +1180,7 @@ def main():
         if count != 1:
             fail(f"progress section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K16_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1152,6 +1194,7 @@ def main():
     for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
         text = read(root, rel)
         require_tokens(rel, text, RECORD_TOKENS)
+        require_tokens(rel, text, K16_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1201,6 +1244,12 @@ def main():
     ]
     if len(k13_pin_lines) != 52:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k13 pin rows is {len(k13_pin_lines)} expected 52")
+    k14_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k14/", line)
+    ]
+    if len(k14_pin_lines) != 54:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k14 pin rows is {len(k14_pin_lines)} expected 54")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -1222,15 +1271,19 @@ def main():
         fail(f"F079 kind is {f079['kind']} expected leak")
     if f079["owner"] != "compiler/RC ownership tier":
         fail(f"F079 owner is {f079['owner']}")
-    if f079["status"] != "open":
-        fail(f"F079 status is {f079['status']} expected open")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
     if f079["source"] != "closure:3":
         fail(f"F079 source is {f079['source']} expected closure:3")
     for token in (
         "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
-        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
-        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
-        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
         "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
         "current/FREEZE_READINESS.md",
     ):
@@ -1266,7 +1319,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52"
+        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54"
     )
 
 

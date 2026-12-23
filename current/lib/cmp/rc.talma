@@ -886,40 +886,83 @@
         (tuple (bufData b2) (bufLen b2))))))
 
 
-; Build a (name, value) temporary entry for a literal-copy argument.
+; Build a (name, value, drop-type) temporary entry for a literal-copy argument.
 (defn litTempEntry ((term i64)) i64
   (let sym (litCopySym term)
     (let (np nl) (litTempName (tAddrOfNp sym) (tAddrOfNl sym))
-      (tuple np nl term))))
+      (tuple np nl term (prim (string))))))
 
 
-; Collect literal temporaries for borrow-filtered positions. maskMode=0 means
-; all positions; maskMode=1 means only positions whose escMask bit is 0
-; (borrow-classified callee params); maskMode=2 means only positions whose
-; escMask bit is 1 (owned-classified callee params).
+; F079: an unbound owned drop-tracked producer passed directly to a
+; borrow-classified parameter. The caller owns the fresh reference and the
+; callee borrows it, so the caller binds it to a temporary and drops it after
+; the call returns. A bare TVar is excluded: its binding owns the reference and
+; drops it at scope end (or its own dead-path drop). String-literal copies keep
+; the F020 litCopySym path.
+(defn ownedTempName ((i i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf synthRcDropTmp))
+      (let b2 (bufPushDec b1 i)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+(defn ownedTempEntry ((term i64) (pty Type) (i i64)) i64
+  (let (np nl) (ownedTempName i)
+    (tuple np nl term pty)))
+
+
+; Collect literal-copy and fresh-owned temporaries for borrow-filtered
+; positions. maskMode=0 means all positions; maskMode=1 means only positions
+; whose escMask bit is 0 (borrow-classified callee params); maskMode=2 means
+; only positions whose escMask bit is 1 (owned-classified callee params).
 (defn litCollect ((args i64) (n i64) (i i64) (maskMode i64) (escMask i64)
-                    (outArgs i64) (entries i64)) i64
+                    (argTys i64) (outArgs i64) (entries i64)) i64
   (if (icmpEq i n)
       (tuple outArgs entries)
       (let a (loadI64 (iadd args (imul i 8)))
-        (let want (if (icmpEq (litCopySym a) 0)
-                      0
-                      (if (icmpEq maskMode 0)
-                          1
-                          (if (icmpEq escMask 0)
-                              0
-                              (let bit (loadI64 (iadd escMask (imul i 8)))
-                                (if (icmpEq maskMode 1)
-                                    (icmpEq bit 0)
-                                    bit)))))
-          (if (icmpEq want 0)
-              (let _ (storeI64 a (iadd outArgs (imul i 8)))
-                (litCollect args n (iadd i 1) maskMode escMask outArgs entries))
-              (let e (litTempEntry a)
-                (let tmpTerm (tVar (getField e 0) (getField e 1))
-                  (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
-                    (litCollect args n (iadd i 1) maskMode escMask outArgs
-                                (listPush entries e))))))))))
+        (let sym (litCopySym a)
+          (if (icmpNe sym 0)
+              (let wantLit (if (icmpEq maskMode 0)
+                               1
+                               (if (icmpEq escMask 0)
+                                   0
+                                   (let bit (loadI64 (iadd escMask (imul i 8)))
+                                     (if (icmpEq maskMode 1)
+                                         (icmpEq bit 0)
+                                         bit))))
+                (if (icmpNe wantLit 0)
+                    (let e (litTempEntry a)
+                      (let tmpTerm (tVar (getField e 0) (getField e 1))
+                        (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
+                          (litCollect args n (iadd i 1) maskMode escMask argTys
+                                      outArgs (listPush entries e)))))
+                    (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                      (litCollect args n (iadd i 1) maskMode escMask argTys
+                                  outArgs entries))))
+              (if (iand (icmpEq maskMode 1) (icmpNe escMask 0))
+                  (let bit (loadI64 (iadd escMask (imul i 8)))
+                    (if (iand (icmpEq bit 0)
+                              (let tg (tagOf a)
+                                (ior (icmpEq tg (tagTCall))
+                                     (ior (icmpEq tg (tagTTuple))
+                                          (icmpEq tg (tagTLambda))))))
+                        (let aty (loadI64 (iadd argTys (imul i 8)))
+                          (if (icmpEq (tyIsDropTracked aty) 0)
+                              (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                                (litCollect args n (iadd i 1) maskMode escMask
+                                            argTys outArgs entries))
+                              (let e (ownedTempEntry a aty i)
+                                (let tmpTerm (tVar (getField e 0) (getField e 1))
+                                  (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
+                                    (litCollect args n (iadd i 1) maskMode escMask
+                                                argTys outArgs
+                                                (listPush entries e)))))))
+                        (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                          (litCollect args n (iadd i 1) maskMode escMask argTys
+                                      outArgs entries))))
+                  (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                    (litCollect args n (iadd i 1) maskMode escMask argTys
+                                outArgs entries))))))))
 
 
 (defn wrapLitBinds ((entries i64) (n i64) (i i64) (inner i64)) i64
@@ -935,26 +978,28 @@
       inner
       (let e (listGet entries i)
         (tLet (addrOf kwUnderscore) 1
-          (buildDropCall (prim (string)) (tVar (getField e 0) (getField e 1)))
+          (buildDropCall (getField e 3) (tVar (getField e 0) (getField e 1)))
           (wrapLitDrops entries n (iadd i 1) inner)))))
 
 
-; Wrap callTerm so literal temporaries are released after the call returns.
+; Wrap callTerm so literal and fresh-owned argument temporaries are released
+; after the call returns.
 (defn wrapLitCall ((callTerm i64) (args i64) (n i64) (maskMode i64)
-                     (escMask i64)) i64
-  (let outArgs (malloc (imul n 8))
-    (let res (litCollect args n 0 maskMode escMask outArgs (listNew 8))
-      (let newArgs (getField res 0)
-        (let entries (getField res 1)
-          (let nEnt (listLen entries)
-            (if (icmpEq nEnt 0)
-                (tuple callTerm args 0)
-                (let call2 (swapCallArgs callTerm newArgs n)
-                  (let resTerm (tLet (addrOf synthRcDropTmp) 8 call2
-                                 (wrapLitDrops entries nEnt 0
-                                   (tVar (addrOf synthRcDropTmp) 8)))
-                    (let wrapped (wrapLitBinds entries nEnt 0 resTerm)
-                      (tuple wrapped newArgs 1)))))))))))
+                     (escMask i64) (argTys i64)) i64
+  (if (icmpEq n 0)
+      (tuple callTerm args 0)
+      (let res (litCollect args n 0 maskMode escMask argTys args (listNew 8))
+        (let newArgs (getField res 0)
+          (let entries (getField res 1)
+            (let nEnt (listLen entries)
+              (if (icmpEq nEnt 0)
+                  (tuple callTerm args 0)
+                  (let call2 (swapCallArgs callTerm newArgs n)
+                    (let resTerm (tLet (addrOf synthRcDropTmp) 8 call2
+                                   (wrapLitDrops entries nEnt 0
+                                     (tVar (addrOf synthRcDropTmp) 8)))
+                      (let wrapped (wrapLitBinds entries nEnt 0 resTerm)
+                        (tuple wrapped newArgs 1)))))))))))
 
 
 (defn swapCallArgs ((term i64) (args i64) (n i64)) i64
@@ -1072,16 +1117,18 @@
       ; param (mask[i]==0) is NOT inc'd — the +1 borrow-leak elimination. Unknown
       ; callee → mask 0 → inc all (conservative-to-borrow, = T16d behavior).
       (let escMask (borrowMaskFor borrows np nl)
-        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes)
-          (let entry (fnFind fns np nl)
-            (let retTy (if (icmpEq entry 0)
-                            (tLong)
-                            (fnSigRet (fnEntrySig entry)))
-              (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1 escMask)
-                (tuple retTy (getField wrapped 0))))))))
+        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes 1)
+          (let argTys (iadd newArgs (imul n 8))
+            (let entry (fnFind fns np nl)
+              (let retTy (if (icmpEq entry 0)
+                              (tLong)
+                              (fnSigRet (fnEntrySig entry)))
+                (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1
+                                           escMask argTys)
+                  (tuple retTy (getField wrapped 0)))))))))
     ((TTailCall np nl args n)
       ; tail-call args are MOVES (no inc) — incArgs=0, mask irrelevant.
-      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
         (let entry (fnFind fns np nl)
           (let retTy (if (icmpEq entry 0)
                           (tLong)
@@ -1095,7 +1142,7 @@
     ((TTuple els n)
       ; raw tuple elements: donation regime, never inc'd (T16d; incing segfaults
       ; self-compile — the bridged-non-heap hazard). incArgs=0.
-      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes)
+      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes 0)
         (tuple (tLong) (tTuple newEls n))))
     ((TGetField tup idx)
       (let (_ty newTup) (crwTerm tup env fns data 0 borrows be vt transmutes)
@@ -1104,7 +1151,7 @@
     ((TBuiltin np nl args n)
       ; builtin operands: not inc'd (T16d). incArgs=0.
       ; stringCopy yields Prim(String) so a TLet-bound copy is drop-tracked.
-      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
         (let retTy (if (ior (sliceEqCstr np nl (addrOf biStringCopy))
                             (sliceEqCstr np nl (addrOf biStringCopyValid)))
                        (prim (string))
@@ -1112,7 +1159,7 @@
                                 (sliceEqCstr np nl (addrOf biViewSlice)))
                            (prim (stringView))
                            (tLong)))
-          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0)
+          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0 0)
             (tuple retTy (getField wrapped 0))))))
     ((TFnRef np nl)
       (let entry (fnFind fns np nl)
@@ -1124,14 +1171,14 @@
       ; indirect callee is unknown at this site (a closure value) → no borrow
       ; signature available → mask 0 → inc all args (conservative-to-borrow).
       (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
-        (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes)
+        (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes 0)
           (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                           (fnTypeRet cTy)
                           (tLong))
             (tuple retTy (tCallIndirect newCallee newArgs n))))))
     ((TTailCallIndirect callee args n)
       (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
-        (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes)
+        (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
           (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                           (fnTypeRet cTy)
                           (tLong))
@@ -1198,13 +1245,18 @@
 ; NOT inc'd — the +1 borrow-leak elimination. `borrows` threads to crwTerm for
 ; the recursive rewrite of each arg's subterms.
 (defn crwTermArgs ((args i64) (n i64) (env i64) (fns i64) (data i64)
-                     (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
-  (let buf (malloc (imul n 8))
-    (let _ (crwTermArgsGo args n 0 buf env fns data incArgs escMask borrows be vt transmutes)
-      buf)))
+                     (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64)
+                     (transmutes i64) (wantTypes i64)) i64
+  (if (icmpEq n 0)
+      0
+      (let buf (malloc (if (icmpEq wantTypes 0) (imul n 8) (imul n 16)))
+        (let tyBuf (if (icmpEq wantTypes 0) 0 (iadd buf (imul n 8)))
+          (let _ (crwTermArgsGo args n 0 buf tyBuf env fns data incArgs escMask
+                                borrows be vt transmutes)
+            buf)))))
 
 
-(defn crwTermArgsGo ((args i64) (n i64) (i i64) (buf i64)
+(defn crwTermArgsGo ((args i64) (n i64) (i i64) (buf i64) (tyBuf i64)
                        (env i64) (fns i64) (data i64)
                        (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
   (if (icmpEq i n)
@@ -1224,8 +1276,10 @@
                               (loadI64 (iadd escMask (imul i 8))))) ; escape bit
             (let newA (if (icmpEq doInc 0) newA0 (incIfBorrow newA0 aty))
               (let _ (storeI64 newA (iadd buf (imul i 8)))
-                (crwTermArgsGo args n (iadd i 1) buf env fns data
-                               incArgs escMask borrows be vt transmutes))))))))
+                (let _ (if (icmpEq tyBuf 0) 0
+                          (storeI64 aty (iadd tyBuf (imul i 8))))
+                  (crwTermArgsGo args n (iadd i 1) buf tyBuf env fns data
+                                 incArgs escMask borrows be vt transmutes)))))))))
 
 
 (defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64

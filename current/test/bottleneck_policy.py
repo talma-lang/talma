@@ -2,7 +2,7 @@
 """Static bottleneck-stage policy checker for the talma_k6 tier.
 
 Checks current/BOTTLENECK_RESULTS.md, arcs/closure/ARC-CLOSURE.md, the seven
-target findings rows, open tracking row F079, their carried dispositions, the frozen record hashes,
+target findings rows, resolved closure row F079, their carried dispositions, the frozen record hashes,
 the measurement fields, and the no-timing-threshold and no-phase-2-tool rules.
 Reads only static files; performs no timing and no writes.
 """
@@ -74,6 +74,10 @@ BOTTLENECK_TOKENS = (
     "before-failing", "after-passing", "fire-on-fault",
     "0 0 0 0", "1701.0", "R5-CANON", "602 s", "111 s",
     "O(M^2)", "O(N)", "smallest counterexample check",
+    "talma_k16", "F079", "closure:3", "MFL 3 3 0", "MALLOC == FREE",
+    "LIVE == 0", "MALLOC > 0", "byte-identical output", "K16b",
+    "current/test/f079_buffer_rebuild_drop.talma",
+    "current/test/f079_buffer_rebuild_control.talma",
 )
 CLOSURE_SECTIONS = (
     "# Closure arc closure record: leak and bottleneck closures",
@@ -240,9 +244,9 @@ def main():
         if line.startswith("| `F079` |")
     ]
     if not f079_rows:
-        fail("ARC-CLOSURE.md missing open tracking row F079")
-    if "| open |" not in f079_rows[0] or "| resolved |" in f079_rows[0]:
-        fail("ARC-CLOSURE.md disposition row F079 is not open")
+        fail("ARC-CLOSURE.md missing closure row F079")
+    if "| resolved |" not in f079_rows[0]:
+        fail("ARC-CLOSURE.md disposition row F079 is not resolved")
     for line in closure.splitlines():
         if re.search(r"phase-2 tool", line, re.IGNORECASE):
             if not re.search(r"\bno\b|\bnot\b|non-claims", line, re.IGNORECASE):
@@ -289,16 +293,20 @@ def main():
         fail(f"F079 kind is {f079['kind']} expected leak")
     if f079["owner"] != "compiler/RC ownership tier":
         fail(f"F079 owner is {f079['owner']}")
-    if f079["status"] != "open":
-        fail(f"F079 status is {f079['status']} expected open")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
     if f079["source"] != "closure:3":
         fail(f"F079 source is {f079['source']} expected closure:3")
     for token in (
         "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
         "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
-        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
-        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
-        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
         "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
         "arcs/closure/ARC-CLOSURE.md",
     ):

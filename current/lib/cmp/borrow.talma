@@ -97,24 +97,51 @@
 ; Lookup: does callee (np,nl)'s param i escape? Returns 1 (escape/inc) for any
 ; callee NOT in the table (extern/unknown) or any out-of-range index — the
 ; conservative-to-borrow default (inc as T16d, never elide on a guess).
+; The table is sorted by name once at fixpoint construction so lookup is binary
+; search instead of a linear scan.
+(defn sigNameCmp ((ap i64) (al i64) (bp i64) (bl i64)) i64
+  (if (icmpEq al 0)
+      (if (icmpEq bl 0) 0 (isub 0 1))
+      (if (icmpEq bl 0)
+          1
+          (let ca (loadI8 ap)
+            (let cb (loadI8 bp)
+              (if (icmpLt ca cb)
+                  (isub 0 1)
+                  (if (icmpGt ca cb)
+                      1
+                      (sigNameCmpRest ap al bp bl 1))))))))
+
+(defn sigNameCmpRest ((ap i64) (al i64) (bp i64) (bl i64) (i i64)) i64
+  (if (icmpGe i al)
+      (if (icmpGe i bl) 0 (isub 0 1))
+      (if (icmpGe i bl)
+          1
+          (let ca (loadI8 (iadd ap i))
+            (let cb (loadI8 (iadd bp i))
+              (if (icmpLt ca cb)
+                  (isub 0 1)
+                  (if (icmpGt ca cb)
+                      1
+                      (sigNameCmpRest ap al bp bl (iadd i 1)))))))))
+
+(defn borrowSigCmp ((a i64) (b i64)) i64
+  (sigNameCmp (getField a 0) (getField a 1) (getField b 0) (getField b 1)))
+
 (defn borrowSigFind ((sigs i64) (np i64) (nl i64)) i64
   (borrowSigFindGo sigs 0 (listLen sigs) np nl))
 
-(defn borrowSigFindGo ((sigs i64) (i i64) (n i64) (np i64) (nl i64)) i64
-  (if (icmpEq i n)
+(defn borrowSigFindGo ((sigs i64) (lo i64) (hi i64) (np i64) (nl i64)) i64
+  (if (icmpGe lo hi)
       0
-      (let e (loadI64 (iadd (loadI64 (iadd sigs 16)) (imul i 8)))
-        (let enp (getField e 0)
-          (let enl (getField e 1)
-            (if (if (icmpEq nl enl)
-                    (if (icmpEq nl 0)
-                        1
-                        (if (icmpEq (loadI8 np) (loadI8 enp))
-                            (sliceEq np nl enp enl)
-                            0))
-                    0)
+      (let mid (idiv (iadd lo hi) 2)
+        (let e (listGet sigs mid)
+          (let c (sigNameCmp np nl (getField e 0) (getField e 1))
+            (if (icmpEq c 0)
                 e
-                (borrowSigFindGo sigs (iadd i 1) n np nl)))))))
+                (if (icmpLt c 0)
+                    (borrowSigFindGo sigs lo mid np nl)
+                    (borrowSigFindGo sigs (iadd mid 1) hi np nl))))))))
 
 
 ; Fetch callee (np,nl)'s escape-mask ptr, or 0 if the callee is unknown
@@ -371,10 +398,48 @@
 ; iterate paramEscapesFix to a fixed point. The guard cap (a large constant
 ; bound on iterations) is a safety backstop; monotone convergence reaches the
 ; fixpoint in at most (total tracked params) iterations.
+(defn sigSortInsert ((arr i64) (j i64) (cur i64)) i64
+  (if (icmpLe j 0)
+      (storeI64 cur arr)
+      (let prev (loadI64 (iadd arr (imul (isub j 1) 8)))
+        (if (icmpGt (borrowSigCmp prev cur) 0)
+            (let _ (storeI64 prev (iadd arr (imul j 8)))
+              (sigSortInsert arr (isub j 1) cur))
+            (storeI64 cur (iadd arr (imul j 8)))))))
+
+(defn sigSortGo ((arr i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let cur (loadI64 (iadd arr (imul i 8)))
+        (let _ (sigSortInsert arr i cur)
+          (sigSortGo arr (iadd i 1) n)))))
+
+(defn sigListToArr ((sigs i64) (i i64) (n i64) (arr i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (storeI64 (listGet sigs i) (iadd arr (imul i 8)))
+        (sigListToArr sigs (iadd i 1) n arr))))
+
+(defn sigArrToList ((arr i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (sigArrToList arr (iadd i 1) n
+                    (listPush acc (loadI64 (iadd arr (imul i 8)))))))
+
+(defn sortBorrowSigs ((sigs i64)) i64
+  (let n (listLen sigs)
+    (if (icmpLe n 1)
+        sigs
+        (let arr (malloc (imul n 8))
+          (let _ (sigListToArr sigs 0 n arr)
+            (let _ (sigSortGo arr 1 n)
+              (sigArrToList arr 0 n (listNew n))))))))
+
 (defn buildBorrowSigsFix ((defns i64) (fns i64)) i64
   (let n (listLen defns)
     (let sigs (buildBorrowSigsZero defns 0 n fns (listNew 16))
-      (fixConverge defns n fns sigs 100000))))
+      (let sorted (sortBorrowSigs sigs)
+        (fixConverge defns n fns sorted 100000)))))
 
 
 ; --- R1 §3c′ helpers: recognize the immediate-aware tag-expr as a tag-read borrow ---
