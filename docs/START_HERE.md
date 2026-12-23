@@ -120,8 +120,9 @@ The full document map is in `docs/INDEX.md`.
   (`talma_k1` through `talma_k5` closures and the `talma_k6` bottleneck
   measurement and closure record stage) and the `talma_k7` pre-application
   performance proposal and baseline are recorded. The current `talma_k12`
-  bounded single-use pure-argument leaf-call inlining tier records `T-W1`, `T-W2`, `T-W4`, `T-D1`, and `T-D2`
-  met, and `T-W3`, `T-W5`, and `T-D3` not met with their gaps, owners, triggers, and falsifiers, while
+  bounded single-use pure-argument leaf-call inlining tier, under the corrected
+  blocking-wait/watchdog instrument, records `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5`
+  met, and `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with their gaps, owners, triggers, and falsifiers (pre-correction outcomes are historical), while
   the process-lifetime `F049`/`F070` tradeoff is unchanged; the previous
   `talma_k10` bounded stdlib direct-load/store tier records `T-W2`, `T-D1`, and
   `T-D2` met, and `T-D3` not met with its gap, owner, trigger, and falsifier;

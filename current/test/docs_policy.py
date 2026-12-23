@@ -1813,6 +1813,17 @@ K12_DOC_TOKENS = (
     'no CI timing assertion',
 )
 
+K12_CORRECTED_OUTCOME_TOKENS = (
+    'Corrected-instrument outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met',
+    'pre-correction',
+)
+
+K12_STALE_OUTCOME_PHRASES = (
+    'records `T-W1`, `T-W2`, `T-W4`, `T-D1`, and `T-D2` met',
+    'with `T-W1`, `T-W2`, and `T-W4` met',
+    'target outcomes `T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, and `T-C5` met and `T-W3`, `T-W5`, `T-D3`, `T-C3`, and `T-C4` not met',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1938,6 +1949,10 @@ def main():
         require_tokens(label, text, K10_DOC_TOKENS)
         require_tokens(label, text, K11_DOC_TOKENS)
         require_tokens(label, text, K12_DOC_TOKENS)
+        require_tokens(label, text, K12_CORRECTED_OUTCOME_TOKENS)
+        for stale in K12_STALE_OUTCOME_PHRASES:
+            if stale in text:
+                fail(f"{label} carries stale pre-correction k12 outcome phrase: {stale}")
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -1980,7 +1995,8 @@ def main():
         f"k9_doc_tokens={len(K9_DOC_TOKENS)} "
         f"k10_doc_tokens={len(K10_DOC_TOKENS)} "
         f"k11_doc_tokens={len(K11_DOC_TOKENS)} "
-        f"k12_doc_tokens={len(K12_DOC_TOKENS)}"
+        f"k12_doc_tokens={len(K12_DOC_TOKENS)} "
+        f"k12_outcome_tokens={len(K12_CORRECTED_OUTCOME_TOKENS)}"
     )
 
 

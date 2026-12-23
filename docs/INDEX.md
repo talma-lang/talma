@@ -67,8 +67,8 @@ document map.
   checker `current/test/milestone_policy.py`, gate arms `K12a`, `K12b`, `K12c`,
   `K12d`, no timing threshold, no CI timing assertion, and the historical
   `K10a`-`K10d`, `K9a`-`K9d`, `K8a`-`K8d`, and `K7a`-`K7d` arms; the progress record covers
-  target outcomes `T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, and `T-C5`
-  met and `T-W3`, `T-W5`, `T-D3`, `T-C3`, and `T-C4` not met with gaps,
+  corrected-instrument target outcomes `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5`
+  met and `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with gaps (pre-correction outcomes are historical),
   owners, triggers, and falsifiers. The previous `talma_k8` bounded compiler
   buffer/list allocation-reduction tier records (47 files) remain in retained
   `tiers/talma_k8/`; that tier rotated `tiers/talma_k7/` with 45 files copy

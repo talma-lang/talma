@@ -77,9 +77,12 @@ head `23c6689766a6aea3dd31dafbeb75fdcb09bd732f` is green: `check` job
 plus the 9.02 s local gate addition is 595.02 s, and 688 s conservative base
 plus 9.02 s is 697.02 s (observed `check` 697 s), both below the 16-minute
 (960 s) 80% ceiling; observed `platform-arm64` 119 s is below the 12-minute
-(720 s) ceiling. The final pushed closeout commit changes only this CI
-evidence paragraph and re-runs the same static and tier gates; its run is
-reported with the change. Observed arms: K12a checks rotation,
+(720 s) ceiling. Final closeout head `bb42c4c80468cd50edbff36f32b72c237feeb53e`
+(run `51330950321`) is also green: `check` job 12:21:38Z-12:33:18Z (700 s) and
+`platform-arm64` job 12:21:36Z-12:23:25Z (109 s), both below the same 960 s
+and 720 s ceilings. The subsequent docs-only outcome-clarification commit
+changes only maintained docs and this evidence; its own final green run is
+recorded in the follow-up evidence paragraph. Observed arms: K12a checks rotation,
 retained k11 copy identity 50/50 and 50 pins, pin counts h1 27 / h2 28 / h3 29 /
 k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 /
 k10 49 / k11 50, the exact 51-file current list, new seed, one-file compiler
