@@ -1,6 +1,6 @@
 # Talma tool-language plan
 
-**Status:** decided 2026-12-18; progress updated 2026-12-22. This document is
+**Status:** decided 2026-12-18; progress updated 2026-12-23. This document is
 authoritative where `DESIGN.md` conflicts with it. `DESIGN.md` stays in tree
 as the record of the methodology and the earlier destination framing; a
 direction-update block at its top and pointers at §1.5, §1.6, and §13 mark
@@ -29,6 +29,16 @@ target to the features the tools need.
 - **Narrowed: general-purpose ML target.** The target in `DESIGN.md` §1.5 is
   narrowed to what the tools need. Its unneeded parts are listed under "Retire"
   below.
+- **Current direction (2026-12-23).** Performance comes before downstream
+  applications. Complete the carried leak and bottleneck closure work,
+  including the deferred `talma_k6` stage, then meet a recorded pre-application
+  performance milestone. The downstream tools (`bdu`, `bfd`, `bjq`, `bgrep`)
+  live in separate repositories and start only after that milestone; the
+  phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained for those external
+  repositories. The rewrite of live Python checkers and runners into Talma is
+  a separate deferred consumer with its prerequisites recorded below. No
+  downstream application or self-hosted tooling implementation is scheduled in
+  this repository before those conditions.
 - **Current status (2026-12-20).** Phase 1 items 1, 2, and 3 are complete:
   runtime strings and bytes at `talma_s4` (`arcs/strings/ARC-CLOSURE.md`),
   modules and the small standard library at `talma_m8`
@@ -142,10 +152,13 @@ deterministic compiler-managed reference counting, stack-safe tail calls,
 inspectable algebraic data types, and direct native code generation through
 Cranelift into self-contained binaries with no runtime.
 
-The current plan is to build a family of command-line data tools (`bdu`, `bfd`,
-`bjq`, `bgrep`) as the first practical target for library and performance work.
-That tool family is the current practical target, not a definition of the
-language.
+The current practical focus is compiler and library performance: closing the
+remaining carried leak and bottleneck findings and meeting a measured
+pre-application performance milestone. The downstream command-line data tools
+(`bdu`, `bfd`, `bjq`, `bgrep`) remain the planned first external consumers,
+but they live in separate repositories and do not begin until that performance
+milestone is recorded. The tool family is a practical target, not a definition
+of the language.
 
 The properties that define it:
 
@@ -279,15 +292,21 @@ Every prerequisite obligation above is resolved by a named frozen record with
 evidence and a falsifier, and `arcs/prereqs/ARC-CLOSURE.md` consolidates the
 final policy, registry, measurements, decisions, findings, and closure
 criteria. The prerequisite arc closes at `tiers/talma_r10/frozen.clif`, and item 5
-starts next under the named-tool-need rule.
+remains deferred until the pre-application performance milestone and a named
+consumer need.
 
 5. **Tool libraries as needed.** Floats and numeric parsing and formatting, a
-   JSON parser and serializer, and regex or glob libraries, added when the
-   chosen tool needs each one. Item 5 starts only after the prerequisites
-   subsection above is settled.
-6. **Performance primitives only when a tool needs them.** Candidates are T24
-   unroll depth, memchr or SIMD primitives, and threads. Each enters only with
-   a named tool and a measurement showing the need.
+   JSON parser and serializer, and regex or glob libraries, added when a named
+   consumer needs each one. Item 5 starts only after the prerequisites
+   subsection above is settled, the pre-application performance milestone is
+   recorded, and a named consumer need under the named-tool-need rule exists;
+   the external downstream repositories and the deferred self-hosted tooling
+   consumer are the candidate sources of that need.
+6. **Performance primitives only when needed.** Candidates are T24 unroll
+   depth, memchr or SIMD primitives, and threads. Each enters only with a
+   named workload or tool need and a measurement showing the need; the
+   pre-application performance milestone may justify a primitive only through a
+   recorded proposal naming the measured gap.
 
 ## Cross-cutting arcs and maintenance
 
@@ -455,8 +474,13 @@ stage in `talma_k6` with `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and
 
 ## Phase 2 competitor
 
-Phase 2 builds a competitor to the `bdu` tool family. The phase-2 order
-`bdu`, `bfd`, `bjq`, `bgrep` is retained:
+Phase 2 defines the downstream `bdu` tool family. The applications live in
+separate repositories, own their source, tests, CI, releases, and benchmark
+records, and start only after the pre-application performance milestone and a
+recorded Talma toolchain or bootstrap contract. This repository keeps the
+benchmark workloads, peers, and protocol that support those comparisons. The
+phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained for those external
+repositories:
 
 1. **`bdu` first.** Directory traversal, stat, sizes, sorting, and output.
    The workload is syscall-bound; it needs no regex, floats, or JSON.
@@ -464,6 +488,7 @@ Phase 2 builds a competitor to the `bdu` tool family. The phase-2 order
 3. **`bjq` optional later.**
 4. **`bgrep` last.**
 
+The Talma repository does not host application source for these tools.
 "Compete" means a result recorded with all of the following:
 
 - **Workloads** stated in advance, with command lines and input corpora.
@@ -480,6 +505,71 @@ and brought back into the order. For `bdu`, wall time near parity with GNU `du`
 is a hypothesis to test, not an assumption; the syscall-bound property predicts
 that the language runtime is a small share of wall time, and the measurement
 tests that prediction.
+
+## Performance milestone and deferred consumers
+
+### Pre-application performance milestone
+
+The measured baseline is in `benchmarks/workloads/RESULTS.md`,
+`benchmarks/compiler/RESULTS.md`, and `BENCHMARKS.md`. The committed workload
+record shows material gaps against optimized C and Rust peers on several
+workloads, and the compiler record shows a process-lifetime allocation profile
+with a small free count. Before performance work starts, a recorded proposal
+must set explicit pre-application targets and the measurement protocol. The
+milestone covers all five `benchmarks/workloads/` workloads at the largest
+sizes, the compiler self-compile record, and a longer-duration or
+more-repeated `dir_walk` measurement because its current median sits near the
+timing floor. No timing value is a CI pass/fail threshold; the milestone is a
+recorded decision with measurement evidence that gates downstream work. After
+the milestone is recorded, later changes keep the compiler and workload records
+current under `docs/PERFORMANCE_DISCIPLINE.md`.
+
+### Downstream applications
+
+The downstream command-line tools (`bdu`, `bfd`, `bjq`, `bgrep`) and later
+applications live in separate repositories. They own their source, tests, CI,
+releases, and benchmark records, and consume a pinned Talma toolchain or
+commit. The Talma repository keeps the compiler, standard library, platform
+layer, assembler, gates, benchmark workloads, peer sources, docs, and arc
+records. The exact bootstrap and toolchain contract for external repositories
+remains an open decision; no application source is added to this repository
+before the performance milestone and that contract are recorded.
+
+### Self-hosted developer tooling
+
+The live Python checkers and benchmark runners in `current/test/`,
+`tools/`, `current/check-step.sh`, and `benchmarks/` are candidates for a later
+Talma rewrite. That rewrite is a deferred consumer and is not scheduled now.
+Its prerequisites are:
+
+- text scanning and pattern helpers for the policy checkers, through a bounded
+  pattern library or checker-specific scanners built on small string
+  primitives;
+- algorithm-tagged digest support for repository integrity records: preserve
+  SHA-256 values in frozen tiers and historical records, record the algorithm
+  with new digests, and use larger digests (SHA-384, SHA-512, SHA3-384, or
+  SHA3-512) for new records where practical; keep hash algorithms out of the
+  language and runtime, add no custom cryptography, and treat any future
+  signing or transport feature as a separate crypto-agility decision under
+  current post-quantum migration guidance;
+- JSON reading or shell glue for the CI changed-file classifier, and process
+  execution or shell glue for `bash -n` and `git` checks; the changed-file
+  light path runs before the compiler toolchain build and must not require a
+  new heavy bootstrap step;
+- monotonic clock, process spawn/wait/timeout, resource limits, and peak-RSS
+  support only if benchmark runners are included; keeping those runners as host
+  tools during the performance work is preferred;
+- a parent-seed build path for Talma checkers so a compiler change cannot
+  disable the checkers gating it, a differential parity suite with positive and
+  fire-on-fault arms, and Python as the authoritative implementation until a
+  tier deliberately switches each checker or runner;
+- frozen Python files under `tiers/**` stay unchanged.
+
+Migration order, if triggered later: `tools/check.py` and static text checkers
+first, then checkers needing digests or process support, then benchmark runners
+last or host-side. The self-hosted tooling consumer can supply a named need for
+the prerequisite libraries under the named-tool-need rule, and no library is
+added speculatively before that need and the performance milestone.
 
 ## Keep and retire
 
@@ -518,8 +608,9 @@ and the conditions.
   (`arcs/strings/ARC-PROPOSAL.md` §3).
 - **Surface choice**: decided at phase 1 item 4: keep s-expressions for the
   first tools (`talma_d1`, `arcs/surface/SURFACE-DECISION.md`); no
-  parser/surface work is scheduled, and item 5 is next under the
-  named-tool-need rule.
+  parser/surface work is scheduled, and item 5 libraries and phase-2 work
+  remain deferred behind the pre-application performance milestone and a named
+  consumer need under the named-tool-need rule.
 - **WASM timing and backend portfolio**: Cranelift is the current backend;
   direct emission, a Talma-written assembler, and a WASM backend are banked
   options in the cross-cutting maintenance section; no evaluation is
@@ -537,5 +628,16 @@ and the conditions.
   `arcs/prereqs/DEEP-STACK.md`: explicit heap worklist or flat walker with
   explicit release, plus bounded recursion limit 4096 and exit 64 guard;
   compiler continuations are a conditional `talma_r9` trigger.
-- **Phase-2 comparison thresholds**: the exact comparison bar for `bdu`, `bfd`,
-  `bjq`, and `bgrep` is set when each tool's benchmark is defined.
+- **Pre-application performance milestone and downstream contract**: the
+  explicit target for the milestone and the bootstrap/toolchain contract for
+  the external `bdu`, `bfd`, `bjq`, and `bgrep` repositories are recorded in
+  proposals before the relevant work starts; each tool's comparison bar is set
+  when its external benchmark is defined.
+- **Self-hosted developer tooling**: the live Python checkers and benchmark
+  runners are a deferred consumer; prerequisites and migration order are in
+  "Performance milestone and deferred consumers", and no rewrite is scheduled.
+- **Digest and crypto agility**: integrity records keep SHA-256 for frozen
+  tiers and historical records, record the digest algorithm with new values,
+  and allow larger digests for new records; no custom or post-quantum
+  cryptography is scheduled for content hashes, and future signing or
+  transport work carries a separate crypto-agility decision.

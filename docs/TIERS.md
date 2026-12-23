@@ -86,9 +86,12 @@ compiler-performance baseline at `benchmarks/compiler/`.
   seed with sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`,
   and retained `tiers/talma_k1/frozen.clif` preserves the 1,232,448-byte seed
   with sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`.
-- Current development focus: phase 1 item 5, tool libraries only as needed by
-  a named tool; then item 6 performance primitives when measured; then the
-  phase-2 order `bdu`, `bfd`, `bjq`, `bgrep`.
+- Current development focus: performance-first — complete the closure arc's
+  deferred `talma_k6` bottleneck measurement and closure record stage, then
+  meet a recorded pre-application performance milestone. Downstream `bdu`,
+  `bfd`, `bjq`, and `bgrep` live in separate repositories and start after that
+  milestone; item 5 tool libraries and item 6 performance primitives enter
+  only with a named consumer need and measurement.
 - Live library and benchmark roots: `stdlib/lib/std/`, `collections/lib/std/`,
   `platform/lib/`, and `benchmarks/`, including `benchmarks/compiler/` and
   `benchmarks/workloads/`.
