@@ -6,22 +6,28 @@
 
 
 
-; Construct an empty buffer with initial capacity `cap`.
+; Construct an empty buffer with initial capacity `cap`. The three-word
+; header cell is a raw state cell (cap at +0, len at +8, data at +16) held
+; in a Long binding; old backing blocks stay process-lifetime (F049/F070).
 (defn bufNew ((cap i64)) i64
-  (tuple cap 0 (malloc cap)))
+  (let data (malloc cap)
+    (let cell (malloc 24)
+      (let _ (storeI64 cap cell)
+        (let _ (storeI64 0 (iadd cell 8))
+          (let _ (storeI64 data (iadd cell 16))
+            cell))))))
 
 
 ; Buffer accessors.
-(defn bufCap  ((b i64)) i64 (getField b 0))
+(defn bufCap  ((b i64)) i64 (loadI64 b))
 
-(defn bufLen  ((b i64)) i64 (getField b 1))
+(defn bufLen  ((b i64)) i64 (loadI64 (iadd b 8)))
 
-(defn bufData ((b i64)) i64 (getField b 2))
+(defn bufData ((b i64)) i64 (loadI64 (iadd b 16)))
 
 
-; Grow the buffer to at least `need` bytes of capacity. Returns a new
-; buffer tuple; the caller must use the returned value (T1 has no
-; mutation, so we thread buffers by value).
+; Grow the buffer in place to at least `need` bytes of capacity. Returns the
+; same state cell; old backing blocks remain process-lifetime.
 (defn bufGrow ((b i64) (need i64)) i64
   (let cap (bufCap b)
     (if (icmpGe cap need)
@@ -29,7 +35,9 @@
         (let newCap (bufGrowCap cap need)
           (let newData (malloc newCap)
             (let _ (memcpy newData (bufData b) (bufLen b))
-              (tuple newCap (bufLen b) newData)))))))
+              (let _ (storeI64 newCap b)
+                (let _ (storeI64 newData (iadd b 16))
+                  b))))))))
 
 
 ; Compute a new capacity ≥ need by doubling from the current cap. Bottoms
@@ -54,18 +62,24 @@
       (bufGrowCap (imul cap 2) need)))
 
 
-; Append one byte. Returns the (possibly grown) buffer.
+; Append one byte. Updates the length in the state cell and returns it.
 (defn bufPush ((b i64) (byte i64)) i64
   (let g (bufGrow b (iadd (bufLen b) 1))
-    (let _ (storeI8 byte (iadd (bufData g) (bufLen g)))
-      (tuple (bufCap g) (iadd (bufLen g) 1) (bufData g)))))
+    (let data (bufData g)
+      (let len (bufLen g)
+        (let _ (storeI8 byte (iadd data len))
+          (let _ (storeI64 (iadd len 1) (iadd g 8))
+            g))))))
 
 
 ; Append `n` bytes from the source pointer `src`.
 (defn bufPushBytes ((b i64) (src i64) (n i64)) i64
   (let g (bufGrow b (iadd (bufLen b) n))
-    (let _ (memcpy (iadd (bufData g) (bufLen g)) src n)
-      (tuple (bufCap g) (iadd (bufLen g) n) (bufData g)))))
+    (let data (bufData g)
+      (let len (bufLen g)
+        (let _ (memcpy (iadd data len) src n)
+          (let _ (storeI64 (iadd len n) (iadd g 8))
+            g))))))
 
 
 ; Append a null-terminated `data`-symbol payload. Walks until it sees a
@@ -189,14 +203,19 @@
 ; ---------------------------------------------------------------------------
 
 (defn listNew ((cap i64)) i64
-  (tuple 0 cap (malloc (imul cap 8))))
+  (let data (malloc (imul cap 8))
+    (let cell (malloc 24)
+      (let _ (storeI64 0 cell)
+        (let _ (storeI64 cap (iadd cell 8))
+          (let _ (storeI64 data (iadd cell 16))
+            cell))))))
 
 
-(defn listLen  ((l i64)) i64 (getField l 0))
+(defn listLen  ((l i64)) i64 (loadI64 l))
 
-(defn listCap  ((l i64)) i64 (getField l 1))
+(defn listCap  ((l i64)) i64 (loadI64 (iadd l 8)))
 
-(defn listData ((l i64)) i64 (getField l 2))
+(defn listData ((l i64)) i64 (loadI64 (iadd l 16)))
 
 
 (defn listGrow ((l i64) (need i64)) i64
@@ -206,13 +225,18 @@
         (let newCap (bufGrowCap cap need)
           (let newData (malloc (imul newCap 8))
             (let _ (memcpy newData (listData l) (imul (listLen l) 8))
-              (tuple (listLen l) newCap newData)))))))
+              (let _ (storeI64 newCap (iadd l 8))
+                (let _ (storeI64 newData (iadd l 16))
+                  l))))))))
 
 
 (defn listPush ((l i64) (x i64)) i64
   (let g (listGrow l (iadd (listLen l) 1))
-    (let _ (storeI64 x (iadd (listData g) (imul (listLen g) 8)))
-      (tuple (iadd (listLen g) 1) (listCap g) (listData g)))))
+    (let data (listData g)
+      (let len (listLen g)
+        (let _ (storeI64 x (iadd data (imul len 8)))
+          (let _ (storeI64 (iadd len 1) g)
+            g))))))
 
 
 (defn listGet ((l i64) (i i64)) i64

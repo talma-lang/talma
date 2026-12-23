@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k7.
+"""Static pre-application performance milestone policy checker for talma_k8.
 
-Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md, the
-current tier records, the five workload targets and baseline rows, the compiler
-self-compile metrics, the extended dir_walk protocol and baseline, the frozen
-record hashes, the findings register expectations (rows=79, closure=3, open
-F079, seven resolved k6 rows with unchanged carried dispositions), and the
-absence of a numeric timing threshold, CI timing assertion, or performance
-improvement claim in this increment. Reads only static files; performs no
-timing and no writes.
+Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
+docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
+targets and baseline rows, the compiler self-compile metrics and post-change
+baseline, the progress target outcomes and T-C3/T-C4 tradeoff, the extended
+dir_walk protocol and baseline, the frozen record hashes, the findings register
+expectations (rows=79, closure=3, open F079, seven resolved k6 rows with
+unchanged carried dispositions), and the absence of a numeric timing threshold,
+CI timing assertion, or performance improvement claim in this increment. Reads
+only static files; performs no timing and no writes.
 """
 
 import argparse
@@ -45,6 +46,9 @@ MILESTONE_TOKENS = (
     "docs/FINDINGS.md", "rows=79", "F079", "closure:3",
     "recorded proposal", "recorded goals",
     "No performance improvement is claimed", "no phase-2 tool claim",
+    "talma_k8", "docs/PERFORMANCE_PROGRESS.md",
+    "bounded compiler buffer and list state-cell",
+    "post-change compiler baseline",
     "No timing value is a shared-CI pass/fail rule",
     "no CI job gains a timing assertion",
     "quiet-host", "5% CPU", "RLIMIT_AS", "4000000000", "32000000000",
@@ -77,6 +81,7 @@ BASELINE_SECTIONS = (
     "### expr_interp",
     "### sort_map",
     "## Compiler self-compile baseline",
+    "## Post-change compiler baseline",
     "## Extended dir_walk baseline",
     "## Instrument limits",
     "## Non-claims",
@@ -118,7 +123,59 @@ BASELINE_TOKENS = (
     "bdu", "bfd", "bjq", "bgrep", "Instrument limits",
     "cannot separate", "no phase attribution", "interposer",
     "filesystem and page-cache sensitive",
+    "## Post-change compiler baseline", "tiers/talma_k7/frozen.clif",
+    "1278610", "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "0.765946", "156992", "3856972", "3856917", "120198960",
+    "0.716012", "0.715829", "0.716514", "5.991e-08", "109680",
+    "2308582", "2308527", "83115760", "0.001856",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3",
+    "docs/PERFORMANCE_PROGRESS.md",
 )
+
+PROGRESS_SECTIONS = (
+    "# Pre-application performance milestone progress record",
+    "## Summary",
+    "## Conditions and commands",
+    "## Compiler fixed point and source allowlist",
+    "## Before and after compiler self-compile measurements",
+    "## Target outcomes",
+    "## Probe, helper, and instrument evidence",
+    "## Fire-on-fault and gate evidence",
+    "## Remaining gaps and next step",
+    "## Non-claims",
+)
+PROGRESS_TOKENS = (
+    "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
+    "tiers/talma_k7/frozen.clif", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "current/frozen.clif", "1278610",
+    "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b",
+    "current/test/k8_compiler_probe.talma", "K8 PROBE\\n",
+    "4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28",
+    "31434", "17881", "980624", "655216",
+    "0.765880", "0.765946", "0.716012", "0.715829", "0.716514",
+    "0.550", "0.166012", "109680", "140000", "83115760", "100000000",
+    "2308527", "3849328", "1000", "3600000",
+    "F049", "F070", "process-lifetime", "Owner", "Trigger",
+    "Closure criterion", "not met", "met", "T-C1", "T-C2", "T-C3", "T-C4",
+    "T-C5", "K8a", "K8b", "K8c", "K8d",
+    "current/test/dir_walk_extended.py",
+    "bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167",
+    "N=21", "16384 40 802777", "ERROR SUMMARY: 0 errors",
+    "51 errors from 12 contexts", "host skip", "workloads=5 sizes=3",
+    "No timing threshold is asserted", "no CI job", "no new primitive",
+)
+PROGRESS_OUTCOMES = {
+    "T-C1": "not met", "T-C2": "met", "T-C3": "not met",
+    "T-C4": "not met", "T-C5": "met",
+}
 
 RECORD_TOKENS = (
     "talma_k7", "tiers/talma_k6/", "44 files", "copy identity 44/44",
@@ -130,6 +187,15 @@ RECORD_TOKENS = (
     "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b",
     "F079", "closure:3", "rows=79",
     "no timing threshold", "no performance improvement claim",
+    "talma_k8", "tiers/talma_k7/", "copy identity 45/45", "45/45",
+    "62 previous retained tiers", "47 files",
+    "current/test/k8_compiler_probe.talma", "current/test/dir_walk_extended.py",
+    "docs/PERFORMANCE_PROGRESS.md", "K8a", "K8b", "K8c", "K8d",
+    "1278610", "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "0.716012", "109680", "83115760", "T-C1", "T-C2", "T-C5",
     "56 previous retained tiers", "57 previous retained tiers",
     "58 previous retained tiers", "59 previous retained tiers",
     "60 previous retained tiers", "current/COMPILER_BENCHMARK.md",
@@ -247,6 +313,21 @@ def check_target_rows(milestone):
             fail(f"milestone target row {tid} falsifier missing protocol condition")
 
 
+def check_progress_table(progress):
+    for tid, expected in PROGRESS_OUTCOMES.items():
+        lines = [line for line in progress.splitlines()
+                 if line.startswith(f"| {tid} |")]
+        if len(lines) != 1:
+            fail(f"progress target row {tid} count is {len(lines)} expected 1")
+        cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
+        if len(cells) != 8 or any(not cell for cell in cells):
+            fail(f"progress target row {tid} missing metric, baseline, parent, child, goal, outcome, or falsifier")
+        if cells[6] != expected:
+            fail(f"progress target row {tid} outcome is {cells[6]!r} expected {expected!r}")
+        if "under the protocol" not in cells[7]:
+            fail(f"progress target row {tid} falsifier missing protocol condition")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -281,6 +362,22 @@ def main():
     if "no performance improvement is claimed" not in baseline.lower():
         fail("baseline missing no-improvement-claim statement")
 
+    progress = read(root, "docs/PERFORMANCE_PROGRESS.md")
+    for section in PROGRESS_SECTIONS:
+        count = progress.count(section + "\n")
+        if count != 1:
+            fail(f"progress section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, PROGRESS_TOKENS)
+    check_progress_table(progress)
+    if "No timing threshold is asserted" not in progress:
+        fail("progress missing no-timing-threshold statement")
+    if "no CI job" not in progress or "timing assertion" not in progress:
+        fail("progress missing no-CI-timing-assertion statement")
+    for token in ("F049", "F070", "process-lifetime", "not met", "Owner",
+                  "Trigger", "Closure criterion", "later compiler-buffer release tier"):
+        if token not in progress:
+            fail(f"progress missing T-C3/T-C4 tradeoff token: {token}")
+
     for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
         text = read(root, rel)
         require_tokens(rel, text, RECORD_TOKENS)
@@ -291,6 +388,12 @@ def main():
     ]
     if len(pin_lines) != 44:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k6 pin rows is {len(pin_lines)} expected 44")
+    k7_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k7/", line)
+    ]
+    if len(k7_pin_lines) != 45:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k7 pin rows is {len(k7_pin_lines)} expected 45")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -330,6 +433,7 @@ def main():
     for rel, text in (
         ("docs/PERFORMANCE_MILESTONE.md", milestone),
         ("docs/PERFORMANCE_BASELINE.md", baseline),
+        ("docs/PERFORMANCE_PROGRESS.md", progress),
         ("current/PROPOSAL.md", read(root, "current/PROPOSAL.md")),
         ("current/FREEZE_READINESS.md", freeze),
     ):
@@ -352,7 +456,10 @@ def main():
         f"baseline_sections={len(BASELINE_SECTIONS)} "
         f"targets={len(TARGET_IDS)} workloads=5 compiler_metrics=5 "
         f"extended_dir_walk=1 frozen_records={len(FROZEN_RECORD_HASHES)} "
-        f"findings=79 closure=3 open=1 k6_pins=44"
+        f"progress_sections={len(PROGRESS_SECTIONS)} "
+        f"progress_targets={len(PROGRESS_OUTCOMES)} "
+        f"post_change_baseline=1 "
+        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45"
     )
 
 

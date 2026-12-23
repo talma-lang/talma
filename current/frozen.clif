@@ -354,14 +354,21 @@ function %D$$cmp_2fbase$$bufNew(i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %malloc sig0
 block0(v0: i64):
-    v1 = iconst.i64 0
-    v2 = call fn0(v0)
-    v3 = iconst.i64 24
-    v4 = call fn0(v3)
-    store.i64 v0, v4
-    store.i64 v1, v4+8
-    store.i64 v2, v4+16
-    return v4
+    v1 = call fn0(v0)
+    v2 = iconst.i64 24
+    v3 = call fn0(v2)
+    store.i64 v0, v3
+    v4 = iconst.i64 0
+    v5 = iconst.i64 0
+    v6 = iconst.i64 8
+    v7 = iadd v3, v6
+    store.i64 v5, v7
+    v8 = iconst.i64 0
+    v9 = iconst.i64 16
+    v10 = iadd v3, v9
+    store.i64 v1, v10
+    v11 = iconst.i64 0
+    return v3
 }
 
 function %D$$cmp_2fbase$$bufCap(i64) -> i64 tail {
@@ -372,14 +379,18 @@ block0(v0: i64):
 
 function %D$$cmp_2fbase$$bufLen(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+8
-    return v1
+    v1 = iconst.i64 8
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2fbase$$bufData(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+16
-    return v1
+    v1 = iconst.i64 16
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2fbase$$bufGrow(i64, i64) -> i64 tail {
@@ -408,13 +419,13 @@ block2:
     v7 = call fn4(v0)
     v8 = call fn5(v0)
     v9 = call fn3(v6, v7, v8)
-    v10 = call fn5(v0)
-    v11 = iconst.i64 24
-    v12 = call fn2(v11)
-    store.i64 v5, v12
-    store.i64 v10, v12+8
-    store.i64 v6, v12+16
-    return v12
+    store.i64 v5, v0
+    v10 = iconst.i64 0
+    v11 = iconst.i64 16
+    v12 = iadd v0, v11
+    store.i64 v6, v12
+    v13 = iconst.i64 0
+    return v0
 }
 
 function %D$$cmp_2fbase$$bufGrowCap(i64, i64) -> i64 tail {
@@ -441,10 +452,6 @@ function %D$$cmp_2fbase$$bufPush(i64, i64) -> i64 tail {
     fn1 = %D$$cmp_2fbase$$bufLen sig1
     sig2 = (i64) -> i64 tail
     fn2 = %D$$cmp_2fbase$$bufData sig2
-    sig3 = (i64) -> i64 system_v
-    fn3 = %malloc sig3
-    sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2fbase$$bufCap sig4
 block0(v0: i64, v1: i64):
     v2 = call fn1(v0)
     v3 = iconst.i64 1
@@ -456,17 +463,13 @@ block0(v0: i64, v1: i64):
     v9 = ireduce.i8 v1
     store.i8 v9, v8
     v10 = iconst.i64 0
-    v11 = call fn4(v5)
-    v12 = call fn1(v5)
-    v13 = iconst.i64 1
-    v14 = iadd v12, v13
-    v15 = call fn2(v5)
-    v16 = iconst.i64 24
-    v17 = call fn3(v16)
-    store.i64 v11, v17
-    store.i64 v14, v17+8
-    store.i64 v15, v17+16
-    return v17
+    v11 = iconst.i64 1
+    v12 = iadd v7, v11
+    v13 = iconst.i64 8
+    v14 = iadd v5, v13
+    store.i64 v12, v14
+    v15 = iconst.i64 0
+    return v5
 }
 
 function %D$$cmp_2fbase$$bufPushBytes(i64, i64, i64) -> i64 tail {
@@ -474,32 +477,24 @@ function %D$$cmp_2fbase$$bufPushBytes(i64, i64, i64) -> i64 tail {
     fn0 = %D$$cmp_2fbase$$bufGrow sig0
     sig1 = (i64) -> i64 tail
     fn1 = %D$$cmp_2fbase$$bufLen sig1
-    sig2 = (i64, i64, i64) -> i64 system_v
-    fn2 = %memcpy sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2fbase$$bufData sig3
-    sig4 = (i64) -> i64 system_v
-    fn4 = %malloc sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %D$$cmp_2fbase$$bufCap sig5
+    sig2 = (i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$bufData sig2
+    sig3 = (i64, i64, i64) -> i64 system_v
+    fn3 = %memcpy sig3
 block0(v0: i64, v1: i64, v2: i64):
     v3 = call fn1(v0)
     v4 = iadd v3, v2
     v5 = call fn0(v0, v4)
-    v6 = call fn3(v5)
+    v6 = call fn2(v5)
     v7 = call fn1(v5)
     v8 = iadd v6, v7
-    v9 = call fn2(v8, v1, v2)
-    v10 = call fn5(v5)
-    v11 = call fn1(v5)
-    v12 = iadd v11, v2
-    v13 = call fn3(v5)
-    v14 = iconst.i64 24
-    v15 = call fn4(v14)
-    store.i64 v10, v15
-    store.i64 v12, v15+8
-    store.i64 v13, v15+16
-    return v15
+    v9 = call fn3(v8, v1, v2)
+    v10 = iadd v7, v2
+    v11 = iconst.i64 8
+    v12 = iadd v5, v11
+    store.i64 v10, v12
+    v13 = iconst.i64 0
+    return v5
 }
 
 function %D$$cmp_2fbase$$bufPushCstr(i64, i64) -> i64 tail {
@@ -691,16 +686,23 @@ function %D$$cmp_2fbase$$listNew(i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %malloc sig0
 block0(v0: i64):
-    v1 = iconst.i64 0
-    v2 = iconst.i64 8
-    v3 = imul v0, v2
-    v4 = call fn0(v3)
-    v5 = iconst.i64 24
-    v6 = call fn0(v5)
-    store.i64 v1, v6
-    store.i64 v0, v6+8
-    store.i64 v4, v6+16
-    return v6
+    v1 = iconst.i64 8
+    v2 = imul v0, v1
+    v3 = call fn0(v2)
+    v4 = iconst.i64 24
+    v5 = call fn0(v4)
+    v6 = iconst.i64 0
+    store.i64 v6, v5
+    v7 = iconst.i64 0
+    v8 = iconst.i64 8
+    v9 = iadd v5, v8
+    store.i64 v0, v9
+    v10 = iconst.i64 0
+    v11 = iconst.i64 16
+    v12 = iadd v5, v11
+    store.i64 v3, v12
+    v13 = iconst.i64 0
+    return v5
 }
 
 function %D$$cmp_2fbase$$listLen(i64) -> i64 tail {
@@ -711,14 +713,18 @@ block0(v0: i64):
 
 function %D$$cmp_2fbase$$listCap(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+8
-    return v1
+    v1 = iconst.i64 8
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2fbase$$listData(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+16
-    return v1
+    v1 = iconst.i64 16
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2fbase$$listGrow(i64, i64) -> i64 tail {
@@ -751,13 +757,15 @@ block2:
     v11 = iconst.i64 8
     v12 = imul v10, v11
     v13 = call fn3(v8, v9, v12)
-    v14 = call fn5(v0)
-    v15 = iconst.i64 24
-    v16 = call fn2(v15)
-    store.i64 v14, v16
-    store.i64 v5, v16+8
-    store.i64 v8, v16+16
-    return v16
+    v14 = iconst.i64 8
+    v15 = iadd v0, v14
+    store.i64 v5, v15
+    v16 = iconst.i64 0
+    v17 = iconst.i64 16
+    v18 = iadd v0, v17
+    store.i64 v8, v18
+    v19 = iconst.i64 0
+    return v0
 }
 
 function %D$$cmp_2fbase$$listPush(i64, i64) -> i64 tail {
@@ -767,10 +775,6 @@ function %D$$cmp_2fbase$$listPush(i64, i64) -> i64 tail {
     fn1 = %D$$cmp_2fbase$$listLen sig1
     sig2 = (i64) -> i64 tail
     fn2 = %D$$cmp_2fbase$$listData sig2
-    sig3 = (i64) -> i64 system_v
-    fn3 = %malloc sig3
-    sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2fbase$$listCap sig4
 block0(v0: i64, v1: i64):
     v2 = call fn1(v0)
     v3 = iconst.i64 1
@@ -783,17 +787,11 @@ block0(v0: i64, v1: i64):
     v10 = iadd v6, v9
     store.i64 v1, v10
     v11 = iconst.i64 0
-    v12 = call fn1(v5)
-    v13 = iconst.i64 1
-    v14 = iadd v12, v13
-    v15 = call fn4(v5)
-    v16 = call fn2(v5)
-    v17 = iconst.i64 24
-    v18 = call fn3(v17)
-    store.i64 v14, v18
-    store.i64 v15, v18+8
-    store.i64 v16, v18+16
-    return v18
+    v12 = iconst.i64 1
+    v13 = iadd v7, v12
+    store.i64 v13, v5
+    v14 = iconst.i64 0
+    return v5
 }
 
 function %D$$cmp_2fbase$$listGet(i64, i64) -> i64 tail {
@@ -16726,49 +16724,49 @@ function %D$$cmp_2fprelude$$injectRcPrelude(i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$rcPrelude
     gv1 = symbol colocated %B$$cmp_2fprelude$$allocExternPrelude
     sig0 = (i64) -> i64 tail
-    fn0 = %D$$cmp_2fparser$$parseUnit sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2flexer$$tokenize sig1
+    fn0 = %D$$cmp_2fprelude$$formsUseImplicitAlloc sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2fprelude$$formsUseExplicitMalloc sig1
     sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2fbase$$cstrLen sig2
-    sig3 = (i64, i64, i64, i64) -> i64 tail
-    fn3 = %D$$cmp_2fprelude$$mergePreludeForms sig3
+    fn2 = %D$$cmp_2fparser$$parseUnit sig2
+    sig3 = (i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2flexer$$tokenize sig3
     sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2fbase$$listLen sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %D$$cmp_2fprelude$$formsUseImplicitAlloc sig5
+    fn4 = %D$$cmp_2fbase$$cstrLen sig4
+    sig5 = (i64, i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2fprelude$$mergePreludeForms sig5
     sig6 = (i64) -> i64 tail
-    fn6 = %D$$cmp_2fprelude$$formsUseExplicitMalloc sig6
+    fn6 = %D$$cmp_2fbase$$listLen sig6
 block0(v0: i64):
-    v1 = symbol_value.i64 gv0
-    v2 = symbol_value.i64 gv0
-    v3 = call fn2(v2)
-    v4 = call fn1(v1, v3)
-    v5 = call fn0(v4)
-    v6 = iconst.i64 0
-    v7 = call fn4(v5)
-    v8 = call fn3(v5, v6, v7, v0)
-    v9 = call fn5(v0)
-    v10 = iconst.i64 1
-    v11 = icmp eq v9, v10
-    v12 = sextend.i64 v11
-    v13 = call fn6(v0)
+    v1 = call fn0(v0)
+    v2 = call fn1(v0)
+    v3 = symbol_value.i64 gv0
+    v4 = symbol_value.i64 gv0
+    v5 = call fn4(v4)
+    v6 = call fn3(v3, v5)
+    v7 = call fn2(v6)
+    v8 = iconst.i64 0
+    v9 = call fn6(v7)
+    v10 = call fn5(v7, v8, v9, v0)
+    v11 = iconst.i64 1
+    v12 = icmp eq v1, v11
+    v13 = sextend.i64 v12
     v14 = iconst.i64 0
-    v15 = icmp eq v13, v14
+    v15 = icmp eq v2, v14
     v16 = sextend.i64 v15
-    v17 = band v12, v16
+    v17 = band v13, v16
     brif v17, block1, block2
 block1:
     v18 = symbol_value.i64 gv1
     v19 = symbol_value.i64 gv1
-    v20 = call fn2(v19)
-    v21 = call fn1(v18, v20)
-    v22 = call fn0(v21)
+    v20 = call fn4(v19)
+    v21 = call fn3(v18, v20)
+    v22 = call fn2(v21)
     v23 = iconst.i64 0
-    v24 = call fn4(v22)
-    return_call fn3(v22, v23, v24, v8)
+    v24 = call fn6(v22)
+    return_call fn5(v22, v23, v24, v10)
 block2:
-    return v8
+    return v10
 }
 
 function %D$$cmp_2fprelude$$mergePreludeForms(i64, i64, i64, i64) -> i64 tail {
@@ -37388,10 +37386,12 @@ function %D$$cmp_2floader$$mlLoadModule(i64, i64, i64, i64, i64, i64, i64, i64) 
     fn14 = %D$$cmp_2floader$$mlModNew sig14
     sig15 = (i64, i64) -> i64 tail
     fn15 = %D$$cmp_2fbase$$listPush sig15
-    sig16 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn16 = %D$$cmp_2floader$$mlScanModuleForms sig16
-    sig17 = (i64) -> i64 tail
-    fn17 = %D$$cmp_2fbase$$listLen sig17
+    sig16 = (i64, i64) -> i64 tail
+    fn16 = %D$$cmp_2floader$$mlPushCopy sig16
+    sig17 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn17 = %D$$cmp_2floader$$mlScanModuleForms sig17
+    sig18 = (i64) -> i64 tail
+    fn18 = %D$$cmp_2fbase$$listLen sig18
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
     v8 = call fn0(v6, v1, v2)
     v9 = iconst.i64 0
@@ -37491,10 +37491,10 @@ block13(v51: i64):
     v72 = iadd v0, v71
     store.i64 v70, v72
     v73 = iconst.i64 0
-    v74 = call fn15(v6, v60)
+    v74 = call fn16(v6, v60)
     v75 = iconst.i64 0
-    v76 = call fn17(v56)
-    v77 = call fn16(v0, v60, v56, v74, v75, v76)
+    v76 = call fn18(v56)
+    v77 = call fn17(v0, v60, v56, v74, v75, v76)
     v78 = iconst.i64 16
     v79 = iadd v0, v78
     v80 = load.i64 v79
@@ -39685,6 +39685,46 @@ block3:
     jump block1(v7, v8, v9, v22, v11, v23, v13)
 }
 
+function %D$$cmp_2floader$$mlPushCopy(i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlPushCopyGo sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listLen sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$listNew sig2
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = call fn1(v0)
+    v4 = call fn1(v0)
+    v5 = iconst.i64 1
+    v6 = iadd v4, v5
+    v7 = call fn2(v6)
+    return_call fn0(v0, v2, v3, v7, v1)
+}
+
+function %D$$cmp_2floader$$mlPushCopyGo(i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbase$$listPush sig0
+    sig1 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlPushCopyGo sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$listGet sig2
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
+    jump block1(v0, v1, v2, v3, v4)
+block1(v5: i64, v6: i64, v7: i64, v8: i64, v9: i64):
+    v10 = icmp eq v6, v7
+    v11 = sextend.i64 v10
+    brif v11, block2, block3
+block2:
+    return_call fn0(v8, v9)
+block3:
+    v12 = iconst.i64 1
+    v13 = iadd v6, v12
+    v14 = call fn2(v5, v6)
+    v15 = call fn0(v8, v14)
+    jump block1(v5, v13, v7, v15, v9)
+}
+
 function %D$$cmp_2floader$$mlEnvAdd(i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2ftypes$$sTag sig0
@@ -39693,7 +39733,7 @@ function %D$$cmp_2floader$$mlEnvAdd(i64, i64) -> i64 tail {
     sig2 = (i64) -> i64 tail
     fn2 = %D$$cmp_2fnames$$isUnderscore sig2
     sig3 = (i64, i64) -> i64 tail
-    fn3 = %D$$cmp_2fbase$$listPush sig3
+    fn3 = %D$$cmp_2floader$$mlPushCopy sig3
     sig4 = (i64, i64) -> i64 tail
     fn4 = %D$$cmp_2floader$$mlPair sig4
     sig5 = (i64) -> i64 tail

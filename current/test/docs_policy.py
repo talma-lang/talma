@@ -1690,6 +1690,28 @@ COMPILER_RESULTS_TOKENS = (
     'no performance claim',
 )
 
+K8_DOC_TOKENS = (
+    'talma_k8',
+    'tiers/talma_k7/',
+    'copy identity 45/45',
+    '62 previous retained tiers',
+    '47 files',
+    '1278610',
+    'fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'K8a',
+    'K8b',
+    'K8c',
+    'K8d',
+    'bounded compiler buffer/list',
+    'T-C1',
+    'T-C2',
+    'T-C3',
+    'T-C4',
+    'T-C5',
+    'no CI timing assertion',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1799,11 +1821,26 @@ def main():
     require_tokens("benchmarks/compiler/RESULTS.md", compiler_results, COMPILER_RESULTS_TOKENS)
     if "skip" not in plan.lower():
         fail("docs/TOOL_LANGUAGE_PLAN.md missing case-insensitive skip statement")
+    for label, text in (
+        ("README", read(root, "README.md")),
+        ("BENCHMARKS.md", benchmarks),
+        ("archive/README.md", archive),
+        ("docs/PERFORMANCE_DISCIPLINE.md", performance),
+        ("docs/TOOL_LANGUAGE_PLAN.md", plan),
+        ("docs/START_HERE.md", start),
+        ("docs/TIERS.md", tiers),
+        ("docs/INDEX.md", index),
+        ("docs/ARCHITECTURE.md", architecture),
+    ):
+        require_tokens(label, text, K8_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
         ("archive/README.md", archive),
         ("docs/PERFORMANCE_DISCIPLINE.md", performance),
+        ("docs/PERFORMANCE_MILESTONE.md", read(root, "docs/PERFORMANCE_MILESTONE.md")),
+        ("docs/PERFORMANCE_BASELINE.md", read(root, "docs/PERFORMANCE_BASELINE.md")),
+        ("docs/PERFORMANCE_PROGRESS.md", read(root, "docs/PERFORMANCE_PROGRESS.md")),
         ("docs/BACKEND_ASSEMBLER_NOTE.md", backend),
         ("docs/TOOL_LANGUAGE_PLAN.md", plan),
         ("docs/FINDINGS.md", findings),
@@ -1833,7 +1870,8 @@ def main():
         f"index tokens={len(INDEX_TOKENS)} "
         f"architecture tokens={len(ARCHITECTURE_TOKENS)} "
         f"compiler_readme tokens={len(COMPILER_README_TOKENS)} "
-        f"compiler_results tokens={len(COMPILER_RESULTS_TOKENS)}"
+        f"compiler_results tokens={len(COMPILER_RESULTS_TOKENS)} "
+        f"k8_doc_tokens={len(K8_DOC_TOKENS)}"
     )
 
 
