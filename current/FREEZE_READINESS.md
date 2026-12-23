@@ -53,12 +53,15 @@ skip `21 errors from 5 contexts` on the k14 probe with +1 error/+1 context
 fault rejection, and benchmark policy within the 10% margin; K16d checks
 findings/docs/root/milestone/progress/workload/license policies positive
 (`rows=79`, `closure=3`, `F079` resolved, `tiers=69`, `k14_pins=54`, 56
-current files, new seed, `LICENSE POLICY OK`, K16 arms) and 12 fire-on-fault
+current files, new seed, `LICENSE POLICY OK`, K16 arms) and 21 fire-on-fault
 arms: wrong F079 status, missing closure token, dropped carried row, stale
-k15 current phrase, stale k14 current phrase, changed F011 carried
-disposition, mutated frozen-pin record rejected by closure, bottleneck, and
-milestone policies, changed license hash, changed frozen-tree hash, and
-mutated root layout token.
+k15 current phrase, stale k14 current phrase and lowercase k14 current phrase,
+live open F079 tracking paragraph, stale F079 stays-open phrase, stale k14
+status phrase, stale k14 current-tier count phrase, stale current-map 68 tier
+count, changed F011 carried disposition, mutated frozen-pin record rejected by
+closure, bottleneck, and milestone policies, changed license hash, changed
+frozen-tree hash, plan missing K16 token, plan stale k14 phrase, progress
+one-module allowlist phrase, and mutated root layout token.
 
 `(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
 the policies, with preserved assertions and thresholds:

@@ -1955,6 +1955,29 @@ K16_STALE_OUTCOME_PHRASES = (
     'The current `talma_k14`',
 )
 
+K16_F079_OPEN_PATTERN = re.compile(
+    r"Open finding `F079`(?:(?!\n\s*\n)[\s\S])*?status `open`"
+)
+
+K16_LIVE_STALE_PATTERNS = (
+    (
+        re.compile(r"(?i)\bthe current tier is `talma_k14`"),
+        "stale k14 current-tier phrase",
+    ),
+    (
+        re.compile(r"(?i)\bstatus for the current tier:\s*`talma_k14`"),
+        "stale k14 current-tier status phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent tier \(`talma_k14`, 54 files\)"),
+        "stale k14 current-tier count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent map holds 68\b"),
+        "stale current-map 68 tier count",
+    ),
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -2009,6 +2032,21 @@ def check_stale_deferred(docs):
         for phrase in STALE_DEFERRED_PHRASES:
             if phrase in text:
                 fail(f"{rel} carries stale deferred phrase: {phrase}")
+
+
+def check_k16_live_stale_docs(docs):
+    for rel, text in docs:
+        if K16_F079_OPEN_PATTERN.search(text):
+            fail(f"{rel} carries stale open F079 tracking paragraph")
+        if "F079 stays open" in text or "`F079` stays open" in text:
+            fail(f"{rel} carries stale F079 stays-open phrase")
+        for pattern, label in K16_LIVE_STALE_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                fail(f"{rel} carries {label}: {match.group(0)}")
+    for rel, text in docs:
+        if rel == "docs/PERFORMANCE_PROGRESS.md" and "one-module allowlist" in text:
+            fail(f"{rel} carries stale one-module allowlist phrase")
 
 
 def check_readme(root):
@@ -2094,11 +2132,10 @@ def main():
         for stale in K14_STALE_OUTCOME_PHRASES:
             if stale in text:
                 fail(f"{label} carries stale k13 current-tier phrase: {stale}")
-        if label != "docs/TOOL_LANGUAGE_PLAN.md":
-            require_tokens(label, text, K16_DOC_TOKENS)
-            for stale in K16_STALE_OUTCOME_PHRASES:
-                if stale in text:
-                    fail(f"{label} carries stale k15 or k14 current-tier phrase: {stale}")
+        require_tokens(label, text, K16_DOC_TOKENS)
+        for stale in K16_STALE_OUTCOME_PHRASES:
+            if stale in text:
+                fail(f"{label} carries stale k15 or k14 current-tier phrase: {stale}")
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2121,6 +2158,7 @@ def main():
     ]
     check_forbidden_role_tokens(live_docs)
     check_stale_deferred(live_docs)
+    check_k16_live_stale_docs(live_docs)
 
     print(
         "DOCS POLICY OK: "

@@ -34134,6 +34134,43 @@ for stale_tier in talma_k15 talma_k14; do
   printf '\nThe current tier is `%s`, the superseded tier wording.\n' "$stale_tier" >> "$SCRATCH/k16d_stale_${stale_tier}_current_phrase/README.md"
   k16d_fault_reject "stale_${stale_tier}_current_phrase" "$REPO/current/test/docs_policy.py" 'carries stale k15 or k14 current-tier phrase'
 done
+k16d_make live_open_f079_status
+printf '\nOpen finding `F079` (`closure:3`, status `open`) is stale.\n' >> "$SCRATCH/k16d_live_open_f079_status/README.md"
+k16d_fault_reject live_open_f079_status "$REPO/current/test/docs_policy.py" 'carries stale open F079 tracking paragraph'
+k16d_make f079_stays_open
+printf '\n`F079` stays open.\n' >> "$SCRATCH/k16d_f079_stays_open/README.md"
+k16d_fault_reject f079_stays_open "$REPO/current/test/docs_policy.py" 'carries stale F079 stays-open phrase'
+k16d_make stale_lowercase_k14_current_phrase
+printf '\nthe current tier is `talma_k14`, the superseded tier wording.\n' >> "$SCRATCH/k16d_stale_lowercase_k14_current_phrase/README.md"
+k16d_fault_reject stale_lowercase_k14_current_phrase "$REPO/current/test/docs_policy.py" 'carries stale k14 current-tier phrase'
+k16d_make stale_k14_status_phrase
+printf '\nStatus for the current tier: `talma_k14`\n' >> "$SCRATCH/k16d_stale_k14_status_phrase/docs/PERFORMANCE_MILESTONE.md"
+k16d_fault_reject stale_k14_status_phrase "$REPO/current/test/docs_policy.py" 'carries stale k14 current-tier status phrase'
+k16d_make stale_k14_current_count
+printf '\ncurrent tier (`talma_k14`, 54 files)\n' >> "$SCRATCH/k16d_stale_k14_current_count/README.md"
+k16d_fault_reject stale_k14_current_count "$REPO/current/test/docs_policy.py" 'carries stale k14 current-tier count phrase'
+k16d_make stale_current_map_68
+printf '\nthe current map holds 68 previous retained tiers.\n' >> "$SCRATCH/k16d_stale_current_map_68/README.md"
+k16d_fault_reject stale_current_map_68 "$REPO/current/test/docs_policy.py" 'carries stale current-map 68 tier count'
+k16d_make plan_missing_k16_token
+python3 - "$SCRATCH/k16d_plan_missing_k16_token/docs/TOOL_LANGUAGE_PLAN.md" <<'PYK16D5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'tiers/talma_k14/' in s
+p.write_text(s.replace('tiers/talma_k14/','tiers/talma_kX/'),encoding='utf-8')
+PYK16D5
+k16d_fault_reject plan_missing_k16_token "$REPO/current/test/docs_policy.py" 'docs/TOOL_LANGUAGE_PLAN.md missing required token: tiers/talma_k14/'
+k16d_make plan_stale_k14_phrase
+printf '\nThe current tier is `talma_k14`, the superseded tier wording.\n' >> "$SCRATCH/k16d_plan_stale_k14_phrase/docs/TOOL_LANGUAGE_PLAN.md"
+k16d_fault_reject plan_stale_k14_phrase "$REPO/current/test/docs_policy.py" 'docs/TOOL_LANGUAGE_PLAN.md carries stale k15 or k14 current-tier phrase'
+k16d_make progress_one_module_allowlist
+python3 - "$SCRATCH/k16d_progress_one_module_allowlist/docs/PERFORMANCE_PROGRESS.md" <<'PYK16D6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'two-module allowlist' in s
+p.write_text(s.replace('two-module allowlist','one-module allowlist'),encoding='utf-8')
+PYK16D6
+k16d_fault_reject progress_one_module_allowlist "$REPO/current/test/docs_policy.py" 'carries stale one-module allowlist phrase'
 k16d_make changed_f011_disposition
 python3 - "$SCRATCH/k16d_changed_f011_disposition/docs/FINDINGS.md" <<'PYK16D4'
 import pathlib, sys
@@ -34197,7 +34234,7 @@ grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k16d_root_fault.out" || fail "(K16d fault
 info "(K16d fault root_layout_token) $(head -1 "$SCRATCH/k16d_root_fault.out")"
 k16dfaults=$((k16dfaults+1))
 if grep -Ev '^[[:space:]]*#' "$REPO/current/check-step.sh" | grep -Eq 'perf_''counter|date ''+''%s|wall-''clock|wall ''clock'; then fail "(K16d) K16 gate carries a timing assertion"; fi
-[ "$k16dfaults" -eq 12 ] || fail "(K16d) fault count is $k16dfaults expected 12"
+[ "$k16dfaults" -eq 21 ] || fail "(K16d) fault count is $k16dfaults expected 21"
 info "(K16d) findings/docs/root/milestone/progress/workload/license positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 resolved; k14_pins=54; LICENSE POLICY OK; current 56 files; new seed; K16 arms present; $k16dfaults fault arms rejected ok"
 ok
 

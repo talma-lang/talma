@@ -2,7 +2,7 @@
 
 ## Status and authority
 
-Status for the current tier: `talma_k14` is the bounded compiler branchless
+Previous retained status: `talma_k14` was the bounded compiler branchless
 select lowering tier on clean `main` commit
 `f25418a9b84b75246e45baef16e42c952beddbc8` (PR #15 `Add AGPL-3.0-only license
 and project intent statement`). It preserves the #15 `AGPL-3.0-only` license
@@ -11,9 +11,9 @@ measurements unchanged from the earlier `talma_k14` branch head
 `7bd8885e94fa6da219506120473cdc637c6648e9`, and enforces the license policy with
 `current/test/license_policy.py` (sha256
 `2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`, `LICENSE
-POLICY OK`). It rotates `talma_k13` into retained `tiers/talma_k13/` (52 files,
-copy identity 52/52; 68 previous retained tiers in the current map), keeps 54
-files in `current/`, changes only `current/lib/cmp/emit.talma` (sha256
+POLICY OK`). It rotated `talma_k13` into retained `tiers/talma_k13/` (52 files,
+copy identity 52/52; 68 previous retained tiers at its freeze), kept 54
+files in its frozen tree, changed only `current/lib/cmp/emit.talma` (sha256
 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
 `current/lib/cmp/bytes.talma` (sha256
 `468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`), keeps
