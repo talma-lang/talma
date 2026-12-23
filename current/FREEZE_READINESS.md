@@ -83,8 +83,11 @@ plus 14.89 s is 702.89 s (observed `check` 697 s), both below the 16-minute
 and 720 s ceilings. The subsequent docs-only outcome-clarification head
 `eb34dcfeb1e5abc9a6f8ff6c90d68b4a6969a816` (run `51335769805`) is also green:
 `check` job 12:46:48Z-12:55:45Z (537 s) and `platform-arm64` job
-12:46:47Z-12:48:29Z (102 s), both below the 960 s and 720 s ceilings. Observed
-arms: K12a checks rotation,
+12:46:47Z-12:48:29Z (102 s), both below the 960 s and 720 s ceilings. The
+follow-up K12d fire-on-fault head `1cd9b5a22afe52e742dbf5f59c362ccf4d97a49e`
+(run `51340976766`) is green: `check` job 13:13:47Z-13:22:48Z (541 s) and
+`platform-arm64` job 13:13:40Z-13:15:31Z (111 s), both below the 960 s and
+720 s ceilings. Observed arms: K12a checks rotation,
 retained k11 copy identity 50/50 and 50 pins, pin counts h1 27 / h2 28 / h3 29 /
 k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 /
 k10 49 / k11 50, the exact 51-file current list, new seed, one-file compiler
