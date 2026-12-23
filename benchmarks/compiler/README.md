@@ -45,13 +45,17 @@ bash benchmarks/compiler/run.sh --check
   timing or writing when the machine is busy.
 - The compiler is built from the seed with `talma_assembler` and `cc` under a
   4 GB vmem cap (`ulimit -v 4000000` / `RLIMIT_AS`), with a 60 s per-process
-  cap (`RLIMIT_CPU` and wall timeout).
+  cap (`RLIMIT_CPU` and a one-shot 60 s wall watchdog that kills the child on
+  expiry). The timed path blocks in `Popen.wait`/`Popen.communicate` with no
+  timeout argument and no sleep polling.
 - The self-compile workload compiles `current/src/compiler.talma` with
   `-I current/lib`. Before timing, the emitted CLIF is compared byte-for-byte
   with the seed using `cmp`. One warm-up and N=9 timed runs use
-  `python3 time.perf_counter` around one process exec; the record reports min,
-  median, max, and population variance, and an empty-process instrument floor
-  from an empty C process under the same instrument.
+  `python3 time.perf_counter` around one process lifecycle with a blocking
+  `Popen` wait and a 60 s `SIGALRM` watchdog kill (no timeout polling); the
+  record reports min, median, max, and population variance, and an
+  empty-process instrument floor from an empty C process under the same
+  instrument.
 - A separate peak-RSS pass runs the compile under `os.fork`/`os.wait4` and
   records `ru_maxrss` (KiB). A separate `LD_PRELOAD` malloc/free interposer
   pass records malloc count, free count, live count, and requested bytes.

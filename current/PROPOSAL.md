@@ -76,7 +76,7 @@ structural call not removed on the target; `T-W4` goals not met under the
 protocol; or any matched compiler benchmark metric regression above 10%.
 
 As-built outcome: the change is confined to `current/lib/cmp/unroll.talma`
-(sha256 `f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71`);
+(sha256 `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`);
 `current/src/compiler.talma` keeps sha256
 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 18
 compiler modules and all eight stdlib modules stay byte-identical to
@@ -84,21 +84,45 @@ compiler modules and all eight stdlib modules stay byte-identical to
 and 50 pins, and `tiers/` holds 66 previous retained tiers. New probe
 `current/test/k12_inline_probe.talma` has expected stdout `K12 PROBE\n` (10
 bytes, write length 10 with the bytes-literal trailing NUL not written) and
-exit 0. `current/frozen.clif` is 1323570 bytes sha256
-`9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5`; fixed point
-from parent seed `tiers/talma_k11/frozen.clif` gives `clif_A` 1322440 bytes
-sha256 `d3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746`,
+exit 0. `current/frozen.clif` is 1324308 bytes sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`; fixed point
+from parent seed `tiers/talma_k11/frozen.clif` gives `clif_A` 1323178 bytes
+sha256 `4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975`,
 `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, and A/B
-self-emit equal to the seed. Measured outcomes: `T-W4` met (`expr_interp`
-median 0.164866 s before to 0.114805 s after, T/C-O2 and T/Rust 1.00x, output
-`64000001 29913`); `T-W1`, `T-W2`, `T-D1`, and `T-D2` stayed met; `T-W3`
-improved to 0.164616 s but remains not met with gap 0.084616 s and ratios
-1.44x/2.55x; `T-W5` and `T-D3` remain not met with gaps in
-`docs/PERFORMANCE_PROGRESS.md`; `T-C1`, `T-C2`, and `T-C5` met with every
-compiler benchmark matched delta within the 10% margin; `T-C3`/`T-C4` remain
-not met under the closed `F049`/`F070` process-lifetime tradeoff. `F079` stays
-open with `rows=79`, `closure=3`, no new findings row, no timing threshold,
-and no CI timing assertion.
+self-emit equal to the seed. The bounded compile-time short-circuit change in
+`unroll.talma` is retained after a scratch comparison against the
+pre-optimization k12 compiler built from seed `46c58096:current/frozen.clif`
+(1323570 bytes, sha256
+`9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5`): emitted CLIF
+from both compilers was byte-identical for `k12_inline_probe.talma`,
+`k11_inline_probe.talma`, `k10_dir_walk_probe.talma`, `k9_compiler_probe.talma`,
+`k8_compiler_probe.talma`, and all five workload sources, and the k12 and k11
+probe stdout/exit matched. The optimization adds no helper definitions.
+
+Pre-correction measured outcomes (polling-quantized runners, preserved as
+historical in `docs/PERFORMANCE_PROGRESS.md` and
+`docs/PERFORMANCE_BASELINE.md`): `T-W4` met (`expr_interp` median 0.164866 s
+before to 0.114805 s after, T/C-O2 and T/Rust 1.00x, output `64000001 29913`);
+`T-W1`, `T-W2`, `T-D1`, and `T-D2` met; `T-W3` improved to 0.164616 s and
+remained not met with gap 0.084616 s and ratios 1.44x/2.55x; `T-W5` and `T-D3`
+remained not met.
+
+Corrected-instrument measured outcomes (blocking `Popen` wait with one-shot
+60 s `SIGALRM` watchdog, no timeout polling): `T-W2` met (`dir_walk` median
+0.011662 s, T/C-O2 1.22x, T/Rust 1.04x), `T-W4` met (`expr_interp` median
+0.085256 s, T/C-O2 0.93x, T/Rust 0.86x), `T-D1`/`T-D2`/`T-D3` met (after
+extended `dir_walk` N=21 median 0.011416 s, ratios 1.18x/1.03x, floor
+separation 14.04x); `T-W1` not met (`literal_search` median 0.186682 s meets
+0.250 s and T/Rust 0.93x meets 1.25x, but T/C-O2 2.04x exceeds 2.00x by 0.04x);
+`T-W3` not met (median 0.138698 s, T/C-O2 1.95x, T/Rust 2.76x); `T-W5` not met
+(median 0.273971 s meets 0.280 s, T/C-O2 1.07x and T/Rust 1.05x exceed 1.05x);
+`T-C1`, `T-C2`, and `T-C5` met with every compiler benchmark matched delta
+within the pre-stated 10% margin and child self-compile median 0.185182 s below
+parent 0.188528 s; `T-C3`/`T-C4` remain not met under the closed `F049`/`F070`
+process-lifetime tradeoff. Gaps, owners, triggers, and falsifiers are in
+`docs/PERFORMANCE_PROGRESS.md`. `F079` stays open with `rows=79`,
+`closure=3`, no new findings row, no timing threshold, and no CI timing
+assertion.
 
 ---
 

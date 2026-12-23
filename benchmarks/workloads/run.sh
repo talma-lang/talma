@@ -27,6 +27,7 @@ import pathlib
 import platform
 import resource
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -91,21 +92,55 @@ def preexec_caps(cap):
     return _set
 
 
+_active_proc = None
+_timeout_hit = False
+
+
+def _alarm_handler(signum, frame):
+    global _timeout_hit
+    proc = _active_proc
+    if proc is None:
+        return
+    if proc.poll() is None:
+        _timeout_hit = True
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+signal.signal(signal.SIGALRM, _alarm_handler)
+
+
 def run_capped(cmd, cap=COMPILE_CAP, stdout=subprocess.DEVNULL,
                stderr=subprocess.PIPE, timeout=TIME_CAP):
+    global _active_proc, _timeout_hit
+    argv = [str(part) for part in cmd]
+    _timeout_hit = False
     try:
-        return subprocess.run(
-            [str(part) for part in cmd],
+        proc = subprocess.Popen(
+            argv,
             stdout=stdout,
             stderr=stderr,
             preexec_fn=preexec_caps(cap),
-            timeout=timeout,
-            check=False,
+            close_fds=True,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise BenchError(f"timeout after {timeout}s: {cmd[0]}") from exc
     except OSError as exc:
         raise BenchError(f"cannot run {cmd[0]}: {exc}") from exc
+    _active_proc = proc
+    signal.setitimer(signal.ITIMER_REAL, timeout)
+    try:
+        if stdout == subprocess.PIPE or stderr == subprocess.PIPE:
+            out, err = proc.communicate()
+        else:
+            proc.wait()
+            out, err = None, None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        _active_proc = None
+    if _timeout_hit:
+        raise BenchError(f"timeout after {timeout}s: {cmd[0]}")
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def quiet_check():
@@ -196,13 +231,11 @@ def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib"):
     clif = scratch / f"{name}.clif"
     obj = scratch / f"{name}.o"
     binary = scratch / name
-    proc = subprocess.run(
+    proc = run_capped(
         [str(compiler), "-I", str(lib), str(src)],
+        cap=COMPILE_CAP,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        preexec_fn=preexec_caps(COMPILE_CAP),
-        timeout=TIME_CAP,
-        check=False,
     )
     if proc.returncode != 0:
         raise BenchError(f"talma compile failed {display(src)}: "
@@ -535,7 +568,7 @@ def run_full(args, seed, wroot, names, out, scratch):
     add("| benchmark run cap | 32 GB vmem (`RLIMIT_AS`, 32000000000 bytes) |")
     add("| compile cap | 4 GB vmem (`RLIMIT_AS`, 4000000000 bytes) |")
     add("| benchmark time cap | 60 s per process (`RLIMIT_CPU` and wall timeout) |")
-    add("| timing instrument | `python3 time.perf_counter` around one exec, one warm-up and N=9 timed runs |")
+    add("| timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling; one warm-up and N=9 timed runs |")
     add(f"| quiet check | {quiet} |")
     add(f"| instrument floor | {floor:.6f} s (empty C process, best of {N}) |")
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")

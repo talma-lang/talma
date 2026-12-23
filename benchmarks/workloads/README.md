@@ -87,8 +87,10 @@ data-structure comparison; `F004` remains `talma_k5` scope. The JSON parser in
   exits nonzero when the machine is busy.
 - Resource caps apply to every process: 32 GB vmem for benchmark runs
   (`RLIMIT_AS`, 32000000000 bytes), 4 GB vmem for compiles (`RLIMIT_AS`,
-  4000000000 bytes), and a 60 s per-process cap (`RLIMIT_CPU` and wall
-  timeout).
+  4000000000 bytes), and a 60 s per-process cap (`RLIMIT_CPU` and a one-shot
+  60 s wall watchdog that kills the child on expiry). The timed path blocks in
+  `Popen.wait`/`Popen.communicate` with no timeout argument and no sleep
+  polling.
 - Peers are built as C with `-O0` and `-O2` (`gcc`) and Rust with `-O`
   (`rustc`). Talma binaries are compiled from the seed compiler with
   `-I stdlib/lib`.
@@ -96,8 +98,9 @@ data-structure comparison; `F004` remains `talma_k5` scope. The JSON parser in
   with `cmp` for every workload and size before any timing; a mismatch aborts
   the run before timing.
 - Timed runs use one warm-up and N=9 timed runs with `python3 time.perf_counter`
-  around one process exec. The record reports minimum, median, and population
-  variance (`statistics.pvariance`); ratios use medians.
+  around one process lifecycle with a blocking `Popen` wait and a 60 s
+  `SIGALRM` watchdog kill (no timeout polling). The record reports minimum,
+  median, and population variance (`statistics.pvariance`); ratios use medians.
 - A separate peak RSS pass uses `os.fork`/`os.wait4` and `ru_maxrss` at the
   largest size for each workload and implementation.
 - The record also reports an empty-process instrument floor and all host,

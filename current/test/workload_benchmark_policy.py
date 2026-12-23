@@ -8,6 +8,7 @@ numeric timing threshold or wall-clock pass/fail rule.
 """
 
 import argparse
+import ast
 import hashlib
 import pathlib
 import re
@@ -30,6 +31,8 @@ RUN_REQUIRED_TOKENS = (
     "os.wait4", "cmp", "-O0", "-O2", 'rustc", "-O"', "5%", "N=9",
     "min", "median", "variance", "32000000000", "4000000000",
     "32 GB", "4 GB", "60 s", "TIME_CAP = 60", "quiet",
+    "signal.setitimer", "SIGALRM", "subprocess.Popen", "proc.wait()",
+    "proc.communicate()",
 )
 
 README_REQUIRED_TOKENS = (
@@ -48,6 +51,7 @@ README_REQUIRED_TOKENS = (
     "tiers/talma_tier23", "archive/arcs/talma_probe_churn/",
     "gcc", "rustc", "python3", "-O0", "-O2", "Rust", "`-O`",
     "output-equality", "cmp", "RLIMIT_AS", "RLIMIT_CPU", "ru_maxrss",
+    "blocking `Popen` wait", "no timeout polling", "SIGALRM",
     "os.fork", "os.wait4", "5% CPU", "N=9", "warm-up", "minimum", "median",
     "population variance", "empty-process", "quiet", "32 GB", "4 GB", "60 s",
     "Instrument limits", "filesystem and page-cache", "one-cell `Stat`",
@@ -119,7 +123,7 @@ BASELINE_TREES = {
     ),
     "benchmarks/compiler": (
         3,
-        "9098946b222d5f97f2d411c81571115d4b9d0200bfb550862b0865340cb5e934",
+        "7524f984c7cd9902ffdf499f3cbb36ab830a922ebe87cc518070c41efc6df834",
     ),
 }
 
@@ -154,6 +158,111 @@ def require_tokens(label, text, tokens):
         wanted = re.sub(r"\s+", " ", token)
         if wanted not in normalized:
             fail(f"{label} missing required token: {token}")
+
+
+def extract_embedded_python(label, text):
+    marker = "<<'PY'\n"
+    start = text.find(marker)
+    if start < 0:
+        fail(f"{label} polling-timeout guard failed: missing embedded python heredoc")
+    start += len(marker)
+    end = text.find("\nPY\n", start)
+    if end < 0:
+        end = text.find("\nPY", start)
+    if end < 0:
+        fail(f"{label} polling-timeout guard failed: unterminated embedded python heredoc")
+    return text[start:end]
+
+
+def guard_polling_instrument(label, py_source):
+    try:
+        tree = ast.parse(py_source, filename=label)
+    except SyntaxError as exc:
+        fail(f"{label} polling-timeout guard failed: python parse error: {exc}")
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for need in ("run_capped", "timed_once"):
+        if need not in funcs:
+            fail(f"{label} polling-timeout guard failed: missing function {need}")
+    time_cap_ok = False
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TIME_CAP":
+                    if isinstance(node.value, ast.Constant) and node.value.value == 60:
+                        time_cap_ok = True
+    if not time_cap_ok:
+        fail(f"{label} polling-timeout guard failed: TIME_CAP = 60 missing")
+
+    def attr_name(call):
+        f = call.func
+        if isinstance(f, ast.Attribute):
+            return f.attr
+        if isinstance(f, ast.Name):
+            return f.id
+        return ""
+
+    def full_name(call):
+        try:
+            return ast.unparse(call.func)
+        except Exception:
+            return attr_name(call)
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = attr_name(node)
+        name = full_name(node)
+        kws = {kw.arg for kw in node.keywords if kw.arg}
+        if name == "subprocess.run" and "timeout" in kws:
+            fail(
+                f"{label} polling-timeout guard failed: subprocess.run with timeout= "
+                f"at line {node.lineno}"
+            )
+        if fn in ("wait", "communicate") and (node.args or kws):
+            fail(
+                f"{label} polling-timeout guard failed: {fn} with arguments "
+                f"at line {node.lineno}"
+            )
+        if fn == "sleep":
+            fail(
+                f"{label} polling-timeout guard failed: sleep call at line {node.lineno}"
+            )
+
+    def calls_in(func_name):
+        rows = []
+        for node in ast.walk(funcs[func_name]):
+            if isinstance(node, ast.Call):
+                rows.append((attr_name(node), full_name(node)))
+        return rows
+
+    if "_alarm_handler" not in funcs:
+        fail(f"{label} polling-timeout guard failed: missing _alarm_handler watchdog")
+    handler_calls = calls_in("_alarm_handler")
+    if "kill" not in {a for a, _ in handler_calls}:
+        fail(f"{label} polling-timeout guard failed: watchdog missing kill")
+    all_calls = [
+        (attr_name(n), full_name(n))
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+    ]
+    if "signal.signal" not in {f for _, f in all_calls}:
+        fail(f"{label} polling-timeout guard failed: missing signal.signal handler registration")
+    run_calls = calls_in("run_capped")
+    timed_calls = calls_in("timed_once")
+    run_attrs = {a for a, _ in run_calls}
+    run_full = {f for _, f in run_calls}
+    if "Popen" not in run_attrs:
+        fail(f"{label} polling-timeout guard failed: run_capped missing Popen")
+    if "signal.setitimer" not in run_full:
+        fail(f"{label} polling-timeout guard failed: run_capped missing signal.setitimer watchdog")
+    if not ({"wait", "communicate"} & run_attrs):
+        fail(f"{label} polling-timeout guard failed: run_capped missing blocking wait")
+    timed_attrs = {a for a, _ in timed_calls}
+    timed_full = {f for _, f in timed_calls}
+    if "run_capped" not in timed_attrs:
+        fail(f"{label} polling-timeout guard failed: timed_once missing run_capped call")
+    if "time.perf_counter" not in timed_full:
+        fail(f"{label} polling-timeout guard failed: timed_once missing time.perf_counter")
 
 
 def check_thresholds(label, text):
@@ -227,6 +336,16 @@ def main():
     run_text = read(root, "benchmarks/workloads/run.sh")
     require_tokens("benchmarks/workloads/run.sh", run_text, RUN_REQUIRED_TOKENS)
     check_thresholds("benchmarks/workloads/run.sh", run_text)
+    guard_polling_instrument(
+        "benchmarks/workloads/run.sh",
+        extract_embedded_python("benchmarks/workloads/run.sh", run_text),
+    )
+    dir_walk_text = read(root, "current/test/dir_walk_extended.py")
+    if "signal.setitimer" not in dir_walk_text or "TIME_CAP = 60" not in dir_walk_text:
+        fail(
+            "current/test/dir_walk_extended.py missing blocking wait watchdog tokens"
+        )
+    guard_polling_instrument("current/test/dir_walk_extended.py", dir_walk_text)
 
     readme = read(root, "benchmarks/workloads/README.md")
     require_tokens("benchmarks/workloads/README.md", readme, README_REQUIRED_TOKENS)
@@ -269,6 +388,7 @@ def main():
     print(
         "WORKLOAD BENCHMARK POLICY OK: "
         f"run=executable bash_n=ok run_tokens={len(RUN_REQUIRED_TOKENS)} "
+        f"polling_guard=ok "
         f"readme_tokens={len(README_REQUIRED_TOKENS)} "
         f"results_sections={len(RESULTS_SECTIONS)} "
         f"results_tokens={len(RESULTS_REQUIRED_TOKENS)} "

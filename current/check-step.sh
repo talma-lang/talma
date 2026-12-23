@@ -269,7 +269,7 @@ k11_expected_compiler_check() { # $1=rootdir with current, $2=diagnostic label
   if [ ! -f "$seed" ]; then echo "$label: missing current/frozen.clif" >&2; return 1; fi
   ssize=$(wc -c < "$seed" | tr -d ' ')
   shash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$ssize" -ne 1323570 ] || [ "$shash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$ssize" -ne 1324308 ] || [ "$shash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "$label: current seed size=$ssize sha256=$shash" >&2; return 1
   fi
   while read -r want file; do
@@ -295,7 +295,7 @@ ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160 lib/cmp/prelude
 daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711 lib/cmp/reuse.talma
 255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39 lib/cmp/typecheck.talma
 26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb lib/cmp/types.talma
-f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71 lib/cmp/unroll.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5 lib/cmp/unroll.talma
 K11COMPILERHASHES
   return 0
 }
@@ -358,7 +358,7 @@ k11_tree_hashes_check() { # $1=tree with src/lib/frozen.clif, $2=diagnostic labe
   if [ ! -f "$tree/frozen.clif" ]; then echo "$label: missing frozen.clif" >&2; return 1; fi
   ssize=$(wc -c < "$tree/frozen.clif" | tr -d ' ')
   shash=$(sha256sum "$tree/frozen.clif" | awk '{print $1}')
-  if [ "$ssize" -ne 1323570 ] || [ "$shash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$ssize" -ne 1324308 ] || [ "$shash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "$label: seed size=$ssize sha256=$shash" >&2; return 1
   fi
   while read -r want file; do
@@ -384,7 +384,7 @@ ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160 lib/cmp/prelude
 daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711 lib/cmp/reuse.talma
 255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39 lib/cmp/typecheck.talma
 26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb lib/cmp/types.talma
-f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71 lib/cmp/unroll.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5 lib/cmp/unroll.talma
 K11TREEHASHES
   return 0
 }
@@ -24125,15 +24125,15 @@ for rel in src/compiler.talma lib/cmp/base.talma lib/cmp/bytes.talma lib/cmp/typ
   [ "$H3HSHA" = "$H3H2SHA" ] || fail "(K2a copy identity) sha differs for $rel: $H3HSHA expected $H3H2SHA"
 done
 H3SEEDSIZE=$(wc -c < "$H3SEED" | tr -d ' ')
-[ "$H3SEEDSIZE" -eq 1323570 ] || fail "(K3a) k8 seed size is $H3SEEDSIZE expected 1323570"
+[ "$H3SEEDSIZE" -eq 1324308 ] || fail "(K3a) k8 seed size is $H3SEEDSIZE expected 1324308"
 H3SEEDHASH=$(sha256sum "$H3SEED" | awk '{print $1}')
-[ "$H3SEEDHASH" = "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ] || fail "(K3a) k8 seed sha256 is $H3SEEDHASH"
+[ "$H3SEEDHASH" = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ] || fail "(K3a) k8 seed sha256 is $H3SEEDHASH"
 H3P2SEED="$ROOT/talma_k2/frozen.clif"
 H3P2ACTUAL=$(wc -c < "$H3P2SEED" | tr -d ' ')
 [ "$H3P2ACTUAL" -eq 1266105 ] || fail "(K3a) parent k2 seed size is $H3P2ACTUAL expected 1266105"
 [ "$(sha256sum "$H3P2SEED" | awk '{print $1}')" = "38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27" ] || fail "(K3a) parent k2 seed hash differs"
 H3DELTA=$((H3SEEDSIZE - H3P2ACTUAL))
-[ "$H3DELTA" -eq 57465 ] || fail "(K3a) k9 seed delta vs k2 is $H3DELTA expected 57465"
+[ "$H3DELTA" -eq 58203 ] || fail "(K3a) k9 seed delta vs k2 is $H3DELTA expected 58203"
 cmp -s "$H3SEED" "$H3P2SEED" && fail "(K3a) k5 seed unexpectedly equals parent k2 seed"
 [ "$(sha256sum "$ROOT/talma_k12/lib/cmp/base.talma" | awk '{print $1}')" = "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6" ] || fail "(K3a) k9 base.talma hash differs"
 [ "$(sha256sum "$ROOT/talma_k12/lib/cmp/prelude.talma" | awk '{print $1}')" = "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160" ] || fail "(K3a) k9 prelude.talma hash differs"
@@ -24152,7 +24152,7 @@ H3SRCSIZE=$(wc -c < "$H3SRC_ROOT" | tr -d ' ')
 [ "$H3SRCSIZE" -eq 5271 ] || fail "(K3a) k3 source root size is $H3SRCSIZE expected 5271"
 H3SRCHASH=$(sha256sum "$H3SRC_ROOT" | awk '{print $1}')
 [ "$H3SRCHASH" = "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212" ] || fail "(K3a) k3 source root sha256 is $H3SRCHASH"
-[ "$(sha256sum "$ROOT/talma_k12/lib/cmp/unroll.talma" | awk '{print $1}')" = "f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71" ] || fail "(K3a) k11 unroll.talma hash differs"
+[ "$(sha256sum "$ROOT/talma_k12/lib/cmp/unroll.talma" | awk '{print $1}')" = "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5" ] || fail "(K3a) k11 unroll.talma hash differs"
 cmp -s "$ROOT/talma_k2/lib/cmp/unroll.talma" "$ROOT/talma_k12/lib/cmp/unroll.talma" && fail "(K3a) unroll.talma unexpectedly equals talma_k2 source"
 cmp -s "$SCRATCH/h3_self.clif" "$H3SEED" || fail "(K3a) k3 self-reproduction differs from current k3 seed"
 cmp -s "$SCRATCH/h3_self.clif" "$SCRATCH/clif_B" || fail "(K3a) k3 self-emit differs from clif_B"
@@ -25962,7 +25962,7 @@ k2_current_seed_check() { # $1=tree dir
   [ -f "$seed" ] || { echo "K2 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K2 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -26376,7 +26376,7 @@ k3_current_seed_check() { # $1=tree dir
   [ -f "$seed" ] || { echo "K3 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K3 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -26842,7 +26842,7 @@ k4_current_seed_check() { # $1=tree dir
   [ -f "$seed" ] || { echo "K4 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K4 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -27010,9 +27010,9 @@ python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k4_docs_positive.out" 2>&1 ||
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k4_root_positive.out" 2>&1 || fail "(K4d) root hygiene failed: $(cat "$SCRATCH/k4_root_positive.out")"
 grep -Fq 'tiers=66 arcs=5' "$SCRATCH/k4_root_positive.out" || fail "(K4d) root hygiene tier/arc count differs"
 cat > "$SCRATCH/k4_frozen_pins.txt" <<'PINK4F'
-3da8fe9b268d0b76d45a3ea3ab1d2f256aef4afb5dd4c299b47d156e3e2a1dba  benchmarks/compiler/README.md
+adfc39f9e3c964673a92ee7b9ea33098e535f13930896024d1da51eb19340209  benchmarks/compiler/README.md
 4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b  benchmarks/compiler/RESULTS.md
-2a941817476fd7a21a83f350f512f17b38ee6204af2546931f59fa2361e99583  benchmarks/compiler/run.sh
+8b2df937181349d74a2e74be5b5e6a34e58a16a7fe0c5bac3ce40aa378c0390c  benchmarks/compiler/run.sh
 96398cd7978a34bc4671be1dab3b5a2a830d3407d64183d4bae04c0259961870  benchmarks/strings/README.md
 a47036f076423924631092c304d4c6f456d6237a12e24e12be39e32a1ecd8c78  benchmarks/strings/RESULTS.md
 0ea84fc2087d72635876c4d542b6a4462cf3cb0f34e28ea1530c4b1a22a9a721  benchmarks/strings/run.sh
@@ -27233,7 +27233,7 @@ k5_current_seed_check() {
   [ -f "$seed" ] || { echo "K5 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K5 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -27721,7 +27721,7 @@ k6_current_seed_check() { # $1=tree dir
   [ -f "$seed" ] || { echo "K6 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K6 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -28301,7 +28301,7 @@ k7_current_seed_check() {
   [ -f "$seed" ] || { echo "K7 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K7 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -28782,7 +28782,7 @@ k8_current_seed_check() {
   [ -f "$seed" ] || { echo "K8 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K8 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -28854,7 +28854,7 @@ set +e; k8_k7_pins_check "$SCRATCH/k8_k7_pin_fault" > "$SCRATCH/k8_k7_pin_fault.
 [ "$k8pirc" -ne 0 ] || fail "(K8a fault k7_pin_drift) passed mutated retained k7 pin"
 grep -Fq 'K8 K7 PIN FAIL' "$SCRATCH/k8_k7_pin_fault.out" || fail "(K8a fault k7_pin_drift) missing diagnostic"
 info "(K8a fault k7_pin_drift) $(head -1 "$SCRATCH/k8_k7_pin_fault.out")"
-info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, current exact 51-file list, current seed 1323570 bytes sha256 17b9308d..., k11 compiler source pin list (compiler.talma and unroll.talma changed, 17 unchanged modules), clif_A != clif_B with clif_B == clif_C == current/frozen.clif and self-emit equal, five fault arms rejected ok"
+info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 51-file list, current seed/clif_B 1324308 bytes sha256 4f262759..., clif_A 1323178 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, five fault arms rejected ok"
 ok
 
 step "(K8b) compiler benchmark policy positive, before-failing baseline, and fire-on-fault arms"
@@ -29394,7 +29394,7 @@ k9_current_seed_check() {
   [ -f "$seed" ] || { echo "K9 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K9 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -29561,7 +29561,7 @@ set +e; k9_k8_pins_check "$SCRATCH/k9_k8_pin_fault" > "$SCRATCH/k9_k8_pin_fault.
 [ "$k9pirc" -ne 0 ] || fail "(K9a fault k8_pin_drift) passed mutated retained k8 pin"
 grep -Fq 'K9 K8 PIN FAIL' "$SCRATCH/k9_k8_pin_fault.out" || fail "(K9a fault k8_pin_drift) missing diagnostic"
 info "(K9a fault k8_pin_drift) $(head -1 "$SCRATCH/k9_k8_pin_fault.out")"
-info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, current exact 51-file list, current seed 1323570 bytes sha256 17b9308d..., allowlist two changed modules plus 17 unchanged, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
+info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 51-file list, current seed/clif_B 1324308 bytes sha256 4f262759..., clif_A 1323178 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
 ok
 
 step "(K9b) compiler benchmark policy positive, before-failing baseline, 10% margin, and fire-on-fault arms"
@@ -29627,7 +29627,8 @@ make("unchanged_allowed_source", lambda d: shutil.copy2(d/"tiers/talma_k11/lib/c
 make("frozen_baseline", lambda d: append_file(d,"tiers/talma_k1/frozen.clif",b"\n"))
 make("timing_threshold", lambda d: append_file(d,"current/COMPILER_BENCHMARK.md",b"\nTiming threshold: 1.5 s must be met.\n"))
 make("parent_equals_child", lambda d: shutil.copy2(d/"tiers/talma_k11/frozen.clif", d/"current/frozen.clif"))
-make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.214790 | 0.214823 | 0.000033 | +0.02% |","| self-compile median wall time (s) | 0.214790 | 0.250000 | 0.035210 | +16.39% |")))
+make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.188528 | 0.185182 | -0.003347 | -1.78% |","| self-compile median wall time (s) | 0.188528 | 0.250000 | 0.061472 | +32.61% |")))
+make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.188528 | 0.185182 | -0.003347 | -1.78% |","| self-compile median wall time (s) | 0.185182 | 0.188528 | 0.003346 | +1.81% |")))
 PYK9B
 k9bfaults=0
 for f in "$SCRATCH/k9b_cases"/*; do
@@ -29641,8 +29642,8 @@ for f in "$SCRATCH/k9b_cases"/*; do
   info "(K9b fault $case) $(head -1 "$SCRATCH/k9b_$case.out")"
   k9bfaults=$((k9bfaults+1))
 done
-[ "$k9bfaults" -eq 11 ] || fail "(K9b) fault count is $k9bfaults expected 11"
-info "(K9b) $(cat "$SCRATCH/k9b_positive.out"); before-failing k8-like baseline rejected; $k9bfaults mutation faults including both allowlist directions and 10% margin rejected ok"
+[ "$k9bfaults" -eq 12 ] || fail "(K9b) fault count is $k9bfaults expected 12"
+info "(K9b) $(cat "$SCRATCH/k9b_positive.out"); before-failing k8-like baseline rejected; $k9bfaults mutation faults including both allowlist directions, 10% margin, and child>parent ordering rejected ok"
 ok
 
 step "(K9c) K9 probe CLIF/output, interposer counts, Valgrind, before-failing, and fault compilers"
@@ -30160,7 +30161,7 @@ k10_current_seed_check() {
   [ -f "$seed" ] || { echo "K10 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K10 CURRENT SEED FAIL: size=$size sha256=$hash" >&2
     return 1
   fi
@@ -30288,7 +30289,7 @@ grep -Fq 'K10 K9 PIN FAIL' "$SCRATCH/k10_k9_pin_fault.out" || fail "(K10a fault 
 info "(K10a fault k9_pin_drift) $(head -1 "$SCRATCH/k10_k9_pin_fault.out")"
 k10afaults=$((k10afaults+1))
 [ "$k10afaults" -eq 6 ] || fail "(K10a) fault count is $k10afaults expected 6"
-info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, current exact 51-file list, current seed 1323570 bytes sha256 17b9308d..., k11 compiler source allowlist (compiler.talma and unroll.talma changed, 17 unchanged modules) and seed check, all eight stdlib hashes pinned, clif_A != clif_B with clif_B == clif_C == current/frozen.clif and self-emit equal, workloads --check ok, six fault arms rejected ok"
+info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 51-file list, current seed/clif_B 1324308 bytes sha256 4f262759..., clif_A 1323178 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules and seed check, all eight stdlib hashes pinned, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, workloads --check ok, six fault arms rejected ok"
 ok
 
 step "(K10b) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault"
@@ -30693,7 +30694,7 @@ ok
 # ============================================================================
 # talma_k12: bounded compiler post-RC leaf-call inlining tier, arms K11a-K11d.
 # ============================================================================
-step "(K11a) rotation, retained k10 copy/pins, pin counts, current 50-file list, allowlist, stdlib, fixed point, checks, faults"
+step "(K11a) rotation, retained k10 copy/pins, pin counts, current 51-file list, final k12 allowlist, stdlib, fixed point, checks, faults"
 cat > "$SCRATCH/k11_k10_pins.txt" <<'K11PINS'
 5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k10/BOTTLENECK_RESULTS.md
 2a45160aa8c4d75b0c8a5ca8513f7ace9e1f22a94b03791285f6a6cea62031e7  tiers/talma_k10/COMPILER_BENCHMARK.md
@@ -30905,7 +30906,7 @@ k11_current_seed_check() {
   [ -f "$seed" ] || { echo "K11 CURRENT SEED FAIL: missing frozen.clif" >&2; return 1; }
   size=$(wc -c < "$seed" | tr -d ' ')
   hash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$size" -ne 1323570 ] || [ "$hash" != "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ]; then
+  if [ "$size" -ne 1324308 ] || [ "$hash" != "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ]; then
     echo "K11 CURRENT SEED FAIL: size=$size sha256=$hash" >&2; return 1
   fi
   return 0
@@ -30972,12 +30973,12 @@ cmp -s "$SCRATCH/h3_self.clif" "$REPO/current/frozen.clif" || fail "(K11a) B sel
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(K11a) clif_A == clif_B active-pass check failed"
 K11ACLIFFASIZE=$(wc -c < "$SCRATCH/clif_A" | tr -d ' ')
 K11ACLIFFASHA=$(sha256sum "$SCRATCH/clif_A" | awk '{print $1}')
-[ "$K11ACLIFFASIZE" -eq 1322440 ] || fail "(K11a) clif_A size is $K11ACLIFFASIZE expected 1322440"
-[ "$K11ACLIFFASHA" = "d3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746" ] || fail "(K11a) clif_A sha256 is $K11ACLIFFASHA"
+[ "$K11ACLIFFASIZE" -eq 1323178 ] || fail "(K11a) clif_A size is $K11ACLIFFASIZE expected 1323178"
+[ "$K11ACLIFFASHA" = "4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975" ] || fail "(K11a) clif_A sha256 is $K11ACLIFFASHA"
 K11BCLIFFSIZE=$(wc -c < "$SCRATCH/clif_B" | tr -d ' ')
 K11BCLIFFSHA=$(sha256sum "$SCRATCH/clif_B" | awk '{print $1}')
-[ "$K11BCLIFFSIZE" -eq 1323570 ] || fail "(K11a) clif_B size is $K11BCLIFFSIZE expected 1323570"
-[ "$K11BCLIFFSHA" = "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ] || fail "(K11a) clif_B sha256 is $K11BCLIFFSHA"
+[ "$K11BCLIFFSIZE" -eq 1324308 ] || fail "(K11a) clif_B size is $K11BCLIFFSIZE expected 1324308"
+[ "$K11BCLIFFSHA" = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ] || fail "(K11a) clif_B sha256 is $K11BCLIFFSHA"
 if [ ! -s "$SCRATCH/k10a_wlcheck.out" ]; then
   timeout 120 bash "$ROOT/benchmarks/workloads/run.sh" --check > "$SCRATCH/k10a_wlcheck.out" 2>&1 || fail "(K11a) workloads run.sh --check failed"
 fi
@@ -31009,7 +31010,7 @@ set +e; k11_k10_pins_check "$SCRATCH/k11_k10_pin_fault" > "$SCRATCH/k11_k10_pin_
 grep -Fq 'K11 K10 PIN FAIL' "$SCRATCH/k11_k10_pin_fault.out" || fail "(K11a fault k10_pin_drift) missing diagnostic"
 set +e; cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" >/dev/null 2>&1; k11oldfp=$?; set -e
 [ "$k11oldfp" -ne 0 ] || fail "(K11a fault fixed_point_clif_A_eq_B) old clif_A == clif_B rule accepted active-pass compiler"
-info "(K11a) retained talma_k10 copy identity 49/49 and pins 49/49; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49; current exact 51-file list; seed 1323570 bytes sha256 17b9308d...; clif_A 1322440 bytes sha256 5453c912... != clif_B 1323570 bytes sha256 17b9308d...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist two changed modules plus 17 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; seven fault arms rejected ok"
+info "(K11a) retained talma_k10 copy identity 49/49 and pins 49/49; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49; retained talma_k11 copy identity 50/50 and pins 50/50; current exact 51-file list; current seed/clif_B 1324308 bytes sha256 4f262759...; clif_A 1323178 bytes sha256 4fa70ef5... != clif_B 1324308 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules; all eight stdlib hashes unchanged; compiler and workload --check ok; seven fault arms rejected ok"
 ok
 
 step "(K11b) structural inlining guard positive, before-failing, disabled-inlining fault compiler, compiler benchmark policy"
@@ -31091,7 +31092,7 @@ set +e; python3 -B "$SCRATCH/k11b_guard.py" literal "$SCRATCH/k11b_lit_fault.cli
 grep -Fq 'K11B STRUCTURAL FAIL:' "$SCRATCH/k11b_guard_fault.out" || fail "(K11b fault disabled inlining) missing diagnostic"
 python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$SCRATCH/k11b_bench_positive.out" 2>&1 || fail "(K11b) compiler benchmark policy failed"
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k11b_bench_positive.out" || fail "(K11b) compiler benchmark policy output differs"
-for case in parent_seed_file parent_hash_record delta_row record_source_hash parent_equals_child margin_regression timing_threshold; do
+for case in parent_seed_file parent_hash_record delta_row record_source_hash parent_equals_child margin_regression ordering_regression timing_threshold; do
   [ -d "$SCRATCH/k9b_cases/$case" ] || fail "(K11b) inherited fault case missing: $case"
   set +e; python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k9b_cases/$case" > "$SCRATCH/k11b_case_$case.out" 2>&1; k11bcr=$?; set -e
   [ "$k11bcr" -ne 0 ] || fail "(K11b fault $case) compiler benchmark policy passed mutated tree"
@@ -31379,12 +31380,12 @@ cmp -s "$SCRATCH/clif_B" "$REPO/current/frozen.clif" || fail "(K12a) clif_B diff
 cmp -s "$SCRATCH/h3_self.clif" "$REPO/current/frozen.clif" || fail "(K12a) B self-emit differs from current/frozen.clif"
 K12ACLIFFASIZE=$(wc -c < "$SCRATCH/clif_A" | tr -d ' ')
 K12ACLIFFASHA=$(sha256sum "$SCRATCH/clif_A" | awk '{print $1}')
-[ "$K12ACLIFFASIZE" -eq 1322440 ] || fail "(K12a) clif_A size is $K12ACLIFFASIZE expected 1322440"
-[ "$K12ACLIFFASHA" = "d3c10a435a977c96582883d6f8496be03d01287a344012b4c5d6f47aba1be746" ] || fail "(K12a) clif_A sha256 is $K12ACLIFFASHA"
+[ "$K12ACLIFFASIZE" -eq 1323178 ] || fail "(K12a) clif_A size is $K12ACLIFFASIZE expected 1323178"
+[ "$K12ACLIFFASHA" = "4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975" ] || fail "(K12a) clif_A sha256 is $K12ACLIFFASHA"
 K12BCLIFFSIZE=$(wc -c < "$SCRATCH/clif_B" | tr -d ' ')
 K12BCLIFFSHA=$(sha256sum "$SCRATCH/clif_B" | awk '{print $1}')
-[ "$K12BCLIFFSIZE" -eq 1323570 ] || fail "(K12a) clif_B size is $K12BCLIFFSIZE expected 1323570"
-[ "$K12BCLIFFSHA" = "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5" ] || fail "(K12a) clif_B sha256 is $K12BCLIFFSHA"
+[ "$K12BCLIFFSIZE" -eq 1324308 ] || fail "(K12a) clif_B size is $K12BCLIFFSIZE expected 1324308"
+[ "$K12BCLIFFSHA" = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3" ] || fail "(K12a) clif_B sha256 is $K12BCLIFFSHA"
 k12a_active_pass_check() { # $1 clifA $2 clifB -> fail if equal
   if cmp -s "$1" "$2"; then echo "K12 ACTIVE PASS FAIL: clif_A == clif_B" >&2; return 1; fi
   return 0
@@ -31401,7 +31402,7 @@ grep -Fq 'WORKLOAD BENCHMARK CHECK OK: workloads=5 sizes=3 output=byte-equal no 
 if [ ! -s "$SCRATCH/k11a_compcheck.out" ]; then
   timeout 120 bash "$ROOT/benchmarks/compiler/run.sh" --check > "$SCRATCH/k11a_compcheck.out" 2>&1 || fail "(K12a) compiler run.sh --check failed"
 fi
-grep -Fq 'COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed (1323570 bytes, sha256 9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5)' "$SCRATCH/k11a_compcheck.out" || fail "(K12a) compiler --check output differs"
+grep -Fq 'COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed (1324308 bytes, sha256 4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3)' "$SCRATCH/k11a_compcheck.out" || fail "(K12a) compiler --check output differs"
 # fire-on-fault arms
 rm -rf "$SCRATCH/k12a_cur_extra"; mkdir -p "$SCRATCH/k12a_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k12a_cur_extra/"; printf 'extra\n' > "$SCRATCH/k12a_cur_extra/extra.txt"
 set +e; k11_current_list_check "$SCRATCH/k12a_cur_extra" > "$SCRATCH/k12a_cur_extra.out" 2>&1; k12a1=$?; set -e
@@ -31448,7 +31449,62 @@ rm -rf "$SCRATCH/k12a_revert_seed_root"; mkdir -p "$SCRATCH/k12a_revert_seed_roo
 set +e; k11_current_seed_check "$SCRATCH/k12a_revert_seed_root/current" > "$SCRATCH/k12a_revert_seed_reject.out" 2>&1; k12a8=$?; set -e
 [ "$k12a8" -ne 0 ] || fail "(K12a fault revert_to_k11) seed guard accepted tiers/talma_k11/frozen.clif as current seed"
 grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k12a_revert_seed_reject.out" || fail "(K12a fault revert_to_k11) missing seed diagnostic"
-info "(K12a) retained talma_k11 copy identity 50/50 and pins 50/50; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50; current exact 51-file list; seed 1323570 bytes sha256 9c46936c...; clif_A 1322440 bytes sha256 d3c10a43... != clif_B 1323570 bytes sha256 9c46936c...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist one changed module (unroll.talma) plus 18 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; nine fault arms rejected ok"
+# instrument polling-timeout guard positive and fire-on-fault arms
+rm -rf "$SCRATCH/k12a_instr_comp_base"; mkdir -p "$SCRATCH/k12a_instr_comp_base/benchmarks" "$SCRATCH/k12a_instr_comp_base/tiers"
+cp -a "$REPO/benchmarks/compiler" "$SCRATCH/k12a_instr_comp_base/benchmarks/"
+cp -a "$REPO/tiers/talma_k1" "$SCRATCH/k12a_instr_comp_base/tiers/"
+cp -a "$REPO/tiers/talma_k11" "$SCRATCH/k12a_instr_comp_base/tiers/"
+cp -a "$REPO/current" "$SCRATCH/k12a_instr_comp_base/current"
+python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k12a_instr_comp_base" > "$SCRATCH/k12a_instr_comp_base.out" 2>&1 || fail "(K12a instrument) compiler benchmark policy failed on scratch baseline: $(cat "$SCRATCH/k12a_instr_comp_base.out")"
+grep -Fq 'polling_guard=ok' "$SCRATCH/k12a_instr_comp_base.out" || fail "(K12a instrument) compiler policy missing polling_guard=ok"
+cp -a "$SCRATCH/k12a_instr_comp_base" "$SCRATCH/k12a_instr_comp_fault"
+python3 - "$SCRATCH/k12a_instr_comp_fault/benchmarks/compiler/run.sh" <<'PYK12INSTRCOMP'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding="utf-8")
+old = "    proc = run_capped(cmd, timeout=TIME_CAP)\n"
+new = "    proc = subprocess.run([str(part) for part in cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIME_CAP, check=False)\n"
+assert old in s
+p.write_text(s.replace(old, new, 1), encoding="utf-8")
+PYK12INSTRCOMP
+set +e; python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k12a_instr_comp_fault" > "$SCRATCH/k12a_instr_comp_fault.out" 2>&1; k12aIf=$?; set -e
+[ "$k12aIf" -ne 0 ] || fail "(K12a fault instrument_compiler_polling) compiler policy accepted polling timeout wait"
+grep -Fq 'COMPILER BENCHMARK POLICY FAIL: benchmarks/compiler/run.sh polling-timeout guard failed: subprocess.run with timeout=' "$SCRATCH/k12a_instr_comp_fault.out" || fail "(K12a fault instrument_compiler_polling) missing diagnostic"
+info "(K12a fault instrument_compiler_polling) $(head -1 "$SCRATCH/k12a_instr_comp_fault.out")"
+rm -rf "$SCRATCH/k12a_instr_wl_base"; mkdir -p "$SCRATCH/k12a_instr_wl_base/benchmarks" "$SCRATCH/k12a_instr_wl_base/tiers/talma_k4" "$SCRATCH/k12a_instr_wl_base/current/test"
+cp -a "$REPO/benchmarks/workloads" "$SCRATCH/k12a_instr_wl_base/benchmarks/"
+cp -a "$REPO/benchmarks/strings" "$SCRATCH/k12a_instr_wl_base/benchmarks/"
+cp -a "$REPO/benchmarks/compiler" "$SCRATCH/k12a_instr_wl_base/benchmarks/"
+cp -a "$REPO/tiers/talma_k4/frozen.clif" "$SCRATCH/k12a_instr_wl_base/tiers/talma_k4/frozen.clif"
+cp -a "$REPO/current/test/dir_walk_extended.py" "$SCRATCH/k12a_instr_wl_base/current/test/dir_walk_extended.py"
+python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$SCRATCH/k12a_instr_wl_base" > "$SCRATCH/k12a_instr_wl_base.out" 2>&1 || fail "(K12a instrument) workload benchmark policy failed on scratch baseline: $(cat "$SCRATCH/k12a_instr_wl_base.out")"
+grep -Fq 'polling_guard=ok' "$SCRATCH/k12a_instr_wl_base.out" || fail "(K12a instrument) workload policy missing polling_guard=ok"
+cp -a "$SCRATCH/k12a_instr_wl_base" "$SCRATCH/k12a_instr_wl_fault"
+python3 - "$SCRATCH/k12a_instr_wl_fault/benchmarks/workloads/run.sh" <<'PYK12INSTRWL'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding="utf-8")
+old = "    proc = run_capped(cmd, cap=RUN_CAP, stdout=subprocess.DEVNULL,\n                      stderr=subprocess.DEVNULL)\n"
+new = "    proc = subprocess.run([str(part) for part in cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIME_CAP, check=False)\n"
+assert old in s
+p.write_text(s.replace(old, new, 1), encoding="utf-8")
+PYK12INSTRWL
+set +e; python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$SCRATCH/k12a_instr_wl_fault" > "$SCRATCH/k12a_instr_wl_fault.out" 2>&1; k12aIw=$?; set -e
+[ "$k12aIw" -ne 0 ] || fail "(K12a fault instrument_workload_polling) workload policy accepted polling timeout wait"
+grep -Fq 'WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/run.sh polling-timeout guard failed: subprocess.run with timeout=' "$SCRATCH/k12a_instr_wl_fault.out" || fail "(K12a fault instrument_workload_polling) missing diagnostic"
+info "(K12a fault instrument_workload_polling) $(head -1 "$SCRATCH/k12a_instr_wl_fault.out")"
+cp -a "$SCRATCH/k12a_instr_wl_base" "$SCRATCH/k12a_instr_dirwalk_fault"
+python3 - "$SCRATCH/k12a_instr_dirwalk_fault/current/test/dir_walk_extended.py" <<'PYK12INSTRDW'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding="utf-8")
+old = "    proc = run_capped(cmd, cap=RUN_CAP, stdout=subprocess.DEVNULL,\n                      stderr=subprocess.DEVNULL)\n"
+new = "    proc = subprocess.run([str(part) for part in cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIME_CAP, check=False)\n"
+assert old in s
+p.write_text(s.replace(old, new, 1), encoding="utf-8")
+PYK12INSTRDW
+set +e; python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$SCRATCH/k12a_instr_dirwalk_fault" > "$SCRATCH/k12a_instr_dirwalk_fault.out" 2>&1; k12aId=$?; set -e
+[ "$k12aId" -ne 0 ] || fail "(K12a fault instrument_dirwalk_polling) workload policy accepted polling timeout wait"
+grep -Fq 'WORKLOAD BENCHMARK POLICY FAIL: current/test/dir_walk_extended.py polling-timeout guard failed: subprocess.run with timeout=' "$SCRATCH/k12a_instr_dirwalk_fault.out" || fail "(K12a fault instrument_dirwalk_polling) missing diagnostic"
+info "(K12a fault instrument_dirwalk_polling) $(head -1 "$SCRATCH/k12a_instr_dirwalk_fault.out")"
+info "(K12a) retained talma_k11 copy identity 50/50 and pins 50/50; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50; current exact 51-file list; current seed/clif_B 1324308 bytes sha256 4f262759...; clif_A 1323178 bytes sha256 4fa70ef5... != clif_B 1324308 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist one changed module (current/lib/cmp/unroll.talma) plus 18 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; twelve fault arms rejected ok"
 ok
 
 step "(K12b) structural inlining guard positive, parent before-failing, three fault compilers, compiler benchmark policy"
@@ -31629,7 +31685,7 @@ for case_dir in "$SCRATCH/k9b_cases"/*; do
   grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k12b_case_$case.out" || fail "(K12b fault compiler_bench $case) missing diagnostic"
   k12b_case_count=$((k12b_case_count+1))
 done
-[ "$k12b_case_count" -eq 11 ] || fail "(K12b) inherited compiler benchmark fault count is $k12b_case_count expected 11"
+[ "$k12b_case_count" -eq 12 ] || fail "(K12b) inherited compiler benchmark fault count is $k12b_case_count expected 12"
 info "(K12b) expr_interp genGroup calls=2 srem=2; json_filter jExpect/jHex4 no jb call and jStrGo only jHex4; k12 probe eligible sites inlined and excluded sites remain calls; parent k11 before-failing rejected on all three; disabled-rule, purity-bypassed (probe output/exit failed too), and exactly-once-bypassed fault compilers built, linked, run, and rejected; compiler benchmark policy positive and $k12b_case_count inherited fault arms rejected ok"
 ok
 

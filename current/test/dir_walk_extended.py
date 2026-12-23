@@ -17,6 +17,7 @@ import pathlib
 import platform
 import resource
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -62,21 +63,55 @@ def caps(cap):
     return _set
 
 
+_active_proc = None
+_timeout_hit = False
+
+
+def _alarm_handler(signum, frame):
+    global _timeout_hit
+    proc = _active_proc
+    if proc is None:
+        return
+    if proc.poll() is None:
+        _timeout_hit = True
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+signal.signal(signal.SIGALRM, _alarm_handler)
+
+
 def run_capped(cmd, cap=COMPILE_CAP, stdout=subprocess.DEVNULL,
                stderr=subprocess.PIPE, timeout=TIME_CAP):
+    global _active_proc, _timeout_hit
+    argv = [str(part) for part in cmd]
+    _timeout_hit = False
     try:
-        return subprocess.run(
-            [str(part) for part in cmd],
+        proc = subprocess.Popen(
+            argv,
             stdout=stdout,
             stderr=stderr,
             preexec_fn=caps(cap),
-            timeout=timeout,
-            check=False,
+            close_fds=True,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise BenchError(f"timeout after {timeout}s: {cmd[0]}") from exc
     except OSError as exc:
         raise BenchError(f"cannot run {cmd[0]}: {exc}") from exc
+    _active_proc = proc
+    signal.setitimer(signal.ITIMER_REAL, timeout)
+    try:
+        if stdout == subprocess.PIPE or stderr == subprocess.PIPE:
+            out, err = proc.communicate()
+        else:
+            proc.wait()
+            out, err = None, None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        _active_proc = None
+    if _timeout_hit:
+        raise BenchError(f"timeout after {timeout}s: {cmd[0]}")
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def quiet_check():
