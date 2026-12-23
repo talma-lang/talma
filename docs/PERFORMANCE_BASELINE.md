@@ -328,6 +328,68 @@ Empty-process floor under the same N=21 instrument: min 0.000594 s, median
 T/C-O2 1.89x, T/Rust 1.65x. Floor separation: Talma median divided by the
 N=21 floor median is 26.37x and divided by the floor min is 34.42x.
 
+## talma_k9 post-change compiler baseline
+
+This section records the post-change `talma_k9` compiler self-compile values
+under the same protocol and host/session, while the pre-change `talma_k7`
+baseline and the `talma_k8` post-change baseline above stay preserved as
+history. Target outcomes and the `T-C3`/`T-C4` process-lifetime tradeoff are
+recorded in `docs/PERFORMANCE_PROGRESS.md`.
+
+Command:
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k8/frozen.clif --out current/COMPILER_BENCHMARK.md`.
+Conditions: compiler self-compile protocol in `docs/PERFORMANCE_MILESTONE.md`;
+parent seed `tiers/talma_k8/frozen.clif` (1278610 bytes, sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`); child
+seed `current/frozen.clif` (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`); N=9 with
+one warm-up; quiet host check; 4 GB vmem and 60 s per compile; empty-process
+floor 0.001781 s (best of 9); emitted CLIF equality with `cmp` exit 0 before
+timing.
+
+Changed compiler source allowlist: `current/lib/cmp/base.talma` sha256
+`d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6`,
+`current/lib/cmp/borrow.talma` sha256
+`afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79`,
+`current/lib/cmp/reuse.talma` sha256
+`daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711`, and
+`current/lib/cmp/types.talma` sha256
+`26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb`.
+`current/src/compiler.talma` keeps sha256
+`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`.
+
+| metric | parent compiler | child compiler |
+|---|---:|---:|
+| self-compile min (s) | 0.615028 (separate parent run) | 0.214512 |
+| self-compile median (s) | 0.615349 | 0.214759 |
+| self-compile max (s) | 0.615267 (separate parent run) | 0.214906 |
+| self-compile population variance (s^2) | 7.216e-09 (separate parent run) | 1.127e-08 |
+| self-compile peak RSS (KiB) | 110716 | 110696 |
+| interposer malloc count | 2320927 | 2320927 |
+| interposer free count | 55 | 55 |
+| interposer live count | 2320872 | 2320872 |
+| interposer requested bytes | 83488752 | 83488752 |
+| single M=250 median (s) | 0.016097 | 0.008018 |
+| single M=500 median (s) | 0.032186 | 0.016108 |
+| single M=1000 median (s) | 0.114527 | 0.064460 |
+| modules K=10 per=25 median (s) | 0.016218 | 0.008065 |
+| modules K=20 per=25 median (s) | 0.032292 | 0.016128 |
+| modules K=40 per=25 median (s) | 0.114572 | 0.032342 |
+
+The separate parent full-statistics run `/tmp/k9_parent_selfcompile.py`
+(sha256 `e44d65dddcf23e642ad0566665108ee2195897fcdd00db848ddf08d46e2b06f5`)
+recorded parent minimum 0.615028 s, median 0.615107 s, maximum 0.615267 s,
+population variance 7.216e-09 s^2, peak RSS 110460 KiB, and interposer
+2320927/55/2320872/83488752. `current/COMPILER_BENCHMARK.md` records the
+parent-versus-child delta and every matched relative delta stays within the
+pre-stated 10% margin. The child self-compile CLIF equals `current/frozen.clif`
+byte-for-byte (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`), and each
+of the six scaling fixtures emits byte-identical CLIF across two compiles. No
+timing value in this section is a pass/fail rule, and the frozen
+`benchmarks/compiler/RESULTS.md` and `benchmarks/workloads/RESULTS.md` stay
+unchanged.
+
 ## Instrument limits
 
 - Timing includes process start and cannot separate generation, parsing,

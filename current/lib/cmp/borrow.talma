@@ -103,10 +103,18 @@
 (defn borrowSigFindGo ((sigs i64) (i i64) (n i64) (np i64) (nl i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet sigs i)
-        (if (sliceEq np nl (bsNp e) (bsNl e))
-            e
-            (borrowSigFindGo sigs (iadd i 1) n np nl)))))
+      (let e (loadI64 (iadd (loadI64 (iadd sigs 16)) (imul i 8)))
+        (let enp (getField e 0)
+          (let enl (getField e 1)
+            (if (if (icmpEq nl enl)
+                    (if (icmpEq nl 0)
+                        1
+                        (if (icmpEq (loadI8 np) (loadI8 enp))
+                            (sliceEq np nl enp enl)
+                            0))
+                    0)
+                e
+                (borrowSigFindGo sigs (iadd i 1) n np nl)))))))
 
 
 ; Fetch callee (np,nl)'s escape-mask ptr, or 0 if the callee is unknown
@@ -118,7 +126,7 @@
   (let e (borrowSigFind sigs np nl)
     (if (icmpEq e 0)
         0
-        (bsMask e))))
+        (getField e 2))))
 
 
 ; calleeParamEscapes: does callee (np,nl)'s param i escape, per the CURRENT
@@ -129,9 +137,9 @@
   (let e (borrowSigFind sigs np nl)
     (if (icmpEq e 0)
         1
-        (if (icmpGe i (bsNParams e))
+        (if (icmpGe i (getField e 3))
             1
-            (loadI64 (iadd (bsMask e) (imul i 8)))))))
+            (loadI64 (iadd (getField e 2) (imul i 8)))))))
 
 
 ; ── T16H borrow-through-a-call fixpoint ────────────────────────────────────
@@ -309,17 +317,19 @@
 (defn fixIterate ((defns i64) (i i64) (n i64) (fns i64) (sigs i64) (changed i64)) i64
   (if (icmpEq i n)
       changed
-      (let de (listGet defns i)
-        (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
-          (if (icmpEq entry 0)
-              (fixIterate defns (iadd i 1) n fns sigs changed)
-              (let e (borrowSigFind sigs (defnEntryNp de) (defnEntryNl de))
-                (if (icmpEq e 0)
-                    (fixIterate defns (iadd i 1) n fns sigs changed)
-                    (let params (fnSigParams (fnEntrySig entry))
-                      (let ch2 (fixUpdateMask params 0 (listLen params)
-                                              (defnEntryBody de) (bsMask e) sigs changed)
-                        (fixIterate defns (iadd i 1) n fns sigs ch2))))))))))
+      (let de (loadI64 (iadd (loadI64 (iadd defns 16)) (imul i 8)))
+        (let dnp (getField de 0)
+          (let dnl (getField de 1)
+            (let entry (fnFind fns dnp dnl)
+              (if (icmpEq entry 0)
+                  (fixIterate defns (iadd i 1) n fns sigs changed)
+                  (let e (borrowSigFind sigs dnp dnl)
+                    (if (icmpEq e 0)
+                        (fixIterate defns (iadd i 1) n fns sigs changed)
+                        (let params (getField (getField entry 2) 0)
+                          (let ch2 (fixUpdateMask params 0 (loadI64 params)
+                                                  (getField de 4) (getField e 2) sigs changed)
+                            (fixIterate defns (iadd i 1) n fns sigs ch2))))))))))))
 
 
 ; Update one defn's mask over its params. For each param, compute its escape bit
@@ -337,9 +347,9 @@
                        (sigs i64) (changed i64)) i64
   (if (icmpEq i n)
       changed
-      (let p (listGet params i)
+      (let p (loadI64 (iadd (loadI64 (iadd params 16)) (imul i 8)))
         (let old (loadI64 (iadd maskPtr (imul i 8)))
-          (let new (ior old (paramEscapesFix body (pNp p) (pNl p) sigs))
+          (let new (ior old (paramEscapesFix body (getField p 0) (getField p 1) sigs))
             (let _ (storeI64 new (iadd maskPtr (imul i 8)))
               (let ch2 (if (icmpEq new old) changed 1)
                 (fixUpdateMask params (iadd i 1) n body maskPtr sigs ch2))))))))

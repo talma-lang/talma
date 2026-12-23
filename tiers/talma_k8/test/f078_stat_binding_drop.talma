@@ -1,0 +1,15 @@
+(use "std/stat")
+(extern "exit" ((code i32)) noreturn)
+
+; Minimal F078 reproducer: a tail-position let binds a statPath result, then a
+; nested let binds the match result and returns it. The parent compiler emits
+; only the incremented alias drop and leaves the statPath cell live.
+(defn f078One ((p ptr) (n i64)) i64
+  (let s (statPath p n)
+    (let v (match s
+      ((MkStat st sz md bl) st)
+      (_ -1))
+      v)))
+
+(defn main () i32
+  (if (icmpEq (f078One 0 0) -1) (exit 0) (exit 1)))

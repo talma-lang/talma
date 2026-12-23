@@ -19,13 +19,13 @@ directories under `arcs/`.
 | `talma_l` | module-loader fix | `talma_l1` |
 | `talma_d` | phase-1 item-4 surface decision | `talma_d1` |
 | `talma_h` | CI and repository hardening | `talma_h1`, `talma_h2`, `talma_h3` |
-| `talma_k` | closure arc leak and bottleneck closures and performance proposals | `talma_k1`, `talma_k2`, `talma_k3`, `talma_k4`, `talma_k5`, `talma_k6`, `talma_k7`, `talma_k8` |
+| `talma_k` | closure arc leak and bottleneck closures and performance proposals | `talma_k1`, `talma_k2`, `talma_k3`, `talma_k4`, `talma_k5`, `talma_k6`, `talma_k7`, `talma_k8`, `talma_k9` |
 | `talma_tier*` | retained historical tiers | `talma_tier16i`, `talma_tier16k`, `talma_tier17`, `talma_tier18`, `talma_tier21`, `talma_tier22`, `talma_tier23` |
 | `talma_p1a`, `talma_p1b` | parked polymorphism tiers | `talma_p1a`, `talma_p1b` |
 
 ## What is current
 
-The current tier is the directory `current/` (`talma_k8`, 47 files). Retained `tiers/talma_k7/` holds 45 files with copy identity 45/45, and the map holds 62 previous retained tiers. The current tier holds
+The current tier is the directory `current/` (`talma_k9`, 48 files). Retained `tiers/talma_k8/` holds 47 files with copy identity 47/47, and the map holds 63 previous retained tiers. The current tier holds
 the current compiler source `current/src/compiler.talma`, the modules under
 `current/lib/cmp/`, the seed `current/frozen.clif`, the gates
 `current/check-step.sh` and `current/check-docs.sh`, the records
@@ -34,9 +34,9 @@ the current compiler source `current/src/compiler.talma`, the modules under
 `current/test/f078_stat_binding_drop.talma`,
 `current/test/f078_nested_let_control.talma`,
 `current/test/milestone_policy.py`,
-`current/test/workload_benchmark_policy.py`, `current/test/k8_compiler_probe.talma`,
-`current/test/dir_walk_extended.py`, and the tests.
-`talma_k8` is the bounded compiler buffer/list allocation-reduction tier: it rotates `talma_k7` into retained `tiers/talma_k7/` (45 files, copy identity 45/45; 62 previous retained tiers in the current map), changes only `current/lib/cmp/base.talma` with minimal call-site adjustments in `current/lib/cmp/loader.talma` and `current/lib/cmp/prelude.talma`, regenerates `current/frozen.clif` to 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, adds `current/test/k8_compiler_probe.talma`, `current/test/dir_walk_extended.py`, and `docs/PERFORMANCE_PROGRESS.md`, updates `docs/PERFORMANCE_BASELINE.md` and `docs/PERFORMANCE_MILESTONE.md`, adds gate arms `K8a`, `K8b`, `K8c`, and `K8d`, keeps the current tree at 47 files, records `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold and no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k7` tier is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k6/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), adds `docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md`, adds `current/test/milestone_policy.py`, adds gate arms `K7a`, `K7b`, `K7c`, and `K7d`, keeps the current tree at 45 files, changes no compiler source, seed, or workload timing behavior, asserts no timing threshold and no performance improvement claim, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k6` tier is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
+`current/test/workload_benchmark_policy.py`, `current/test/k9_compiler_probe.talma`,
+`current/test/k8_compiler_probe.talma`, `current/test/dir_walk_extended.py`, and the tests.
+`talma_k9` is the bounded compiler hot-accessor and call-overhead reduction tier: it rotates `talma_k8` into retained `tiers/talma_k8/` (47 files, copy identity 47/47; 63 previous retained tiers in the current map), changes the four compiler modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerates `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, adds `current/test/k9_compiler_probe.talma`, updates `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K9a`, `K9b`, `K9c`, and `K9d`. It keeps the current tree at 48 files, records target outcomes `T-C1` met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold, adds no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. Previous `talma_k8` is the bounded compiler buffer/list allocation-reduction tier: it rotates `talma_k7` into retained `tiers/talma_k7/` (45 files, copy identity 45/45; 62 previous retained tiers in the current map), changes only `current/lib/cmp/base.talma` with minimal call-site adjustments in `current/lib/cmp/loader.talma` and `current/lib/cmp/prelude.talma`, regenerates `current/frozen.clif` to 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, adds `current/test/k8_compiler_probe.talma`, `current/test/dir_walk_extended.py`, and `docs/PERFORMANCE_PROGRESS.md`, updates `docs/PERFORMANCE_BASELINE.md` and `docs/PERFORMANCE_MILESTONE.md`, adds gate arms `K8a`, `K8b`, `K8c`, and `K8d`, keeps the current tree at 47 files, records `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold and no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k7` tier is the pre-application performance milestone proposal and baseline record tier: it rotates `talma_k6` into retained `tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k6/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), adds `docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md`, adds `current/test/milestone_policy.py`, adds gate arms `K7a`, `K7b`, `K7c`, and `K7d`, keeps the current tree at 45 files, changes no compiler source, seed, or workload timing behavior, asserts no timing threshold and no performance improvement claim, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k6` tier is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
 
 Retained `tiers/talma_k5/` previously rotated `talma_k4` to retained
 `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous retained
@@ -82,14 +82,16 @@ compiler-performance baseline at `benchmarks/compiler/`.
   `bash current/check-docs.sh`, which includes `current/test/milestone_policy.py`.
 - Milestone proposal, baseline, and progress: `docs/PERFORMANCE_MILESTONE.md`,
   `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_PROGRESS.md`; gate arms
-  `K8a`, `K8b`, `K8c`, `K8d`; no timing threshold; no CI timing assertion; no
-  performance improvement claim; 47 current files and 62 previous retained
-  tiers; retained `tiers/talma_k7/` 45 files copy identity 45/45.
-- Current seed: `current/frozen.clif` (1278610 bytes, sha256
-  `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`), a
-  +3179-byte delta from retained `tiers/talma_k4/frozen.clif` (1275431 bytes,
+  `K9a`, `K9b`, `K9c`, `K9d`; no timing threshold; no CI timing assertion; no
+  performance improvement claim; 48 current files and 63 previous retained
+  tiers; retained `tiers/talma_k8/` 47 files copy identity 47/47.
+- Current seed: `current/frozen.clif` (1281727 bytes, sha256
+  `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`), a
+  +6296-byte delta from retained `tiers/talma_k4/frozen.clif` (1275431 bytes,
   sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`;
-  copy identity 40/40 for retained `tiers/talma_k4/`); retained
+  copy identity 40/40 for retained `tiers/talma_k4/`); the previous `talma_k8`
+  seed is 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`,
+  a +3179-byte delta from retained `tiers/talma_k4/frozen.clif`; retained
   `tiers/talma_k3/frozen.clif` keeps the 1275431-byte seed with copy identity
   39/39, retained `tiers/talma_k2/frozen.clif` preserves the prior 1266105-byte
   seed with sha256 `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`,
@@ -97,10 +99,12 @@ compiler-performance baseline at `benchmarks/compiler/`.
   with sha256 `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`.
 - Current development focus: the closure arc's `talma_k6` bottleneck measurement
   and closure record stage and the `talma_k7` pre-application performance
-  proposal and baseline are recorded; the `talma_k8` bounded compiler
-  buffer/list increment records `T-C2` and `T-C5` met, `T-C1` not met with
-  remaining gap, and `T-C3`/`T-C4` not met with the process-lifetime
-  `F049`/`F070` tradeoff. Downstream `bdu`, `bfd`, `bjq`, and `bgrep` live in
+  proposal and baseline are recorded; the current `talma_k9` bounded compiler
+  hot-accessor and call-overhead reduction tier records `T-C1`, `T-C2`, and
+  `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime `F049`/`F070`
+  tradeoff; the previous `talma_k8` bounded compiler buffer/list increment
+  records `T-C2` and `T-C5` met, `T-C1` not met with remaining gap, and
+  `T-C3`/`T-C4` not met with the same tradeoff. Downstream `bdu`, `bfd`, `bjq`, and `bgrep` live in
   separate repositories and start after the milestone is recorded as met or an
   explicit recorded waiver names the unmet targets; item 5 tool libraries and
   item 6 performance primitives enter only with a named consumer need and
@@ -115,7 +119,7 @@ compiler-performance baseline at `benchmarks/compiler/`.
 ## Current tier rotation rule
 
 When a new tier becomes current, the old `current/` is renamed to
-`tiers/<tier-name>/` and the new tier becomes `current/`. The 62 previous retained tiers stay under `tiers/`, including `tiers/talma_k7/`, `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`,
+`tiers/<tier-name>/` and the new tier becomes `current/`. The 63 previous retained tiers stay under `tiers/`, including `tiers/talma_k8/`, `tiers/talma_k7/`, `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`,
 `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the historical 56 previous retained tiers count is kept in the retained tier records, retained `tiers/talma_k3/` keeps the 57 previous retained tiers count, retained `tiers/talma_k4/` records the 58 previous retained tiers count at its freeze, and retained `tiers/talma_k5/` records the 59 previous retained tiers count at its freeze; retained `tiers/talma_k6/` records the 60 previous retained tiers count at its freeze;
 retired tiers and parked arcs stay under `archive/tiers/` and
 `archive/arcs/`. The root library and benchmark roots `stdlib/`, `collections/`,

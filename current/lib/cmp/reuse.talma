@@ -351,10 +351,11 @@
 (defn gateBHoldsGo ((defns i64) (i i64) (n i64) (cnp i64) (cnl i64)) i64
   (if (icmpEq i n)
       1
-      (let body (defnEntryBody (listGet defns i))
-        (if (icmpEq (gateBInBody body cnp cnl body) 0)
-            0
-            (gateBHoldsGo defns (iadd i 1) n cnp cnl)))))
+      (let de (loadI64 (iadd (loadI64 (iadd defns 16)) (imul i 8)))
+        (let body (getField de 4)
+          (if (icmpEq (gateBInBody body cnp cnl body) 0)
+              0
+              (gateBHoldsGo defns (iadd i 1) n cnp cnl))))))
 
 
 ; Build the consume-transfer name-set: a list of (np,nl) of defns that GATE-A
@@ -367,12 +368,15 @@
                              (vt i64) (acc i64)) i64
   (if (icmpEq i n)
       acc
-      (let de (listGet defns i)
-        (buildTransmuteSetGo defns (iadd i 1) n fns borrows vt
-          (if (iand (defnConsumeTransfers de fns borrows vt)
-                    (gateBHolds defns (defnEntryNp de) (defnEntryNl de)))
-              (listPush acc (ctNameCell (defnEntryNp de) (defnEntryNl de)))
-              acc)))))
+      (let de (loadI64 (iadd (loadI64 (iadd defns 16)) (imul i 8)))
+        (if (icmpEq (defnConsumeTransfers de fns borrows vt) 0)
+            (buildTransmuteSetGo defns (iadd i 1) n fns borrows vt acc)
+            (let dnp (getField de 0)
+              (let dnl (getField de 1)
+                (if (icmpEq (gateBHolds defns dnp dnl) 0)
+                    (buildTransmuteSetGo defns (iadd i 1) n fns borrows vt acc)
+                    (buildTransmuteSetGo defns (iadd i 1) n fns borrows vt
+                      (listPush acc (ctNameCell dnp dnl))))))))))
 
 (defn ctNameCell ((np i64) (nl i64)) i64
   (tuple np nl))
