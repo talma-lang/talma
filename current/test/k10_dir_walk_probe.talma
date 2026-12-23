@@ -1,6 +1,6 @@
 ; K10 dir_walk probe: exercises std/path, std/stat, and std/dir boundary
 ; cases without depending on a filesystem tree beyond one nonexistent path.
-; Expected stdout is "K10 PROBE\n" (9 bytes) and exit 0.
+; Expected stdout is "K10 PROBE\n" (10 bytes) and exit 0.
 (use "std/path")
 (use "std/stat")
 (use "std/dir")

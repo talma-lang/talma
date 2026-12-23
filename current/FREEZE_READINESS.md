@@ -140,7 +140,7 @@ c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k9
 ## Probe, helper, and gate evidence
 
 `(measured)` `current/test/k10_dir_walk_probe.talma` (sha256
-`6cd80047707fcabd0d5cb455c6c304725e61344e1d89aee09bf1f66fa9854aa4`) has
+`9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82`) has
 expected stdout `K10 PROBE\n` (10 bytes) and exit 0; compiled CLIF is 97489
 bytes sha256
 `8f7987af13e5593f3a10a447931e9dd87a3c138b366b2e1eaeab34354ae1c417`; compiled

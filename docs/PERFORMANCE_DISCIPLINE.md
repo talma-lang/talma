@@ -93,8 +93,9 @@ completed tools.
 The pre-application performance milestone proposal is
 `docs/PERFORMANCE_MILESTONE.md` and the current-condition baseline record is
 `docs/PERFORMANCE_BASELINE.md`, checked statically by
-`current/test/milestone_policy.py` with gate arms `K9a`, `K9b`, `K9c`, and
-`K10d`, with historical `K9a`, `K9b`, `K9c`, `K9d` arms remaining green. The
+`current/test/milestone_policy.py` with gate arms `K10a`, `K10b`, `K10c`, and
+`K10d`, with historical `K9a`, `K9b`, `K9c`, `K9d`, `K8a`, `K8b`, `K8c`, `K8d`,
+`K7a`, `K7b`, `K7c`, and `K7d` arms remaining green. The
 `talma_k10` tier holds 49 current files, 64 previous retained tiers, retained
 `tiers/talma_k9/` with 48 files and copy identity 48/48, and changes only
 `stdlib/lib/std/dir.talma`, `stdlib/lib/std/path.talma`, and

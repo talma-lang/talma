@@ -143,10 +143,12 @@ document map.
   `current/test/bottleneck_policy.py`, and `current/test/milestone_policy.py`.
   The current tier is `talma_k10` with `docs/PERFORMANCE_MILESTONE.md`,
   `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_PROGRESS.md`, gate arms
-  `K9a`, `K9b`, `K9c`, `K9d`, no timing threshold, no CI timing assertion, no
+  `K10a`, `K10b`, `K10c`, `K10d`, no timing threshold, no CI timing assertion, no
   performance improvement claim, 49 current files, and retained `tiers/talma_k9/`, `tiers/talma_k8/`, `tiers/talma_k7/`, `tiers/talma_k6/`,
   `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`,
-  and `tiers/talma_k1/`. The previous `talma_k7` tier used gate arms `K7a`,
+  and `tiers/talma_k1/`. The previous `talma_k9` tier used gate arms `K9a`,
+  `K9b`, `K9c`, `K9d`; the previous `talma_k8` tier used gate arms `K8a`,
+  `K8b`, `K8c`, `K8d`; the previous `talma_k7` tier used gate arms `K7a`,
   `K7b`, `K7c`, `K7d`, 45 current files, and retained `tiers/talma_k6/`.
 - `STATE.md`: development ledger.
 - `DESIGN.md`: methodology and earlier design record.

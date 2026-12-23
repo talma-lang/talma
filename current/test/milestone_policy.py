@@ -223,7 +223,7 @@ PROGRESS_TOKENS = (
     "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e", "tiers/talma_k9/",
     "48 files", "copy identity 48/48", "64 previous retained tiers", "49 files",
     "current/test/k10_dir_walk_probe.talma",
-    "6cd80047707fcabd0d5cb455c6c304725e61344e1d89aee09bf1f66fa9854aa4",
+    "9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82",
     "8f7987af13e5593f3a10a447931e9dd87a3c138b366b2e1eaeab34354ae1c417",
     "97489", "162802", "162801", "5800152", "4 allocs", "4 frees",
     "ERROR SUMMARY: 0 errors from 0 contexts",

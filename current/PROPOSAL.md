@@ -81,8 +81,8 @@ after, Rust median 0.016086 s before and 0.015900 s after; T/C-O2 2.01x to
 1.05x and T/Rust 2.00x to 1.05x; output equality `cmp` exit 0 and empty-process
 floor 0.001805 s before and 0.001851 s after. Target outcomes: `T-W2` met
 (0.016018 s at or below 0.020 s, T/C-O2 1.00x and T/Rust 1.00x at or below
-1.25x), `T-D1` met (0.016682 s at or below 0.020 s), `T-D2` met (1.02x and
-1.05x at or below 1.25x), and `T-D3` not met under the protocol because the
+1.25x), `T-D1` met (0.016682 s at or below 0.020 s), `T-D2` met (T/C-O2 `1.05x`
+and T/Rust `1.05x` at or below 1.25x), and `T-D3` not met under the protocol because the
 N=21 median 0.016682 s is 9.01x the N=21 floor median 0.001851 s, below the
 10x floor-separation goal; remaining gap 0.001828 s to the 10x floor boundary
 0.018510 s, owner later workload/instrument tier, trigger floor-separation

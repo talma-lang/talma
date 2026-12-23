@@ -162,7 +162,7 @@ The static check is `bash current/check-docs.sh`.
   `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`,
   `current/check-step.sh`, `current/check-docs.sh`, `current/PROPOSAL.md`,
   `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, `current/BOTTLENECK_RESULTS.md`, the `F078` fixtures, and `current/test/`
-  including `current/test/milestone_policy.py`, `current/test/bottleneck_policy.py`, `current/test/workload_benchmark_policy.py`, `current/test/k9_compiler_probe.talma`, `current/test/k8_compiler_probe.talma`, and `current/test/dir_walk_extended.py`.
+  including `current/test/milestone_policy.py`, `current/test/bottleneck_policy.py`, `current/test/workload_benchmark_policy.py`, `current/test/k10_dir_walk_probe.talma`, `current/test/k9_compiler_probe.talma`, `current/test/k8_compiler_probe.talma`, and `current/test/dir_walk_extended.py`.
 - `tiers/` holds the 64 previous retained tiers, including `tiers/talma_k9/`, `tiers/talma_k8/`, `tiers/talma_k7/`, `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`,
   `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`,
   `tiers/talma_h2/`, and `tiers/talma_h3/`; the historical 56 previous
