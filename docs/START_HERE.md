@@ -10,10 +10,12 @@ static in-place reuse under a compile-time gate; the reuse contract is in
 `arcs/prereqs/OWNERSHIP-MODEL.md` §5 and measured fire/non-fire results are in
 `tiers/talma_r8/RESULTS.md`. No general reuse or performance claim is made.
 
-The current plan is to build a family of command-line data tools (`bdu`, `bfd`,
-`bjq`, `bgrep`) as the first practical target for library and performance work.
-That tool family is the current practical target, not a definition of the
-language.
+The current focus is compiler and library performance: close the remaining
+carried leak and bottleneck findings, then meet a measured pre-application
+performance milestone before downstream tools begin. The downstream tools
+(`bdu`, `bfd`, `bjq`, `bgrep`) live in separate repositories and start only
+after that milestone; the tool family is a practical target, not a definition
+of the language.
 
 ## Read in this order
 
@@ -104,10 +106,15 @@ The full document map is in `docs/INDEX.md`.
 - Current correctness gate: `bash current/check-step.sh`.
 - Current static documentation, findings, and root-hygiene check:
   `bash current/check-docs.sh`.
-- Current development focus: the closure arc `arcs/closure/ARC-PROPOSAL.md`
-  (`talma_k1` through `talma_k5`) alongside phase 1 item 5, tool libraries
-  only as needed by a named tool, followed by item 6 performance primitives
-  when measured, and the phase-2 tool order `bdu`, `bfd`, `bjq`, `bgrep`.
+- Current development focus: complete the closure arc `arcs/closure/ARC-PROPOSAL.md`
+  work (`talma_k1` through `talma_k5` are merged, with the bottleneck
+  measurement and closure record stage deferred to `talma_k6`), then meet a
+  recorded pre-application performance milestone. Downstream `bdu`, `bfd`,
+  `bjq`, and `bgrep` live in separate repositories and start after that
+  milestone; phase 1 item 5 libraries and item 6 performance primitives enter
+  only with a named consumer need and measurement. Self-hosted tooling
+  replacement is a separate deferred consumer; its prerequisites are in
+  `docs/TOOL_LANGUAGE_PLAN.md`.
 - No performance claim is made; measured results and their conditions live in
   the tier and benchmark records.
 
