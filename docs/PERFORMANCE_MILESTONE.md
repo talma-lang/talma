@@ -9,12 +9,18 @@ measurement protocol before performance work starts and before downstream
 application work starts. `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for
 measurement rules and is a required companion to this proposal.
 
-Progress in `talma_k8` is recorded in `docs/PERFORMANCE_PROGRESS.md`, and the
+Progress in `talma_k9` is recorded in `docs/PERFORMANCE_PROGRESS.md`, and the
 post-change compiler baseline values are recorded in
-`docs/PERFORMANCE_BASELINE.md`. The `talma_k8` increment is the bounded
-compiler buffer and list state-cell change; the protocol, targets, and CI
-non-assertion in this document stay unchanged, and target outcomes are
-recorded in the progress record.
+`docs/PERFORMANCE_BASELINE.md`. The `talma_k9` increment is the bounded
+compiler hot-accessor and call-overhead reduction change from a child seed of
+1281727 bytes with sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`; the
+previous `talma_k8` history remains recorded in the progress record and
+baseline record. The previous `talma_k8` increment was the bounded compiler
+buffer and list state-cell change; the protocol, targets, and CI non-assertion
+in this document stay unchanged, and target outcomes are recorded in the
+progress record. The protocol, targets, and CI non-assertion in this document
+stay unchanged, and target outcomes are recorded in the progress record.
 
 Baseline facts at this tier's baseline commit `0facd40edd2bea296cf62bb54cfbc51fac0d3d3b`:
 `current/` holds `talma_k6` with 44 files; `current/frozen.clif` is 1277522

@@ -33,9 +33,7 @@ target to the features the tools need.
   applications. The carried leak and bottleneck closure work, including the
   `talma_k6` bottleneck measurement and closure record stage, and the
   `talma_k7` pre-application performance proposal and baseline are recorded.
-  The `talma_k8` bounded compiler buffer/list increment records `T-C1` not met,
-  `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime
-  tradeoff. The downstream tools (`bdu`, `bfd`, `bjq`, `bgrep`) live in
+  `talma_k9` is the bounded compiler hot-accessor and call-overhead reduction tier: it rotates `talma_k8` into retained `tiers/talma_k8/` (47 files, copy identity 47/47; 63 previous retained tiers in the current map), changes the four compiler modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerates `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, adds `current/test/k9_compiler_probe.talma`, updates `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K9a`, `K9b`, `K9c`, and `K9d`. It keeps the current tree at 48 files, records target outcomes `T-C1` met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold, adds no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k8` bounded compiler buffer/list increment records `T-C1` not met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff. The downstream tools (`bdu`, `bfd`, `bjq`, `bgrep`) live in
   separate repositories and start only after the milestone is recorded as met
   or an explicit recorded waiver names the unmet targets; the
   phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is retained for those external
@@ -520,11 +518,16 @@ tests that prediction.
 
 ### Pre-application performance milestone
 
-The `talma_k8` progress record is `docs/PERFORMANCE_PROGRESS.md`, the proposal
+The `talma_k9` progress record is `docs/PERFORMANCE_PROGRESS.md`, the proposal
+is `docs/PERFORMANCE_MILESTONE.md`, and the baseline record including
+post-change compiler values is `docs/PERFORMANCE_BASELINE.md`; the static
+checker is `current/test/milestone_policy.py` with gate arms `K9a`, `K9b`,
+`K9c`, and `K9d`. The tier holds 48 current files, 63 previous retained tiers,
+and retained `tiers/talma_k8/` with 47 files and copy identity 47/47. `talma_k9` is the bounded compiler hot-accessor and call-overhead reduction tier: it rotates `talma_k8` into retained `tiers/talma_k8/` (47 files, copy identity 47/47; 63 previous retained tiers in the current map), changes the four compiler modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerates `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, adds `current/test/k9_compiler_probe.talma`, updates `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K9a`, `K9b`, `K9c`, and `K9d`. It keeps the current tree at 48 files, records target outcomes `T-C1` met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold, adds no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k8` progress record is `docs/PERFORMANCE_PROGRESS.md`, the proposal
 is `docs/PERFORMANCE_MILESTONE.md`, and the baseline record including
 post-change compiler values is `docs/PERFORMANCE_BASELINE.md`; the static
 checker is `current/test/milestone_policy.py` with gate arms `K8a`, `K8b`,
-`K8c`, and `K8d`. The tier holds 47 current files, 62 previous retained tiers,
+`K8c`, and `K8d`. The tier held 47 current files, 62 previous retained tiers,
 and retained `tiers/talma_k7/` with 45 files and copy identity 45/45. The
 previous `talma_k7` tier held 45 current files, 61 previous retained tiers, and
 retained `tiers/talma_k6/` with 44 files and copy identity 44/44, with gate
@@ -656,7 +659,11 @@ and the conditions.
   explicit release, plus bounded recursion limit 4096 and exit 64 guard;
   compiler continuations are a conditional `talma_r9` trigger.
 - **Pre-application performance milestone and downstream contract**: the
-  `talma_k8` progress record `docs/PERFORMANCE_PROGRESS.md`, proposal
+  `talma_k9` progress record `docs/PERFORMANCE_PROGRESS.md`, proposal
+  `docs/PERFORMANCE_MILESTONE.md`, and baseline `docs/PERFORMANCE_BASELINE.md`
+  record the explicit targets, protocol, post-change compiler baseline, and
+  target outcomes for the five workloads, compiler self-compile metrics, and
+  extended `dir_walk`, including `talma_k9` is the bounded compiler hot-accessor and call-overhead reduction tier: it rotates `talma_k8` into retained `tiers/talma_k8/` (47 files, copy identity 47/47; 63 previous retained tiers in the current map), changes the four compiler modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerates `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, adds `current/test/k9_compiler_probe.talma`, updates `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K9a`, `K9b`, `K9c`, and `K9d`. It keeps the current tree at 48 files, records target outcomes `T-C1` met, `T-C2` met, `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime tradeoff, asserts no timing threshold, adds no CI timing assertion, and leaves `F079` open with the seven `talma_k6` rows resolved. The previous `talma_k8` progress record `docs/PERFORMANCE_PROGRESS.md`, proposal
   `docs/PERFORMANCE_MILESTONE.md`, and baseline `docs/PERFORMANCE_BASELINE.md`
   record the explicit targets, protocol, post-change compiler baseline, and
   target outcomes for the five workloads, compiler self-compile metrics, and
@@ -668,9 +675,9 @@ and the conditions.
   before the relevant work starts, and each tool's comparison bar is set when
   its external benchmark is defined. The milestone records carry no timing
   threshold and no performance improvement claim, with static checker
-  `current/test/milestone_policy.py` and gate arms `K8a`, `K8b`, `K8c`, `K8d`,
-  47 current files, 62 previous retained tiers, and retained `tiers/talma_k7/`
-  copy identity 45/45.
+  `current/test/milestone_policy.py` and gate arms `K9a`, `K9b`, `K9c`, `K9d`,
+  48 current files, 63 previous retained tiers, and retained `tiers/talma_k8/`
+  copy identity 47/47.
 - **Self-hosted developer tooling**: the live Python checkers and benchmark
   runners are a deferred consumer; prerequisites and migration order are in
   "Performance milestone and deferred consumers", and no rewrite is scheduled.

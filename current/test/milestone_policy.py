@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k8.
+"""Static pre-application performance milestone policy checker for talma_k9.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -67,6 +67,8 @@ MILESTONE_TOKENS = (
     "baseline value", "comparison and goal", "T-W1", "T-W2", "T-W3",
     "T-W4", "T-W5", "T-C1", "T-C2", "T-C3", "T-C4", "T-C5",
     "T-D1", "T-D2", "T-D3",
+    "talma_k9", "bounded compiler hot-accessor and call-overhead reduction",
+    "1281727", "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
 )
 
 BASELINE_SECTIONS = (
@@ -82,6 +84,7 @@ BASELINE_SECTIONS = (
     "### sort_map",
     "## Compiler self-compile baseline",
     "## Post-change compiler baseline",
+    "## talma_k9 post-change compiler baseline",
     "## Extended dir_walk baseline",
     "## Instrument limits",
     "## Non-claims",
@@ -133,6 +136,12 @@ BASELINE_TOKENS = (
     "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
     "f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3",
     "docs/PERFORMANCE_PROGRESS.md",
+    "talma_k9", "tiers/talma_k8/frozen.clif", "1281727",
+    "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "0.615349", "0.214759", "0.214512", "0.214906", "1.127e-08",
+    "0.615107", "0.615028", "0.615267", "7.216e-09", "110716", "110696", "110460",
+    "2320927", "2320872", "83488752", "0.001781",
+    "e44d65dddcf23e642ad0566665108ee2195897fcdd00db848ddf08d46e2b06f5",
 )
 
 PROGRESS_SECTIONS = (
@@ -171,9 +180,21 @@ PROGRESS_TOKENS = (
     "N=21", "16384 40 802777", "ERROR SUMMARY: 0 errors",
     "51 errors from 12 contexts", "host skip", "workloads=5 sizes=3",
     "No timing threshold is asserted", "no CI job", "no new primitive",
+    "talma_k9", "f18a2f7d55120df8db69815e7fc100cdcaa9dfee",
+    "tiers/talma_k8/frozen.clif", "1281727",
+    "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6",
+    "afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79",
+    "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
+    "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
+    "current/test/k9_compiler_probe.talma", "K9 PROBE\\n",
+    "0.615349", "0.214759", "0.214512", "0.214906", "1.127e-08",
+    "110716", "110696", "83488752", "2320927", "2320872", "0.550", "140000",
+    "100000000", "2320872", "K9a", "K9b", "K9c", "K9d",
+    "175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0",
 )
 PROGRESS_OUTCOMES = {
-    "T-C1": "not met", "T-C2": "met", "T-C3": "not met",
+    "T-C1": "met", "T-C2": "met", "T-C3": "not met",
     "T-C4": "not met", "T-C5": "met",
 }
 
@@ -200,6 +221,16 @@ RECORD_TOKENS = (
     "58 previous retained tiers", "59 previous retained tiers",
     "60 previous retained tiers", "current/COMPILER_BENCHMARK.md",
     "no phase-2 tool claim",
+    "talma_k9", "tiers/talma_k8/", "copy identity 47/47", "47/47",
+    "63 previous retained tiers", "48 files",
+    "current/test/k9_compiler_probe.talma",
+    "K9a", "K9b", "K9c", "K9d",
+    "1281727", "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6",
+    "afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79",
+    "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
+    "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
+    "0.214759", "110696", "83488752",
 )
 
 FROZEN_RECORD_HASHES = {
@@ -394,6 +425,12 @@ def main():
     ]
     if len(k7_pin_lines) != 45:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k7 pin rows is {len(k7_pin_lines)} expected 45")
+    k8_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k8/", line)
+    ]
+    if len(k8_pin_lines) != 47:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k8 pin rows is {len(k8_pin_lines)} expected 47")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -459,7 +496,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45"
+        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47"
     )
 
 

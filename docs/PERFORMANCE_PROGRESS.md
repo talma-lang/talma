@@ -2,27 +2,35 @@
 
 ## Summary
 
-This record covers the first bounded performance-improvement increment, `talma_k8`:
-in-place compiler buffer and list state cells in `current/lib/cmp/base.talma` with
-minimal call-site semantic adjustments. The baseline on `main` is commit
-`0cb5ed7fc8173d9a7a61b6e67e2e12114481416e`. The parent compiler is built from
-retained `tiers/talma_k7/frozen.clif` (1277522 bytes, sha256
-`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`); the child
-compiler is built from `current/frozen.clif` (1278610 bytes, sha256
-`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`).
+This record covers the `talma_k9` bounded compiler hot-accessor and call-overhead
+reduction increment, preserving the `talma_k8` history below. The baseline on
+`main` is commit `f18a2f7d55120df8db69815e7fc100cdcaa9dfee`. The parent
+compiler is built from retained `tiers/talma_k8/frozen.clif` (1278610 bytes,
+sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`); the child
+compiler is built from `current/frozen.clif` (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`).
 
-The change replaces per-push tuple allocation in the buffer and list helpers with
-a single three-word raw state cell per buffer or list, updated in place with
-`loadI64`/`storeI64`, and adjusts three call sites in `loader.talma` and
-`prelude.talma` where the old immutable list value was observed after a push.
-No new primitive is added, no workload source changes, and old backing blocks
-remain process-lifetime per closed findings `F049` and `F070`.
+The bounded change is compiler-internal helper and call-site simplification in
+four allowed modules: `current/lib/cmp/base.talma` makes `listGet` a direct
+load through the three-word raw list state cell, adds a first-byte mismatch
+fast path to `sliceEq`, and adds a length check before dereference plus a
+first-byte mismatch fast path to `sliceEqCstr`; `current/lib/cmp/types.talma`
+reads `tagOf` and payload-slot fields directly for the final A4 layout and
+inlines the hot linear-table lookup loops (`fnFindGo`, `dataFindGo`, `vtFindGo`,
+`vtFindParentGo`, `vtFindByTagGo`, and the variant-table scans) with a
+length-plus-first-byte filter before `sliceEq`; `current/lib/cmp/borrow.talma`
+reads raw borrow-signature entry fields directly in its lookup and fixpoint
+summary paths; and `current/lib/cmp/reuse.talma` short-circuits GATE-B so
+`gateBHolds` runs only for defns that pass GATE-A instead of eagerly for all
+1164 defns under strict `iand`, and reads `DefnEntry` fields directly in the
+gate walk. Emitted codegen rules and user-program codegen are unchanged.
 
-Target outcomes: `T-C2` (peak RSS) and `T-C5` (requested bytes) are met;
-`T-C1` (median wall time) is not met and records remaining gap 0.166012 s above
-the 0.550 s goal; `T-C3` (live count) and `T-C4` (free count) are not met and carry
-the explicit process-lifetime tradeoff below. No timing value is a CI pass/fail
-rule, and no CI job gains a timing assertion.
+Target outcomes: `T-C1` (median wall time), `T-C2` (peak RSS), and `T-C5`
+(requested bytes) are met; `T-C3` (live count) and `T-C4` (free count) remain
+not met under the unchanged process-lifetime `F049`/`F070` tradeoff. The
+bounded increment target at or below `0.620 s` is met. No timing value is a CI
+pass/fail rule, and no CI job gains a timing assertion.
 
 ## Conditions and commands
 
@@ -35,118 +43,125 @@ Solus 4.9 Serenity, gcc `(Solus) 15.2.1 20260604`, rustc `1.99.1
 one warm-up and N=9 timed runs with `python3 time.perf_counter`, separate
 `os.fork`/`os.wait4` peak-RSS pass, and separate `LD_PRELOAD` malloc/free
 interposer. The quiet check passed before the recorded run (no process above 5%
-CPU at start). The empty-process floor was 0.001856 s (empty C process, best of
+CPU at start). The empty-process floor was 0.001781 s (empty C process, best of
 9). Emitted CLIF equality was checked with `cmp` before timing.
 
 Exact commands:
 
 ```sh
-bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k7/frozen.clif --out current/COMPILER_BENCHMARK.md
-python3 -B /tmp/k8_parent_selfcompile.py
+bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k8/frozen.clif --out current/COMPILER_BENCHMARK.md
+python3 -B /tmp/k9_parent_selfcompile.py
 bash benchmarks/workloads/run.sh --check
-python3 -B current/test/dir_walk_extended.py --check
+perf record -q -o /tmp/k9_before.data -e cycles:u -F 999 <parent-compiler> -I current/lib current/src/compiler.talma
+perf record -q -o /tmp/k9_after.data -e cycles:u -F 999 <child-compiler> -I current/lib current/src/compiler.talma
 ```
 
-The parent full-statistics helper `/tmp/k8_parent_selfcompile.py` has sha256
-`f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3`; it is a
+The parent full-statistics helper `/tmp/k9_parent_selfcompile.py` has sha256
+`e44d65dddcf23e642ad0566665108ee2195897fcdd00db848ddf08d46e2b06f5`; it is a
 scratch script outside the repository that mirrors the runner's caps, warm-up,
-N=9 timing, peak-RSS pass, and interposer pass for the parent compiler built
-from `tiers/talma_k7/frozen.clif` compiling `current/src/compiler.talma` with
-`-I current/lib`. Its quiet check reported `machine quiet at start (no process
-above 5% CPU)`.
+N=9 timing, peak-RSS pass, interposer pass, and output equality check for the
+parent compiler built from `tiers/talma_k8/frozen.clif` compiling
+`current/src/compiler.talma` with `-I current/lib`. Its quiet check reported
+`machine quiet at start (no process above 5% CPU)`.
+
+Profile evidence before the change (parent compiler built from
+`tiers/talma_k8/frozen.clif`, `perf 7.3.9`, one profiled self-compile, about
+`3.20e9` cycles) reported top functions `sliceEq` 19.38%, `listGet` 10.98%,
+`bsNl` 9.65%, `gateBInBody` 7.23%, `FnEntryNl` 5.42%, `FnEntryNp` 5.03%,
+`memcmp` 4.49%, `bsNp` 4.13%, `gateBInBodyArgs` 3.78%, `listData` 2.91%,
+`talmaRcGuard` 2.40%, and `layoutA4` 1.70%. After the change on the child
+compiler (about `9.82e8` cycles; same command, flags, and source), the top
+functions are `borrowSigFindGo` 12.08%, `listGet` 10.44%, `sliceEq` 9.23%,
+`fnFindGo` 8.05%, `memcmp` 5.87%, allocation floor 5.87%, `talmaIncRc` 3.87%,
+`sliceEqCstr` 3.78%, `paramEscapesFix` 3.29%, and `bufLen` 2.98%; `gateBInBody`,
+`listData`, `bsNp`, `bsNl`, `FnEntryNp`, and `FnEntryNl` leave the top list.
+Falsifier for the call-overhead mechanism: if inlining and call-site
+simplification did not reduce self-compile cycles or median wall time, the
+call-overhead hypothesis is refuted; both the profiled cycle count and median
+wall time fell.
 
 ## Compiler fixed point and source allowlist
 
-`(measured)` The fixed-point chain from parent seed `tiers/talma_k7/frozen.clif`
+`(measured)` The fixed-point chain from parent seed `tiers/talma_k8/frozen.clif`
 is `P -> clif_A -> A -> clif_B -> B -> clif_C`. `P` is built from the parent
 seed, `A` from `clif_A`, and `B` from `clif_B`; `P`, `A`, and `B` each compile
 `current/src/compiler.talma` with `-I current/lib`. All three emits equal
-`current/frozen.clif` byte-for-byte: 1278610 bytes, sha256
-`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, with
+`current/frozen.clif` byte-for-byte: 1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, with
 `clif_B == clif_C` (`cmp` exit 0) and `A`/`B` self-emit equal to
-`current/frozen.clif`. Falsifier: any `cmp` difference between `clif_B`,
-`clif_C`, or `current/frozen.clif`.
+`current/frozen.clif`. Falsifier: any `cmp` difference between `clif_A`,
+`clif_B`, `clif_C`, or `current/frozen.clif`.
 
-Changed compiler source allowlist relative to `tiers/talma_k7/`:
+Changed compiler source allowlist relative to `tiers/talma_k8/`:
 
 | path | sha256 | role |
 |---|---|---|
-| `current/lib/cmp/base.talma` | `5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4` | in-place raw state cells for buffer/list helpers |
-| `current/lib/cmp/loader.talma` | `2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381` | copy-push for module stack and lexical env snapshots |
-| `current/lib/cmp/prelude.talma` | `ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160` | read implicit/explicit alloc flags before prelude merge mutation |
+| `current/lib/cmp/base.talma` | `d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6` | direct `listGet`; first-byte `sliceEq` and length-checked first-byte `sliceEqCstr`; section 6 comment |
+| `current/lib/cmp/borrow.talma` | `afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79` | direct borrow-signature fields in hot lookup and fixpoint paths |
+| `current/lib/cmp/reuse.talma` | `daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711` | short-circuit GATE-B and direct `DefnEntry` reads |
+| `current/lib/cmp/types.talma` | `26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb` | direct A4 `tagOf`/field reads and hot table lookups |
 
-`current/src/compiler.talma` and the other compiler modules are byte-identical
-to `tiers/talma_k7/`; the source root keeps sha256
-`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`.
-
-`(measured)` Call-site audit found three snapshot-dependent uses of list pushes:
-`mlLoadModule` built the module-cycle stack by pushing onto a list that sibling
-loads later observed, and `mlEnvAdd` extended a lexical environment list that
-parent expressions observed after a nested let or pattern. `mlPushCopy` in
-`loader.talma` copies the small list before the push for those two paths, and
-`injectRcPrelude` computes `formsUseImplicitAlloc` and
-`formsUseExplicitMalloc` before `mergePreludeForms` appends forms. All other
-buffer and list call sites thread the returned value and showed no snapshot
-dependence; no other call site changed.
+`current/src/compiler.talma` and the other fourteen compiler modules are
+byte-identical to `tiers/talma_k8/`; the source root keeps sha256
+`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`. The
+layout-dependent direct reads assume the stage-3 final A4 read and emit layout;
+the K9a gate asserts `layoutA4` returns 1, `readLayout` and `emitLayout` return
+`layoutA4`, and `current/lib/cmp/base.talma` keeps the three-word raw state-cell
+offsets and the updated section 6 comment.
 
 `(measured)` Parent and child compilers emitted byte-identical CLIF for the
-committed probe `current/test/k8_compiler_probe.talma` (`cmp` exit 0; 11772
-bytes, sha256 `4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28`),
-for all five workload sources (`literal_search`, `dir_walk`, `json_filter`,
-`expr_interp`, `sort_map`), and for 18 test-fixture compiles; all comparisons
-had zero differences. Because codegen did not change, no workload timing run
-was repeated; `bash benchmarks/workloads/run.sh --check` exits 0 with five
-workloads at three sizes byte-equal across Talma, C-O0, C-O2, and Rust
-(`WORKLOAD BENCHMARK CHECK OK: workloads=5 sizes=3 output=byte-equal no timing
-performed no record written`).
+committed probes `current/test/k8_compiler_probe.talma` and
+`current/test/k9_compiler_probe.talma`, for all five workload sources
+(`literal_search`, `dir_walk`, `json_filter`, `expr_interp`, `sort_map`), and
+for the 18 fixture compiles; all comparisons had zero differences. Because
+codegen did not change, no workload timing run was repeated;
+`bash benchmarks/workloads/run.sh --check` exits 0 with five workloads at three
+sizes byte-equal across Talma, C-O0, C-O2, and Rust (`WORKLOAD BENCHMARK CHECK
+OK: workloads=5 sizes=3 output=byte-equal no timing performed no record
+written`).
 
 ## Before and after compiler self-compile measurements
 
-Pre-change k7 baseline values are preserved in `docs/PERFORMANCE_BASELINE.md`:
-median 0.765880 s (min 0.715773 s, max 0.766346 s, variance 2.484e-04 s^2),
-peak RSS 158624 KiB, interposer malloc/free/live/requested bytes
-3849383/55/3849328/119980344, scaling medians single M=250/500/1000
-0.016319/0.064004/0.114916 s and modules K=10/20/40 per=25
-0.016340/0.032498/0.114684 s.
+Pre-change k8 recorded values are preserved in the `talma_k8` history section
+below and in `docs/PERFORMANCE_BASELINE.md`: median 0.716012 s, peak RSS
+109680 KiB, interposer malloc/free/live/requested bytes
+2308582/55/2308527/83115760.
 
 Same-session parent and child self-compile measurements from
 `current/COMPILER_BENCHMARK.md`:
 
-| metric | parent (`tiers/talma_k7/frozen.clif`) | child (`current/frozen.clif`) |
+| metric | parent (`tiers/talma_k8/frozen.clif`) | child (`current/frozen.clif`) |
 |---|---:|---:|
-| median wall time (s) | 0.765946 | 0.716012 |
-| minimum wall time (s) | 0.765831 (separate parent run) | 0.715829 |
-| maximum wall time (s) | 0.818675 (separate parent run) | 0.716514 |
-| population variance (s^2) | 4.575e-04 (separate parent run) | 5.991e-08 |
-| peak RSS (KiB) | 156992 | 109680 |
-| interposer malloc | 3856972 | 2308582 |
+| median wall time (s) | 0.615349 | 0.214759 |
+| minimum wall time (s) | 0.615028 (separate parent run) | 0.214512 |
+| maximum wall time (s) | 0.615267 (separate parent run) | 0.214906 |
+| population variance (s^2) | 7.216e-09 (separate parent run) | 1.127e-08 |
+| peak RSS (KiB) | 110716 | 110696 |
+| interposer malloc | 2320927 | 2320927 |
 | interposer free | 55 | 55 |
-| interposer live | 3856917 | 2308527 |
-| interposer requested bytes | 120198960 | 83115760 |
-| single M=250 median (s) | 0.016822 | 0.016862 |
-| single M=500 median (s) | 0.065361 | 0.065353 |
-| single M=1000 median (s) | 0.114838 | 0.115288 |
-| modules K=10 per=25 median (s) | 0.016693 | 0.016706 |
-| modules K=20 per=25 median (s) | 0.064321 | 0.032480 |
-| modules K=40 per=25 median (s) | 0.115197 | 0.114702 |
+| interposer live | 2320872 | 2320872 |
+| interposer requested bytes | 83488752 | 83488752 |
+| single M=250 median (s) | 0.016097 | 0.008018 |
+| single M=500 median (s) | 0.032186 | 0.016108 |
+| single M=1000 median (s) | 0.114527 | 0.064460 |
+| modules K=10 per=25 median (s) | 0.016218 | 0.008065 |
+| modules K=20 per=25 median (s) | 0.032292 | 0.016128 |
+| modules K=40 per=25 median (s) | 0.114572 | 0.032342 |
 
-The separate parent run recorded minimum 0.765831 s, median 0.766223 s, maximum
-0.818675 s, population variance 4.575e-04 s^2, peak RSS 157312 KiB, and
-interposer 3856972/55/3856917/120198960; its median differs from the
-same-invocation parent median 0.765946 s by 0.000277 s. The parent maximum
-0.818675 s is one slower run in the N=9 sample and accounts for the parent
-variance; the recorded parent-versus-child delta uses the same-invocation
-record medians.
-
-Parent-versus-child relative deltas from `current/COMPILER_BENCHMARK.md`:
-self-compile median wall time -6.52%, peak RSS -30.14%, malloc -40.15%, free
-+0.00%, live -40.15%, requested bytes -30.85%; scaling single M=250 +0.24%,
-single M=500 -0.01%, single M=1000 +0.39%, modules K=10 +0.07%, modules K=20
--49.50%, modules K=40 -0.43%. No matched metric increases above the pre-stated
-10% margin; the largest relative increase is +0.39% on single M=1000. The
-single M=500 and modules K=20 distributions contain values near 0.065 s and
-0.032 s; the medians are recorded as measured. Falsifier: any matched metric
-relative increase above 10%, or any `cmp` mismatch before timing.
+The separate parent run recorded minimum 0.615028 s, median 0.615107 s, maximum
+0.615267 s, population variance 7.216e-09 s^2, peak RSS 110460 KiB, and
+interposer 2320927/55/2320872/83488752; its median differs from the
+same-invocation parent median 0.615349 s by 0.000120 s. Parent-versus-child
+relative deltas from `current/COMPILER_BENCHMARK.md`: self-compile median wall
+time -65.10%, peak RSS +0.00%, malloc +0.00%, free +0.00%, live +0.00%,
+requested bytes +0.00%; scaling single M=250 -50.19%, single M=500 -49.95%,
+single M=1000 -43.72%, modules K=10 -50.27%, modules K=20 -50.06%, modules K=40
+-71.77%. No matched metric increases above the pre-stated 10% margin; the
+largest relative increase is +0.00%. The interposer counts are equal for parent
+and child because the change adds no allocation; the wall-time reduction is the
+measured effect of removing call and accessor overhead. Falsifier: any matched
+metric relative increase above 10%, a child median not below the parent, or any
+`cmp` mismatch before timing.
 
 ## Target outcomes
 
@@ -155,102 +170,100 @@ Target outcomes under the protocol:
 
 | id | metric | pre-change baseline | same-session parent | child | goal | outcome | falsifier |
 |---|---|---|---|---|---|---|---|
-| T-C1 | self-compile median wall time | 0.765880 s | 0.765946 s | 0.716012 s | at or below 0.550 s | not met | measured median above 0.550 s under the protocol |
-| T-C2 | self-compile peak RSS | 158624 KiB | 156992 KiB | 109680 KiB | at or below 140000 KiB | met | measured peak RSS above 140000 KiB under the protocol |
-| T-C3 | self-compile live count | 3849328 | 3856917 | 2308527 | at or below 1000 | not met | measured live count above 1000 under the protocol |
+| T-C1 | self-compile median wall time | 0.716012 s | 0.615349 s | 0.214759 s | at or below 0.550 s | met | measured median above 0.550 s under the protocol |
+| T-C2 | self-compile peak RSS | 109680 KiB | 110716 KiB | 110696 KiB | at or below 140000 KiB | met | measured peak RSS above 140000 KiB under the protocol |
+| T-C3 | self-compile live count | 2308527 | 2320872 | 2320872 | at or below 1000 | not met | measured live count above 1000 under the protocol |
 | T-C4 | self-compile free count | 55 | 55 | 55 | at or above 3600000 | not met | measured free count below 3600000 under the protocol |
-| T-C5 | self-compile requested bytes | 119980344 | 120198960 | 83115760 | at or below 100000000 | met | measured requested bytes above 100000000 under the protocol |
+| T-C5 | self-compile requested bytes | 83115760 | 83488752 | 83488752 | at or below 100000000 | met | measured requested bytes above 100000000 under the protocol |
 
-`T-C1` remaining gap: child median 0.716012 s is 0.166012 s above the 0.550 s
-goal (30.18% above the goal); the change reduces the median by 0.049868 s
-(6.51%) against the pre-change baseline and by 0.049934 s (-6.52%) against the
-same-session parent. Owner: later compiler allocation and emit phase tier.
-Trigger: a measured phase profile that attributes the remaining wall cost, or
-a later compiler allocation-reduction increment. Closure criterion: a recorded
-self-compile median at or below 0.550 s under the protocol with output equality.
-No additional unrelated source change is stacked in this increment.
+`T-C1` bounded target outcome: child median 0.214759 s is at or below the
+bounded target 0.620 s and at or below the `T-C1` goal 0.550 s; the measured
+reduction is 0.400590 s (-65.10%) against the same-session parent and
+0.501253 s (-70.01%) against the recorded k8 median 0.716012 s. Falsifier: a
+measured median above the bounded target or `T-C1` goal under the protocol.
 
-`T-C3` and `T-C4` tradeoff and remaining gap: the live count falls from 3849328
-to 2308527 and the requested bytes fall from 119980344 to 83115760, while the
-free count stays 55 because the compiler buffer and list backing blocks remain
-process-lifetime by the closed `F049`/`F070` design. In-place state cells remove
-1548390 allocations from the same-session parent run, but 2308527 live blocks
-remain at exit and no process-lifetime block is freed. Owner: later compiler-buffer release tier or broader compiler ownership/RC tier. Trigger:
-named tool compile-memory bound, a measured self-compile peak RSS or live-bytes
-increase beyond the recorded bound, or an explicit compiler-buffer release tier.
-Closure criterion: after-passing `T-C3` live at or below 1000 and `T-C4` free at
-or above 3600000 under the protocol with output equality, recorded with the
-release design and `F049`/`F070` reopen evidence. Falsifier: measured live
-count above 1000 or free count below 3600000 under the protocol. These targets
-are not claimed met, and `F049` and `F070` remain closed and unchanged.
+`T-C3` and `T-C4` tradeoff and remaining gap: the live count is 2320872 and the
+free count is 55 because the compiler buffer and list backing blocks remain
+process-lifetime by the closed `F049`/`F070` design; the parent and child
+allocation counts are equal because the increment adds no allocation and frees
+no process-lifetime block. Owner: later compiler-buffer release tier or broader
+compiler ownership/RC tier. Trigger: named tool compile-memory bound, a
+measured self-compile peak RSS or live-bytes increase beyond the recorded
+bound, or an explicit compiler-buffer release tier. Closure criterion:
+after-passing `T-C3` live at or below 1000 and `T-C4` free at or above 3600000
+under the protocol with output equality, recorded with the release design and
+`F049`/`F070` reopen evidence. Falsifier: measured live count above 1000 or
+free count below 3600000 under the protocol. These targets are not claimed met,
+and `F049` and `F070` remain closed and unchanged.
 
 ## Probe, helper, and instrument evidence
 
-`(measured)` `current/test/k8_compiler_probe.talma` has expected stdout
-`K8 PROBE\n` (9 bytes) and exit 0. Parent and child compilers emit byte-identical
-CLIF (11772 bytes, sha256
-`4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28`); assembled
-and linked probe binaries exit 0 and print the expected 9 bytes. Under the
-`LD_PRELOAD` interposer compiling the probe, parent allocation counts are
-malloc 31434, free 1, live 31433, requested bytes 980624; child counts are
-malloc 17881, free 1, live 17880, requested bytes 655216. Child malloc count is
-lower than parent (17881 < 31434); falsifier: child malloc count at or above
-parent for the same probe and flags.
-
-`(measured)` Valgrind 3.28.1 on the compiled probe program runs with
-`--leak-check=full --error-exitcode=99` and exits 0 with
-`ERROR SUMMARY: 0 errors from 0 contexts`, `in use at exit: 0 bytes in 0
-blocks`, and `total heap usage: 2 allocs, 2 frees, 53 bytes allocated`.
+`(measured)` `current/test/k9_compiler_probe.talma` (sha256
+`175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0`) has
+expected stdout `K9 PROBE\n` (9 bytes) and exit 0. Parent and child compilers
+emit byte-identical CLIF (29096 bytes, sha256
+`d0f9cb1a0bb5f0e5119a42525ebcd66475178d74887f15f79af021d77bf0519b`);
+compiled and linked probe binaries exit 0 and print the expected 9 bytes. Under
+the `LD_PRELOAD` interposer compiling the probe, parent and child compilation
+counts are equal: malloc 55314, free 2, live 55312, requested bytes 1988912;
+child is not above parent (equality recorded). Falsifier: child malloc count
+above parent for the same probe and flags. Valgrind 3.28.1 on the compiled
+probe program runs with `--leak-check=full --error-exitcode=99` and exits 0
+with `ERROR SUMMARY: 0 errors from 0 contexts`, `in use at exit: 0 bytes in 0
+blocks`, and `total heap usage: 5 allocs, 5 frees, 125 bytes allocated`.
 Compiler-binary Valgrind host skip: `--leak-check=no` on the parent and child
-compilers compiling the probe reports identical output and 51 errors from 12
-contexts in both binaries (invalid reads of size 8 in the pre-existing
-`borrow`/`elab` field-read path, measured identically on the parent compiler);
-the compiler binary also retains process-lifetime buffers (`F049`/`F070`), so
+compilers compiling the K9 probe reports identical output and `136 errors from
+17 contexts` in both binaries (pre-existing invalid reads in the compiler
+field-read paths, measured identically on the parent compiler); the compiler
+binary also retains process-lifetime buffers (`F049`/`F070`), so
 compiler-binary invalid-access-only and leak-clean Valgrind arms are a named
 host skip for this increment, while the compiled probe program arm is clean.
 
-`(measured)` Committed helper `current/test/dir_walk_extended.py` (sha256
-`bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167`) implements
-the pre-stated extended `dir_walk` protocol: it generates
-`a{i % 3}/b{(i // 3) % 4}/c{(i // 12) % 2}/f{i:05d}.bin` with size
-`1 + ((i * 37 + 11) % 97)` bytes and byte `j` equal to `((j * 37) + 11) & 255`
-for 0..16383 outside timing, builds the compiler and peers with `gcc -O0`,
-`gcc -O2`, and `rustc -O`, applies 32 GB vmem and 60 s run caps, quiet check,
-empty-process floor, N=21 with one warm-up, min/median/max/population variance,
-and output equality with `cmp` before timing against expected output
-`16384 40 802777`, with a `--check` mode that performs no timing or record
-write. Local `--check` printed `DIR WALK EXTENDED CHECK OK: 16384 files output
-'16384 40 802777' talma/c0/c2/rust byte-equal no timing performed no record
-written`. The helper is statically syntax-checked in `K8c` and `K8d`; no timing
-run of it occurs in CI, and no extended `dir_walk` timing measurement is added
-in this increment.
+`(measured)` The committed helper `current/test/dir_walk_extended.py` (sha256
+`bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167`) remains
+statically syntax-checked in K9c and K9d; no timing run occurs in CI, and
+`N=21` output `16384 40 802777` remains recorded in the k8 history.
 
 ## Fire-on-fault and gate evidence
 
-Policy and gate coverage is static and deterministic except for the K8c fault
-compiler builds, which compile and link before their assertions are judged.
-`K8a` checks rotation and pins (45/45 copy identity and 45 pinned
-`tiers/talma_k7/` hashes, file-count pins h1 27 / h2 28 / h3 29 / k1 30 / k2 35 /
-k3 39 / k4 40 / k5 42 / k6 44 / k7 45), the exact 47-file current list, new
-child seed size and sha256, changed compiler source allowlist, `clif_B ==
-clif_C`, and self-emit equality, with five fire-on-fault arms (extra current
-file, missing current file, changed seed byte, unexpected changed compiler
-source, retained k7 pin drift). `K8b` checks compiler benchmark policy positive,
-a before-failing baseline tree, and nine fire-on-fault arms (parent seed file,
-parent hash in record, record row, delta row, source hash in record, changed
-source file, frozen baseline, timing threshold injection, parent-equals-child).
-`K8c` checks parent/child probe CLIF equality, probe output, interposer
-allocation reduction child < parent, before-failing parent-as-child assertion,
-Valgrind clean compiled probe, and two fault compilers built and run from
-mutated helper source: a reverted old buffer/list helper whose allocation
-regression assertion fails, and a corrupted length update whose CLIF/output
-compile correctness assertion fails. `K8d` checks findings, docs, root hygiene
-`tiers=62 arcs=5`, milestone policy with this progress record, and eight
+K9a checks rotation and pins (`tiers/talma_k8/` 47/47 copy identity and 47
+pinned hashes, previous pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3
+39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47), the exact 48-file current list,
+the new child seed size and sha256, the four-module changed source allowlist
+with pinned hashes and all other sources unchanged, the layout assertion, fixed
+point, parent/child emitted CLIF parity for 25 cases (two probes, five workload
+sources, and 18 fixtures), with five fire-on-fault arms (extra current file,
+missing current file, changed seed byte, unexpected changed source such as
+`emit.talma`, retained k8 pin drift). K9b checks compiler benchmark policy
+positive, a before-failing k8-like baseline tree, the 10% parent-versus-child
+margin, and 11 fire-on-fault arms (parent seed file, parent hash in record,
+record row, delta row, record source hash, changed source outside the
+allowlist, unchanged allowed source, frozen baseline, timing threshold
+injection, parent-equals-child, margin regression). K9c checks K9 probe
+parent/child CLIF equality, compile/run output and exit, interposer counts not
+above parent with equality recorded, before-failing parent-as-child assertion,
+Valgrind clean compiled probe, compiler-binary host skip, and two fault
+compilers actually compiled, assembled, linked, and run: a corrupted inlined
+accessor offset fails probe correctness, and a tree reverting the four sources
+to `tiers/talma_k8/` emits the parent seed and is rejected by the
+seed/fixed-point/allowlist assertion. K9d checks findings, docs, root hygiene
+`tiers=63 arcs=5`, milestone policy with this progress record, and eight
 fire-on-fault arms (wrong `F079` status, mutated progress value, mutated target
-outcome, mutated after-baseline value, forbidden role token in a new doc, stale
-token in a docs-policy doc, mutated root layout token, mutated frozen record
-pin). The docs-policy live scan includes `docs/PERFORMANCE_MILESTONE.md`,
-`docs/PERFORMANCE_BASELINE.md`, and this record.
+outcome, mutated after-baseline value, forbidden role token, stale token,
+mutated frozen record pin, root layout token).
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1281727 bytes)` and
+`real 260.01` s against the recorded k8 local `292.26` s (-32.25 s; at most
+30 s addition satisfied); `bash current/check-docs.sh` reports `real 0.31` s.
+`bash benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal
+to the seed and fixture two-run equality; `bash benchmarks/workloads/run.sh
+--check` exits 0 with `workloads=5 sizes=3 output=byte-equal no timing
+performed no record written`. `(derived)` Projection from observed post-merge
+`check` 719 s plus the bounded static gate addition stays below the 13-minute
+(780 s) projected target and the 16-minute (960 s) 80% ceiling;
+`platform-arm64` observed 71 s plus under two seconds of static work stays
+below the 12-minute (720 s) 80% ceiling; no CI job runs a timing assertion.
 
 `docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3`; `F079` stays
 open; the seven `talma_k6` rows stay resolved with unchanged carried
@@ -266,19 +279,55 @@ unchanged with sha256: `arcs/closure/ARC-PROPOSAL.md`
 `benchmarks/compiler/RESULTS.md`
 `4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b`.
 
+## talma_k8 history
+
+The previous bounded increment, `talma_k8`, used baseline commit
+`0cb5ed7fc8173d9a7a61b6e67e2e12114481416e`, parent seed
+`tiers/talma_k7/frozen.clif` (1277522 bytes, sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), and child
+seed `current/frozen.clif` (1278610 bytes, sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`). Its
+changed compiler source allowlist was `current/lib/cmp/base.talma` sha256
+`5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4`,
+`current/lib/cmp/loader.talma` sha256
+`2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381`, and
+`current/lib/cmp/prelude.talma` sha256
+`ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160`; the
+source root kept sha256
+`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`. The
+recorded k7 pre-change baseline was median 0.765880 s (parent live 3849328),
+same-session parent median 0.765946 s, child median 0.716012 s (min 0.715829 s, max 0.716514 s,
+variance 5.991e-08 s^2), peak RSS 109680 KiB, interposer
+2308582/55/2308527/83115760. `T-C1` was not met by 0.166012 s against `0.550`
+s; `T-C2` met at 109680 KiB against 140000 KiB; `T-C5` met at 83115760 bytes
+against 100000000 bytes; `T-C3` live 2308527 and `T-C4` free 55 were not met
+under the process-lifetime `F049`/`F070` tradeoff (live at or below 1000, free
+at or above 3600000). The k8 probe `current/test/k8_compiler_probe.talma` had
+expected stdout `K8 PROBE\n` and CLIF sha256
+`4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28`; interposer
+compile counts were malloc 31434, free 1, live 31433, requested bytes 980624
+(parent) and malloc 17881, free 1, live 17880, requested bytes 655216 (child);
+compiled-probe Valgrind was `ERROR SUMMARY: 0 errors`; the compiler-binary
+host skip reported `51 errors from 12 contexts`; `workloads=5 sizes=3` output
+was byte-equal; gate arms were `K8a`, `K8b`, `K8c`, `K8d`; `N=21` extended
+`dir_walk` output was `16384 40 802777`.
+
 ## Remaining gaps and next step
 
-The bounded increment meets `T-C2` and `T-C5`, misses `T-C1` by 0.166012 s, and
-records the unmet `T-C3`/`T-C4` process-lifetime tradeoff. Next work is a bounded
-compiler allocation and emit phase increment driven by a measured phase profile,
-or a separate compiler-buffer release design that reopens `F049`/`F070` with
-its recorded evidence; this increment adds no unrelated change.
+The bounded increment meets `T-C1`, `T-C2`, and `T-C5`, meets the bounded
+median target at or below 0.620 s, and records the unchanged unmet
+`T-C3`/`T-C4` process-lifetime tradeoff. No new primitive, workload source,
+codegen rule, or CI timing assertion is added. The next step is a separate
+compiler-buffer release design that reopens `F049`/`F070` with recorded
+evidence, or a bounded phase measurement for the remaining lexer/parser/emit
+costs.
 
 ## Non-claims
 
 No timing value in this record is a shared-CI pass/fail rule and no CI job
 gains a timing assertion. No timing threshold is asserted. The increment adds
-no new primitive; no workload-source change or phase-2 tool claim is made. No performance claim is made beyond these
-measured single-host, single-session conditions and instrument limits. No
-frozen record or finding row is changed, and no claim is made that the
-pre-application milestone as a whole is complete.
+no new primitive; no workload-source change or phase-2 tool claim is made. No
+performance claim is made beyond these measured single-host, single-session
+conditions and instrument limits. No frozen record or finding row is changed,
+and no claim is made that the pre-application milestone as a whole is
+complete.

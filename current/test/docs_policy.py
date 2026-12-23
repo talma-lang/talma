@@ -1712,6 +1712,28 @@ K8_DOC_TOKENS = (
     'no CI timing assertion',
 )
 
+K9_DOC_TOKENS = (
+    'talma_k9',
+    'tiers/talma_k8/',
+    'copy identity 47/47',
+    '63 previous retained tiers',
+    '48 files',
+    '1281727',
+    '41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'K9a',
+    'K9b',
+    'K9c',
+    'K9d',
+    'bounded compiler hot-accessor',
+    'T-C1',
+    'T-C2',
+    'T-C3',
+    'T-C4',
+    'T-C5',
+    'no CI timing assertion',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1833,6 +1855,7 @@ def main():
         ("docs/ARCHITECTURE.md", architecture),
     ):
         require_tokens(label, text, K8_DOC_TOKENS)
+        require_tokens(label, text, K9_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -1871,7 +1894,8 @@ def main():
         f"architecture tokens={len(ARCHITECTURE_TOKENS)} "
         f"compiler_readme tokens={len(COMPILER_README_TOKENS)} "
         f"compiler_results tokens={len(COMPILER_RESULTS_TOKENS)} "
-        f"k8_doc_tokens={len(K8_DOC_TOKENS)}"
+        f"k8_doc_tokens={len(K8_DOC_TOKENS)} "
+        f"k9_doc_tokens={len(K9_DOC_TOKENS)}"
     )
 
 

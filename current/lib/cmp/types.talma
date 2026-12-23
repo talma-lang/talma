@@ -287,9 +287,9 @@
 ; R2′: Surface line/col are payload fields 0,1 (after the variant's other fields? no — line/col ARE
 ; fields 0,1 of every Surface variant). Read-side field-shift: field j at payload slot readFieldBase+j.
 ; A5 → slots 1,2 (today); A4 → slots 0,1. Computed-address load (getField needs a literal index).
-(defn sLine ((s Surface)) i64 (loadI64 (iadd s (imul (readFieldBase) 8))))
+(defn sLine ((s Surface)) i64 (loadI64 (iadd s 0)))
 
-(defn sCol  ((s Surface)) i64 (loadI64 (iadd s (imul (iadd (readFieldBase) 1) 8))))
+(defn sCol  ((s Surface)) i64 (loadI64 (iadd s 8)))
 
 
 ; A variant-table entry is a 7-tuple: (vNp, vNl, tag, arity, tNp, tNl,
@@ -340,10 +340,18 @@
 (defn vtFindGo ((vt i64) (vp i64) (vl i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet vt i)
-        (if (sliceEq vp vl (veVnp e) (veVnl e))
-            e
-            (vtFindGo vt vp vl (iadd i 1) n)))))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let evp (loadI64 e)
+          (let evl (loadI64 (iadd e 8))
+            (if (if (icmpEq vl evl)
+                    (if (icmpEq vl 0)
+                        1
+                        (if (icmpEq (loadI8 vp) (loadI8 evp))
+                            (sliceEq vp vl evp evl)
+                            0))
+                    0)
+                e
+                (vtFindGo vt vp vl (iadd i 1) n)))))))
 
 
 
@@ -418,10 +426,18 @@
 (defn vtFindParentGo ((vt i64) (np i64) (nl i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet vt i)
-        (if (sliceEq np nl (veTnp e) (veTnl e))
-            1
-            (vtFindParentGo vt np nl (iadd i 1) n)))))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let etp (loadI64 (iadd e 32))
+          (let etl (loadI64 (iadd e 40))
+            (if (if (icmpEq nl etl)
+                    (if (icmpEq nl 0)
+                        1
+                        (if (icmpEq (loadI8 np) (loadI8 etp))
+                            (sliceEq np nl etp etl)
+                            0))
+                    0)
+                1
+                (vtFindParentGo vt np nl (iadd i 1) n)))))))
 
 
 ; --- Function-table / data-table lookups ---------------------------------
@@ -434,10 +450,18 @@
 (defn fnFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet tbl i)
-        (if (sliceEq ptr len (fnEntryNp e) (fnEntryNl e))
-            e
-            (fnFindGo tbl ptr len (iadd i 1) n)))))
+      (let e (loadI64 (iadd (loadI64 (iadd tbl 16)) (imul i 8)))
+        (let enp (loadI64 e)
+          (let enl (loadI64 (iadd e 8))
+            (if (if (icmpEq len enl)
+                    (if (icmpEq len 0)
+                        1
+                        (if (icmpEq (loadI8 ptr) (loadI8 enp))
+                            (sliceEq ptr len enp enl)
+                            0))
+                    0)
+                e
+                (fnFindGo tbl ptr len (iadd i 1) n)))))))
 
 
 ; True iff a function with that name is already in the table.
@@ -452,10 +476,18 @@
 (defn dataFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet tbl i)
-        (if (sliceEq ptr len (dataEntryNp e) (dataEntryNl e))
-            e
-            (dataFindGo tbl ptr len (iadd i 1) n)))))
+      (let e (loadI64 (iadd (loadI64 (iadd tbl 16)) (imul i 8)))
+        (let enp (loadI64 e)
+          (let enl (loadI64 (iadd e 8))
+            (if (if (icmpEq len enl)
+                    (if (icmpEq len 0)
+                        1
+                        (if (icmpEq (loadI8 ptr) (loadI8 enp))
+                            (sliceEq ptr len enp enl)
+                            0))
+                    0)
+                e
+                (dataFindGo tbl ptr len (iadd i 1) n)))))))
 
 
 (defn dataKnown ((tbl i64) (ptr i64) (len i64)) i64
@@ -573,10 +605,11 @@
 ; stay bare getField). READ-side: gated on readLayout. A5 → (getField x 0) = payload slot 0;
 ; A4 → (loadI32 (isub x 4)) = header byte-12 (loadI32 sextends; ctor_ids are small non-negative,
 ; value-preserving for the tag compare). Source-expressible either way — bridge-door stays shut.
+; Stage 3 final layout is A4 (readLayout == emitLayout == layoutA4); the
+; K9a gate asserts those two definitions stay layoutA4. Reading ctor_id
+; from header byte-12 is therefore the single active path.
 (defn tagOf ((x i64)) i64
-  (if (icmpEq (readLayout) (layoutA4))
-      (loadI32 (isub x 4))
-      (getField x 0)))
+  (loadI32 (isub x 4)))
 
 
 ; Is `ty` (Prim (long))?  Used as the escape-hatch sentinel: any
@@ -741,8 +774,10 @@
 (defn vtFindByTagGo ((vt i64) (tag i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet vt i)
-        (if (icmpEq (veTag e) tag) e (vtFindByTagGo vt tag (iadd i 1) n)))))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (icmpEq (loadI64 (iadd e 16)) tag)
+            e
+            (vtFindByTagGo vt tag (iadd i 1) n)))))
 
 
 ; R1: the vt-based form of the B-i discriminator, for elabMatch time (vt
@@ -760,9 +795,11 @@
 (defn vtTypeIsRecursive ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet vt i)
-        (if (iand (sliceEq tNp tNl (veTnp e) (veTnl e))
-                  (veFieldsHaveType (veFields e) 0 (listLen (veFields e)) tNp tNl))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (if (icmpEq (sliceEq tNp tNl (loadI64 (iadd e 32)) (loadI64 (iadd e 40))) 1)
+                (let fl (loadI64 (iadd e 48))
+                  (veFieldsHaveType fl 0 (loadI64 fl) tNp tNl))
+                0)
             1
             (vtTypeIsRecursive vt tNp tNl (iadd i 1) n)))))
 
@@ -771,8 +808,8 @@
 (defn veFieldsHaveType ((fl i64) (i i64) (n i64) (tNp i64) (tNl i64)) i64
   (if (icmpGe i n)
       0
-      (let typeSI (listGet fl (iadd i 1))
-        (if (sliceEq tNp tNl (sIdentPtr typeSI) (sIdentLen typeSI))
+      (let typeSI (loadI64 (iadd (loadI64 (iadd fl 16)) (imul (iadd i 1) 8)))
+        (if (sliceEq tNp tNl (loadI64 (iadd typeSI 16)) (loadI64 (iadd typeSI 24)))
             1
             (veFieldsHaveType fl (iadd i 2) n tNp tNl)))))
 
@@ -780,9 +817,10 @@
 (defn vtTypeHasNullary ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let e (listGet vt i)
-        (if (iand (sliceEq tNp tNl (veTnp e) (veTnl e))
-                  (icmpEq (veArity e) 0))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (if (icmpEq (sliceEq tNp tNl (loadI64 (iadd e 32)) (loadI64 (iadd e 40))) 1)
+                (icmpEq (loadI64 (iadd e 24)) 0)
+                0)
             1
             (vtTypeHasNullary vt tNp tNl (iadd i 1) n)))))
 
@@ -802,12 +840,14 @@
 (defn vtTypeTagGo ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64) (ord i64)) i64
   (if (icmpEq i n)
       ord
-      (let e (listGet vt i)
-        (if (sliceEq tNp tNl (veTnp e) (veTnl e))
-            ord                                   ; reached the target type → its ordinal
-            (if (veIsFirstOccurrence vt (veTnp e) (veTnl e) i)
-                (vtTypeTagGo vt tNp tNl (iadd i 1) n (iadd ord 1))   ; new distinct type → bump
-                (vtTypeTagGo vt tNp tNl (iadd i 1) n ord))))))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let etp (loadI64 (iadd e 32))
+          (let etl (loadI64 (iadd e 40))
+            (if (sliceEq tNp tNl etp etl)
+                ord                                   ; reached the target type → its ordinal
+                (if (veIsFirstOccurrence vt etp etl i)
+                    (vtTypeTagGo vt tNp tNl (iadd i 1) n (iadd ord 1))   ; new distinct type → bump
+                    (vtTypeTagGo vt tNp tNl (iadd i 1) n ord))))))))
        ; repeat of a seen type
 ; True iff vt entry `idx`'s type-name (tnp,tnl) does NOT appear in any entry before idx.
 (defn veIsFirstOccurrence ((vt i64) (tnp i64) (tnl i64) (idx i64)) i64
@@ -816,8 +856,8 @@
 (defn veIsFirstOccurrenceGo ((vt i64) (tnp i64) (tnl i64) (j i64) (idx i64)) i64
   (if (icmpEq j idx)
       1
-      (let e (listGet vt j)
-        (if (sliceEq tnp tnl (veTnp e) (veTnl e))
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul j 8)))
+        (if (sliceEq tnp tnl (loadI64 (iadd e 32)) (loadI64 (iadd e 40)))
             0
             (veIsFirstOccurrenceGo vt tnp tnl (iadd j 1) idx)))))
 

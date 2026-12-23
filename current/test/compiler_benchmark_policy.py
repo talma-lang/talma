@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k8 tier.
+"""Static compiler benchmark record policy checker for the talma_k9 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
 seed/source provenance is verified against retained tiers/talma_k1 baseline
-files (not mutable current/); the current parent k7 and child k8 seed facts;
-the k8 changed compiler source allowlist and unchanged compiler sources against
-retained tiers/talma_k7; and current/COMPILER_BENCHMARK.md parent seed, child
+files (not mutable current/); the current parent k8 and child k9 seed facts;
+the k9 changed compiler source allowlist and unchanged compiler sources against
+retained tiers/talma_k8; and current/COMPILER_BENCHMARK.md parent seed, child
 seed/source facts, self-compile and six scaling delta rows, 10% margin, and no
 numeric timing threshold.
 """
@@ -91,8 +91,8 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
     "| timing instrument |", "| quiet check |", "| empty-process floor |",
     "| peak RSS instrument |", "| allocation instrument |", "| parent seed |",
-    "tiers/talma_k7/frozen.clif", "1277522",
-    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "tiers/talma_k8/frozen.clif", "1278610",
+    "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
     "4 GB vmem", "60 s per process", "time.perf_counter", "min (s)",
     "median (s)", "max (s)", "variance (s^2)", "population variance",
     "clif bytes", "clif sha256", "seed equality", "equal (`cmp` exit 0)",
@@ -115,14 +115,15 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
-    "lib/cmp/base.talma": "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
-    "lib/cmp/loader.talma": "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
-    "lib/cmp/prelude.talma": "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "lib/cmp/base.talma": "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6",
+    "lib/cmp/borrow.talma": "afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79",
+    "lib/cmp/reuse.talma": "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
+    "lib/cmp/types.talma": "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
 }
-PARENT_SEED_SIZE = 1277522
-PARENT_SEED_SHA = "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8"
-CURRENT_SEED_SIZE = 1278610
-CURRENT_SEED_SHA = "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c"
+PARENT_SEED_SIZE = 1278610
+PARENT_SEED_SHA = "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c"
+CURRENT_SEED_SIZE = 1281727
+CURRENT_SEED_SHA = "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -224,16 +225,16 @@ def main():
         if pattern.search(results):
             fail("RESULTS carries a numeric timing threshold or wall-clock pass/fail rule")
 
-    parent_seed = root / "tiers" / "talma_k7" / "frozen.clif"
+    parent_seed = root / "tiers" / "talma_k8" / "frozen.clif"
     try:
         parent_seed_bytes = parent_seed.read_bytes()
     except OSError as exc:
         fail(f"cannot read parent seed: {exc}")
     parent_seed_sha = hashlib.sha256(parent_seed_bytes).hexdigest()
     if parent_seed_sha != PARENT_SEED_SHA:
-        fail(f"retained parent k7 seed hash differs: {parent_seed_sha}")
+        fail(f"retained parent k8 seed hash differs: {parent_seed_sha}")
     if len(parent_seed_bytes) != PARENT_SEED_SIZE:
-        fail(f"retained parent k7 seed size differs: {len(parent_seed_bytes)}")
+        fail(f"retained parent k8 seed size differs: {len(parent_seed_bytes)}")
 
     try:
         current_seed_bytes = (root / "current" / "frozen.clif").read_bytes()
@@ -247,18 +248,18 @@ def main():
     if current_seed_sha == baseline_seed_sha:
         fail("current/frozen.clif equals the retained baseline seed; new seed expected")
     if current_seed_sha == parent_seed_sha:
-        fail("current/frozen.clif equals the retained parent k7 seed; new child seed expected")
+        fail("current/frozen.clif equals the retained parent k8 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
         fail(f"current/frozen.clif differs from recorded k8 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
-    if current_borrow_sha != "6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6":
-        fail(f"current/lib/cmp/borrow.talma hash differs from recorded k5 change: {current_borrow_sha}")
+    if current_borrow_sha != CHANGED_SOURCES["lib/cmp/borrow.talma"]:
+        fail(f"current/lib/cmp/borrow.talma hash differs from recorded k9 change: {current_borrow_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
     )
     for rel in compiler_rels:
         cur_path = root / "current" / rel
-        parent_path = root / "tiers" / "talma_k7" / rel
+        parent_path = root / "tiers" / "talma_k8" / rel
         try:
             cur_sha = hashlib.sha256(cur_path.read_bytes()).hexdigest()
             parent_sha = hashlib.sha256(parent_path.read_bytes()).hexdigest()
@@ -266,9 +267,9 @@ def main():
             fail(f"cannot read compiler source {rel}: {exc}")
         if rel in CHANGED_SOURCES:
             if cur_sha != CHANGED_SOURCES[rel]:
-                fail(f"current/{rel} hash differs from recorded k8 change: {cur_sha}")
+                fail(f"current/{rel} hash differs from recorded k9 change: {cur_sha}")
             if cur_sha == parent_sha:
-                fail(f"current/{rel} unchanged from retained tiers/talma_k7")
+                fail(f"current/{rel} unchanged from retained tiers/talma_k8")
         elif cur_sha != parent_sha:
             fail(f"unexpected changed compiler source {rel}: {cur_sha}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
@@ -278,7 +279,7 @@ def main():
             fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
-        "tiers/talma_k7/frozen.clif",
+        "tiers/talma_k8/frozen.clif",
         str(len(parent_seed_bytes)),
         parent_seed_sha,
         "current/frozen.clif",
@@ -309,6 +310,32 @@ def main():
     ):
         if row_token not in delta_text:
             fail(f"COMPILER_BENCHMARK delta section missing row: {row_token}")
+    delta_rows = {}
+    for line in delta_text.splitlines():
+        m = re.match(
+            r"^\| (.+?) \| ([0-9]+(?:\.[0-9]+)?) \| ([0-9]+(?:\.[0-9]+)?) \| "
+            r"(-?[0-9]+(?:\.[0-9]+)?) \| ([+-][0-9]+\.[0-9]+)% \|$",
+            line,
+        )
+        if m:
+            delta_rows[m.group(1)] = (float(m.group(2)), float(m.group(3)), float(m.group(5)))
+    required_delta_rows = (
+        "self-compile median wall time (s)",
+        "self-compile peak RSS (KiB)",
+        "self-compile malloc", "self-compile free", "self-compile live",
+        "self-compile requested_bytes",
+        "single M=250 median (s)", "single M=500 median (s)",
+        "single M=1000 median (s)", "modules K=10 per=25 median (s)",
+        "modules K=20 per=25 median (s)", "modules K=40 per=25 median (s)",
+    )
+    for label in required_delta_rows:
+        if label not in delta_rows:
+            fail(f"COMPILER_BENCHMARK delta row missing or unparsed: {label}")
+        pval, cval, rel = delta_rows[label]
+        if rel > 10.0:
+            fail(f"COMPILER_BENCHMARK {label} relative increase {rel:+.2f}% exceeds the 10% margin")
+    if delta_rows["self-compile median wall time (s)"][1] >= delta_rows["self-compile median wall time (s)"][0]:
+        fail("COMPILER_BENCHMARK child self-compile median is not below the same-session parent")
     for pattern in THRESHOLD_PATTERNS:
         if pattern.search(record):
             fail("COMPILER_BENCHMARK carries a numeric timing threshold or wall-clock pass/fail rule")

@@ -149,18 +149,30 @@
 
 
 ; True iff the slice (ptr, len) is byte-equal to the cstr at `cstr`.
+; The length check comes before reading ptr so speculative callers that pass
+; a non-identifier value never dereference a mismatched length; a first-byte
+; mismatch then skips memcmp, and len 0 matches without a load.
 (defn sliceEqCstr ((ptr i64) (len i64) (cstr i64)) i64
   (let clen (cstrLen cstr)
     (if (icmpNe len clen)
         0
-        (icmpEq (memcmp ptr cstr len) 0))))
+        (if (icmpEq len 0)
+            1
+            (if (icmpNe (loadI8 ptr) (loadI8 cstr))
+                0
+                (icmpEq (memcmp ptr cstr len) 0))))))
 
 
 ; True iff slice (a-ptr, a-len) is byte-equal to slice (b-ptr, b-len).
+; A first-byte mismatch skips the memcmp call; len 0 matches without a load.
 (defn sliceEq ((aPtr i64) (aLen i64) (bPtr i64) (bLen i64)) i64
   (if (icmpNe aLen bLen)
       0
-      (icmpEq (memcmp aPtr bPtr aLen) 0)))
+      (if (icmpEq aLen 0)
+          1
+          (if (icmpNe (loadI8 aPtr) (loadI8 bPtr))
+              0
+              (icmpEq (memcmp aPtr bPtr aLen) 0)))))
 
 
 
@@ -196,10 +208,12 @@
 ; 6. list helpers
 ;
 ; Lists of i64s (used for Surface SList items, switch cases, call args)
-; are heap-allocated arrays paired with a length. Represented as 2-tuples
-; (length, data-ptr). Construction builds via malloc + per-element store;
-; these lists are immutable after construction. Growth, when needed, is
-; via copy-into-larger-block -- same pattern as the byte buffer.
+; are three-word raw state cells (len at +0, cap at +8, data-ptr at +16)
+; paired with a heap-allocated element array. Length updates happen in
+; place via storeI64; growth allocates a new backing block and copies the
+; elements, while old backing blocks remain process-lifetime (F049/F070),
+; matching the byte buffer. The state cell is not a data variant and has
+; no header layout shift.
 ; ---------------------------------------------------------------------------
 
 (defn listNew ((cap i64)) i64
@@ -240,7 +254,7 @@
 
 
 (defn listGet ((l i64) (i i64)) i64
-  (loadI64 (iadd (listData l) (imul i 8))))
+  (loadI64 (iadd (loadI64 (iadd l 16)) (imul i 8))))
 
 
 
