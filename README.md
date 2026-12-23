@@ -170,7 +170,7 @@ resolves `F037` and `F051`, and adds gate arms `K4a`, `K4b`, `K4c`, `K4d` and
 1275431 bytes sha256
 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
 records the parent-versus-child compiler benchmark delta; retained
-`tiers/talma_k1/` and `tiers/talma_k2/` keep the historical 56 previous retained tiers count at their freezes, retained `tiers/talma_k3/` keeps the 57 previous retained tiers count, and the current map holds 67 previous retained tiers.
+`tiers/talma_k1/` and `tiers/talma_k2/` keep the historical 56 previous retained tiers count at their freezes, retained `tiers/talma_k3/` keeps the 57 previous retained tiers count, and the current map holds 68 previous retained tiers.
 
 Closed arcs:
 
