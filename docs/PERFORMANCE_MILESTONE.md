@@ -4,17 +4,24 @@
 
 Status for the current tier: `talma_k14` is the bounded compiler branchless
 select lowering tier on clean `main` commit
-`029bf9d0d8164e77f051d6447f34ba0392481deb`. It rotates `talma_k13` into
-retained `tiers/talma_k13/` (52 files, copy identity 52/52; 68 previous
-retained tiers in the current map), keeps 53 files in `current/`, changes only
-`current/lib/cmp/emit.talma` (sha256
+`f25418a9b84b75246e45baef16e42c952beddbc8` (PR #15 `Add AGPL-3.0-only license
+and project intent statement`). It preserves the #15 `AGPL-3.0-only` license
+statement verbatim, keeps the compiler source, seed, probe bytes, and recorded
+measurements unchanged from the earlier `talma_k14` branch head
+`7bd8885e94fa6da219506120473cdc637c6648e9`, and enforces the license policy with
+`current/test/license_policy.py` (sha256
+`2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`, `LICENSE
+POLICY OK`). It rotates `talma_k13` into retained `tiers/talma_k13/` (52 files,
+copy identity 52/52; 68 previous retained tiers in the current map), keeps 54
+files in `current/`, changes only `current/lib/cmp/emit.talma` (sha256
 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
 `current/lib/cmp/bytes.talma` (sha256
 `468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`), keeps
 `current/src/compiler.talma` at sha256
 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` unchanged, leaves the
 other 16 `current/lib/cmp/*.talma` modules byte-identical to `tiers/talma_k13/` (17 unchanged compiler source files including `current/src/compiler.talma`), adds
-`current/test/k14_select_probe.talma`, and regenerates `current/frozen.clif`
+`current/test/k14_select_probe.talma` and `current/test/license_policy.py`, and
+regenerates `current/frozen.clif`
 to 1338739 bytes sha256
 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337` from
 parent seed `tiers/talma_k13/frozen.clif` (1327650 bytes, sha256

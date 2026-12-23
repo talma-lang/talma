@@ -3,11 +3,23 @@
 Built from `tiers/talma_k13/frozen.clif` (1327650 bytes, sha256
 `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`). The tier
 rotates `talma_k13` into retained `tiers/talma_k13/` with 52 files and copy
-identity 52/52 (52 pinned sha256 rows), keeps 53 files in `current/`, and adds
+identity 52/52 (52 pinned sha256 rows), keeps 54 files in `current/`, and adds
 gate arms `K14a`, `K14b`, `K14c`, and `K14d`. Baseline commit on `main` is
-`029bf9d0d8164e77f051d6447f34ba0392481deb` (squash merge
-`bc652d424dca9d50f1a588fb8a3b5709267d9ee3`, PR #16 `talma_k13`); `tiers/`
-holds 68 previous retained tiers. The two changed compiler files are
+`f25418a9b84b75246e45baef16e42c952beddbc8` (squash merge
+`f25418a9b84b75246e45baef16e42c952beddbc8`, PR #15
+`Add AGPL-3.0-only license and project intent statement`, parent
+`029bf9d0d8164e77f051d6447f34ba0392481deb`); `tiers/` holds 68 previous
+retained tiers. The tier preserves the #15 `AGPL-3.0-only` license statement
+verbatim (`LICENSE` 34562 bytes sha256
+`26c19cfed9a4bf777a4cc61e2b6f2eeed68ca58a4ab65fed300fe40f3e5a3321`, README
+license blockquote, `docs/TOOL_LANGUAGE_PLAN.md` `License (2026-12-23)`
+decision, `License evolution` watch item, and `Host measurement tooling`
+hyperfart paragraph, `tools/root_hygiene.py` `LICENSE` allowlist, and
+`assembler/Cargo.toml` unchanged at sha256
+`20730ec11f107813a7aec64f7639df09ab77a3c31d1dbed38983db68f87e1ec9` with no
+license field). The compiler source, seed, probe, and recorded measurements
+are unchanged from the earlier `talma_k14` branch head
+`7bd8885e94fa6da219506120473cdc637c6648e9`. The two changed compiler files are
 `current/lib/cmp/emit.talma` (sha256
 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
 `current/lib/cmp/bytes.talma` (sha256
@@ -17,7 +29,9 @@ holds 68 previous retained tiers. The two changed compiler files are
 `current/lib/cmp/*.talma` modules stay byte-identical to `tiers/talma_k13/` (17
 unchanged compiler source files including `current/src/compiler.talma`); all
 eight stdlib modules keep their recorded k13 hashes. The new probe is `current/test/k14_select_probe.talma`
-(sha256 `c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`);
+(sha256 `c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`)
+and the license policy checker `current/test/license_policy.py` (sha256
+`2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`);
 its expected stdout is the 10-byte stream `K14 PROBE\n` and exit 0.
 
 `current/frozen.clif` is 1338739 bytes sha256
@@ -61,20 +75,18 @@ timing assertion is added.
 
 `(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
 exits 0 with final line `all checks passed (.clif size: 1338739 bytes)` in
-real 303.99 s against the recorded k13 local 282.91 s (delta +21.08 s, below
-the 30 s local addition target); `bash -n current/check-step.sh` exits 0 and
+real 293.55 s against the recorded k13 local 282.91 s (delta +10.64 s, below
+the 30 s local addition target; -10.44 s against the earlier k14 local
+303.99 s); `bash -n current/check-step.sh` exits 0 and
 `bash current/check-docs.sh` exits 0 with `DOCS POLICY OK`, `MILESTONE POLICY OK`,
-and `ROOT HYGIENE OK`. Projected CI `check` from the verified merge baseline
-699 s with the measured local addition is at or below 721 s against the 960 s
-80% ceiling, and `platform-arm64` stays near 70 s against the 720 s ceiling;
-no timing run or timing pass/fail threshold is added to CI. `(measured)` CI
-run `51379551087` for substantive PR head
-`53d2d7e26a61fca9da6556f8fdbe31f7d542196d` is green: `check` job
-16:17:38Z-16:29:54Z (736 s) and `platform-arm64` job 16:17:35Z-16:19:25Z
-(110 s), both below the 960 s and 720 s ceilings. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
+`LICENSE POLICY OK`, and `ROOT HYGIENE OK`. Projected CI `check` from the
+verified #15 merge baseline 710 s with the measured local addition is at or
+below 740 s against the 960 s 80% ceiling, and `platform-arm64` stays near
+115 s against the 720 s ceiling; no timing run or timing pass/fail threshold
+is added to CI. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
 52 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 /
 k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 / k13 52,
-the exact 53-file current list, new seed, two-module compiler allowlist plus 17
+the exact 54-file current list, new seed, two-module compiler allowlist plus 17
 unchanged compiler files, all eight stdlib hashes unchanged, the fixed point,
 and workload/compiler `--check`, with fire-on-fault arms; K14b checks the
 structural `select` guard positive on the probe and `sort_map`, a parent-k13
@@ -88,15 +100,24 @@ interposer bound preservation, pinned compiler-binary Valgrind host skips
 `33 errors from 8 contexts` on k13, `70 errors from 14 contexts` on k12,
 `74 errors from 14 contexts` on k11, and `133 errors from 17 contexts` on k9)
 with fault arms rejecting +1 error and +1 context, and corrupted/permissive
-fault compilers; K14d checks findings/docs/root/milestone/progress/workload
-policies positive (`rows=79`, `closure=3`, `F079` open, `tiers=68`,
-`k13_pins=52`, 53 current files, new seed, K14 arms) and ten fire-on-fault arms
-including the two K14d outcome arms on scratch copies of `README.md`.
+fault compilers; K14d checks findings/docs/root/milestone/progress/workload/license policies
+positive (`rows=79`, `closure=3`, `F079` open, `tiers=68`, `k13_pins=52`, 54
+current files, new seed, `LICENSE POLICY OK`, K14 arms) and 22 fire-on-fault
+arms including the eight inherited, two K14d outcome arms on scratch copies of
+`README.md`, and twelve license-policy arms on scratch copies covering missing
+`LICENSE`, MIT `LICENSE`, MIT README statement, conflicting `Cargo.toml`
+license, removed `License (2026-12-23)` decision, removed `MITNC-1.0` rejection,
+removed `License evolution` watch item, removed hyperfart wording, root
+`LICENSE-MIT` and `COPYING` variants, removed root-hygiene `LICENSE` allowlist
+entry, and removed README `LICENSE` layout wording.
 
 `(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
 the policies, with preserved assertions and thresholds:
 
-- Current file count 52 -> 53, retained tiers 67 -> 68, parent seed
+- Current file count 52 -> 53 -> 54 (the additional file
+  `current/test/license_policy.py` hash
+  `2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`), retained
+  tiers 67 -> 68, parent seed
   `tiers/talma_k13/frozen.clif`, current seed 1338739 bytes sha256
   `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`, current
   allowlist hashes for `emit.talma` `3617223f...` and `bytes.talma` `468b19bd...`,
@@ -119,11 +140,19 @@ the policies, with preserved assertions and thresholds:
   checks still assert exact counts and reject drift.
 - Policies/docs/root adaptations: `milestone_policy.py` adds k14 sections and
   tokens, updates `PROGRESS_OUTCOMES` for `T-W5` met, and adds `k13_pins=52`;
-  `docs_policy.py` adds `K14_DOC_TOKENS` and `K14_CORRECTED_OUTCOME_TOKENS` plus
-  stale-phrase negation for the nine current-facing docs;
-  `tools/root_hygiene.py` adds active `talma_k14` (68 tiers) and k14
-  README/archive tokens; every inherited assertion, threshold, parity check,
-  and hash remains active.
+  `docs_policy.py` adds `K14_DOC_TOKENS` and `K14_CORRECTED_OUTCOME_TOKENS`,
+  updates k14 tokens for the 54-file tree, baseline `f25418a9...`, license
+  policy checker hash, and stale-phrase negation for the nine current-facing
+  docs; `current/test/license_policy.py` is wired into `check-docs.sh`
+  (`LICENSE POLICY OK`) and the K14d positive and 12 fire-on-fault arms;
+  `tools/root_hygiene.py` adds active `talma_k14` (68 tiers), `LICENSE` layout
+  and README tokens, and k14 README/archive tokens; every inherited assertion,
+  threshold, parity check, and hash remains active.
+- Stale current-tier claims reconciled: README seed/parent/layout/supporting
+  paths now name current seed 1338739/`032c45b8...`, parent retained k13
+  1327650/`ec894457...`, `talma_k14` 54 files including the k14 probe and
+  license checker, and `LICENSE`; the remaining current-facing docs name
+  `talma_k14` 54 files, K14 gate arms, and 68 previous retained tiers.
 - The corrected blocking-wait/SIGALRM-watchdog timing instrument in
   `benchmarks/compiler/run.sh`, `benchmarks/workloads/run.sh`, and
   `current/test/dir_walk_extended.py` is unchanged, and the static

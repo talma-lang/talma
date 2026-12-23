@@ -2,12 +2,24 @@
 
 Gate arms `K14a`, `K14b`, `K14c`, and `K14d` cover this tier.
 
-Baseline commit on `main` is `029bf9d0d8164e77f051d6447f34ba0392481deb`
-(squash merge `bc652d424dca9d50f1a588fb8a3b5709267d9ee3`, PR #16 `talma_k13`,
-clean tree). The parent seed is `tiers/talma_k13/frozen.clif` (1327650 bytes,
-sha256 `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`).
-The tier rotates `talma_k13` into retained `tiers/talma_k13/` with 52 files and
-copy identity 52/52 while `current/` has 53 files and `tiers/` has 68 previous
+Baseline commit on `main` is `f25418a9b84b75246e45baef16e42c952beddbc8`
+(squash merge `f25418a9b84b75246e45baef16e42c952beddbc8`, PR #15
+`Add AGPL-3.0-only license and project intent statement`, parent
+`029bf9d0d8164e77f051d6447f34ba0392481deb`, clean tree). The tier preserves the
+#15 `AGPL-3.0-only` license statement verbatim (`LICENSE` 34562 bytes, sha256
+`26c19cfed9a4bf777a4cc61e2b6f2eeed68ca58a4ab65fed300fe40f3e5a3321`, README
+license blockquote, `docs/TOOL_LANGUAGE_PLAN.md` `License (2026-12-23)`
+decision, `License evolution` watch item, and `Host measurement tooling`
+hyperfart paragraph, `tools/root_hygiene.py` `LICENSE` allowlist, and
+`assembler/Cargo.toml` unchanged at sha256
+`20730ec11f107813a7aec64f7639df09ab77a3c31d1dbed38983db68f87e1ec9` with no
+license field). The compiler source, seed, probe, and recorded measurements are
+unchanged from the earlier `talma_k14` branch head
+`7bd8885e94fa6da219506120473cdc637c6648e9`. The parent seed is
+`tiers/talma_k13/frozen.clif` (1327650 bytes, sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`). The tier
+rotates `talma_k13` into retained `tiers/talma_k13/` with 52 files and copy
+identity 52/52 while `current/` has 54 files and `tiers/` has 68 previous
 retained tiers. The parent compiler record is
 `current/COMPILER_BENCHMARK.md` with `tiers/talma_k13/frozen.clif` as parent
 seed.
@@ -74,7 +86,7 @@ above 1.05x after measurement. If the ratios remain above 1.05x, record the
 honest remaining gap and do not weaken the target.
 
 Planned gate arms: `K14a` rotation, retained k13 copy identity and pins, exact
-53-file current list, two-module allowlist plus 17 unchanged compiler source
+54-file current list, two-module allowlist plus 17 unchanged compiler source
 files, stdlib hashes, fixed-point chain, compiler/workload `--check`, and
 fire-on-fault arms; `K14b` structural `select` guard on the probe and
 `sort_map`, non-safe branch/block preservation, parent k13 before-failing, and
@@ -82,8 +94,9 @@ three fault compilers (disabled, swapped operands, overbroad load/effecting
 arm) compiled, linked, run, and rejected; `K14c` probe parent/child parity,
 inherited probes and five workload sources output parity, compiled-probe
 Valgrind, interposer and host-skip pins, parity guards, and corrupted/permissive
-fault compilers; `K14d` findings, docs, root, milestone, progress, and workload
-policy positive and fire-on-fault arms.
+fault compilers; `K14d` findings, docs, root, milestone, progress, workload, and license policy
+positive and 22 fire-on-fault arms (8 inherited, 2 outcome-token/stale-phrase,
+and 12 license-policy arms).
 
 As-built outcome: the change is confined to `current/lib/cmp/emit.talma`
 (sha256 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`)
@@ -99,8 +112,12 @@ point from parent seed `tiers/talma_k13/frozen.clif` gives `clif_A` 1339587
 bytes sha256 `398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031`,
 `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, and A/B
 self-emit equal to the seed. New probe
-`current/test/k14_select_probe.talma` has expected stdout the 10-byte stream
-`K14 PROBE\n` and exit 0; parent k13 CLIF is 16861 bytes sha256
+`current/test/k14_select_probe.talma` (sha256
+`c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`) has
+expected stdout the 10-byte stream `K14 PROBE\n` and exit 0; the new license
+policy checker `current/test/license_policy.py` has sha256
+`2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a` and emits
+`LICENSE POLICY OK`; parent k13 CLIF is 16861 bytes sha256
 `54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e` and
 child k14 CLIF is 16491 bytes sha256
 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`.
@@ -119,8 +136,10 @@ compiler delta within the 10% margin; `T-C1`, `T-C2`, and `T-C5` met; `T-C3`
 and `T-C4` not met under the closed `F049`/`F070` process-lifetime tradeoff.
 `F079` stays open with `rows=79`, `closure=3`, no new findings row, no timing
 threshold, and no CI timing assertion. Rotation facts: `tiers/talma_k13/` has
-52 files and copy identity 52/52 (52 pinned sha256 rows); `current/` has 53
-files; `tiers/` has 68 previous retained tiers.
+52 files and copy identity 52/52 (52 pinned sha256 rows); `current/` has 54
+files; `tiers/` has 68 previous retained tiers; `K14d` runs the license policy
+positive and 12 license-policy fire-on-fault arms alongside the inherited and
+outcome arms, and no timing threshold is asserted.
 
 ---
 
