@@ -70,8 +70,16 @@ added.
 exits 0 with final line `all checks passed (.clif size: 1324308 bytes)` and
 `real 278.13` s against the recorded k11 local 269.11 s (+9.02 s, at or below
 the 30 s local addition target); `bash -n current/check-step.sh` exits 0 and
-`bash current/check-docs.sh` exits 0. CI run evidence for the pushed head is
-reported with the change and in the PR. Observed arms: K12a checks rotation,
+`bash current/check-docs.sh` exits 0. `(measured)` CI run `51328567312` for
+head `23c6689766a6aea3dd31dafbeb75fdcb09bd732f` is green: `check` job
+12:09:14Z-12:20:51Z (697 s) and `platform-arm64` job 12:09:12Z-12:11:11Z
+(119 s). Projection uses both bases named by the charter: 586 s merge base
+plus the 9.02 s local gate addition is 595.02 s, and 688 s conservative base
+plus 9.02 s is 697.02 s (observed `check` 697 s), both below the 16-minute
+(960 s) 80% ceiling; observed `platform-arm64` 119 s is below the 12-minute
+(720 s) ceiling. The final pushed closeout commit changes only this CI
+evidence paragraph and re-runs the same static and tier gates; its run is
+reported with the change. Observed arms: K12a checks rotation,
 retained k11 copy identity 50/50 and 50 pins, pin counts h1 27 / h2 28 / h3 29 /
 k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 /
 k10 49 / k11 50, the exact 51-file current list, new seed, one-file compiler
