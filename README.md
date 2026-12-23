@@ -8,6 +8,8 @@ The current focus is compiler and library performance: close the remaining carri
 
 ## Start here
 
+> **License and project intent.** Talma is released under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). The project is deliberately transparent and aims to advance in a community-friendly way. Contributions are welcome, even though the contribution process is not yet formally documented; if you want to contribute, open an issue or contact the maintainer so we can coordinate. We do not condone monopolistic practices, or the use of this project to restrict access to knowledge, tooling, or research. This statement records project values and does not modify the AGPL-3.0-only license terms.
+
 - [Start here](docs/START_HERE.md): project overview, current status, and reading path.
 - [Tier map](docs/TIERS.md): how the `tiers/` and `arcs/` directories relate to the tier ladder and current gate.
 - [Documentation index](docs/INDEX.md): the full map of plans, closure records, measurements, and tier records.
