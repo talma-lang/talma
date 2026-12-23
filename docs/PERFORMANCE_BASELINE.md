@@ -105,6 +105,99 @@ Frozen records stayed unchanged (sha256):
 frozen records and were not rewritten by this increment. The workload runner
 and compiler runner wrote scratch outputs under `/tmp`.
 
+## talma_k12 pure-argument inlining baseline
+
+Instrument-correction note: the `talma_k8`-`talma_k11` numbers and the
+`talma_k12` paragraphs below were recorded with runners whose timed path used
+`subprocess.run(..., timeout=TIME_CAP)`, which polls with up to 50 ms sleeps in
+CPython 3.14.11; they are preserved as historical records. The next paragraph
+records the corrected `talma_k12` tier facts; the pre-correction `talma_k12`
+measurement paragraphs after it are labeled historical, and the
+corrected-instrument measurements with the blocking `Popen` wait and one-shot
+60 s `SIGALRM` watchdog (no timeout polling) follow those historical
+paragraphs. Sleep controls with the old instrument measured 0.160 s -> 0.2140 s,
+0.165 s -> 0.2139 s, 0.180 s -> 0.2139 s, and 0.195 s -> 0.2138 s; with the
+corrected instrument they measured 0.160 s -> 0.1667 s, 0.165 s -> 0.1722 s,
+0.180 s -> 0.1869 s, and 0.195 s -> 0.2027 s in the same session.
+
+`(measured)` The `talma_k12` tier with gate arms `K12a`, `K12b`, `K12c`, and `K12d` is the bounded single-use pure-argument extension of post-RC leaf-call inlining on clean `main` commit `d388143b599c0ef8922b3378672e9abf3438f56e`. It rotates `talma_k11` into retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous retained tiers), keeps 51 files in `current/`, changes only `current/lib/cmp/unroll.talma` (sha256 `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), keeps `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, adds `current/test/k12_inline_probe.talma`, and regenerates `current/frozen.clif` to 1324308 bytes sha256 `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3` from parent seed `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). Fixed point: `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, following the `talma_k2` precedent; `clif_A` is 1323178 bytes sha256 `4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975`. The other 18 compiler modules and all eight stdlib modules stay byte-identical to `tiers/talma_k11/`.
+
+Pre-correction historical measurement paragraphs (polling-quantized instrument; retained as historical and superseded by the corrected-instrument measurements below):
+
+`(measured)` Pre-correction historical record: same-session workload medians at the largest sizes under the workload protocol (parent seed `tiers/talma_k11/frozen.clif`, child seed `current/frozen.clif`, N=9, one warm-up, quiet host, output equality with `cmp` exit 0, 4 GB compile vmem, 32 GB run vmem, 60 s per process): instrument floor before run 0.001785 s and after run 0.001809 s. Output equality held at all five workloads and all three sizes: `literal_search` 16000000 `16000000 3907 123 31254480177`, 64000000 `64000000 15625 123 499969921875`, 256000000 `256000000 62500 123 7999879687500`; `dir_walk` 1024 `1024 40 50200`, 4096 `4096 40 200677`, 16384 `16384 40 802777`; `json_filter` 100000 `9100 8082`, 400000 `36400 16383`, 1600000 `145600 39028`; `expr_interp` 500000 `4000001 53625`, 2000000 `16000001 62425`, 8000000 `64000001 29913`; `sort_map` 200000 `200000 6553549456 54816`, 800000 `800000 26214019037 7213`, 3200000 `3200000 104856099188 14716`.
+
+| workload (largest size) | phase | Talma min (s) | Talma median (s) | Talma variance (s^2) | C-O0 median (s) | C-O2 median (s) | Rust median (s) | T/C-O2 | T/Rust | Talma peak RSS (KiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `literal_search` 256000000 | before | 0.214657 | 0.214865 | 1.035e-08 | 0.264898 | 0.114750 | 0.214863 | 1.87x | 1.00x | 251504 |
+| `literal_search` 256000000 | after | 0.214745 | 0.214888 | 5.139e-09 | 0.264888 | 0.114813 | 0.214911 | 1.87x | 1.00x | 251512 |
+| `dir_walk` 16384 | before | 0.016009 | 0.016102 | 1.347e-09 | 0.016113 | 0.016102 | 0.016104 | 1.00x | 1.00x | 16572 |
+| `dir_walk` 16384 | after | 0.015991 | 0.016103 | 2.219e-09 | 0.016135 | 0.016077 | 0.016114 | 1.00x | 1.00x | 16560 |
+| `json_filter` 1600000 | before | 0.214578 | 0.214741 | 5.876e-09 | 0.264867 | 0.114623 | 0.064528 | 1.87x | 3.33x | 107224 |
+| `json_filter` 1600000 | after | 0.164518 | 0.164616 | 5.749e-08 | 0.264850 | 0.114553 | 0.064551 | 1.44x | 2.55x | 107228 |
+| `expr_interp` 8000000 | before | 0.164582 | 0.164866 | 3.642e-08 | 0.214982 | 0.114833 | 0.114849 | 1.44x | 1.44x | 501500 |
+| `expr_interp` 8000000 | after | 0.114697 | 0.114805 | 5.042e-09 | 0.214861 | 0.114744 | 0.114781 | 1.00x | 1.00x | 501504 |
+| `sort_map` 3200000 | before | 0.314764 | 0.315282 | 2.474e-03 | 0.415074 | 0.264797 | 0.264768 | 1.19x | 1.19x | 26444 |
+| `sort_map` 3200000 | after | 0.314745 | 0.314915 | 4.873e-09 | 0.415044 | 0.264766 | 0.264765 | 1.19x | 1.19x | 26508 |
+
+`(measured)` Pre-correction historical record: extended `dir_walk` N=21 at 16384 generated files: before Talma median 0.016050 s (min 0.015897, max 0.016244, variance 6.274e-09, peak RSS 15784 KiB), C-O0 0.016041 s, C-O2 0.016068 s, Rust 0.016105 s, floor min 0.001766 s / median 0.001805 s / max 0.001957 s / variance 2.384e-09, floor separation 8.89x median and 9.09x min; after Talma median 0.016113 s (min 0.015986, max 0.016285, variance 5.709e-09, peak RSS 15780 KiB), C-O0 0.016109 s, C-O2 0.016048 s, Rust 0.016062 s, floor min 0.001694 s / median 0.001820 s / max 0.001983 s / variance 4.774e-09, floor separation 8.86x median and 9.51x min; output `16384 40 802777` with `cmp` exit 0 before timing on both runs. `T-D1` and `T-D2` met; `T-D3` not met with gap 0.002087 s to the 10x boundary 0.018200 s, owner later workload/instrument tier, trigger floor-separation re-evaluation or larger-size protocol, falsifier measured N=21 median below 10x floor.
+
+`(measured)` Pre-correction historical record: compiler benchmark parent-versus-child deltas under the compiler protocol: self-compile median 0.214790 s to 0.214823 s (+0.02%), peak RSS 116432 to 116432 KiB (0.00%), malloc 2427910 to 2429000 (+0.04%), free 55 to 55 (0.00%), live 2427855 to 2428945 (+0.04%), requested bytes 87060280 to 87088224 (+0.03%), single M=250 0.008075 to 0.008031 s (-0.54%), single M=500 0.016189 to 0.016084 s (-0.65%), single M=1000 0.064422 to 0.064512 s (+0.14%), modules K=10 0.008069 to 0.008038 s (-0.39%), modules K=20 0.016240 to 0.016167 s (-0.45%), and modules K=40 0.032336 to 0.032273 s (-0.19%); all matched deltas are within the 10% margin. `T-C1`, `T-C2`, and `T-C5` met; `T-C3` and `T-C4` not met under the unchanged `F049`/`F070` process-lifetime tradeoff.
+
+`(measured)` Pre-correction historical record: probe `current/test/k12_inline_probe.talma` expected stdout the 10-byte stream `K12 PROBE\n` and exit 0; parent k11 CLIF 29027 bytes sha256 `d9fc33ffbd7a2f4edcefd15421421387c10eb46201697a87b3412329c6a70d49`, child k12 CLIF 28913 bytes sha256 `8b4fe1842a8dd0367338dffe5211fbfd5d28a3910c147905bb800d083db0c370`; compiled-probe Valgrind clean (`ERROR SUMMARY: 0 errors from 0 contexts`); interposer compile counts parent `57883/1/57882/2089656`, child `57877/1/57876/2089352`; compiler-binary Valgrind host skip `70 errors from 14 contexts` for both parent and child on the k12 probe with inherited `74 errors from 14 contexts` on the k11 probe and `133 errors from 17 contexts` on the k9 probe; `F049`/`F070` retained. Structural: `expr_interp` `genGroup` has 2 calls to `mkWord` (the two `irem` arguments) and 2 inlined pure-argument sites; `json_filter` `jExpect` and `jHex4` have no `jb` calls and `jStrGo` retains only its `jHex4` call; `jb` remains a defn. Pre-correction historical target outcomes (`T-W4` met; `T-W1`, `T-W2`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, `T-C5` met; `T-W3`, `T-W5`, `T-D3`, `T-C3`, `T-C4` not met with gaps, owners, triggers, and falsifiers) are recorded in `docs/PERFORMANCE_PROGRESS.md`. No timing value is a pass/fail rule and no CI job gains a timing assertion.
+
+`(measured)` Corrected-instrument `talma_k12` workload medians at the largest
+sizes (parent `tiers/talma_k11/frozen.clif` before, child `current/frozen.clif`
+after, N=9, one warm-up, quiet host, output equality `cmp` exit 0 at all sizes
+before timing, 4 GB compile and 32 GB run vmem with 60 s watchdog; floor
+0.000818 s before and 0.000820 s after): `literal_search` 256000000 bytes Talma
+median 0.185711 s before (min 0.184582 s, variance 3.050e-07 s^2) to 0.186682 s
+after (min 0.184867 s, variance 7.357e-07 s^2), C-O0 0.229221 s, C-O2 0.091662
+s, Rust 0.199965 s, T/C-O2 2.04x, T/Rust 0.93x, peak RSS 251436 KiB;
+`dir_walk` 16384 files 0.011345 s (min 0.011121 s, variance 5.490e-08 s^2) to
+0.011662 s (min 0.011236 s, variance 2.955e-07 s^2), C-O0 0.009671 s, C-O2
+0.009539 s, Rust 0.011252 s, T/C-O2 1.22x, T/Rust 1.04x, peak RSS 16448 KiB;
+`json_filter` 1600000 records 0.201112 s (min 0.196160 s, variance 5.711e-06
+s^2) to 0.138698 s (min 0.135105 s, variance 2.829e-06 s^2), C-O0 0.243927 s,
+C-O2 0.071047 s, Rust 0.050185 s, T/C-O2 1.95x, T/Rust 2.76x, peak RSS 107232
+KiB; `expr_interp` 8000000 groups 0.133734 s (min 0.132563 s, variance 3.175e-07
+s^2) to 0.085256 s (min 0.084116 s, variance 2.615e-07 s^2), C-O0 0.167516 s,
+C-O2 0.091642 s, Rust 0.099192 s, T/C-O2 0.93x, T/Rust 0.86x, peak RSS 501508
+KiB; `sort_map` 3200000 elements 0.272898 s (min 0.270628 s, variance 5.765e-06
+s^2) to 0.273971 s (min 0.271442 s, variance 2.011e-05 s^2), C-O0 0.410283 s,
+C-O2 0.256466 s, Rust 0.259778 s, T/C-O2 1.07x, T/Rust 1.05x (1.0546x), peak
+RSS 26432 KiB. Output equality held with `cmp` exit 0 at all three sizes.
+
+`(measured)` Corrected-instrument extended `dir_walk` N=21 at 16384 files,
+output `16384 40 802777` with `cmp` exit 0 before timing: before Talma min
+0.011075 s, median 0.011506 s, max 0.012027 s, variance 6.905e-08 s^2, peak
+RSS 15600 KiB, C-O0 0.009655 s, C-O2 0.009600 s, Rust 0.011273 s, ratios
+T/C-O0 1.19x, T/C-O2 1.20x, T/Rust 1.02x, floor min 0.000694 s / median
+0.000822 s / max 0.001097 s / variance 5.831e-09 s^2, floor separation 13.99x
+median / 16.58x min; after Talma min 0.010965 s, median 0.011416 s, max
+0.013136 s, variance 2.046e-07 s^2, peak RSS 15708 KiB, C-O0 0.009640 s, C-O2
+0.009694 s, Rust 0.011098 s, ratios T/C-O0 1.18x, T/C-O2 1.18x, T/Rust 1.03x,
+floor min 0.000759 s / median 0.000813 s / max 0.001003 s / variance
+3.459e-09 s^2, floor separation 14.04x median / 15.04x min.
+
+`(measured)` Corrected-instrument compiler benchmark parent-versus-child deltas:
+self-compile median 0.188528 s to 0.185182 s (-1.78%), child min 0.182352 s,
+max 0.188989 s, variance 4.002e-06 s^2, empty-process floor 0.000862 s; peak
+RSS 115324 to 115580 KiB (+0.22%); malloc 2428778 to 2429868 (+0.04%); free 55
+to 55 (0.00%); live 2428723 to 2429813 (+0.04%); requested bytes 87087712 to
+87115656 (+0.03%); single M=250 0.005323 to 0.005251 s (-1.37%), single M=500
+0.012693 to 0.012742 s (+0.38%), single M=1000 0.036170 to 0.035504 s (-1.84%),
+modules K=10 0.005283 to 0.005366 s (+1.56%), modules K=20 0.010579 to 0.010114
+s (-4.39%), modules K=40 0.026815 to 0.026784 s (-0.12%); all matched deltas
+are within the pre-stated 10% margin. Corrected outcomes: `T-C1`, `T-C2`,
+`T-C5`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, and `T-D3` met; `T-W1` not met (median
+0.186682 s meets 0.250 s and T/Rust 0.93x meets 1.25x, but T/C-O2 2.04x exceeds
+2.00x by 0.04x); `T-W3` not met (0.138698 s, ratios 1.95x/2.76x); `T-W5` not
+met (median 0.273971 s meets 0.280 s, T/C-O2 1.07x and T/Rust 1.05x exceed
+1.05x); `T-C3` and `T-C4` not met under the unchanged `F049`/`F070`
+process-lifetime tradeoff. Pre-correction historical outcomes for this tier
+recorded `T-W1` met and `T-D3` not met; those values came from the
+polling-quantized instrument and are not used for the corrected status.
+
 ## talma_k11 leaf-call inlining baseline
 
 The `talma_k11` tier with gate arms `K11a`, `K11b`, `K11c`, and `K11d` is the bounded compiler post-RC leaf-call inlining tier on clean `main` commit `7b427439cc472341db1d8dc7f2539a58822cee54` rotates

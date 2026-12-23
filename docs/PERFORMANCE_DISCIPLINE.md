@@ -1,6 +1,6 @@
 # Performance discipline
 
-The current tier is `talma_k11`, the bounded compiler leaf-call inlining tier: it rotates `talma_k10` into retained `tiers/talma_k10/` (49 files, copy identity 49/49; 65 previous retained tiers in the current map), keeps 50 files in `current/`, changes only `current/src/compiler.talma` (sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and `current/lib/cmp/unroll.talma` (sha256 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`) to add post-RC leaf-call inlining, adds `current/test/k11_inline_probe.talma`, regenerates `current/frozen.clif` to 1312916 bytes with sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`, records fixed-point `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` following the `talma_k2` precedent, and adds gate arms `K11a`, `K11b`, `K11c`, and `K11d`; target `T-W1` is met with the results recorded in `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, no timing threshold is asserted, and no CI timing assertion is added.
+The current tier is `talma_k12`, the bounded single-use pure-argument extension of post-RC leaf-call inlining: it rotates `talma_k11` into retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous retained tiers in the current map), keeps 51 files in `current/`, changes only `current/lib/cmp/unroll.talma` (sha256 `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), keeps `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, adds `current/test/k12_inline_probe.talma`, regenerates `current/frozen.clif` to 1324308 bytes with sha256 `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3` from parent seed `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`), records fixed-point `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` following the `talma_k2` precedent, and adds gate arms `K12a`, `K12b`, `K12c`, and `K12d`. Corrected-instrument outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met) are recorded with gaps, owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`; the pre-correction measurements used polling-quantized runners and are preserved as historical, while corrected measurements use a blocking `Popen` wait with a one-shot 60 s `SIGALRM` watchdog (no timeout polling); no timing threshold is asserted and no CI timing assertion is added.
 
 **Status:** decided 2026-12-18. Required for every tier and every runtime or
 library feature. Companion to `docs/TOOL_LANGUAGE_PLAN.md`.
@@ -95,13 +95,14 @@ completed tools.
 The pre-application performance milestone proposal is
 `docs/PERFORMANCE_MILESTONE.md` and the current-condition baseline record is
 `docs/PERFORMANCE_BASELINE.md`, checked statically by
-`current/test/milestone_policy.py` with current gate arms `K11a`, `K11b`,
-`K11c`, and `K11d`, with historical `K10a`, `K10b`, `K10c`, `K10d`, `K9a`,
+`current/test/milestone_policy.py` with current gate arms `K12a`, `K12b`,
+`K12c`, and `K12d`, with historical `K10a`, `K10b`, `K10c`, `K10d`, `K9a`,
 `K9b`, `K9c`, `K9d`, `K8a`, `K8b`, `K8c`, `K8d`, `K7a`, `K7b`, `K7c`, and
-`K7d` arms remaining green. The `talma_k11` tier holds 50 current files, 65
-previous retained tiers, retained `tiers/talma_k10/` with 49 files and copy
-identity 49/49, and changes only `current/src/compiler.talma` and
-`current/lib/cmp/unroll.talma` for post-RC leaf-call inlining; the previous
+`K7d` arms remaining green. The `talma_k12` tier holds 51 current files, 66
+previous retained tiers, retained `tiers/talma_k11/` with 50 files and copy
+identity 50/50, retained `tiers/talma_k10/` with 49 files and copy
+identity 49/49, and changes only
+`current/lib/cmp/unroll.talma` for bounded single-use pure-argument leaf-call inlining; the previous
 `talma_k10` tier held 49 files at its freeze, 64 previous retained tiers, and
 retained `tiers/talma_k9/` with 48 files and copy identity 48/48. The previous `talma_k7` tier held 45 files at its freeze,
 61 previous retained tiers, and retained `tiers/talma_k6/` with 44 files and
@@ -314,6 +315,18 @@ session with N=9. A regression beyond 10% is either fixed or recorded as an
 accepted measured tradeoff in the tier's `FREEZE_READINESS.md` with both
 measured values, the reason, the owner, and the closure criterion.
 
+Timing-instrument correction (`talma_k12`): the pre-correction
+`talma_k7`-`talma_k12` runners used `subprocess.run(..., timeout=...)` on the
+timed path, whose CPython 3.14.11 `Popen._wait(timeout=...)` polls with up to
+50 ms sleeps and quantizes wall times; those measurements are preserved as
+historical records. The corrected runners in `benchmarks/compiler/run.sh`,
+`benchmarks/workloads/run.sh`, and `current/test/dir_walk_extended.py` use a
+blocking `Popen` wait (`proc.wait()` or `proc.communicate()` with no timeout
+argument) plus a one-shot 60 s `SIGALRM` watchdog kill, and static
+polling-timeout guards reject reintroducing the polling wait. Corrected
+measurements are recorded in `docs/PERFORMANCE_BASELINE.md`,
+`docs/PERFORMANCE_PROGRESS.md`, and `current/FREEZE_READINESS.md`.
+
 CI checks script presence and syntax, output equality, and static presence and
 required fields of the measurement record. No CI job makes compiler timing a
 pass/fail threshold and no CI check asserts a wall-clock value. For retained `talma_h3`
@@ -337,9 +350,13 @@ closure evidence rules.
 
 Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.
 
-## talma_k11 tier
+## talma_k12 tier
 
-The current tier is `talma_k11`, the bounded compiler post-RC leaf-call inlining tier: it rotates `talma_k10` into retained `tiers/talma_k10/` (49 files, copy identity 49/49, 49 pinned sha256 rows; 65 previous retained tiers in the current map), keeps 50 files in `current/`, changes only `current/src/compiler.talma` (sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and `current/lib/cmp/unroll.talma` (sha256 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`) to add post-RC leaf-call inlining, adds `current/test/k11_inline_probe.talma`, regenerates `current/frozen.clif` to 1312916 bytes with sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`, and adds gate arms `K11a`, `K11b`, `K11c`, and `K11d`. Target outcomes: `T-W1`, `T-W2`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-W4`, `T-W5`, `T-D3`, `T-C3`, and `T-C4` not met with gaps, owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`; no timing threshold is asserted and no CI timing assertion is added.
+The current tier is `talma_k12`, the bounded single-use pure-argument extension of post-RC leaf-call inlining: it rotates `talma_k11` into retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous retained tiers in the current map), keeps 51 files in `current/`, changes only `current/lib/cmp/unroll.talma` (sha256 `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), keeps `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, adds `current/test/k12_inline_probe.talma`, regenerates `current/frozen.clif` to 1324308 bytes with sha256 `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3` from parent seed `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`), records fixed-point `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` following the `talma_k2` precedent, and adds gate arms `K12a`, `K12b`, `K12c`, and `K12d`. Corrected-instrument outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met) are recorded with gaps, owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`; the pre-correction measurements used polling-quantized runners and are preserved as historical, while corrected measurements use a blocking `Popen` wait with a one-shot 60 s `SIGALRM` watchdog (no timeout polling); no timing threshold is asserted and no CI timing assertion is added.
+
+## talma_k11 tier (previous retained)
+
+The previous retained `talma_k11` tier was the bounded compiler post-RC leaf-call inlining tier: it rotates `talma_k10` into retained `tiers/talma_k10/` (49 files, copy identity 49/49, 49 pinned sha256 rows; 65 previous retained tiers in the current map), keeps 50 files in `current/`, changes only `current/src/compiler.talma` (sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and `current/lib/cmp/unroll.talma` (sha256 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`) to add post-RC leaf-call inlining, adds `current/test/k11_inline_probe.talma`, regenerates `current/frozen.clif` to 1312916 bytes with sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`, and adds gate arms `K11a`, `K11b`, `K11c`, and `K11d`. Target outcomes: `T-W1`, `T-W2`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-W4`, `T-W5`, `T-D3`, `T-C3`, and `T-C4` not met with gaps, owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`; no timing threshold is asserted and no CI timing assertion is added.
 
 ## talma_k10 tier (previous retained)
 

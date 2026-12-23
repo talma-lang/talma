@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k9 tier.
+"""Static compiler benchmark record policy checker for the talma_k12 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -12,6 +12,7 @@ numeric timing threshold.
 """
 
 import argparse
+import ast
 import hashlib
 import pathlib
 import re
@@ -22,6 +23,8 @@ RUN_REQUIRED_TOKENS = (
     "--seed", "--src", "--lib", "--out", "--parent-seed", "--check",
     "time.perf_counter", "RLIMIT_AS", "RLIMIT_CPU", "LD_PRELOAD",
     "ru_maxrss", "cmp", "250", "500", "1000",
+    "signal.setitimer", "SIGALRM", "subprocess.Popen", "proc.wait()",
+    "proc.communicate()", "TIME_CAP = 60",
 )
 
 README_REQUIRED_TOKENS = (
@@ -33,7 +36,8 @@ README_REQUIRED_TOKENS = (
     "current/lib",
     "--seed", "--src", "--lib", "--out", "--parent-seed", "--check",
     "5% CPU", "ulimit -v 4000000", "RLIMIT_AS", "60 s", "talma_assembler",
-    "cc", "python3 time.perf_counter", "N=9", "warm-up", "min", "median",
+    "cc", "python3 time.perf_counter", "blocking `Popen` wait",
+    "no timeout polling", "SIGALRM", "N=9", "warm-up", "min", "median",
     "max", "population variance", "ru_maxrss", "os.fork", "os.wait4",
     "LD_PRELOAD", "malloc", "free", "live", "requested bytes", "cmp",
     "250", "500", "1000", "K=10", "K=20", "K=40", "per=25", "25 definitions",
@@ -91,8 +95,8 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
     "| timing instrument |", "| quiet check |", "| empty-process floor |",
     "| peak RSS instrument |", "| allocation instrument |", "| parent seed |",
-    "tiers/talma_k10/frozen.clif", "1281727",
-    "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "tiers/talma_k11/frozen.clif", "1312916",
+    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
     "4 GB vmem", "60 s per process", "time.perf_counter", "min (s)",
     "median (s)", "max (s)", "variance (s^2)", "population variance",
     "clif bytes", "clif sha256", "seed equality", "equal (`cmp` exit 0)",
@@ -115,13 +119,12 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
-    "src/compiler.talma": "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
-    "lib/cmp/unroll.talma": "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "lib/cmp/unroll.talma": "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5",
 }
-PARENT_SEED_SIZE = 1281727
-PARENT_SEED_SHA = "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e"
-CURRENT_SEED_SIZE = 1312916
-CURRENT_SEED_SHA = "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894"
+PARENT_SEED_SIZE = 1312916
+PARENT_SEED_SHA = "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894"
+CURRENT_SEED_SIZE = 1324308
+CURRENT_SEED_SHA = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -161,6 +164,111 @@ def require_tokens(label, text, tokens):
             fail(f"{label} missing required token: {token}")
 
 
+def extract_embedded_python(label, text):
+    marker = "<<'PY'\n"
+    start = text.find(marker)
+    if start < 0:
+        fail(f"{label} polling-timeout guard failed: missing embedded python heredoc")
+    start += len(marker)
+    end = text.find("\nPY\n", start)
+    if end < 0:
+        end = text.find("\nPY", start)
+    if end < 0:
+        fail(f"{label} polling-timeout guard failed: unterminated embedded python heredoc")
+    return text[start:end]
+
+
+def guard_polling_instrument(label, py_source):
+    try:
+        tree = ast.parse(py_source, filename=label)
+    except SyntaxError as exc:
+        fail(f"{label} polling-timeout guard failed: python parse error: {exc}")
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for need in ("run_capped", "timed_once"):
+        if need not in funcs:
+            fail(f"{label} polling-timeout guard failed: missing function {need}")
+    time_cap_ok = False
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TIME_CAP":
+                    if isinstance(node.value, ast.Constant) and node.value.value == 60:
+                        time_cap_ok = True
+    if not time_cap_ok:
+        fail(f"{label} polling-timeout guard failed: TIME_CAP = 60 missing")
+
+    def attr_name(call):
+        f = call.func
+        if isinstance(f, ast.Attribute):
+            return f.attr
+        if isinstance(f, ast.Name):
+            return f.id
+        return ""
+
+    def full_name(call):
+        try:
+            return ast.unparse(call.func)
+        except Exception:
+            return attr_name(call)
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = attr_name(node)
+        name = full_name(node)
+        kws = {kw.arg for kw in node.keywords if kw.arg}
+        if name == "subprocess.run" and "timeout" in kws:
+            fail(
+                f"{label} polling-timeout guard failed: subprocess.run with timeout= "
+                f"at line {node.lineno}"
+            )
+        if fn in ("wait", "communicate") and (node.args or kws):
+            fail(
+                f"{label} polling-timeout guard failed: {fn} with arguments "
+                f"at line {node.lineno}"
+            )
+        if fn == "sleep":
+            fail(
+                f"{label} polling-timeout guard failed: sleep call at line {node.lineno}"
+            )
+
+    def calls_in(func_name):
+        rows = []
+        for node in ast.walk(funcs[func_name]):
+            if isinstance(node, ast.Call):
+                rows.append((attr_name(node), full_name(node)))
+        return rows
+
+    if "_alarm_handler" not in funcs:
+        fail(f"{label} polling-timeout guard failed: missing _alarm_handler watchdog")
+    handler_calls = calls_in("_alarm_handler")
+    if "kill" not in {a for a, _ in handler_calls}:
+        fail(f"{label} polling-timeout guard failed: watchdog missing kill")
+    all_calls = [
+        (attr_name(n), full_name(n))
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+    ]
+    if "signal.signal" not in {f for _, f in all_calls}:
+        fail(f"{label} polling-timeout guard failed: missing signal.signal handler registration")
+    run_calls = calls_in("run_capped")
+    timed_calls = calls_in("timed_once")
+    run_attrs = {a for a, _ in run_calls}
+    run_full = {f for _, f in run_calls}
+    if "Popen" not in run_attrs:
+        fail(f"{label} polling-timeout guard failed: run_capped missing Popen")
+    if "signal.setitimer" not in run_full:
+        fail(f"{label} polling-timeout guard failed: run_capped missing signal.setitimer watchdog")
+    if not ({"wait", "communicate"} & run_attrs):
+        fail(f"{label} polling-timeout guard failed: run_capped missing blocking wait")
+    timed_attrs = {a for a, _ in timed_calls}
+    timed_full = {f for _, f in timed_calls}
+    if "run_capped" not in timed_attrs:
+        fail(f"{label} polling-timeout guard failed: timed_once missing run_capped call")
+    if "time.perf_counter" not in timed_full:
+        fail(f"{label} polling-timeout guard failed: timed_once missing time.perf_counter")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -180,6 +288,10 @@ def main():
         fail(f"benchmarks/compiler/run.sh bash -n failed: {syntax.stderr.strip()}")
     run_text = read(root, "benchmarks/compiler/run.sh")
     require_tokens("benchmarks/compiler/run.sh", run_text, RUN_REQUIRED_TOKENS)
+    guard_polling_instrument(
+        "benchmarks/compiler/run.sh",
+        extract_embedded_python("benchmarks/compiler/run.sh", run_text),
+    )
 
     readme = read(root, "benchmarks/compiler/README.md")
     require_tokens("benchmarks/compiler/README.md", readme, README_REQUIRED_TOKENS)
@@ -223,16 +335,16 @@ def main():
         if pattern.search(results):
             fail("RESULTS carries a numeric timing threshold or wall-clock pass/fail rule")
 
-    parent_seed = root / "tiers" / "talma_k10" / "frozen.clif"
+    parent_seed = root / "tiers" / "talma_k11" / "frozen.clif"
     try:
         parent_seed_bytes = parent_seed.read_bytes()
     except OSError as exc:
         fail(f"cannot read parent seed: {exc}")
     parent_seed_sha = hashlib.sha256(parent_seed_bytes).hexdigest()
     if parent_seed_sha != PARENT_SEED_SHA:
-        fail(f"retained parent k10 seed hash differs: {parent_seed_sha}")
+        fail(f"retained parent k11 seed hash differs: {parent_seed_sha}")
     if len(parent_seed_bytes) != PARENT_SEED_SIZE:
-        fail(f"retained parent k10 seed size differs: {len(parent_seed_bytes)}")
+        fail(f"retained parent k11 seed size differs: {len(parent_seed_bytes)}")
 
     try:
         current_seed_bytes = (root / "current" / "frozen.clif").read_bytes()
@@ -244,16 +356,16 @@ def main():
     if current_seed_sha == baseline_seed_sha:
         fail("current/frozen.clif equals the retained baseline seed; new seed expected")
     if current_seed_sha == parent_seed_sha:
-        fail("current/frozen.clif equals the retained parent k10 seed; new child seed expected")
+        fail("current/frozen.clif equals the retained parent k11 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k11 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k12 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
     )
     for rel in compiler_rels:
         cur_path = root / "current" / rel
-        parent_path = root / "tiers" / "talma_k10" / rel
+        parent_path = root / "tiers" / "talma_k11" / rel
         try:
             cur_sha = hashlib.sha256(cur_path.read_bytes()).hexdigest()
             parent_sha = hashlib.sha256(parent_path.read_bytes()).hexdigest()
@@ -261,9 +373,9 @@ def main():
             fail(f"cannot read compiler source {rel}: {exc}")
         if rel in CHANGED_SOURCES:
             if cur_sha != CHANGED_SOURCES[rel]:
-                fail(f"current/{rel} hash differs from recorded k11 change: {cur_sha}")
+                fail(f"current/{rel} hash differs from recorded k12 change: {cur_sha}")
             if cur_sha == parent_sha:
-                fail(f"current/{rel} unchanged from retained tiers/talma_k10")
+                fail(f"current/{rel} unchanged from retained tiers/talma_k11")
         elif cur_sha != parent_sha:
             fail(f"unexpected changed compiler source {rel}: {cur_sha}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
@@ -273,7 +385,7 @@ def main():
             fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
-        "tiers/talma_k10/frozen.clif",
+        "tiers/talma_k11/frozen.clif",
         str(len(parent_seed_bytes)),
         parent_seed_sha,
         "current/frozen.clif",
@@ -337,6 +449,7 @@ def main():
     print(
         "COMPILER BENCHMARK POLICY OK: "
         f"run=executable bash_n=ok run_tokens={len(RUN_REQUIRED_TOKENS)} "
+        f"polling_guard=ok "
         f"readme_tokens={len(README_REQUIRED_TOKENS)} "
         f"results_sections={len(RESULTS_SECTIONS)} "
         f"results_tokens={len(RESULTS_REQUIRED_TOKENS)} "

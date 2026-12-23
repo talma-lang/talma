@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k11 tier.
+"""Static documentation policy checker for the talma_k12 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -1786,6 +1786,44 @@ K11_DOC_TOKENS = (
     'no CI timing assertion',
 )
 
+K12_DOC_TOKENS = (
+    'talma_k12',
+    'tiers/talma_k11/',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    'current/test/k12_inline_probe.talma',
+    'current/src/compiler.talma',
+    'current/lib/cmp/unroll.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5',
+    'single-use pure-argument',
+    'T-W4',
+    'T-W3',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'no CI timing assertion',
+)
+
+K12_CORRECTED_OUTCOME_TOKENS = (
+    'Corrected-instrument outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met',
+    'pre-correction',
+)
+
+K12_STALE_OUTCOME_PHRASES = (
+    'records `T-W1`, `T-W2`, `T-W4`, `T-D1`, and `T-D2` met',
+    'with `T-W1`, `T-W2`, and `T-W4` met',
+    'target outcomes `T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-C1`, `T-C2`, and `T-C5` met and `T-W3`, `T-W5`, `T-D3`, `T-C3`, and `T-C4` not met',
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1910,6 +1948,11 @@ def main():
         require_tokens(label, text, K9_DOC_TOKENS)
         require_tokens(label, text, K10_DOC_TOKENS)
         require_tokens(label, text, K11_DOC_TOKENS)
+        require_tokens(label, text, K12_DOC_TOKENS)
+        require_tokens(label, text, K12_CORRECTED_OUTCOME_TOKENS)
+        for stale in K12_STALE_OUTCOME_PHRASES:
+            if stale in text:
+                fail(f"{label} carries stale pre-correction k12 outcome phrase: {stale}")
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -1951,7 +1994,9 @@ def main():
         f"k8_doc_tokens={len(K8_DOC_TOKENS)} "
         f"k9_doc_tokens={len(K9_DOC_TOKENS)} "
         f"k10_doc_tokens={len(K10_DOC_TOKENS)} "
-        f"k11_doc_tokens={len(K11_DOC_TOKENS)}"
+        f"k11_doc_tokens={len(K11_DOC_TOKENS)} "
+        f"k12_doc_tokens={len(K12_DOC_TOKENS)} "
+        f"k12_outcome_tokens={len(K12_CORRECTED_OUTCOME_TOKENS)}"
     )
 
 

@@ -25,6 +25,7 @@ import platform
 import re
 import resource
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -70,22 +71,56 @@ def preexec_caps():
     resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
 
 
+_active_proc = None
+_timeout_hit = False
+
+
+def _alarm_handler(signum, frame):
+    global _timeout_hit
+    proc = _active_proc
+    if proc is None:
+        return
+    if proc.poll() is None:
+        _timeout_hit = True
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+signal.signal(signal.SIGALRM, _alarm_handler)
+
+
 def run_capped(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                env=None, timeout=TIME_CAP):
+    global _active_proc, _timeout_hit
+    argv = [str(part) for part in cmd]
+    _timeout_hit = False
     try:
-        return subprocess.run(
-            [str(part) for part in cmd],
+        proc = subprocess.Popen(
+            argv,
             stdout=stdout,
             stderr=stderr,
             env=env,
             preexec_fn=preexec_caps,
-            timeout=timeout,
-            check=False,
+            close_fds=True,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise BenchError(f"timeout after {timeout}s: {cmd[0]}") from exc
     except OSError as exc:
         raise BenchError(f"cannot run {cmd[0]}: {exc}") from exc
+    _active_proc = proc
+    signal.setitimer(signal.ITIMER_REAL, timeout)
+    try:
+        if stdout == subprocess.PIPE or stderr == subprocess.PIPE:
+            out, err = proc.communicate()
+        else:
+            proc.wait()
+            out, err = None, None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        _active_proc = None
+    if _timeout_hit:
+        raise BenchError(f"timeout after {timeout}s: {cmd[0]}")
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def quiet_check():
@@ -588,7 +623,7 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     add("| caps | 4 GB vmem (`RLIMIT_AS` / `ulimit -v 4000000`) and 60 s per process (`RLIMIT_CPU` and wall timeout) |")
     add(f"| best-of | N={N} |")
     add(f"| warm-up | {WARMUP} |")
-    add("| timing instrument | `python3 time.perf_counter` around one process exec |")
+    add("| timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |")
     add(f"| quiet check | {quiet} |")
     add(f"| empty-process floor | {fmt_s(floor)} s (empty C process, best of {N}) |")
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")

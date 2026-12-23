@@ -2,7 +2,32 @@
 
 ## Status and authority
 
-Status for the current tier: `talma_k11` is the bounded compiler post-RC
+Status for the current tier: `talma_k12` is the bounded single-use pure-argument
+extension of post-RC leaf-call inlining on clean `main` commit
+`d388143b599c0ef8922b3378672e9abf3438f56e`. It rotates `talma_k11` into
+retained `tiers/talma_k11/` (50 files, copy identity 50/50; 66 previous
+retained tiers in the current map), keeps 51 files in `current/`, changes only
+`current/lib/cmp/unroll.talma` (sha256
+`ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`), keeps
+`current/src/compiler.talma` at sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, adds
+`current/test/k12_inline_probe.talma`, and regenerates `current/frozen.clif`
+to 1324308 bytes sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3` from
+parent seed `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). The
+fixed-point record is `clif_A != clif_B` with `clif_B == clif_C ==
+current/frozen.clif` following the `talma_k2` precedent. Gate arms `K12a`,
+`K12b`, `K12c`, and `K12d` cover the change; the corrected-instrument target
+outcomes (`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5`
+met; `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met with gaps) are in
+`docs/PERFORMANCE_PROGRESS.md`; the corrected and historical pre-correction
+baseline measurements are in `docs/PERFORMANCE_BASELINE.md`. The target values
+in this proposal are unchanged. The stopped pre-RC design is recorded as a
+rejected-design limit in the tier records. No timing threshold is asserted and
+no CI timing assertion is added.
+
+Previous retained status: `talma_k11` was the bounded compiler post-RC
 leaf-call inlining increment on clean `main` commit
 `7b427439cc472341db1d8dc7f2539a58822cee54`. It rotates `talma_k10` into
 retained `tiers/talma_k10/` (49 files, copy identity 49/49; 65 previous
@@ -137,8 +162,16 @@ Every measurement in this milestone uses the following protocol.
   60 s per-process cap (`RLIMIT_CPU` and wall timeout).
 - Per-benchmark-run caps: 32 GB virtual memory (`RLIMIT_AS` 32000000000
   bytes) and a 60 s per-process cap (`RLIMIT_CPU` and wall timeout).
-- One warm-up run precedes N timed runs. Each timed run wraps one process exec
-  with `python3 time.perf_counter`.
+- One warm-up run precedes N timed runs. Each timed run wraps one process
+  lifecycle with `python3 time.perf_counter` and a blocking `Popen` wait plus a
+  one-shot 60 s `SIGALRM` watchdog kill, with no timeout polling.
+- Instrument-correction note (`talma_k12`): the recorded `talma_k7`-`talma_k11`
+  and pre-correction `talma_k12` measurements used `subprocess.run(...,
+  timeout=...)` on the timed path, whose CPython 3.14.11 implementation polls
+  with up to 50 ms sleeps and quantizes wall times; those records are preserved
+  as historical. Corrected measurements use the blocking wait/watchdog
+  instrument and are recorded in `docs/PERFORMANCE_BASELINE.md` and
+  `docs/PERFORMANCE_PROGRESS.md`; no target value in this proposal changed.
 - Reported statistics are minimum, median, maximum, and population variance
   (`statistics.pvariance`). Ratios use medians.
 - The empty-process floor is an empty C process built with `gcc -O2`, timed
@@ -199,8 +232,10 @@ empty-process floor.
   byte-for-byte with `cmp` against Talma before any timing; a mismatch aborts
   before timing. The expected output is `16384 40 802777`.
 - Timing: one warm-up and N=21 timed runs per implementation with
-  `python3 time.perf_counter` around one process exec; min, median, maximum,
-  and population variance are recorded; ratios use medians.
+  `python3 time.perf_counter` around one process lifecycle with a blocking
+  `Popen` wait and a one-shot 60 s `SIGALRM` watchdog kill (no timeout polling);
+  min, median, maximum, and population variance are recorded; ratios use
+  medians.
 - Floor separation: the median is reported together with the empty-process
   floor measured under the same instrument, warm-up, and N=21.
 - Caps and output cleanup: 32 GB vmem and 60 s per process; scratch tree and
