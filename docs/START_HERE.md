@@ -96,11 +96,13 @@ The full document map is in `docs/INDEX.md`.
   delta 0, 1,232,448 bytes, sha256
   `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`).
 - The current frozen seed is `current/frozen.clif` (1281727 bytes, sha256
-  `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`), with the previous `talma_k8` seed 1278610 bytes sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, a
-  +3179-byte delta from retained `tiers/talma_k4/frozen.clif` (1,275,431
+  `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`), a
+  +6296-byte delta from retained `tiers/talma_k4/frozen.clif` (1,275,431
   bytes, sha256
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; copy
-  identity 40/40 for retained `tiers/talma_k4/`); retained
+  identity 40/40 for retained `tiers/talma_k4/`); the previous `talma_k8` seed
+  is 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`,
+  a +3179-byte delta from retained `tiers/talma_k4/frozen.clif`; retained
   `tiers/talma_k3/frozen.clif` keeps the prior 1,275,431-byte seed with copy
   identity 39/39, and retained `tiers/talma_k2/frozen.clif` preserves the
   prior 1,266,105-byte seed (1266105 bytes) with sha256
@@ -108,14 +110,16 @@ The full document map is in `docs/INDEX.md`.
 - Current correctness gate: `bash current/check-step.sh`.
 - Current static documentation, findings, and root-hygiene check:
   `bash current/check-docs.sh`.
-- Current milestone records: `docs/PERFORMANCE_MILESTONE.md` (targets T-W1 through T-W5, T-C1 through T-C5, and T-D1 through T-D3, protocol, decision gate, falsifiers, instrument limits), `docs/PERFORMANCE_BASELINE.md` (current-condition workload, compiler self-compile, and extended `dir_walk` baseline plus post-change compiler baseline), and `docs/PERFORMANCE_PROGRESS.md` (bounded increment progress, target outcomes, and tradeoff); static checker `current/test/milestone_policy.py` with gate arms `K8a`, `K8b`, `K8c`, `K8d`, no timing threshold, no CI timing assertion, and the historical `K7a`-`K7d` arms; 62 previous retained tiers, retained `tiers/talma_k7/` 45 files copy identity 45/45, and 47 current files.
+- Current milestone records: `docs/PERFORMANCE_MILESTONE.md` (targets T-W1 through T-W5, T-C1 through T-C5, and T-D1 through T-D3, protocol, decision gate, falsifiers, instrument limits), `docs/PERFORMANCE_BASELINE.md` (current-condition workload, compiler self-compile, and extended `dir_walk` baseline plus post-change compiler baseline), and `docs/PERFORMANCE_PROGRESS.md` (bounded increment progress, target outcomes, and tradeoff); static checker `current/test/milestone_policy.py` with gate arms `K9a`, `K9b`, `K9c`, `K9d`, no timing threshold, no CI timing assertion, and the historical `K8a`-`K8d` and `K7a`-`K7d` arms; 63 previous retained tiers, retained `tiers/talma_k8/` 47 files copy identity 47/47, and 48 current files.
 - Current development focus: the closure arc `arcs/closure/ARC-PROPOSAL.md`
   (`talma_k1` through `talma_k5` closures and the `talma_k6` bottleneck
   measurement and closure record stage) and the `talma_k7` pre-application
-  performance proposal and baseline are recorded. The `talma_k8` bounded
-  compiler buffer/list increment records `T-C2` and `T-C5` met, `T-C1` not met
-  with remaining gap, and `T-C3`/`T-C4` not met with the process-lifetime
-  `F049`/`F070` tradeoff. Downstream `bdu`, `bfd`, `bjq`, and `bgrep` live in
+  performance proposal and baseline are recorded. The current `talma_k9` bounded
+  compiler hot-accessor and call-overhead reduction tier records `T-C1`,
+  `T-C2`, and `T-C5` met, and `T-C3`/`T-C4` not met with the process-lifetime
+  `F049`/`F070` tradeoff; the previous `talma_k8` bounded compiler buffer/list
+  increment records `T-C2` and `T-C5` met, `T-C1` not met with remaining gap,
+  and `T-C3`/`T-C4` not met with the same tradeoff. Downstream `bdu`, `bfd`, `bjq`, and `bgrep` live in
   separate repositories and start after the milestone is recorded as met or an
   explicit recorded waiver names the unmet targets; phase 1 item 5 libraries
   and item 6 performance primitives enter only with a named consumer need and

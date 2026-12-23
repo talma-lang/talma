@@ -119,7 +119,7 @@ Links for the module graph and compiler records:
 
 - `current/` holds the current tier (`talma_k9`, 48 files); retained `tiers/talma_k8/` holds 47 files with copy identity 47/47, and the map holds 63 previous retained tiers. The current tree includes its
   compiler source, modules, seed, gates, records, tests, the `F078` fixtures,
-  `current/test/milestone_policy.py`, `current/test/workload_benchmark_policy.py`, `current/test/dir_walk_extended.py`, and `current/test/k8_compiler_probe.talma`.
+  `current/test/milestone_policy.py`, `current/test/workload_benchmark_policy.py`, `current/test/dir_walk_extended.py`, `current/test/k9_compiler_probe.talma`, and `current/test/k8_compiler_probe.talma`.
 - `tiers/` holds the 63 previous retained tiers, including `tiers/talma_k8/`, `tiers/talma_k7/`, `tiers/talma_k6/`, `tiers/talma_k5/`, `tiers/talma_k4/`,
   `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`,
   `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates,
@@ -132,12 +132,13 @@ Links for the module graph and compiler records:
 - `arcs/` holds the remaining arc records and decision workspaces:
   `arcs/compiler/`, `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and
   `arcs/closure/` with `arcs/closure/ARC-PROPOSAL.md` and
-  `arcs/closure/ARC-AMENDMENT.md`. The `talma_k8` milestone records are
+  `arcs/closure/ARC-AMENDMENT.md`. The current `talma_k9` milestone records are
   `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, and
   `docs/PERFORMANCE_PROGRESS.md` with the static checker
-  `current/test/milestone_policy.py`, gate arms `K8a`, `K8b`, `K8c`, `K8d`,
-  no timing threshold, no CI timing assertion, and the historical `K7a`, `K7b`,
-  `K7c`, `K7d` arms green.
+  `current/test/milestone_policy.py`, gate arms `K9a`, `K9b`, `K9c`, `K9d`,
+  no timing threshold, no CI timing assertion, and the historical `K8a`, `K8b`,
+  `K8c`, `K8d`, `K7a`, `K7b`, `K7c`, `K7d` arms green; the previous `talma_k8`
+  milestone records remain in retained `tiers/talma_k8/` with 47 files.
 
 Rotation rule: when a new tier becomes current, the old `current/` is renamed
 to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers

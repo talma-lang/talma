@@ -212,7 +212,7 @@ probe program runs with `--leak-check=full --error-exitcode=99` and exits 0
 with `ERROR SUMMARY: 0 errors from 0 contexts`, `in use at exit: 0 bytes in 0
 blocks`, and `total heap usage: 5 allocs, 5 frees, 125 bytes allocated`.
 Compiler-binary Valgrind host skip: `--leak-check=no` on the parent and child
-compilers compiling the K9 probe reports identical output and `136 errors from
+compilers compiling the K9 probe reports identical output and `133 errors from
 17 contexts` in both binaries (pre-existing invalid reads in the compiler
 field-read paths, measured identically on the parent compiler); the compiler
 binary also retains process-lifetime buffers (`F049`/`F070`), so

@@ -192,6 +192,7 @@ PROGRESS_TOKENS = (
     "110716", "110696", "83488752", "2320927", "2320872", "0.550", "140000",
     "100000000", "2320872", "K9a", "K9b", "K9c", "K9d",
     "175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0",
+    "133 errors from 17 contexts",
 )
 PROGRESS_OUTCOMES = {
     "T-C1": "met", "T-C2": "met", "T-C3": "not met",
