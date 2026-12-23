@@ -80,9 +80,11 @@ plus 9.02 s is 697.02 s (observed `check` 697 s), both below the 16-minute
 (720 s) ceiling. Final closeout head `bb42c4c80468cd50edbff36f32b72c237feeb53e`
 (run `51330950321`) is also green: `check` job 12:21:38Z-12:33:18Z (700 s) and
 `platform-arm64` job 12:21:36Z-12:23:25Z (109 s), both below the same 960 s
-and 720 s ceilings. The subsequent docs-only outcome-clarification commit
-changes only maintained docs and this evidence; its own final green run is
-recorded in the follow-up evidence paragraph. Observed arms: K12a checks rotation,
+and 720 s ceilings. The subsequent docs-only outcome-clarification head
+`eb34dcfeb1e5abc9a6f8ff6c90d68b4a6969a816` (run `51335769805`) is also green:
+`check` job 12:46:48Z-12:55:45Z (537 s) and `platform-arm64` job
+12:46:47Z-12:48:29Z (102 s), both below the 960 s and 720 s ceilings. Observed
+arms: K12a checks rotation,
 retained k11 copy identity 50/50 and 50 pins, pin counts h1 27 / h2 28 / h3 29 /
 k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 /
 k10 49 / k11 50, the exact 51-file current list, new seed, one-file compiler
