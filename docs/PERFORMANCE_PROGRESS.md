@@ -2,6 +2,308 @@
 
 ## Summary
 
+This record covers the `talma_k11` bounded compiler post-RC leaf-call inlining
+increment, preserving the `talma_k10`, `talma_k9`, `talma_k8`, and earlier
+history below. The baseline on `main` is commit
+`7b427439cc472341db1d8dc7f2539a58822cee54`. The parent compiler is built from
+retained `tiers/talma_k10/frozen.clif` (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`); the
+child compiler is built from `current/frozen.clif` (1312916 bytes, sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`).
+
+The retained baseline tree has 49 files with copy identity 49/49 against
+`tiers/talma_k10/`; the new current tree has 50 files and `tiers/` has 65
+previous retained tiers. The bounded compiler change edits only
+`current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and
+`current/lib/cmp/unroll.talma` (sha256
+`6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), adds
+`current/test/k11_inline_probe.talma` (sha256
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`), and
+leaves the other 17 compiler modules and all eight stdlib modules unchanged.
+No new primitive, no T24 unroll-depth change, no stdlib change, and no
+`emit.talma` codegen-rule change is in scope.
+
+Target outcomes: `T-W1` met; `T-W2`, `T-D1`, and `T-D2` met; `T-W3`, `T-W4`,
+`T-W5`, and `T-D3` not met with gaps, owners, triggers, and falsifiers below;
+`T-C1`, `T-C2`, and `T-C5` met; `T-C3` and `T-C4` not met under the unchanged
+`F049`/`F070` process-lifetime tradeoff. No timing value is a CI pass/fail
+rule and no CI job gains a timing assertion.
+
+## Conditions and commands
+
+Measurements use the protocol in `docs/PERFORMANCE_MILESTONE.md`: host
+`hakim-linux`, kernel `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core
+Processor, 32 cores, Solus 4.9 Serenity, gcc `(Solus) 15.2.1 20260604`, rustc
+`1.99.1 (58cf8f9c3 2026-10-13)`, Python `3.14.11`, assembler
+`assembler/target/release/talma_assembler`, caps 4 GB compile vmem and 32 GB
+run vmem with 60 s per process, one warm-up, N=9 for workloads and compiler,
+N=21 for extended `dir_walk`, output equality with `cmp` before timing, and a
+quiet host check that passed before every run.
+
+Exact commands:
+
+```sh
+cmp clif_B current/frozen.clif && cmp clif_C current/frozen.clif
+! cmp -s clif_A clif_B
+bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k10/frozen.clif --out current/COMPILER_BENCHMARK.md
+bash benchmarks/compiler/run.sh --check
+bash benchmarks/workloads/run.sh --seed tiers/talma_k10/frozen.clif --out /tmp/k11_before_workloads.md
+bash benchmarks/workloads/run.sh --seed current/frozen.clif --out /tmp/k11_after_workloads.md
+bash benchmarks/workloads/run.sh --check
+python3 -B current/test/dir_walk_extended.py --seed tiers/talma_k10/frozen.clif --out /tmp/k11_before_extdirwalk.md
+python3 -B current/test/dir_walk_extended.py --seed current/frozen.clif --out /tmp/k11_after_extdirwalk.md
+bash current/check-docs.sh
+/usr/bin/time -p bash current/check-step.sh
+```
+
+## Compiler fixed point and source allowlist
+
+`(measured)` Build chain from parent seed `tiers/talma_k10/frozen.clif`: `P`
+(k10) compiles the new sources to `clif_A` 1330267 bytes sha256
+`5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8`; build
+`A` from `clif_A`; `A` compiles the new sources to `clif_B` 1312916 bytes
+sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`;
+build `B` from `clif_B`; `B` compiles the new sources to `clif_C` equal to
+`clif_B`. `cmp` exits 0 for `clif_B == clif_C == current/frozen.clif`; `A`
+and `B` self-emit equal the seed; `clif_A != clif_B` with `cmp` exit 1 shows
+the active pass because `clif_A` is emitted by the pre-inliner parent k10
+compiler and `clif_B` by the child k11 compiler. The k2 precedent
+(`tiers/talma_k2/FREEZE_READINESS.md` lines 53-60) recorded `clif_A` 1273026
+bytes sha256 `be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937`,
+`clif_B` 1266105 bytes sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`, and used
+`clif_B == clif_C` as the freeze gate. The fixed-point gate here is the same
+k2-shaped gate; `clif_A == clif_B` is not claimed.
+
+The two changed compiler files are listed above. The other 17 compiler modules
+stay byte-identical to `tiers/talma_k10/`; all eight stdlib modules stay
+byte-identical to `tiers/talma_k10/`: `args.talma`
+`fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8`, `bytes.talma`
+`23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d`,
+`dir.talma` `c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0`,
+`env.talma` `3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b`,
+`io.talma` `fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499`,
+`path.talma` `2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e`,
+`stat.talma` `aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd`,
+`sys.talma` `1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7`.
+Falsifier: any `cmp` difference in `clif_B == clif_C == current/frozen.clif`,
+any `A`/`B` self-emit difference from the seed, any `clif_A == clif_B`
+equality, or any unexpected module hash change.
+
+## Before and after compiler self-compile measurements
+
+`(measured)` `current/COMPILER_BENCHMARK.md` records the same-session
+parent-versus-child compiler benchmark under the compiler protocol with quiet
+check, N=9, one warm-up, emitted CLIF equality with `current/frozen.clif`, and
+fixture two-run equality. Parent seed is `tiers/talma_k10/frozen.clif`; child
+seed is `current/frozen.clif`. Every matched metric is within the pre-stated
+10% regression margin: self-compile median 0.214869 s parent to 0.214863 s
+child (0.00%), peak RSS 114044 to 115664 KiB (+1.42%), malloc 2403322 to
+2412694 (+0.39%), free 55 to 55 (0.00%), live 2403267 to 2412639 (+0.39%),
+requested bytes 86154808 to 86585808 (+0.50%), single M=250 0.008025 to
+0.008059 s (+0.42%), single M=500 0.016156 to 0.016142 s (-0.09%), single
+M=1000 0.064434 to 0.064434 s (0.00%), modules K=10 0.008056 to 0.008136 s
+(+1.00%), modules K=20 0.016216 to 0.016214 s (-0.01%), and modules K=40
+0.032308 to 0.032307 s (0.00%). The inliner compile-time complexity is a
+single pass over the definition list and Term nodes plus a hash-table lookup
+per call node and structural copies of eligible bodies at inlined sites; the
+expected bound is linear in the number of Term nodes plus copied eligible body
+nodes, with no superlinear loop. Falsifier: any matched metric delta above 10%,
+a measured scaling ratio showing superlinear inliner cost, or any output
+mismatch.
+
+| id | metric | pre-change baseline | same-session before | after | goal | outcome | falsifier |
+|---|---|---|---|---|---|---|---|
+| T-C1 | self-compile median wall time | 0.665344 s | 0.214869 s | 0.214863 s | at or below 0.550 s | met | measured median above 0.550 s under the protocol |
+| T-C2 | self-compile peak RSS | 151192 KiB | 114044 KiB | 115664 KiB | at or below 140000 KiB | met | measured peak RSS above 140000 KiB under the protocol |
+| T-C3 | self-compile live count | 3668293 | 2403267 | 2412639 | at or below 1000 with malloc greater than free | not met | measured live count above 1000 or malloc not greater than free under the protocol |
+| T-C4 | self-compile free count | 55 | 55 | 55 | at or above 3600000 | not met | measured free count below 3600000 under the protocol |
+| T-C5 | self-compile requested bytes | 114703032 | 86154808 | 86585808 | at or below 100000000 | met | measured requested bytes above 100000000 under the protocol |
+
+`T-C3`/`T-C4` stay not met under the unchanged `F049`/`F070`
+process-lifetime buffer tradeoff; owner compiler-buffer release tier, trigger a
+later compiler-buffer release tier that adds buffer ownership/free, closure
+criterion live at or below 1000 and free at or above 3600000 under the
+protocol, falsifier measured live above 1000 or free below 3600000 under the
+protocol.
+
+## Target outcomes
+
+Each row is a recorded goal in `docs/PERFORMANCE_MILESTONE.md`, not a CI rule.
+
+| id | metric | pre-change baseline | same-session before | after | goal | outcome | falsifier |
+|---|---|---|---|---|---|---|---|
+| T-W1 | `literal_search` 256000000 buffer bytes N=9 Talma median and ratios | 0.415021 s, C-O2 0.114751 s, Rust 0.214980 s, T/C-O2 3.62x, T/Rust 1.93x (recorded k7) | 0.414965 s, C-O2 0.114710 s, Rust 0.214865 s, T/C-O2 3.62x, T/Rust 1.93x | 0.214807 s, C-O2 0.114738 s, Rust 0.214943 s, T/C-O2 1.87x, T/Rust 1.00x, output `256000000 62500 123 7999879687500` | median at or below 0.250 s; T/C-O2 at or below 2.00x; T/Rust at or below 1.25x | met | measured Talma median above 0.250 s, T/C-O2 above 2.00x, or T/Rust above 1.25x under the protocol |
+| T-W2 | `dir_walk` 16384 files N=9 Talma median and ratios | 0.031886 s, T/C-O2 2.02x, T/Rust 2.01x (recorded k7) | 0.016013 s, C-O2 0.016140 s, Rust 0.016073 s, T/C-O2 0.99x, T/Rust 1.00x | 0.016057 s, C-O2 0.016056 s, Rust 0.016076 s, T/C-O2 1.00x, T/Rust 1.00x, output `16384 40 802777` | median at or below 0.020 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.25x | met | measured Talma median above 0.020 s, T/C-O2 above 1.25x, or T/Rust above 1.25x under the protocol |
+| T-W3 | `json_filter` 1600000 JSON records N=9 Talma median and ratios | 0.264744 s, C-O2 0.114508 s, Rust 0.064543 s, T/C-O2 2.31x, T/Rust 4.10x | 0.264766 s, C-O2 0.114646 s, Rust 0.064483 s, T/C-O2 2.31x, T/Rust 4.11x | 0.214775 s, C-O2 0.114608 s, Rust 0.064574 s, T/C-O2 1.87x, T/Rust 3.33x, output `145600 39028` | median at or below 0.080 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.50x | not met | measured Talma median above 0.080 s, T/C-O2 above 1.25x, or T/Rust above 1.50x under the protocol |
+| T-W4 | `expr_interp` 8000000 8-instruction groups N=9 Talma median and ratios | 0.164724 s, C-O2 0.114807 s, Rust 0.114839 s, T/C-O2 1.43x, T/Rust 1.43x | 0.164683 s, C-O2 0.114814 s, Rust 0.114809 s, T/C-O2 1.43x, T/Rust 1.43x | 0.164742 s, C-O2 0.114772 s, Rust 0.114595 s, T/C-O2 1.44x, T/Rust 1.44x, output `64000001 29913` | median at or below 0.130 s; T/C-O2 at or below 1.10x; T/Rust at or below 1.10x | not met | measured Talma median above 0.130 s, T/C-O2 above 1.10x, or T/Rust above 1.10x under the protocol |
+| T-W5 | `sort_map` 3200000 i64 elements N=9 Talma median and ratios | 0.314836 s, C-O2 0.264699 s, Rust 0.264718 s, T/C-O2 1.19x, T/Rust 1.19x | 0.314877 s, C-O2 0.264718 s, Rust 0.264795 s, T/C-O2 1.19x, T/Rust 1.19x | 0.314896 s, C-O2 0.264800 s, Rust 0.264792 s, T/C-O2 1.19x, T/Rust 1.19x, output `3200000 104856099188 14716` | median at or below 0.280 s; T/C-O2 at or below 1.05x; T/Rust at or below 1.05x | not met | measured Talma median above 0.280 s, T/C-O2 above 1.05x, or T/Rust above 1.05x under the protocol |
+| T-D1 | extended `dir_walk` N=21 Talma median at 16384 files | 0.020448 s (recorded k7 N=21) | 0.016105 s | 0.016044 s, output `16384 40 802777` | median at or below 0.020 s | met | measured N=21 median above 0.020 s under the protocol |
+| T-D2 | extended N=21 ratios T/C-O2 and T/Rust | 1.89x and 1.65x (recorded k7 N=21) | T/C-O2 1.00x, T/Rust 1.00x | T/C-O2 1.00x, T/Rust 1.00x | T/C-O2 at or below 1.25x and T/Rust at or below 1.25x | met | measured ratio above 1.25x for either peer under the protocol |
+| T-D3 | extended N=21 floor separation | 26.37x floor median (recorded k7 N=21) | 8.93x floor median (0.016105 s / 0.001804 s) | 8.88x floor median (0.016044 s / 0.001806 s) | Talma N=21 median at least 10x the N=21 empty-process floor | not met | measured N=21 median below 10x the N=21 empty-process floor under the protocol |
+
+`T-W3` remaining gap: after median 0.214775 s against goal 0.080 s, gap
+0.134775 s; T/C-O2 1.87x against 1.25x; T/Rust 3.33x against 1.50x. Owner
+later workload/stdlib or data-structure tier; trigger named consumer need for
+JSON parsing throughput or a larger workload scope; closure criterion measured
+median at or below 0.080 s with both ratios at or below goals and output
+equality; falsifier measured median above 0.080 s or either ratio above goal
+under the protocol. `T-W4` remaining gap: 0.164742 s against 0.130 s, gap
+0.034742 s; T/C-O2 and T/Rust 1.44x against 1.10x. Owner later interpreter or
+closure-call tier; trigger named interpreter/closure-call optimization scope;
+closure criterion measured median at or below 0.130 s with both ratios at or
+below 1.10x and output equality; falsifier measured median above 0.130 s or
+either ratio above 1.10x under the protocol. `T-W5` remaining gap: 0.314896 s
+against 0.280 s, gap 0.034896 s; both ratios 1.19x against 1.05x. Owner later
+array/sort or allocation tier; trigger named array/allocation optimization
+scope; closure criterion measured median at or below 0.280 s with both ratios
+at or below 1.05x and output equality; falsifier measured median above 0.280 s
+or either ratio above 1.05x under the protocol. `T-D3` remaining gap: N=21
+median 0.016044 s is 8.88x floor median 0.001806 s, below the 10x goal;
+owner later workload/instrument tier; trigger floor-separation re-evaluation
+or a larger-size `dir_walk` protocol; closure criterion measured N=21 median
+at or above 10x the N=21 empty-process floor with output equality; falsifier
+measured N=21 median below 10x the empty-process floor under the protocol.
+
+## Probe, helper, and instrument evidence
+
+`(measured)` `current/test/k11_inline_probe.talma` has expected stdout
+the 11-byte stream `K11 PROBE\n\0` (a trailing NUL) and exit 0. It covers: (a) a pure eligible leaf
+helper with i64/ptr params used in a loop; (b) a helper whose parameter names
+match caller variables; (c) a recursive helper left as a call; (d) a helper
+with a store side effect left as a call and executed once; (e) an eligible
+helper with a non-simple argument left as a call; (f) nested eligible calls
+under let/if inlined; (g) a scalar-parameter helper called with a drop-tracked
+Box argument whose RC wrapper `talmaIncRc` keeps the call; (h) the minimal
+`applyI64Fn`/`FnType` closure-call reproducer from the stopped pre-RC attempt.
+Compiled CLIF is 28104 bytes sha256
+`5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc` under
+the child compiler and 28835 bytes sha256
+`9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a` under the
+parent compiler; both binaries exit 0 with the 11-byte `K11 PROBE\n\0` stream. `literal_search`
+child CLIF has `scanGo` with 0 `call` instructions and no `matchAt` call while
+`matchAt` remains a defn; the parent k10 compiler still emits the `matchAt`
+call in `scanGo`.
+
+`(measured)` Compiled-probe Valgrind reports `ERROR SUMMARY: 0 errors from 0
+contexts` under both parent and child builds. Interposer compile counts are
+parent `55660/1/55659/2006360` and child `55791/1/55790/2016472`; the child
+difference is recorded because inlining allocates copied eligible bodies in
+the compiler AST, which is allowed to differ. Compiler-binary Valgrind host
+skip reports `74 errors from 14 contexts` for both parent and child in the
+same pre-existing compiler field-read pattern named by earlier tiers, with
+`F049`/`F070` process-lifetime buffers retained while the compiled probe arm
+is clean. `(measured)` Fault compilers built from scratch source copies — one
+with substitution corrupted (swapped arguments), one with inlining disabled,
+and one whose simple-argument predicate accepts a `talmaIncRc` call wrapper —
+compile, assemble, link, and run the probe; the corrupted and permissive fault
+compilers fail probe output/exit or the call/RC structural guard and the
+disabled-inlining compiler emits the `matchAt` call and is rejected by the
+structural guard.
+
+## Fire-on-fault and gate evidence
+
+K11a checks rotation and pins (`tiers/talma_k10/` 49/49 copy identity, 49
+pinned hashes, previous pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 /
+k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49), the exact
+50-file current list, current seed size/hash, the two-file compiler allowlist
+plus 17 unchanged module hashes, all eight stdlib hashes unchanged, fixed
+point `clif_B == clif_C == current/frozen.clif` with ``A``/``B`` self-emit
+equal to seed and `clif_A != clif_B` recorded with `clif_A` size/sha, and both
+`bash benchmarks/workloads/run.sh --check` and `bash
+benchmarks/compiler/run.sh --check`, with fire-on-fault arms (extra current
+file, missing current file, changed unallowed compiler module `emit.talma`,
+changed seed byte, unexpected stdlib change, retained `tiers/talma_k10` pin
+drift, and a fixed-point fault arm treating `clif_A == clif_B` as required
+that rejects the changed compiler, demonstrating the k2 adaptation). K11b
+checks the structural inlining guard positive on `literal_search` and the k11
+probe, a before-failing arm from the parent `tiers/talma_k10/frozen.clif`
+compiler, fire-on-fault compilers with inlining disabled and a permissive
+simple-argument predicate, plus compiler-benchmark policy positive and
+inherited fault arms for mutated delta/source/seed/threshold, parent-equals-
+child, and margin regression. K11c checks probe compile/output/exit under
+child and parent, semantic output parity for the k11 probe, k8/k9/k10 probes,
+and the five workload sources via `run.sh --check`, restored exact identity,
+target-block, and compiled-run parity for inherited checks (M1a/M1j and K9a
+semantic parity where full CLIF differs; 25/25 K9a parity cases), compiled-probe
+Valgrind, interposer counts bounded to 1% child-over-parent with fault arms,
+pinned compiler-binary host skip `ERROR SUMMARY: 133 errors from 17 contexts`
+with fault arms, and fault compilers compiled, linked, run, and rejected,
+including the k11-source revert emitting the k10 parent seed. K11d checks
+findings/docs/root/milestone/progress/workload policies positive with `rows=79
+sources=prereqs=51,compiler=25,closure=3`, `tiers=65 arcs=5`, `F079` open, and
+`k10_pins=49`, plus eight fire-on-fault arms (wrong `F079` status, mutated
+progress value, mutated target outcome, mutated baseline value, forbidden role
+token, stale token, mutated frozen pin, root layout token). `(measured)` Local
+final gate: `/usr/bin/time -p bash current/check-step.sh` exits 0 with final
+line `all checks passed (.clif size: 1312916 bytes)` and `real 269.11` s
+against the recorded k10 local 264.49 s (+4.62 s, at or below the 30 s local
+addition target); `bash current/check-docs.sh` exits 0. `(measured)` CI run
+`51302497115` for `c4f6efd78ef1d8de2c6c094bb389ded5e92beab1` reports `check`
+674 s (09:52:00Z–10:03:14Z) and `platform-arm64` 104 s
+(09:51:58Z–09:53:42Z), both green. `(derived)` Projection from post-merge main
+merge `check` 688 s (07:04:49–07:16:17Z) plus the 4.62 s local addition is
+692.62 s, below the 16-minute (960 s) 80% ceiling; observed `check` 674 s is
+below that ceiling and observed `platform-arm64` 104 s is below the 12-minute
+(720 s) ceiling; the docs-only ledger fast path stays at 6 s check and 6 s
+platform-arm64. No timing pass/fail threshold is asserted.
+
+## talma_k11 rejected pre-RC design
+
+The stopped pre-RC attempt is recorded as a rejected design, not a new
+findings-register row (`docs/FINDINGS.md` stays unchanged at 79 rows with
+`F079` open and `closure=3`). Mechanism trace: pre-RC inlining ran before
+`captureRewriteDefns` and removed the call boundary before `crwTermArgs`
+could insert `talmaIncRc`; the compiler bridges drop-tracked `Type`/`Term`/
+`Surface` values through scalar `i64` parameters, so the removed call let an
+early drop appear through `placeDeadDrop -> paramDropOwned -> crwDefns`. The
+minimal `applyI64Fn`/`FnType` closure-call reproducer compiled with parent
+`A` exit 0; child `B` exited 1 with `tier11: 1:1: callee expression is not a
+function type`, and Valgrind on `B` added `Invalid read of size 4` in
+`tcCallIndirect` (11 errors/5 contexts versus 10/4 on `A`). Post-RC
+placement avoids the defect because `captureRewriteDefns` already wrapped a
+drop-tracked argument needing `talmaIncRc` as a call term, which is not a
+simple argument and is excluded by the simple-argument rule; simple arguments
+that remain lose no call-boundary RC increment. The fixed-point adaptation
+records `clif_A != clif_B` with the k2 precedent values above instead of
+claiming `clif_A == clif_B`. Rejected-design owner: `compiler/RC ownership
+tier`; trigger: any future pre-RC call-site inliner or any change removing
+call-boundary RC increment for drop-tracked arguments; falsifier: a compiler
+build that inlines a call whose drop-tracked argument needs `talmaIncRc`
+wrapping or loses that wrapper, with the minimal `applyI64Fn`/`FnType`
+reproducer failing exit 1 with `callee expression is not a function type` and
+Valgrind invalid read in `tcCallIndirect`.
+
+## Remaining gaps and next step
+
+The named target `T-W1` is met and `T-W2`, `T-D1`, `T-D2`, `T-C1`, `T-C2`,
+and `T-C5` remain met. `T-W3`, `T-W4`, `T-W5`, and `T-D3` remain not met with
+the gaps, owners, triggers, and falsifiers recorded in the target table and
+prose above. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met;
+`F079` stays open. No new primitive, T24 unroll depth, memchr/SIMD, thread, or
+stdlib change is part of this tier.
+
+## Non-claims
+
+- No timing threshold is asserted and `no CI job` gains a timing assertion.
+- No performance claim is made beyond the measured conditions and recorded
+  target outcomes; `T-W3`, `T-W4`, `T-W5`, `T-C3`, `T-C4`, and `T-D3` are not
+  claimed met.
+- No new primitive, no T24 unroll-depth change, no stdlib change, and no
+  `emit.talma` codegen-rule change is included.
+- `F079` stays open with `rows=79` and `closure=3`; no phase-2 tool claim is
+  made.
+- The stopped pre-RC attempt is a rejected design recorded here and in the
+  tier records; it is not a shipped defect row.
+
+
+## talma_k10 history
+
+### talma_k10 record
+
+### talma_k10 Summary
+
 This record covers the `talma_k10` bounded stdlib `dir_walk`
 direct-load/store optimization increment, preserving the `talma_k9` and
 `talma_k8` history below. The baseline on `main` is commit
@@ -31,7 +333,7 @@ N=21 Talma median 0.016682 s is 9.01x the N=21 empty-process floor median
 0.001851 s, below the 10x floor-separation goal. No timing value is a CI
 pass/fail rule and no CI job gains a timing assertion.
 
-## Conditions and commands
+### talma_k10 Conditions and commands
 
 Measurements use the workload protocol in `docs/PERFORMANCE_MILESTONE.md`:
 host `hakim-linux`, kernel `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D
@@ -54,7 +356,7 @@ bash benchmarks/workloads/run.sh --check
 bash benchmarks/compiler/run.sh --check
 ```
 
-## Compiler fixed point and source allowlist
+### talma_k10 Compiler fixed point and source allowlist
 
 `(measured)` The nineteen compiler sources (`current/src/compiler.talma` plus
 eighteen `current/lib/cmp/*.talma`) and `current/frozen.clif` are
@@ -89,7 +391,7 @@ The other five stdlib modules stay byte-identical to baseline:
 scratch buffer. Falsifier: any other module hash changes or any contract check
 fails.
 
-## Before and after compiler self-compile measurements
+### talma_k10 Before and after compiler self-compile measurements
 
 `(derived)` Compiler source and seed are byte-identical to `tiers/talma_k9/`
 (20/20 copy identity, seed delta 0), so the parent-versus-child compiler
@@ -103,16 +405,16 @@ met under the unchanged `F049`/`F070` tradeoff. `bash
 benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal to
 the seed and fixture two-run equality.
 
-## Target outcomes
+### talma_k10 Target outcomes
 
 Each row is a recorded goal in `docs/PERFORMANCE_MILESTONE.md`, not a CI rule.
 
 | id | metric | pre-change baseline | same-session before | after | goal | outcome | falsifier |
 |---|---|---|---|---|---|---|---|
-| T-W2 | `dir_walk` 16384 files N=9 Talma median and ratios | 0.031886 s, T/C-O2 2.02x, T/Rust 2.01x (recorded k7) | 0.032215 s, C-O2 0.016098 s, Rust 0.016100 s, T/C-O2 2.00x, T/Rust 2.00x | 0.016018 s, C-O2 0.016028 s, Rust 0.016090 s, T/C-O2 1.00x, T/Rust 1.00x, output `16384 40 802777` | median at or below 0.020 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.25x | met | measured Talma median above 0.020 s, T/C-O2 above 1.25x, or T/Rust above 1.25x under the protocol |
-| T-D1 | extended `dir_walk` N=21 Talma median at 16384 files | 0.020448 s (recorded k7 N=21) | 0.032218 s | 0.016682 s, output `16384 40 802777` | median at or below 0.020 s | met | measured N=21 median above 0.020 s under the protocol |
-| T-D2 | extended N=21 ratios T/C-O2 and T/Rust | 1.89x and 1.65x (recorded k7 N=21) | T/C-O2 2.01x, T/Rust 2.00x | T/C-O2 1.05x, T/Rust 1.05x | T/C-O2 at or below 1.25x and T/Rust at or below 1.25x | met | measured ratio above 1.25x for either peer under the protocol |
-| T-D3 | extended N=21 floor separation | 26.37x floor median (recorded k7 N=21) | 17.85x floor median (0.032218 s / 0.001805 s) | 9.01x floor median (0.016682 s / 0.001851 s) | Talma N=21 median at least 10x the N=21 empty-process floor | not met | measured N=21 median below 10x the N=21 empty-process floor under the protocol |
+| talma_k10 T-W2 | `dir_walk` 16384 files N=9 Talma median and ratios | 0.031886 s, T/C-O2 2.02x, T/Rust 2.01x (recorded k7) | 0.032215 s, C-O2 0.016098 s, Rust 0.016100 s, T/C-O2 2.00x, T/Rust 2.00x | 0.016018 s, C-O2 0.016028 s, Rust 0.016090 s, T/C-O2 1.00x, T/Rust 1.00x, output `16384 40 802777` | median at or below 0.020 s; T/C-O2 at or below 1.25x; T/Rust at or below 1.25x | met | measured Talma median above 0.020 s, T/C-O2 above 1.25x, or T/Rust above 1.25x under the protocol |
+| talma_k10 T-D1 | extended `dir_walk` N=21 Talma median at 16384 files | 0.020448 s (recorded k7 N=21) | 0.032218 s | 0.016682 s, output `16384 40 802777` | median at or below 0.020 s | met | measured N=21 median above 0.020 s under the protocol |
+| talma_k10 T-D2 | extended N=21 ratios T/C-O2 and T/Rust | 1.89x and 1.65x (recorded k7 N=21) | T/C-O2 2.01x, T/Rust 2.00x | T/C-O2 1.05x, T/Rust 1.05x | T/C-O2 at or below 1.25x and T/Rust at or below 1.25x | met | measured ratio above 1.25x for either peer under the protocol |
+| talma_k10 T-D3 | extended N=21 floor separation | 26.37x floor median (recorded k7 N=21) | 17.85x floor median (0.032218 s / 0.001805 s) | 9.01x floor median (0.016682 s / 0.001851 s) | Talma N=21 median at least 10x the N=21 empty-process floor | not met | measured N=21 median below 10x the N=21 empty-process floor under the protocol |
 
 `(measured)` Full N=9 before/after values: at 16384 files Talma median
 0.032215 s before and 0.016018 s after, C-O2 0.016098 s to 0.016028 s, Rust
@@ -135,7 +437,7 @@ protocol; closure criterion measured N=21 median at or above 10x floor with
 output equality; falsifier measured N=21 median below 10x the N=21
 empty-process floor under the protocol. `T-D3` is not claimed met.
 
-## Probe, helper, and instrument evidence
+### talma_k10 Probe, helper, and instrument evidence
 
 `(measured)` `current/test/k10_dir_walk_probe.talma` (sha256
 `9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82`) has
@@ -169,7 +471,7 @@ output/exit. `current/test/dir_walk_extended.py` is statically syntax-checked
 in K10c/K10d without a timing run in CI; `bash benchmarks/workloads/run.sh
 --check` exits 0 with five workloads at three sizes byte-equal.
 
-## Fire-on-fault and gate evidence
+### talma_k10 Fire-on-fault and gate evidence
 
 K10a checks rotation and pins (`tiers/talma_k9/` 48/48 copy identity, 48
 pinned hashes, previous pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 /
@@ -220,7 +522,7 @@ one second of static docs work stays far below the 12-minute (720 s) ceiling;
 the docs-only ledger fast path stays at 7 s check and 6 s platform-arm64. No
 CI job gains a timing assertion.
 
-## Remaining gaps and next step
+### talma_k10 Remaining gaps and next step
 
 `T-D3` remains not met for the recorded floor-separation guard with gap
 0.001828 s to 10x floor median; owner later workload/instrument tier, trigger
@@ -240,7 +542,7 @@ unchanged with sha256: `arcs/closure/ARC-PROPOSAL.md`
 `benchmarks/compiler/RESULTS.md`
 `4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b`.
 
-## Non-claims
+### talma_k10 Non-claims
 
 No timing threshold is asserted and no CI job gains a timing assertion. No
 timing value in this record is a shared-CI pass/fail rule. The increment adds
@@ -420,11 +722,11 @@ Target outcomes under the protocol:
 
 | id | metric | pre-change baseline | same-session parent | child | goal | outcome | falsifier |
 |---|---|---|---|---|---|---|---|
-| T-C1 | self-compile median wall time | 0.716012 s | 0.615349 s | 0.214759 s | at or below 0.550 s | met | measured median above 0.550 s under the protocol |
-| T-C2 | self-compile peak RSS | 109680 KiB | 110716 KiB | 110696 KiB | at or below 140000 KiB | met | measured peak RSS above 140000 KiB under the protocol |
-| T-C3 | self-compile live count | 2308527 | 2320872 | 2320872 | at or below 1000 | not met | measured live count above 1000 under the protocol |
-| T-C4 | self-compile free count | 55 | 55 | 55 | at or above 3600000 | not met | measured free count below 3600000 under the protocol |
-| T-C5 | self-compile requested bytes | 83115760 | 83488752 | 83488752 | at or below 100000000 | met | measured requested bytes above 100000000 under the protocol |
+| talma_k9 T-C1 | self-compile median wall time | 0.716012 s | 0.615349 s | 0.214759 s | at or below 0.550 s | met | measured median above 0.550 s under the protocol |
+| talma_k9 T-C2 | self-compile peak RSS | 109680 KiB | 110716 KiB | 110696 KiB | at or below 140000 KiB | met | measured peak RSS above 140000 KiB under the protocol |
+| talma_k9 T-C3 | self-compile live count | 2308527 | 2320872 | 2320872 | at or below 1000 | not met | measured live count above 1000 under the protocol |
+| talma_k9 T-C4 | self-compile free count | 55 | 55 | 55 | at or above 3600000 | not met | measured free count below 3600000 under the protocol |
+| talma_k9 T-C5 | self-compile requested bytes | 83115760 | 83488752 | 83488752 | at or below 100000000 | met | measured requested bytes above 100000000 under the protocol |
 
 `T-C1` bounded target outcome: child median 0.214759 s is at or below the
 bounded target 0.620 s and at or below the `T-C1` goal 0.550 s; the measured
@@ -581,3 +883,5 @@ performance claim is made beyond these measured single-host, single-session
 conditions and instrument limits. No frozen record or finding row is changed,
 and no claim is made that the pre-application milestone as a whole is
 complete.
+
+Rejected-design record reference: `rejected-design` limit recorded above.

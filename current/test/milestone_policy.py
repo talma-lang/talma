@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k10.
+"""Static pre-application performance milestone policy checker for talma_k11.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -79,6 +79,15 @@ MILESTONE_TOKENS = (
     "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
     "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
     "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
+    "talma_k11", "7b427439cc472341db1d8dc7f2539a58822cee54", "tiers/talma_k10/",
+    "49 files", "copy identity 49/49", "65 previous retained tiers", "50 files",
+    "1312916", "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "no CI timing assertion",
 )
 
 BASELINE_SECTIONS = (
@@ -92,6 +101,7 @@ BASELINE_SECTIONS = (
     "### json_filter",
     "### expr_interp",
     "### sort_map",
+    "## talma_k11 leaf-call inlining baseline",
     "## Compiler self-compile baseline",
     "## Post-change compiler baseline",
     "## talma_k9 post-change compiler baseline",
@@ -169,6 +179,15 @@ BASELINE_TOKENS = (
     "16304", "16456", "15736", "15540", "9.01x", "9.23x", "17.85x",
     "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
     "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
+    "talma_k11", "7b427439cc472341db1d8dc7f2539a58822cee54", "tiers/talma_k10/",
+    "49 files", "copy identity 49/49", "65 previous retained tiers", "50 files",
+    "1312916", "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "no CI timing assertion",
 )
 
 PROGRESS_SECTIONS = (
@@ -180,6 +199,7 @@ PROGRESS_SECTIONS = (
     "## Target outcomes",
     "## Probe, helper, and instrument evidence",
     "## Fire-on-fault and gate evidence",
+    "## talma_k11 rejected pre-RC design",
     "## Remaining gaps and next step",
     "## Non-claims",
 )
@@ -238,11 +258,36 @@ PROGRESS_TOKENS = (
     "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
     "K10a", "K10b", "K10c", "K10d", "not met", "met",
     "pathCopyRange", "dirOpen", "compiler-binary host skip",
+    "talma_k11", "tiers/talma_k10/", "49 files", "copy identity 49/49",
+    "65 previous retained tiers", "50 files", "1312916",
+    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma",
+    "current/src/compiler.talma", "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "1330267",
+    "5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8",
+    "0.214863", "0.214869", "115664", "114044", "2412694", "2403322",
+    "2412639", "2403267", "86585808", "86154808",
+    "0.214807", "0.214775", "0.164742", "0.314896", "0.016057", "0.016044",
+    "1.87x", "3.33x", "1.44x", "1.19x", "8.88x",
+    "K11a", "K11b", "K11c", "K11d", "T-W1", "T-W3", "T-W4", "T-W5",
+    "clif_A != clif_B", "placeDeadDrop", "paramDropOwned", "crwDefns",
+    "applyI64Fn", "FnType", "tcCallIndirect", "Invalid read of size 4",
+    "11 errors/5 contexts", "10/4", "callee expression is not a function type",
+    "k2 precedent", "rejected-design", "compiler/RC ownership tier",
+    "pre-RC", "post-RC", "talma_k11 rejected pre-RC design",
+    "55660/1/55659/2006360", "55791/1/55790/2016472",
+    "9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a",
+    "5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc",
+    "74 errors from 14 contexts", "scanGo",
 )
 PROGRESS_OUTCOMES = {
     "T-C1": "met", "T-C2": "met", "T-C3": "not met",
     "T-C4": "not met", "T-C5": "met",
-    "T-W2": "met", "T-D1": "met", "T-D2": "met", "T-D3": "not met",
+    "T-W1": "met", "T-W2": "met", "T-W3": "not met",
+    "T-W4": "not met", "T-W5": "not met",
+    "T-D1": "met", "T-D2": "met", "T-D3": "not met",
 }
 
 RECORD_TOKENS = (
@@ -287,6 +332,16 @@ RECORD_TOKENS = (
     "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
     "K10a", "K10b", "K10c", "K10d", "459a619c32fdbaac05dbba304fa39a6b7ac9065e",
     "T-W2", "T-D1", "T-D2", "T-D3", "not met",
+    "talma_k11", "tiers/talma_k10/", "49 files", "copy identity 49/49",
+    "65 previous retained tiers", "50 files", "1312916",
+    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "T-W1", "applyI64Fn", "FnType", "tcCallIndirect",
+    "rejected-design", "compiler/RC ownership tier", "pre-RC",
 )
 
 FROZEN_RECORD_HASHES = {
@@ -493,6 +548,12 @@ def main():
     ]
     if len(k9_pin_lines) != 48:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k9 pin rows is {len(k9_pin_lines)} expected 48")
+    k10_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k10/", line)
+    ]
+    if len(k10_pin_lines) != 49:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k10 pin rows is {len(k10_pin_lines)} expected 49")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -558,7 +619,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48"
+        f"findings=79 closure=3 open=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49"
     )
 
 

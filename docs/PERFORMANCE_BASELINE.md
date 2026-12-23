@@ -105,6 +105,73 @@ Frozen records stayed unchanged (sha256):
 frozen records and were not rewritten by this increment. The workload runner
 and compiler runner wrote scratch outputs under `/tmp`.
 
+## talma_k11 leaf-call inlining baseline
+
+The `talma_k11` tier with gate arms `K11a`, `K11b`, `K11c`, and `K11d` is the bounded compiler post-RC leaf-call inlining tier on clean `main` commit `7b427439cc472341db1d8dc7f2539a58822cee54` rotates
+`talma_k10` into retained `tiers/talma_k10/` (49 files, copy identity 49/49;
+65 previous retained tiers), keeps 50 files in `current/`, changes only
+`current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and
+`current/lib/cmp/unroll.talma` (sha256
+`6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), adds
+`current/test/k11_inline_probe.talma`, and regenerates `current/frozen.clif`
+to 1312916 bytes sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`. Fixed
+point: `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`,
+following the `talma_k2` precedent; `clif_A` is 1330267 bytes sha256
+`5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8`.
+
+Same-session parent-versus-child workload medians at the largest sizes under
+the workload protocol (parent seed `tiers/talma_k10/frozen.clif`, child seed
+`current/frozen.clif`, N=9, one warm-up, quiet host, output equality with `cmp`
+exit 0): `literal_search` 256000000 buffer bytes before 0.414965 s with
+T/C-O2 3.62x and T/Rust 1.93x, after 0.214807 s with C-O0 0.264851 s, C-O2
+0.114738 s, Rust 0.214943 s, T/C-O2 1.87x and T/Rust 1.00x; `dir_walk` 16384
+files before 0.016013 s after 0.016057 s with T/C-O2 and T/Rust 1.00x;
+`json_filter` 1600000 records before 0.264766 s after 0.214775 s with C-O2
+0.114608 s, Rust 0.064574 s, T/C-O2 1.87x, T/Rust 3.33x; `expr_interp`
+8000000 groups before 0.164683 s after 0.164742 s with T/C-O2 and T/Rust
+1.44x; `sort_map` 3200000 elements before 0.314877 s after 0.314896 s with
+T/C-O2 and T/Rust 1.19x. Instrument floor after run 0.001713 s; before run
+0.001809 s. `T-W1` is met; `T-W2`, `T-D1`, and `T-D2` are met; `T-W3`,
+`T-W4`, `T-W5`, and `T-D3` are not met with gaps recorded in
+`docs/PERFORMANCE_PROGRESS.md`.
+
+Extended `dir_walk` N=21 at 16384 generated files: before Talma median
+0.016105 s with floor median 0.001804 s (8.93x floor), after Talma median
+0.016044 s with floor median 0.001806 s (8.88x floor), C-O2 0.016001 s, Rust
+0.016063 s, T/C-O2 and T/Rust 1.00x, output `16384 40 802777` with `cmp` exit 0; `T-D1` and `T-D2` met, `T-D3` not met.
+
+Compiler benchmark parent-versus-child deltas under the compiler protocol:
+self-compile median 0.214869 s to 0.214863 s (0.00%), peak RSS 114044 to
+115664 KiB (+1.42%), malloc 2403322 to 2412694 (+0.39%), free 55 to 55
+(0.00%), live 2403267 to 2412639 (+0.39%), requested bytes 86154808 to
+86585808 (+0.50%), single M=250 through M=1000 and modules K=10 through K=40
+within 1.00% relative change; all matched deltas are within the 10% margin.
+`T-C1`, `T-C2`, and `T-C5` are met; `T-C3` and `T-C4` are not met under the
+unchanged `F049`/`F070` process-lifetime tradeoff.
+
+Probe: `current/test/k11_inline_probe.talma` expected stdout the 11-byte stream `K11 PROBE\n\0`
+(trailing NUL) and exit 0; parent CLIF 28835 bytes sha256
+`9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a`; child
+CLIF 28104 bytes sha256
+`5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc`;
+compiled-probe Valgrind clean (`ERROR SUMMARY: 0 errors from 0 contexts`);
+interposer compile counts parent `55660/1/55659/2006360`, child
+`55791/1/55790/2016472`; compiler-binary Valgrind host skip `74 errors from
+14 contexts` for both parent and child in the pre-existing compiler field-read
+pattern with `F049`/`F070` retained. `literal_search` child `scanGo` has 0
+`call` instructions and no `matchAt` call, while `matchAt` remains a defn.
+
+The stopped pre-RC design is a rejected-design limit: owner `compiler/RC
+ownership tier`; trigger any future pre-RC call-site inliner or any change
+removing call-boundary RC increment for drop-tracked arguments; falsifier a
+compiler build that inlines a call whose drop-tracked argument needs
+`talmaIncRc` wrapping or loses that wrapper, failing the minimal
+`applyI64Fn`/`FnType` reproducer with exit 1 `callee expression is not a
+function type` and Valgrind invalid read in `tcCallIndirect`. No timing value
+is a pass/fail rule and no CI job gains a timing assertion.
+
 ## Workload baseline
 
 Command:

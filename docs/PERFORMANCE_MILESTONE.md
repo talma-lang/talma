@@ -2,6 +2,26 @@
 
 ## Status and authority
 
+Status for the current tier: `talma_k11` is the bounded compiler post-RC
+leaf-call inlining increment on clean `main` commit
+`7b427439cc472341db1d8dc7f2539a58822cee54`. It rotates `talma_k10` into
+retained `tiers/talma_k10/` (49 files, copy identity 49/49; 65 previous
+retained tiers in the current map), keeps 50 files in `current/`, changes only
+`current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and
+`current/lib/cmp/unroll.talma` (sha256
+`6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), adds
+`current/test/k11_inline_probe.talma`, and regenerates `current/frozen.clif`
+to 1312916 bytes sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`. The
+fixed-point record is `clif_A != clif_B` with `clif_B == clif_C ==
+current/frozen.clif` following the `talma_k2` precedent. Gate arms `K11a`,
+`K11b`, `K11c`, and `K11d` cover the change; `T-W1` is the named target and
+target outcomes are recorded in `docs/PERFORMANCE_PROGRESS.md`; the baseline
+measurements are in `docs/PERFORMANCE_BASELINE.md`. The stopped pre-RC design
+is recorded as a rejected-design limit in the tier records. No timing
+threshold is asserted and no CI timing assertion is added.
+
 Status: proposed in the `talma_k7` tier on 2026-12-23. Authority:
 `docs/TOOL_LANGUAGE_PLAN.md` §"Pre-application performance milestone" and
 §"Open items" require a recorded proposal with explicit targets and a

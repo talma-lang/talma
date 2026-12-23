@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k10 tier.
+"""Root hygiene checker for the talma_k11 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9",
+    "talma_k9", "talma_k10",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -269,6 +269,27 @@ README_TOKENS = (
     'K10c',
     'K10d',
     'bounded stdlib direct-load/store',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'no CI timing assertion',
+    'talma_k11',
+    'tiers/talma_k10/',
+    'copy identity 49/49',
+    '65 previous retained tiers',
+    '50 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    'current/test/k11_inline_probe.talma',
+    'current/src/compiler.talma',
+    'current/lib/cmp/unroll.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    '6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9',
+    'post-RC leaf-call inlining',
+    'T-W1',
+    'K11a',
+    'K11b',
+    'K11c',
+    'K11d',
+    'clif_A != clif_B',
     'docs/PERFORMANCE_PROGRESS.md',
     'no CI timing assertion',
 )

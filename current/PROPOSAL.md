@@ -1,3 +1,88 @@
+# talma_k11 proposal: bounded compiler post-RC leaf-call inlining
+
+Gate arms `K11a`, `K11b`, `K11c`, and `K11d` cover this tier.
+
+Baseline commit on `main` is `7b427439cc472341db1d8dc7f2539a58822cee54`;
+the parent seed is `tiers/talma_k10/frozen.clif` (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`), and the
+tier rotates `talma_k10` into retained `tiers/talma_k10/` with 49 files and
+copy identity 49/49 while `current/` has 50 files and `tiers/` has 65 previous
+retained tiers. Measured gap: parent `tiers/talma_k10/frozen.clif` compiler emits
+`literal_search` CLIF where `scanGo` contains `call fn0(v4, v6)` to `matchAt`
+once per offset; same-session N=9 largest-size baseline Talma median is
+0.414965 s against goal at or below 0.250 s, T/C-O2 3.62x against 2.00x, and
+T/Rust 1.93x against 1.25x. The chosen scope is a compiler Term-level
+leaf-call inliner in `unroll.talma` called from `compiler.talma` after
+`captureRewriteDefns` and before `liftLambdas`/`typeCheck`/emission: no new
+primitive, no T24 depth change, no stdlib change, no codegen-rule change.
+Eligibility requires: callee resolves by name to a `programDefns` entry (not
+extern or indirect); takesClosure=0 and no self/recursion; every parameter and
+the return are non-drop-tracked scalar i64/ptr; body binder-free with only
+TLitInt, TVar matching a callee parameter, TIf, and pure whitelisted TBuiltin
+op (`iadd`, `isub`, `imul`, `iand`, `ior`, `ixor`, `ishl`, `ishr`, `iushr`,
+`ineg`, `icmpEq`, `icmpNe`, `icmpLt`, `icmpLe`, `icmpGt`, `icmpGe`, `loadI8`,
+`loadI32`, `loadI64`, `loadPtr`); no TLet, TTuple, TGetField, TAddrOf, TFnRef,
+TSwitch, TLambda, TCall, TTailCall, or indirect call; and body size at most
+96 Term nodes counted as one per TLitInt/TVar/TIf/TBuiltin node plus all
+argument subterm nodes recursively. Only non-tail direct TCall nodes whose
+arguments are simple TVar or TLitInt terms are replaced by a structural copy
+of the callee body with parameter substitution; eligible bodies have no
+binders and every body TVar is a param, so no name collision or fresh-name
+machinery is needed. TTailCall and TCallIndirect nodes are not rewritten,
+while their subterms are walked so nested value-position calls are found.
+Safety invariant: RC analysis already ran on the original call structure; a
+drop-tracked TVar argument needing a call-boundary increment is wrapped in a
+`(TCall talmaIncRc ...)` term, which is not a simple argument and is excluded;
+simple arguments that remain are scalar TVar/TLitInt or borrow-classified
+TVar values that lose no increment, and eligible bodies have no heap
+allocation, binder, drop-tracked value, or call. Predicted effect: removing
+the `matchAt` call from `scanGo` reduces `literal_search` while preserving
+output. Falsifiers: measured `T-W1` median above 0.250 s, T/C-O2 above 2.00x,
+or T/Rust above 1.25x under the protocol; any output or exit mismatch; any
+Valgrind unclean result; any inlined call with a drop-tracked argument whose
+RC wrapper was required; or any matched compiler benchmark metric regression
+above 10%. The change is confined to `current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and
+`current/lib/cmp/unroll.talma` (sha256
+`6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`), with
+new probe `current/test/k11_inline_probe.talma` (sha256
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`; expected
+stdout the 11-byte stream `K11 PROBE\n\0` with trailing NUL, exit 0). The new
+pass is post-RC leaf-call inlining as described above. The fixed point is
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal to seed, and `clif_A` 1330267 bytes sha256
+`5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8`; the k2
+precedent records clif_A 1273026 bytes sha256
+`be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937` and clif_B
+1266105 bytes sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
+`current/frozen.clif` is 1312916 bytes sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`.
+Target `T-W1` is met; `T-W3`, `T-W4`, `T-W5`, and `T-D3` remain not met with
+gaps, owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`.
+`F079` stays open with `rows=79` and `closure=3`; no new findings row is
+added; no new primitive, no T24 depth change, no stdlib change, and no
+emit.talma codegen-rule change is in scope; no timing threshold is asserted
+and no CI timing assertion is added. Rejected pre-RC design: pre-RC inlining ran before captureRewriteDefns and
+removed the call boundary before crwTermArgs inserted talmaIncRc; the compiler
+bridges drop-tracked Type/Term/Surface values through scalar i64 parameters,
+so the removed call exposed an early drop via placeDeadDrop -> paramDropOwned
+-> crwDefns. The minimal applyI64Fn/FnType closure-call reproducer compiled
+with parent A exit 0; child B exited 1 with `tier11: 1:1: callee expression is
+not a function type`, and Valgrind on B added `Invalid read of size 4` in
+tcCallIndirect (11 errors/5 contexts versus 10/4 on A). Post-RC placement
+avoids the defect because a drop-tracked argument needing talmaIncRc wrapping
+is a call term excluded by the simple-argument rule, and simple arguments lose
+no call-boundary RC increment. Rejected-design owner: `compiler/RC ownership
+tier`; trigger: any future pre-RC call-site inliner or any change removing
+call-boundary RC increment for drop-tracked arguments; falsifier: a compiler
+build that inlines a call whose drop-tracked argument needs talmaIncRc
+wrapping or loses that wrapper, failing the minimal applyI64Fn/FnType
+reproducer with exit 1 `callee expression is not a function type` and
+Valgrind invalid read in tcCallIndirect. Fixed-point adaptation follows the
+k2 precedent: clif_A != clif_B and clif_B == clif_C == current/frozen.clif.
+
+
 # talma_k10 proposal: bounded stdlib dir_walk direct-load/store optimization
 
 As-built proposal for the `talma_k10` tier: rotate `talma_k9` into retained
@@ -1223,3 +1308,5 @@ retained `talma_k2` records keep `F020`, `F027`, `F045`, and `F065` resolved
 with parent `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, child `MFL 5 5 0`, `MFL 1
 1 0`, `MFL 17 17 0`, `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, Valgrind
 clean, and fire-on-fault `K2a`-`K2f`. No carried row is deleted.
+
+Rejected-design record reference: `rejected-design` limit recorded above.
