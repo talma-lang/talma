@@ -49,6 +49,50 @@ reproducer with exit 1 `callee expression is not a function type` and
 Valgrind invalid read in tcCallIndirect. Fixed-point adaptation follows the
 k2 precedent: clif_A != clif_B and clif_B == clif_C == current/frozen.clif.
 
+## Gate evidence and inherited adaptations
+
+`(measured)` Final-head local gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1312916 bytes)` and
+`real 269.11` s against the recorded k10 local 264.49 s (+4.62 s, at or below
+the 30 s local addition target); `bash current/check-docs.sh` exits 0. CI run
+`51302497115` for head `c4f6efd78ef1d8de2c6c094bb389ded5e92beab1` passed
+`check` 674 s (09:52:00Z–10:03:14Z) and `platform-arm64` 104 s
+(09:51:58Z–09:53:42Z), both below the 960 s and 720 s 80% ceilings.
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh`:
+
+- Nonempty-only parent/child CLIF pair checks were removed; inherited exact
+  identity uses `k11_exact_clif_check` (`cmp -s`), T23/K9 target-function
+  identity uses `k11_block_equal` for `mapInc`, `boxlen`, `depth`, `fib`,
+  `sumTo`, `boxVal`, and `pairSum`, and fixtures whose full CLIF changes under
+  active inlining use compile/assemble/link/run exit-and-stdout parity via
+  `k11_semantic_parity_clif` (M1a, M1j, and K9a divergent cases). K9a uses
+  exact `cmp -s` when parent k8 and child k11 CLIF match and compiled run
+  parity otherwise; 25/25 parity cases pass.
+- Fire-on-fault arms reject mutated exact identity, target-block equality,
+  semantic parity, K9 probe block equality, and K8 probe exact identity, each
+  with its diagnostic.
+- K9c tightens the child interposer bound to 1% over parent for malloc count
+  and requested bytes, with two fire-on-fault arms rejecting +1.1%; compiler
+  binary Valgrind host skip is pinned to `ERROR SUMMARY: 133 errors from 17
+  contexts` for both parent and child (or exact `0 errors from 0 contexts`
+  for both), with fault arms rejecting 134 errors and 18 contexts.
+- K9c revert-sources compiles reverted k11 changed sources
+  (`current/src/compiler.talma` and `current/lib/cmp/unroll.talma` replaced
+  from `tiers/talma_k10/`) with the retained k10 parent compiler, asserts
+  byte-identical `tiers/talma_k10/frozen.clif`, inequality with
+  `current/frozen.clif`, probe parity, and rejection by allowlist and exact
+  seed guards.
+- Policy/count/token adaptations: current exact 50-file list; retained
+  `tiers/talma_k10/` 49/49 copy identity and 49 pins; 65 previous retained
+  tiers; seed 1312916 bytes sha256
+  `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`; k11
+  two-file compiler allowlist (`current/src/compiler.talma`, `current/lib/cmp/unroll.talma`)
+  plus 17 unchanged module hashes; all eight stdlib hashes unchanged;
+  `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` and A/B
+  self-emit equal to seed; `k10_pins=49`; `tiers=65`; and K8a/K10a log
+  messages updated to the actual k11 seed, allowlist, and fixed-point
+  properties.
 
 Pinned `tiers/talma_k10/` hashes:
 

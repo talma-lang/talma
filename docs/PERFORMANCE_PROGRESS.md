@@ -224,23 +224,30 @@ simple-argument predicate, plus compiler-benchmark policy positive and
 inherited fault arms for mutated delta/source/seed/threshold, parent-equals-
 child, and margin regression. K11c checks probe compile/output/exit under
 child and parent, semantic output parity for the k11 probe, k8/k9/k10 probes,
-and the five workload sources via `run.sh --check`, compiled-probe Valgrind,
-interposer counts, compiler-binary host skip, and fault compilers compiled,
-linked, run, and rejected. K11d checks findings/docs/root/milestone/progress/
-workload policies positive with `rows=79 sources=prereqs=51,compiler=25,
-closure=3`, `tiers=65 arcs=5`, `F079` open, and `k10_pins=49`, plus eight
-fire-on-fault arms (wrong `F079` status, mutated progress value, mutated
-target outcome, mutated baseline value, forbidden role token, stale token,
-mutated frozen pin, root layout token). `(measured)` Local final gate:
-`/usr/bin/time -p bash current/check-step.sh` exits 0 with final line `all
-checks passed (.clif size: 1312916 bytes)` and `real 266.26` s against the
-recorded k10 local 264.49 s (+1.77 s, at or below the 30 s local addition
-target); `bash current/check-docs.sh` exits 0. `(derived)` Projection from
-post-merge main merge `check` 688 s (07:04:49–07:16:17Z) plus the 1.77 s local
-addition is 689.77 s, below the 16-minute (960 s) 80% ceiling; `platform-arm64`
-112 s (07:04:47–07:06:39Z) plus under one second of static docs work stays far
-below the 12-minute (720 s) ceiling; the docs-only ledger fast path stays at
-6 s check and 6 s platform-arm64. No timing pass/fail threshold is asserted.
+and the five workload sources via `run.sh --check`, restored exact identity,
+target-block, and compiled-run parity for inherited checks (M1a/M1j and K9a
+semantic parity where full CLIF differs; 25/25 K9a parity cases), compiled-probe
+Valgrind, interposer counts bounded to 1% child-over-parent with fault arms,
+pinned compiler-binary host skip `ERROR SUMMARY: 133 errors from 17 contexts`
+with fault arms, and fault compilers compiled, linked, run, and rejected,
+including the k11-source revert emitting the k10 parent seed. K11d checks
+findings/docs/root/milestone/progress/workload policies positive with `rows=79
+sources=prereqs=51,compiler=25,closure=3`, `tiers=65 arcs=5`, `F079` open, and
+`k10_pins=49`, plus eight fire-on-fault arms (wrong `F079` status, mutated
+progress value, mutated target outcome, mutated baseline value, forbidden role
+token, stale token, mutated frozen pin, root layout token). `(measured)` Local
+final gate: `/usr/bin/time -p bash current/check-step.sh` exits 0 with final
+line `all checks passed (.clif size: 1312916 bytes)` and `real 269.11` s
+against the recorded k10 local 264.49 s (+4.62 s, at or below the 30 s local
+addition target); `bash current/check-docs.sh` exits 0. `(measured)` CI run
+`51302497115` for `c4f6efd78ef1d8de2c6c094bb389ded5e92beab1` reports `check`
+674 s (09:52:00Z–10:03:14Z) and `platform-arm64` 104 s
+(09:51:58Z–09:53:42Z), both green. `(derived)` Projection from post-merge main
+merge `check` 688 s (07:04:49–07:16:17Z) plus the 4.62 s local addition is
+692.62 s, below the 16-minute (960 s) 80% ceiling; observed `check` 674 s is
+below that ceiling and observed `platform-arm64` 104 s is below the 12-minute
+(720 s) ceiling; the docs-only ledger fast path stays at 6 s check and 6 s
+platform-arm64. No timing pass/fail threshold is asserted.
 
 ## talma_k11 rejected pre-RC design
 

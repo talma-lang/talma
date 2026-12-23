@@ -28852,7 +28852,7 @@ set +e; k8_k7_pins_check "$SCRATCH/k8_k7_pin_fault" > "$SCRATCH/k8_k7_pin_fault.
 [ "$k8pirc" -ne 0 ] || fail "(K8a fault k7_pin_drift) passed mutated retained k7 pin"
 grep -Fq 'K8 K7 PIN FAIL' "$SCRATCH/k8_k7_pin_fault.out" || fail "(K8a fault k7_pin_drift) missing diagnostic"
 info "(K8a fault k7_pin_drift) $(head -1 "$SCRATCH/k8_k7_pin_fault.out")"
-info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, current exact 50-file list, current seed 1281727 bytes sha256 41c3cec4..., allowlist base/loader/prelude/borrow/reuse/types, clif_B == clif_C and self-emit equal, five fault arms rejected ok"
+info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, current exact 50-file list, current seed 1312916 bytes sha256 17b9308d..., k11 compiler source pin list (compiler.talma and unroll.talma changed, 17 unchanged modules), clif_A != clif_B with clif_B == clif_C == current/frozen.clif and self-emit equal, five fault arms rejected ok"
 ok
 
 step "(K8b) compiler benchmark policy positive, before-failing baseline, and fire-on-fault arms"
@@ -30215,7 +30215,7 @@ k9_k8_copy_check "$REPO/tiers/talma_k8" || fail "(K10a) k8 copy identity positiv
 k10_k9_copy_check "$REPO/tiers/talma_k9" || fail "(K10a) k9 copy identity positive failed"
 k10_current_list_check "$REPO/current" || fail "(K10a) current exact 50-file list positive failed"
 k10_current_seed_check "$REPO/current" || fail "(K10a) current seed check positive failed"
-k10_compiler_identity_check "$REPO" || fail "(K10a) compiler source/seed identity to tiers/talma_k9 failed"
+k10_compiler_identity_check "$REPO" || fail "(K10a) k11 compiler source allowlist and seed check failed"
 k10_stdlib_allowlist_check "$REPO/stdlib/lib/std" || fail "(K10a) stdlib allowlist positive failed"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(K10a) clif_A != clif_B fixed point differs"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(K10a) clif_B != clif_C fixed point differs"
@@ -30279,7 +30279,7 @@ grep -Fq 'K10 K9 PIN FAIL' "$SCRATCH/k10_k9_pin_fault.out" || fail "(K10a fault 
 info "(K10a fault k9_pin_drift) $(head -1 "$SCRATCH/k10_k9_pin_fault.out")"
 k10afaults=$((k10afaults+1))
 [ "$k10afaults" -eq 6 ] || fail "(K10a) fault count is $k10afaults expected 6"
-info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, current exact 50-file list, current seed 1281727 bytes sha256 41c3cec4..., compiler source+seed identity to tiers/talma_k9 20/20 delta 0, stdlib allowlist dir/path/stat pinned new hashes and five unchanged baseline hashes, clif_A == clif_B == clif_C == current seed, workloads --check ok, six fault arms rejected ok"
+info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, current exact 50-file list, current seed 1312916 bytes sha256 17b9308d..., k11 compiler source allowlist (compiler.talma and unroll.talma changed, 17 unchanged modules) and seed check, all eight stdlib hashes pinned, clif_A != clif_B with clif_B == clif_C == current/frozen.clif and self-emit equal, workloads --check ok, six fault arms rejected ok"
 ok
 
 step "(K10b) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault"
