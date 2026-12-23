@@ -70,9 +70,13 @@ runtime benchmark row, records the decision and probe evidence in
 `tiers/talma_r4/FREEZE_READINESS.md` and `tiers/talma_r4/RESULTS.md`, and makes no
 performance claim.
 
+## k6 bottleneck measurement and closure record
+
+`talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. The bottleneck stage record is `current/BOTTLENECK_RESULTS.md`; it records the seven finding sections, conditions, instrumentation limits, and non-claims. F008/F029 measure one 48-byte `Stat` cell per `statPath` call (`MFL 1 1 0`, `MFL 1108 1108 0`, `MFL 4180 4180 0`); F011 records non-fire with zero `store.i64` in both reproducers and the firing control (`2` stores, exit 7); F035 records a constant 1701.0 instructions/record helper delta and `w8_format_pure` `0 0 0 0`; F004 cites the r5 largest-size deltas with `R5-CANON` equality; F072 records CI durations; F074 records fixed-N loader medians 0.096290, 0.094073, and 0.096337. No timing threshold is asserted and no performance claim is made beyond the recorded conditions; no phase-2 tool benchmark is claimed.
+
 ## k5 compiler RC/drop-placement closure
 
-The current `talma_k5` tier (42 files) rotates `talma_k4` into retained
+Retained `tiers/talma_k5/` (42 files, copy identity 42/42) recorded the `talma_k5` tier that rotated `talma_k4` into retained
 `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous retained tiers
 in the current map), changes only `current/lib/cmp/borrow.talma` in the
 compiler source so dead-drop placement drops the original `statPath` binding
@@ -584,3 +588,5 @@ Memory, peak-RSS, and allocation headlines stated by the sources:
 
 This file and `README.md` are updated whenever a merged tier changes the
 current gate, build/run commands, or headline numbers.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

@@ -110,8 +110,8 @@ target to the features the tools need.
   `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`, and
   records the parent-versus-child delta in
   `tiers/talma_k3/COMPILER_BENCHMARK.md`;
-  the current `talma_k5` tier (`current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`, current tree 42 files) rotates `talma_k4` to
+  the retained `tiers/talma_k5/` snapshot (`current/PROPOSAL.md`,
+  `current/FREEZE_READINESS.md`, 42 files at its freeze) rotated `talma_k4` to
   retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous
   retained tiers), changes only `current/lib/cmp/borrow.talma` in the compiler source,
   regenerates `current/frozen.clif` to 1277522 bytes with sha256
@@ -140,7 +140,10 @@ target to the features the tools need.
   parent-versus-child delta is 0. Phase 1 item 5 is next under the
   named-tool-need rule, the phase-2 order `bdu`, `bfd`, `bjq`, `bgrep` is
   retained, inherited gates remain green, and no performance claim is made.
-  The tier map holds 59 previous retained tiers including
+  `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
+
+  The tier map holds 60 previous retained tiers (retained
+  `tiers/talma_k5/` records the 59 previous retained tiers count) including
   `tiers/talma_k4/` and `tiers/talma_k3/`; retained `tiers/talma_k3/` keeps
   the 57 previous retained tiers count, and retained `tiers/talma_k4/` records
   the 58 previous retained tiers count at its freeze.
@@ -463,10 +466,13 @@ changed source `current/lib/cmp/borrow.talma`). The retained
 `benchmarks/workloads/run.sh`, and checker
 `current/test/workload_benchmark_policy.py`; `F037` and `F051` close with
 that evidence and gate arms `K4b` and `K4c`, with no phase-2 tool claim,
-and current `talma_k5` closes `F078` (`closure:2`) with the compiler
+and retained `tiers/talma_k5/` closed `F078` (`closure:2`) with the compiler
 RC/drop-placement evidence and gate arms `K5a`, `K5b`, `K5c`. The closure
 arc proposal `arcs/closure/ARC-PROPOSAL.md`
-stages `talma_k1` through `talma_k5` for the carried leak and bottleneck rows;
+staged `talma_k1` through `talma_k6` for the carried leak and bottleneck rows;
+  `talma_k6` closes the bottleneck stage with `arcs/closure/ARC-CLOSURE.md` and
+  `current/BOTTLENECK_RESULTS.md`, resolving or re-justifying `F004`, `F008`,
+  `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence;
 `arcs/closure/ARC-AMENDMENT.md` splits the compiler RC/drop-placement closure
 into `talma_k5` and resumes the bottleneck measurement and closure record
 stage in `talma_k6` with `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and
@@ -641,3 +647,5 @@ and the conditions.
   and allow larger digests for new records; no custom or post-quantum
   cryptography is scheduled for content hashes, and future signing or
   transport work carries a separate crypto-agility decision.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

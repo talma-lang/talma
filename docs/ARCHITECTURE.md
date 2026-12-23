@@ -13,8 +13,8 @@ tiers stay under `archive/tiers/`.
 - Current gate: `bash current/check-step.sh`; static documentation, findings,
   and root-hygiene check: `bash current/check-docs.sh`.
 - Current tier records: `current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`, and `current/COMPILER_BENCHMARK.md`; the
-  current `talma_k5` tier rotates
+  `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and
+  `current/BOTTLENECK_RESULTS.md`. `talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. Retained `tiers/talma_k5/` previously rotated
   `talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40; 59
   previous retained tiers), changes only `current/lib/cmp/borrow.talma` in
   the compiler source, regenerates `current/frozen.clif` to 1277522 bytes with
@@ -92,6 +92,8 @@ Links for the module graph and compiler records:
 - `arcs/closure/ARC-AMENDMENT.md`: stage split adding the `talma_k5`
   compiler RC/drop-placement closure for `F078` and moving the bottleneck
   measurement and closure record stage to `talma_k6`.
+- `arcs/closure/ARC-CLOSURE.md`: closure arc closure record covering
+  `talma_k1` through `talma_k6` and every carried closure-arc row.
 - `tiers/talma_r8/COMPILER-INVENTORY.md`: read-only compiler structure and
   ownership inventory.
 - `docs/TOOL_LANGUAGE_PLAN.md`: project direction, phase order, and scope
@@ -115,10 +117,10 @@ Links for the module graph and compiler records:
 
 ## Tier layout and rotation rule
 
-- `current/` holds the current tier (`talma_k5`, 42 files), including its
+- `current/` holds the current tier (`talma_k6`, 44 files); retained `tiers/talma_k5/` holds 42 files with copy identity 42/42. The current tree includes its
   compiler source, modules, seed, gates, records, tests, the `F078` fixtures,
   and `current/test/workload_benchmark_policy.py`.
-- `tiers/` holds the 59 previous retained tiers, including `tiers/talma_k4/`,
+- `tiers/` holds the 60 previous retained tiers, including `tiers/talma_k5/`, `tiers/talma_k4/`,
   `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`,
   `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates,
   seeds, and sources; the historical 56 previous retained tiers count stays
@@ -137,3 +139,5 @@ to `tiers/<tier-name>/` and the new tier becomes `current/`. Previous tiers
 stay under `tiers/`; retired tiers stay under `archive/tiers/`. Frozen
 historical records may retain older path strings; the live paths in this
 guide use the current layout.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

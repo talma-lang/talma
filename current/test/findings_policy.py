@@ -4,8 +4,9 @@
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
 once with the required columns and enum values, and requires closure-arc source
-keys to be unique and contiguous from closure:1, requires F077 source closure:1
-and F078 source closure:2, and preserves the documented F008/F029 statuses.
+keys to be unique and contiguous from closure:1, requires F077 source closure:1,
+F078 source closure:2, open tracking row F079 source closure:3, checks the
+seven bottleneck rows resolved, and preserves their carried dispositions.
 """
 
 import argparse
@@ -139,6 +140,7 @@ def main():
     kinds = {kind: 0 for kind in KINDS}
     f077_source = None
     f078_source = None
+    f079_source = None
 
     for index, row in enumerate(rows, 1):
         row_label = f"docs/FINDINGS.md row {index}"
@@ -166,6 +168,8 @@ def main():
             f077_source = keys
         if values["id"] == "F078":
             f078_source = keys
+        if values["id"] == "F079":
+            f079_source = keys
 
     for key in expected_sources:
         count = source_counts[key]
@@ -174,8 +178,8 @@ def main():
         if count > 1:
             fail(f"carried row mapped {count} times: {key}")
 
-    if len(rows) != 78:
-        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
     if "F077" not in ids:
         fail("F077 row missing")
     if f077_source != ["closure:1"]:
@@ -184,6 +188,10 @@ def main():
         fail("F078 row missing")
     if f078_source != ["closure:2"]:
         fail(f"F078 source must be closure:2, got {f078_source!r}")
+    if "F079" not in ids:
+        fail("F079 row missing")
+    if f079_source != ["closure:3"]:
+        fail(f"F079 source must be closure:3, got {f079_source!r}")
     closure_numbers = []
     for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
         number = int(key.split(":")[1])
@@ -193,16 +201,32 @@ def main():
     expected_numbers = list(range(1, len(closure_numbers) + 1))
     if closure_numbers != expected_numbers:
         fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
-    if closure_numbers != [1, 2]:
-        fail(f"closure source keys are {closure_numbers} expected [1, 2]")
+    if closure_numbers != [1, 2, 3]:
+        fail(f"closure source keys are {closure_numbers} expected [1, 2, 3]")
 
     by_id = {row["id"]: row for row in rows}
-    for rid in ("F008", "F029"):
+    for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
         row = by_id.get(rid)
         if row is None:
             fail(f"missing carried row {rid}")
-        if row["status"] != "documented":
-            fail(f"{rid} status is {row['status']} expected documented (deferred to talma_k6)")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+    carried_dispositions = {
+        "F004": "deferred; owned by `talma_r5` measurement against B-tree/CHAMP; AVL retained",
+        "F008": "carried/documented; one 48-byte `Stat` cell per call; no non-allocating carrier in this arc",
+        "F011": "open; `talma_r5` re-probes chosen map/set shapes and `talma_r8` re-probes generic/JSON shapes; non-fire records mechanism, owner, trigger; no reuse claim without measured evidence",
+        "F029": "carried/documented; `talma_r1` registry records one-cell `Stat` and single-threaded scratch; item 6 threads must revisit",
+        "F035": "carried; no formatting trap or emission change; `talma_r4` failure channel does not silently change s4 builtins",
+        "F072": "carried; `check` timeout 20 minutes and `platform-arm64` timeout 15 minutes; measured spread `9m20s`-`14m20s` plus x6 `9m20s`/`9m52s`/`13m24s` and post-merge `12m44s`/`13m31s`; `14m00s` warning reference; correctness-only, no timing assertion",
+        "F074": "derived `O(M^2)` graph and `O(N)` lookup/rewrite bounds; no throughput claim; 18 modules bound `18^2 = 324` per full scan",
+    }
+    for rid, expected_disposition in carried_dispositions.items():
+        row = by_id[rid]
+        if row["carried disposition"] != expected_disposition:
+            fail(
+                f"{rid} carried disposition changed: {row['carried disposition']!r} "
+                f"expected {expected_disposition!r}"
+            )
     target_tokens = {
         "F020": (
             "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
@@ -307,6 +331,59 @@ def main():
             "51,024 bytes in 1,063 blocks", "146 errors from 146 contexts",
             "K5a", "K5b", "K5c", "10%", "talma_k6", "F008", "F029",
         ),
+        "F004": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/prereqs/MAP-SET-VERDICT.md", "tiers/talma_r5/RESULTS.md",
+            "-16.26%", "-23.74%", "-15.87%", "-15.34%",
+            "+37.60%", "+52.74%", "-8.45%", "+4.63%",
+            "R5-CANON", "10%", "reopen", "phase-2", "bdu", "bjq",
+        ),
+        "F008": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/prereqs/FAILURE-CHANNEL.md",
+            "current/test/f078_stat_binding_drop.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "benchmarks/workloads/RESULTS.md",
+            "MFL 1 1 0", "MFL 1108 1108 0", "48", "Stat",
+            "reopen", "owner", "trigger",
+        ),
+        "F029": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "platform/lib/targets/linux-glibc-x86_64/std/os.talma",
+            "platform/lib/targets/linux-glibc-aarch64/std/os.talma",
+            "osPathScratch", "osStatScratch", "single-threaded",
+            "no thread-safety claim", "arcs/prereqs/STRUCTURE-REGISTRY.md",
+            "MFL 1 1 0", "48", "reopen", "owner", "trigger",
+        ),
+        "F011": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "current/lib/cmp/reuse.talma",
+            "tiers/talma_c3/test/arr_rebuild.talma",
+            "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+            "tiers/talma_tier18/test/reuse/reuse_fires_clean.talma",
+            "store.i64", "MFL 4 4 0", "MFL 3 2 1", "exit 7",
+            "reopen", "no reuse claim",
+        ),
+        "F035": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "benchmarks/strings/format_ops/format_ops.talma",
+            "benchmarks/strings/format_ops_raw.talma",
+            "tiers/talma_s4/RESULTS.md", "w8_format_pure",
+            "1701.0", "1725.000", "reopen",
+        ),
+        "F072": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "51197663069", "51197675427", "51206474042", "51183798596",
+            "602 s", "111 s", "20", "15", "reopen", "ci_policy.py",
+        ),
+        "F074": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/compiler/ARC-PROPOSAL.md",
+            "tiers/talma_x7/test/module_manifest.tsv",
+            "current/COMPILER_BENCHMARK.md",
+            "O(M^2)", "O(N)", "324", "0.096290", "0.094073", "0.096337",
+            "0.98x", "1.02x", "reopen",
+        ),
     }
     for rid, tokens in target_tokens.items():
         row = by_id.get(rid)
@@ -317,6 +394,31 @@ def main():
         for token in tokens:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing evidence token: {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("missing open tracking row F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source", "carried disposition"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing evidence token: {token}")
 
     kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
     print(

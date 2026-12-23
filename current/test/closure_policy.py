@@ -2,7 +2,7 @@
 """Static closure-arc policy checker for the talma_k5 tier.
 
 Checks the closure arc proposal, the talma_k5 amendment, the tracked findings
-rows including F078, the frozen records unchanged, and the current tier freeze
+rows including F078 and open tracking row F079, the frozen records unchanged, and the current tier freeze
 record for copy identity, retirement evidence, compiler-buffer bound, F078
 evidence, the talma_k6 deferral, and the no-timing-threshold rule.
 """
@@ -60,6 +60,70 @@ FROZEN_RECORD_HASHES = {
     "benchmarks/workloads/dir_walk/dir_walk.talma": "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
     "benchmarks/compiler/RESULTS.md": "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
 }
+AMENDMENT_HASH = "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8"
+
+BOTTLENECK_SECTIONS = (
+    "# Bottleneck measurement and closure record",
+    "## At a glance",
+    "## Conditions",
+    "## F004 map and set shapes",
+    "## F008 one-cell `Stat` allocation",
+    "## F011 `Array`/`Buffer` reuse non-fire",
+    "## F029 one-cell `Stat` and single-threaded scratch",
+    "## F035 A6/A7 helper overhead",
+    "## F072 CI duration",
+    "## F074 loader scaling",
+    "## Non-claims",
+)
+BOTTLENECK_TOKENS = (
+    "current/frozen.clif", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "instrument", "caps", "variance", "instrument limits", "owner",
+    "trigger", "reopen", "falsifier", "smallest counterexample check",
+    "no phase-2 tool benchmark", "no timing threshold",
+    "MFL 1 1 0", "MFL 1108 1108 0", "MFL 4 4 0", "MFL 3 2 1",
+    "F079", "closure:3", "MFL 3 3 0", "40 bytes", "open",
+    "before-failing", "after-passing", "fire-on-fault",
+    "0 0 0 0", "1701.0", "R5-CANON", "-16.26%", "-23.74%",
+    "-15.87%", "-15.34%", "+37.60%", "+52.74%", "602 s", "111 s",
+    "O(M^2)", "O(N)", "0.096290", "0.094073", "0.096337",
+)
+CLOSURE_SECTIONS = (
+    "# Closure arc closure record: leak and bottleneck closures",
+    "## Status and scope",
+    "## Delivered tiers",
+    "## Baseline and seed chain",
+    "## Carried closure-arc row disposition",
+    "## Findings register mapping summary",
+    "## Bottleneck stage detail",
+    "## Frozen records",
+    "## Compiler benchmark delta history",
+    "## CI timing summary",
+    "## Closure criteria",
+    "## Falsifier",
+    "## Non-claims",
+)
+CLOSURE_TOKENS = (
+    "talma_k1", "talma_k2", "talma_k3", "talma_k4", "talma_k5", "talma_k6",
+    "1232448", "85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4",
+    "1266105", "38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27",
+    "1275431", "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60",
+    "1277522", "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "copy identity 20/20", "copy identity 42/42", "seed delta 0",
+    "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
+    "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
+    "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
+    "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
+    "current/BOTTLENECK_RESULTS.md", "rows=79", "prereqs=51",
+    "compiler=25", "closure=3", "no phase-2 tool",
+    "no timing threshold", "0 (derived)",
+    "instrument limits", "falsifier", "smallest counterexample check",
+    "F079", "closure:3", "MFL 3 2 1", "MFL 3 3 0",
+    "definitely lost: 40 bytes in 1 blocks", "open",
+    "before-failing", "after-passing", "fire-on-fault",
+)
+
 
 PROPOSAL_TOKENS = (
     "talma_k1", "talma_k2", "talma_k3", "talma_k4", "talma_k5",
@@ -122,6 +186,14 @@ FREEZE_TOKENS = (
     "51,024 bytes in 1,063 blocks", "146 errors from 146 contexts",
     "ARC-AMENDMENT.md", "K5a", "K5b", "K5c", "BOTTLENECK_RESULTS.md",
     "ARC-CLOSURE.md",
+    "K6a", "K6b", "K6c", "K6d", "BOTTLENECK POLICY OK",
+    "tiers/talma_k5/", "tiers/talma_k5/frozen.clif",
+    "60 previous retained tiers", "44 files", "copy identity 42/42",
+    "current/test/bottleneck_policy.py",
+    "F004", "F008", "F011", "F029", "F035", "F072", "F074",
+    "F079", "closure:3", "MFL 3 2 1", "MFL 3 3 0",
+    "definitely lost: 40 bytes in 1 blocks", "open",
+    "before-failing", "after-passing", "fire-on-fault",
 )
 
 TIMING_PATTERNS = (
@@ -199,6 +271,16 @@ def main():
         got = hashlib.sha256(data).hexdigest()
         if got != expected:
             fail(f"frozen record {rel} changed: sha256 {got} expected {expected}")
+    try:
+        amendment_bytes = (root / "arcs/closure/ARC-AMENDMENT.md").read_bytes()
+    except OSError as exc:
+        fail(f"cannot read frozen record arcs/closure/ARC-AMENDMENT.md: {exc}")
+    amendment_sha = hashlib.sha256(amendment_bytes).hexdigest()
+    if amendment_sha != AMENDMENT_HASH:
+        fail(
+            "frozen record arcs/closure/ARC-AMENDMENT.md changed: sha256 "
+            f"{amendment_sha} expected {AMENDMENT_HASH}"
+        )
     for section in PROPOSAL_SECTIONS:
         count = proposal.count(section + "\n")
         if count != 1:
@@ -220,9 +302,9 @@ def main():
         fail("docs/FINDINGS.md header missing closure:<n> source grammar")
     rows = parse_register(findings)
     by_id = {row["id"]: row for row in rows}
-    if len(rows) != 78:
-        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 78")
-    for number in range(1, 79):
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    for number in range(1, 80):
         rid = f"F{number:03d}"
         if rid not in by_id:
             fail(f"docs/FINDINGS.md missing row {rid}")
@@ -275,10 +357,35 @@ def main():
     ):
         if token not in f078["closure criterion"]:
             fail(f"F078 closure criterion missing token: {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("docs/FINDINGS.md missing F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "open":
+        fail(f"F079 status is {f079['status']} expected open")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
+        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing token: {token}")
     for rid in ("F008", "F029"):
         row = by_id[rid]
-        if row["status"] != "documented":
-            fail(f"{rid} status is {row['status']} expected documented")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
     for rid in ("F043", "F046", "F066"):
         row = by_id[rid]
         if row["status"] != "resolved":
@@ -315,6 +422,43 @@ def main():
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
 
+    bottleneck = read(root, "current/BOTTLENECK_RESULTS.md")
+    for section in BOTTLENECK_SECTIONS:
+        count = bottleneck.count(section + "\n")
+        if count != 1:
+            fail(f"bottleneck record section {section} count is {count} expected 1")
+    require_tokens("current/BOTTLENECK_RESULTS.md", bottleneck, BOTTLENECK_TOKENS)
+    for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
+        if f"## {rid}" not in bottleneck:
+            fail(f"bottleneck record missing finding section {rid}")
+        if f"| `{rid}` |" not in bottleneck:
+            fail(f"bottleneck record missing at-a-glance row {rid}")
+    closure = read(root, "arcs/closure/ARC-CLOSURE.md")
+    for section in CLOSURE_SECTIONS:
+        count = closure.count(section + "\n")
+        if count != 1:
+            fail(f"closure record section {section} count is {count} expected 1")
+    require_tokens("arcs/closure/ARC-CLOSURE.md", closure, CLOSURE_TOKENS)
+    for rid in INVENTORY_IDS + ("F077", "F078"):
+        row_lines = [
+            line for line in closure.splitlines()
+            if line.startswith(f"| `{rid}` |")
+        ]
+        if not row_lines:
+            fail(f"closure record missing inventory row {rid}")
+        if "| resolved |" not in row_lines[0]:
+            fail(f"closure record row {rid} is not resolved")
+    f079_rows = [
+        line for line in closure.splitlines()
+        if line.startswith("| `F079` |")
+    ]
+    if not f079_rows:
+        fail("closure record missing open tracking row F079")
+    if "| open |" not in f079_rows[0]:
+        fail("closure record row F079 is not open")
+    if "| resolved |" in f079_rows[0]:
+        fail("closure record row F079 is marked resolved")
+
     freeze = read(root, "current/FREEZE_READINESS.md")
     require_tokens("current/FREEZE_READINESS.md", freeze, FREEZE_TOKENS)
     proposal_text = read(root, "current/PROPOSAL.md")
@@ -323,6 +467,8 @@ def main():
         ("arcs/closure/ARC-AMENDMENT.md", amendment),
         ("current/FREEZE_READINESS.md", freeze),
         ("current/PROPOSAL.md", proposal_text),
+        ("current/BOTTLENECK_RESULTS.md", bottleneck),
+        ("arcs/closure/ARC-CLOSURE.md", closure),
     ):
         for pattern in TIMING_PATTERNS:
             if pattern.search(text):
@@ -337,7 +483,9 @@ def main():
         f"proposal_tokens={len(PROPOSAL_TOKENS)} "
         f"amendment_tokens={len(AMENDMENT_TOKENS)} "
         f"frozen_records={len(FROZEN_RECORD_HASHES)} "
-        f"freeze_tokens={len(FREEZE_TOKENS)}"
+        f"freeze_tokens={len(FREEZE_TOKENS)} "
+        f"bottleneck_sections={len(BOTTLENECK_SECTIONS)} "
+        f"closure_sections={len(CLOSURE_SECTIONS)}"
     )
 
 

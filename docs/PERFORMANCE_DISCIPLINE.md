@@ -171,6 +171,8 @@ others, and a one-off proof is not a deliverable.
 
 ## Findings register
 
+`talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim. The bottleneck stage detail is `current/BOTTLENECK_RESULTS.md` and the arc closure record is `arcs/closure/ARC-CLOSURE.md`; the validator is `current/test/bottleneck_policy.py`. The seven rows `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` are resolved with recorded re-justification and reopen triggers.
+
 The tracked register is `docs/FINDINGS.md`, the single place for carried and
 open findings. Each row records a unique `id`, a `kind` from `leak`,
 `performance`, `correctness`, `diagnostic`, or `compatibility`, a non-empty
@@ -312,3 +314,5 @@ record `benchmarks/workloads/RESULTS.md`, and static policy
 pass/fail rule and no CI job runs the N=9 timing pass. The closure arc proposal
 `arcs/closure/ARC-PROPOSAL.md` carries the staged closure roadmap and its
 closure evidence rules.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

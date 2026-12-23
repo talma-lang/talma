@@ -19,22 +19,24 @@ directories under `arcs/`.
 | `talma_l` | module-loader fix | `talma_l1` |
 | `talma_d` | phase-1 item-4 surface decision | `talma_d1` |
 | `talma_h` | CI and repository hardening | `talma_h1`, `talma_h2`, `talma_h3` |
-| `talma_k` | closure arc leak and bottleneck closures | `talma_k1`, `talma_k2`, `talma_k3`, `talma_k4`, `talma_k5` |
+| `talma_k` | closure arc leak and bottleneck closures | `talma_k1`, `talma_k2`, `talma_k3`, `talma_k4`, `talma_k5`, `talma_k6` |
 | `talma_tier*` | retained historical tiers | `talma_tier16i`, `talma_tier16k`, `talma_tier17`, `talma_tier18`, `talma_tier21`, `talma_tier22`, `talma_tier23` |
 | `talma_p1a`, `talma_p1b` | parked polymorphism tiers | `talma_p1a`, `talma_p1b` |
 
 ## What is current
 
-The current tier is the directory `current/` (`talma_k5`, 42 files). It holds
+The current tier is the directory `current/` (`talma_k6`, 44 files). Retained `tiers/talma_k5/` holds 42 files. It holds
 the current compiler source `current/src/compiler.talma`, the modules under
 `current/lib/cmp/`, the seed `current/frozen.clif`, the gates
 `current/check-step.sh` and `current/check-docs.sh`, the records
 `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, and
-`current/COMPILER_BENCHMARK.md`, fixtures under `current/test/` including
+`current/COMPILER_BENCHMARK.md`, `current/BOTTLENECK_RESULTS.md`, fixtures under `current/test/` including
 `current/test/f078_stat_binding_drop.talma`,
 `current/test/f078_nested_let_control.talma`, and
 `current/test/workload_benchmark_policy.py`, and the tests.
-The current `talma_k5` tier rotates `talma_k4` to retained
+`talma_k6` is the bottleneck measurement and closure record tier: it rotates `talma_k5` into retained `tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in the current map), keeps compiler source and `current/frozen.clif` byte-identical to `tiers/talma_k5/` (copy identity 20/20, seed delta 0; seed 1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`), writes `current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074` with recorded evidence, owner, trigger, reopen condition, falsifier, and smallest counterexample check, adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus `current/test/bottleneck_policy.py`, keeps the current tree at 44 files, changes no compiler source, seed, or workload timing behavior, and asserts no timing threshold and no phase-2 tool claim.
+
+Retained `tiers/talma_k5/` previously rotated `talma_k4` to retained
 `tiers/talma_k4/` (40 files, copy identity 40/40; 59 previous retained
 tiers), changes only `current/lib/cmp/borrow.talma` in the compiler source,
 regenerates `current/frozen.clif` to 1277522 bytes with sha256
@@ -102,7 +104,7 @@ compiler-performance baseline at `benchmarks/compiler/`.
 ## Current tier rotation rule
 
 When a new tier becomes current, the old `current/` is renamed to
-`tiers/<tier-name>/` and the new tier becomes `current/`. The 59 previous retained tiers stay under `tiers/`, including `tiers/talma_k4/`,
+`tiers/<tier-name>/` and the new tier becomes `current/`. The 60 previous retained tiers stay under `tiers/`, including `tiers/talma_k5/`, `tiers/talma_k4/`,
 `tiers/talma_k3/`, `tiers/talma_k2/`, `tiers/talma_k1/`, `tiers/talma_h2/`, and `tiers/talma_h3/`, with their frozen records, gates, seeds, and sources; the historical 56 previous retained tiers count is kept in the retained tier records, retained `tiers/talma_k3/` keeps the 57 previous retained tiers count, and retained `tiers/talma_k4/` records the 58 previous retained tiers count at its freeze;
 retired tiers and parked arcs stay under `archive/tiers/` and
 `archive/arcs/`. The root library and benchmark roots `stdlib/`, `collections/`,
@@ -126,8 +128,10 @@ measurement roots.
 - Surface decision: `talma_d1`, decision record
   `arcs/surface/SURFACE-DECISION.md` (keep s-expressions for the first
   tools).
-- Active closure arc: `arcs/closure/ARC-PROPOSAL.md` stages `talma_k1` through
-  `talma_k5` over every carried leak and performance row; `talma_k2` resolves
+- Closure arc: `arcs/closure/ARC-PROPOSAL.md` staged `talma_k1` through
+  `talma_k5` (amended by `arcs/closure/ARC-AMENDMENT.md` to `talma_k6`) over
+  every carried leak and performance row, and is closed at `talma_k6` by
+  `arcs/closure/ARC-CLOSURE.md` and `current/BOTTLENECK_RESULTS.md`; `talma_k2` resolves
   `F020`, `F027`, `F045`, and `F065` with
   `tiers/talma_k2/COMPILER_BENCHMARK.md` and gate arms `K2a`-`K2f`, and
   `talma_k3` resolves `F069`, `F077`, `F013`, and `F061` with
@@ -143,7 +147,9 @@ The 59 directories under `tiers/` are previous retained tier records with
 gate chain references their historical paths, so they remain under `tiers/`.
 Arc records and decision workspaces live under `arcs/`: `arcs/compiler/`,
 `arcs/prereqs/`, `arcs/strings/`, `arcs/surface/`, and `arcs/closure/` with
-`arcs/closure/ARC-AMENDMENT.md`. Retired
+`arcs/closure/ARC-AMENDMENT.md`, and `arcs/closure/ARC-CLOSURE.md`. Retired
 tiers and
 parked arcs are under `archive/tiers/` and `archive/arcs/`, and historical
 prose is under `docs/history/`; `archive/README.md` maps the old paths.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.

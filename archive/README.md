@@ -8,12 +8,12 @@ The repository root keeps the live roots and supporting directories
 root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 `talma_build.sh`, `rust-toolchain.toml`, and `.gitignore`.
 
-- `current/` holds the current tier (`talma_k5`, 42 files):
+- `current/` holds the current tier (`talma_k6`, 44 files):
   `current/src/compiler.talma`, `current/lib/cmp/`, `current/frozen.clif`,
   `current/check-step.sh`, `current/check-docs.sh`, `current/PROPOSAL.md`,
-  `current/FREEZE_READINESS.md`, the `F078` fixtures, and `current/test/`
-  including `current/test/workload_benchmark_policy.py`.
-- `tiers/` holds the 59 previous retained tiers, including `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`: `tiers/talma_s1` through
+  `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, the `F078` fixtures, and `current/test/`
+  including `current/test/bottleneck_policy.py` and `current/test/workload_benchmark_policy.py`; retained `tiers/talma_k5/` holds 42 files with copy identity 42/42.
+- `tiers/` holds the 60 previous retained tiers, including `tiers/talma_k5/`, `tiers/talma_k4/`, `tiers/talma_k3/`, `tiers/talma_k2/`, and `tiers/talma_k1/`: `tiers/talma_s1` through
   `tiers/talma_s4`, `tiers/talma_m1` through `tiers/talma_m8`, `tiers/talma_c1`
   through `tiers/talma_c7`, `tiers/talma_o1` through `tiers/talma_o6`,
   `tiers/talma_r1`, `tiers/talma_r2`, `tiers/talma_r3`, `tiers/talma_r4`,
@@ -35,8 +35,7 @@ root files `README.md`, `BENCHMARKS.md`, `STATE.md`, `DESIGN.md`, `BASELINE.md`,
 - Supporting paths are `assembler/`, `docs/`, `tools/`, `.github/`, and the
   archive.
 
-The current gate is `bash current/check-step.sh`; the current compiler
-RC/drop-placement closure tier is `current/` (`talma_k5`, 42 files,
+The current gate is `bash current/check-step.sh`; the current bottleneck measurement and closure record tier is `current/` (`talma_k6`, 44 files, records `current/PROPOSAL.md`, `current/FREEZE_READINESS.md`, `current/COMPILER_BENCHMARK.md`, and `current/BOTTLENECK_RESULTS.md`, `arcs/closure/ARC-CLOSURE.md`, retained `tiers/talma_k5/` 42 files copy identity 42/42, 60 previous retained tiers, gate arms `K6a`, `K6b`, `K6c`, `K6d`, `current/test/bottleneck_policy.py`, resolved re-justified `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`, and seed 1277522 bytes sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). The retained compiler RC/drop-placement closure tier is `tiers/talma_k5/` (`talma_k5`, 42 files,
 `current/check-step.sh`, records `current/PROPOSAL.md`,
 `current/FREEZE_READINESS.md`, and `current/COMPILER_BENCHMARK.md`) with
 `arcs/closure/ARC-AMENDMENT.md`, resolved finding `F078` (`closure:2`), gate
@@ -168,3 +167,5 @@ refer to old root-relative paths; the tables above map every moved path.
 Moving a gate-referenced tier or changing its path requires a separate
 path-update plan and gate re-verification. Do not change those paths as part of
 a documentation move.
+
+Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.
