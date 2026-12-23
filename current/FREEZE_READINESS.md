@@ -67,7 +67,11 @@ the 30 s local addition target); `bash -n current/check-step.sh` exits 0 and
 and `ROOT HYGIENE OK`. Projected CI `check` from the verified merge baseline
 699 s with the measured local addition is at or below 721 s against the 960 s
 80% ceiling, and `platform-arm64` stays near 70 s against the 720 s ceiling;
-no timing run or timing pass/fail threshold is added to CI. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
+no timing run or timing pass/fail threshold is added to CI. `(measured)` CI
+run `51379551087` for substantive PR head
+`53d2d7e26a61fca9da6556f8fdbe31f7d542196d` is green: `check` job
+16:17:38Z-16:29:54Z (736 s) and `platform-arm64` job 16:17:35Z-16:19:25Z
+(110 s), both below the 960 s and 720 s ceilings. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
 52 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 /
 k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 / k13 52,
 the exact 53-file current list, new seed, two-module compiler allowlist plus 17
