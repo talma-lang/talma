@@ -2,7 +2,51 @@
 
 ## Status and authority
 
-Status for the current tier: `talma_k13` is the bounded compiler masked byte-load
+Status for the current tier: `talma_k14` is the bounded compiler branchless
+select lowering tier on clean `main` commit
+`f25418a9b84b75246e45baef16e42c952beddbc8` (PR #15 `Add AGPL-3.0-only license
+and project intent statement`). It preserves the #15 `AGPL-3.0-only` license
+statement verbatim, keeps the compiler source, seed, probe bytes, and recorded
+measurements unchanged from the earlier `talma_k14` branch head
+`7bd8885e94fa6da219506120473cdc637c6648e9`, and enforces the license policy with
+`current/test/license_policy.py` (sha256
+`2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`, `LICENSE
+POLICY OK`). It rotates `talma_k13` into retained `tiers/talma_k13/` (52 files,
+copy identity 52/52; 68 previous retained tiers in the current map), keeps 54
+files in `current/`, changes only `current/lib/cmp/emit.talma` (sha256
+`3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
+`current/lib/cmp/bytes.talma` (sha256
+`468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`), keeps
+`current/src/compiler.talma` at sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` unchanged, leaves the
+other 16 `current/lib/cmp/*.talma` modules byte-identical to `tiers/talma_k13/` (17 unchanged compiler source files including `current/src/compiler.talma`), adds
+`current/test/k14_select_probe.talma` and `current/test/license_policy.py`, and
+regenerates `current/frozen.clif`
+to 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337` from
+parent seed `tiers/talma_k13/frozen.clif` (1327650 bytes, sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`). The
+fixed-point record is `clif_A != clif_B` with `clif_B == clif_C ==
+current/frozen.clif` following the `talma_k2` precedent; `clif_A` is 1339587
+bytes sha256 `398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031`.
+Gate arms `K14a`, `K14b`, `K14c`, and `K14d` cover the change; corrected-instrument
+outcomes (`T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and
+`T-C5` met; `T-W3`, `T-C3`, and `T-C4` not met with gaps) are in
+`docs/PERFORMANCE_PROGRESS.md`; corrected and historical pre-correction
+measurements are in `docs/PERFORMANCE_BASELINE.md`. `T-W5` is met with
+`sort_map` median 0.183057 s, T/C-O2 0.71x, and T/Rust 0.70x; `T-W3`
+remains not met at 0.141501 s with ratios 1.99x and 2.81x. The preceding
+`talma_k13` record had `literal_search` median 0.160059 s and `sort_map`
+median 0.277455 s; extended `dir_walk` N=21 after median is 0.011575 s with
+floor separation 14.30x; compiler self-compile median moved from 0.186240 s
+parent to 0.185602 s child; the k14 probe parent CLIF is 16861 bytes sha256
+`54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e` and child
+CLIF is 16491 bytes sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`. Target
+values in this proposal are unchanged. No timing threshold is asserted and no CI timing assertion is
+added.
+
+Previous retained status: `talma_k13` was the bounded compiler masked byte-load
 peephole tier on clean `main` commit
 `e351501538f23155b84202b3fb65e4f940d20a43`. It rotates `talma_k12` into
 retained `tiers/talma_k12/` (51 files, copy identity 51/51; 67 previous

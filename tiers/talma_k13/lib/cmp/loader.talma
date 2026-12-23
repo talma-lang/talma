@@ -1,0 +1,1857 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(use "cmp/lexer")
+(use "cmp/parser")
+(use "cmp/names")
+(export mlLoadProgram)
+(extern "malloc"  ((size i64))                  ptr)
+(extern "memcmp"  ((a ptr) (b ptr) (n i64))     i32)
+(extern "open"    ((path ptr) (flags i32))      i32)
+(extern "close"   ((fd i32))                    i32)
+
+
+(defn mlZero ((p i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      p
+      (let _ (storeI64 0 (iadd p (imul i 8)))
+        (mlZero p (iadd i 1) n))))
+
+
+(defn mlAlloc ((n i64)) i64
+  (mlZero (malloc (imul n 8)) 0 n))
+
+
+; Module record (15 x i64 words, offsets in bytes):
+; 0 idP, 8 idL, 16 encP, 24 encL, 32 forms, 40 imports, 48 exports,
+; 56 namespace, 64 exportMap, 72 localAll, 80 externNames,
+; 88 importForms, 96 isRoot, 104 pathP, 112 pathL.
+(defn mlModNew ((idP i64) (idL i64) (encP i64) (encL i64) (forms i64) (isRoot i64)) i64
+  (let m (mlAlloc 15)
+    (let _ (storeI64 idP m)
+      (let _ (storeI64 idL (iadd m 8))
+        (let _ (storeI64 encP (iadd m 16))
+          (let _ (storeI64 encL (iadd m 24))
+            (let _ (storeI64 forms (iadd m 32))
+              (let _ (storeI64 (listNew 4) (iadd m 40))
+                (let _ (storeI64 (listNew 4) (iadd m 48))
+                  (let _ (storeI64 (listNew 4) (iadd m 56))
+                    (let _ (storeI64 (listNew 4) (iadd m 64))
+                      (let _ (storeI64 (listNew 4) (iadd m 72))
+                        (let _ (storeI64 (listNew 4) (iadd m 80))
+                          (let _ (storeI64 (listNew 4) (iadd m 88))
+                            (let _ (storeI64 isRoot (iadd m 96))
+                              m)))))))))))))))
+
+
+; Context record (12 x i64 words):
+; 0 roots, 8 loaded, 16 order, 24 rootPathP, 32 rootPathL,
+; 40 rootIdP, 48 rootIdL, 56 extTable, 64 mergedExterns, 72 formsOut,
+; 80 targetP, 88 targetL (0 when --target is absent).
+(defn mlCtxNew ((roots i64) (rootPathP i64) (rootPathL i64) (rootIdP i64) (rootIdL i64)) i64
+  (let c (mlAlloc 12)
+    (let _ (storeI64 roots c)
+      (let _ (storeI64 (listNew 8) (iadd c 8))
+        (let _ (storeI64 (listNew 8) (iadd c 16))
+          (let _ (storeI64 rootPathP (iadd c 24))
+            (let _ (storeI64 rootPathL (iadd c 32))
+              (let _ (storeI64 rootIdP (iadd c 40))
+                (let _ (storeI64 rootIdL (iadd c 48))
+                  (let _ (storeI64 (listNew 4) (iadd c 56))
+                    (let _ (storeI64 (listNew 4) (iadd c 64))
+                      (let _ (storeI64 (listNew 16) (iadd c 72))
+                        c))))))))))))
+
+
+; Mapping entry (10 x i64 words): origP, origL, targetP, targetL,
+; unitP, unitL, kind, arity, typeParamCount, unitMod.
+(defn mlEntryNew ((oP i64) (oL i64) (tP i64) (tL i64) (uP i64) (uL i64)
+                    (kind i64) (arity i64) (tpc i64) (uMod i64)) i64
+  (let e (mlAlloc 10)
+    (let _ (storeI64 oP e)
+      (let _ (storeI64 oL (iadd e 8))
+        (let _ (storeI64 tP (iadd e 16))
+          (let _ (storeI64 tL (iadd e 24))
+            (let _ (storeI64 uP (iadd e 32))
+              (let _ (storeI64 uL (iadd e 40))
+                (let _ (storeI64 kind (iadd e 48))
+                  (let _ (storeI64 arity (iadd e 56))
+                    (let _ (storeI64 tpc (iadd e 64))
+                      (let _ (storeI64 uMod (iadd e 72))
+                        e))))))))))))
+
+
+(defn mlEntryCopy ((e i64)) i64
+  (mlEntryNew (loadI64 e) (loadI64 (iadd e 8))
+              (loadI64 (iadd e 16)) (loadI64 (iadd e 24))
+              (loadI64 (iadd e 32)) (loadI64 (iadd e 40))
+              (loadI64 (iadd e 48)) (loadI64 (iadd e 56))
+              (loadI64 (iadd e 64)) (loadI64 (iadd e 72))))
+
+
+; --- UTF-8/ASCII-safe module-id encoding and fresh mangle markers ---
+
+(defn mlIsAlnum ((b i64)) i64
+  (ior (iand (icmpGe b 48) (icmpLe b 57))
+       (ior (iand (icmpGe b 65) (icmpLe b 90))
+            (iand (icmpGe b 97) (icmpLe b 122)))))
+
+
+(defn mlHexChar ((n i64)) i64
+  (if (icmpLt n 10) (iadd 48 n) (iadd 87 n)))
+
+
+(defn mlEncodeIdGo ((p i64) (l i64) (i i64) (n i64) (b i64)) i64
+  (if (icmpEq i n)
+      b
+      (let byte (iand (loadI8 (iadd p i)) 255)
+        (let b1 (if (icmpEq (mlIsAlnum byte) 1)
+                    (bufPush b byte)
+                    (let b2 (bufPush b 95)
+                      (let b3 (bufPush b2 (mlHexChar (ishr byte 4)))
+                        (bufPush b3 (mlHexChar (iand byte 15))))))
+          (mlEncodeIdGo p l (iadd i 1) n b1)))))
+
+
+(defn mlEncodeId ((p i64) (l i64)) i64
+  (let b (mlEncodeIdGo p l 0 l (bufNew 32))
+    (tuple (bufData b) (bufLen b))))
+
+
+; Fresh marker: <Cat>$$<encoded-module-id>$$<name>.
+; User identifiers cannot contain '$'; mono/literal/synth names never produce
+; the "$$" delimiter, so this is disjoint from surface, mono, literal, drop,
+; and prelude names.
+(defn mlMangleName ((cat i64) (encP i64) (encL i64) (nameP i64) (nameL i64)) i64
+  (let b0 (bufNew 64)
+    (let b1 (bufPush b0 cat)
+      (let b2 (bufPush b1 36)
+        (let b3 (bufPush b2 36)
+          (let b4 (bufPushBytes b3 encP encL)
+            (let b5 (bufPush b4 36)
+              (let b6 (bufPush b5 36)
+                (let b7 (bufPushBytes b6 nameP nameL)
+                  (tuple (bufData b7) (bufLen b7)))))))))))
+
+
+; Category bytes: D defn, B bytes, T data type, V data variant.
+(defn mlMangleDefn ((m i64) (p i64) (l i64)) i64
+  (mlMangleName 68 (loadI64 (iadd m 16)) (loadI64 (iadd m 24)) p l))
+
+
+(defn mlMangleBytes ((m i64) (p i64) (l i64)) i64
+  (mlMangleName 66 (loadI64 (iadd m 16)) (loadI64 (iadd m 24)) p l))
+
+
+(defn mlMangleType ((m i64) (p i64) (l i64)) i64
+  (mlMangleName 84 (loadI64 (iadd m 16)) (loadI64 (iadd m 24)) p l))
+
+
+(defn mlMangleVariant ((m i64) (p i64) (l i64)) i64
+  (mlMangleName 86 (loadI64 (iadd m 16)) (loadI64 (iadd m 24)) p l))
+
+
+; --- Small slice / list helpers ---
+
+(defn mlPair ((p i64) (l i64)) i64 (tuple p l))
+
+
+(defn mlListHasPair ((lst i64) (p i64) (l i64)) i64
+  (mlListHasPairGo lst p l 0 (listLen lst)))
+
+
+(defn mlListHasPairGo ((lst i64) (p i64) (l i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let item (listGet lst i)
+        (if (sliceEq p l (getField item 0) (getField item 1))
+            1
+            (mlListHasPairGo lst p l (iadd i 1) n)))))
+
+
+(defn mlListHasPtr ((lst i64) (x i64)) i64
+  (mlListHasPtrGo lst x 0 (listLen lst)))
+
+
+(defn mlListHasPtrGo ((lst i64) (x i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (icmpEq (listGet lst i) x)
+          1
+          (mlListHasPtrGo lst x (iadd i 1) n))))
+
+
+(defn mlEndsWithCstr ((p i64) (l i64) (cstr i64)) i64
+  (let clen (cstrLen cstr)
+    (if (icmpLt l clen)
+        0
+        (icmpEq (memcmp (iadd p (isub l clen)) cstr clen) 0))))
+
+
+(defn mlArgAt ((argv ptr) (i i64)) ptr
+  (loadPtr (iadd argv (imul i 8))))
+
+
+; --- CLI parsing and root identity ---
+
+(defn mlHasSlash ((p i64) (l i64) (i i64) (lastIdx i64)) i64
+  (if (icmpEq i l)
+      lastIdx
+      (mlHasSlash p l (iadd i 1)
+                  (if (icmpEq (loadI8 (iadd p i)) 47) i lastIdx))))
+
+
+(defn mlRootDirPrefixLen ((p i64) (l i64)) i64
+  (let idx (mlHasSlash p l 0 -1)
+    (if (icmpLt idx 0) 0 (iadd idx 1))))
+
+
+(defn mlRootStemStart ((p i64) (l i64)) i64
+  (let idx (mlHasSlash p l 0 -1)
+    (iadd idx 1)))
+
+
+; Target identifier grammar: exactly three nonempty components separated by
+; single hyphens; every component byte is lowercase ASCII a-z, digit 0-9, or
+; underscore. No leading/trailing/consecutive hyphen, dot, slash, uppercase.
+(defn mlTidCompByte ((b i64)) i64
+  (ior (iand (icmpGe b 97) (icmpLe b 122))
+       (ior (iand (icmpGe b 48) (icmpLe b 57))
+            (icmpEq b 95))))
+
+
+(defn mlValidTargetGo ((p i64) (l i64) (i i64) (comps i64) (inComp i64)) i64
+  (if (icmpGe i l)
+      (if (iand (icmpEq comps 2) (icmpEq inComp 1)) 1 0)
+      (let b (iand (loadI8 (iadd p i)) 255)
+        (if (icmpEq b 45)
+            (if (iand (icmpEq inComp 1) (icmpLt comps 2))
+                (mlValidTargetGo p l (iadd i 1) (iadd comps 1) 0)
+                0)
+            (if (icmpEq (mlTidCompByte b) 1)
+                (mlValidTargetGo p l (iadd i 1) comps 1)
+                0)))))
+
+
+(defn mlValidTarget ((p i64) (l i64)) i64
+  (if (icmpLe l 0) 0 (mlValidTargetGo p l 0 0 0)))
+
+
+(defn mlParseCliArgs ((argc i32) (argv ptr) (i i64) (idirs i64)
+                        (rootP i64) (rootL i64) (seenRoot i64)
+                        (targetP i64) (targetL i64) (seenTarget i64)) i64
+  (if (icmpGe i argc)
+      (if (icmpEq seenRoot 0)
+          (if (icmpEq seenTarget 1)
+              (mlDie 0 0 (addrOf mlErrTargetNoRoot) 0 0)
+              (mlDie 0 0 (addrOf mlErrINoRoot) 0 0))
+          (let (rp rl ridP ridL roots) (mlFinishRoot rootP rootL idirs)
+            (let ctx (mlCtxNew roots rp rl ridP ridL)
+              (let _ (storeI64 targetP (iadd ctx 80))
+                (let _ (storeI64 targetL (iadd ctx 88))
+                  ctx)))))
+      (let arg (mlArgAt argv i)
+        (let al (cstrLen arg)
+          (if (iand (icmpGt al 0) (icmpEq (loadI8 arg) 45))
+              (if (sliceEqCstr arg al (addrOf mlDashI))
+                  (if (icmpLt (iadd i 1) argc)
+                      (let dir (mlArgAt argv (iadd i 1))
+                        (let dl (cstrLen dir)
+                          (if (icmpEq dl 0)
+                              (mlDie 0 0 (addrOf mlErrBadIDir) 0 0)
+                              (let idirs2 (listPush idirs (mlPair dir dl))
+                                (mlParseCliArgs argc argv (iadd i 2) idirs2 rootP rootL seenRoot targetP targetL seenTarget)))))
+                      (mlDie 0 0 (addrOf mlErrMissingI) 0 0))
+                  (if (sliceEqCstr arg al (addrOf mlTargetOpt))
+                      (if (icmpEq seenTarget 1)
+                          (mlDie 0 0 (addrOf mlErrTargetDup) arg al)
+                          (if (icmpLt (iadd i 1) argc)
+                              (let tid (mlArgAt argv (iadd i 1))
+                                (let tl (cstrLen tid)
+                                  (if (icmpEq tl 0)
+                                      (mlDie 0 0 (addrOf mlErrTargetEmpty) 0 0)
+                                      (if (icmpEq (mlValidTarget tid tl) 1)
+                                          (mlParseCliArgs argc argv (iadd i 2) idirs rootP rootL seenRoot tid tl 1)
+                                          (mlDie 0 0 (addrOf mlErrTargetMalformed) tid tl)))))
+                              (mlDie 0 0 (addrOf mlErrTargetMissing) 0 0)))
+                      (mlDie 0 0 (addrOf mlErrUnknownOpt) arg al)))
+              (if (icmpEq seenRoot 1)
+                  (mlDie 0 0 (addrOf mlErrMultiRoot) arg al)
+                  (mlParseCliArgs argc argv (iadd i 1) idirs arg al 1 targetP targetL seenTarget)))))))
+
+
+; Validate root path, derive root identity, and build roots list:
+; root-containing-directory first, then -I directories in command-line order.
+; Returns (rootP rootL rootIdP rootIdL rootsList) as a 5-tuple.
+(defn mlFinishRoot ((rootP i64) (rootL i64) (idirs i64)) i64
+  (if (ior (icmpEq rootL 0) (icmpEq (mlEndsWithCstr rootP rootL (addrOf mlDotTalma)) 0))
+      (mlDie 0 0 (addrOf mlErrRootSuffix) rootP rootL)
+      (let start (mlRootStemStart rootP rootL)
+        (let stemLen (isub (isub rootL start) 6)
+          (if (icmpLe stemLen 0)
+              (mlDie 0 0 (addrOf mlErrBadRoot) rootP rootL)
+              (let dirLen (mlRootDirPrefixLen rootP rootL)
+                (let roots0 (listNew 8)
+                  (let roots1 (listPush roots0 (mlPair rootP dirLen))
+                    (let roots (mlAppendPairs roots1 idirs)
+                      (tuple rootP rootL (iadd rootP start) stemLen roots))))))))))
+
+
+(defn mlAppendPairs ((l1 i64) (l2 i64)) i64
+  (mlAppendPairsGo l1 l2 0 (listLen l2)))
+
+
+(defn mlAppendPairsGo ((l1 i64) (l2 i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      l1
+      (mlAppendPairsGo (listPush l1 (listGet l2 i)) l2 (iadd i 1) n)))
+
+
+(defn mlParseCli ((argc i32) (argv ptr)) i64
+  (if (icmpEq argc 1)
+      (mlCtxNew (listNew 4) 0 0 0 0)
+      (mlParseCliArgs argc argv 1 (listNew 8) 0 0 0 0 0 0)))
+
+
+; --- File/path validation and reading ---
+
+(defn mlIsDot ((p i64) (l i64)) i64
+  (if (icmpEq l 1)
+      (icmpEq (loadI8 p) 46)
+      0))
+
+
+(defn mlIsDotDot ((p i64) (l i64)) i64
+  (if (icmpEq l 2)
+      (iand (icmpEq (loadI8 p) 46) (icmpEq (loadI8 (iadd p 1)) 46))
+      0))
+
+
+(defn mlBadPathByte ((b i64)) i64
+  (ior (icmpEq b 0) (ior (icmpEq b 92) (icmpEq b 36))))
+
+
+; Validate relative module path: nonempty, no leading/trailing '/', no empty
+; segments, no "."/".." segments, no '\', NUL, or '$', no .talma suffix.
+(defn mlValidPathSeg ((p i64) (start i64) (end i64)) i64
+  (if (icmpEq start end)
+      0
+      (if (mlIsDot (iadd p start) (isub end start))
+          0
+          (if (mlIsDotDot (iadd p start) (isub end start))
+              0
+              1))))
+
+
+(defn mlValidPathBytes ((p i64) (l i64) (i i64)) i64
+  (if (icmpEq i l)
+      1
+      (if (icmpEq (mlBadPathByte (iand (loadI8 (iadd p i)) 255)) 1)
+          0
+          (mlValidPathBytes p l (iadd i 1)))))
+
+
+(defn mlValidPathSegments ((p i64) (l i64) (i i64) (start i64)) i64
+  (if (icmpEq i l)
+      (mlValidPathSeg p start l)
+      (if (icmpEq (loadI8 (iadd p i)) 47)
+          (if (icmpEq (mlValidPathSeg p start i) 0)
+              0
+              (mlValidPathSegments p l (iadd i 1) (iadd i 1)))
+          (mlValidPathSegments p l (iadd i 1) start))))
+
+
+(defn mlValidModulePath ((p i64) (l i64)) i64
+  (if (icmpLe l 0)
+      0
+      (if (icmpEq (mlEndsWithCstr p l (addrOf mlDotTalma)) 1)
+          0
+          (if (icmpEq (loadI8 p) 47)
+              0
+              (if (icmpEq (loadI8 (iadd p (isub l 1))) 47)
+                  0
+                  (if (icmpEq (mlValidPathBytes p l 0) 0)
+                      0
+                      (mlValidPathSegments p l 0 0)))))))
+
+
+; Build a NUL-terminated candidate path for <dir>/<id>.talma in a fresh buffer.
+; dir may end with '/' or be empty.
+(defn mlBuildPath ((dirP i64) (dirL i64) (idP i64) (idL i64)) i64
+  (let b0 (bufNew 64)
+    (let b1 (if (icmpGt dirL 0)
+                (let c1 (bufPushBytes b0 dirP dirL)
+                  (if (icmpEq (loadI8 (iadd dirP (isub dirL 1))) 47)
+                      c1
+                      (bufPush c1 47)))
+                b0)
+      (let b2 (bufPushBytes b1 idP idL)
+        (let b3 (bufPushCstr b2 (addrOf mlDotTalma))
+          (bufPush b3 0))))))
+
+
+; Build module diagnostic label: <identity>.talma in a fresh buffer.
+(defn mlMakeLabel ((idP i64) (idL i64)) i64
+  (let b0 (bufPushBytes (bufNew 64) idP idL)
+    (bufPushCstr b0 (addrOf mlDotTalma))))
+
+
+; Try open+read a NUL-terminated path. Returns (found, len, srcPtr).
+(defn mlTryReadZ ((pathPtr i64)) i64
+  (let fd (open pathPtr 0)
+    (if (icmpLt fd 0)
+        (tuple 0 0 0)
+        (let (len src) (readAll fd)
+          (let _ (close fd)
+            (tuple 1 len src))))))
+
+
+(defn mlMissingDetail ((ctx i64) (idP i64) (idL i64)) i64
+  (let b0 (bufPushCstr (bufNew 128) (addrOf mlErrSearch))
+    (let b1 (bufPushBytes b0 idP idL)
+      (let b2 (bufPushCstr b1 (addrOf mlErrSearched))
+        (let b3 (mlRootsToDetail ctx (loadI64 ctx) 0 (listLen (loadI64 ctx)) b2)
+          (tuple (bufData b3) (bufLen b3)))))))
+
+
+(defn mlRootsToDetail ((ctx i64) (roots i64) (i i64) (n i64) (b i64)) i64
+  (if (icmpEq i n)
+      b
+      (let item (listGet roots i)
+        (let dp (getField item 0)
+          (let dl (getField item 1)
+            (let b1 (bufPush b 32)
+              (let b2 (if (icmpGt dl 0)
+                          (bufPushBytes b1 dp dl)
+                          (bufPush b1 46))
+                (mlRootsToDetail ctx roots (iadd i 1) n b2))))))))
+
+
+(defn mlSearchModuleFile ((ctx i64) (idP i64) (idL i64) (useForm i64)) i64
+  (let roots (loadI64 ctx)
+    (let r (mlSearchRoots roots idP idL 0 (listLen roots))
+      (if (icmpNe (getField r 0) 0)
+          r
+          (let (dp dl) (mlMissingDetail ctx idP idL)
+            (mlDie (sLine useForm) (sCol useForm) (addrOf mlErrNotFound) dp dl))))))
+
+
+(defn mlSearchRoots ((roots i64) (idP i64) (idL i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      (tuple 0 0 0)
+      (let item (listGet roots i)
+        (let b (mlBuildPath (getField item 0) (getField item 1) idP idL)
+          (let r (mlTryReadZ (bufData b))
+            (if (icmpNe (getField r 0) 0)
+                r
+                (mlSearchRoots roots idP idL (iadd i 1) n)))))))
+
+
+; --- Module graph loading ---
+
+(defn mlFindModByIdentity ((mods i64) (idP i64) (idL i64)) i64
+  (mlFindModByIdentityGo mods idP idL 0 (listLen mods)))
+
+
+(defn mlFindModByIdentityGo ((mods i64) (idP i64) (idL i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let m (listGet mods i)
+        (if (sliceEq idP idL (loadI64 m) (loadI64 (iadd m 8)))
+            m
+            (mlFindModByIdentityGo mods idP idL (iadd i 1) n)))))
+
+
+(defn mlExtractUsePath ((form i64)) i64
+  (if (icmpNe (sListCount form) 2)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrBadUse) 0 0)
+      (let pe (formItem form 1)
+        (if (icmpNe (sTag pe) (tagSString))
+            (mlDie (sLine pe) (sCol pe) (addrOf mlErrBadUse) 0 0)
+            (let p (sStringPtr pe)
+              (let l (sStringLen pe)
+                (if (icmpEq (mlValidModulePath p l) 0)
+                    (mlDie (sLine pe) (sCol pe) (addrOf mlErrBadPath) 0 0)
+                    (tuple p l))))))))
+
+
+(defn mlExternNameOf ((form i64)) i64
+  (if (icmpNe (sListCount form) 4)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrBadExtern) 0 0)
+      (let ne (formItem form 1)
+        (if (icmpNe (sTag ne) (tagSString))
+            (mlDie (sLine ne) (sCol ne) (addrOf mlErrBadExtern) 0 0)
+            (tuple (sStringPtr ne) (sStringLen ne))))))
+
+
+(defn mlCollectExportNames ((mod i64) (form i64)) i64
+  (if (icmpLt (sListCount form) 2)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrZeroExport) 0 0)
+      (mlCollectExportNamesGo mod form 1 (sListCount form))))
+
+
+(defn mlCollectExportNamesGo ((mod i64) (form i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let item (formItem form i)
+        (if (icmpNe (sTag item) (tagSIdent))
+            (mlDie (sLine item) (sCol item) (addrOf mlErrBadExport) 0 0)
+            (let p (sIdentPtr item)
+              (let l (sIdentLen item)
+                (if (icmpEq (mlListHasPair (loadI64 (iadd mod 48)) p l) 1)
+                    (mlDie (sLine item) (sCol item) (addrOf mlErrDupExport) p l)
+                    (let _ (storeI64 (listPush (loadI64 (iadd mod 48))
+                                         (tuple p l (sLine item) (sCol item)))
+                                     (iadd mod 48))
+                      (mlCollectExportNamesGo mod form (iadd i 1) n)))))))))
+
+
+(defn mlCollectExternName ((mod i64) (form i64)) i64
+  (let (np nl) (mlExternNameOf form)
+    (let _ (storeI64 (listPush (loadI64 (iadd mod 80)) (tuple np nl)) (iadd mod 80))
+      np)))
+
+
+(defn mlScanModuleForms ((ctx i64) (mod i64) (forms i64) (stack i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlDiagSetMod mod)
+        (let form (listGet forms i)
+          (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)
+              (let (idP idL) (mlExtractUsePath form)
+                (let dep (mlFindModByIdentity (loadI64 (iadd mod 40)) idP idL)
+                  (if (icmpNe dep 0)
+                      (mlScanModuleForms ctx mod forms stack (iadd i 1) n)
+                      (let dep2 (mlLoadModule ctx idP idL 0 0 form stack 0)
+                        (let _ (storeI64 (listPush (loadI64 (iadd mod 40)) dep2) (iadd mod 40))
+                          (let _ (storeI64 (listPush (loadI64 (iadd mod 88)) form) (iadd mod 88))
+                            (mlScanModuleForms ctx mod forms stack (iadd i 1) n)))))))
+              (if (icmpEq (isFormNamed form (addrOf mlKwExport)) 1)
+                  (let _ (mlCollectExportNames mod form)
+                    (mlScanModuleForms ctx mod forms stack (iadd i 1) n))
+                  (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
+                      (let _ (mlCollectExternName mod form)
+                        (mlScanModuleForms ctx mod forms stack (iadd i 1) n))
+                      (mlScanModuleForms ctx mod forms stack (iadd i 1) n))))))))
+
+
+(defn mlLoadModule ((ctx i64) (idP i64) (idL i64) (directP i64) (directL i64)
+                      (useForm i64) (stack i64) (isRoot i64)) i64
+  (let cyc (mlFindModByIdentity stack idP idL)
+    (if (icmpNe cyc 0)
+        (mlDie (sLine useForm) (sCol useForm) (addrOf mlErrCycle) idP idL)
+        (let ex (mlFindModByIdentity (loadI64 (iadd ctx 8)) idP idL)
+          (if (icmpNe ex 0)
+              ex
+              (let r (if (icmpNe directP 0)
+                          (let _ (mlDiagSet directP directL)
+                            (let rr (mlTryReadZ directP)
+                              (if (icmpNe (getField rr 0) 0)
+                                  rr
+                                  (mlDie 0 0 (addrOf mlErrRootOpen) 0 0))))
+                          (mlSearchModuleFile ctx idP idL useForm))
+                (let len (getField r 1)
+                  (let src (getField r 2)
+                    (let lab (if (icmpNe directP 0)
+                                 (tuple directP directL)
+                                 (let lb (mlMakeLabel idP idL)
+                                   (tuple (bufData lb) (bufLen lb))))
+                      (let labelP (getField lab 0)
+                        (let labelL (getField lab 1)
+                          (let _ (mlDiagSet labelP labelL)
+                            (let forms (parseUnit (tokenize src len))
+                              (let enc (mlEncodeId idP idL)
+                                (let mod (mlModNew idP idL (getField enc 0) (getField enc 1) forms isRoot)
+                                  (let _ (storeI64 labelP (iadd mod 104))
+                                    (let _ (storeI64 labelL (iadd mod 112))
+                                      (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
+                                        (let stack2 (mlPushCopy stack mod)
+                                          (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
+                                            (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
+                                              mod)))))))))))))))))))))
+
+
+(defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let form (listGet forms i)
+        (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)
+            (mlDie (sLine form) (sCol form) (addrOf mlErrUseStdin) 0 0)
+            (mlCheckStdinUse forms (iadd i 1) n)))))
+
+
+
+; --- Namespace construction and export maps ---
+
+(defn mlNsFind ((mod i64) (p i64) (l i64)) i64
+  (mlNsFindList (loadI64 (iadd mod 56)) p l 0 (listLen (loadI64 (iadd mod 56)))))
+
+
+(defn mlNsFindList ((ns i64) (p i64) (l i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet ns i)
+        (if (sliceEq p l (loadI64 e) (loadI64 (iadd e 8)))
+            e
+            (mlNsFindList ns p l (iadd i 1) n)))))
+
+
+(defn mlNsFindKindMatch ((ns i64) (p i64) (l i64) (wantType i64)
+                           (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet ns i)
+        (if (sliceEq p l (loadI64 e) (loadI64 (iadd e 8)))
+            (if (icmpEq wantType 1)
+                (if (icmpEq (loadI64 (iadd e 48)) 2)
+                    e
+                    (mlNsFindKindMatch ns p l wantType (iadd i 1) n))
+                (if (icmpNe (loadI64 (iadd e 48)) 2)
+                    e
+                    (mlNsFindKindMatch ns p l wantType (iadd i 1) n)))
+            (mlNsFindKindMatch ns p l wantType (iadd i 1) n)))))
+
+
+(defn mlNsFindType ((mod i64) (p i64) (l i64)) i64
+  (let ns (loadI64 (iadd mod 56))
+    (let e (mlNsFindKindMatch ns p l 1 0 (listLen ns))
+      (if (icmpEq e 0) (mlNsFind mod p l) e))))
+
+
+(defn mlNsFindValue ((mod i64) (p i64) (l i64)) i64
+  (let ns (loadI64 (iadd mod 56))
+    (let e (mlNsFindKindMatch ns p l 0 0 (listLen ns))
+      (if (icmpEq e 0) (mlNsFind mod p l) e))))
+
+
+(defn mlNsCountNameList ((ns i64) (p i64) (l i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet ns i)
+        (if (sliceEq p l (loadI64 e) (loadI64 (iadd e 8)))
+            (iadd 1 (mlNsCountNameList ns p l (iadd i 1) n))
+            (mlNsCountNameList ns p l (iadd i 1) n)))))
+
+
+(defn mlNsCountName ((mod i64) (p i64) (l i64)) i64
+  (let ns (loadI64 (iadd mod 56))
+    (mlNsCountNameList ns p l 0 (listLen ns))))
+
+
+(defn mlSameUnitPair ((a i64) (b i64)) i64
+  (if (icmpEq (loadI64 (iadd a 72)) (loadI64 (iadd b 72)))
+      (let ka (loadI64 (iadd a 48))
+        (let kb (loadI64 (iadd b 48))
+          (if (iand (icmpEq ka 3) (icmpEq kb 2))
+              (if (sliceEq (loadI64 (iadd a 32)) (loadI64 (iadd a 40))
+                           (loadI64 b) (loadI64 (iadd b 8)))
+                  1 0)
+              (if (iand (icmpEq ka 2) (icmpEq kb 3))
+                  (if (sliceEq (loadI64 (iadd b 32)) (loadI64 (iadd b 40))
+                               (loadI64 a) (loadI64 (iadd a 8)))
+                      1 0)
+                  0))))
+      0))
+
+
+(defn mlDupAllow ((mod i64) (entry i64) (dup i64)) i64
+  (if (icmpEq (mlNsCountName mod (loadI64 entry) (loadI64 (iadd entry 8))) 1)
+      (mlSameUnitPair entry dup)
+      0))
+
+
+(defn mlAddLocal ((mod i64) (entry i64) (line i64) (col i64)) i64
+  (let op (loadI64 entry)
+    (let ol (loadI64 (iadd entry 8))
+      (let isMain (sliceEqCstr op ol (addrOf kwMain))
+        (if (icmpEq isMain 1)
+            (if (icmpEq (loadI64 (iadd mod 96)) 0)
+                (mlDie line col (addrOf mlErrNonRootMain) op ol)
+                (let kind (loadI64 (iadd entry 48))
+                  (let tp (loadI64 (iadd entry 16))
+                    (let tl (loadI64 (iadd entry 24))
+                      (if (iand (icmpEq kind 0)
+                                (icmpEq (sliceEqCstr tp tl (addrOf kwMain)) 1))
+                          (if (icmpNe (mlNsFind mod op ol) 0)
+                              (mlDie line col (addrOf mlErrDupMain) op ol)
+                              (mlPushLocalThen mod entry line col))
+                          (mlDie line col (addrOf mlErrReservedMain) op ol))))))
+            (if (icmpNe (mlNsFind mod op ol) 0)
+                (if (icmpEq (mlDupAllow mod entry (mlNsFind mod op ol)) 1)
+                    (mlPushLocalThen mod entry line col)
+                    (mlDie line col (addrOf mlErrDupLocal) op ol))
+                (mlPushLocalThen mod entry line col)))))))
+
+
+(defn mlPushLocalThen ((mod i64) (entry i64) (line i64) (col i64)) i64
+  (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) entry) (iadd mod 56))
+    (let op (loadI64 entry)
+      (let ol (loadI64 (iadd entry 8))
+        (let _ (storeI64 (listPush (loadI64 (iadd mod 72)) (mlPair op ol)) (iadd mod 72))
+          entry)))))
+
+
+(defn mlDefnName ((form i64)) i64
+  (if (icmpNe (sListCount form) 5)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrBadDefn) 0 0)
+      (let nameE (formItem form 1)
+        (if (icmpEq (sTag nameE) (tagSIdent))
+            (tuple (sIdentPtr nameE) (sIdentLen nameE) (sLine nameE) (sCol nameE))
+            (if (icmpEq (sTag nameE) (tagSList))
+                (if (icmpLt (sListCount nameE) 1)
+                    (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadDefn) 0 0)
+                    (let head (loadI64 (sListItems nameE))
+                      (if (icmpNe (sTag head) (tagSIdent))
+                          (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadDefn) 0 0)
+                          (tuple (sIdentPtr head) (sIdentLen head) (sLine head) (sCol head)))))
+                (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadDefn) 0 0))))))
+
+
+(defn mlBytesName ((form i64)) i64
+  (if (icmpNe (sListCount form) 3)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrBadBytes) 0 0)
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSIdent))
+            (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadBytes) 0 0)
+            (tuple (sIdentPtr nameE) (sIdentLen nameE) (sLine nameE) (sCol nameE))))))
+
+
+(defn mlDataTypeName ((form i64)) i64
+  (if (icmpLt (sListCount form) 2)
+      (mlDie (sLine form) (sCol form) (addrOf mlErrBadData) 0 0)
+      (let nameE (formItem form 1)
+        (if (icmpEq (sTag nameE) (tagSIdent))
+            (if (icmpEq (isPascal (sIdentPtr nameE) (sIdentLen nameE)) 0)
+                (mlDie (sLine nameE) (sCol nameE) (addrOf errDataName) 0 0)
+                (tuple (sIdentPtr nameE) (sIdentLen nameE) (sLine nameE) (sCol nameE) 0))
+            (if (icmpEq (sTag nameE) (tagSList))
+                (if (icmpLt (sListCount nameE) 1)
+                    (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadData) 0 0)
+                    (let head (loadI64 (sListItems nameE))
+                      (if (icmpNe (sTag head) (tagSIdent))
+                          (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadData) 0 0)
+                          (if (icmpEq (isPascal (sIdentPtr head) (sIdentLen head)) 0)
+                              (mlDie (sLine head) (sCol head) (addrOf errDataName) 0 0)
+                              (tuple (sIdentPtr head) (sIdentLen head)
+                                     (sLine head) (sCol head)
+                                     (isub (sListCount nameE) 1))))))
+                (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadData) 0 0))))))
+
+
+(defn mlCollectDefnEntry ((mod i64) (form i64)) i64
+  (let (np nl ln cl) (mlDefnName form)
+    (let target (if (iand (icmpEq (loadI64 (iadd mod 96)) 1)
+                          (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
+                    (tuple np nl)
+                    (mlMangleDefn mod np nl))
+      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
+                              0 0 0 0 0 0)
+        (mlAddLocal mod entry ln cl)))))
+
+
+(defn mlCollectBytesEntry ((mod i64) (form i64)) i64
+  (let (np nl ln cl) (mlBytesName form)
+    (let target (mlMangleBytes mod np nl)
+      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
+                              0 0 1 0 0 0)
+        (mlAddLocal mod entry ln cl)))))
+
+
+(defn mlCollectDataFields ((mod i64) (variant i64) (vOrigP i64) (vOrigL i64)
+                             (vTarP i64) (vTarL i64) (unitP i64) (unitL i64)
+                             (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (formItem variant i)
+        (if (icmpNe (sTag f) (tagSList))
+            (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
+            (if (icmpNe (sListCount f) 2)
+                (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
+                (let fname (loadI64 (sListItems f))
+                  (if (icmpNe (sTag fname) (tagSIdent))
+                      (mlDie (sLine fname) (sCol fname) (addrOf mlErrBadData) 0 0)
+                      (let (accOrig accOrigL) (synthAccessorName vOrigP vOrigL
+                                               (sIdentPtr fname) (sIdentLen fname))
+                        (let (accTar accTarL) (synthAccessorName vTarP vTarL
+                                               (sIdentPtr fname) (sIdentLen fname))
+                          (let entry (mlEntryNew accOrig accOrigL accTar accTarL
+                                                   unitP unitL 6 0 0 mod)
+                            (let _ (mlAddLocal mod entry (sLine fname) (sCol fname))
+                              (mlCollectDataFields mod variant vOrigP vOrigL
+                                                   vTarP vTarL unitP unitL
+                                                   (iadd i 1) n))))))))))))
+
+
+(defn mlCollectDataVariants ((mod i64) (form i64) (tOrigP i64) (tOrigL i64)
+                               (tpc i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let v (formItem form i)
+        (if (icmpNe (sTag v) (tagSList))
+            (mlDie (sLine v) (sCol v) (addrOf mlErrBadData) 0 0)
+            (if (icmpLt (sListCount v) 1)
+                (mlDie (sLine v) (sCol v) (addrOf mlErrBadData) 0 0)
+                (let vn (loadI64 (sListItems v))
+                  (if (icmpNe (sTag vn) (tagSIdent))
+                      (mlDie (sLine vn) (sCol vn) (addrOf mlErrBadData) 0 0)
+                      (if (icmpEq (isPascal (sIdentPtr vn) (sIdentLen vn)) 0)
+                          (mlDie (sLine vn) (sCol vn) (addrOf errVariantName) 0 0)
+                          (let vOrigP (sIdentPtr vn)
+                            (let vOrigL (sIdentLen vn)
+                              (let vTar (mlMangleVariant mod vOrigP vOrigL)
+                                (let vTarP (getField vTar 0)
+                                  (let vTarL (getField vTar 1)
+                                    (let arity (isub (sListCount v) 1)
+                                      (let ve (mlEntryNew vOrigP vOrigL vTarP vTarL
+                                                           tOrigP tOrigL 3 arity tpc mod)
+                                        (let _ (mlAddLocal mod ve (sLine vn) (sCol vn))
+                                          (let (cOrigP cOrigL) (synthCtorName vOrigP vOrigL)
+                                            (let (cTarP cTarL) (synthCtorName vTarP vTarL)
+                                              (let ce (mlEntryNew cOrigP cOrigL cTarP cTarL
+                                                                   tOrigP tOrigL 4 0 0 mod)
+                                                (let _ (mlAddLocal mod ce (sLine vn) (sCol vn))
+                                                  (let (gOrigP gOrigL) (synthTagName vOrigP vOrigL)
+                                                    (let (gTarP gTarL) (synthTagName vTarP vTarL)
+                                                      (let ge (mlEntryNew gOrigP gOrigL gTarP gTarL
+                                                                           tOrigP tOrigL 5 0 0 mod)
+                                                        (let _ (mlAddLocal mod ge (sLine vn) (sCol vn))
+                                                          (let _ (mlCollectDataFields mod v
+                                                                   vOrigP vOrigL vTarP vTarL
+                                                                   tOrigP tOrigL 1 (sListCount v))
+                                                            (mlCollectDataVariants mod form
+                                                              tOrigP tOrigL tpc
+                                                              (iadd i 1) n))))))))))))))))))))))))))
+
+
+(defn mlCollectDataEntry ((mod i64) (form i64)) i64
+  (let (np nl ln cl tpc) (mlDataTypeName form)
+    (let target (mlMangleType mod np nl)
+      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
+                               np nl 2 0 tpc mod)
+        (let _ (mlAddLocal mod entry ln cl)
+          (mlCollectDataVariants mod form np nl tpc 2 (sListCount form)))))))
+
+
+(defn mlCollectLocalMappings ((mod i64) (forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let form (listGet forms i)
+        (if (icmpEq (isFormNamed form (addrOf kwDefn)) 1)
+            (let _ (mlCollectDefnEntry mod form)
+              (mlCollectLocalMappings mod forms (iadd i 1) n))
+            (if (icmpEq (isFormNamed form (addrOf kwData)) 1)
+                (let _ (mlCollectDataEntry mod form)
+                  (mlCollectLocalMappings mod forms (iadd i 1) n))
+                (if (icmpEq (isFormNamed form (addrOf kwBytes)) 1)
+                    (let _ (mlCollectBytesEntry mod form)
+                      (mlCollectLocalMappings mod forms (iadd i 1) n))
+                    (mlCollectLocalMappings mod forms (iadd i 1) n)))))))
+
+
+(defn mlMergeEntryList ((mod i64) (entries i64) (i i64) (n i64) (iform i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet entries i)
+        (let op (loadI64 e)
+          (let ol (loadI64 (iadd e 8))
+            (if (icmpNe (mlNsFind mod op ol) 0)
+                (if (icmpEq (mlDupAllow mod e (mlNsFind mod op ol)) 1)
+                    (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) (mlEntryCopy e))
+                                     (iadd mod 56))
+                      (mlMergeEntryList mod entries (iadd i 1) n iform))
+                    (mlDie (sLine iform) (sCol iform) (addrOf mlErrCollision) op ol))
+                (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) (mlEntryCopy e))
+                                 (iadd mod 56))
+                  (mlMergeEntryList mod entries (iadd i 1) n iform))))))))
+
+
+(defn mlMergeImports ((mod i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let dep (listGet (loadI64 (iadd mod 40)) i)
+        (let iform (listGet (loadI64 (iadd mod 88)) i)
+          (let em (loadI64 (iadd dep 64))
+            (let _ (mlMergeEntryList mod em 0 (listLen em) iform)
+              (mlMergeImports mod (iadd i 1) n)))))))
+
+
+(defn mlExportFind ((mod i64) (p i64) (l i64)) i64
+  (mlNsFindList (loadI64 (iadd mod 64)) p l 0 (listLen (loadI64 (iadd mod 64)))))
+
+
+(defn mlAddExportEntry ((mod i64) (entry i64) (line i64) (col i64)) i64
+  (let op (loadI64 entry)
+    (let ol (loadI64 (iadd entry 8))
+      (if (icmpNe (mlExportFind mod op ol) 0)
+          (mlDie line col (addrOf mlErrDupExport) op ol)
+          (let _ (storeI64 (listPush (loadI64 (iadd mod 64)) (mlEntryCopy entry))
+                           (iadd mod 64))
+            entry)))))
+
+
+(defn mlExportDataUnit ((mod i64) (rootE i64) (line i64) (col i64)
+                          (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let ns (loadI64 (iadd mod 56))
+        (let e (listGet ns i)
+          (if (iand (icmpEq (loadI64 (iadd e 72)) (loadI64 (iadd rootE 72)))
+                    (sliceEq (loadI64 (iadd e 32)) (loadI64 (iadd e 40))
+                             (loadI64 (iadd rootE 32)) (loadI64 (iadd rootE 40))))
+              (let _ (storeI64 (listPush (loadI64 (iadd mod 64)) (mlEntryCopy e))
+                               (iadd mod 64))
+                (mlExportDataUnit mod rootE line col (iadd i 1) n))
+              (mlExportDataUnit mod rootE line col (iadd i 1) n))))))
+
+
+(defn mlBuildExportMap ((mod i64) (exports i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let item (listGet exports i)
+        (let (np nl) (tuple (getField item 0) (getField item 1))
+          (let line (getField item 2)
+            (let col (getField item 3)
+              (if (iand (icmpEq (loadI64 (iadd mod 96)) 0)
+                        (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
+                  (mlDie line col (addrOf mlErrNonRootMain) np nl)
+                  (let e (mlNsFindType mod np nl)
+                    (if (icmpEq e 0)
+                        (mlDie line col (addrOf mlErrUnknownExport) np nl)
+                        (let _ (if (icmpEq (loadI64 (iadd e 48)) 2)
+                                    (mlExportDataUnit mod e line col 0
+                                      (listLen (loadI64 (iadd mod 56))))
+                                    (mlAddExportEntry mod e line col))
+                          (mlBuildExportMap mod exports (iadd i 1) n)))))))))))
+
+
+(defn mlBuildModuleMapping ((ctx i64) (mod i64)) i64
+  (let _ (mlDiagSetMod mod)
+    (let forms (loadI64 (iadd mod 32))
+      (let _ (mlCollectLocalMappings mod forms 0 (listLen forms))
+        (let imports (loadI64 (iadd mod 40))
+          (let _ (mlMergeImports mod 0 (listLen imports))
+            (mlBuildExportMap mod (loadI64 (iadd mod 48)) 0
+              (listLen (loadI64 (iadd mod 48))))))))))
+
+
+(defn mlBuildMappings ((ctx i64)) i64
+  (let order (loadI64 (iadd ctx 16))
+    (mlBuildMappingsGo ctx order 0 (listLen order))))
+
+
+(defn mlBuildMappingsGo ((ctx i64) (order i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (mlBuildModuleMapping ctx (listGet order i))
+        (mlBuildMappingsGo ctx order (iadd i 1) n))))
+
+
+
+; --- Name resolution and Surface rewriting ---
+
+(defn mlIsCoreTypeName ((p i64) (l i64)) i64
+  (ior (sliceEqCstr p l (addrOf tyI8Name))
+    (ior (sliceEqCstr p l (addrOf tyI32Name))
+      (ior (sliceEqCstr p l (addrOf tyI64Name))
+        (ior (sliceEqCstr p l (addrOf tyPtrName))
+          (ior (sliceEqCstr p l (addrOf tyNorName))
+            (ior (sliceEqCstr p l (addrOf tyStringName))
+                 (sliceEqCstr p l (addrOf tyStringViewName)))))))))
+
+
+(defn mlIsPreludeExternName ((p i64) (l i64)) i64
+  (ior (sliceEqCstr p l (addrOf mlPreExit))
+    (ior (sliceEqCstr p l (addrOf mlPreFree))
+      (ior (sliceEqCstr p l (addrOf mlPreMalloc))
+           (sliceEqCstr p l (addrOf mlPreMemcpy))))))
+
+
+(defn mlIsReservedLookupName ((p i64) (l i64)) i64
+  (ior (icmpEq (isBuiltin p l) 1)
+    (ior (mlIsCoreTypeName p l)
+         (mlIsPreludeExternName p l))))
+
+
+(defn mlIsFnTypeList ((items i64) (n i64)) i64
+  (if (icmpGt n 0)
+      (let head (loadI64 items)
+        (if (icmpEq (sTag head) (tagSIdent))
+            (icmpEq (sidentEqCstr head (addrOf kwFnType)) 1)
+            0))
+      0))
+
+
+(defn mlOtherExternHas ((ctx i64) (cur i64) (p i64) (l i64)) i64
+  (if (icmpEq (mlIsReservedLookupName p l) 1)
+      0
+      (mlOtherExternHasGo ctx cur p l (loadI64 (iadd ctx 8)) 0
+        (listLen (loadI64 (iadd ctx 8))))))
+
+
+(defn mlOtherExternHasGo ((ctx i64) (cur i64) (p i64) (l i64) (mods i64)
+                            (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let m (listGet mods i)
+        (if (icmpEq m cur)
+            (mlOtherExternHasGo ctx cur p l mods (iadd i 1) n)
+            (if (icmpEq (mlListHasPair (loadI64 (iadd m 80)) p l) 1)
+                1
+                (mlOtherExternHasGo ctx cur p l mods (iadd i 1) n))))))
+
+
+(defn mlOtherLocalHas ((ctx i64) (cur i64) (p i64) (l i64)) i64
+  (if (icmpEq (mlIsReservedLookupName p l) 1)
+      0
+      (mlOtherLocalHasGo ctx cur p l (loadI64 (iadd ctx 8)) 0
+        (listLen (loadI64 (iadd ctx 8))))))
+
+
+(defn mlOtherLocalHasGo ((ctx i64) (cur i64) (p i64) (l i64) (mods i64)
+                           (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let m (listGet mods i)
+        (if (icmpEq m cur)
+            (mlOtherLocalHasGo ctx cur p l mods (iadd i 1) n)
+            (if (icmpEq (mlListHasPair (loadI64 (iadd m 72)) p l) 1)
+                1
+                (mlOtherLocalHasGo ctx cur p l mods (iadd i 1) n))))))
+
+
+(defn mlResolveGlobal ((ctx i64) (mod i64) (node i64) (allowCurExtern i64)) i64
+  (mlResolveGlobalKind ctx mod node allowCurExtern 0))
+
+
+(defn mlResolveGlobalKind ((ctx i64) (mod i64) (node i64)
+                             (allowCurExtern i64) (isType i64)) i64
+  (let p (sIdentPtr node)
+    (let l (sIdentLen node)
+      (let e (if (icmpEq isType 1)
+                 (mlNsFindType mod p l)
+                 (mlNsFindValue mod p l))
+        (if (icmpNe e 0)
+            (sIdent (sLine node) (sCol node)
+                    (loadI64 (iadd e 16)) (loadI64 (iadd e 24)))
+            (if (iand (icmpEq allowCurExtern 1)
+                      (icmpEq (mlListHasPair (loadI64 (iadd mod 80)) p l) 1))
+                node
+                (if (icmpEq (mlOtherExternHas ctx mod p l) 1)
+                    (mlDie (sLine node) (sCol node)
+                           (addrOf mlErrPrivateExtern) p l)
+                    (if (icmpEq (mlOtherLocalHas ctx mod p l) 1)
+                        (mlDie (sLine node) (sCol node)
+                               (addrOf mlErrPrivate) p l)
+                        node))))))))
+
+
+(defn mlRewriteTypeExpr ((mod i64) (ctx i64) (node i64) (tenv i64)) i64
+  (let tg (sTag node)
+    (if (icmpEq tg (tagSIdent))
+        (if (icmpEq (mlIsCoreTypeName (sIdentPtr node) (sIdentLen node)) 1)
+            node
+            (if (icmpEq (mlListHasPair tenv (sIdentPtr node) (sIdentLen node)) 1)
+                node
+                (mlResolveGlobalKind ctx mod node 0 1)))
+        (if (icmpEq tg (tagSList))
+            (let n (sListCount node)
+              (let items (sListItems node)
+                (if (icmpEq (mlIsFnTypeList items n) 1)
+                    (let acc0 (listNew (iadd n 1))
+                      (let acc1 (listPush acc0 (loadI64 items))
+                        (let acc (mlRewriteTypeList mod ctx items 1 n acc1 tenv)
+                          (makeSList (sLine node) (sCol node) acc))))
+                    (let acc (mlRewriteTypeList mod ctx items 0 n (listNew 8) tenv)
+                      (makeSList (sLine node) (sCol node) acc)))))
+            node))))
+
+
+(defn mlRewriteTypeList ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
+                           (acc i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let child (loadI64 (iadd items (imul i 8)))
+        (let child2 (mlRewriteTypeExpr mod ctx child tenv)
+          (mlRewriteTypeList mod ctx items (iadd i 1) n
+                             (listPush acc child2) tenv)))))
+
+
+(defn mlPushCopy ((l i64) (x i64)) i64
+  (mlPushCopyGo l 0 (listLen l) (listNew (iadd (listLen l) 1)) x))
+
+
+(defn mlPushCopyGo ((l i64) (i i64) (n i64) (acc i64) (x i64)) i64
+  (if (icmpEq i n)
+      (listPush acc x)
+      (mlPushCopyGo l (iadd i 1) n (listPush acc (listGet l i)) x)))
+
+
+(defn mlEnvAdd ((env i64) (node i64)) i64
+  (if (icmpEq (sTag node) (tagSIdent))
+      (if (icmpEq (isUnderscore node) 1)
+          env
+          (mlPushCopy env (mlPair (sIdentPtr node) (sIdentLen node))))
+      env))
+
+
+(defn mlCollectBinderEnv ((env i64) (binders i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      env
+      (let b (loadI64 (iadd binders (imul i 8)))
+        (mlCollectBinderEnv (mlEnvAdd env b) binders (iadd i 1) n))))
+
+
+(defn mlRewriteParamsGo ((mod i64) (ctx i64) (params i64) (i i64) (n i64)
+                           (acc i64) (env i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      (tuple acc env)
+      (let pair (loadI64 (iadd params (imul i 8)))
+        (if (iand (icmpEq (sTag pair) (tagSList))
+                  (icmpEq (sListCount pair) 2))
+            (let nameE (loadI64 (sListItems pair))
+              (let typeE (loadI64 (iadd (sListItems pair) 8))
+                (let type2 (mlRewriteTypeExpr mod ctx typeE tenv)
+                  (let acc2 (listNew 2)
+                    (let acc3 (listPush acc2 nameE)
+                      (let acc4 (listPush acc3 type2)
+                        (let pair2 (makeSList (sLine pair) (sCol pair) acc4)
+                          (let env2 (mlEnvAdd env nameE)
+                            (mlRewriteParamsGo mod ctx params (iadd i 1) n
+                                               (listPush acc pair2) env2 tenv)))))))))
+            (mlRewriteParamsGo mod ctx params (iadd i 1) n
+                               (listPush acc pair) env tenv)))))
+
+
+(defn mlRewriteParams ((mod i64) (ctx i64) (paramsE i64) (env0 i64) (tenv i64)) i64
+  (if (icmpEq (sTag paramsE) (tagSList))
+      (let (acc env) (mlRewriteParamsGo mod ctx (sListItems paramsE) 0 (sListCount paramsE)
+                         (listNew 4) env0 tenv)
+        (tuple (makeSList (sLine paramsE) (sCol paramsE) acc) env))
+      (mlDie (sLine paramsE) (sCol paramsE) (addrOf mlErrBadDefn) 0 0)))
+
+
+(defn mlTypeParamEnvList ((nameE i64)) i64
+  (if (icmpEq (sTag nameE) (tagSList))
+      (let n (sListCount nameE)
+        (let items (sListItems nameE)
+          (mlTypeParamEnvGo items 1 n (listNew 4))))
+      (listNew 4)))
+
+
+(defn mlTypeParamEnvGo ((items i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let x (loadI64 (iadd items (imul i 8)))
+        (if (icmpEq (sTag x) (tagSIdent))
+            (mlTypeParamEnvGo items (iadd i 1) n
+                              (listPush acc (mlPair (sIdentPtr x) (sIdentLen x))))
+            (mlTypeParamEnvGo items (iadd i 1) n acc)))))
+
+
+(defn mlRewriteGenericList ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (let n (sListCount s)
+    (if (icmpEq n 0)
+        s
+        (let head (loadI64 (sListItems s))
+          (let head2 (if (icmpEq (sTag head) (tagSIdent))
+                         (if (icmpEq (isBuiltin (sIdentPtr head) (sIdentLen head)) 1)
+                             head
+                             (if (icmpEq (mlListHasPair venv (sIdentPtr head) (sIdentLen head)) 1)
+                                 head
+                                 (mlResolveGlobal ctx mod head 1)))
+                         (mlRewriteExpr mod ctx head venv tenv))
+            (let acc0 (listNew (iadd n 1))
+              (let acc1 (listPush acc0 head2)
+                (let acc (mlRewriteExprTail mod ctx s head2 n acc1 venv tenv)
+                  (makeSList (sLine s) (sCol s) acc)))))))))
+
+
+(defn mlRewriteExprTail ((mod i64) (ctx i64) (s i64) (head2 i64) (n i64)
+                           (acc1 i64) (venv i64) (tenv i64)) i64
+  (let items (sListItems s)
+    (let acc0 acc1
+      (mlRewriteExprTailGo mod ctx items 1 n acc0 venv tenv))))
+
+
+(defn mlRewriteExprTailGo ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
+                             (acc i64) (venv i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let child (loadI64 (iadd items (imul i 8)))
+        (let child2 (mlRewriteExpr mod ctx child venv tenv)
+          (mlRewriteExprTailGo mod ctx items (iadd i 1) n
+                               (listPush acc child2) venv tenv)))))
+
+
+(defn mlRewriteIf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let acc (listNew 4)
+        (let h (loadI64 (sListItems s))
+          (let a1 (listPush acc h)
+            (let c (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
+              (let t (mlRewriteExpr mod ctx (formItem s 2) venv tenv)
+                (let e (mlRewriteExpr mod ctx (formItem s 3) venv tenv)
+                  (let a2 (listPush a1 c)
+                    (let a3 (listPush a2 t)
+                      (let a4 (listPush a3 e)
+                        (makeSList (sLine s) (sCol s) a4))))))))))))
+
+
+(defn mlRewriteLet ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let binder (formItem s 1)
+        (let val2 (mlRewriteExpr mod ctx (formItem s 2) venv tenv)
+          (let env2 (if (icmpEq (sTag binder) (tagSIdent))
+                        (mlEnvAdd venv binder)
+                        (if (icmpEq (sTag binder) (tagSList))
+                            (mlCollectBinderEnv venv (sListItems binder) 0 (sListCount binder))
+                            venv))
+            (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
+              (let acc (listNew 4)
+                (let a1 (listPush acc (loadI64 (sListItems s)))
+                  (let a2 (listPush a1 binder)
+                    (let a3 (listPush a2 val2)
+                      (let a4 (listPush a3 body2)
+                        (makeSList (sLine s) (sCol s) a4))))))))))))
+
+
+(defn mlRewriteFn ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let paramsE (formItem s 1)
+        (let (p2 env2) (mlRewriteParams mod ctx paramsE venv tenv)
+          (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 2) tenv)
+            (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
+              (let acc (listNew 4)
+                (let a1 (listPush acc (loadI64 (sListItems s)))
+                  (let a2 (listPush a1 p2)
+                    (let a3 (listPush a2 ret2)
+                      (let a4 (listPush a3 body2)
+                        (makeSList (sLine s) (sCol s) a4))))))))))))
+
+
+(defn mlRewriteFnRec ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpNe (sListCount s) 5)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let nameE (formItem s 1)
+        (if (icmpNe (sTag nameE) (tagSIdent))
+            (mlRewriteGenericList mod ctx s venv tenv)
+            (let paramsE (formItem s 2)
+              (let venv1 (mlEnvAdd venv nameE)
+                (let (p2 env2) (mlRewriteParams mod ctx paramsE venv1 tenv)
+                  (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 3) tenv)
+                    (let body2 (mlRewriteExpr mod ctx (formItem s 4) env2 tenv)
+                      (let acc (listNew 5)
+                        (let a1 (listPush acc (loadI64 (sListItems s)))
+                          (let a2 (listPush a1 nameE)
+                            (let a3 (listPush a2 p2)
+                              (let a4 (listPush a3 ret2)
+                                (let a5 (listPush a4 body2)
+                                  (makeSList (sLine s) (sCol s) a5))))))))))))))))
+
+
+(defn mlRewriteCases ((mod i64) (ctx i64) (casesE i64) (venv i64) (tenv i64)) i64
+  (if (icmpEq (sTag casesE) (tagSList))
+      (let acc (mlRewriteCasesGo mod ctx (sListItems casesE) 0
+                 (sListCount casesE) (listNew 4) venv tenv)
+        (makeSList (sLine casesE) (sCol casesE) acc))
+      casesE))
+
+
+(defn mlRewriteCasesGo ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
+                          (acc i64) (venv i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let c (loadI64 (iadd items (imul i 8)))
+        (if (iand (icmpEq (sTag c) (tagSList)) (icmpEq (sListCount c) 2))
+            (let body2 (mlRewriteExpr mod ctx (formItem c 1) venv tenv)
+              (let a2 (listNew 2)
+                (let a3 (listPush a2 (formItem c 0))
+                  (let a4 (listPush a3 body2)
+                    (mlRewriteCasesGo mod ctx items (iadd i 1) n
+                      (listPush acc (makeSList (sLine c) (sCol c) a4))
+                      venv tenv)))))
+            (mlRewriteCasesGo mod ctx items (iadd i 1) n
+              (listPush acc c) venv tenv)))))
+
+
+(defn mlRewriteSwitch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let acc (listNew 4)
+        (let a1 (listPush acc (loadI64 (sListItems s)))
+          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
+            (let cases2 (mlRewriteCases mod ctx (formItem s 2) venv tenv)
+              (let def2 (mlRewriteExpr mod ctx (formItem s 3) venv tenv)
+                (let a2 (listPush a1 scr2)
+                  (let a3 (listPush a2 cases2)
+                    (let a4 (listPush a3 def2)
+                      (makeSList (sLine s) (sCol s) a4)))))))))))
+
+
+(defn mlRewritePatternBinders ((mod i64) (ctx i64) (pat i64) (venv i64)) i64
+  (let vn (loadI64 (sListItems pat))
+    (if (icmpEq (sTag vn) (tagSIdent))
+        (let e (mlNsFindValue mod (sIdentPtr vn) (sIdentLen vn))
+          (let tpc (if (icmpEq e 0) 0 (loadI64 (iadd e 64)))
+            (let cnt (sListCount pat)
+              (let startB (iadd 1 tpc)
+                (if (icmpGt startB cnt)
+                    venv
+                    (mlCollectBinderEnv venv (sListItems pat) startB cnt))))))
+        venv)))
+
+
+(defn mlRewritePattern ((mod i64) (ctx i64) (pat i64) (tenv i64)
+                          (venv i64)) i64
+  (if (icmpEq (sTag pat) (tagSList))
+      (let n (sListCount pat)
+        (if (icmpEq n 0)
+            pat
+            (let vn (loadI64 (sListItems pat))
+              (if (icmpNe (sTag vn) (tagSIdent))
+                  (let acc (listNew (iadd n 1))
+                    (let a1 (listPush acc (mlRewriteExpr mod ctx vn venv tenv))
+                      (makeSList (sLine pat) (sCol pat)
+                        (mlRewriteExprTailGo mod ctx (sListItems pat) 1 n a1 venv tenv))))
+                  (let vn2 (mlResolveGlobal ctx mod vn 0)
+                    (let e (mlNsFindValue mod (sIdentPtr vn) (sIdentLen vn))
+                      (let tpc (if (icmpEq e 0) 0 (loadI64 (iadd e 64)))
+                        (let startB (iadd 1 tpc)
+                          (if (icmpGt startB n)
+                              (let acc (listNew (iadd n 1))
+                                (let a1 (listPush acc vn2)
+                                  (makeSList (sLine pat) (sCol pat)
+                                    (mlRewriteTypeTail mod ctx (sListItems pat) 1 n a1 tenv))))
+                              (let acc0 (listNew (iadd n 1))
+                                (let acc1 (listPush acc0 vn2)
+                                  (let accT (mlRewriteTypeTail mod ctx (sListItems pat) 1 startB acc1 tenv)
+                                    (let accB (mlCopySurfaceItems (sListItems pat) startB n accT)
+                                      (makeSList (sLine pat) (sCol pat) accB))))))))))))))
+      pat))
+
+
+(defn mlRewriteTypeTail ((mod i64) (ctx i64) (items i64) (i i64) (end i64)
+                           (acc i64) (tenv i64)) i64
+  (if (icmpGe i end)
+      acc
+      (let child (loadI64 (iadd items (imul i 8)))
+        (mlRewriteTypeTail mod ctx items (iadd i 1) end
+          (listPush acc (mlRewriteTypeExpr mod ctx child tenv)) tenv))))
+
+
+(defn mlCopySurfaceItems ((items i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (mlCopySurfaceItems items (iadd i 1) n
+        (listPush acc (loadI64 (iadd items (imul i 8)))))))
+
+
+(defn mlRewriteMatchArm ((mod i64) (ctx i64) (arm i64) (venv i64) (tenv i64)) i64
+  (if (ior (icmpNe (sTag arm) (tagSList)) (icmpNe (sListCount arm) 2))
+      (mlRewriteGenericList mod ctx arm venv tenv)
+      (let pat (formItem arm 0)
+        (if (icmpEq (isUnderscore pat) 1)
+            (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv tenv)
+              (let acc (listNew 2)
+                (let a1 (listPush acc pat)
+                  (let a2 (listPush a1 body2)
+                    (makeSList (sLine arm) (sCol arm) a2)))))
+            (let venv2 (if (icmpEq (sTag pat) (tagSList))
+                           (mlRewritePatternBinders mod ctx pat venv)
+                           venv)
+              (let pat2 (mlRewritePattern mod ctx pat tenv venv)
+                (let body2 (mlRewriteExpr mod ctx (formItem arm 1) venv2 tenv)
+                  (let acc (listNew 2)
+                    (let a1 (listPush acc pat2)
+                      (let a2 (listPush a1 body2)
+                        (makeSList (sLine arm) (sCol arm) a2)))))))))))
+
+
+(defn mlRewriteMatchArms ((mod i64) (ctx i64) (items i64) (i i64) (n i64)
+                            (acc i64) (venv i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let arm (loadI64 (iadd items (imul i 8)))
+        (mlRewriteMatchArms mod ctx items (iadd i 1) n
+          (listPush acc (mlRewriteMatchArm mod ctx arm venv tenv)) venv tenv))))
+
+
+(defn mlRewriteMatch ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpLt (sListCount s) 3)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let acc (listNew 4)
+        (let a1 (listPush acc (loadI64 (sListItems s)))
+          (let scr2 (mlRewriteExpr mod ctx (formItem s 1) venv tenv)
+            (let a2 (listPush a1 scr2)
+              (let arms2 (mlRewriteMatchArms mod ctx (sListItems s) 2
+                            (sListCount s) (listNew 4) venv tenv)
+                (makeSList (sLine s) (sCol s)
+                  (mlAppendArms a2 arms2 0 (listLen arms2))))))))))
+
+
+(defn mlAppendArms ((acc i64) (arms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      acc
+      (mlAppendArms (listPush acc (listGet arms i)) arms (iadd i 1) n)))
+
+
+(defn mlRewriteAddrOf ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (if (icmpLt (sListCount s) 2)
+      (mlRewriteGenericList mod ctx s venv tenv)
+      (let nameE (formItem s 1)
+        (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
+                       (mlResolveGlobal ctx mod nameE 0)
+                       (mlRewriteExpr mod ctx nameE venv tenv))
+          (let acc (listNew (sListCount s))
+            (let a1 (listPush acc (loadI64 (sListItems s)))
+              (let a2 (listPush a1 name2)
+                (let acc2 (mlRewriteExprTailGo mod ctx (sListItems s) 2
+                             (sListCount s) a2 venv tenv)
+                  (makeSList (sLine s) (sCol s) acc2)))))))))
+
+
+(defn mlRewriteSimpleForm ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
+  (let acc (listNew (sListCount s))
+    (let a1 (listPush acc (loadI64 (sListItems s)))
+      (makeSList (sLine s) (sCol s)
+        (mlRewriteExprTailGo mod ctx (sListItems s) 1 (sListCount s)
+                             a1 venv tenv)))))
+
+
+(defn mlRewriteExpr ((mod i64) (ctx i64) (node i64) (venv i64) (tenv i64)) i64
+  (let tg (sTag node)
+    (if (icmpEq tg (tagSInt))
+        node
+        (if (icmpEq tg (tagSString))
+            node
+            (if (icmpEq tg (tagSByteList))
+                node
+                (if (icmpEq tg (tagSIdent))
+                    (if (icmpEq (mlListHasPair venv (sIdentPtr node) (sIdentLen node)) 1)
+                        node
+                        (mlResolveGlobal ctx mod node 1))
+                    (if (icmpEq tg (tagSList))
+                        (let n (sListCount node)
+                          (if (icmpEq n 0)
+                              node
+                              (let head (loadI64 (sListItems node))
+                                (if (icmpNe (sTag head) (tagSIdent))
+                                    (mlRewriteGenericList mod ctx node venv tenv)
+                                    (if (icmpEq (sidentEqCstr head (addrOf kwIf)) 1)
+                                        (mlRewriteIf mod ctx node venv tenv)
+                                        (if (icmpEq (sidentEqCstr head (addrOf kwLet)) 1)
+                                            (mlRewriteLet mod ctx node venv tenv)
+                                            (if (icmpEq (sidentEqCstr head (addrOf kwFn)) 1)
+                                                (mlRewriteFn mod ctx node venv tenv)
+                                                (if (icmpEq (sidentEqCstr head (addrOf kwFnRec)) 1)
+                                                    (mlRewriteFnRec mod ctx node venv tenv)
+                                                    (if (icmpEq (sidentEqCstr head (addrOf kwSwitch)) 1)
+                                                        (mlRewriteSwitch mod ctx node venv tenv)
+                                                        (if (icmpEq (sidentEqCstr head (addrOf kwMatch)) 1)
+                                                            (mlRewriteMatch mod ctx node venv tenv)
+                                                            (if (icmpEq (sidentEqCstr head (addrOf kwAddrof)) 1)
+                                                                (mlRewriteAddrOf mod ctx node venv tenv)
+                                                                (if (icmpEq (sidentEqCstr head (addrOf kwTuple)) 1)
+                                                                    (mlRewriteSimpleForm mod ctx node venv tenv)
+                                                                    (if (icmpEq (sidentEqCstr head (addrOf kwGetfield)) 1)
+                                                                        (mlRewriteSimpleForm mod ctx node venv tenv)
+                                                                        (mlRewriteGenericList mod ctx node venv tenv))))))))))))))
+                        node)))))))
+
+
+
+; --- Top-level form rewriting ---
+
+(defn mlTargetIdentFor ((mod i64) (node i64)) i64
+  (mlTargetIdentForKind mod node 0))
+
+
+(defn mlTargetIdentForKind ((mod i64) (node i64) (isType i64)) i64
+  (let e (if (icmpEq isType 1)
+             (mlNsFindType mod (sIdentPtr node) (sIdentLen node))
+             (mlNsFindValue mod (sIdentPtr node) (sIdentLen node)))
+    (if (icmpEq e 0)
+        node
+        (sIdent (sLine node) (sCol node)
+                (loadI64 (iadd e 16)) (loadI64 (iadd e 24))))))
+
+
+(defn mlCopyItems ((node i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let child (loadI64 (iadd (sListItems node) (imul i 8)))
+        (mlCopyItems node (iadd i 1) n (listPush acc child)))))
+
+
+(defn mlReplaceListHead ((node i64) (newHead i64)) i64
+  (let acc0 (listNew (sListCount node))
+    (let acc1 (listPush acc0 newHead)
+      (let acc2 (mlCopyItems node 1 (sListCount node) acc1)
+        (makeSList (sLine node) (sCol node) acc2)))))
+
+
+(defn mlRewriteDefnForm ((mod i64) (ctx i64) (form i64)) i64
+  (let _ (mlDefnName form)
+    (let nameE (formItem form 1)
+      (let tenv (mlTypeParamEnvList nameE)
+        (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
+                       (mlTargetIdentFor mod nameE)
+                       (let head (loadI64 (sListItems nameE))
+                         (mlReplaceListHead nameE (mlTargetIdentFor mod head))))
+          (let (params2 env2) (mlRewriteParams mod ctx (formItem form 2) tenv tenv)
+            (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) tenv)
+              (let body2 (mlRewriteExpr mod ctx (formItem form 4) env2 tenv)
+                (let acc (listNew 5)
+                  (let a1 (listPush acc (loadI64 (sListItems form)))
+                    (let a2 (listPush a1 name2)
+                      (let a3 (listPush a2 params2)
+                        (let a4 (listPush a3 ret2)
+                          (let a5 (listPush a4 body2)
+                            (makeSList (sLine form) (sCol form) a5)))))))))))))))
+
+
+(defn mlRewriteDataFields ((mod i64) (ctx i64) (variant i64) (i i64) (n i64)
+                             (acc i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (formItem variant i)
+        (if (icmpNe (sTag f) (tagSList))
+            (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
+            (if (icmpNe (sListCount f) 2)
+                (mlDie (sLine f) (sCol f) (addrOf mlErrBadData) 0 0)
+                (let fname (loadI64 (sListItems f))
+                  (let ftype (mlRewriteTypeExpr mod ctx (loadI64 (iadd (sListItems f) 8)) tenv)
+                    (let a2 (listNew 2)
+                      (let a3 (listPush a2 fname)
+                        (let a4 (listPush a3 ftype)
+                          (mlRewriteDataFields mod ctx variant (iadd i 1) n
+                            (listPush acc (makeSList (sLine f) (sCol f) a4)) tenv)))))))))))
+
+
+(defn mlRewriteVariantForm ((mod i64) (ctx i64) (variant i64) (tenv i64)) i64
+  (if (icmpNe (sTag variant) (tagSList))
+      (mlDie (sLine variant) (sCol variant) (addrOf mlErrBadData) 0 0)
+      (if (icmpLt (sListCount variant) 1)
+          (mlDie (sLine variant) (sCol variant) (addrOf mlErrBadData) 0 0)
+          (let vn (loadI64 (sListItems variant))
+            (if (icmpNe (sTag vn) (tagSIdent))
+                (mlDie (sLine vn) (sCol vn) (addrOf mlErrBadData) 0 0)
+                (let vn2 (mlTargetIdentFor mod vn)
+                  (let acc0 (listNew (sListCount variant))
+                    (let acc1 (listPush acc0 vn2)
+                      (let acc (mlRewriteDataFields mod ctx variant 1 (sListCount variant)
+                                   acc1 tenv)
+                        (makeSList (sLine variant) (sCol variant) acc))))))))))
+
+
+(defn mlRewriteDataVariants ((mod i64) (ctx i64) (form i64) (i i64) (n i64)
+                               (acc i64) (tenv i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let v (formItem form i)
+        (let v2 (mlRewriteVariantForm mod ctx v tenv)
+          (mlRewriteDataVariants mod ctx form (iadd i 1) n (listPush acc v2) tenv)))))
+
+
+(defn mlRewriteDataForm ((mod i64) (ctx i64) (form i64)) i64
+  (let _ (mlDataTypeName form)
+    (let nameE (formItem form 1)
+      (let tenv (mlTypeParamEnvList nameE)
+        (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
+                       (mlTargetIdentForKind mod nameE 1)
+                       (let head (loadI64 (sListItems nameE))
+                         (mlReplaceListHead nameE (mlTargetIdentForKind mod head 1))))
+          (let acc0 (listNew (sListCount form))
+            (let acc1 (listPush acc0 (loadI64 (sListItems form)))
+              (let acc2 (listPush acc1 name2)
+                (let acc3 (mlRewriteDataVariants mod ctx form 2 (sListCount form)
+                             acc2 tenv)
+                  (makeSList (sLine form) (sCol form) acc3))))))))))
+
+
+(defn mlRewriteBytesForm ((mod i64) (ctx i64) (form i64)) i64
+  (let _ (mlBytesName form)
+    (let nameE (formItem form 1)
+      (let name2 (mlTargetIdentFor mod nameE)
+        (let acc (listNew 3)
+          (let a1 (listPush acc (loadI64 (sListItems form)))
+            (let a2 (listPush a1 name2)
+              (let a3 (listPush a2 (formItem form 2))
+                (makeSList (sLine form) (sCol form) a3)))))))))
+
+
+; --- Extern rewriting, signature comparison, and dedup ---
+
+(defn mlRewriteExternForm ((mod i64) (ctx i64) (form i64)) i64
+  (let _ (mlExternNameOf form)
+    (let nameE (formItem form 1)
+      (let paramsE (formItem form 2)
+        (let (params2 env2) (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
+          (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) (listNew 4))
+            (let acc (listNew 4)
+              (let a1 (listPush acc (loadI64 (sListItems form)))
+                (let a2 (listPush a1 nameE)
+                  (let a3 (listPush a2 params2)
+                    (let a4 (listPush a3 ret2)
+                      (makeSList (sLine form) (sCol form) a4))))))))))))
+
+
+(defn mlSurfaceEqList ((a i64) (b i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      1
+      (let ca (loadI64 (iadd (sListItems a) (imul i 8)))
+        (let cb (loadI64 (iadd (sListItems b) (imul i 8)))
+          (if (icmpEq (mlSurfaceEq ca cb) 0)
+              0
+              (mlSurfaceEqList a b (iadd i 1) n))))))
+
+
+(defn mlSurfaceEq ((a i64) (b i64)) i64
+  (if (icmpNe (sTag a) (sTag b))
+      0
+      (let tg (sTag a)
+        (if (icmpEq tg (tagSInt))
+            (if (icmpEq (sIntValue a) (sIntValue b)) 1 0)
+            (if (icmpEq tg (tagSIdent))
+                (if (sliceEq (sIdentPtr a) (sIdentLen a)
+                             (sIdentPtr b) (sIdentLen b)) 1 0)
+                (if (icmpEq tg (tagSString))
+                    (if (sliceEq (sStringPtr a) (sStringLen a)
+                                 (sStringPtr b) (sStringLen b)) 1 0)
+                    (if (icmpEq tg (tagSByteList))
+                        (if (sliceEq (sByteListPtr a) (sByteListLen a)
+                                     (sByteListPtr b) (sByteListLen b)) 1 0)
+                        (if (icmpEq tg (tagSList))
+                            (if (icmpEq (sListCount a) (sListCount b))
+                                (mlSurfaceEqList a b 0 (sListCount a))
+                                0)
+                            0))))))))
+
+
+(defn mlExternParamListEq ((pa i64) (pb i64)) i64
+  (if (ior (icmpNe (sTag pa) (tagSList)) (icmpNe (sTag pb) (tagSList)))
+      0
+      (if (icmpNe (sListCount pa) (sListCount pb))
+          0
+          (mlExternParamListEqGo pa pb 0 (sListCount pa)))))
+
+
+(defn mlExternParamListEqGo ((pa i64) (pb i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      1
+      (let a (formItem pa i)
+        (let b (formItem pb i)
+          (if (ior (icmpNe (sTag a) (tagSList)) (icmpNe (sTag b) (tagSList)))
+              0
+              (if (ior (icmpNe (sListCount a) 2) (icmpNe (sListCount b) 2))
+                  0
+                  (let at (loadI64 (iadd (sListItems a) 8))
+                    (let bt (loadI64 (iadd (sListItems b) 8))
+                      (if (icmpEq (mlSurfaceEq at bt) 0)
+                          0
+                          (mlExternParamListEqGo pa pb (iadd i 1) n))))))))))
+
+
+(defn mlExternSigsEqual ((fa i64) (fb i64)) i64
+  (let pa (formItem fa 2)
+    (let pb (formItem fb 2)
+      (if (icmpEq (mlExternParamListEq pa pb) 0)
+          0
+          (mlSurfaceEq (formItem fa 3) (formItem fb 3))))))
+
+
+(defn mlExtTableFind ((tbl i64) (p i64) (l i64)) i64
+  (mlExtTableFindGo tbl p l 0 (listLen tbl)))
+
+
+(defn mlExtTableFindGo ((tbl i64) (p i64) (l i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet tbl i)
+        (if (sliceEq p l (getField e 0) (getField e 1))
+            (getField e 2)
+            (mlExtTableFindGo tbl p l (iadd i 1) n)))))
+
+
+(defn mlMergeExternForm ((ctx i64) (mod i64) (form i64)) i64
+  (let (np nl) (mlExternNameOf form)
+    (let old (mlExtTableFind (loadI64 (iadd ctx 56)) np nl)
+      (if (icmpEq old 0)
+          (let _ (storeI64
+                   (listPush (loadI64 (iadd ctx 56)) (tuple np nl form))
+                   (iadd ctx 56))
+            (let _ (storeI64
+                     (listPush (loadI64 (iadd ctx 64)) form)
+                     (iadd ctx 64))
+              0))
+          (if (icmpEq (mlExternSigsEqual old form) 1)
+              0
+              (mlDie (sLine form) (sCol form)
+                     (addrOf mlErrExternConflict) np nl))))))
+
+
+(defn mlCollectExternsModule ((ctx i64) (mod i64) (forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let form (listGet forms i)
+        (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
+            (let form2 (mlRewriteExternForm mod ctx form)
+              (let _ (mlMergeExternForm ctx mod form2)
+                (mlCollectExternsModule ctx mod forms (iadd i 1) n)))
+            (mlCollectExternsModule ctx mod forms (iadd i 1) n)))))
+
+
+(defn mlCollectExternsAll ((ctx i64)) i64
+  (let order (loadI64 (iadd ctx 16))
+    (mlCollectExternsAllGo ctx order 0 (listLen order))))
+
+
+(defn mlCollectExternsAllGo ((ctx i64) (order i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let mod (listGet order i)
+        (let _ (mlDiagSetMod mod)
+          (let forms (loadI64 (iadd mod 32))
+            (let _ (mlCollectExternsModule ctx mod forms 0 (listLen forms))
+              (mlCollectExternsAllGo ctx order (iadd i 1) n)))))))
+
+
+; --- Top-level dispatch and final merge ---
+
+(defn mlRewriteTopForm ((mod i64) (ctx i64) (form i64)) i64
+  (if (icmpEq (isFormNamed form (addrOf kwDefn)) 1)
+      (mlRewriteDefnForm mod ctx form)
+      (if (icmpEq (isFormNamed form (addrOf kwData)) 1)
+          (mlRewriteDataForm mod ctx form)
+          (if (icmpEq (isFormNamed form (addrOf kwBytes)) 1)
+              (mlRewriteBytesForm mod ctx form)
+              (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)
+                  0
+                  (if (icmpEq (isFormNamed form (addrOf mlKwExport)) 1)
+                      0
+                      (if (icmpEq (isFormNamed form (addrOf kwExtern)) 1)
+                          0
+                          form)))))))
+
+
+(defn mlRewriteModuleForms ((mod i64) (ctx i64) (forms i64) (i i64) (n i64)
+                              (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let form (listGet forms i)
+        (let form2 (mlRewriteTopForm mod ctx form)
+          (let out2 (if (icmpEq form2 0) out (listPush out form2))
+            (mlRewriteModuleForms mod ctx forms (iadd i 1) n out2))))))
+
+
+(defn mlRewriteAllModules ((ctx i64)) i64
+  (let order (loadI64 (iadd ctx 16))
+    (let out0 (loadI64 (iadd ctx 64))
+      (mlRewriteAllModulesGo ctx order 0 (listLen order) out0))))
+
+
+(defn mlRewriteAllModulesGo ((ctx i64) (order i64) (i i64) (n i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let mod (listGet order i)
+        (let _ (mlDiagSetMod mod)
+          (let forms (loadI64 (iadd mod 32))
+            (let out2 (mlRewriteModuleForms mod ctx forms 0 (listLen forms) out)
+              (mlRewriteAllModulesGo ctx order (iadd i 1) n out2)))))))
+
+
+; --- Root main signature contract (m2) ---
+
+(defn mlMainNameIsMain ((nameE i64)) i64
+  (if (icmpEq (sTag nameE) (tagSIdent))
+      (sidentEqCstr nameE (addrOf kwMain))
+      (if (icmpEq (sTag nameE) (tagSList))
+          (if (icmpGt (sListCount nameE) 0)
+              (let head (loadI64 (sListItems nameE))
+                (if (icmpEq (sTag head) (tagSIdent))
+                    (sidentEqCstr head (addrOf kwMain))
+                    0))
+              0)
+          0)))
+
+
+(defn mlMainParamIs ((p i64) (typeCstr i64)) i64
+  (if (icmpEq (sTag p) (tagSList))
+      (if (icmpEq (sListCount p) 2)
+          (iand (icmpEq (sTag (loadI64 (sListItems p))) (tagSIdent))
+                (iand (icmpEq (sTag (loadI64 (iadd (sListItems p) 8))) (tagSIdent))
+                      (sidentEqCstr (loadI64 (iadd (sListItems p) 8)) typeCstr)))
+          0)
+      0))
+
+
+(defn mlMainParamsOk ((paramsE i64)) i64
+  (if (icmpEq (sTag paramsE) (tagSList))
+      (if (icmpEq (sListCount paramsE) 0)
+          1
+          (if (icmpEq (sListCount paramsE) 2)
+              (iand (mlMainParamIs (loadI64 (sListItems paramsE)) (addrOf tyI32Name))
+                    (mlMainParamIs (loadI64 (iadd (sListItems paramsE) 8)) (addrOf tyPtrName)))
+              0))
+      0))
+
+
+(defn mlMainRetOk ((retE i64)) i64
+  (if (icmpEq (sTag retE) (tagSIdent))
+      (sidentEqCstr retE (addrOf tyI32Name))
+      0))
+
+
+(defn mlMainSigOk ((form i64)) i64
+  (iand (mlMainParamsOk (formItem form 2))
+        (mlMainRetOk (formItem form 3))))
+
+
+(defn mlValidateMainForm ((form i64)) i64
+  (if (icmpEq (isFormNamed form (addrOf kwDefn)) 1)
+      (if (icmpEq (sListCount form) 5)
+          (let nameE (formItem form 1)
+            (if (icmpEq (mlMainNameIsMain nameE) 1)
+                (if (iand (icmpEq (sTag nameE) (tagSIdent))
+                          (icmpEq (mlMainSigOk form) 1))
+                    1
+                    (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrMainSig) 0 0))
+                1))
+          1)
+      1))
+
+
+(defn mlValidateRootMain ((forms i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      1
+      (let _ (mlValidateMainForm (listGet forms i))
+        (mlValidateRootMain forms (iadd i 1) n))))
+
+
+; --- Entry point for the loader pass ---
+
+(defn mlLoadProgram ((argc i32) (argv ptr)) i64
+  (let _ (mlDiagClear)
+    (let ctx (mlParseCli argc argv)
+      (if (icmpEq (loadI64 (iadd ctx 24)) 0)
+          (let (len src) (readAll 0)
+            (let forms (parseUnit (tokenize src len))
+              (let _ (mlCheckStdinUse forms 0 (listLen forms))
+                (let _ (mlValidateRootMain forms 0 (listLen forms))
+                  (tuple forms 0 0)))))
+          (let rootIdP (loadI64 (iadd ctx 40))
+            (let rootIdL (loadI64 (iadd ctx 48))
+              (let _ (mlLoadModule ctx rootIdP rootIdL
+                         (loadI64 (iadd ctx 24)) (loadI64 (iadd ctx 32))
+                         0 (listNew 4) 1)
+                (let _ (mlBuildMappings ctx)
+                  (let _ (mlCollectExternsAll ctx)
+                    (let forms2 (mlRewriteAllModules ctx)
+                      (let _ (mlValidateRootMain forms2 0 (listLen forms2))
+                        (let _ (mlDiagSet 0 0)
+                          (tuple forms2 (loadI64 (iadd ctx 80)) (loadI64 (iadd ctx 88)))))))))))))))
+
