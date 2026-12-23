@@ -1281,7 +1281,46 @@
             (tuple (cwByte cw7 10) r)))))))))))
 
 
+; Match `(iand (loadI8 p) 255)` and `(iand 255 (loadI8 p))` and return the
+; loadI8 address term, or 0 for any other iand shape. The width argument is
+; a TLitInt 255 and the load is a one-argument TBuiltin loadI8.
+(defn maskedByteLoadBase ((args i64) (n i64)) i64
+  (if (icmpEq n 2)
+      (let a0 (loadI64 args)
+        (let a1 (loadI64 (iadd args 8))
+          (let m1 (match a1
+                    ((TLitInt v) (if (icmpEq v 255) 1 0))
+                    (_ 0))
+            (if (icmpEq m1 1)
+                (loadI8BaseTerm a0)
+                (let m0 (match a0
+                          ((TLitInt v) (if (icmpEq v 255) 1 0))
+                          (_ 0))
+                  (if (icmpEq m0 1)
+                      (loadI8BaseTerm a1)
+                      0))))))
+      0))
+
+
+(defn loadI8BaseTerm ((t i64)) i64
+  (match t
+    ((TBuiltin np nl args n)
+      (if (iand (icmpEq n 1)
+                (sliceEqCstr np nl (addrOf biLoadI8)))
+          (loadI64 args)
+          0))
+    (_ 0)))
+
+
+(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64
+  (let (cw1 base) (emitValue cw env ctx baseTerm)
+    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))
+
+
 (defn emitBuiltinDispatch ((cw i64) (env i64) (ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
+  (let mb (if (sliceEqCstr np nl (addrOf biIand)) (maskedByteLoadBase args n) 0)
+    (if (icmpNe mb 0)
+        (emitMaskedByteLoad cw env ctx mb)
   (let bin (opBinaryCstr np nl)
     (if (icmpNe bin 0)
         (emitBuiltinBinary cw env ctx bin args)
@@ -1331,7 +1370,7 @@
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatIntName) 14 args n)
               (if (sliceEqCstr np nl (addrOf biFormatScalar))
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatScalarName) 17 args n)
-              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))
+              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))))
 
 
 (defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64

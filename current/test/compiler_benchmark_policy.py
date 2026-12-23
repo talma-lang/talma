@@ -95,8 +95,8 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "| caps |", "| best-of | N=9 |", "| warm-up | 1 |",
     "| timing instrument |", "| quiet check |", "| empty-process floor |",
     "| peak RSS instrument |", "| allocation instrument |", "| parent seed |",
-    "tiers/talma_k11/frozen.clif", "1312916",
-    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "tiers/talma_k12/frozen.clif", "1324308",
+    "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3",
     "4 GB vmem", "60 s per process", "time.perf_counter", "min (s)",
     "median (s)", "max (s)", "variance (s^2)", "population variance",
     "clif bytes", "clif sha256", "seed equality", "equal (`cmp` exit 0)",
@@ -119,12 +119,13 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
-    "lib/cmp/unroll.talma": "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5",
+    "lib/cmp/bytes.talma": "6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517",
+    "lib/cmp/emit.talma": "59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b",
 }
-PARENT_SEED_SIZE = 1312916
-PARENT_SEED_SHA = "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894"
-CURRENT_SEED_SIZE = 1324308
-CURRENT_SEED_SHA = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3"
+PARENT_SEED_SIZE = 1324308
+PARENT_SEED_SHA = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3"
+CURRENT_SEED_SIZE = 1327650
+CURRENT_SEED_SHA = "ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -335,16 +336,16 @@ def main():
         if pattern.search(results):
             fail("RESULTS carries a numeric timing threshold or wall-clock pass/fail rule")
 
-    parent_seed = root / "tiers" / "talma_k11" / "frozen.clif"
+    parent_seed = root / "tiers" / "talma_k12" / "frozen.clif"
     try:
         parent_seed_bytes = parent_seed.read_bytes()
     except OSError as exc:
         fail(f"cannot read parent seed: {exc}")
     parent_seed_sha = hashlib.sha256(parent_seed_bytes).hexdigest()
     if parent_seed_sha != PARENT_SEED_SHA:
-        fail(f"retained parent k11 seed hash differs: {parent_seed_sha}")
+        fail(f"retained parent k12 seed hash differs: {parent_seed_sha}")
     if len(parent_seed_bytes) != PARENT_SEED_SIZE:
-        fail(f"retained parent k11 seed size differs: {len(parent_seed_bytes)}")
+        fail(f"retained parent k12 seed size differs: {len(parent_seed_bytes)}")
 
     try:
         current_seed_bytes = (root / "current" / "frozen.clif").read_bytes()
@@ -356,16 +357,16 @@ def main():
     if current_seed_sha == baseline_seed_sha:
         fail("current/frozen.clif equals the retained baseline seed; new seed expected")
     if current_seed_sha == parent_seed_sha:
-        fail("current/frozen.clif equals the retained parent k11 seed; new child seed expected")
+        fail("current/frozen.clif equals the retained parent k12 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k12 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k13 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
     )
     for rel in compiler_rels:
         cur_path = root / "current" / rel
-        parent_path = root / "tiers" / "talma_k11" / rel
+        parent_path = root / "tiers" / "talma_k12" / rel
         try:
             cur_sha = hashlib.sha256(cur_path.read_bytes()).hexdigest()
             parent_sha = hashlib.sha256(parent_path.read_bytes()).hexdigest()
@@ -373,9 +374,9 @@ def main():
             fail(f"cannot read compiler source {rel}: {exc}")
         if rel in CHANGED_SOURCES:
             if cur_sha != CHANGED_SOURCES[rel]:
-                fail(f"current/{rel} hash differs from recorded k12 change: {cur_sha}")
+                fail(f"current/{rel} hash differs from recorded k13 change: {cur_sha}")
             if cur_sha == parent_sha:
-                fail(f"current/{rel} unchanged from retained tiers/talma_k11")
+                fail(f"current/{rel} unchanged from retained tiers/talma_k12")
         elif cur_sha != parent_sha:
             fail(f"unexpected changed compiler source {rel}: {cur_sha}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
@@ -385,7 +386,7 @@ def main():
             fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
-        "tiers/talma_k11/frozen.clif",
+        "tiers/talma_k12/frozen.clif",
         str(len(parent_seed_bytes)),
         parent_seed_sha,
         "current/frozen.clif",
