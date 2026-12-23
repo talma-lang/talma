@@ -1,0 +1,305 @@
+# Pre-application performance baseline measurement record
+
+## At a glance
+
+This record is the current-condition baseline for the `talma_k7` pre-application
+performance milestone proposal in `docs/PERFORMANCE_MILESTONE.md`. It measures
+all five `benchmarks/workloads/` workloads at their largest sizes, the
+compiler self-compile metrics, and the extended `dir_walk` measurement at
+N=21 and 16384 files. Measurements use the protocol pre-stated in
+`docs/PERFORMANCE_MILESTONE.md`. The committed
+`benchmarks/workloads/RESULTS.md` and `benchmarks/compiler/RESULTS.md` are
+frozen and were not rewritten; the runner outputs were written to scratch paths
+under `/tmp`.
+
+Single-host, single-session measurements on `hakim-linux` with the compiler
+built from `current/frozen.clif` (1277522 bytes, sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). Output
+equality was checked with `cmp` before timing for every workload and for the
+compiler self-compile and fixtures. Ratios use medians. No timing value is a
+pass/fail rule, and no performance improvement is claimed.
+
+| item | largest size | Talma med | C-O0 med | C-O2 med | Rust med | T/C-O2 | T/Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `literal_search` | 256000000 buffer bytes | 0.465266 s | 0.264814 s | 0.114661 s | 0.214948 s | 4.06x | 2.16x |
+| `dir_walk` | 16384 generated files | 0.031886 s | 0.015786 s | 0.015789 s | 0.015891 s | 2.02x | 2.01x |
+| `json_filter` | 1600000 JSON records | 0.264774 s | 0.264819 s | 0.114600 s | 0.064505 s | 2.31x | 4.10x |
+| `expr_interp` | 8000000 8-instruction groups | 0.214826 s | 0.214923 s | 0.114728 s | 0.114709 s | 1.87x | 1.87x |
+| `sort_map` | 3200000 i64 elements | 0.415175 s | 0.615602 s | 0.314974 s | 0.415102 s | 1.32x | 1.00x |
+
+| compiler or extended item | measured value |
+|---|---:|
+| self-compile median wall time | 0.765880 s |
+| self-compile peak RSS | 158624 KiB |
+| self-compile interposer malloc/free/live/requested bytes | 3849383 / 55 / 3849328 / 119980344 |
+| extended `dir_walk` N=21 Talma median at 16384 files | 0.020448 s |
+| extended `dir_walk` N=21 T/C-O2 and T/Rust ratios | 1.89x / 1.65x |
+| extended `dir_walk` N=21 empty-process floor | 0.000594 s min, 0.000775 s median |
+
+These current-condition values are baseline evidence. They differ from the
+committed reference values named in the proposal goals (for example the
+compiler median 0.665344 s and live count 3668293 in
+`benchmarks/compiler/RESULTS.md`, and the `sort_map` median 0.314836 s in
+`benchmarks/workloads/RESULTS.md`). No proposal target is claimed met in this
+increment.
+
+## Conditions
+
+| item | value |
+|---|---|
+| host | hakim-linux |
+| kernel | Linux 7.3.8-378.current |
+| cpu | AMD Ryzen 9 9950X3D 16-Core Processor |
+| cores | 32 |
+| distro | Solus 4.9 Serenity |
+| gcc | gcc (Solus) 15.2.1 20260604 |
+| rustc | rustc 1.99.1 (58cf8f9c3 2026-10-13) |
+| python | 3.14.11 |
+| seed | `current/frozen.clif` (1277522 bytes, sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`) |
+| compiler source | `current/src/compiler.talma` (sha256 `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`) |
+| compiler modules | `current/lib/cmp/` |
+| assembler | `assembler/target/release/talma_assembler` |
+| compiler build | `talma_assembler current/frozen.clif child.o; cc -o child_compiler child.o` |
+| C flags | `gcc -O0`, `gcc -O2` |
+| Rust flags | `rustc -O` |
+| Talma compile flags | `-I stdlib/lib` for workloads; `-I current/lib` for self-compile |
+| workload N and warm-up | N=9, one warm-up |
+| compiler N and warm-up | N=9, one warm-up |
+| extended `dir_walk` N and warm-up | N=21, one warm-up |
+| compile caps | 4 GB vmem (`RLIMIT_AS`, 4000000000 bytes), 60 s per process (`RLIMIT_CPU` and wall timeout) |
+| run caps | 32 GB vmem (`RLIMIT_AS`, 32000000000 bytes), 60 s per process (`RLIMIT_CPU` and wall timeout) |
+| timing instrument | `python3 time.perf_counter` around one process exec |
+| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |
+| allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |
+| quiet check | machine quiet at start (no process above 5% CPU) for the workload run, the compiler run, and the extended `dir_walk` run |
+| empty-process floor | 0.001524 s min (workload run, best of 9); 0.001869 s min (compiler run, best of 9); 0.000594 s min and 0.000775 s median (extended `dir_walk`, N=21) |
+
+## Commands and frozen records
+
+Exact commands used for the measurements:
+
+```sh
+bash benchmarks/workloads/run.sh --seed current/frozen.clif --out /tmp/talma_k7_workloads.md
+bash benchmarks/compiler/run.sh --seed current/frozen.clif --src current/src/compiler.talma --lib current/lib --out /tmp/talma_k7_compiler.md
+python3 -B /tmp/talma_k7_ext_dirwalk.py
+```
+
+The extended `dir_walk` scratch script is `/tmp/talma_k7_ext_dirwalk.py`
+(sha256 `34650d82e9eabeb99c0b393bcb6a9637ecaffe6f88e9e520b216c88dd96f582d`)
+and mirrors `benchmarks/workloads/run.sh` compiler build, peer flags, caps,
+quiet check, and empty-process floor. It is not committed; all outputs went to
+scratch paths and the scratch tree and binaries were removed after the
+measurement.
+
+Frozen records stayed unchanged (sha256):
+
+| record | sha256 |
+|---|---|
+| `arcs/closure/ARC-PROPOSAL.md` | `3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35` |
+| `arcs/closure/ARC-AMENDMENT.md` | `8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8` |
+| `benchmarks/workloads/RESULTS.md` | `10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e` |
+| `benchmarks/workloads/dir_walk/dir_walk.talma` | `03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7` |
+| `benchmarks/compiler/RESULTS.md` | `4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b` |
+
+`benchmarks/workloads/RESULTS.md` and `benchmarks/compiler/RESULTS.md` are
+frozen records and were not rewritten by this increment. The workload runner
+and compiler runner wrote scratch outputs under `/tmp`.
+
+## Workload baseline
+
+Command:
+`bash benchmarks/workloads/run.sh --seed current/frozen.clif --out /tmp/talma_k7_workloads.md`.
+Conditions: workload protocol in `docs/PERFORMANCE_MILESTONE.md`; N=9 with one
+warm-up; quiet host check; 32 GB vmem and 60 s per run; output equality with
+`cmp` exit 0 before timing; ratios from medians. The workload run took 66.10 s
+wall time under `/usr/bin/time -p` and printed `wrote
+/tmp/talma_k7_workloads.md`.
+
+Common output equality for every workload and all three sizes: raw stdout of
+Talma, C-O0, C-O2, and Rust compared with `cmp` exit 0 before timing. Largest
+size rows report minimum, median, and population variance (s^2) over the N=9
+timed runs; peak RSS is from the separate `os.fork`/`os.wait4` pass.
+
+### literal_search
+
+Largest size 256000000 buffer bytes; empty-process floor 0.001524 s min (best
+of 9); output `256000000 62500 123 7999879687500`.
+
+| impl | min (s) | median (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Talma | 0.465068 | 0.465266 | 1.427e-08 | 251496 |
+| C-O0 | 0.264712 | 0.264814 | 6.307e-09 | 251764 |
+| C-O2 | 0.114572 | 0.114661 | 6.045e-09 | 251752 |
+| Rust | 0.214654 | 0.214948 | 1.778e-08 | 252344 |
+
+Ratios: T/C-O0 1.76x, T/C-O2 4.06x, T/Rust 2.16x. Output at the other sizes:
+16000000 `16000000 3907 123 31254480177`, 64000000 `64000000 15625 123
+499969921875`; all byte-equal with `cmp` exit 0.
+
+### dir_walk
+
+Largest size 16384 generated files; empty-process floor 0.001524 s min (best
+of 9); output `16384 40 802777`.
+
+| impl | min (s) | median (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Talma | 0.031807 | 0.031886 | 1.295e-08 | 16684 |
+| C-O0 | 0.015699 | 0.015786 | 2.555e-05 | 16684 |
+| C-O2 | 0.015766 | 0.015789 | 1.780e-08 | 16684 |
+| Rust | 0.015738 | 0.015891 | 5.672e-05 | 16684 |
+
+Ratios: T/C-O0 2.02x, T/C-O2 2.02x, T/Rust 2.01x. Output at the other sizes:
+1024 `1024 40 50200`, 4096 `4096 40 200677`; all byte-equal with `cmp` exit 0.
+
+### json_filter
+
+Largest size 1600000 JSON records; empty-process floor 0.001524 s min (best of
+9); output `145600 39028`.
+
+| impl | min (s) | median (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Talma | 0.264671 | 0.264774 | 4.269e-09 | 107300 |
+| C-O0 | 0.264610 | 0.264819 | 9.644e-09 | 107556 |
+| C-O2 | 0.114457 | 0.114600 | 4.560e-09 | 107552 |
+| Rust | 0.064443 | 0.064505 | 1.138e-08 | 108172 |
+
+Ratios: T/C-O0 1.00x, T/C-O2 2.31x, T/Rust 4.10x. Output at the other sizes:
+100000 `9100 8082`, 400000 `36400 16383`; all byte-equal with `cmp` exit 0.
+
+### expr_interp
+
+Largest size 8000000 8-instruction groups; empty-process floor 0.001524 s min
+(best of 9); output `64000001 29913`.
+
+| impl | min (s) | median (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Talma | 0.214690 | 0.214826 | 1.294e-08 | 501504 |
+| C-O0 | 0.214721 | 0.214923 | 7.298e-09 | 501992 |
+| C-O2 | 0.114596 | 0.114728 | 1.353e-08 | 501764 |
+| Rust | 0.114557 | 0.114709 | 1.570e-08 | 502316 |
+
+Ratios: T/C-O0 1.00x, T/C-O2 1.87x, T/Rust 1.87x. Output at the other sizes:
+500000 `4000001 53625`, 2000000 `16000001 62425`; all byte-equal with `cmp`
+exit 0.
+
+### sort_map
+
+Largest size 3200000 i64 elements; empty-process floor 0.001524 s min (best of
+9); output `3200000 104856099188 14716`.
+
+| impl | min (s) | median (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|
+| Talma | 0.314992 | 0.415175 | 9.919e-04 | 26440 |
+| C-O0 | 0.615457 | 0.615602 | 1.178e-03 | 27004 |
+| C-O2 | 0.314835 | 0.314974 | 2.471e-04 | 26760 |
+| Rust | 0.314874 | 0.415102 | 1.675e-03 | 27012 |
+
+Ratios: T/C-O0 0.67x, T/C-O2 1.32x, T/Rust 1.00x. Output at the other sizes:
+200000 `200000 6553549456 54816`, 800000 `800000 26214019037 7213`; all
+byte-equal with `cmp` exit 0. The largest-size Talma and Rust distributions
+show a bimodal spread between approximately 0.315 s and 0.415 s, reflected in
+the variance above; the median is recorded as measured.
+
+## Compiler self-compile baseline
+
+Command: `bash benchmarks/compiler/run.sh --seed current/frozen.clif --src
+current/src/compiler.talma --lib current/lib --out
+/tmp/talma_k7_compiler.md`. Conditions: compiler self-compile protocol in
+`docs/PERFORMANCE_MILESTONE.md`; N=9 with one warm-up; quiet host check; 4 GB
+vmem and 60 s per compile; empty-process floor 0.001869 s min (best of 9). The
+compiler run took 14.26 s wall time under `/usr/bin/time -p` and printed
+`wrote /tmp/talma_k7_compiler.md`.
+
+Self-compile emitted CLIF equals `current/frozen.clif` byte-for-byte (`cmp`
+exit 0; 1277522 bytes, sha256
+`4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`). Each of
+the six scaling fixtures was compiled twice before timing and the two CLIF
+outputs are byte-identical (`cmp` exit 0).
+
+| metric | value |
+|---|---:|
+| self-compile min (s) | 0.715773 |
+| self-compile median (s) | 0.765880 |
+| self-compile max (s) | 0.766346 |
+| self-compile population variance (s^2) | 2.484e-04 |
+| self-compile CLIF bytes | 1277522 |
+| self-compile peak RSS (KiB) | 158624 |
+| interposer malloc count | 3849383 |
+| interposer free count | 55 |
+| interposer live count | 3849328 |
+| interposer requested bytes | 119980344 |
+| single M=250 median (s) | 0.016319 |
+| single M=500 median (s) | 0.064004 |
+| single M=1000 median (s) | 0.114916 |
+| modules K=10 per=25 median (s) | 0.016340 |
+| modules K=20 per=25 median (s) | 0.032498 |
+| modules K=40 per=25 median (s) | 0.114684 |
+
+Interposer run: `malloc=3849383 free=55 live=3849328
+requested_bytes=119980344`. The free count of 55 and live count of 3849328
+match the recorded compiler process-lifetime allocation behavior in
+`benchmarks/compiler/RESULTS.md` (free 55, live 3668293 at the committed
+measurement); no unexpected `MALLOC != FREE` or `LIVE > 0` appears beyond that
+recorded behavior, and open `F079` stays open.
+
+## Extended dir_walk baseline
+
+Command: `python3 -B /tmp/talma_k7_ext_dirwalk.py`. Conditions: extended
+`dir_walk` protocol in `docs/PERFORMANCE_MILESTONE.md`; 16384 generated files;
+N=21 with one warm-up; quiet host check; 32 GB vmem and 60 s per process; output
+equality with `cmp` exit 0 before timing; ratios from medians. The run printed
+`RC=0` and the output line `16384 40 802777` with `cmp` exit 0 across Talma,
+C-O0, C-O2, and Rust.
+
+Tree generation: under a temporary root outside the repository, create
+`a{i % 3}/b{(i // 3) % 4}/c{(i // 12) % 2}/f{i:05d}.bin` for `i` in
+`0..16383`, with size `1 + ((i * 37 + 11) % 97)` bytes and byte `j` equal to
+`((j * 37) + 11) & 255`. The tree was generated once outside timing.
+
+| impl | min (s) | median (s) | max (s) | variance (s^2) | peak RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| Talma | 0.016529 | 0.020448 | 0.023861 | 4.787e-06 | 12296 |
+| C-O0 | 0.009370 | 0.011302 | 0.016589 | 5.329e-06 | 12304 |
+| C-O2 | 0.009673 | 0.010797 | 0.015930 | 4.252e-06 | 12308 |
+| Rust | 0.011040 | 0.012367 | 0.018286 | 6.808e-06 | 12308 |
+
+Empty-process floor under the same N=21 instrument: min 0.000594 s, median
+0.000775 s, max 0.001074 s, variance 7.590e-09 s^2. Ratios: T/C-O0 1.81x,
+T/C-O2 1.89x, T/Rust 1.65x. Floor separation: Talma median divided by the
+N=21 floor median is 26.37x and divided by the floor min is 34.42x.
+
+## Instrument limits
+
+- Timing includes process start and cannot separate generation, parsing,
+  scanning, transformation, or emission phases, nor user from system time.
+- The empty-process floor is one empty C process under the same instrument;
+  small medians can be influenced by process start and scheduling.
+- Peak RSS includes the loader and runtime and has no phase attribution.
+- The interposer sees libc `malloc`/`free` calls and requested bytes; it cannot
+  attribute allocation sites, see non-libc storage, see overreads, or detect
+  reference-count imbalance. Process-lifetime compiler buffers remain live at
+  exit and appear in the live count.
+- Workload generators run in the measured process and their time is included.
+- `dir_walk` is filesystem and page-cache sensitive; timed runs are warm after
+  the warm-up, and each `statPath` call returns a one-cell `Stat` value.
+- The extended `dir_walk` measurement uses a scratch script outside the
+  repository and does not alter the committed workload runner.
+- `perf stat` is whole-process and was not used for the baseline timing claim;
+  measurements are single-host, single-session, best-of-N.
+- CLIF equality checks determinism and self-reproduction only, not runtime
+  correctness.
+
+## Non-claims
+
+- No performance improvement is claimed in `talma_k7`; this record measures
+  current conditions only.
+- No target in `docs/PERFORMANCE_MILESTONE.md` is claimed met in this record.
+- No timing value in this record, the proposal, or `benchmarks/workloads/` and
+  `benchmarks/compiler/` is a CI pass/fail rule, and no CI job gains a timing
+  assertion.
+- No new primitive, tool, library, compiler feature, or downstream application
+  is added.
+- No phase-2 tool claim is made; `bdu`, `bfd`, `bjq`, and `bgrep` remain
+  separate repositories behind the milestone.
+- Open `F079` stays open; the seven `talma_k6` rows stay resolved; the findings
+  register stays at `rows=79` and `closure=3` with no row changed.
