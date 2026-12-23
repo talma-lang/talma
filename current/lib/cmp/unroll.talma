@@ -80,9 +80,11 @@
     ((TLitInt _)              1)
     ((TVar _ _)               1)
     ((TIf cond th el)
-      (iand (bodyOnlyEligibleNodes cond selfNp selfNl)
-       (iand (bodyOnlyEligibleNodes th selfNp selfNl)
-             (bodyOnlyEligibleNodes el selfNp selfNl))))
+      (if (icmpEq (bodyOnlyEligibleNodes cond selfNp selfNl) 0)
+          0
+          (if (icmpEq (bodyOnlyEligibleNodes th selfNp selfNl) 0)
+              0
+              (bodyOnlyEligibleNodes el selfNp selfNl))))
     ((TBuiltin _ _ args n)    (argsOnlyEligibleNodes args n 0 selfNp selfNl))
     ((TCall np nl args n)
       ; only the SELF-call is allowed; a call to another fn → exclude
@@ -131,11 +133,15 @@
           (paramsNoDropTracked params (iadd i 1) n))))
 
 
-; The full eligibility gate: E1 ∧ E2′ ∧ E4.
+; The full eligibility gate: E1 ∧ E2′ ∧ E4. Evaluate the cheap, most
+; selective E2′ walk first and short-circuit on rejection so the other
+; structural walks do not run on bodies that cannot be unrolled anyway.
 (defn defnIsUnrollEligible ((body i64) (params i64) (selfNp i64) (selfNl i64)) i64
-  (iand (bodyHasSelfCall body selfNp selfNl)
-   (iand (bodyOnlyEligibleNodes body selfNp selfNl)
-         (paramsNoDropTracked params 0 (listLen params)))))
+  (if (icmpEq (bodyOnlyEligibleNodes body selfNp selfNl) 0)
+      0
+      (if (icmpEq (bodyHasSelfCall body selfNp selfNl) 0)
+          0
+          (paramsNoDropTracked params 0 (listLen params)))))
 
 
 ; substTerm: a fresh structural copy of `t` with each TVar(pnp,pnl) that is a

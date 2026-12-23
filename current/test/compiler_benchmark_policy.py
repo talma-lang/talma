@@ -115,12 +115,12 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
-    "lib/cmp/unroll.talma": "f6e363162863226eff5f4efc483662e454b0ab1cb83a554b5a78e50ea575bd71",
+    "lib/cmp/unroll.talma": "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5",
 }
 PARENT_SEED_SIZE = 1312916
 PARENT_SEED_SHA = "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894"
-CURRENT_SEED_SIZE = 1323570
-CURRENT_SEED_SHA = "9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5"
+CURRENT_SEED_SIZE = 1324308
+CURRENT_SEED_SHA = "4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -327,6 +327,8 @@ def main():
         pval, cval, rel = delta_rows[label]
         if rel > 10.0:
             fail(f"COMPILER_BENCHMARK {label} relative increase {rel:+.2f}% exceeds the 10% margin")
+    if delta_rows["self-compile median wall time (s)"][1] >= delta_rows["self-compile median wall time (s)"][0]:
+        fail("COMPILER_BENCHMARK child self-compile median is not below the same-session parent")
     for pattern in THRESHOLD_PATTERNS:
         if pattern.search(record):
             fail("COMPILER_BENCHMARK carries a numeric timing threshold or wall-clock pass/fail rule")
