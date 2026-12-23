@@ -1,5 +1,7 @@
 # Performance discipline
 
+The current tier is `talma_k11`, the bounded compiler leaf-call inlining tier: it rotates `talma_k10` into retained `tiers/talma_k10/` (49 files, copy identity 49/49; 65 previous retained tiers in the current map), keeps 50 files in `current/`, changes only `current/src/compiler.talma` (sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) and `current/lib/cmp/unroll.talma` (sha256 `6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`) to add post-RC leaf-call inlining, adds `current/test/k11_inline_probe.talma`, regenerates `current/frozen.clif` to 1312916 bytes with sha256 `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`, records fixed-point `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` following the `talma_k2` precedent, and adds gate arms `K11a`, `K11b`, `K11c`, and `K11d`; target `T-W1` is met with the results recorded in `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, no timing threshold is asserted, and no CI timing assertion is added.
+
 **Status:** decided 2026-12-18. Required for every tier and every runtime or
 library feature. Companion to `docs/TOOL_LANGUAGE_PLAN.md`.
 
@@ -93,15 +95,15 @@ completed tools.
 The pre-application performance milestone proposal is
 `docs/PERFORMANCE_MILESTONE.md` and the current-condition baseline record is
 `docs/PERFORMANCE_BASELINE.md`, checked statically by
-`current/test/milestone_policy.py` with gate arms `K10a`, `K10b`, `K10c`, and
-`K10d`, with historical `K9a`, `K9b`, `K9c`, `K9d`, `K8a`, `K8b`, `K8c`, `K8d`,
-`K7a`, `K7b`, `K7c`, and `K7d` arms remaining green. The
-`talma_k10` tier holds 49 current files, 64 previous retained tiers, retained
-`tiers/talma_k9/` with 48 files and copy identity 48/48, and changes only
-`stdlib/lib/std/dir.talma`, `stdlib/lib/std/path.talma`, and
-`stdlib/lib/std/stat.talma`; the previous `talma_k9` tier held 48 current
-files, 63 previous retained tiers, and retained `tiers/talma_k8/` with 47 files
-and copy identity 47/47. The previous `talma_k7` tier held 45 current files,
+`current/test/milestone_policy.py` with current gate arms `K11a`, `K11b`,
+`K11c`, and `K11d`, with historical `K10a`, `K10b`, `K10c`, `K10d`, `K9a`,
+`K9b`, `K9c`, `K9d`, `K8a`, `K8b`, `K8c`, `K8d`, `K7a`, `K7b`, `K7c`, and
+`K7d` arms remaining green. The `talma_k11` tier holds 50 current files, 65
+previous retained tiers, retained `tiers/talma_k10/` with 49 files and copy
+identity 49/49, and changes only `current/src/compiler.talma` and
+`current/lib/cmp/unroll.talma` for post-RC leaf-call inlining; the previous
+`talma_k10` tier held 49 current files, 64 previous retained tiers, and
+retained `tiers/talma_k9/` with 48 files and copy identity 48/48. The previous `talma_k7` tier held 45 current files,
 61 previous retained tiers, and retained `tiers/talma_k6/` with 44 files and
 copy identity 44/44. The
 milestone states recorded goals, protocol, instrument limits, and falsifiers;

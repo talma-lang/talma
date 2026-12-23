@@ -85,7 +85,8 @@
                           (let u0e (elaborate forms vt)
                             (let u0 (unrollDefns u0e vt)          ; T23: non-tail self-recursion unroll (pre-RC)
                               (let uA (captureRewriteDefns u0 vt)  ; T13: populate TLambda captures
-                                (let u1 (liftLambdas uA)         ; T12: lift TLambdas into programDefns
+                                (let uI (inlineLeafCalls uA vt)  ; T-K11: post-RC pure leaf-call inlining
+                                (let u1 (liftLambdas uI)         ; T12: lift TLambdas into programDefns
                                   (let u (typeCheck u1 vt)        ; T9: type-check between elab and emit
                                     (let out0 (bufNew 4096)
                                       (let cw0 (cwMake (ccTail) out0)
@@ -93,4 +94,4 @@
                                           (let cwf (emitProgram cwM u vt)
                                             (let buf (cwBuf cwf)
                                               (let _ (write 1 (bufData buf) (bufLen buf))
-                                                0))))))))))))))))))))))))))))
+                                                0)))))))))))))))))))))))))))))
