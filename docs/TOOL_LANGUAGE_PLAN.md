@@ -17,6 +17,13 @@ target to the features the tools need.
 - **Authority.** Where this plan and `DESIGN.md` disagree, this plan wins.
   `docs/PERFORMANCE_DISCIPLINE.md` is authoritative for measurement rules and is
   a required companion to this plan.
+- **License (2026-12-23).** Talma is released under the GNU Affero General
+  Public License v3.0 only (`AGPL-3.0-only`), with the highlighted
+  project-values statement in `README.md`; third-party dependencies keep their
+  own licenses. The project keeps watch for a mature, reviewable generalized
+  anti-monopoly license; no custom or entity-specific non-OSI license such as
+  MITNC-1.0 is adopted. Contributions are welcome before a formal contribution
+  process exists.
 - **Retired: the reference project laboratory role.** The framing in `DESIGN.md` §1.6 ("Talma
   as a laboratory for the reference project's projected substrate") is retired as Talma's
   operating mode. The reference project conformance is no longer a constraint on Talma's
@@ -692,6 +699,16 @@ and the conditions.
   and allow larger digests for new records; no custom or post-quantum
   cryptography is scheduled for content hashes, and future signing or
   transport work carries a separate crypto-agility decision.
+- **License evolution**: `AGPL-3.0-only` is the current license; a generalized
+  anti-monopoly license remains a watch item, and no replacement is adopted
+  until a mature, reviewable text exists.
+- **Host measurement tooling**: hyperfart 0.1.0 (hyperfine 2.0.0-compatible,
+  Fortran) is evaluated as a candidate host benchmark driver for timing,
+  statistics, and peak RSS on 2026-12-23. It can replace the Python timing and
+  statistics loop only if adopted; it does not supply per-process resource caps
+  or timeouts, output-equality checks, fixture generation, host metadata, or
+  the `LD_PRELOAD` allocation interposer. The Python runners remain
+  authoritative and no replacement is scheduled.
 
 Open finding `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status `open`) tracks the measured 40-byte leak on `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` (`MFL 3 2 1`, Valgrind `definitely lost: 40 bytes in 1 blocks`); its closure requires after-passing `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm. The register carries `rows=79` and `closure=3`.
 

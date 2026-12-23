@@ -3,7 +3,6 @@ name = "assembler"
 version = "0.1.0"
 edition = "2021"
 description = "Talma backend: read .clif text + ;@directives, emit a linkable object file."
-license = "AGPL-3.0-only"
 publish = false
 
 [[bin]]
