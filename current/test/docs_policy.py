@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k17 tier.
+"""Static documentation policy checker for the talma_k18 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2046,6 +2046,69 @@ K17_LIVE_STALE_PATTERNS = (
     ),
 )
 
+K18_DOC_TOKENS = (
+    'talma_k18',
+    'talma_k17',
+    'tiers/talma_k17/',
+    'copy identity 59/59',
+    '59 pinned sha256 rows',
+    '71 previous retained tiers',
+    '62 files',
+    'current/BUFFER_RELEASE_PROPOSAL.md',
+    'current/test/heap_attribution.py',
+    'current/test/buffer_release_policy.py',
+    'BUFFER RELEASE POLICY OK',
+    '1351823',
+    '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1350425',
+    'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'clif_A != clif_B',
+    '2468649',
+    '2468593',
+    '88864584',
+    '2467593',
+    '3600000',
+    'T-C3',
+    'T-C4',
+    'F049',
+    'F070',
+    'closure:3',
+    'rows=79',
+    'K18a',
+    'K18b',
+    'K18c',
+    'K18d',
+    'LICENSE POLICY OK',
+    'no timing threshold',
+    'no CI timing assertion',
+    'human decision request',
+)
+
+K18_LIVE_STALE_PATTERNS = (
+    (
+        re.compile(r"(?i)\bthe current tier is `talma_k17`"),
+        "stale k17 current-tier phrase",
+    ),
+    (
+        re.compile(r"(?i)\bstatus for the current tier:\s*`talma_k17`"),
+        "stale k17 current-tier status phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent tier \(`talma_k17`, 59 files\)"),
+        "stale k17 current-tier count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent map holds 70\b"),
+        "stale current-map 70 tier count",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent `talma_k17`"),
+        "stale k17 current records phrase",
+    ),
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -2120,6 +2183,14 @@ def check_k16_live_stale_docs(docs):
 def check_k17_live_stale_docs(docs):
     for rel, text in docs:
         for pattern, label in K17_LIVE_STALE_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                fail(f"{rel} carries {label}: {match.group(0)}")
+
+
+def check_k18_live_stale_docs(docs):
+    for rel, text in docs:
+        for pattern, label in K18_LIVE_STALE_PATTERNS:
             match = pattern.search(text)
             if match:
                 fail(f"{rel} carries {label}: {match.group(0)}")
@@ -2213,6 +2284,7 @@ def main():
             if stale in text:
                 fail(f"{label} carries stale k15 or k14 current-tier phrase: {stale}")
         require_tokens(label, text, K17_DOC_TOKENS)
+        require_tokens(label, text, K18_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2239,6 +2311,7 @@ def main():
     check_stale_deferred(live_docs)
     check_k16_live_stale_docs(live_docs)
     check_k17_live_stale_docs(live_docs)
+    check_k18_live_stale_docs(live_docs)
 
     print(
         "DOCS POLICY OK: "
@@ -2266,7 +2339,8 @@ def main():
         f"k14_doc_tokens={len(K14_DOC_TOKENS)} "
         f"k14_outcome_tokens={len(K14_CORRECTED_OUTCOME_TOKENS)} "
         f"k16_doc_tokens={len(K16_DOC_TOKENS)} "
-        f"k17_doc_tokens={len(K17_DOC_TOKENS)}"
+        f"k17_doc_tokens={len(K17_DOC_TOKENS)} "
+        f"k18_doc_tokens={len(K18_DOC_TOKENS)}"
     )
 
 

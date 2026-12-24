@@ -683,3 +683,64 @@ probe/fault evidence, and policy checks; no CI timing assertion is added.
 ## talma_k17 instruction cost record
 
 `(measured)` The `talma_k17` tier with gate arms `K17a`, `K17b`, `K17c`, and `K17d` is the record-only fixed-input compiler instruction cost instrument using single-event `perf stat -e instructions:u` (`current/test/perf_instructions.py`, record `current/INSTRUCTION_COST.md`, checker `current/test/instruction_cost_policy.py` emitting `INSTRUCTION COST POLICY OK`). It rotates `talma_k16` into retained `tiers/talma_k16/` (56 files, copy identity 56/56, 56 pinned sha256 rows; 70 previous retained tiers in the current map), keeps 59 files in `current/`, leaves `current/src/compiler.talma`, `current/lib/cmp/*.talma`, and `current/frozen.clif` byte-identical to `tiers/talma_k16/`, and adds `current/INSTRUCTION_COST.md`, `current/test/perf_instructions.py`, and `current/test/instruction_cost_policy.py`. `current/frozen.clif` stays 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; parent `tiers/talma_k14/frozen.clif` stays 1338739 bytes sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`; fixed point stays `clif_B == clif_C == current/frozen.clif` with `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and `clif_A != clif_B`. The first `talma_k16` transition measurement on `current/src/compiler.talma` with `-I current/lib` uses parent `tiers/talma_k14/frozen.clif`, child `current/frozen.clif`, `LC_ALL=C`, single event `instructions:u`, one warm-up per compiler, 3 measured runs per side, interleaved old,new,control_a,control_b, CPU pin `cpu 0 (taskset -c 0)`, and host `hakim-linux` kernel `7.3.8-378.current` with perf version `7.3.9` and `perf_event_paranoid=2`: old median `3646226141` instructions:u, new median `2913376611`, delta `-732849530` (`-20.0989%`), per-side spread old `0.000000%` and new `0.000001%`, same-binary control spread `0.000001%`, emitted CLIF old `1350425` bytes and new `1351823` bytes with `clif_A != clif_B` so the delta is not emission-neutral, beside the k16 wall delta `0.193249` s to `0.177639` s (`-8.08%`). Reading rule and instrument limits are in `current/INSTRUCTION_COST.md`; the record-only instrument is not a gate, asserts no timing threshold, and adds no CI timing assertion. `F079` stays resolved with `closure:3`, `rows=79` and `closure=3` are retained, the `F049`/`F070` process-lifetime tradeoff is unchanged, and `LICENSE POLICY OK` remains enforced. Falsifier: a failed perf probe, a missing `instructions:u` parse, a nondeterministic repeat CLIF, a per-run CLIF difference, a CLIF mismatch hidden behind a claimed emission-neutral delta, a wall-as-cost substitution, or a claimed threshold that CI enforces.
+
+## talma_k18 buffer release baseline
+
+`(measured)` The `talma_k18` tier is the measurement and proposal tier for the
+`F049`/`F070` process-lifetime compiler-buffer tradeoff. It rotates `talma_k17`
+into retained `tiers/talma_k17/` (59 files, copy identity 59/59, 59 pinned
+sha256 rows; 71 previous retained tiers in the current map), keeps 62 files in
+`current/`, leaves `current/src/compiler.talma`, `current/lib/cmp/*.talma`,
+and `current/frozen.clif` byte-identical to `tiers/talma_k17/` (copy identity
+20/20, `clif_A != clif_B` unchanged), and adds `current/BUFFER_RELEASE_PROPOSAL.md`,
+`current/test/heap_attribution.py`, and `current/test/buffer_release_policy.py`
+(emitting `BUFFER RELEASE POLICY OK`); gate arms `K18a`, `K18b`, `K18c`, and
+`K18d` cover the increment.
+Seed `current/frozen.clif` is 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; parent
+`tiers/talma_k14/frozen.clif` is 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`; `clif_A`
+is 1350425 bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e`; source
+`current/src/compiler.talma` sha256 is
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`.
+
+Conditions: host `hakim-linux`, kernel `Linux 7.3.8-378.current`, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity, Python 3.14.11,
+`cc`/`gcc` `(Solus) 15.2.1 20260604`; caps 4 GB vmem and 60 s per compile
+process and 32 GB vmem and 60 s per run process with `ulimit -c 0`; fixed
+33-character scratch root so the compiler argument lengths are lib 45 and
+source 60; single-host single-session. Exact command:
+`python3 -B current/test/heap_attribution.py --root "$PWD"`.
+
+`(measured)` Exit-heap baseline: `malloc=2468649 free=56 live=2468593
+requested_bytes=88864584 freed_requested_bytes=2240 live_requested_bytes=88862344`.
+The complete exact requested-size-class partition has 72 classes summing to
+2468593 live blocks and 88862344 live bytes; the complete caller-symbol
+attribution has 169 rows including the explicit `<unknown>` bucket with 0
+blocks and 0 bytes and sums to 2468593 blocks and 88862344 bytes. Top 30 caller
+symbols cover 2246898 live blocks (91.02%) and 73323424 live bytes (82.51%);
+top size classes are 32 bytes (723783 blocks), 40 bytes (703789 blocks), and
+16 bytes (562058 blocks). `current/BUFFER_RELEASE_PROPOSAL.md` records the
+structural family mapping, ownership constraints under
+`arcs/prereqs/OWNERSHIP-MODEL.md` §3 rule 10, at least four release candidates in the release candidate ladder, instrument limits, falsifier, and
+the explicit human decision request.
+
+`(derived)` T-C3 requires live at or below 1000 with malloc greater than free,
+so a release must free at least 2467593 live blocks and leave 1..1000 live
+blocks (total free count at least 2467649). T-C4 free count at or above 3600000
+cannot hold because `free` count cannot exceed `malloc` count and 3600000
+exceeds measured malloc 2468649. Neither T-C3 nor T-C4 is marked met; the
+target table and goal text stay unchanged. Instrument limits: libc
+`malloc`/`free` and requested bytes only; return-address caller resolution by
+ELFsymbol can merge inlined or tail-called sites and has no call stack or DWARF;
+unknown or external sites go to `<unknown>`; peak RSS includes loader/runtime
+with no phase attribution; Valgrind on the compiler binary uses
+`--leak-check=no` with host-skip pin `21 errors from 5 contexts` on the k14
+probe when host skip occurs and 30729 errors from 52 contexts on self-compile
+pre-existing invalid reads; compiled probe is Valgrind clean; heaptrack is
+absent; no Valgrind in the attribution helper. Falsifier: sound run with free
+count exceeding malloc count, malloc at or above 3600000, partition mismatch,
+nondeterministic report, release candidate use-after-free/double-free, or
+fixed-point mismatch. No timing threshold is asserted and no CI timing
+assertion is added.
