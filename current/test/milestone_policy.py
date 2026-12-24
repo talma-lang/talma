@@ -515,6 +515,49 @@ K20_RECORD_TOKENS = (
     "no CI timing assertion",
 )
 
+K21_CORE_TOKENS = (
+    "talma_k21", "talma_k20", "tiers/talma_k20/", "copy identity 71/71",
+    "71 pinned sha256 rows", "74 previous retained tiers", "73 files",
+    "18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `src/compiler.talma`)",
+    "the other 16 modules are byte-identical to `tiers/talma_k20/`",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k21_release.py",
+    "current/test/k21_release_policy.py",
+    "K21 RELEASE POLICY OK",
+    "1354548",
+    "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
+    "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7",
+    "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
+    "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1353150",
+    "af1ee3d94e6d297a68bfd64040d8e151504734641a9a40c82ea5d020040b2585",
+    "mlFreeOutputBuffer", "mlFreeSourceBuffers", "readAllGo",
+    "output buffer", "source buffer",
+    "26 blocks", "3735856", "5 blocks", "98416",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "2474395", "9276", "2465119", "89077216", "7688592", "81388624",
+    "2097176", "1638680",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "0.185792", "0.171022", "-7.95%", "+16765.45%", "self-compile free",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "K21a", "K21b", "K21c", "K21d",
+    "LICENSE POLICY OK", "BUFFER RELEASE POLICY OK", "MULTI_COMPILE POLICY OK",
+    "no timing threshold", "no CI timing assertion",
+    "no target is marked met",
+)
+K21_MILESTONE_TOKENS = K21_CORE_TOKENS
+K21_BASELINE_SECTIONS = (
+    "## talma_k21 output and source-buffer release baseline",
+)
+K21_BASELINE_TOKENS = K21_CORE_TOKENS
+K21_PROGRESS_SECTIONS = (
+    "## talma_k21 output and source-buffer release outcomes",
+)
+K21_PROGRESS_TOKENS = K21_CORE_TOKENS
+K21_RECORD_TOKENS = K21_CORE_TOKENS
+
 K16_BASELINE_SECTIONS = (
     "## talma_k16 ownership temporary closure baseline",
 )
@@ -552,7 +595,7 @@ BASELINE_SECTIONS = (
     "## talma_k12 pure-argument inlining baseline",
     "## talma_k13 masked byte-load peephole baseline",
     "## talma_k14 branchless select lowering baseline",
-) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS + K19_BASELINE_SECTIONS + K20_BASELINE_SECTIONS
+) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS + K19_BASELINE_SECTIONS + K20_BASELINE_SECTIONS + K21_BASELINE_SECTIONS
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
     "hakim-linux", "Linux 7.3.8-378.current",
@@ -835,7 +878,7 @@ PROGRESS_SECTIONS = (
     "## talma_k14 fire-on-fault and gate evidence",
     "## talma_k14 remaining gaps and next step",
     "## talma_k14 non-claims",
-) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS + K19_PROGRESS_SECTIONS + K20_PROGRESS_SECTIONS
+) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS + K19_PROGRESS_SECTIONS + K20_PROGRESS_SECTIONS + K21_PROGRESS_SECTIONS
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
     "tiers/talma_k7/frozen.clif", "1277522",
@@ -1459,6 +1502,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K19_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K20_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K21_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1475,6 +1519,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K19_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K20_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K21_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1491,6 +1536,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K19_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K20_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K21_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1509,6 +1555,7 @@ def main():
         require_tokens(rel, text, K18_TOKENS)
         require_tokens(rel, text, K19_RECORD_TOKENS)
         require_tokens(rel, text, K20_RECORD_TOKENS)
+        require_tokens(rel, text, K21_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()

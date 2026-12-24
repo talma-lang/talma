@@ -120,14 +120,16 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
-    "lib/cmp/base.talma": "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "lib/cmp/loader.talma": "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
+    "src/compiler.talma": "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7",
     "lib/cmp/rc.talma": "32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca",
     "lib/cmp/borrow.talma": "f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3",
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1351978
-CURRENT_SEED_SHA = "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240"
+CURRENT_SEED_SIZE = 1354548
+CURRENT_SEED_SHA = "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",

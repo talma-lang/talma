@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static license policy checker for the talma_k20 tier.
+"""Static license policy checker for the talma_k21 tier.
 
 Checks the root LICENSE file and bytes, the README license and project-intent
 statement plus README layout and supporting-path documentation of LICENSE, the
@@ -48,7 +48,7 @@ PLAN_LICENSE_TOKENS = (
 ASSEMBLER_CARGO = "assembler/Cargo.toml"
 ASSEMBLER_CARGO_SHA256 = "20730ec11f107813a7aec64f7639df09ab77a3c31d1dbed38983db68f87e1ec9"
 FROZEN_TREE_SHA256 = {
-    "tiers": "e26edc91bc061d35796e993f984a8a3b6e28dbf8041ff50f317d85d1b1cd6431",
+    "tiers": "d8d64f2f76c10d61afc3f753e75738073a7ea4c70045526a291da02dd9378978",
     "archive/tiers": "440238921dba774f67f683a12218d7d87bcd25858085f915cf092d34fc9b14c5",
     "archive/arcs": "31337766279df1f6a531e330e2e1866544d5ebfc925f88f2ba2d462c9604fbdb",
 }

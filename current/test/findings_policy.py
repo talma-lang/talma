@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k20 tier.
+"""Findings register policy checker for the talma_k21 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -467,6 +467,9 @@ def main():
             "talma_k20", "current/OWNERSHIP_RELEASE.md",
             "2468146", "9239", "2458907", "9180", "9183",
             "3949664", "3950016",
+            "talma_k21", "2474395", "9276", "2465119",
+            "7688592", "81388624", "3735856", "26 blocks",
+            "98416", "5 blocks",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")

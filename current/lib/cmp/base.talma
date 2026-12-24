@@ -291,5 +291,6 @@
                 (let newCap (imul cap 2)
                   (let newBuf (malloc newCap)
                     (let _ (memcpy newBuf buf newOff)
-                      (readAllGo fd newBuf newCap newOff))))
+                      (let _ (free buf)
+                        (readAllGo fd newBuf newCap newOff)))))
                 (readAllGo fd buf cap newOff)))))))

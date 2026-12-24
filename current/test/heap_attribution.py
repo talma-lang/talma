@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic exit-heap attribution helper for the talma_k20 tier.
+"""Deterministic exit-heap attribution helper for the talma_k21 tier.
 
 Builds the current seed compiler in scratch, runs the compiler self-compile
 under an LD_PRELOAD libc malloc/free interposer that records total counts and
@@ -31,12 +31,12 @@ CAP_COMPILE_AS = 4_000_000_000
 CAP_RUN_AS = 32_000_000_000
 TIME_CAP = 60
 FIXED_ROOT_LEN = 33
-EXPECTED_LIVE = 2468593
-EXPECTED_MALLOC = 2468649
-EXPECTED_FREE = 56
-EXPECTED_REQUESTED = 88864584
-EXPECTED_FREED = 2240
-EXPECTED_LIVE_BYTES = 88862344
+EXPECTED_LIVE = 2465119
+EXPECTED_MALLOC = 2474395
+EXPECTED_FREE = 9276
+EXPECTED_REQUESTED = 89077216
+EXPECTED_FREED = 7688592
+EXPECTED_LIVE_BYTES = 81388624
 T_C4_TARGET = 3600000
 
 SECTIONS = (
@@ -448,7 +448,7 @@ def build_report(root, report, meta):
     live_bytes = totals["live_requested_bytes"]
     lines = []
     add = lines.append
-    add("talma_k20 exit-heap attribution report (libc malloc/free interposer; no Valgrind)")
+    add("talma_k21 exit-heap attribution report (libc malloc/free interposer; no Valgrind)")
     add(
         "CONDITIONS host={host} kernel={kernel} cpu={cpu} cores={cores} "
         "python={python} cc={cc} caps=compile-4GB-vmem-60s/run-32GB-vmem-60s "
@@ -815,7 +815,7 @@ def run_measurement(root, seed=None, lib=None, source=None, expected_emit=None):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="talma_k20 deterministic exit-heap attribution helper"
+        description="talma_k21 deterministic exit-heap attribution helper"
     )
     ap.add_argument("--root", default=".")
     ap.add_argument("--seed", default="current/frozen.clif")

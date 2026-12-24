@@ -56,6 +56,36 @@ BASELINE_SECTIONS = (
     "## Instrument limits",
     "## Falsifier",
     "## talma_k20 candidate 1 growth release baseline",
+    "## talma_k21 output and source-buffer release baseline",
+)
+K21_BASELINE_TOKENS = (
+    "talma_k21", "talma_k20", "tiers/talma_k20/", "copy identity 71/71",
+    "71 pinned sha256 rows", "74 previous retained tiers", "73 files",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k21_release.py",
+    "current/test/k21_release_policy.py", "K21 RELEASE POLICY OK",
+    "1354548",
+    "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
+    "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7",
+    "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
+    "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1353150",
+    "af1ee3d94e6d297a68bfd64040d8e151504734641a9a40c82ea5d020040b2585",
+    "mlFreeOutputBuffer", "mlFreeSourceBuffers", "readAllGo",
+    "output buffer", "source buffer",
+    "26 blocks", "3735856", "5 blocks", "98416",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "2474395", "9276", "2465119", "89077216", "7688592", "81388624",
+    "2097176", "1638680",
+    "27171", "62", "27109", "987768", "43424", "944344",
+    "54342", "129", "54213", "190197", "464", "189733",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met",
+    "0.185792", "0.171022", "-7.95%", "+16765.45%", "self-compile free",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "no timing threshold", "no CI timing assertion",
 )
 BASELINE_TOKENS = (
     "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
@@ -195,6 +225,7 @@ def check_static(root):
         fail("baseline sections are not in order")
     require_tokens(BASELINE, baseline, BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, (REPLACEMENT_TARGET,))
+    require_tokens(BASELINE, baseline, K21_BASELINE_TOKENS)
 
     milestone = read(root, MILESTONE)
     if MET_CLAIM_PATTERN.search(milestone):

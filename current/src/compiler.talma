@@ -14,7 +14,7 @@
 
 
 (defn main ((argc i32) (argv ptr)) i32
-  (let (forms tgtP tgtL) (mlLoadProgram argc argv)
+  (let (forms tgtP tgtL srcs) (mlLoadProgram argc argv)
       ; T14b dogfood (D-c2-source): a tail-recursive lambda
       ; that captures a let-bound value. Replaces T14a's D-y
       ; site at this position. The recursive call (sumAcc
@@ -94,4 +94,6 @@
                                           (let cwf (emitProgram cwM u vt)
                                             (let buf (cwBuf cwf)
                                               (let _ (write 1 (bufData buf) (bufLen buf))
-                                                0)))))))))))))))))))))))))))))
+                                                (let _ (mlFreeOutputBuffer buf)
+                                                  (let _ (mlFreeSourceBuffers srcs)
+                                                    0)))))))))))))))))))))))))))))))
