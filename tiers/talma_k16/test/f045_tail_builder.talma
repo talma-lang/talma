@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data Chain (ChainEnd (mark i64)) (ChainCons (a i64) (b i64) (next Chain)))
+
+(defn build ((i i64) (d i64) (acc Chain)) Chain
+  (if (icmpGe i d)
+      acc
+      (build (iadd i 1) d (chainCons 0 i acc))))
+
+(defn main () i32
+  (let n (build 0 16 (chainEnd 0)) 0))

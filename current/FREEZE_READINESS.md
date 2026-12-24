@@ -1,4 +1,196 @@
-# talma_k16 freeze-readiness: compiler RC ownership closure for F079
+# talma_k17 freeze-readiness: record-only fixed-input instruction cost instrument
+
+## Baseline and current facts
+
+Intake baseline `main` is clean at `b9754fe0ce909dc3ceef423b0a2ce1d3fabddd46`
+with `current/` at `talma_k16` (56 files), `tiers/` holding 69 retained tiers,
+`current/frozen.clif` 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`,
+`current/src/compiler.talma` sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`,
+`current/lib/cmp/rc.talma` sha256
+`32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`, and
+`current/lib/cmp/borrow.talma` sha256
+`f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`. The
+`talma_k17` tier with gate arms `K17a`, `K17b`, `K17c`, and `K17d` rotates
+`talma_k16` into retained `tiers/talma_k16/` (56 files, copy identity 56/56, 56
+pinned sha256 rows; 70 previous retained tiers in the current map), keeps 59
+files in `current/`, and adds `current/INSTRUCTION_COST.md`,
+`current/test/perf_instructions.py`, and `current/test/instruction_cost_policy.py`
+(emitting `INSTRUCTION COST POLICY OK`). All 20 compiler source files,
+`current/src/compiler.talma` plus the 19 `current/lib/cmp/*.talma` modules, and
+`current/frozen.clif` are byte-identical to `tiers/talma_k16/` (copy identity
+20/20); the fixed point is unchanged at `clif_B == clif_C == current/frozen.clif`
+with `clif_A` 1350425 bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and
+`clif_A != clif_B` against parent `tiers/talma_k14/frozen.clif` (1338739 bytes
+sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`).
+All eight stdlib hashes are unchanged; `LICENSE POLICY OK` remains enforced;
+`F079` remains resolved with `closure:3`; `docs/FINDINGS.md` stays at `rows=79` and `closure=3`; the
+`F049`/`F070` process-lifetime tradeoff and `T-C3`/`T-C4` outcomes are
+unchanged; no timing threshold is asserted and no CI timing assertion is added.
+
+## Protocol and first-record evidence
+
+`(measured)` Protocol: fixed input `current/src/compiler.talma` with
+`-I current/lib`; parent `tiers/talma_k14/frozen.clif` and child
+`current/frozen.clif`; `LC_ALL=C`; single event `perf stat -e instructions:u`;
+parser rejects missing count, non-single-event line, scaling percentage, and
+unsupported marker; probe `perf stat -e instructions:u -- true` before build or
+measurement with `perf instructions:u unavailable` skip line and no wall
+substitution; 4 GB compile and 32 GB run vmem with 60 s per process and
+`ulimit -c 0`; one warm-up per compiler; default 3 runs per side minimum 2;
+interleaved old,new,control_a,control_b; `taskset -c 0` pin; determinism and
+CLIF equality checks; same-binary control spread; emitted CLIF bytes, peak RSS,
+and wall/user/sys time as environment context only; stub-perf `--self-test`.
+Host `hakim-linux`, kernel `7.3.8-378.current`, perf version `7.3.9`,
+`perf_event_paranoid=2`, probe `161482 instructions:u`. Exact command:
+`python3 -B current/test/perf_instructions.py --old-seed tiers/talma_k14/frozen.clif --new-seed current/frozen.clif --input current/src/compiler.talma --include current/lib --runs 3 --cpu 0`.
+Warm-ups old `3646226151` and new `2913376606`; old runs `3646226148`,
+`3646226133`, `3646226141`; new runs `2913376594`, `2913376615`, `2913376611`;
+control_a runs `2913376596`, `2913376611`, `2913376610`; control_b runs
+`2913376626`, `2913376618`, `2913376626`. Old median `3646226141`
+instructions:u, new median `2913376611`, delta `-732849530` (`-20.0989%`), old
+spread `0.000000%`, new spread `0.000001%`, same-binary control spread
+`0.000001%`. Emitted CLIF old `1350425` bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and new
+`1351823` bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; `clif_A != clif_B`
+and the delta is not emission-neutral. Context medians wall `0.190000` s old and
+`0.170000` s new, user `0.170000` s old and `0.150000` s new, sys `0.020000` s
+old and `0.010000` s new, peak RSS `118928` KiB old and `118744` KiB new; the
+k16 wall delta from `current/COMPILER_BENCHMARK.md` is `0.193249` s to
+`0.177639` s (`-8.08%`). Wall is not the cost metric.
+
+## Instrument limits, falsifier, and non-claims
+
+`instructions:u` counts user-space retired instructions only; it excludes
+kernel and syscall work, does not see memory footprint, emitted-code size,
+processor frequency, or cache state, includes process loader startup, has no
+phase attribution, cannot attribute work to compiler phases or source
+functions, and does not measure wall time. Peak RSS includes the loader and
+runtime. Measurements are single-host single-session; a skip condition is a
+missing perf binary or failed probe. Falsifier: a probe failure, a missing
+`instructions:u` parse, a nondeterministic repeat CLIF, a failed single-event
+parse, a CLIF mismatch hidden behind a claimed emission-neutral delta, a
+wall-as-cost substitution, or a claimed threshold that CI enforces. Repeated
+same-binary runs whose control spread exceeds the recorded reading band or a
+per-run CLIF difference would refute the instrument's determinism claim.
+Non-claims: record-only instrument, not a gate, no threshold, no CI timing
+assertion, `LICENSE POLICY OK` remains enforced, no performance improvement claim, no compiler source or seed change,
+no `T-C3`/`T-C4` or `F049`/`F070` change, no phase-2 tool claim.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1351823 bytes)` in
+real 328.32 s against the same-host same-session baseline worktree run
+`/usr/bin/time -p bash current/check-step.sh` at
+`b9754fe0ce909dc3ceef423b0a2ce1d3fabddd46` in real 311.51 s (addition +16.81 s,
+below the 30 s local addition target); `bash -n current/check-step.sh` exits 0;
+`bash current/check-docs.sh` exits 0 in real 0.89 s with `DOCS POLICY OK`,
+`COMPILER BENCHMARK POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=79 ... closure=3`, `CLOSURE POLICY OK`,
+`BOTTLENECK POLICY OK`, `MILESTONE POLICY OK`, `LICENSE POLICY OK`,
+`INSTRUCTION COST POLICY OK`, and `ROOT HYGIENE OK` with `tiers=70 arcs=5`;
+`bash assembler/check-step.sh` exits 0 in real 37.59 s;
+`bash benchmarks/compiler/run.sh --check` exits 0 in real 0.36 s with
+self-compile CLIF equals seed and fixture two-run equality;
+`bash benchmarks/workloads/run.sh --check` exits 0 in real 5.49 s with
+`workloads=5 sizes=3 output=byte-equal no timing performed no record written`;
+`python3 -B current/test/perf_instructions.py --help` exits 0; and the
+unavailable-perf invocation exits 0 with
+`[skip] perf instructions:u unavailable: perf binary not found: /tmp/no-such-perf (perf_event_paranoid=2)`.
+Projected CI `check` from the observed PR-head merge CI 536 s (8m56s) plus the
+measured local addition 16.81 s is 552.81 s, below the 566 s target and the
+960 s 80% ceiling; static docs addition 0.89 s is below 5 s and projects
+`platform-arm64` at or below 120 s from 115 s against the 720 s ceiling; no
+timing run or timing pass/fail threshold is added to CI. Observed arms: K17a
+checks rotation, retained `tiers/talma_k16/` copy identity 56/56 and
+56 pinned hashes, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 /
+k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 /
+k13 52 / k14 54 / k16 56, exact 59-file current list, seed check, compiler copy
+identity 20/20 with `tiers/talma_k16/`, eight stdlib hashes unchanged, compiler
+and workload `--check`, fixed point, and fault arms for extra and missing
+current files, changed seed byte, changed compiler module, mutated retained k16
+pin, and changed current file list. K17b checks the instruction-cost policy
+positive, script syntax and help, stub-perf self-test, and fire-on-fault arms
+for missing warm-up, non-interleaved order, accepted multi-event or scaled
+output, wall used as instruction count, missing CLIF equality/determinism check,
+missing same-binary control, a numeric timing threshold in the record, and a
+claim that a timing rule is enforced by CI. K17c checks the unavailable-perf skip path
+and local parent/child seed measurement when the probe succeeds, byte-identical
+repeat CLIF, recorded old/new CLIF equality or difference, and preserved
+Valgrind host-skip pins and compiled-probe clean checks without asserting an
+instruction range or timing threshold. K17d checks findings, docs, root,
+milestone, progress, workload, license, and instruction-cost policies positive
+with `rows=79`, `closure=3`, `F079` resolved, `F049`/`F070` and all carried rows
+unchanged, and fire-on-fault arms for missing record tokens, mutated protocol
+field, mutated first-record seed or input hash, stale `talma_k16` current-tier
+phrase in `README.md` and `BENCHMARKS.md`, dropped row, changed frozen pin,
+changed license/frozen-tree hash, and root layout token. No timing threshold is asserted and no CI timing assertion
+is added.
+
+## Pinned `tiers/talma_k16/` hashes
+
+4c397ebc6338117b92910a1913982826086dffa92744dba28bcfc6321bf75c75  tiers/talma_k16/BOTTLENECK_RESULTS.md
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k16/COMPILER_BENCHMARK.md
+df87b6247337592b432b6da3975c111c65d7431c9f4d264bbdaed9e0eb434399  tiers/talma_k16/FREEZE_READINESS.md
+4ce8c50e59bf9c527d83622c784b3f65f940d27b42956ab94822f38c98372bfc  tiers/talma_k16/PROPOSAL.md
+de114c0295eadf7ebba58c3de08d1dcd205d8c13be09d0d7585d1a040864aa95  tiers/talma_k16/check-docs.sh
+081726903ce8dc78afae055a47f753f8b5e27ece3ae95cdda53750c432785d83  tiers/talma_k16/check-step.sh
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k16/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k16/lib/cmp/base.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k16/lib/cmp/borrow.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k16/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k16/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k16/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k16/lib/cmp/elab.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k16/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k16/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k16/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k16/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k16/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k16/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k16/lib/cmp/prelude.talma
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k16/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k16/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k16/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k16/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k16/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k16/src/compiler.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k16/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k16/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k16/test/ci_policy.py
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k16/test/closure_policy.py
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k16/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k16/test/dir_walk_extended.py
+4b95c1ee07187042e8516ae057803ce70fcf8858786d69bb7b313db0141ae4e8  tiers/talma_k16/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k16/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k16/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k16/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k16/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k16/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k16/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k16/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k16/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k16/test/f078_stat_binding_drop.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k16/test/f079_buffer_rebuild_control.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k16/test/f079_buffer_rebuild_drop.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k16/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k16/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k16/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k16/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k16/test/k13_byte_mask_probe.talma
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k16/test/k14_select_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k16/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k16/test/k9_compiler_probe.talma
+709906cc937938e1a1c27b92a06573fe0b095989cc25bbb089538a421b7060ef  tiers/talma_k16/test/license_policy.py
+b0aab457d744dfad9905377422d36fd0c3263503061f7db5e81ff0ff6caaa835  tiers/talma_k16/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k16/test/owned_diag_helper_param.talma
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k16/test/workload_benchmark_policy.py
+
+# talma_k16 retained freeze-readiness: compiler RC ownership closure for F079
 
 ## Baseline and current facts
 
