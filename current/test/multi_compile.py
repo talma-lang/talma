@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multi-compile in-process steady-state measurement driver for talma_k21.
+"""Multi-compile in-process steady-state measurement driver for talma_k22.
 
 Builds the seed compiler, the in-process multi-compile driver, its C cycle
 marker helper, and an LD_PRELOAD libc malloc/free interposer in scratch. Runs
@@ -415,7 +415,7 @@ def render_report(meta, root, prod_bytes, prod_sha, input_bytes,
                   driver_rel=DRIVER_REL):
     lines = []
     add = lines.append
-    add("talma_k21 multi-compile steady-state baseline report "
+    add("talma_k22 multi-compile steady-state baseline report "
         "(driver in-process compile; LD_PRELOAD libc malloc/free interposer)")
     add(
         "CONDITIONS host={host} kernel={kernel} cpu={cpu} cores={cores} "
@@ -964,7 +964,7 @@ def run_measurement(root, seed=None, lib=None, source=None, driver=None):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="talma_k21 multi-compile steady-state measurement driver"
+        description="talma_k22 multi-compile steady-state measurement driver"
     )
     ap.add_argument("--root", default=".")
     ap.add_argument("--seed", default="current/frozen.clif")

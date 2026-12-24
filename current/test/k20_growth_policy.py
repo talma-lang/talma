@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k20 candidate 1 growth release.
+"""Static policy checker for the retained talma_k20 candidate 1 growth release.
 
 Checks the release record current/OWNERSHIP_RELEASE.md, the base-only source
 allowlist, the growth fixture and runner, both fixed-point protocol records,
@@ -171,8 +171,13 @@ def check_counts(root):
     current_files = sorted(
         p for p in (root / "current").rglob("*") if p.is_file()
     )
-    if len(current_files) != 73:
-        fail(f"current file count is {len(current_files)} expected 73")
+    if len(current_files) != 76:
+        fail(f"current file count is {len(current_files)} expected 76")
+    k21_files = sorted(
+        p for p in (root / "tiers" / "talma_k21").rglob("*") if p.is_file()
+    )
+    if len(k21_files) != 73:
+        fail(f"retained tiers/talma_k21 file count is {len(k21_files)} expected 73")
     k19_files = sorted(
         p for p in (root / "tiers" / "talma_k19").rglob("*") if p.is_file()
     )
@@ -186,8 +191,8 @@ def check_counts(root):
     tier_dirs = sorted(
         p for p in (root / "tiers").iterdir() if p.is_dir()
     )
-    if len(tier_dirs) != 74:
-        fail(f"retained tier count is {len(tier_dirs)} expected 74")
+    if len(tier_dirs) != 75:
+        fail(f"retained tier count is {len(tier_dirs)} expected 75")
 
 
 def check_source_allowlist(root):
@@ -219,16 +224,27 @@ def check_source_allowlist(root):
             changed.append(rel)
     if changed != ["lib/cmp/base.talma"]:
         fail(f"base-only source allowlist changed files: {changed}")
+    k21 = root / "tiers" / "talma_k21"
+    k21_changed = []
+    for rel in expected:
+        k21f = k21 / rel
+        k20f = k20 / rel
+        if not k20f.is_file() or not k21f.is_file():
+            fail(f"retained k21/k20 missing compiler file: {rel}")
+        if k21f.read_bytes() != k20f.read_bytes():
+            k21_changed.append(rel)
+    if sorted(k21_changed) != ["lib/cmp/base.talma", "lib/cmp/loader.talma", "src/compiler.talma"]:
+        fail(f"k21 source allowlist changed files: {sorted(k21_changed)}")
     cur_changed = []
     for rel in expected:
         cur = current / rel
-        old = k20 / rel
+        old = k21 / rel
         if not old.is_file():
-            fail(f"retained k20 missing compiler file: {rel}")
+            fail(f"retained k21 missing compiler file: {rel}")
         if cur.read_bytes() != old.read_bytes():
             cur_changed.append(rel)
-    if sorted(cur_changed) != ["lib/cmp/base.talma", "lib/cmp/loader.talma", "src/compiler.talma"]:
-        fail(f"base-only source allowlist changed files: {sorted(cur_changed)}")
+    if sorted(cur_changed) != ["lib/cmp/borrow.talma", "lib/cmp/rc.talma", "lib/cmp/reuse.talma"]:
+        fail(f"k22 source allowlist changed files: {sorted(cur_changed)}")
     seed = k20 / "frozen.clif"
     if not seed.is_file():
         fail("missing retained k20 frozen.clif")

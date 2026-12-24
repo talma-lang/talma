@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k21 tier.
+"""Root hygiene checker for the talma_k22 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -580,6 +580,28 @@ README_TOKENS = (
     'MULTI_COMPILE POLICY OK',
     'no timing threshold',
     'no CI timing assertion',
+    'talma_k22',
+    'tiers/talma_k21/',
+    'copy identity 73/73',
+    '73 pinned sha256 rows',
+    '75 retained tiers',
+    '76 files',
+    'current/INVALID_READ_TRIAGE.md',
+    'current/test/k22_valgrind_triage.py',
+    'current/test/k22_valgrind_policy.py',
+    'K22 VALGRIND TRIAGE OK',
+    'K22 INVALID READ POLICY OK',
+    '1357044',
+    'c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0',
+    '1355646',
+    '618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334',
+    '30772 errors from 52 contexts',
+    '30811 errors from 52 contexts',
+    '0 errors from 0 contexts',
+    '63 errors from 5 contexts',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
 )
 ARCHIVE_TOKENS = (
     "talma_h2",
@@ -1014,6 +1036,28 @@ ARCHIVE_TOKENS = (
     'MULTI_COMPILE POLICY OK',
     'no timing threshold',
     'no CI timing assertion',
+    'talma_k22',
+    'tiers/talma_k21/',
+    'copy identity 73/73',
+    '73 pinned sha256 rows',
+    '75 retained tiers',
+    '76 files',
+    'current/INVALID_READ_TRIAGE.md',
+    'current/test/k22_valgrind_triage.py',
+    'current/test/k22_valgrind_policy.py',
+    'K22 VALGRIND TRIAGE OK',
+    'K22 INVALID READ POLICY OK',
+    '1357044',
+    'c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0',
+    '1355646',
+    '618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334',
+    '30772 errors from 52 contexts',
+    '30811 errors from 52 contexts',
+    '0 errors from 0 contexts',
+    '63 errors from 5 contexts',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
 )
 REQUIRED_ARCHIVE_ROWS = (
     "| `talma_tier1/` | `archive/tiers/talma_tier1/` |",

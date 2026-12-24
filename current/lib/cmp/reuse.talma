@@ -94,15 +94,19 @@
           (let params (fnSigParams sig)
             (if (icmpEq (listLen params) 1)
                 (let p (listGet params 0)
-                  (if (iand (icmpEq (tagOf (pTy p)) (tagDataType))
-                        (iand (tyIsDropTracked (pTy p))
-                          (iand (icmpEq (typeHasPtrField vt
-                                            (dataTypeNp (pTy p))
-                                            (dataTypeNl (pTy p))) 0)
-                              (icmpEq (calleeParamEscapes borrows
-                                          (defnEntryNp de) (defnEntryNl de) 0) 0))))
-                      (ctBodyShape (defnEntryBody de) (pNp p) (pNl p) vt)
-                      0))
+                  (let pty (pTy p)
+                    (if (icmpEq (tagOf pty) (tagDataType))
+                        (if (icmpEq (tyIsDropTracked pty) 1)
+                            (if (icmpEq (typeHasPtrField vt
+                                              (dataTypeNp pty)
+                                              (dataTypeNl pty)) 0)
+                                (if (icmpEq (calleeParamEscapes borrows
+                                                (defnEntryNp de) (defnEntryNl de) 0) 0)
+                                    (ctBodyShape (defnEntryBody de) (pNp p) (pNl p) vt)
+                                    0)
+                                0)
+                            0)
+                        0)))
                 0))))))
 
 ; Match the body shape (2)+(3): TLet g (TVar param) (TSwitch (TGetField g 0) ...).
@@ -110,19 +114,20 @@
   (if (icmpEq (tagOf body) (tagTLet))
       ; the let-val must be exactly (TVar param) — g aliases the param
       (let val (tLetVal body)
-        (if (iand (icmpEq (tagOf val) (tagTVar))
-                  (sliceEq (tVarNp val) (tVarNl val) pnp pnl))
-            (let gnp (tLetNp body)
-              (let gnl (tLetNl body)
-                (let inner (tLetBody body)
-                  (if (icmpEq (tagOf inner) (tagTSwitch))
-                      ; every matched arm same-variant-reconstructs, and the
-                      ; default arm is OK (same-type ctor / non-heap leaf).
-                      (if (iand (armsTransmute (tSwitchCases inner) (tSwitchN inner)
-                                                 0 gnp gnl vt)
-                                (defArmOk (tSwitchDef inner) gnp gnl vt))
-                          1 0)
-                      0))))
+        (if (icmpEq (tagOf val) (tagTVar))
+            (if (sliceEq (tVarNp val) (tVarNl val) pnp pnl)
+                (let gnp (tLetNp body)
+                  (let gnl (tLetNl body)
+                    (let inner (tLetBody body)
+                      (if (icmpEq (tagOf inner) (tagTSwitch))
+                          ; every matched arm same-variant-reconstructs, and the
+                          ; default arm is OK (same-type ctor / non-heap leaf).
+                          (if (iand (armsTransmute (tSwitchCases inner) (tSwitchN inner)
+                                                     0 gnp gnl vt)
+                                    (defArmOk (tSwitchDef inner) gnp gnl vt))
+                              1 0)
+                          0))))
+                0)
             0))
       0))
 
@@ -326,9 +331,10 @@
 (defn cbtCallHit ((cnp i64) (cnl i64) (args i64) (n i64) (np i64) (nl i64) (transmutes i64)) i64
   (if (iand (icmpEq n 1) (transmuteSetHas transmutes cnp cnl))
       (let a (loadI64 args)
-        (if (iand (icmpEq (tagOf a) (tagTVar))
-                  (sliceEq np nl (tVarNp a) (tVarNl a)))
-            1 0))
+        (if (icmpEq (tagOf a) (tagTVar))
+            (if (sliceEq np nl (tVarNp a) (tVarNl a))
+                1 0)
+            0))
       0))
 
 (defn cbtArgs ((args i64) (n i64) (i i64) (np i64) (nl i64) (transmutes i64)) i64
@@ -434,16 +440,20 @@
   (transmuteDefaultGo def gnp gnl vt))
 
 (defn transmuteDefaultGo ((d i64) (gnp i64) (gnl i64) (vt i64)) i64
-  (if (icmpEq (tagOf d) (tagTLet))
-      (tLet (tLetNp d) (tLetNl d) (tLetVal d)
-            (transmuteDefaultGo (tLetBody d) gnp gnl vt))
-      ; result position
-      (if (iand (ior (icmpEq (tagOf d) (tagTCall))
-                     (icmpEq (tagOf d) (tagTTailCall)))
-                (iand (icmpEq (tCallN d) 0)              ; NULLARY ctor (no fields)
-                      (ctorCallOk d vt)))                ; a same-type ctor
-          (tVar gnp gnl)                                 ; reuse the cell: return g
-          d)))
+  (let dtag (tagOf d)
+    (if (icmpEq dtag (tagTLet))
+        (tLet (tLetNp d) (tLetNl d) (tLetVal d)
+              (transmuteDefaultGo (tLetBody d) gnp gnl vt))
+        ; result position
+        (if (icmpEq dtag (tagTCall))
+            (if (icmpEq (tCallN d) 0)                ; NULLARY ctor (no fields)
+                (if (ctorCallOk d vt) (tVar gnp gnl) d)
+                d)
+            (if (icmpEq dtag (tagTTailCall))
+                (if (icmpEq (tCallN d) 0)
+                    (if (ctorCallOk d vt) (tVar gnp gnl) d)
+                    d)
+                d)))))
 
 
 (defn transmuteCases ((cases i64) (n i64) (i i64) (gnp i64) (gnl i64)

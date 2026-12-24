@@ -2363,6 +2363,31 @@ K21_DOC_TOKENS = (
     'no CI timing assertion',
 )
 
+K22_DOC_TOKENS = (
+    'talma_k22',
+    'tiers/talma_k21/',
+    'copy identity 73/73',
+    '73 pinned sha256 rows',
+    '75 retained tiers',
+    '76 files',
+    'current/INVALID_READ_TRIAGE.md',
+    'current/test/k22_valgrind_triage.py',
+    'current/test/k22_valgrind_policy.py',
+    'K22 VALGRIND TRIAGE OK',
+    'K22 INVALID READ POLICY OK',
+    '1357044',
+    'c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0',
+    '1355646',
+    '618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334',
+    '30772 errors from 52 contexts',
+    '30811 errors from 52 contexts',
+    '0 errors from 0 contexts',
+    '63 errors from 5 contexts',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+)
+
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -2606,6 +2631,7 @@ def main():
         require_tokens(label, text, K19_DOC_TOKENS)
         require_tokens(label, text, K20_DOC_TOKENS)
         require_tokens(label, text, K21_DOC_TOKENS)
+        require_tokens(label, text, K22_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2671,7 +2697,8 @@ def main():
         f"k18_doc_tokens={len(K18_DOC_TOKENS)} "
         f"k19_doc_tokens={len(K19_DOC_TOKENS)} "
         f"k20_doc_tokens={len(K20_DOC_TOKENS)} "
-        f"k21_doc_tokens={len(K21_DOC_TOKENS)}"
+        f"k21_doc_tokens={len(K21_DOC_TOKENS)} "
+        f"k22_doc_tokens={len(K22_DOC_TOKENS)}"
     )
 
 
