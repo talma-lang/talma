@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k19 target revision.
+"""Static and report policy checker for the talma_k20 candidate 1 release tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -55,6 +55,7 @@ BASELINE_SECTIONS = (
     "## Measured baseline series",
     "## Instrument limits",
     "## Falsifier",
+    "## talma_k20 candidate 1 growth release baseline",
 )
 BASELINE_TOKENS = (
     "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
@@ -91,6 +92,19 @@ BASELINE_TOKENS = (
     "190183", "6913648", "42804", "248",
     "Valgrind", "63 errors from 5 contexts", "invalid_access=reported",
     "Falsifier",
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "current/OWNERSHIP_RELEASE.md", "K20 GROWTH POLICY OK",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "27107", "189749", "162642", "5665440", "434", "43424",
+    "2468649", "2468593", "88864584", "2468146", "9239", "2458907",
+    "88876856", "3952256", "84924600", "9180", "9183",
+    "OUTCOME T-C3=not met", "no target is marked met",
 )
 FINDINGS_REQUIRED = (
     "current/BUFFER_RELEASE_PROPOSAL.md",

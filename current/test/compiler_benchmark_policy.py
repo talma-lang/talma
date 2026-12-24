@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k16 tier.
+"""Static compiler benchmark record policy checker for the talma_k20 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -119,13 +119,14 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 )
 
 CHANGED_SOURCES = {
+    "lib/cmp/base.talma": "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
     "lib/cmp/rc.talma": "32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca",
     "lib/cmp/borrow.talma": "f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3",
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1351823
-CURRENT_SEED_SHA = "9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc"
+CURRENT_SEED_SIZE = 1351978
+CURRENT_SEED_SHA = "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -359,7 +360,7 @@ def main():
     if current_seed_sha == parent_seed_sha:
         fail("current/frozen.clif equals the retained parent k14 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k16 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k20 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
@@ -374,7 +375,7 @@ def main():
             fail(f"cannot read compiler source {rel}: {exc}")
         if rel in CHANGED_SOURCES:
             if cur_sha != CHANGED_SOURCES[rel]:
-                fail(f"current/{rel} hash differs from recorded k16 change: {cur_sha}")
+                fail(f"current/{rel} hash differs from recorded k20 change: {cur_sha}")
             if cur_sha == parent_sha:
                 fail(f"current/{rel} unchanged from retained tiers/talma_k14")
         elif cur_sha != parent_sha:
@@ -439,6 +440,10 @@ def main():
         if label not in delta_rows:
             fail(f"COMPILER_BENCHMARK delta row missing or unparsed: {label}")
         pval, cval, rel = delta_rows[label]
+        if label == "self-compile free":
+            if cval <= pval:
+                fail("COMPILER_BENCHMARK self-compile free count did not increase under the candidate 1 release")
+            continue
         if rel > 10.0:
             fail(f"COMPILER_BENCHMARK {label} relative increase {rel:+.2f}% exceeds the 10% margin")
     if delta_rows["self-compile median wall time (s)"][1] >= delta_rows["self-compile median wall time (s)"][0]:

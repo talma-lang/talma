@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k19 tier.
+"""Static documentation policy checker for the talma_k20 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2188,6 +2188,108 @@ K19_LIVE_STALE_PATTERNS = (
 )
 
 
+K20_DOC_TOKENS = (
+    'talma_k20',
+    'talma_k19',
+    'tiers/talma_k19/',
+    'copy identity 67/67',
+    '67 pinned sha256 rows',
+    '73 previous retained tiers',
+    '71 files',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/test/k20_growth_ownership.talma',
+    'current/test/k20_growth_release.py',
+    'current/test/k20_growth_policy.py',
+    'K20 GROWTH POLICY OK',
+    '1351978',
+    '70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240',
+    '3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'clif_A != clif_B',
+    '1350580',
+    '8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92',
+    'base-only source allowlist',
+    'immediate-parent',
+    'inherited active-pass',
+    'frees old backing blocks',
+    'candidate 1',
+    'malloc=26 free=0 live=26',
+    'malloc=26 free=12 live=14',
+    '2468649',
+    '2468146',
+    '9239',
+    '2458907',
+    '88876856',
+    '3952256',
+    '84924600',
+    '9180',
+    '9183',
+    '3949664',
+    '3950016',
+    '162642',
+    '5665440',
+    '434',
+    '43424',
+    '63 errors from 5 contexts',
+    'OUTCOME T-C3=not met',
+    'F049',
+    'F070',
+    'carried',
+    'closure:3',
+    'rows=79',
+    'F079',
+    'resolved',
+    'K20a',
+    'K20b',
+    'K20c',
+    'K20d',
+    'LICENSE POLICY OK',
+    'BUFFER RELEASE POLICY OK',
+    'MULTI_COMPILE POLICY OK',
+    'no timing threshold',
+    'no CI timing assertion',
+)
+
+K20_LIVE_STALE_PATTERNS = (
+    (
+        re.compile(r"(?i)\bthe current tier is `talma_k19`"),
+        "stale k19 current-tier phrase",
+    ),
+    (
+        re.compile(r"(?i)\bstatus for the current tier:\s*`talma_k19`"),
+        "stale k19 current-tier status phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent tier \(`talma_k19`, 67 files\)"),
+        "stale k19 current-tier count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent map holds 72\b"),
+        "stale current-map 72 tier count",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent `talma_k19`"),
+        "stale k19 current records phrase",
+    ),
+    (
+        re.compile(r"(?i)\b67 current files and 72 previous retained\b"),
+        "stale k19 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\b67 current files, 72 previous retained\b"),
+        "stale k19 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bholds 67 current files, 72\b"),
+        "stale k19 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bthe `talma_k19` tier holds 67 current files, 72\b"),
+        "stale k19 current-file count phrase",
+    ),
+)
+
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -2283,6 +2385,14 @@ def check_k19_live_stale_docs(docs):
                 fail(f"{rel} carries {label}: {match.group(0)}")
 
 
+def check_k20_live_stale_docs(docs):
+    for rel, text in docs:
+        for pattern, label in K20_LIVE_STALE_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                fail(f"{rel} carries {label}: {match.group(0)}")
+
+
 def check_readme(root):
     text = read(root, "README.md")
     positions = []
@@ -2373,6 +2483,7 @@ def main():
         require_tokens(label, text, K17_DOC_TOKENS)
         require_tokens(label, text, K18_DOC_TOKENS)
         require_tokens(label, text, K19_DOC_TOKENS)
+        require_tokens(label, text, K20_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2397,12 +2508,15 @@ def main():
         live_docs.append(("current/INSTRUCTION_COST.md", read(root, "current/INSTRUCTION_COST.md")))
     if (root / "current" / "MULTI_COMPILE_BASELINE.md").is_file():
         live_docs.append(("current/MULTI_COMPILE_BASELINE.md", read(root, "current/MULTI_COMPILE_BASELINE.md")))
+    if (root / "current" / "OWNERSHIP_RELEASE.md").is_file():
+        live_docs.append(("current/OWNERSHIP_RELEASE.md", read(root, "current/OWNERSHIP_RELEASE.md")))
     check_forbidden_role_tokens(live_docs)
     check_stale_deferred(live_docs)
     check_k16_live_stale_docs(live_docs)
     check_k17_live_stale_docs(live_docs)
     check_k18_live_stale_docs(live_docs)
     check_k19_live_stale_docs(live_docs)
+    check_k20_live_stale_docs(live_docs)
 
     print(
         "DOCS POLICY OK: "
@@ -2432,7 +2546,8 @@ def main():
         f"k16_doc_tokens={len(K16_DOC_TOKENS)} "
         f"k17_doc_tokens={len(K17_DOC_TOKENS)} "
         f"k18_doc_tokens={len(K18_DOC_TOKENS)} "
-        f"k19_doc_tokens={len(K19_DOC_TOKENS)}"
+        f"k19_doc_tokens={len(K19_DOC_TOKENS)} "
+        f"k20_doc_tokens={len(K20_DOC_TOKENS)}"
     )
 
 

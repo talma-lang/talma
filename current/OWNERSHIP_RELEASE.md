@@ -1,0 +1,348 @@
+# talma_k20 candidate 1 ownership release record
+
+## Scope and rotation
+
+`talma_k20` is the candidate 1 release tier for the `F049`/`F070` long-lived
+compiler-buffer tradeoff. It rotates `talma_k19` into retained
+`tiers/talma_k19/` (67 files, copy identity 67/67, 67 pinned sha256 rows; the
+current map holds 73 retained tiers) and keeps 71 files in `current/`. The
+compiler-source change is limited to `current/lib/cmp/base.talma` (sha256
+`3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667`):
+`bufGrow` and `listGrow` copy the old bytes to the new backing block, update
+the state cell, and then call `free(oldData)`. The other 18
+`current/lib/cmp/*.talma` modules and `current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) are
+byte-identical to `tiers/talma_k19/`. Final backing blocks of surviving
+buffers and lists, the 24-byte state cells, and source buffers stay
+process-lifetime under the carried `F049`/`F070` debt.
+
+New files are `current/OWNERSHIP_RELEASE.md`,
+`current/test/k20_growth_ownership.talma`,
+`current/test/k20_growth_release.py`, and
+`current/test/k20_growth_policy.py`.
+
+## Fixed-point protocols
+
+The two fixed-point protocols are distinct and are recorded in the K20 gate as
+separate arms.
+
+Immediate-parent protocol (K20a, authoritative for k20):
+
+- Baseline seed `tiers/talma_k19/frozen.clif` is 1351823 bytes sha256
+  `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`.
+- `P` compiles current source with `-I current/lib` to `clif_A`; build `A`
+  from `clif_A`; `A` emits current source to `clif_B`; build `B` from
+  `clif_B`; `B` emits current source to `clif_C`.
+- Measured: `clif_A`, `clif_B`, `clif_C`, and `current/frozen.clif` are all
+  1351978 bytes sha256
+  `70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240`.
+  `clif_A == clif_B == clif_C == current/frozen.clif`.
+- Derivation: translator lowering rules in `src/compiler.talma` and the other
+  18 modules are unchanged. A parent seed and a child built from the parent's
+  emit translate the same source with the same rules, so a runtime-only
+  `base.talma` change is expected to keep `clif_A == clif_B`. The K20a gate
+  has fire-on-fault arms rejecting `clif_A != clif_B` and `clif_B != clif_C`.
+
+Inherited shared bootstrap protocol (top of `current/check-step.sh`):
+
+- Parent is `tiers/talma_k14/frozen.clif`, which lacks the k16 translator
+  changes.
+- Measured: `clif_A` is 1350580 bytes sha256
+  `8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92`;
+  `clif_B` and `clif_C` equal `current/frozen.clif` at 1351978 bytes sha256
+  `70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240`.
+- The k14-bootstrap `clif_A != clif_B` pair is the inherited active-pass pair
+  proving the k16 translator changes are present; the immediate-parent
+  `clif_A == clif_B == clif_C` triple is the k20 runtime-only fixed-point pair.
+- The shared bootstrap assertions and fault arms are preserved with updated
+  k20 seed and source constants.
+
+The base-only source allowlist remains enforced: only
+`current/lib/cmp/base.talma` may change among `current/src/compiler.talma` and
+`current/lib/cmp/*.talma`; a change to any translator module invalidates the
+`clif_A == clif_B` premise and must fail K20a.
+
+## Raw-alias audit
+
+Audit scope is `current/src/compiler.talma` and all 19
+`current/lib/cmp/*.talma` modules. Counts exclude export lists, definition
+headers, and comments.
+
+### `bufData` extraction sites (24)
+
+| site | classification |
+|---|---|
+| `current/lib/cmp/base.talma:40` | old backing read inside `bufGrow` before copy and release; only local `oldData`, freed after copy/state store |
+| `current/lib/cmp/base.talma:73` | post-growth state read in `bufPush`; new backing after growth |
+| `current/lib/cmp/base.talma:83` | post-growth state read in `bufPushBytes`; new backing after growth |
+| `current/src/compiler.talma:96` | terminal output write; handle not grown after extraction |
+| `current/lib/cmp/diag.talma:55` | terminal diagnostic write; handle not grown after extraction |
+| `current/lib/cmp/diag.talma:74` | terminal diagnostic write; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:351` | final buffer-to-tuple name extraction; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:367` | final buffer-to-tuple name extraction; handle not grown after extraction |
+| `current/lib/cmp/lexer.talma:273` | final `TString` payload extraction at string close; handle not grown after extraction |
+| `current/lib/cmp/loader.talma:119` | final encoded-id `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/loader.talma:135` | final mangled name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/loader.talma:415` | final error-detail `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/loader.talma:445` | terminal path read passed to `mlTryReadZ`; handle discarded after read |
+| `current/lib/cmp/loader.talma:559` | final label `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/mono.talma:250` | final mangled name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/mono.talma:524` | final mangled constructor `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/names.talma:61` | final tag-name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/names.talma:73` | final drop-name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/names.talma:80` | final constructor-name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/names.talma:108` | final accessor-name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/parser.talma:114` | final `SByteList` payload extraction; handle not grown after extraction |
+| `current/lib/cmp/prelude.talma:267` | terminal fresh-name check; on collision a new buffer is allocated in the recursive call, the old handle is not grown |
+| `current/lib/cmp/rc.talma:886` | final temporary-name `(ptr,len)` tuple; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:906` | final temporary-name `(ptr,len)` tuple; handle not grown after extraction |
+
+Counts: 3 base-internal sites (1 copy/release read, 2 post-growth reads) and 21
+caller sites (4 terminal writes/reads, 17 escaped final pointer/slice
+extractions). Every caller site is the terminal use of the handle; none keeps
+the extracted pointer in a live variable across a later `bufPush`,
+`bufPushBytes`, or `bufGrow` call on the same handle.
+
+### `listData` extraction sites (19)
+
+| site | classification |
+|---|---|
+| `current/lib/cmp/base.talma:246` | old backing read inside `listGrow` before copy and release; only local `oldData`, freed after copy/state store |
+| `current/lib/cmp/base.talma:256` | post-growth state read in `listPush`; new backing after growth |
+| `current/lib/cmp/elab.talma:544` | final switch-case list into `tSwitch`; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:801` | final match-case list into `tSwitch`; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:823` | final tuple-element list into `tTuple`; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:864` | final builtin-arg list into `tBuiltin`; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:935` | final indirect-call arg list; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:952` | final tail-indirect-call arg list; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:953` | final indirect-call arg list; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:973` | final tail-call arg list; handle not grown after extraction |
+| `current/lib/cmp/elab.talma:974` | final call arg list; handle not grown after extraction |
+| `current/lib/cmp/names.talma:114` | final `SList` payload extraction; handle not grown after extraction |
+| `current/lib/cmp/parser.talma:91` | final `SList` payload extraction; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:190` | final rewritten case list; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:223` | final rewritten case list; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:705` | final rewritten case list; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:751` | final rewritten case list; handle not grown after extraction |
+| `current/lib/cmp/rc.talma:1292` | final rewritten case list; handle not grown after extraction |
+| `current/lib/cmp/reuse.talma:452` | final transmuted case list; handle not grown after extraction |
+
+Counts: 2 base-internal sites (1 copy/release read, 1 post-growth read) and 17
+caller finalization sites; no caller stores a `listData` pointer while the
+list handle remains open for later growth.
+
+### `bufPushBytes` source-alias sites (19 call sites)
+
+| site | source pointer classification |
+|---|---|
+| `current/lib/cmp/diag.talma:39` | `mlDiagState` label pointer, distinct from destination diagnostic buffer |
+| `current/lib/cmp/diag.talma:71` | error-detail pointer, distinct from destination diagnostic buffer |
+| `current/lib/cmp/emit.talma:56` | wrapper forwarding caller slice; all 7 callers pass source-ident/data pointers, not `cwBuf` backing |
+| `current/lib/cmp/loader.talma:131` | encoded-module-id slice, distinct from destination name buffer |
+| `current/lib/cmp/loader.talma:134` | source identifier slice, distinct from destination name buffer |
+| `current/lib/cmp/loader.talma:384` | root directory pointer from module context, distinct from destination path buffer |
+| `current/lib/cmp/loader.talma:389` | module-id slice, distinct from destination path buffer |
+| `current/lib/cmp/loader.talma:396` | module-id slice, distinct from fresh label buffer |
+| `current/lib/cmp/loader.talma:412` | module-id slice, distinct from fresh detail buffer |
+| `current/lib/cmp/loader.talma:426` | root directory slice, distinct from growing detail buffer |
+| `current/lib/cmp/mono.talma:224` | `Surface` ident slice, distinct from destination mangling buffer |
+| `current/lib/cmp/mono.talma:232` | `Surface` ident slice, distinct from destination mangling buffer |
+| `current/lib/cmp/mono.talma:248` | source name slice, distinct from fresh mangling buffer |
+| `current/lib/cmp/mono.talma:522` | source constructor-name slice, distinct from fresh mangling buffer |
+| `current/lib/cmp/names.talma:45` | source slice tail after first byte, distinct from destination name buffer |
+| `current/lib/cmp/names.talma:52` | source slice tail after first byte, distinct from destination name buffer |
+| `current/lib/cmp/names.talma:60` | source variant-name slice, distinct from fresh tag-name buffer |
+| `current/lib/cmp/names.talma:72` | source type-name slice, distinct from fresh drop-name buffer |
+| `current/lib/cmp/rc.talma:885` | source name slice, distinct from fresh temporary-name buffer |
+
+Counts: 19 call sites across 7 files. No call site passes
+`(bufData b)` of the destination handle as `src`; therefore `bufPushBytes`
+never reads a source slice that `bufGrow` just freed. Callers that pass a
+previous synthesized buffer's final pointer (for example a name from
+`mlEncodeId`) pass a different buffer's final backing, not the destination's
+old backing.
+
+### Conclusion
+
+The audit conclusion is no live raw `bufData` or `listData` alias to old backing survives a growth on
+the same handle. The 5 base-internal sites are the copy/release reads and
+post-growth state reads; the 38 caller extraction sites are terminal
+finalizations or reads after which the handle is not grown; the 19
+`bufPushBytes` call sites use source pointers distinct from the destination
+handle. The audit finds 0 live-alias sites and 0 source-alias sites. A live
+alias would have required either a caller binding `bufData`/`listData` before a
+later growth on the same handle, or a `bufPushBytes` call with `src` inside the
+destination's old backing; neither pattern occurs in the audited source.
+
+## Fixture and release evidence
+
+Fixture `current/test/k20_growth_ownership.talma` exercises empty buffer, single
+buffer, repeated buffer growth (20 single-byte pushes), repeated `bufPushBytes`
+growth (3+3+3 bytes), empty list, single list, and repeated list growth (20
+pushes). All initial capacities are at least 1; cap-0 growth is excluded. It
+checks final content, `bufLen`/`listLen`, `listGet`, and same-handle equality
+after growth, prints `K20 GROWTH OK`, and exits 0. The expected child totals
+are malloc=26, free=12, live=14 (12 growth releases = 5 buffer + 2
+`bufPushBytes` + 5 list growths).
+
+Runner `current/test/k20_growth_release.py` builds the selected seed compiler,
+compiles the fixture against the selected lib under an LD_PRELOAD malloc/free
+interposer, and validates content, handle equality, release count, and zero
+invalid/double free. It runs Valgrind `--leak-check=no` on the fixture binary.
+
+`(measured)` Parent `tiers/talma_k19/frozen.clif` with
+`tiers/talma_k19/lib` and `--expect-fail`: output `K20 GROWTH OK`, exit 0,
+malloc=26 free=0 live=26 invalid_free=0 double_free=0, release assertion
+failed as expected. Child `current/frozen.clif` with `current/lib` and
+`--expect-pass`: output `K20 GROWTH OK`, exit 0, malloc=26 free=12 live=14
+invalid_free=0 double_free=0, release assertion passed. Fault compiler built
+from current compiler source with the two `(let _ (free oldData)` calls in
+`base.talma` replaced by `(let _ 0)`: child fixture malloc=26 free=0 live=26,
+release assertion failed as expected. Valgrind on the child fixture reports
+`VALGRIND status=ran tool=valgrind-3.28.1 args=--leak-check=no
+invalid_access=none errors=0 contexts=0 leak_check=no
+leak_cleanliness=not_asserted`.
+
+Exact commands:
+
+```sh
+python3 -B current/test/k20_growth_release.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --expect-fail
+python3 -B current/test/k20_growth_release.py --root "$PWD" --seed current/frozen.clif --lib current/lib --expect-pass
+```
+
+## Before and after compiler evidence
+
+### Multi-compile fixed-input series
+
+Instrument: `current/test/multi_compile.py` with the fixed input
+`current/test/k14_select_probe.talma` sha256
+`c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`, one
+warm-up plus N=6 measured cycles, two independent runs, fixed 33-character
+scratch root, `LC_ALL=C`, libc malloc/free interposer, and bounded Valgrind
+`--leak-check=no` on cycles 0..2.
+
+`(measured)` Before, parent `tiers/talma_k19/frozen.clif` with
+`tiers/talma_k19/lib`:
+
+| cycle | malloc | free | live | live_delta | live_requested_bytes | live_bytes_delta | peak_requested_bytes | peak_rss_kib |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 27169 | 0 | 27169 | 0 | 987664 | 0 | 987664 | 35628 |
+| 1 | 54338 | 0 | 54338 | 27169 | 1975328 | 987664 | 1975328 | 36908 |
+| 2 | 81507 | 0 | 81507 | 54338 | 2962992 | 1975328 | 2962992 | 38188 |
+| 3 | 108676 | 0 | 108676 | 81507 | 3950656 | 2962992 | 3950656 | 39468 |
+| 4 | 135845 | 0 | 135845 | 108676 | 4938320 | 3950656 | 4938320 | 40748 |
+| 5 | 163014 | 0 | 163014 | 135845 | 5925984 | 4938320 | 5925984 | 42028 |
+| 6 | 190183 | 0 | 190183 | 163014 | 6913648 | 5925984 | 6913648 | 43308 |
+
+Before output equality all 7 cycles match production and cycle 1 sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes); zero invalid/double free; `series_identical=yes`; control peak RSS
+spread 248 KiB; Valgrind `invalid_access=reported errors=63 contexts=5`
+(`63 errors from 5 contexts`).
+
+`(measured)` After, child `current/frozen.clif` with `current/lib`:
+
+| cycle | malloc | free | live | live_delta | live_requested_bytes | live_bytes_delta | peak_requested_bytes | peak_rss_kib |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 27169 | 62 | 27107 | 0 | 944240 | 0 | 958944 | 43940 |
+| 1 | 54338 | 124 | 54214 | 27107 | 1888480 | 944240 | 1903184 | 45220 |
+| 2 | 81507 | 186 | 81321 | 54214 | 2832720 | 1888480 | 2847424 | 46244 |
+| 3 | 108676 | 248 | 108428 | 81321 | 3776960 | 2832720 | 3791664 | 47524 |
+| 4 | 135845 | 310 | 135535 | 108428 | 4721200 | 3776960 | 4735904 | 48804 |
+| 5 | 163014 | 372 | 162642 | 135535 | 5665440 | 4721200 | 5680144 | 50084 |
+| 6 | 190183 | 434 | 189749 | 162642 | 6609680 | 5665440 | 6624384 | 51108 |
+
+After output equality all 7 cycles match production and cycle 1 sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes); zero invalid/double free; `series_identical=yes`; control peak RSS
+spread 40 KiB; Valgrind `invalid_access=reported errors=63 contexts=5`
+(pre-existing compiler field-read paths, same context count as before).
+Per-cycle release: free count rises by 62 blocks and freed requested bytes by
+43424 bytes on every compile cycle (cycle 6 free=434 = 7 x 62 including
+warm-up); live growth per cycle drops from 27169 to 27107 blocks and from
+987664 to 944240 requested bytes. `OUTCOME T-C3=not met
+reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread,valgrind_invalid_access_reported`.
+The outcome records that no target is marked met.
+
+### Self-compile exit-heap attribution
+
+Instrument: `current/test/heap_attribution.py` with the fixed 33-character
+scratch root, libc malloc/free interposer, no Valgrind.
+
+| run | malloc | free | live | requested_bytes | freed_requested_bytes | live_requested_bytes | size classes | caller symbols |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| before `tiers/talma_k19/frozen.clif` + k19 lib/source | 2468649 | 56 | 2468593 | 88864584 | 2240 | 88862344 | 72 | 169 |
+| after `current/frozen.clif` + current lib/source | 2468146 | 9239 | 2458907 | 88876856 | 3952256 | 84924600 | 70 | 169 |
+
+Both runs partition live blocks and live requested bytes exactly across size
+classes and caller symbols with `unknown_blocks=0 unknown_bytes=0`; the
+changed run has caller live `listGrow` 7334 blocks (2071808 bytes) and
+`bufGrow` 185 blocks (2133152 bytes) versus before 8875 (3648704 bytes) and
+305 (4250624 bytes).
+
+Cross-pair reconciliation (same instrument and conditions):
+
+| seed runtime | source/lib tree | malloc | free | live | requested_bytes | freed_requested_bytes | live_requested_bytes |
+|---|---|---:|---:|---:|---:|---:|---:|
+| k19 | k19 | 2468649 | 56 | 2468593 | 88864584 | 2240 | 88862344 |
+| k20 | k19 | 2468649 | 9236 | 2459413 | 88864584 | 3951904 | 84912680 |
+| k19 | k20 | 2468146 | 56 | 2468090 | 88876856 | 2240 | 88874616 |
+| k20 | k20 | 2468146 | 9239 | 2458907 | 88876856 | 3952256 | 84924600 |
+
+Release count versus candidate 1 upper bound: the proposal bound is up to
+9180 blocks (305 `bufGrow` + 8875 `listGrow`) and up to 7899328 bytes
+(4250624 + 3648704). On identical k19 source, the k20 runtime frees
+9236 - 56 = 9180 blocks (equal to the block upper bound) and
+3951904 - 2240 = 3949664 requested bytes (below the byte upper bound). On the
+current k20 source tree, the child frees 9239 - 56 = 9183 blocks and
+3952256 - 2240 = 3950016 bytes; the extra 3 blocks are the measured source
+text effect on growth calls (k20 runtime with current source 9239 free versus
+k20 runtime with k19 source 9236 free), and both block and byte releases stay
+inside the recorded bound once that source delta is stated. The before-to-after
+live reduction is 2468593 - 2458907 = 9686 blocks = 9183 released blocks + 503
+fewer net allocations; the 503 difference is measured from the source-text
+cross-pair (k19 runtime with current source malloc 2468146 versus 2468649),
+not attributed to release.
+
+## Valgrind and instrument limits
+
+Bounded Valgrind `--leak-check=no` on the growth fixture binary is clean
+(0 errors from 0 contexts). Multi-compile Valgrind `--leak-check=no` on cycles
+0..2 reports 63 errors from 5 contexts, the same pre-existing invalid-read
+context count as k19, with no new invalid access or double-free in the changed
+path; the interposer reports zero invalid free and zero double free on all 14
+driver cycles (7 before, 7 after). Compiler-binary Valgrind is not a leak-check
+instrument; `--leak-check=no` cannot assert leak cleanliness.
+
+Instrument limits: the libc `malloc`/`free` interposer sees only libc
+`malloc` and `free` calls and requested bytes; it does not intercept `calloc`,
+`realloc`, `mmap`, or non-libc storage, cannot see overreads, and cannot
+measure phase time. Caller attribution uses the nearest preceding ELF text
+symbol, merges inlined or tail-called sites, and has no call stack or DWARF.
+Peak RSS includes loader, runtime, and the interposer table. The compilers
+carry pre-existing invalid field-read paths reported by Valgrind. Measurements
+are single-host single-session; the fixed 33-character scratch root fixes
+argument lengths so buffer-growth counts are comparable across runs. Cross-pair
+runs use the same staged fixed-length paths and selected seed/lib/source args.
+
+## Outcome, findings, and falsifier
+
+`OUTCOME T-C3=not met`. The release is 9180 blocks on identical source and 9183
+blocks on the current source tree, far below the replacement T-C3 requirement
+of returning live blocks and live requested bytes to the post-warm-up baseline
+with zero per-cycle growth, stable peaks, output equality, validity, positive
+allocation, and closed persistent-state enumeration. `T-C4` remains dropped
+from the active target table. `F049` and `F070` remain `carried` open debt with
+their historical k1/k18 text, source keys, carried-disposition prefix,
+instrument limits, falsifier, and decision request preserved; k20 adds the
+measured release evidence. `F079` remains resolved with `closure:3`; `rows=79`
+and `closure=3` are retained.
+
+Falsifier: a live raw alias found by the audit or a new invalid access,
+double-free, content mismatch, or output difference after release; a measured
+release outside the candidate 1 bound after the stated source delta;
+`clif_A != clif_B` under the immediate-parent protocol (runtime-only source
+allowlist violation) or `clif_B != clif_C`; a fault compiler with the two
+`free oldData` calls removed that passes the release assertion; an inherited
+pin, assertion, or fault arm weakened; or any marked-met claim without the
+recorded measurement and conditions.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k19.
+"""Static pre-application performance milestone policy checker for talma_k20.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -397,6 +397,124 @@ K19_RECORD_TOKENS = (
     "no timing threshold", "no CI timing assertion",
 )
 
+K20_MILESTONE_TOKENS = (
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k20_growth_ownership.talma",
+    "current/test/k20_growth_release.py",
+    "current/test/k20_growth_policy.py", "K20 GROWTH POLICY OK",
+    "K20a", "K20b", "K20c", "K20d",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "base-only source allowlist", "candidate 1",
+    "frees old backing blocks", "malloc=26 free=0 live=26",
+    "malloc=26 free=12 live=14", "fault compiler",
+    "2468649", "56", "2468593", "88864584", "2240", "88862344",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "9180", "9183", "3949664", "3950016",
+    "163014", "5925984", "162642", "5665440", "434", "43424",
+    "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met", "F049", "F070", "carried",
+    "rows=79", "closure=3", "F079", "resolved",
+    "LICENSE POLICY OK", "BUFFER RELEASE POLICY OK",
+    "MULTI_COMPILE POLICY OK", "no timing threshold",
+    "no CI timing assertion",
+)
+K20_BASELINE_SECTIONS = (
+    "## talma_k20 candidate 1 growth release baseline",
+)
+K20_BASELINE_TOKENS = (
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k20_growth_ownership.talma",
+    "current/test/k20_growth_release.py",
+    "current/test/k20_growth_policy.py", "K20 GROWTH POLICY OK",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "1351823",
+    "9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "base-only source allowlist", "bufData", "listData", "bufPushBytes",
+    "0 live-alias", "0 source-alias",
+    "malloc=26 free=0 live=26", "malloc=26 free=12 live=14",
+    "fault compiler", "errors=0 contexts=0", "--leak-check=no",
+    "27169", "62", "27107", "190183", "434", "189749", "162642",
+    "987664", "944240", "6913648", "6609680", "5665440",
+    "43424", "958944", "43940", "43308", "51108",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "no new invalid access",
+    "2468649", "2468593", "88864584", "2240", "88862344",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "72 size classes", "70 size classes", "169 caller symbols",
+    "unknown_blocks=0 unknown_bytes=0", "9180", "9183",
+    "3949664", "3950016", "7899328", "503",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "F079", "resolved",
+    "rows=79", "closure=3", "single-host single-session",
+)
+K20_PROGRESS_SECTIONS = (
+    "## talma_k20 candidate 1 release outcomes",
+)
+K20_PROGRESS_TOKENS = (
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "K20a", "K20b", "K20c", "K20d", "K20 GROWTH POLICY OK",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k20_growth_ownership.talma",
+    "current/test/k20_growth_release.py",
+    "current/test/k20_growth_policy.py",
+    "base-only source allowlist",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "bufData", "listData", "bufPushBytes", "0 live-alias", "0 source-alias",
+    "malloc=26 free=0 live=26", "malloc=26 free=12 live=14",
+    "fault compiler", "2468649", "56", "2468593", "88864584",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "9180", "9183", "3949664", "3950016", "7899328",
+    "163014", "5925984", "162642", "5665440", "434", "43424",
+    "63 errors from 5 contexts", "errors=0 contexts=0",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "k1", "k18", "F079", "resolved",
+    "rows=79", "closure=3", "LICENSE POLICY OK",
+    "BUFFER RELEASE POLICY OK", "MULTI_COMPILE POLICY OK",
+    "no timing threshold", "no CI timing assertion",
+)
+K20_RECORD_TOKENS = (
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k20_growth_ownership.talma",
+    "current/test/k20_growth_release.py",
+    "current/test/k20_growth_policy.py", "K20 GROWTH POLICY OK",
+    "K20a", "K20b", "K20c", "K20d",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "base-only source allowlist", "F049", "F070", "carried",
+    "T-C3", "not met", "no target is marked met",
+    "F079", "closure:3", "rows=79",
+    "LICENSE POLICY OK", "BUFFER RELEASE POLICY OK",
+    "MULTI_COMPILE POLICY OK", "no timing threshold",
+    "no CI timing assertion",
+)
+
 K16_BASELINE_SECTIONS = (
     "## talma_k16 ownership temporary closure baseline",
 )
@@ -434,7 +552,7 @@ BASELINE_SECTIONS = (
     "## talma_k12 pure-argument inlining baseline",
     "## talma_k13 masked byte-load peephole baseline",
     "## talma_k14 branchless select lowering baseline",
-) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS + K19_BASELINE_SECTIONS
+) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS + K19_BASELINE_SECTIONS + K20_BASELINE_SECTIONS
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
     "hakim-linux", "Linux 7.3.8-378.current",
@@ -717,7 +835,7 @@ PROGRESS_SECTIONS = (
     "## talma_k14 fire-on-fault and gate evidence",
     "## talma_k14 remaining gaps and next step",
     "## talma_k14 non-claims",
-) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS + K19_PROGRESS_SECTIONS
+) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS + K19_PROGRESS_SECTIONS + K20_PROGRESS_SECTIONS
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
     "tiers/talma_k7/frozen.clif", "1277522",
@@ -1340,6 +1458,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K19_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K20_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1355,6 +1474,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K19_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K20_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1370,6 +1490,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K18_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K19_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K20_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1387,6 +1508,7 @@ def main():
         require_tokens(rel, text, K17_TOKENS)
         require_tokens(rel, text, K18_TOKENS)
         require_tokens(rel, text, K19_RECORD_TOKENS)
+        require_tokens(rel, text, K20_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()

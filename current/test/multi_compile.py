@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multi-compile in-process steady-state measurement driver for talma_k19.
+"""Multi-compile in-process steady-state measurement driver for talma_k20.
 
 Builds the seed compiler, the in-process multi-compile driver, its C cycle
 marker helper, and an LD_PRELOAD libc malloc/free interposer in scratch. Runs
@@ -289,22 +289,32 @@ def host_metadata():
     }
 
 
-def make_fixed_root_symlink(root):
+def make_fixed_root_symlink(stage):
     base = pathlib.Path("/tmp")
     if not base.is_dir():
         raise MCError("/tmp is not a directory")
     filler_len = FIXED_ROOT_LEN - len("/tmp/")
     if filler_len < 8:
         raise MCError("cannot build fixed-length scratch root path")
-    token = "m19" + secrets.token_hex(16) + str(os.getpid())
+    token = "m20" + secrets.token_hex(16) + str(os.getpid())
     name = token[:filler_len].ljust(filler_len, "x")
     link = pathlib.Path("/tmp/" + name)
     if len(str(link)) != FIXED_ROOT_LEN:
         raise MCError("fixed root path length mismatch")
     if link.exists() or link.is_symlink():
         raise MCError(f"scratch symlink already exists: {link}")
-    os.symlink(str(root), str(link))
+    os.symlink(str(stage), str(link))
     return link
+
+
+def make_stage(scratch, root, seed, lib, source):
+    stage = scratch / "stage"
+    (stage / "current" / "src").mkdir(parents=True)
+    os.symlink(str(root / "current" / "test"), str(stage / "current" / "test"))
+    os.symlink(str(lib), str(stage / "current" / "lib"))
+    os.symlink(str(source), str(stage / "current" / "src" / "compiler.talma"))
+    os.symlink(str(seed), str(stage / "current" / "frozen.clif"))
+    return stage
 
 
 def parse_raw(path):
@@ -398,14 +408,13 @@ def spread_stats(values):
 
 def render_report(meta, root, prod_bytes, prod_sha, input_bytes,
                   run1_rows, run1_series, run2_rows, run2_series,
-                  valgrind_info):
-    seed = root / "current" / "frozen.clif"
-    source = root / "current" / "src" / "compiler.talma"
-    seed_bytes = seed.read_bytes()
-    source_bytes = source.read_bytes()
+                  valgrind_info, seed_bytes, source_bytes,
+                  seed_rel="current/frozen.clif",
+                  lib_rel="current/lib",
+                  source_rel="current/src/compiler.talma"):
     lines = []
     add = lines.append
-    add("talma_k19 multi-compile steady-state baseline report "
+    add("talma_k20 multi-compile steady-state baseline report "
         "(driver in-process compile; LD_PRELOAD libc malloc/free interposer)")
     add(
         "CONDITIONS host={host} kernel={kernel} cpu={cpu} cores={cores} "
@@ -413,13 +422,14 @@ def render_report(meta, root, prod_bytes, prod_sha, input_bytes,
         "caps=compile-4GB-vmem-60s/run-32GB-vmem-60s "
         "cap_root_length={rootlen} warmup={warmup} measured_cycles={measured} "
         "runs=2 driver={driver} helper={mark} interposer=LD_PRELOAD "
-        "seed=current/frozen.clif:{seedlen}:{seedsha} "
-        "source=current/src/compiler.talma:{srclen}:{srcsha} "
+        "seed={seed_rel}:{seedlen}:{seedsha} lib={lib_rel} "
+        "source={source_rel}:{srclen}:{srcsha} "
         "quiet=single-host-single-session".format(
             rootlen=FIXED_ROOT_LEN, warmup=WARMUP_CYCLES,
             measured=MEASURED_CYCLES, driver=DRIVER_REL, mark=MARK_REL,
             seedlen=len(seed_bytes), seedsha=sha256_bytes(seed_bytes),
             srclen=len(source_bytes), srcsha=sha256_bytes(source_bytes),
+            seed_rel=seed_rel, lib_rel=lib_rel, source_rel=source_rel,
             **meta,
         )
     )
@@ -742,16 +752,17 @@ def validate_report_text(text):
     return rows, data
 
 
-def run_measurement(root):
+def run_measurement(root, seed=None, lib=None, source=None):
     asm = root / ASM_REL
-    seed = root / "current" / "frozen.clif"
+    seed = seed if seed is not None else root / "current" / "frozen.clif"
+    lib = lib if lib is not None else root / "current" / "lib"
+    source = source if source is not None else root / "current" / "src" / "compiler.talma"
     driver_src = root / DRIVER_REL
     mark_src = root / MARK_REL
     input_src = root / INPUT_REL
-    lib = root / "current" / "lib"
     for label, path in (
-        ("assembler", asm), ("seed", seed), ("driver", driver_src),
-        ("helper", mark_src), ("input", input_src),
+        ("assembler", asm), ("seed", seed), ("source", source),
+        ("driver", driver_src), ("helper", mark_src), ("input", input_src),
     ):
         if not path.is_file():
             raise MCError(f"missing {label}: {path}")
@@ -769,7 +780,8 @@ def run_measurement(root):
         rc = run_capped(["cc", "-o", seed_bin, seed_o], CAP_COMPILE_AS)
         if rc != 0:
             raise MCError(f"cc seed compiler failed rc={rc}")
-        link = make_fixed_root_symlink(root)
+        stage = make_stage(scratch, root, seed, lib, source)
+        link = make_fixed_root_symlink(stage)
         link_driver = link / DRIVER_REL
         link_input = link / INPUT_REL
         link_lib = link / "current" / "lib"
@@ -909,9 +921,16 @@ def run_measurement(root):
                 "VALGRIND status=skip name=valgrind-invalid-access-check "
                 "reason=valgrind_not_installed"
             )
+        def rel_path(path):
+            try:
+                return path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                return str(path)
         report = render_report(
             meta, root, prod_bytes, prod_sha, input_bytes,
             runs[0][0], runs[0][1], runs[1][0], runs[1][1], valgrind_info,
+            seed.read_bytes(), source.read_bytes(),
+            rel_path(seed), rel_path(lib), rel_path(source),
         )
         validate_report_text(report)
         return report
@@ -926,9 +945,12 @@ def run_measurement(root):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="talma_k19 multi-compile steady-state measurement driver"
+        description="talma_k20 multi-compile steady-state measurement driver"
     )
     ap.add_argument("--root", default=".")
+    ap.add_argument("--seed", default="current/frozen.clif")
+    ap.add_argument("--lib", default="current/lib")
+    ap.add_argument("--source", default="current/src/compiler.talma")
     ap.add_argument("--out", default=None,
                     help="write the rendered report to this path as well as stdout")
     ap.add_argument("--validate-report", default=None,
@@ -955,8 +977,15 @@ def main():
         )
         return 0
     root = pathlib.Path(args.root).resolve()
+
+    def resolve(value):
+        path = pathlib.Path(value)
+        return path if path.is_absolute() else (root / path)
+
     try:
-        report = run_measurement(root)
+        report = run_measurement(
+            root, resolve(args.seed), resolve(args.lib), resolve(args.source)
+        )
     except MCError as exc:
         print(f"MULTI_COMPILE FAIL: {exc}", file=sys.stderr)
         return 1

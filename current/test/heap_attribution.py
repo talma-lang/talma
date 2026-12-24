@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic exit-heap attribution helper for the talma_k18 tier.
+"""Deterministic exit-heap attribution helper for the talma_k20 tier.
 
 Builds the current seed compiler in scratch, runs the compiler self-compile
 under an LD_PRELOAD libc malloc/free interposer that records total counts and
@@ -298,22 +298,31 @@ def host_metadata():
     }
 
 
-def make_fixed_root_symlink(root):
+def make_fixed_root_symlink(stage):
     base = pathlib.Path("/tmp")
     if not base.is_dir():
         raise AttrError("/tmp is not a directory")
     filler_len = FIXED_ROOT_LEN - len("/tmp/")
     if filler_len < 8:
         raise AttrError("cannot build fixed-length scratch root path")
-    token = "t18" + secrets.token_hex(16) + str(os.getpid())
+    token = "t20" + secrets.token_hex(16) + str(os.getpid())
     name = token[:filler_len].ljust(filler_len, "x")
     link = pathlib.Path("/tmp/" + name)
     if len(str(link)) != FIXED_ROOT_LEN:
         raise AttrError("fixed root path length mismatch")
     if link.exists() or link.is_symlink():
         raise AttrError(f"scratch symlink already exists: {link}")
-    os.symlink(str(root), str(link))
+    os.symlink(str(stage), str(link))
     return link
+
+
+def make_stage(scratch, seed, lib, source):
+    stage = scratch / "stage"
+    (stage / "current" / "src").mkdir(parents=True)
+    os.symlink(str(lib), str(stage / "current" / "lib"))
+    os.symlink(str(source), str(stage / "current" / "src" / "compiler.talma"))
+    os.symlink(str(seed), str(stage / "current" / "frozen.clif"))
+    return stage
 
 
 def resolve_symbols(compiler, offsets):
@@ -439,16 +448,19 @@ def build_report(root, report, meta):
     live_bytes = totals["live_requested_bytes"]
     lines = []
     add = lines.append
-    add("talma_k18 exit-heap attribution report (libc malloc/free interposer; no Valgrind)")
+    add("talma_k20 exit-heap attribution report (libc malloc/free interposer; no Valgrind)")
     add(
         "CONDITIONS host={host} kernel={kernel} cpu={cpu} cores={cores} "
         "python={python} cc={cc} caps=compile-4GB-vmem-60s/run-32GB-vmem-60s "
-        "argv_root_length=33 seed={seed_size}:{seed_sha} source={source_sha} "
+        "argv_root_length=33 seed_path={seed_path} "
+        "seed={seed_size}:{seed_sha} lib_path={lib_path} "
+        "source_path={source_path} source={source_sha} "
         "valgrind=not_used".format(
             host=meta["host"], kernel=meta["kernel"], cpu=meta["cpu"],
             cores=meta["cores"], python=meta["python"], cc=meta["cc"],
-            seed_size=report["seed_size"], seed_sha=report["seed_sha"],
-            source_sha=report["source_sha"],
+            seed_path=report["seed_path"], seed_size=report["seed_size"],
+            seed_sha=report["seed_sha"], lib_path=report["lib_path"],
+            source_path=report["source_path"], source_sha=report["source_sha"],
         )
     )
     add(
@@ -684,11 +696,11 @@ def validate_report_text(text):
     return parsed
 
 
-def run_measurement(root):
+def run_measurement(root, seed=None, lib=None, source=None):
     asm = root / ASM_REL
-    seed = root / "current" / "frozen.clif"
-    source = root / "current" / "src" / "compiler.talma"
-    lib = root / "current" / "lib"
+    seed = seed if seed is not None else root / "current" / "frozen.clif"
+    lib = lib if lib is not None else root / "current" / "lib"
+    source = source if source is not None else root / "current" / "src" / "compiler.talma"
     for label, path in (("assembler", asm), ("seed", seed), ("source", source)):
         if not path.is_file():
             raise AttrError(f"missing {label}: {path}")
@@ -715,7 +727,8 @@ def run_measurement(root):
         )
         if rc != 0:
             raise AttrError(f"cc interposer failed rc={rc}")
-        link = make_fixed_root_symlink(root)
+        stage = make_stage(scratch, seed, lib, source)
+        link = make_fixed_root_symlink(stage)
         link_lib = link / "current" / "lib"
         link_src = link / "current" / "src" / "compiler.talma"
         raw = scratch / "raw.txt"
@@ -757,6 +770,11 @@ def run_measurement(root):
         validate_measurement(
             totals, size_blocks, size_bytes, caller_blocks, caller_bytes, live_rows
         )
+        def rel_path(path):
+            try:
+                return path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                return str(path)
         report = {
             "totals": totals,
             "size_blocks": size_blocks,
@@ -766,6 +784,9 @@ def run_measurement(root):
             "seed_size": len(seed_bytes),
             "seed_sha": sha256_bytes(seed_bytes),
             "source_sha": sha256_bytes(source.read_bytes()),
+            "seed_path": rel_path(seed),
+            "lib_path": rel_path(lib),
+            "source_path": rel_path(source),
         }
         text = build_report(root, report, meta)
         validate_report_text(text)
@@ -781,9 +802,14 @@ def run_measurement(root):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="talma_k18 deterministic exit-heap attribution helper"
+        description="talma_k20 deterministic exit-heap attribution helper"
     )
     ap.add_argument("--root", default=".")
+    ap.add_argument("--seed", default="current/frozen.clif")
+    ap.add_argument("--lib", default="current/lib")
+    ap.add_argument("--source", default="current/src/compiler.talma")
+    ap.add_argument("--out", default=None,
+                    help="write the rendered report to this path as well as stdout")
     ap.add_argument("--validate-report", default=None,
                     help="validate a rendered attribution report file without measuring")
     args = ap.parse_args()
@@ -809,8 +835,15 @@ def main():
         )
         return 0
     root = pathlib.Path(args.root).resolve()
+
+    def resolve(value):
+        path = pathlib.Path(value)
+        return path if path.is_absolute() else (root / path)
+
     try:
-        report = run_measurement(root)
+        report = run_measurement(
+            root, resolve(args.seed), resolve(args.lib), resolve(args.source)
+        )
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)
         return 1
@@ -819,6 +852,8 @@ def main():
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)
         return 1
+    if args.out:
+        pathlib.Path(args.out).write_text(report, encoding="utf-8")
     sys.stdout.write(report)
     return 0
 
