@@ -2,22 +2,22 @@
 
 ## Summary
 
-Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (1357044 bytes, sha256 `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7`). Self-compile median wall time 0.171088 s (min 0.167410 s, max 0.173942 s, population variance 2.988e-06), peak RSS 114564 KiB, interposer malloc/free/live/requested bytes 2478444/9296/2469148/89205616. Scaling medians: single-file single M=250=0.005534 s, single M=500=0.012266 s, single M=1000=0.033775 s; modules modules K=10 per=25=0.005269 s, modules K=20 per=25=0.010333 s, modules K=40 per=25=0.025062 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session best-of-9 measurements; no timing pass/fail threshold is asserted and no performance claim is made beyond the recorded measurements.
+Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (1357044 bytes, sha256 `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7`). Self-compile median wall time 0.171075 s (min 0.169948 s, max 0.174620 s, population variance 2.994e-06), peak RSS 114432 KiB, interposer malloc/free/live/requested bytes 2478444/9296/2469148/89205616. Scaling medians: single-file single M=250=0.005400 s, single M=500=0.012244 s, single M=1000=0.033477 s; modules modules K=10 per=25=0.005134 s, modules K=20 per=25=0.010395 s, modules K=40 per=25=0.024459 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session best-of-9 measurements; no timing pass/fail threshold is asserted and no performance claim is made beyond the recorded measurements.
 
 | metric | value |
 |---|---|
-| self-compile median wall time (s) | 0.171088 |
-| self-compile peak RSS (KiB) | 114564 |
+| self-compile median wall time (s) | 0.171075 |
+| self-compile peak RSS (KiB) | 114432 |
 | self-compile malloc count | 2478444 |
 | self-compile free count | 9296 |
 | self-compile live count | 2469148 |
 | self-compile requested bytes | 89205616 |
-| single M=250 median (s) | 0.005534 |
-| single M=500 median (s) | 0.012266 |
-| single M=1000 median (s) | 0.033775 |
-| modules K=10 per=25 median (s) | 0.005269 |
-| modules K=20 per=25 median (s) | 0.010333 |
-| modules K=40 per=25 median (s) | 0.025062 |
+| single M=250 median (s) | 0.005400 |
+| single M=500 median (s) | 0.012244 |
+| single M=1000 median (s) | 0.033477 |
+| modules K=10 per=25 median (s) | 0.005134 |
+| modules K=20 per=25 median (s) | 0.010395 |
+| modules K=40 per=25 median (s) | 0.024459 |
 | seed | `current/frozen.clif` (1357044 bytes, sha256 `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0`) |
 | source | `current/src/compiler.talma` (sha256 `12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7`) |
 | record | `current/COMPILER_BENCHMARK.md` |
@@ -46,7 +46,7 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | warm-up | 1 |
 | timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |
 | quiet check | machine quiet at start (no process above 5% CPU) |
-| empty-process floor | 0.000787 s (empty C process, best of 9) |
+| empty-process floor | 0.000784 s (empty C process, best of 9) |
 | peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |
 | allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |
 | parent seed | `tiers/talma_k14/frozen.clif` |
@@ -57,15 +57,15 @@ Command: `<compiler> -I current/lib current/src/compiler.talma`; output captured
 
 | workload | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | seed equality |
 |---|---:|---:|---:|---:|---:|---|---|
-| self-compile | 0.167410 | 0.171088 | 0.173942 | 2.988e-06 | 1357044 | `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0` | equal (`cmp` exit 0) |
+| self-compile | 0.169948 | 0.171075 | 0.174620 | 2.994e-06 | 1357044 | `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0` | equal (`cmp` exit 0) |
 
-Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 114564 KiB for `self-compile`.
+Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 114432 KiB for `self-compile`.
 
 Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): `malloc=2478444 free=9296 live=2469148 requested_bytes=89205616`.
 
 | metric | value |
 |---|---:|
-| peak RSS (KiB) | 114564 |
+| peak RSS (KiB) | 114432 |
 | malloc count | 2478444 |
 | free count | 9296 |
 | live count | 2469148 |
@@ -77,11 +77,11 @@ Fixture shape: 250, 500, and 1000 chained definitions in one root file; each fix
 
 | fixture | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---|---:|
-| single M=250 | 250 | 0.005300 | 0.005534 | 0.005901 | 3.653e-08 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
-| single M=500 | 500 | 0.011793 | 0.012266 | 0.012546 | 7.002e-08 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 2.22x |
-| single M=1000 | 1000 | 0.033000 | 0.033775 | 0.034033 | 1.680e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 2.75x |
+| single M=250 | 250 | 0.005161 | 0.005400 | 0.005653 | 2.860e-08 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
+| single M=500 | 500 | 0.011828 | 0.012244 | 0.012863 | 1.206e-07 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 2.27x |
+| single M=1000 | 1000 | 0.032554 | 0.033477 | 0.034593 | 5.627e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 2.73x |
 
-Step median ratios: single M=250->single M=500: 2.22x; single M=500->single M=1000: 2.75x.
+Step median ratios: single M=250->single M=500: 2.27x; single M=500->single M=1000: 2.73x.
 
 ## Scaling: modules
 
@@ -89,11 +89,11 @@ Fixture shape: K=10, 20, and 40 modules of per=25 definitions each (total 250, 5
 
 | fixture | modules | per module | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| modules K=10 per=25 | 10 | 25 | 250 | 0.005088 | 0.005269 | 0.005627 | 2.416e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
-| modules K=20 per=25 | 20 | 25 | 500 | 0.009897 | 0.010333 | 0.010716 | 7.381e-08 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 1.96x |
-| modules K=40 per=25 | 40 | 25 | 1000 | 0.024885 | 0.025062 | 0.025745 | 9.443e-08 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.43x |
+| modules K=10 per=25 | 10 | 25 | 250 | 0.005052 | 0.005134 | 0.005439 | 1.395e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
+| modules K=20 per=25 | 20 | 25 | 500 | 0.009903 | 0.010395 | 0.010897 | 1.047e-07 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 2.02x |
+| modules K=40 per=25 | 40 | 25 | 1000 | 0.023788 | 0.024459 | 0.024719 | 8.110e-08 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.35x |
 
-Step median ratios: modules K=10 per=25->modules K=20 per=25: 1.96x; modules K=20 per=25->modules K=40 per=25: 2.43x.
+Step median ratios: modules K=10 per=25->modules K=20 per=25: 2.02x; modules K=20 per=25->modules K=40 per=25: 2.35x.
 
 ## Output equality
 
@@ -107,18 +107,18 @@ Parent seed `tiers/talma_k14/frozen.clif` (1338739 bytes, sha256 `032c45b862de2a
 
 | metric | parent | child | delta (child-parent) | relative |
 |---|---:|---:|---:|---:|
-| self-compile median wall time (s) | 0.186093 | 0.171088 | -0.015005 | -8.06% |
-| self-compile peak RSS (KiB) | 118348 | 114564 | -3784 | -3.20% |
+| self-compile median wall time (s) | 0.188165 | 0.171075 | -0.017090 | -9.08% |
+| self-compile peak RSS (KiB) | 118740 | 114432 | -4308 | -3.63% |
 | self-compile malloc | 2489230 | 2478444 | -10786 | -0.43% |
 | self-compile free | 55 | 9296 | 9241 | +16801.82% |
 | self-compile live | 2489175 | 2469148 | -20027 | -0.80% |
 | self-compile requested_bytes | 89250400 | 89205616 | -44784 | -0.05% |
-| single M=250 median (s) | 0.005288 | 0.005534 | 0.000246 | +4.65% |
-| single M=500 median (s) | 0.012159 | 0.012266 | 0.000107 | +0.88% |
-| single M=1000 median (s) | 0.036322 | 0.033775 | -0.002546 | -7.01% |
-| modules K=10 per=25 median (s) | 0.005373 | 0.005269 | -0.000105 | -1.95% |
-| modules K=20 per=25 median (s) | 0.010385 | 0.010333 | -0.000051 | -0.50% |
-| modules K=40 per=25 median (s) | 0.026799 | 0.025062 | -0.001737 | -6.48% |
+| single M=250 median (s) | 0.005489 | 0.005400 | -0.000089 | -1.62% |
+| single M=500 median (s) | 0.012686 | 0.012244 | -0.000442 | -3.49% |
+| single M=1000 median (s) | 0.036952 | 0.033477 | -0.003475 | -9.40% |
+| modules K=10 per=25 median (s) | 0.005299 | 0.005134 | -0.000165 | -3.11% |
+| modules K=20 per=25 median (s) | 0.010594 | 0.010395 | -0.000199 | -1.88% |
+| modules K=40 per=25 median (s) | 0.027083 | 0.024459 | -0.002624 | -9.69% |
 
 ## Instrument limits
 
