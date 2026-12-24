@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k20 candidate 1 release tier.
+"""Static and report policy checker for the talma_k22 invalid-read triage tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -57,6 +57,30 @@ BASELINE_SECTIONS = (
     "## Falsifier",
     "## talma_k20 candidate 1 growth release baseline",
     "## talma_k21 output and source-buffer release baseline",
+    "## talma_k22 invalid-read guard-fix multi-compile baseline",
+)
+K22_BASELINE_TOKENS = (
+    "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
+    "73 pinned sha256 rows", "75 retained tiers", "76 files",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "current/test/k22_valgrind_policy.py",
+    "K22 VALGRIND TRIAGE OK", "K22 INVALID READ POLICY OK",
+    "1357044",
+    "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0",
+    "1355646",
+    "618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334",
+    "30772 errors from 52 contexts", "30811 errors from 52 contexts",
+    "0 errors from 0 contexts", "63 errors from 5 contexts",
+    "2474395", "9276", "2465119", "89077216", "7688592", "81388624",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "16491",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "OUTCOME T-C3=not met",
+    "reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread",
+    "27171", "62", "27109", "190197", "464", "189733",
+    "162624", "5075568",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
 )
 K21_BASELINE_TOKENS = (
     "talma_k21", "talma_k20", "tiers/talma_k20/", "copy identity 71/71",
@@ -226,6 +250,7 @@ def check_static(root):
     require_tokens(BASELINE, baseline, BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, (REPLACEMENT_TARGET,))
     require_tokens(BASELINE, baseline, K21_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K22_BASELINE_TOKENS)
 
     milestone = read(root, MILESTONE)
     if MET_CLAIM_PATTERN.search(milestone):
@@ -481,6 +506,19 @@ def validate_report_text(text):
     outcome = next(l for l in lines if l.startswith("OUTCOME "))
     if "T-C3=not met" not in outcome:
         fail("OUTCOME is not T-C3=not met on the baseline report")
+    if re.search(r"\bstatus=ran\b", vg):
+        if "invalid_access=reported" in vg:
+            if "errors=63 contexts=5" not in vg:
+                fail("VALGRIND reported invalid access counts differ from 63/5")
+            if "valgrind_invalid_access_reported" not in outcome:
+                fail("OUTCOME missing valgrind_invalid_access_reported reason")
+        elif "invalid_access=none" in vg:
+            if "errors=0 contexts=0" not in vg:
+                fail("VALGRIND reports invalid_access=none with nonzero counts")
+            if "valgrind_invalid_access_reported" in outcome:
+                fail("OUTCOME keeps valgrind_invalid_access_reported with clean Valgrind")
+        else:
+            fail("VALGRIND ran line missing invalid_access field")
     limits = next(l for l in lines if l.startswith("INSTRUMENT_LIMITS "))
     for token in (
         "libc-malloc/free-only", "cannot_see=", "--leak-check=no",

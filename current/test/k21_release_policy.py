@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k21 output and source-buffer release.
+"""Static policy checker for the retained talma_k21 output and source-buffer release.
 
 Checks the k21 release record current/OWNERSHIP_RELEASE.md (sections, lifetime
 proof tokens, measured evidence, no positive T-C3 met claim), the three-file
@@ -226,21 +226,25 @@ def check_record(record):
 
 def check_rotation_and_sources(root):
     current = root / "current"
+    k21 = root / "tiers" / "talma_k21"
     current_files = sorted(p for p in current.rglob("*") if p.is_file())
-    if len(current_files) != 73:
-        fail(f"current file count is {len(current_files)} expected 73")
-    names = {p.relative_to(current).as_posix() for p in current_files}
+    if len(current_files) != 76:
+        fail(f"current file count is {len(current_files)} expected 76")
+    k21_files = sorted(p for p in k21.rglob("*") if p.is_file())
+    if len(k21_files) != 73:
+        fail(f"retained k21 file count is {len(k21_files)} expected 73")
+    names = {p.relative_to(k21).as_posix() for p in k21_files}
     for needed in ("test/k21_release.py", "test/k21_release_policy.py"):
         if needed not in names:
-            fail(f"missing new k21 file: current/{needed}")
+            fail(f"missing retained k21 file: tiers/talma_k21/{needed}")
     k20_files = sorted(
         p for p in (root / "tiers" / "talma_k20").rglob("*") if p.is_file()
     )
     if len(k20_files) != 71:
         fail(f"retained tiers/talma_k20 file count is {len(k20_files)} expected 71")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
-    if len(tier_dirs) != 74:
-        fail(f"retained tier count is {len(tier_dirs)} expected 74")
+    if len(tier_dirs) != 75:
+        fail(f"retained tier count is {len(tier_dirs)} expected 75")
     k20_seed = (root / "tiers" / "talma_k20" / "frozen.clif").read_bytes()
     if len(k20_seed) != K20_SEED_SIZE:
         fail(f"retained k20 seed size is {len(k20_seed)}")
@@ -251,11 +255,11 @@ def check_rotation_and_sources(root):
         fail("retained k20 base.talma sha256 differs from recorded k20 base")
     expected = ["src/compiler.talma"] + [
         f"lib/cmp/{p.name}"
-        for p in sorted((current / "lib" / "cmp").glob("*.talma"))
+        for p in sorted((k21 / "lib" / "cmp").glob("*.talma"))
     ]
     changed = []
     for rel in expected:
-        cur = current / rel
+        cur = k21 / rel
         old = root / "tiers" / "talma_k20" / rel
         if not old.is_file():
             fail(f"retained k20 missing compiler file: {rel}")
@@ -268,16 +272,16 @@ def check_rotation_and_sources(root):
     ]
     if sorted(changed) != expected_changed:
         fail(f"k21 compiler source allowlist changed files: {sorted(changed)}")
-    seed = (current / "frozen.clif").read_bytes()
+    seed = (k21 / "frozen.clif").read_bytes()
     if len(seed) != SEED_SIZE:
-        fail(f"current seed size is {len(seed)} expected {SEED_SIZE}")
+        fail(f"k21 seed size is {len(seed)} expected {SEED_SIZE}")
     if hashlib.sha256(seed).hexdigest() != SEED_SHA:
-        fail("current seed sha256 differs from recorded k21 seed")
+        fail("k21 seed sha256 differs from recorded k21 seed")
 
 
 
 def check_current_hashes(root):
-    current = root / "current"
+    current = root / "tiers" / "talma_k21"
     for rel, want in (
         ("src/compiler.talma", SOURCE_SHA),
         ("lib/cmp/loader.talma", LOADER_SHA),
@@ -289,14 +293,14 @@ def check_current_hashes(root):
 
 
 def check_source_tokens(root):
-    base = read(root, "current/lib/cmp/base.talma")
+    base = read(root, "tiers/talma_k21/lib/cmp/base.talma")
     if base.count("(let _ (free oldData)") != 2:
         fail("base.talma free-old site count is not 2")
     if base.count("(let _ (free buf)") != 1:
         fail("base.talma readAllGo growth free site count is not 1")
     if '(extern "free"' not in base:
         fail("base.talma missing free extern")
-    loader = read(root, "current/lib/cmp/loader.talma")
+    loader = read(root, "tiers/talma_k21/lib/cmp/loader.talma")
     for token in (
         "(export mlLoadProgram mlFreeOutputBuffer mlFreeSourceBuffers)",
         "(extern \"free\"",
@@ -309,7 +313,7 @@ def check_source_tokens(root):
     ):
         if token not in loader:
             fail(f"loader.talma missing release token: {token}")
-    compiler = read(root, "current/src/compiler.talma")
+    compiler = read(root, "tiers/talma_k21/src/compiler.talma")
     for token in (
         "(let (forms tgtP tgtL srcs) (mlLoadProgram argc argv)",
         "(let _ (mlFreeOutputBuffer buf)",
@@ -437,9 +441,15 @@ def validate_report_text(text):
             fail(f"release report missing token: {token}")
     if not re.search(r"valgrind_child=\[VALGRIND status=(?:ran [^\]]*|skip name=\S+ reason=\S+[^\]]*)\]", line):
         fail("release report Valgrind result is not ran or a named skip")
-    if "VALGRIND status=ran" in line and "invalid_access=reported" in line:
-        if "errors=63 contexts=5" not in line:
-            fail("release report Valgrind compiler errors/contexts differ from 63/5")
+    if "VALGRIND status=ran" in line:
+        if "invalid_access=none" in line:
+            if "errors=0 contexts=0" not in line:
+                fail("release report clean Valgrind counts differ from 0/0")
+        elif "invalid_access=reported" in line:
+            if "errors=63 contexts=5" not in line:
+                fail("release report Valgrind compiler errors/contexts differ from 63/5")
+        else:
+            fail("release report Valgrind ran line missing invalid_access field")
 
 
 def main():

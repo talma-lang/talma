@@ -194,12 +194,13 @@ def build_parent_compiler(scratch, root):
     return binary
 
 
-def make_fault_tree(scratch, root, name):
+def make_fault_tree(scratch, root, name, source_root=None):
     tree = scratch / f"fault_{name}"
-    shutil.copytree(root / "current" / "src", tree / "src")
-    shutil.copytree(root / "current" / "lib", tree / "lib")
+    base = source_root if source_root is not None else root / "current"
+    shutil.copytree(base / "src", tree / "src")
+    shutil.copytree(base / "lib", tree / "lib")
     (tree / "test").mkdir(parents=True)
-    shutil.copyfile(root / "current" / "test" / "multi_compile_driver.talma",
+    shutil.copyfile(base / "test" / "multi_compile_driver.talma",
                     tree / "test" / "multi_compile_driver.talma")
     compiler = tree / "src" / "compiler.talma"
     driver = tree / "test" / "multi_compile_driver.talma"
@@ -256,7 +257,7 @@ def rel_path(root, path):
 
 
 def run_case(root, parent_seed, parent_lib, parent_driver, seed, lib,
-             source, driver, fault_dir=None):
+             source, driver, fault_dir=None, fault_source_root=None):
     asm = root / ASM_REL
     for label, path in (
         ("assembler", asm), ("parent seed", parent_seed),
@@ -283,10 +284,15 @@ def run_case(root, parent_seed, parent_lib, parent_driver, seed, lib,
             cvg = re.search(r"errors=(\d+) contexts=(\d+)", child_vg)
             if pvg is None or cvg is None:
                 raise ReleaseError("Valgrind summary counts missing")
-            if pvg.groups() != cvg.groups():
+            if pvg.groups() != ("63", "5"):
                 raise ReleaseError(
-                    "Valgrind compiler error/context count changed from "
-                    f"{pvg.group(0)} to {cvg.group(0)}"
+                    "parent k20 fixed-input Valgrind counts differ from 63/5: "
+                    f"{pvg.group(0)}"
+                )
+            if cvg.groups() != ("0", "0"):
+                raise ReleaseError(
+                    "child k22 fixed-input Valgrind counts differ from 0/0: "
+                    f"{cvg.group(0)}"
                 )
         blocks, byte_values = per_cycle_release(child_cycles, parent_cycles)
         if set(blocks) != {RELEASE_BLOCKS} or set(byte_values) != {RELEASE_BYTES}:
@@ -302,7 +308,7 @@ def run_case(root, parent_seed, parent_lib, parent_driver, seed, lib,
         parent_bin = build_parent_compiler(scratch, root)
         fault_summary = {}
         for name in ("output", "source", "all"):
-            tree = make_fault_tree(scratch, root, name)
+            tree = make_fault_tree(scratch, root, name, fault_source_root)
             fault_seed = build_fault_seed(
                 scratch, root, parent_bin, tree, name
             )
@@ -373,6 +379,8 @@ def main():
                     help="write the release report to this path as well as stdout")
     ap.add_argument("--fault-dir", default=None,
                     help="keep the three fault compiler seeds in this directory")
+    ap.add_argument("--fault-source-root", default=None,
+                    help="tree with src/lib/test used to build fault compilers")
     args = ap.parse_args()
     root = pathlib.Path(args.root).resolve()
 
@@ -385,10 +393,15 @@ def main():
         if args.fault_dir is not None:
             fault_dir = pathlib.Path(args.fault_dir)
             fault_dir.mkdir(parents=True, exist_ok=True)
+        fault_source = (
+            resolve(args.fault_source_root)
+            if args.fault_source_root is not None else None
+        )
         report = run_case(
             root, resolve(args.parent_seed), resolve(args.parent_lib),
             resolve(args.parent_driver), resolve(args.seed), resolve(args.lib),
             resolve(args.source), resolve(args.driver), fault_dir,
+            fault_source,
         )
     except ReleaseError as exc:
         print(f"K21 RELEASE FAIL: {exc}", file=sys.stderr)

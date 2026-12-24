@@ -199,9 +199,10 @@
     ((TCall cnp cnl args n)
       (if (iand (icmpEq n 1) (sliceEqCstr cnp cnl (addrOf synthIncRc)))
           (let a (loadI64 args)
-            (if (iand (icmpEq (tagOf a) (tagTVar))
-                      (sliceEq np nl (tVarNp a) (tVarNl a)))
-                1 0))
+            (if (icmpEq (tagOf a) (tagTVar))
+                (if (sliceEq np nl (tVarNp a) (tVarNl a))
+                    1 0)
+                0))
           0))
     (_ 0)))
 
@@ -215,13 +216,15 @@
       ; escapes iff the ALIAS escapes in body. (The bare (tVar np nl) in val position
       ; is the spurious match-scrutinee escape; do not count it.) Any OTHER val: the
       ; original rule (escape iff val escapes the name or body does).
-      (if (iand (icmpEq (tagOf val) (tagTVar))
-                (sliceEq np nl (tVarNp val) (tVarNl val)))
-          (paramEscapesFix body bnp bnl sigs)
-          (if (icmpEq (incAliasOfVar val np nl) 1)
-              (paramEscapesFix body np nl sigs)
-              (ior (paramEscapesFix val np nl sigs)
-                   (paramEscapesFix body np nl sigs)))))
+      (let isAlias (if (icmpEq (tagOf val) (tagTVar))
+                      (if (sliceEq np nl (tVarNp val) (tVarNl val)) 1 0)
+                      0)
+        (if (icmpEq isAlias 1)
+            (paramEscapesFix body bnp bnl sigs)
+            (if (icmpEq (incAliasOfVar val np nl) 1)
+                (paramEscapesFix body np nl sigs)
+                (ior (paramEscapesFix val np nl sigs)
+                     (paramEscapesFix body np nl sigs))))))
     ((TIf cond th el)            (ior (paramEscapesFix cond np nl sigs)
                                   (ior (paramEscapesFix th np nl sigs)
                                        (paramEscapesFix el np nl sigs))))
@@ -268,13 +271,15 @@
   (if (icmpEq i n)
       0
       (let a (loadI64 (iadd args (imul i 8)))
-        (let esc (if (iand (icmpEq (tagOf a) (tagTVar))
-                           (sliceEq np nl (tVarNp a) (tVarNl a)))
-                     ; arg is exactly the param var → escape iff callee borrows-not
-                     (calleeParamEscapes sigs cnp cnl i)
-                     ; larger arg expr → recurse (name escapes by structure)
-                     (paramEscapesFix a np nl sigs))
-          (if esc 1 (paramEscapesFixArgs args n (iadd i 1) np nl sigs cnp cnl))))))
+        (let isArgVar (if (icmpEq (tagOf a) (tagTVar))
+                          (if (sliceEq np nl (tVarNp a) (tVarNl a)) 1 0)
+                          0)
+          (let esc (if (icmpEq isArgVar 1)
+                       ; arg is exactly the param var → escape iff callee borrows-not
+                       (calleeParamEscapes sigs cnp cnl i)
+                       ; larger arg expr → recurse (name escapes by structure)
+                       (paramEscapesFix a np nl sigs))
+            (if esc 1 (paramEscapesFixArgs args n (iadd i 1) np nl sigs cnp cnl)))))))
 
 
 ; Args of an UNKNOWN-disposition site (tuple/builtin/indirect): the name in any
@@ -294,11 +299,13 @@
   (if (icmpEq i n)
       0
       (let a (loadI64 (iadd args (imul i 8)))
-        (let esc (if (iand (icmpEq (tagOf a) (tagTVar))
-                           (sliceEq np nl (tVarNp a) (tVarNl a)))
-                     0
-                     (paramEscapesFix a np nl sigs))
-          (if esc 1 (paramEscapesFixArgsBorrow args n (iadd i 1) np nl sigs))))))
+        (let isArgVar (if (icmpEq (tagOf a) (tagTVar))
+                          (if (sliceEq np nl (tVarNp a) (tVarNl a)) 1 0)
+                          0)
+          (let esc (if (icmpEq isArgVar 1)
+                       0
+                       (paramEscapesFix a np nl sigs))
+            (if esc 1 (paramEscapesFixArgsBorrow args n (iadd i 1) np nl sigs)))))))
 
 
 (defn paramEscapesFixCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64

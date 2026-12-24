@@ -138,12 +138,15 @@
                                        (dropIncVar th np nl)
                                        (dropIncVar el np nl)))
     ((TCall cnp cnl args n)
-      (if (iand (sliceEqCstr cnp cnl (addrOf synthIncRc))
-                (iand (icmpEq n 1)
-                  (let a0 (loadI64 args)
-                    (iand (icmpEq (tagOf a0) (tagTVar))
-                          (sliceEq np nl (tVarNp a0) (tVarNl a0))))))
-          (tVar np nl)
+      (if (sliceEqCstr cnp cnl (addrOf synthIncRc))
+          (if (icmpEq n 1)
+              (let a0 (loadI64 args)
+                (if (icmpEq (tagOf a0) (tagTVar))
+                    (if (sliceEq np nl (tVarNp a0) (tVarNl a0))
+                        (tVar np nl)
+                        (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n))
+                    (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n)))
+              (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n))
           (tCall cnp cnl (dropIncVarArgs args n 0 np nl) n)))
     ((TTailCall cnp cnl args n)
       (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n))
@@ -250,24 +253,28 @@
 ; producer (never a TCall), so for the accessor-call case newVal == the raw TCall.
 (defn m2Decide ((np i64) (nl i64) (val i64) (newVal i64) (body i64)
                   (vt i64) (borrows i64) (be i64)) i64
-  ; base-2: pure rebind of an in-env name
-  (if (iand (icmpEq (tagOf val) (tagTVar))
-            (borrowEnvHas be (tVarNp val) (tVarNl val)))
-      (tuple newVal 1)
-      ; (rec)/elision: heap-accessor call on g ∈ borrowEnv, t borrow-tail-passed-only
-      (if (icmpEq (tagOf val) (tagTCall))
-          (let g (m2AccessorArg val)               ; the (TVar g) arg, or 0
-            (if (icmpEq g 0)
-                (tuple newVal 0)
-                (let slot (accessorSlotOf vt
-                                            (tCallNp val) (tCallNl val))
-                  (if (iand (icmpGt slot 0)
-                       (iand (borrowEnvHas be (tVarNp g) (tVarNl g))
-                             (borrowConsumedOnly body np nl borrows)))
-                      ; ELIDE: raw getField, no inc; binding is alias-safe (rec)
-                      (tuple (tGetField (tVar (tVarNp g) (tVarNl g)) slot) 1)
-                      (tuple newVal 0)))))
-          (tuple newVal 0))))
+  (let vtag (tagOf val)
+    ; base-2: pure rebind of an in-env name
+    (if (icmpEq vtag (tagTVar))
+        (if (borrowEnvHas be (tVarNp val) (tVarNl val))
+            (tuple newVal 1)
+            (tuple newVal 0))
+        ; (rec)/elision: heap-accessor call on g ∈ borrowEnv, t borrow-tail-passed-only
+        (if (icmpEq vtag (tagTCall))
+            (let g (m2AccessorArg val)               ; the (TVar g) arg, or 0
+              (if (icmpEq g 0)
+                  (tuple newVal 0)
+                  (let slot (accessorSlotOf vt
+                                              (tCallNp val) (tCallNl val))
+                    (if (icmpEq (tagOf g) (tagTVar))
+                        (if (iand (icmpGt slot 0)
+                             (iand (borrowEnvHas be (tVarNp g) (tVarNl g))
+                                   (borrowConsumedOnly body np nl borrows)))
+                            ; ELIDE: raw getField, no inc; binding is alias-safe (rec)
+                            (tuple (tGetField (tVar (tVarNp g) (tVarNl g)) slot) 1)
+                            (tuple newVal 0))
+                        (tuple newVal 0)))))
+            (tuple newVal 0)))))
 
 
 ; The single (TVar) argument of a 1-arg call, or 0 if not that shape.
@@ -486,13 +493,16 @@
   (if (icmpEq i n)
       1
       (let a (loadI64 (iadd args (imul i 8)))
-        (if (iand (icmpEq (tagOf a) (tagTVar))
-                  (sliceEq np nl (tVarNp a) (tVarNl a)))
-            ; bare TVar of the name at arg i: eligible iff callee param i is borrow
-            (if (icmpEq (calleeParamEscapes borrows cnp cnl i) 0)
-                (tpboArgs args n (iadd i 1) np nl borrows cnp cnl 1)
-                0)                                   ; owned param → keep inc
-            ; not the bare name here: the name must be ABSENT from this arg
+        (if (icmpEq (tagOf a) (tagTVar))
+            (if (sliceEq np nl (tVarNp a) (tVarNl a))
+                ; bare TVar of the name at arg i: eligible iff callee param i is borrow
+                (if (icmpEq (calleeParamEscapes borrows cnp cnl i) 0)
+                    (tpboArgs args n (iadd i 1) np nl borrows cnp cnl 1)
+                    0)                               ; owned param → keep inc
+                ; not the bare name here: the name must be ABSENT from this arg
+                (if (icmpEq (usedBelow a np nl) 0)
+                    (tpboArgs args n (iadd i 1) np nl borrows cnp cnl seen)
+                    0))
             (if (icmpEq (usedBelow a np nl) 0)
                 (tpboArgs args n (iadd i 1) np nl borrows cnp cnl seen)
                 0)))))
