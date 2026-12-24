@@ -136,9 +136,10 @@ pairs under `valgrind-3.28.1 --leak-check=no`; the report says
 | compiler on k22 source | `30811 errors from 52 contexts` (`TVarNl`, `DataTypeNl`) | `0 errors from 0 contexts` |
 | fixed-input multi-compile driver | `63 errors from 5 contexts` | `0 errors from 0 contexts` |
 | reverted-fix fault compiler on k22 source | `30811 errors from 52 contexts` (pre-fix pattern) | clean pin rejects (`0/0` expected) |
-| compiled probes k8-k14 under `--leak-check=full` | retained parent pins 133/17, 74/14, 70/14, 33/8, 21/5 | 7/7 probes `0 errors from 0 contexts` |
+| compiler binaries on inherited probe inputs under `--leak-check=no` | retained parent pins k9 `133/17`, k11 `74/14`, k12 `70/14`, k13 `33/8`, k14/k16 `21/5` | child k22 `0 errors from 0 contexts` |
+| compiled probe programs k8-k14 under `--leak-check=full` | inherited probe checks assert clean (`0 errors from 0 contexts`) | 7/7 probes `0 errors from 0 contexts` |
 
-Permanent fault arms: K22a has 11 arms (clif_A != clif_B, clif_B != clif_C, inherited active-pass, changed module outside the allowlist, changed allowed-module hash, reverted old guard, extra/missing/swapped current files, changed seed byte, retained k21 pin drift); K22b has 10 policy arms (record token, false met claim, temporary record path, changed allowed source, reverted old guard, extra current file, changed seed byte, findings token, active T-C4 row, docs token); K22c includes the reverted-fix fault compiler and its clean-pin rejection; K22d has 5 arms (mutated k22 docs token, findings token, multi-compile baseline token, benchmark record path, root k22 token). The inherited K9c, K10c, K11c, K12c, K13c, K14c, K16c, K17c/K18c, K20c, and K21c Valgrind comparisons retain their historical parent pins and keep their `+1 error`, `+1 context`, and reverted-child fault arms.
+Permanent fault arms: K22a has 11 arms (clif_A != clif_B, clif_B != clif_C, inherited active-pass, changed module outside the allowlist, changed allowed-module hash, reverted old guard, extra/missing/swapped current files, changed seed byte, retained k21 pin drift); K22b has 10 policy arms (record token, false met claim, temporary record path, changed allowed source, reverted old guard, extra current file, changed seed byte, findings token, active T-C4 row, docs token); K22c includes the reverted-fix fault compiler and its clean-pin rejection; K22d has 5 arms (mutated k22 docs token, findings token, multi-compile baseline token, benchmark record path, root k22 token). Valgrind fault arms by comparison: K9c, K11c, K12c, K13c, K14c, K16c, K17c, K18c, and K21c each carry `+1 error`, `+1 context`, and reverted-child rejection arms when their comparison runs. K10c checks the child `0 errors from 0 contexts` compiler pin with `+1 error`, `+1 context`, and nonzero-child (`63 errors from 5 contexts`) fault arms. K14c also checks the inherited k13 child pin `0 errors from 0 contexts`. K17c and K18c reuse the inherited k14/k16 parent pin `21 errors from 5 contexts` and the child `0 errors from 0 contexts`. K20c compares retained-tier historical multi-compile reports from `tiers/talma_k19` and `tiers/talma_k20` with equality of error/context counts (`$vgb = $vga`); it is not a k22-child comparison and has no Valgrind fault arms.
 
 The `reverted_fix` fault compiler is built in scratch from a copy of the
 current source with `lib/cmp/borrow.talma`, `lib/cmp/rc.talma`, and
@@ -180,19 +181,25 @@ python3 -B current/test/heap_attribution.py --root "$PWD" --out "$SCRATCH/heap_c
 
 ## Inherited pin adaptations
 
-Retained historical parent pins stay unchanged: k9 probe `133 errors from 17
-contexts`, k11 probe `74 errors from 14 contexts`, k12 probe `70 errors from
-14 contexts`, k13 probe `33 errors from 8 contexts`, k14/k16 probes `21 errors
-from 5 contexts`, k8 host-skip comparison, parent k20 self-compile `30729
-errors from 52 contexts` on k20 source and `30772 errors from 52 contexts` on
-k21 source, parent k21 self-compile `30772 errors from 52 contexts` on k21
-source and `30811 errors from 52 contexts` on k22 source, and parent fixed-input
-driver `63 errors from 5 contexts`. Child k22 pins are the measured `0 errors
-from 0 contexts` for k9, k11, k12, k13, k14, k16 probes, both self-compile
-sources, and the fixed-input driver. Each adapted Valgrind comparison keeps its
-`+1 error` and `+1 context` fire-on-fault arms, rejects a reverted-fix child
-when the clean pin is asserted, and preserves its named host-skip pattern when
-Valgrind is unavailable. The inherited k20/k21 current-tier source allowlist,
+Retained compiler-binary parent pins under `--leak-check=no` on the inherited
+probe inputs stay unchanged: k9 probe `133 errors from 17 contexts`, k11 probe
+`74 errors from 14 contexts`, k12 probe `70 errors from 14 contexts`, k13 probe
+`33 errors from 8 contexts`, k14/k16 probes `21 errors from 5 contexts`, k8
+host-skip comparison, parent k20 self-compile `30729 errors from 52 contexts`
+on k20 source and `30772 errors from 52 contexts` on k21 source, parent k21
+self-compile `30772 errors from 52 contexts` on k21 source and `30811 errors
+from 52 contexts` on k22 source, and parent fixed-input driver `63 errors from
+5 contexts`. Child k22 pins are the measured `0 errors from 0 contexts` for k9,
+k11, k12, k13, k14, k16 probes, both self-compile sources, and the fixed-input
+driver. Compiled probe programs are checked separately under
+`--leak-check=full` and assert `0 errors from 0 contexts`. Each adapted
+k22-child Valgrind comparison (K9c, K10c, K11c, K12c, K13c, K14c, K16c, K17c,
+K18c, K21c) keeps `+1 error` and `+1 context` fire-on-fault arms and rejects a
+reverted-fix child when the clean pin is asserted, and each preserves its named
+host-skip pattern when Valgrind is unavailable. K20c is a retained-tier
+historical equality check between `tiers/talma_k19` and `tiers/talma_k20`
+multi-compile reports; it has no k22-child comparison and no Valgrind fault
+arms. The inherited k20/k21 current-tier source allowlist,
 file-count, seed, policy, and fault-arm assertions are retargeted to retained
 `tiers/talma_k20/` and `tiers/talma_k21/` copies so no assertion is lost; the
 K22 arms check the current tree. K20a 11, K20b 8, K20c 12, K20d 9, K21a 14,

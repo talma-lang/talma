@@ -29903,15 +29903,22 @@ k9c_valgrind_skip_check() { # $1 parent summary $2 child summary
   if [ "$1" = "ERROR SUMMARY: 133 errors from 17 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
     return 0
   fi
+  echo "K9C VALGRIND COMPILER FAIL: parent='$1' child='$2'" >&2
   return 1
 }
 k9c_valgrind_compiler_skip "$SCRATCH/k9c_p" "$SCRATCH/k9c_c" || fail "(K9c) compiler-binary Valgrind comparison failed"
 if k9c_valgrind_skip_check "ERROR SUMMARY: 133 errors from 17 contexts" "ERROR SUMMARY: 134 errors from 17 contexts" > "$SCRATCH/k9c_vg_fault1.out" 2>&1; then
   fail "(K9c fault valgrind_host_skip_child) child increased count accepted"
 fi
+grep -Fq 'K9C VALGRIND COMPILER FAIL:' "$SCRATCH/k9c_vg_fault1.out" || fail "(K9c fault valgrind_host_skip_child) missing diagnostic"
 if k9c_valgrind_skip_check "ERROR SUMMARY: 133 errors from 17 contexts" "ERROR SUMMARY: 133 errors from 18 contexts" > "$SCRATCH/k9c_vg_fault2.out" 2>&1; then
   fail "(K9c fault valgrind_host_skip_context) child increased context count accepted"
 fi
+grep -Fq 'K9C VALGRIND COMPILER FAIL:' "$SCRATCH/k9c_vg_fault2.out" || fail "(K9c fault valgrind_host_skip_context) missing diagnostic"
+if k9c_valgrind_skip_check "ERROR SUMMARY: 133 errors from 17 contexts" "ERROR SUMMARY: 133 errors from 17 contexts" > "$SCRATCH/k9c_vg_fault3.out" 2>&1; then
+  fail "(K9c fault valgrind_reverted_child) child equal to parent pin accepted"
+fi
+grep -Fq 'K9C VALGRIND COMPILER FAIL:' "$SCRATCH/k9c_vg_fault3.out" || fail "(K9c fault valgrind_reverted_child) missing diagnostic"
 k9c_probe_correctness_check() { # $1 compiler $2 tag
   k9c_compile_probe "$1" "$2" || return 1
   cmp -s "$K9C_CLIF" "$SCRATCH/k9c_child.clif" || { echo "K9C PROBE FAIL: CLIF differs for $2" >&2; return 1; }
@@ -34798,12 +34805,25 @@ if command -v valgrind >/dev/null 2>&1; then
   [ -s "$SCRATCH/k16c_vgp.log" ] && [ -s "$SCRATCH/k16c_vgc.log" ] || fail "(K17c) inherited compiler-binary Valgrind logs missing"
   psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgp.log" | head -1)
   csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgc.log" | head -1)
-  if [ "$psum" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$csum" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
-    :
-  else
-    fail "(K17c) inherited compiler-binary Valgrind host-skip pins differ: parent=$psum child=$csum"
+  k17c_host_skip_check() { # $1 parent summary $2 child summary
+    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    echo "K17C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
+    return 1
+  }
+  k17c_host_skip_check "$psum" "$csum" || fail "(K17c) inherited compiler-binary Valgrind host-skip pins differ: parent=$psum child=$csum"
+  if k17c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k17c_vg_fault1.out" 2>&1; then
+    fail "(K17c fault valgrind_host_skip_error) +1 error accepted"
   fi
-  info "(K17c) inherited compiled-probe Valgrind clean and compiler-binary host-skip pins preserved (parent=$psum child=$csum)"
+  grep -Fq 'K17C COMPILER HOST SKIP FAIL:' "$SCRATCH/k17c_vg_fault1.out" || fail "(K17c fault valgrind_host_skip_error) missing diagnostic"
+  if k17c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k17c_vg_fault2.out" 2>&1; then
+    fail "(K17c fault valgrind_host_skip_context) +1 context accepted"
+  fi
+  grep -Fq 'K17C COMPILER HOST SKIP FAIL:' "$SCRATCH/k17c_vg_fault2.out" || fail "(K17c fault valgrind_host_skip_context) missing diagnostic"
+  if k17c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k17c_vg_fault3.out" 2>&1; then
+    fail "(K17c fault valgrind_reverted_child) child equal to parent pin accepted"
+  fi
+  grep -Fq 'K17C COMPILER HOST SKIP FAIL:' "$SCRATCH/k17c_vg_fault3.out" || fail "(K17c fault valgrind_reverted_child) missing diagnostic"
+  info "(K17c) inherited compiled-probe Valgrind clean and compiler-binary host-skip pins preserved (parent=$psum child=$csum); +1 error/+1 context and reverted-child faults rejected"
 else
   info "(K17c Valgrind skip) valgrind not installed; inherited Valgrind pins preserved by named skip"
 fi
@@ -35340,12 +35360,25 @@ if command -v valgrind >/dev/null 2>&1; then
   [ -s "$SCRATCH/k16c_vgp.log" ] && [ -s "$SCRATCH/k16c_vgc.log" ] || fail "(K18c) inherited compiler-binary Valgrind logs missing"
   psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgp.log" | head -1)
   csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgc.log" | head -1)
-  if [ "$psum" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$csum" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
-    :
-  else
-    fail "(K18c) inherited compiler-binary Valgrind host-skip pins differ: parent=$psum child=$csum"
+  k18c_host_skip_check() { # $1 parent summary $2 child summary
+    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    echo "K18C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
+    return 1
+  }
+  k18c_host_skip_check "$psum" "$csum" || fail "(K18c) inherited compiler-binary Valgrind host-skip pins differ: parent=$psum child=$csum"
+  if k18c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k18c_vg_fault1.out" 2>&1; then
+    fail "(K18c fault valgrind_host_skip_error) +1 error accepted"
   fi
-  info "(K18c) inherited compiled-probe Valgrind clean and compiler-binary host-skip pins preserved (parent=$psum child=$csum)"
+  grep -Fq 'K18C COMPILER HOST SKIP FAIL:' "$SCRATCH/k18c_vg_fault1.out" || fail "(K18c fault valgrind_host_skip_error) missing diagnostic"
+  if k18c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k18c_vg_fault2.out" 2>&1; then
+    fail "(K18c fault valgrind_host_skip_context) +1 context accepted"
+  fi
+  grep -Fq 'K18C COMPILER HOST SKIP FAIL:' "$SCRATCH/k18c_vg_fault2.out" || fail "(K18c fault valgrind_host_skip_context) missing diagnostic"
+  if k18c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k18c_vg_fault3.out" 2>&1; then
+    fail "(K18c fault valgrind_reverted_child) child equal to parent pin accepted"
+  fi
+  grep -Fq 'K18C COMPILER HOST SKIP FAIL:' "$SCRATCH/k18c_vg_fault3.out" || fail "(K18c fault valgrind_reverted_child) missing diagnostic"
+  info "(K18c) inherited compiled-probe Valgrind clean and compiler-binary host-skip pins preserved (parent=$psum child=$csum); +1 error/+1 context and reverted-child faults rejected"
 else
   info "(K18c Valgrind skip) valgrind not installed; inherited Valgrind pins preserved by named skip"
 fi
