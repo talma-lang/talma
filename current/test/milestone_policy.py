@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k16.
+"""Static pre-application performance milestone policy checker for talma_k17.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -233,6 +233,35 @@ K16_TOKENS = (
     '0.005291', '0.012302', '0.034138', '0.005216', '0.010158', '0.025041',
     'MFL 4 4 0 136', 'LICENSE POLICY OK',
 )
+K17_TOKENS = (
+    'talma_k17', 'talma_k16', 'tiers/talma_k16/', 'copy identity 56/56',
+    '56 pinned sha256 rows', '70 previous retained tiers', '59 files',
+    'current/INSTRUCTION_COST.md', 'current/test/perf_instructions.py',
+    'current/test/instruction_cost_policy.py', 'INSTRUCTION COST POLICY OK',
+    'instructions:u', 'record-only', 'K17a', 'K17b', 'K17c', 'K17d',
+    '3646226141', '2913376611', '-732849530', '-20.0989%',
+    '0.000000%', '0.000001%', 'not emission-neutral',
+    '0.193249', '0.177639', '-8.08%', 'clif_A != clif_B',
+    '1351823', '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1338739', '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1350425', 'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'F079', 'closure:3', 'rows=79', 'F049', 'F070', 'LICENSE POLICY OK',
+    'no timing threshold', 'no CI timing assertion',
+)
+K17_BASELINE_SECTIONS = (
+    "## talma_k17 instruction cost record",
+)
+K17_PROGRESS_SECTIONS = (
+    "## talma_k17 summary",
+    "## talma_k17 conditions and commands",
+    "## talma_k17 compiler fixed point and source allowlist",
+    "## talma_k17 before and after compiler self-compile measurements",
+    "## talma_k17 target outcomes",
+    "## talma_k17 probe, helper, and instrument evidence",
+    "## talma_k17 fire-on-fault and gate evidence",
+    "## talma_k17 remaining gaps and next step",
+    "## talma_k17 non-claims",
+)
 K16_BASELINE_SECTIONS = (
     "## talma_k16 ownership temporary closure baseline",
 )
@@ -270,7 +299,7 @@ BASELINE_SECTIONS = (
     "## talma_k12 pure-argument inlining baseline",
     "## talma_k13 masked byte-load peephole baseline",
     "## talma_k14 branchless select lowering baseline",
-) + K16_BASELINE_SECTIONS
+) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
     "hakim-linux", "Linux 7.3.8-378.current",
@@ -553,7 +582,7 @@ PROGRESS_SECTIONS = (
     "## talma_k14 fire-on-fault and gate evidence",
     "## talma_k14 remaining gaps and next step",
     "## talma_k14 non-claims",
-) + K16_PROGRESS_SECTIONS
+) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
     "tiers/talma_k7/frozen.clif", "1277522",
@@ -1160,6 +1189,7 @@ def main():
             fail(f"milestone section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K17_TOKENS)
     check_target_rows(milestone)
 
     baseline = read(root, "docs/PERFORMANCE_BASELINE.md")
@@ -1169,6 +1199,7 @@ def main():
             fail(f"baseline section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K17_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1181,6 +1212,7 @@ def main():
             fail(f"progress section {section} count is {count} expected 1")
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K17_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1195,6 +1227,7 @@ def main():
         text = read(root, rel)
         require_tokens(rel, text, RECORD_TOKENS)
         require_tokens(rel, text, K16_TOKENS)
+        require_tokens(rel, text, K17_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1250,6 +1283,12 @@ def main():
     ]
     if len(k14_pin_lines) != 54:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k14 pin rows is {len(k14_pin_lines)} expected 54")
+    k16_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k16/", line)
+    ]
+    if len(k16_pin_lines) != 56:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k16 pin rows is {len(k16_pin_lines)} expected 56")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -1319,7 +1358,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54"
+        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54 k16_pins=56"
     )
 
 

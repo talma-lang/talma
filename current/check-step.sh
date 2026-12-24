@@ -61,7 +61,9 @@ for _pair in \
 done
 for _d in "$REPO"/tiers/talma_*; do
   [ -d "$_d" ] || continue
-  ln -s "$_d" "$COMPAT/$(basename "$_d")"
+  _name=$(basename "$_d")
+  if [ -e "$COMPAT/$_name" ] || [ -L "$COMPAT/$_name" ]; then continue; fi
+  ln -s "$_d" "$COMPAT/$_name"
 done
 for _d in tiers arcs archive assembler docs tools .github benchmarks collections current platform stdlib; do
   ln -s "$REPO/$_d" "$COMPAT/$_d"
@@ -24134,7 +24136,7 @@ for f in "$H3CIPOL" "$H3CHG" "$H3DOCSPOL" "$H3BENCHPOL" "$H3FINDINGS" "$H3CLOSUR
     || fail "(K1a) python syntax check failed: $f"
 done
 H3FILES=$( cd "$ROOT" && find -L talma_k16 -type f | LC_ALL=C sort | tr '\n' ' ' )
-H3FILESEXPECT="talma_k16/BOTTLENECK_RESULTS.md talma_k16/COMPILER_BENCHMARK.md talma_k16/FREEZE_READINESS.md talma_k16/PROPOSAL.md talma_k16/check-docs.sh talma_k16/check-step.sh talma_k16/frozen.clif talma_k16/lib/cmp/base.talma talma_k16/lib/cmp/borrow.talma talma_k16/lib/cmp/bytes.talma talma_k16/lib/cmp/data.talma talma_k16/lib/cmp/diag.talma talma_k16/lib/cmp/elab.talma talma_k16/lib/cmp/emit.talma talma_k16/lib/cmp/lexer.talma talma_k16/lib/cmp/loader.talma talma_k16/lib/cmp/mono.talma talma_k16/lib/cmp/names.talma talma_k16/lib/cmp/parser.talma talma_k16/lib/cmp/prelude.talma talma_k16/lib/cmp/rc.talma talma_k16/lib/cmp/reuse.talma talma_k16/lib/cmp/typecheck.talma talma_k16/lib/cmp/types.talma talma_k16/lib/cmp/unroll.talma talma_k16/src/compiler.talma talma_k16/test/bottleneck_policy.py talma_k16/test/change_policy.py talma_k16/test/ci_policy.py talma_k16/test/closure_policy.py talma_k16/test/compiler_benchmark_policy.py talma_k16/test/dir_walk_extended.py talma_k16/test/docs_policy.py talma_k16/test/f013_data_no_malloc.talma talma_k16/test/f020_literal_temp.talma talma_k16/test/f027_errcode_min.talma talma_k16/test/f045_tail_builder.talma talma_k16/test/f061_raw_ptr_field.talma talma_k16/test/f069_i64min.talma talma_k16/test/f077_tuple_no_malloc.talma talma_k16/test/f078_nested_let_control.talma talma_k16/test/f078_stat_binding_drop.talma talma_k16/test/f079_buffer_rebuild_control.talma talma_k16/test/f079_buffer_rebuild_drop.talma talma_k16/test/findings_policy.py talma_k16/test/k10_dir_walk_probe.talma talma_k16/test/k11_inline_probe.talma talma_k16/test/k12_inline_probe.talma talma_k16/test/k13_byte_mask_probe.talma talma_k16/test/k14_select_probe.talma talma_k16/test/k8_compiler_probe.talma talma_k16/test/k9_compiler_probe.talma talma_k16/test/license_policy.py talma_k16/test/milestone_policy.py talma_k16/test/owned_diag_helper_param.talma talma_k16/test/workload_benchmark_policy.py "
+H3FILESEXPECT="talma_k16/BOTTLENECK_RESULTS.md talma_k16/COMPILER_BENCHMARK.md talma_k16/FREEZE_READINESS.md talma_k16/INSTRUCTION_COST.md talma_k16/PROPOSAL.md talma_k16/check-docs.sh talma_k16/check-step.sh talma_k16/frozen.clif talma_k16/lib/cmp/base.talma talma_k16/lib/cmp/borrow.talma talma_k16/lib/cmp/bytes.talma talma_k16/lib/cmp/data.talma talma_k16/lib/cmp/diag.talma talma_k16/lib/cmp/elab.talma talma_k16/lib/cmp/emit.talma talma_k16/lib/cmp/lexer.talma talma_k16/lib/cmp/loader.talma talma_k16/lib/cmp/mono.talma talma_k16/lib/cmp/names.talma talma_k16/lib/cmp/parser.talma talma_k16/lib/cmp/prelude.talma talma_k16/lib/cmp/rc.talma talma_k16/lib/cmp/reuse.talma talma_k16/lib/cmp/typecheck.talma talma_k16/lib/cmp/types.talma talma_k16/lib/cmp/unroll.talma talma_k16/src/compiler.talma talma_k16/test/bottleneck_policy.py talma_k16/test/change_policy.py talma_k16/test/ci_policy.py talma_k16/test/closure_policy.py talma_k16/test/compiler_benchmark_policy.py talma_k16/test/dir_walk_extended.py talma_k16/test/docs_policy.py talma_k16/test/f013_data_no_malloc.talma talma_k16/test/f020_literal_temp.talma talma_k16/test/f027_errcode_min.talma talma_k16/test/f045_tail_builder.talma talma_k16/test/f061_raw_ptr_field.talma talma_k16/test/f069_i64min.talma talma_k16/test/f077_tuple_no_malloc.talma talma_k16/test/f078_nested_let_control.talma talma_k16/test/f078_stat_binding_drop.talma talma_k16/test/f079_buffer_rebuild_control.talma talma_k16/test/f079_buffer_rebuild_drop.talma talma_k16/test/findings_policy.py talma_k16/test/instruction_cost_policy.py talma_k16/test/k10_dir_walk_probe.talma talma_k16/test/k11_inline_probe.talma talma_k16/test/k12_inline_probe.talma talma_k16/test/k13_byte_mask_probe.talma talma_k16/test/k14_select_probe.talma talma_k16/test/k8_compiler_probe.talma talma_k16/test/k9_compiler_probe.talma talma_k16/test/license_policy.py talma_k16/test/milestone_policy.py talma_k16/test/owned_diag_helper_param.talma talma_k16/test/perf_instructions.py talma_k16/test/workload_benchmark_policy.py "
 [ "$H3FILES" = "$H3FILESEXPECT" ] || fail "(K1a) talma_k16 file list differs: $H3FILES"
 H3K1FILES=$( cd "$ROOT" && find -L talma_k1 -type f | LC_ALL=C sort | tr '\n' ' ' )
 H3K1FILESEXPECT="talma_k1/FREEZE_READINESS.md talma_k1/PROPOSAL.md talma_k1/check-docs.sh talma_k1/check-step.sh talma_k1/frozen.clif talma_k1/lib/cmp/base.talma talma_k1/lib/cmp/borrow.talma talma_k1/lib/cmp/bytes.talma talma_k1/lib/cmp/data.talma talma_k1/lib/cmp/diag.talma talma_k1/lib/cmp/elab.talma talma_k1/lib/cmp/emit.talma talma_k1/lib/cmp/lexer.talma talma_k1/lib/cmp/loader.talma talma_k1/lib/cmp/mono.talma talma_k1/lib/cmp/names.talma talma_k1/lib/cmp/parser.talma talma_k1/lib/cmp/prelude.talma talma_k1/lib/cmp/rc.talma talma_k1/lib/cmp/reuse.talma talma_k1/lib/cmp/typecheck.talma talma_k1/lib/cmp/types.talma talma_k1/lib/cmp/unroll.talma talma_k1/src/compiler.talma talma_k1/test/change_policy.py talma_k1/test/ci_policy.py talma_k1/test/closure_policy.py talma_k1/test/compiler_benchmark_policy.py talma_k1/test/docs_policy.py talma_k1/test/findings_policy.py "
@@ -25967,7 +25969,7 @@ info "(K2a fault k1_pin) $(head -1 "$SCRATCH/k2_k1_pin_fault.out")"
 k2_current_files_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K2 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K2 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   return 0
 }
 k2_current_files_check "$REPO/current" || fail "(K2a) current 42-file list positive failed"
@@ -26150,7 +26152,7 @@ python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k2_closure_positive.out" 2>&1
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k2_closure_positive.out" || fail "(K2f) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k2_docs_positive.out" 2>&1 || fail "(K2f) docs policy failed: $(cat "$SCRATCH/k2_docs_positive.out")"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k2_root_positive.out" 2>&1 || fail "(K2f) root hygiene failed: $(cat "$SCRATCH/k2_root_positive.out")"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k2_root_positive.out" || fail "(K2f) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k2_root_positive.out" || fail "(K2f) root hygiene tier/arc count differs"
 for tok in 'talma_k3' 'tiers/talma_k1/' '56 previous retained tiers' 'current/COMPILER_BENCHMARK.md' 'F020' 'F027' 'F045' 'F065' 'K2a' 'K2f'; do
   grep -Fq -- "$tok" "$ROOT/README.md" || fail "(K2f) README missing token $tok"
   grep -Fq -- "$tok" "$ROOT/docs/TIERS.md" || fail "(K2f) TIERS missing token $tok"
@@ -26392,7 +26394,7 @@ k3_k2_copy_check() { # $1=tree dir
 k3_current_files_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K3 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K3 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   return 0
 }
 k3_current_seed_check() { # $1=tree dir
@@ -26675,7 +26677,7 @@ python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k3_closure_positive.out" 2>&1
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k3_closure_positive.out" || fail "(K3f) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k3_docs_positive.out" 2>&1 || fail "(K3f) docs policy failed: $(cat "$SCRATCH/k3_docs_positive.out")"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k3_root_positive.out" 2>&1 || fail "(K3f) root hygiene failed: $(cat "$SCRATCH/k3_root_positive.out")"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k3_root_positive.out" || fail "(K3f) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k3_root_positive.out" || fail "(K3f) root hygiene tier/arc count differs"
 for tok in 'talma_k3' 'tiers/talma_k2/' '1275431' 'b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60' 'F069' 'F077' 'F013' 'F061' 'K3a' 'K3f' '57 previous retained tiers'; do
   grep -Fq -- "$tok" "$ROOT/README.md" || fail "(K3f) README missing token $tok"
   grep -Fq -- "$tok" "$ROOT/docs/TIERS.md" || fail "(K3f) TIERS missing token $tok"
@@ -26858,7 +26860,7 @@ k4_k3_copy_check() { # $1=tree dir
 k4_current_files_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K4 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K4 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   return 0
 }
 k4_current_seed_check() { # $1=tree dir
@@ -27032,7 +27034,7 @@ python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k4_closure_positive.out" 2>&1
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k4_closure_positive.out" || fail "(K4d) closure policy output differs"
 python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k4_docs_positive.out" 2>&1 || fail "(K4d) docs policy failed: $(cat "$SCRATCH/k4_docs_positive.out")"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k4_root_positive.out" 2>&1 || fail "(K4d) root hygiene failed: $(cat "$SCRATCH/k4_root_positive.out")"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k4_root_positive.out" || fail "(K4d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k4_root_positive.out" || fail "(K4d) root hygiene tier/arc count differs"
 cat > "$SCRATCH/k4_frozen_pins.txt" <<'PINK4F'
 adfc39f9e3c964673a92ee7b9ea33098e535f13930896024d1da51eb19340209  benchmarks/compiler/README.md
 4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b  benchmarks/compiler/RESULTS.md
@@ -27249,7 +27251,7 @@ k5_k4_copy_check() {
 k5_current_files_check() {
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K5 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K5 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   return 0
 }
 k5_current_seed_check() {
@@ -27595,7 +27597,7 @@ python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k5c_docs_positive.out" 2>&1 |
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k5c_docs_positive.out" || fail "(K5c) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k5c_root_positive.out" 2>&1 || fail "(K5c) root hygiene failed: $(cat "$SCRATCH/k5c_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k5c_root_positive.out" || fail "(K5c) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k5c_root_positive.out" || fail "(K5c) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k5c_root_positive.out" || fail "(K5c) root hygiene tier/arc count differs"
 k5b_frozen_check "$REPO" || fail "(K5c) frozen-record pins positive failed"
 # Policy fault arms: findings, docs, root, and frozen-record pins.
 rm -rf "$SCRATCH/k5c_find_fault"; mkdir -p "$SCRATCH/k5c_find_fault/docs" "$SCRATCH/k5c_find_fault/arcs/prereqs" "$SCRATCH/k5c_find_fault/arcs/compiler"
@@ -27737,7 +27739,7 @@ k6_k5_copy_check() { # $1=tree dir
 k6_current_files_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K6 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K6 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   return 0
 }
 k6_current_seed_check() { # $1=tree dir
@@ -28085,7 +28087,7 @@ python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k6d_docs_positive.out" 2>&1 |
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k6d_docs_positive.out" || fail "(K6d) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k6d_root_positive.out" 2>&1 || fail "(K6d) root hygiene failed: $(cat "$SCRATCH/k6d_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k6d_root_positive.out" || fail "(K6d) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k6d_root_positive.out" || fail "(K6d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k6d_root_positive.out" || fail "(K6d) root hygiene tier/arc count differs"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k6d_cl_positive.out" 2>&1 || fail "(K6d) closure policy failed: $(cat "$SCRATCH/k6d_cl_positive.out")"
 grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k6d_cl_positive.out" || fail "(K6d) closure policy output differs"
 python3 -B "$REPO/current/test/bottleneck_policy.py" --root "$REPO" > "$SCRATCH/k6d_bn_positive.out" 2>&1 || fail "(K6d) bottleneck policy failed: $(cat "$SCRATCH/k6d_bn_positive.out")"
@@ -28185,7 +28187,7 @@ grep -Fq 'CLOSURE POLICY FAIL' "$SCRATCH/k6d_frozen_fault_cl.out" || fail "(K6d 
 info "(K6d fault frozen_pin) $(head -1 "$SCRATCH/k6d_frozen_fault_bn.out")"
 k6dfaults=$((k6dfaults+1))
 [ "$k6dfaults" -eq 9 ] || fail "(K6d) fault count is $k6dfaults expected 9"
-info "(K6d) findings/docs/root/closure/bottleneck positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; $k6dfaults target status/evidence/disposition/docs/root/frozen faults including F079 status and evidence rejected ok"
+info "(K6d) findings/docs/root/closure/bottleneck positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; $k6dfaults target status/evidence/disposition/docs/root/frozen faults including F079 status and evidence rejected ok"
 ok
 
 
@@ -28265,6 +28267,7 @@ cat > "$SCRATCH/k7_current_list.txt" <<'CURLIST7'
 BOTTLENECK_RESULTS.md
 COMPILER_BENCHMARK.md
 FREEZE_READINESS.md
+INSTRUCTION_COST.md
 PROPOSAL.md
 check-docs.sh
 check-step.sh
@@ -28307,6 +28310,7 @@ test/f078_stat_binding_drop.talma
 test/f079_buffer_rebuild_control.talma
 test/f079_buffer_rebuild_drop.talma
 test/findings_policy.py
+test/instruction_cost_policy.py
 test/k10_dir_walk_probe.talma
 test/k11_inline_probe.talma
 test/k12_inline_probe.talma
@@ -28317,14 +28321,15 @@ test/k9_compiler_probe.talma
 test/license_policy.py
 test/milestone_policy.py
 test/owned_diag_helper_param.talma
+test/perf_instructions.py
 test/workload_benchmark_policy.py
 CURLIST7
 k7_current_list_check() { # $1=tree dir
   local tree=$1 count got
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K7 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K7 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   got=$(cd "$tree" && find -L . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  if [ "$got" != "$(cat "$SCRATCH/k7_current_list.txt")" ]; then echo "K7 CURRENT FILES FAIL: exact 56-file list differs" >&2; return 1; fi
+  if [ "$got" != "$(cat "$SCRATCH/k7_current_list.txt")" ]; then echo "K7 CURRENT FILES FAIL: exact 59-file list differs" >&2; return 1; fi
   return 0
 }
 k7_current_seed_check() {
@@ -28361,7 +28366,7 @@ k5_k4_pins_check "$REPO" > "$SCRATCH/k7_k4_pin.out" 2>&1 || fail "(K7a) k4 pins 
 k6_k5_pins_check "$REPO" > "$SCRATCH/k7_k5_pin.out" 2>&1 || fail "(K7a) k5 pins 42 failed: $(cat "$SCRATCH/k7_k5_pin.out")"
 k7_k6_pins_check "$REPO" > "$SCRATCH/k7_k6_pin.out" 2>&1 || fail "(K7a) k6 pins 44 failed: $(cat "$SCRATCH/k7_k6_pin.out")"
 k7_k6_copy_check "$REPO/tiers/talma_k6" || fail "(K7a) k6 copy identity positive failed"
-k7_current_list_check "$REPO/current" || fail "(K7a) current exact 56-file list positive failed"
+k7_current_list_check "$REPO/current" || fail "(K7a) current exact 59-file list positive failed"
 k7_current_seed_check "$REPO/current" || fail "(K7a) current seed check positive failed"
 k7_current_copy_check "$REPO/current" "$REPO/tiers/talma_k6" || fail "(K7a) current-vs-k6 copy identity positive failed"
 cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(K7a) clif_B != clif_C fixed point differs"
@@ -28398,7 +28403,7 @@ set +e; k7_k6_pins_check "$SCRATCH/k7_k6_pin_fault" > "$SCRATCH/k7_k6_pin_fault.
 [ "$k7pirc" -ne 0 ] || fail "(K7a fault k6_pin_drift) passed mutated retained k6 pin"
 grep -Fq 'K7 K6 PIN FAIL' "$SCRATCH/k7_k6_pin_fault.out" || fail "(K7a fault k6_pin_drift) missing diagnostic"
 info "(K7a fault k6_pin_drift) $(head -1 "$SCRATCH/k7_k6_pin_fault.out")"
-info "(K7a) retained talma_k6 copy identity 44/44 and pins 44/44, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44, current exact 56-file list, current seed 1277522 bytes sha256 4e13561d..., compiler source+seed copy identity current-vs-k6 20/20 seed delta 0, clif_B == clif_C and self-emit equal, five fault arms rejected ok"
+info "(K7a) retained talma_k6 copy identity 44/44 and pins 44/44, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44, current exact 59-file list, current seed 1277522 bytes sha256 4e13561d..., compiler source+seed copy identity current-vs-k6 20/20 seed delta 0, clif_B == clif_C and self-emit equal, five fault arms rejected ok"
 ok
 
 step "(K7b) milestone policy positive, before-failing baseline reproducer, and fire-on-fault arms"
@@ -28574,7 +28579,7 @@ python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k7d_docs_positive.out" 2>&1 |
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k7d_docs_positive.out" || fail "(K7d) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k7d_root_positive.out" 2>&1 || fail "(K7d) root hygiene failed: $(cat "$SCRATCH/k7d_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k7d_root_positive.out" || fail "(K7d) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k7d_root_positive.out" || fail "(K7d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k7d_root_positive.out" || fail "(K7d) root hygiene tier/arc count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k7d_ms_positive.out" 2>&1 || fail "(K7d) milestone policy failed: $(cat "$SCRATCH/k7d_ms_positive.out")"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k7d_ms_positive.out" || fail "(K7d) milestone policy output differs"
 python3 -B - "$REPO" "$SCRATCH/k7d_find_fault" <<'PYK7DFF'
@@ -28672,7 +28677,7 @@ set -e
 [ "$k7dfzrc" -ne 0 ] || fail "(K7d fault frozen_pin) milestone policy passed mutated frozen record"
 grep -Fq 'MILESTONE POLICY FAIL' "$SCRATCH/k7d_frozen_fault.out" || fail "(K7d fault frozen_pin) missing diagnostic"
 info "(K7d fault frozen_pin) $(head -1 "$SCRATCH/k7d_frozen_fault.out")"
-info "(K7d) findings/docs/root/milestone positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; 4 fault arms rejected ok"
+info "(K7d) findings/docs/root/milestone positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; 4 fault arms rejected ok"
 ok
 
 
@@ -28751,6 +28756,7 @@ cat > "$SCRATCH/k8_current_list.txt" <<'CURLIST8'
 BOTTLENECK_RESULTS.md
 COMPILER_BENCHMARK.md
 FREEZE_READINESS.md
+INSTRUCTION_COST.md
 PROPOSAL.md
 check-docs.sh
 check-step.sh
@@ -28793,6 +28799,7 @@ test/f078_stat_binding_drop.talma
 test/f079_buffer_rebuild_control.talma
 test/f079_buffer_rebuild_drop.talma
 test/findings_policy.py
+test/instruction_cost_policy.py
 test/k10_dir_walk_probe.talma
 test/k11_inline_probe.talma
 test/k12_inline_probe.talma
@@ -28803,14 +28810,15 @@ test/k9_compiler_probe.talma
 test/license_policy.py
 test/milestone_policy.py
 test/owned_diag_helper_param.talma
+test/perf_instructions.py
 test/workload_benchmark_policy.py
 CURLIST8
 k8_current_list_check() { # $1=tree dir
   local tree=$1 count got
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K8 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K8 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   got=$(cd "$tree" && find -L . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  if [ "$got" != "$(cat "$SCRATCH/k8_current_list.txt")" ]; then echo "K8 CURRENT FILES FAIL: exact 56-file list differs" >&2; return 1; fi
+  if [ "$got" != "$(cat "$SCRATCH/k8_current_list.txt")" ]; then echo "K8 CURRENT FILES FAIL: exact 59-file list differs" >&2; return 1; fi
   return 0
 }
 k8_current_seed_check() {
@@ -28850,7 +28858,7 @@ k7_k6_pins_check "$REPO" > "$SCRATCH/k8_k6_pin.out" 2>&1 || fail "(K8a) k6 pins 
 k8_k7_pins_check "$REPO" > "$SCRATCH/k8_k7_pin.out" 2>&1 || fail "(K8a) k7 pins 45 failed: $(cat "$SCRATCH/k8_k7_pin.out")"
 k7_k6_copy_check "$REPO/tiers/talma_k6" || fail "(K8a) k6 copy identity positive failed"
 k8_k7_copy_check "$REPO/tiers/talma_k7" || fail "(K8a) k7 copy identity positive failed"
-k8_current_list_check "$REPO/current" || fail "(K8a) current exact 56-file list positive failed"
+k8_current_list_check "$REPO/current" || fail "(K8a) current exact 59-file list positive failed"
 k8_current_seed_check "$REPO/current" || fail "(K8a) current seed check positive failed"
 k8_compiler_allowlist_check "$REPO" || fail "(K8a) compiler source allowlist positive failed"
 ! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(K8a) clif_A != clif_B fixed point differs"
@@ -28890,7 +28898,7 @@ set +e; k8_k7_pins_check "$SCRATCH/k8_k7_pin_fault" > "$SCRATCH/k8_k7_pin_fault.
 [ "$k8pirc" -ne 0 ] || fail "(K8a fault k7_pin_drift) passed mutated retained k7 pin"
 grep -Fq 'K8 K7 PIN FAIL' "$SCRATCH/k8_k7_pin_fault.out" || fail "(K8a fault k7_pin_drift) missing diagnostic"
 info "(K8a fault k7_pin_drift) $(head -1 "$SCRATCH/k8_k7_pin_fault.out")"
-info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 56-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, five fault arms rejected ok"
+info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 59-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, five fault arms rejected ok"
 ok
 
 step "(K8b) compiler benchmark policy positive, before-failing baseline, and fire-on-fault arms"
@@ -29178,7 +29186,7 @@ python3 -B "$H3DOCSPOL" --root "$REPO" > "$SCRATCH/k8d_docs_positive.out" 2>&1 |
 grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k8d_docs_positive.out" || fail "(K8d) docs policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k8d_root_positive.out" 2>&1 || fail "(K8d) root hygiene failed: $(cat "$SCRATCH/k8d_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k8d_root_positive.out" || fail "(K8d) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k8d_root_positive.out" || fail "(K8d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k8d_root_positive.out" || fail "(K8d) root hygiene tier/arc count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k8d_ms_positive.out" 2>&1 || fail "(K8d) milestone policy failed: $(cat "$SCRATCH/k8d_ms_positive.out")"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k8d_ms_positive.out" || fail "(K8d) milestone policy output differs"
 python3 -B -c 'import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))' "$REPO/current/test/dir_walk_extended.py" || fail "(K8d) dir_walk_extended.py syntax check failed"
@@ -29287,7 +29295,7 @@ grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k8d_root_fault.out" || fail "(K8d fault r
 info "(K8d fault root_layout_token) $(head -1 "$SCRATCH/k8d_root_fault.out")"
 k8dfaults=$((k8dfaults+1))
 [ "$k8dfaults" -eq 8 ] || fail "(K8d) fault count is $k8dfaults expected 8"
-info "(K8d) findings/docs/root/milestone positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
+info "(K8d) findings/docs/root/milestone positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
 ok
 
 
@@ -29368,6 +29376,7 @@ cat > "$SCRATCH/k9_current_list.txt" <<'CURLIST9'
 BOTTLENECK_RESULTS.md
 COMPILER_BENCHMARK.md
 FREEZE_READINESS.md
+INSTRUCTION_COST.md
 PROPOSAL.md
 check-docs.sh
 check-step.sh
@@ -29410,6 +29419,7 @@ test/f078_stat_binding_drop.talma
 test/f079_buffer_rebuild_control.talma
 test/f079_buffer_rebuild_drop.talma
 test/findings_policy.py
+test/instruction_cost_policy.py
 test/k10_dir_walk_probe.talma
 test/k11_inline_probe.talma
 test/k12_inline_probe.talma
@@ -29420,14 +29430,15 @@ test/k9_compiler_probe.talma
 test/license_policy.py
 test/milestone_policy.py
 test/owned_diag_helper_param.talma
+test/perf_instructions.py
 test/workload_benchmark_policy.py
 CURLIST9
 k9_current_list_check() { # $1=tree dir
   local tree=$1 count got
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K9 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K9 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   got=$(cd "$tree" && find -L . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  if [ "$got" != "$(cat "$SCRATCH/k9_current_list.txt")" ]; then echo "K9 CURRENT FILES FAIL: exact 56-file list differs" >&2; return 1; fi
+  if [ "$got" != "$(cat "$SCRATCH/k9_current_list.txt")" ]; then echo "K9 CURRENT FILES FAIL: exact 59-file list differs" >&2; return 1; fi
   return 0
 }
 k9_current_seed_check() {
@@ -29500,7 +29511,7 @@ k8_k7_pins_check "$REPO" > "$SCRATCH/k9_k7_pin.out" 2>&1 || fail "(K9a) k7 pins 
 k9_k8_pins_check "$REPO" > "$SCRATCH/k9_k8_pin.out" 2>&1 || fail "(K9a) k8 pins 47 failed: $(cat "$SCRATCH/k9_k8_pin.out")"
 k8_k7_copy_check "$REPO/tiers/talma_k7" || fail "(K9a) k7 copy identity positive failed"
 k9_k8_copy_check "$REPO/tiers/talma_k8" || fail "(K9a) k8 copy identity positive failed"
-k9_current_list_check "$REPO/current" || fail "(K9a) current exact 56-file list positive failed"
+k9_current_list_check "$REPO/current" || fail "(K9a) current exact 59-file list positive failed"
 k9_current_seed_check "$REPO/current" || fail "(K9a) current seed check positive failed"
 k9_compiler_allowlist_check "$REPO" || fail "(K9a) compiler source allowlist positive failed"
 k9_layout_check "$REPO/current" || fail "(K9a) layout assertion positive failed"
@@ -29602,7 +29613,7 @@ set +e; k9_k8_pins_check "$SCRATCH/k9_k8_pin_fault" > "$SCRATCH/k9_k8_pin_fault.
 [ "$k9pirc" -ne 0 ] || fail "(K9a fault k8_pin_drift) passed mutated retained k8 pin"
 grep -Fq 'K9 K8 PIN FAIL' "$SCRATCH/k9_k8_pin_fault.out" || fail "(K9a fault k8_pin_drift) missing diagnostic"
 info "(K9a fault k8_pin_drift) $(head -1 "$SCRATCH/k9_k8_pin_fault.out")"
-info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 56-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
+info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 59-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
 ok
 
 step "(K9b) compiler benchmark policy positive, before-failing baseline, 10% margin, and fire-on-fault arms"
@@ -29948,7 +29959,7 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k9d_bench_positive.out" || fail "(K9d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k9d_root_positive.out" 2>&1 || fail "(K9d) root hygiene failed: $(cat "$SCRATCH/k9d_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k9d_root_positive.out" || fail "(K9d) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k9d_root_positive.out" || fail "(K9d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k9d_root_positive.out" || fail "(K9d) root hygiene tier/arc count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k9d_ms_positive.out" 2>&1 || fail "(K9d) milestone policy failed: $(cat "$SCRATCH/k9d_ms_positive.out")"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k9d_ms_positive.out" || fail "(K9d) milestone policy output differs"
 grep -Fq 'k8_pins=47' "$SCRATCH/k9d_ms_positive.out" || fail "(K9d) milestone policy k8 pin count differs"
@@ -30058,7 +30069,7 @@ grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k9d_root_fault.out" || fail "(K9d fault r
 info "(K9d fault root_layout_token) $(head -1 "$SCRATCH/k9d_root_fault.out")"
 k9dfaults=$((k9dfaults+1))
 [ "$k9dfaults" -eq 8 ] || fail "(K9d) fault count is $k9dfaults expected 8"
-info "(K9d) findings/docs/root/milestone/progress positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
+info "(K9d) findings/docs/root/milestone/progress positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
 ok
 
 # ============================================================================
@@ -30140,6 +30151,7 @@ cat > "$SCRATCH/k10_current_list.txt" <<'CURLISTA'
 BOTTLENECK_RESULTS.md
 COMPILER_BENCHMARK.md
 FREEZE_READINESS.md
+INSTRUCTION_COST.md
 PROPOSAL.md
 check-docs.sh
 check-step.sh
@@ -30182,6 +30194,7 @@ test/f078_stat_binding_drop.talma
 test/f079_buffer_rebuild_control.talma
 test/f079_buffer_rebuild_drop.talma
 test/findings_policy.py
+test/instruction_cost_policy.py
 test/k10_dir_walk_probe.talma
 test/k11_inline_probe.talma
 test/k12_inline_probe.talma
@@ -30192,14 +30205,15 @@ test/k9_compiler_probe.talma
 test/license_policy.py
 test/milestone_policy.py
 test/owned_diag_helper_param.talma
+test/perf_instructions.py
 test/workload_benchmark_policy.py
 CURLISTA
 k10_current_list_check() { # $1=tree dir
   local tree=$1 count got
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K10 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K10 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   got=$(cd "$tree" && find -L . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  if [ "$got" != "$(cat "$SCRATCH/k10_current_list.txt")" ]; then echo "K10 CURRENT FILES FAIL: exact 56-file list differs" >&2; return 1; fi
+  if [ "$got" != "$(cat "$SCRATCH/k10_current_list.txt")" ]; then echo "K10 CURRENT FILES FAIL: exact 59-file list differs" >&2; return 1; fi
   return 0
 }
 k10_current_seed_check() {
@@ -30269,7 +30283,7 @@ k10_k9_pins_check "$REPO" > "$SCRATCH/k10_k9_pin.out" 2>&1 || fail "(K10a) k9 pi
 k8_k7_copy_check "$REPO/tiers/talma_k7" || fail "(K10a) k7 copy identity positive failed"
 k9_k8_copy_check "$REPO/tiers/talma_k8" || fail "(K10a) k8 copy identity positive failed"
 k10_k9_copy_check "$REPO/tiers/talma_k9" || fail "(K10a) k9 copy identity positive failed"
-k10_current_list_check "$REPO/current" || fail "(K10a) current exact 56-file list positive failed"
+k10_current_list_check "$REPO/current" || fail "(K10a) current exact 59-file list positive failed"
 k10_current_seed_check "$REPO/current" || fail "(K10a) current seed check positive failed"
 k10_compiler_identity_check "$REPO" || fail "(K10a) k11 compiler source allowlist and seed check failed"
 k10_stdlib_allowlist_check "$REPO/stdlib/lib/std" || fail "(K10a) stdlib allowlist positive failed"
@@ -30335,7 +30349,7 @@ grep -Fq 'K10 K9 PIN FAIL' "$SCRATCH/k10_k9_pin_fault.out" || fail "(K10a fault 
 info "(K10a fault k9_pin_drift) $(head -1 "$SCRATCH/k10_k9_pin_fault.out")"
 k10afaults=$((k10afaults+1))
 [ "$k10afaults" -eq 6 ] || fail "(K10a) fault count is $k10afaults expected 6"
-info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 56-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules and seed check, all eight stdlib hashes pinned, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, workloads --check ok, six fault arms rejected ok"
+info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 59-file list, current seed/clif_B 1351823 bytes sha256 4f262759..., clif_A 1350425 bytes sha256 4fa70ef5... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules and seed check, all eight stdlib hashes pinned, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, workloads --check ok, six fault arms rejected ok"
 ok
 
 step "(K10b) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault"
@@ -30624,7 +30638,7 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k10d_bench_positive.out" || fail "(K10d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k10d_root_positive.out" 2>&1 || fail "(K10d) root hygiene failed: $(cat "$SCRATCH/k10d_root_positive.out")"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k10d_root_positive.out" || fail "(K10d) root hygiene output missing OK"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k10d_root_positive.out" || fail "(K10d) root hygiene tier/arc count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k10d_root_positive.out" || fail "(K10d) root hygiene tier/arc count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k10d_ms_positive.out" 2>&1 || fail "(K10d) milestone policy failed: $(cat "$SCRATCH/k10d_ms_positive.out")"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k10d_ms_positive.out" || fail "(K10d) milestone policy output differs"
 grep -Fq 'k9_pins=48' "$SCRATCH/k10d_ms_positive.out" || fail "(K10d) milestone policy k9 pin count differs"
@@ -30734,13 +30748,13 @@ grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k10d_root_fault.out" || fail "(K10d fault
 info "(K10d fault root_layout_token) $(head -1 "$SCRATCH/k10d_root_fault.out")"
 k10dfaults=$((k10dfaults+1))
 [ "$k10dfaults" -eq 8 ] || fail "(K10d) fault count is $k10dfaults expected 8"
-info "(K10d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; k9_pins=48; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
+info "(K10d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; k9_pins=48; 8 fault arms including forbidden-role and stale-token docs faults rejected ok"
 ok
 
 # ============================================================================
 # talma_k16: bounded compiler post-RC leaf-call inlining tier, arms K11a-K11d.
 # ============================================================================
-step "(K11a) rotation, retained k10 copy/pins, pin counts, current 56-file list, final k12 allowlist, stdlib, fixed point, checks, faults"
+step "(K11a) rotation, retained k10 copy/pins, pin counts, current 59-file list, final k12 allowlist, stdlib, fixed point, checks, faults"
 cat > "$SCRATCH/k11_k10_pins.txt" <<'K11PINS'
 5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k10/BOTTLENECK_RESULTS.md
 2a45160aa8c4d75b0c8a5ca8513f7ace9e1f22a94b03791285f6a6cea62031e7  tiers/talma_k10/COMPILER_BENCHMARK.md
@@ -30890,6 +30904,7 @@ cat > "$SCRATCH/k11_current_list.txt" <<'K11CURLIST'
 BOTTLENECK_RESULTS.md
 COMPILER_BENCHMARK.md
 FREEZE_READINESS.md
+INSTRUCTION_COST.md
 PROPOSAL.md
 check-docs.sh
 check-step.sh
@@ -30932,6 +30947,7 @@ test/f078_stat_binding_drop.talma
 test/f079_buffer_rebuild_control.talma
 test/f079_buffer_rebuild_drop.talma
 test/findings_policy.py
+test/instruction_cost_policy.py
 test/k10_dir_walk_probe.talma
 test/k11_inline_probe.talma
 test/k12_inline_probe.talma
@@ -30942,14 +30958,15 @@ test/k9_compiler_probe.talma
 test/license_policy.py
 test/milestone_policy.py
 test/owned_diag_helper_param.talma
+test/perf_instructions.py
 test/workload_benchmark_policy.py
 K11CURLIST
 k11_current_list_check() { # $1=tree dir
   local tree=$1 count got
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 56 ] || { echo "K11 CURRENT FILES FAIL: count=$count expected 56" >&2; return 1; }
+  [ "$count" -eq 59 ] || { echo "K11 CURRENT FILES FAIL: count=$count expected 59" >&2; return 1; }
   got=$(cd "$tree" && find -L . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  if [ "$got" != "$(cat "$SCRATCH/k11_current_list.txt")" ]; then echo "K11 CURRENT FILES FAIL: exact 56-file list differs" >&2; return 1; fi
+  if [ "$got" != "$(cat "$SCRATCH/k11_current_list.txt")" ]; then echo "K11 CURRENT FILES FAIL: exact 59-file list differs" >&2; return 1; fi
   return 0
 }
 k11_current_seed_check() {
@@ -31014,7 +31031,7 @@ k11_k10_pins_check "$REPO" > "$SCRATCH/k11_k10_pin.out" 2>&1 || fail "(K11a) k10
 k11_k10_copy_check "$REPO/tiers/talma_k10" || fail "(K11a) retained k10 copy identity 49/49 failed"
 k11_k11_pins_check "$REPO" > "$SCRATCH/k11_k11_pin.out" 2>&1 || fail "(K11a) k11 pins 50 failed: $(cat "$SCRATCH/k11_k11_pin.out")"
 k11_k11_copy_check "$REPO/tiers/talma_k11" || fail "(K11a) retained k11 copy identity 50/50 failed"
-k11_current_list_check "$REPO/current" || fail "(K11a) current exact 56-file list positive failed"
+k11_current_list_check "$REPO/current" || fail "(K11a) current exact 59-file list positive failed"
 k11_current_seed_check "$REPO/current" || fail "(K11a) current seed check positive failed"
 k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K11a) stdlib unchanged check positive failed"
 k11_expected_compiler_check "$REPO" "K11 COMPILER ALLOWLIST FAIL" || fail "(K11a) compiler allowlist positive failed"
@@ -31061,7 +31078,7 @@ set +e; k11_k10_pins_check "$SCRATCH/k11_k10_pin_fault" > "$SCRATCH/k11_k10_pin_
 grep -Fq 'K11 K10 PIN FAIL' "$SCRATCH/k11_k10_pin_fault.out" || fail "(K11a fault k10_pin_drift) missing diagnostic"
 set +e; cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" >/dev/null 2>&1; k11oldfp=$?; set -e
 [ "$k11oldfp" -ne 0 ] || fail "(K11a fault fixed_point_clif_A_eq_B) old clif_A == clif_B rule accepted active-pass compiler"
-info "(K11a) retained talma_k10 copy identity 49/49 and pins 49/49; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49; retained talma_k11 copy identity 50/50 and pins 50/50; current exact 56-file list; current seed/clif_B 1351823 bytes sha256 4f262759...; clif_A 1350425 bytes sha256 4fa70ef5... != clif_B 1351823 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules; all eight stdlib hashes unchanged; compiler and workload --check ok; seven fault arms rejected ok"
+info "(K11a) retained talma_k10 copy identity 49/49 and pins 49/49; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49; retained talma_k11 copy identity 50/50 and pins 50/50; current exact 59-file list; current seed/clif_B 1351823 bytes sha256 4f262759...; clif_A 1350425 bytes sha256 4fa70ef5... != clif_B 1351823 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules; all eight stdlib hashes unchanged; compiler and workload --check ok; seven fault arms rejected ok"
 ok
 
 step "(K11b) structural inlining guard positive, before-failing, disabled-inlining fault compiler, compiler benchmark policy"
@@ -31352,7 +31369,7 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k11d_bench.out" || fail "(K11d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k11d_root.out" 2>&1 || fail "(K11d) root hygiene failed"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k11d_root.out" || fail "(K11d) root hygiene output differs"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k11d_root.out" || fail "(K11d) root hygiene tier count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k11d_root.out" || fail "(K11d) root hygiene tier count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k11d_ms.out" 2>&1 || fail "(K11d) milestone policy failed"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k11d_ms.out" || fail "(K11d) milestone policy output differs"
 grep -Fq 'k11_pins=50' "$SCRATCH/k11d_ms.out" || fail "(K11d) milestone policy k11 pin count differs"
@@ -31384,13 +31401,13 @@ set -e
 grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k11d_root_fault.out" || fail "(K11d fault root_layout_token) missing diagnostic"
 k11dfaults=$((k11dfaults+1))
 [ "$k11dfaults" -eq 8 ] || fail "(K11d) fault count is $k11dfaults expected 8"
-info "(K11d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 open; k11_pins=50; 8 inherited fault arms rejected ok"
+info "(K11d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 open; k11_pins=50; 8 inherited fault arms rejected ok"
 ok
 
 # ============================================================================
 # talma_k16: bounded single-use pure-argument leaf-call inlining extension, arms K12a-K12d.
 # ============================================================================
-step "(K12a) rotation, retained k11 copy/pins, pin counts, current 56-file list, allowlist, stdlib, fixed point, checks, faults"
+step "(K12a) rotation, retained k11 copy/pins, pin counts, current 59-file list, allowlist, stdlib, fixed point, checks, faults"
 [ "$(find -L "$REPO/tiers/talma_h1" -type f | wc -l | tr -d ' ')" -eq 27 ] || fail "(K12a) h1 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h2" -type f | wc -l | tr -d ' ')" -eq 28 ] || fail "(K12a) h2 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h3" -type f | wc -l | tr -d ' ')" -eq 29 ] || fail "(K12a) h3 file count differs"
@@ -31422,7 +31439,7 @@ k11_k10_pins_check "$REPO" > "$SCRATCH/k12a_k10_pin.out" 2>&1 || fail "(K12a) k1
 k11_k11_pins_check "$REPO" > "$SCRATCH/k12a_k11_pin.out" 2>&1 || fail "(K12a) k11 pins 50 failed: $(cat "$SCRATCH/k12a_k11_pin.out")"
 k11_k10_copy_check "$REPO/tiers/talma_k10" || fail "(K12a) retained k10 copy identity 49/49 failed"
 k11_k11_copy_check "$REPO/tiers/talma_k11" || fail "(K12a) retained k11 copy identity 50/50 failed"
-k11_current_list_check "$REPO/current" || fail "(K12a) current exact 56-file list positive failed"
+k11_current_list_check "$REPO/current" || fail "(K12a) current exact 59-file list positive failed"
 k11_current_seed_check "$REPO/current" || fail "(K12a) current seed check positive failed"
 k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K12a) stdlib unchanged check positive failed"
 k11_expected_compiler_check "$REPO" "K12 COMPILER ALLOWLIST FAIL" || fail "(K12a) compiler allowlist positive failed"
@@ -31555,7 +31572,7 @@ set +e; python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$SC
 [ "$k12aId" -ne 0 ] || fail "(K12a fault instrument_dirwalk_polling) workload policy accepted polling timeout wait"
 grep -Fq 'WORKLOAD BENCHMARK POLICY FAIL: current/test/dir_walk_extended.py polling-timeout guard failed: subprocess.run with timeout=' "$SCRATCH/k12a_instr_dirwalk_fault.out" || fail "(K12a fault instrument_dirwalk_polling) missing diagnostic"
 info "(K12a fault instrument_dirwalk_polling) $(head -1 "$SCRATCH/k12a_instr_dirwalk_fault.out")"
-info "(K12a) retained talma_k11 copy identity 50/50 and pins 50/50; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50; current exact 56-file list; current seed/clif_B 1351823 bytes sha256 4f262759...; clif_A 1350425 bytes sha256 4fa70ef5... != clif_B 1351823 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist one changed module (current/lib/cmp/unroll.talma) plus 18 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; twelve fault arms rejected ok"
+info "(K12a) retained talma_k11 copy identity 50/50 and pins 50/50; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50; current exact 59-file list; current seed/clif_B 1351823 bytes sha256 4f262759...; clif_A 1350425 bytes sha256 4fa70ef5... != clif_B 1351823 bytes sha256 4f262759...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist one changed module (current/lib/cmp/unroll.talma) plus 18 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; twelve fault arms rejected ok"
 ok
 
 step "(K12b) structural inlining guard positive, parent before-failing, three fault compilers, compiler benchmark policy"
@@ -31933,11 +31950,11 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k12d_bench.out" || fail "(K12d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k12d_root.out" 2>&1 || fail "(K12d) root hygiene failed"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k12d_root.out" || fail "(K12d) root hygiene output differs"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k12d_root.out" || fail "(K12d) root hygiene tier count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k12d_root.out" || fail "(K12d) root hygiene tier count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k12d_ms.out" 2>&1 || fail "(K12d) milestone policy failed"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k12d_ms.out" || fail "(K12d) milestone policy output differs"
 grep -Fq 'k11_pins=50' "$SCRATCH/k12d_ms.out" || fail "(K12d) milestone policy k11 pin count differs"
-k11_current_list_check "$REPO/current" || fail "(K12d) current 56-file list check failed"
+k11_current_list_check "$REPO/current" || fail "(K12d) current 59-file list check failed"
 k11_current_seed_check "$REPO/current" || fail "(K12d) current seed check failed"
 for arm in K12a K12b K12c K12d; do grep -Fq "($arm)" "$REPO/current/check-step.sh" || fail "(K12d) missing $arm arm"; done
 k12dfaults=0
@@ -31997,13 +32014,13 @@ grep -Fq 'missing required token: Corrected-instrument outcomes (' "$SCRATCH/k12
 info "(K12d fault k12_corrected_outcome_token) $(head -1 "$SCRATCH/k12d_missing_outcome.out")"
 k12dfaults=$((k12dfaults+1))
 [ "$k12dfaults" -eq 10 ] || fail "(K12d) fault count is $k12dfaults expected 10"
-info "(K12d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 open; k11_pins=50; current 56 files; new seed; K12 arms present; 10 fault arms (8 inherited plus 2 K12d outcome-token/stale-phrase arms) rejected ok"
+info "(K12d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 open; k11_pins=50; current 59 files; new seed; K12 arms present; 10 fault arms (8 inherited plus 2 K12d outcome-token/stale-phrase arms) rejected ok"
 ok
 
 # ============================================================================
 # talma_k16: compiler masked byte-load peephole tier, arms K13a-K13d.
 # ============================================================================
-step "(K13a) rotation, retained k12 copy/pins, pin counts, current 56-file list, two-module allowlist, stdlib, fixed point, checks, faults"
+step "(K13a) rotation, retained k12 copy/pins, pin counts, current 59-file list, two-module allowlist, stdlib, fixed point, checks, faults"
 [ "$(find -L "$REPO/tiers/talma_h1" -type f | wc -l | tr -d ' ')" -eq 27 ] || fail "(K13a) h1 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h2" -type f | wc -l | tr -d ' ')" -eq 28 ] || fail "(K13a) h2 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h3" -type f | wc -l | tr -d ' ')" -eq 29 ] || fail "(K13a) h3 file count differs"
@@ -32110,7 +32127,7 @@ k13_k12_copy_check() { # $1=tree dir
 }
 k13_k12_pins_check "$REPO" > "$SCRATCH/k13a_k12_pin.out" 2>&1 || fail "(K13a) k12 pins 51 failed: $(cat "$SCRATCH/k13a_k12_pin.out")"
 k13_k12_copy_check "$REPO/tiers/talma_k12" || fail "(K13a) retained k12 copy identity 51/51 failed"
-k11_current_list_check "$REPO/current" || fail "(K13a) current exact 56-file list positive failed"
+k11_current_list_check "$REPO/current" || fail "(K13a) current exact 59-file list positive failed"
 k11_current_seed_check "$REPO/current" || fail "(K13a) current seed check positive failed"
 k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K13a) stdlib unchanged check positive failed"
 k13_compiler_allowlist_check() { # $1=rootdir with current, $2=diagnostic label
@@ -32225,7 +32242,7 @@ rm -rf "$SCRATCH/k13a_revert_seed_root"; mkdir -p "$SCRATCH/k13a_revert_seed_roo
 set +e; k11_current_seed_check "$SCRATCH/k13a_revert_seed_root/current" > "$SCRATCH/k13a_revert_seed_reject.out" 2>&1; k13a8=$?; set -e
 [ "$k13a8" -ne 0 ] || fail "(K13a fault revert_to_k12) seed guard accepted tiers/talma_k12/frozen.clif as current seed"
 grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k13a_revert_seed_reject.out" || fail "(K13a fault revert_to_k12) missing seed diagnostic"
-info "(K13a) retained talma_k12 copy identity 51/51 and pins 51/51; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51; current exact 56-file list; current seed/clif_B 1351823 bytes sha256 ec894457...; clif_A 1350425 bytes sha256 1d890abe... != clif_B 1351823 bytes sha256 ec894457...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
+info "(K13a) retained talma_k12 copy identity 51/51 and pins 51/51; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51; current exact 59-file list; current seed/clif_B 1351823 bytes sha256 ec894457...; clif_A 1350425 bytes sha256 1d890abe... != clif_B 1351823 bytes sha256 ec894457...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
 step "(K13b) structural uload8 guard positive, parent k12 before-failing, three fault compilers"
@@ -32604,11 +32621,11 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k13d_bench.out" || fail "(K13d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k13d_root.out" 2>&1 || fail "(K13d) root hygiene failed"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k13d_root.out" || fail "(K13d) root hygiene output differs"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k13d_root.out" || fail "(K13d) root hygiene tier count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k13d_root.out" || fail "(K13d) root hygiene tier count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k13d_ms.out" 2>&1 || fail "(K13d) milestone policy failed"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k13d_ms.out" || fail "(K13d) milestone policy output differs"
 grep -Fq 'k12_pins=51' "$SCRATCH/k13d_ms.out" || fail "(K13d) milestone policy k12 pin count differs"
-k11_current_list_check "$REPO/current" || fail "(K13d) current 56-file list check failed"
+k11_current_list_check "$REPO/current" || fail "(K13d) current 59-file list check failed"
 k11_current_seed_check "$REPO/current" || fail "(K13d) current seed check failed"
 for arm in K13a K13b K13c K13d; do grep -Fq "($arm)" "$REPO/current/check-step.sh" || fail "(K13d) missing $arm arm"; done
 k13dfaults=0
@@ -32668,7 +32685,7 @@ grep -Fq 'missing required token: Corrected-instrument outcomes (`T-W1`, `T-W2`,
 info "(K13d fault k13_corrected_outcome_token) $(head -1 "$SCRATCH/k13d_missing_outcome.out")"
 k13dfaults=$((k13dfaults+1))
 [ "$k13dfaults" -eq 10 ] || fail "(K13d) fault count is $k13dfaults expected 10"
-info "(K13d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 open; k12_pins=51; current 56 files; new seed; K13 arms present; 10 fault arms (8 inherited plus 2 K13d outcome-token/stale-phrase arms) rejected ok"
+info "(K13d) findings/docs/root/milestone/progress/workload positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 open; k12_pins=51; current 59 files; new seed; K13 arms present; 10 fault arms (8 inherited plus 2 K13d outcome-token/stale-phrase arms) rejected ok"
 ok
 
 
@@ -32676,7 +32693,7 @@ ok
 # ============================================================================
 # talma_k16: compiler branchless select lowering tier, arms K14a-K14d.
 # ============================================================================
-step "(K14a) rotation, retained k13 copy/pins, pin counts, current 56-file list, two-module allowlist, stdlib, fixed point, checks, faults"
+step "(K14a) rotation, retained k13 copy/pins, pin counts, current 59-file list, two-module allowlist, stdlib, fixed point, checks, faults"
 [ "$(find -L "$REPO/tiers/talma_h1" -type f | wc -l | tr -d ' ')" -eq 27 ] || fail "(K14a) h1 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h2" -type f | wc -l | tr -d ' ')" -eq 28 ] || fail "(K14a) h2 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h3" -type f | wc -l | tr -d ' ')" -eq 29 ] || fail "(K14a) h3 file count differs"
@@ -32786,7 +32803,7 @@ k14_k13_copy_check() { # $1=tree dir
 }
 k14_k13_pins_check "$REPO" > "$SCRATCH/k14a_k13_pin.out" 2>&1 || fail "(K14a) k13 pins 52 failed: $(cat "$SCRATCH/k14a_k13_pin.out")"
 k14_k13_copy_check "$REPO/tiers/talma_k13" || fail "(K14a) retained k13 copy identity 52/52 failed"
-k11_current_list_check "$REPO/current" || fail "(K14a) current exact 56-file list positive failed"
+k11_current_list_check "$REPO/current" || fail "(K14a) current exact 59-file list positive failed"
 k11_current_seed_check "$REPO/current" || fail "(K14a) current seed check positive failed"
 k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K14a) stdlib unchanged check positive failed"
 k14_compiler_allowlist_check() { # $1=rootdir with current, $2=diagnostic label
@@ -32901,7 +32918,7 @@ rm -rf "$SCRATCH/k14a_revert_seed_root"; mkdir -p "$SCRATCH/k14a_revert_seed_roo
 set +e; k11_current_seed_check "$SCRATCH/k14a_revert_seed_root/current" > "$SCRATCH/k14a_revert_seed_reject.out" 2>&1; k14a8=$?; set -e
 [ "$k14a8" -ne 0 ] || fail "(K14a fault revert_to_k13) seed guard accepted tiers/talma_k13/frozen.clif as current seed"
 grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k14a_revert_seed_reject.out" || fail "(K14a fault revert_to_k13) missing seed diagnostic"
-info "(K14a) retained talma_k13 copy identity 52/52 and pins 52/52; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52; current exact 56-file list; current seed/clif_B 1351823 bytes sha256 032c45b8...; clif_A 1350425 bytes sha256 398a1d83... != clif_B 1351823 bytes sha256 032c45b8...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
+info "(K14a) retained talma_k13 copy identity 52/52 and pins 52/52; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52; current exact 59-file list; current seed/clif_B 1351823 bytes sha256 032c45b8...; clif_A 1350425 bytes sha256 398a1d83... != clif_B 1351823 bytes sha256 032c45b8...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
 step "(K14b) structural select guard positive, parent k13 before-failing, three fault compilers"
@@ -33267,7 +33284,7 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k14d_bench.out" || fail "(K14d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k14d_root.out" 2>&1 || fail "(K14d) root hygiene failed"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k14d_root.out" || fail "(K14d) root hygiene output differs"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k14d_root.out" || fail "(K14d) root hygiene tier count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k14d_root.out" || fail "(K14d) root hygiene tier count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k14d_ms.out" 2>&1 || fail "(K14d) milestone policy failed"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k14d_ms.out" || fail "(K14d) milestone policy output differs"
 grep -Fq 'k13_pins=52' "$SCRATCH/k14d_ms.out" || fail "(K14d) milestone policy k13 pin count differs"
@@ -33276,8 +33293,8 @@ grep -Fq 'LICENSE POLICY OK:' "$SCRATCH/k14d_license.out" || fail "(K14d) licens
 grep -Fq 'license_bytes=34562' "$SCRATCH/k14d_license.out" || fail "(K14d) license policy byte count differs"
 grep -Fq 'license_sha256=26c19cfed9a4bf777a4cc61e2b6f2eeed68ca58a4ab65fed300fe40f3e5a3321' "$SCRATCH/k14d_license.out" || fail "(K14d) license policy sha differs"
 grep -Fq 'cargo_manifests=1' "$SCRATCH/k14d_license.out" || fail "(K14d) license policy manifest count differs"
-grep -Fq 'frozen_trees=tiers=1916 archive_tiers=565 archive_arcs=19' "$SCRATCH/k14d_license.out" || fail "(K14d) license policy frozen tree counts differ"
-k11_current_list_check "$REPO/current" || fail "(K14d) current 56-file list check failed"
+grep -Fq 'frozen_trees=tiers=1972 archive_tiers=565 archive_arcs=19' "$SCRATCH/k14d_license.out" || fail "(K14d) license policy frozen tree counts differ"
+k11_current_list_check "$REPO/current" || fail "(K14d) current 59-file list check failed"
 k11_current_seed_check "$REPO/current" || fail "(K14d) current seed check failed"
 for arm in K14a K14b K14c K14d; do grep -Fq "($arm)" "$REPO/current/check-step.sh" || fail "(K14d) missing $arm arm"; done
 k14dfaults=0
@@ -33436,14 +33453,14 @@ p.write_text(s.replace(old, "`BASELINE.md`, `talma_build.sh`", 1), encoding="utf
 PYK14DL7
 k14d_license_arm removed_readme_license_layout 'README.md Repository layout missing LICENSE documentation'
 [ "$k14dfaults" -eq 22 ] || fail "(K14d) fault count is $k14dfaults expected 22"
-info "(K14d) findings/docs/root/milestone/progress/workload/license positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 open; k13_pins=52; LICENSE POLICY OK; current 56 files; new seed; K14 arms present; 22 fault arms (8 inherited, 2 outcome-token/stale-phrase, 12 license-policy arms) rejected ok"
+info "(K14d) findings/docs/root/milestone/progress/workload/license positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 open; k13_pins=52; LICENSE POLICY OK; current 59 files; new seed; K14 arms present; 22 fault arms (8 inherited, 2 outcome-token/stale-phrase, 12 license-policy arms) rejected ok"
 ok
 
 
 # ============================================================================
 # talma_k16: compiler RC ownership temporary closure for F079, arms K16a-K16d.
 # ============================================================================
-step "(K16a) rotation, retained k14 copy/pins, pin counts, current 56-file list, two-module allowlist, stdlib, fixed point, checks, faults"
+step "(K16a) rotation, retained k14 copy/pins, pin counts, current 59-file list, two-module allowlist, stdlib, fixed point, checks, faults"
 [ "$(find -L "$REPO/tiers/talma_h1" -type f | wc -l | tr -d ' ')" -eq 27 ] || fail "(K16a) h1 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h2" -type f | wc -l | tr -d ' ')" -eq 28 ] || fail "(K16a) h2 file count differs"
 [ "$(find -L "$REPO/tiers/talma_h3" -type f | wc -l | tr -d ' ')" -eq 29 ] || fail "(K16a) h3 file count differs"
@@ -33557,7 +33574,7 @@ k16_k14_copy_check() { # $1=tree dir
 }
 k16_k14_pins_check "$REPO" > "$SCRATCH/k16a_k14_pin.out" 2>&1 || fail "(K16a) k14 pins 54 failed: $(cat "$SCRATCH/k16a_k14_pin.out")"
 k16_k14_copy_check "$REPO/tiers/talma_k14" || fail "(K16a) retained k14 copy identity 54/54 failed"
-k11_current_list_check "$REPO/current" || fail "(K16a) current exact 56-file list positive failed"
+k11_current_list_check "$REPO/current" || fail "(K16a) current exact 59-file list positive failed"
 k11_current_seed_check "$REPO/current" || fail "(K16a) current seed check positive failed"
 k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K16a) stdlib unchanged check positive failed"
 k16_compiler_allowlist_check() { # $1=rootdir with current, $2=diagnostic label
@@ -33672,7 +33689,7 @@ rm -rf "$SCRATCH/k16a_revert_seed_root"; mkdir -p "$SCRATCH/k16a_revert_seed_roo
 set +e; k11_current_seed_check "$SCRATCH/k16a_revert_seed_root/current" > "$SCRATCH/k16a_revert_seed_reject.out" 2>&1; k16a8=$?; set -e
 [ "$k16a8" -ne 0 ] || fail "(K16a fault revert_to_k14) seed guard accepted tiers/talma_k14/frozen.clif as current seed"
 grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k16a_revert_seed_reject.out" || fail "(K16a fault revert_to_k14) missing seed diagnostic"
-info "(K16a) retained talma_k14 copy identity 54/54 and pins 54/54; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54; current exact 56-file list; current seed/clif_B 1351823 bytes sha256 9f7e7d74...; clif_A 1350425 bytes sha256 e1a20dc4... != clif_B; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/rc.talma + current/lib/cmp/borrow.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
+info "(K16a) retained talma_k14 copy identity 54/54 and pins 54/54; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54; current exact 59-file list; current seed/clif_B 1351823 bytes sha256 9f7e7d74...; clif_A 1350425 bytes sha256 e1a20dc4... != clif_B; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/rc.talma + current/lib/cmp/borrow.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
 step "(K16b) F079 structural guard positive, parent k14 before-failing, child k16 after-passing, three fault compilers"
@@ -34091,14 +34108,14 @@ python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k16d_bench.out" || fail "(K16d) compiler benchmark policy output differs"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k16d_root.out" 2>&1 || fail "(K16d) root hygiene failed"
 grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k16d_root.out" || fail "(K16d) root hygiene output differs"
-grep -Fq 'tiers=69 arcs=5' "$SCRATCH/k16d_root.out" || fail "(K16d) root hygiene tier count differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k16d_root.out" || fail "(K16d) root hygiene tier count differs"
 python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k16d_ms.out" 2>&1 || fail "(K16d) milestone policy failed"
 grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k16d_ms.out" || fail "(K16d) milestone policy output differs"
 grep -Fq 'resolved=1' "$SCRATCH/k16d_ms.out" || fail "(K16d) milestone policy resolved count differs"
 grep -Fq 'k14_pins=54' "$SCRATCH/k16d_ms.out" || fail "(K16d) milestone policy k14 pin count differs"
 python3 -B "$REPO/current/test/license_policy.py" --root "$REPO" > "$SCRATCH/k16d_license.out" 2>&1 || fail "(K16d) license policy failed"
 grep -Fq 'LICENSE POLICY OK:' "$SCRATCH/k16d_license.out" || fail "(K16d) license policy output differs"
-grep -Fq 'frozen_trees=tiers=1916 archive_tiers=565 archive_arcs=19' "$SCRATCH/k16d_license.out" || fail "(K16d) license policy frozen tree counts differ"
+grep -Fq 'frozen_trees=tiers=1972 archive_tiers=565 archive_arcs=19' "$SCRATCH/k16d_license.out" || fail "(K16d) license policy frozen tree counts differ"
 python3 -B - "$REPO/docs/FINDINGS.md" <<'PYK16DF'
 import pathlib, sys
 t=pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
@@ -34107,7 +34124,7 @@ cells=[c.strip() for c in line.strip().strip('|').split('|')]
 assert cells[5]=='resolved', cells[5]
 assert 'F011' in t and 'rows=79' in t
 PYK16DF
-k11_current_list_check "$REPO/current" || fail "(K16d) current 56-file list check failed"
+k11_current_list_check "$REPO/current" || fail "(K16d) current 59-file list check failed"
 k11_current_seed_check "$REPO/current" || fail "(K16d) current seed check failed"
 for arm in K16a K16b K16c K16d; do grep -Fq "($arm)" "$REPO/current/check-step.sh" || fail "(K16d) missing $arm arm"; done
 k16dfaults=0
@@ -34261,7 +34278,555 @@ info "(K16d fault root_layout_token) $(head -1 "$SCRATCH/k16d_root_fault.out")"
 k16dfaults=$((k16dfaults+1))
 if grep -Ev '^[[:space:]]*#' "$REPO/current/check-step.sh" | grep -Eq 'perf_''counter|date ''+''%s|wall-''clock|wall ''clock'; then fail "(K16d) K16 gate carries a timing assertion"; fi
 [ "$k16dfaults" -eq 21 ] || fail "(K16d) fault count is $k16dfaults expected 21"
-info "(K16d) findings/docs/root/milestone/progress/workload/license positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=69 arcs=5; F079 resolved; k14_pins=54; LICENSE POLICY OK; current 56 files; new seed; K16 arms present; $k16dfaults fault arms rejected ok"
+info "(K16d) findings/docs/root/milestone/progress/workload/license positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 resolved; k14_pins=54; LICENSE POLICY OK; current 59 files; new seed; K16 arms present; $k16dfaults fault arms rejected ok"
+ok
+
+
+# ============================================================================
+# talma_k17: record-only fixed-input instruction cost instrument, arms K17a-K17d.
+# ============================================================================
+step "(K17a) rotation, retained k16 copy/pins, pin counts, current 59-file list, compiler copy identity, stdlib, fixed point, checks, faults"
+[ "$(find -L "$REPO/tiers/talma_h1" -type f | wc -l | tr -d ' ')" -eq 27 ] || fail "(K17a) h1 file count differs"
+[ "$(find -L "$REPO/tiers/talma_h2" -type f | wc -l | tr -d ' ')" -eq 28 ] || fail "(K17a) h2 file count differs"
+[ "$(find -L "$REPO/tiers/talma_h3" -type f | wc -l | tr -d ' ')" -eq 29 ] || fail "(K17a) h3 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k1" -type f | wc -l | tr -d ' ')" -eq 30 ] || fail "(K17a) k1 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k2" -type f | wc -l | tr -d ' ')" -eq 35 ] || fail "(K17a) k2 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k3" -type f | wc -l | tr -d ' ')" -eq 39 ] || fail "(K17a) k3 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k4" -type f | wc -l | tr -d ' ')" -eq 40 ] || fail "(K17a) k4 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k5" -type f | wc -l | tr -d ' ')" -eq 42 ] || fail "(K17a) k5 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k6" -type f | wc -l | tr -d ' ')" -eq 44 ] || fail "(K17a) k6 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k7" -type f | wc -l | tr -d ' ')" -eq 45 ] || fail "(K17a) k7 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k8" -type f | wc -l | tr -d ' ')" -eq 47 ] || fail "(K17a) k8 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k9" -type f | wc -l | tr -d ' ')" -eq 48 ] || fail "(K17a) k9 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k10" -type f | wc -l | tr -d ' ')" -eq 49 ] || fail "(K17a) k10 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k11" -type f | wc -l | tr -d ' ')" -eq 50 ] || fail "(K17a) k11 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k12" -type f | wc -l | tr -d ' ')" -eq 51 ] || fail "(K17a) k12 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k13" -type f | wc -l | tr -d ' ')" -eq 52 ] || fail "(K17a) k13 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k14" -type f | wc -l | tr -d ' ')" -eq 54 ] || fail "(K17a) k14 file count differs"
+[ "$(find -L "$REPO/tiers/talma_k16" -type f | wc -l | tr -d ' ')" -eq 56 ] || fail "(K17a) k16 file count differs"
+h3_h1_pins_check "$REPO/tiers/talma_h1" > "$SCRATCH/k17a_h1_pin.out" 2>&1 || fail "(K17a) h1 pins 27 failed"
+h3_copy_check "$REPO/tiers/talma_h2" > "$SCRATCH/k17a_h2_copy.out" 2>&1 || fail "(K17a) h2 copy/pins 28 failed"
+h3h3_pins_check "$REPO/tiers/talma_h3" > "$SCRATCH/k17a_h3_pin.out" 2>&1 || fail "(K17a) h3 pins 29 failed"
+k1_copy_check "$REPO/tiers/talma_k1" > "$SCRATCH/k17a_k1_copy.out" 2>&1 || fail "(K17a) k1 copy 30 failed"
+k2_k1_pins_check "$REPO" > "$SCRATCH/k17a_k1_pin.out" 2>&1 || fail "(K17a) k1 pins 30 failed"
+k3_k2_pins_check "$REPO" > "$SCRATCH/k17a_k2_pin.out" 2>&1 || fail "(K17a) k2 pins 35 failed"
+k4_k3_pins_check "$REPO" > "$SCRATCH/k17a_k3_pin.out" 2>&1 || fail "(K17a) k3 pins 39 failed"
+k5_k4_pins_check "$REPO" > "$SCRATCH/k17a_k4_pin.out" 2>&1 || fail "(K17a) k4 pins 40 failed"
+k6_k5_pins_check "$REPO" > "$SCRATCH/k17a_k5_pin.out" 2>&1 || fail "(K17a) k5 pins 42 failed"
+k7_k6_pins_check "$REPO" > "$SCRATCH/k17a_k6_pin.out" 2>&1 || fail "(K17a) k6 pins 44 failed"
+k8_k7_pins_check "$REPO" > "$SCRATCH/k17a_k7_pin.out" 2>&1 || fail "(K17a) k7 pins 45 failed"
+k9_k8_pins_check "$REPO" > "$SCRATCH/k17a_k8_pin.out" 2>&1 || fail "(K17a) k8 pins 47 failed"
+k10_k9_pins_check "$REPO" > "$SCRATCH/k17a_k9_pin.out" 2>&1 || fail "(K17a) k9 pins 48 failed"
+k11_k10_pins_check "$REPO" > "$SCRATCH/k17a_k10_pin.out" 2>&1 || fail "(K17a) k10 pins 49 failed"
+k11_k11_pins_check "$REPO" > "$SCRATCH/k17a_k11_pin.out" 2>&1 || fail "(K17a) k11 pins 50 failed"
+k13_k12_pins_check "$REPO" > "$SCRATCH/k17a_k12_pin.out" 2>&1 || fail "(K17a) k12 pins 51 failed"
+k14_k13_pins_check "$REPO" > "$SCRATCH/k17a_k13_pin.out" 2>&1 || fail "(K17a) k13 pins 52 failed"
+k16_k14_pins_check "$REPO" > "$SCRATCH/k17a_k14_pin.out" 2>&1 || fail "(K17a) k14 pins 54 failed"
+cat > "$SCRATCH/k17_k16_pins.txt" <<'K17K16PINS'
+4c397ebc6338117b92910a1913982826086dffa92744dba28bcfc6321bf75c75  tiers/talma_k16/BOTTLENECK_RESULTS.md
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k16/COMPILER_BENCHMARK.md
+df87b6247337592b432b6da3975c111c65d7431c9f4d264bbdaed9e0eb434399  tiers/talma_k16/FREEZE_READINESS.md
+4ce8c50e59bf9c527d83622c784b3f65f940d27b42956ab94822f38c98372bfc  tiers/talma_k16/PROPOSAL.md
+de114c0295eadf7ebba58c3de08d1dcd205d8c13be09d0d7585d1a040864aa95  tiers/talma_k16/check-docs.sh
+081726903ce8dc78afae055a47f753f8b5e27ece3ae95cdda53750c432785d83  tiers/talma_k16/check-step.sh
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k16/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k16/lib/cmp/base.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k16/lib/cmp/borrow.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k16/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k16/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k16/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k16/lib/cmp/elab.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k16/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k16/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k16/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k16/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k16/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k16/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k16/lib/cmp/prelude.talma
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k16/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k16/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k16/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k16/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k16/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k16/src/compiler.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k16/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k16/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k16/test/ci_policy.py
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k16/test/closure_policy.py
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k16/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k16/test/dir_walk_extended.py
+4b95c1ee07187042e8516ae057803ce70fcf8858786d69bb7b313db0141ae4e8  tiers/talma_k16/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k16/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k16/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k16/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k16/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k16/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k16/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k16/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k16/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k16/test/f078_stat_binding_drop.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k16/test/f079_buffer_rebuild_control.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k16/test/f079_buffer_rebuild_drop.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k16/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k16/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k16/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k16/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k16/test/k13_byte_mask_probe.talma
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k16/test/k14_select_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k16/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k16/test/k9_compiler_probe.talma
+709906cc937938e1a1c27b92a06573fe0b095989cc25bbb089538a421b7060ef  tiers/talma_k16/test/license_policy.py
+b0aab457d744dfad9905377422d36fd0c3263503061f7db5e81ff0ff6caaa835  tiers/talma_k16/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k16/test/owned_diag_helper_param.talma
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k16/test/workload_benchmark_policy.py
+K17K16PINS
+k17_k16_pins_check() { # $1=root dir with tiers/talma_k16
+  local rootdir=$1 count=0 want file got rel
+  while read -r want file; do
+    [ -n "$want" ] || continue
+    rel=${file#tiers/talma_k16/}
+    got=$(sha256sum "$rootdir/tiers/talma_k16/$rel" 2>/dev/null | awk '{print $1}')
+    if [ "$got" != "$want" ]; then echo "K17 K16 PIN FAIL: hash changed $file: $got expected $want" >&2; return 1; fi
+    count=$((count+1))
+  done < "$SCRATCH/k17_k16_pins.txt"
+  [ "$count" -eq 56 ] || { echo "K17 K16 PIN FAIL: pin row count $count expected 56" >&2; return 1; }
+  return 0
+}
+k17_k16_copy_check() { # $1=tree dir
+  local tree=$1 count seedsha
+  count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
+  [ "$count" -eq 56 ] || { echo "K17 K16 COPY FAIL: count=$count expected 56" >&2; return 1; }
+  seedsha=$(sha256sum "$tree/frozen.clif" | awk '{print $1}')
+  [ "$seedsha" = "9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc" ] || { echo "K17 K16 COPY FAIL: seed sha is $seedsha" >&2; return 1; }
+  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K17 K16 COPY FAIL: executable modes not preserved" >&2; return 1; }
+  return 0
+}
+k17_compiler_copy_check() { # $1=rootdir with current, $2=diagnostic label
+  local rootdir=$1 label=$2 rel count=0
+  k11_current_seed_check "$rootdir/current" > "$SCRATCH/k17_comp_seed.out" 2>&1 || { echo "$label: seed check failed: $(head -1 "$SCRATCH/k17_comp_seed.out")" >&2; return 1; }
+  for rel in src/compiler.talma lib/cmp/base.talma lib/cmp/borrow.talma lib/cmp/bytes.talma lib/cmp/data.talma lib/cmp/diag.talma lib/cmp/elab.talma lib/cmp/emit.talma lib/cmp/lexer.talma lib/cmp/loader.talma lib/cmp/mono.talma lib/cmp/names.talma lib/cmp/parser.talma lib/cmp/prelude.talma lib/cmp/rc.talma lib/cmp/reuse.talma lib/cmp/typecheck.talma lib/cmp/types.talma lib/cmp/unroll.talma; do
+    if ! cmp -s "$rootdir/current/$rel" "$REPO/tiers/talma_k16/$rel"; then
+      echo "$label: changed compiler file $rel" >&2; return 1
+    fi
+    count=$((count+1))
+  done
+  if ! cmp -s "$rootdir/current/frozen.clif" "$REPO/tiers/talma_k16/frozen.clif"; then
+    echo "$label: changed seed frozen.clif" >&2; return 1
+  fi
+  count=$((count+1))
+  [ "$count" -eq 20 ] || { echo "$label: copy identity count $count expected 20" >&2; return 1; }
+  return 0
+}
+k17_k16_pins_check "$REPO" > "$SCRATCH/k17a_k16_pin.out" 2>&1 || fail "(K17a) k16 pins 56 failed: $(cat "$SCRATCH/k17a_k16_pin.out")"
+k17_k16_copy_check "$REPO/tiers/talma_k16" || fail "(K17a) retained k16 copy identity 56/56 failed"
+k11_current_list_check "$REPO/current" || fail "(K17a) current exact 59-file list positive failed"
+k11_current_seed_check "$REPO/current" || fail "(K17a) current seed check positive failed"
+k11_stdlib_unchanged_check "$REPO/stdlib/lib/std" || fail "(K17a) stdlib unchanged check positive failed"
+k17_compiler_copy_check "$REPO" "K17 COMPILER COPY FAIL" || fail "(K17a) compiler copy identity 20/20 positive failed"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(K17a) clif_B != clif_C fixed point differs"
+cmp -s "$SCRATCH/clif_B" "$REPO/current/frozen.clif" || fail "(K17a) clif_B differs from current/frozen.clif"
+cmp -s "$SCRATCH/h3_self.clif" "$REPO/current/frozen.clif" || fail "(K17a) B self-emit differs from current/frozen.clif"
+k16a_active_pass_check "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(K17a) clif_A == clif_B active-pass check failed"
+K17ACLIFFASIZE=$(wc -c < "$SCRATCH/clif_A" | tr -d ' ')
+K17ACLIFFASHA=$(sha256sum "$SCRATCH/clif_A" | awk '{print $1}')
+[ "$K17ACLIFFASIZE" -eq 1350425 ] || fail "(K17a) clif_A size is $K17ACLIFFASIZE expected 1350425"
+[ "$K17ACLIFFASHA" = "e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e" ] || fail "(K17a) clif_A sha256 is $K17ACLIFFASHA"
+K17BCLIFFSIZE=$(wc -c < "$SCRATCH/clif_B" | tr -d ' ')
+K17BCLIFFSHA=$(sha256sum "$SCRATCH/clif_B" | awk '{print $1}')
+[ "$K17BCLIFFSIZE" -eq 1351823 ] || fail "(K17a) clif_B size is $K17BCLIFFSIZE expected 1351823"
+[ "$K17BCLIFFSHA" = "9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc" ] || fail "(K17a) clif_B sha256 is $K17BCLIFFSHA"
+if [ ! -s "$SCRATCH/k10a_wlcheck.out" ]; then
+  timeout 120 bash "$ROOT/benchmarks/workloads/run.sh" --check > "$SCRATCH/k10a_wlcheck.out" 2>&1 || fail "(K17a) workloads run.sh --check failed"
+fi
+grep -Fq 'WORKLOAD BENCHMARK CHECK OK: workloads=5 sizes=3 output=byte-equal no timing performed no record written' "$SCRATCH/k10a_wlcheck.out" || fail "(K17a) workloads --check output differs"
+if [ ! -s "$SCRATCH/k11a_compcheck.out" ]; then
+  timeout 120 bash "$ROOT/benchmarks/compiler/run.sh" --check > "$SCRATCH/k11a_compcheck.out" 2>&1 || fail "(K17a) compiler run.sh --check failed"
+fi
+grep -Fq 'COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed (1351823 bytes, sha256 9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc)' "$SCRATCH/k11a_compcheck.out" || fail "(K17a) compiler --check output differs"
+cp "$SCRATCH/clif_A" "$SCRATCH/k17a_fault_equal.clif"
+set +e; k16a_active_pass_check "$SCRATCH/clif_A" "$SCRATCH/k17a_fault_equal.clif" > "$SCRATCH/k17a_fault_equal.out" 2>&1; k17aEq=$?; set -e
+[ "$k17aEq" -ne 0 ] || fail "(K17a fault fixed_point_clif_A_eq_B) active-pass guard accepted clif_A == clif_B"
+grep -Fq 'K16 ACTIVE PASS FAIL' "$SCRATCH/k17a_fault_equal.out" || fail "(K17a fault fixed_point_clif_A_eq_B) missing diagnostic"
+rm -rf "$SCRATCH/k17a_cur_extra"; mkdir -p "$SCRATCH/k17a_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k17a_cur_extra/"; printf 'extra\n' > "$SCRATCH/k17a_cur_extra/extra.txt"
+set +e; k11_current_list_check "$SCRATCH/k17a_cur_extra" > "$SCRATCH/k17a_cur_extra.out" 2>&1; k17a1=$?; set -e
+[ "$k17a1" -ne 0 ] || fail "(K17a fault current_extra_file) passed extra file"
+grep -Fq 'K11 CURRENT FILES FAIL' "$SCRATCH/k17a_cur_extra.out" || fail "(K17a fault current_extra_file) missing diagnostic"
+rm -rf "$SCRATCH/k17a_cur_missing"; mkdir -p "$SCRATCH/k17a_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k17a_cur_missing/"; rm -f "$SCRATCH/k17a_cur_missing/test/perf_instructions.py"
+set +e; k11_current_list_check "$SCRATCH/k17a_cur_missing" > "$SCRATCH/k17a_cur_missing.out" 2>&1; k17a2=$?; set -e
+[ "$k17a2" -ne 0 ] || fail "(K17a fault current_missing_file) passed missing file"
+grep -Fq 'K11 CURRENT FILES FAIL' "$SCRATCH/k17a_cur_missing.out" || fail "(K17a fault current_missing_file) missing diagnostic"
+rm -rf "$SCRATCH/k17a_cur_swapped"; mkdir -p "$SCRATCH/k17a_cur_swapped"; cp -a "$REPO/current/." "$SCRATCH/k17a_cur_swapped/"; mv "$SCRATCH/k17a_cur_swapped/test/perf_instructions.py" "$SCRATCH/k17a_cur_swapped/test/perf_instructions_renamed.py"
+set +e; k11_current_list_check "$SCRATCH/k17a_cur_swapped" > "$SCRATCH/k17a_cur_swapped.out" 2>&1; k17as=$?; set -e
+[ "$k17as" -ne 0 ] || fail "(K17a fault current_changed_list) passed swapped file list with same count"
+grep -Fq 'K11 CURRENT FILES FAIL' "$SCRATCH/k17a_cur_swapped.out" || fail "(K17a fault current_changed_list) missing diagnostic"
+rm -rf "$SCRATCH/k17a_cur_seed"; mkdir -p "$SCRATCH/k17a_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k17a_cur_seed/"; printf '\n' >> "$SCRATCH/k17a_cur_seed/frozen.clif"
+set +e; k11_current_seed_check "$SCRATCH/k17a_cur_seed" > "$SCRATCH/k17a_cur_seed.out" 2>&1; k17a4=$?; set -e
+[ "$k17a4" -ne 0 ] || fail "(K17a fault changed_seed_byte) passed changed seed"
+grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k17a_cur_seed.out" || fail "(K17a fault changed_seed_byte) missing diagnostic"
+for mod in src/compiler.talma lib/cmp/base.talma lib/cmp/rc.talma; do
+  tag=$(printf '%s' "$mod" | tr '/.' '__')
+  rm -rf "$SCRATCH/k17a_src_fault_$tag"; mkdir -p "$SCRATCH/k17a_src_fault_$tag"; cp -a "$REPO/current/." "$SCRATCH/k17a_src_fault_$tag/"; printf '\n' >> "$SCRATCH/k17a_src_fault_$tag/$mod"
+  set +e; k17_compiler_copy_check "$SCRATCH/k17a_src_fault_$tag" "K17 COMPILER COPY FAIL" > "$SCRATCH/k17a_src_fault_$tag.out" 2>&1; k17a3=$?; set -e
+  [ "$k17a3" -ne 0 ] || fail "(K17a fault changed_compiler_module $mod) passed change"
+  grep -Fq 'K17 COMPILER COPY FAIL' "$SCRATCH/k17a_src_fault_$tag.out" || fail "(K17a fault changed_compiler_module $mod) missing diagnostic"
+done
+rm -rf "$SCRATCH/k17a_std_fault"; mkdir -p "$SCRATCH/k17a_std_fault"; cp -a "$REPO/stdlib/lib/std/." "$SCRATCH/k17a_std_fault/"; printf '\n' >> "$SCRATCH/k17a_std_fault/env.talma"
+set +e; k11_stdlib_unchanged_check "$SCRATCH/k17a_std_fault" > "$SCRATCH/k17a_std_fault.out" 2>&1; k17a5=$?; set -e
+[ "$k17a5" -ne 0 ] || fail "(K17a fault unexpected_stdlib_change) passed env change"
+grep -Fq 'K11 STDLIB FAIL' "$SCRATCH/k17a_std_fault.out" || fail "(K17a fault unexpected_stdlib_change) missing diagnostic"
+rm -rf "$SCRATCH/k17a_k16_pin_fault"; mkdir -p "$SCRATCH/k17a_k16_pin_fault/tiers/talma_k16"; cp -a "$REPO/tiers/talma_k16/." "$SCRATCH/k17a_k16_pin_fault/tiers/talma_k16/"; printf '\n' >> "$SCRATCH/k17a_k16_pin_fault/tiers/talma_k16/PROPOSAL.md"
+set +e; k17_k16_pins_check "$SCRATCH/k17a_k16_pin_fault" > "$SCRATCH/k17a_k16_pin_fault.out" 2>&1; k17a6=$?; set -e
+[ "$k17a6" -ne 0 ] || fail "(K17a fault k16_pin_drift) passed mutated retained k16 pin"
+grep -Fq 'K17 K16 PIN FAIL' "$SCRATCH/k17a_k16_pin_fault.out" || fail "(K17a fault k16_pin_drift) missing diagnostic"
+info "(K17a) retained talma_k16 copy identity 56/56 and pins 56/56; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54/k16 56; current exact 59-file list; seed/clif_B 1351823 bytes sha256 9f7e7d74...; clif_A 1350425 bytes sha256 e1a20dc4... != clif_B; clif_B == clif_C == current/frozen.clif; compiler copy identity 20/20 with tiers/talma_k16; all eight stdlib hashes unchanged; compiler and workload --check ok; nine fault arms rejected ok"
+ok
+
+step "(K17b) instruction-cost policy positive, script syntax/help, stub-perf self-test, fire-on-fault arms"
+python3 -B "$REPO/current/test/instruction_cost_policy.py" --root "$REPO" > "$SCRATCH/k17b_policy.out" 2>&1 || fail "(K17b) instruction cost policy failed: $(cat "$SCRATCH/k17b_policy.out")"
+grep -Fq 'INSTRUCTION COST POLICY OK:' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy output differs"
+grep -Fq 'no_threshold=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy threshold guard missing"
+grep -Fq 'no_ci_timing=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy CI timing guard missing"
+python3 -B - "$REPO/current/test/perf_instructions.py" > "$SCRATCH/k17b_syntax.out" 2>&1 <<'PYK17SYN'
+import ast, pathlib, sys
+ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])
+PYK17SYN
+python3 -B "$REPO/current/test/perf_instructions.py" --help > "$SCRATCH/k17b_help.out" 2>&1 || fail "(K17b) perf_instructions.py --help failed"
+grep -Fq 'usage: perf_instructions.py' "$SCRATCH/k17b_help.out" || fail "(K17b) help output differs"
+grep -Fq -- '--self-test' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --self-test"
+grep -Fq -- '--perf-bin' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --perf-bin"
+python3 -B "$REPO/current/test/perf_instructions.py" --self-test > "$SCRATCH/k17b_selftest.out" 2>&1 || fail "(K17b) self-test failed: $(cat "$SCRATCH/k17b_selftest.out")"
+grep -Fq 'SELF-TEST OK:' "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test output differs"
+for tok in 'parse=ok' 'single_event=ok' 'lc_all=C' 'warmup=2' 'interleave=old,new,control_a,control_b' 'spread=ok' 'control=ok' 'fixed_input=ok' 'include=ok' 'clif_equality=ok' 'determinism_fault=rejected' 'context_fields=ok'; do
+  grep -Fq "$tok" "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test missing token $tok"
+done
+rm -rf "$SCRATCH/k17b_base"; mkdir -p "$SCRATCH/k17b_base/current/test"
+cp "$REPO/current/INSTRUCTION_COST.md" "$SCRATCH/k17b_base/current/INSTRUCTION_COST.md"
+cp "$REPO/current/test/perf_instructions.py" "$SCRATCH/k17b_base/current/test/perf_instructions.py"
+k17bfaults=0
+k17b_make() { local name=$1; rm -rf "$SCRATCH/k17b_$name"; cp -a "$SCRATCH/k17b_base" "$SCRATCH/k17b_$name"; }
+k17b_reject() { # $1 name $2 expected diagnostic
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/instruction_cost_policy.py" --root "$SCRATCH/k17b_$name" > "$SCRATCH/k17b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K17b fault $name) instruction cost policy passed mutated tree"
+  grep -Fq 'INSTRUCTION COST POLICY FAIL' "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing expected diagnostic: $expect"
+  info "(K17b fault $name) $(head -1 "$SCRATCH/k17b_$name.out")"
+  k17bfaults=$((k17bfaults+1))
+}
+k17b_make missing_warmup
+python3 - "$SCRATCH/k17b_missing_warmup/current/test/perf_instructions.py" <<'PYK17B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'warmup_{side}' in s
+p.write_text(s.replace('warmup_{side}', 'warm_step_{side}', 1), encoding='utf-8')
+PYK17B1
+k17b_reject missing_warmup 'missing required token: warmup_{side}'
+k17b_make non_interleaved_order
+python3 - "$SCRATCH/k17b_non_interleaved_order/current/test/perf_instructions.py" <<'PYK17B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='                ("old", old_bin),\n                ("new", new_bin),'
+new='                ("new", new_bin),\n                ("old", old_bin),'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B2
+k17b_reject non_interleaved_order 'missing interleaved old,new,control_a,control_b block'
+k17b_make scaled_output_accepted
+python3 - "$SCRATCH/k17b_scaled_output_accepted/current/test/perf_instructions.py" <<'PYK17B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    if "%" in text:\n        raise InstrumentError("perf output carries a scaling percentage")'
+new='    if False:\n        pass'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B3
+k17b_reject scaled_output_accepted 'missing required token: if "%" in text:'
+k17b_make multi_event_accepted
+python3 - "$SCRATCH/k17b_multi_event_accepted/current/test/perf_instructions.py" <<'PYK17B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    if len(events) != 1:\n        raise InstrumentError(\n            f"expected one single-event line, got {len(events)}"\n        )'
+new='    if False:\n        pass'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B4
+k17b_reject multi_event_accepted 'missing required token: if len(events) != 1:'
+k17b_make wall_used_as_count
+python3 - "$SCRATCH/k17b_wall_used_as_count/current/test/perf_instructions.py" <<'PYK17B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    count = parse_perf_output(perf_text)'
+new='    count = max(1, int(parse_time_v(time_file)[0] * 1000000))'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B5
+k17b_reject wall_used_as_count 'missing required token: count = parse_perf_output(perf_text)'
+k17b_make missing_determinism_check
+python3 - "$SCRATCH/k17b_missing_determinism_check/current/test/perf_instructions.py" <<'PYK17B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='            clif[side] = check_determinism(all_runs[side], side)'
+new='            clif[side] = (0, "0" * 64)'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B6
+k17b_reject missing_determinism_check 'missing required token: check_determinism(all_runs[side], side)'
+k17b_make missing_clif_equality_check
+python3 - "$SCRATCH/k17b_missing_clif_equality_check/current/test/perf_instructions.py" <<'PYK17B7'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='        clif_equal = clif["old"] == clif["new"]'
+new='        clif_equal = True'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B7
+k17b_reject missing_clif_equality_check 'missing required token: clif_equal = clif["old"] == clif["new"]'
+k17b_make missing_same_binary_control
+python3 - "$SCRATCH/k17b_missing_same_binary_control/current/test/perf_instructions.py" <<'PYK17B8'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='        control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
+new='        control_spread = 0.0'
+assert old in s
+s=s.replace(old,new,1)
+s=s.replace('                ("control_a", new_bin),\n                ("control_b", new_bin),\n','')
+p.write_text(s, encoding='utf-8')
+PYK17B8
+k17b_reject missing_same_binary_control 'missing required token: control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
+k17b_make numeric_timing_threshold
+printf '\nTiming threshold: fail when instructions:u delta exceeds 0.1%%.\n' >> "$SCRATCH/k17b_numeric_timing_threshold/current/INSTRUCTION_COST.md"
+k17b_reject numeric_timing_threshold 'carries a numeric timing threshold'
+k17b_make ci_enforces_timing_rule
+printf '\nCI enforces a timing rule on instructions:u.\n' >> "$SCRATCH/k17b_ci_enforces_timing_rule/current/INSTRUCTION_COST.md"
+k17b_reject ci_enforces_timing_rule 'claims CI enforces a timing rule'
+[ "$k17bfaults" -eq 10 ] || fail "(K17b) fault count is $k17bfaults expected 10"
+info "(K17b) instruction cost policy positive; script syntax and help ok; stub-perf self-test ok; 10 fire-on-fault arms rejected ok"
+ok
+
+step "(K17c) perf-unavailable skip path, local k16 parent/child measurement, preserved Valgrind pins"
+PYBIN=$(command -v python3)
+set +e
+"$PYBIN" -B "$REPO/current/test/perf_instructions.py" --perf-bin "$SCRATCH/k17c_missing_perf" --runs 2 > "$SCRATCH/k17c_skip.out" 2> "$SCRATCH/k17c_skip.err"
+k17cskiprc=$?
+set -e
+[ "$k17cskiprc" -eq 0 ] || fail "(K17c) unavailable-perf run exited $k17cskiprc"
+grep -Fq 'perf instructions:u unavailable' "$SCRATCH/k17c_skip.out" || fail "(K17c) unavailable-perf skip line missing"
+grep -Fq 'perf binary not found' "$SCRATCH/k17c_skip.out" || fail "(K17c) unavailable-perf skip reason missing"
+grep -Fq 'perf_event_paranoid=' "$SCRATCH/k17c_skip.out" || fail "(K17c) unavailable-perf skip paranoid missing"
+if grep -Fq '[run]' "$SCRATCH/k17c_skip.out" || grep -Fq 'delta instructions:u:' "$SCRATCH/k17c_skip.out" || grep -Fq 'wall_s=' "$SCRATCH/k17c_skip.out"; then
+  fail "(K17c) unavailable-perf skip fabricated measurement values or substituted wall"
+fi
+set +e
+"$PYBIN" -B "$REPO/current/test/perf_instructions.py" --perf-bin "$SCRATCH/k17c_missing_perf" --runs 2 --require-perf > "$SCRATCH/k17c_require.out" 2>&1
+k17creq=$?
+set -e
+[ "$k17creq" -ne 0 ] || fail "(K17c) --require-perf accepted unavailable perf"
+grep -Fq 'perf instructions:u unavailable' "$SCRATCH/k17c_require.out" || fail "(K17c) --require-perf missing skip diagnostic"
+rm -rf "$SCRATCH/k17c_nopath"; mkdir -p "$SCRATCH/k17c_nopath"
+set +e
+env PATH="$SCRATCH/k17c_nopath" "$PYBIN" -B "$REPO/current/test/perf_instructions.py" --runs 2 > "$SCRATCH/k17c_nopath.out" 2>&1
+k17cnp=$?
+set -e
+[ "$k17cnp" -eq 0 ] || fail "(K17c) empty-PATH perf skip exited $k17cnp"
+grep -Fq 'perf instructions:u unavailable' "$SCRATCH/k17c_nopath.out" || fail "(K17c) empty-PATH skip line missing"
+if grep -Fq '[run]' "$SCRATCH/k17c_nopath.out" || grep -Fq 'wall_s=' "$SCRATCH/k17c_nopath.out"; then
+  fail "(K17c) empty-PATH skip fabricated measurement values"
+fi
+if LC_ALL=C perf stat -e instructions:u -- true >/dev/null 2>&1; then
+  python3 -B "$REPO/current/test/perf_instructions.py" --old-seed "$REPO/tiers/talma_k16/frozen.clif" --new-seed "$REPO/current/frozen.clif" --input "$REPO/current/src/compiler.talma" --include "$REPO/current/lib" --runs 2 --cpu 0 > "$SCRATCH/k17c_measure.out" 2> "$SCRATCH/k17c_measure.err" || fail "(K17c) local measurement failed: $(head -1 "$SCRATCH/k17c_measure.err")"
+  grep -Fq 'talma_k17 fixed-input instruction cost instrument (record-only; not a gate)' "$SCRATCH/k17c_measure.out" || fail "(K17c) report title differs"
+  grep -Fq 'perf_event=instructions:u (single event, LC_ALL=C)' "$SCRATCH/k17c_measure.out" || fail "(K17c) report event line differs"
+  grep -Fq 'perf_version=' "$SCRATCH/k17c_measure.out" || fail "(K17c) report perf version missing"
+  grep -Fq 'perf_event_paranoid=' "$SCRATCH/k17c_measure.out" || fail "(K17c) report paranoid missing"
+  grep -Fq 'runs=2 per side; warm_up=1 per compiler' "$SCRATCH/k17c_measure.out" || fail "(K17c) report runs/warmup line differs"
+  grep -Fq 'cpu=' "$SCRATCH/k17c_measure.out" || fail "(K17c) report cpu line missing"
+  grep -Fq 'input=current' "$SCRATCH/k17c_measure.out" || fail "(K17c) report input line missing"
+  grep -Fq 'include=current/lib' "$SCRATCH/k17c_measure.out" || fail "(K17c) report include line missing"
+  grep -Fq '[warm-up] old instructions:u=' "$SCRATCH/k17c_measure.out" || fail "(K17c) old warm-up missing"
+  grep -Fq '[warm-up] new instructions:u=' "$SCRATCH/k17c_measure.out" || fail "(K17c) new warm-up missing"
+  for side in old new control_a control_b; do
+    grep -Fq "[run] $side #1 " "$SCRATCH/k17c_measure.out" || fail "(K17c) missing $side run #1"
+    grep -Fq "[run] $side #2 " "$SCRATCH/k17c_measure.out" || fail "(K17c) missing $side run #2"
+    grep -Fq "$side: instructions:u min=" "$SCRATCH/k17c_measure.out" || fail "(K17c) missing $side summary"
+  done
+  grep -Fq 'control_spread=' "$SCRATCH/k17c_measure.out" || fail "(K17c) control spread missing"
+  grep -Fq 'clif: old_bytes=1351823 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) old CLIF bytes missing"
+  grep -Fq 'new_bytes=1351823 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) new CLIF bytes missing"
+  grep -Eq 'clif_equality=(equal|different)' "$SCRATCH/k17c_measure.out" || fail "(K17c) CLIF equality status missing"
+  grep -Fq 'delta instructions:u:' "$SCRATCH/k17c_measure.out" || fail "(K17c) delta line missing"
+  grep -Fq 'context: wall_s ' "$SCRATCH/k17c_measure.out" || fail "(K17c) wall context missing"
+  grep -Fq 'user_s ' "$SCRATCH/k17c_measure.out" || fail "(K17c) user context missing"
+  grep -Fq 'sys_s ' "$SCRATCH/k17c_measure.out" || fail "(K17c) sys context missing"
+  grep -Fq 'peak_rss_kib ' "$SCRATCH/k17c_measure.out" || fail "(K17c) peak RSS context missing"
+  grep -Fq '[result] ' "$SCRATCH/k17c_measure.out" || fail "(K17c) result line missing"
+  info "(K17c) local k16 parent/child measurement ok: $(grep -F '[result] ' "$SCRATCH/k17c_measure.out" | head -1)"
+else
+  info "(K17c skip) perf instructions:u probe failed on local host; local measurement skipped"
+fi
+if command -v valgrind >/dev/null 2>&1; then
+  [ -s "$SCRATCH/k16c_probe_child.vg" ] || fail "(K17c) inherited compiled-probe Valgrind log missing"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16c_probe_child.vg" || fail "(K17c) inherited compiled-probe Valgrind not clean"
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16c_probe_child.vg" || fail "(K17c) inherited compiled-probe Valgrind unclean"
+  [ -s "$SCRATCH/k16c_vgp.log" ] && [ -s "$SCRATCH/k16c_vgc.log" ] || fail "(K17c) inherited compiler-binary Valgrind logs missing"
+  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgp.log" | head -1)
+  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgc.log" | head -1)
+  if [ "$psum" = "ERROR SUMMARY: 0 errors from 0 contexts" ] && [ "$csum" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then
+    :
+  elif [ "$psum" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$csum" = "ERROR SUMMARY: 21 errors from 5 contexts" ]; then
+    :
+  else
+    fail "(K17c) inherited compiler-binary Valgrind host-skip pins differ: parent=$psum child=$csum"
+  fi
+  info "(K17c) inherited compiled-probe Valgrind clean and compiler-binary host-skip pins preserved (parent=$psum child=$csum)"
+else
+  info "(K17c Valgrind skip) valgrind not installed; inherited Valgrind pins preserved by named skip"
+fi
+ok
+
+step "(K17d) findings/docs/root/milestone/progress/workload/license/instruction policies positive and fire-on-fault arms"
+python3 -B "$REPO/current/test/findings_policy.py" --root "$REPO" > "$SCRATCH/k17d_find.out" 2>&1 || fail "(K17d) findings policy failed"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k17d_find.out" || fail "(K17d) findings policy output differs"
+python3 -B "$REPO/current/test/closure_policy.py" --root "$REPO" > "$SCRATCH/k17d_closure.out" 2>&1 || fail "(K17d) closure policy failed"
+grep -Fq 'CLOSURE POLICY OK:' "$SCRATCH/k17d_closure.out" || fail "(K17d) closure policy output differs"
+python3 -B "$REPO/current/test/bottleneck_policy.py" --root "$REPO" > "$SCRATCH/k17d_bottleneck.out" 2>&1 || fail "(K17d) bottleneck policy failed"
+grep -Fq 'BOTTLENECK POLICY OK:' "$SCRATCH/k17d_bottleneck.out" || fail "(K17d) bottleneck policy output differs"
+python3 -B "$REPO/current/test/workload_benchmark_policy.py" --root "$REPO" > "$SCRATCH/k17d_wl.out" 2>&1 || fail "(K17d) workload policy failed"
+grep -Fq 'WORKLOAD BENCHMARK POLICY OK:' "$SCRATCH/k17d_wl.out" || fail "(K17d) workload policy output differs"
+python3 -B "$REPO/current/test/docs_policy.py" --root "$REPO" > "$SCRATCH/k17d_docs.out" 2>&1 || fail "(K17d) docs policy failed"
+grep -Fq 'DOCS POLICY OK:' "$SCRATCH/k17d_docs.out" || fail "(K17d) docs policy output differs"
+grep -Fq 'k17_doc_tokens=41' "$SCRATCH/k17d_docs.out" || fail "(K17d) docs policy k17 token count differs"
+python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$REPO" > "$SCRATCH/k17d_bench.out" 2>&1 || fail "(K17d) compiler benchmark policy failed"
+grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k17d_bench.out" || fail "(K17d) compiler benchmark policy output differs"
+python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" > "$SCRATCH/k17d_root.out" 2>&1 || fail "(K17d) root hygiene failed"
+grep -Fq 'ROOT HYGIENE OK:' "$SCRATCH/k17d_root.out" || fail "(K17d) root hygiene output differs"
+grep -Fq 'tiers=70 arcs=5' "$SCRATCH/k17d_root.out" || fail "(K17d) root hygiene tier count differs"
+python3 -B "$REPO/current/test/milestone_policy.py" --root "$REPO" > "$SCRATCH/k17d_ms.out" 2>&1 || fail "(K17d) milestone policy failed"
+grep -Fq 'MILESTONE POLICY OK:' "$SCRATCH/k17d_ms.out" || fail "(K17d) milestone policy output differs"
+grep -Fq 'resolved=1' "$SCRATCH/k17d_ms.out" || fail "(K17d) milestone policy resolved count differs"
+grep -Fq 'k16_pins=56' "$SCRATCH/k17d_ms.out" || fail "(K17d) milestone policy k16 pin count differs"
+python3 -B "$REPO/current/test/license_policy.py" --root "$REPO" > "$SCRATCH/k17d_license.out" 2>&1 || fail "(K17d) license policy failed"
+grep -Fq 'LICENSE POLICY OK:' "$SCRATCH/k17d_license.out" || fail "(K17d) license policy output differs"
+grep -Fq 'frozen_trees=tiers=1972 archive_tiers=565 archive_arcs=19' "$SCRATCH/k17d_license.out" || fail "(K17d) license policy frozen tree counts differ"
+python3 -B "$REPO/current/test/instruction_cost_policy.py" --root "$REPO" > "$SCRATCH/k17d_inst.out" 2>&1 || fail "(K17d) instruction cost policy failed"
+grep -Fq 'INSTRUCTION COST POLICY OK:' "$SCRATCH/k17d_inst.out" || fail "(K17d) instruction cost policy output differs"
+python3 -B - "$REPO/docs/FINDINGS.md" <<'PYK17DF'
+import pathlib, sys
+t = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+for rid in ('F049', 'F070', 'F011', 'F004', 'F008', 'F029', 'F035', 'F072', 'F074', 'F079'):
+    line = next(l for l in t.splitlines() if l.startswith(f'| {rid} |'))
+    cells = [c.strip() for c in line.strip().strip('|').split('|')]
+    assert cells[5] == 'resolved', (rid, cells[5])
+assert 'rows=79' in t and 'closure=3' in t
+PYK17DF
+k11_current_list_check "$REPO/current" || fail "(K17d) current 59-file list check failed"
+k11_current_seed_check "$REPO/current" || fail "(K17d) current seed check failed"
+for arm in K17a K17b K17c K17d; do grep -Fq "($arm)" "$REPO/current/check-step.sh" || fail "(K17d) missing $arm arm"; done
+k17dfaults=0
+rm -rf "$SCRATCH/k17d_docs_base"; mkdir -p "$SCRATCH/k17d_docs_base"
+for rel in README.md BENCHMARKS.md archive/README.md docs/PERFORMANCE_DISCIPLINE.md docs/BACKEND_ASSEMBLER_NOTE.md docs/TOOL_LANGUAGE_PLAN.md docs/FINDINGS.md docs/START_HERE.md docs/TIERS.md docs/INDEX.md docs/ARCHITECTURE.md docs/PERFORMANCE_MILESTONE.md docs/PERFORMANCE_BASELINE.md docs/PERFORMANCE_PROGRESS.md current/PROPOSAL.md current/FREEZE_READINESS.md current/INSTRUCTION_COST.md arcs/prereqs/ARC-CLOSURE.md arcs/compiler/ARC-CLOSURE.md arcs/closure/ARC-PROPOSAL.md arcs/closure/ARC-AMENDMENT.md arcs/closure/ARC-CLOSURE.md current/BOTTLENECK_RESULTS.md benchmarks/workloads/RESULTS.md benchmarks/workloads/dir_walk/dir_walk.talma benchmarks/compiler/RESULTS.md benchmarks/compiler/README.md benchmarks/workloads/README.md; do
+  mkdir -p "$SCRATCH/k17d_docs_base/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k17d_docs_base/$rel"
+done
+rm -rf "$SCRATCH/k17d_inst_base"; mkdir -p "$SCRATCH/k17d_inst_base/current/test"
+cp "$REPO/current/INSTRUCTION_COST.md" "$SCRATCH/k17d_inst_base/current/INSTRUCTION_COST.md"
+cp "$REPO/current/test/perf_instructions.py" "$SCRATCH/k17d_inst_base/current/test/perf_instructions.py"
+k17d_make_docs() { local name=$1; rm -rf "$SCRATCH/k17d_$name"; cp -a "$SCRATCH/k17d_docs_base" "$SCRATCH/k17d_$name"; }
+k17d_make_inst() { local name=$1; rm -rf "$SCRATCH/k17d_$name"; cp -a "$SCRATCH/k17d_inst_base" "$SCRATCH/k17d_$name"; }
+k17d_reject() { # $1 name $2 policy path $3 expected diagnostic
+  local name=$1 pol=$2 expect=$3
+  set +e
+  python3 -B "$pol" --root "$SCRATCH/k17d_$name" > "$SCRATCH/k17d_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K17d fault $name) policy passed mutated tree"
+  grep -Fq -- "$expect" "$SCRATCH/k17d_$name.out" || fail "(K17d fault $name) missing diagnostic: $expect"
+  info "(K17d fault $name) $(head -1 "$SCRATCH/k17d_$name.out")"
+  k17dfaults=$((k17dfaults+1))
+}
+k17d_make_inst missing_record_token
+python3 - "$SCRATCH/k17d_missing_record_token/current/INSTRUCTION_COST.md" <<'PYK17D1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'talma/bench-cost.sh' in s
+p.write_text(s.replace('talma/bench-cost.sh','bench-cost.sh',1), encoding='utf-8')
+PYK17D1
+k17d_reject missing_record_token "$REPO/current/test/instruction_cost_policy.py" 'missing required token: talma/bench-cost.sh'
+k17d_make_inst mutated_protocol_field
+python3 - "$SCRATCH/k17d_mutated_protocol_field/current/INSTRUCTION_COST.md" <<'PYK17D2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'LC_ALL=C' in s
+p.write_text(s.replace('LC_ALL=C','LC_ALL=en_US.UTF-8'), encoding='utf-8')
+PYK17D2
+k17d_reject mutated_protocol_field "$REPO/current/test/instruction_cost_policy.py" 'missing required token: LC_ALL=C'
+k17d_make_inst mutated_seed_hash
+python3 - "$SCRATCH/k17d_mutated_seed_hash/current/INSTRUCTION_COST.md" <<'PYK17D3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337'
+assert old in s
+p.write_text(s.replace(old,'0'*64), encoding='utf-8')
+PYK17D3
+k17d_reject mutated_seed_hash "$REPO/current/test/instruction_cost_policy.py" 'missing required token: 032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337'
+k17d_make_inst mutated_input_hash
+python3 - "$SCRATCH/k17d_mutated_input_hash/current/INSTRUCTION_COST.md" <<'PYK17D4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212'
+assert old in s
+p.write_text(s.replace(old,'0'*64), encoding='utf-8')
+PYK17D4
+k17d_reject mutated_input_hash "$REPO/current/test/instruction_cost_policy.py" 'missing required token: 04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212'
+k17d_make_docs stale_k16_current_phrase
+printf '\nThe current tier is `talma_k16`, the superseded tier wording.\n' >> "$SCRATCH/k17d_stale_k16_current_phrase/README.md"
+k17d_reject stale_k16_current_phrase "$REPO/current/test/docs_policy.py" 'carries stale k16 current-tier phrase:'
+k17d_make_docs dropped_row
+python3 - "$SCRATCH/k17d_dropped_row/docs/FINDINGS.md" <<'PYK17D5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[l for l in lines if not l.startswith('| F011 |')]
+assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
+PYK17D5
+k17d_reject dropped_row "$REPO/current/test/findings_policy.py" 'FINDINGS POLICY FAIL'
+k17d_make_docs changed_frozen_pin
+printf '\n' >> "$SCRATCH/k17d_changed_frozen_pin/benchmarks/compiler/RESULTS.md"
+k17d_reject changed_frozen_pin "$REPO/current/test/closure_policy.py" 'CLOSURE POLICY FAIL'
+k17d_reject changed_frozen_pin "$REPO/current/test/bottleneck_policy.py" 'BOTTLENECK POLICY FAIL'
+k17d_reject changed_frozen_pin "$REPO/current/test/milestone_policy.py" 'MILESTONE POLICY FAIL'
+k17d_license_base="$SCRATCH/k17d_license_base"
+rm -rf "$k17d_license_base"; mkdir -p "$k17d_license_base/assembler" "$k17d_license_base/docs" "$k17d_license_base/tools"
+cp "$REPO/LICENSE" "$k17d_license_base/LICENSE"; cp "$REPO/README.md" "$k17d_license_base/README.md"; cp "$REPO/docs/TOOL_LANGUAGE_PLAN.md" "$k17d_license_base/docs/TOOL_LANGUAGE_PLAN.md"; cp "$REPO/tools/root_hygiene.py" "$k17d_license_base/tools/root_hygiene.py"; cp "$REPO/assembler/Cargo.toml" "$k17d_license_base/assembler/Cargo.toml"
+rm -rf "$SCRATCH/k17d_changed_license_hash"; cp -a "$k17d_license_base" "$SCRATCH/k17d_changed_license_hash"; printf '\n' >> "$SCRATCH/k17d_changed_license_hash/LICENSE"
+k17d_reject changed_license_hash "$REPO/current/test/license_policy.py" 'LICENSE size is'
+rm -rf "$SCRATCH/k17d_changed_frozen_tree_hash"; cp -a "$k17d_license_base" "$SCRATCH/k17d_changed_frozen_tree_hash"
+mkdir -p "$SCRATCH/k17d_changed_frozen_tree_hash/tiers/fake" "$SCRATCH/k17d_changed_frozen_tree_hash/archive/tiers/fake" "$SCRATCH/k17d_changed_frozen_tree_hash/archive/arcs/fake"
+printf 'x\n' > "$SCRATCH/k17d_changed_frozen_tree_hash/tiers/fake/x"
+printf 'x\n' > "$SCRATCH/k17d_changed_frozen_tree_hash/archive/tiers/fake/x"
+printf 'x\n' > "$SCRATCH/k17d_changed_frozen_tree_hash/archive/arcs/fake/x"
+k17d_reject changed_frozen_tree_hash "$REPO/current/test/license_policy.py" 'frozen tree tiers/ content changed'
+python3 -B - "$REPO" "$SCRATCH/k17d_root_fault" <<'PYK17DR'
+import os, pathlib, shutil, sys
+root=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2])
+if dest.exists(): shutil.rmtree(dest)
+(dest/"archive").mkdir(parents=True)
+shutil.copyfile(root/"README.md", dest/"README.md")
+shutil.copyfile(root/"archive"/"README.md", dest/"archive"/"README.md")
+os.symlink(root/"archive"/"tiers", dest/"archive"/"tiers")
+os.symlink(root/"archive"/"arcs", dest/"archive"/"arcs")
+for rel in ("tiers","arcs","current","stdlib","collections","platform","benchmarks"):
+    os.symlink(root/rel, dest/rel)
+p=dest/"README.md"; s=p.read_text(encoding="utf-8")
+assert "tiers/talma_k16/" in s
+p.write_text(s.replace("tiers/talma_k16/","tiers/talma_kX/"),encoding="utf-8")
+PYK17DR
+set +e; python3 -B "$REPO/tools/root_hygiene.py" --root "$SCRATCH/k17d_root_fault" > "$SCRATCH/k17d_root_fault.out" 2>&1; k17drrc=$?; set -e
+[ "$k17drrc" -ne 0 ] || fail "(K17d fault root_layout_token) root hygiene passed mutated layout token"
+grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k17d_root_fault.out" || fail "(K17d fault root_layout_token) missing diagnostic"
+info "(K17d fault root_layout_token) $(head -1 "$SCRATCH/k17d_root_fault.out")"
+k17dfaults=$((k17dfaults+1))
+if grep -Ev '^[[:space:]]*#' "$REPO/current/check-step.sh" | grep -Eq 'perf_''counter|date ''+''%s|wall-''clock|wall ''clock'; then fail "(K17d) K17 gate carries a timing assertion"; fi
+[ "$k17dfaults" -eq 12 ] || fail "(K17d) fault count is $k17dfaults expected 12"
+info "(K17d) findings/docs/root/milestone/progress/workload/license/instruction positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 resolved; F049/F070 and carried rows unchanged; k16_pins=56; LICENSE POLICY OK; INSTRUCTION COST POLICY OK; current 59 files; new seed; K17 arms present; $k17dfaults fault arms rejected ok"
 ok
 
 echo "all checks passed (.clif size: $clif_size bytes)"

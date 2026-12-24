@@ -672,3 +672,15 @@ keeps `rows=79` and `closure=3`.
   `reuse_buffer_nofire` was open finding `F079` (`closure:3`) at the `talma_k6`
   freeze, is resolved in `talma_k16`, and was not closed in `talma_k6`; no thread-safety claim is made for `Stat` or the shared
   platform scratch bytes.
+
+## talma_k17 instruction cost note
+
+The `talma_k17` record-only fixed-input instruction cost instrument
+(`current/test/perf_instructions.py`, record `current/INSTRUCTION_COST.md`,
+checker `current/test/instruction_cost_policy.py` emitting
+`INSTRUCTION COST POLICY OK`) changes no compiler source, seed, or workload
+source and adds no timing threshold and no CI timing assertion. `F079` remains
+resolved with `closure:3`; `F011`, `F049`, `F070`, and all carried rows keep
+their recorded status and dispositions; `T-C3`/`T-C4` remain not met under the
+unchanged `F049`/`F070` process-lifetime tradeoff; `docs/FINDINGS.md` stays at
+`rows=79` and `closure=3`.
