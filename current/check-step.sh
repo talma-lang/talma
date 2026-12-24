@@ -34780,6 +34780,9 @@ k17d_reject mutated_input_hash "$REPO/current/test/instruction_cost_policy.py" '
 k17d_make_docs stale_k16_current_phrase
 printf '\nThe current tier is `talma_k16`, the superseded tier wording.\n' >> "$SCRATCH/k17d_stale_k16_current_phrase/README.md"
 k17d_reject stale_k16_current_phrase "$REPO/current/test/docs_policy.py" 'carries stale k16 current-tier phrase:'
+k17d_make_docs benchmarks_stale_k16_current_phrase
+printf '\nThe current tier is `talma_k16`, the superseded tier wording.\n' >> "$SCRATCH/k17d_benchmarks_stale_k16_current_phrase/BENCHMARKS.md"
+k17d_reject benchmarks_stale_k16_current_phrase "$REPO/current/test/docs_policy.py" 'carries stale k16 current-tier phrase:'
 k17d_make_docs dropped_row
 python3 - "$SCRATCH/k17d_dropped_row/docs/FINDINGS.md" <<'PYK17D5'
 import pathlib, sys
@@ -34825,7 +34828,7 @@ grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k17d_root_fault.out" || fail "(K17d fault
 info "(K17d fault root_layout_token) $(head -1 "$SCRATCH/k17d_root_fault.out")"
 k17dfaults=$((k17dfaults+1))
 if grep -Ev '^[[:space:]]*#' "$REPO/current/check-step.sh" | grep -Eq 'perf_''counter|date ''+''%s|wall-''clock|wall ''clock'; then fail "(K17d) K17 gate carries a timing assertion"; fi
-[ "$k17dfaults" -eq 12 ] || fail "(K17d) fault count is $k17dfaults expected 12"
+[ "$k17dfaults" -eq 13 ] || fail "(K17d) fault count is $k17dfaults expected 13"
 info "(K17d) findings/docs/root/milestone/progress/workload/license/instruction positive; rows=79 sources=prereqs=51,compiler=25,closure=3; tiers=70 arcs=5; F079 resolved; F049/F070 and carried rows unchanged; k16_pins=56; LICENSE POLICY OK; INSTRUCTION COST POLICY OK; current 59 files; new seed; K17 arms present; $k17dfaults fault arms rejected ok"
 ok
 

@@ -2119,8 +2119,6 @@ def check_k16_live_stale_docs(docs):
 
 def check_k17_live_stale_docs(docs):
     for rel, text in docs:
-        if rel == "BENCHMARKS.md":
-            continue
         for pattern, label in K17_LIVE_STALE_PATTERNS:
             match = pattern.search(text)
             if match:
@@ -2214,8 +2212,7 @@ def main():
         for stale in K16_STALE_OUTCOME_PHRASES:
             if stale in text:
                 fail(f"{label} carries stale k15 or k14 current-tier phrase: {stale}")
-        if label != "BENCHMARKS.md":
-            require_tokens(label, text, K17_DOC_TOKENS)
+        require_tokens(label, text, K17_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),

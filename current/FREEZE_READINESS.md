@@ -127,8 +127,8 @@ milestone, progress, workload, license, and instruction-cost policies positive
 with `rows=79`, `closure=3`, `F079` resolved, `F049`/`F070` and all carried rows
 unchanged, and fire-on-fault arms for missing record tokens, mutated protocol
 field, mutated first-record seed or input hash, stale `talma_k16` current-tier
-phrase, dropped row, changed frozen pin, changed license/frozen-tree hash, and
-root layout token. No timing threshold is asserted and no CI timing assertion
+phrase in `README.md` and `BENCHMARKS.md`, dropped row, changed frozen pin,
+changed license/frozen-tree hash, and root layout token. No timing threshold is asserted and no CI timing assertion
 is added.
 
 ## Pinned `tiers/talma_k16/` hashes
