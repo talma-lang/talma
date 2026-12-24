@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k21 tier.
+"""Static documentation policy checker for the talma_k23 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2387,6 +2387,47 @@ K22_DOC_TOKENS = (
     'OUTCOME T-C3=not met',
     'no target is marked met',
 )
+K23_DOC_TOKENS = (
+    'talma_k23',
+    'tiers/talma_k22/',
+    'copy identity 76/76',
+    '76 pinned sha256 rows',
+    '76 retained tiers',
+    '78 files',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k23_heap_classification.py',
+    'K23 HEAP CLASSIFICATION OK',
+    'K23 HEAP CLASSIFICATION FAIL',
+    '1357044',
+    'c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0',
+    '12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7',
+    '1355646',
+    '618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334',
+    '2478444',
+    '9296',
+    '2469148',
+    '89205616',
+    '7689232',
+    '81516384',
+    '69 size classes',
+    '168 caller symbols',
+    'unknown_blocks=0 unknown_bytes=0',
+    '377239',
+    '14857960',
+    '2091909',
+    '66658424',
+    '18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`)',
+    '0 changed compiler-source files',
+    'unchanged seed',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'rows=79',
+    'closure:3',
+    'K23a',
+    'K23b',
+    'K23c',
+    'K23d',
+)
 
 K21_LIVE_STALE_PATTERNS = (
     (
@@ -2632,6 +2673,8 @@ def main():
         require_tokens(label, text, K20_DOC_TOKENS)
         require_tokens(label, text, K21_DOC_TOKENS)
         require_tokens(label, text, K22_DOC_TOKENS)
+        require_tokens(label, text, K23_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2698,7 +2741,8 @@ def main():
         f"k19_doc_tokens={len(K19_DOC_TOKENS)} "
         f"k20_doc_tokens={len(K20_DOC_TOKENS)} "
         f"k21_doc_tokens={len(K21_DOC_TOKENS)} "
-        f"k22_doc_tokens={len(K22_DOC_TOKENS)}"
+        f"k22_doc_tokens={len(K22_DOC_TOKENS)} "
+        f"k23_doc_tokens={len(K23_DOC_TOKENS)}"
     )
 
 

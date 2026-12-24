@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k21 buffer release proposal.
+"""Static policy checker for the talma_k23 buffer release proposal record.
 
 Checks current/BUFFER_RELEASE_PROPOSAL.md for the measured baseline,
 complete size-class and caller-symbol attribution partition, ownership
@@ -161,6 +161,19 @@ FINDINGS_REQUIRED_TOKENS = (
     "2458907",
     "9180",
     "9183",
+    "talma_k23",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k23_heap_classification.py",
+    "2469148",
+    "81516384",
+    "377239",
+    "14857960",
+    "2091909",
+    "66658424",
+    "76 retained tiers",
+    "78 files",
+    "0 changed compiler-source files",
+    "unchanged seed",
 )
 
 

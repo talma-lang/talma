@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k21 tier fixed-input instruction cost record (talma_k17 instrument).
+"""Static policy checker for the talma_k23 tier fixed-input instruction cost record (talma_k17 instrument).
 
 Checks current/INSTRUCTION_COST.md for the protocol, first record, reading
 rule, instrument limits, and falsifier; checks current/test/perf_instructions.py
@@ -258,13 +258,25 @@ def main():
     ap.add_argument("--root", default=".")
     args = ap.parse_args()
     root = pathlib.Path(args.root).resolve()
+    k22 = root / "tiers" / "talma_k22"
+    if k22.is_dir():
+        for rel in ["src/compiler.talma", "frozen.clif"] + [
+            f"lib/cmp/{p.name}" for p in sorted((k22 / "lib" / "cmp").glob("*.talma"))
+        ]:
+            cur = root / "current" / rel
+            old = k22 / rel
+            try:
+                if cur.read_bytes() != old.read_bytes():
+                    fail(f"k23 source/seed identity differs from tiers/talma_k22/{rel}")
+            except OSError as exc:
+                fail(f"cannot compare k23 source/seed identity for {rel}: {exc}")
 
     record_tokens = check_record(root)
     script_tokens = check_script(root)
     print(
         "INSTRUCTION COST POLICY OK: "
         f"record_sections={len(RECORD_SECTIONS)} record_tokens={record_tokens} "
-        f"script_tokens={script_tokens} no_threshold=ok no_ci_timing=ok"
+        f"script_tokens={script_tokens} no_threshold=ok no_ci_timing=ok source_unchanged=yes"
     )
 
 

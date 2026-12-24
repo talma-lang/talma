@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k22 invalid-read triage tier.
+"""Static and report policy checker for the talma_k23 live-heap classification tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -58,6 +58,7 @@ BASELINE_SECTIONS = (
     "## talma_k20 candidate 1 growth release baseline",
     "## talma_k21 output and source-buffer release baseline",
     "## talma_k22 invalid-read guard-fix multi-compile baseline",
+    "## talma_k23 live-heap classification baseline",
 )
 K22_BASELINE_TOKENS = (
     "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
@@ -81,6 +82,24 @@ K22_BASELINE_TOKENS = (
     "27171", "62", "27109", "190197", "464", "189733",
     "162624", "5075568",
     "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+)
+K23_BASELINE_TOKENS = (
+    "talma_k23", "tiers/talma_k22/", "copy identity 76/76",
+    "76 pinned sha256 rows", "76 retained tiers", "78 files",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k23_heap_classification.py",
+    "K23 HEAP CLASSIFICATION OK",
+    "0 changed compiler-source files", "unchanged seed",
+    "1357044",
+    "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "69 size classes", "168 caller symbols",
+    "unknown_blocks=0 unknown_bytes=0",
+    "377239", "14857960", "2091909", "66658424",
+    "18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`)",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79",
 )
 K21_BASELINE_TOKENS = (
     "talma_k21", "talma_k20", "tiers/talma_k20/", "copy identity 71/71",
@@ -251,6 +270,17 @@ def check_static(root):
     require_tokens(BASELINE, baseline, (REPLACEMENT_TARGET,))
     require_tokens(BASELINE, baseline, K21_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K22_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K23_BASELINE_TOKENS)
+    k22 = root / "tiers" / "talma_k22"
+    if k22.is_dir():
+        for rel in ["src/compiler.talma", "frozen.clif"] + [
+            f"lib/cmp/{p.name}" for p in sorted((k22 / "lib" / "cmp").glob("*.talma"))
+        ]:
+            try:
+                if (root / "current" / rel).read_bytes() != (k22 / rel).read_bytes():
+                    fail(f"k23 source/seed identity differs from tiers/talma_k22/{rel}")
+            except OSError as exc:
+                fail(f"cannot compare k23 source/seed identity for {rel}: {exc}")
 
     milestone = read(root, MILESTONE)
     if MET_CLAIM_PATTERN.search(milestone):
@@ -341,6 +371,15 @@ def check_static(root):
         for token in FINDINGS_REQUIRED:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
+        for token in (
+            "k23", "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k23_heap_classification.py",
+            "2469148", "81516384", "377239", "14857960",
+            "2091909", "66658424", "78 files", "76 retained tiers",
+            "0 changed compiler-source files", "unchanged seed",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing k23 token: {token}")
         for token in (
             "k1", "k18", "2468649", "2468593", "88864584",
             "2467593", "3600000", "decision request",

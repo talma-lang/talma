@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k22 invalid-read triage and guard fix.
+"""Static policy checker for the talma_k22 invalid-read triage and guard fix under talma_k23.
 
 Checks the triage record current/INVALID_READ_TRIAGE.md, the three-module
 compiler source allowlist against retained tiers/talma_k21/ (borrow, rc, reuse
@@ -30,8 +30,9 @@ SHARED_A_SHA = "618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334
 K21_SEED_SIZE = 1354548
 K21_SEED_SHA = "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3"
 K21_FILE_COUNT = 73
-CURRENT_FILE_COUNT = 76
-TIER_COUNT = 75
+K22_FILE_COUNT = 76
+CURRENT_FILE_COUNT = 78
+TIER_COUNT = 76
 
 COMPILER_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
 LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
@@ -240,6 +241,18 @@ FINDINGS_TOKENS = (
     "2469148",
     "89205616",
     "T-C3 is not met",
+    "talma_k23",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k23_heap_classification.py",
+    "81516384",
+    "377239",
+    "14857960",
+    "2091909",
+    "66658424",
+    "76 retained tiers",
+    "78 files",
+    "0 changed compiler-source files",
+    "unchanged seed",
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -300,9 +313,13 @@ def check_rotation_and_sources(root):
         if needed not in names:
             fail(f"missing new k22 file: current/{needed}")
     k21 = root / "tiers" / "talma_k21"
+    k22 = root / "tiers" / "talma_k22"
     k21_files = sorted(p for p in k21.rglob("*") if p.is_file())
     if len(k21_files) != K21_FILE_COUNT:
         fail(f"retained tiers/talma_k21 file count is {len(k21_files)} expected {K21_FILE_COUNT}")
+    k22_files = sorted(p for p in k22.rglob("*") if p.is_file())
+    if len(k22_files) != K22_FILE_COUNT:
+        fail(f"retained tiers/talma_k22 file count is {len(k22_files)} expected {K22_FILE_COUNT}")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
     if len(tier_dirs) != TIER_COUNT:
         fail(f"retained tier count is {len(tier_dirs)} expected {TIER_COUNT}")
@@ -311,40 +328,49 @@ def check_rotation_and_sources(root):
         fail(f"retained k21 seed size is {len(k21_seed)} expected {K21_SEED_SIZE}")
     if hashlib.sha256(k21_seed).hexdigest() != K21_SEED_SHA:
         fail("retained k21 seed sha256 differs from recorded k21 seed")
+    k22_seed = (k22 / "frozen.clif").read_bytes()
+    if len(k22_seed) != SEED_SIZE:
+        fail(f"retained k22 seed size is {len(k22_seed)} expected {SEED_SIZE}")
+    if hashlib.sha256(k22_seed).hexdigest() != SEED_SHA:
+        fail("retained k22 seed sha256 differs from recorded k22 seed")
     seed = (current / "frozen.clif").read_bytes()
-    if len(seed) != SEED_SIZE:
-        fail(f"current seed size is {len(seed)} expected {SEED_SIZE}")
-    if hashlib.sha256(seed).hexdigest() != SEED_SHA:
-        fail("current seed sha256 differs from recorded k22 seed")
-    cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
+    if seed != k22_seed:
+        fail("current/frozen.clif differs from tiers/talma_k22/frozen.clif")
+    cmp_modules = sorted((k22 / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != 18:
-        fail(f"current/lib/cmp module count is {len(cmp_modules)} expected 18")
+        fail(f"tiers/talma_k22/lib/cmp module count is {len(cmp_modules)} expected 18")
     expected = ["src/compiler.talma"] + [
         f"lib/cmp/{p.name}" for p in cmp_modules
     ]
     changed = []
     for rel in expected:
-        cur = current / rel
+        cur = k22 / rel
         old = k21 / rel
         if not old.is_file():
             fail(f"retained k21 missing compiler file: {rel}")
+        if not cur.is_file():
+            fail(f"retained k22 missing compiler file: {rel}")
         if cur.read_bytes() != old.read_bytes():
             changed.append(rel)
     expected_changed = sorted(CHANGED_SOURCES)
     if sorted(changed) != expected_changed:
         fail(f"k22 source allowlist changed files: {sorted(changed)}")
     for rel, want in CHANGED_SOURCES.items():
-        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        got = hashlib.sha256((k22 / rel).read_bytes()).hexdigest()
         if got != want:
-            fail(f"current/{rel} sha256 is {got} expected {want}")
+            fail(f"tiers/talma_k22/{rel} sha256 is {got} expected {want}")
+        if (current / rel).read_bytes() != (k22 / rel).read_bytes():
+            fail(f"current/{rel} differs from tiers/talma_k22/{rel}")
     for rel, want in UNCHANGED_PINNED.items():
-        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        got = hashlib.sha256((k22 / rel).read_bytes()).hexdigest()
         if got != want:
-            fail(f"current/{rel} sha256 is {got} expected {want}")
+            fail(f"tiers/talma_k22/{rel} sha256 is {got} expected {want}")
+        if (current / rel).read_bytes() != (k22 / rel).read_bytes():
+            fail(f"current/{rel} differs from tiers/talma_k22/{rel}")
     retained_unchanged = [
         rel for rel in ("src/compiler.talma", "lib/cmp/base.talma",
                         "lib/cmp/loader.talma")
-        if (current / rel).read_bytes() == (k21 / rel).read_bytes()
+        if (k22 / rel).read_bytes() == (k21 / rel).read_bytes()
     ]
     if len(retained_unchanged) != 3:
         fail("unchanged compiler.talma/base/loader copy identity differs from k21")
@@ -352,14 +378,13 @@ def check_rotation_and_sources(root):
 
 def check_guard_shapes(root):
     for rel, need in REQUIRED_GUARD_SHAPES.items():
-        text = normalize(read(root, "current/" + rel))
+        text = normalize(read(root, "tiers/talma_k22/" + rel))
         for token in need:
             if normalize(token) not in text:
                 fail(f"{rel} missing nested guard shape: {token}")
         for forbidden in FORBIDDEN_OLD_GUARDS:
             if normalize(forbidden) in text:
                 fail(f"{rel} carries reverted eager guard: {forbidden}")
-
 
 def check_runner(root):
     text = read(root, RUNNER)

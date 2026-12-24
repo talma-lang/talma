@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k20 tier.
+"""Static compiler benchmark record policy checker for the talma_k23 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -384,6 +384,14 @@ def main():
                 fail(f"current/{rel} unchanged from retained tiers/talma_k14")
         elif cur_sha != parent_sha:
             fail(f"unexpected changed compiler source {rel}: {cur_sha}")
+    for rel in compiler_rels + ["frozen.clif"]:
+        cur_path = root / "current" / rel
+        k22_path = root / "tiers" / "talma_k22" / rel
+        try:
+            if cur_path.read_bytes() != k22_path.read_bytes():
+                fail(f"k23 source/seed identity differs from tiers/talma_k22/{rel}")
+        except OSError as exc:
+            fail(f"cannot compare k23 source/seed identity for {rel}: {exc}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")

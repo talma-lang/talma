@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the retained talma_k20 candidate 1 growth release.
+"""Static policy checker for the retained talma_k20 candidate 1 growth release under talma_k23.
 
 Checks the release record current/OWNERSHIP_RELEASE.md, the base-only source
 allowlist, the growth fixture and runner, both fixed-point protocol records,
@@ -124,6 +124,19 @@ FINDINGS_TOKENS = (
     "3949664",
     "3950016",
     "T-C3 is not met",
+    "talma_k23",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k23_heap_classification.py",
+    "2469148",
+    "81516384",
+    "377239",
+    "14857960",
+    "2091909",
+    "66658424",
+    "76 retained tiers",
+    "78 files",
+    "0 changed compiler-source files",
+    "unchanged seed",
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -168,11 +181,11 @@ def check_sections(text):
 
 
 def check_counts(root):
-    current_files = sorted(
-        p for p in (root / "current").rglob("*") if p.is_file()
+    k22_files = sorted(
+        p for p in (root / "tiers" / "talma_k22").rglob("*") if p.is_file()
     )
-    if len(current_files) != 76:
-        fail(f"current file count is {len(current_files)} expected 76")
+    if len(k22_files) != 76:
+        fail(f"retained tiers/talma_k22 file count is {len(k22_files)} expected 76")
     k21_files = sorted(
         p for p in (root / "tiers" / "talma_k21").rglob("*") if p.is_file()
     )
@@ -188,17 +201,22 @@ def check_counts(root):
     )
     if len(k20_files) != 71:
         fail(f"retained tiers/talma_k20 file count is {len(k20_files)} expected 71")
+    current_files = sorted(
+        p for p in (root / "current").rglob("*") if p.is_file()
+    )
+    if len(current_files) != 78:
+        fail(f"current file count is {len(current_files)} expected 78")
     tier_dirs = sorted(
         p for p in (root / "tiers").iterdir() if p.is_dir()
     )
-    if len(tier_dirs) != 75:
-        fail(f"retained tier count is {len(tier_dirs)} expected 75")
+    if len(tier_dirs) != 76:
+        fail(f"retained tier count is {len(tier_dirs)} expected 76")
 
 
 def check_source_allowlist(root):
     import hashlib
     current = root / "current"
-    current_base_text = read(root, "current/lib/cmp/base.talma")
+    current_base_text = read(root, "tiers/talma_k22/lib/cmp/base.talma")
     if current_base_text.count("(let _ (free oldData)") != 2:
         fail("base.talma free-old site count is not 2")
     if '(extern "free"' not in current_base_text:
@@ -235,12 +253,15 @@ def check_source_allowlist(root):
             k21_changed.append(rel)
     if sorted(k21_changed) != ["lib/cmp/base.talma", "lib/cmp/loader.talma", "src/compiler.talma"]:
         fail(f"k21 source allowlist changed files: {sorted(k21_changed)}")
+    k22 = root / "tiers" / "talma_k22"
     cur_changed = []
     for rel in expected:
-        cur = current / rel
+        cur = k22 / rel
         old = k21 / rel
         if not old.is_file():
             fail(f"retained k21 missing compiler file: {rel}")
+        if not cur.is_file():
+            fail(f"retained k22 missing compiler file: {rel}")
         if cur.read_bytes() != old.read_bytes():
             cur_changed.append(rel)
     if sorted(cur_changed) != ["lib/cmp/borrow.talma", "lib/cmp/rc.talma", "lib/cmp/reuse.talma"]:

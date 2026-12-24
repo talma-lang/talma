@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k22 tier.
+"""Findings register policy checker for the talma_k23 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -474,6 +474,12 @@ def main():
             "current/test/k22_valgrind_triage.py",
             "30772", "30811", "2478444", "9296", "2469148",
             "89205616",
+            "k23", "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k23_heap_classification.py",
+            "2469148", "81516384", "377239", "14857960",
+            "2091909", "66658424", "78 files", "76 retained tiers",
+            "0 changed compiler-source files", "unchanged seed",
+            "T-C3 is not met",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
