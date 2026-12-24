@@ -179,6 +179,9 @@ REQUIRED_GUARD_SHAPES = {
 RUNNER_TOKENS = (
     "K22 VALGRIND TRIAGE OK",
     "K22 VALGRIND TRIAGE FAIL",
+    "K22 VALGRIND TRIAGE SKIP",
+    "status=skip",
+    "reason=valgrind_not_installed",
     "30772",
     "30811",
     "63",

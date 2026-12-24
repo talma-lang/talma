@@ -409,6 +409,17 @@ def build_report(root, args, scratch):
 
 def validate_report_text(text):
     lines = text.splitlines()
+    if lines and lines[0].startswith("K22 VALGRIND TRIAGE SKIP: "):
+        first = lines[0]
+        if "status=skip" not in first or "name=" not in first or "reason=" not in first:
+            raise TriageError("triage skip line lacks name/reason")
+        if "reason=valgrind_not_installed" not in first:
+            raise TriageError("triage skip reason differs from valgrind_not_installed")
+        if len(lines) < 2 or not lines[1].startswith("INSTRUMENT_LIMITS "):
+            raise TriageError("triage skip report missing INSTRUMENT_LIMITS line")
+        if "pins=preserved-by-named-skip" not in lines[1]:
+            raise TriageError("triage skip report missing preserved-pins marker")
+        return
     if not lines or not lines[0].startswith("K22 VALGRIND TRIAGE OK: "):
         raise TriageError("missing K22 VALGRIND TRIAGE OK line")
     first = lines[0]
@@ -470,6 +481,18 @@ def main():
               "probes_clean=yes")
         return 0
     root = pathlib.Path(args.root).resolve()
+    if shutil.which("valgrind") is None:
+        report = (
+            "K22 VALGRIND TRIAGE SKIP: status=skip name=valgrind-not-installed "
+            "reason=valgrind_not_installed\n"
+            "INSTRUMENT_LIMITS valgrind=not-installed pins=preserved-by-named-skip "
+            "probes=not-run\n"
+        )
+        validate_report_text(report)
+        if args.out:
+            pathlib.Path(args.out).write_text(report, encoding="utf-8")
+        sys.stdout.write(report)
+        return 0
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-k22-triage-"))
     try:
         report = build_report(root, args, scratch)

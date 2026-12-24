@@ -202,7 +202,11 @@ by stack shape, so 52 contexts and 30772/30811 errors count distinct stack
 contexts and repeated executions, not distinct source sites. counts depend on
 source size and traversal path: the k22 source text changes the parent k21
 count from 30772 to 30811 while the 52 contexts are unchanged. Valgrind
-`--leak-check=full` on the compiled probes covers those probes only. The
+`--leak-check=full` on the compiled probes covers those probes only. When
+Valgrind is unavailable, the triage runner and K22c emit
+`K22 VALGRIND TRIAGE SKIP: status=skip name=valgrind-not-installed
+reason=valgrind_not_installed` and preserve the self-compile and probe pins by
+named skip; the fixed-input driver records its own named skip line. The
 triage runner's heap and multi-compile numbers use the same single-host
 conditions and libc `malloc`/`free` interposer limits recorded in
 `current/MULTI_COMPILE_BASELINE.md`.

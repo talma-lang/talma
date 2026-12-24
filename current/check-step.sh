@@ -37787,25 +37787,39 @@ ok
 step "(K22c) triage before/after/fault evidence, fixed-input multi-compile, heap attribution parent k21 and child k22"
 python3 -B "$REPO/current/test/k22_valgrind_triage.py" --root "$REPO" --parent-bin "$SCRATCH/k22a_P" --child-bin "$SCRATCH/k22a_B" --out "$SCRATCH/k22c_triage.txt" > "$SCRATCH/k22c_triage.stdout" 2> "$SCRATCH/k22c_triage.err" || fail "(K22c) triage runner failed: $(head -1 "$SCRATCH/k22c_triage.err")"
 cmp -s "$SCRATCH/k22c_triage.txt" "$SCRATCH/k22c_triage.stdout" || fail "(K22c) triage --out differs from stdout"
-grep -Fq 'K22 VALGRIND TRIAGE OK:' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage output missing OK"
-grep -Fq 'parent_k21_k21src=30772/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage parent k21 k21 source differs"
-grep -Fq 'parent_k21_k22src=30811/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage parent k21 k22 source differs"
-grep -Fq 'child_k22_k21src=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage child k22 k21 source differs"
-grep -Fq 'child_k22_k22src=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage child k22 k22 source differs"
-grep -Fq 'fixed_parent_k21=63/5' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fixed-input parent differs"
-grep -Fq 'fixed_child_k22=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fixed-input child differs"
-grep -Fq 'fault_reverted_k22src=30811/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage reverted fault compiler differs"
-grep -Fq 'fault_rejected_by_clean_pin=yes' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fault rejection differs"
-grep -Fq 'probes_valgrind_clean=7/7' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage probe cleanliness differs"
+if grep -Fq 'K22 VALGRIND TRIAGE OK:' "$SCRATCH/k22c_triage.txt"; then
+  grep -Fq 'parent_k21_k21src=30772/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage parent k21 k21 source differs"
+  grep -Fq 'parent_k21_k22src=30811/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage parent k21 k22 source differs"
+  grep -Fq 'child_k22_k21src=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage child k22 k21 source differs"
+  grep -Fq 'child_k22_k22src=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage child k22 k22 source differs"
+  grep -Fq 'fixed_parent_k21=63/5' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fixed-input parent differs"
+  grep -Fq 'fixed_child_k22=0/0' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fixed-input child differs"
+  grep -Fq 'fault_reverted_k22src=30811/52' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage reverted fault compiler differs"
+  grep -Fq 'fault_rejected_by_clean_pin=yes' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage fault rejection differs"
+  grep -Fq 'probes_valgrind_clean=7/7' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage probe cleanliness differs"
+elif grep -Eq '^K22 VALGRIND TRIAGE SKIP: status=skip name=\S+ reason=\S+' "$SCRATCH/k22c_triage.txt"; then
+  grep -Fq 'reason=valgrind_not_installed' "$SCRATCH/k22c_triage.txt" || fail "(K22c) triage skip reason differs"
+  info "(K22c Valgrind skip) valgrind not installed; self-compile, fixed-input, and probe pins preserved by named skip"
+else
+  fail "(K22c) triage output missing OK or named skip"
+fi
 python3 -B "$REPO/current/test/k22_valgrind_triage.py" --root "$REPO" --validate-report "$SCRATCH/k22c_triage.txt" > "$SCRATCH/k22c_triage.val" 2>&1 || fail "(K22c) triage validator failed: $(cat "$SCRATCH/k22c_triage.val")"
 grep -Fq 'K22 VALGRIND TRIAGE OK: report_valid=yes' "$SCRATCH/k22c_triage.val" || fail "(K22c) triage validator output differs"
 ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --seed tiers/talma_k21/frozen.clif --lib tiers/talma_k21/lib --out "$SCRATCH/k22c_mc_parent.txt" ) > "$SCRATCH/k22c_mc_parent.stdout" 2> "$SCRATCH/k22c_mc_parent.err" || fail "(K22c) parent multi-compile failed: $(head -1 "$SCRATCH/k22c_mc_parent.err")"
 cmp -s "$SCRATCH/k22c_mc_parent.txt" "$SCRATCH/k22c_mc_parent.stdout" || fail "(K22c) parent multi-compile --out differs from stdout"
-grep -Fq 'VALGRIND status=ran tool=valgrind-3.28.1 args=--leak-check=no max_cycle=2 invalid_access=reported errors=63 contexts=5' "$SCRATCH/k22c_mc_parent.txt" || fail "(K22c) parent fixed-input Valgrind differs from 63/5"
+if grep -q '^VALGRIND status=ran' "$SCRATCH/k22c_mc_parent.txt"; then
+  grep -Fq 'VALGRIND status=ran tool=valgrind-3.28.1 args=--leak-check=no max_cycle=2 invalid_access=reported errors=63 contexts=5' "$SCRATCH/k22c_mc_parent.txt" || fail "(K22c) parent fixed-input Valgrind differs from 63/5"
+else
+  grep -Eq '^VALGRIND status=skip name=\S+ reason=\S+' "$SCRATCH/k22c_mc_parent.txt" || fail "(K22c) parent fixed-input Valgrind missing named skip"
+fi
 grep -Fq 'production_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 production_bytes=16491' "$SCRATCH/k22c_mc_parent.txt" || fail "(K22c) parent fixed-input output equality differs"
 ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --out "$SCRATCH/k22c_mc_child.txt" ) > "$SCRATCH/k22c_mc_child.stdout" 2> "$SCRATCH/k22c_mc_child.err" || fail "(K22c) child multi-compile failed: $(head -1 "$SCRATCH/k22c_mc_child.err")"
 cmp -s "$SCRATCH/k22c_mc_child.txt" "$SCRATCH/k22c_mc_child.stdout" || fail "(K22c) child multi-compile --out differs from stdout"
-grep -Fq 'VALGRIND status=ran tool=valgrind-3.28.1 args=--leak-check=no max_cycle=2 invalid_access=none errors=0 contexts=0' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input Valgrind differs from 0/0"
+if grep -q '^VALGRIND status=ran' "$SCRATCH/k22c_mc_child.txt"; then
+  grep -Fq 'VALGRIND status=ran tool=valgrind-3.28.1 args=--leak-check=no max_cycle=2 invalid_access=none errors=0 contexts=0' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input Valgrind differs from 0/0"
+else
+  grep -Eq '^VALGRIND status=skip name=\S+ reason=\S+' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input Valgrind missing named skip"
+fi
 grep -Fq 'OUTCOME T-C3=not met reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input outcome reason differs"
 grep -Fq 'production_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 production_bytes=16491' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input output equality differs"
 grep -Fq 'RERUN series_identical=yes' "$SCRATCH/k22c_mc_child.txt" || fail "(K22c) child fixed-input series differs"
