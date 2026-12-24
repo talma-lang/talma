@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Findings register policy checker for the talma_k19 tier.
+
+Parses the two frozen closure records read-only and the tracked register
+docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
+once with the required columns and enum values, and requires closure-arc source
+keys to be unique and contiguous from closure:1, requires F077 source closure:1,
+F078 source closure:2, resolved closure row F079 source closure:3, checks the
+seven bottleneck rows resolved, preserves their carried dispositions, and
+requires F049/F070 carried open debt for the long-lived cleanup objective with
+historical k1/k18 text, reproducer pointers, instrument limits, and falsifier.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+
+REQUIRED_COLUMNS = (
+    "id",
+    "kind",
+    "owner",
+    "reproducer or pointer",
+    "trigger",
+    "status",
+    "closure criterion",
+    "source",
+)
+KINDS = ("leak", "performance", "correctness", "diagnostic", "compatibility")
+CLOSURES = (
+    ("prereqs", "arcs/prereqs/ARC-CLOSURE.md", "## 7. Findings disposition", 51),
+    ("compiler", "arcs/compiler/ARC-CLOSURE.md", "## 7. Findings and risks disposition", 25),
+)
+SOURCE_RE = re.compile(r"^(?:(prereqs|compiler):7:([1-9][0-9]*)|closure:([1-9][0-9]*))$")
+
+
+def fail(message):
+    print(f"FINDINGS POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read_text(path, label):
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {label}: {exc}")
+
+
+def parse_closure_rows(root, label, rel, section, expected):
+    text = read_text(root / rel, rel)
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip().startswith(section):
+            start = index
+            break
+    if start is None:
+        fail(f"{rel} missing section {section}")
+    index = start
+    while index < len(lines) and not lines[index].startswith("|"):
+        index += 1
+    if index >= len(lines):
+        fail(f"{rel} section {section} has no table")
+    header = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+    index += 2
+    rows = []
+    while index < len(lines) and lines[index].startswith("|"):
+        cells = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail(f"{rel} section 7 row {len(rows) + 1} has {len(cells)} cells expected {len(header)}")
+        rows.append(dict(zip(header, cells)))
+        index += 1
+    if len(rows) != expected:
+        fail(f"{rel} section 7 row count is {len(rows)} expected {expected}")
+    keys = [f"{label}:7:{i}" for i in range(1, expected + 1)]
+    return keys
+
+
+def parse_register(root):
+    rel = "docs/FINDINGS.md"
+    text = read_text(root / rel, rel)
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if all(column in cells for column in REQUIRED_COLUMNS):
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail(f"{rel} missing register table header with required columns")
+    rows = []
+    for index in range(header_index + 2, len(lines)):
+        line = lines[index]
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail(f"{rel} row {len(rows) + 1} has {len(cells)} cells expected {len(header)}")
+        rows.append(dict(zip(header, cells)))
+    if not rows:
+        fail(f"{rel} has no data rows")
+    return header, rows
+
+
+def check_source_cell(cell, row_label, valid_sources):
+    if not cell:
+        fail(f"{row_label} has empty source")
+    parts = [part.strip() for part in re.split(r"[,;]", cell) if part.strip()]
+    if not parts:
+        fail(f"{row_label} has empty source")
+    keys = []
+    for part in parts:
+        match = SOURCE_RE.match(part)
+        if not match:
+            fail(f"{row_label} has malformed source key: {part}")
+        key = part
+        if not key.startswith("closure:") and key not in valid_sources:
+            fail(f"{row_label} references unknown source row: {key}")
+        keys.append(key)
+    return keys
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    expected_sources = []
+    for label, rel, section, expected in CLOSURES:
+        expected_sources.extend(parse_closure_rows(root, label, rel, section, expected))
+    valid_sources = set(expected_sources)
+
+    header, rows = parse_register(root)
+    ids = set()
+    source_counts = {key: 0 for key in expected_sources}
+    closure_counts = {}
+    kinds = {kind: 0 for kind in KINDS}
+    f077_source = None
+    f078_source = None
+    f079_source = None
+
+    for index, row in enumerate(rows, 1):
+        row_label = f"docs/FINDINGS.md row {index}"
+        values = {name: row[name] for name in REQUIRED_COLUMNS}
+        if not values["id"]:
+            fail(f"{row_label} has empty id")
+        if values["id"] in ids:
+            fail(f"duplicate id: {values['id']}")
+        ids.add(values["id"])
+        row_label = f"docs/FINDINGS.md row {index} (id {values['id']})"
+        kind = values["kind"]
+        if kind not in KINDS:
+            fail(f"{row_label} has invalid kind: {kind!r}")
+        kinds[kind] += 1
+        for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion"):
+            if not values[field]:
+                fail(f"{row_label} has empty {field}")
+        keys = check_source_cell(values["source"], row_label, valid_sources)
+        for key in keys:
+            if key.startswith("closure:"):
+                closure_counts[key] = closure_counts.get(key, 0) + 1
+            else:
+                source_counts[key] += 1
+        if values["id"] == "F077":
+            f077_source = keys
+        if values["id"] == "F078":
+            f078_source = keys
+        if values["id"] == "F079":
+            f079_source = keys
+
+    for key in expected_sources:
+        count = source_counts[key]
+        if count == 0:
+            fail(f"carried row dropped or unmapped: {key}")
+        if count > 1:
+            fail(f"carried row mapped {count} times: {key}")
+
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    if "F077" not in ids:
+        fail("F077 row missing")
+    if f077_source != ["closure:1"]:
+        fail(f"F077 source must be closure:1, got {f077_source!r}")
+    if "F078" not in ids:
+        fail("F078 row missing")
+    if f078_source != ["closure:2"]:
+        fail(f"F078 source must be closure:2, got {f078_source!r}")
+    if "F079" not in ids:
+        fail("F079 row missing")
+    if f079_source != ["closure:3"]:
+        fail(f"F079 source must be closure:3, got {f079_source!r}")
+    closure_numbers = []
+    for key, count in sorted(closure_counts.items(), key=lambda item: int(item[0].split(":")[1])):
+        number = int(key.split(":")[1])
+        if count != 1:
+            fail(f"closure row mapped {count} times: {key}")
+        closure_numbers.append(number)
+    expected_numbers = list(range(1, len(closure_numbers) + 1))
+    if closure_numbers != expected_numbers:
+        fail(f"closure source keys not contiguous from 1: {sorted(closure_numbers)}")
+    if closure_numbers != [1, 2, 3]:
+        fail(f"closure source keys are {closure_numbers} expected [1, 2, 3]")
+
+    by_id = {row["id"]: row for row in rows}
+    for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing carried row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+    carried_dispositions = {
+        "F004": "deferred; owned by `talma_r5` measurement against B-tree/CHAMP; AVL retained",
+        "F008": "carried/documented; one 48-byte `Stat` cell per call; no non-allocating carrier in this arc",
+        "F011": "open; `talma_r5` re-probes chosen map/set shapes and `talma_r8` re-probes generic/JSON shapes; non-fire records mechanism, owner, trigger; no reuse claim without measured evidence",
+        "F029": "carried/documented; `talma_r1` registry records one-cell `Stat` and single-threaded scratch; item 6 threads must revisit",
+        "F035": "carried; no formatting trap or emission change; `talma_r4` failure channel does not silently change s4 builtins",
+        "F072": "carried; `check` timeout 20 minutes and `platform-arm64` timeout 15 minutes; measured spread `9m20s`-`14m20s` plus x6 `9m20s`/`9m52s`/`13m24s` and post-merge `12m44s`/`13m31s`; `14m00s` warning reference; correctness-only, no timing assertion",
+        "F074": "derived `O(M^2)` graph and `O(N)` lookup/rewrite bounds; no throughput claim; 18 modules bound `18^2 = 324` per full scan",
+    }
+    for rid, expected_disposition in carried_dispositions.items():
+        row = by_id[rid]
+        if row["carried disposition"] != expected_disposition:
+            fail(
+                f"{rid} carried disposition changed: {row['carried disposition']!r} "
+                f"expected {expected_disposition!r}"
+            )
+    target_tokens = {
+        "F020": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f020_literal_temp.talma",
+            "tiers/talma_s3/test/u2_wrappers.talma",
+            "tiers/talma_s3/test/u4_decode.talma",
+            "MALLOC == FREE", "LIVE == 0", "Valgrind", "K2c",
+        ),
+        "F027": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+        "F045": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f045_tail_builder.talma",
+            "MFL 17 1 16", "MFL 17 17 0", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2d",
+        ),
+        "F065": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/owned_diag_helper_param.talma",
+            "current/test/f027_errcode_min.talma",
+            "tiers/talma_r3/test/owned_diag_helper_param.talma",
+            "MFL 5 1 4", "MFL 1 0 1", "MALLOC == FREE", "LIVE == 0",
+            "Valgrind", "K2b",
+        ),
+        "F069": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f069_i64min.talma",
+            "tiers/talma_k2/frozen.clif",
+            "expected immediate 64-bit integer operand",
+            "iconst.i64 -9223372036854775808",
+            "K3b", "Valgrind", "10%",
+        ),
+        "F077": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f077_tuple_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "F077 ok", "%malloc", "MFL 3 0 3", "Valgrind", "K3c",
+            "F013", "F061",
+        ),
+        "F013": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f013_data_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "F013 ok", "MALLOC == FREE", "LIVE == 0",
+            "MALLOC > 0", "Valgrind", "K3d", "10%",
+        ),
+        "F061": (
+            "current/FREEZE_READINESS.md", "current/COMPILER_BENCHMARK.md",
+            "current/test/f061_raw_ptr_field.talma",
+            "current/test/f013_data_no_malloc.talma",
+            "tiers/talma_k2/frozen.clif", "exit 139",
+            "ABCD", "MFL 2 2 0", "MALLOC == FREE", "LIVE == 0",
+            "MALLOC > 0", "Valgrind", "raw `ptr` fields remain unowned",
+            "K3d", "10%",
+        ),
+        "F037": (
+            "current/FREEZE_READINESS.md",
+            "benchmarks/workloads/README.md",
+            "benchmarks/workloads/RESULTS.md",
+            "benchmarks/workloads/run.sh",
+            "benchmarks/workloads/literal_search/literal_search.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "benchmarks/workloads/json_filter/json_filter.talma",
+            "benchmarks/workloads/expr_interp/expr_interp.talma",
+            "benchmarks/workloads/sort_map/sort_map.talma",
+            "benchmarks/workloads/literal_search/",
+            "benchmarks/workloads/dir_walk/",
+            "benchmarks/workloads/json_filter/",
+            "benchmarks/workloads/expr_interp/",
+            "benchmarks/workloads/sort_map/",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
+        ),
+        "F051": (
+            "current/FREEZE_READINESS.md",
+            "benchmarks/workloads/README.md",
+            "benchmarks/workloads/RESULTS.md",
+            "benchmarks/workloads/run.sh",
+            "benchmarks/workloads/literal_search/",
+            "benchmarks/workloads/dir_walk/",
+            "benchmarks/workloads/json_filter/",
+            "benchmarks/workloads/expr_interp/",
+            "benchmarks/workloads/sort_map/",
+            "K4b", "K4c", "talma_k6", "arcs/closure/ARC-AMENDMENT.md", "not closed in `talma_k5`", "F008", "F029", "documented", "named-tool-need rule",
+        ),
+        "F078": (
+            "current/FREEZE_READINESS.md",
+            "current/COMPILER_BENCHMARK.md",
+            "current/test/f078_stat_binding_drop.talma",
+            "current/test/f078_nested_let_control.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "tiers/talma_k4/frozen.clif",
+            "MFL 1 0 1", "MFL 1 1 0",
+            "MFL 1108 45 1063", "MFL 1108 1108 0",
+            "MFL 4180 4180 0", "MFL 16468 16468 0",
+            "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+            "Valgrind", "48 bytes in 1 blocks",
+            "51,024 bytes in 1,063 blocks", "146 errors from 146 contexts",
+            "K5a", "K5b", "K5c", "10%", "talma_k6", "F008", "F029",
+        ),
+        "F004": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/prereqs/MAP-SET-VERDICT.md", "tiers/talma_r5/RESULTS.md",
+            "-16.26%", "-23.74%", "-15.87%", "-15.34%",
+            "+37.60%", "+52.74%", "-8.45%", "+4.63%",
+            "R5-CANON", "10%", "reopen", "phase-2", "bdu", "bjq",
+        ),
+        "F008": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/prereqs/FAILURE-CHANNEL.md",
+            "current/test/f078_stat_binding_drop.talma",
+            "benchmarks/workloads/dir_walk/dir_walk.talma",
+            "benchmarks/workloads/RESULTS.md",
+            "MFL 1 1 0", "MFL 1108 1108 0", "48", "Stat",
+            "reopen", "owner", "trigger",
+        ),
+        "F029": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "platform/lib/targets/linux-glibc-x86_64/std/os.talma",
+            "platform/lib/targets/linux-glibc-aarch64/std/os.talma",
+            "osPathScratch", "osStatScratch", "single-threaded",
+            "no thread-safety claim", "arcs/prereqs/STRUCTURE-REGISTRY.md",
+            "MFL 1 1 0", "48", "reopen", "owner", "trigger",
+        ),
+        "F011": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "current/lib/cmp/reuse.talma",
+            "tiers/talma_c3/test/arr_rebuild.talma",
+            "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+            "tiers/talma_tier18/test/reuse/reuse_fires_clean.talma",
+            "store.i64", "MFL 4 4 0", "MFL 3 2 1", "exit 7",
+            "reopen", "no reuse claim",
+        ),
+        "F035": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "benchmarks/strings/format_ops/format_ops.talma",
+            "benchmarks/strings/format_ops_raw.talma",
+            "tiers/talma_s4/RESULTS.md", "w8_format_pure",
+            "1701.0", "1725.000", "reopen",
+        ),
+        "F072": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "51197663069", "51197675427", "51206474042", "51183798596",
+            "602 s", "111 s", "20", "15", "reopen", "ci_policy.py",
+        ),
+        "F074": (
+            "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+            "arcs/compiler/ARC-PROPOSAL.md",
+            "tiers/talma_x7/test/module_manifest.tsv",
+            "current/COMPILER_BENCHMARK.md",
+            "O(M^2)", "O(N)", "324", "0.096290", "0.094073", "0.096337",
+            "0.98x", "1.02x", "reopen",
+        ),
+    }
+    for rid, tokens in target_tokens.items():
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing target row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        for token in tokens:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing evidence token: {token}")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("missing open tracking row F079")
+    for field in ("owner", "reproducer or pointer", "trigger", "status", "closure criterion", "source", "carried disposition"):
+        if not f079[field]:
+            fail(f"F079 has empty {field}")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
+        "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
+        "arcs/closure/ARC-CLOSURE.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing evidence token: {token}")
+
+
+    met_claim_re = re.compile(
+        r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+        r"|\bT-C3\s+met\b"
+    )
+    for rid, source_key in (("F049", "prereqs:7:49"), ("F070", "compiler:7:19")):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing carried row {rid}")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']} expected carried")
+        if row["source"] != source_key:
+            fail(f"{rid} source is {row['source']} expected {source_key}")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
+        for token in (
+            "current/test/multi_compile_driver.talma",
+            "current/test/multi_compile.py",
+            "current/MULTI_COMPILE_BASELINE.md",
+        ):
+            if token not in row["reproducer or pointer"]:
+                fail(f"{rid} reproducer pointer missing token: {token}")
+        if row["owner"] != "long-lived compiler ownership, cleanup, and memory safety objective":
+            fail(f"{rid} owner is {row['owner']} expected long-lived cleanup owner")
+        if "any release implementation in the long-lived compiler ownership, cleanup, and memory safety objective" not in row["trigger"]:
+            fail(f"{rid} trigger missing long-lived release trigger")
+        for token in (
+            "k1", "k18", "current/BUFFER_RELEASE_PROPOSAL.md",
+            "2468649", "2468593", "88864584", "2467593", "3600000",
+            "instrument limits", "falsifier", "decision request",
+            "T-C3", "T-C4", "not met", "no target is marked met",
+            "current/test/multi_compile_driver.talma",
+            "current/test/multi_compile.py",
+            "current/MULTI_COMPILE_BASELINE.md",
+            "replacement `T-C3` steady-state invariant",
+            "long-lived compiler ownership, cleanup, and memory safety objective",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        match = met_claim_re.search(row["closure criterion"])
+        if match:
+            fail(f"{rid} carries a positive T-C3 met claim: {match.group(0)}")
+
+    kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
+    print(
+        f"FINDINGS POLICY OK: rows={len(rows)} "
+        f"sources=prereqs={sum(1 for k in expected_sources if k.startswith('prereqs:'))}"
+        f",compiler={sum(1 for k in expected_sources if k.startswith('compiler:'))}"
+        f",closure={len(closure_numbers)} "
+        f"kinds={kind_summary}"
+    )
+
+
+if __name__ == "__main__":
+    main()
