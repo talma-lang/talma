@@ -1003,14 +1003,55 @@ def main():
         path = pathlib.Path(value)
         return path if path.is_absolute() else (root / path)
 
+    seed = resolve(args.seed)
+    lib = resolve(args.lib)
+    source = resolve(args.source)
+    driver = resolve(args.driver) if args.driver is not None else None
+    cache_dir = os.environ.get("TALMA_MC_CACHE_DIR", "")
+    cache_file = None
+    if cache_dir:
+        try:
+            driver_src = select_driver(root, lib, driver, seed)
+            mark_src = root / MARK_REL
+            input_src = root / INPUT_REL
+            h = hashlib.sha256()
+            for label, path in (("seed", seed), ("source", source),
+                                ("driver", driver_src), ("mark", mark_src),
+                                ("input", input_src)):
+                try:
+                    rel = path.resolve().relative_to(root).as_posix()
+                except ValueError:
+                    rel = str(path.resolve())
+                h.update(label.encode()); h.update(b"\0"); h.update(rel.encode()); h.update(b"\0")
+                h.update(path.read_bytes())
+            for lp in sorted(p for p in lib.glob("cmp/*.talma") if p.is_file()):
+                h.update(lp.name.encode()); h.update(b"\0"); h.update(lp.read_bytes())
+            cache_file = pathlib.Path(cache_dir) / (h.hexdigest() + ".txt")
+            if cache_file.is_file():
+                report = cache_file.read_text(encoding="utf-8")
+                try:
+                    validate_report_text(report)
+                except MCError:
+                    cache_file = None
+                else:
+                    if args.out:
+                        pathlib.Path(args.out).write_text(report, encoding="utf-8")
+                    sys.stdout.write(report)
+                    return 0
+        except (OSError, MCError):
+            cache_file = None
     try:
         report = run_measurement(
-            root, resolve(args.seed), resolve(args.lib), resolve(args.source),
-            resolve(args.driver) if args.driver is not None else None,
+            root, seed, lib, source, driver,
         )
     except MCError as exc:
         print(f"MULTI_COMPILE FAIL: {exc}", file=sys.stderr)
         return 1
+    if cache_file is not None:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache_file.with_suffix(".tmp")
+        tmp.write_text(report, encoding="utf-8")
+        tmp.replace(cache_file)
     if args.out:
         pathlib.Path(args.out).write_text(report, encoding="utf-8")
     sys.stdout.write(report)

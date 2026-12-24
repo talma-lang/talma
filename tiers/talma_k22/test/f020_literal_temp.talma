@@ -1,0 +1,5 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn main () i32
+  (if (icmpEq (stringLen "hello") 5) 0 (exit 1)))

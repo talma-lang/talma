@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k20.
+"""Static pre-application performance milestone policy checker for talma_k23.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -558,6 +558,51 @@ K21_PROGRESS_SECTIONS = (
 K21_PROGRESS_TOKENS = K21_CORE_TOKENS
 K21_RECORD_TOKENS = K21_CORE_TOKENS
 
+K22_CORE_TOKENS = (
+    "talma_k22", "tiers/talma_k21/", "copy identity 73/73",
+    "73 pinned sha256 rows", "76 files",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "current/test/k22_valgrind_policy.py",
+    "K22 VALGRIND TRIAGE OK", "K22 INVALID READ POLICY OK",
+    "1357044",
+    "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0",
+    "30772 errors from 52 contexts", "30811 errors from 52 contexts",
+    "0 errors from 0 contexts", "63 errors from 5 contexts",
+    "2478444", "9296", "2469148", "89205616",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "OUTCOME T-C3=not met", "no target is marked met",
+)
+K23_CORE_TOKENS = (
+    "talma_k23", "tiers/talma_k22/", "copy identity 76/76",
+    "76 pinned sha256 rows", "76 retained tiers", "78 files",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k23_heap_classification.py",
+    "K23 HEAP CLASSIFICATION OK", "K23 HEAP CLASSIFICATION FAIL",
+    "0 changed compiler-source files", "unchanged seed",
+    "1357044",
+    "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0",
+    "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7",
+    "1355646",
+    "618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "69 size classes", "168 caller symbols",
+    "unknown_blocks=0 unknown_bytes=0",
+    "377239", "14857960", "2091909", "66658424",
+    "18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`)",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79", "OUTCOME T-C3=not met",
+    "no target is marked met", "no timing threshold",
+    "no CI timing assertion", "K23a", "K23b", "K23c", "K23d",
+)
+K22_MILESTONE_TOKENS = K22_CORE_TOKENS
+K22_BASELINE_TOKENS = K22_CORE_TOKENS
+K22_PROGRESS_TOKENS = K22_CORE_TOKENS
+K22_RECORD_TOKENS = K22_CORE_TOKENS
+K23_MILESTONE_TOKENS = K23_CORE_TOKENS
+K23_BASELINE_TOKENS = K23_CORE_TOKENS
+K23_PROGRESS_TOKENS = K23_CORE_TOKENS
+K23_RECORD_TOKENS = K23_CORE_TOKENS
 K16_BASELINE_SECTIONS = (
     "## talma_k16 ownership temporary closure baseline",
 )
@@ -1503,6 +1548,8 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K19_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K20_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K21_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K22_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K23_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1520,6 +1567,8 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K19_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K20_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K21_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K22_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K23_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1537,6 +1586,8 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K19_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K20_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K21_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K22_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K23_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1556,6 +1607,8 @@ def main():
         require_tokens(rel, text, K19_RECORD_TOKENS)
         require_tokens(rel, text, K20_RECORD_TOKENS)
         require_tokens(rel, text, K21_RECORD_TOKENS)
+        require_tokens(rel, text, K22_RECORD_TOKENS)
+        require_tokens(rel, text, K23_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1688,6 +1741,11 @@ def main():
             "replacement `T-C3` steady-state invariant",
             "not met",
             "no target is marked met",
+            "k23", "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k23_heap_classification.py",
+            "2469148", "81516384", "377239", "14857960",
+            "2091909", "66658424", "78 files", "76 retained tiers",
+            "0 changed compiler-source files", "unchanged seed",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing carried token: {token}")

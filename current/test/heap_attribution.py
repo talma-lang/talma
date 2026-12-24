@@ -855,10 +855,39 @@ def main():
         path = pathlib.Path(value)
         return path if path.is_absolute() else (root / path)
 
+    seed = resolve(args.seed)
+    lib = resolve(args.lib)
+    source = resolve(args.source)
+    expected_emit = resolve(args.expected_emit) if args.expected_emit is not None else None
+    cache_dir = os.environ.get("TALMA_HEAP_CACHE_DIR", "")
+    cache_file = None
+    if cache_dir:
+        h = hashlib.sha256()
+        for label, path in (("seed", seed), ("source", source),
+                            ("expected_emit", expected_emit if expected_emit is not None else seed)):
+            try:
+                rel = path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                rel = str(path.resolve())
+            h.update(label.encode()); h.update(b"\0"); h.update(rel.encode()); h.update(b"\0")
+            h.update(pathlib.Path(path).read_bytes())
+        for lp in sorted(p for p in lib.glob("cmp/*.talma") if p.is_file()):
+            h.update(lp.name.encode()); h.update(b"\0"); h.update(lp.read_bytes())
+        cache_file = pathlib.Path(cache_dir) / (h.hexdigest() + ".txt")
+        if cache_file.is_file():
+            report = cache_file.read_text(encoding="utf-8")
+            try:
+                validate_report_text(report)
+            except AttrError:
+                cache_file = None
+            else:
+                if args.out:
+                    pathlib.Path(args.out).write_text(report, encoding="utf-8")
+                sys.stdout.write(report)
+                return 0
     try:
         report = run_measurement(
-            root, resolve(args.seed), resolve(args.lib), resolve(args.source),
-            resolve(args.expected_emit) if args.expected_emit is not None else None,
+            root, seed, lib, source, expected_emit,
         )
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)
@@ -868,6 +897,11 @@ def main():
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)
         return 1
+    if cache_file is not None:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache_file.with_suffix(".tmp")
+        tmp.write_text(report, encoding="utf-8")
+        tmp.replace(cache_file)
     if args.out:
         pathlib.Path(args.out).write_text(report, encoding="utf-8")
     sys.stdout.write(report)

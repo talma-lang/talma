@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Static policy checker for the talma_k22 invalid-read triage and guard fix.
+
+Checks the triage record current/INVALID_READ_TRIAGE.md, the three-module
+compiler source allowlist against retained tiers/talma_k21/ (borrow, rc, reuse
+changed; 15 other lib/cmp modules and src/compiler.talma unchanged), retained
+k21 and current file/tier/seed counts, the guard-rewrite source shapes (old
+eager iand guards absent, nested tag conditionals present), the k22 triage
+runner tokens, docs k22 tokens, and the carried F049/F070 rows with preserved
+historical k1/k18/k19/k20/k21 text plus k22 reproducer pointers while F079
+stays resolved closure:3 and no target is marked met. Reads static files only;
+performs no timing and no writes.
+"""
+
+import argparse
+import hashlib
+import pathlib
+import re
+import sys
+
+RECORD = "current/INVALID_READ_TRIAGE.md"
+RUNNER = "current/test/k22_valgrind_triage.py"
+FINDINGS = "docs/FINDINGS.md"
+MILESTONE = "docs/PERFORMANCE_MILESTONE.md"
+
+SEED_SIZE = 1357044
+SEED_SHA = "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0"
+SHARED_A_SIZE = 1355646
+SHARED_A_SHA = "618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334"
+K21_SEED_SIZE = 1354548
+K21_SEED_SHA = "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3"
+K21_FILE_COUNT = 73
+CURRENT_FILE_COUNT = 76
+TIER_COUNT = 75
+
+COMPILER_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
+LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
+BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
+BORROW_SHA = "79f89ee386247c37c47207117138ed595b6af113008c9ba187c2f702eaa5e83c"
+RC_SHA = "7adca05907cb4bc85f6ce0a95c349927e7f1730d9f5766296ae07012492c0f2d"
+REUSE_SHA = "4c12e60900233c938610f3a33ba58bb59954a4dba221887b68ddc63786235f56"
+CHANGED_SOURCES = {
+    "lib/cmp/borrow.talma": BORROW_SHA,
+    "lib/cmp/rc.talma": RC_SHA,
+    "lib/cmp/reuse.talma": REUSE_SHA,
+}
+UNCHANGED_PINNED = {
+    "src/compiler.talma": COMPILER_SHA,
+    "lib/cmp/base.talma": BASE_SHA,
+    "lib/cmp/loader.talma": LOADER_SHA,
+}
+NEW_FILES = (
+    "INVALID_READ_TRIAGE.md",
+    "test/k22_valgrind_policy.py",
+    "test/k22_valgrind_triage.py",
+)
+
+RECORD_TITLE = "# talma_k22 compiler invalid-read triage record"
+RECORD_SECTIONS = (
+    "## k22 scope and rotation",
+    "## Triage context groups",
+    "## Root cause and source mapping",
+    "## Guard fix and audit",
+    "## Before-after and fault evidence",
+    "## Inherited pin adaptations",
+    "## Instrument limits and falsifier",
+    "## Outcome and findings",
+)
+RECORD_TOKENS = (
+    "talma_k22",
+    "talma_k21",
+    "tiers/talma_k21/",
+    "copy identity 73/73",
+    "73 pinned sha256 rows",
+    "75 retained tiers",
+    "76 files",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "current/test/k22_valgrind_policy.py",
+    "K22 VALGRIND TRIAGE OK",
+    "K22 INVALID READ POLICY OK",
+    "1357044",
+    SEED_SHA,
+    "1355646",
+    SHARED_A_SHA,
+    "1354548",
+    K21_SEED_SHA,
+    COMPILER_SHA,
+    LOADER_SHA,
+    BASE_SHA,
+    BORROW_SHA,
+    RC_SHA,
+    REUSE_SHA,
+    "18 `current/lib/cmp/*.talma` modules",
+    "19 compiler source files",
+    "3 changed modules",
+    "15 unchanged",
+    "30772 errors from 52 contexts",
+    "30811 errors from 52 contexts",
+    "0 errors from 0 contexts",
+    "63 errors from 5 contexts",
+    "133 errors from 17 contexts",
+    "74 errors from 14 contexts",
+    "70 errors from 14 contexts",
+    "33 errors from 8 contexts",
+    "21 errors from 5 contexts",
+    "TVarNl",
+    "DataTypeNl",
+    "TLitInt",
+    "Prim",
+    "paramEscapesFixArgs",
+    "paramEscapesFix",
+    "m2Decide",
+    "defnConsumeTransfers",
+    "incAliasOfVar",
+    "paramEscapesFixArgsBorrow",
+    "dropIncVar",
+    "tpboArgs",
+    "ctBodyShape",
+    "cbtCallHit",
+    "transmuteDefaultGo",
+    "data.talma",
+    "emit.talma",
+    "2474395",
+    "9276",
+    "2465119",
+    "89077216",
+    "7688592",
+    "81388624",
+    "2478444",
+    "9296",
+    "2469148",
+    "89205616",
+    "7689232",
+    "81516384",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491",
+    "OUTCOME T-C3=not met",
+    "valgrind_invalid_access_reported",
+    "no target is marked met",
+    "--leak-check=no",
+    "--leak-check=full",
+    "deduplicates contexts",
+    "counts depend on source size",
+    "Falsifier:",
+    "F049",
+    "F070",
+    "F079",
+    "carried",
+    "resolved",
+    "closure:3",
+    "rows=79",
+    "closure=3",
+)
+FORBIDDEN_OLD_GUARDS = (
+    "(if (iand (icmpEq (tagOf a) (tagTVar)) (sliceEq np nl (tVarNp a) (tVarNl a)))",
+    "(if (iand (icmpEq (tagOf val) (tagTVar)) (sliceEq np nl (tVarNp val) (tVarNl val)))",
+    "(if (iand (sliceEqCstr cnp cnl (addrOf synthIncRc))",
+    "(if (iand (icmpEq (tagOf val) (tagTVar)) (borrowEnvHas be (tVarNp val) (tVarNl val)))",
+    "(if (iand (icmpEq (tagOf (pTy p)) (tagDataType))",
+    "(if (iand (icmpEq (tagOf val) (tagTVar)) (sliceEq (tVarNp val) (tVarNl val) pnp pnl))",
+    "(if (iand (ior (icmpEq (tagOf d) (tagTCall))",
+)
+REQUIRED_GUARD_SHAPES = {
+    "lib/cmp/borrow.talma": (
+        "(let isAlias",
+        "(let isArgVar",
+    ),
+    "lib/cmp/rc.talma": (
+        "(if (icmpEq (tagOf a0) (tagTVar))",
+        "(if (icmpEq vtag (tagTVar))",
+        "(if (icmpEq (tagOf g) (tagTVar))",
+    ),
+    "lib/cmp/reuse.talma": (
+        "(let pty (pTy p)",
+        "(let dtag (tagOf d)",
+    ),
+}
+RUNNER_TOKENS = (
+    "K22 VALGRIND TRIAGE OK",
+    "K22 VALGRIND TRIAGE FAIL",
+    "K22 VALGRIND TRIAGE SKIP",
+    "status=skip",
+    "reason=valgrind_not_installed",
+    "30772",
+    "30811",
+    "63",
+    "reverted_fix",
+    "clean_pin_ok",
+    "--validate-report",
+    "valgrind",
+    "--leak-check=no",
+    "--leak-check=full",
+    "tiers/talma_k21",
+    "lib/cmp/borrow.talma",
+)
+DOC_FILES = (
+    "README.md",
+    "BENCHMARKS.md",
+    "archive/README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/INDEX.md",
+    "docs/START_HERE.md",
+    "docs/TIERS.md",
+    "docs/TOOL_LANGUAGE_PLAN.md",
+    "docs/PERFORMANCE_DISCIPLINE.md",
+)
+K22_DOC_TOKENS = (
+    "talma_k22",
+    "tiers/talma_k21/",
+    "copy identity 73/73",
+    "73 pinned sha256 rows",
+    "75 retained tiers",
+    "76 files",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "current/test/k22_valgrind_policy.py",
+    "K22 VALGRIND TRIAGE OK",
+    "K22 INVALID READ POLICY OK",
+    "1357044",
+    SEED_SHA,
+    "1355646",
+    SHARED_A_SHA,
+    "30772 errors from 52 contexts",
+    "30811 errors from 52 contexts",
+    "0 errors from 0 contexts",
+    "63 errors from 5 contexts",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "OUTCOME T-C3=not met",
+    "no target is marked met",
+)
+FINDINGS_TOKENS = (
+    "talma_k22",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "30772",
+    "30811",
+    "2478444",
+    "9296",
+    "2469148",
+    "89205616",
+    "T-C3 is not met",
+)
+MET_CLAIM_PATTERN = re.compile(
+    r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+    r"|\bT-C3\s*=\s*met\b"
+    r"|\bT-C3\s+met\b"
+)
+
+
+def fail(message):
+    print(f"K22 INVALID READ POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def normalize(text):
+    return re.sub(r"\s+", " ", text)
+
+
+def require_tokens(label, text, tokens):
+    norm = normalize(text)
+    for token in tokens:
+        if normalize(token) not in norm:
+            fail(f"{label} missing required token: {token}")
+
+
+def check_record(record):
+    if record.count(RECORD_TITLE + "\n") != 1:
+        fail("k22 triage record heading count is not 1")
+    start = record.index(RECORD_TITLE + "\n")
+    body = record[start:]
+    for section in RECORD_SECTIONS:
+        count = body.count(section + "\n")
+        if count != 1:
+            fail(f"triage record section {section} count is {count} expected 1")
+    order = [body.index(section + "\n") for section in RECORD_SECTIONS]
+    if order != sorted(order):
+        fail("triage record sections are not in order")
+    require_tokens("k22 triage record", body, RECORD_TOKENS)
+    if MET_CLAIM_PATTERN.search(body):
+        fail("triage record carries a positive T-C3 met claim")
+    if "/tmp/" in body:
+        fail("triage record carries a /tmp/ record path")
+
+
+def check_rotation_and_sources(root):
+    current = root / "current"
+    current_files = sorted(p for p in current.rglob("*") if p.is_file())
+    if len(current_files) != CURRENT_FILE_COUNT:
+        fail(f"current file count is {len(current_files)} expected {CURRENT_FILE_COUNT}")
+    names = {p.relative_to(current).as_posix() for p in current_files}
+    for needed in NEW_FILES:
+        if needed not in names:
+            fail(f"missing new k22 file: current/{needed}")
+    k21 = root / "tiers" / "talma_k21"
+    k21_files = sorted(p for p in k21.rglob("*") if p.is_file())
+    if len(k21_files) != K21_FILE_COUNT:
+        fail(f"retained tiers/talma_k21 file count is {len(k21_files)} expected {K21_FILE_COUNT}")
+    tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
+    if len(tier_dirs) != TIER_COUNT:
+        fail(f"retained tier count is {len(tier_dirs)} expected {TIER_COUNT}")
+    k21_seed = (k21 / "frozen.clif").read_bytes()
+    if len(k21_seed) != K21_SEED_SIZE:
+        fail(f"retained k21 seed size is {len(k21_seed)} expected {K21_SEED_SIZE}")
+    if hashlib.sha256(k21_seed).hexdigest() != K21_SEED_SHA:
+        fail("retained k21 seed sha256 differs from recorded k21 seed")
+    seed = (current / "frozen.clif").read_bytes()
+    if len(seed) != SEED_SIZE:
+        fail(f"current seed size is {len(seed)} expected {SEED_SIZE}")
+    if hashlib.sha256(seed).hexdigest() != SEED_SHA:
+        fail("current seed sha256 differs from recorded k22 seed")
+    cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
+    if len(cmp_modules) != 18:
+        fail(f"current/lib/cmp module count is {len(cmp_modules)} expected 18")
+    expected = ["src/compiler.talma"] + [
+        f"lib/cmp/{p.name}" for p in cmp_modules
+    ]
+    changed = []
+    for rel in expected:
+        cur = current / rel
+        old = k21 / rel
+        if not old.is_file():
+            fail(f"retained k21 missing compiler file: {rel}")
+        if cur.read_bytes() != old.read_bytes():
+            changed.append(rel)
+    expected_changed = sorted(CHANGED_SOURCES)
+    if sorted(changed) != expected_changed:
+        fail(f"k22 source allowlist changed files: {sorted(changed)}")
+    for rel, want in CHANGED_SOURCES.items():
+        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        if got != want:
+            fail(f"current/{rel} sha256 is {got} expected {want}")
+    for rel, want in UNCHANGED_PINNED.items():
+        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        if got != want:
+            fail(f"current/{rel} sha256 is {got} expected {want}")
+    retained_unchanged = [
+        rel for rel in ("src/compiler.talma", "lib/cmp/base.talma",
+                        "lib/cmp/loader.talma")
+        if (current / rel).read_bytes() == (k21 / rel).read_bytes()
+    ]
+    if len(retained_unchanged) != 3:
+        fail("unchanged compiler.talma/base/loader copy identity differs from k21")
+
+
+def check_guard_shapes(root):
+    for rel, need in REQUIRED_GUARD_SHAPES.items():
+        text = normalize(read(root, "current/" + rel))
+        for token in need:
+            if normalize(token) not in text:
+                fail(f"{rel} missing nested guard shape: {token}")
+        for forbidden in FORBIDDEN_OLD_GUARDS:
+            if normalize(forbidden) in text:
+                fail(f"{rel} carries reverted eager guard: {forbidden}")
+
+
+def check_runner(root):
+    text = read(root, RUNNER)
+    require_tokens("k22 triage runner", text, RUNNER_TOKENS)
+
+
+def check_findings(root):
+    text = read(root, FINDINGS)
+    if MET_CLAIM_PATTERN.search(text):
+        fail("findings carries a positive T-C3 met claim")
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if "id" in cells and "closure criterion" in cells:
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail("docs/FINDINGS.md missing register table")
+    rows = []
+    for line in lines[header_index + 2:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail("docs/FINDINGS.md row cell count differs from header")
+        rows.append(dict(zip(header, cells)))
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    by_id = {row["id"]: row for row in rows}
+    for rid, source in (("F049", "prereqs:7:49"), ("F070", "compiler:7:19")):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing carried row {rid}")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']} expected carried")
+        if row["source"] != source:
+            fail(f"{rid} source is {row['source']} expected {source}")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
+        for token in (
+            "k1", "k18", "k19", "k20", "k21",
+            "current/OWNERSHIP_RELEASE.md",
+            "instrument limits", "falsifier", "decision request",
+            "T-C3", "T-C4", "not met", "no target is marked met",
+            "replacement `T-C3` steady-state invariant",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing historical token: {token}")
+        for token in FINDINGS_TOKENS:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing k22 token: {token}")
+        if MET_CLAIM_PATTERN.search(row["closure criterion"]):
+            fail(f"{rid} carries a positive T-C3 met claim")
+    f079 = by_id.get("F079")
+    if f079 is None or f079["status"] != "resolved" or f079["source"] != "closure:3":
+        fail("F079 row is not resolved closure:3")
+    if "rows=79" not in text or "closure=3" not in text:
+        fail("findings register missing rows=79 or closure=3")
+    milestone = read(root, MILESTONE)
+    if MET_CLAIM_PATTERN.search(milestone):
+        fail("milestone carries a positive T-C3 met claim")
+    if any(line.startswith("| T-C4 |") for line in milestone.splitlines()):
+        fail("milestone active target table carries a T-C4 row")
+    if len([line for line in milestone.splitlines() if line.startswith("| T-C3 |")]) != 1:
+        fail("milestone active T-C3 row count is not 1")
+
+
+def check_docs(root):
+    for rel in DOC_FILES:
+        require_tokens(rel, read(root, rel), K22_DOC_TOKENS)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    check_record(read(root, RECORD))
+    check_rotation_and_sources(root)
+    check_guard_shapes(root)
+    check_runner(root)
+    check_findings(root)
+    check_docs(root)
+    print(
+        "K22 INVALID READ POLICY OK: "
+        f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
+        "changed_modules=3 unchanged_cmp=15 changed_files=borrow,rc,reuse "
+        "triage=zero_invalid_reads fault_compiler=rejected probes=clean "
+        "rows=79 closure=3 f049_f070=carried t_c3=not_met"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -12,6 +12,7 @@ report without measuring. Removes its scratch tree on exit.
 
 import argparse
 import concurrent.futures
+import hashlib
 import os
 import pathlib
 import re
@@ -116,7 +117,26 @@ def run_capped(cmd, as_cap, stdout=None, stderr=None, env=None, timeout=TIME_CAP
     return proc.returncode
 
 
-def run_valgrind(binary, lib, source, log_path, leak_check="no"):
+def vg_cache_key(binary, lib, source):
+    h = hashlib.sha256()
+    for lp in sorted(p for p in (pathlib.Path(lib) / "cmp").glob("*.talma") if p.is_file()):
+        h.update(lp.name.encode()); h.update(b"\0"); h.update(lp.read_bytes())
+    return "-".join((
+        hashlib.sha256(pathlib.Path(binary).read_bytes()).hexdigest(),
+        hashlib.sha256(pathlib.Path(source).read_bytes()).hexdigest(),
+        h.hexdigest(),
+    ))
+
+
+def run_valgrind(binary, lib, source, log_path, leak_check="no", cache_dir=None):
+    if leak_check == "no" and cache_dir:
+        cache_file = pathlib.Path(cache_dir) / (vg_cache_key(binary, lib, source) + ".log")
+        if cache_file.is_file():
+            text = cache_file.read_text(encoding="utf-8", errors="replace")
+            match = re.search(r"ERROR SUMMARY: (\d+) errors from (\d+) contexts", text)
+            if match is not None:
+                log_path.write_text(text, encoding="utf-8")
+                return int(match.group(1)), int(match.group(2)), text
     err_path = log_path.with_suffix(log_path.suffix + ".err")
     cmd = [
         "valgrind", f"--leak-check={leak_check}",
@@ -135,6 +155,12 @@ def run_valgrind(binary, lib, source, log_path, leak_check="no"):
     match = re.search(r"ERROR SUMMARY: (\d+) errors from (\d+) contexts", text)
     if match is None:
         raise TriageError(f"missing Valgrind summary in {log_path.name}")
+    if leak_check == "no" and cache_dir:
+        pathlib.Path(cache_dir).mkdir(parents=True, exist_ok=True)
+        cache_file = pathlib.Path(cache_dir) / (vg_cache_key(binary, lib, source) + ".log")
+        tmp = cache_file.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(cache_file)
     return int(match.group(1)), int(match.group(2)), text
 
 
@@ -310,7 +336,8 @@ def build_report(root, args, scratch):
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         futs = {
             pool.submit(run_valgrind, bins[0], bins[1], bins[2],
-                        scratch / f"vg_{key}.log"):
+                        scratch / f"vg_{key}.log", "no",
+                        getattr(args, "vg_cache_dir", None)):
             key
             for key, bins in jobs.items()
         }
@@ -467,6 +494,8 @@ def main():
     ap.add_argument("--validate-report", default=None)
     ap.add_argument("--parent-bin", default=None)
     ap.add_argument("--child-bin", default=None)
+    ap.add_argument("--vg-cache-dir", default=None,
+                    help="optional cache directory for shared Valgrind logs")
     ap.add_argument("--fault-bin", default=None)
     args = ap.parse_args()
     if args.validate_report:

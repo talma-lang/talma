@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""Static and report policy checker for the talma_k22 invalid-read triage tier.
+
+Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
+exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
+absence of an active T-C4 row and old magic-number target cells, the carried
+F049/F070 fields in docs/FINDINGS.md, persistent-state enumeration, instrument
+limits, and falsifier. With --validate-report it validates a rendered
+multi-compile report from current/test/multi_compile.py: cycle arithmetic,
+live deltas, positive allocation, output equality, zero invalid/double frees,
+peak and spread fields, named Valgrind result or skip, persistent state, and
+OUTCOME T-C3=not met, rejecting any positive met claim. Reads static files or
+one report; performs no timing and no measurement writes.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+
+BASELINE = "current/MULTI_COMPILE_BASELINE.md"
+MILESTONE = "docs/PERFORMANCE_MILESTONE.md"
+FINDINGS = "docs/FINDINGS.md"
+REPLACEMENT_TARGET = (
+    "After one warm-up compile, every subsequent in-process compile of the "
+    "fixed input returns live blocks and live requested bytes to the "
+    "post-warm-up baseline with zero per-cycle growth; peak requested bytes "
+    "return to the post-warm-up value and peak RSS does not grow above the "
+    "recorded same-binary control spread; every cycle emits byte-identical "
+    "CLIF; no invalid free, double-free, or invalid access occurs in the "
+    "multi-compile path; every measured cycle performs positive allocation "
+    "(malloc count delta > 0 and requested-byte delta > 0); and persistent "
+    "compiler state is enumerated in `current/MULTI_COMPILE_BASELINE.md` and "
+    "bounded separately."
+)
+REVISED_FALSIFIER = (
+    "measured live-block or live-requested-byte growth on any post-warm-up cycle, "
+    "cycle output differing from cycle 1 or from the production compiler output, "
+    "peak requested-byte growth or peak RSS growth above the recorded same-binary control spread, "
+    "zero allocation on a measured cycle, free count exceeding malloc count, "
+    "invalid free/double-free/invalid access reported, missing persistent-state enumeration, "
+    "or a target marked met without the recorded command and conditions under the protocol"
+)
+OLD_MAGIC_STRINGS = (
+    "live at or below 1000",
+    "malloc greater than free",
+    "at or above 3600000",
+)
+BASELINE_SECTIONS = (
+    "# Multi-compile steady-state baseline",
+    "## Status and target revision",
+    "## Fixed input and driver pass sequence",
+    "## Persistent compiler state enumeration",
+    "## Conditions and commands",
+    "## Measured baseline series",
+    "## Instrument limits",
+    "## Falsifier",
+    "## talma_k20 candidate 1 growth release baseline",
+    "## talma_k21 output and source-buffer release baseline",
+    "## talma_k22 invalid-read guard-fix multi-compile baseline",
+)
+K22_BASELINE_TOKENS = (
+    "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
+    "73 pinned sha256 rows", "75 retained tiers", "76 files",
+    "current/INVALID_READ_TRIAGE.md",
+    "current/test/k22_valgrind_triage.py",
+    "current/test/k22_valgrind_policy.py",
+    "K22 VALGRIND TRIAGE OK", "K22 INVALID READ POLICY OK",
+    "1357044",
+    "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0",
+    "1355646",
+    "618418e0b82ec6b4251989e62ce64e30ad4c34954ac223e8f942ad2843706334",
+    "30772 errors from 52 contexts", "30811 errors from 52 contexts",
+    "0 errors from 0 contexts", "63 errors from 5 contexts",
+    "2474395", "9276", "2465119", "89077216", "7688592", "81388624",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "16491",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "OUTCOME T-C3=not met",
+    "reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread",
+    "27171", "62", "27109", "190197", "464", "189733",
+    "162624", "5075568",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+)
+K21_BASELINE_TOKENS = (
+    "talma_k21", "talma_k20", "tiers/talma_k20/", "copy identity 71/71",
+    "71 pinned sha256 rows", "74 previous retained tiers", "73 files",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k21_release.py",
+    "current/test/k21_release_policy.py", "K21 RELEASE POLICY OK",
+    "1354548",
+    "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
+    "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7",
+    "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
+    "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1353150",
+    "af1ee3d94e6d297a68bfd64040d8e151504734641a9a40c82ea5d020040b2585",
+    "mlFreeOutputBuffer", "mlFreeSourceBuffers", "readAllGo",
+    "output buffer", "source buffer",
+    "26 blocks", "3735856", "5 blocks", "98416",
+    "2468146", "9239", "2458907", "88876856", "3952256", "84924600",
+    "2474395", "9276", "2465119", "89077216", "7688592", "81388624",
+    "2097176", "1638680",
+    "27171", "62", "27109", "987768", "43424", "944344",
+    "54342", "129", "54213", "190197", "464", "189733",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met",
+    "0.185792", "0.171022", "-7.95%", "+16765.45%", "self-compile free",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "no timing threshold", "no CI timing assertion",
+)
+BASELINE_TOKENS = (
+    "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
+    "62 pinned sha256 rows", "72 previous retained tiers", "67 files",
+    "791eacca6a482a0f22971a2c8311e1f7ab39025a",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile_mark.c",
+    "current/test/multi_compile.py",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "current/test/k14_select_probe.talma",
+    "c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2",
+    "current/frozen.clif", "1351823",
+    "9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc",
+    "current/src/compiler.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "mlLoadProgram", "expandDataDecls", "monoForms", "lowerStringLits",
+    "formsUseView", "formsUseS3", "formsUseFmt", "injectRcPrelude",
+    "injectStrPrelude", "injectViewPrelude", "injectUtf8Prelude",
+    "injectFmtPrelude", "appendDropWalkers", "elaborate", "unrollDefns",
+    "captureRewriteDefns", "inlineLeafCalls", "liftLambdas", "typeCheck",
+    "bufNew", "cwMake", "emitProgram", "sumAcc", "dead self-test",
+    "mlDiagState", "16 bytes", "Read-only module `(bytes ...)` data",
+    "Driver scalar locals", "addrOf",
+    "other per-cycle residual allocation is growth",
+    "No numeric bound is used as a per-cycle allowance",
+    "T-C3", "not met", "no target is marked met",
+    "one warm-up", "N=6", "4 GB compile vmem", "60 s compile cap",
+    "32 GB run vmem", "60 s run cap", "LC_ALL=C",
+    "fixed-length scratch root", "LD_PRELOAD", "libc `malloc`/`free`",
+    "cannot see non-libc storage", "overreads",
+    "`--leak-check=no`", "cannot assert leak cleanliness",
+    "ru_maxrss", "two independent driver runs",
+    "27169", "987664", "54338", "1975328", "163014", "5925984",
+    "190183", "6913648", "42804", "248",
+    "Valgrind", "63 errors from 5 contexts", "invalid_access=reported",
+    "Falsifier",
+    "talma_k20", "talma_k19", "tiers/talma_k19/", "copy identity 67/67",
+    "67 pinned sha256 rows", "73 previous retained tiers", "71 files",
+    "current/OWNERSHIP_RELEASE.md", "K20 GROWTH POLICY OK",
+    "3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667",
+    "1351978",
+    "70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240",
+    "clif_A == clif_B == clif_C == current/frozen.clif",
+    "clif_A != clif_B", "1350580",
+    "8c97d3301c673a29e0fb4a1cc1f553385057e08ed91c7e837a5807ef11ce2e92",
+    "27107", "189749", "162642", "5665440", "434", "43424",
+    "2468649", "2468593", "88864584", "2468146", "9239", "2458907",
+    "88876856", "3952256", "84924600", "9180", "9183",
+    "OUTCOME T-C3=not met", "no target is marked met",
+)
+FINDINGS_REQUIRED = (
+    "current/BUFFER_RELEASE_PROPOSAL.md",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile.py",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "instrument limits", "falsifier", "T-C3", "not met",
+    "no target is marked met",
+    "long-lived compiler ownership",
+)
+CYCLE_FIELDS = (
+    "malloc", "free", "live", "live_delta", "malloc_delta",
+    "requested_bytes", "requested_delta", "freed_requested_bytes",
+    "live_requested_bytes", "live_bytes_delta", "peak_requested_bytes",
+    "peak_rss_kib", "invalid_free", "double_free", "out_sha256",
+    "out_bytes", "live_ok", "free_ok", "requested_ok", "allocated_ok",
+    "out_eq_prod", "out_eq_cycle1",
+)
+REQUIRED_LINES = (
+    "CONDITIONS", "INPUT", "PERSISTENT_STATE", "CYCLE 0", "CYCLE 1",
+    "CYCLE 2", "CYCLE 3", "CYCLE 4", "CYCLE 5", "CYCLE 6",
+    "OUTPUT_EQUALITY", "VALIDITY", "SPREAD", "RERUN", "VALGRIND",
+    "OUTCOME", "INSTRUMENT_LIMITS",
+)
+MET_CLAIM_PATTERN = re.compile(
+    r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+    r"|\bOUTCOME\s+T-C3\s*=\s*met\b"
+    r"|\bT-C3\s+met\b"
+)
+
+
+def fail(message):
+    print(f"MULTI_COMPILE POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def normalize(text):
+    return re.sub(r"\s+", " ", text)
+
+
+def require_tokens(label, text, tokens):
+    norm = normalize(text)
+    for token in tokens:
+        if normalize(token) not in norm:
+            fail(f"{label} missing required token: {token}")
+
+
+def parse_findings(text):
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if "id" in cells and "closure criterion" in cells:
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail("docs/FINDINGS.md missing register table")
+    rows = []
+    for line in lines[header_index + 2:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail("docs/FINDINGS.md row cell count differs from header")
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def check_static(root):
+    baseline = read(root, BASELINE)
+    for section in BASELINE_SECTIONS:
+        count = baseline.count(section + "\n")
+        if count != 1:
+            fail(f"baseline section {section} count is {count} expected 1")
+    order = [baseline.index(section + "\n") for section in BASELINE_SECTIONS]
+    if order != sorted(order):
+        fail("baseline sections are not in order")
+    require_tokens(BASELINE, baseline, BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, (REPLACEMENT_TARGET,))
+    require_tokens(BASELINE, baseline, K21_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K22_BASELINE_TOKENS)
+
+    milestone = read(root, MILESTONE)
+    if MET_CLAIM_PATTERN.search(milestone):
+        fail("milestone carries a positive T-C3 met claim")
+    target_lines = [
+        line for line in milestone.splitlines() if line.startswith("| T-C3 |")
+    ]
+    if len(target_lines) != 1:
+        fail(f"milestone active T-C3 row count is {len(target_lines)} expected 1")
+    cells = [cell.strip() for cell in target_lines[0].strip().strip("|").split("|")]
+    if len(cells) != 5:
+        fail(f"milestone active T-C3 row has {len(cells)} cells expected 5")
+    if normalize(cells[3]) != normalize(REPLACEMENT_TARGET):
+        fail("milestone active T-C3 comparison-and-goal cell differs from replacement target")
+    if "under the protocol" not in cells[4]:
+        fail("milestone active T-C3 falsifier missing protocol condition")
+    if normalize(cells[4]) != normalize(REVISED_FALSIFIER):
+        fail("milestone active T-C3 falsifier cell differs from revised falsifier")
+    for cell in cells:
+        for magic in OLD_MAGIC_STRINGS:
+            if magic in cell:
+                fail(f"milestone active T-C3 row carries old magic wording: {magic}")
+    t_c4_lines = [
+        line for line in milestone.splitlines() if line.startswith("| T-C4 |")
+    ]
+    if t_c4_lines:
+        fail("milestone active target table carries a T-C4 row")
+    revision_sections = (
+        "### Compile-cycle steady-state target revision",
+    )
+    for section in revision_sections:
+        count = milestone.count(section + "\n")
+        if count != 1:
+            fail(f"milestone section {section} count is {count} expected 1")
+    if milestone.count(REPLACEMENT_TARGET) < 2:
+        fail("milestone revision record missing exact replacement target wording")
+    rev_start = milestone.index(
+        "### Compile-cycle steady-state target revision\n"
+    )
+    rev_end = milestone.find("\n### ", rev_start + 1)
+    revision = milestone[rev_start:] if rev_end == -1 else milestone[rev_start:rev_end]
+    require_tokens("milestone revision record", revision, (REPLACEMENT_TARGET,))
+    for token in (
+        "791eacca6a482a0f22971a2c8311e1f7ab39025a",
+        "`T-C4` dropped as a stale absolute proxy",
+        "No historical record rewritten",
+        "no target marked met",
+        "Derivation:", "Instrument:", "Conditions:", "Falsifier:",
+        "current/test/multi_compile_driver.talma",
+        "current/test/multi_compile_mark.c",
+        "current/test/multi_compile.py",
+        "LD_PRELOAD", "libc `malloc`/`free`",
+        "cannot see non-libc storage or overreads",
+        "cannot assert leak cleanliness",
+        "fixed input path and sha256", "N=6", "4 GB compile vmem",
+        "60 s compile cap", "32 GB run vmem", "60 s run cap",
+        "LC_ALL=C", "fixed-length scratch root", "single host and session",
+        "two independent driver runs",
+        "same-binary control spread", "zero allocation on a measured cycle",
+        "free count exceeding malloc count", "invalid free/double-free/invalid access",
+        "missing persistent-state enumeration",
+    ):
+        if token not in revision:
+            fail(f"milestone revision record missing required token: {token}")
+
+    findings = read(root, FINDINGS)
+    if MET_CLAIM_PATTERN.search(findings):
+        fail("findings carries a positive T-C3 met claim")
+    rows = parse_findings(findings)
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    by_id = {row["id"]: row for row in rows}
+    for rid, source in (("F049", "prereqs:7:49"), ("F070", "compiler:7:19")):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"docs/FINDINGS.md missing row {rid}")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']!r} expected carried")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
+        if row["source"] != source:
+            fail(f"{rid} source is {row['source']!r} expected {source}")
+        for field in ("owner", "reproducer or pointer", "trigger", "closure criterion"):
+            if not row[field]:
+                fail(f"{rid} has empty {field}")
+        for token in FINDINGS_REQUIRED:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        for token in (
+            "k1", "k18", "2468649", "2468593", "88864584",
+            "2467593", "3600000", "decision request",
+            "replacement `T-C3` steady-state invariant",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} historical or carried field missing token: {token}")
+
+
+def parse_cycle_lines(text):
+    rows = {}
+    for line in text.splitlines():
+        if not line.startswith("CYCLE "):
+            continue
+        parts = line.split()
+        cycle = int(parts[1])
+        fields = {}
+        for item in parts[2:]:
+            if "=" not in item:
+                fail(f"malformed CYCLE field: {item}")
+            key, value = item.split("=", 1)
+            fields[key] = value
+        missing = [f for f in CYCLE_FIELDS if f not in fields]
+        if missing:
+            fail(f"CYCLE {cycle} missing fields: {','.join(missing)}")
+        rows[cycle] = fields
+    return rows
+
+
+def validate_report_text(text):
+    for required in REQUIRED_LINES:
+        count = sum(
+            1 for line in text.splitlines()
+            if line == required or line.startswith(required + " ")
+        )
+        if count != 1:
+            fail(f"report line {required} count is {count} expected 1")
+    if MET_CLAIM_PATTERN.search(text):
+        fail("report carries a positive T-C3 met claim")
+    lines = text.splitlines()
+    cond = next(l for l in lines if l.startswith("CONDITIONS "))
+    for token in (
+        "LC_ALL=C", "warmup=1", "measured_cycles=6", "runs=2",
+        "caps=compile-4GB-vmem-60s/run-32GB-vmem-60s", "cap_root_length=33",
+    ):
+        if token not in cond:
+            fail(f"CONDITIONS missing token: {token}")
+    inp = next(l for l in lines if l.startswith("INPUT "))
+    for token in (
+        "path=current/test/k14_select_probe.talma", "sha256=", "bytes=",
+    ):
+        if token not in inp:
+            fail(f"INPUT missing token: {token}")
+    pstate = next(l for l in lines if l.startswith("PERSISTENT_STATE "))
+    for token in (
+        "mlDiagState", "readonly_module_bytes", "driver_scalars",
+        "other_per_cycle_residual=growth_not_enumerated", "enumeration=closed",
+    ):
+        if token not in pstate:
+            fail(f"PERSISTENT_STATE missing token: {token}")
+    rows = parse_cycle_lines(text)
+    if sorted(rows) != list(range(0, 7)):
+        fail(f"report cycle rows are {sorted(rows)} expected 0..6")
+    ints = (
+        "malloc", "free", "live", "live_delta", "malloc_delta",
+        "requested_bytes", "requested_delta", "freed_requested_bytes",
+        "live_requested_bytes", "live_bytes_delta", "peak_requested_bytes",
+        "peak_rss_kib", "invalid_free", "double_free", "out_bytes",
+    )
+    data = {}
+    for cycle in range(0, 7):
+        row = rows[cycle]
+        parsed = {}
+        for key in ints:
+            try:
+                parsed[key] = int(row[key])
+            except ValueError as exc:
+                fail(f"cycle {cycle} non-numeric {key}: {row[key]}")
+        data[cycle] = parsed
+        if parsed["live"] != parsed["malloc"] - parsed["free"]:
+            fail(f"cycle {cycle} live != malloc - free")
+        if parsed["free"] > parsed["malloc"]:
+            fail(f"cycle {cycle} free exceeds malloc")
+        if parsed["requested_bytes"] != (
+            parsed["freed_requested_bytes"] + parsed["live_requested_bytes"]
+        ):
+            fail(
+                f"cycle {cycle} requested_bytes != freed_requested_bytes + live_requested_bytes"
+            )
+        if parsed["live_delta"] != parsed["live"] - data[0]["live"]:
+            fail(f"cycle {cycle} live_delta arithmetic mismatch")
+        if parsed["live_bytes_delta"] != (
+            parsed["live_requested_bytes"] - data[0]["live_requested_bytes"]
+        ):
+            fail(f"cycle {cycle} live_bytes_delta arithmetic mismatch")
+        if cycle > 0:
+            if parsed["malloc_delta"] != parsed["malloc"] - data[cycle - 1]["malloc"]:
+                fail(f"cycle {cycle} malloc_delta arithmetic mismatch")
+            if parsed["requested_delta"] != (
+                parsed["requested_bytes"] - data[cycle - 1]["requested_bytes"]
+            ):
+                fail(f"cycle {cycle} requested_delta arithmetic mismatch")
+            if parsed["malloc_delta"] <= 0 or parsed["requested_delta"] <= 0:
+                fail(f"cycle {cycle} lacks positive allocation")
+            if parsed["malloc_delta"] >= 0 and parsed["requested_delta"] >= 0:
+                if row["allocated_ok"] != "yes":
+                    fail(f"cycle {cycle} allocated_ok is not yes")
+            if parsed["malloc_delta"] > 0 and parsed["requested_delta"] > 0:
+                if row["allocated_ok"] != "yes":
+                    fail(f"cycle {cycle} allocated_ok is not yes")
+        if parsed["invalid_free"] != 0 or parsed["double_free"] != 0:
+            fail(f"cycle {cycle} reports invalid or double free")
+        if (row["live_ok"] != "yes" or row["free_ok"] != "yes"
+                or row["requested_ok"] != "yes"):
+            fail(f"cycle {cycle} validity field is not yes")
+        if not re.fullmatch(r"[0-9a-f]{64}", row["out_sha256"]):
+            fail(f"cycle {cycle} malformed out_sha256")
+        if parsed["out_bytes"] <= 0:
+            fail(f"cycle {cycle} out_bytes is not positive")
+        if row["out_eq_prod"] != "yes" or row["out_eq_cycle1"] != "yes":
+            fail(f"cycle {cycle} output equality field is not yes")
+    hashes = {rows[c]["out_sha256"] for c in range(0, 7)}
+    if len(hashes) != 1:
+        fail("cycle output hashes differ")
+    outeq = next(l for l in lines if l.startswith("OUTPUT_EQUALITY "))
+    for token in (
+        "all_cycles_match_production=yes", "all_cycles_match_cycle1=yes",
+        f"production_sha256={next(iter(hashes))}",
+    ):
+        if token not in outeq:
+            fail(f"OUTPUT_EQUALITY missing token: {token}")
+    validity = next(l for l in lines if l.startswith("VALIDITY "))
+    for token in (
+        "per_cycle_positive_allocation=yes", "free_le_malloc=yes",
+        "live_eq_malloc_minus_free=yes", "requested_eq_freed_plus_live=yes",
+        "zero_invalid_free=yes", "zero_double_free=yes", "cycles_checked=6",
+    ):
+        if token not in validity:
+            fail(f"VALIDITY missing token: {token}")
+    spread = next(l for l in lines if l.startswith("SPREAD "))
+    for token in (
+        "live_delta_min=", "live_delta_max=", "live_delta_pvariance=",
+        "live_bytes_delta_min=", "live_bytes_delta_max=",
+        "live_bytes_delta_pvariance=", "peak_requested_min=",
+        "peak_requested_max=", "peak_requested_pvariance=",
+        "peak_rss_min=", "peak_rss_max=", "peak_rss_pvariance=",
+    ):
+        if token not in spread:
+            fail(f"SPREAD missing token: {token}")
+    rerun = next(l for l in lines if l.startswith("RERUN "))
+    for token in (
+        "series_identical=yes", "control_peak_rss_spread_kib=",
+        "control_peak_requested_spread_bytes=",
+    ):
+        if token not in rerun:
+            fail(f"RERUN missing token: {token}")
+    vg = next(l for l in lines if l.startswith("VALGRIND "))
+    if not (
+        re.search(r"\bstatus=ran\b", vg)
+        or (re.search(r"\bstatus=skip\b", vg) and re.search(r"\breason=\S+", vg))
+    ):
+        fail("VALGRIND line is neither a named result nor a named skip")
+    outcome = next(l for l in lines if l.startswith("OUTCOME "))
+    if "T-C3=not met" not in outcome:
+        fail("OUTCOME is not T-C3=not met on the baseline report")
+    if re.search(r"\bstatus=ran\b", vg):
+        if "invalid_access=reported" in vg:
+            if "errors=63 contexts=5" not in vg:
+                fail("VALGRIND reported invalid access counts differ from 63/5")
+            if "valgrind_invalid_access_reported" not in outcome:
+                fail("OUTCOME missing valgrind_invalid_access_reported reason")
+        elif "invalid_access=none" in vg:
+            if "errors=0 contexts=0" not in vg:
+                fail("VALGRIND reports invalid_access=none with nonzero counts")
+            if "valgrind_invalid_access_reported" in outcome:
+                fail("OUTCOME keeps valgrind_invalid_access_reported with clean Valgrind")
+        else:
+            fail("VALGRIND ran line missing invalid_access field")
+    limits = next(l for l in lines if l.startswith("INSTRUMENT_LIMITS "))
+    for token in (
+        "libc-malloc/free-only", "cannot_see=", "--leak-check=no",
+        "single-host-single-session",
+    ):
+        if token not in limits:
+            fail(f"INSTRUMENT_LIMITS missing token: {token}")
+    return rows, data
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=None)
+    ap.add_argument("--validate-report", default=None)
+    args = ap.parse_args()
+    if args.validate_report:
+        path = pathlib.Path(args.validate_report)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            fail(f"cannot read report: {exc}")
+        rows, data = validate_report_text(text)
+        print(
+            "MULTI_COMPILE POLICY OK: "
+            f"report_cycles={len(rows)} measured=6 "
+            f"live_delta_last={data[6]['live_delta']} "
+            f"live_bytes_delta_last={data[6]['live_bytes_delta']} "
+            "outcome=not_met"
+        )
+        return 0
+    root = pathlib.Path(args.root or ".").resolve()
+    check_static(root)
+    print(
+        "MULTI_COMPILE POLICY OK: "
+        f"baseline_sections={len(BASELINE_SECTIONS)} "
+        f"baseline_tokens={len(BASELINE_TOKENS)} "
+        "target_revision=ok carried_findings=ok no_met_claim=ok"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
