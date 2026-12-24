@@ -9,7 +9,7 @@ current map holds 73 retained tiers) and keeps 71 files in `current/`. The
 compiler-source change is limited to `current/lib/cmp/base.talma` (sha256
 `3debe14c04366f145c0a6e76e6a15d014eea64d79f6539926b8ec1e927dea667`):
 `bufGrow` and `listGrow` copy the old bytes to the new backing block, update
-the state cell, and then call `free(oldData)`. The other 18
+the state cell, and then call `free(oldData)`. The other 17
 `current/lib/cmp/*.talma` modules and `current/src/compiler.talma` (sha256
 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`) are
 byte-identical to `tiers/talma_k19/`. Final backing blocks of surviving
@@ -64,7 +64,7 @@ The base-only source allowlist remains enforced: only
 
 ## Raw-alias audit
 
-Audit scope is `current/src/compiler.talma` and all 19
+Audit scope is `current/src/compiler.talma` and all 18
 `current/lib/cmp/*.talma` modules. Counts exclude export lists, definition
 headers, and comments.
 
@@ -280,7 +280,10 @@ changed run has caller live `listGrow` 7334 blocks (2071808 bytes) and
 `bufGrow` 185 blocks (2133152 bytes) versus before 8875 (3648704 bytes) and
 305 (4250624 bytes).
 
-Cross-pair reconciliation (same instrument and conditions):
+Cross-pair reconciliation (same instrument and conditions, fixed 33-character
+root, `LC_ALL=C`, libc interposer, no Valgrind; the optional `--expected-emit`
+argument checks emitted CLIF against the named expected seed and the default
+without it keeps the strict emitted == selected `--seed` check):
 
 | seed runtime | source/lib tree | malloc | free | live | requested_bytes | freed_requested_bytes | live_requested_bytes |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -289,6 +292,19 @@ Cross-pair reconciliation (same instrument and conditions):
 | k19 | k20 | 2468146 | 56 | 2468090 | 88876856 | 2240 | 88874616 |
 | k20 | k20 | 2468146 | 9239 | 2458907 | 88876856 | 3952256 | 84924600 |
 
+Exact cross-pair commands:
+
+```sh
+python3 -B current/test/heap_attribution.py --root "$PWD" --seed current/frozen.clif --lib tiers/talma_k19/lib --source tiers/talma_k19/src/compiler.talma --expected-emit tiers/talma_k19/frozen.clif --out /tmp/k20_heap_x1.txt
+python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib current/lib --source current/src/compiler.talma --expected-emit current/frozen.clif --out /tmp/k20_heap_x2.txt
+```
+
+The expected emitted CLIF for the first command is `tiers/talma_k19/frozen.clif`
+(1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`);
+for the second it is `current/frozen.clif` (1351978 bytes sha256
+`70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240`).
+K20c runs both commands, validates both reports, and checks the totals below
+and the 9180/3949664 reconciliation.
 Release count versus candidate 1 upper bound: the proposal bound is up to
 9180 blocks (305 `bufGrow` + 8875 `listGrow`) and up to 7899328 bytes
 (4250624 + 3648704). On identical k19 source, the k20 runtime frees
@@ -303,6 +319,33 @@ live reduction is 2468593 - 2458907 = 9686 blocks = 9183 released blocks + 503
 fewer net allocations; the 503 difference is measured from the source-text
 cross-pair (k19 runtime with current source malloc 2468146 versus 2468649),
 not attributed to release.
+
+### Compiler benchmark regeneration and policy deviation
+
+`current/COMPILER_BENCHMARK.md` records the regenerated k20 compiler benchmark
+under parent `tiers/talma_k14/frozen.clif` (1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`) and child
+`current/frozen.clif` (1351978 bytes sha256
+`70eb1ee96fda0a0a91e873054e61e83e2ca1042e400f43440615a71e3ff39240`) with
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k14/frozen.clif --out current/COMPILER_BENCHMARK.md`,
+one warm-up, N=9, same host and session, 4 GB vmem and 60 s per process caps,
+quiet check, and no timing pass/fail threshold. Measured self-compile values:
+median wall time 0.187995 s to 0.171137 s (`-8.97%`), peak RSS 118380 KiB to
+113632 KiB (`-4.01%`), malloc 2478907 to 2468146 (`-0.43%`), free 55 to 9239
+(`+16698.18%`), live 2478852 to 2458907 (`-0.80%`), requested bytes 88921992
+to 88876856 (`-0.05%`). The record path is `current/COMPILER_BENCHMARK.md`;
+`current/test/compiler_benchmark_policy.py` requires that exact record row so
+a temporary `--out` path cannot be committed.
+
+Policy deviation: candidate 1 intentionally increases `self-compile free`
+because `bufGrow`/`listGrow` release old backing blocks. The compiler benchmark
+policy therefore special-cases only `self-compile free`: it requires the child
+free count to exceed the parent free count and does not apply the 10% relative
+increase margin to that row. Every other matched metric keeps the 10% margin,
+the child self-compile median must remain below the parent, and the no-timing
+threshold and no-CI-timing assertions and all benchmark policy fault arms stay
+intact. This is the recorded accepted measured tradeoff, mirrored in
+`current/FREEZE_READINESS.md`.
 
 ## Valgrind and instrument limits
 

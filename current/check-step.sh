@@ -36450,6 +36450,29 @@ python3 -B "$REPO/current/test/heap_attribution.py" --validate-report "$SCRATCH/
 grep -Fq 'HEAP ATTRIBUTION REPORT OK:' "$SCRATCH/k20c_heap_after.val" || fail "(K20c) after heap validator output differs"
 ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --out "$SCRATCH/k20c_heap_after2.txt" ) > /dev/null 2> "$SCRATCH/k20c_heap_after2.err" || fail "(K20c) after heap second run failed"
 cmp -s "$SCRATCH/k20c_heap_after.txt" "$SCRATCH/k20c_heap_after2.txt" || fail "(K20c) repeated heap attribution report differs"
+( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed current/frozen.clif --lib tiers/talma_k19/lib --source tiers/talma_k19/src/compiler.talma --expected-emit tiers/talma_k19/frozen.clif --out "$SCRATCH/k20c_heap_x1.txt" ) > "$SCRATCH/k20c_heap_x1.stdout" 2> "$SCRATCH/k20c_heap_x1.err" || fail "(K20c) cross-pair x1 heap attribution failed: $(head -1 "$SCRATCH/k20c_heap_x1.err")"
+cmp -s "$SCRATCH/k20c_heap_x1.txt" "$SCRATCH/k20c_heap_x1.stdout" || fail "(K20c) cross-pair x1 heap --out differs from stdout"
+grep -Fq 'TOTAL malloc=2468649 free=9236 live=2459413 requested_bytes=88864584 freed_requested_bytes=3951904 live_requested_bytes=84912680' "$SCRATCH/k20c_heap_x1.txt" || fail "(K20c) cross-pair x1 totals differ"
+grep -Fq 'PARTITION size_classes=70 size_class_blocks=2459413 size_class_bytes=84912680 caller_symbols=169 caller_blocks=2459413 caller_bytes=84912680 unknown_blocks=0 unknown_bytes=0' "$SCRATCH/k20c_heap_x1.txt" || fail "(K20c) cross-pair x1 partition differs"
+python3 -B "$REPO/current/test/heap_attribution.py" --validate-report "$SCRATCH/k20c_heap_x1.txt" > "$SCRATCH/k20c_heap_x1.val" 2>&1 || fail "(K20c) cross-pair x1 heap validator failed: $(cat "$SCRATCH/k20c_heap_x1.val")"
+grep -Fq 'HEAP ATTRIBUTION REPORT OK:' "$SCRATCH/k20c_heap_x1.val" || fail "(K20c) cross-pair x1 heap validator output differs"
+( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib current/lib --source current/src/compiler.talma --expected-emit current/frozen.clif --out "$SCRATCH/k20c_heap_x2.txt" ) > "$SCRATCH/k20c_heap_x2.stdout" 2> "$SCRATCH/k20c_heap_x2.err" || fail "(K20c) cross-pair x2 heap attribution failed: $(head -1 "$SCRATCH/k20c_heap_x2.err")"
+cmp -s "$SCRATCH/k20c_heap_x2.txt" "$SCRATCH/k20c_heap_x2.stdout" || fail "(K20c) cross-pair x2 heap --out differs from stdout"
+grep -Fq 'TOTAL malloc=2468146 free=56 live=2468090 requested_bytes=88876856 freed_requested_bytes=2240 live_requested_bytes=88874616' "$SCRATCH/k20c_heap_x2.txt" || fail "(K20c) cross-pair x2 totals differ"
+grep -Fq 'PARTITION size_classes=72 size_class_blocks=2468090 size_class_bytes=88874616 caller_symbols=169 caller_blocks=2468090 caller_bytes=88874616 unknown_blocks=0 unknown_bytes=0' "$SCRATCH/k20c_heap_x2.txt" || fail "(K20c) cross-pair x2 partition differs"
+python3 -B "$REPO/current/test/heap_attribution.py" --validate-report "$SCRATCH/k20c_heap_x2.txt" > "$SCRATCH/k20c_heap_x2.val" 2>&1 || fail "(K20c) cross-pair x2 heap validator failed: $(cat "$SCRATCH/k20c_heap_x2.val")"
+grep -Fq 'HEAP ATTRIBUTION REPORT OK:' "$SCRATCH/k20c_heap_x2.val" || fail "(K20c) cross-pair x2 heap validator output differs"
+x1free=$(awk '/^TOTAL /{for(i=1;i<=NF;i++) if($i ~ /^free=/){split($i,a,"="); print a[2]}}' "$SCRATCH/k20c_heap_x1.txt")
+x2free=$(awk '/^TOTAL /{for(i=1;i<=NF;i++) if($i ~ /^free=/){split($i,a,"="); print a[2]}}' "$SCRATCH/k20c_heap_x2.txt")
+x1freed=$(awk '/^TOTAL /{for(i=1;i<=NF;i++) if($i ~ /^freed_requested_bytes=/){split($i,a,"="); print a[2]}}' "$SCRATCH/k20c_heap_x1.txt")
+x2freed=$(awk '/^TOTAL /{for(i=1;i<=NF;i++) if($i ~ /^freed_requested_bytes=/){split($i,a,"="); print a[2]}}' "$SCRATCH/k20c_heap_x2.txt")
+[ $((x1free - x2free)) -eq 9180 ] || fail "(K20c) cross-pair block release is $((x1free - x2free)) expected 9180"
+[ $((x1freed - x2freed)) -eq 3949664 ] || fail "(K20c) cross-pair requested-byte release is $((x1freed - x2freed)) expected 3949664"
+set +e
+( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed current/frozen.clif --lib tiers/talma_k19/lib --source tiers/talma_k19/src/compiler.talma ) > "$SCRATCH/k20c_heap_mismatch.out" 2>&1; k20cmis=$?
+set -e
+[ "$k20cmis" -ne 0 ] || fail "(K20c) default strict heap attribution check accepted cross-pair mismatch"
+grep -Fq 'self-compile emitted CLIF differs from current/frozen.clif' "$SCRATCH/k20c_heap_mismatch.out" || fail "(K20c) default strict heap attribution mismatch diagnostic missing"
 k20cfaults=0
 k20c_make() { local name=$1; rm -rf "$SCRATCH/k20c_$name"; cp -a "$SCRATCH/k20c_mc_after.txt" "$SCRATCH/k20c_$name.txt"; }
 k20c_reject() { # $1 name $2 expect
@@ -36568,7 +36591,7 @@ p.write_text(''.join(out),encoding='utf-8')
 PYK20C7
 k20c_reject missing_spread_field 'SPREAD missing token: peak_requested_min='
 [ "$k20cfaults" -eq 12 ] || fail "(K20c) fault count is $k20cfaults expected 12"
-info "(K20c) before multi-compile live_delta=163014 live_bytes_delta=5925984 free=0; after live_delta=162642 live_bytes_delta=5665440 free=434 freed_requested_bytes per cycle=43424; before heap 2468649/56/2468593; after heap 2468146/9239/2458907; deterministic reports, validators, Valgrind unchanged; $k20cfaults report faults rejected ok"
+info "(K20c) before multi-compile live_delta=163014 live_bytes_delta=5925984 free=0; after live_delta=162642 live_bytes_delta=5665440 free=434 freed_requested_bytes per cycle=43424; before heap 2468649/56/2468593; after heap 2468146/9239/2458907; cross-pair release 9180 blocks/3949664 bytes reproducible with --expected-emit and default strict check preserved; deterministic reports, validators, Valgrind unchanged; $k20cfaults report faults rejected ok"
 ok
 
 step "(K20d) all policies positive, history tokens, stale k19/root/pin/policy fault arms"
@@ -36670,6 +36693,24 @@ assert '9183' in s
 p.write_text(s.replace('9183','9184'),encoding='utf-8')
 PYK20D3
 k20d_reject mutated_multi_compile_token "$REPO/current/test/multi_compile_policy.py" 'missing required token: 9183'
+rm -rf "$SCRATCH/k20d_bench_fault"; mkdir -p "$SCRATCH/k20d_bench_fault"
+for rel in current tiers/talma_k1 tiers/talma_k14 benchmarks/compiler; do
+  mkdir -p "$SCRATCH/k20d_bench_fault/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k20d_bench_fault/$rel"
+done
+python3 - "$SCRATCH/k20d_bench_fault/current/COMPILER_BENCHMARK.md" <<'PYK20D4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| record | `current/COMPILER_BENCHMARK.md` |' in s
+p.write_text(s.replace('| record | `current/COMPILER_BENCHMARK.md` |','| record | `/tmp/k20_compbench.md` |'),encoding="utf-8")
+PYK20D4
+set +e
+python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k20d_bench_fault" > "$SCRATCH/k20d_bench_fault.out" 2>&1; k20dbfrc=$?
+set -e
+[ "$k20dbfrc" -ne 0 ] || fail "(K20d fault mutated_benchmark_record_path) benchmark policy accepted temporary record path"
+grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k20d_bench_fault.out" || fail "(K20d fault mutated_benchmark_record_path) missing diagnostic"
+grep -Fq 'record path differs from current/COMPILER_BENCHMARK.md' "$SCRATCH/k20d_bench_fault.out" || fail "(K20d fault mutated_benchmark_record_path) missing expected record-path diagnostic"
+info "(K20d fault mutated_benchmark_record_path) $(head -1 "$SCRATCH/k20d_bench_fault.out")"
+k20dfaults=$((k20dfaults+1))
 rm -rf "$SCRATCH/k20d_changed_k19_pin"; mkdir -p "$SCRATCH/k20d_changed_k19_pin/tiers/talma_k19"; cp -a "$REPO/tiers/talma_k19/." "$SCRATCH/k20d_changed_k19_pin/tiers/talma_k19/"; printf '\n' >> "$SCRATCH/k20d_changed_k19_pin/tiers/talma_k19/PROPOSAL.md"
 set +e; k20_k19_pins_check "$SCRATCH/k20d_changed_k19_pin" > "$SCRATCH/k20d_changed_k19_pin.out" 2>&1; k20dpinrc=$?; set -e
 [ "$k20dpinrc" -ne 0 ] || fail "(K20d fault changed_retained_k19_pin) pin check passed mutated tree"
@@ -36691,7 +36732,7 @@ set +e; python3 -B "$REPO/tools/root_hygiene.py" --root "$SCRATCH/k20d_root_faul
 grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k20d_root_fault.out" || fail "(K20d fault root_k20_token) missing diagnostic"
 info "(K20d fault root_k20_token) $(head -1 "$SCRATCH/k20d_root_fault.out")"
 k20dfaults=$((k20dfaults+1))
-[ "$k20dfaults" -eq 8 ] || fail "(K20d) fault count is $k20dfaults expected 8"
+[ "$k20dfaults" -eq 9 ] || fail "(K20d) fault count is $k20dfaults expected 9"
 info "(K20d) findings/closure/bottleneck/workload/docs/compiler-benchmark/root/milestone/license/instruction/buffer-release/multi-compile/k20-growth positive; rows=79 closure=3 F079 resolved F049/F070 carried with k20 evidence; tiers=73 arcs=5; current 71 files; K20 arms present; $k20dfaults fault arms rejected ok"
 ok
 

@@ -455,12 +455,15 @@ def build_report(root, report, meta):
         "argv_root_length=33 seed_path={seed_path} "
         "seed={seed_size}:{seed_sha} lib_path={lib_path} "
         "source_path={source_path} source={source_sha} "
-        "valgrind=not_used".format(
+        "expected_emit_path={expected_emit_path} "
+        "expected_emit={expected_emit_sha} valgrind=not_used".format(
             host=meta["host"], kernel=meta["kernel"], cpu=meta["cpu"],
             cores=meta["cores"], python=meta["python"], cc=meta["cc"],
             seed_path=report["seed_path"], seed_size=report["seed_size"],
             seed_sha=report["seed_sha"], lib_path=report["lib_path"],
             source_path=report["source_path"], source_sha=report["source_sha"],
+            expected_emit_path=report["expected_emit_path"],
+            expected_emit_sha=report["expected_emit_sha"],
         )
     )
     add(
@@ -696,12 +699,15 @@ def validate_report_text(text):
     return parsed
 
 
-def run_measurement(root, seed=None, lib=None, source=None):
+def run_measurement(root, seed=None, lib=None, source=None, expected_emit=None):
     asm = root / ASM_REL
     seed = seed if seed is not None else root / "current" / "frozen.clif"
     lib = lib if lib is not None else root / "current" / "lib"
     source = source if source is not None else root / "current" / "src" / "compiler.talma"
-    for label, path in (("assembler", asm), ("seed", seed), ("source", source)):
+    expected_emit_supplied = expected_emit is not None
+    expected_emit = expected_emit if expected_emit is not None else seed
+    for label, path in (("assembler", asm), ("seed", seed), ("source", source),
+                        ("expected_emit", expected_emit)):
         if not path.is_file():
             raise AttrError(f"missing {label}: {path}")
     if not lib.is_dir():
@@ -746,8 +752,13 @@ def run_measurement(root, seed=None, lib=None, source=None):
         if rc != 0:
             raise AttrError(f"self-compile failed rc={rc}: {err.read_text(errors='replace')[:200]}")
         seed_bytes = seed.read_bytes()
+        expected_emit_bytes = expected_emit.read_bytes()
         emitted_bytes = emitted.read_bytes()
-        if emitted_bytes != seed_bytes:
+        if emitted_bytes != expected_emit_bytes:
+            if expected_emit_supplied:
+                raise AttrError(
+                    f"self-compile emitted CLIF differs from expected emit: {expected_emit}"
+                )
             raise AttrError("self-compile emitted CLIF differs from current/frozen.clif")
         totals, size_blocks, size_bytes, caller_offsets, live_rows = parse_raw(raw)
         cache = resolve_symbols(compiler, list(caller_offsets))
@@ -787,6 +798,8 @@ def run_measurement(root, seed=None, lib=None, source=None):
             "seed_path": rel_path(seed),
             "lib_path": rel_path(lib),
             "source_path": rel_path(source),
+            "expected_emit_path": rel_path(expected_emit),
+            "expected_emit_sha": sha256_bytes(expected_emit_bytes),
         }
         text = build_report(root, report, meta)
         validate_report_text(text)
@@ -808,6 +821,8 @@ def main():
     ap.add_argument("--seed", default="current/frozen.clif")
     ap.add_argument("--lib", default="current/lib")
     ap.add_argument("--source", default="current/src/compiler.talma")
+    ap.add_argument("--expected-emit", default=None,
+                    help="optional expected emitted CLIF path; default keeps strict emitted == seed")
     ap.add_argument("--out", default=None,
                     help="write the rendered report to this path as well as stdout")
     ap.add_argument("--validate-report", default=None,
@@ -842,7 +857,8 @@ def main():
 
     try:
         report = run_measurement(
-            root, resolve(args.seed), resolve(args.lib), resolve(args.source)
+            root, resolve(args.seed), resolve(args.lib), resolve(args.source),
+            resolve(args.expected_emit) if args.expected_emit is not None else None,
         )
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)

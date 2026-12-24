@@ -107,6 +107,7 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "same host and session", "10%", "Instrument limits",
     "no timing pass/fail threshold", "no performance claim",
     "child minus parent", "relative",
+    "| record | `current/COMPILER_BENCHMARK.md` |",
     "| self-compile median wall time (s) |",
     "| self-compile peak RSS (KiB) |",
     "| self-compile malloc |", "| self-compile free |",
@@ -385,6 +386,9 @@ def main():
         count = record.count(section + "\n")
         if count != 1:
             fail(f"COMPILER_BENCHMARK section {section} count is {count} expected 1")
+    record_rows = [line.strip() for line in record.splitlines() if line.startswith("| record |")]
+    if record_rows != ["| record | `current/COMPILER_BENCHMARK.md` |"]:
+        fail(f"COMPILER_BENCHMARK record path differs from current/COMPILER_BENCHMARK.md: {record_rows!r}")
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
         "tiers/talma_k14/frozen.clif",
