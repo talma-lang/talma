@@ -44,12 +44,18 @@ The parent k21 compiler on the k22 source reports `30811 errors from 52
 contexts`, because the changed source text changes allocation and traversal
 counts while the same 52 contexts remain.
 
-| context group | contexts | errors on k21 source | accessor | caller | allocation site | root cause |
-|---|---:|---:|---|---|---|---|
-| variant field read | 47 | 26778 | `v$$cmp_2ftypes$$TVarNl` | `borrow.paramEscapesFixArgs` | `TLitInt` / `Prim` 24-byte cells | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
-| variant field read | 2 | 1138 | `v$$cmp_2ftypes$$TVarNl` | `borrow.paramEscapesFix` | `TLitInt` 24-byte cell | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
-| variant field read | 2 | 1138 | `v$$cmp_2ftypes$$TVarNl` | `rc.m2Decide` | `TLitInt` 24-byte cell | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
-| variant field read | 1 | 1718 | `v$$cmp_2ftypes$$DataTypeNl` | `reuse.defnConsumeTransfers` | `Prim` cell | eager `iand` evaluates `dataTypeNp`/`dataTypeNl` before the tag test |
+| context group | contexts | accessor | caller | allocation site | root cause |
+|---|---:|---|---|---|---|
+| variant field read | 47 | `v$$cmp_2ftypes$$TVarNl` | `borrow.paramEscapesFixArgs` | `TLitInt` / `Prim` 24-byte cells | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
+| variant field read | 2 | `v$$cmp_2ftypes$$TVarNl` | `borrow.paramEscapesFix` | `TLitInt` 24-byte cell | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
+| variant field read | 2 | `v$$cmp_2ftypes$$TVarNl` | `rc.m2Decide` | `TLitInt` 24-byte cell | eager `iand` evaluates `tVarNp`/`tVarNl` before the tag test |
+| variant field read | 1 | `v$$cmp_2ftypes$$DataTypeNl` | `reuse.defnConsumeTransfers` | `Prim` cell | eager `iand` evaluates `dataTypeNp`/`dataTypeNl` before the tag test |
+
+The Valgrind log prints one block per distinct context and reports the total
+error count in `ERROR SUMMARY`; the per-group error occurrence split is not
+printed separately by Valgrind without changing suppression settings. The
+measured group context counts are 47/2/2/1 and the measured total is 30772
+errors from 52 contexts.
 
 The caller symbols measured on the 52 contexts are
 `borrow.paramEscapesFixArgs` 47, `borrow.paramEscapesFix` 2, `rc.m2Decide` 2,
