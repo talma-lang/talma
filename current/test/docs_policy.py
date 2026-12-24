@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k20 tier.
+"""Static documentation policy checker for the talma_k21 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2290,6 +2290,119 @@ K20_LIVE_STALE_PATTERNS = (
 )
 
 
+K21_DOC_TOKENS = (
+    'talma_k21',
+    'talma_k20',
+    'tiers/talma_k20/',
+    'copy identity 71/71',
+    '71 pinned sha256 rows',
+    '74 previous retained tiers',
+    '73 files',
+    '18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `src/compiler.talma`)',
+    'the other 16 modules are byte-identical to `tiers/talma_k20/`',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/test/k21_release.py',
+    'current/test/k21_release_policy.py',
+    'K21 RELEASE POLICY OK',
+    '1354548',
+    '46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3',
+    '12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7',
+    '51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb',
+    'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'clif_A != clif_B',
+    '1353150',
+    'af1ee3d94e6d297a68bfd64040d8e151504734641a9a40c82ea5d020040b2585',
+    'mlFreeOutputBuffer',
+    'mlFreeSourceBuffers',
+    'readAllGo',
+    'output buffer',
+    'source buffer',
+    '26 blocks',
+    '3735856',
+    '5 blocks',
+    '98416',
+    '2468146',
+    '9239',
+    '2458907',
+    '88876856',
+    '3952256',
+    '84924600',
+    '2474395',
+    '9276',
+    '2465119',
+    '89077216',
+    '7688592',
+    '81388624',
+    '2097176',
+    '1638680',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+    '16491',
+    '63 errors from 5 contexts',
+    'OUTCOME T-C3=not met',
+    '0.185792',
+    '0.171022',
+    '-7.95%',
+    '+16765.45%',
+    'self-compile free',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'closure:3',
+    'rows=79',
+    'K21a',
+    'K21b',
+    'K21c',
+    'K21d',
+    'LICENSE POLICY OK',
+    'BUFFER RELEASE POLICY OK',
+    'MULTI_COMPILE POLICY OK',
+    'no timing threshold',
+    'no CI timing assertion',
+)
+
+K21_LIVE_STALE_PATTERNS = (
+    (
+        re.compile(r"(?i)\bthe current tier is `talma_k20`"),
+        "stale k20 current-tier phrase",
+    ),
+    (
+        re.compile(r"(?i)\bstatus for the current tier:\s*`talma_k20`"),
+        "stale k20 current-tier status phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent tier \(`talma_k20`, 71 files\)"),
+        "stale k20 current-tier count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent map holds 73\b"),
+        "stale current-map 73 tier count",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent `talma_k20`"),
+        "stale k20 current records phrase",
+    ),
+    (
+        re.compile(r"(?i)\b71 current files and 73 previous retained\b"),
+        "stale k20 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\b71 current files, 73 previous retained\b"),
+        "stale k20 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bholds 71 current files, 73\b"),
+        "stale k20 current-file count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bthe `talma_k20` tier holds 71 current files, 73\b"),
+        "stale k20 current-file count phrase",
+    ),
+)
+
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -2393,6 +2506,14 @@ def check_k20_live_stale_docs(docs):
                 fail(f"{rel} carries {label}: {match.group(0)}")
 
 
+def check_k21_live_stale_docs(docs):
+    for rel, text in docs:
+        for pattern, label in K21_LIVE_STALE_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                fail(f"{rel} carries {label}: {match.group(0)}")
+
+
 def check_readme(root):
     text = read(root, "README.md")
     positions = []
@@ -2484,6 +2605,7 @@ def main():
         require_tokens(label, text, K18_DOC_TOKENS)
         require_tokens(label, text, K19_DOC_TOKENS)
         require_tokens(label, text, K20_DOC_TOKENS)
+        require_tokens(label, text, K21_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2517,6 +2639,7 @@ def main():
     check_k18_live_stale_docs(live_docs)
     check_k19_live_stale_docs(live_docs)
     check_k20_live_stale_docs(live_docs)
+    check_k21_live_stale_docs(live_docs)
 
     print(
         "DOCS POLICY OK: "
@@ -2547,7 +2670,8 @@ def main():
         f"k17_doc_tokens={len(K17_DOC_TOKENS)} "
         f"k18_doc_tokens={len(K18_DOC_TOKENS)} "
         f"k19_doc_tokens={len(K19_DOC_TOKENS)} "
-        f"k20_doc_tokens={len(K20_DOC_TOKENS)}"
+        f"k20_doc_tokens={len(K20_DOC_TOKENS)} "
+        f"k21_doc_tokens={len(K21_DOC_TOKENS)}"
     )
 
 

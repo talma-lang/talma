@@ -156,11 +156,13 @@ def require_tokens(label, text, tokens):
 
 
 def check_sections(text):
+    marker = "# talma_k21 output and source-buffer release record\n"
+    body = text.split(marker, 1)[0] if marker in text else text
     for section in RECORD_SECTIONS:
-        count = text.count(section + "\n")
+        count = body.count(section + "\n")
         if count != 1:
             fail(f"release record section {section} count is {count} expected 1")
-    order = [text.index(section + "\n") for section in RECORD_SECTIONS]
+    order = [body.index(section + "\n") for section in RECORD_SECTIONS]
     if order != sorted(order):
         fail("release record sections are not in order")
 
@@ -169,54 +171,76 @@ def check_counts(root):
     current_files = sorted(
         p for p in (root / "current").rglob("*") if p.is_file()
     )
-    if len(current_files) != 71:
-        fail(f"current file count is {len(current_files)} expected 71")
+    if len(current_files) != 73:
+        fail(f"current file count is {len(current_files)} expected 73")
     k19_files = sorted(
         p for p in (root / "tiers" / "talma_k19").rglob("*") if p.is_file()
     )
     if len(k19_files) != 67:
         fail(f"retained tiers/talma_k19 file count is {len(k19_files)} expected 67")
+    k20_files = sorted(
+        p for p in (root / "tiers" / "talma_k20").rglob("*") if p.is_file()
+    )
+    if len(k20_files) != 71:
+        fail(f"retained tiers/talma_k20 file count is {len(k20_files)} expected 71")
     tier_dirs = sorted(
         p for p in (root / "tiers").iterdir() if p.is_dir()
     )
-    if len(tier_dirs) != 73:
-        fail(f"retained tier count is {len(tier_dirs)} expected 73")
+    if len(tier_dirs) != 74:
+        fail(f"retained tier count is {len(tier_dirs)} expected 74")
 
 
 def check_source_allowlist(root):
+    import hashlib
     current = root / "current"
-    base = current / "lib" / "cmp" / "base.talma"
-    base_text = read(root, "current/lib/cmp/base.talma")
-    if base_text.count("(let _ (free oldData)") != 2:
+    current_base_text = read(root, "current/lib/cmp/base.talma")
+    if current_base_text.count("(let _ (free oldData)") != 2:
         fail("base.talma free-old site count is not 2")
-    if '(extern "free"' not in base_text:
+    if '(extern "free"' not in current_base_text:
+        fail("base.talma missing free extern")
+    k20 = root / "tiers" / "talma_k20"
+    k19 = root / "tiers" / "talma_k19"
+    k20_base = k20 / "lib" / "cmp" / "base.talma"
+    k20_base_text = k20_base.read_text(encoding="utf-8")
+    if k20_base_text.count("(let _ (free oldData)") != 2:
+        fail("base.talma free-old site count is not 2")
+    if '(extern "free"' not in k20_base_text:
         fail("base.talma missing free extern")
     expected = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((current / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((k20 / "lib" / "cmp").glob("*.talma"))
     ]
     changed = []
     for rel in expected:
-        cur = current / rel
-        old = root / "tiers" / "talma_k19" / rel
+        cur = k20 / rel
+        old = k19 / rel
         if not old.is_file():
             fail(f"retained k19 missing compiler file: {rel}")
         if cur.read_bytes() != old.read_bytes():
             changed.append(rel)
     if changed != ["lib/cmp/base.talma"]:
         fail(f"base-only source allowlist changed files: {changed}")
-    seed = current / "frozen.clif"
+    cur_changed = []
+    for rel in expected:
+        cur = current / rel
+        old = k20 / rel
+        if not old.is_file():
+            fail(f"retained k20 missing compiler file: {rel}")
+        if cur.read_bytes() != old.read_bytes():
+            cur_changed.append(rel)
+    if sorted(cur_changed) != ["lib/cmp/base.talma", "lib/cmp/loader.talma", "src/compiler.talma"]:
+        fail(f"base-only source allowlist changed files: {sorted(cur_changed)}")
+    seed = k20 / "frozen.clif"
     if not seed.is_file():
-        fail("missing current/frozen.clif")
+        fail("missing retained k20 frozen.clif")
     data = seed.read_bytes()
     if len(data) != SEED_SIZE:
-        fail(f"current seed size is {len(data)} expected {SEED_SIZE}")
-    import hashlib
+        fail(f"retained k20 seed size is {len(data)} expected {SEED_SIZE}")
     if hashlib.sha256(data).hexdigest() != SEED_SHA:
-        fail("current seed sha256 differs from recorded k20 seed")
-    if hashlib.sha256(base.read_bytes()).hexdigest() != BASE_SHA:
-        fail("current base.talma sha256 differs from recorded k20 hash")
-    if hashlib.sha256((current / "src" / "compiler.talma").read_bytes()).hexdigest() != SOURCE_SHA:
-        fail("current src/compiler.talma sha256 differs from recorded k19/k20 hash")
+        fail("retained k20 seed sha256 differs from recorded k20 seed")
+    if hashlib.sha256(k20_base.read_bytes()).hexdigest() != BASE_SHA:
+        fail("retained k20 base.talma sha256 differs from recorded k20 hash")
+    if hashlib.sha256((k20 / "src" / "compiler.talma").read_bytes()).hexdigest() != SOURCE_SHA:
+        fail("retained k20 src/compiler.talma sha256 differs from recorded k19/k20 hash")
 
 
 def check_fixture_and_runner(root):
@@ -313,7 +337,9 @@ def main():
     root = pathlib.Path(args.root).resolve()
     record = read(root, RECORD)
     check_sections(record)
-    require_tokens(RECORD, record, RECORD_TOKENS)
+    marker = "# talma_k21 output and source-buffer release record\n"
+    k20_body = record.split(marker, 1)[0] if marker in record else record
+    require_tokens(RECORD, k20_body, RECORD_TOKENS)
     if MET_CLAIM_PATTERN.search(record):
         fail(f"release record carries a positive T-C3 met claim: {MET_CLAIM_PATTERN.search(record).group(0)}")
     check_counts(root)

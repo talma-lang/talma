@@ -5,8 +5,9 @@
 (use "cmp/lexer")
 (use "cmp/parser")
 (use "cmp/names")
-(export mlLoadProgram)
+(export mlLoadProgram mlFreeOutputBuffer mlFreeSourceBuffers)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
 (extern "memcmp"  ((a ptr) (b ptr) (n i64))     i32)
 (extern "open"    ((path ptr) (flags i32))      i32)
 (extern "close"   ((fd i32))                    i32)
@@ -45,12 +46,13 @@
                               m)))))))))))))))
 
 
-; Context record (12 x i64 words):
+; Context record (13 x i64 words):
 ; 0 roots, 8 loaded, 16 order, 24 rootPathP, 32 rootPathL,
 ; 40 rootIdP, 48 rootIdL, 56 extTable, 64 mergedExterns, 72 formsOut,
-; 80 targetP, 88 targetL (0 when --target is absent).
+; 80 targetP, 88 targetL (0 when --target is absent), 96 srcs (final source
+; buffer base pointers in load order, one entry per loaded module or stdin).
 (defn mlCtxNew ((roots i64) (rootPathP i64) (rootPathL i64) (rootIdP i64) (rootIdL i64)) i64
-  (let c (mlAlloc 12)
+  (let c (mlAlloc 13)
     (let _ (storeI64 roots c)
       (let _ (storeI64 (listNew 8) (iadd c 8))
         (let _ (storeI64 (listNew 8) (iadd c 16))
@@ -61,7 +63,8 @@
                   (let _ (storeI64 (listNew 4) (iadd c 56))
                     (let _ (storeI64 (listNew 4) (iadd c 64))
                       (let _ (storeI64 (listNew 16) (iadd c 72))
-                        c))))))))))))
+                        (let _ (storeI64 (listNew 8) (iadd c 96))
+                          c)))))))))))))
 
 
 ; Mapping entry (10 x i64 words): origP, origL, targetP, targetL,
@@ -560,6 +563,7 @@
                       (let labelP (getField lab 0)
                         (let labelL (getField lab 1)
                           (let _ (mlDiagSet labelP labelL)
+                            (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
                             (let forms (parseUnit (tokenize src len))
                               (let enc (mlEncodeId idP idL)
                                 (let mod (mlModNew idP idL (getField enc 0) (getField enc 1) forms isRoot)
@@ -569,7 +573,7 @@
                                         (let stack2 (mlPushCopy stack mod)
                                           (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
                                             (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
-                                              mod)))))))))))))))))))))
+                                              mod))))))))))))))))))))))
 
 
 (defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
@@ -1832,6 +1836,33 @@
         (mlValidateRootMain forms (iadd i 1) n))))
 
 
+; --- Output and source buffer release ---
+
+; Release the output buffer state cell and its final backing block after the
+; terminal write. The backing block is read before the state cell is freed.
+(defn mlFreeOutputBuffer ((buf i64)) i64
+  (let data (bufData buf)
+    (let _ (free data)
+      (let _ (free buf)
+        0))))
+
+; Release each recorded final source buffer base pointer exactly once, then
+; the source list backing block and state cell, in that order.
+(defn mlFreeSourceBuffersGo ((srcs i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (free (listGet srcs i))
+        (mlFreeSourceBuffersGo srcs (iadd i 1) n))))
+
+(defn mlFreeSourceBuffers ((srcs i64)) i64
+  (let n (listLen srcs)
+    (let _ (mlFreeSourceBuffersGo srcs 0 n)
+      (let data (listData srcs)
+        (let _ (free data)
+          (let _ (free srcs)
+            0))))))
+
+
 ; --- Entry point for the loader pass ---
 
 (defn mlLoadProgram ((argc i32) (argv ptr)) i64
@@ -1839,10 +1870,11 @@
     (let ctx (mlParseCli argc argv)
       (if (icmpEq (loadI64 (iadd ctx 24)) 0)
           (let (len src) (readAll 0)
-            (let forms (parseUnit (tokenize src len))
-              (let _ (mlCheckStdinUse forms 0 (listLen forms))
-                (let _ (mlValidateRootMain forms 0 (listLen forms))
-                  (tuple forms 0 0)))))
+            (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
+              (let forms (parseUnit (tokenize src len))
+                (let _ (mlCheckStdinUse forms 0 (listLen forms))
+                  (let _ (mlValidateRootMain forms 0 (listLen forms))
+                    (tuple forms 0 0 (loadI64 (iadd ctx 96))))))))
           (let rootIdP (loadI64 (iadd ctx 40))
             (let rootIdL (loadI64 (iadd ctx 48))
               (let _ (mlLoadModule ctx rootIdP rootIdL
@@ -1853,5 +1885,6 @@
                     (let forms2 (mlRewriteAllModules ctx)
                       (let _ (mlValidateRootMain forms2 0 (listLen forms2))
                         (let _ (mlDiagSet 0 0)
-                          (tuple forms2 (loadI64 (iadd ctx 80)) (loadI64 (iadd ctx 88)))))))))))))))
+                          (tuple forms2 (loadI64 (iadd ctx 80)) (loadI64 (iadd ctx 88))
+                                 (loadI64 (iadd ctx 96)))))))))))))))
 

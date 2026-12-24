@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multi-compile in-process steady-state measurement driver for talma_k20.
+"""Multi-compile in-process steady-state measurement driver for talma_k21.
 
 Builds the seed compiler, the in-process multi-compile driver, its C cycle
 marker helper, and an LD_PRELOAD libc malloc/free interposer in scratch. Runs
@@ -411,10 +411,11 @@ def render_report(meta, root, prod_bytes, prod_sha, input_bytes,
                   valgrind_info, seed_bytes, source_bytes,
                   seed_rel="current/frozen.clif",
                   lib_rel="current/lib",
-                  source_rel="current/src/compiler.talma"):
+                  source_rel="current/src/compiler.talma",
+                  driver_rel=DRIVER_REL):
     lines = []
     add = lines.append
-    add("talma_k20 multi-compile steady-state baseline report "
+    add("talma_k21 multi-compile steady-state baseline report "
         "(driver in-process compile; LD_PRELOAD libc malloc/free interposer)")
     add(
         "CONDITIONS host={host} kernel={kernel} cpu={cpu} cores={cores} "
@@ -426,7 +427,7 @@ def render_report(meta, root, prod_bytes, prod_sha, input_bytes,
         "source={source_rel}:{srclen}:{srcsha} "
         "quiet=single-host-single-session".format(
             rootlen=FIXED_ROOT_LEN, warmup=WARMUP_CYCLES,
-            measured=MEASURED_CYCLES, driver=DRIVER_REL, mark=MARK_REL,
+            measured=MEASURED_CYCLES, driver=driver_rel, mark=MARK_REL,
             seedlen=len(seed_bytes), seedsha=sha256_bytes(seed_bytes),
             srclen=len(source_bytes), srcsha=sha256_bytes(source_bytes),
             seed_rel=seed_rel, lib_rel=lib_rel, source_rel=source_rel,
@@ -752,12 +753,29 @@ def validate_report_text(text):
     return rows, data
 
 
-def run_measurement(root, seed=None, lib=None, source=None):
+def select_driver(root, lib, driver, seed=None):
+    if driver is not None:
+        return driver
+    # When a retained tier's lib is selected, use that tier's driver so the
+    # parent-side measurement compiles against the matching mlLoadProgram API.
+    try:
+        resolved_lib = pathlib.Path(lib).resolve()
+        rel = resolved_lib.relative_to(root.resolve())
+        if len(rel.parts) >= 3 and rel.parts[0] == "tiers" and rel.parts[2] == "lib":
+            cand = root / "tiers" / rel.parts[1] / "test" / "multi_compile_driver.talma"
+            if cand.is_file():
+                return cand
+    except (ValueError, OSError):
+        pass
+    return root / DRIVER_REL
+
+
+def run_measurement(root, seed=None, lib=None, source=None, driver=None):
     asm = root / ASM_REL
     seed = seed if seed is not None else root / "current" / "frozen.clif"
     lib = lib if lib is not None else root / "current" / "lib"
     source = source if source is not None else root / "current" / "src" / "compiler.talma"
-    driver_src = root / DRIVER_REL
+    driver_src = select_driver(root, lib, driver, seed)
     mark_src = root / MARK_REL
     input_src = root / INPUT_REL
     for label, path in (
@@ -782,7 +800,7 @@ def run_measurement(root, seed=None, lib=None, source=None):
             raise MCError(f"cc seed compiler failed rc={rc}")
         stage = make_stage(scratch, root, seed, lib, source)
         link = make_fixed_root_symlink(stage)
-        link_driver = link / DRIVER_REL
+        link_driver = driver_src
         link_input = link / INPUT_REL
         link_lib = link / "current" / "lib"
         driver_clif = scratch / "driver.clif"
@@ -931,6 +949,7 @@ def run_measurement(root, seed=None, lib=None, source=None):
             runs[0][0], runs[0][1], runs[1][0], runs[1][1], valgrind_info,
             seed.read_bytes(), source.read_bytes(),
             rel_path(seed), rel_path(lib), rel_path(source),
+            rel_path(driver_src),
         )
         validate_report_text(report)
         return report
@@ -945,12 +964,14 @@ def run_measurement(root, seed=None, lib=None, source=None):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="talma_k20 multi-compile steady-state measurement driver"
+        description="talma_k21 multi-compile steady-state measurement driver"
     )
     ap.add_argument("--root", default=".")
     ap.add_argument("--seed", default="current/frozen.clif")
     ap.add_argument("--lib", default="current/lib")
     ap.add_argument("--source", default="current/src/compiler.talma")
+    ap.add_argument("--driver", default=None,
+                    help="driver source path; defaults to the selected tier's driver")
     ap.add_argument("--out", default=None,
                     help="write the rendered report to this path as well as stdout")
     ap.add_argument("--validate-report", default=None,
@@ -984,7 +1005,8 @@ def main():
 
     try:
         report = run_measurement(
-            root, resolve(args.seed), resolve(args.lib), resolve(args.source)
+            root, resolve(args.seed), resolve(args.lib), resolve(args.source),
+            resolve(args.driver) if args.driver is not None else None,
         )
     except MCError as exc:
         print(f"MULTI_COMPILE FAIL: {exc}", file=sys.stderr)
