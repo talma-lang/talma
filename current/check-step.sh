@@ -29731,8 +29731,8 @@ make("unchanged_allowed_source", lambda d: shutil.copy2(d/"tiers/talma_k14/lib/c
 make("frozen_baseline", lambda d: append_file(d,"tiers/talma_k1/frozen.clif",b"\n"))
 make("timing_threshold", lambda d: append_file(d,"current/COMPILER_BENCHMARK.md",b"\nTiming threshold: 1.5 s must be met.\n"))
 make("parent_equals_child", lambda d: shutil.copy2(d/"tiers/talma_k14/frozen.clif", d/"current/frozen.clif"))
-make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.186093 | 0.171088 | -0.015005 | -8.06% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
-make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.186093 | 0.171088 | -0.015005 | -8.06% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
+make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.188165 | 0.171075 | -0.017090 | -9.08% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
+make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.188165 | 0.171075 | -0.017090 | -9.08% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
 PYK9B
 k9bfaults=0
 for f in "$SCRATCH/k9b_cases"/*; do
