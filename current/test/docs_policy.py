@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k14 tier.
+"""Static documentation policy checker for the talma_k16 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -1905,6 +1905,79 @@ K14_STALE_OUTCOME_PHRASES = (
     'The current `talma_k13`',
 )
 
+
+K16_DOC_TOKENS = (
+    'talma_k16',
+    'talma_k14',
+    'tiers/talma_k14/',
+    'copy identity 54/54',
+    '69 previous retained tiers',
+    '56 files',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1351823',
+    '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1350425',
+    'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'current/test/f079_buffer_rebuild_drop.talma',
+    'current/test/f079_buffer_rebuild_control.talma',
+    'current/lib/cmp/rc.talma',
+    '32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca',
+    'current/lib/cmp/borrow.talma',
+    'f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3',
+    'F079',
+    'closure:3',
+    'compiler/RC ownership tier',
+    'before-failing',
+    'MFL 3 2 1',
+    'definitely lost: 40 bytes in 1 blocks',
+    'after-passing',
+    'MALLOC == FREE',
+    'LIVE == 0',
+    'MALLOC > 0',
+    'MFL 3 3 0',
+    'Valgrind clean',
+    'byte-identical output',
+    'fire-on-fault `K16b`',
+    'K16a',
+    'K16b',
+    'K16c',
+    'K16d',
+    'clif_A != clif_B',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'no CI timing assertion',
+)
+
+K16_STALE_OUTCOME_PHRASES = (
+    'The current tier is `talma_k15`',
+    'The current `talma_k15`',
+    'The current tier is `talma_k14`',
+    'The current `talma_k14`',
+)
+
+K16_F079_OPEN_PATTERN = re.compile(
+    r"Open finding `F079`(?:(?!\n\s*\n)[\s\S])*?status `open`"
+)
+
+K16_LIVE_STALE_PATTERNS = (
+    (
+        re.compile(r"(?i)\bthe current tier is `talma_k14`"),
+        "stale k14 current-tier phrase",
+    ),
+    (
+        re.compile(r"(?i)\bstatus for the current tier:\s*`talma_k14`"),
+        "stale k14 current-tier status phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent tier \(`talma_k14`, 54 files\)"),
+        "stale k14 current-tier count phrase",
+    ),
+    (
+        re.compile(r"(?i)\bcurrent map holds 68\b"),
+        "stale current-map 68 tier count",
+    ),
+)
+
 STALE_DEFERRED_PHRASES = (
     'following increment',
     'deferred to the following increment',
@@ -1959,6 +2032,21 @@ def check_stale_deferred(docs):
         for phrase in STALE_DEFERRED_PHRASES:
             if phrase in text:
                 fail(f"{rel} carries stale deferred phrase: {phrase}")
+
+
+def check_k16_live_stale_docs(docs):
+    for rel, text in docs:
+        if K16_F079_OPEN_PATTERN.search(text):
+            fail(f"{rel} carries stale open F079 tracking paragraph")
+        if "F079 stays open" in text or "`F079` stays open" in text:
+            fail(f"{rel} carries stale F079 stays-open phrase")
+        for pattern, label in K16_LIVE_STALE_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                fail(f"{rel} carries {label}: {match.group(0)}")
+    for rel, text in docs:
+        if rel == "docs/PERFORMANCE_PROGRESS.md" and "one-module allowlist" in text:
+            fail(f"{rel} carries stale one-module allowlist phrase")
 
 
 def check_readme(root):
@@ -2044,6 +2132,10 @@ def main():
         for stale in K14_STALE_OUTCOME_PHRASES:
             if stale in text:
                 fail(f"{label} carries stale k13 current-tier phrase: {stale}")
+        require_tokens(label, text, K16_DOC_TOKENS)
+        for stale in K16_STALE_OUTCOME_PHRASES:
+            if stale in text:
+                fail(f"{label} carries stale k15 or k14 current-tier phrase: {stale}")
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2066,6 +2158,7 @@ def main():
     ]
     check_forbidden_role_tokens(live_docs)
     check_stale_deferred(live_docs)
+    check_k16_live_stale_docs(live_docs)
 
     print(
         "DOCS POLICY OK: "
@@ -2091,7 +2184,8 @@ def main():
         f"k13_doc_tokens={len(K13_DOC_TOKENS)} "
         f"k13_outcome_tokens={len(K13_CORRECTED_OUTCOME_TOKENS)} "
         f"k14_doc_tokens={len(K14_DOC_TOKENS)} "
-        f"k14_outcome_tokens={len(K14_CORRECTED_OUTCOME_TOKENS)}"
+        f"k14_outcome_tokens={len(K14_CORRECTED_OUTCOME_TOKENS)} "
+        f"k16_doc_tokens={len(K16_DOC_TOKENS)}"
     )
 
 

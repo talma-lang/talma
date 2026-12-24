@@ -88,7 +88,7 @@ self-emit equals `current/frozen.clif` byte-for-byte.
 | `F069` | compiler:7:18 | resolved | closed in `talma_k3`: parent emits malformed i64-min CLIF and assembler rejects; child emits `iconst.i64 -9223372036854775808`; program exits 0; Valgrind clean; gate `K3b` | `tiers/talma_k3/FREEZE_READINESS.md`, `current/test/f069_i64min.talma` | n/a |
 | `F077` | closure:1 | resolved | added in `talma_k1`; closed in `talma_k3`: parent exits 139 on tuple/destructuring with no `malloc`; child injects implicit `malloc`, output `F077 ok`, `MFL 3 0 3` on the raw tuple scratch control and Valgrind three 16-byte lost raw scratch blocks without invalid access; gate `K3c` and shared `K3d` | `tiers/talma_k3/FREEZE_READINESS.md`, `current/test/f077_tuple_no_malloc.talma`, `current/FREEZE_READINESS.md` | n/a |
 | `F078` | closure:2 | resolved | added and closed in `talma_k5`: parent `MFL 1 0 1` and `MFL 1108 45 1063`; child `MFL 1 1 0` and `MFL 1108 1108 0`; nested-let control balanced; `dir_walk` outputs equal; gates `K5a`-`K5c`; one-cell `Stat` `F008`/`F029` moved to `talma_k6` | `current/FREEZE_READINESS.md` retained k5 detail, `current/COMPILER_BENCHMARK.md`, `current/test/f078_stat_binding_drop.talma`, `current/test/f078_nested_let_control.talma`, `arcs/closure/ARC-AMENDMENT.md` | n/a |
-| `F079` | closure:3 | open | open in `talma_k6`: current-seed measurement of `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` records before-failing `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1 blocks` with no invalid access; after-passing requirement is `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a fire-on-fault arm; measured defect, not an accepted exception under resolved `F011`, `F027`, or `F065`; not closed in `talma_k6` | `current/BOTTLENECK_RESULTS.md`, `docs/FINDINGS.md`, `current/FREEZE_READINESS.md`, `tiers/talma_r8/RESULTS.md`, `tiers/talma_r8/FREEZE_READINESS.md` | owner compiler/RC ownership tier; trigger named tool need or later ownership/RC tier |
+| `F079` | closure:3 | resolved | closed in `talma_k16`: retained `tiers/talma_r8/RESULTS.md` and `tiers/talma_r8/FREEZE_READINESS.md` are the before-failing historical records, while closure evidence is in `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, and the two new fixtures `current/test/f079_buffer_rebuild_drop.talma` and `current/test/f079_buffer_rebuild_control.talma`; tracked open in `talma_k6` for the measured 40-byte leak; before-failing parent k14 `MFL 3 2 1` and `definitely lost: 40 bytes in 1 blocks`; after-passing child k16 `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, `MFL 3 3 0`, Valgrind clean, byte-identical output; bound-let control `MFL 3 3 0` on both; `K16b` structural guard and three fault compilers compiled, linked, run, and rejected; no accepted exception under `F011`, `F027`, or `F065` | `current/FREEZE_READINESS.md`, `current/BOTTLENECK_RESULTS.md`, `docs/FINDINGS.md`, `current/test/f079_buffer_rebuild_drop.talma`, `current/test/f079_buffer_rebuild_control.talma`, `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` | n/a; resolved in `talma_k16`; trigger named tool need or later ownership/RC tier; falsifier reproducer or control leak, invalid access, double drop, or passing fire-on-fault arm |
 
 ## Findings register mapping summary
 
@@ -96,7 +96,7 @@ self-emit equals `current/frozen.clif` byte-for-byte.
 `arcs/prereqs/ARC-CLOSURE.md` §7 (`prereqs:7:1` through `prereqs:7:51`), 25
 mapped from `arcs/compiler/ARC-CLOSURE.md` §7 (`compiler:7:1` through
 `compiler:7:25`), plus `closure:1` (`F077`), `closure:2` (`F078`), and
-`closure:3` (`F079`, status `open`), for
+`closure:3` (`F079`, status `resolved` in `talma_k16`), for
 `rows=79 sources=prereqs=51,compiler=25,closure=3`. Kind counts are leak=10,
 performance=9, correctness=28, diagnostic=12, compatibility=20. Every carried
 source row is mapped once, every closure key is unique and contiguous from 1,
@@ -167,11 +167,11 @@ The arc closes when all of the following hold:
 
 - Every carried row of `arcs/closure/ARC-PROPOSAL.md` plus `F077` and `F078`
   is mapped once in `docs/FINDINGS.md` with unchanged carried disposition text;
-  open tracking row `F079` (`closure:3`) carries the before-failing `MFL 3 2 1`
+  row `F079` (`closure:3`) carried the before-failing `MFL 3 2 1`
   and Valgrind `definitely lost: 40 bytes in 1 blocks` evidence and the
   after-passing requirement `MALLOC == FREE`, `LIVE == 0`, Valgrind clean,
-  `MFL 3 3 0`, and a fire-on-fault arm, and stays open with no closure in
-  `talma_k6`.
+  `MFL 3 3 0`, and a fire-on-fault arm; it was tracked open at the `talma_k6`
+  freeze with no closure in `talma_k6` and was resolved in `talma_k16`.
 - Every leak and correctness row has before-failing and after-passing
   evidence, interposer and Valgrind evidence where available with host skips
   named, and fire-on-fault arms for gate changes.
@@ -212,8 +212,9 @@ mutation that passes refutes this closure record.
 - No timing threshold and no timing pass/fail rule is asserted in CI or in the
   closure records.
 - No pinned `std/map` or `std/set` replacement is claimed.
-- No `Array`/`Buffer` reuse claim and no thread-safety claim is made; open
-  finding `F079` (`closure:3`) tracks the measured 40-byte leak on
-  `reuse_buffer_nofire` and is not closed in `talma_k6`.
+- No `Array`/`Buffer` reuse claim and no thread-safety claim is made; `F079`
+  (`closure:3`) was tracked open at the `talma_k6` freeze for the measured
+  40-byte leak on `reuse_buffer_nofire`, was not closed in `talma_k6`, and was
+  resolved in `talma_k16`.
 - No compiler source, seed, or workload timing behavior change occurs in
   `talma_k6`.

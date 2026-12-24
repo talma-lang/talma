@@ -2,7 +2,7 @@
 """Static closure-arc policy checker for the talma_k5 tier.
 
 Checks the closure arc proposal, the talma_k5 amendment, the tracked findings
-rows including F078 and open tracking row F079, the frozen records unchanged, and the current tier freeze
+rows including F078 and resolved closure row F079, the frozen records unchanged, and the current tier freeze
 record for copy identity, retirement evidence, compiler-buffer bound, F078
 evidence, the talma_k6 deferral, and the no-timing-threshold rule.
 """
@@ -367,16 +367,20 @@ def main():
         fail(f"F079 kind is {f079['kind']} expected leak")
     if f079["owner"] != "compiler/RC ownership tier":
         fail(f"F079 owner is {f079['owner']}")
-    if f079["status"] != "open":
-        fail(f"F079 status is {f079['status']} expected open")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
     if f079["source"] != "closure:3":
         fail(f"F079 source is {f079['source']} expected closure:3")
     for token in (
         "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
         "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
-        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
-        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
-        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
         "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
         "arcs/closure/ARC-CLOSURE.md",
     ):
@@ -453,11 +457,9 @@ def main():
         if line.startswith("| `F079` |")
     ]
     if not f079_rows:
-        fail("closure record missing open tracking row F079")
-    if "| open |" not in f079_rows[0]:
-        fail("closure record row F079 is not open")
-    if "| resolved |" in f079_rows[0]:
-        fail("closure record row F079 is marked resolved")
+        fail("closure record missing closure row F079")
+    if "| resolved |" not in f079_rows[0]:
+        fail("closure record row F079 is not resolved")
 
     freeze = read(root, "current/FREEZE_READINESS.md")
     require_tokens("current/FREEZE_READINESS.md", freeze, FREEZE_TOKENS)

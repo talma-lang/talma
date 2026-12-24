@@ -5,7 +5,7 @@ Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
 once with the required columns and enum values, and requires closure-arc source
 keys to be unique and contiguous from closure:1, requires F077 source closure:1,
-F078 source closure:2, open tracking row F079 source closure:3, checks the
+F078 source closure:2, resolved closure row F079 source closure:3, checks the
 seven bottleneck rows resolved, and preserves their carried dispositions.
 """
 
@@ -404,16 +404,20 @@ def main():
         fail(f"F079 kind is {f079['kind']} expected leak")
     if f079["owner"] != "compiler/RC ownership tier":
         fail(f"F079 owner is {f079['owner']}")
-    if f079["status"] != "open":
-        fail(f"F079 status is {f079['status']} expected open")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
     if f079["source"] != "closure:3":
         fail(f"F079 source is {f079['source']} expected closure:3")
     for token in (
         "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
         "tiers/talma_r8/RESULTS.md", "tiers/talma_r8/FREEZE_READINESS.md",
-        "before-failing", "MFL 3 2 1", "40 bytes", "Valgrind",
-        "after-passing", "MALLOC == FREE", "LIVE == 0", "Valgrind clean",
-        "MFL 3 3 0", "fire-on-fault", "open",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
         "current/BOTTLENECK_RESULTS.md", "current/FREEZE_READINESS.md",
         "arcs/closure/ARC-CLOSURE.md",
     ):

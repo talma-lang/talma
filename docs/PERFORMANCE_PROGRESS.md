@@ -1,3 +1,42 @@
+## talma_k16 summary
+
+This record covers the `talma_k16` compiler RC ownership closure increment, preserving the `talma_k14`, `talma_k13`, `talma_k12`, `talma_k11`, `talma_k10`, `talma_k9`, `talma_k8`, and earlier history below. The `talma_k16` tier with gate arms `K16a`, `K16b`, `K16c`, and `K16d` is the compiler RC ownership closure for unbound owned drop-tracked argument temporaries passed to borrow-classified parameters. It resolves `F079` (`closure:3`) by changing only `current/lib/cmp/rc.talma` (sha256 `32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`) and `current/lib/cmp/borrow.talma` (sha256 `f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`) and keeping `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16 `current/lib/cmp/*.talma` modules are byte-identical to retained `tiers/talma_k14/` (54 files, copy identity 54/54), `current/` has 56 files, and `tiers/` holds 69 previous retained tiers. It adds `current/test/f079_buffer_rebuild_drop.talma` and `current/test/f079_buffer_rebuild_control.talma`, regenerates `current/frozen.clif` to 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc` from parent seed `tiers/talma_k14/frozen.clif` (1338739 bytes, sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`), and records fixed point `clif_A != clif_B` with `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and `clif_B == clif_C == current/frozen.clif`. The `compiler/RC ownership tier` closure evidence: before-failing parent k14 `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1 blocks`; after-passing child k16 `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, `MFL 3 3 0`, Valgrind clean, byte-identical output, and fire-on-fault `K16b`; bound-let control `current/test/f079_buffer_rebuild_control.talma` stays balanced on both; `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` on both; `LICENSE POLICY OK` remains enforced. Compiler benchmark medians: self-compile 0.177639 s, peak RSS 117884 KiB, interposer malloc/free/live/requested 2468649/56/2468593/88864584, scaling medians single M=250 0.005291 s, M=500 0.012302 s, M=1000 0.034138 s, modules K=10 0.005216 s, K=20 0.010158 s, K=40 0.025041 s. The `docs/PERFORMANCE_PROGRESS.md` record carries the corrected target outcomes; no timing threshold is asserted and no CI timing assertion is added.
+
+## talma_k16 conditions and commands
+
+Measurements use the protocol in `docs/PERFORMANCE_MILESTONE.md`; compile caps are 4 GB vmem and 60 s, run caps are 32 GB vmem and 60 s, and Valgrind 3.28.1 is the leak and invalid-access instrument. Commands include `bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k14/frozen.clif --out current/COMPILER_BENCHMARK.md`, `bash benchmarks/compiler/run.sh --check`, `bash benchmarks/workloads/run.sh --check`, `bash current/check-docs.sh`, and `/usr/bin/time -p bash current/check-step.sh`.
+
+## talma_k16 compiler fixed point and source allowlist
+
+`(measured)` Build chain from parent seed `tiers/talma_k14/frozen.clif`: `clif_A` is 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e`; `clif_B` and `clif_C` are 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc` with `clif_B == clif_C == current/frozen.clif`; `clif_A != clif_B` records the active pass. Changed compiler source is `current/lib/cmp/rc.talma` sha256 `32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca` and `current/lib/cmp/borrow.talma` sha256 `f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`; `current/src/compiler.talma` and the other 16 `current/lib/cmp/*.talma` modules (17 unchanged compiler source files) stay unchanged relative to `tiers/talma_k14/`.
+
+## talma_k16 before and after compiler self-compile measurements
+
+`(measured)` Parent `tiers/talma_k14/frozen.clif` to child `current/frozen.clif`: self-compile median 0.193249 s to 0.177639 s (-8.08%), peak RSS 118140 to 117884 KiB (-0.22%), malloc 2479408 to 2468649 (-0.43%), free 55 to 56 (+1.82%), live 2479353 to 2468593 (-0.43%), requested bytes 88909720 to 88864584 (-0.05%), single M=250 0.005464 to 0.005291 s (-3.16%), M=500 0.013012 to 0.012302 s (-5.46%), M=1000 0.036918 to 0.034138 s (-7.53%), modules K=10 0.005326 to 0.005216 s (-2.07%), K=20 0.010593 to 0.010158 s (-4.10%), K=40 0.027835 to 0.025041 s (-10.04%); all deltas are within the 10% margin. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met with unchanged owner, trigger, closure criterion, and falsifier.
+
+## talma_k16 target outcomes
+
+Corrected-instrument outcomes carried unchanged from the `talma_k14` record: `T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-C3`, and `T-C4` not met with gaps, owners, triggers, and falsifiers. No new full workload timing measurement is recorded in this increment; workload output equality holds at three sizes with `bash benchmarks/workloads/run.sh --check` and no record write.
+
+## talma_k16 probe, helper, and instrument evidence
+
+`(measured)` `current/test/f079_buffer_rebuild_drop.talma` reproduces the retained `reuse_buffer_nofire` leak: parent k14 exits 0 with empty stdout, interposer `MFL 3 2 1 82`, and Valgrind `definitely lost: 40 bytes in 1 blocks`; child k16 exits 0 with byte-identical output, `MFL 3 3 0 82`, `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, and Valgrind clean. `current/test/f079_buffer_rebuild_control.talma` gives `MFL 3 3 0 82` and Valgrind clean on parent and child. `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` on both; no `F011` or `arr_rebuild` closure is claimed. Fault compilers for disabled fix, corrupted drop target, and overbroad bare-TVar drop compile, assemble, link, run, and are rejected by `K16b`.
+
+## talma_k16 fire-on-fault and gate evidence
+
+K16a checks rotation, retained `tiers/talma_k14/` 54/54 copy identity, 54 pinned hashes, previous pin counts, the 56-file current list, the two-module allowlist for `current/lib/cmp/rc.talma` and `current/lib/cmp/borrow.talma`, stdlib hashes, fixed point, and revert-to-k14 faults. K16b checks the emitted-CLIF structural guard positive and the three fault compilers; when Valgrind is absent it emits `K16b Valgrind skip` and keeps the structural guard, interposer MFL assertions, parent/child parity, and fault-compiler rejections active without touching missing `.vg` logs, while hosts with Valgrind keep the parent leak, child clean, and control clean assertions. K16c checks parent/child parity on inherited probes and workloads, Valgrind, interposer counts, parity guards, `arr_rebuild` `MFL 4 4 0 136`, and the compiler benchmark delta. K16d checks findings, docs, root hygiene, milestone, progress, workload, and license policies positive and with 21 fire-on-fault arms, including live-doc stale F079 open and k14 current-tier/count phrase rejection across the maintained docs, `docs/TOOL_LANGUAGE_PLAN.md` K16 token and stale-phrase checks, and the progress stale single-module allowlist guard. `F079` is resolved with `closure:3`, `rows=79` and `closure=3` are retained, and `LICENSE POLICY OK` is enforced.
+
+## talma_k16 remaining gaps and next step
+
+`T-W3` remains not met with its recorded gap, owner, trigger, and falsifier; `T-C3`/`T-C4` remain not met under the unchanged `F049`/`F070` process-lifetime tradeoff. `F079` is resolved; `F011` and the seven resolved `talma_k6` rows keep unchanged carried dispositions. No new primitive, module, pass, or stdlib change is added.
+
+## talma_k16 non-claims
+
+- No timing threshold is asserted and no CI job gains a timing assertion.
+- No performance improvement claim is made beyond the measured conditions.
+- No new primitive, stdlib change, or workload-source change is included.
+- No phase-2 tool claim is made; `F049`/`F070` process-lifetime tradeoffs are unchanged.
+
 ## talma_k14 summary
 
 This record covers the `talma_k14` compiler branchless select lowering increment, preserving the `talma_k13`, `talma_k12`, `talma_k11`, `talma_k10`, `talma_k9`, `talma_k8`, and earlier history below. The baseline on `main` is commit `f25418a9b84b75246e45baef16e42c952beddbc8` (PR #15 `Add AGPL-3.0-only license and project intent statement`). The tier preserves the #15 `AGPL-3.0-only` license statement verbatim and keeps the compiler source, seed, probe bytes, and recorded measurements unchanged from the earlier `talma_k14` branch head `7bd8885e94fa6da219506120473cdc637c6648e9`. The parent compiler is built from retained `tiers/talma_k13/frozen.clif` (1327650 bytes, sha256 `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`); the child compiler is built from `current/frozen.clif` (1338739 bytes, sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`).
@@ -75,14 +114,14 @@ K14a checks rotation and pins (`tiers/talma_k13/` 52/52 copy identity, 52 pinned
 
 ## talma_k14 remaining gaps and next step
 
-Under the corrected instrument, `T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W3` remains not met with the gap, owner, trigger, and falsifier recorded above. The `talma_k13`, `talma_k12`, and pre-correction outcomes are historical. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` stays open. No new primitive, SIMD, memchr, thread, or stdlib change is part of this tier.
+Under the corrected instrument, `T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W3` remains not met with the gap, owner, trigger, and falsifier recorded above. The `talma_k13`, `talma_k12`, and pre-correction outcomes are historical. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` was tracked open at that freeze and resolved in `talma_k16`. No new primitive, SIMD, memchr, thread, or stdlib change is part of this tier.
 
 ## talma_k14 non-claims
 
 - No timing threshold is asserted and no CI job gains a timing assertion.
 - No performance claim is made beyond the measured conditions and recorded target outcomes; under the corrected instrument `T-W3` is not claimed met, and `T-W5` is claimed met at the recorded conditions.
 - No new primitive, no stdlib change, and no workload-source change are included.
-- `F079` stays open with `rows=79` and `closure=3`; no phase-2 tool claim is made.
+- `F079` was tracked open at that freeze and resolved in `talma_k16`; `rows=79` and `closure=3` are retained; no phase-2 tool claim is made.
 - The select lowering is limited to pure scalar value-position conditionals with select-safe whitelisted arms, a 16-node per-arm bound, and the existing condition evaluation; non-selectable and tail-position conditionals keep branch/block lowering.
 
 # Pre-application performance milestone progress record
@@ -164,14 +203,14 @@ K13a checks rotation and pins (`tiers/talma_k12/` 51/51 copy identity, 51 pinned
 
 ## talma_k13 remaining gaps and next step
 
-Under the corrected instrument, `T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W3` and `T-W5` remain not met with the gaps, owners, triggers, and falsifiers recorded above. The `talma_k12` and pre-correction outcomes are historical. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` stays open. No new primitive, SIMD, memchr, thread, or stdlib change is part of this tier.
+Under the corrected instrument, `T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W3` and `T-W5` remain not met with the gaps, owners, triggers, and falsifiers recorded above. The `talma_k12` and pre-correction outcomes are historical. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` was tracked open at that freeze and resolved in `talma_k16`. No new primitive, SIMD, memchr, thread, or stdlib change is part of this tier.
 
 ## talma_k13 non-claims
 
 - No timing threshold is asserted and no CI job gains a timing assertion.
 - No performance claim is made beyond the measured conditions and recorded target outcomes; under the corrected instrument `T-W3` and `T-W5` are not claimed met, and `T-W1` is claimed met at the recorded conditions.
 - No new primitive, no T24 unroll-depth change, no stdlib change, and no workload-source change are included.
-- `F079` stays open with `rows=79` and `closure=3`; no phase-2 tool claim is made.
+- `F079` was tracked open at that freeze and resolved in `talma_k16`; `rows=79` and `closure=3` are retained; no phase-2 tool claim is made.
 - The peephole is limited to the exact `(iand (loadI8 p) 255)` pattern in both operand orders; unmasked `loadI8` sign behavior and non-load `(iand x 255)` remain unchanged.
 
 ## talma_k12 summary
@@ -348,14 +387,14 @@ K12a checks rotation and pins (`tiers/talma_k11/` 50/50 copy identity, 50 pinned
 
 ## talma_k12 remaining gaps and next step
 
-Under the corrected instrument, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W1`, `T-W3`, and `T-W5` remain not met with the gaps, owners, triggers, and falsifiers recorded above. The pre-correction historical outcomes recorded `T-W1` met and `T-D3` not met; those pre-correction numbers were taken with the polling-quantized instrument and are preserved as historical only. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` stays open. No new primitive, T24 unroll depth, memchr/SIMD, thread, or stdlib change is part of this tier.
+Under the corrected instrument, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` are recorded met. `T-W1`, `T-W3`, and `T-W5` remain not met with the gaps, owners, triggers, and falsifiers recorded above. The pre-correction historical outcomes recorded `T-W1` met and `T-D3` not met; those pre-correction numbers were taken with the polling-quantized instrument and are preserved as historical only. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; `F079` was tracked open at that freeze and resolved in `talma_k16`. No new primitive, T24 unroll depth, memchr/SIMD, thread, or stdlib change is part of this tier.
 
 ## talma_k12 non-claims
 
 - No timing threshold is asserted and no CI job gains a timing assertion.
 - No performance claim is made beyond the measured conditions and recorded target outcomes; under the corrected instrument `T-W1`, `T-W3`, `T-W5`, `T-C3`, and `T-C4` are not claimed met, and the historical pre-correction `T-D3` gap is superseded by the corrected 14.04x floor separation.
 - No new primitive, no T24 unroll-depth change, no stdlib change, and no `emit.talma` codegen-rule change is included.
-- `F079` stays open with `rows=79` and `closure=3`; no phase-2 tool claim is made.
+- `F079` was tracked open at that freeze and resolved in `talma_k16`; `rows=79` and `closure=3` are retained; no phase-2 tool claim is made.
 - The stopped pre-RC attempt remains a rejected design recorded in the retained k11 records; it is not a shipped defect row.
 
 
@@ -640,7 +679,7 @@ The named target `T-W1` is met and `T-W2`, `T-D1`, `T-D2`, `T-C1`, `T-C2`,
 and `T-C5` remain met. `T-W3`, `T-W4`, `T-W5`, and `T-D3` remain not met with
 the gaps, owners, triggers, and falsifiers recorded in the target table and
 prose above. `F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met;
-`F079` stays open. No new primitive, T24 unroll depth, memchr/SIMD, thread, or
+`F079` was tracked open at that freeze and resolved in `talma_k16`. No new primitive, T24 unroll depth, memchr/SIMD, thread, or
 stdlib change is part of this tier.
 
 ## Non-claims
@@ -651,7 +690,7 @@ stdlib change is part of this tier.
   claimed met.
 - No new primitive, no T24 unroll-depth change, no stdlib change, and no
   `emit.talma` codegen-rule change is included.
-- `F079` stays open with `rows=79` and `closure=3`; no phase-2 tool claim is
+- `F079` was tracked open at that freeze and resolved in `talma_k16`; `rows=79` and `closure=3` are retained; no phase-2 tool claim is
   made.
 - The stopped pre-RC attempt is a rejected design recorded here and in the
   tier records; it is not a shipped defect row.
@@ -888,7 +927,7 @@ CI job gains a timing assertion.
 floor-separation re-evaluation or a larger-size `dir_walk` protocol. `T-W2`,
 `T-D1`, and `T-D2` are met. No new primitive, compiler pass, workload source,
 or CI timing assertion is added. `docs/FINDINGS.md` stays unchanged at
-`rows=79` and `closure=3`; `F079` stays open and the seven `talma_k6` rows
+`rows=79` and `closure=3`; `F079` was tracked open at that freeze and resolved in `talma_k16`, and the seven `talma_k6` rows
 stay resolved with unchanged carried dispositions. Frozen records stay
 unchanged with sha256: `arcs/closure/ARC-PROPOSAL.md`
 `3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35`,

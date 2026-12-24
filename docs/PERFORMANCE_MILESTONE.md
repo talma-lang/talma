@@ -2,7 +2,7 @@
 
 ## Status and authority
 
-Status for the current tier: `talma_k14` is the bounded compiler branchless
+Previous retained status: `talma_k14` was the bounded compiler branchless
 select lowering tier on clean `main` commit
 `f25418a9b84b75246e45baef16e42c952beddbc8` (PR #15 `Add AGPL-3.0-only license
 and project intent statement`). It preserves the #15 `AGPL-3.0-only` license
@@ -11,9 +11,9 @@ measurements unchanged from the earlier `talma_k14` branch head
 `7bd8885e94fa6da219506120473cdc637c6648e9`, and enforces the license policy with
 `current/test/license_policy.py` (sha256
 `2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`, `LICENSE
-POLICY OK`). It rotates `talma_k13` into retained `tiers/talma_k13/` (52 files,
-copy identity 52/52; 68 previous retained tiers in the current map), keeps 54
-files in `current/`, changes only `current/lib/cmp/emit.talma` (sha256
+POLICY OK`). It rotated `talma_k13` into retained `tiers/talma_k13/` (52 files,
+copy identity 52/52; 68 previous retained tiers at its freeze), kept 54
+files in its frozen tree, changed only `current/lib/cmp/emit.talma` (sha256
 `3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
 `current/lib/cmp/bytes.talma` (sha256
 `468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`), keeps
@@ -45,6 +45,8 @@ CLIF is 16491 bytes sha256
 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`. Target
 values in this proposal are unchanged. No timing threshold is asserted and no CI timing assertion is
 added.
+
+Status for the current tier: `talma_k16` is the bounded compiler RC ownership closure tier resolving `F079` (`closure:3`). The `talma_k16` tier with gate arms `K16a`, `K16b`, `K16c`, and `K16d` is the compiler RC ownership closure for unbound owned drop-tracked argument temporaries passed to borrow-classified parameters. It resolves `F079` (`closure:3`) by changing only `current/lib/cmp/rc.talma` (sha256 `32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`) and `current/lib/cmp/borrow.talma` (sha256 `f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`) and keeping `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16 `current/lib/cmp/*.talma` modules are byte-identical to retained `tiers/talma_k14/` (54 files, copy identity 54/54), `current/` has 56 files, and `tiers/` holds 69 previous retained tiers. It adds `current/test/f079_buffer_rebuild_drop.talma` and `current/test/f079_buffer_rebuild_control.talma`, regenerates `current/frozen.clif` to 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc` from parent seed `tiers/talma_k14/frozen.clif` (1338739 bytes, sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`), and records fixed point `clif_A != clif_B` with `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and `clif_B == clif_C == current/frozen.clif`. The `compiler/RC ownership tier` closure evidence: before-failing parent k14 `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1 blocks`; after-passing child k16 `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, `MFL 3 3 0`, Valgrind clean, byte-identical output, and fire-on-fault `K16b`; bound-let control `current/test/f079_buffer_rebuild_control.talma` stays balanced on both; `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` on both; `LICENSE POLICY OK` remains enforced. Compiler benchmark medians: self-compile 0.177639 s, peak RSS 117884 KiB, interposer malloc/free/live/requested 2468649/56/2468593/88864584, scaling medians single M=250 0.005291 s, M=500 0.012302 s, M=1000 0.034138 s, modules K=10 0.005216 s, K=20 0.010158 s, K=40 0.025041 s. The `docs/PERFORMANCE_PROGRESS.md` record carries the corrected target outcomes; no timing threshold is asserted and no CI timing assertion is added.
 
 Previous retained status: `talma_k13` was the bounded compiler masked byte-load
 peephole tier on clean `main` commit
