@@ -1,6 +1,7 @@
 (export applyI64Fn bufData bufLen bufNew bufPush bufPushBytes bufPushCstr bufPushDec cstrLen listData listGet listLen listNew listPush readAll sliceEq sliceEqCstr)
 (extern "malloc"  ((size i64))                  ptr)
 (extern "memcpy"  ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "free"    ((p ptr))                  ptr)
 (extern "memcmp"  ((a ptr) (b ptr) (n i64))     i32)
 (extern "read"    ((fd i32) (buf ptr) (n i64))  i64)
 
@@ -8,7 +9,8 @@
 
 ; Construct an empty buffer with initial capacity `cap`. The three-word
 ; header cell is a raw state cell (cap at +0, len at +8, data at +16) held
-; in a Long binding; old backing blocks stay process-lifetime (F049/F070).
+; in a Long binding; growth releases the old backing block, while the final
+; backing blocks of surviving buffers and lists stay process-lifetime (F049/F070).
 (defn bufNew ((cap i64)) i64
   (let data (malloc cap)
     (let cell (malloc 24)
@@ -27,17 +29,20 @@
 
 
 ; Grow the buffer in place to at least `need` bytes of capacity. Returns the
-; same state cell; old backing blocks remain process-lifetime.
+; same state cell; releases the old backing block after the copy and state
+; update, while the final backing block remains process-lifetime (F049/F070).
 (defn bufGrow ((b i64) (need i64)) i64
   (let cap (bufCap b)
     (if (icmpGe cap need)
         b
         (let newCap (bufGrowCap cap need)
           (let newData (malloc newCap)
-            (let _ (memcpy newData (bufData b) (bufLen b))
-              (let _ (storeI64 newCap b)
-                (let _ (storeI64 newData (iadd b 16))
-                  b))))))))
+            (let oldData (bufData b)
+              (let _ (memcpy newData oldData (bufLen b))
+                (let _ (storeI64 newCap b)
+                  (let _ (storeI64 newData (iadd b 16))
+                    (let _ (free oldData)
+                      b))))))))))
 
 
 ; Compute a new capacity ≥ need by doubling from the current cap. Bottoms
@@ -210,10 +215,10 @@
 ; Lists of i64s (used for Surface SList items, switch cases, call args)
 ; are three-word raw state cells (len at +0, cap at +8, data-ptr at +16)
 ; paired with a heap-allocated element array. Length updates happen in
-; place via storeI64; growth allocates a new backing block and copies the
-; elements, while old backing blocks remain process-lifetime (F049/F070),
-; matching the byte buffer. The state cell is not a data variant and has
-; no header layout shift.
+; place via storeI64; growth allocates a new backing block, copies the
+; elements, and releases the old backing block, while final backing blocks
+; remain process-lifetime (F049/F070), matching the byte buffer. The state
+; cell is not a data variant and has no header layout shift.
 ; ---------------------------------------------------------------------------
 
 (defn listNew ((cap i64)) i64
@@ -238,10 +243,12 @@
         l
         (let newCap (bufGrowCap cap need)
           (let newData (malloc (imul newCap 8))
-            (let _ (memcpy newData (listData l) (imul (listLen l) 8))
-              (let _ (storeI64 newCap (iadd l 8))
-                (let _ (storeI64 newData (iadd l 16))
-                  l))))))))
+            (let oldData (listData l)
+              (let _ (memcpy newData oldData (imul (listLen l) 8))
+                (let _ (storeI64 newCap (iadd l 8))
+                  (let _ (storeI64 newData (iadd l 16))
+                    (let _ (free oldData)
+                      l))))))))))
 
 
 (defn listPush ((l i64) (x i64)) i64

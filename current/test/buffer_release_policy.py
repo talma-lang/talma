@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k19 buffer release proposal.
+"""Static policy checker for the talma_k20 buffer release proposal.
 
 Checks current/BUFFER_RELEASE_PROPOSAL.md for the measured baseline,
 complete size-class and caller-symbol attribution partition, ownership
@@ -154,6 +154,13 @@ FINDINGS_REQUIRED_TOKENS = (
     "current/test/multi_compile.py",
     "current/MULTI_COMPILE_BASELINE.md",
     "replacement `T-C3` steady-state invariant",
+    "talma_k20",
+    "current/OWNERSHIP_RELEASE.md",
+    "2468146",
+    "9239",
+    "2458907",
+    "9180",
+    "9183",
 )
 
 

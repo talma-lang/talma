@@ -364,13 +364,13 @@
 ;@data B$$cmp_2fprelude$$allocExternPrelude "(extern \"malloc\" ((size i64)) ptr)\0"
 ;@externfunc malloc (i64) -> i64
 ;@externfunc memcpy (i64, i64, i64) -> i64
+;@externfunc free (i64) -> i64
 ;@externfunc memcmp (i64, i64, i64) -> i32
 ;@externfunc read (i32, i64, i64) -> i64
 ;@externfunc write (i32, i64, i64) -> i64
 ;@externfunc exit (i32) -> noreturn
 ;@externfunc open (i64, i32) -> i32
 ;@externfunc close (i32) -> i32
-;@externfunc free (i64) -> i64
 
 function %D$$cmp_2fbase$$bufNew(i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
@@ -422,6 +422,8 @@ function %D$$cmp_2fbase$$bufGrow(i64, i64) -> i64 tail {
     fn1 = %malloc sig1
     sig2 = (i64, i64, i64) -> i64 system_v
     fn2 = %memcpy sig2
+    sig3 = (i64) -> i64 system_v
+    fn3 = %free sig3
 block0(v0: i64, v1: i64):
     v2 = load.i64 v0
     v3 = icmp sge v2, v1
@@ -445,6 +447,7 @@ block2:
     v16 = iadd v0, v15
     store.i64 v6, v16
     v17 = iconst.i64 0
+    v18 = call fn3(v9)
     return v0
 }
 
@@ -796,6 +799,8 @@ function %D$$cmp_2fbase$$listGrow(i64, i64) -> i64 tail {
     fn1 = %malloc sig1
     sig2 = (i64, i64, i64) -> i64 system_v
     fn2 = %memcpy sig2
+    sig3 = (i64) -> i64 system_v
+    fn3 = %free sig3
 block0(v0: i64, v1: i64):
     v2 = iconst.i64 8
     v3 = iadd v0, v2
@@ -825,6 +830,7 @@ block2:
     v22 = iadd v0, v21
     store.i64 v10, v22
     v23 = iconst.i64 0
+    v24 = call fn3(v13)
     return v0
 }
 

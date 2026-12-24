@@ -1,0 +1,3757 @@
+# talma_k18 freeze-readiness: compiler-buffer exit-heap measurement and release proposal
+
+## Baseline and intake facts
+
+Intake `main` is clean at commit `55220dd45031a83b44040edc906047a0f37dd511`;
+the merged `talma_k17` squash commit is
+`aa394b0ee19df65989fde7d9d0525dce1bc8c07f`; `current/` baseline is `talma_k17`
+with 59 files and `tiers/` holds 70 retained tiers. Post-merge main CI at
+intake: ledger commit `55220dd` run `51483637296` succeeded with `check` 8 s
+and `platform-arm64` 7 s; merge commit `aa394b0` run `51483626040`
+`platform-arm64` succeeded in 67 s and `check` was pending/in-progress at
+intake with no completed duration; the k17 merge-head CI reference is `check`
+793 s (13m13s) and `platform-arm64` 109 s (1m49s). Baseline seed
+`current/frozen.clif` is 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`;
+`current/src/compiler.talma` sha256 is
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`;
+`current/lib/cmp/rc.talma` sha256 is
+`32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`;
+`current/lib/cmp/borrow.talma` sha256 is
+`f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`.
+
+The `talma_k18` tier with gate arms `K18a`, `K18b`, `K18c`, and `K18d` rotates
+`talma_k17` into retained `tiers/talma_k17/` (59 files, copy identity 59/59, 59
+pinned sha256 rows; 71 previous retained tiers in the current map), keeps 62
+files in `current/`, leaves `current/src/compiler.talma`, `current/lib/cmp/*.talma`,
+and `current/frozen.clif` byte-identical to `tiers/talma_k17/` (copy identity
+20/20, seed delta 0), and adds `current/BUFFER_RELEASE_PROPOSAL.md`,
+`current/test/heap_attribution.py`, and `current/test/buffer_release_policy.py`
+emitting `BUFFER RELEASE POLICY OK`. Fixed point stays `clif_A != clif_B` with
+`clif_A` 1350425 bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and
+`clif_B == clif_C == current/frozen.clif`; parent `tiers/talma_k14/frozen.clif`
+is 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`. All eight
+stdlib hashes are unchanged; `F079` stays resolved with `closure:3`;
+`docs/FINDINGS.md` keeps `rows=79` and `closure=3`; `F049` and `F070` carry the
+proposal pointer, measured baseline, instrument limits, falsifier, and
+decision request; `LICENSE POLICY OK` remains enforced.
+
+## Exit-heap baseline, attribution, and ownership
+
+`(measured)` `python3 -B current/test/heap_attribution.py --root "$PWD"` exits
+0 with `malloc=2468649 free=56 live=2468593 requested_bytes=88864584
+freed_requested_bytes=2240 live_requested_bytes=88862344`. The exact
+requested-size-class partition has 72 classes summing to 2468593 blocks and
+88862344 bytes; the caller-symbol partition has 169 rows including explicit
+`<unknown>` at 0 blocks and 0 bytes and sums to 2468593 blocks and 88862344
+bytes. Top 30 caller symbols cover 2246898 blocks (91.02%) and 73323424 bytes
+(82.51%); top classes are 32, 40, and 16 bytes. Complete tables and structural
+mapping are in `current/BUFFER_RELEASE_PROPOSAL.md`; two consecutive runs are
+byte-identical. The ownership constraints follow `arcs/prereqs/OWNERSHIP-MODEL.md`
+§3 rule 10 with raw process-lifetime `buf*`/`list*`/source/output storage, RC
+cells with generated drop walkers but no current root drop path, raw tuple
+scratch without drop walkers, borrow masks/entries, reuse/transmute tables
+through base list helpers, and no runtime String/StringView allocation in the
+compiler self-compile.
+
+Release candidate ladder: five bounded candidates are recorded in
+`current/BUFFER_RELEASE_PROPOSAL.md` (old `bufGrow`/`listGrow` backing free;
+source/output buffers and transient builders; root drop walkers; exit
+allocation registry/arena; raw tuple scratch tracking). Each records expected
+blocks and bytes, ownership change, use-after-free/double-free risk,
+self-compile fixed-point risk, T-C3/T-C4 feasibility, falsifier, and bounded
+tier fit.
+
+## Feasibility, instrument limits, falsifier, and decision
+
+`(derived)` T-C3 requires freeing at least 2467593 live blocks and leaving
+1..1000 live blocks (total free count at least 2467649). T-C4 free count at or
+above 3600000 cannot hold because `free` count cannot exceed `malloc` count and
+3600000 exceeds measured malloc 2468649. Neither target is marked met; the
+target table and goal text stay unchanged. Instrument limits: libc
+`malloc`/`free` requested bytes only; return-address caller resolution by
+ELFsymbol can merge inlined or tail-called sites with no call stack or DWARF;
+unknown or external sites go to `<unknown>`; peak RSS includes loader/runtime
+with no phase attribution; Valgrind compiler-binary runs use
+`--leak-check=no` with host-skip pin `21 errors from 5 contexts` on the k14
+probe when host skip occurs and 30729 errors from 52 contexts on self-compile;
+compiled probe is Valgrind clean; heaptrack is absent; no Valgrind in the
+helper; single-host single-session. Falsifier: sound run with free count
+exceeding malloc count, malloc at or above 3600000, partition mismatch,
+nondeterministic report, release candidate use-after-free/double-free, or
+fixed-point mismatch. An explicit human decision request is recorded below.
+Decision request: the human is asked to choose either to revise `T-C4` to a bound consistent with the measured
+malloc count (for example free count at or above 2467649 aligned with T-C3, or
+another recorded value at or below 2468649) and authorize a bounded release
+tier or release tiers, or to record a different explicit resolution. The
+tradeoff is not accepted or waived.
+
+## Gate evidence, timing, and CI projection
+
+`(measured)` Baseline local k17 gate on the same host and session exits 0 with
+final line `all checks passed (.clif size: 1351823 bytes)` in real 321.61 s.
+Full k18 local gate `/usr/bin/time -p bash current/check-step.sh` exits 0 with
+final line `all checks passed (.clif size: 1351823 bytes)` in real 341.73 s:
+measured local addition +20.12 s, below the 30 s local addition target and the
+60 s cap. Fast static `bash current/check-docs.sh` exits 0 in real 0.99 s;
+`bash assembler/check-step.sh` exits 0 in real 33.93 s; `bash
+benchmarks/compiler/run.sh --check` exits 0 in real 0.40 s with self-compile
+CLIF equal to the seed and fixture two-run equality; `bash
+benchmarks/workloads/run.sh --check` exits 0 in real 5.32 s with byte-equal
+output at three sizes and no record write. Observed intake main CI: ledger
+commit `55220dd` run `51483637296` succeeded with `check` 8 s and
+`platform-arm64` 7 s; merge commit `aa394b0` run `51483626040` succeeded with
+`check` 588 s (9m48s) and `platform-arm64` 67 s (1m07s); k17 merge-head
+reference is `check` 793 s (13m13s) and `platform-arm64` 109 s (1m49s). Projection baseline uses the
+larger observed values: `check` 793 s and `platform-arm64` 109 s. Projected
+`check` is 793 + 20.12 = 813.12 s, below the 960 s 80% ceiling and the 1200 s
+timeout; projected `platform-arm64` is 109 + 0.99 = 109.99 s, below the 720 s
+80% ceiling and the 900 s timeout; static addition 0.99 s is below 5 s. No
+timing run or timing pass/fail threshold is added to CI. K18a checks rotation, retained
+`tiers/talma_k17/` copy identity 59/59 and 59 pinned hashes, pin counts h1 27 /
+h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 /
+k9 48 / k10 49 / k11 50 / k12 51 / k13 52 / k14 54 / k16 56 / k17 59, exact
+62-file current list, seed check, compiler copy identity 20/20 with
+`tiers/talma_k17/`, eight stdlib hashes unchanged, compiler and workload
+`--check`, fixed point unchanged, and faults for extra and missing current
+files, changed seed byte, changed compiler module, mutated retained k17 pin,
+and changed current file list. K18b checks the buffer-release policy positive
+and faults for missing proposal, dropped attribution class, altered baseline
+number, missing candidate, missing falsifier, false T-C3/T-C4 met claim,
+changed target table, and missing decision request, plus before-failing state
+showing retained `tiers/talma_k17/` has no proposal record and k17-style
+F049/F070 rows lack the proposal pointer. K18c runs the helper, checks measured
+totals and partition sums, preserves Valgrind host-skip pins and compiled-probe
+clean checks with named skips when Valgrind is absent, and rejects mutated
+attribution output for dropped class, wrong live count, wrong requested-byte
+sum, and false T-C4 feasibility. K18d checks findings, docs, root, milestone,
+progress, workload, license, instruction-cost, and buffer-release policies
+positive with `rows=79`, `closure=3`, F049/F070 owner, reproducer pointer,
+trigger, closure criterion, instrument limits, falsifier, and proposal pointer,
+and faults for wrong F049/F070 evidence, dropped row, stale `talma_k17`
+current-tier phrase in `README.md` and `BENCHMARKS.md`, changed frozen pin,
+changed license/frozen-tree hash, and root layout token; no timing threshold
+and no CI timing assertion are asserted.
+
+## Pinned `tiers/talma_k17/` hashes
+
+89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032  tiers/talma_k17/BOTTLENECK_RESULTS.md
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k17/COMPILER_BENCHMARK.md
+a4ac6a3d7a5c2f7bdf92635519885e1187bcf44ce2a4ef8b23632b86c0258c50  tiers/talma_k17/FREEZE_READINESS.md
+3cd84fa9fe7e09054431463c148bcc4a74db1e1a375eeaddca0240d7f4c01492  tiers/talma_k17/INSTRUCTION_COST.md
+06ed65444ea5a5ec3818720a51e007b379a0cf58380bcc9c6e715dffecfea79a  tiers/talma_k17/PROPOSAL.md
+0efa4d38987ef7b0693d95e2e266e23f94a1c489ad934c4d8f8d2e762e04e3a5  tiers/talma_k17/check-docs.sh
+ed79daff369a410f5f0d2c2577e06a91f11b292697608a04009d4da1be390c8a  tiers/talma_k17/check-step.sh
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k17/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k17/lib/cmp/base.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k17/lib/cmp/borrow.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k17/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k17/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k17/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k17/lib/cmp/elab.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k17/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k17/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k17/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k17/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k17/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k17/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k17/lib/cmp/prelude.talma
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k17/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k17/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k17/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k17/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k17/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k17/src/compiler.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k17/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k17/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k17/test/ci_policy.py
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k17/test/closure_policy.py
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k17/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k17/test/dir_walk_extended.py
+2717198695a58ba7cbcb01adcd1911e652133762c9322a80a74a37e3235beb30  tiers/talma_k17/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k17/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k17/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k17/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k17/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k17/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k17/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k17/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k17/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k17/test/f078_stat_binding_drop.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k17/test/f079_buffer_rebuild_control.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k17/test/f079_buffer_rebuild_drop.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k17/test/findings_policy.py
+9f86455bcebbff2ce70be940b89234b8083df8cbd818a4bfa150b47e94985ab2  tiers/talma_k17/test/instruction_cost_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k17/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k17/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k17/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k17/test/k13_byte_mask_probe.talma
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k17/test/k14_select_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k17/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k17/test/k9_compiler_probe.talma
+f027dc06985e8c513d871e00084442363bc11b77a54ca216237b9e51e7f4e9e0  tiers/talma_k17/test/license_policy.py
+58b52596c8e43465e3d5bcc4d74f559b1c62e4baa1beb8c330270f4df5484075  tiers/talma_k17/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k17/test/owned_diag_helper_param.talma
+d99e7dec8300091d3e31f8b50628093043430e2558c4007c182711ede4d4185f  tiers/talma_k17/test/perf_instructions.py
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k17/test/workload_benchmark_policy.py
+
+# talma_k17 freeze-readiness: record-only fixed-input instruction cost instrument
+
+## Baseline and current facts
+
+Intake baseline `main` is clean at `b9754fe0ce909dc3ceef423b0a2ce1d3fabddd46`
+with `current/` at `talma_k16` (56 files), `tiers/` holding 69 retained tiers,
+`current/frozen.clif` 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`,
+`current/src/compiler.talma` sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`,
+`current/lib/cmp/rc.talma` sha256
+`32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`, and
+`current/lib/cmp/borrow.talma` sha256
+`f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`. The
+`talma_k17` tier with gate arms `K17a`, `K17b`, `K17c`, and `K17d` rotates
+`talma_k16` into retained `tiers/talma_k16/` (56 files, copy identity 56/56, 56
+pinned sha256 rows; 70 previous retained tiers in the current map), keeps 59
+files in `current/`, and adds `current/INSTRUCTION_COST.md`,
+`current/test/perf_instructions.py`, and `current/test/instruction_cost_policy.py`
+(emitting `INSTRUCTION COST POLICY OK`). All 20 compiler source files,
+`current/src/compiler.talma` plus the 19 `current/lib/cmp/*.talma` modules, and
+`current/frozen.clif` are byte-identical to `tiers/talma_k16/` (copy identity
+20/20); the fixed point is unchanged at `clif_B == clif_C == current/frozen.clif`
+with `clif_A` 1350425 bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and
+`clif_A != clif_B` against parent `tiers/talma_k14/frozen.clif` (1338739 bytes
+sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`).
+All eight stdlib hashes are unchanged; `LICENSE POLICY OK` remains enforced;
+`F079` remains resolved with `closure:3`; `docs/FINDINGS.md` stays at `rows=79` and `closure=3`; the
+`F049`/`F070` process-lifetime tradeoff and `T-C3`/`T-C4` outcomes are
+unchanged; no timing threshold is asserted and no CI timing assertion is added.
+
+## Protocol and first-record evidence
+
+`(measured)` Protocol: fixed input `current/src/compiler.talma` with
+`-I current/lib`; parent `tiers/talma_k14/frozen.clif` and child
+`current/frozen.clif`; `LC_ALL=C`; single event `perf stat -e instructions:u`;
+parser rejects missing count, non-single-event line, scaling percentage, and
+unsupported marker; probe `perf stat -e instructions:u -- true` before build or
+measurement with `perf instructions:u unavailable` skip line and no wall
+substitution; 4 GB compile and 32 GB run vmem with 60 s per process and
+`ulimit -c 0`; one warm-up per compiler; default 3 runs per side minimum 2;
+interleaved old,new,control_a,control_b; `taskset -c 0` pin; determinism and
+CLIF equality checks; same-binary control spread; emitted CLIF bytes, peak RSS,
+and wall/user/sys time as environment context only; stub-perf `--self-test`.
+Host `hakim-linux`, kernel `7.3.8-378.current`, perf version `7.3.9`,
+`perf_event_paranoid=2`, probe `161482 instructions:u`. Exact command:
+`python3 -B current/test/perf_instructions.py --old-seed tiers/talma_k14/frozen.clif --new-seed current/frozen.clif --input current/src/compiler.talma --include current/lib --runs 3 --cpu 0`.
+Warm-ups old `3646226151` and new `2913376606`; old runs `3646226148`,
+`3646226133`, `3646226141`; new runs `2913376594`, `2913376615`, `2913376611`;
+control_a runs `2913376596`, `2913376611`, `2913376610`; control_b runs
+`2913376626`, `2913376618`, `2913376626`. Old median `3646226141`
+instructions:u, new median `2913376611`, delta `-732849530` (`-20.0989%`), old
+spread `0.000000%`, new spread `0.000001%`, same-binary control spread
+`0.000001%`. Emitted CLIF old `1350425` bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and new
+`1351823` bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; `clif_A != clif_B`
+and the delta is not emission-neutral. Context medians wall `0.190000` s old and
+`0.170000` s new, user `0.170000` s old and `0.150000` s new, sys `0.020000` s
+old and `0.010000` s new, peak RSS `118928` KiB old and `118744` KiB new; the
+k16 wall delta from `current/COMPILER_BENCHMARK.md` is `0.193249` s to
+`0.177639` s (`-8.08%`). Wall is not the cost metric.
+
+## Instrument limits, falsifier, and non-claims
+
+`instructions:u` counts user-space retired instructions only; it excludes
+kernel and syscall work, does not see memory footprint, emitted-code size,
+processor frequency, or cache state, includes process loader startup, has no
+phase attribution, cannot attribute work to compiler phases or source
+functions, and does not measure wall time. Peak RSS includes the loader and
+runtime. Measurements are single-host single-session; a skip condition is a
+missing perf binary or failed probe. Falsifier: a probe failure, a missing
+`instructions:u` parse, a nondeterministic repeat CLIF, a failed single-event
+parse, a CLIF mismatch hidden behind a claimed emission-neutral delta, a
+wall-as-cost substitution, or a claimed threshold that CI enforces. Repeated
+same-binary runs whose control spread exceeds the recorded reading band or a
+per-run CLIF difference would refute the instrument's determinism claim.
+Non-claims: record-only instrument, not a gate, no threshold, no CI timing
+assertion, `LICENSE POLICY OK` remains enforced, no performance improvement claim, no compiler source or seed change,
+no `T-C3`/`T-C4` or `F049`/`F070` change, no phase-2 tool claim.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1351823 bytes)` in
+real 328.32 s against the same-host same-session baseline worktree run
+`/usr/bin/time -p bash current/check-step.sh` at
+`b9754fe0ce909dc3ceef423b0a2ce1d3fabddd46` in real 311.51 s (addition +16.81 s,
+below the 30 s local addition target); `bash -n current/check-step.sh` exits 0;
+`bash current/check-docs.sh` exits 0 in real 0.89 s with `DOCS POLICY OK`,
+`COMPILER BENCHMARK POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=79 ... closure=3`, `CLOSURE POLICY OK`,
+`BOTTLENECK POLICY OK`, `MILESTONE POLICY OK`, `LICENSE POLICY OK`,
+`INSTRUCTION COST POLICY OK`, and `ROOT HYGIENE OK` with `tiers=70 arcs=5`;
+`bash assembler/check-step.sh` exits 0 in real 37.59 s;
+`bash benchmarks/compiler/run.sh --check` exits 0 in real 0.36 s with
+self-compile CLIF equals seed and fixture two-run equality;
+`bash benchmarks/workloads/run.sh --check` exits 0 in real 5.49 s with
+`workloads=5 sizes=3 output=byte-equal no timing performed no record written`;
+`python3 -B current/test/perf_instructions.py --help` exits 0; and the
+unavailable-perf invocation exits 0 with
+`[skip] perf instructions:u unavailable: perf binary not found: /tmp/no-such-perf (perf_event_paranoid=2)`.
+Projected CI `check` from the observed PR-head merge CI 536 s (8m56s) plus the
+measured local addition 16.81 s is 552.81 s, below the 566 s target and the
+960 s 80% ceiling; static docs addition 0.89 s is below 5 s and projects
+`platform-arm64` at or below 120 s from 115 s against the 720 s ceiling; no
+timing run or timing pass/fail threshold is added to CI. Observed arms: K17a
+checks rotation, retained `tiers/talma_k16/` copy identity 56/56 and
+56 pinned hashes, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 /
+k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 /
+k13 52 / k14 54 / k16 56, exact 59-file current list, seed check, compiler copy
+identity 20/20 with `tiers/talma_k16/`, eight stdlib hashes unchanged, compiler
+and workload `--check`, fixed point, and fault arms for extra and missing
+current files, changed seed byte, changed compiler module, mutated retained k16
+pin, and changed current file list. K17b checks the instruction-cost policy
+positive, script syntax and help, stub-perf self-test, and fire-on-fault arms
+for missing warm-up, non-interleaved order, accepted multi-event or scaled
+output, wall used as instruction count, missing CLIF equality/determinism check,
+missing same-binary control, a numeric timing threshold in the record, and a
+claim that a timing rule is enforced by CI. K17c checks the unavailable-perf skip path
+and local parent/child seed measurement when the probe succeeds, byte-identical
+repeat CLIF, recorded old/new CLIF equality or difference, and preserved
+Valgrind host-skip pins and compiled-probe clean checks without asserting an
+instruction range or timing threshold. K17d checks findings, docs, root,
+milestone, progress, workload, license, and instruction-cost policies positive
+with `rows=79`, `closure=3`, `F079` resolved, `F049`/`F070` and all carried rows
+unchanged, and fire-on-fault arms for missing record tokens, mutated protocol
+field, mutated first-record seed or input hash, stale `talma_k16` current-tier
+phrase in `README.md` and `BENCHMARKS.md`, dropped row, changed frozen pin,
+changed license/frozen-tree hash, and root layout token. No timing threshold is asserted and no CI timing assertion
+is added.
+
+## Pinned `tiers/talma_k16/` hashes
+
+4c397ebc6338117b92910a1913982826086dffa92744dba28bcfc6321bf75c75  tiers/talma_k16/BOTTLENECK_RESULTS.md
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k16/COMPILER_BENCHMARK.md
+df87b6247337592b432b6da3975c111c65d7431c9f4d264bbdaed9e0eb434399  tiers/talma_k16/FREEZE_READINESS.md
+4ce8c50e59bf9c527d83622c784b3f65f940d27b42956ab94822f38c98372bfc  tiers/talma_k16/PROPOSAL.md
+de114c0295eadf7ebba58c3de08d1dcd205d8c13be09d0d7585d1a040864aa95  tiers/talma_k16/check-docs.sh
+081726903ce8dc78afae055a47f753f8b5e27ece3ae95cdda53750c432785d83  tiers/talma_k16/check-step.sh
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k16/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k16/lib/cmp/base.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k16/lib/cmp/borrow.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k16/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k16/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k16/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k16/lib/cmp/elab.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k16/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k16/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k16/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k16/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k16/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k16/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k16/lib/cmp/prelude.talma
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k16/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k16/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k16/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k16/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k16/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k16/src/compiler.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k16/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k16/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k16/test/ci_policy.py
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k16/test/closure_policy.py
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k16/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k16/test/dir_walk_extended.py
+4b95c1ee07187042e8516ae057803ce70fcf8858786d69bb7b313db0141ae4e8  tiers/talma_k16/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k16/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k16/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k16/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k16/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k16/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k16/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k16/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k16/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k16/test/f078_stat_binding_drop.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k16/test/f079_buffer_rebuild_control.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k16/test/f079_buffer_rebuild_drop.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k16/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k16/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k16/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k16/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k16/test/k13_byte_mask_probe.talma
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k16/test/k14_select_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k16/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k16/test/k9_compiler_probe.talma
+709906cc937938e1a1c27b92a06573fe0b095989cc25bbb089538a421b7060ef  tiers/talma_k16/test/license_policy.py
+b0aab457d744dfad9905377422d36fd0c3263503061f7db5e81ff0ff6caaa835  tiers/talma_k16/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k16/test/owned_diag_helper_param.talma
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k16/test/workload_benchmark_policy.py
+
+# talma_k16 retained freeze-readiness: compiler RC ownership closure for F079
+
+## Baseline and current facts
+
+Baseline `main` `3759281033d6fb1fc071036cac7466a8da37f462`; baseline `current/` is `talma_k14` with 54 files and `tiers/` holds 68 retained tiers. The `talma_k16` tier with gate arms `K16a`, `K16b`, `K16c`, and `K16d` is the compiler RC ownership closure for unbound owned drop-tracked argument temporaries passed to borrow-classified parameters. It resolves `F079` (`closure:3`) by changing only `current/lib/cmp/rc.talma` (sha256 `32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`) and `current/lib/cmp/borrow.talma` (sha256 `f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`) and keeping `current/src/compiler.talma` at sha256 `04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16 `current/lib/cmp/*.talma` modules are byte-identical to retained `tiers/talma_k14/` (54 files, copy identity 54/54), `current/` has 56 files, and `tiers/` holds 69 previous retained tiers. It adds `current/test/f079_buffer_rebuild_drop.talma` and `current/test/f079_buffer_rebuild_control.talma`, regenerates `current/frozen.clif` to 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc` from parent seed `tiers/talma_k14/frozen.clif` (1338739 bytes, sha256 `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`), and records fixed point `clif_A != clif_B` with `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and `clif_B == clif_C == current/frozen.clif`. The `compiler/RC ownership tier` closure evidence: before-failing parent k14 `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1 blocks`; after-passing child k16 `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, `MFL 3 3 0`, Valgrind clean, byte-identical output, and fire-on-fault `K16b`; bound-let control `current/test/f079_buffer_rebuild_control.talma` stays balanced on both; `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` on both; `LICENSE POLICY OK` remains enforced. Compiler benchmark medians: self-compile 0.177639 s, peak RSS 117884 KiB, interposer malloc/free/live/requested 2468649/56/2468593/88864584, scaling medians single M=250 0.005291 s, M=500 0.012302 s, M=1000 0.034138 s, modules K=10 0.005216 s, K=20 0.010158 s, K=40 0.025041 s. The `docs/PERFORMANCE_PROGRESS.md` record carries the corrected target outcomes; no timing threshold is asserted and no CI timing assertion is added.
+
+## Changed files and seed chain
+
+Changed compiler files: `current/lib/cmp/rc.talma` sha256 `32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca` and `current/lib/cmp/borrow.talma` sha256 `f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3` (2 changed modules). Second-module justification: `borrow.talma` sorts the converged borrow-signature table by name once and binary-searches lookups instead of scanning the table; lookup semantics are unchanged, and the second module offsets the runtime cost of the caller-side temporary drops so compiler self-compile stays below the parent and inside the 10% margin. New fixtures: `current/test/f079_buffer_rebuild_drop.talma` sha256 `26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d` and `current/test/f079_buffer_rebuild_control.talma` sha256 `db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39`. Seed chain from parent `tiers/talma_k14/frozen.clif`: `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e`; `clif_B` 1351823 bytes sha256 `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; `clif_B == clif_C`; A and B self-emit equal `current/frozen.clif`; `clif_A != clif_B` shows the active ownership pass.
+
+## F079 before/after evidence and fault compilers
+
+`(measured)` Parent k14 on the retained reproducer and `current/test/f079_buffer_rebuild_drop.talma`: exit 0, empty stdout, interposer `MFL 3 2 1 82`, Valgrind `definitely lost: 40 bytes in 1 blocks` with no invalid access. Child k16: exit 0, byte-identical output, interposer `MFL 3 3 0 82` (`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`), Valgrind `ERROR SUMMARY: 0 errors from 0 contexts` with no invalid access. Bound-let control `current/test/f079_buffer_rebuild_control.talma`: `MFL 3 3 0 82` and Valgrind clean on both parent and child. Emitted-CLIF structural guard positive and fault compilers (fix disabled restores `MFL 3 2 1`; corrupted drop target rejected by guard and output/interposer/Valgrind; overbroad bare-TVar drop rejected by control, interposer, Valgrind, or inherited dec guard) each compile, assemble, link, run, and are rejected. Inherited probes and five workloads keep parent/child parity, compiled-probe Valgrind clean, interposer counts recorded; `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0 136` before and after without claiming `F011` or `arr_rebuild` closed.
+
+## Compiler benchmark, instrument limits, falsifier, non-claims
+
+Compiler benchmark parent-versus-child deltas are within the 10% margin: self-compile median 0.193249 to 0.177639 s (-8.08%), peak RSS 118140 to 117884 KiB (-0.22%), malloc 2479408 to 2468649 (-0.43%), free 55 to 56 (+1.82%), live 2479353 to 2468593 (-0.43%), requested bytes 88909720 to 88864584 (-0.05%), scaling medians within -2.07% to -3.16%. Instruments: interposer sees libc `malloc`/`free` and requested bytes only and cannot see invalid accesses or attribution; Valgrind sees definite leaks and invalid accesses under its runtime and cannot see refcount imbalance that nets to zero; static CLIF guard distinguishes caller-side temporary drop only for the measured shapes. Falsifier: any leak, invalid access, double drop, dec below zero, guard miss, parity mismatch, or metric above the 10% margin. Non-claims: no timing threshold, no CI timing assertion, no new module or pass, no stdlib or workload-source change, no phase-2 tool claim, `F049`/`F070` and `T-C3`/`T-C4` unchanged, `F011` unchanged.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1351823 bytes)` in
+real 310.35 s against the recorded k14 local 293.55 s (delta +16.80 s, below
+the 30 s local addition target); `bash -n current/check-step.sh` exits 0;
+`bash current/check-docs.sh` exits 0 with `DOCS POLICY OK`, `COMPILER
+BENCHMARK POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`, `FINDINGS POLICY OK`,
+`CLOSURE POLICY OK`, `BOTTLENECK POLICY OK`, `MILESTONE POLICY OK`,
+`LICENSE POLICY OK`, and `ROOT HYGIENE OK`; `bash assembler/check-step.sh`
+exits 0 in real 33.61 s; and `bash benchmarks/workloads/run.sh --check` exits 0
+in real 4.85 s with `workloads=5 sizes=3 output=byte-equal no timing performed
+no record written`. Projected CI `check` from the observed k14 substantive-head
+CI run `51388853187` (`check` 732 s this host, `platform-arm64` 113 s) plus the
+measured local addition is 748.80 s, below the 780 s projected target and the
+960 s 80% ceiling; `platform-arm64` stays near 115 s against the 720 s
+ceiling; no timing run or timing pass/fail threshold is added to CI. Observed
+arms: K16a checks rotation, retained k14 copy identity 54/54 and 54 pins, pin
+counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 /
+k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 / k13 52 / k14 54, the exact
+56-file current list, new seed, two-module compiler allowlist (`rc.talma`,
+`borrow.talma`) plus 16 unchanged `lib/cmp` modules (17 unchanged compiler
+source files including `src/compiler.talma`), all eight stdlib hashes
+unchanged, the fixed point, and workload/compiler `--check`, with eight
+fire-on-fault arms; K16b checks the structural F079 guard positive, parent-k14
+before-failing `MFL 3 2 1 82` and Valgrind definitely lost 40 bytes in 1
+blocks, child-k16 after-passing `MFL 3 3 0 82` with Valgrind clean, bound-let
+control clean on both, and three fault compilers (fix disabled, corrupted drop
+target, overbroad bare-TVar drop) compiled, linked, run, and rejected; when
+Valgrind is absent, `K16b` follows the inherited host-skip behavior with a
+`K16b Valgrind skip` message and keeps the structural CLIF guard, interposer
+`MFL` assertions, parent/child parity, and all three fault-compiler rejection
+checks active without reading missing `.vg` logs, while hosts with Valgrind
+keep every parent leak/child clean/control clean assertion; K16c
+checks parent/child parity for the k14/k13/k12/k11/k10/k9/k8 probes and five
+workloads, compiled-probe Valgrind cleanliness, interposer counts parent
+27369/0/27369/990144 child 27171/0/27171/987712, `arr_rebuild` `MFL 4 4 0
+136` on both, exact/block/semantic parity guards, pinned compiler-binary host
+skip `21 errors from 5 contexts` on the k14 probe with +1 error/+1 context
+fault rejection, and benchmark policy within the 10% margin; K16d checks
+findings/docs/root/milestone/progress/workload/license policies positive
+(`rows=79`, `closure=3`, `F079` resolved, `tiers=69`, `k14_pins=54`, 56
+current files, new seed, `LICENSE POLICY OK`, K16 arms) and 21 fire-on-fault
+arms: wrong F079 status, missing closure token, dropped carried row, stale
+k15 current phrase, stale k14 current phrase and lowercase k14 current phrase,
+live open F079 tracking paragraph, stale F079 stays-open phrase, stale k14
+status phrase, stale k14 current-tier count phrase, stale current-map 68 tier
+count, changed F011 carried disposition, mutated frozen-pin record rejected by
+closure, bottleneck, and milestone policies, changed license hash, changed
+frozen-tree hash, plan missing K16 token, plan stale k14 phrase, progress
+one-module allowlist phrase, and mutated root layout token.
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
+the policies, with preserved assertions and thresholds:
+
+- Current file count 54 -> 56 (the two new fixtures
+  `current/test/f079_buffer_rebuild_drop.talma` and
+  `current/test/f079_buffer_rebuild_control.talma`), retained tiers 68 -> 69,
+  parent seed `tiers/talma_k14/frozen.clif`, current seed 1351823 bytes sha256
+  `9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`,
+  `clif_A` 1350425 bytes sha256 `e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e`,
+  current allowlist hashes for `rc.talma` `32a9fce1...` and `borrow.talma`
+  `f7b21a76...`, and current-tier alias `talma_k14` -> `talma_k16`.
+- Retained `tiers/talma_k14/` 54/54 copy identity and 54 pin rows added to
+  inherited pin checks while retained k13/k12/k11/k10/k9/k8/k7/k6/k5/k4/k3/k2
+  pins stay.
+- K9c, K12a, K13a, and K14a revert arms restore `rc.talma` and `borrow.talma`
+  from the retained target tier along with each tier's other changed compiler
+  files so reverted-source compiles emit the retained parent seed.
+- Compiler-benchmark policy parent seed moves to `tiers/talma_k14/`, changed
+  sources are `lib/cmp/rc.talma` and `lib/cmp/borrow.talma`, and the K9b
+  mutation fixtures and margin/ordering fault rows use the k16 record values;
+  fault-fixture count stays 12.
+- X7a and D1a current self-emit declaration counts adapt for ten new compiler
+  helper functions in `rc.talma` and `borrow.talma`: function declarations
+  1207 -> 1217, function-token occurrences 1208 -> 1218, mangled source defn
+  declarations 955 -> 965; preserved X7a/D1a checks still assert exact counts
+  and reject drift.
+- Policies/docs/root adaptations: `findings_policy.py`, `closure_policy.py`,
+  `bottleneck_policy.py`, `compiler_benchmark_policy.py`, `license_policy.py`,
+  `docs_policy.py`, `milestone_policy.py`, and `tools/root_hygiene.py` carry
+  k16 records, tokens, two-module allowlists, resolved `F079`, stale k15/k14
+  current-phrase checks, `k14_pins=54`, and `tiers=69`; every inherited
+  assertion, threshold, parity check, and hash remains active.
+- Stale current-tier claims reconciled: README, `BENCHMARKS.md`, archive and
+  tier indices, architecture, start-here, performance records, bottleneck
+  results, `current/PROPOSAL.md`, and this file name `talma_k16`, 56 files, 69
+  retained tiers, seed 1351823/`9f7e7d74...`, parent retained k14
+  1338739/`032c45b8...`, `rc.talma` plus `borrow.talma` changes, and F079
+  closure evidence; historical k14 and earlier tier records remain pinned in
+  `tiers/` unchanged.
+
+## Pinned `tiers/talma_k14/` hashes
+
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k14/BOTTLENECK_RESULTS.md
+37b01306ea3c23584b4fbcc504f34d7b12bdc4a27984ae07b9005c7b93e9221c  tiers/talma_k14/COMPILER_BENCHMARK.md
+7c795f843bef8ab86bae683908f01d21556dfb63bfe066171ea2e2f9c1e4a7e6  tiers/talma_k14/FREEZE_READINESS.md
+43ca99f2cbbfa878a114007354e950fc8b43c5a5729d8fa14d43f4ac3ce5da87  tiers/talma_k14/PROPOSAL.md
+de114c0295eadf7ebba58c3de08d1dcd205d8c13be09d0d7585d1a040864aa95  tiers/talma_k14/check-docs.sh
+f1d627251af715ff680746ba6d996cf3bb4094fa15a657f002fce282eeeecc38  tiers/talma_k14/check-step.sh
+032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337  tiers/talma_k14/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k14/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k14/lib/cmp/borrow.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k14/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k14/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k14/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k14/lib/cmp/elab.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k14/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k14/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k14/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k14/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k14/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k14/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k14/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k14/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k14/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k14/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k14/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k14/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k14/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k14/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k14/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k14/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k14/test/closure_policy.py
+2d9ccc7e58fe00bb9afacc676ffcbd459c0f5766b50af5b33b4a98fde6f9e7b4  tiers/talma_k14/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k14/test/dir_walk_extended.py
+a39157c4426ae32eeddcf3e4e341829eea17fbfaf060da6462f73907f7ebbcf9  tiers/talma_k14/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k14/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k14/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k14/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k14/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k14/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k14/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k14/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k14/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k14/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k14/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k14/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k14/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k14/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k14/test/k13_byte_mask_probe.talma
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k14/test/k14_select_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k14/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k14/test/k9_compiler_probe.talma
+2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a  tiers/talma_k14/test/license_policy.py
+d425976c3e061d3d69dd1206915bb9a772ee7d854e83aa43e46b794b8da6ceea  tiers/talma_k14/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k14/test/owned_diag_helper_param.talma
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k14/test/workload_benchmark_policy.py
+
+# talma_k14 freeze-readiness: compiler branchless select lowering for pure scalar value-position conditionals in the sort_map T-W5 ratio gap
+
+Built from `tiers/talma_k13/frozen.clif` (1327650 bytes, sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`). The tier
+rotates `talma_k13` into retained `tiers/talma_k13/` with 52 files and copy
+identity 52/52 (52 pinned sha256 rows), keeps 54 files in `current/`, and adds
+gate arms `K14a`, `K14b`, `K14c`, and `K14d`. Baseline commit on `main` is
+`f25418a9b84b75246e45baef16e42c952beddbc8` (squash merge
+`f25418a9b84b75246e45baef16e42c952beddbc8`, PR #15
+`Add AGPL-3.0-only license and project intent statement`, parent
+`029bf9d0d8164e77f051d6447f34ba0392481deb`); `tiers/` holds 68 previous
+retained tiers. The tier preserves the #15 `AGPL-3.0-only` license statement
+verbatim (`LICENSE` 34562 bytes sha256
+`26c19cfed9a4bf777a4cc61e2b6f2eeed68ca58a4ab65fed300fe40f3e5a3321`, README
+license blockquote, `docs/TOOL_LANGUAGE_PLAN.md` `License (2026-12-23)`
+decision, `License evolution` watch item, and `Host measurement tooling`
+hyperfart paragraph, `tools/root_hygiene.py` `LICENSE` allowlist, and
+`assembler/Cargo.toml` unchanged at sha256
+`20730ec11f107813a7aec64f7639df09ab77a3c31d1dbed38983db68f87e1ec9` with no
+license field). The compiler source, seed, probe, and recorded measurements
+are unchanged from the earlier `talma_k14` branch head
+`7bd8885e94fa6da219506120473cdc637c6648e9`. The two changed compiler files are
+`current/lib/cmp/emit.talma` (sha256
+`3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`) and
+`current/lib/cmp/bytes.talma` (sha256
+`468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules stay byte-identical to `tiers/talma_k13/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k13 hashes. The new probe is `current/test/k14_select_probe.talma`
+(sha256 `c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`)
+and the license policy checker `current/test/license_policy.py` (sha256
+`2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`);
+its expected stdout is the 10-byte stream `K14 PROBE\n` and exit 0.
+
+`current/frozen.clif` is 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`. Fixed point:
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal the seed, and `clif_A` is 1339587 bytes sha256
+`398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031`; the k2
+precedent values are clif_A 1273026 sha256
+`be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937`, clif_B
+1266105 sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
+
+The branchless select lowering is local to value-position `TIf` emission in
+`current/lib/cmp/emit.talma`: it emits one CLIF `select` instruction when the
+condition Term is emitted normally once and both arm Terms are select-safe
+scalar expressions (literals, variables, total pure integer builtins with
+matching arity, and nested select-safe conditionals) bounded to at most 16
+Term nodes per arm, and keeps the existing branch/block lowering for any other
+value conditional and for tail-position conditionals. There is no new pass,
+module, primitive, assembler change, or workload-source change; both arms are
+total, pure, and effect-free so eager evaluation leaves evaluation order,
+reference counts, and memory state unchanged.
+
+Corrected-instrument outcomes (`T-W1`, `T-W2`, `T-W4`, `T-W5`, `T-D1`, `T-D2`, `T-D3`,
+`T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-C3`, and `T-C4` not met):
+`T-W5` is met with `sort_map` same-session before median 0.274415 s and
+T/C-O2 1.06x to after median 0.183057 s, C-O2 0.257602 s, Rust 0.259745 s,
+T/C-O2 0.71x, T/Rust 0.70x, and output equality; `T-W1` is met at 0.162792 s,
+T/C-O2 1.78x, T/Rust 0.82x; `T-W2` is met at 0.011482 s, T/C-O2 1.20x,
+T/Rust 1.01x; `T-W3` remains not met at 0.141501 s with ratios 1.99x and
+2.81x; `T-W4` is met at 0.087818 s, T/C-O2 0.96x, T/Rust 0.89x; extended
+`dir_walk` N=21 after median is 0.011575 s with ratios T/C-O2 1.22x and
+T/Rust 1.03x and floor separation 14.30x; `T-C3`/`T-C4` remain not met under
+the unchanged `F049`/`F070` process-lifetime tradeoff. Every compiler
+benchmark matched delta is within the pre-stated 10% margin and child
+self-compile median 0.185602 s is below parent 0.186240 s. `F079` stays open
+with `rows=79` and `closure=3`; no timing threshold is asserted and no CI
+timing assertion is added.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1338739 bytes)` in
+real 293.55 s against the recorded k13 local 282.91 s (delta +10.64 s, below
+the 30 s local addition target; -10.44 s against the earlier k14 local
+303.99 s); `bash -n current/check-step.sh` exits 0 and
+`bash current/check-docs.sh` exits 0 with `DOCS POLICY OK`, `MILESTONE POLICY OK`,
+`LICENSE POLICY OK`, and `ROOT HYGIENE OK`. Projected CI `check` from the
+verified #15 merge baseline 710 s with the measured local addition is at or
+below 740 s against the 960 s 80% ceiling, and `platform-arm64` stays near
+115 s against the 720 s ceiling; no timing run or timing pass/fail threshold
+is added to CI. `(measured)` CI run `51388853187` for substantive PR head
+`b581bc7d719872bbfbce864c7d577502c65521b5` is green: `check` job
+17:01:25Z-17:13:37Z (732 s) and `platform-arm64` job 17:01:23Z-17:03:16Z
+(113 s), both below the 960 s and 720 s ceilings. Observed arms: K14a checks rotation, retained k13 copy identity 52/52 and
+52 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 / k3 39 / k4 40 /
+k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 / k12 51 / k13 52,
+the exact 54-file current list, new seed, two-module compiler allowlist plus 17
+unchanged compiler files, all eight stdlib hashes unchanged, the fixed point,
+and workload/compiler `--check`, with fire-on-fault arms; K14b checks the
+structural `select` guard positive on the probe and `sort_map`, a parent-k13
+before-failing arm, and three fault compilers (select lowering disabled, select
+operands swapped, overbroad select including a load/effecting arm) compiled,
+linked, run, and rejected; K14c checks probe parent/child compile/run parity,
+k13/k12/k11/k10/k9/k8 probes and five workload output parity, compiled-probe
+Valgrind cleanliness, interposer counts, exact/block/semantic parity, K9c 1%
+interposer bound preservation, pinned compiler-binary Valgrind host skips
+(`21 errors from 5 contexts` on the k14 probe for parent and child; inherited
+`33 errors from 8 contexts` on k13, `70 errors from 14 contexts` on k12,
+`74 errors from 14 contexts` on k11, and `133 errors from 17 contexts` on k9)
+with fault arms rejecting +1 error and +1 context, and corrupted/permissive
+fault compilers; K14d checks findings/docs/root/milestone/progress/workload/license policies
+positive (`rows=79`, `closure=3`, `F079` open, `tiers=68`, `k13_pins=52`, 54
+current files, new seed, `LICENSE POLICY OK`, K14 arms) and 22 fire-on-fault
+arms including the eight inherited, two K14d outcome arms on scratch copies of
+`README.md`, and twelve license-policy arms on scratch copies covering missing
+`LICENSE`, MIT `LICENSE`, MIT README statement, conflicting `Cargo.toml`
+license, removed `License (2026-12-23)` decision, removed `MITNC-1.0` rejection,
+removed `License evolution` watch item, removed hyperfart wording, root
+`LICENSE-MIT` and `COPYING` variants, removed root-hygiene `LICENSE` allowlist
+entry, and removed README `LICENSE` layout wording.
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
+the policies, with preserved assertions and thresholds:
+
+- Current file count 52 -> 53 -> 54 (the additional file
+  `current/test/license_policy.py` hash
+  `2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a`), retained
+  tiers 67 -> 68, parent seed
+  `tiers/talma_k13/frozen.clif`, current seed 1338739 bytes sha256
+  `032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`, current
+  allowlist hashes for `emit.talma` `3617223f...` and `bytes.talma` `468b19bd...`,
+  current-tier alias `talma_k13` -> `talma_k14`, `clif_A` size/hash
+  1339587/`398a1d83...`, K3a seed delta vs retained k2 61545 -> 72634, and exact
+  current lists add `test/k14_select_probe.talma`.
+- Retained `tiers/talma_k13/` 52/52 copy identity and 52 pin rows added to the
+  inherited pin checks while retained `tiers/talma_k12/` 51/51 pins stay.
+- K9c and K12a revert arms restore files from retained `tiers/talma_k11/` as
+  before; K13a retains its revert-to-k12 arm; K14a adds the analogous
+  revert-to-k13 arm.
+- Compiler-benchmark policy parent seed moves to `tiers/talma_k13/`, changed
+  sources remain `lib/cmp/emit.talma` and `lib/cmp/bytes.talma`, and the K9b
+  mutation fixtures and margin/ordering fault rows use the k14 record values;
+  fault-fixture count stays 12.
+- X7a and D1a current self-emit declaration counts adapt for the five new
+  compiler helper functions in `emit.talma`: function declarations 1202 -> 1207,
+  function-token occurrences 1203 -> 1208, mangled source defn declarations
+  950 -> 955, and `cmp_2femit` declarations 175 -> 180; the preserved X7a/D1a
+  checks still assert exact counts and reject drift.
+- Policies/docs/root adaptations: `milestone_policy.py` adds k14 sections and
+  tokens, updates `PROGRESS_OUTCOMES` for `T-W5` met, and adds `k13_pins=52`;
+  `docs_policy.py` adds `K14_DOC_TOKENS` and `K14_CORRECTED_OUTCOME_TOKENS`,
+  updates k14 tokens for the 54-file tree, baseline `f25418a9...`, license
+  policy checker hash, and stale-phrase negation for the nine current-facing
+  docs; `current/test/license_policy.py` is wired into `check-docs.sh`
+  (`LICENSE POLICY OK`) and the K14d positive and 12 fire-on-fault arms;
+  `tools/root_hygiene.py` adds active `talma_k14` (68 tiers), `LICENSE` layout
+  and README tokens, and k14 README/archive tokens; every inherited assertion,
+  threshold, parity check, and hash remains active.
+- Stale current-tier claims reconciled: README seed/parent/layout/supporting
+  paths now name current seed 1338739/`032c45b8...`, parent retained k13
+  1327650/`ec894457...`, `talma_k14` 54 files including the k14 probe and
+  license checker, and `LICENSE`; the remaining current-facing docs name
+  `talma_k14` 54 files, K14 gate arms, and 68 previous retained tiers.
+- The corrected blocking-wait/SIGALRM-watchdog timing instrument in
+  `benchmarks/compiler/run.sh`, `benchmarks/workloads/run.sh`, and
+  `current/test/dir_walk_extended.py` is unchanged, and the static
+  polling-timeout guards stay active.
+
+## Fixed point and source allowlist
+
+`(measured)` Final fixed point from parent `tiers/talma_k13/frozen.clif`
+(1327650 bytes, sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`): `P` emits
+`clif_A` 1339587 bytes sha256
+`398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031`; `A` built
+from `clif_A` emits `clif_B` 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`; `B` built
+from `clif_B` emits `clif_C` equal to `clif_B` (`cmp` exit 0); `clif_B ==
+current/frozen.clif` (`cmp` exit 0); `cmp clif_A clif_B` exits 1; `A` and `B`
+self-emit equal the seed. `current/lib/cmp/emit.talma` sha256 is
+`3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495`;
+`current/lib/cmp/bytes.talma` sha256 is
+`468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d`;
+`current/src/compiler.talma` keeps
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules are byte-identical to `tiers/talma_k13/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k13 hashes.
+
+## Compiler benchmark and T-C outcomes
+
+`(measured)` `current/COMPILER_BENCHMARK.md` was regenerated under the corrected
+instrument with `bash benchmarks/compiler/run.sh --parent-seed
+tiers/talma_k13/frozen.clif --out current/COMPILER_BENCHMARK.md` (quiet host,
+N=9, one warm-up, 4 GB vmem and 60 s watchdog caps, output equality before
+timing). Parent self-compile median 0.186240 s, child 0.185602 s, delta
+-0.000638 s (-0.34%), strict child-below-parent check passes; child min
+0.183621 s, max 0.187140 s, variance 1.406e-06 s^2; empty-process floor 0.000846 s.
+Peak RSS parent 117348 KiB, child 116836 KiB (-0.44%); malloc 2456524 to
+2456084 (-0.02%); free 55 to 55 (0.00%); live 2456469 to 2456029 (-0.02%);
+requested bytes 88200784 to 88187232 (-0.02%). Scaling fixture medians parent
+-> child: single M=250 0.005346 -> 0.005318 s (-0.52%), single M=500 0.012638
+-> 0.012532 s (-0.84%), single M=1000 0.036246 -> 0.036772 s (+1.45%), modules
+K=10 0.005400 -> 0.005260 s (-2.60%), modules K=20 0.010094 -> 0.010383 s
+(+2.86%), modules K=40 0.026410 -> 0.027041 s (+2.39%); every matched delta is
+within the pre-stated 10% margin. Corrected T-C outcomes: `T-C1` met (0.185602 s
+at or below 0.550 s), `T-C2` met (116836 KiB at or below 140000 KiB), `T-C3`
+not met (live 2456029 above 1000), `T-C4` not met (free 55 below 3600000),
+`T-C5` met (88187232 bytes at or below 100000000). `F049`/`F070`
+process-lifetime buffers keep `T-C3`/`T-C4` not met; owner later
+compiler-buffer release tier, trigger that tier's buffer ownership/free work,
+closure criterion live at or below 1000 and free at or above 3600000 under the
+protocol, falsifier measured live above 1000 or free below 3600000 under the
+protocol.
+
+## Workload and extended dir_walk outcomes
+
+`(measured)` Same-session before (`tiers/talma_k13/frozen.clif`) and after
+(`current/frozen.clif`) runs under the corrected instrument at the largest size
+per workload, N=9, one warm-up, quiet host, output equality `cmp` exit 0 at all
+three sizes before timing. Talma before -> after (min, median, variance in s^2):
+`literal_search` 256000000 bytes 0.159720, 0.163309, 6.723e-06 -> 0.158826,
+0.162792, 3.875e-06 (C-O0 0.231713, C-O2 0.091465, Rust 0.199033; T/C-O2 1.78x,
+T/Rust 0.82x, peak RSS 251436 KiB); `dir_walk` 16384 files 0.011192, 0.011735,
+8.150e-08 -> 0.011250, 0.011482, 3.977e-08 (C-O0 0.009604, C-O2 0.009590,
+Rust 0.011386; T/C-O2 1.20x, T/Rust 1.01x, peak RSS 16596 KiB); `json_filter`
+1600000 records 0.138241, 0.141368, 3.612e-06 -> 0.135595, 0.141501, 4.980e-06
+(C-O0 0.242665, C-O2 0.070996, Rust 0.050435; T/C-O2 1.99x, T/Rust 2.81x, peak
+RSS 107300 KiB); `expr_interp` 8000000 groups 0.082942, 0.084636, 9.862e-07 ->
+0.086587, 0.087818, 6.345e-07 (C-O0 0.167098, C-O2 0.091440, Rust 0.098498;
+T/C-O2 0.96x, T/Rust 0.89x, peak RSS 501504 KiB); `sort_map` 3200000 elements
+0.270728, 0.274415, 2.084e-05 -> 0.179504, 0.183057, 7.019e-05 (C-O0 0.415751,
+C-O2 0.257602, Rust 0.259745; T/C-O2 0.71x, T/Rust 0.70x, peak RSS 26504 KiB).
+Outputs matched the committed records and `cmp` exited 0 at all three sizes.
+`T-W5` is met (median 0.183057 s at or below 0.280 s, T/C-O2 0.71x and T/Rust
+0.70x at or below 1.05x); `T-W1`, `T-W2`, and `T-W4` remain met; `T-W3` remains
+not met at 0.141501 s with ratios 1.99x and 2.81x.
+
+`(measured)` Corrected N=21 extended `dir_walk` at 16384 files, output `16384 40
+802777` and `cmp` exit 0 before timing. Before (`tiers/talma_k13/frozen.clif`):
+Talma min 0.011118, median 0.011605, max 0.013579, variance 3.542e-07 s^2, peak
+RSS 15860 KiB; C-O0 median 0.009685, C-O2 0.009551, Rust 0.011054; ratios
+T/C-O0 1.20x, T/C-O2 1.22x, T/Rust 1.05x; floor min 0.000638, median 0.000832,
+max 0.001047, variance 8.047e-09 s^2; floor separation 13.95x median, 18.19x
+min. After (`current/frozen.clif`): Talma min 0.011195, median 0.011575, max
+0.012583, variance 1.509e-07 s^2, peak RSS 15852 KiB; C-O0 median 0.009809,
+C-O2 0.009507, Rust 0.011270; ratios T/C-O0 1.18x, T/C-O2 1.22x, T/Rust 1.03x;
+floor min 0.000709, median 0.000810, max 0.000937, variance 3.937e-09 s^2;
+floor separation 14.30x median, 16.33x min. `T-D1`, `T-D2`, and `T-D3` remain
+met; no regression.
+
+## Probe and instrument evidence
+
+`(measured)` `current/test/k14_select_probe.talma` expected stdout is the
+10-byte stream `K14 PROBE\n` and exit 0; parent k13 CLIF is 16861 bytes sha256
+`54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e`; child k14
+CLIF is 16491 bytes sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`; both
+binaries emit the 10-byte stream and exit 0. Structural evidence: pure `TVar`
+arm, arithmetic arm, nested select-safe conditional, and side-effecting
+condition (evaluated once) lower to `select`; the guarded load arm with a null
+pointer in the untaken arm, the call arm, the `idiv` arm, the `TLet` arm, and
+the over-16-node pure arm stay branch/block lowered; `sort_map` `sift` lowers its
+inner value conditional to one `select`. Compiled-probe Valgrind reports
+`ERROR SUMMARY: 0 errors from 0 contexts`; interposer compile counts are parent
+`27568/0/27568/996288` child `27368/0/27368/990128`; compiler-binary Valgrind
+host skip reports `21 errors from 5 contexts` for both parent and child on the
+k14 probe with inherited k13/k12/k11/k9 pins preserved. Fault compilers for
+disabled lowering, swapped operands, overbroad load/effecting inclusion,
+corrupted lowering, and permissive arm-safety matching compile, link, run, and
+are rejected by structural or probe output/exit diagnostics.
+
+## Pinned `tiers/talma_k13/` hashes
+
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k13/BOTTLENECK_RESULTS.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k13/check-docs.sh
+b334798a78726bb3f1b93748a400a4fbe87a264b00f67d9d85f2e5ee4aa1caee  tiers/talma_k13/check-step.sh
+cc1e341af4588abe939b58423363085b577b0a63c9d01e16bcf6b6486ec62810  tiers/talma_k13/COMPILER_BENCHMARK.md
+f93350dea66e656210665ffca422099f00fbead9cf1c7c9a492557caf776a359  tiers/talma_k13/FREEZE_READINESS.md
+ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a  tiers/talma_k13/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k13/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k13/lib/cmp/borrow.talma
+6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517  tiers/talma_k13/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k13/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k13/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k13/lib/cmp/elab.talma
+59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b  tiers/talma_k13/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k13/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k13/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k13/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k13/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k13/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k13/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k13/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k13/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k13/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k13/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k13/lib/cmp/unroll.talma
+d4618101e9ad5795b813c0f09b8b873d391ef9796c7dbcc5ce3b4d8dd0652e13  tiers/talma_k13/PROPOSAL.md
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k13/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k13/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k13/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k13/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k13/test/closure_policy.py
+5a7681efd076e61583fc291391d62c28fd19bdee740959980516ac01ff65e294  tiers/talma_k13/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k13/test/dir_walk_extended.py
+8cf588db69728912176bf288712b55e7d8a5bc1afa2f620721807344681d418d  tiers/talma_k13/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k13/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k13/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k13/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k13/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k13/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k13/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k13/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k13/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k13/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k13/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k13/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k13/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k13/test/k12_inline_probe.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k13/test/k13_byte_mask_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k13/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k13/test/k9_compiler_probe.talma
+c4afc8f7b8cd4b6c7d09da86614c6ea93a9a2210a199a46d8ce3161f48bbfbea  tiers/talma_k13/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k13/test/owned_diag_helper_param.talma
+ed68d888f1ae889959d5954dd5f77f82099ab89c4aebb408fcfe378ff000a076  tiers/talma_k13/test/workload_benchmark_policy.py
+
+# talma_k13 freeze-readiness: compiler masked byte-load peephole for the literal_search T-W1 ratio gap
+
+Built from `tiers/talma_k12/frozen.clif` (1324308 bytes, sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`). The tier
+rotates `talma_k12` into retained `tiers/talma_k12/` with 51 files and copy
+identity 51/51 (51 pinned sha256 rows), keeps 52 files in `current/`, and adds
+gate arms `K13a`, `K13b`, `K13c`, and `K13d`. Baseline commit on `main` is
+`e351501538f23155b84202b3fb65e4f940d20a43` (squash merge
+`d093dca4d4a7044b65276f8d8f1e7e92094c422f`, PR #14 `talma_k12`); `tiers/`
+holds 67 previous retained tiers. The two changed compiler files are
+`current/lib/cmp/emit.talma` (sha256
+`59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b`) and
+`current/lib/cmp/bytes.talma` (sha256
+`6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules stay byte-identical to `tiers/talma_k12/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k12 hashes. The new probe is `current/test/k13_byte_mask_probe.talma`
+(sha256 `5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b`);
+its expected stdout is the 10-byte stream `K13 PROBE\n` and exit 0.
+
+`current/frozen.clif` is 1327650 bytes sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`. Fixed point:
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal the seed, and `clif_A` is 1328552 bytes sha256
+`1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd`; the k2
+precedent values are clif_A 1273026 sha256
+`be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937`, clif_B
+1266105 sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
+
+The bounded peephole is local to one builtin emission site in
+`current/lib/cmp/emit.talma`: it matches the Term shape `(TBuiltin iand ...)`
+where one argument is the literal `255` and the other is
+`(TBuiltin loadI8 ... (p))`, in both operand orders, and emits the address
+term `p` then one `uload8.i64 base` instruction instead of `load.i8 base` +
+`sextend.i64` + `band`. There is no new pass, module, primitive, assembler
+change, or workload-source change; unmasked `loadI8` sign behavior and
+non-load `(iand x 255)` remain unchanged.
+
+Corrected-instrument outcomes (`T-W1`, `T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`,
+`T-C1`, `T-C2`, and `T-C5` met; `T-W3`, `T-W5`, `T-C3`, and `T-C4` not met):
+`T-W1` is met with `literal_search` same-session before median 0.185830 s and
+T/C-O2 2.02x to after median 0.160059 s, C-O2 0.091052 s, Rust 0.198807 s,
+T/C-O2 1.76x, T/Rust 0.81x, and output equality; `T-W3` remains not met at
+0.140290 s with ratios 2.00x and 2.79x; `T-W5` remains not met at 0.277455 s
+with ratios 1.08x and 1.06x; `T-C3`/`T-C4` remain not met under the unchanged
+`F049`/`F070` process-lifetime tradeoff. Every compiler benchmark matched delta
+is within the pre-stated 10% margin and child self-compile median 0.182140 s is
+below parent 0.184092 s. `F079` stays open with `rows=79` and `closure=3`; no
+timing threshold is asserted and no CI timing assertion is added.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1327650 bytes)` and
+real 282.91 s against the recorded k12 local 284.00 s (delta -1.09 s, below the
+30 s local addition target); `bash -n current/check-step.sh` exits 0 and
+`bash current/check-docs.sh` exits 0 with `DOCS POLICY OK`, `MILESTONE POLICY OK`,
+and `ROOT HYGIENE OK`. Projected CI `check` from the verified merge baseline
+720 s with at most a 30 s gate addition is at or below 750 s against the 960 s
+80% ceiling, and `platform-arm64` stays near 111 s against the 720 s ceiling;
+no timing run or timing pass/fail threshold is added to CI. `(measured)` CI run
+`51358569181` for head `53e59d9e9d961930bbfe073ea902c43c3f240a3e` is green:
+`check` job 14:39:54Z-14:52:21Z (747 s) and `platform-arm64` job
+14:39:52Z-14:41:02Z (70 s), both below the 960 s and 720 s ceilings. Observed arms: K13a checks rotation, retained k12 copy
+identity 51/51 and 51 pins, pin counts h1 27 / h2 28 / h3 29 / k1 30 / k2 35 /
+k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 / k10 49 / k11 50 /
+k12 51, the exact 52-file current list, new seed, two-module compiler allowlist
+plus 17 unchanged compiler files, all eight stdlib hashes unchanged, the fixed
+point, and workload/compiler `--check`, with fire-on-fault arms; K13b checks
+the structural `uload8.i64` guard positive on the probe, `literal_search`, and
+`json_filter`, a parent-k12 before-failing arm on all three, and three fault
+compilers (peephole disabled, mask dropped with signed `load.i8`, overbroad
+non-load mask removal) compiled, linked, run, and rejected; K13c checks probe
+parent/child compile/run parity, k12/k11/k10/k9/k8 probes and five workload
+output parity, compiled-probe Valgrind cleanliness, interposer counts, exact/
+block/semantic parity, K9c 1% interposer bound preservation, pinned
+compiler-binary Valgrind host skips (`33 errors from 8 contexts` on the k13
+probe for parent and child; inherited `70 errors from 14 contexts` on k12,
+`74 errors from 14 contexts` on k11, and `133 errors from 17 contexts` on k9)
+with fault arms rejecting +1 error and +1 context, and corrupted-peephole and
+permissive-mask fault compilers; K13d checks findings/docs/root/milestone/
+progress/workload policies positive (`rows=79`, `closure=3`, `F079` open,
+`tiers=67`, `k12_pins=51`, 52 current files, new seed, K13 arms) and ten
+fire-on-fault arms including the two K13d outcome arms on scratch copies of
+`README.md`.
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
+the policies, with preserved assertions and thresholds:
+
+- Current file count 51 -> 52, retained tiers 66 -> 67, parent seed
+  `tiers/talma_k12/frozen.clif`, current seed 1327650 bytes sha256
+  `ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`, current
+  allowlist hashes for `emit.talma` `59d30f80...` and `bytes.talma` `6d31bdb9...`,
+  current-tier alias `talma_k12` -> `talma_k13`, `clif_A` size/hash
+  1328552/`1d890abe...`, K3a seed delta vs retained k2 58203 -> 61545, and exact
+  current lists add `test/k13_byte_mask_probe.talma`.
+- Retained `tiers/talma_k12/` 51/51 copy identity and 51 pin rows added to the
+  inherited pin checks while retained `tiers/talma_k11/` 50/50 pins stay.
+- K9c and K12a revert arms restore `emit.talma` and `bytes.talma` from retained
+  `tiers/talma_k11/` together with the earlier changed sources so the reverted
+  tree emits the k11 seed; K13a adds the analogous revert-to-k12 arm.
+- Compiler-benchmark policy parent seed moves to `tiers/talma_k12/`, changed
+  sources become `lib/cmp/emit.talma` and `lib/cmp/bytes.talma`, and the K9b
+  mutation fixtures and margin/ordering fault rows use the k13 record values;
+  fault-fixture count stays 12.
+- X7a and D1a current self-emit declaration counts adapt for the three new
+  compiler helper functions in `emit.talma`: function declarations 1199 -> 1202,
+  function-token occurrences 1200 -> 1203, mangled source defn declarations
+  947 -> 950, and `cmp_2femit` declarations 172 -> 175; the preserved X7a/D1a
+  checks still assert exact counts and reject drift.
+- Policies/docs/root adaptations: `milestone_policy.py` adds k13 sections and
+  tokens, updates `PROGRESS_OUTCOMES` for `T-W1` met and `T-W3`/`T-W5` not met,
+  and adds `k12_pins=51`; `docs_policy.py` adds `K13_DOC_TOKENS` and
+  `K13_CORRECTED_OUTCOME_TOKENS` plus stale-phrase negation for the nine
+  current-facing docs; `tools/root_hygiene.py` adds active `talma_k12`
+  (67 tiers) and k13 README/archive tokens; every inherited assertion,
+  threshold, parity check, and hash remains active.
+- The corrected blocking-wait/SIGALRM-watchdog timing instrument in
+  `benchmarks/compiler/run.sh`, `benchmarks/workloads/run.sh`, and
+  `current/test/dir_walk_extended.py` is unchanged, and the static
+  polling-timeout guards stay active.
+
+## Fixed point and source allowlist
+
+`(measured)` Final fixed point from parent `tiers/talma_k12/frozen.clif`
+(1324308 bytes, sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`): `P` emits
+`clif_A` 1328552 bytes sha256
+`1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd`; `A` built
+from `clif_A` emits `clif_B` 1327650 bytes sha256
+`ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a`; `B` built
+from `clif_B` emits `clif_C` equal to `clif_B` (`cmp` exit 0); `clif_B ==
+current/frozen.clif` (`cmp` exit 0); `cmp clif_A clif_B` exits 1; `A` and `B`
+self-emit equal the seed. `current/lib/cmp/emit.talma` sha256 is
+`59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b`;
+`current/lib/cmp/bytes.talma` sha256 is
+`6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517`;
+`current/src/compiler.talma` keeps
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 16
+`current/lib/cmp/*.talma` modules are byte-identical to `tiers/talma_k12/` (17
+unchanged compiler source files including `current/src/compiler.talma`); all
+eight stdlib modules keep their recorded k12 hashes.
+
+## Compiler benchmark and T-C outcomes
+
+`(measured)` `current/COMPILER_BENCHMARK.md` was regenerated under the corrected
+instrument with `bash benchmarks/compiler/run.sh --parent-seed
+tiers/talma_k12/frozen.clif --out current/COMPILER_BENCHMARK.md` (quiet host,
+N=9, one warm-up, 4 GB vmem and 60 s watchdog caps, output equality before
+timing). Parent self-compile median 0.184092 s, child 0.182140 s, delta
+-0.001952 s (-1.06%), strict child-below-parent check passes; child min
+0.181745 s, max 0.184482 s, variance 7.758e-07 s^2; empty-process floor
+0.000832 s. Peak RSS parent 116092 KiB, child 116092 KiB (0.00%); malloc
+2436673 to 2436253 (-0.02%); free 55 to 55 (0.00%); live 2436618 to 2436198
+(-0.02%); requested bytes 87588984 to 87576696 (-0.01%). Scaling fixture
+medians parent -> child: single M=250 0.005464 -> 0.005220 s (-2.70%), single
+M=500 0.012520 -> 0.012085 s (-3.47%), single M=1000 0.036861 -> 0.036010 s
+(-2.31%), modules K=10 0.005304 -> 0.005194 s (-2.07%), modules K=20 0.010463
+-> 0.010256 s (-1.98%), modules K=40 0.026750 -> 0.026532 s (-0.81%); every
+matched delta is within the pre-stated 10% margin. Corrected T-C outcomes:
+`T-C1` met (0.182140 s at or below 0.550 s), `T-C2` met (116092 KiB at or
+below 140000 KiB), `T-C3` not met (live 2436198 above 1000), `T-C4` not met
+(free 55 below 3600000), `T-C5` met (87576696 bytes at or below 100000000).
+`F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; owner
+later compiler-buffer release tier, trigger that tier's buffer ownership/free
+work, closure criterion live at or below 1000 and free at or above 3600000
+under the protocol, falsifier measured live above 1000 or free below 3600000
+under the protocol.
+
+## Workload and extended dir_walk outcomes
+
+`(measured)` Same-session before (`tiers/talma_k12/frozen.clif`) and after
+(`current/frozen.clif`) runs under the corrected instrument at the largest
+size per workload, N=9, one warm-up, quiet host, output equality `cmp` exit 0
+at all three sizes before timing. Talma before -> after (min, median, variance
+in s^2): `literal_search` 256000000 bytes 0.184522, 0.185830, 9.514e-07 ->
+0.159139, 0.160059, 1.910e-05 (C-O0 0.226363, C-O2 0.091052, Rust 0.198807;
+T/C-O2 1.76x, T/Rust 0.81x, peak RSS 251508 KiB); `dir_walk` 16384 files
+0.011266, 0.011409, 2.128e-07 -> 0.011162, 0.011388, 6.259e-08 (C-O0 0.009526,
+C-O2 0.009594, Rust 0.011159; T/C-O2 1.19x, T/Rust 1.02x, peak RSS 16588 KiB);
+`json_filter` 1600000 records 0.133745, 0.138335, 2.262e-06 -> 0.138715,
+0.140290, 1.467e-06 (C-O0 0.242304, C-O2 0.070159, Rust 0.050302; T/C-O2 2.00x,
+T/Rust 2.79x, peak RSS 107236 KiB); `expr_interp` 8000000 groups 0.083588,
+0.084622, 4.074e-07 -> 0.084138, 0.085236, 1.657e-06 (C-O0 0.167657, C-O2
+0.091533, Rust 0.098968; T/C-O2 0.93x, T/Rust 0.86x, peak RSS 501508 KiB);
+`sort_map` 3200000 elements 0.269732, 0.271351, 1.369e-05 -> 0.270466, 0.277455,
+1.425e-05 (C-O0 0.400202, C-O2 0.256875, Rust 0.261348; T/C-O2 1.08x, T/Rust
+1.06x, peak RSS 26508 KiB). Outputs matched the committed records and `cmp`
+exited 0 at all three sizes. `T-W1` is met; `T-W2` and `T-W4` are met; `T-W3`
+and `T-W5` remain not met with the gaps recorded in
+`docs/PERFORMANCE_PROGRESS.md`.
+
+`(measured)` Corrected N=21 extended `dir_walk` at 16384 files, output `16384 40
+802777` and `cmp` exit 0 before timing. Before (`tiers/talma_k12/frozen.clif`):
+Talma min 0.011282, median 0.011626, max 0.013051, variance 2.036e-07 s^2, peak
+RSS 15844 KiB; C-O0 median 0.009658, C-O2 0.009690, Rust 0.011188; ratios
+T/C-O0 1.20x, T/C-O2 1.20x, T/Rust 1.04x; floor min 0.000746, median 0.000811,
+max 0.001005, variance 3.804e-09 s^2; floor separation 14.34x median / 15.59x
+min. After (`current/frozen.clif`): Talma min 0.011218, median 0.011706, max
+0.016598, variance 2.576e-06 s^2, peak RSS 15860 KiB; C-O0 median 0.009741,
+C-O2 0.009492, Rust 0.011132; ratios T/C-O0 1.20x, T/C-O2 1.23x, T/Rust 1.05x;
+floor min 0.000712, median 0.000853, max 0.001092, variance 7.273e-09 s^2;
+floor separation 13.73x median / 16.43x min. `T-D1`, `T-D2`, and `T-D3` met.
+
+## Probe, structural, interposer, and Valgrind evidence
+
+`(measured)` Probe parent k12 CLIF 11360 bytes sha256
+`69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99`, child
+k13 CLIF 10358 bytes sha256
+`21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076`; both
+exit 0 with the 10-byte `K13 PROBE\n` output. Compiled-probe Valgrind reports
+`ERROR SUMMARY: 0 errors from 0 contexts`. Compiler-binary Valgrind host skip
+reports `33 errors from 8 contexts` for both parent and child on the k13 probe
+with inherited k12/k11/k9 probe pins preserved and +1 error/+1 context fault
+arms rejected. Interposer compile counts parent
+`16297/0/16297/601032` and child `15842/0/15842/587720`. Structural checks:
+`literal_search` `matchAt` and `scanGo` each use 6 `uload8.i64` with no
+`load.i8` or `band`; `fillGo` keeps non-load `band`; `revRange` keeps 2
+unmasked `load.i8` plus `sextend.i64`; `json_filter` `jb`/`jExpect` use
+`uload8.i64`, `appStr` keeps unmasked `load.i8` plus `sextend.i64`, and `jHex4`
+keeps non-load bands; the k13 probe keeps both operand orders on `uload8.i64`,
+non-load `(iand x 255)` on `band`, and unmasked `load.i8` on
+`load.i8`+`sextend.i64`. Fault compilers for peephole disabled, signed mask
+drop, overbroad non-load mask removal, corrupted peephole output, and
+permissive mask-constant matching compiled, assembled, linked, ran, and were
+rejected; the inherited K12c corrupted-substitution and permissive-simple-
+argument fault compilers remain rejected.
+
+Pinned `tiers/talma_k12/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k12/BOTTLENECK_RESULTS.md
+c953f8ac2496704732db92777b0e6ee365b931bcf65988e1c181d36124685009  tiers/talma_k12/COMPILER_BENCHMARK.md
+d6e52c55fa7ae7e65e49c219919ca7b4b63f52b13caaa19abff2f40fb51415e5  tiers/talma_k12/FREEZE_READINESS.md
+5cc0d60034e1d4f3a85d47572ffa5c740b44720fc34607e55c9b3e5810ba3bd3  tiers/talma_k12/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k12/check-docs.sh
+43e8435dbf8cf93d277c340e93cd77d42243a18d5977dc41fa3a982b3e9dd466  tiers/talma_k12/check-step.sh
+4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3  tiers/talma_k12/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k12/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k12/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k12/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k12/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k12/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k12/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k12/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k12/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k12/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k12/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k12/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k12/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k12/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k12/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k12/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k12/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k12/lib/cmp/types.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k12/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k12/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k12/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k12/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k12/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k12/test/closure_policy.py
+7506de2494c37b19b60aef306ec963e73c8239271561eaa8b69294404e4604c6  tiers/talma_k12/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k12/test/dir_walk_extended.py
+3060aa33e3899caee5132ed37152e8c22020d792d83b2379ad76219d9b3c194c  tiers/talma_k12/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k12/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k12/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k12/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k12/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k12/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k12/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k12/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k12/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k12/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k12/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k12/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k12/test/k11_inline_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k12/test/k12_inline_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k12/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k12/test/k9_compiler_probe.talma
+c913414cfdb9b1328c59ba788fe6483745f004459846eab384ea52c5a9e23518  tiers/talma_k12/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k12/test/owned_diag_helper_param.talma
+e71a7ad9640f1690fe4f9f000a70f4a51d2841dffa58b93a641ab9058e52be08  tiers/talma_k12/test/workload_benchmark_policy.py
+```
+
+---
+
+# talma_k12 freeze-readiness: bounded single-use pure-argument extension of leaf-call inlining
+
+Built from `tiers/talma_k11/frozen.clif` (1312916 bytes, sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`). The tier
+rotates `talma_k11` into retained `tiers/talma_k11/` with 50 files and copy
+identity 50/50 (50 pinned sha256 rows), keeps 51 files in `current/`, and adds
+gate arms `K12a`, `K12b`, `K12c`, and `K12d`. Baseline commit on `main` is
+`d388143b599c0ef8922b3378672e9abf3438f56e` (merge
+`65f21db3cff8b746ebf4bd40870e0dd54461cc9b`, PR #13); `tiers/` holds 66 previous
+retained tiers. The one changed compiler file is `current/lib/cmp/unroll.talma`
+(sha256 `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`);
+`current/src/compiler.talma` keeps sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212` and the other
+18 compiler modules and all eight stdlib modules stay byte-identical to
+`tiers/talma_k11/`. The new probe is `current/test/k12_inline_probe.talma`;
+its expected stdout is the 10-byte stream `K12 PROBE\n` (write length 10; the
+bytes literal's trailing NUL is not written) and exit 0.
+
+`current/frozen.clif` is 1324308 bytes sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`. Fixed point:
+`clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal the seed, and `clif_A` is 1323178 bytes sha256
+`4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975`; the k2
+precedent values are clif_A 1273026 sha256
+`be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937`, clif_B
+1266105 sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`.
+
+The bounded rule extends the k11 post-RC leaf-call inliner: simple `TVar`
+and `TLitInt` arguments keep the k11 rule; a non-simple argument is accepted
+only when it is a pure scalar arithmetic/comparison expression using only
+`TLitInt`, `TVar`, and `TBuiltin` ops `iadd`, `isub`, `imul`, `iand`, `ior`,
+`ixor`, `ineg`, `icmpEq`, `icmpNe`, `icmpLt`, `icmpLe`, `icmpGt`, `icmpGe` with
+at most 16 Term nodes and the corresponding callee parameter occurs exactly
+once as a `TVar` in the eligible callee body. Accepted arguments have no loads,
+stores, calls, or trapping division/shift operations and are total; exact-once
+substitution neither duplicates nor reorders evaluation; substitution uses
+the existing `substTerm`/`substLookup` path; post-RC placement preserves RC and
+`talmaIncRc`-wrapped drop-tracked arguments remain excluded. Complexity: one
+structural pass over definitions and Terms, with bounded argument subtrees (at
+most 16 nodes) and bounded callee bodies (at most 96 nodes) per parameter, so
+total work is linear in program Term count with fixed bounds and no superlinear
+loop.
+
+Pre-correction outcomes (recorded with the polling-quantized runners and
+preserved as historical): `T-W4` met (`expr_interp` median 0.164866 s before
+to 0.114805 s after, T/C-O2 and T/Rust 1.00x, output `64000001 29913`);
+`T-W1`, `T-W2`, `T-D1`, and `T-D2` met; `T-W3` improved to 0.164616 s and
+remained not met with gap 0.084616 s and ratios 1.44x/2.55x; `T-W5` and `T-D3`
+remained not met; `T-C1`, `T-C2`, and `T-C5` met; `T-C3`/`T-C4` not met under
+the unchanged `F049`/`F070` process-lifetime tradeoff.
+
+Corrected-instrument outcomes (blocking wait/watchdog runners; details and
+evidence in the sections below and in `docs/PERFORMANCE_PROGRESS.md`):
+`T-W2`, `T-W4`, `T-D1`, `T-D2`, `T-D3`, `T-C1`, `T-C2`, and `T-C5` met;
+`T-W1` not met because `literal_search` T/C-O2 is 2.04x against the 2.00x goal
+(median 0.186682 s meets the 0.250 s goal and T/Rust 0.93x meets 1.25x);
+`T-W3` not met (median 0.138698 s, T/C-O2 1.95x, T/Rust 2.76x); `T-W5` not met
+(median 0.273971 s meets the 0.280 s goal, T/C-O2 1.07x and T/Rust 1.05x
+exceed the 1.05x goal); `T-C3`/`T-C4` not met under the unchanged
+`F049`/`F070` process-lifetime tradeoff. Every compiler benchmark matched
+delta is within the pre-stated 10% margin and the child self-compile median
+0.185182 s is below the parent 0.188528 s. `F079` stays open with `rows=79`
+and `closure=3`; no timing threshold is asserted and no CI timing assertion is
+added.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1324308 bytes)` and
+`real 284.00` s against the recorded k11 local 269.11 s (+14.89 s, at or below
+the 30 s local addition target); `bash -n current/check-step.sh` exits 0 and
+`bash current/check-docs.sh` exits 0. `(measured)` CI run `51328567312` for
+head `23c6689766a6aea3dd31dafbeb75fdcb09bd732f` is green: `check` job
+12:09:14Z-12:20:51Z (697 s) and `platform-arm64` job 12:09:12Z-12:11:11Z
+(119 s). Projection uses both bases named by the charter: 586 s merge base
+plus the 14.89 s local gate addition is 600.89 s, and 688 s conservative base
+plus 14.89 s is 702.89 s (observed `check` 697 s), both below the 16-minute
+(960 s) 80% ceiling; observed `platform-arm64` 119 s is below the 12-minute
+(720 s) ceiling. Final closeout head `bb42c4c80468cd50edbff36f32b72c237feeb53e`
+(run `51330950321`) is also green: `check` job 12:21:38Z-12:33:18Z (700 s) and
+`platform-arm64` job 12:21:36Z-12:23:25Z (109 s), both below the same 960 s
+and 720 s ceilings. The subsequent docs-only outcome-clarification head
+`eb34dcfeb1e5abc9a6f8ff6c90d68b4a6969a816` (run `51335769805`) is also green:
+`check` job 12:46:48Z-12:55:45Z (537 s) and `platform-arm64` job
+12:46:47Z-12:48:29Z (102 s), both below the 960 s and 720 s ceilings. The
+follow-up K12d fire-on-fault head `1cd9b5a22afe52e742dbf5f59c362ccf4d97a49e`
+(run `51340976766`) is green: `check` job 13:13:47Z-13:22:48Z (541 s) and
+`platform-arm64` job 13:13:40Z-13:15:31Z (111 s), both below the 960 s and
+720 s ceilings. Observed arms: K12a checks rotation,
+retained k11 copy identity 50/50 and 50 pins, pin counts h1 27 / h2 28 / h3 29 /
+k1 30 / k2 35 / k3 39 / k4 40 / k5 42 / k6 44 / k7 45 / k8 47 / k9 48 /
+k10 49 / k11 50, the exact 51-file current list, new seed, one-file compiler
+allowlist plus 18 unchanged module pins, all eight stdlib hashes unchanged,
+the fixed point, and workload/compiler `--check`, with fire-on-fault arms
+including the three polling-timeout guard arms on scratch copies of
+`benchmarks/compiler/run.sh`, `benchmarks/workloads/run.sh`, and
+`current/test/dir_walk_extended.py`; K12b checks the
+structural guard positive on `expr_interp` (`genGroup` 2 calls to `mkWord` from
+the two `irem` arguments), `json_filter` (`jExpect`/`jHex4` no `jb` calls,
+`jStrGo` only its `jHex4` call, `jb` defn remains), and the k12 probe, a
+parent-k11 before-failing arm, three fault compilers (new rule disabled,
+purity bypassed, exactly-once bypassed), and compiler benchmark policy; K12c
+checks probe parent/child compile/run parity, k11/k10/k9/k8 probe and five
+workload output parity, compiled-probe Valgrind cleanliness, interposer
+counts, exact/block/semantic parity, K9c 1% interposer bound, pinned
+compiler-binary Valgrind host skips (`70 errors from 14 contexts` on the k12
+probe for parent and child; inherited `74 errors from 14 contexts` on the k11
+probe and `133 errors from 17 contexts` on the k9 probe) with fault arms
+rejecting +1 error and +1 context, and corrupted/permissive fault compilers;
+K12d checks findings/docs/root/milestone/progress/workload policies positive
+(`rows=79`, `closure=3`, `F079` open, `tiers=66`, `k11_pins=50`, 51 current
+files, new seed, K12 arms) and ten fire-on-fault arms: the eight inherited
+fault arms plus two K12d outcome arms on scratch copies of `README.md` that
+reintroduce a `K12_STALE_OUTCOME_PHRASES` string (rejected with `carries stale
+pre-correction k12 outcome phrase:`) and remove the `K12_CORRECTED_OUTCOME_TOKENS`
+phrase (rejected with the missing-token diagnostic).
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh` and
+the policies, with preserved assertions and thresholds:
+
+- Current file count 50 -> 51, retained tiers 65 -> 66, parent seed
+  `tiers/talma_k11/frozen.clif`, current seed 1324308 bytes sha256
+  `4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`, current
+  unroll hash `ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`,
+  current-tier alias `talma_k11` -> `talma_k12`, `clif_A` size/hash
+  1323178/`4fa70ef5...`, K3a seed delta vs retained k2 46811 -> 58203, and exact
+  current lists add `test/k12_inline_probe.talma`.
+- Retained `tiers/talma_k11/` 50/50 copy identity and 50 pin rows added to the
+  inherited pin checks while retained `tiers/talma_k10/` 49/49 pins stay.
+- K11b before-failing call-emitting compiler arm uses retained
+  `tiers/talma_k10/frozen.clif` (no inliner), because parent
+  `tiers/talma_k11/frozen.clif` already satisfies the k11 simple-argument
+  guard; parent k11 before-failing is exercised on the k12 probe in K12b. The
+  disabled-inlining fault patch now patches `inlineArgsAllowed`.
+- K9c revert-sources arm reverts `current/lib/cmp/unroll.talma` to retained
+  `tiers/talma_k11/`, emits `tiers/talma_k11/frozen.clif`, and compares the
+  reverted k11 compiler probe output to the parent k11 compiler output instead
+  of the k8 parent output, because the k11 parent is an active inliner.
+- Compiler-benchmark policy restores the strict child-below-parent self-compile
+  ordering check (diagnostic `child self-compile median is not below the
+  same-session parent`); the `ordering_regression` fault arm swaps the record
+  row to child 0.188528 s above parent 0.185182 s (+1.81%, within the 10%
+  margin) and is rejected by that diagnostic, while the separate
+  `margin_regression` fault arm sets child 0.250000 s (+32.61%) and is
+  rejected by the per-row 10% margin check; fault-fixture count is 12.
+  Fault-fixture trees use retained `tiers/talma_k11/`.
+- X7a and D1a current self-emit declaration counts adapt for the five new
+  compiler helper functions in `unroll.talma`: function declarations 1194 ->
+  1199, function-token occurrences 1195 -> 1200, mangled source defn
+  declarations 942 -> 947, and `cmp_2funroll` declarations 45 -> 50; the
+  preserved X7a/D1a checks still assert exact counts and reject drift.
+- K12c corrupted-substitution fault compiler corrupts `substTerm`'s matched
+  substitution result to `(tLitInt 0)` (a valid Term) so the k12 probe's
+  single-parameter pure-argument sites change output/exit and the fault
+  compiler is rejected; the earlier `(loadI64 argv)` multi-parameter corruption
+  did not alter a single-parameter probe. K12c interposer counts are parent
+  `57883/1/57882/2089656` and child `57877/1/57876/2089352`.
+- Timing-instrument adaptation: `benchmarks/compiler/run.sh`,
+  `benchmarks/workloads/run.sh`, and `current/test/dir_walk_extended.py`
+  replace the timed-path polling timeout with a blocking `Popen` wait and a
+  one-shot 60 s `SIGALRM` watchdog; their protocol READMEs describe the
+  blocking wait. Static AST guards in `compiler_benchmark_policy.py` and
+  `workload_benchmark_policy.py` require the blocking instrument and reject
+  polling `timeout=`/sleep constructs, with positive and fire-on-fault arms;
+  `K4d` frozen pins update for the new compiler runner/README hashes;
+  `workload_benchmark_policy.py` updates the `benchmarks/compiler` baseline
+  tree digest to the new runner/README files; `K9b`/`K12b` fault counts update
+  from 11 to 12 for the restored ordering fault arm and 10% margin fault.
+- Policies/docs/root adaptations: `milestone_policy.py` adds k12 sections,
+  corrected tokens, and `k11_pins=50`, with `PROGRESS_OUTCOMES` updated for
+  corrected `T-W1` not met and `T-D3` met; `docs_policy.py` adds
+  `K12_DOC_TOKENS` for the nine current-facing docs; `tools/root_hygiene.py`
+  adds active `talma_k11` (66 tiers) and k12 README tokens; every inherited
+  assertion, threshold, parity check, and hash remains active.
+
+## Instrument correction and timing-instrument fix evidence
+
+`(measured)` The committed pre-correction runners used `subprocess.run(...,
+timeout=TIME_CAP)` on the timed path; CPython 3.14.11 `Popen._wait(timeout=...)`
+polls with `time.sleep(delay)` up to 50 ms. Sleep-control measurements with that
+old instrument on `hakim-linux` were: nominal 0.160 s -> 0.2140, 0.2139,
+0.2139 s; 0.165 s -> 0.2139, 0.2139, 0.2138 s; 0.180 s -> 0.2138, 0.2140,
+0.2139 s; 0.195 s -> 0.2138, 0.2138, 0.2137 s (three runs each), showing the
+~50 ms grid. The corrected instrument replaces the timed path with a blocking `Popen`
+wait (`subprocess.Popen`; `proc.wait()` when no pipe is requested,
+`proc.communicate()` with no timeout argument when a pipe is requested) and a
+one-shot 60 s `SIGALRM` watchdog via `signal.setitimer(ITIMER_REAL, 60)` that
+kills the child and raises the timeout diagnostic on expiry, with no timeout
+polling; `RLIMIT_AS` and `RLIMIT_CPU`
+caps, nonzero-exit diagnostics, `--check` no-timing/no-write behavior, output
+equality before timing, peak-RSS `os.fork`/`os.wait4` passes, interposer
+passes, quiet checks, and record formats are preserved. Sleep controls with the
+corrected instrument in the same session: 0.160 s -> 0.1667, 0.1663, 0.1669 s;
+0.165 s -> 0.1722, 0.1717, 0.1721 s; 0.180 s -> 0.1869, 0.1866, 0.1870 s;
+0.195 s -> 0.2027, 0.2020, 0.2022 s, with the grid absent and the ~6-7 ms
+offset from Python process start. Corrected empty-process floors: compiler
+benchmark 0.000862 s, workload before 0.000818 s and after 0.000820 s, extended
+`dir_walk` before 0.000822 s median / 0.000694 s min and after 0.000813 s
+median / 0.000759 s min. Repeated same-binary compiler benchmark sessions gave
+child self-compile medians 0.185182, 0.185279, and 0.184384 s (parent 0.188528,
+0.189208, 0.189532 s); the committed record run variance is 4.002e-06 s^2 over
+N=9 (min 0.182352 s, max 0.188989 s). Falsifier: a control measured at the same
+nominal sleep as another but outside the process-start offset, or any
+reintroduced polling `timeout=` wait.
+
+`(measured)` Deterministic static guards in
+`current/test/compiler_benchmark_policy.py` and
+`current/test/workload_benchmark_policy.py` parse the embedded Python of the
+runners and the full `current/test/dir_walk_extended.py`, reject
+`subprocess.run(..., timeout=...)`, `.wait(...)`/`.communicate(...)` with
+arguments or timeout keywords, and `sleep` calls, and require `Popen`,
+`signal.setitimer`, `signal.signal`, `_alarm_handler` with `kill`, a blocking
+`wait`/`communicate`, `run_capped`, and `time.perf_counter` with `TIME_CAP =
+60`. Gate arm K12a runs positive checks with `polling_guard=ok` on scratch
+baselines and three fire-on-fault arms that reintroduce the polling
+`subprocess.run(..., timeout=TIME_CAP)` wait in scratch copies of
+`benchmarks/compiler/run.sh`, `benchmarks/workloads/run.sh`, and
+`current/test/dir_walk_extended.py`; all three are rejected with the
+`polling-timeout guard failed: subprocess.run with timeout=` diagnostic. No
+wall-clock value becomes a CI assertion and no timing run is added to CI.
+Protocol wording in `benchmarks/compiler/README.md` and
+`benchmarks/workloads/README.md` describes the blocking wait and one-shot
+watchdog.
+
+## Retained optimization preservation and final fixed point
+
+`(measured)` The 935b5c4 bounded short-circuit change in
+`current/lib/cmp/unroll.talma` was checked against a scratch compiler built from
+the pre-optimization k12 seed `git show
+46c58096ca0186e8934c205e3350804dfe49bae9:current/frozen.clif` (1323570 bytes,
+sha256 `9c46936c544417d410b58702b48b2e33cd92b09f802cc46f0b224b6f6b613de5`,
+recorded as the pre-optimization reference at that commit). Emitted CLIF from
+that pre-optimization compiler and from the final child compiler built from
+`current/frozen.clif` was byte-identical (`cmp` exit 0) for
+`current/test/k12_inline_probe.talma` (`8b4fe1842a8dd036...`),
+`k11_inline_probe.talma`, `k10_dir_walk_probe.talma`, `k9_compiler_probe.talma`,
+`k8_compiler_probe.talma`, and all five workload sources (`literal_search`,
+`dir_walk`, `json_filter`, `expr_interp`, `sort_map`); the k12 and k11 probes
+also matched in stdout and exit 0. The optimization is retained; it changes
+only evaluation order of eligibility predicates in `unroll.talma` and does not
+add helper definitions.
+
+`(measured)` Final fixed point from parent `tiers/talma_k11/frozen.clif`
+(1312916 bytes, sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`): `P` emits
+`clif_A` 1323178 bytes sha256
+`4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975`; `A` built
+from `clif_A` emits `clif_B` 1324308 bytes sha256
+`4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3`; `B` built
+from `clif_B` emits `clif_C` equal to `clif_B` (`cmp` exit 0); `clif_B ==
+current/frozen.clif` (`cmp` exit 0); `cmp clif_A clif_B` exits 1; `A` and `B`
+self-emit equal the seed. `current/lib/cmp/unroll.talma` sha256 is
+`ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5`;
+`current/src/compiler.talma` keeps
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`; the other 18
+compiler modules and all eight stdlib modules are byte-identical to
+`tiers/talma_k11/`. The optimized source adds no helper definitions, so the
+X7a/D1a self-emit declaration counts stay at the recorded k12 values
+(declarations 1199, function-token occurrences 1200, mangled source defn
+declarations 947, `cmp_2funroll` declarations 50). Falsifier: any `cmp`
+difference in `clif_B == clif_C == current/frozen.clif`, any self-emit
+difference, or any emitted probe/workload CLIF difference from the
+pre-optimization reference.
+
+## Corrected compiler benchmark and T-C outcomes
+
+`(measured)` `current/COMPILER_BENCHMARK.md` was regenerated under the corrected
+instrument with `bash benchmarks/compiler/run.sh --parent-seed
+tiers/talma_k11/frozen.clif --out current/COMPILER_BENCHMARK.md` (quiet host,
+N=9, one warm-up, 4 GB vmem and 60 s watchdog caps, output equality before
+timing). Parent self-compile median 0.188528 s, child 0.185182 s, delta
+-0.003347 s (-1.78%), strict child-below-parent check passes; child min
+0.182352 s, max 0.188989 s, variance 4.002e-06 s^2; empty-process floor
+0.000862 s. Peak RSS parent 115324 KiB, child 115580 KiB (+0.22%); malloc
+2428778 to 2429868 (-0.05%); free 55 to 55 (0.00%); live 2428723 to 2429813
+(-0.05%); requested bytes 87087712 to 87115656 (+0.03%). Scaling fixture
+medians parent -> child: single M=250 0.005323 -> 0.005251 s (-1.37%), single
+M=500 0.012693 -> 0.012742 s (+0.38%), single M=1000 0.036170 -> 0.035504 s
+(-1.84%), modules K=10 0.005283 -> 0.005366 s (+1.56%), modules K=20 0.010579
+-> 0.010114 s (-4.39%), modules K=40 0.026815 -> 0.026784 s (-0.12%); every
+matched delta is within the pre-stated 10% margin. Corrected T-C outcomes:
+`T-C1` met (0.185182 s at or below 0.550 s), `T-C2` met (115580 KiB at or
+below 140000 KiB), `T-C3` not met (live 2429813 above 1000), `T-C4` not met
+(free 55 below 3600000), `T-C5` met (87115656 bytes at or below 100000000).
+`F049`/`F070` process-lifetime buffers keep `T-C3`/`T-C4` not met; owner
+later compiler-buffer release tier, trigger that tier's buffer ownership/free
+work, closure criterion live at or below 1000 and free at or above 3600000
+under the protocol, falsifier measured live above 1000 or free below 3600000
+under the protocol.
+
+## Corrected workload measurements and T-W outcomes
+
+`(measured)` Same-session before (`tiers/talma_k11/frozen.clif`) and after
+(`current/frozen.clif`) runs under the corrected instrument at the largest
+size per workload, N=9, one warm-up, quiet host, output equality `cmp` exit 0
+at all three sizes before timing, caps 4 GB compile / 32 GB run vmem and 60 s
+watchdog; floor before 0.000818 s, after 0.000820 s. Talma before -> after
+(min, median, variance in s^2): `literal_search` 256000000 bytes 0.184582,
+0.185711, 3.050e-07 -> 0.184867, 0.186682, 7.357e-07 (C-O0 0.229221, C-O2
+0.091662, Rust 0.199965; T/C-O2 2.04x, T/Rust 0.93x, peak RSS 251436 KiB);
+`dir_walk` 16384 files 0.011121, 0.011345, 5.490e-08 -> 0.011236, 0.011662,
+2.955e-07 (C-O0 0.009671, C-O2 0.009539, Rust 0.011252; T/C-O2 1.22x, T/Rust
+1.04x, peak RSS 16448 KiB); `json_filter` 1600000 records 0.196160, 0.201112,
+5.711e-06 -> 0.135105, 0.138698, 2.829e-06 (C-O0 0.243927, C-O2 0.071047,
+Rust 0.050185; T/C-O2 1.95x, T/Rust 2.76x, peak RSS 107232 KiB);
+`expr_interp` 8000000 groups 0.132563, 0.133734, 3.175e-07 -> 0.084116,
+0.085256, 2.615e-07 (C-O0 0.167516, C-O2 0.091642, Rust 0.099192; T/C-O2
+0.93x, T/Rust 0.86x, peak RSS 501508 KiB); `sort_map` 3200000 elements
+0.270628, 0.272898, 5.765e-06 -> 0.271442, 0.273971, 2.011e-05 (C-O0 0.410283,
+C-O2 0.256466, Rust 0.259778; T/C-O2 1.07x, T/Rust 1.05x, peak RSS 26432 KiB).
+Outputs at all sizes matched the previous records: `literal_search` `16000000
+3907 123 31254480177`, `64000000 15625 123 499969921875`, `256000000 62500 123
+7999879687500`; `dir_walk` `1024 40 50200`, `4096 40 200677`, `16384 40
+802777`; `json_filter` `9100 8082`, `36400 16383`, `145600 39028`;
+`expr_interp` `4000001 53625`, `16000001 62425`, `64000001 29913`; `sort_map`
+`200000 6553549456 54816`, `800000 26214019037 7213`, `3200000 104856099188
+14716`. Corrected T-W outcomes (all use the committed pre-stated goals):
+`T-W1` not met (median 0.186682 s at or below 0.250 s and T/Rust 0.93x at or
+below 1.25x, but T/C-O2 2.04x above 2.00x by 0.04x; owner later stdlib/compiler
+literal-scan optimization tier, trigger named consumer need for faster literal
+search, closure criterion T/C-O2 at or below 2.00x with median at or below
+0.250 s, T/Rust at or below 1.25x, output equality, falsifier measured T/C-O2
+above 2.00x under the protocol); `T-W2` met (median 0.011662 s at or below
+0.020 s, T/C-O2 1.22x and T/Rust 1.04x at or below 1.25x); `T-W3` not met
+(median 0.138698 s above 0.080 s by 0.058698 s, T/C-O2 1.95x above 1.25x by
+0.70x, T/Rust 2.76x above 1.50x by 1.26x; owner later workload/stdlib or JSON
+data-structure tier, trigger named consumer need for JSON parsing throughput,
+closure criterion measured median at or below 0.080 s with both ratios at or
+below goals and output equality, falsifier measured median above 0.080 s or
+either ratio above goal under the protocol); `T-W4` met (median 0.085256 s at
+or below 0.130 s, T/C-O2 0.93x and T/Rust 0.86x at or below 1.10x);
+`T-W5` not met (median 0.273971 s at or below 0.280 s, but T/C-O2 1.07x above
+1.05x by 0.02x and T/Rust 1.05x (1.0546x) above 1.05x by 0.0046x; owner later
+array/sort or allocation tier, trigger named array/allocation optimization
+scope, closure criterion measured median at or below 0.280 s with both ratios
+at or below 1.05x and output equality, falsifier measured median above 0.280 s
+or either ratio above 1.05x under the protocol).
+
+## Corrected extended dir_walk and T-D outcomes
+
+`(measured)` Corrected N=21 extended `dir_walk` at 16384 files, output `16384
+40 802777` and `cmp` exit 0 before timing. Before (`tiers/talma_k11/frozen.clif`):
+Talma min 0.011075, median 0.011506, max 0.012027, variance 6.905e-08 s^2, peak
+RSS 15600 KiB; C-O0 median 0.009655, C-O2 0.009600, Rust 0.011273; ratios
+T/C-O0 1.19x, T/C-O2 1.20x, T/Rust 1.02x; floor min 0.000694, median 0.000822,
+max 0.001097, variance 5.831e-09 s^2; floor separation 13.99x median / 16.58x
+min. After (`current/frozen.clif`): Talma min 0.010965, median 0.011416, max
+0.013136, variance 2.046e-07 s^2, peak RSS 15708 KiB; C-O0 median 0.009640,
+C-O2 0.009694, Rust 0.011098; ratios T/C-O0 1.18x, T/C-O2 1.18x, T/Rust
+1.03x; floor min 0.000759, median 0.000813, max 0.001003, variance 3.459e-09
+s^2; floor separation 14.04x median / 15.04x min. Corrected T-D outcomes:
+`T-D1` met (median 0.011416 s at or below 0.020 s), `T-D2` met (T/C-O2 1.18x
+and T/Rust 1.03x at or below 1.25x), `T-D3` met (14.04x floor median at or
+above 10x; no remaining gap). Falsifier for all three: measured N=21 median
+above 0.020 s, either ratio above 1.25x, or median below 10x the N=21
+empty-process floor under the protocol.
+
+Pinned `tiers/talma_k11/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k11/BOTTLENECK_RESULTS.md
+0daaccc744c15f391e734a7a13f94ca37a19ed0f9ea4e354b35b0a9e50eb701c  tiers/talma_k11/COMPILER_BENCHMARK.md
+dd5f47251385a2cad32a3a405d012726cccb73864dd5d99c424dd2a3d7b2a469  tiers/talma_k11/FREEZE_READINESS.md
+b3b1fb01f7707c07bd34c9abb545ffade631bc653b14462791e6eb084c825f0f  tiers/talma_k11/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k11/check-docs.sh
+6a429eace46a4d0a7c347e058d29e74d8cc4095198972519dd43ee048aac04b8  tiers/talma_k11/check-step.sh
+17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894  tiers/talma_k11/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k11/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k11/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k11/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k11/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k11/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k11/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k11/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k11/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k11/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k11/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k11/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k11/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k11/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k11/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k11/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k11/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k11/lib/cmp/types.talma
+6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9  tiers/talma_k11/lib/cmp/unroll.talma
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k11/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k11/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k11/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k11/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k11/test/closure_policy.py
+35161e96a581f3a0ef471ec54451dcf4f665d7d81036089916de34ee3aa7ae7f  tiers/talma_k11/test/compiler_benchmark_policy.py
+bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167  tiers/talma_k11/test/dir_walk_extended.py
+813e8c6b5fc76272c1d14d7ba4ab3ca4d954414d723b04783cee20b453a9df2e  tiers/talma_k11/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k11/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k11/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k11/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k11/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k11/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k11/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k11/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k11/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k11/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k11/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k11/test/k10_dir_walk_probe.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k11/test/k11_inline_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k11/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k11/test/k9_compiler_probe.talma
+f6b91ae2312b36d6133929192aced85c68105acb40f523b41e0dc65a0da1696b  tiers/talma_k11/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k11/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k11/test/workload_benchmark_policy.py
+```
+
+---
+
+# talma_k11 freeze-readiness: bounded compiler post-RC leaf-call inlining
+
+Built from `tiers/talma_k10/frozen.clif` (1281727 bytes, sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`). The
+tier rotates `talma_k10` into retained `tiers/talma_k10/` with 49 files and
+copy identity 49/49, keeps 50 files in `current/`, and adds gate arms `K11a`,
+`K11b`, `K11c`, and `K11d`. Baseline commit on `main` is
+`7b427439cc472341db1d8dc7f2539a58822cee54`; `tiers/` holds 65 previous
+retained tiers. The two changed compiler files are
+`current/src/compiler.talma` (sha256
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`, 5271
+bytes) and `current/lib/cmp/unroll.talma` (sha256
+`6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9`, 27819
+bytes); the other 17 compiler modules and all eight stdlib modules stay
+byte-identical to `tiers/talma_k10/`. The new probe is
+`current/test/k11_inline_probe.talma` (sha256
+`6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382`);
+its expected stdout is the 11-byte stream `K11 PROBE\n\0` with trailing NUL
+and exit 0.
+`current/frozen.clif` is 1312916 bytes sha256
+`17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`; fixed
+point: `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif`, A/B
+self-emit equal the seed, and `clif_A` is 1330267 bytes sha256
+`5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8`; the
+k2 precedent values are clif_A 1273026 sha256
+`be682dc626301271a9dd1724b6b2cf3b4260abd3237f9f4bbfd96b81bde76937`, clif_B
+1266105 sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`. Target
+`T-W1` is met; `T-W3`, `T-W4`, `T-W5`, and `T-D3` remain not met with gaps,
+owners, triggers, and falsifiers in `docs/PERFORMANCE_PROGRESS.md`; `F079`
+stays open with `rows=79` and `closure=3`; `F049`/`F070` process-lifetime
+tradeoff keeps `T-C3`/`T-C4` not met. No timing threshold is asserted and no
+CI timing assertion is added. Rejected pre-RC design: pre-RC inlining ran before captureRewriteDefns and
+removed the call boundary before crwTermArgs inserted talmaIncRc; the compiler
+bridges drop-tracked Type/Term/Surface values through scalar i64 parameters,
+so the removed call exposed an early drop via placeDeadDrop -> paramDropOwned
+-> crwDefns. The minimal applyI64Fn/FnType closure-call reproducer compiled
+with parent A exit 0; child B exited 1 with `tier11: 1:1: callee expression is
+not a function type`, and Valgrind on B added `Invalid read of size 4` in
+tcCallIndirect (11 errors/5 contexts versus 10/4 on A). Post-RC placement
+avoids the defect because a drop-tracked argument needing talmaIncRc wrapping
+is a call term excluded by the simple-argument rule, and simple arguments lose
+no call-boundary RC increment. Rejected-design owner: `compiler/RC ownership
+tier`; trigger: any future pre-RC call-site inliner or any change removing
+call-boundary RC increment for drop-tracked arguments; falsifier: a compiler
+build that inlines a call whose drop-tracked argument needs talmaIncRc
+wrapping or loses that wrapper, failing the minimal applyI64Fn/FnType
+reproducer with exit 1 `callee expression is not a function type` and
+Valgrind invalid read in tcCallIndirect. Fixed-point adaptation follows the
+k2 precedent: clif_A != clif_B and clif_B == clif_C == current/frozen.clif.
+
+## Gate evidence and inherited adaptations
+
+`(measured)` Final-head local gate: `/usr/bin/time -p bash current/check-step.sh`
+exits 0 with final line `all checks passed (.clif size: 1312916 bytes)` and
+`real 269.11` s against the recorded k10 local 264.49 s (+4.62 s, at or below
+the 30 s local addition target); `bash current/check-docs.sh` exits 0. CI run
+`51302497115` for head `c4f6efd78ef1d8de2c6c094bb389ded5e92beab1` passed
+`check` 674 s (09:52:00Z–10:03:14Z) and `platform-arm64` 104 s
+(09:51:58Z–09:53:42Z), both below the 960 s and 720 s 80% ceilings.
+
+`(derived)` Inherited gate adaptations recorded in `current/check-step.sh`:
+
+- Nonempty-only parent/child CLIF pair checks were removed; inherited exact
+  identity uses `k11_exact_clif_check` (`cmp -s`), T23/K9 target-function
+  identity uses `k11_block_equal` for `mapInc`, `boxlen`, `depth`, `fib`,
+  `sumTo`, `boxVal`, and `pairSum`, and fixtures whose full CLIF changes under
+  active inlining use compile/assemble/link/run exit-and-stdout parity via
+  `k11_semantic_parity_clif` (M1a, M1j, and K9a divergent cases). K9a uses
+  exact `cmp -s` when parent k8 and child k11 CLIF match and compiled run
+  parity otherwise; 25/25 parity cases pass.
+- Fire-on-fault arms reject mutated exact identity, target-block equality,
+  semantic parity, K9 probe block equality, and K8 probe exact identity, each
+  with its diagnostic.
+- K9c tightens the child interposer bound to 1% over parent for malloc count
+  and requested bytes, with two fire-on-fault arms rejecting +1.1%; compiler
+  binary Valgrind host skip is pinned to `ERROR SUMMARY: 133 errors from 17
+  contexts` for both parent and child (or exact `0 errors from 0 contexts`
+  for both), with fault arms rejecting 134 errors and 18 contexts.
+- K9c revert-sources compiles reverted k11 changed sources
+  (`current/src/compiler.talma` and `current/lib/cmp/unroll.talma` replaced
+  from `tiers/talma_k10/`) with the retained k10 parent compiler, asserts
+  byte-identical `tiers/talma_k10/frozen.clif`, inequality with
+  `current/frozen.clif`, probe parity, and rejection by allowlist and exact
+  seed guards.
+- Policy/count/token adaptations: current exact 50-file list; retained
+  `tiers/talma_k10/` 49/49 copy identity and 49 pins; 65 previous retained
+  tiers; seed 1312916 bytes sha256
+  `17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894`; k11
+  two-file compiler allowlist (`current/src/compiler.talma`, `current/lib/cmp/unroll.talma`)
+  plus 17 unchanged module hashes; all eight stdlib hashes unchanged;
+  `clif_A != clif_B` with `clif_B == clif_C == current/frozen.clif` and A/B
+  self-emit equal to seed; `k10_pins=49`; `tiers=65`; and K8a/K10a log
+  messages updated to the actual k11 seed, allowlist, and fixed-point
+  properties.
+
+Pinned `tiers/talma_k10/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k10/BOTTLENECK_RESULTS.md
+2a45160aa8c4d75b0c8a5ca8513f7ace9e1f22a94b03791285f6a6cea62031e7  tiers/talma_k10/COMPILER_BENCHMARK.md
+44c6584c721b1f1cacd06e3cfe72dbf08715aa4b937e640887a95be166f63df4  tiers/talma_k10/FREEZE_READINESS.md
+d81327c11d4ba6ff59ea82a394601eeaa6e4e76691aa9ff1a259f0c902b77d5a  tiers/talma_k10/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k10/check-docs.sh
+21445efcbc7219e5a0b0c78d31e9679a1c238d8ab06f5bfe43e9dd235532f63b  tiers/talma_k10/check-step.sh
+41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e  tiers/talma_k10/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k10/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k10/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k10/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k10/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k10/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k10/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k10/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k10/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k10/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k10/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k10/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k10/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k10/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k10/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k10/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k10/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k10/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k10/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k10/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k10/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k10/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k10/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k10/test/closure_policy.py
+567eb16547e3ba49266c7b1dfee2f19818cec9619115f56e635cfdf73adb0aad  tiers/talma_k10/test/compiler_benchmark_policy.py
+bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167  tiers/talma_k10/test/dir_walk_extended.py
+bc4951ea4b3f4e741c6d9c5e7c9d50f4b7d1e288a747fac336157eb5b5e2e46b  tiers/talma_k10/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k10/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k10/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k10/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k10/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k10/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k10/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k10/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k10/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k10/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k10/test/findings_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k10/test/k10_dir_walk_probe.talma
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k10/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k10/test/k9_compiler_probe.talma
+924d6f735cdefce3c92bcb5810fdca4844e3a8696eae8f7f67c8dbd6ffd2fe77  tiers/talma_k10/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k10/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k10/test/workload_benchmark_policy.py
+```
+
+# talma_k10 freeze-readiness: bounded stdlib dir_walk direct-load/store optimization
+
+Built from retained `tiers/talma_k9/frozen.clif`; inherited s1-s4, m1-m8,
+c1-c7, o1-o6, r1-r10, x1, l1, x2-x7, d1, h1-k9 gates, model corpus, old-root
+hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green
+on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and
+`current/FREEZE_READINESS.md`. The tier rotates `talma_k9` to retained
+`tiers/talma_k9/` (48 files, copy identity 48/48; 64 previous retained tiers in
+the current map), optimizes only `stdlib/lib/std/dir.talma`,
+`stdlib/lib/std/path.talma`, and `stdlib/lib/std/stat.talma` by removing
+per-byte helper calls in copy and NUL-scan loops, keeps compiler source and
+`current/frozen.clif` byte-identical to `tiers/talma_k9/` (20/20 identity,
+seed delta 0; current tree 49 files), adds
+`current/test/k10_dir_walk_probe.talma`, updates
+`docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and
+`docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K10a`, `K10b`, `K10c`,
+and `K10d`. The current tree has 49 files; `tiers/` holds 64 previous retained
+tiers. Retained `talma_k1` through `talma_k9` gates and inherited `K1a`-`K1f`,
+`K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, `K5a`-`K5c`, `K6a`-`K6d`, `K7a`-`K7d`,
+`K8a`-`K8d`, and `K9a`-`K9d` arms stay green; `STATE.md` is not edited and no
+gate assertion reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+## Baseline, rotation, and current facts
+
+`(measured)` Baseline on `main` `459a619c32fdbaac05dbba304fa39a6b7ac9065e`:
+`current/` is `talma_k9` with 48 files, `current/frozen.clif` is 1281727 bytes
+with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`,
+`tiers/` has 63 retained tiers and no `tiers/talma_k9/`, and
+`docs/FINDINGS.md` has `rows=79` and `closure=3` with open `F079`.
+
+`(derived)` The new retained tier is `tiers/talma_k9/`, a byte-identical copy
+of baseline `current/` (48 files, same modes, copy identity 48/48, 48 pinned
+sha256 rows). The new current tier is `talma_k10` at `current/` with 49 files:
+the 48 copied files with updated records, policies, and gates plus
+`current/test/k10_dir_walk_probe.talma`. `tiers/` holds 64 previous retained
+tiers. Falsifier: any copy byte, pin hash, file count, or seed byte differs.
+
+`(measured)` The bounded stdlib change edits only `stdlib/lib/std/dir.talma`
+sha256 `c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0`,
+`stdlib/lib/std/path.talma` sha256
+`2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e`, and
+`stdlib/lib/std/stat.talma` sha256
+`aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd`; the
+other five stdlib modules keep baseline hashes
+`fb625fb9ae1aaca289c56dbd06d5fd10179be6018311022373b96e8714dd31f8` (`args`),
+`23240caab31a6a20589cc394d92bec079d0367bf10d7ea50f2711b87705b6b8d` (`bytes`),
+`3712355acf7ed89c6074e4ffde0e645906cc0fe53370909d3d2ceb8c29cac21b` (`env`),
+`fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499` (`io`),
+and `1f231c90128dfb33d2fcaec62ae13a10d1fe66ed03ac1464ddef2d02ff6ee0e7` (`sys`).
+Exports, signatures, error codes, scratch buffer sizes (`dirPathScratch` 4096,
+`statPathScratch` 4096, `statStructScratch` 144), the one-cell 48-byte `Stat`
+carrier, and allocation behavior are unchanged. Falsifier: any other stdlib
+module changes, any contract check fails, or `K10b` finds a per-byte helper
+call in the hot loops.
+
+`(measured)` Compiler source and seed are byte-identical to `tiers/talma_k9/`:
+nineteen compiler sources plus `current/frozen.clif` match 20/20, seed delta 0,
+`current/frozen.clif` 1281727 bytes sha256
+`41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, and
+`clif_A == clif_B == clif_C == current/frozen.clif` (`cmp` exit 0).
+`(derived)` Parent-versus-child compiler benchmark delta is 0 by copy identity;
+falsifier: any compiler source or seed byte difference, any emitted CLIF sha
+difference, or any measured matched-metric delta above 0. No compiler
+benchmark timing rerun is needed.
+
+`(measured)` Before and after `dir_walk` N=9 at 16384 files: Talma median
+0.032215 s before and 0.016018 s after (`-50.28%`), C-O0 0.016092 s to
+0.016098 s, C-O2 0.016098 s to 0.016028 s, Rust 0.016100 s to 0.016090 s;
+T/C-O2 2.00x to 1.00x, T/Rust 2.00x to 1.00x; output equality
+`16384 40 802777`; peak RSS 16304 to 16456 KiB; floor 0.001811 s to
+0.001783 s. Extended N=21 at 16384 files: Talma median 0.032218 s before and
+0.016682 s after (`-48.22%`), C-O0 0.016084 s to 0.016363 s, C-O2 0.016052 s
+to 0.015843 s, Rust 0.016086 s to 0.015900 s; T/C-O2 2.01x to 1.05x, T/Rust
+2.00x to 1.05x; output equality `cmp` exit 0; floor median 0.001805 s to
+0.001851 s. Target outcomes: `T-W2` met, `T-D1` met (N=21 median 0.016682 s at
+or below 0.020 s), `T-D2` met (1.02x and 1.05x at or below 1.25x), `T-D3` not
+met because 0.016682 s is 9.01x floor median, below the 10x goal; remaining
+gap 0.001828 s to 0.018510 s, owner later workload/instrument tier, trigger
+floor-separation re-evaluation or larger-size protocol, falsifier measured
+N=21 median below 10x the N=21 empty-process floor.
+
+Pinned `tiers/talma_k9/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k9/BOTTLENECK_RESULTS.md
+2a45160aa8c4d75b0c8a5ca8513f7ace9e1f22a94b03791285f6a6cea62031e7  tiers/talma_k9/COMPILER_BENCHMARK.md
+79e054f8df10db6ae82432e2ec8c341d1819039ff057248e5c5dda231067582f  tiers/talma_k9/FREEZE_READINESS.md
+05779b084767721a71680eb0e602c91d85ba4abac1be509d1bf448b5f1944e44  tiers/talma_k9/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k9/check-docs.sh
+932e584fa8451e8819365902ecff21ba941789150375668c2d0e57ee5321c6ec  tiers/talma_k9/check-step.sh
+41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e  tiers/talma_k9/frozen.clif
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k9/lib/cmp/base.talma
+afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79  tiers/talma_k9/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k9/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k9/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k9/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k9/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k9/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k9/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k9/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k9/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k9/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k9/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k9/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k9/lib/cmp/rc.talma
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k9/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k9/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k9/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k9/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k9/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k9/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k9/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k9/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k9/test/closure_policy.py
+567eb16547e3ba49266c7b1dfee2f19818cec9619115f56e635cfdf73adb0aad  tiers/talma_k9/test/compiler_benchmark_policy.py
+bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167  tiers/talma_k9/test/dir_walk_extended.py
+3d93566d2e9fb5ed16763fc0fbe62dae7c03105c1ce0f3653dfff8062b5883b9  tiers/talma_k9/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k9/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k9/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k9/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k9/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k9/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k9/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k9/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k9/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k9/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k9/test/findings_policy.py
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k9/test/k8_compiler_probe.talma
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k9/test/k9_compiler_probe.talma
+7b823f84d019b3887729cd0fd914cbf9e569092e32efcfed76e9430d2916bc32  tiers/talma_k9/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k9/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k9/test/workload_benchmark_policy.py
+```
+
+## Probe, helper, and gate evidence
+
+`(measured)` `current/test/k10_dir_walk_probe.talma` (sha256
+`9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82`) has
+expected stdout `K10 PROBE\n` (10 bytes) and exit 0; compiled CLIF is 97489
+bytes sha256
+`8f7987af13e5593f3a10a447931e9dd87a3c138b366b2e1eaeab34354ae1c417`; compiled
+probe Valgrind reports `ERROR SUMMARY: 0 errors from 0 contexts` with 4 allocs
+and 4 frees (192 bytes); interposer compile counts are
+162802/1/162801/5800152; the compiler-binary Valgrind host skip names the
+unchanged pre-existing compiler field-read pattern and `F049`/`F070`
+process-lifetime buffers while the compiled probe arm stays clean. Two fault
+stdlibs (corrupted `pathCopyRange` destination offset and dropped `dirOpen`
+NUL check) compile, link, and run, and each fails the probe's expected
+output/exit. The structural guard `K10b` checks 13 hot functions for direct
+`load.i8`/`store.i8` and no per-byte calls; the baseline-style helper-call
+stdlib and a single reverted loop both compile and are rejected.
+
+## Fire-on-fault and gate evidence
+
+Gate arms `K10a`, `K10b`, `K10c`, and `K10d` land in `current/check-step.sh`
+with inherited assertions kept and expected-count/header/stdlib-hash
+adaptations recorded: current file count 48 -> 49 in K2a through K10a and exact
+lists in K7a/K8a/K9a/K10a add `test/k10_dir_walk_probe.talma`, root-hygiene
+tier count 63 -> 64 in K2f/K3f/K4d/K5c/K6d/K7d/K8d/K9d/K10d, current-tier
+aliases `talma_k9` -> `talma_k10`, parent seed `tiers/talma_k9/frozen.clif`,
+old-stdlib hash checks in 24 inherited blocks plus the O3A old-root block
+updated to the three new pinned hashes while the five unchanged module hashes
+stay baseline, and `M3b` path fault seds adapted to the direct-load expressions
+with the same assertions. K10a has six fire-on-fault arms (extra current file,
+missing current file, changed compiler source, changed seed, unexpected stdlib
+change including `env.talma` and extra module, retained k9 pin drift). K10b has
+positive dir_walk/probe structural checks, before-failing baseline-style
+helper-call stdlib compiled and rejected, and fire-on-fault single reverted
+loop compiled and rejected. K10c has probe compile/run/Valgrind/interposer,
+dir_walk outputs `1024 40 50200` and `16384 40 802777`, and two fault stdlibs
+compiled, linked, run, and rejected. K10d has findings/docs/root/milestone/
+progress/workload positive and eight fire-on-fault arms (wrong `F079` status,
+mutated progress value, mutated target outcome, mutated baseline value,
+forbidden role token, stale token, mutated frozen record pin, root layout
+token). R1/R2/R10 old-root manifest checks and R10/X/L/D closure validator
+invocations use scratch copies of the frozen R1 manifest and R10 closure record
+with only the three updated stdlib hashes substituted; the frozen manifest,
+closure record, and R10_HASHES pins stay byte-identical. `(measured)` Local
+final gate: `/usr/bin/time -p bash current/check-step.sh` exits 0 with final
+line `all checks passed (.clif size: 1281727 bytes)` and `real 264.49` s
+against the recorded k9 local `260.01` s (+4.48 s, at or below the 30 s local
+addition target); `bash current/check-docs.sh` exits 0 and reports
+`real 0.32` s. `bash benchmarks/compiler/run.sh --check` exits 0 with
+self-compile CLIF equal to seed and fixture two-run equality; `bash
+benchmarks/workloads/run.sh --check` exits 0 with `workloads=5 sizes=3
+output=byte-equal no timing performed no record written`. `(derived)`
+Projection from observed post-merge main merge `check` 485 s
+(05:35:27Z–05:43:32Z) plus 4.48 s is 489.48 s, below the 13-minute (780 s)
+projected target and the 16-minute (960 s) 80% ceiling; `platform-arm64`
+107 s (05:35:26Z–05:37:13Z) plus under one second of static docs work stays
+far below the 12-minute (720 s) ceiling; the docs-only ledger fast path stays
+at 7 s check and 6 s platform-arm64. No timing run occurs in CI and no timing
+threshold is asserted.
+
+# Historical talma_k9 snapshot
+
+# talma_k9 freeze-readiness: bounded compiler hot-accessor and call-overhead reduction
+
+Built from retained `tiers/talma_k8/frozen.clif`; inherited s1-s4, m1-m8, c1-c7, o1-o6, r1-r10, x1, l1, x2-x7, d1, h1-k8 gates, model corpus, old-root hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and `current/FREEZE_READINESS.md`. The tier rotates `talma_k8` to retained `tiers/talma_k8/` (47 files, copy identity 47/47; 63 previous retained tiers in the current map), changes the four allowed compiler modules `current/lib/cmp/base.talma`, `current/lib/cmp/borrow.talma`, `current/lib/cmp/reuse.talma`, and `current/lib/cmp/types.talma`, regenerates `current/frozen.clif` to 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`, adds `current/test/k9_compiler_probe.talma`, updates `docs/PERFORMANCE_PROGRESS.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K9a`, `K9b`, `K9c`, and `K9d`. The current tree has 48 files; `tiers/` holds 63 previous retained tiers. Retained `talma_k1` through `talma_k8` gates and inherited `K1a`-`K1f`, `K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, `K5a`-`K5c`, `K6a`-`K6d`, `K7a`-`K7d`, and `K8a`-`K8d` arms stay green; `STATE.md` is not edited and no gate assertion reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command, instrument, conditions, and output; `(derived)` when it names premises and the step; `(hypothesis)` when it names the observation that would settle it. Load-bearing claims carry a falsifier.
+
+## Baseline, rotation, and current facts
+
+`(measured)` Baseline on `main` `f18a2f7d55120df8db69815e7fc100cdcaa9dfee`: `current/` is `talma_k8` with 47 files, `current/frozen.clif` is 1278610 bytes with sha256 `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, `tiers/` has 62 retained tiers and no `tiers/talma_k8/`, and `docs/FINDINGS.md` has `rows=79` and `closure=3` with open `F079`.
+
+`(derived)` The new retained tier is `tiers/talma_k8/`, a byte-identical copy of baseline `current/` (47 files, same modes, copy identity 47/47, 47 pinned sha256 rows). The new current tier is `talma_k9` at `current/` with 48 files: the 47 copied files with updated records, policies, gates, changed compiler source, and new seed, plus `current/test/k9_compiler_probe.talma`. `tiers/` holds 63 previous retained tiers. Falsifier: any copy byte, pin hash, file count, or seed byte differs.
+
+`(measured)` The bounded compiler change edits only the four allowed modules: `current/lib/cmp/base.talma` sha256 `d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6` (direct `listGet`, first-byte `sliceEq`, length-checked first-byte `sliceEqCstr`, and updated section 6 three-word raw list state-cell comment), `current/lib/cmp/borrow.talma` sha256 `afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79` (direct borrow-signature fields in hot lookup and fixpoint paths), `current/lib/cmp/reuse.talma` sha256 `daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711` (short-circuit GATE-B and direct `DefnEntry` reads), and `current/lib/cmp/types.talma` sha256 `26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb` (direct A4 `tagOf`/field reads and hot table lookups). `current/src/compiler.talma` keeps sha256 `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`; the other fourteen compiler modules stay byte-identical to `tiers/talma_k8/`. The K9a gate asserts the stage-3 final A4 layout (`layoutA4` 1, `readLayout` and `emitLayout` `layoutA4`) and the three-word raw list cell offsets. Emitted codegen rules and user-program codegen are unchanged; parent and child compilers emit byte-identical CLIF for both probes, the five workload sources, and the 18 fixture compiles. Falsifier: any other compiler source changes, a layout assertion fails, or any parent/child emitted CLIF differs.
+
+`(measured)` The fixed-point chain `P -> clif_A -> A -> clif_B -> B -> clif_C` from parent seed `tiers/talma_k8/frozen.clif` gives `clif_A == clif_B == clif_C == current/frozen.clif` (`cmp` exit 0); the new seed is 1281727 bytes with sha256 `41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e`. Parent and child self-compile benchmark:
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k8/frozen.clif --out current/COMPILER_BENCHMARK.md` on the same host/session with N=9, one warm-up, 4 GB vmem and 60 s compile caps, quiet host check, and 0.001781 s empty-process floor. Parent median 0.615349 s, child median 0.214759 s (min 0.214512 s, max 0.214906 s, variance 1.127e-08 s^2), -65.10%; peak RSS 110696 KiB (-0.02%); interposer malloc/free/live/requested bytes 2320927/55/2320872/83488752 (+0.00% each); six scaling medians within -71.77% to -43.72%. Target outcomes: `T-C1` met (0.214759 s at or below 0.550 s), `T-C2` met (110696 KiB at or below 140000 KiB), `T-C5` met (83488752 bytes at or below 100000000 bytes), `T-C3` and `T-C4` not met under the unchanged process-lifetime `F049`/`F070` tradeoff; the bounded target at or below 0.620 s is met. No timing value is a threshold and no CI timing assertion is added. Evidence is in `current/COMPILER_BENCHMARK.md`, `current/FREEZE_READINESS.md`, and `docs/PERFORMANCE_PROGRESS.md`.
+
+`(derived)` The probe `current/test/k9_compiler_probe.talma` has expected stdout `K9 PROBE\n` (9 bytes) and exit 0, parent/child CLIF equality, interposer compile counts child not above parent (equal 55314/2/55312/1988912 recorded), compiled-probe Valgrind clean, and a named compiler-binary host skip with identical parent/child `133 errors from 17 contexts`. Gate arms `K9a`, `K9b`, `K9c`, and `K9d` cover rotation/pins/layout/parity, compiler benchmark policy and 10% margin, probe/interposer/Valgrind/fault compilers, and findings/docs/root/milestone/progress with fire-on-fault arms. No new primitive, compiler pass, workload source, or CI timing assertion is added; `docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3` with open `F079` and seven resolved `talma_k6` rows.
+
+Pinned `tiers/talma_k8/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k8/BOTTLENECK_RESULTS.md
+4c3adf0265c7679583e6d4adfcd91b6862f413808f7327449255eed7cee1ea90  tiers/talma_k8/COMPILER_BENCHMARK.md
+7d660f2a929a910dd710d4220765c0e02c9db9a3ae752d5e0c80b953be0cd850  tiers/talma_k8/FREEZE_READINESS.md
+76be275508d9ba3ffb0881a252242d285bfc153a7046ff9a02568ffe6639ad5e  tiers/talma_k8/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k8/check-docs.sh
+6df6872187659d15403b1adbd63285ba672dd0155925498dd39c946dba1cf8c1  tiers/talma_k8/check-step.sh
+fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c  tiers/talma_k8/frozen.clif
+5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4  tiers/talma_k8/lib/cmp/base.talma
+6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6  tiers/talma_k8/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k8/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k8/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k8/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k8/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k8/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k8/lib/cmp/lexer.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k8/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k8/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k8/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k8/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k8/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k8/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k8/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k8/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k8/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k8/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k8/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k8/test/bottleneck_policy.py
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k8/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k8/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k8/test/closure_policy.py
+2e725d9f3b843bc210e46e2fdfacf6656cae46ca60f7f34e372953a92642bdc7  tiers/talma_k8/test/compiler_benchmark_policy.py
+bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167  tiers/talma_k8/test/dir_walk_extended.py
+a0314c4da1e1c1321676a97b3ab91a6ab9e64ad3c89acd74336b5f2eb99fe7fe  tiers/talma_k8/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k8/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k8/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k8/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k8/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k8/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k8/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k8/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k8/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k8/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k8/test/findings_policy.py
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k8/test/k8_compiler_probe.talma
+0e3e9b7a3df02bca62fb03aa49f7c838894a37cba34bd83962f997dfd24c8143  tiers/talma_k8/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k8/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k8/test/workload_benchmark_policy.py
+```
+
+## Probe, helper, and gate evidence
+
+`(measured)` `current/test/k9_compiler_probe.talma` (sha256 `175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0`) has expected stdout `K9 PROBE\n` (9 bytes) and exit 0; parent and child CLIF are equal (29096 bytes, sha256 `d0f9cb1a0bb5f0e5119a42525ebcd66475178d74887f15f79af021d77bf0519b`); compiled binaries exit 0 and print the expected 10 bytes; interposer compile counts are equal parent/child 55314/2/55312/1988912 (child not above parent, equality recorded); Valgrind on the compiled probe reports `ERROR SUMMARY: 0 errors` with 5 allocs and 5 frees; compiler-binary Valgrind host skip names identical parent/child `133 errors from 17 contexts` in pre-existing field reads plus process-lifetime buffers `F049`/`F070`. `current/test/dir_walk_extended.py` remains syntax-checked without a timing run in CI; `bash benchmarks/workloads/run.sh --check` exits 0 with five workloads at three sizes byte-equal. Policy and gate evidence: `docs_policy.py` live-doc scan includes `docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, and `docs/PERFORMANCE_PROGRESS.md`; `milestone_policy.py` checks the progress record, target outcomes, post-change baseline, tradeoff, and frozen records; `compiler_benchmark_policy.py` checks parent/child seeds, changed source allowlist, record rows, delta rows, the 10% margin, and child median below parent; root hygiene reports `tiers=63 arcs=5`.
+
+## Policies, fire-on-fault arms, and CI projection
+
+Gate arms `K9a`, `K9b`, `K9c`, and `K9d` land in `current/check-step.sh` with inherited assertions kept and expected-count/header adaptations recorded: current file count 47 -> 48 in K1a through K9a, root-hygiene tier count 62 -> 63 in K2f, K3f, K4d, K5c, K6d, K7d, K8d, and K9d, current-tier symlink and variables retargeted to `talma_k9`, parent seed retargeted to `tiers/talma_k8/frozen.clif`, and 47 retained k8 pins added. K9a has 5 fire-on-fault arms (extra current file, missing current file, changed seed byte, unexpected changed compiler source, retained k8 pin drift). K9b has a before-failing k8-like baseline tree, 10% margin enforcement, and fire-on-fault arms (parent seed file, parent hash in record, record row, delta row, source hash in record, changed source outside allowlist, unchanged allowed source, frozen baseline, timing threshold injection, parent-equals-child). K9c has probe parent/child CLIF equality, probe output, interposer counts child not above parent with equality recorded, before-failing parent-as-child assertion, Valgrind clean compiled probe, compiler-binary host skip, and two fault-compiler arms that compile, assemble, link, and run: a corrupted inlined accessor offset fails probe CLIF/output correctness, and a tree reverting the four sources to `tiers/talma_k8/` emits the parent seed and is rejected by the seed/fixed-point/allowlist assertion. K9d has findings/docs/root/milestone positive and fire-on-fault arms (wrong `F079` status, mutated progress value, mutated target outcome, mutated after-baseline value, forbidden role token, stale token, root layout token, mutated frozen record pin). No timing run occurs in CI and no timing threshold is asserted. `(measured)` Local final gate: `/usr/bin/time -p bash current/check-step.sh` exits 0 with final line `all checks passed (.clif size: 1281727 bytes)` and `real 260.01` s against recorded k8 local `292.26` s (-32.25 s); `bash current/check-docs.sh` reports `real 0.31` s. `bash benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal to seed and fixture two-run equality; `bash benchmarks/workloads/run.sh --check` exits 0 with `workloads=5 sizes=3 output=byte-equal no timing performed no record written`. `(derived)` Projection from observed post-merge `check` 719 s plus the bounded static addition stays below the 13-minute (780 s) projected target and the 16-minute (960 s) 80% ceiling; `platform-arm64` 71 s plus under two seconds of static work stays below the 12-minute (720 s) 80% ceiling. No new primitive, compiler pass, workload source, or CI timing assertion is added; `docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3` with open `F079` and seven resolved `talma_k6` rows; the frozen records stay unchanged at their recorded sha256 values.
+
+## Historical talma_k8 snapshot
+
+# talma_k8 freeze-readiness: bounded compiler buffer/list allocation reduction
+
+Built from retained `tiers/talma_k7/frozen.clif`; inherited s1-s4, m1-m8,
+c1-c7, o1-o6, r1-r10, x1, l1, x2-x7, d1, h1-k8 gates, model corpus, old-root
+hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green
+on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and
+`current/FREEZE_READINESS.md`. The tier rotates `talma_k7` to retained
+`tiers/talma_k7/` (45 files, copy identity 45/45; 62 previous retained tiers in
+the current map), changes only the bounded compiler buffer/list helper source
+`current/lib/cmp/base.talma` with minimal call-site adjustments in
+`current/lib/cmp/loader.talma` and `current/lib/cmp/prelude.talma`, regenerates
+`current/frozen.clif` to 1278610 bytes with sha256
+`fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`, adds
+`current/test/k8_compiler_probe.talma` and `current/test/dir_walk_extended.py`,
+adds `docs/PERFORMANCE_PROGRESS.md`, updates `docs/PERFORMANCE_BASELINE.md` and
+`docs/PERFORMANCE_MILESTONE.md`, and adds gate arms `K8a`, `K8b`, `K8c`, and
+`K8d`. The current tree has 47 files; `tiers/` holds 62 previous retained tiers.
+Retained `talma_k1` through `talma_k7` gates and inherited `K1a`-`K1f`,
+`K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, `K5a`-`K5c`, `K6a`-`K6d`, and
+`K7a`-`K7d` arms stay green; `STATE.md` is not edited and no gate assertion
+reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+## Baseline and current facts
+
+- Baseline commit `0cb5ed7fc8173d9a7a61b6e67e2e12114481416e` on `main`, clean
+  tree; `tiers/talma_k7/` did not exist; `tiers/` had 61 retained tiers;
+  `current/` held `talma_k7` with 45 files; `current/frozen.clif` was 1277522
+  bytes with sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`;
+  `docs/FINDINGS.md` has `rows=79` and `closure=3` with open `F079`. CI runs
+  from `gh run view`: merge run `51228161772` for `2ed1267` was green with
+  `check` 526 s (8m46s) and `platform-arm64` 112 s (1m52s); ledger run
+  `51228173538` for `0cb5ed7` took the docs-only fast path (6 s and 7 s).
+- Retained `tiers/talma_k7/` has 45 files: `tiers/talma_k7/frozen.clif` is
+  1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; its
+  file list is the baseline `current/` tree with copy identity 45/45. Retained
+  `tiers/talma_k6/` has 44 files, `tiers/talma_k5/` has 42 files,
+  `tiers/talma_k4/` has 40 files, `tiers/talma_k3/` has 39 files,
+  `tiers/talma_k2/` has 35 files, `tiers/talma_k1/` has 30 files,
+  `tiers/talma_h1/` has 27 files, `tiers/talma_h2/` has 28 files, and
+  `tiers/talma_h3/` has 29 files.
+- Current tier `talma_k8` at `current/` has 47 files: the 45 files of retained
+  `tiers/talma_k7/` with updated records, policies, gates, new seed, and changed
+  compiler source, plus `current/test/k8_compiler_probe.talma` and
+  `current/test/dir_walk_extended.py`. Changed compiler source allowlist:
+  `current/lib/cmp/base.talma` sha256
+  `5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4`,
+  `current/lib/cmp/loader.talma` sha256
+  `2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381`,
+  and `current/lib/cmp/prelude.talma` sha256
+  `ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160`;
+  `current/src/compiler.talma` keeps sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`.
+  Fixed-point chain `P -> clif_A -> A -> clif_B -> B -> clif_C` gives
+  `clif_B == clif_C` (`cmp` exit 0) and `A`/`B` self-emit equals
+  `current/frozen.clif` byte-for-byte (1278610 bytes, sha256
+  `fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c`).
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` stays at `rows=79` and `closure=3` with open row `F079`
+  (`closure:3`), seven resolved `talma_k6` rows, and carried dispositions
+  unchanged; `F049` and `F070` stay closed and unchanged. Frozen records
+  `arcs/closure/ARC-PROPOSAL.md`,
+  `arcs/closure/ARC-AMENDMENT.md`, `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` stay unchanged with their recorded sha256
+  values.
+
+## Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k7/` is a byte-identical copy of baseline `current/`
+(45 files, modes preserved): `cmp -s` exits 0 for all 45 files and every sha256
+matches its pinned row (copy identity 45/45). All 27 `tiers/talma_h1/` files
+match pinned h1 (27/27), 28 `tiers/talma_h2/` files match pinned h2 (28/28),
+29 `tiers/talma_h3/` files match pinned h3 (29/29), 30 `tiers/talma_k1/` files
+match pinned k1 (30/30), 35 `tiers/talma_k2/` files match pinned k2 (35/35), 39
+`tiers/talma_k3/` files match pinned k3 (39/39), 40 `tiers/talma_k4/` files
+match pinned k4 (40/40), 42 `tiers/talma_k5/` files match pinned k5 (42/42), 44
+`tiers/talma_k6/` files match pinned k6 (44/44), and 45 `tiers/talma_k7/`
+files match pinned k7 (45/45). The current file list is 47 files: the 45 copied
+files plus `current/test/k8_compiler_probe.talma` and
+`current/test/dir_walk_extended.py`. Historical tokens 56 previous retained
+tiers, 57 previous retained tiers, 58 previous retained tiers, 59 previous
+retained tiers, and 60 previous retained tiers stay in retained records, and
+the current map holds 62 previous retained tiers. Retained records also include
+the 61 previous retained tiers token. Falsifier: any extra or missing file, any
+pinned hash change, or any seed byte change.
+
+Pinned `tiers/talma_k7/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k7/BOTTLENECK_RESULTS.md
+7d1be04c2905ea08f453aba6c8611759869771e1a80c903770a8bf4f6e28ee1f  tiers/talma_k7/COMPILER_BENCHMARK.md
+1793e1ce9a77d3605daf78bc0a075ca418b441602873965d110f7b1046acc1a8  tiers/talma_k7/FREEZE_READINESS.md
+19e14e020fd8585b5e721530803b34f8dc632ec6c8b2d9689162cb7b2203daa8  tiers/talma_k7/PROPOSAL.md
+3d5f4f1ba4d774c6fc134c3ade4abd8897e3ee6e2f495162839311460dc753c2  tiers/talma_k7/check-docs.sh
+e656b953ff09b5b09d37274db686e226d5f3b20f7e986986924536ccec96da14  tiers/talma_k7/check-step.sh
+4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8  tiers/talma_k7/frozen.clif
+939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c  tiers/talma_k7/lib/cmp/base.talma
+6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6  tiers/talma_k7/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k7/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k7/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k7/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k7/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k7/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k7/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k7/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k7/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k7/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k7/lib/cmp/parser.talma
+756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0  tiers/talma_k7/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k7/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k7/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k7/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k7/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k7/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k7/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k7/test/bottleneck_policy.py
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k7/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k7/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k7/test/closure_policy.py
+86520529b0486c7d3073ca366e7970f8df37a7a881da30ea459afbd9894ab338  tiers/talma_k7/test/compiler_benchmark_policy.py
+97f1b55119ffb9c2b36abf151e65918deae57c2039c67a86a0982eb7b876fc39  tiers/talma_k7/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k7/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k7/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k7/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k7/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k7/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k7/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k7/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k7/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k7/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k7/test/findings_policy.py
+b0455bd49f846bceaf107ab56e52e97900103752b86a2ec14f0870bfaed3498f  tiers/talma_k7/test/milestone_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k7/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k7/test/workload_benchmark_policy.py
+```
+
+## Compiler benchmark and before/after evidence
+
+`(measured)` Command
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k7/frozen.clif --out current/COMPILER_BENCHMARK.md`
+on the same host/session with N=9, one warm-up, 4 GB vmem and 60 s compile
+caps, quiet host check, and 0.001856 s empty-process floor records
+parent-versus-child delta: self-compile median wall time 0.765946 vs 0.716012 s
+(-6.52%), peak RSS 156992 vs 109680 KiB (-30.14%), malloc 3856972 vs 2308582
+(-40.15%), free 55 vs 55 (0.00%), live 3856917 vs 2308527 (-40.15%),
+requested bytes 120198960 vs 83115760 (-30.85%); six scaling medians within
+-49.50% to +0.39%. No matched metric increases above the pre-stated 10% margin.
+Maximum relative increase is +0.39% on single M=1000. Self-compile CLIF equals
+the child seed byte-for-byte; each scaling fixture emits byte-identical CLIF
+across two compiles. The separate parent full-statistics run
+`/tmp/k8_parent_selfcompile.py` (sha256
+`f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3`) recorded
+parent minimum 0.765831 s, median 0.766223 s, maximum 0.818675 s, population
+variance 4.575e-04 s^2, peak RSS 157312 KiB, and interposer
+3856972/55/3856917/120198960. Within the same-session record, child min 0.715829
+s, median 0.716012 s, max 0.716514 s, variance 5.991e-08 s^2, RSS 109680 KiB,
+interposer 2308582/55/2308527/83115760. Falsifier: any matched relative
+increase above 10% or any output-equality mismatch.
+
+## Target outcomes and tradeoff
+
+Outcomes recorded in `docs/PERFORMANCE_PROGRESS.md`: `T-C1` not met (child
+median 0.716012 s against goal at or below 0.550 s; remaining gap 0.166012 s,
+owner later compiler allocation/emit tier, trigger measured phase profile);
+`T-C2` met (109680 KiB against at or below 140000 KiB); `T-C5` met (83115760
+bytes against at or below 100000000 bytes). `T-C3` live 2308527 and `T-C4`
+free 55 are not met; the explicit tradeoff is that closed `F049` and `F070`
+retain process-lifetime buffer design (owner later compiler-buffer release tier
+or broader compiler ownership/RC tier; trigger named tool compile-memory bound
+or measured peak-RSS/live-bytes increase; closure criterion recorded in the
+progress record). No timing threshold is asserted, no CI job gains a timing
+assertion, and no phase-2 tool claim is made.
+
+## Probe, helper, and policy evidence
+
+`(measured)` `current/test/k8_compiler_probe.talma` has expected stdout
+`K8 PROBE\n` (9 bytes) and exit 0; parent and child CLIF are equal (11772 bytes,
+sha256 `4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28`);
+interposer compile malloc count is 31434 parent vs 17881 child (child <
+parent); Valgrind on the compiled probe reports `ERROR SUMMARY: 0 errors` and
+no definite leak. Compiler-binary Valgrind host skip names identical parent and
+child 51 errors from 12 contexts in pre-existing field reads plus
+process-lifetime buffers. `current/test/dir_walk_extended.py` implements the
+pre-stated extended `dir_walk` protocol (N=21, 16384 files, peer builds, caps,
+floor, output `16384 40 802777`, `--check` mode) and is statically
+syntax-checked without a timing run in CI. `bash benchmarks/workloads/run.sh
+--check` exits 0 with five workloads at three sizes byte-equal. Policy and gate
+evidence: `docs_policy.py` live-doc scan includes
+`docs/PERFORMANCE_MILESTONE.md`, `docs/PERFORMANCE_BASELINE.md`, and
+`docs/PERFORMANCE_PROGRESS.md`; `milestone_policy.py` checks the progress
+record, target outcomes, post-change baseline, tradeoff, and frozen records;
+`compiler_benchmark_policy.py` checks parent/child seeds, changed source
+allowlist, record rows, delta rows, and the 10% margin; root hygiene reports
+`tiers=62 arcs=5`.
+
+## Policies, fire-on-fault arms, local gate timing, and CI projection
+
+Gate arms `K8a`, `K8b`, `K8c`, and `K8d` land in `current/check-step.sh` with
+inherited assertions kept and expected-count/header adaptations recorded:
+current file count 45 -> 47 in K1a/K2a/K3a/K4a/K5a/K6a/K7a/K8a, root-hygiene
+tier count 61 -> 62 in K2f/K3f/K4d/K5c/K6d/K7d/K8d, current-tier symlink and
+variables retargeted to `talma_k8`, parent seed retargeted to
+`tiers/talma_k7/frozen.clif`, and 45 retained k7 pins added. K8a has 5
+fire-on-fault arms (extra current file, missing current file, changed seed
+byte, unexpected changed compiler source, retained k7 pin drift). K8b has a
+before-failing baseline tree and 9 fire-on-fault arms (parent seed file, parent
+hash in record, record row, delta row, source hash in record, changed source
+file, frozen baseline, timing threshold injection, parent-equals-child). K8c
+has probe parent/child CLIF equality, probe output, interposer allocation
+reduction child < parent, before-failing parent-as-child assertion, Valgrind
+clean compiled probe, and two fault-compiler arms that compile and link the
+fault compiler before judging: reverted old buffer/list helpers fail the
+allocation regression assertion, and a corrupted helper length update fails the
+CLIF/output/compile correctness assertion. K8d has findings/docs/root/milestone
+positive and 8 fire-on-fault arms (wrong `F079` status, mutated progress value,
+mutated target outcome, mutated after-baseline value, forbidden role token in
+a new doc, stale token in a docs-policy doc, mutated root layout token,
+mutated frozen record pin); its docs-policy live-doc arm requires
+`DOCS POLICY FAIL`. No timing run occurs in CI and no timing threshold is
+asserted. `(measured)` Local gate timing: `/usr/bin/time -p bash
+current/check-step.sh` exits 0 with final line `all checks passed (.clif size:
+1278610 bytes)` and reports `real 292.26` s on the final run (an earlier
+passing run reported `real 329.46` s); `bash current/check-docs.sh` reports
+`real 0.31` s. The retained `talma_k7` local gate baseline is `real 305.50` s,
+so the final k8 local addition is -13.24 s and the larger observed addition is
++23.96 s, both below the 30 s local addition target. `(derived)` Projection
+from the k7 full-path CI baseline (`check` 526 s, `platform-arm64` 112 s) using
+the larger observed addition: `check` 526 + 23.96 = 549.96 s, below the
+13-minute (780 s) projected target and the 16-minute (960 s) 80% ceiling;
+`platform-arm64` stays at 112 s plus under one second of static docs work,
+below the 2-minute (120 s) projected target and the 12-minute (720 s) 80%
+ceiling; the docs-only ledger fast path stays at static check duration. No CI
+job runs N=9 timing or adds a timing assertion. Falsifier: any inherited
+assertion dropped, any fault arm passing, or local gate addition above 30 s.
+
+# talma_k7 freeze-readiness: pre-application performance milestone proposal and baseline record
+
+Built from retained `tiers/talma_k6/frozen.clif`; inherited s1-s4, m1-m8,
+c1-c7, o1-o6, r1-r10, x1, l1, x2-x7, d1, h1-k6 gates, model corpus, old-root
+hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green
+on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and
+`current/FREEZE_READINESS.md`. The tier rotates `talma_k6` to retained
+`tiers/talma_k6/` (44 files, copy identity 44/44; 61 previous retained tiers in
+the current map), changes no compiler source, seed, or workload timing
+behavior (compiler source and seed copy identity 20/20 against
+`tiers/talma_k6/`, seed delta 0; current tree 45 files), adds
+`docs/PERFORMANCE_MILESTONE.md` and `docs/PERFORMANCE_BASELINE.md`, adds
+`current/test/milestone_policy.py`, and adds gate arms `K7a`, `K7b`, `K7c`,
+and `K7d`. Retained `talma_k1` through `talma_k6` gates and inherited `K1a`-`K1f`,
+`K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, `K5a`-`K5c`, and `K6a`-`K6d` arms
+remain green; `STATE.md` is not edited and no gate assertion reads its
+contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+## Baseline and current facts
+
+- Baseline commit `0facd40edd2bea296cf62bb54cfbc51fac0d3d3b` on `main`, clean
+  tree; `tiers/talma_k6/` did not exist; `tiers/` had 60 retained tiers;
+  `current/` held `talma_k6` with 44 files; `current/frozen.clif` was 1277522
+  bytes with sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; `arcs/`
+  had `closure`, `compiler`, `prereqs`, `strings`, and `surface`. CI runs from
+  `gh run view`: merge run `51219988032` for `19ebecc` was green with `check`
+  558 s (9m18s) and `platform-arm64` 112 s (1m52s); ledger run `51219999776`
+  for `0facd40` took the docs-only fast path (5 s and 9 s). CI timeouts are 20
+  minutes for `check` with a 16-minute 80% ceiling and 15 minutes for
+  `platform-arm64` with a 12-minute 80% ceiling.
+- Retained `tiers/talma_k6/` has 44 files: `tiers/talma_k6/frozen.clif` is
+  1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; its
+  file list is the baseline `current/` tree with copy identity 44/44. Retained
+  `tiers/talma_k5/frozen.clif` is 1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; retained
+  `tiers/talma_k4/frozen.clif` is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; retained
+  `tiers/talma_k3/frozen.clif` is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; retained
+  `tiers/talma_k2/frozen.clif` is 1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; retained
+  `tiers/talma_k1/frozen.clif` is 1232448 bytes, sha256
+  `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`.
+  `tiers/talma_h1/` has 27 files, `tiers/talma_h2/` has 28 files,
+  `tiers/talma_h3/` has 29 files, `tiers/talma_k1/` has 30 files,
+  `tiers/talma_k2/` has 35 files, `tiers/talma_k3/` has 39 files,
+  `tiers/talma_k4/` has 40 files, `tiers/talma_k5/` has 42 files, and
+  `tiers/talma_k6/` has 44 files.
+- Current tier `talma_k7` at `current/` has 45 files: the 44 files of retained
+  `tiers/talma_k6/` with updated tier records, policies, and gates, plus
+  `current/test/milestone_policy.py`. All nineteen compiler source files and
+  `current/frozen.clif` stay byte-identical to `tiers/talma_k6/` (copy identity
+  20/20, seed delta 0); the source root `current/src/compiler.talma` keeps
+  sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b` and
+  `current/lib/cmp/borrow.talma` keeps sha256
+  `6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6`. The
+  build chain `clif_B == clif_C` (`cmp` exit 0) and child self-emit equals
+  `current/frozen.clif` byte-for-byte.
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3` with open
+  row `F079` (`closure:3`), seven resolved `talma_k6` rows, and carried
+  dispositions unchanged; `arcs/closure/ARC-PROPOSAL.md`,
+  `arcs/closure/ARC-AMENDMENT.md`, `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` stay unchanged with sha256
+  `3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35`,
+  `8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8`,
+  `10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e`,
+  `03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7`,
+  and `4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b`.
+
+## Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k6/` is a byte-identical copy of baseline `current/`
+(44 files, modes preserved): `cmp -s` exits 0 for all 44 files and every sha256
+matches its pinned row (copy identity 44/44). All 27 `tiers/talma_h1/` files
+match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
+(28/28), all 29 `tiers/talma_h3/` files match pinned h3 (29/29), all 30
+`tiers/talma_k1/` files match pinned k1 (30/30), all 35 `tiers/talma_k2/`
+files match pinned k2 (35/35), all 39 `tiers/talma_k3/` files match pinned k3
+(39/39), all 40 `tiers/talma_k4/` files match pinned k4 (40/40), all 42
+`tiers/talma_k5/` files match pinned k5 (42/42), and all 44 `tiers/talma_k6/`
+files match pinned k6 (44/44). The current file list is 45 files: the 44 copied
+files plus `current/test/milestone_policy.py`. The historical 56 previous retained tiers, 57
+previous retained tiers, 58 previous retained tiers, 59 previous retained
+tiers, and 60 previous retained tiers tokens stay in their retained records, and the
+current map holds 61 previous retained tiers. Falsifier: any extra or missing
+file, any pinned hash change, or any seed byte change.
+
+Pinned `tiers/talma_k6/` hashes:
+
+```text
+5a8cb249e0e374b46188e9bd676dccf1d3ae0861bfa08cfb80a9910ced7ecc18  tiers/talma_k6/BOTTLENECK_RESULTS.md
+7d1be04c2905ea08f453aba6c8611759869771e1a80c903770a8bf4f6e28ee1f  tiers/talma_k6/COMPILER_BENCHMARK.md
+486cfec6c30cbbe58381f86afa8d0acf5a64cf8a6b277858888424f16408b5ad  tiers/talma_k6/FREEZE_READINESS.md
+3c7236be6bc865b08f27bf7a726be32f1918315a99157a36fe84b67b2ef18dc9  tiers/talma_k6/PROPOSAL.md
+4b32423a3e6356f7655e807c12348919fafd169e66c53316d3ffba4678a88d28  tiers/talma_k6/check-docs.sh
+b544faafcffba72ca6badbe81b9257827c2c83bc328d6885c62f2221dfbb0da6  tiers/talma_k6/check-step.sh
+4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8  tiers/talma_k6/frozen.clif
+939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c  tiers/talma_k6/lib/cmp/base.talma
+6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6  tiers/talma_k6/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k6/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k6/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k6/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k6/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k6/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k6/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k6/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k6/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k6/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k6/lib/cmp/parser.talma
+756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0  tiers/talma_k6/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k6/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k6/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k6/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k6/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k6/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k6/src/compiler.talma
+285cdbf1797f4e4ae4b609403a7e8013816e71156077272171b2866d3071484d  tiers/talma_k6/test/bottleneck_policy.py
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k6/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k6/test/ci_policy.py
+58a9c2a8387fc8345a18f8324e0d4c33ea8c5f9c0a9376fee92e1a222c397d0c  tiers/talma_k6/test/closure_policy.py
+86520529b0486c7d3073ca366e7970f8df37a7a881da30ea459afbd9894ab338  tiers/talma_k6/test/compiler_benchmark_policy.py
+a2802afe82fbe3e30cdef90dd27299c64ab41df548a99b5f6c04a6f44aea5bf3  tiers/talma_k6/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k6/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k6/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k6/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k6/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k6/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k6/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k6/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k6/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k6/test/f078_stat_binding_drop.talma
+5780b28445aa48d5710cf2d8ea42bcc84893f96da752f29722bceff8a7ed308d  tiers/talma_k6/test/findings_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k6/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k6/test/workload_benchmark_policy.py
+```
+
+## No compiler source or seed change
+
+`(measured)` The nineteen current compiler sources and `current/frozen.clif`
+copy identity against `tiers/talma_k6/` is 20/20 with seed delta 0; the
+current file list is 45 files. The fixed-point chain and child self-emit match
+`current/frozen.clif`. `(derived)` Because source and seed are byte-identical
+to retained `tiers/talma_k6/`, the parent-versus-child compiler benchmark
+delta is 0 (derived), no compiler benchmark rerun is needed, and
+`current/COMPILER_BENCHMARK.md` stays unchanged; falsifier: any source or seed
+byte difference, any emitted CLIF sha difference, or any measured
+matched-metric delta above 0. The compiler benchmark margin remains 10% and
+`benchmarks/compiler/RESULTS.md` remains unchanged. Command
+`bash benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal
+to the seed and two fixture compiles byte-identical.
+
+## Milestone proposal, targets, protocol, and baseline
+
+`(measured)` `docs/PERFORMANCE_MILESTONE.md` states status and authority,
+scope, the pre-application decision gate, non-claims, the measurement protocol,
+13 recorded goals, instrument limits, falsifiers, and the CI non-assertion.
+Targets T-W1 through T-W5 cover the five workloads at 256000000 bytes, 16384
+files, 1600000 records, 8000000 groups, and 3200000 elements; T-C1 through T-C5
+cover self-compile median wall time, peak RSS, live count, free count, and
+requested bytes; T-D1 through T-D3 cover extended `dir_walk` N=21 at 16384
+files. Each target names its baseline value, comparison, conditions, and
+falsifier. No timing threshold is asserted, no CI timing assertion is added, no
+phase-2 tool claim is made, and no performance improvement claim is made in
+this increment.
+
+`(measured)` `docs/PERFORMANCE_BASELINE.md` records the current-condition
+baseline measured under that protocol: workload largest-size Talma medians
+`literal_search` 0.465266 s, `dir_walk` 0.031886 s, `json_filter` 0.264774 s,
+`expr_interp` 0.214826 s, and `sort_map` 0.415175 s with output equality `cmp`
+exit 0 before timing and separate peak-RSS passes; self-compile median 0.765880
+s, peak RSS 158624 KiB, interposer malloc/free/live/requested bytes
+3849383/55/3849328/119980344, and self-compile CLIF equal to the seed; extended
+`dir_walk` N=21 at 16384 files Talma median 0.020448 s against C-O2 0.010797 s
+and Rust 0.012367 s (1.89x and 1.65x), output `16384 40 802777` with `cmp` exit
+0, floor separation 26.37x. Exact commands, host conditions, caps, warm-up, N,
+variance, floor, and instrument limits are in that record. Frozen
+`benchmarks/workloads/RESULTS.md` and `benchmarks/compiler/RESULTS.md` stay
+unchanged. `F079` stays open, the seven `talma_k6` rows stay resolved, and
+`docs/FINDINGS.md` stays unchanged at `rows=79` and `closure=3`.
+
+## Policies, gate arms, and gate timing
+
+`(derived)` `current/test/milestone_policy.py` is a static checker wired into
+`current/check-docs.sh`. It checks milestone and baseline sections and tokens,
+all target rows, all five workloads, compiler metrics, extended `dir_walk`,
+frozen record hashes, current record tokens, 44 retained k6 pin rows, open
+`F079`, seven resolved k6 rows with unchanged carried dispositions, `rows=79`,
+`closure=3`, no numeric timing threshold, no CI timing assertion, and no
+performance improvement claim. Gate arms `K7a` through `K7d` cover rotation and
+pins, policy positive, before-failing baseline reproducer and mutation faults,
+bounded static baseline checks with no N=9 timing run in CI, and
+findings/docs/root/milestone positive with fault arms. All inherited gate
+blocks and assertions stay; expected current file counts change from 44 to 45
+in K1a, K2a, K3a, K4a, K5a, K6a, and K7a, and root-hygiene tier counts change
+from 60 to 61 in K2f, K3f, K4d, K5c, K6d, and K7d. Local `check-step.sh` took `real 305.50` s on the
+final run (earlier full run 301.86 s) with exit 0 and final line `all checks
+passed (.clif size: 1277522 bytes)`; against the latest k6 local baseline
+292.47 s the final local addition is 13.03 s (within the 30 s local addition
+target; the earlier k6 run was 322.29 s).
+Local `check-docs.sh` took `real 0.29` s with exit 0 and prints `MILESTONE
+POLICY OK`. Projected CI durations from the k6 full-path merge baseline
+(`check` 558 s, `platform-arm64` 112 s) are `check` 571 s (9m31s), below the
+13-minute 780 s projected target and the 16-minute 960 s 80% ceiling, and
+`platform-arm64` 112 s (1m52s), below the 2-minute 120 s projected target and
+the 12-minute 720 s 80% ceiling; the docs-only ledger fast path stays at its
+static check duration with no timing run. `bash benchmarks/compiler/run.sh
+--check` exits 0 with self-compile CLIF equal to the seed and two fixture
+compiles byte-identical. The post-merge ledger commit CI check is merge
+readiness and is not claimed before merge; no timing threshold is asserted and
+no performance improvement claim is made.
+
+# talma_k6 freeze-readiness: bottleneck measurement and closure record
+
+Built from retained `tiers/talma_k5/frozen.clif`; inherited s1-s4, m1-m8,
+c1-c7, o1-o6, r1-r10, x1, l1, x2-x7, d1, h1-k5 gates, model corpus, old-root
+hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed points stay green
+on the x86_64 host. This is the as-built record for `current/PROPOSAL.md` and
+`current/FREEZE_READINESS.md`. The tier rotates `talma_k5` to retained
+`tiers/talma_k5/` (42 files, copy identity 42/42; 60 previous retained tiers in
+the current map), changes no compiler source, seed, or workload timing
+behavior (compiler source and seed copy identity 20/20 against
+`tiers/talma_k5/`, seed delta 0; current tree 44 files), writes
+`current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`, resolves or
+re-justifies `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`, adds
+open tracking row `F079` (`closure:3`) for the measured 40-byte leak on
+`reuse_buffer_nofire`, and adds gate arms `K6a`, `K6b`, `K6c`, and `K6d` plus
+`current/test/bottleneck_policy.py`. Retained `talma_k1`, `talma_k2`,
+`talma_k3`, `talma_k4`, and `talma_k5` gates and inherited `K1a`-`K1f`,
+`K2a`-`K2f`, `K3a`-`K3f`, `K4a`-`K4d`, and `K5a`-`K5c` arms remain green;
+`STATE.md` is not edited and no gate assertion reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+## Baseline and current facts
+
+- Baseline commit `7fa8ada3a9f6cacf7ab22852ad566e7934f348e3` on `main`, clean
+  tree; `tiers/talma_k5/` did not exist; `tiers/` had 59 retained tiers;
+  `current/` held `talma_k5` with 42 files; `current/frozen.clif` was 1277522
+  bytes with sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; `arcs/`
+  had `closure`, `compiler`, `prereqs`, `strings`, and `surface`. CI runs from
+  `gh run view`: k5 merge run `51197663069` for `32df7a7` was green with
+  `check` 2026-12-22T23:27:35Z to 23:37:37Z = 602 s (10m02s) and
+  `platform-arm64` 23:27:34Z to 23:29:25Z = 111 s (1m51s); ledger run
+  `51197675427` for `733378e` took the docs-only fast path (7 s and 7 s);
+  baseline head run `51206474042` for `7fa8ada` took the docs-only fast path
+  (8 s and 7 s); parent k4 merge run `51183798596` for `33a7f74` was green
+  with `check` 520 s (8m40s) and `platform-arm64` 106 s (1m46s). CI timeouts
+  are 20 minutes for `check` with a 16-minute 80% ceiling and 15 minutes for
+  `platform-arm64` with a 12-minute 80% ceiling.
+- Retained `tiers/talma_k5/` has 42 files: `tiers/talma_k5/frozen.clif` is
+  1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`; its
+  file list is the baseline `current/` tree with copy identity 42/42. Retained
+  `tiers/talma_k4/frozen.clif` is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; retained
+  `tiers/talma_k3/frozen.clif` is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; retained
+  `tiers/talma_k2/frozen.clif` is 1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; retained
+  `tiers/talma_k1/frozen.clif` is 1232448 bytes, sha256
+  `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`.
+  `tiers/talma_h1/` has 27 files, `tiers/talma_h2/` has 28 files,
+  `tiers/talma_h3/` has 29 files, `tiers/talma_k1/` has 30 files,
+  `tiers/talma_k2/` has 35 files, `tiers/talma_k3/` has 39 files,
+  `tiers/talma_k4/` has 40 files, and `tiers/talma_k5/` has 42 files.
+- Current tier `talma_k6` at `current/` has 44 files: the 42 files of retained
+  `tiers/talma_k5/` with updated tier records, policies, and gates, plus
+  `current/BOTTLENECK_RESULTS.md` and `current/test/bottleneck_policy.py`. All
+  nineteen compiler source files and `current/frozen.clif` stay byte-identical
+  to `tiers/talma_k5/` (copy identity 20/20, seed delta 0); the source root
+  `current/src/compiler.talma` keeps sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b` and
+  `current/lib/cmp/borrow.talma` keeps sha256
+  `6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6`. The
+  build chain `clif_B == clif_C` (`cmp` exit 0) and child self-emit equals
+  `current/frozen.clif` byte-for-byte.
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` has `rows=79` and `closure=3` with open row `F079`; `arcs/closure/ARC-PROPOSAL.md`,
+  `arcs/closure/ARC-AMENDMENT.md`, `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` stay unchanged.
+
+## Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k5/` is a byte-identical copy of baseline `current/`
+(42 files, modes preserved): `cmp -s` exits 0 for all 42 files and every sha256
+matches its pinned row (copy identity 42/42). All 27 `tiers/talma_h1/` files
+match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
+(28/28), all 29 `tiers/talma_h3/` files match pinned h3 (29/29), all 30
+`tiers/talma_k1/` files match pinned k1 (30/30), all 35 `tiers/talma_k2/`
+files match pinned k2 (35/35), all 39 `tiers/talma_k3/` files match pinned k3
+(39/39), all 40 `tiers/talma_k4/` files match pinned k4 (40/40), and all 42
+`tiers/talma_k5/` files match pinned k5 (42/42). The current file list is 44
+files: the 42 copied files plus `current/BOTTLENECK_RESULTS.md` and
+`current/test/bottleneck_policy.py`. The historical 56 previous retained tiers
+count stays in retained records, retained `tiers/talma_k3/` keeps the 57
+previous retained tiers count, retained `tiers/talma_k4/` records the 58
+previous retained tiers count at its freeze, retained `tiers/talma_k5/`
+records the 59 previous retained tiers count at its freeze, and the current
+map holds 60 previous retained tiers. Falsifier: any extra or missing file,
+any pinned hash change, or any seed byte change.
+
+Pinned `tiers/talma_k5/` hashes:
+
+```text
+7d1be04c2905ea08f453aba6c8611759869771e1a80c903770a8bf4f6e28ee1f  tiers/talma_k5/COMPILER_BENCHMARK.md
+b9389c1544f8bd682583e390d139373c7af6fba77d8cac1b727049bf2609e798  tiers/talma_k5/FREEZE_READINESS.md
+58a147402137e294572963447617a4ce63aede5f885eb5297911d96f4c73552d  tiers/talma_k5/PROPOSAL.md
+c6d120c6bc5ff07a077692b58df172f52e78ebffec6a93a88f88666d1323fb6a  tiers/talma_k5/check-docs.sh
+28e63859048b84f85c249d182125c7c6be8cb7ee4b7e34b7af8da9f49775cb2f  tiers/talma_k5/check-step.sh
+4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8  tiers/talma_k5/frozen.clif
+939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c  tiers/talma_k5/lib/cmp/base.talma
+6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6  tiers/talma_k5/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k5/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k5/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k5/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k5/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k5/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k5/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k5/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k5/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k5/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k5/lib/cmp/parser.talma
+756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0  tiers/talma_k5/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k5/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k5/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k5/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k5/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k5/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k5/src/compiler.talma
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k5/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k5/test/ci_policy.py
+36696f94dbd22a869120cfa09e1d84cd5d81fce0ce9a24ac3663612c1ae316e1  tiers/talma_k5/test/closure_policy.py
+86520529b0486c7d3073ca366e7970f8df37a7a881da30ea459afbd9894ab338  tiers/talma_k5/test/compiler_benchmark_policy.py
+cba930121a8cc4fa95bcff327ee44eacccde329e00376c4285989c937c826fc1  tiers/talma_k5/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k5/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k5/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k5/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k5/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k5/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k5/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k5/test/f077_tuple_no_malloc.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k5/test/f078_nested_let_control.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k5/test/f078_stat_binding_drop.talma
+ac2d1611f43d392ecb561ea774eb5eb35624993fb1846d8aba53284815e91e01  tiers/talma_k5/test/findings_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k5/test/owned_diag_helper_param.talma
+3340680a0848fc178cf36542ce62b77b034f5a77c03dcbe5fd6e436130ee7b45  tiers/talma_k5/test/workload_benchmark_policy.py
+```
+
+## No compiler source or seed change
+
+`(measured)` The nineteen current compiler sources and `current/frozen.clif`
+copy identity against `tiers/talma_k5/` is 20/20 with seed delta 0; the
+current file list is 44 files. The fixed-point chain and child self-emit match
+`current/frozen.clif`. `(derived)` Because source and seed are byte-identical
+to retained `tiers/talma_k5/`, the parent-versus-child compiler benchmark
+delta is 0 (derived), no compiler benchmark rerun is needed, and
+`current/COMPILER_BENCHMARK.md` stays unchanged; falsifier: any source or seed
+byte difference, any emitted CLIF sha difference, or any measured
+matched-metric delta above 0. The compiler benchmark margin remains 10% and
+`benchmarks/compiler/RESULTS.md` remains unchanged. Command
+`bash benchmarks/compiler/run.sh --check` exits 0 with self-compile CLIF equal
+to the seed and two fixture compiles byte-identical.
+
+## Bottleneck measurement and closure evidence
+
+`(measured)` and `(derived)` The seven bottleneck rows are recorded in
+`current/BOTTLENECK_RESULTS.md` with disposition class, command, instrument,
+caps, variance, instrument limits, owner, trigger, reopen condition, falsifier,
+and smallest counterexample check; `arcs/closure/ARC-CLOSURE.md` records the
+full carried closure-arc inventory (`F004`, `F008`, `F011`, `F029`, `F035`,
+`F072`, `F074`, the 22 inventory rows, `F077`, `F078`, and open `F079`). Key evidence:
+
+- `F004`: committed `tiers/talma_r5/RESULTS.md` largest-size deltas show
+  B-tree set faster than AVL beyond the 10% margin in four of six
+  configurations (-16.26%, -23.74%, -15.87%, -15.34%), CHAMP map slower than
+  AVL by +37.60% to +52.74%, and B-tree map spanning -8.45% to +4.63%; a
+  current-seed `R5-CANON` functional cross-check is byte-equal across shapes
+  and control, interposer `MFL 607 607 0` on `avl_set_bench`, and Valgrind
+  clean on `avl_map_bench`; AVL retained with no pinned `std/map` or `std/set`
+  replacement and no phase-2 tool claim.
+- `F008` and `F029`: `current/test/f078_stat_binding_drop.talma` records
+  `MFL 1 1 0` and requested bytes 48; `current/frozen.clif` CLIF allocates
+  `iconst.i64 48` for `MkStat`; `dir_walk` at 1024 files outputs
+  `1024 40 50200` with `MFL 1108 1108 0` and requested bytes 1437844, and at
+  4096 files outputs `4096 40 200677` with `MFL 4180 4180 0` and requested
+  bytes 1585300 (delta `48 * 3072 = 147456`); `platform/lib/targets/linux-glibc-x86_64/std/os.talma`
+  and the aarch64 counterpart declare module-private `osPathScratch` and
+  `osStatScratch` single-threaded scratch bytes; no thread-safety claim.
+- `F011`: `tiers/talma_c3/test/arr_rebuild.talma` records `MFL 4 4 0` and
+  `tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma` records `MFL 3 2 1`
+  with Valgrind `definitely lost: 40 bytes in 1 blocks` and no invalid access;
+  both emit zero in-place `store.i64` in `arrRebuild`/`bufRebuild` and exit 0;
+  the positive control `reuse_fires_clean.talma` emits two `store.i64` in
+  `mapId` and exits 7; the GATE-A raw `ptr` field exclusion in
+  `current/lib/cmp/reuse.talma:66-106` is the recorded non-fire mechanism; no
+  reuse claim. The measured 40-byte leak is a defect tracked by open finding
+  `F079` (`closure:3`) with before-failing `MFL 3 2 1` and Valgrind
+  `definitely lost: 40 bytes in 1 blocks`; its after-passing requirement is
+  `MALLOC == FREE`, `LIVE == 0`, Valgrind clean, `MFL 3 3 0`, and a
+  fire-on-fault arm, and it is not accepted under resolved `F011`, `F027`, or
+  `F065`.
+- `F035`: `format_ops` and `format_ops_raw` at 200000, 2000000, and 20000000
+  records produce byte-equal outputs and a constant 1701.0 instructions/record
+  delta (deltas 340200766, 3402000934, 34020033744); retained
+  `tiers/talma_s4/RESULTS.md` records a constant 1725.000 instructions/record
+  under s4 conditions; `w8_format_pure` allocates `0 0 0 0`; no formatting trap
+  or emission change.
+- `F072`: CI durations are recorded above; `.github/workflows/ci.yml`
+  timeouts stay 20 minutes and 15 minutes; `current/test/ci_policy.py` rejects
+  timing tokens and timeout mutations; no timing pass/fail rule is added.
+- `F074`: `arcs/compiler/ARC-PROPOSAL.md` §4.4 derives `O(M^2)` graph and
+  `O(N)` lookup/rewrite bounds with `18^2 = 324` for 18 `cmp/*` modules in
+  `tiers/talma_x7/test/module_manifest.tsv`; fixed total N=1000 definitions at
+  K=10, 20, and 40 modules gives medians 0.096290 s, 0.094073 s, and 0.096337 s
+  with step ratios 0.98x and 1.02x; committed module and single-file rows close.
+
+Instrument limits: the interposer counts libc `malloc`/`free` only and cannot
+attribute sites, see overreads, or observe non-libc storage; Valgrind cannot
+see live RC internals and its slowdown bars timing claims; `perf stat` has no
+phase attribution and wall time includes process start; `dir_walk` is
+filesystem and page-cache sensitive; `reuse_buffer_nofire` records the open
+`F079` 40-byte definite-lost leak as before-failing evidence, not a reuse
+fire; no timing threshold is asserted and no phase-2 tool benchmark is claimed.
+
+## Policies, fire-on-fault arms, local gate timing, and CI projection
+
+`(measured)` Static policy outputs: `DOCS POLICY OK`, `COMPILER BENCHMARK
+POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3`,
+`CLOSURE POLICY OK`, `BOTTLENECK POLICY OK`, and
+`ROOT HYGIENE OK: ... tiers=60 arcs=5 ...`. Checkers are
+`current/test/findings_policy.py`, `current/test/closure_policy.py`,
+`current/test/bottleneck_policy.py`, `current/test/docs_policy.py`,
+`current/test/compiler_benchmark_policy.py`,
+`current/test/workload_benchmark_policy.py`, and `tools/root_hygiene.py`.
+
+- `K6a` rotation/copy identity: retained `tiers/talma_k5/` 42/42 copy identity
+  and 42 pinned hashes; h1 27, h2 28, h3 29, k1 30, k2 35, k3 39, k4 40, k5 42
+  pins; current exact 44-file list/count; current seed 1277522 bytes sha256
+  `4e13561d...`; compiler sources plus seed copy identity current-vs-k5 20/20
+  with seed delta 0; `clif_B == clif_C` and self-emit equality; fire-on-fault
+  arms reject extra and missing current files, changed seed, unexpected
+  changed compiler source, and retained k5 pin drift.
+- `K6b` bottleneck/closure/findings policy positive and fault arms: missing
+  `BOTTLENECK_RESULTS.md` or `ARC-CLOSURE.md` section or finding row, wrong
+  finding status (including wrong `F079` status), changed carried disposition,
+  removed instrument-limit or falsifier token, injected numeric timing
+  threshold, mutated frozen records (`ARC-PROPOSAL.md`, `ARC-AMENDMENT.md`,
+  benchmark RESULTS, `dir_walk`), and mutated `ARC-CLOSURE.md` evidence row are
+  rejected (14 mutation faults); before-failing reproducer against the
+  baseline tree fails (missing records, missing `F079` row, and baseline
+  statuses), then passes after the change.
+- `K6c` bounded functional measurement arms: `f078_stat_binding_drop.talma`
+  compiles and runs exit 0 with `MFL 1 1 0` and emitted CLIF `Stat` allocation
+  size 48; `dir_walk` at 1024 files outputs `1024 40 50200` with balanced
+  `MFL 1108 1108 0`; `reuse_buffer_nofire.talma` and `arr_rebuild.talma`
+  compile and run exit 0 with no fired reuse and no invalid access, with the
+  `reuse_buffer_nofire` `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in
+  1 blocks` recorded as before-failing evidence for open finding `F079`
+  (checked as an `open` row) rather than an accepted exception. The two
+  fire-on-fault arms are: substitute the parent leaking compiler on the
+  `f078_stat_binding_drop.talma` fixture and require `K6C BALANCE FAIL` on
+  `MFL 1 0 1`; and apply `k6c_check_no_fire` to the firing control
+  `reuse_fires_clean.talma` (`mapId` store.i64=2, exit 7) and require
+  `K6C NOFIRE FAIL`. No timing run in CI.
+- `K6d` findings/docs/root/closure positive and fault arms: findings policy
+  `rows=79 sources=prereqs=51,compiler=25,closure=3`; docs policy positive;
+  root hygiene positive with `tiers=60 arcs=5`; fault arms reject wrong
+  `F008`/`F029` status, wrong `F079` status, missing `F004` evidence token,
+  missing `F079` evidence token, changed carried disposition, mutated k6 docs
+  token, mutated root layout token, and mutated frozen record pin (9 faults).
+
+`(measured)` Local gate timings on this host:
+`/usr/bin/time -p bash current/check-step.sh` exits 0 with final line
+`all checks passed (.clif size: 1277522 bytes)` and reports `real 292.47`
+seconds (an earlier passing run reported `real 322.29` seconds); `bash
+current/check-docs.sh` reports `real 0.25` seconds.
+The retained `talma_k5` local gate baseline is 293.90 s and retained `talma_k4`
+is 281.41 s, so the latest `talma_k6` local full-gate addition is -1.43 seconds
+against retained `talma_k5` and 11.06 seconds against retained `talma_k4`; the
+earlier passing run was 28.39 seconds against k5 and 40.88 seconds against k4,
+and both measured runs stay under the 30-second local-addition bound. Arm
+counts: K6a has 5 fire-on-fault arms, K6b has 14 mutation faults plus 1
+before-failing reproducer, K6c has 2 fire-on-fault arms, and K6d has 9
+fire-on-fault arms. `(derived)` Projection: k5 merge `check` 602 s plus the
+larger observed local addition (28.39 s) gives 630.39 s, staying at or below 13
+minutes (780 s) under the 16-minute 80% ceiling; k5 merge `platform-arm64` 111
+s plus the measured static docs addition stays at or below 2 minutes (120 s)
+under the 12-minute 80% ceiling. No CI job runs N=9 timing or asserts a timing
+pass/fail threshold.
+
+## Carried notes and tracked findings
+
+- `docs/FINDINGS.md` has 79 rows; `F004`, `F008`, `F011`, `F029`, `F035`,
+  `F072`, and `F074` are resolved with recorded re-justification and reopen
+  triggers; `F077` (`closure:1`) and `F078` (`closure:2`) stay resolved; open
+  `F079` (`closure:3`, kind `leak`, owner compiler/RC ownership tier, status
+  `open`) tracks the measured 40-byte leak on `reuse_buffer_nofire` with
+  before-failing `MFL 3 2 1` and Valgrind `definitely lost: 40 bytes in 1
+  blocks`, after-passing `MALLOC == FREE`/`LIVE == 0`/Valgrind clean/`MFL 3 3
+  0`, and a fire-on-fault arm; it is not closed in `talma_k6`; all carried
+  dispositions remain unchanged and no row is deleted or re-sourced.
+- `arcs/closure/ARC-PROPOSAL.md`, `arcs/closure/ARC-AMENDMENT.md`,
+  `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` remain unchanged with pinned sha256 values.
+- No compiler runtime benchmark row is added; no performance claim is made
+  beyond the recorded measurements and conditions; no timing threshold is
+  asserted; no phase-2 tool benchmark is claimed.
+
+## Retained talma_k5 baseline detail
+
+> Historical snapshot of the retained `talma_k5` tier at its freeze. In this
+> subsection, `current/`, `current tier`, and `current/...` paths refer to
+> `talma_k5` as it stood at that freeze, not to the current `talma_k6` tier.
+> Live retained evidence paths are under `tiers/talma_k5/`.
+
+## talma_k5 freeze-readiness: compiler RC/drop-placement closure for F078
+
+Built from `tiers/talma_k4/frozen.clif`; inherited s1-s4, m1-m8, c1-c7,
+o1-o6, r1-r10, x1, l1, x2-x7, d1, h1, h2, h3, k1, k2, k3, and k4 gates, the
+model corpus, old-root hashes, frozen records, `D1_HASHES rows=35`, pins, and
+fixed points stay green on the x86_64 host. This is the as-built record for
+`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`. The tier rotates
+`talma_k4` to retained `tiers/talma_k4/` (40 files, copy identity 40/40, 58
+previous retained tiers at its freeze; the current map holds 59 previous
+retained tiers), changes only `current/lib/cmp/borrow.talma` in the compiler
+source, regenerates `current/frozen.clif`, adds the two `F078` fixtures,
+records `F078` (`closure:2`) and `arcs/closure/ARC-AMENDMENT.md`, and adds
+gate arms `K5a`, `K5b`, and `K5c`. `F008` and `F029` stay `documented` and
+their one-cell `Stat` measurement/re-justification moves to `talma_k6`;
+`talma_k6` resumes the bottleneck measurement and closure record stage with
+`current/BOTTLENECK_RESULTS.md` and `arcs/closure/ARC-CLOSURE.md`. Retained
+`talma_k1`, `talma_k2`, `talma_k3`, and `talma_k4` gates and inherited
+`K1a`-`K1f`, `K2a`-`K2f`, `K3a`-`K3f`, and `K4a`-`K4d` arms remain green;
+`STATE.md` is not edited and no gate assertion reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+### Baseline and current facts
+
+- Baseline commit `a4b08f61fe1d060c31d0c22248dbb8642a38f465` on `main`, clean
+  tree; `tiers/talma_k4/` did not exist; local `current/` was `talma_k4` with
+  40 files; `tiers/` had 58 retained tiers; `arcs/` had `closure`, `compiler`,
+  `prereqs`, `strings`, and `surface`. Main CI for merge commit `33a7f74`
+  was green (`check` 8m40s or 520 s, `platform-arm64` 1m46s or 106 s) and
+  ledger commit `a4b08f6` was green on the docs-only fast path (9 s and 7 s).
+  CI timeouts are 20 minutes for `check` with a 16-minute 80% ceiling and 15
+  minutes for `platform-arm64` with a 12-minute 80% ceiling.
+- Retained `tiers/talma_k4/` has 40 files: `tiers/talma_k4/frozen.clif` is
+  1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; its
+  file list is the baseline `current/` tree with copy identity 40/40. Retained
+  `tiers/talma_k3/frozen.clif` is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`;
+  retained `tiers/talma_k2/frozen.clif` is 1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`;
+  retained `tiers/talma_k1/frozen.clif` is 1232448 bytes, sha256
+  `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`.
+  `tiers/talma_h1/` has 27 files, `tiers/talma_h2/` has 28 files,
+  `tiers/talma_h3/` has 29 files, `tiers/talma_k1/` has 30 files,
+  `tiers/talma_k2/` has 35 files, `tiers/talma_k3/` has 39 files, and
+  `tiers/talma_k4/` has 40 files.
+- Current tier `talma_k5` at `current/` has 42 files. Only
+  `current/lib/cmp/borrow.talma` changes in the compiler source (sha256
+  `6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6`);
+  the other eighteen compiler source files, including the source root
+  `current/src/compiler.talma` (sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`), stay
+  byte-identical to `tiers/talma_k4/`. The new child seed
+  `current/frozen.clif` is 1277522 bytes, sha256
+  `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`,
+  delta +2091 bytes against the parent seed. The build chain `clif_B == clif_C`
+  (`cmp` exit 0) and child self-emit equals `current/frozen.clif`
+  byte-for-byte.
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` has `rows=78` and `closure=2`; `arcs/closure/ARC-PROPOSAL.md`,
+  `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` stay unchanged.
+
+### Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k4/` is a byte-identical copy of baseline `current/`
+(40 files, modes preserved): `cmp -s` exits 0 for all 40 files and every sha256
+matches its pinned row (copy identity 40/40). All 27 `tiers/talma_h1/` files
+match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
+(28/28), all 29 `tiers/talma_h3/` files match pinned h3 (29/29), all 30
+`tiers/talma_k1/` files match pinned k1 (30/30), all 35 `tiers/talma_k2/`
+files match pinned k2 (35/35), all 39 `tiers/talma_k3/` files match pinned k3
+(39/39), and all 40 `tiers/talma_k4/` files match pinned k4 (40/40); the
+current file list is 42 files: the 40 copied files plus
+`current/test/f078_stat_binding_drop.talma` and
+`current/test/f078_nested_let_control.talma`. The historical 56 previous
+retained tiers count stays in retained records, retained `tiers/talma_k3/`
+keeps the 57 previous retained tiers count, retained `tiers/talma_k4/` records
+the 58 previous retained tiers count at its freeze, and the current map holds
+59 previous retained tiers. Falsifier: any extra or missing file, any pinned
+hash change, or any seed byte change.
+
+Pinned `tiers/talma_k4/` hashes:
+
+```text
+4edc38aac0aebff215bc218a1882993a8c1bcd9b8eb526be23766b2237150569  tiers/talma_k4/COMPILER_BENCHMARK.md
+7cb5721d062309af6f0da76bc077c3c3134ca518d45b95d668b76f59c52fe028  tiers/talma_k4/FREEZE_READINESS.md
+752ca3027a968e46fedca89058b7cdcb14f858c54dfbb6fd779676a3c4e97efa  tiers/talma_k4/PROPOSAL.md
+c6d120c6bc5ff07a077692b58df172f52e78ebffec6a93a88f88666d1323fb6a  tiers/talma_k4/check-docs.sh
+024185bdc083ea4bfce6f4713fbe467ed97f568a3c5ab2d87d8ca26d8e9d00d2  tiers/talma_k4/check-step.sh
+b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60  tiers/talma_k4/frozen.clif
+939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c  tiers/talma_k4/lib/cmp/base.talma
+5213d0ab10b96e4569b1c132713fbde1dca590ad2ea644be3aefe826409b7058  tiers/talma_k4/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k4/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k4/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k4/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k4/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k4/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k4/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k4/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k4/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k4/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k4/lib/cmp/parser.talma
+756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0  tiers/talma_k4/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k4/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k4/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k4/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k4/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k4/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k4/src/compiler.talma
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k4/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k4/test/ci_policy.py
+2b54f1a57047e56a7ba7817d8511fed262c2d881ad0a3b4ae63f2a484e0d7ed4  tiers/talma_k4/test/closure_policy.py
+4da772cc09c298372c9840964b9d8decf7faa171da3b3615e7d97244604c00c8  tiers/talma_k4/test/compiler_benchmark_policy.py
+d403cf80d375773d80d73067ed5cb25749935203ab91600cbf509d779f538343  tiers/talma_k4/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k4/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k4/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k4/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k4/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k4/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k4/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k4/test/f077_tuple_no_malloc.talma
+96b1c8368cd76cbd0b1396808c46adc87cae84fb111cde88f8237644fd33dee2  tiers/talma_k4/test/findings_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k4/test/owned_diag_helper_param.talma
+17b8d7ad29a34922ba40907b77e2a63f193d48860aecac10cfeb9a50cceb4c55  tiers/talma_k4/test/workload_benchmark_policy.py
+```
+
+### Compiler change, seed, and fixed point
+
+`(measured)` The changed compiler source is `current/lib/cmp/borrow.talma`
+(sha256 `6b3b2b4ef126b2ad2cbc16fbe32cdabdae0f101adc254931b9bcb6dd4b41a5b6`):
+`incAliasOfVar` recognizes a direct `TCall` to `synthIncRc` with one bare
+`TVar` argument matching the tracked binding, and the `TLet` arm of
+`paramEscapesFix` returns `(paramEscapesFix body np nl sigs)` for that direct
+incremented alias value instead of counting the alias as an escape; the `TCall`
+arm and `paramEscapesFixArgsBorrow` are unchanged. The incremented alias
+therefore does not make the original binding appear to escape, and dead-drop
+placement drops the original `statPath` binding. The other eighteen compiler
+source files match `tiers/talma_k4/`. The child seed `current/frozen.clif` is 1277522 bytes with
+sha256 `4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8`
+(delta +2091 bytes from `tiers/talma_k4/frozen.clif`, 1275431 bytes). The
+build chain yields `clif_B == clif_C` and child self-emit equals
+`current/frozen.clif`. Falsifier: any other compiler source differs,
+`clif_B != clif_C`, or the seed size or hash differs.
+
+### Before-failing and after-passing F078 evidence
+
+`(measured)` Parent compiler `P` built from `tiers/talma_k4/frozen.clif` and
+child compiler `B` built from `current/frozen.clif` compiled and linked
+fixtures with `-I stdlib/lib` and ran under the inline libc `malloc`/`free`
+interposer and Valgrind 3.28.1 with 32 GB vmem and 60 s CPU caps on
+`hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core
+Processor, 32 cores). Parent `current/test/f078_stat_binding_drop.talma`:
+exit 0, `MFL 1 0 1`; Valgrind `definitely lost: 48 bytes in 1 blocks` and
+`ERROR SUMMARY: 1 errors from 1 contexts`. Child minimal fixture: exit 0,
+`MFL 1 1 0` (`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`), Valgrind
+`ERROR SUMMARY: 0 errors from 0 contexts`. Nested-let control
+`current/test/f078_nested_let_control.talma`: `MFL 1 1 0` on both parent and
+child, Valgrind `ERROR SUMMARY: 0 errors from 0 contexts` on both, no invalid
+read or write, no double drop. Parent `dir_walk` at 1024 files:
+output `1024 40 50200`, `MFL 1108 45 1063`, Valgrind
+`definitely lost: 51,024 bytes in 1,063 blocks` and
+`ERROR SUMMARY: 146 errors from 146 contexts`. Child `dir_walk` outputs
+`1024 40 50200` with `MFL 1108 1108 0`, `4096 40 200677` with
+`MFL 4180 4180 0`, and `16384 40 802777` with `MFL 16468 16468 0`;
+Valgrind clean at 1024 files. The emitted CLIF before the fix shows
+`v2 = call %D$$std_2fstat$$statPath`, `v3 = call %talmaIncRc(v2)`, field
+reads and `talmaDropT$$std_2fstat$$Stat(v3)` using `v3` only, and no drop of
+`v2`; after the fix the original binding drop is emitted alongside the alias
+drop.
+
+Instrument limits: the interposer counts libc `malloc`/`free` calls only and
+cannot attribute allocation sites, see overreads, or observe non-libc storage;
+Valgrind sees definite leaks and invalid memory accesses under its runtime,
+not live compiler refcount internals. Falsifier: `LIVE > 0` on the child
+minimal fixture or `dir_walk`, a nested-let control imbalance or invalid
+access, or a `dir_walk` output mismatch.
+
+### Compiler benchmark parent-versus-child delta
+
+`(measured)` Command
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k4/frozen.clif --out current/COMPILER_BENCHMARK.md`
+ran N=9 with one warm-up under 4 GB vmem and 60 s per-process caps on
+`hakim-linux`, quiet-machine check passed. Self-compile median wall time
+0.665385 s child versus 0.665533 s parent (-0.02%), peak RSS 158076 versus
+158076 KiB (0.00%), interposer
+malloc/free/live/requested bytes 3849383/55/3849328/119980344 versus
+3849383/55/3849328/119980344 (0.00%, 0.00%, 0.00%, 0.00%). Six scaling
+medians stay within -2.26% to +1.99%. No metric increases above the 10%
+margin; `current/COMPILER_BENCHMARK.md` holds the full record. Command
+`bash benchmarks/workloads/run.sh --check` exits 0 with five workloads and
+three sizes byte-equal and no timing or record write. Falsifier: a matched
+metric increase above 10%, missing benchmark field, or output mismatch.
+
+### Policies, fire-on-fault arms, local gate timing, and CI projection
+
+`(measured)` Static policy outputs: `DOCS POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
+`COMPILER BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=78 sources=prereqs=51,compiler=25,closure=2`,
+`CLOSURE POLICY OK`, and `ROOT HYGIENE OK: ... tiers=59 arcs=5 ...`.
+Checkers are `current/test/findings_policy.py`,
+`current/test/closure_policy.py`, `current/test/docs_policy.py`,
+`current/test/compiler_benchmark_policy.py`,
+`current/test/workload_benchmark_policy.py`, and `tools/root_hygiene.py`.
+`arcs/closure/ARC-AMENDMENT.md` records the stage split.
+
+- `K5a` rotation/copy identity: retained `tiers/talma_k4/` 40/40 copy
+  identity and 40 pinned hashes; h1 27, h2 28, h3 29, k1 30, k2 35, k3 39,
+  k4 40 pins; current 42-file list; current seed 1277522 bytes sha256
+  `4e13561d...`; changed-compiler-source allowlist limited to
+  `current/lib/cmp/borrow.talma`; `clif_B == clif_C`; self-emit equality;
+  fault arms reject extra or missing files, changed seed, unexpected changed
+  compiler source, and pin drift.
+- `K5b` closure/measurement policy: closure and measurement policy positive
+  and frozen-record positive; fault arms reject missing `F078`, wrong `F078`
+  status or source, dropped carried row, changed closure rows, mutated
+  `arcs/closure/ARC-AMENDMENT.md`/`ARC-PROPOSAL.md`, mutated
+  `benchmarks/workloads/RESULTS.md`, and mutated
+  `benchmarks/workloads/dir_walk/dir_walk.talma`.
+- `K5c` before/after `F078` fixture gate: parent minimal fixture `MFL 1 0 1`
+  and Valgrind definite leak; child minimal fixture `MALLOC == FREE`,
+  `LIVE == 0`, `MALLOC > 0` and Valgrind clean; nested-let control balanced;
+  `dir_walk` 1024 child MFL balanced and output equal; fire-on-fault arms
+  substitute the parent compiler or remove the assertion and require failure;
+  findings/docs/root positive and fault arms plus frozen-record pins.
+
+`(measured)` Local gate timings on this host:
+`/usr/bin/time -p bash current/check-step.sh` exits 0 with final line
+`all checks passed (.clif size: 1277522 bytes)` and reports `real 293.90`
+seconds; `bash current/check-docs.sh` reports `real 0.20` seconds. The
+recorded `talma_k4` local gate baseline in retained
+`tiers/talma_k4/FREEZE_READINESS.md` is `real 281.41` seconds, so the
+`talma_k5` local full-gate addition is +12.49 seconds, under the 30-second
+local-addition bound. K5 arm counts: K5a has 6 fire-on-fault arms, K5b has 10
+closure/findings/frozen mutation faults plus 1 frozen-pin fault, and K5c has
+2 compiler fire-on-fault arms plus 4 policy/frozen faults. `(hypothesis)`
+Projected `check` stays below 13 minutes under the 16-minute 80% ceiling and
+projected `platform-arm64` stays near 1m46s under the 12-minute 80% ceiling
+with under 5 seconds static addition. Falsifier: local gate addition over 30
+seconds, projected `check` reaching 13 minutes, `platform-arm64` gaining more
+than 5 seconds, or a wall-clock assertion in CI. No CI job runs N=9 timing or
+asserts a timing pass/fail threshold.
+
+### Carried notes and tracked findings
+
+- `docs/FINDINGS.md` has 78 rows; `F078` (`closure:2`) is `resolved` with the
+  recorded evidence; all 77 existing rows and the documented `F008`/`F029`
+  statuses remain, and the one-cell `Stat` measurement/re-justification moves
+  to `talma_k6` along with the bottleneck closure stage.
+- `arcs/closure/ARC-PROPOSAL.md`, `benchmarks/workloads/RESULTS.md`,
+  `benchmarks/workloads/dir_walk/dir_walk.talma`, and
+  `benchmarks/compiler/RESULTS.md` remain unchanged; `talma_k6` resumes
+  `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, `F074`,
+  `current/BOTTLENECK_RESULTS.md`, and `arcs/closure/ARC-CLOSURE.md`.
+- No compiler runtime benchmark row is added; no performance claim is made
+  beyond the recorded compiler benchmark delta and the functional leak
+  evidence; no timing threshold is asserted.
+
+### Retained talma_k4 baseline detail
+
+> Historical snapshot of the retained `talma_k4` tier at its freeze. In this
+> subsection, `current/`, `current tier`, and `current/...` paths refer to
+> `talma_k4` as it stood at that freeze, not to the current `talma_k5` tier.
+> Live retained evidence paths are under `tiers/talma_k4/`.
+
+#### talma_k4 freeze-readiness: tool-shaped pre-tool benchmark corpus
+
+Built from `tiers/talma_k3/frozen.clif`; inherited s1-s4, m1-m8, c1-c7,
+o1-o6, r1-r10, x1, l1, x2-x7, d1, h1, h2, h3, k1, k2, and k3 gates, the model
+corpus, old-root hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed
+points stay green on the x86_64 host. This is the as-built record for
+`current/PROPOSAL.md` and `current/FREEZE_READINESS.md`. The tier rotates
+`talma_k3` to retained `tiers/talma_k3/` (39 files, 58 previous retained
+tiers), changes no compiler source, loader, or seed (copy identity 20/20, seed
+delta 0; current file count 40 files), adds the five committed pre-tool
+workloads under `benchmarks/workloads/`, closes `F037` and `F051`, and adds
+gate arms `K4a`, `K4b`, `K4c`, and `K4d` plus
+`current/test/workload_benchmark_policy.py`. Retained `talma_k1`, `talma_k2`,
+and `talma_k3` gates and inherited `K1a`-`K1f`, `K2a`-`K2f`, and `K3a`-`K3f`
+arms remain green; `STATE.md` is not edited and no gate assertion reads its
+contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+#### Baseline and current facts
+
+- Baseline commit `2258c637d3cd977e498bb96436de089cb62e50f5` on `main`, clean
+  tree; `tiers/talma_k3/` did not exist; local `current/` was `talma_k3` with
+  39 files; `tiers/` had 57 retained tiers; `arcs/` had `closure`, `compiler`,
+  `prereqs`, `strings`, and `surface`. Main CI for merge commit `8633464`
+  was green (`check` 9m42s or 582 s, `platform-arm64` 1m52s or 112 s) and
+  ledger commit `2258c63` was green on the docs-only fast path (5 s and 6 s).
+  CI timeouts are 20 minutes for `check` with a 16-minute 80% ceiling and 15
+  minutes for `platform-arm64` with a 12-minute 80% ceiling.
+- Retained `tiers/talma_k3/` has 39 files: `tiers/talma_k3/frozen.clif` is
+  1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; its
+  file list is the baseline `current/` tree with copy identity 39/39. Retained
+  `tiers/talma_k2/frozen.clif` is 1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`;
+  `tiers/talma_k1/` copy identity against `tiers/talma_h3/` is 20/20 with seed
+  delta 0 and seed 1232448 bytes sha256
+  `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`;
+  `tiers/talma_h3/` has 29 files, `tiers/talma_h2/` has 28 files, and
+  `tiers/talma_h1/` has 27 files.
+- Current tier `talma_k4` at `current/` has 40 files. All nineteen compiler
+  source files and `current/frozen.clif` are byte-identical to
+  `tiers/talma_k3/` (copy identity 20/20, seed delta 0); `current/frozen.clif`
+  is 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`. The build
+  chain `clif_A == clif_B` and `cmp` exit 0 between `clif_B` and `clif_C`; the
+  child self-emit equals `current/frozen.clif` byte-for-byte.
+- Committed `benchmarks/compiler/RESULTS.md`, `benchmarks/compiler/run.sh`,
+  and `benchmarks/compiler/README.md` are unchanged; the baseline record's
+  provenance is verified against retained `tiers/talma_k1/frozen.clif`
+  (1232448 bytes, sha256 85ee...) and
+  `tiers/talma_k1/src/compiler.talma` (sha256 e357...), not mutable `current/`.
+  `benchmarks/strings/**` is unchanged (34 files). `current/COMPILER_BENCHMARK.md`
+  is byte-identical to retained `tiers/talma_k3/COMPILER_BENCHMARK.md`.
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` has `rows=77` and `closure=1`.
+
+#### Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k3/` is a byte-identical copy of baseline `current/`
+(39 files, modes preserved): `cmp -s` exits 0 for all 39 files and every sha256
+matches its pinned row (copy identity 39/39). All 27 `tiers/talma_h1/` files
+match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
+(28/28), all 29 `tiers/talma_h3/` files match pinned h3 (29/29), all 30
+`tiers/talma_k1/` files match pinned k1 (30/30), all 35 `tiers/talma_k2/`
+files match pinned k2 (35/35), and all 39 `tiers/talma_k3/` files match
+pinned k3 (39/39); `D1_HASHES rows=35` and 32 `talma_d1` files stay
+unchanged, the model corpus stays green, and old-root hashes stay unchanged.
+The current file list is 40 files: the 39 copied files plus
+`current/test/workload_benchmark_policy.py`. The historical 56 previous
+retained tiers count remains in retained records, retained `tiers/talma_k3/`
+keeps the 57 previous retained tiers count, the retained `talma_k3` freeze had
+39 files, the retained `talma_k2` freeze had 35 files, and the retained
+`talma_k1` freeze had 30 files; the current map holds 58 previous retained
+tiers. Falsifier: any extra or missing file, any pinned hash change, or any
+seed byte change.
+
+Pinned `tiers/talma_k3/` hashes:
+
+```text
+4edc38aac0aebff215bc218a1882993a8c1bcd9b8eb526be23766b2237150569  tiers/talma_k3/COMPILER_BENCHMARK.md
+0cc8c10fff8f6233fd566af7f2d2a4d36d0d1f11d3aa43ba967c766a09019c1d  tiers/talma_k3/FREEZE_READINESS.md
+fa21bcc8af921522746a86ce2acc30745ac3a5bc1e8b33e2045f1eedc90035f7  tiers/talma_k3/PROPOSAL.md
+072d19b1f741f77a405d6626eb3e6cdd5fc83683f6bafcebb451af1df04cbc48  tiers/talma_k3/check-docs.sh
+eaf677cf7167951b96954072a140dbb6550cc38aea78eb8e451d4cb7ff5022dd  tiers/talma_k3/check-step.sh
+b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60  tiers/talma_k3/frozen.clif
+939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c  tiers/talma_k3/lib/cmp/base.talma
+5213d0ab10b96e4569b1c132713fbde1dca590ad2ea644be3aefe826409b7058  tiers/talma_k3/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k3/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k3/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k3/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k3/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k3/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k3/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k3/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k3/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k3/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k3/lib/cmp/parser.talma
+756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0  tiers/talma_k3/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k3/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k3/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k3/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k3/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k3/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k3/src/compiler.talma
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k3/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k3/test/ci_policy.py
+519fc39658cb0a44f122885a9863f82ed45a392511036967931bbf40cca0be5c  tiers/talma_k3/test/closure_policy.py
+28fc5195f6fb957025802a1942e7a6f3aa45ed699a8c01a66f560048260af899  tiers/talma_k3/test/compiler_benchmark_policy.py
+2638a844aaa8cd6881ecc584d99b05b2067f7d06ca47adb9362afc7812d5e5ed  tiers/talma_k3/test/docs_policy.py
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k3/test/f013_data_no_malloc.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k3/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k3/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k3/test/f045_tail_builder.talma
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k3/test/f061_raw_ptr_field.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k3/test/f069_i64min.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k3/test/f077_tuple_no_malloc.talma
+f375472923780f547253a4f243783bea7bb29bd647613bbd560bf0be27d2837e  tiers/talma_k3/test/findings_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k3/test/owned_diag_helper_param.talma
+```
+
+#### No compiler source or seed change
+
+`(measured)` The nineteen current compiler sources and `current/frozen.clif`
+copy identity against `tiers/talma_k3/` is 20/20 with seed delta 0; the
+current file list is 40 files. The fixed-point chain and child self-emit match
+`current/frozen.clif`. `(derived)` Because source and seed are byte-identical
+to retained `tiers/talma_k3/`, the parent-versus-child compiler benchmark
+delta is 0 (derived), no compiler benchmark rerun is needed, and
+`current/COMPILER_BENCHMARK.md` stays byte-identical to
+`tiers/talma_k3/COMPILER_BENCHMARK.md`; falsifier: any source or seed byte
+difference, any emitted CLIF sha difference, or any measured matched-metric
+delta above 0. The compiler benchmark margin remains 10% and
+`benchmarks/compiler/RESULTS.md` remains unchanged.
+
+#### Workload corpus, protocol, conditions, and results
+
+`(measured)` `benchmarks/workloads/` holds `README.md`,
+`benchmarks/workloads/run.sh` (executable, `bash -n` clean), and
+`benchmarks/workloads/RESULTS.md`, plus `literal_search`, `dir_walk`,
+`json_filter`, `expr_interp`, and `sort_map` with committed Talma, C, and
+Rust sources. Coverage decisions: `wc_bytes` (`wc.talma`, `wc_str.talma`),
+`build_fmt` (baseline and s4), and `format_ops` cover the existing byte/word
+count and string building/formatting shapes with no duplicate; `str_ops/`,
+`json_escape_ops/`, and `utf8_ops/` keep existing string coverage; the
+historical five workloads (`list churn`, `fib`, `scalar loop`, `build+fold`,
+`large live set`) are not recreated and remain in `tiers/talma_tier17`,
+`tiers/talma_tier21`, `tiers/talma_tier22`, `tiers/talma_tier23`, and
+`archive/arcs/talma_probe_churn/`. `sort_map` is not the `F004` map/set
+comparison; each `statPath` call in `dir_walk` returns a one-cell `Stat` value
+(recorded `F008`/`F029` observation for `talma_k5`, without closing either
+row).
+
+`(measured)` Command `bash benchmarks/workloads/run.sh --check` exits 0 with
+all five workloads' Talma/C-O0/C-O2/Rust outputs byte-equal with `cmp` at three
+sizes and performs no timing and no record write. Command
+`bash benchmarks/workloads/run.sh` on `hakim-linux` (`Linux
+7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus
+4.9 Serenity, gcc 15.2.1 20260604, rustc 1.99.1, Python 3.14.11), quiet check
+passed (no process above 5% CPU), seed `current/frozen.clif` (1275431 bytes,
+sha256 `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`),
+one warm-up and N=9 timed runs with `python3 time.perf_counter`, 32 GB vmem
+run cap (`RLIMIT_AS`), 4 GB vmem compile cap, 60 s per-process cap
+(`RLIMIT_CPU` and wall timeout), empty-process floor 0.001820 s, and a separate
+`os.fork`/`os.wait4` `ru_maxrss` peak RSS pass at the largest size. At the
+largest size (medians; ratios from medians):
+
+| workload | size | Talma (s) | C-O0 (s) | C-O2 (s) | Rust (s) | T/C-O0 | T/C-O2 | T/Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| literal_search | 256000000 | 0.415021 | 0.264815 | 0.114751 | 0.214980 | 1.57x | 3.62x | 1.93x |
+| dir_walk | 16384 | 0.032148 | 0.016122 | 0.016053 | 0.016100 | 1.99x | 2.00x | 2.00x |
+| json_filter | 1600000 | 0.264744 | 0.264793 | 0.114508 | 0.064543 | 1.00x | 2.31x | 4.10x |
+| expr_interp | 8000000 | 0.164724 | 0.214912 | 0.114807 | 0.114839 | 0.77x | 1.43x | 1.43x |
+| sort_map | 3200000 | 0.314836 | 0.414935 | 0.264699 | 0.264718 | 0.76x | 1.19x | 1.19x |
+
+Peak RSS at largest size (KiB, Talma/C-O0/C-O2/Rust): literal_search
+251508/252004/251756/252352; dir_walk 16680/16680/16680/16680; json_filter
+107300/107848/107860/108168; expr_interp 501500/501764/502008/502364;
+sort_map 26508/26760/26764/27348. Output equality holds at every workload and
+size; scaling expectations and falsifiers, instrument limits, and non-claims
+are in `benchmarks/workloads/RESULTS.md`. No timing threshold is a pass/fail
+rule; `perf` and Valgrind are not used for the baseline timing claim.
+
+#### Policies, fire-on-fault arms, local gate timing, and CI projection
+
+`(measured)` `bash current/check-docs.sh` exits 0 and prints
+`DOCS POLICY OK`, `WORKLOAD BENCHMARK POLICY OK`,
+`COMPILER BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=77 sources=prereqs=51,compiler=25,closure=1`,
+`CLOSURE POLICY OK`, and `ROOT HYGIENE OK: ... tiers=58 arcs=5 ...`.
+The checker set is `current/test/findings_policy.py`,
+`tools/root_hygiene.py`, `current/test/compiler_benchmark_policy.py`,
+`current/test/closure_policy.py`, `current/test/docs_policy.py`, and
+`current/test/workload_benchmark_policy.py`.
+
+- K4a rotation/pin/copy/seed: retained `tiers/talma_k3/` copy identity 39/39
+  and 39 pinned hashes; h1 27/27, h2 28/28, h3 29/29, k1 30/30, k2 35/35, k3
+  39/39; current exact 40-file count and current seed 1275431 bytes sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`;
+  compiler source and seed copy identity current-vs-k3 20/20 and seed delta 0;
+  `clif_B == clif_C` and self-emit equality; faults mutate a retained k3 pin,
+  add an extra file to retained k3 copy, add an extra current file, change a
+  current seed byte, and mutate an unexpected compiler source in a scratch
+  copy.
+- K4b workload benchmark policy: `current/test/workload_benchmark_policy.py`
+  checks runner presence/executable/`bash -n`/protocol tokens, README tokens,
+  RESULTS `## At a glance` first and required sections/rows, all five
+  Talma/C/Rust source sets, unchanged `benchmarks/strings/**` and
+  `benchmarks/compiler/**` trees, current seed facts, and no numeric timing
+  threshold; faults reject missing runner, README, RESULTS, misplaced
+  `## At a glance`, missing peer source, missing workload row/size, missing
+  output-equality token, missing N/variance/quiet token, and an injected
+  numeric timing threshold.
+- K4c output equality: `bash benchmarks/workloads/run.sh --check` exits 0 with
+  byte-equal Talma/C-O0/C-O2/Rust outputs at three sizes and no timing or
+  record write; a scratch-copy peer mutation passed with
+  `--workloads-root` makes `--check` exit nonzero with a clear mismatch
+  diagnostic.
+- K4d findings/closure/docs/root/frozen-record checks: `F037` and `F051`
+  resolved with evidence tokens to `benchmarks/workloads/README.md`,
+  `benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, the five
+  workload paths, `current/FREEZE_READINESS.md`, and `K4b`/`K4c`; rows=77 with
+  all carried source keys mapped once and other rows unchanged; docs and root
+  tokens include `talma_k4`, `tiers/talma_k3/`, 58 retained tiers,
+  `benchmarks/workloads/`, `F037`, `F051`, `K4a`-`K4d`,
+  `current/test/workload_benchmark_policy.py`, current seed 1275431/b56...
+  and retained k3 seed; frozen compiler benchmark/strings baseline trees stay
+  unchanged; faults reject target status/evidence mutations, docs/root token
+  mutations, and a mutated frozen baseline record.
+
+`(measured)` Local gate timings on this host: `/usr/bin/time -p bash
+current/check-step.sh` exits 0 with final line `all checks passed (.clif size:
+1275431 bytes)` and reports `real 281.41` seconds; `bash current/check-docs.sh`
+reports `real 0.18` seconds; the full same-host workload run reports `real
+58.785` seconds. The recorded `talma_k3` local gate baseline in retained
+`tiers/talma_k3/FREEZE_READINESS.md` is `real 276.87` seconds, so the
+`talma_k4` local full-gate addition is +4.54 seconds, under the 30-second
+local-addition bound. K4 arm counts: K4a has 5 fire-on-fault arms (k3 pin, k3
+copy identity, current extra file, current changed seed, current unexpected
+source), K4b has 9 workload policy faults, K4c has 1 peer mutation output
+equality fault, and K4d has 4 target status/evidence faults, 3 docs token
+faults, 2 root token faults, and 1 frozen-record fault. `(hypothesis)` With the baseline 9m42s (582 s) `check` and 1m52s
+(112 s) `platform-arm64` and the measured local gate delta, projected `check`
+is below 13 minutes and the 16-minute 80% ceiling (960 s), and projected
+`platform-arm64` stays near 1m52s under the 12-minute ceiling (720 s) with
+under 5 seconds static addition; no CI job runs N=9 timing, asserts a
+wall-clock value, or asserts a timing pass/fail threshold.
+
+#### Carried notes and tracked findings
+
+`(measured)` Instrument references are `benchmarks/workloads/README.md`,
+`benchmarks/workloads/RESULTS.md`, `benchmarks/compiler/README.md`, and
+`benchmarks/compiler/RESULTS.md`; retained `talma_k2` fixtures keep
+`MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` parent evidence,
+and retained `talma_k3` fixtures keep `MFL 1 1 0`, `MFL 2 2 0`, and
+`MFL 3 0 3`; these records are not phase-2 tool benchmarks.
+
+`(derived)` This tier adds no compiler runtime benchmark row; the new
+tool-shaped workload record is a separate pre-tool corpus record under
+`benchmarks/workloads/` and makes no phase-2 tool claim. No performance claim
+is made beyond the recorded measurements and their conditions.
+
+- `F037` (`prereqs:7:37`) and `F051` (`prereqs:7:51`) are `resolved` in
+  `docs/FINDINGS.md` with evidence pointers to `benchmarks/workloads/README.md`,
+  `benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, the five
+  workload paths, `current/FREEZE_READINESS.md`, and `K4b`/`K4c`; all 76
+  carried rows remain mapped exactly once and `F077` stays on source
+  `closure:1`. `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, and `F074`
+  remain `talma_k5` scope.
+- `arcs/closure/ARC-PROPOSAL.md`, existing `arcs/**`, `archive/**`,
+  `STATE.md`, `.github/workflows/ci.yml`, `benchmarks/compiler/**`,
+  `benchmarks/strings/**`, and frozen tiers other than the new
+  `tiers/talma_k3/` copy are unchanged; no `ARC-AMENDMENT.md` is created.
+- No compiler runtime benchmark row is added; no performance claim is made
+  beyond the recorded workload and compiler baseline measurements; these
+  records are not phase-2 tool benchmarks and assert no timing threshold.
+- `DOCS POLICY OK`, `CLOSURE POLICY OK`, and `ROOT HYGIENE OK` are the static
+  policy outputs; `benchmarks/compiler/RESULTS.md` stays unchanged.
+
+#### Retained talma_k3 baseline detail
+
+> Historical snapshot of the retained `talma_k3` tier at its freeze. In this
+> subsection, `current/`, `current tier`, and `current/...` paths refer to
+> `talma_k3` as it stood at that freeze, not to the live `talma_k5` tier.
+> Live retained evidence paths are under `tiers/talma_k3/`.
+
+
+Built from `tiers/talma_k2/frozen.clif`; inherited s1-s4, m1-m8, c1-c7,
+o1-o6, r1-r10, x1, l1, x2-x7, d1, h1, h2, h3, k1, and k2 gates, the model
+corpus, old-root hashes, frozen records, `D1_HASHES rows=35`, pins, and fixed
+points stay green on the x86_64 host. At the talma_k3 freeze this was the as-built record for the then-current tier
+records, retained as `tiers/talma_k3/PROPOSAL.md` and
+`tiers/talma_k3/FREEZE_READINESS.md`. The tier rotates
+`talma_k2` to retained `tiers/talma_k2/`, changes the compiler sources
+`current/lib/cmp/base.talma` and `current/lib/cmp/prelude.talma`, freezes the
+new child seed, closes `F069`, `F077`, `F013`, and `F061`, and records the
+parent-versus-child compiler benchmark delta in
+`current/COMPILER_BENCHMARK.md`. Retained `talma_k1` and `talma_k2` gates and
+the inherited `K1a`-`K1f` and `K2a`-`K2f` arms remain green; `STATE.md` is not
+edited and no gate assertion reads its contents.
+
+**Evidence labels.** A claim is `(measured)` when it names the command,
+instrument, conditions, and output; `(derived)` when it names premises and the
+step; `(hypothesis)` when it names the observation that would settle it.
+Load-bearing claims carry a falsifier.
+
+##### Baseline facts
+
+- Baseline commit `8ed55ee3099a86f07c658baf4448fed63ee1d59c` on `main`, clean
+  tree; `tiers/talma_k2/` did not exist; local `current/` was `talma_k2` with
+  35 files; parent merge CI run `51156176570` was green (`check` 11m41s or
+  701 s, `platform-arm64` 1m53s or 113 s) and ledger run `51156192005` was
+  green on the docs-only fast path (6 s and 6 s). CI timeouts are 20 minutes
+  for `check` with a 16-minute 80% ceiling and 15 minutes for
+  `platform-arm64` with a 12-minute 80% ceiling.
+- Parent tier `talma_k2`, retained copy at `tiers/talma_k2/` (35 files): parent
+  seed `tiers/talma_k2/frozen.clif` 1266105 bytes, sha256
+  `38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`;
+  parent source root sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`, 5164
+  bytes; the nineteen compiler source files total 632428 bytes. Retained
+  `tiers/talma_k1/` was a byte-identical copy of `tiers/talma_h3/` (copy
+  identity 20/20, seed delta 0, 30 files, seed 1232448 bytes sha256
+  `85ee4933482fa421602a4fe191dacf1e04ab7588e092c37f6dde64c05c4e49e4`), and
+  retained `tiers/talma_h3/` has 29 files; retained `tiers/talma_h2/` has 28
+  files and `tiers/talma_h1/` has 27 files.
+- At the talma_k3 freeze, current tier `talma_k3` at then-current `current/` had 39 files. The two changed compiler
+  sources are `current/lib/cmp/base.talma` (sha256
+  `939ecc67a61d1e698836a9b9e5627572ac76d40962a971c6f5aa2dd27207e12c`) and
+  `current/lib/cmp/prelude.talma` (sha256
+  `756f1bc2e19041878bf24954e7a6ccf1d477f2cc2ca58706b2384e9a0195cbf0`);
+  the other seventeen compiler source files, including
+  `current/src/compiler.talma` (sha256
+  `e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`), match
+  retained `tiers/talma_k2/`.
+- Child seed `current/frozen.clif`: 1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; delta
+  +9326 bytes against the parent seed. Build chain: `clif_A` and `clif_B` are
+  byte-identical (1275431 bytes, sha256
+  `b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`), and
+  `clif_C` equals `clif_B` (`cmp` exit 0). The child self-emit equals
+  `current/frozen.clif` byte-for-byte. The retained `tiers/talma_k1/` baseline
+  copy identity remains 20/20 against `tiers/talma_h3/` with seed delta 0.
+- Committed baseline `benchmarks/compiler/RESULTS.md` is unchanged: self-compile
+  median 0.665344 s, peak RSS 151192 KiB, interposer
+  `malloc=3668348 free=55 live=3668293 requested_bytes=114703032`, seed
+  equality `cmp` exit 0. Its provenance is verified against retained
+  `tiers/talma_k1/frozen.clif` (1232448 bytes, sha256 85ee...) and
+  `tiers/talma_k1/src/compiler.talma` (sha256 e357...), not mutable `current/`.
+- Frozen closures `arcs/prereqs/ARC-CLOSURE.md` §7 (51 rows) and
+  `arcs/compiler/ARC-CLOSURE.md` §7 (25 rows) stay unchanged;
+  `docs/FINDINGS.md` has `rows=77` and `closure=1`.
+
+##### Rotation, copy identity, pins, and file list
+
+`(measured)` `tiers/talma_k2/` is a byte-identical copy of baseline `current/`
+(35 files, modes preserved): `cmp -s` exits 0 for all 35 files and every sha256
+matches its pinned row below (copy identity 35/35). All 27 `tiers/talma_h1/`
+files match pinned h1 (27/27), all 28 `tiers/talma_h2/` files match pinned h2
+(28/28), all 29 `tiers/talma_h3/` files match pinned h3 (29/29), all 30
+`tiers/talma_k1/` files match pinned k1 (30/30), and all 35 `tiers/talma_k2/`
+files match pinned k2 (35/35); `D1_HASHES rows=35` and 32 `talma_d1` files stay
+unchanged, the model corpus stays green, and old-root hashes stay unchanged.
+The talma_k3 file list at its freeze was 39 files: the 35 carried files plus
+`current/test/{f069_i64min,f077_tuple_no_malloc,f013_data_no_malloc,f061_raw_ptr_field}.talma`.
+The historical 56 previous retained tiers count remains in retained records,
+the retained `talma_k1` freeze had 30 files, and the retained `talma_k2`
+freeze had 35 files. Falsifier: any extra or missing file, any pinned hash
+change, or any seed byte change.
+
+Pinned `tiers/talma_k2/` hashes:
+
+```text
+98d9075e7e07e15b6c2d4da5e7d17ec38e5d724ce3215f05846add5ad5536428  tiers/talma_k2/COMPILER_BENCHMARK.md
+5fa568ea06ba1f3f9765dc334346da1f9d17cf7a649e07f3f98c43a88951bfa8  tiers/talma_k2/FREEZE_READINESS.md
+1421ed2d723544c552b89a7bfdb972ac79a6bd9bdaf6f0370247dd3ab888d6c5  tiers/talma_k2/PROPOSAL.md
+072d19b1f741f77a405d6626eb3e6cdd5fc83683f6bafcebb451af1df04cbc48  tiers/talma_k2/check-docs.sh
+495aae16d5b4f232581b6f5fe2f3251ed8234a30010594b2c6acc65aabf293dc  tiers/talma_k2/check-step.sh
+38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27  tiers/talma_k2/frozen.clif
+0d7735f21697f3cc9a6519cb5cb89b75c1ffdb84eebc3b8043777dd9f924d43f  tiers/talma_k2/lib/cmp/base.talma
+5213d0ab10b96e4569b1c132713fbde1dca590ad2ea644be3aefe826409b7058  tiers/talma_k2/lib/cmp/borrow.talma
+0d89f49948afc290554dcd26aa26f98bdd968e0324405c74acfe10e94efc4610  tiers/talma_k2/lib/cmp/bytes.talma
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k2/lib/cmp/data.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k2/lib/cmp/diag.talma
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k2/lib/cmp/elab.talma
+04e4d35455661901467ec266a452ddf18cd8ab803fd1045bc6a635a0b8513a99  tiers/talma_k2/lib/cmp/emit.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k2/lib/cmp/lexer.talma
+eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71  tiers/talma_k2/lib/cmp/loader.talma
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k2/lib/cmp/mono.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k2/lib/cmp/names.talma
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k2/lib/cmp/parser.talma
+5ea7604eed1437ce28c45c849a014df4bb4a882433f37b745c0ae149edee25ba  tiers/talma_k2/lib/cmp/prelude.talma
+6e063ad77cae354b40ccfe477147a335d7ec51c543c91fcd218970cdac0010a7  tiers/talma_k2/lib/cmp/rc.talma
+0fc739ba14c91bb087d7a041875b512ef57aab7b071d5d30ca4bc1ffb179a538  tiers/talma_k2/lib/cmp/reuse.talma
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k2/lib/cmp/typecheck.talma
+2b5f53db32f59626e1b13b908b6d403bb753f38487d5d3129302473294dbe86f  tiers/talma_k2/lib/cmp/types.talma
+4111d668d83eafc461bb44e747a12af781b510f30e1a38b96edd9c354e5ba986  tiers/talma_k2/lib/cmp/unroll.talma
+e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b  tiers/talma_k2/src/compiler.talma
+e76c29087ebef81151c7326a681aff07fa45a450db004359be1a6d3676c3c6da  tiers/talma_k2/test/change_policy.py
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k2/test/ci_policy.py
+ed1ad7dc27786460c4d6ceed23a51817d7ea8733c7518d938238e057ef963ea2  tiers/talma_k2/test/closure_policy.py
+d3e8b697a8bfa0cc3b42f9ca1978af73b9ad8cccbbefa71f59c5d346abac912e  tiers/talma_k2/test/compiler_benchmark_policy.py
+f378a790ff873dc066d0f9dbac8645ad158ac3cb22bc75a026aa0fc284152642  tiers/talma_k2/test/docs_policy.py
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k2/test/f020_literal_temp.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k2/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k2/test/f045_tail_builder.talma
+f12132241708db27aefa671e33dee9f22043c39aa3f2ddca546f29aab68c94b3  tiers/talma_k2/test/findings_policy.py
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k2/test/owned_diag_helper_param.talma
+```
+
+##### Before-failing and after-passing evidence
+
+`(measured)` Parent compiler `P` was built from
+`tiers/talma_k2/frozen.clif` with `assembler/target/release/talma_assembler`
+and `cc` under the 4 GB vmem and 60 s per-process caps. Child compiler `B` was
+built from frozen `current/frozen.clif`. Fixtures were compiled with
+`-I collections/lib -I stdlib/lib` and run under an `LD_PRELOAD`
+malloc/free interposer (`MFL <malloc> <free> <live>`) and under
+`valgrind-3.28.1 --leak-check=full --error-exitcode=99` on this x86_64 host.
+Valgrind `3.28.1` was present on this host; on hosts without valgrind the K3
+arms emit an explicit named `(K3 Valgrind skip)` host skip while interposer and
+fire-on-fault checks stay enforced.
+
+- `F069`: `current/test/f069_i64min.talma` (source-level i64 min and boundary
+  neighbours i64 min, min+1, -10, -1, 0, 1, 10, i64 max; emitter and compiled
+  program). Parent `P` compiles to 6597-byte CLIF whose first min literal is
+  `-'..--).0-*(+,))+(0(` and `talma_assembler` exits 1 with `parse: 6:
+  expected immediate 64-bit integer operand`. Child `B` emits exact
+  `iconst.i64 -9223372036854775808` for the min literal and boundary
+  constants, assembles, links, and the program exits 0; interposer `MFL 0 0 0`;
+  Valgrind `ERROR SUMMARY: 0 errors from 0 contexts`. The lexer path
+  (`lexAfterMinus`, `lexDec`, `lexIntFinish`) was audited and already yields
+  i64 min through two's-complement accumulation; no lexer change was needed.
+- `F077`: `current/test/f077_tuple_no_malloc.talma` (nested tuple/destructuring
+  and `getField` element reads with no `malloc` extern). Parent `P` crashes
+  compiling with exit 139 (segfault in `emitFnDecls`/`fnEntrySig` missing
+  `malloc` function-table entry). Child `B` compiles, emits one `%malloc`
+  declaration and `call fn0` allocation, assembles, and runs with output
+  `F077 ok` and exit 0. Interposer `MFL 3 0 3`; Valgrind reports three 16-byte
+  raw tuple scratch blocks definitely lost with no invalid read/write
+  (`ERROR SUMMARY: 3 errors from 3 contexts`), which is unowned raw tuple
+  scratch behavior and not part of the F077 no-malloc emit closure. Positive
+  control: the same fixture with `(extern "malloc" ((size i64)) ptr)` prepended
+  compiles through child `B` to one `%malloc` declaration and call, runs with
+  output `F077 ok` and exit 0, with no duplicate-extern diagnostic. Parent
+  control measured on the same explicit-`malloc` control compiled by `P` from
+  `tiers/talma_k2/frozen.clif`: output `F077 ok`, interposer `MFL 3 0 3`, and
+  Valgrind `definitely lost: 48 bytes in 3 blocks` with `ERROR SUMMARY: 3
+  errors from 3 contexts`, the same observation as child `B`; the raw tuple
+  scratch behavior is therefore unchanged from parent k2 and pre-exists the k3
+  emit fix.
+- `F013`: `current/test/f013_data_no_malloc.talma` (`(data Box (MkBox (v
+  i64)))` constructor allocation, construction, and match with no `malloc`
+  extern). Parent `P` crashes compiling with exit 139. Child `B` compiles,
+  assembles, and runs with output `F013 ok` and exit 0; interposer `MFL 1 1 0`
+  (`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`); Valgrind `ERROR SUMMARY: 0
+  errors from 0 contexts`. A no-allocation control compiled by child `B`
+  contains zero `malloc` declarations or calls, confirming no unused implicit
+  declaration is emitted.
+- `F061`: parent `P` crashes compiling the no-`malloc` reproducer
+  `current/test/f013_data_no_malloc.talma` with exit 139. Child `B` compiles
+  `current/test/f061_raw_ptr_field.talma` (`(data Rec (MkRec (raw ptr) (n
+  i64)))` over a caller-owned raw buffer, no `malloc` extern, explicit `free`
+  once), emits the implicit `malloc` extern, assembles, and runs with output
+  `ABCD` and exit 0; the generated `talmaDropT$$...$$Rec` walker frees only the
+  record cell and never loads or frees the raw `ptr` field; interposer `MFL 2 2
+  0` (`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`); Valgrind `ERROR SUMMARY:
+  0 errors from 0 contexts`. Rule clarification: compiler-synthesized
+  allocation for tuples/data constructors receives the implicit `malloc`
+  declaration; explicit source-level `(malloc ...)` calls still require the
+  module's extern declaration; raw `ptr` fields remain unowned under §3 rule
+  8. The frozen `arcs/prereqs/OWNERSHIP-MODEL.md` is read-only; this tier
+  record and findings row carry the closure wording.
+
+Instrument limits: the interposer counts libc `malloc`/`free` calls only and
+cannot attribute allocation sites, see overreads, or observe non-libc storage;
+Valgrind cannot see reference-count imbalance that nets to zero and provides
+no timing claim; peak RSS includes the loader and runtime; self-compile
+equality measures determinism and self-reproduction only.
+
+##### Fire-on-fault arms
+
+`(measured)` `current/check-step.sh` retains the inherited h1/h2/h3/k1/k2 pins,
+model corpus, old-root and frozen-record checks, and the inherited arms K1a,
+K1b, K1c, K1d, K1e, K1f and K2a, K2b, K2c, K2d, K2e, K2f, and adds K3a, K3b,
+K3c, K3d, K3e, K3f with before-failing and after-passing evidence, positive
+and fire-on-fault arms:
+
+- K3a rotation/copy identity: 35 pinned k2 hashes and 35/35 copy identity,
+  current 39-file list, current seed hash, fixed point; faults mutate retained
+  k2 pins, add an extra current file, and change a current seed byte.
+- K3b `F069`: parent assembler failure and child exact min literal plus exit 0
+  and Valgrind clean; the fault mutation restores the old `ineg` path in
+  `bufPushDec`, compiles a scratch fault compiler, and reproduces the malformed
+  min literal and assembler failure with a diagnostic naming the mismatch.
+- K3c `F077`: parent exit 139 and child compile/run plus one `%malloc`
+  declaration/call and explicit-malloc positive control; the implicit-malloc
+  fault mutation disables the conditional injection in `injectRcPrelude`,
+  compiles a scratch fault compiler, and makes the no-malloc fixture fail to
+  compile with the parent failure.
+- K3d `F013`/`F061`: parent exit 139; child output, interposer
+  `MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, and Valgrind clean; the same
+  implicit-malloc fault mutation is shared by the separate K3c and K3d
+  before/after arms because both no-malloc reproducers fail under it.
+- K3e compiler benchmark record policy: baseline `RESULTS.md` unchanged and its
+  seed/source facts checked against retained `tiers/talma_k1/`;
+  `current/COMPILER_BENCHMARK.md` required fields, parent seed
+  `tiers/talma_k2/frozen.clif`, child seed and source, six scaling delta rows,
+  10% margin, and no timing threshold; faults mutate wrong parent seed,
+  parent-equals-child seed, missing delta row, missing margin, and injected
+  numeric timing threshold.
+- K3f findings/closure/docs/root policy: `rows=77` with `F069`/`F077`/`F013`/
+  `F061` resolved only with recorded evidence pointers; positive and fault arms
+  mutate each target status and remove each target evidence pointer; docs,
+  README, TIERS, archive, and root-hygiene tokens check `talma_k3`,
+  `tiers/talma_k2/`, 57 retained tiers, new seed 1275431 bytes, and arcs=5;
+  inherited forbidden-role, no-timing, and no-ledger scans remain.
+
+`(derived)` Inherited gate adaptation: the C1b `malloc_option`/`malloc_result`/
+`malloc_error` fault arm removed only the module `(extern "malloc")` line; under
+the k3 rule clarification a data-only module compiles through the implicit
+`malloc` declaration. The arm now requires that removal to compile and then
+appends an explicit `(malloc 8)` call without the extern and requires that
+compilation to fail, preserving the explicit-source-call requirement.
+
+`(derived)` Retained closure evidence still includes the `CHAMP` shipped
+`arcs/prereqs/lib/std/pre/champ_map.talma` fail-closed `exit 136` guard, the
+non-shipped `champ_map_draft.talma`, trap fixture
+`tiers/talma_r5/test/champ_collision_trap.talma` exit 136 with roots
+`-I arcs/prereqs/lib -I collections/lib -I stdlib/lib`, prototype measurement
+`MFL 17 14 3`, and the compiler-buffer bound (151192 KiB peak RSS,
+114703032 requested bytes, 3668348 malloc, 3668293 live, 632428 source bytes,
+1232448 emitted CLIF bytes, `bufGrow`/`listGrow` geometric growth and
+process-lifetime buffers) with its reopen trigger. Retained `talma_k2`
+closures keep `F020`, `F027`, `F045`, and `F065` resolved with parent `MFL 5 1
+4`, `MFL 1 0 1`, `MFL 17 1 16`, child `MFL 5 5 0`, `MFL 1 1 0`, `MFL 17 17 0`,
+`MALLOC == FREE`, `LIVE == 0`, `MALLOC > 0`, Valgrind clean, and arms
+`K2a`-`K2f`; retained `talma_k1` changed no compiler source and closed the
+CHAMP and compiler-buffer rows.
+
+##### Compiler benchmark parent-versus-child delta
+
+`(measured)` Command:
+`bash benchmarks/compiler/run.sh --parent-seed tiers/talma_k2/frozen.clif --out current/COMPILER_BENCHMARK.md`
+on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core
+Processor, 32 cores, Solus 4.9 Serenity, cc/gcc 15.2.1, Python 3.14.11),
+quiet-machine check passed, N=9 with one warm-up, 4 GB vmem and 60 s
+per-process caps, empty-process floor 0.001742 s. Parent seed
+`tiers/talma_k2/frozen.clif` 1266105 bytes sha256
+`38a131d585b2b8f2dc6b996c701371f8df4ecbd826e08ec219eaab2c8c7a4e27`; child
+seed `current/frozen.clif` 1275431 bytes sha256
+`b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60`; child
+source sha256
+`e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b`. Self-compile
+deltas (child minus parent): median wall time 0.665419 vs 0.665328 s (+0.01%),
+peak RSS 157564 vs 157820 KiB (-0.16%), malloc 3843474 vs 3843474 (0.00%),
+free 55 vs 55 (0.00%), live 3843419 vs 3843419 (0.00%), requested bytes
+119813624 vs 119813624 (0.00%). Six scaling medians child/parent: single
+M=250 0.016186/0.016105 (+0.50%), single M=500 0.032282/0.032329 (-0.14%),
+single M=1000 0.114504/0.114513 (-0.01%), modules K=10 0.016209/0.016217
+(-0.05%), modules K=20 0.032243/0.032273 (-0.09%), modules K=40
+0.114545/0.114575 (-0.03%). No matched metric increases above the 10%
+regression margin; the small negative rows are within run variance and no
+speedup is claimed. The full record is `current/COMPILER_BENCHMARK.md`, and
+`benchmarks/compiler/RESULTS.md` stays unchanged. `(derived)` compile-time
+complexity is documented in `current/PROPOSAL.md` with premises, step, and
+falsifier.
+
+##### Policies, docs, local gate timing, and CI projection
+
+`(measured)` `bash current/check-docs.sh` exits 0 and prints
+`DOCS POLICY OK`, `COMPILER BENCHMARK POLICY OK`,
+`FINDINGS POLICY OK: rows=77 sources=prereqs=51,compiler=25,closure=1`,
+`CLOSURE POLICY OK`, and `ROOT HYGIENE OK: ... tiers=57 arcs=5 ...` at the talma_k3 freeze.
+The checker set is `current/test/findings_policy.py`,
+`tools/root_hygiene.py`, `current/test/compiler_benchmark_policy.py`,
+`current/test/closure_policy.py`, and `current/test/docs_policy.py`; no runtime
+benchmark row is added. `(measured)` Local gate timings on this host:
+`/usr/bin/time -p bash current/check-step.sh` exits 0 with final line `all
+checks passed (.clif size: 1275431 bytes)` and reports `real 276.87` seconds;
+`bash current/check-docs.sh` reports `real 0.16` seconds; the full same-host
+compiler benchmark run reports `real 24.83` seconds. The recorded `talma_k2`
+baseline local gate was `real 276.03` seconds, so the local full-gate addition
+is +0.84 seconds, under the 30-second local-addition bound. K3 arm counts: K3a
+has 4 fire-on-fault arms (k2 pin, k2 copy identity, current extra file, current
+changed seed), K3b has 1 `bufPushDec` mutation, K3c has 1 implicit-malloc
+mutation on F077, K3d shares that mutation on F013/F061, K3e has 5 record
+faults, and K3f has 8 target status/evidence faults plus 2 docs token faults
+and 2 root token faults. `(hypothesis)` With the baseline 11m41s (701 s) `check` and 1m53s
+(113 s) `platform-arm64` and the measured local gate delta, projected `check`
+is below 13 minutes and the 16-minute 80% ceiling (960 s), and projected
+`platform-arm64` stays near 1m53s under the 12-minute ceiling (720 s) with
+under 5 s static addition; no CI job runs N=9 timing, asserts a wall-clock
+value, or asserts a timing pass/fail threshold.
+
+##### Carried notes and tracked findings
+
+`(measured)` Instrument references are `benchmarks/compiler/README.md` and
+`benchmarks/compiler/RESULTS.md`; the retained `talma_k2` fixtures keep
+`MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, and `MFL 17 17 0` parent evidence,
+and the retained `talma_k3` fixtures record `MFL 1 1 0`, `MFL 2 2 0`, and
+`MFL 3 0 3`; these records are not phase-2 tool benchmarks.
+
+`(derived)` This tier adds no runtime benchmark row and its records are not
+phase-2 tool benchmarks; the recorded compiler baseline and delta measurements
+make no performance claim beyond their measured conditions.
+
+- `F069`, `F077`, `F013`, and `F061` are `resolved` in `docs/FINDINGS.md` with
+  evidence pointers to this record, `current/COMPILER_BENCHMARK.md`, and the
+  committed fixtures; all 76 carried rows remain mapped exactly once and
+  `F077` stays on source `closure:1`.
+- `arcs/closure/ARC-PROPOSAL.md`, existing `arcs/**`, `archive/**`,
+  `STATE.md`, `.github/workflows/ci.yml`, `benchmarks/compiler/RESULTS.md`,
+  and frozen tiers other than the new `tiers/talma_k2/` copy are unchanged; no
+  `ARC-AMENDMENT.md` is created.
+- No runtime benchmark row is added; no performance claim is made beyond the
+  recorded compiler baseline and delta measurements; these records are not
+  phase-2 tool benchmarks.
+
+Rejected-design record reference: `rejected-design` limit recorded above.
+
+
+## talma_k19 target revision, carried debt, and multi-compile baseline
+
+The `talma_k19` tier with gate arms `K19a`, `K19b`, `K19c`, and `K19d` records the revised long-lived compiler ownership target before any release implementation at baseline commit `791eacca6a482a0f22971a2c8311e1f7ab39025a`. It rotates `talma_k18` into retained `tiers/talma_k18/` (62 files, copy identity 62/62, 62 pinned sha256 rows; 72 previous retained tiers in the current map), keeps 67 files in `current/`, and leaves `current/src/compiler.talma`, all 19 `current/lib/cmp/*.talma` modules, and `current/frozen.clif` byte-identical to `tiers/talma_k18/` (copy identity 20/20, seed delta 0). It adds `current/test/multi_compile_driver.talma`, `current/test/multi_compile_mark.c`, `current/test/multi_compile.py`, `current/test/multi_compile_policy.py` emitting `MULTI_COMPILE POLICY OK`, and `current/MULTI_COMPILE_BASELINE.md`. The replacement `T-C3` target is compiled-cycle steady state with zero per-cycle live and requested-byte growth, peak requested-byte and peak RSS stability against the same-binary control spread, byte-identical output, validity, positive allocation, and enumerated persistent state; `T-C4` is removed from the active target table while its not-met history is preserved. The measured baseline reports `OUTCOME T-C3=not met`; no target is marked met. `F049` and `F070` are `carried` open debt for the long-lived cleanup objective with reproducer pointers to `current/test/multi_compile_driver.talma`, `current/test/multi_compile.py`, and `current/MULTI_COMPILE_BASELINE.md`, and preserve historical `k1` and `k18` text, `current/BUFFER_RELEASE_PROPOSAL.md` pointer, measured baseline numbers, instrument limits, falsifier, and decision request. `F079` stays resolved with `closure:3`; `rows=79` and `closure=3` are retained; `LICENSE POLICY OK`, `BUFFER RELEASE POLICY OK`, and `MULTI_COMPILE POLICY OK` are enforced; no timing threshold and no CI timing assertion are added. K19a checks rotation, retained `tiers/talma_k18/` copy identity 62/62 and 62 pinned sha256 rows, pin counts through k18, exact 67-file current list, seed and compiler copy identity 20/20 with `tiers/talma_k18/`, eight stdlib hashes unchanged, compiler and workload `--check`, fixed point, and fire-on-fault arms. K19b checks the revised target policy, carried F049/F070 rows, and fire-on-fault arms for active T-C4 row, old T-C3 magic wording, false T-C3 met claim, missing revision record field, missing carried field, dropped row, and reverted status. K19c checks the multi-compile tool positive, baseline report validation, expected `T-C3=not met`, output equality, positive per-cycle allocation, persistent-state enumeration, Valgrind result or named skip, and mutated report fire-on-fault arms. K19d checks findings, docs, root, milestone, progress, workload, license, instruction-cost, buffer-release, and multi-compile policies positive with `rows=79`, `closure=3`, `F079` resolved, `F049`/`F070` carried, tiers=72 arcs=5, current 67 files, K19 arms present, and fire-on-fault arms.
+
+## Pinned `tiers/talma_k18/` hashes
+
+024adfd9d4990691375a1e777155c7173c207ff1f8087fb24e0bcf91025039bb  tiers/talma_k18/test/instruction_cost_policy.py
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k18/src/compiler.talma
+08aa972477468bb7c37f41d7db1a7be039114d98d1b102fd5daa3b051402cfaf  tiers/talma_k18/PROPOSAL.md
+0d6e358a6f1131944ec27c3f3e66c6fb053c6b520d5d7d82a293911ceedb79f1  tiers/talma_k18/BUFFER_RELEASE_PROPOSAL.md
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k18/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k18/test/dir_walk_extended.py
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k18/test/k9_compiler_probe.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k18/test/f078_nested_let_control.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k18/lib/cmp/loader.talma
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k18/test/change_policy.py
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k18/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k18/lib/cmp/types.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k18/test/f079_buffer_rebuild_drop.talma
+31d32789e6f80b0a7158a4fce96636d0c287276fed0f8aa2484ebf294e81a325  tiers/talma_k18/test/buffer_release_policy.py
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k18/lib/cmp/rc.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k18/lib/cmp/emit.talma
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k18/COMPILER_BENCHMARK.md
+3cd84fa9fe7e09054431463c148bcc4a74db1e1a375eeaddca0240d7f4c01492  tiers/talma_k18/INSTRUCTION_COST.md
+3dcd420f985613709491ebf38ebb523c5e07c62ed48235b21de010539b698459  tiers/talma_k18/test/heap_attribution.py
+3de57d2491339c20dc489814acc12d954484b0f1c8b233354e3e2c12604231df  tiers/talma_k18/check-step.sh
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k18/lib/cmp/mono.talma
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k18/test/f013_data_no_malloc.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k18/lib/cmp/bytes.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k18/test/k13_byte_mask_probe.talma
+612a667630f313856d15c487a824345c65a28f905dea58fbfef9f7bf6e1f586b  tiers/talma_k18/FREEZE_READINESS.md
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k18/test/owned_diag_helper_param.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k18/lib/cmp/names.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k18/test/k11_inline_probe.talma
+72e494cc40fd544a99a3e17861ba3b0fbc3c56a409b074df743ab899892e584e  tiers/talma_k18/test/license_policy.py
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k18/lib/cmp/elab.talma
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k18/test/closure_policy.py
+89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032  tiers/talma_k18/BOTTLENECK_RESULTS.md
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k18/test/f061_raw_ptr_field.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k18/test/f020_literal_temp.talma
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k18/test/ci_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k18/test/k10_dir_walk_probe.talma
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k18/frozen.clif
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k18/lib/cmp/data.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k18/lib/cmp/unroll.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k18/test/f077_tuple_no_malloc.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k18/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k18/test/f045_tail_builder.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k18/lib/cmp/diag.talma
+b9ad35bb0228276d50e215500289646bd47588f24fe8b5ef9b01c7366bb79837  tiers/talma_k18/test/docs_policy.py
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k18/test/workload_benchmark_policy.py
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k18/test/k14_select_probe.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k18/test/findings_policy.py
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k18/test/k8_compiler_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k18/test/k12_inline_probe.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k18/test/f069_i64min.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k18/test/bottleneck_policy.py
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k18/lib/cmp/base.talma
+d99e7dec8300091d3e31f8b50628093043430e2558c4007c182711ede4d4185f  tiers/talma_k18/test/perf_instructions.py
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k18/lib/cmp/reuse.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k18/test/f079_buffer_rebuild_control.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k18/lib/cmp/lexer.talma
+e1611976168aeb9aeaf445f269696085a162ad5f6a7663a8817f3168e9e563de  tiers/talma_k18/check-docs.sh
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k18/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k18/lib/cmp/prelude.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k18/test/f078_stat_binding_drop.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k18/lib/cmp/borrow.talma
+f9688a0dc190985992ee4848d9c18686a4d45e30552680502187f33962e4a32b  tiers/talma_k18/test/milestone_policy.py
