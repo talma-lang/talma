@@ -1,0 +1,736 @@
+(use "cmp/base")
+(use "cmp/types")
+(export inlineLeafCalls unrollDefns)
+(extern "malloc"  ((size i64))                  ptr)
+
+; T-K11 whitelisted pure builtin names for the post-RC leaf-call inliner.
+(bytes inlBiIadd   "iadd\0")
+(bytes inlBiIsub   "isub\0")
+(bytes inlBiImul   "imul\0")
+(bytes inlBiIand   "iand\0")
+(bytes inlBiIor    "ior\0")
+(bytes inlBiIxor   "ixor\0")
+(bytes inlBiIshl   "ishl\0")
+(bytes inlBiIshr   "ishr\0")
+(bytes inlBiIushr  "iushr\0")
+(bytes inlBiIneg   "ineg\0")
+(bytes inlBiCmpEq  "icmpEq\0")
+(bytes inlBiCmpNe  "icmpNe\0")
+(bytes inlBiCmpLt  "icmpLt\0")
+(bytes inlBiCmpLe  "icmpLe\0")
+(bytes inlBiCmpGt  "icmpGt\0")
+(bytes inlBiCmpGe  "icmpGe\0")
+(bytes inlBiLoadI8  "loadI8\0")
+(bytes inlBiLoadI32 "loadI32\0")
+(bytes inlBiLoadI64 "loadI64\0")
+(bytes inlBiLoadPtr "loadPtr\0")
+
+
+
+; ─────────────────────────────────────────────────────────────────────────
+; T23: recursion unrolling — non-tail self-recursion → one-level body inline.
+;
+; The complement of T22 (which converts TTailCall-to-self → loop). A non-tail
+; self-call (TCall to the enclosing fn in value position, e.g. fib's
+; (iadd (fib (isub n 1)) (fib (isub n 2)))) is inlined ONE level: each self-TCall
+; is replaced by a fresh copy of the body with params substituted by the call's
+; args. One physical call then covers two logical levels — the gcc-style unroll
+; that gives fib ~2.4x at one level.
+;
+; The whole safety story is §1a of the PROPOSAL: the compiler has NO fresh-name
+; counter (names are minted from (line,col); RC passes are name-keyed). So
+; duplicating a body that BINDS names duplicates those names, and the name-keyed
+; RC passes (scope-end drop in crwTerm's TLet arm; param-drop via paramDropOwned)
+; conflate the copies → the stranded-branch leak. T23 sidesteps this by
+; UNROLLING ONLY BODIES THAT THREAD NO HEAP — the eligibility gate
+; (bodyIsUnrollEligible) is conservative-to-exclude:
+;
+;   E2′ (whitelist, ⊆ the audit's blacklist): the body contains ONLY
+;        TLitInt / TVar / TIf / TBuiltin / self-TCall. No TLet (⇒ no scope-end
+;        drop to conflate), no TSwitch/TLambda (no binders), no TTuple (no heap
+;        construction — constructors are TTuple), no NON-self TCall and no
+;        TGetField/TFnRef/TCallIndirect/TAddrOf (no heap read / closure / foreign
+;        alloc smuggled in). The whitelist is stricter than "exclude TTuple +
+;        non-self-TCall" — it also rejects TGetField/TFnRef/TCallIndirect/TAddrOf,
+;        so it can only exclude MORE, never admit something the cleared gate
+;        rejected. fib passes exactly (pure TIf/TBuiltin/TVar/TLitInt/self-TCall).
+;   E4  (no drop-tracked param): every param has tyIsDropTracked(pTy)==0. Closes
+;        the SECOND RC-injection site — paramDropOwned (:4635, from crwDefns)
+;        injects placeDeadDrop over owned drop-tracked params independently of any
+;        TLet. Without E4 a body like (defn f ((xs Lst)) .. (f ..) ..) could pass
+;        E2′ yet carry a drop-tracked Lst param → the same name-keyed conflation
+;        on the duplicated dead-path structure. fib's i64 param passes.
+;
+; E2′∧E4 ⇒ the eligible body THREADS NO DROP-TRACKED VALUE at all, so the RC
+; injector (which runs AFTER this pass, on the unrolled shape) injects nothing
+; into the duplicated fragment — single-consumption is preserved VACUOUSLY.
+;
+; The pass runs between elaborate and captureRewriteDefns (= the RC-injection
+; pass), so RC analyzes the unrolled shape. unrollDepth ships at 1.
+
+(defn unrollDepth () i64 1)
+
+
+; E2′ whitelist: 1 iff every node in `t` is in the eligible set
+; {TLitInt, TVar, TIf, TBuiltin, self-TCall (np,nl == selfNp,selfNl)}.
+; Any other node (TLet, TSwitch, TLambda, TTuple, TGetField, TFnRef, TAddrOf,
+; TCallIndirect, TTailCall*, or a TCall to a DIFFERENT function) → 0 (exclude).
+(defn bodyOnlyEligibleNodes ((t i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              1)
+    ((TVar _ _)               1)
+    ((TIf cond th el)
+      (if (icmpEq (bodyOnlyEligibleNodes cond selfNp selfNl) 0)
+          0
+          (if (icmpEq (bodyOnlyEligibleNodes th selfNp selfNl) 0)
+              0
+              (bodyOnlyEligibleNodes el selfNp selfNl))))
+    ((TBuiltin _ _ args n)    (argsOnlyEligibleNodes args n 0 selfNp selfNl))
+    ((TCall np nl args n)
+      ; only the SELF-call is allowed; a call to another fn → exclude
+      (if (icmpEq (sliceEq np nl selfNp selfNl) 0)
+          0
+          (argsOnlyEligibleNodes args n 0 selfNp selfNl)))
+    (_                        0)))
+
+(defn argsOnlyEligibleNodes ((args i64) (n i64) (i i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (bodyOnlyEligibleNodes (loadI64 (iadd args (imul i 8))) selfNp selfNl) 0)
+          0
+          (argsOnlyEligibleNodes args n (iadd i 1) selfNp selfNl))))
+
+
+; E1: 1 iff `t` contains at least one self-TCall (np,nl == selfNp,selfNl).
+(defn bodyHasSelfCall ((t i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              0)
+    ((TVar _ _)               0)
+    ((TIf cond th el)
+      (ior (bodyHasSelfCall cond selfNp selfNl)
+       (ior (bodyHasSelfCall th selfNp selfNl)
+            (bodyHasSelfCall el selfNp selfNl))))
+    ((TBuiltin _ _ args n)    (argsHaveSelfCall args n 0 selfNp selfNl))
+    ((TCall np nl args n)
+      (ior (sliceEq np nl selfNp selfNl)
+           (argsHaveSelfCall args n 0 selfNp selfNl)))
+    (_                        0)))
+
+(defn argsHaveSelfCall ((args i64) (n i64) (i i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i n)
+      0
+      (if (bodyHasSelfCall (loadI64 (iadd args (imul i 8))) selfNp selfNl)
+          1
+          (argsHaveSelfCall args n (iadd i 1) selfNp selfNl))))
+
+
+; E4: 1 iff NO param is drop-tracked.
+(defn paramsNoDropTracked ((params i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (tyIsDropTracked (pTy (listGet params i)))
+          0
+          (paramsNoDropTracked params (iadd i 1) n))))
+
+
+; The full eligibility gate: E1 ∧ E2′ ∧ E4. Evaluate the cheap, most
+; selective E2′ walk first and short-circuit on rejection so the other
+; structural walks do not run on bodies that cannot be unrolled anyway.
+(defn defnIsUnrollEligible ((body i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq (bodyOnlyEligibleNodes body selfNp selfNl) 0)
+      0
+      (if (icmpEq (bodyHasSelfCall body selfNp selfNl) 0)
+          0
+          (paramsNoDropTracked params 0 (listLen params)))))
+
+
+; substTerm: a fresh structural copy of `t` with each TVar(pnp,pnl) that is a
+; param replaced by the corresponding arg Term. Eligible bodies are binder-free,
+; so this is plain structural recursion with a param→arg lookup at TVar — no
+; scope tracking, no renaming (capture-free by E2′). `params` is the FnSig param
+; list (each entry a Param 3-tuple via pNp/pNl); `argv` is the self-call's raw
+; arg buffer (n i64 Term ptrs), aligned 1:1 with params.
+(defn substLookup ((params i64) (argv i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0                                  ; not a param → caller keeps original TVar
+      (if (sliceEq np nl (pNp (listGet params i)) (pNl (listGet params i)))
+          (loadI64 (iadd argv (imul i 8)))
+          (substLookup params argv (iadd i 1) n np nl))))
+
+
+(defn substTerm ((t i64) (params i64) (argv i64) (n i64)) i64
+  (match t
+    ((TLitInt _)              t)
+    ((TVar np nl)
+      (let r (substLookup params argv 0 n np nl)
+        (if (icmpEq r 0) t r)))          ; param → its arg; else the original TVar
+    ((TIf cond th el)
+      (tIf (substTerm cond params argv n)
+           (substTerm th params argv n)
+           (substTerm el params argv n)))
+    ((TBuiltin bnp bnl args bn)
+      (tBuiltin bnp bnl (substArgs args bn params argv n) bn))
+    ((TCall cnp cnl args cn)
+      (tCall cnp cnl (substArgs args cn params argv n) cn))
+    (_                        t)))
+       ; unreachable for eligible bodies
+(defn substArgs ((args i64) (an i64) (params i64) (argv i64) (n i64)) i64
+  (let buf (malloc (imul an 8))
+    (let _ (substArgsGo args an 0 buf params argv n)
+      buf)))
+
+(defn substArgsGo ((args i64) (an i64) (i i64) (buf i64) (params i64) (argv i64) (n i64)) i64
+  (if (icmpEq i an)
+      0
+      (let _ (storeI64 (substTerm (loadI64 (iadd args (imul i 8))) params argv n)
+                       (iadd buf (imul i 8)))
+        (substArgsGo args an (iadd i 1) buf params argv n))))
+
+
+; inlineSelfCalls: walk `t`, replacing each self-TCall (cnp,cnl == selfNp,selfNl)
+; with substTerm(origBody, params ↦ that call's args). The substituted copy still
+; contains self-TCalls (now one logical level deeper) — those are left as physical
+; calls (one-level unroll). Non-self nodes are rebuilt structurally.
+(defn inlineSelfCalls ((t i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (match t
+    ((TLitInt _)              t)
+    ((TVar _ _)               t)
+    ((TIf cond th el)
+      (tIf (inlineSelfCalls cond origBody params selfNp selfNl)
+           (inlineSelfCalls th origBody params selfNp selfNl)
+           (inlineSelfCalls el origBody params selfNp selfNl)))
+    ((TBuiltin bnp bnl args bn)
+      (tBuiltin bnp bnl
+        (inlineSelfCallsArgs args bn origBody params selfNp selfNl) bn))
+    ((TCall cnp cnl args cn)
+      (if (sliceEq cnp cnl selfNp selfNl)
+          ; self-call → inline one level: substitute this call's args into a
+          ; fresh copy of origBody. (The args themselves are eligible-pure by
+          ; E2′, so no need to inline within them — but they may contain deeper
+          ; self-calls in arg position; rebuild them too for correctness.)
+          (substTerm origBody params
+            (inlineSelfCallsArgs args cn origBody params selfNp selfNl) cn)
+          (tCall cnp cnl
+            (inlineSelfCallsArgs args cn origBody params selfNp selfNl) cn)))
+    (_                        t)))
+
+(defn inlineSelfCallsArgs ((args i64) (an i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (let buf (malloc (imul an 8))
+    (let _ (inlineSelfCallsArgsGo args an 0 buf origBody params selfNp selfNl)
+      buf)))
+
+(defn inlineSelfCallsArgsGo ((args i64) (an i64) (i i64) (buf i64) (origBody i64) (params i64) (selfNp i64) (selfNl i64)) i64
+  (if (icmpEq i an)
+      0
+      (let _ (storeI64
+               (inlineSelfCalls (loadI64 (iadd args (imul i 8)))
+                                origBody params selfNp selfNl)
+               (iadd buf (imul i 8)))
+        (inlineSelfCallsArgsGo args an (iadd i 1) buf origBody params selfNp selfNl))))
+
+
+; unrollDefns: the top-level pass. For each eligible defn, rewrite its body by
+; inlining self-calls one level. Non-eligible defns are byte-untouched.
+(defn unrollDefns ((prog Program) (vt i64)) i64
+  (let fns (programFns prog)
+    (let data (programData prog)
+      (let oldDefns (programDefns prog)
+        (program fns data
+          (unrollDefnsGo oldDefns 0 (listLen oldDefns) fns (listNew 16)))))))
+
+(defn unrollDefnsGo ((defns i64) (i i64) (n i64) (fns i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let np (defnEntryNp de)
+          (let nl (defnEntryNl de)
+            (let entry (fnFind fns np nl)
+              (let params (if (icmpEq entry 0) 0 (fnSigParams (fnEntrySig entry)))
+                (let body (defnEntryBody de)
+                  (let newBody
+                    (if (iand (icmpNe entry 0)
+                              (defnIsUnrollEligible body params np nl))
+                        (inlineSelfCalls body body params np nl)
+                        body)
+                    (unrollDefnsGo defns (iadd i 1) n fns
+                      (listPush acc
+                        (defnEntry np nl (defnEntryLine de) (defnEntryCol de)
+                                   newBody (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de) (defnEntrySelfNl de)))))))))))))
+
+
+; ─────────────────────────────────────────────────────────────────────────
+; T-K11: post-RC value-position leaf-call inlining.
+;
+; Runs after captureRewriteDefns (so RC/drop placement and any talmaIncRc
+; argument wrappers already exist) and before liftLambdas/typeCheck. Only
+; non-tail direct TCall sites whose callee resolves by name to a binder-free,
+; scalar-param, scalar-return, takesClosure=0 defn with a whitelisted pure
+; body of <=96 Term nodes are replaced by a structural copy of the body with
+; parameters substituted. TTailCall and TCallIndirect are never rewritten at
+; the call node; their subterms are still walked so nested value-position
+; calls are found.
+;
+; Eligible bodies contain no TLet/TTuple/TGetField/TAddrOf/TFnRef/TSwitch/
+; TLambda/TCall and no stores, so no binder or heap value exists to rename
+; or drop. A drop-tracked TVar argument that RC wrapped in talmaIncRc is a
+; TCall, not a simple argument, so it stays a call.
+;
+; T-K12 argument extension: simple TVar/TLitInt arguments keep the k11 rule
+; (allowed regardless of parameter occurrence count). A non-simple argument is
+; accepted only when it is a pure scalar arithmetic/comparison expression
+; (only TLitInt, TVar, and TBuiltin ops iadd/isub/imul/iand/ior/ixor/ineg/
+; icmpEq/icmpNe/icmpLt/icmpLe/icmpGt/icmpGe; at most 16 Term nodes; no loads,
+; stores, calls, shifts, idiv/irem, TLet, fields, pointers/addresses, or
+; indirect terms) and the corresponding callee parameter occurs exactly once
+; as a TVar in the eligible callee body. Such arguments are total and have no
+; effects, so exact-once substitution neither duplicates nor reorders
+; evaluation. A call is inlined only when all its arguments satisfy their
+; rule per position.
+; ─────────────────────────────────────────────────────────────────────────
+
+(defn inlineLeafCalls ((prog Program) (vt i64)) i64
+  (let defns (programDefns prog)
+    (let fns (programFns prog)
+      (let tbl (leafTableBuild defns fns 0 (listLen defns))
+        (if (icmpEq (loadI64 (iadd tbl 8)) 0)
+            prog
+            (let data (programData prog)
+              (program fns data
+                (inlineDefns defns 0 (listLen defns) tbl fns data (listNew 16)))))))))
+
+
+; --- Eligibility -----------------------------------------------------------------
+
+(defn leafPow2 ((n i64) (p i64)) i64
+  (if (icmpGe p n) p (leafPow2 n (imul p 2))))
+
+(defn leafTypeIsScalar ((ty i64)) i64
+  (if (icmpEq ty 0)
+      0
+      (if (icmpEq (tagOf ty) (tagPrim))
+          (let k (primKind ty)
+            (if (icmpEq (tagOf k) (tagLong))
+                1
+                (if (icmpEq (tagOf k) (tagPtr)) 1 0)))
+          0)))
+
+(defn leafParamsAllScalar ((params i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (leafTypeIsScalar (pTy (listGet params i))) 0)
+          0
+          (leafParamsAllScalar params n (iadd i 1)))))
+
+(defn leafBuiltinAllowed ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf inlBiIadd)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIsub)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiImul)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIand)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIor)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIxor)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIshl)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIshr)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIushr)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIneg)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpEq)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpNe)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpLt)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpLe)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpGt)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpGe)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiLoadI8)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiLoadI32)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiLoadI64)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiLoadPtr)) 1 0)))))))))))))))))))))
+
+; T-K12 pure scalar argument whitelist: arithmetic/comparison ops only.
+; Excludes shifts, division/remainder, and all loads.
+(defn leafPureBuiltinAllowed ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf inlBiIadd)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIsub)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiImul)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIand)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIor)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIxor)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiIneg)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpEq)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpNe)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpLt)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpLe)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpGt)) 1
+  (if (sliceEqCstr np nl (addrOf inlBiCmpGe)) 1 0))))))))))))))
+
+; Count Term nodes for the whitelisted pure shape; -1 if any other node
+; appears or the count exceeds 96. TVar is counted here and checked to be
+; a callee parameter after the FnSig lookup.
+(defn bodyShapeCount ((t i64)) i64
+  (match t
+    ((TLitInt _) 1)
+    ((TVar _ _)  1)
+    ((TIf c th el)
+      (let a (bodyShapeCount c)
+        (if (icmpLt a 0)
+            -1
+            (let b (bodyShapeCount th)
+              (if (icmpLt b 0)
+                  -1
+                  (let d (bodyShapeCount el)
+                    (if (icmpLt d 0)
+                        -1
+                        (let s (iadd (iadd a b) (iadd d 1))
+                          (if (icmpGt s 96) -1 s)))))))))
+    ((TBuiltin bnp bnl args bn)
+      (if (icmpEq (leafBuiltinAllowed bnp bnl) 0)
+          -1
+          (let a (bodyShapeCountArgs args bn 0)
+            (if (icmpLt a 0)
+                -1
+                (let s (iadd a 1)
+                  (if (icmpGt s 96) -1 s))))))
+    (_ -1)))
+
+(defn bodyShapeCountArgs ((args i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (bodyShapeCount (loadI64 (iadd args (imul i 8))))
+        (if (icmpLt c 0)
+            -1
+            (let r (bodyShapeCountArgs args n (iadd i 1))
+              (if (icmpLt r 0)
+                  -1
+                  (let s (iadd c r)
+                    (if (icmpGt s 96) -1 s))))))))
+
+; Count Term nodes of a pure scalar argument subtree; -1 if any non-pure
+; node appears or the count exceeds 16.
+(defn argPureCount ((t i64)) i64
+  (match t
+    ((TLitInt _) 1)
+    ((TVar _ _) 1)
+    ((TBuiltin bnp bnl args bn)
+      (if (icmpEq (leafPureBuiltinAllowed bnp bnl) 0)
+          -1
+          (let a (argPureCountArgs args bn 0)
+            (if (icmpLt a 0)
+                -1
+                (let s (iadd a 1)
+                  (if (icmpGt s 16) -1 s))))))
+    (_ -1)))
+
+(defn argPureCountArgs ((args i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (argPureCount (loadI64 (iadd args (imul i 8))))
+        (if (icmpLt c 0)
+            -1
+            (let r (argPureCountArgs args n (iadd i 1))
+              (if (icmpLt r 0)
+                  -1
+                  (let s (iadd c r)
+                    (if (icmpGt s 16) -1 s))))))))
+
+; Count occurrences of a parameter TVar in an eligible callee body.
+(defn paramUseCount ((t i64) (pnp i64) (pnl i64)) i64
+  (match t
+    ((TLitInt _) 0)
+    ((TVar np nl)
+      (if (icmpEq (sliceEq np nl pnp pnl) 1) 1 0))
+    ((TIf c th el)
+      (iadd (iadd (paramUseCount c pnp pnl)
+                  (paramUseCount th pnp pnl))
+            (paramUseCount el pnp pnl)))
+    ((TBuiltin _ _ args bn)
+      (paramUseCountArgs args bn 0 pnp pnl))
+    (_ 0)))
+
+(defn paramUseCountArgs ((args i64) (n i64) (i i64) (pnp i64) (pnl i64)) i64
+  (if (icmpEq i n)
+      0
+      (iadd (paramUseCount (loadI64 (iadd args (imul i 8))) pnp pnl)
+            (paramUseCountArgs args n (iadd i 1) pnp pnl))))
+
+(defn leafParamIndex ((params i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      -1
+      (let p (listGet params i)
+        (if (sliceEq np nl (pNp p) (pNl p))
+            i
+            (leafParamIndex params n (iadd i 1) np nl)))))
+
+(defn bodyVarsAreParams ((t i64) (params i64) (pn i64)) i64
+  (match t
+    ((TLitInt _) 1)
+    ((TVar np nl)
+      (if (icmpNe (leafParamIndex params pn 0 np nl) -1) 1 0))
+    ((TIf c th el)
+      (iand (bodyVarsAreParams c params pn)
+        (iand (bodyVarsAreParams th params pn)
+              (bodyVarsAreParams el params pn))))
+    ((TBuiltin _ _ args bn) (bodyVarsArgs args bn 0 params pn))
+    (_ 0)))
+
+(defn bodyVarsArgs ((args i64) (n i64) (i i64) (params i64) (pn i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (bodyVarsAreParams (loadI64 (iadd args (imul i 8))) params pn) 0)
+          0
+          (bodyVarsArgs args n (iadd i 1) params pn))))
+
+; Return the params list when the defn is an eligible leaf helper, else 0.
+(defn leafEligibleParams ((de i64) (fns i64)) i64
+  (if (icmpEq (defnEntryTakesClosure de) 0)
+      (let body (defnEntryBody de)
+        (if (icmpLt (bodyShapeCount body) 0)
+            0
+            (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+              (if (icmpEq entry 0)
+                  0
+                  (let sig (fnEntrySig entry)
+                    (let params (fnSigParams sig)
+                      (let pn (listLen params)
+                        (if (iand (leafParamsAllScalar params pn 0)
+                                  (leafTypeIsScalar (fnSigRet sig)))
+                            (if (bodyVarsAreParams body params pn) params 0)
+                            0))))))))
+      0))
+
+
+; --- Eligible-defn hash table ------------------------------------------------------
+
+(defn leafHash ((np i64) (nl i64)) i64
+  (leafHashGo np nl 0 0))
+
+(defn leafHashGo ((np i64) (nl i64) (i i64) (h i64)) i64
+  (if (icmpEq i nl)
+      h
+      (leafHashGo np nl (iadd i 1)
+        (iadd (imul h 131) (iand (loadI8 (iadd np i)) 255)))))
+
+(defn leafInitKeys ((base i64) (cap i64) (i i64)) i64
+  (if (icmpEq i cap)
+      0
+      (let _ (storeI64 -1 (iadd base (iadd (imul i 32) 8)))
+        (leafInitKeys base cap (iadd i 1)))))
+
+(defn leafTableBuild ((defns i64) (fns i64) (i i64) (n i64)) i64
+  (let cap (leafPow2 (iadd (imul n 2) 16) 16)
+    (let tbl (malloc (iadd 16 (imul cap 32)))
+      (let _ (storeI64 cap tbl)
+        (let _ (storeI64 0 (iadd tbl 8))
+          (let base (iadd tbl 16)
+            (let _ (leafInitKeys base cap 0)
+              (let _ (leafInsertAll defns fns i n tbl base cap
+                       (isub cap 1))
+                tbl))))))))
+
+(defn leafInsertAll ((defns i64) (fns i64) (i i64) (n i64)
+                     (tbl i64) (base i64) (cap i64) (mask i64)) i64
+  (if (icmpEq i n)
+      0
+      (let de (listGet defns i)
+        (let params (leafEligibleParams de fns)
+          (if (icmpEq params 0)
+              (leafInsertAll defns fns (iadd i 1) n tbl base cap mask)
+              (let _ (leafInsert tbl base mask
+                       (defnEntryNp de) (defnEntryNl de)
+                       (defnEntryBody de) params
+                       (iand (leafHash (defnEntryNp de) (defnEntryNl de)) mask))
+                (leafInsertAll defns fns (iadd i 1) n tbl base cap mask)))))))
+
+(defn leafInsert ((tbl i64) (base i64) (mask i64)
+                  (np i64) (nl i64) (body i64) (params i64) (idx i64)) i64
+  (let e (iadd base (imul idx 32))
+    (if (icmpEq (loadI64 (iadd e 8)) -1)
+        (let _ (storeI64 np e)
+          (let _ (storeI64 nl (iadd e 8))
+            (let _ (storeI64 body (iadd e 16))
+              (let _ (storeI64 params (iadd e 24))
+                (storeI64 (iadd (loadI64 (iadd tbl 8)) 1) (iadd tbl 8))))))
+        (leafInsert tbl base mask np nl body params
+                    (iand (iadd idx 1) mask)))))
+
+(defn leafFind ((tbl i64) (np i64) (nl i64)) i64
+  (let base (iadd tbl 16)
+    (let cap (loadI64 tbl)
+      (let mask (isub cap 1)
+        (leafFindGo base mask
+          (iand (leafHash np nl) mask) np nl)))))
+
+(defn leafFindGo ((base i64) (mask i64) (idx i64) (np i64) (nl i64)) i64
+  (let e (iadd base (imul idx 32))
+    (let kl (loadI64 (iadd e 8))
+      (if (icmpEq kl -1)
+          0
+          (if (iand (icmpEq kl nl)
+                    (sliceEq np nl (loadI64 e) kl))
+              e
+              (leafFindGo base mask (iand (iadd idx 1) mask) np nl))))))
+
+
+; --- Rewrite walk ----------------------------------------------------------------
+
+(defn inlineArgsAllowed ((args i64) (n i64) (i i64)
+                         (params i64) (body i64)) i64
+  (if (icmpEq i n)
+      1
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (ior (icmpEq (tagOf a) (tagTVar))
+                 (icmpEq (tagOf a) (tagTLitInt)))
+            (inlineArgsAllowed args n (iadd i 1) params body)
+            (if (icmpLt (argPureCount a) 0)
+                0
+                (let p (listGet params i)
+                  (if (icmpEq (paramUseCount body (pNp p) (pNl p)) 1)
+                      (inlineArgsAllowed args n (iadd i 1) params body)
+                      0)))))))
+
+(defn inlineDefns ((defns i64) (i i64) (n i64) (tbl i64)
+                   (fns i64) (data i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let de (listGet defns i)
+        (let nb (inlineTerm (defnEntryBody de) tbl fns data)
+          (inlineDefns defns (iadd i 1) n tbl fns data
+            (listPush acc
+              (defnEntry (defnEntryNp de) (defnEntryNl de)
+                         (defnEntryLine de) (defnEntryCol de)
+                         nb (defnEntryCaptures de)
+                         (defnEntryTakesClosure de)
+                         (defnEntrySelfNp de) (defnEntrySelfNl de))))))))
+
+(defn inlineTerm ((t i64) (tbl i64) (fns i64) (data i64)) i64
+  (match t
+    ((TLitInt _) t)
+    ((TVar _ _)  t)
+    ((TLet np nl v b)
+      (let nv (inlineTerm v tbl fns data)
+        (let nb (inlineTerm b tbl fns data)
+          (if (iand (icmpEq nv v) (icmpEq nb b))
+              t
+              (tLet np nl nv nb)))))
+    ((TIf c th el)
+      (let nc (inlineTerm c tbl fns data)
+        (let nth (inlineTerm th tbl fns data)
+          (let nel (inlineTerm el tbl fns data)
+            (if (iand (icmpEq nc c)
+                      (iand (icmpEq nth th) (icmpEq nel el)))
+                t
+                (tIf nc nth nel))))))
+    ((TCall np nl args cn)
+      (let nargs (inlineRewriteArgs args cn tbl fns data)
+        (let entry (leafFind tbl np nl)
+          (if (icmpEq entry 0)
+              (if (icmpEq nargs args) t (tCall np nl nargs cn))
+              (let params (loadI64 (iadd entry 24))
+                (let body (loadI64 (iadd entry 16))
+                  (if (iand (icmpEq cn (listLen params))
+                            (inlineArgsAllowed nargs cn 0 params body))
+                      (substTerm body params nargs cn)
+                      (if (icmpEq nargs args)
+                          t
+                          (tCall np nl nargs cn)))))))))
+    ((TTailCall np nl args cn)
+      (let nargs (inlineRewriteArgs args cn tbl fns data)
+        (if (icmpEq nargs args) t (tTailCall np nl nargs cn))))
+    ((TSwitch scr cases n def)
+      (let ns (inlineTerm scr tbl fns data)
+        (let ncs (inlineRewriteCases cases n tbl fns data)
+          (let nd (inlineTerm def tbl fns data)
+            (if (iand (icmpEq ns scr)
+                      (iand (icmpEq ncs cases) (icmpEq nd def)))
+                t
+                (tSwitch ns ncs n nd))))))
+    ((TTuple els n)
+      (let nels (inlineRewriteArgs els n tbl fns data)
+        (if (icmpEq nels els) t (tTuple nels n))))
+    ((TGetField tup idx)
+      (let nt (inlineTerm tup tbl fns data)
+        (if (icmpEq nt tup) t (tGetField nt idx))))
+    ((TAddrOf _ _) t)
+    ((TBuiltin bnp bnl args bn)
+      (let nargs (inlineRewriteArgs args bn tbl fns data)
+        (if (icmpEq nargs args) t (tBuiltin bnp bnl nargs bn))))
+    ((TFnRef _ _) t)
+    ((TCallIndirect callee args n)
+      (let nc (inlineTerm callee tbl fns data)
+        (let nargs (inlineRewriteArgs args n tbl fns data)
+          (if (iand (icmpEq nc callee) (icmpEq nargs args))
+              t
+              (tCallIndirect nc nargs n)))))
+    ((TTailCallIndirect callee args n)
+      (let nc (inlineTerm callee tbl fns data)
+        (let nargs (inlineRewriteArgs args n tbl fns data)
+          (if (iand (icmpEq nc callee) (icmpEq nargs args))
+              t
+              (tTailCallIndirect nc nargs n)))))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      (let nb (inlineTerm body tbl fns data)
+        (if (icmpEq nb body)
+            t
+            (tLambda lnp lnl line col params ret nb captures selfNp selfNl))))
+    (_ t)))
+
+(defn inlineRewriteArgs ((args i64) (n i64) (tbl i64) (fns i64) (data i64)) i64
+  (inlineRewriteArgsScan args n 0 tbl fns data))
+
+(defn inlineRewriteArgsScan ((args i64) (n i64) (i i64)
+                             (tbl i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      args
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (inlineTerm a tbl fns data)
+          (if (icmpEq na a)
+              (inlineRewriteArgsScan args n (iadd i 1) tbl fns data)
+              (let buf (malloc (imul n 8))
+                (let _ (inlineCopyPrefix args buf 0 i)
+                  (let _ (storeI64 na (iadd buf (imul i 8)))
+                    (let _ (inlineRewriteArgsInto args n (iadd i 1) buf tbl fns data)
+                      buf)))))))))
+
+(defn inlineCopyPrefix ((src i64) (dst i64) (i i64) (end i64)) i64
+  (if (icmpEq i end)
+      0
+      (let _ (storeI64 (loadI64 (iadd src (imul i 8)))
+                       (iadd dst (imul i 8)))
+        (inlineCopyPrefix src dst (iadd i 1) end))))
+
+(defn inlineRewriteArgsInto ((args i64) (n i64) (i i64) (buf i64)
+                             (tbl i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (inlineTerm a tbl fns data)
+          (let _ (storeI64 na (iadd buf (imul i 8)))
+            (inlineRewriteArgsInto args n (iadd i 1) buf tbl fns data))))))
+
+(defn inlineRewriteCases ((cases i64) (n i64) (tbl i64) (fns i64) (data i64)) i64
+  (inlineRewriteCasesScan cases n 0 tbl fns data))
+
+(defn inlineRewriteCasesScan ((cases i64) (n i64) (i i64)
+                              (tbl i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      cases
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (inlineTerm body tbl fns data)
+            (if (icmpEq nb body)
+                (inlineRewriteCasesScan cases n (iadd i 1) tbl fns data)
+                (let buf (malloc (imul n 8))
+                  (let _ (inlineCopyPrefix cases buf 0 i)
+                    (let _ (storeI64 (caseCell (caseTag c) nb)
+                                     (iadd buf (imul i 8)))
+                      (let _ (inlineRewriteCasesInto cases n (iadd i 1) buf tbl fns data)
+                        buf))))))))))
+
+(defn inlineRewriteCasesInto ((cases i64) (n i64) (i i64) (buf i64)
+                              (tbl i64) (fns i64) (data i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (inlineTerm body tbl fns data)
+            (let nc (if (icmpEq nb body) c (caseCell (caseTag c) nb))
+              (let _ (storeI64 nc (iadd buf (imul i 8)))
+                (inlineRewriteCasesInto cases n (iadd i 1) buf tbl fns data))))))))

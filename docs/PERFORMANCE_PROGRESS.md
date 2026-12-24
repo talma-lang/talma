@@ -1323,3 +1323,150 @@ and no claim is made that the pre-application milestone as a whole is
 complete.
 
 Rejected-design record reference: `rejected-design` limit recorded above.
+
+## talma_k18 summary
+
+The `talma_k18` tier is the measurement and proposal tier for the
+`F049`/`F070` process-lifetime compiler-buffer tradeoff. It rotates `talma_k17`
+into retained `tiers/talma_k17/` (59 files, copy identity 59/59, 59 pinned
+sha256 rows; 71 previous retained tiers in the current map), keeps 62 files in
+`current/`, leaves `current/src/compiler.talma`, `current/lib/cmp/*.talma`,
+and `current/frozen.clif` byte-identical to `tiers/talma_k17/`, and adds
+`current/BUFFER_RELEASE_PROPOSAL.md`, `current/test/heap_attribution.py`, and
+`current/test/buffer_release_policy.py` emitting `BUFFER RELEASE POLICY OK`.
+`current/frozen.clif` stays 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`; parent
+`tiers/talma_k14/frozen.clif` stays 1338739 bytes sha256
+`032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337`; fixed
+point stays `clif_B == clif_C == current/frozen.clif` with `clif_A` 1350425
+bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and
+`clif_A != clif_B`. The exit-heap baseline is `malloc=2468649 free=56
+live=2468593 requested_bytes=88864584` with complete size-class and
+caller-symbol attribution; the ownership constraints, at least four release
+candidate ladder entries, instrument limits, falsifier, and explicit human
+decision request are recorded in `current/BUFFER_RELEASE_PROPOSAL.md`. Gate
+arms `K18a`, `K18b`, `K18c`, and `K18d` cover the increment; `F049` and `F070`
+carry the proposal pointer and decision request; `F079` stays resolved with
+`closure:3`; `rows=79` and `closure:3` are retained; `LICENSE POLICY OK` and
+`BUFFER RELEASE POLICY OK` remain enforced.
+
+## talma_k18 conditions and commands
+
+`(measured)` Host `hakim-linux`, kernel `Linux 7.3.8-378.current`, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity, Python 3.14.11,
+`cc`/`gcc` `(Solus) 15.2.1 20260604`; caps 4 GB vmem and 60 s per compile
+process and 32 GB vmem and 60 s per run process with `ulimit -c 0`; fixed
+33-character scratch root so compiler argument lengths are lib 45 and source
+60; single-host single-session. Commands: `python3 -B
+current/test/heap_attribution.py --root "$PWD"`, `bash current/check-docs.sh`,
+`bash benchmarks/compiler/run.sh --check`, `bash benchmarks/workloads/run.sh
+--check`, and `/usr/bin/time -p bash current/check-step.sh`. Compiler-binary
+Valgrind evidence uses `--leak-check=no` with inherited host-skip pin `21
+errors from 5 contexts` on the k14 probe when host skip occurs; compiled probe
+Valgrind clean; self-compile `--leak-check=no` reports 30729 errors from 52
+contexts of pre-existing invalid reads.
+
+## talma_k18 compiler fixed point and source allowlist
+
+`(measured)` Compiler source and seed are byte-identical to retained
+`tiers/talma_k17/` (copy identity 20/20, seed delta 0); `current/frozen.clif`
+is 1351823 bytes sha256
+`9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc`;
+`current/src/compiler.talma` sha256 is
+`04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212`;
+`current/lib/cmp/rc.talma` sha256 is
+`32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca`;
+`current/lib/cmp/borrow.talma` sha256 is
+`f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3`; fixed
+point stays `clif_A != clif_B` with `clif_A` 1350425 bytes sha256
+`e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e` and
+`clif_B == clif_C == current/frozen.clif`. Falsifier: any compiler source or
+seed byte difference from `tiers/talma_k17/`.
+
+## talma_k18 exit-heap attribution
+
+`(measured)` `python3 -B current/test/heap_attribution.py --root "$PWD"` exits
+0 and prints `TOTAL malloc=2468649 free=56 live=2468593 requested_bytes=88864584
+freed_requested_bytes=2240 live_requested_bytes=88862344`. The size-class
+partition has 72 classes summing to 2468593 blocks and 88862344 bytes; the
+caller-symbol partition has 169 rows including explicit `<unknown>` at 0 blocks
+and 0 bytes and sums to 2468593 blocks and 88862344 bytes. Top caller symbols
+by blocks are `D$$cmp_2flexer$$lsAdvance` (685492 blocks, 27419680 bytes),
+`D$$cmp_2femit$$cwWithBuf` (522554 blocks, 16721728 bytes),
+`D$$cmp_2fbase$$listNew` (199556 blocks, 5960784 bytes), and
+`D$$cmp_2fparser$$pp` (73818 blocks, 1181088 bytes); top 30 symbols cover
+2246898 blocks (91.02%) and 73323424 bytes (82.51%). The structural family
+mapping and complete tables are in `current/BUFFER_RELEASE_PROPOSAL.md`.
+
+## talma_k18 target outcomes
+
+T-C3 and T-C4 remain not met. T-C3 requires live at or below 1000 with malloc
+greater than free, so a release must free at least 2467593 live blocks and
+leave 1..1000 live blocks (total free at least 2467649). T-C4 free count at or
+above 3600000 cannot hold because `free` count cannot exceed `malloc` count and
+3600000 exceeds measured malloc 2468649. The target table and goal text in
+`docs/PERFORMANCE_MILESTONE.md` stay unchanged; neither target is marked met;
+the explicit human decision request is recorded. The ownership constraints and
+at least four release candidate ladder entries show that no bounded candidate
+meets T-C3 alone and that T-C4 is infeasible at the measured malloc count.
+
+## talma_k18 probe, helper, and instrument evidence
+
+`(measured)` The new helper `current/test/heap_attribution.py` builds the
+current seed compiler in scratch, runs the self-compile under its libc
+`malloc`/`free` interposer without Valgrind, verifies the live count and
+requested-byte partitions, and prints a stable report; two consecutive runs are
+byte-identical. The new checker `current/test/buffer_release_policy.py` emits
+`BUFFER RELEASE POLICY OK`. Instrument limits: libc `malloc`/`free` and
+requested bytes only, no calloc/realloc/mmap; return-address caller resolution
+by ELFsymbol can merge inlined or tail-called sites and has no call stack or
+DWARF; unknown or external sites go to `<unknown>`; peak RSS includes
+loader/runtime with no phase attribution; Valgrind compiler-binary runs use
+`--leak-check=no` with host-skip pin 21 errors from 5 contexts on the k14 probe
+when host skip occurs and 30729 errors from 52 contexts on self-compile;
+compiled probe is Valgrind clean; heaptrack is absent; single-host
+single-session.
+
+## talma_k18 fire-on-fault and gate evidence
+
+K18a checks rotation, retained `tiers/talma_k17/` copy identity 59/59 and 59
+pinned sha256 rows, pin counts h1 through k17 (k16 56, k17 59), exact 62-file
+current list, seed check, compiler copy identity with `tiers/talma_k17/`, eight
+stdlib hashes unchanged, compiler and workload `--check`, fixed point
+unchanged, and fault arms for extra and missing current files, changed seed
+byte, changed compiler module, mutated retained k17 pin, and changed current
+file list. K18b checks the buffer-release proposal policy positive and
+fire-on-fault arms for missing proposal, dropped attribution class, altered
+baseline number, missing candidate, missing falsifier, false T-C3/T-C4 met
+claim, changed target table, and missing decision request, plus before-failing
+state showing retained `tiers/talma_k17/` has no proposal record and k17-style
+F049/F070 rows lack the proposal pointer. K18c runs the helper, checks measured
+totals and partition sums, preserves Valgrind host-skip pins and compiled-probe
+clean checks with named skips when Valgrind is absent, and rejects mutated
+attribution output for dropped class, wrong live count, wrong requested-byte
+sum, and false T-C4 feasibility. K18d checks findings, docs, root, milestone,
+progress, workload, license, instruction-cost, and buffer-release policies
+positive with `rows=79`, `closure=3`, F049/F070 owner, reproducer pointer,
+trigger, closure criterion, instrument limits, falsifier, and proposal pointer,
+and fire-on-fault arms for wrong F049/F070 evidence, dropped row, stale
+`talma_k17` current-tier phrase in `README.md` and `BENCHMARKS.md`, changed
+frozen pin, changed license/frozen-tree hash, and root layout token; no timing
+threshold and no CI timing assertion are asserted.
+
+## talma_k18 remaining gaps and next step
+
+T-C3 and T-C4 remain not met; the explicit human decision request asks whether
+to revise T-C4 to a bound consistent with the measured malloc count and
+authorize a release tier or release tiers, or record a different explicit
+resolution. No compiler source, seed, ownership behavior, stdlib, workload
+source, or target table change is included.
+
+## talma_k18 non-claims
+
+- No timing threshold is asserted and no CI timing assertion is added.
+- No performance improvement claim is made beyond the measured conditions.
+- No compiler source, seed, ownership-behavior, stdlib, or workload-source
+  change is included.
+- T-C3 and T-C4 are not marked met; the existing tradeoff is not accepted or
+  waived; no phase-2 tool claim is made.
