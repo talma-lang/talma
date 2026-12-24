@@ -54,8 +54,7 @@ counts while the same 52 contexts remain.
 The Valgrind log prints one block per distinct context and reports the total
 error count in `ERROR SUMMARY`; the per-group error occurrence split is not
 printed separately by Valgrind without changing suppression settings. The
-measured group context counts are 47/2/2/1 and the measured total is 30772
-errors from 52 contexts.
+measured group context counts are 47/2/2/1 and the measured total is 30772 errors from 52 contexts.
 
 The caller symbols measured on the 52 contexts are
 `borrow.paramEscapesFixArgs` 47, `borrow.paramEscapesFix` 2, `rc.m2Decide` 2,
