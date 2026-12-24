@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k18 buffer release proposal.
+"""Static policy checker for the talma_k19 buffer release proposal.
 
 Checks current/BUFFER_RELEASE_PROPOSAL.md for the measured baseline,
 complete size-class and caller-symbol attribution partition, ownership
 constraints, at least four bounded release candidates with required fields,
 T-C3/T-C4 feasibility arithmetic, instrument limits, falsifier, and explicit
-decision request. Checks the F049/F070 findings rows and the unchanged
-T-C3/T-C4 target table goal text in docs/PERFORMANCE_MILESTONE.md. Rejects a
+decision request. Checks the carried F049/F070 findings rows and the revised
+T-C3 target in docs/PERFORMANCE_MILESTONE.md with no active T-C4 row. Rejects a
 positive claim that T-C3 or T-C4 is met. Reads only static files; performs no
 timing and no writes.
 """
@@ -149,6 +149,38 @@ FINDINGS_REQUIRED_TOKENS = (
     "T-C3",
     "T-C4",
     "not met",
+    "no target is marked met",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile.py",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "replacement `T-C3` steady-state invariant",
+)
+
+
+REPLACEMENT_TARGET = (
+    "After one warm-up compile, every subsequent in-process compile of the "
+    "fixed input returns live blocks and live requested bytes to the "
+    "post-warm-up baseline with zero per-cycle growth; peak requested bytes "
+    "return to the post-warm-up value and peak RSS does not grow above the "
+    "recorded same-binary control spread; every cycle emits byte-identical "
+    "CLIF; no invalid free, double-free, or invalid access occurs in the "
+    "multi-compile path; every measured cycle performs positive allocation "
+    "(malloc count delta > 0 and requested-byte delta > 0); and persistent "
+    "compiler state is enumerated in `current/MULTI_COMPILE_BASELINE.md` and "
+    "bounded separately."
+)
+REVISED_FALSIFIER = (
+    "measured live-block or live-requested-byte growth on any post-warm-up cycle, "
+    "cycle output differing from cycle 1 or from the production compiler output, "
+    "peak requested-byte growth or peak RSS growth above the recorded same-binary control spread, "
+    "zero allocation on a measured cycle, free count exceeding malloc count, "
+    "invalid free/double-free/invalid access reported, missing persistent-state enumeration, "
+    "or a target marked met without the recorded command and conditions under the protocol"
+)
+OLD_MAGIC_STRINGS = (
+    "live at or below 1000",
+    "malloc greater than free",
+    "at or above 3600000",
 )
 
 
@@ -249,21 +281,25 @@ def check_met_claims(text, label):
 
 def check_milestone_targets(root):
     text = read(root, "docs/PERFORMANCE_MILESTONE.md")
-    expectations = {
-        "T-C3": "live at or below 1000 with malloc greater than free",
-        "T-C4": "free count at or above 3600000",
-    }
-    for tid, goal in expectations.items():
-        lines = [line for line in text.splitlines() if line.startswith(f"| {tid} |")]
-        if len(lines) != 1:
-            fail(f"milestone target row {tid} count is {len(lines)} expected 1")
-        cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
-        if len(cells) != 5:
-            fail(f"milestone target row {tid} has {len(cells)} cells expected 5")
-        if cells[3] != goal:
-            fail(f"milestone target row {tid} goal changed: {cells[3]!r}")
-        if "under the protocol" not in cells[4]:
-            fail(f"milestone target row {tid} falsifier changed")
+    lines = [line for line in text.splitlines() if line.startswith("| T-C3 |")]
+    if len(lines) != 1:
+        fail(f"milestone target row T-C3 count is {len(lines)} expected 1")
+    cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
+    if len(cells) != 5:
+        fail(f"milestone target row T-C3 has {len(cells)} cells expected 5")
+    if re.sub(r"\s+", " ", cells[3]) != re.sub(r"\s+", " ", REPLACEMENT_TARGET):
+        fail(f"milestone target row T-C3 goal changed: {cells[3]!r}")
+    if "under the protocol" not in cells[4]:
+        fail("milestone target row T-C3 falsifier missing protocol condition")
+    if re.sub(r"\s+", " ", cells[4]) != re.sub(r"\s+", " ", REVISED_FALSIFIER):
+        fail("milestone target row T-C3 falsifier changed")
+    for cell in cells:
+        for magic in OLD_MAGIC_STRINGS:
+            if magic in cell:
+                fail(f"milestone target row T-C3 carries old target wording: {magic}")
+    if any(line.startswith("| T-C4 |") for line in text.splitlines()):
+        fail("milestone active target table carries a T-C4 row")
+    check_met_claims(text, "docs/PERFORMANCE_MILESTONE.md")
 
 
 def parse_findings(text):
@@ -301,17 +337,21 @@ def check_findings(root):
         row = by_id.get(rid)
         if row is None:
             fail(f"docs/FINDINGS.md missing row {rid}")
-        if row["owner"] != "later compiler-buffer release tier":
-            fail(f"{rid} owner is {row['owner']!r} expected later compiler-buffer release tier")
-        if row["status"] != "resolved":
-            fail(f"{rid} status is {row['status']!r} expected resolved")
+        if row["owner"] != "long-lived compiler ownership, cleanup, and memory safety objective":
+            fail(f"{rid} owner is {row['owner']!r} expected long-lived compiler ownership, cleanup, and memory safety objective")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']!r} expected carried")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
         for field in ("reproducer or pointer", "trigger", "closure criterion"):
             if not row[field]:
                 fail(f"{rid} has empty {field}")
         if "COMPILER-INVENTORY.md" not in row["reproducer or pointer"]:
             fail(f"{rid} reproducer pointer missing COMPILER-INVENTORY.md")
-        if "compiler-buffer release tier" not in row["trigger"]:
-            fail(f"{rid} trigger missing compiler-buffer release tier")
+        if "any release implementation in the long-lived compiler ownership, cleanup, and memory safety objective" not in row["trigger"]:
+            fail(f"{rid} trigger missing long-lived cleanup release trigger")
         for token in FINDINGS_REQUIRED_TOKENS:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")

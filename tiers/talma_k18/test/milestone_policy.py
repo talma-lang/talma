@@ -1,0 +1,1406 @@
+#!/usr/bin/env python3
+"""Static pre-application performance milestone policy checker for talma_k18.
+
+Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
+docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
+targets and baseline rows, the compiler self-compile metrics and post-change
+baseline, the progress target outcomes and T-C3/T-C4 tradeoff, the extended
+dir_walk protocol and baseline, the frozen record hashes, the findings register
+expectations (rows=79, closure=3, open F079, seven resolved k6 rows with
+unchanged carried dispositions), and the absence of a numeric timing threshold,
+CI timing assertion, or performance improvement claim in this increment. Reads
+only static files; performs no timing and no writes.
+"""
+
+import argparse
+import hashlib
+import pathlib
+import re
+import sys
+
+MILESTONE_SECTIONS = (
+    "# Pre-application performance milestone proposal",
+    "## Status and authority",
+    "## Scope",
+    "## Pre-application decision gate",
+    "## Non-claims",
+    "## Measurement protocol",
+    "### Quiet host and caps",
+    "### Workload protocol",
+    "### Compiler self-compile protocol",
+    "### Extended dir_walk protocol",
+    "### Conditions and instruments",
+    "## Improvement targets",
+    "### Workload targets",
+    "### Compiler self-compile targets",
+    "### Extended dir_walk targets",
+    "## Instrument limits",
+    "## Falsifiers",
+    "## CI non-assertion",
+
+)
+MILESTONE_TOKENS = (
+    "talma_k7", "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b", "talma_k6",
+    "44 files", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "benchmarks/workloads/RESULTS.md", "benchmarks/compiler/RESULTS.md",
+    "docs/FINDINGS.md", "rows=79", "F079", "closure:3",
+    "recorded proposal", "recorded goals",
+    "No performance improvement is claimed", "no phase-2 tool claim",
+    "talma_k8", "docs/PERFORMANCE_PROGRESS.md",
+    "bounded compiler buffer and list state-cell",
+    "post-change compiler baseline",
+    "No timing value is a shared-CI pass/fail rule",
+    "no CI job gains a timing assertion",
+    "quiet-host", "5% CPU", "RLIMIT_AS", "4000000000", "32000000000",
+    "60 s", "N=9", "N=21", "one warm-up", "population variance",
+    "statistics.pvariance", "empty-process floor", "output equality", "cmp",
+    "byte-for-byte", "current/frozen.clif", "current/src/compiler.talma",
+    "Instrument limits", "falsifier", "pre-application decision gate",
+    "bdu", "bfd", "bjq", "bgrep",
+    "literal_search", "256000000", "dir_walk", "16384", "json_filter",
+    "1600000", "expr_interp", "8000000", "sort_map", "3200000",
+    "extended `dir_walk`", "allocation-drop gap", "requested bytes",
+    "peak RSS", "malloc", "free", "live",
+    "0.415021", "0.032148", "0.264744", "0.164724", "0.314836",
+    "0.665344", "151192", "3668348", "55", "3668293", "114703032",
+    "0.001700",
+    "baseline value", "comparison and goal", "T-W1", "T-W2", "T-W3",
+    "T-W4", "T-W5", "T-C1", "T-C2", "T-C3", "T-C4", "T-C5",
+    "T-D1", "T-D2", "T-D3",
+    "talma_k9", "bounded compiler hot-accessor and call-overhead reduction",
+    "1281727", "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e",
+    "tiers/talma_k9/", "48 files", "copy identity 48/48",
+    "64 previous retained tiers", "49 files",
+    "bounded stdlib direct-load/store", "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma",
+    "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
+    "talma_k11", "7b427439cc472341db1d8dc7f2539a58822cee54", "tiers/talma_k10/",
+    "49 files", "copy identity 49/49", "65 previous retained tiers", "50 files",
+    "1312916", "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "no CI timing assertion",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1312916',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'no CI timing assertion',
+    'blocking `Popen` wait',
+    'one-shot 60 s `SIGALRM` watchdog',
+    'no timeout polling',
+    'Instrument-correction note',
+    'talma_k13',
+    'e351501538f23155b84202b3fb65e4f940d20a43',
+    'tiers/talma_k12/',
+    '51 files',
+    'copy identity 51/51',
+    '67 previous retained tiers',
+    '52 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    'current/test/k13_byte_mask_probe.talma',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b',
+    '6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'masked byte-load peephole',
+    'K13a',
+    'K13b',
+    'K13c',
+    'K13d',
+    'clif_A != clif_B',
+    '1328552',
+    '1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd',
+    'T-W1',
+    'T-W3',
+    'T-W5',
+    '0.160059',
+    '1.76x',
+    '0.81x',
+    '0.186682',
+    '2.04x',
+    '0.140290',
+    '2.79x',
+    '0.277455',
+    '1.08x',
+    '1.06x',
+    '0.011706',
+    '13.73x',
+    '0.182140',
+    '0.184092',
+    '11360',
+    '69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99',
+    '10358',
+    '21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076',
+    'talma_k14',
+    'f25418a9b84b75246e45baef16e42c952beddbc8',
+    '7bd8885e94fa6da219506120473cdc637c6648e9',
+    'tiers/talma_k13/',
+    'copy identity 52/52',
+    '68 previous retained tiers',
+    '54 files',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    'current/test/k14_select_probe.talma',
+    'current/test/license_policy.py',
+    '2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a',
+    'AGPL-3.0-only',
+    'LICENSE POLICY OK',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'branchless select lowering',
+    'K14a',
+    'K14b',
+    'K14c',
+    'K14d',
+    'clif_A != clif_B',
+    '1339587',
+    '398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031',
+    'T-W5',
+    '0.183057',
+    '0.71x',
+    '0.70x',
+    'T-W3',
+    '0.141501',
+    '1.99x',
+    '2.81x',
+    '0.011575',
+    '14.30x',
+    '0.186240',
+    '0.185602',
+    '16861',
+    '54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e',
+    '16491',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+)
+
+
+K16_TOKENS = (
+    'talma_k16', 'talma_k14', 'tiers/talma_k14/', 'copy identity 54/54',
+    '69 previous retained tiers', '56 files', '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1351823', '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1350425', 'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'current/test/f079_buffer_rebuild_drop.talma',
+    'current/test/f079_buffer_rebuild_control.talma',
+    'current/lib/cmp/rc.talma',
+    '32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca',
+    'current/lib/cmp/borrow.talma',
+    'f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3',
+    'F079', 'closure:3', 'compiler/RC ownership tier',
+    'before-failing', 'MFL 3 2 1', 'definitely lost: 40 bytes in 1 blocks',
+    'after-passing', 'MALLOC == FREE', 'LIVE == 0', 'MALLOC > 0',
+    'MFL 3 3 0', 'Valgrind clean', 'byte-identical output',
+    'fire-on-fault', 'K16a', 'K16b', 'K16c', 'K16d',
+    'clif_A != clif_B', 'docs/PERFORMANCE_PROGRESS.md',
+    'no timing threshold', 'no CI timing assertion',
+    '0.177639', '117884', '2468649', '2468593', '88864584',
+    '0.005291', '0.012302', '0.034138', '0.005216', '0.010158', '0.025041',
+    'MFL 4 4 0 136', 'LICENSE POLICY OK',
+)
+K17_TOKENS = (
+    'talma_k17', 'talma_k16', 'tiers/talma_k16/', 'copy identity 56/56',
+    '56 pinned sha256 rows', '70 previous retained tiers', '59 files',
+    'current/INSTRUCTION_COST.md', 'current/test/perf_instructions.py',
+    'current/test/instruction_cost_policy.py', 'INSTRUCTION COST POLICY OK',
+    'instructions:u', 'record-only', 'K17a', 'K17b', 'K17c', 'K17d',
+    '3646226141', '2913376611', '-732849530', '-20.0989%',
+    '0.000000%', '0.000001%', 'not emission-neutral',
+    '0.193249', '0.177639', '-8.08%', 'clif_A != clif_B',
+    '1351823', '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1338739', '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1350425', 'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'F079', 'closure:3', 'rows=79', 'F049', 'F070', 'LICENSE POLICY OK',
+    'no timing threshold', 'no CI timing assertion',
+)
+K17_BASELINE_SECTIONS = (
+    "## talma_k17 instruction cost record",
+)
+K17_PROGRESS_SECTIONS = (
+    "## talma_k17 summary",
+    "## talma_k17 conditions and commands",
+    "## talma_k17 compiler fixed point and source allowlist",
+    "## talma_k17 before and after compiler self-compile measurements",
+    "## talma_k17 target outcomes",
+    "## talma_k17 probe, helper, and instrument evidence",
+    "## talma_k17 fire-on-fault and gate evidence",
+    "## talma_k17 remaining gaps and next step",
+    "## talma_k17 non-claims",
+)
+K18_TOKENS = (
+    'talma_k18', 'talma_k17', 'tiers/talma_k17/', 'copy identity 59/59',
+    '59 pinned sha256 rows', '71 previous retained tiers', '62 files',
+    'current/BUFFER_RELEASE_PROPOSAL.md', 'current/test/heap_attribution.py',
+    'current/test/buffer_release_policy.py', 'BUFFER RELEASE POLICY OK',
+    '1351823', '9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc',
+    '1338739', '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    '1350425', 'e1a20dc4c9798f8532af59ed2d8692cdc3573b611096585ddef829d54a973d1e',
+    'clif_A != clif_B', '2468649', '2468593', '88864584', '2467593',
+    '2467649', '3600000', 'T-C3', 'T-C4', 'F049', 'F070', 'closure:3',
+    'rows=79', 'K18a', 'K18b', 'K18c', 'K18d', 'LICENSE POLICY OK',
+    'no timing threshold', 'no CI timing assertion', 'human decision request',
+    'size-class', 'caller-symbol', 'ownership constraints', 'release candidate',
+    'instrument limits', 'falsifier', 'decision request',
+)
+K18_BASELINE_SECTIONS = (
+    "## talma_k18 buffer release baseline",
+)
+K18_PROGRESS_SECTIONS = (
+    "## talma_k18 summary",
+    "## talma_k18 conditions and commands",
+    "## talma_k18 compiler fixed point and source allowlist",
+    "## talma_k18 exit-heap attribution",
+    "## talma_k18 target outcomes",
+    "## talma_k18 probe, helper, and instrument evidence",
+    "## talma_k18 fire-on-fault and gate evidence",
+    "## talma_k18 remaining gaps and next step",
+    "## talma_k18 non-claims",
+)
+
+K16_BASELINE_SECTIONS = (
+    "## talma_k16 ownership temporary closure baseline",
+)
+K16_PROGRESS_SECTIONS = (
+    "## talma_k16 summary",
+    "## talma_k16 conditions and commands",
+    "## talma_k16 compiler fixed point and source allowlist",
+    "## talma_k16 before and after compiler self-compile measurements",
+    "## talma_k16 target outcomes",
+    "## talma_k16 probe, helper, and instrument evidence",
+    "## talma_k16 fire-on-fault and gate evidence",
+    "## talma_k16 remaining gaps and next step",
+    "## talma_k16 non-claims",
+)
+
+BASELINE_SECTIONS = (
+    "# Pre-application performance baseline measurement record",
+    "## At a glance",
+    "## Conditions",
+    "## Commands and frozen records",
+    "## Workload baseline",
+    "### literal_search",
+    "### dir_walk",
+    "### json_filter",
+    "### expr_interp",
+    "### sort_map",
+    "## talma_k11 leaf-call inlining baseline",
+    "## Compiler self-compile baseline",
+    "## Post-change compiler baseline",
+    "## talma_k9 post-change compiler baseline",
+    "## talma_k10 dir_walk baseline",
+    "## Extended dir_walk baseline",
+    "## Instrument limits",
+    "## Non-claims",
+    "## talma_k12 pure-argument inlining baseline",
+    "## talma_k13 masked byte-load peephole baseline",
+    "## talma_k14 branchless select lowering baseline",
+) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS
+BASELINE_TOKENS = (
+    "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
+    "hakim-linux", "Linux 7.3.8-378.current",
+    "AMD Ryzen 9 9950X3D 16-Core Processor", "32",
+    "Solus 4.9 Serenity", "gcc (Solus) 15.2.1 20260604",
+    "rustc 1.99.1", "3.14.11", "current/frozen.clif", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "current/src/compiler.talma",
+    "e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b",
+    "4 GB vmem", "32 GB vmem", "60 s", "N=9", "N=21", "one warm-up",
+    "quiet check", "empty-process floor", "0.001524", "0.001869",
+    "0.000594", "0.000775", "min", "median", "variance", "peak RSS",
+    "Ratios", "output equality", "cmp` exit 0",
+    "benchmarks/workloads/run.sh --seed current/frozen.clif",
+    "benchmarks/compiler/run.sh --seed current/frozen.clif",
+    "/tmp/talma_k7_ext_dirwalk.py",
+    "34650d82e9eabeb99c0b393bcb6a9637ecaffe6f88e9e520b216c88dd96f582d",
+    "frozen and were not rewritten",
+    "arcs/closure/ARC-PROPOSAL.md", "arcs/closure/ARC-AMENDMENT.md",
+    "benchmarks/workloads/RESULTS.md",
+    "benchmarks/workloads/dir_walk/dir_walk.talma",
+    "benchmarks/compiler/RESULTS.md",
+    "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
+    "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
+    "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
+    "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
+    "0.465266", "0.031886", "0.264774", "0.214826", "0.415175",
+    "0.765880", "158624", "3849383", "3849328", "119980344",
+    "0.020448", "0.011302", "0.010797", "0.012367", "1.89x", "1.65x",
+    "251496", "16684", "107300", "501504", "26440",
+    "16384 40 802777", "a{i % 3}", "No target", "No performance improvement is claimed",
+    "No timing value", "no CI job gains a timing assertion",
+    "F079", "rows=79", "closure=3", "seven `talma_k6` rows stay resolved",
+    "bdu", "bfd", "bjq", "bgrep", "Instrument limits",
+    "cannot separate", "no phase attribution", "interposer",
+    "filesystem and page-cache sensitive",
+    "## Post-change compiler baseline", "tiers/talma_k7/frozen.clif",
+    "1278610", "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "0.765946", "156992", "3856972", "3856917", "120198960",
+    "0.716012", "0.715829", "0.716514", "5.991e-08", "109680",
+    "2308582", "2308527", "83115760", "0.001856",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "f497c18b647578abe560d8728ea16a4d21603ea8707b315fdc31af88bd886dc3",
+    "docs/PERFORMANCE_PROGRESS.md",
+    "talma_k9", "tiers/talma_k8/frozen.clif", "1281727",
+    "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "0.615349", "0.214759", "0.214512", "0.214906", "1.127e-08",
+    "0.615107", "0.615028", "0.615267", "7.216e-09", "110716", "110696", "110460",
+    "2320927", "2320872", "83488752", "0.001781",
+    "e44d65dddcf23e642ad0566665108ee2195897fcdd00db848ddf08d46e2b06f5",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e", "tiers/talma_k9/",
+    "48 files", "copy identity 48/48", "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "0a4ff38004514918e600b06957dc876fff63590a8a9079c6b9ea1b23b4627553",
+    "8a242a37bcf2faf3d5259e951721683a6459054b49b20719744ae29ea680f667",
+    "8d5f4d14c0e6462c01ea114a5fb083ff76a68d58d1f78d625b66831b75446392",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "0.032215", "0.016018", "0.016098", "0.016028", "0.016100", "0.016090",
+    "0.032218", "0.016682", "0.016084", "0.016363", "0.016052", "0.015843",
+    "0.016086", "0.015900", "0.001811", "0.001783", "0.001805", "0.001851",
+    "16304", "16456", "15736", "15540", "9.01x", "9.23x", "17.85x",
+    "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
+    "K10a", "K10b", "K10c", "K10d", "no CI timing assertion",
+    "talma_k11", "7b427439cc472341db1d8dc7f2539a58822cee54", "tiers/talma_k10/",
+    "49 files", "copy identity 49/49", "65 previous retained tiers", "50 files",
+    "1312916", "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "T-W1", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "no CI timing assertion",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1312916',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5',
+    'single-use pure-argument',
+    'T-W4',
+    'T-W3',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'no CI timing assertion',
+    '0.214865',
+    '0.214888',
+    '0.164616',
+    '0.114805',
+    '0.314915',
+    '0.016102',
+    '0.016103',
+    '0.016050',
+    '0.016113',
+    '8.89x',
+    '8.86x',
+    '0.002087',
+    '0.018200',
+    '0.214790',
+    '0.214823',
+    '2427910',
+    '2429000',
+    '2427855',
+    '2428945',
+    '87060280',
+    '87088224',
+    '116432',
+    '57883',
+    '57877',
+    '2089656',
+    '2089352',
+    '70 errors from 14 contexts',
+    '74 errors from 14 contexts',
+    '133 errors from 17 contexts',
+    '1323178',
+    '4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975',
+    'Instrument-correction note',
+    'blocking `Popen` wait',
+    'one-shot 60 s `SIGALRM` watchdog',
+    'no timeout polling',
+    '0.1667',
+    '0.2027',
+    '0.186682',
+    '0.138698',
+    '0.085256',
+    '0.273971',
+    '0.185182',
+    '0.188528',
+    '0.011416',
+    '0.011506',
+    '14.04x',
+    '13.99x',
+    'talma_k13',
+    'e351501538f23155b84202b3fb65e4f940d20a43',
+    'tiers/talma_k12/',
+    '51 files',
+    'copy identity 51/51',
+    '67 previous retained tiers',
+    '52 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    'current/test/k13_byte_mask_probe.talma',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b',
+    '6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'masked byte-load peephole',
+    'K13a',
+    'K13b',
+    'K13c',
+    'K13d',
+    'clif_A != clif_B',
+    '1328552',
+    '1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd',
+    'T-W1',
+    'T-W3',
+    'T-W5',
+    '0.160059',
+    '1.76x',
+    '0.81x',
+    '0.186682',
+    '2.04x',
+    '0.140290',
+    '2.79x',
+    '0.277455',
+    '1.08x',
+    '1.06x',
+    '0.011706',
+    '13.73x',
+    '0.182140',
+    '0.184092',
+    '11360',
+    '69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99',
+    '10358',
+    '21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076',
+    'talma_k14',
+    'f25418a9b84b75246e45baef16e42c952beddbc8',
+    '7bd8885e94fa6da219506120473cdc637c6648e9',
+    'tiers/talma_k13/',
+    'copy identity 52/52',
+    '68 previous retained tiers',
+    '54 files',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    'current/test/k14_select_probe.talma',
+    'current/test/license_policy.py',
+    '2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a',
+    'AGPL-3.0-only',
+    'LICENSE POLICY OK',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'branchless select lowering',
+    'K14a',
+    'K14b',
+    'K14c',
+    'K14d',
+    'clif_A != clif_B',
+    '1339587',
+    '398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031',
+    'T-W5',
+    '0.183057',
+    '0.71x',
+    '0.70x',
+    'T-W3',
+    '0.141501',
+    '1.99x',
+    '2.81x',
+    '0.011575',
+    '14.30x',
+    '0.186240',
+    '0.185602',
+    '16861',
+    '54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e',
+    '16491',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+)
+
+PROGRESS_SECTIONS = (
+    "# Pre-application performance milestone progress record",
+    "## Summary",
+    "## Conditions and commands",
+    "## Compiler fixed point and source allowlist",
+    "## Before and after compiler self-compile measurements",
+    "## Target outcomes",
+    "## Probe, helper, and instrument evidence",
+    "## Fire-on-fault and gate evidence",
+    "## talma_k11 rejected pre-RC design",
+    "## Remaining gaps and next step",
+    "## Non-claims",
+    "## talma_k12 summary",
+    "## talma_k12 conditions and commands",
+    "## talma_k12 compiler fixed point and source allowlist",
+    "## talma_k12 before and after compiler self-compile measurements",
+    "## talma_k12 target outcomes",
+    "## talma_k12 probe, helper, and instrument evidence",
+    "## talma_k12 fire-on-fault and gate evidence",
+    "## talma_k12 remaining gaps and next step",
+    "## talma_k12 non-claims",
+    "## talma_k13 summary",
+    "## talma_k13 conditions and commands",
+    "## talma_k13 compiler fixed point and source allowlist",
+    "## talma_k13 before and after compiler self-compile measurements",
+    "## talma_k13 target outcomes",
+    "## talma_k13 probe, helper, and instrument evidence",
+    "## talma_k13 fire-on-fault and gate evidence",
+    "## talma_k13 remaining gaps and next step",
+    "## talma_k13 non-claims",
+    "## talma_k14 summary",
+    "## talma_k14 conditions and commands",
+    "## talma_k14 compiler fixed point and source allowlist",
+    "## talma_k14 before and after compiler self-compile measurements",
+    "## talma_k14 target outcomes",
+    "## talma_k14 probe, helper, and instrument evidence",
+    "## talma_k14 fire-on-fault and gate evidence",
+    "## talma_k14 remaining gaps and next step",
+    "## talma_k14 non-claims",
+) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS
+PROGRESS_TOKENS = (
+    "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
+    "tiers/talma_k7/frozen.clif", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "current/frozen.clif", "1278610",
+    "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "e357c7f28e857011c8a42244d5cbfba189acdee43dd3f11499a941148fc1510b",
+    "current/test/k8_compiler_probe.talma", "K8 PROBE\\n",
+    "4f1268fc5931f4e77197a81bcc3d0704a143ca6cce800d21ca320b9cb42fac28",
+    "31434", "17881", "980624", "655216",
+    "0.765880", "0.765946", "0.716012", "0.715829", "0.716514",
+    "0.550", "0.166012", "109680", "140000", "83115760", "100000000",
+    "2308527", "3849328", "1000", "3600000",
+    "F049", "F070", "process-lifetime", "Owner", "Trigger",
+    "Closure criterion", "not met", "met", "T-C1", "T-C2", "T-C3", "T-C4",
+    "T-C5", "K8a", "K8b", "K8c", "K8d",
+    "current/test/dir_walk_extended.py",
+    "bbc12fe4fc957181fd84aaab38efa7fd4b0cce5b68eb7cce7fda75a522765167",
+    "N=21", "16384 40 802777", "ERROR SUMMARY: 0 errors",
+    "51 errors from 12 contexts", "host skip", "workloads=5 sizes=3",
+    "No timing threshold is asserted", "no CI job", "no new primitive",
+    "talma_k9", "f18a2f7d55120df8db69815e7fc100cdcaa9dfee",
+    "tiers/talma_k8/frozen.clif", "1281727",
+    "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6",
+    "afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79",
+    "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
+    "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
+    "current/test/k9_compiler_probe.talma", "K9 PROBE\\n",
+    "0.615349", "0.214759", "0.214512", "0.214906", "1.127e-08",
+    "110716", "110696", "83488752", "2320927", "2320872", "0.550", "140000",
+    "100000000", "2320872", "K9a", "K9b", "K9c", "K9d",
+    "175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0",
+    "133 errors from 17 contexts",
+    "talma_k10", "459a619c32fdbaac05dbba304fa39a6b7ac9065e", "tiers/talma_k9/",
+    "48 files", "copy identity 48/48", "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82",
+    "8f7987af13e5593f3a10a447931e9dd87a3c138b366b2e1eaeab34354ae1c417",
+    "97489", "162802", "162801", "5800152", "4 allocs", "4 frees",
+    "ERROR SUMMARY: 0 errors from 0 contexts",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "0.032215", "0.016018", "0.016098", "0.016028", "0.016100", "0.016090",
+    "0.032218", "0.016682", "0.016084", "0.016363", "0.016052", "0.015843",
+    "0.016086", "0.015900", "0.001811", "0.001783", "0.001805", "0.001851",
+    "16304", "16456", "15736", "15540", "9.01x", "9.23x", "17.85x",
+    "0.001828", "0.018510", "T-W2", "T-D1", "T-D2", "T-D3",
+    "K10a", "K10b", "K10c", "K10d", "not met", "met",
+    "pathCopyRange", "dirOpen", "compiler-binary host skip",
+    "talma_k11", "tiers/talma_k10/", "49 files", "copy identity 49/49",
+    "65 previous retained tiers", "50 files", "1312916",
+    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma",
+    "current/src/compiler.talma", "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "1330267",
+    "5453c9124c2ea55886fc985d6b701f2f46ced27be0841c6565dbe9f5d54da8a8",
+    "0.214863", "0.214869", "115664", "114044", "2412694", "2403322",
+    "2412639", "2403267", "86585808", "86154808",
+    "0.214807", "0.214775", "0.164742", "0.314896", "0.016057", "0.016044",
+    "1.87x", "3.33x", "1.44x", "1.19x", "8.88x",
+    "K11a", "K11b", "K11c", "K11d", "T-W1", "T-W3", "T-W4", "T-W5",
+    "clif_A != clif_B", "placeDeadDrop", "paramDropOwned", "crwDefns",
+    "applyI64Fn", "FnType", "tcCallIndirect", "Invalid read of size 4",
+    "11 errors/5 contexts", "10/4", "callee expression is not a function type",
+    "k2 precedent", "rejected-design", "compiler/RC ownership tier",
+    "pre-RC", "post-RC", "talma_k11 rejected pre-RC design",
+    "55660/1/55659/2006360", "55791/1/55790/2016472",
+    "9827656af9d5c64bc955157621f064f96d6ebecb399b6ebbb2e91d0c8dfd620a",
+    "5e04fe03d0758a59854cc5c7588e14310d65fe46a7919bf1191ace7f09b570bc",
+    "74 errors from 14 contexts", "scanGo",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'T-W4',
+    'T-W3',
+    '1323178',
+    '4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975',
+    '0.214790',
+    '0.214823',
+    '116432',
+    '2427910',
+    '2429000',
+    '2427855',
+    '2428945',
+    '87060280',
+    '87088224',
+    '0.214865',
+    '0.214888',
+    '0.214741',
+    '0.164616',
+    '0.164866',
+    '0.114805',
+    '0.315282',
+    '0.314915',
+    '0.016102',
+    '0.016103',
+    '0.016050',
+    '0.016113',
+    '8.89x',
+    '8.86x',
+    '0.001805',
+    '0.001820',
+    '0.084616',
+    '0.034915',
+    '0.002087',
+    '0.018200',
+    '57883',
+    '57877',
+    '2089656',
+    '2089352',
+    '70 errors from 14 contexts',
+    '74 errors from 14 contexts',
+    '133 errors from 17 contexts',
+    '29027',
+    '28913',
+    'd9fc33ffbd7a2f4edcefd15421421387c10eb46201697a87b3412329c6a70d49',
+    '8b4fe1842a8dd0367338dffe5211fbfd5d28a3910c147905bb800d083db0c370',
+    'blocking `Popen` wait',
+    'one-shot 60 s `SIGALRM` watchdog',
+    'no timeout polling',
+    'Instrument-correction note',
+    '0.2139',
+    '0.1667',
+    '0.000862',
+    '0.000813',
+    '0.000822',
+    '0.185182',
+    '0.188528',
+    '0.186682',
+    '0.138698',
+    '0.085256',
+    '0.273971',
+    '0.011662',
+    '0.011416',
+    '0.011506',
+    '14.04x',
+    '13.99x',
+    '0.058698',
+    '0.70x',
+    '1.26x',
+    '0.0046x',
+    '0.04x',
+    '0.02x',
+    'talma_k13',
+    'e351501538f23155b84202b3fb65e4f940d20a43',
+    'tiers/talma_k12/',
+    '51 files',
+    'copy identity 51/51',
+    '67 previous retained tiers',
+    '52 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    'current/test/k13_byte_mask_probe.talma',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b',
+    '6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'masked byte-load peephole',
+    'K13a',
+    'K13b',
+    'K13c',
+    'K13d',
+    'clif_A != clif_B',
+    '1328552',
+    '1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd',
+    'T-W1',
+    'T-W3',
+    'T-W5',
+    '0.160059',
+    '1.76x',
+    '0.81x',
+    '0.186682',
+    '2.04x',
+    '0.140290',
+    '2.79x',
+    '0.277455',
+    '1.08x',
+    '1.06x',
+    '0.011706',
+    '13.73x',
+    '0.182140',
+    '0.184092',
+    '11360',
+    '69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99',
+    '10358',
+    '21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076',
+    'talma_k14',
+    'f25418a9b84b75246e45baef16e42c952beddbc8',
+    '7bd8885e94fa6da219506120473cdc637c6648e9',
+    'tiers/talma_k13/',
+    'copy identity 52/52',
+    '68 previous retained tiers',
+    '54 files',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    'current/test/k14_select_probe.talma',
+    'current/test/license_policy.py',
+    '2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a',
+    'AGPL-3.0-only',
+    'LICENSE POLICY OK',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'branchless select lowering',
+    'K14a',
+    'K14b',
+    'K14c',
+    'K14d',
+    'clif_A != clif_B',
+    '1339587',
+    '398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031',
+    'T-W5',
+    '0.183057',
+    '0.71x',
+    '0.70x',
+    'T-W3',
+    '0.141501',
+    '1.99x',
+    '2.81x',
+    '0.011575',
+    '14.30x',
+    '0.186240',
+    '0.185602',
+    '16861',
+    '54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e',
+    '16491',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+)
+PROGRESS_OUTCOMES = {
+    "T-C1": "met", "T-C2": "met", "T-C3": "not met",
+    "T-C4": "not met", "T-C5": "met",
+    "T-W1": "met", "T-W2": "met", "T-W3": "not met",
+    "T-W4": "met", "T-W5": "met",
+    "T-D1": "met", "T-D2": "met", "T-D3": "met",
+}
+
+RECORD_TOKENS = (
+    "talma_k7", "tiers/talma_k6/", "44 files", "copy identity 44/44",
+    "44/44", "61 previous retained tiers", "45 files",
+    "current/test/milestone_policy.py",
+    "docs/PERFORMANCE_MILESTONE.md", "docs/PERFORMANCE_BASELINE.md",
+    "K7a", "K7b", "K7c", "K7d", "20/20", "seed delta 0", "1277522",
+    "4e13561dd208b31434ee0f7dd5334e45ef5b0c0915d3754f4664424a6c28c7d8",
+    "0facd40edd2bea296cf62bb54cfbc51fac0d3d3b",
+    "F079", "closure:3", "rows=79",
+    "no timing threshold", "no performance improvement claim",
+    "talma_k8", "tiers/talma_k7/", "copy identity 45/45", "45/45",
+    "62 previous retained tiers", "47 files",
+    "current/test/k8_compiler_probe.talma", "current/test/dir_walk_extended.py",
+    "docs/PERFORMANCE_PROGRESS.md", "K8a", "K8b", "K8c", "K8d",
+    "1278610", "fb24d0a4da7a8a83f25b14f9c065e76aae29bf3bcf4091a0a7910c55c3c2279c",
+    "5599a4d0bde97f0157f7ff36d24e835d59726f0ed282d10320f2de54f39fcda4",
+    "2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381",
+    "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "0.716012", "109680", "83115760", "T-C1", "T-C2", "T-C5",
+    "56 previous retained tiers", "57 previous retained tiers",
+    "58 previous retained tiers", "59 previous retained tiers",
+    "60 previous retained tiers", "current/COMPILER_BENCHMARK.md",
+    "no phase-2 tool claim",
+    "talma_k9", "tiers/talma_k8/", "copy identity 47/47", "47/47",
+    "63 previous retained tiers", "48 files",
+    "current/test/k9_compiler_probe.talma",
+    "K9a", "K9b", "K9c", "K9d",
+    "1281727", "41c3cec4652cf83d01cf26f906dce8e16581f4464d56a40dadf31601578fea6e",
+    "d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6",
+    "afb0b2e268fffa715656e14a9bdaec0c3a886cbea73cea6437b88a86b4b48b79",
+    "daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711",
+    "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb",
+    "0.214759", "110696", "83488752",
+    "talma_k10", "tiers/talma_k9/", "48 files", "copy identity 48/48",
+    "64 previous retained tiers", "49 files",
+    "current/test/k10_dir_walk_probe.talma",
+    "stdlib/lib/std/dir.talma", "stdlib/lib/std/path.talma", "stdlib/lib/std/stat.talma",
+    "c0391d27423ec75d7e235f346303511fd18047086b711c152a998494aaaaa4d0",
+    "2007323d4bc18c6aec56c7e3f786303596642c450d8d4455ca928f3f2d60c50e",
+    "aedc47aab6c1919917de112a0a6bb94f9ff372e2c630cb3c142985c46df0c5cd",
+    "K10a", "K10b", "K10c", "K10d", "459a619c32fdbaac05dbba304fa39a6b7ac9065e",
+    "T-W2", "T-D1", "T-D2", "T-D3", "not met",
+    "talma_k11", "tiers/talma_k10/", "49 files", "copy identity 49/49",
+    "65 previous retained tiers", "50 files", "1312916",
+    "17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894",
+    "current/test/k11_inline_probe.talma", "current/src/compiler.talma",
+    "current/lib/cmp/unroll.talma",
+    "04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212",
+    "6e82ec9c22092e514704e68fa6609c5ecb4e59930f859dbd4a06f45ede7065a9",
+    "post-RC leaf-call inlining", "K11a", "K11b", "K11c", "K11d",
+    "clif_A != clif_B", "T-W1", "applyI64Fn", "FnType", "tcCallIndirect",
+    "rejected-design", "compiler/RC ownership tier", "pre-RC",
+    'talma_k12',
+    'd388143b599c0ef8922b3378672e9abf3438f56e',
+    'tiers/talma_k11/',
+    '50 files',
+    'copy identity 50/50',
+    '66 previous retained tiers',
+    '51 files',
+    '1312916',
+    '17b9308d046d9a8c7c3185132c7e1c1a2ec1f92bfc52068a49e7053976874894',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    'current/test/k12_inline_probe.talma',
+    'current/lib/cmp/unroll.talma',
+    'ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'single-use pure-argument',
+    'K12a',
+    'K12b',
+    'K12c',
+    'K12d',
+    'clif_A != clif_B',
+    'T-W4',
+    'T-W3',
+    '1323178',
+    '4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975',
+    'blocking `Popen` wait',
+    'one-shot 60 s `SIGALRM` watchdog',
+    'no timeout polling',
+    '0.185182',
+    '0.188528',
+    '0.186682',
+    '0.138698',
+    '0.085256',
+    '0.273971',
+    '0.011416',
+    '14.04x',
+    '4fa70ef5f03c4cf43d1d486a2cca0dc90c28fd7f2d210034a0851a3405166975',
+    '1323178',
+    'talma_k13',
+    'e351501538f23155b84202b3fb65e4f940d20a43',
+    'tiers/talma_k12/',
+    '51 files',
+    'copy identity 51/51',
+    '67 previous retained tiers',
+    '52 files',
+    '1324308',
+    '4f2627594a065aac2ab6b291010e1685a3a6627168ebf11b65034e6f585810f3',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    'current/test/k13_byte_mask_probe.talma',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '59d30f806cd7efb8748cee8d89481d6f746e1ebcf7cef53a7181b73d4cb8886b',
+    '6d31bdb9dfe12a7efa375b0d31031361dc52856f58126c1754f19fac735b0517',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'masked byte-load peephole',
+    'K13a',
+    'K13b',
+    'K13c',
+    'K13d',
+    'clif_A != clif_B',
+    '1328552',
+    '1d890abe0107e87c009614a247730d5d1a133cfafc8ef433bc8d7078480594fd',
+    'T-W1',
+    'T-W3',
+    'T-W5',
+    '0.160059',
+    '1.76x',
+    '0.81x',
+    '0.186682',
+    '2.04x',
+    '0.140290',
+    '2.79x',
+    '0.277455',
+    '1.08x',
+    '1.06x',
+    '0.011706',
+    '13.73x',
+    '0.182140',
+    '0.184092',
+    '11360',
+    '69b2477a19a236ab71c318439ca75dfead46b29e937d9f43f0bef356ebebff99',
+    '10358',
+    '21aead14aaafe14ad6bc2cc404463e00777e8673be4ddcde40e665707b2c1076',
+    'talma_k14',
+    'f25418a9b84b75246e45baef16e42c952beddbc8',
+    '7bd8885e94fa6da219506120473cdc637c6648e9',
+    'tiers/talma_k13/',
+    'copy identity 52/52',
+    '68 previous retained tiers',
+    '54 files',
+    '1327650',
+    'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
+    '1338739',
+    '032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337',
+    'current/test/k14_select_probe.talma',
+    'current/test/license_policy.py',
+    '2b2806c6b7a5a08a7afc5c5baff815b7b8d74148c054722af2b3ac98ca6dda6a',
+    'AGPL-3.0-only',
+    'LICENSE POLICY OK',
+    'current/lib/cmp/emit.talma',
+    'current/lib/cmp/bytes.talma',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'current/src/compiler.talma',
+    '04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212',
+    'branchless select lowering',
+    'K14a',
+    'K14b',
+    'K14c',
+    'K14d',
+    'clif_A != clif_B',
+    '1339587',
+    '398a1d83be77710ac8d7bf36a88a33456a711cd7af12e8af70d0344d525da031',
+    'T-W5',
+    '0.183057',
+    '0.71x',
+    '0.70x',
+    'T-W3',
+    '0.141501',
+    '1.99x',
+    '2.81x',
+    '0.011575',
+    '14.30x',
+    '0.186240',
+    '0.185602',
+    '16861',
+    '54afc0ebcef271c06f5479afc5398c806a12be06160807ead00104464a164c7e',
+    '16491',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790',
+)
+
+FROZEN_RECORD_HASHES = {
+    "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
+    "arcs/closure/ARC-AMENDMENT.md": "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
+    "benchmarks/workloads/RESULTS.md": "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "benchmarks/workloads/dir_walk/dir_walk.talma": "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
+    "benchmarks/compiler/RESULTS.md": "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
+}
+
+CARRIED_DISPOSITIONS = {
+    "F004": "deferred; owned by `talma_r5` measurement against B-tree/CHAMP; AVL retained",
+    "F008": "carried/documented; one 48-byte `Stat` cell per call; no non-allocating carrier in this arc",
+    "F011": "open; `talma_r5` re-probes chosen map/set shapes and `talma_r8` re-probes generic/JSON shapes; non-fire records mechanism, owner, trigger; no reuse claim without measured evidence",
+    "F029": "carried/documented; `talma_r1` registry records one-cell `Stat` and single-threaded scratch; item 6 threads must revisit",
+    "F035": "carried; no formatting trap or emission change; `talma_r4` failure channel does not silently change s4 builtins",
+    "F072": "carried; `check` timeout 20 minutes and `platform-arm64` timeout 15 minutes; measured spread `9m20s`-`14m20s` plus x6 `9m20s`/`9m52s`/`13m24s` and post-merge `12m44s`/`13m31s`; `14m00s` warning reference; correctness-only, no timing assertion",
+    "F074": "derived `O(M^2)` graph and `O(N)` lookup/rewrite bounds; no throughput claim; 18 modules bound `18^2 = 324` per full scan",
+}
+TARGET_IDS = ("T-W1", "T-W2", "T-W3", "T-W4", "T-W5",
+              "T-C1", "T-C2", "T-C3", "T-C4", "T-C5",
+              "T-D1", "T-D2", "T-D3")
+
+REGISTER_COLUMNS = (
+    "id", "kind", "owner", "reproducer or pointer", "trigger", "status",
+    "closure criterion", "source", "carried disposition",
+)
+
+TIMING_PATTERNS = (
+    re.compile(
+        r"(?i)\b(?:timing|wall-clock|wall clock)\s+(?:threshold|pass/fail)"
+        r"\s*(?:is|:)\s*\d"
+    ),
+    re.compile(r"(?i)\b(?:pass|fail)\s+(?:if|when)\b"),
+    re.compile(
+        r"(?i)\b(?:must|required|threshold|limit)\b[^\n]{0,40}"
+        r"\b\d+(?:\.\d+)?\s*(?:s|ms|seconds|%)\b"
+    ),
+)
+CI_PATTERNS = (
+    re.compile(
+        r"(?i)\bCI\b[^\n]{0,40}\b(?:asserts?|requires?|enforces?|"
+        r"fails?\s+on|passes?\s+on)\b[^\n]{0,30}"
+        r"\b(?:timing|wall[- ]clock|\d+(?:\.\d+)?\s*s)\b"
+    ),
+)
+CLAIM_PATTERNS = (
+    re.compile(
+        r"(?i)(?<!no )(?<!No )\bperformance improvement\s+(?:is|was)\s+claimed\b"
+    ),
+    re.compile(r"(?i)\bT-[A-Z]\d+\s+(?:is|was)\s+met\b"),
+    re.compile(r"(?i)\bmilestone\s+(?:is|was)\s+met\b"),
+)
+
+
+def fail(message):
+    print(f"MILESTONE POLICY FAIL: {message}")
+    sys.exit(1)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def require_tokens(label, text, tokens):
+    normalized = re.sub(r"\s+", " ", text)
+    for token in tokens:
+        wanted = re.sub(r"\s+", " ", token)
+        if wanted not in normalized:
+            fail(f"{label} missing required token: {token}")
+
+
+def parse_register(text):
+    lines = text.splitlines()
+    header = None
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if all(column in cells for column in REGISTER_COLUMNS):
+            header = cells
+            header_index = index
+            break
+    if header is None:
+        fail("docs/FINDINGS.md missing register header")
+    rows = []
+    for line in lines[header_index + 2:]:
+        if not line.startswith("|"):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            fail("docs/FINDINGS.md row cell count differs from header")
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def check_target_rows(milestone):
+    for tid in TARGET_IDS:
+        lines = [line for line in milestone.splitlines()
+                 if line.startswith(f"| {tid} |")]
+        if len(lines) != 1:
+            fail(f"milestone target row {tid} count is {len(lines)} expected 1")
+        cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
+        if len(cells) != 5 or any(not cell for cell in cells):
+            fail(f"milestone target row {tid} missing baseline value, comparison, or falsifier")
+        if "under the protocol" not in cells[4]:
+            fail(f"milestone target row {tid} falsifier missing protocol condition")
+
+
+def check_progress_table(progress):
+    for tid, expected in PROGRESS_OUTCOMES.items():
+        lines = [line for line in progress.splitlines()
+                 if line.startswith(f"| {tid} |")]
+        if len(lines) != 1:
+            fail(f"progress target row {tid} count is {len(lines)} expected 1")
+        cells = [cell.strip() for cell in lines[0].strip().strip("|").split("|")]
+        if len(cells) != 8 or any(not cell for cell in cells):
+            fail(f"progress target row {tid} missing metric, baseline, parent, child, goal, outcome, or falsifier")
+        if cells[6] != expected:
+            fail(f"progress target row {tid} outcome is {cells[6]!r} expected {expected!r}")
+        if "under the protocol" not in cells[7]:
+            fail(f"progress target row {tid} falsifier missing protocol condition")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+
+    for rel, expected in FROZEN_RECORD_HASHES.items():
+        try:
+            data = (root / rel).read_bytes()
+        except OSError as exc:
+            fail(f"cannot read frozen record {rel}: {exc}")
+        got = hashlib.sha256(data).hexdigest()
+        if got != expected:
+            fail(f"frozen record {rel} changed: sha256 {got} expected {expected}")
+
+    milestone = read(root, "docs/PERFORMANCE_MILESTONE.md")
+    for section in MILESTONE_SECTIONS:
+        count = milestone.count(section + "\n")
+        if count != 1:
+            fail(f"milestone section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K17_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K18_TOKENS)
+    check_target_rows(milestone)
+
+    baseline = read(root, "docs/PERFORMANCE_BASELINE.md")
+    for section in BASELINE_SECTIONS:
+        count = baseline.count(section + "\n")
+        if count != 1:
+            fail(f"baseline section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K17_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K18_TOKENS)
+    if "No timing value" not in baseline or "pass/fail rule" not in baseline:
+        fail("baseline missing no-timing-rule statement")
+    if "no performance improvement is claimed" not in baseline.lower():
+        fail("baseline missing no-improvement-claim statement")
+
+    progress = read(root, "docs/PERFORMANCE_PROGRESS.md")
+    for section in PROGRESS_SECTIONS:
+        count = progress.count(section + "\n")
+        if count != 1:
+            fail(f"progress section {section} count is {count} expected 1")
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K16_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K17_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K18_TOKENS)
+    check_progress_table(progress)
+    if "No timing threshold is asserted" not in progress:
+        fail("progress missing no-timing-threshold statement")
+    if "no CI job" not in progress or "timing assertion" not in progress:
+        fail("progress missing no-CI-timing-assertion statement")
+    for token in ("F049", "F070", "process-lifetime", "not met", "Owner",
+                  "Trigger", "Closure criterion", "later compiler-buffer release tier"):
+        if token not in progress:
+            fail(f"progress missing T-C3/T-C4 tradeoff token: {token}")
+
+    for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
+        text = read(root, rel)
+        require_tokens(rel, text, RECORD_TOKENS)
+        require_tokens(rel, text, K16_TOKENS)
+        require_tokens(rel, text, K17_TOKENS)
+        require_tokens(rel, text, K18_TOKENS)
+    freeze = read(root, "current/FREEZE_READINESS.md")
+    pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k6/", line)
+    ]
+    if len(pin_lines) != 44:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k6 pin rows is {len(pin_lines)} expected 44")
+    k7_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k7/", line)
+    ]
+    if len(k7_pin_lines) != 45:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k7 pin rows is {len(k7_pin_lines)} expected 45")
+    k8_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k8/", line)
+    ]
+    if len(k8_pin_lines) != 47:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k8 pin rows is {len(k8_pin_lines)} expected 47")
+    k9_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k9/", line)
+    ]
+    if len(k9_pin_lines) != 48:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k9 pin rows is {len(k9_pin_lines)} expected 48")
+    k10_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k10/", line)
+    ]
+    if len(k10_pin_lines) != 49:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k10 pin rows is {len(k10_pin_lines)} expected 49")
+    k11_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k11/", line)
+    ]
+    if len(k11_pin_lines) != 50:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k11 pin rows is {len(k11_pin_lines)} expected 50")
+    k12_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k12/", line)
+    ]
+    if len(k12_pin_lines) != 51:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k12 pin rows is {len(k12_pin_lines)} expected 51")
+    k13_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k13/", line)
+    ]
+    if len(k13_pin_lines) != 52:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k13 pin rows is {len(k13_pin_lines)} expected 52")
+    k14_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k14/", line)
+    ]
+    if len(k14_pin_lines) != 54:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k14 pin rows is {len(k14_pin_lines)} expected 54")
+    k16_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k16/", line)
+    ]
+    if len(k16_pin_lines) != 56:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k16 pin rows is {len(k16_pin_lines)} expected 56")
+    k17_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k17/", line)
+    ]
+    if len(k17_pin_lines) != 59:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k17 pin rows is {len(k17_pin_lines)} expected 59")
+
+    findings = read(root, "docs/FINDINGS.md")
+    rows = parse_register(findings)
+    if len(rows) != 79:
+        fail(f"docs/FINDINGS.md row count is {len(rows)} expected 79")
+    by_id = {row["id"]: row for row in rows}
+    for rid in ("F004", "F008", "F011", "F029", "F035", "F072", "F074"):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"docs/FINDINGS.md missing row {rid}")
+        if row["status"] != "resolved":
+            fail(f"{rid} status is {row['status']} expected resolved")
+        if row["carried disposition"] != CARRIED_DISPOSITIONS[rid]:
+            fail(f"{rid} carried disposition changed")
+    f079 = by_id.get("F079")
+    if f079 is None:
+        fail("docs/FINDINGS.md missing F079")
+    if f079["kind"] != "leak":
+        fail(f"F079 kind is {f079['kind']} expected leak")
+    if f079["owner"] != "compiler/RC ownership tier":
+        fail(f"F079 owner is {f079['owner']}")
+    if f079["status"] != "resolved":
+        fail(f"F079 status is {f079['status']} expected resolved")
+    if f079["source"] != "closure:3":
+        fail(f"F079 source is {f079['source']} expected closure:3")
+    for token in (
+        "tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma",
+        "current/test/f079_buffer_rebuild_drop.talma",
+        "current/test/f079_buffer_rebuild_control.talma",
+        "talma_k16", "before-failing", "MFL 3 2 1",
+        "definitely lost: 40 bytes in 1 blocks", "Valgrind",
+        "after-passing", "MALLOC == FREE", "LIVE == 0", "MALLOC > 0",
+        "Valgrind clean", "MFL 3 3 0", "byte-identical output",
+        "fire-on-fault", "K16b", "falsifier",
+        "current/BOTTLENECK_RESULTS.md", "arcs/closure/ARC-CLOSURE.md",
+        "current/FREEZE_READINESS.md",
+    ):
+        if token not in f079["closure criterion"]:
+            fail(f"F079 closure criterion missing token: {token}")
+
+    for rel, text in (
+        ("docs/PERFORMANCE_MILESTONE.md", milestone),
+        ("docs/PERFORMANCE_BASELINE.md", baseline),
+        ("docs/PERFORMANCE_PROGRESS.md", progress),
+        ("current/PROPOSAL.md", read(root, "current/PROPOSAL.md")),
+        ("current/FREEZE_READINESS.md", freeze),
+    ):
+        for pattern in TIMING_PATTERNS:
+            if pattern.search(text):
+                fail(f"{rel} carries a numeric timing threshold or pass/fail rule")
+        for pattern in CI_PATTERNS:
+            for line in text.splitlines():
+                if pattern.search(line) and not re.search(
+                    r"(?i)\bno\s+CI\s+(?:job|check)\b", line
+                ):
+                    fail(f"{rel} carries a CI timing assertion")
+        for pattern in CLAIM_PATTERNS:
+            if pattern.search(text):
+                fail(f"{rel} carries a performance improvement claim")
+
+    print(
+        "MILESTONE POLICY OK: "
+        f"milestone_sections={len(MILESTONE_SECTIONS)} "
+        f"baseline_sections={len(BASELINE_SECTIONS)} "
+        f"targets={len(TARGET_IDS)} workloads=5 compiler_metrics=5 "
+        f"extended_dir_walk=1 frozen_records={len(FROZEN_RECORD_HASHES)} "
+        f"progress_sections={len(PROGRESS_SECTIONS)} "
+        f"progress_targets={len(PROGRESS_OUTCOMES)} "
+        f"post_change_baseline=1 "
+        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54 k16_pins=56 k17_pins=59"
+    )
+
+
+if __name__ == "__main__":
+    main()

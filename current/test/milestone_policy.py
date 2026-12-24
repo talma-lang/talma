@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k18.
+"""Static pre-application performance milestone policy checker for talma_k19.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -33,6 +33,7 @@ MILESTONE_SECTIONS = (
     "## Improvement targets",
     "### Workload targets",
     "### Compiler self-compile targets",
+    "### Compile-cycle steady-state target revision",
     "### Extended dir_walk targets",
     "## Instrument limits",
     "## Falsifiers",
@@ -292,6 +293,110 @@ K18_PROGRESS_SECTIONS = (
     "## talma_k18 non-claims",
 )
 
+K19_TARGET = (
+    "After one warm-up compile, every subsequent in-process compile of the "
+    "fixed input returns live blocks and live requested bytes to the "
+    "post-warm-up baseline with zero per-cycle growth; peak requested bytes "
+    "return to the post-warm-up value and peak RSS does not grow above the "
+    "recorded same-binary control spread; every cycle emits byte-identical "
+    "CLIF; no invalid free, double-free, or invalid access occurs in the "
+    "multi-compile path; every measured cycle performs positive allocation "
+    "(malloc count delta > 0 and requested-byte delta > 0); and persistent "
+    "compiler state is enumerated in `current/MULTI_COMPILE_BASELINE.md` and "
+    "bounded separately."
+)
+K19_OLD_MAGIC = (
+    "live at or below 1000",
+    "malloc greater than free",
+    "at or above 3600000",
+)
+K19_MILESTONE_TOKENS = (
+    "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
+    "62 pinned sha256 rows", "72 previous retained tiers", "67 files",
+    "791eacca6a482a0f22971a2c8311e1f7ab39025a",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile_mark.c",
+    "current/test/multi_compile.py",
+    "current/test/multi_compile_policy.py",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "MULTI_COMPILE POLICY OK", "K19a", "K19b", "K19c", "K19d",
+    "T-C3", "T-C4", "F049", "F070", "carried",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "27169", "163014", "987664", "5925984",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "63 errors from 5 contexts", "`T-C4` dropped as a stale absolute proxy",
+    "No historical record rewritten", "Derivation", "Instrument",
+    "Conditions", "Falsifier", "fixed input path and sha256", "N=6",
+    "4 GB compile vmem", "60 s compile cap", "32 GB run vmem", "60 s run cap",
+    "LC_ALL=C", "fixed-length scratch root", "single host and session",
+    "two independent driver runs", "same-binary control spread",
+    "cannot see non-libc storage or overreads", "cannot assert leak cleanliness",
+    "LD_PRELOAD", "ru_maxrss", "zero allocation on a measured cycle",
+    "free count exceeding malloc count",
+    "invalid free/double-free/invalid access",
+    "missing persistent-state enumeration",
+    "LICENSE POLICY OK", "BUFFER RELEASE POLICY OK",
+    "no timing threshold", "no CI timing assertion",
+)
+K19_BASELINE_SECTIONS = (
+    "## talma_k19 multi-compile steady-state baseline",
+)
+K19_BASELINE_TOKENS = (
+    "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
+    "62 pinned sha256 rows", "72 previous retained tiers", "67 files",
+    "791eacca6a482a0f22971a2c8311e1f7ab39025a",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile_mark.c",
+    "current/test/multi_compile.py",
+    "current/test/multi_compile_policy.py",
+    "current/test/k14_select_probe.talma",
+    "c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2",
+    "27169", "54338", "81507", "108676", "135845", "163014", "190183",
+    "987664", "1975328", "2962992", "3950656", "4938320", "5925984", "6913648",
+    "35636", "36660", "37940", "38964", "40244", "41524", "42804",
+    "248", "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met", "mlDiagState", "read-only module `(bytes ...)` data",
+    "driver scalar locals", "interposer", "libc `malloc`/`free`",
+    "cannot see non-libc storage or overreads", "`--leak-check=no`",
+    "cannot assert leak cleanliness", "falsifier",
+)
+K19_PROGRESS_SECTIONS = (
+    "## talma_k19 target outcomes",
+)
+K19_PROGRESS_TOKENS = (
+    "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
+    "62 pinned sha256 rows", "72 previous retained tiers", "67 files",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile_mark.c",
+    "current/test/multi_compile.py",
+    "current/test/multi_compile_policy.py",
+    "K19a", "K19b", "K19c", "K19d", "MULTI_COMPILE POLICY OK",
+    "F049", "F070", "carried", "k1", "k18",
+    "2468649", "2468593", "88864584", "2467593", "3600000",
+    "27169", "163014", "987664", "5925984", "42804", "248",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "16491", "63 errors from 5 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met", "LICENSE POLICY OK", "BUFFER RELEASE POLICY OK",
+    "no timing threshold", "no CI timing assertion",
+)
+K19_RECORD_TOKENS = (
+    "talma_k19", "talma_k18", "tiers/talma_k18/", "copy identity 62/62",
+    "62 pinned sha256 rows", "72 previous retained tiers", "67 files",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "current/test/multi_compile_driver.talma",
+    "current/test/multi_compile_mark.c",
+    "current/test/multi_compile.py",
+    "current/test/multi_compile_policy.py", "MULTI_COMPILE POLICY OK",
+    "K19a", "K19b", "K19c", "K19d",
+    "791eacca6a482a0f22971a2c8311e1f7ab39025a",
+    "copy identity 20/20", "seed delta 0", "F049", "F070", "carried",
+    "T-C3", "not met", "no target is marked met",
+    "no timing threshold", "no CI timing assertion",
+)
+
 K16_BASELINE_SECTIONS = (
     "## talma_k16 ownership temporary closure baseline",
 )
@@ -329,7 +434,7 @@ BASELINE_SECTIONS = (
     "## talma_k12 pure-argument inlining baseline",
     "## talma_k13 masked byte-load peephole baseline",
     "## talma_k14 branchless select lowering baseline",
-) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS
+) + K16_BASELINE_SECTIONS + K17_BASELINE_SECTIONS + K18_BASELINE_SECTIONS + K19_BASELINE_SECTIONS
 BASELINE_TOKENS = (
     "docs/PERFORMANCE_MILESTONE.md", "talma_k7", "talma_k6",
     "hakim-linux", "Linux 7.3.8-378.current",
@@ -612,7 +717,7 @@ PROGRESS_SECTIONS = (
     "## talma_k14 fire-on-fault and gate evidence",
     "## talma_k14 remaining gaps and next step",
     "## talma_k14 non-claims",
-) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS
+) + K16_PROGRESS_SECTIONS + K17_PROGRESS_SECTIONS + K18_PROGRESS_SECTIONS + K19_PROGRESS_SECTIONS
 PROGRESS_TOKENS = (
     "talma_k8", "0cb5ed7fc8173d9a7a61b6e67e2e12114481416e",
     "tiers/talma_k7/frozen.clif", "1277522",
@@ -1170,7 +1275,10 @@ def parse_register(text):
 
 
 def check_target_rows(milestone):
-    for tid in TARGET_IDS:
+    active_ids = ("T-W1", "T-W2", "T-W3", "T-W4", "T-W5",
+                  "T-C1", "T-C2", "T-C3", "T-C5",
+                  "T-D1", "T-D2", "T-D3")
+    for tid in active_ids:
         lines = [line for line in milestone.splitlines()
                  if line.startswith(f"| {tid} |")]
         if len(lines) != 1:
@@ -1180,6 +1288,16 @@ def check_target_rows(milestone):
             fail(f"milestone target row {tid} missing baseline value, comparison, or falsifier")
         if "under the protocol" not in cells[4]:
             fail(f"milestone target row {tid} falsifier missing protocol condition")
+    if any(line.startswith("| T-C4 |") for line in milestone.splitlines()):
+        fail("milestone active target table carries a T-C4 row")
+    c3 = [line for line in milestone.splitlines() if line.startswith("| T-C3 |")]
+    cells = [cell.strip() for cell in c3[0].strip().strip("|").split("|")]
+    if re.sub(r"\s+", " ", cells[3]) != re.sub(r"\s+", " ", K19_TARGET):
+        fail("milestone active T-C3 goal is not the exact replacement target")
+    for cell in cells:
+        for magic in K19_OLD_MAGIC:
+            if magic in cell:
+                fail(f"milestone active T-C3 row carries old magic wording: {magic}")
 
 
 def check_progress_table(progress):
@@ -1221,6 +1339,10 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K16_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K18_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K19_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
+    if milestone.count(K19_TARGET) < 2:
+        fail("milestone missing revision target wording")
     check_target_rows(milestone)
 
     baseline = read(root, "docs/PERFORMANCE_BASELINE.md")
@@ -1232,6 +1354,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K16_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K18_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K19_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1246,6 +1369,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K16_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K17_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K18_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K19_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1262,6 +1386,7 @@ def main():
         require_tokens(rel, text, K16_TOKENS)
         require_tokens(rel, text, K17_TOKENS)
         require_tokens(rel, text, K18_TOKENS)
+        require_tokens(rel, text, K19_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1329,6 +1454,12 @@ def main():
     ]
     if len(k17_pin_lines) != 59:
         fail(f"current/FREEZE_READINESS.md tiers/talma_k17 pin rows is {len(k17_pin_lines)} expected 59")
+    k18_pin_lines = [
+        line for line in freeze.splitlines()
+        if re.match(r"^[0-9a-f]{64}  tiers/talma_k18/", line)
+    ]
+    if len(k18_pin_lines) != 62:
+        fail(f"current/FREEZE_READINESS.md tiers/talma_k18 pin rows is {len(k18_pin_lines)} expected 62")
 
     findings = read(root, "docs/FINDINGS.md")
     rows = parse_register(findings)
@@ -1369,6 +1500,29 @@ def main():
         if token not in f079["closure criterion"]:
             fail(f"F079 closure criterion missing token: {token}")
 
+    for rid, source_key in (("F049", "prereqs:7:49"), ("F070", "compiler:7:19")):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"docs/FINDINGS.md missing row {rid}")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']} expected carried")
+        if row["source"] != source_key:
+            fail(f"{rid} source is {row['source']} expected {source_key}")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
+        for token in (
+            "current/test/multi_compile_driver.talma",
+            "current/test/multi_compile.py",
+            "current/MULTI_COMPILE_BASELINE.md",
+            "replacement `T-C3` steady-state invariant",
+            "not met",
+            "no target is marked met",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing carried token: {token}")
+
     for rel, text in (
         ("docs/PERFORMANCE_MILESTONE.md", milestone),
         ("docs/PERFORMANCE_BASELINE.md", baseline),
@@ -1398,7 +1552,7 @@ def main():
         f"progress_sections={len(PROGRESS_SECTIONS)} "
         f"progress_targets={len(PROGRESS_OUTCOMES)} "
         f"post_change_baseline=1 "
-        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54 k16_pins=56 k17_pins=59"
+        f"findings=79 closure=3 resolved=1 k6_pins=44 k7_pins=45 k8_pins=47 k9_pins=48 k10_pins=49 k11_pins=50 k12_pins=51 k13_pins=52 k14_pins=54 k16_pins=56 k17_pins=59 k18_pins=62"
     )
 
 
