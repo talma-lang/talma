@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k5 tier.
+"""Findings register policy checker for the talma_k19 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
 once with the required columns and enum values, and requires closure-arc source
 keys to be unique and contiguous from closure:1, requires F077 source closure:1,
 F078 source closure:2, resolved closure row F079 source closure:3, checks the
-seven bottleneck rows resolved, and preserves their carried dispositions.
+seven bottleneck rows resolved, preserves their carried dispositions, and
+requires F049/F070 carried open debt for the long-lived cleanup objective with
+historical k1/k18 text, reproducer pointers, instrument limits, and falsifier.
 """
 
 import argparse
@@ -423,6 +425,51 @@ def main():
     ):
         if token not in f079["closure criterion"]:
             fail(f"F079 closure criterion missing evidence token: {token}")
+
+
+    met_claim_re = re.compile(
+        r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+        r"|\bT-C3\s+met\b"
+    )
+    for rid, source_key in (("F049", "prereqs:7:49"), ("F070", "compiler:7:19")):
+        row = by_id.get(rid)
+        if row is None:
+            fail(f"missing carried row {rid}")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']} expected carried")
+        if row["source"] != source_key:
+            fail(f"{rid} source is {row['source']} expected {source_key}")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
+        for token in (
+            "current/test/multi_compile_driver.talma",
+            "current/test/multi_compile.py",
+            "current/MULTI_COMPILE_BASELINE.md",
+        ):
+            if token not in row["reproducer or pointer"]:
+                fail(f"{rid} reproducer pointer missing token: {token}")
+        if row["owner"] != "long-lived compiler ownership, cleanup, and memory safety objective":
+            fail(f"{rid} owner is {row['owner']} expected long-lived cleanup owner")
+        if "any release implementation in the long-lived compiler ownership, cleanup, and memory safety objective" not in row["trigger"]:
+            fail(f"{rid} trigger missing long-lived release trigger")
+        for token in (
+            "k1", "k18", "current/BUFFER_RELEASE_PROPOSAL.md",
+            "2468649", "2468593", "88864584", "2467593", "3600000",
+            "instrument limits", "falsifier", "decision request",
+            "T-C3", "T-C4", "not met", "no target is marked met",
+            "current/test/multi_compile_driver.talma",
+            "current/test/multi_compile.py",
+            "current/MULTI_COMPILE_BASELINE.md",
+            "replacement `T-C3` steady-state invariant",
+            "long-lived compiler ownership, cleanup, and memory safety objective",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        match = met_claim_re.search(row["closure criterion"])
+        if match:
+            fail(f"{rid} carries a positive T-C3 met claim: {match.group(0)}")
 
     kind_summary = ",".join(f"{kind}={kinds[kind]}" for kind in KINDS)
     print(

@@ -2138,3 +2138,73 @@ with parent `MFL 5 1 4`, `MFL 1 0 1`, `MFL 17 1 16`, child `MFL 5 5 0`, `MFL 1
 clean, and fire-on-fault `K2a`-`K2f`. No carried row is deleted.
 
 Rejected-design record reference: `rejected-design` limit recorded above.
+
+
+## talma_k19 target revision, carried debt, and multi-compile baseline
+
+The `talma_k19` tier with gate arms `K19a`, `K19b`, `K19c`, and `K19d` records the revised long-lived compiler ownership target before any release implementation. Baseline commit is `791eacca6a482a0f22971a2c8311e1f7ab39025a`. It rotates `talma_k18` into retained `tiers/talma_k18/` (62 files, copy identity 62/62, 62 pinned sha256 rows; 72 previous retained tiers in the current map), keeps 67 files in `current/`, leaves `current/src/compiler.talma`, all 19 `current/lib/cmp/*.talma` modules, and `current/frozen.clif` byte-identical to `tiers/talma_k18/` (copy identity 20/20, seed delta 0), and adds `current/test/multi_compile_driver.talma`, `current/test/multi_compile_mark.c`, `current/test/multi_compile.py`, `current/test/multi_compile_policy.py` (emitting `MULTI_COMPILE POLICY OK`), and `current/MULTI_COMPILE_BASELINE.md`. `T-C4` is removed from the active target table while its recorded not-met history stays in `docs/PERFORMANCE_PROGRESS.md`; the replacement `T-C3` target is recorded in `docs/PERFORMANCE_MILESTONE.md` and `current/MULTI_COMPILE_BASELINE.md`. The multi-compile baseline on fixed input `current/test/k14_select_probe.talma` shows per-cycle live and live-requested-byte growth and prints `OUTCOME T-C3=not met`; no target is marked met. `F049` and `F070` are `carried` open debt for the long-lived cleanup objective with reproducer pointers to the multi-compile baseline and historical `k1` and `k18` closure text preserved. `F079` stays resolved with `closure:3`, `rows=79` and `closure=3` are retained, and `LICENSE POLICY OK`, `BUFFER RELEASE POLICY OK`, and `MULTI_COMPILE POLICY OK` are enforced. No timing threshold and no CI timing assertion are added.
+
+## Pinned `tiers/talma_k18/` hashes
+
+024adfd9d4990691375a1e777155c7173c207ff1f8087fb24e0bcf91025039bb  tiers/talma_k18/test/instruction_cost_policy.py
+04f5873202583576e849a50b53c371def72cfb5bd297218c6dd849d94d4ac212  tiers/talma_k18/src/compiler.talma
+08aa972477468bb7c37f41d7db1a7be039114d98d1b102fd5daa3b051402cfaf  tiers/talma_k18/PROPOSAL.md
+0d6e358a6f1131944ec27c3f3e66c6fb053c6b520d5d7d82a293911ceedb79f1  tiers/talma_k18/BUFFER_RELEASE_PROPOSAL.md
+14002f417f832f8512d62f38f6ff61f171bb16d6c6e577fb4d4fdbe500befa39  tiers/talma_k18/test/compiler_benchmark_policy.py
+14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c  tiers/talma_k18/test/dir_walk_extended.py
+175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0  tiers/talma_k18/test/k9_compiler_probe.talma
+1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f  tiers/talma_k18/test/f078_nested_let_control.talma
+2095cef793a92166c7723194f04c15e3671875c6326acc1c69df24e6bd314381  tiers/talma_k18/lib/cmp/loader.talma
+24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4  tiers/talma_k18/test/change_policy.py
+255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39  tiers/talma_k18/lib/cmp/typecheck.talma
+26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb  tiers/talma_k18/lib/cmp/types.talma
+26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d  tiers/talma_k18/test/f079_buffer_rebuild_drop.talma
+31d32789e6f80b0a7158a4fce96636d0c287276fed0f8aa2484ebf294e81a325  tiers/talma_k18/test/buffer_release_policy.py
+32a9fce1e4d9aec39a37159a834ba45a4349c191fdbfcfeb7ea16d80d01b4cca  tiers/talma_k18/lib/cmp/rc.talma
+3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495  tiers/talma_k18/lib/cmp/emit.talma
+3bc7005c616a9c26fe7bb7ffcd1c1ba1fce6c352f467a0f4638ac62ad9c8b6d0  tiers/talma_k18/COMPILER_BENCHMARK.md
+3cd84fa9fe7e09054431463c148bcc4a74db1e1a375eeaddca0240d7f4c01492  tiers/talma_k18/INSTRUCTION_COST.md
+3dcd420f985613709491ebf38ebb523c5e07c62ed48235b21de010539b698459  tiers/talma_k18/test/heap_attribution.py
+3de57d2491339c20dc489814acc12d954484b0f1c8b233354e3e2c12604231df  tiers/talma_k18/check-step.sh
+3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072  tiers/talma_k18/lib/cmp/mono.talma
+4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b  tiers/talma_k18/test/f013_data_no_malloc.talma
+468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d  tiers/talma_k18/lib/cmp/bytes.talma
+5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b  tiers/talma_k18/test/k13_byte_mask_probe.talma
+612a667630f313856d15c487a824345c65a28f905dea58fbfef9f7bf6e1f586b  tiers/talma_k18/FREEZE_READINESS.md
+62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f  tiers/talma_k18/test/owned_diag_helper_param.talma
+67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6  tiers/talma_k18/lib/cmp/names.talma
+6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382  tiers/talma_k18/test/k11_inline_probe.talma
+72e494cc40fd544a99a3e17861ba3b0fbc3c56a409b074df743ab899892e584e  tiers/talma_k18/test/license_policy.py
+87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb  tiers/talma_k18/lib/cmp/elab.talma
+887c940544d964d54b6f2681ed5b81a43cd9c0a16615ab498ebaa2bdb7ccfbc9  tiers/talma_k18/test/closure_policy.py
+89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032  tiers/talma_k18/BOTTLENECK_RESULTS.md
+8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45  tiers/talma_k18/test/f061_raw_ptr_field.talma
+95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233  tiers/talma_k18/test/f020_literal_temp.talma
+98d290f84152dc1d87b329639d62711c47cb657cf1517666492d95835a1438cd  tiers/talma_k18/test/ci_policy.py
+9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82  tiers/talma_k18/test/k10_dir_walk_probe.talma
+9f7e7d74ac5e7514088c960e5b2eea5a138822b12afa3b94982c2c9c9fc8ddcc  tiers/talma_k18/frozen.clif
+a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2  tiers/talma_k18/lib/cmp/data.talma
+ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5  tiers/talma_k18/lib/cmp/unroll.talma
+adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb  tiers/talma_k18/test/f077_tuple_no_malloc.talma
+b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca  tiers/talma_k18/test/f027_errcode_min.talma
+b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6  tiers/talma_k18/test/f045_tail_builder.talma
+b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f  tiers/talma_k18/lib/cmp/diag.talma
+b9ad35bb0228276d50e215500289646bd47588f24fe8b5ef9b01c7366bb79837  tiers/talma_k18/test/docs_policy.py
+c07afbe94171061a25b3bbbd905c44036eff68aebf680de86d2b7ed6352d9a7e  tiers/talma_k18/test/workload_benchmark_policy.py
+c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2  tiers/talma_k18/test/k14_select_probe.talma
+c32e6858755e51a247c21e0b0d6f5d58759ff48a67b85d17e0fb344435aafd41  tiers/talma_k18/test/findings_policy.py
+c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109  tiers/talma_k18/test/k8_compiler_probe.talma
+cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542  tiers/talma_k18/test/k12_inline_probe.talma
+cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5  tiers/talma_k18/test/f069_i64min.talma
+d65d8d8c15b9f43ab612848ebd35273924baf98fc91db595912530fd97319657  tiers/talma_k18/test/bottleneck_policy.py
+d8aab439d5ccb4bbaa2fcf979c22795e9bfe6c13d3f0d6ceaf60e402418d1ef6  tiers/talma_k18/lib/cmp/base.talma
+d99e7dec8300091d3e31f8b50628093043430e2558c4007c182711ede4d4185f  tiers/talma_k18/test/perf_instructions.py
+daea4ce88fdcf0be4d861ca9b3f13d9ddaa05dcd44e5ff5720990f3d5f03d711  tiers/talma_k18/lib/cmp/reuse.talma
+db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39  tiers/talma_k18/test/f079_buffer_rebuild_control.talma
+df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1  tiers/talma_k18/lib/cmp/lexer.talma
+e1611976168aeb9aeaf445f269696085a162ad5f6a7663a8817f3168e9e563de  tiers/talma_k18/check-docs.sh
+e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a  tiers/talma_k18/lib/cmp/parser.talma
+ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160  tiers/talma_k18/lib/cmp/prelude.talma
+f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5  tiers/talma_k18/test/f078_stat_binding_drop.talma
+f7b21a7691a1dca64084d0d6d5616166bf4e725084ed3c8a2f14dc80ec8164b3  tiers/talma_k18/lib/cmp/borrow.talma
+f9688a0dc190985992ee4848d9c18686a4d45e30552680502187f33962e4a32b  tiers/talma_k18/test/milestone_policy.py

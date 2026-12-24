@@ -402,8 +402,12 @@ def main():
                 fail(f"{rid} closure criterion missing token: {token}")
     for rid in ("F049", "F070"):
         row = by_id[rid]
-        if row["status"] != "resolved":
-            fail(f"{rid} status is {row['status']} expected resolved")
+        if row["status"] != "carried":
+            fail(f"{rid} status is {row['status']} expected carried")
+        if not row["carried disposition"].startswith(
+            "carried open debt for the long-lived cleanup objective"
+        ):
+            fail(f"{rid} carried disposition missing carried open debt prefix")
         for token in (
             "benchmarks/compiler/RESULTS.md", "current/FREEZE_READINESS.md",
             "arcs/closure/ARC-PROPOSAL.md", "151192", "114703032", "Reopen",
