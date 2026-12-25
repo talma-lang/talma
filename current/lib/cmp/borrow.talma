@@ -443,15 +443,21 @@
             (let _ (sigSortGo arr 1 n)
               (let sorted (sigArrToList arr 0 n (listNew n))
                 (let _ (free arr)
-                  sorted))))))))
+                  (let _ (free (listData sigs))
+                    (let _ (free sigs)
+                      sorted))))))))))
 
 ; Release the borrow-signature table after crwDefns has finished reading it.
 ; Each entry is a raw 4-tuple (np, nl, maskPtr, nParams); only a nonzero maskPtr
 ; is owned by the table (zero when a callee has no params). The walk frees each
-; nonzero mask array, then the entry tuple cell, and never dereferences a slice
-; or the unreleased list backings. The sigs handle is consumed once.
+; nonzero mask array, then the entry tuple cell; after the walk frees the returned
+; list backing block and state cell. It never dereferences a slice. The sigs
+; handle is consumed once.
 (defn freeBorrowSigs ((sigs i64)) i64
-  (freeBorrowSigsGo sigs 0 (listLen sigs)))
+  (let _ (freeBorrowSigsGo sigs 0 (listLen sigs))
+    (let _ (free (listData sigs))
+      (let _ (free sigs)
+        0))))
 
 (defn freeBorrowSigsGo ((sigs i64) (i i64) (n i64)) i64
   (if (icmpEq i n)

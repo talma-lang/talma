@@ -559,3 +559,48 @@ raw-buffer/list owner tier. candidate 2 slice 2 (`non-escaping transient
 builders` and escape analysis) remains explicitly deferred and is not closed;
 candidate 3 root-drop implementation has not started. `OUTCOME T-C3=not met`
 remains and no target is marked met.
+
+## talma_k26 borrow-signature list release
+
+`talma_k26` rotates `talma_k25` into retained `tiers/talma_k25/` (82 files,
+copy identity 82/82, 82 pinned sha256 rows; 79 retained tiers), keeps 84 files
+in `current/`, adds `current/test/k26_release.py`, and changes exactly 1 changed
+compiler-source file versus `tiers/talma_k25/`: `current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`). The other
+16 `current/lib/cmp/*.talma` modules, `current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` are byte-identical to `tiers/talma_k25/`.
+`current/frozen.clif` is 1359822 bytes sha256
+`eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed`.
+
+The k23 caller, family, and size-class tables above remain the k23 historical
+record unchanged. The k24 and k25 sections above remain unchanged as their
+records. For k26, parent k25 self-compile heap attribution is
+`malloc=2484236 free=11714 live=2472522 requested_bytes=89395592
+freed_requested_bytes=7771896 live_requested_bytes=81623696` with caller rows
+`listNew` 193455/5749512 and `listGrow` 7365/2074176. Child k26 self-compile
+heap attribution is `malloc=2485215 free=11718 live=2473497
+requested_bytes=89426544 freed_requested_bytes=7798112
+live_requested_bytes=81628432` with 68 size classes, 164 caller symbols,
+`unknown_blocks=0 unknown_bytes=0`, caller rows `listNew` 193544/5742432 and
+`listGrow` 7364/2057792, and zero borrow rows. Cross-pair x1 reports
+`malloc=2484236 free=11718 live=2472518 requested_bytes=89395592
+freed_requested_bytes=7798112 live_requested_bytes=81597480` with rows `listNew`
+193452/5739680 and `listGrow` 7364/2057792; cross-pair x2 reports
+`malloc=2485215 free=11714 live=2473501 requested_bytes=89426544
+freed_requested_bytes=7771896 live_requested_bytes=81654648` with rows
+`listNew` 193547/5752264 and `listGrow` 7365/2074176. The isolated
+parent-source release and current-source release are both 4/26216; the
+good-versus-fault isolated deltas are 4/26216 removed all, 2/16408 removed
+original, and 2/9808 removed returned.
+
+The two borrow-signature `listNew` list backings and state cells no longer
+carry stale element pointers; that closes the k25 `raw_buf_list` debt item for
+those two lists only. The remaining `raw_buf_list` allocations, including
+`bufNew`, `bufGrow`, other `listNew`/`listGrow` allocations, the `vt` list, the
+`transmutes` list, and loader lists, stay open debt with owner the
+`raw_buf_list` process-lifetime owner contract and trigger a later
+raw-buffer/list owner tier. candidate 2 slice 2 (`non-escaping transient
+builders` and escape analysis) remains explicitly deferred and is not closed;
+candidate 3 root-drop implementation has not started. `OUTCOME T-C3=not met`
+remains and no target is marked met.

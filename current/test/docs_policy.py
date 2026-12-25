@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k25 tier.
+"""Static documentation policy checker for the talma_k26 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2549,6 +2549,60 @@ K25_DOC_TOKENS = (
     'K25a', 'K25b', 'K25c', 'K25d',
     'no timing threshold', 'no CI timing assertion',
 )
+K26_DOC_TOKENS = (
+    'talma_k26',
+    'tiers/talma_k25/',
+    'copy identity 82/82',
+    '82 pinned sha256 rows',
+    '79 retained tiers',
+    '84 files',
+    '1 changed compiler-source file',
+    '18 `current/lib/cmp/*.talma` modules',
+    '17 `current/lib/cmp/*.talma` modules',
+    '19 compiler source files',
+    'current/lib/cmp/borrow.talma',
+    '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77',
+    'current/lib/cmp/rc.talma',
+    'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0',
+    'current/src/compiler.talma',
+    'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c',
+    'current/test/k26_release.py',
+    'current/test/k26_release_policy.py',
+    'K26 RELEASE OK',
+    'K26 RELEASE POLICY OK',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    '1359822',
+    'eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed',
+    '1358424',
+    'fbfbd1d699c7b954f92f3dce0718dafdfc300201eb0f5a878568e689238db861',
+    '193455/5749512', '7365/2074176',
+    '193544/5742432', '7364/2057792',
+    '2484236', '11714', '2472522', '89395592', '7771896', '81623696',
+    '2485215', '11718', '2473497', '89426544', '7798112', '81628432',
+    '2472518', '2473501',
+    '4/26216', '2/16408', '2/9808',
+    '4/536', '2/280', '2/256',
+    '0 blocks / 0 bytes',
+    '2446', '3 contexts',
+    '21 errors from 5 contexts', '30811 errors from 52 contexts',
+    '0 errors from 0 contexts',
+    'leak-check trigger', '--leak-check=no',
+    'raw_buf_list', 'stale element pointers',
+    '`raw_buf_list` process-lifetime owner contract',
+    'single-input limitation', 'current/test/k14_select_probe.talma',
+    'fault_per_cycle_malloc_equality=yes',
+    'candidate 2 slice 2', 'non-escaping transient builders',
+    'escape analysis', 'explicitly deferred', 'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    '0.193663', '0.177332', '-8.43%', '+21205.45%', 'self-compile free',
+    'OUTCOME T-C3=not met', 'no target is marked met',
+    'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved',
+    'K26a', 'K26b', 'K26c', 'K26d',
+    'no timing threshold', 'no CI timing assertion',
+)
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -2797,9 +2851,11 @@ def main():
         if label != "archive/README.md":
             require_tokens(label, text, K24_DOC_TOKENS)
             require_tokens(label, text, K25_DOC_TOKENS)
+            require_tokens(label, text, K26_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K26_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2869,7 +2925,8 @@ def main():
         f"k22_doc_tokens={len(K22_DOC_TOKENS)} "
         f"k23_doc_tokens={len(K23_DOC_TOKENS)} "
         f"k24_doc_tokens={len(K24_DOC_TOKENS)} "
-        f"k25_doc_tokens={len(K25_DOC_TOKENS)}"
+        f"k25_doc_tokens={len(K25_DOC_TOKENS)} "
+        f"k26_doc_tokens={len(K26_DOC_TOKENS)}"
     )
 
 
