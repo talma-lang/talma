@@ -1,0 +1,145 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(export parseUnit)
+
+
+
+; Lookup the i'th token in the token list.
+;
+; T15 owned-return contract (clause 3): a heap-returning function must hand
+; back an OWNED reference — either freshly constructed (rc=1) or a borrow
+; inc'd before return. The consume rule classifies a TCall result as owned
+; (move, no inc); that is sound ONLY if every heap-returning callee honors
+; this. tokAt returns (listGet toks i) — a BORROW of a token the `toks` list
+; still owns — so it must inc before returning, exactly as synthesized heap-
+; field accessors do. Without the inc, (tokAt toks i) bound then dropped at
+; scope-end would dec a token the list still holds → UAF. The token is
+; headered (Token's synthesized ctors install the refcount), so the inc is
+; valid; the caller's bind+drop nets the token back to the list's rc, which
+; leaks in the untracked-list regime (toks is a headerless list — donation).
+;
+; The inc is INLINED, not a call to the prelude talmaIncRc: tokAt is hand-
+; written compiler source, and the prelude is injected at runtime — the
+; PARENT compiler building this one has no talmaIncRc in scope, so a call
+; would fail `unknown function` (the same bootstrap wall as the refDrop
+; finding: hand-written source can't reference prelude fns; only synthesized
+; forms can, since they're produced by the runtime that injects the prelude).
+; The inline bump is byte-identical work in pure parent vocabulary. It is the
+; one RC site not behind the header-guard instrument — acceptable: the token
+; is provably headered (Token's ctors install the refcount) and the contract
+; enumeration, not the guard, is the soundness proof here.
+;
+; OWNED-RETURN CONTRACT ENUMERATION (the closed set of heap-returning defns):
+;   tokAt            -> Token : borrow (listGet) — INC'd inline here (lone violator, now fixed)
+;   fnSigToFnType    -> Type  : fresh (fnType ctor, rc=1) — owned, no inc needed
+;   fnTypeToParamFnSig -> FnSig: fresh (fnSig ctor, rc=1) — owned, no inc needed
+;   synthesized field accessors -> field's DataType : borrow — INC'd by accessor-inc
+; All four categories honored ⇒ "TCall result is owned" holds by contract,
+; not assumption, making the two-outcome consume rule sound.
+(defn tokAt ((toks i64) (i i64)) Token
+  (let p (listGet toks i)
+    ; R2 (A4): the refcount is a u32 at p-16 (the widened ObjectHeader), not i64 at p-8.
+    ; This inline bump mirrors talmaIncRc's body; Token is non-recursive so its ctor_id stays
+    ; at payload slot 0, but the HEADER widening is uniform → rc at p-16.
+    (let _ (storeI32 (iadd (loadI32 (isub p 16)) 1) (isub p 16))
+      p)))
+
+
+; A pair (next-i, node).
+(defn pp ((next i64) (node i64)) i64 (tuple next node))
+
+
+(defn ppNext ((p i64)) i64 (getField p 0))
+
+(defn ppNode ((p i64)) i64 (getField p 1))
+
+
+; Parse a single sexpr starting at token index `i`. Returns (next-i, node).
+; T8: dispatched via (match t ...) on the Token variants. The previous
+; parseExprGo helper, which existed only because the switch needed a
+; separately-let-bound tag parameter, folds in here -- match reads the
+; tag itself.
+(defn parseExpr ((toks i64) (i i64)) i64
+  (let t (tokAt toks i)
+    (match t
+      ((TInt line col value)        (pp (iadd i 1) (sInt line col value)))
+      ((TString line col ptr len)   (pp (iadd i 1) (sString line col ptr len)))
+      ((TIdent line col ptr len)    (pp (iadd i 1) (sIdent line col ptr len)))
+      ((TLParen line col)           (parseList toks (iadd i 1) line col))
+      ((TLBracket line col)         (parseByteList toks (iadd i 1) line col))
+      ((TRParen line col)           (lexDie line col (addrOf errUnmatchedRp)))
+      ((TRBracket line col)         (lexDie line col (addrOf errUnmatchedRb)))
+      ((TEof line col)              (lexDie line col (addrOf errEoi)))
+      ; Mandatory _ per T7 §2b. Every Token variant is enumerated above,
+      ; so this is structurally unreachable; sentinel-position trap.
+      (_                            (lexDie 0 0 (addrOf errBadByte))))))
+
+
+; Parse a `(...)` list. Caller has already consumed the opening `(`;
+; (start-line, start-col) is the position of that paren.
+(defn parseList ((toks i64) (i i64) (startLine i64) (startCol i64)) i64
+  (parseListGo toks i startLine startCol (listNew 4)))
+
+
+(defn parseListGo ((toks i64) (i i64) (startLine i64) (startCol i64) (acc i64)) i64
+  (let t (tokAt toks i)
+    (match t
+      ((TRParen _ _)                                               ; finalize
+        (pp (iadd i 1)
+             (sList startLine startCol (listData acc) (listLen acc))))
+      ((TRBracket line col)                                        ; bad close
+        (lexDie line col (addrOf errRbForLp)))
+      ((TEof _ _)                                                  ; unterminated
+        (lexDie startLine startCol (addrOf errUntermLp)))
+      ; Mandatory _ per T7 §2b; this arm carries the existing default
+      ; semantic ("read one expression and continue") for every other
+      ; Token variant (TLParen, TLBracket, TInt, TString, TIdent).
+      (_
+        (let (next node) (parseExpr toks i)
+          (parseListGo toks next startLine startCol
+                         (listPush acc node)))))))
+
+
+; Parse a `[...]` byte list. Caller has consumed the opening `[`.
+(defn parseByteList ((toks i64) (i i64) (startLine i64) (startCol i64)) i64
+  (parseByteListGo toks i startLine startCol (bufNew 16)))
+
+
+(defn parseByteListGo ((toks i64) (i i64) (startLine i64) (startCol i64) (b i64)) i64
+  (let t (tokAt toks i)
+    (match t
+      ((TRBracket _ _)                                             ; finalize
+        (pp (iadd i 1) (sByteList startLine startCol (bufData b) (bufLen b))))
+      ((TRParen line col)                                          ; bad close
+        (lexDie line col (addrOf errRpForLb)))
+      ((TEof _ _)                                                  ; unterminated
+        (lexDie startLine startCol (addrOf errUntermLb)))
+      ((TInt line col value)                                       ; one byte
+        (if (ior (icmpLt value 0) (icmpGt value 255))
+            (lexDie line col (addrOf errByteRange))
+            (parseByteListGo toks (iadd i 1) startLine startCol
+                                (bufPush b value))))
+      ; Mandatory _ per T7 §2b; fires for TLParen / TLBracket / TString /
+      ; TIdent in this position (a byte list contains only TInts plus
+      ; structural tokens). The pattern can't bind line/col across
+      ; multiple variants, so the diagnostic reads them via raw
+      ; getField -- safe because every Token variant has line/col at
+      ; slots 1 and 2 by design.
+      (_
+        (lexDie (loadI64 (iadd t (imul (readFieldBase) 8)))
+                (loadI64 (iadd t (imul (iadd (readFieldBase) 1) 8))) (addrOf errByteNonInt))))))
+
+
+; Parse a whole token list into a list of top-level Surface nodes.
+(defn parseUnit ((toks i64)) i64
+  (parseUnitGo toks 0 (listNew 16)))
+
+
+(defn parseUnitGo ((toks i64) (i i64) (acc i64)) i64
+  (let t (tokAt toks i)
+    (if (icmpEq (tagOf t) (tagTEof))
+        acc
+        (let (next node) (parseExpr toks i)
+          (parseUnitGo toks next (listPush acc node))))))

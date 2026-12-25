@@ -241,3 +241,78 @@ proving the preserved K29 `rows=79`/`closure=3` assertion rejects missing
 markers (K30d 12 faults).
 `current/GATE_COST.md` and `current/test/k30_release_policy.py` carry the
 static checks; arms `K30a`, `K30b`, `K30c`, and `K30d` run in the gate.
+
+## k31 gate-cost reduction
+
+This section records the bounded k31 gate-cost reduction for the `talma_k31`
+`mlEncodeId` result-tuple release tier. The tier rotates `current/` into
+retained `tiers/talma_k30/` with copy identity 92/92 and 92 pinned sha256 rows,
+leaving 84 retained tiers, and makes exactly 1 changed compiler-source file
+among 19 compiler source files. `current/` holds 94 files and the k31 release
+runner emits `K31 RELEASE OK` while the policy emits `K31 RELEASE POLICY OK`.
+The k31 seed is 1360293 bytes with sha256 7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa;
+parent k30 heap attribution is malloc=2489044 free=11796 live=2477248 and
+child k31 heap attribution is malloc=2489876 free=11815 live=2478061. The
+release evidence records 19/304 `mlEncodeId` release blocks before and 0/0
+after, with isolated delta 19/304 and fixed input release 1/16 per cycle; it moves the `loader_records` row to 0
+blocks / 0 bytes and leaves `mlLoadProgram` 1/32 unchanged. `current/GATE_COST.md`
+records `rows=79` and `closure:3`, with `F049` and `F070` carried, `F079`
+resolved, `candidate 2 slice 2` explicitly deferred with a remaining-debt
+note, `candidate 3 root-drop implementation has not started`, `no target is marked met`,
+and `OUTCOME T-C3=not met`.
+
+The k31 gate-cost reduction adds a `bounded parallel release-runner group` for
+K27c, K28c, K30c, and K31c after the K24c-K26c group, using immutable K26
+report pins, per-runner output paths, and fault counts carried through files
+(K27c=3, K28c=5, K30c=5, K31c=5). Each job uses its own temp/scratch output
+paths, shared heap, multi-compile, and policy caches remain concurrency-safe,
+stdout and artifact replay is deterministic and byte-identical to serial, and
+a child nonzero exit stops siblings and fails the gate. Inherited k29 and k30
+mechanisms are preserved: warm assembler target reuse, K21c-K23c and
+K24c-K26c parallel groups, the validated heap and multi-compile cache,
+immutable-report Valgrind pin reuse, the bounded parallel doc-policy group,
+and the concurrency-safe policy cache. There is no timing threshold and no CI
+timing assertion added.
+
+The tier adds arms `K31a`, `K31b`, `K31c`, and `K31d`; `K31a` covers rotation,
+pins, current 94-file list, allowlist, immediate-parent fixed point, and 14
+fault arms; `K31b` covers the static release policy and 18 fault arms; `K31c`
+covers the release runner, heap attribution, fault compilers, stdin control,
+multi-compile, Valgrind pins, and 5 fault arms; `K31d` covers all policies,
+history tokens, docs/root/findings/benchmark/license faults, preserved K29
+findings-row assertion fault, parallel/cache mechanism proofs, and 12 fault
+arms.
+
+k31_before_real=461.07
+k31_after_real=446.55
+k31_reduction_seconds=14.52
+k31_local_delta=-14.52
+k31_projection_check=1106
+k31_projection_under_1140=yes
+k31_parallel_groups_saved=51.59
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k31 local baseline and final measurement session on 2026-12-26, same host
+conditions=serial host conditions with the existing gate commands and no other heavy workload
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local reduction, not a CI measurement threshold
+command=bash current/check-step.sh
+
+The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh`
+on the same host and session at `real 461.07 s` on clean main
+`8c857437931d111ebb0d72c1af0a4926eb7b40d8` with the in-session final before the
+record-only update at `real 442.53 s` and the exact-head record rerun at
+`real 446.55 s`. The exact-head fields above reflect `446.55 s`,
+`k31_local_delta=-14.52`, `k31_reduction_seconds=14.52`, and
+`k31_projection_check=1139 + ceil(-14.52 * 2.3) = 1106`, which is strictly
+below 1140 (`k31_projection_under_1140=yes`); the same delta projects to 1067
+against the 1100 s observation, 979 against the latest PR observation 1012 s,
+and 844 against the main-merge observation 877 s. The earlier passing run at
+`442.53 s` gives `k31_local_delta=-18.54` and projection
+`1139 + ceil(-18.54 * 2.3) = 1097`. The post-K26c release-runner group measured
+K27c 21.76 s, K28c 17.29 s, K30c 17.39 s, and K31c 16.90 s wall for a serial
+sum of 73.35 s against a 21.76 s group wall, saving
+`k31_parallel_groups_saved=51.59` seconds; the standalone K31 runner measured
+14.25 s, so the reduction offsets the new runner and keeps the net local delta
+negative. The inherited CI jobs, timeouts, runner labels, and gate commands are
+preserved; no CI job gains a timing assertion or timing pass/fail threshold. No
+target is marked met and `OUTCOME T-C3=not met`.

@@ -117,6 +117,9 @@
           (mlEncodeIdGo p l (iadd i 1) n b1)))))
 
 
+; mlEncodeId returns a caller-owned raw 2-tuple (pointer, length) cell; its
+; caller copies both scalar fields and frees the cell once. The buffer backing
+; pointer and length remain alive for later mangle calls.
 (defn mlEncodeId ((p i64) (l i64)) i64
   (let b (mlEncodeIdGo p l 0 l (bufNew 32))
     (tuple (bufData b) (bufLen b))))
@@ -597,15 +600,20 @@
                             (let _ (mlDiagSet labelP labelL)
                               (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
                               (let forms (parseUnit (tokenize src len))
+                                ; enc is a caller-owned raw 2-tuple: copy both scalar
+                                ; fields and free the cell once before mlModNew.
                                 (let enc (mlEncodeId idP idL)
-                                  (let mod (mlModNew idP idL (getField enc 0) (getField enc 1) forms isRoot)
-                                    (let _ (storeI64 labelP (iadd mod 104))
-                                      (let _ (storeI64 labelL (iadd mod 112))
-                                        (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
-                                          (let stack2 (mlPushCopy stack mod)
-                                            (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
-                                              (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
-                                                mod))))))))))))))))))))))))
+                                  (let encP (getField enc 0)
+                                    (let encL (getField enc 1)
+                                      (let _ (free enc)
+                                        (let mod (mlModNew idP idL encP encL forms isRoot)
+                                          (let _ (storeI64 labelP (iadd mod 104))
+                                            (let _ (storeI64 labelL (iadd mod 112))
+                                              (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
+                                                (let stack2 (mlPushCopy stack mod)
+                                                  (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
+                                                    (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
+                                                      mod)))))))))))))))))))))))))))
 
 (defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
   (if (icmpEq i n)

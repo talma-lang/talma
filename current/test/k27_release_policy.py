@@ -29,9 +29,9 @@ SEED_SIZE = 1359982
 SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K26_SEED_SIZE = 1359822
 K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
-K28_SEED_SIZE = 1360269
-K28_SEED_SHA = "0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75"
-K28_LOADER_SHA = "b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d"
+K28_SEED_SIZE = 1360293
+K28_SEED_SHA = "7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa"
+K28_LOADER_SHA = "a036436732513d8837cf94bd3b76a8d60c825c505925991ebf66f12efa0b8835"
 LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 K26_LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
 BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
@@ -43,8 +43,8 @@ K14_CLIF_A_SIZE = 1358584
 K14_CLIF_A_SHA = "f64b5b742e90f93144fa2711b21f0d31ab41414d42b0ff7fecbbfa30704bab5e"
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 92
-RETAINED_TIER_COUNT = 83
+CURRENT_FILE_COUNT = 94
+RETAINED_TIER_COUNT = 84
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -220,6 +220,8 @@ CURRENT_FILES = (
     'test/k29_gate_cost_policy.py',
     'test/k30_release.py',
     'test/k30_release_policy.py',
+    'test/k31_release.py',
+    'test/k31_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -577,7 +579,9 @@ def check_rotation_and_sources(root):
                                             "GATE_COST.md",
                                             "test/k29_gate_cost_policy.py",
                                             "test/k30_release.py",
-                                            "test/k30_release_policy.py"))
+                                            "test/k30_release_policy.py",
+                                            "test/k31_release.py",
+                                            "test/k31_release_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()
@@ -650,8 +654,8 @@ def check_rotation_and_sources(root):
         fail("loader.talma readAll call-site count differs from 1/1")
     if loader_text.count("(free pair)") != 2:
         fail("loader.talma free pair statement count differs from 2")
-    if loader_text.count("caller-owned raw 2-tuple") != 2:
-        fail("loader.talma caller-owns contract comment count differs from 2")
+    if loader_text.count("caller-owned raw 2-tuple") != 4:
+        fail("loader.talma caller-owns contract comment count differs from 4")
     file_start = loader_text.index("(defn mlTryReadZ")
     file_end = loader_text.find("(defn mlMissingDetail", file_start)
     file_text = loader_text[file_start:file_end]
