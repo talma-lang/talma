@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy and report validator for the talma_k25 borrow-signature release.
+"""Static policy and report validator for the talma_k25 borrow-signature release under talma_k26.
 
 Checks the k25 record, the two-file compiler-source allowlist against retained
 tiers/talma_k24/, the 16 unchanged lib/cmp modules, the retained k24 80-file
@@ -37,8 +37,12 @@ DRIVER_SHA = "0d7617479ef04061698ce47376c662f902bf61c84ee65828a850144951c92bd8"
 K14_CLIF_A_SIZE = 1358110
 K14_CLIF_A_SHA = "23dcf2ed27a6fbc4694690b6b6fe2f4a605cdd8284df1366add0dfc6c5befd85"
 K24_FILE_COUNT = 80
-CURRENT_FILE_COUNT = 82
-RETAINED_TIER_COUNT = 78
+K25_FILE_COUNT = 82
+CURRENT_FILE_COUNT = 84
+RETAINED_TIER_COUNT = 79
+K26_SEED_SIZE = 1359822
+K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
+K26_BORROW_SHA = "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -201,6 +205,8 @@ CURRENT_FILES = (
     'test/k24_release_policy.py',
     'test/k25_release.py',
     'test/k25_release_policy.py',
+    'test/k26_release.py',
+    'test/k26_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -507,6 +513,7 @@ def check_rotation_and_sources(root):
         extra = sorted(set(current_files) - set(CURRENT_FILES))
         fail(f"current exact file list differs: missing={missing[:3]} extra={extra[:3]}")
     for needed in ("test/k25_release.py", "test/k25_release_policy.py",
+                   "test/k26_release.py", "test/k26_release_policy.py",
                    "OWNERSHIP_RELEASE.md", "LIVE_HEAP_CLASSIFICATION.md"):
         if needed not in current_files:
             fail(f"missing k25 file: current/{needed}")
@@ -536,9 +543,28 @@ def check_rotation_and_sources(root):
         fail("retained k24 check-step.sh not executable")
     if not (k24 / "check-docs.sh").stat().st_mode & 0o111:
         fail("retained k24 check-docs.sh not executable")
+    k25 = tiers / "talma_k25"
+    if not k25.is_dir():
+        fail("missing retained tiers/talma_k25/")
+    k25_files = sorted(p.relative_to(k25).as_posix()
+                       for p in k25.rglob("*") if p.is_file())
+    if len(k25_files) != K25_FILE_COUNT:
+        fail(f"tiers/talma_k25 file count is {len(k25_files)} expected {K25_FILE_COUNT}")
+    expected_k25_files = tuple(f for f in CURRENT_FILES
+                               if f not in ("test/k26_release.py",
+                                            "test/k26_release_policy.py"))
+    if tuple(k25_files) != expected_k25_files:
+        fail("tiers/talma_k25 exact file list differs")
+    k25_seed = (k25 / "frozen.clif").read_bytes()
+    if len(k25_seed) != SEED_SIZE or hashlib.sha256(k25_seed).hexdigest() != SEED_SHA:
+        fail("retained k25 seed identity differs")
+    if not (k25 / "check-step.sh").stat().st_mode & 0o111:
+        fail("retained k25 check-step.sh not executable")
+    if not (k25 / "check-docs.sh").stat().st_mode & 0o111:
+        fail("retained k25 check-docs.sh not executable")
     cur_seed = (current / "frozen.clif").read_bytes()
-    if len(cur_seed) != SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k25 seed")
+    if len(cur_seed) != K26_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K26_SEED_SHA:
+        fail("current/frozen.clif size or sha256 differs from k26 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -555,12 +581,35 @@ def check_rotation_and_sources(root):
             fail(f"retained k24 missing compiler source: {rel}")
         if cur.read_bytes() != old.read_bytes():
             changed[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
-    if changed != CHANGED_SOURCES:
-        fail(f"k25 compiler source allowlist changed files: {sorted(changed)}")
-    for rel, want in CHANGED_SOURCES.items():
-        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
-        if got != want:
-            fail(f"current/{rel} sha256 is {got} expected {want}")
+    # Current source still differs from retained k24 only in these two modules,
+    # and the retained k25 tier matches the recorded k25 k24-relative allowlist.
+    current_vs_k24 = {
+        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        for rel in expected_sources
+        if (current / rel).read_bytes() != (k24 / rel).read_bytes()
+    }
+    expected_current_vs_k24 = {
+        "lib/cmp/borrow.talma": K26_BORROW_SHA,
+        "lib/cmp/rc.talma": RC_SHA,
+    }
+    if current_vs_k24 != expected_current_vs_k24:
+        fail(f"k25 compiler source allowlist changed files: {sorted(current_vs_k24)}")
+    k25_changed = {}
+    for rel in expected_sources:
+        old = k24 / rel
+        if not old.is_file():
+            fail(f"retained k24 missing compiler source: {rel}")
+        if (k25 / rel).read_bytes() != old.read_bytes():
+            k25_changed[rel] = hashlib.sha256((k25 / rel).read_bytes()).hexdigest()
+    if k25_changed != CHANGED_SOURCES:
+        fail(f"k25 retained compiler source allowlist changed files: {sorted(k25_changed)}")
+    current_vs_k25 = {
+        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        for rel in expected_sources
+        if (current / rel).read_bytes() != (k25 / rel).read_bytes()
+    }
+    if current_vs_k25 != {"lib/cmp/borrow.talma": K26_BORROW_SHA}:
+        fail(f"k26 compiler source allowlist changed files: {sorted(current_vs_k25)}")
     driver = (current / "test" / "multi_compile_driver.talma").read_bytes()
     if hashlib.sha256(driver).hexdigest() != DRIVER_SHA:
         fail("current/test/multi_compile_driver.talma sha256 differs")
@@ -569,7 +618,8 @@ def check_rotation_and_sources(root):
     borrow_text = read(root, "current/lib/cmp/borrow.talma")
     for token in ('(extern "free"', "(defn freeBorrowSigs",
                   "(defn freeBorrowSigsGo", "(free arr)",
-                  "(let _ (free mask) 0)", "(let _ (free e)"):
+                  "(let _ (free mask) 0)", "(let _ (free e)",
+                  "(free (listData sigs))", "(free sigs)"):
         if token not in borrow_text:
             fail(f"borrow.talma missing release token: {token}")
     rc_text = read(root, "current/lib/cmp/rc.talma")
@@ -701,6 +751,8 @@ def validate_report_text(text):
     for token in required:
         if token not in first:
             fail(f"release report missing token: {token}")
+    if "fault_per_cycle_malloc_equality=yes" not in text:
+        fail("release report missing fault per-cycle malloc equality marker")
     full_vg = (
         "valgrind_child_self=0/0",
         "valgrind_child_fixed_input=0/0",
@@ -725,10 +777,32 @@ def validate_report_text(text):
         fail("release report Valgrind pins missing or mixed")
     for prefix, count in (("HEAP ", 4), ("ISOLATED ", 1),
                           ("MC parent ", 7), ("MC child ", 7),
+                          ("MC fault_removed_release ", 7),
+                          ("MC fault_removed_sort_free ", 7),
                           ("FIXED ", 1), ("FAULT ", 4),
                           ("VALGRIND ", 1), ("INSTRUMENT_LIMITS ", 1)):
         if sum(1 for line in lines if line.startswith(prefix)) != count:
             fail(f"release report line {prefix.strip()} count is not {count}")
+    mc = {}
+    for line in lines:
+        if line.startswith("MC "):
+            parts = line.split()
+            tag = parts[1]
+            cycle = int(parts[2].split("=", 1)[1])
+            fields = {}
+            for item in parts[3:]:
+                if "=" in item:
+                    key, value = item.split("=", 1)
+                    fields[key] = int(value) if re.fullmatch(r"-?[0-9]+", value) else value
+            mc.setdefault(tag, {})[cycle] = fields
+    for tag in ("parent", "child", "fault_removed_release",
+                "fault_removed_sort_free"):
+        if sorted(mc.get(tag, {})) != list(range(0, 7)):
+            fail(f"release report MC {tag} cycles are missing")
+    for tag in ("fault_removed_release", "fault_removed_sort_free"):
+        for cycle in range(0, 7):
+            if mc[tag][cycle]["malloc"] != mc["child"][cycle]["malloc"]:
+                fail(f"release report MC {tag} cycle {cycle} malloc differs from child")
     if "delta_explained=entries+masks+sort_array" not in text:
         fail("release report isolated delta explanation missing")
     if "single_input_limitation=current_test_k14_select_probe_only" not in text:
@@ -770,7 +844,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=2 changed=borrow,rc unchanged_cmp=16 "
-        "k24_files=80 k24_pins=80 current_files=82 retained_tiers=78 "
+        "k25_files=82 k25_pins=82 current_files=84 retained_tiers=79 "
         "seed=1359508 release=2357/79136 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

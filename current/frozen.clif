@@ -31034,16 +31034,30 @@ block2:
     v13 = call fn4(v1)
     v14 = call fn3(v7, v12, v1, v13)
     v15 = call fn5(v7)
+    v16 = iconst.i64 16
+    v17 = iadd v0, v16
+    v18 = load.i64 v17
+    v19 = call fn5(v18)
+    v20 = call fn5(v0)
     return v14
 }
 
 function %D$$cmp_2fborrow$$freeBorrowSigs(i64) -> i64 tail {
     sig0 = (i64, i64, i64) -> i64 tail
     fn0 = %D$$cmp_2fborrow$$freeBorrowSigsGo sig0
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
 block0(v0: i64):
     v1 = iconst.i64 0
     v2 = load.i64 v0
-    return_call fn0(v0, v1, v2)
+    v3 = call fn0(v0, v1, v2)
+    v4 = iconst.i64 16
+    v5 = iadd v0, v4
+    v6 = load.i64 v5
+    v7 = call fn1(v6)
+    v8 = call fn1(v0)
+    v9 = iconst.i64 0
+    return v9
 }
 
 function %D$$cmp_2fborrow$$freeBorrowSigsGo(i64, i64, i64) -> i64 tail {

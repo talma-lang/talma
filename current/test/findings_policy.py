@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k25 tier.
+"""Findings register policy checker for the talma_k26 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -498,6 +498,17 @@ def main():
             "candidate 2 slice 2", "explicitly deferred",
             "candidate 3 root-drop implementation has not started",
             "T-C3 is not met",
+            "talma_k26", "current/OWNERSHIP_RELEASE.md",
+            "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k26_release.py", "current/test/k26_release_policy.py",
+            "2485215", "11718", "2473497", "89426544", "7798112", "81628432",
+            "193455/5749512", "7365/2074176",
+            "193544/5742432", "7364/2057792",
+            "4/26216", "2/16408", "2/9808", "0 blocks / 0 bytes",
+            "1359822", "84 files", "79 retained tiers", "1 changed compiler-source file",
+            "candidate 2 slice 2", "explicitly deferred",
+            "candidate 3 root-drop implementation has not started",
+            "no target is marked met", "T-C3 is not met",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")

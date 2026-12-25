@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Before/after release evidence for the talma_k25 borrow-signature table release.
 
-Measures the retained k24 parent and current k25 child self-compile heap
+Measures the retained k24 parent and retained k25 child self-compile heap
 attribution, both cross-pairs, an isolated good-versus-fault same-input delta
 for the removed release call, removed sort-array free, double-free, and
 free-before-read fault compilers built from scratch copies of current source
@@ -31,10 +31,10 @@ PARENT_SEED_REL = "tiers/talma_k24/frozen.clif"
 PARENT_LIB_REL = "tiers/talma_k24/lib"
 PARENT_SRC_REL = "tiers/talma_k24/src/compiler.talma"
 PARENT_DRIVER_REL = "tiers/talma_k24/test/multi_compile_driver.talma"
-CHILD_SEED_REL = "current/frozen.clif"
-CHILD_LIB_REL = "current/lib"
-CHILD_SRC_REL = "current/src/compiler.talma"
-CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
+CHILD_SEED_REL = "tiers/talma_k25/frozen.clif"
+CHILD_LIB_REL = "tiers/talma_k25/lib"
+CHILD_SRC_REL = "tiers/talma_k25/src/compiler.talma"
+CHILD_DRIVER_REL = "tiers/talma_k25/test/multi_compile_driver.talma"
 K22_SRC_REL = "tiers/talma_k22/src/compiler.talma"
 K22_LIB_REL = "tiers/talma_k22/lib"
 K21_SEED_REL = "tiers/talma_k21/frozen.clif"
@@ -217,8 +217,6 @@ def parse_heap(text):
         raise ReleaseError("heap report caller partition differs from totals")
     if partition.get("size_class_blocks") != totals["live"] or partition.get("size_class_bytes") != totals["live_requested_bytes"]:
         raise ReleaseError("heap report size-class partition differs from totals")
-    if partition.get("caller_symbols") != partition.get("caller_blocks") // max(1, partition.get("caller_blocks") // max(1, partition.get("caller_symbols", 0))):
-        pass
     return totals, partition, tuple(rows[sym] for sym in SYMS), len(found)
 
 
@@ -336,7 +334,7 @@ DF_NEW = """            (let _ (free e)
 
 def make_fault_tree(scratch, root, name):
     tree = scratch / f"fault_{name}"
-    copy_tree(root / "current", tree)
+    copy_tree(root / "tiers" / "talma_k25", tree)
     rc_path = tree / "lib" / "cmp" / "rc.talma"
     borrow_path = tree / "lib" / "cmp" / "borrow.talma"
     rc_text = rc_path.read_text(encoding="utf-8")
@@ -555,6 +553,14 @@ def build_report(root, args, scratch):
         for fut in concurrent.futures.as_completed(futs):
             fault_fixed[futs[fut]] = fut.result()
 
+    for tag in ("removed_release", "removed_sort_free"):
+        fcyc = fault_fixed[tag]["cycles"]
+        for cycle in range(0, 7):
+            if fcyc[cycle]["malloc"] != fixed["child"]["cycles"][cycle]["malloc"]:
+                raise ReleaseError(
+                    f"fixed fault {tag} cycle {cycle} malloc differs from child"
+                )
+
     # Valgrind --leak-check=no pins.
     if vg_available:
         self_vg_rc, self_vg_errs, self_vg_ctx = run_valgrind(
@@ -752,9 +758,15 @@ def build_report(root, args, scratch):
         "emitted_clif_equals_current=yes "
         "delta_explained=entries+masks+sort_array"
     )
-    for tag in ("parent", "child"):
+    mc_series = [
+        ("parent", fixed["parent"]),
+        ("child", fixed["child"]),
+        ("fault_removed_release", fault_fixed["removed_release"]),
+        ("fault_removed_sort_free", fault_fixed["removed_sort_free"]),
+    ]
+    for tag, series in mc_series:
         for cycle in range(0, 7):
-            r = fixed[tag]["cycles"][cycle]
+            r = series["cycles"][cycle]
             lines.append(
                 f"MC {tag} cycle={cycle} malloc={r['malloc']} free={r['free']} "
                 f"live={r['live']} live_delta={r['live_delta']} "
@@ -766,7 +778,7 @@ def build_report(root, args, scratch):
                 f"peak_requested_bytes={r['peak_requested_bytes']} "
                 f"peak_rss_kib={r['peak_rss_kib']} "
                 f"invalid_free={r['invalid_free']} double_free={r['double_free']} "
-                f"control_peak_rss_spread_kib={fixed[tag]['control_spread']}"
+                f"control_peak_rss_spread_kib={series['control_spread']}"
             )
     lines.append(
         f"FIXED output_equality=yes zero_invalid_double_free=yes "
@@ -781,6 +793,7 @@ def build_report(root, args, scratch):
         f"per_cycle_release_bytes={PROBE_PER_CYCLE[1]} "
         f"probe_source_defns=21 released_entries=29 masks=18 sort_arrays=1 "
         "single_input_limitation=current_test_k14_select_probe_only "
+        "fault_per_cycle_malloc_equality=yes "
         "outcome=not_met"
     )
     lines.append(
@@ -875,6 +888,8 @@ def validate_report_text(text):
     for token in required:
         if token not in first:
             raise ReleaseError(f"report missing token: {token}")
+    if "fault_per_cycle_malloc_equality=yes" not in text:
+        raise ReleaseError("report missing fault per-cycle malloc equality marker")
     full_vg = (
         "valgrind_child_self=0/0",
         "valgrind_child_fixed_input=0/0",
@@ -898,6 +913,7 @@ def validate_report_text(text):
         raise ReleaseError("report Valgrind pins missing or mixed")
     for prefix, count in (
         ("HEAP ", 4), ("ISOLATED ", 1), ("MC parent ", 7), ("MC child ", 7),
+        ("MC fault_removed_release ", 7), ("MC fault_removed_sort_free ", 7),
         ("FIXED ", 1), ("FAULT ", 4 if vg_mode == "full" else 4),
         ("VALGRIND ", 1), ("INSTRUMENT_LIMITS ", 1),
     ):
@@ -951,6 +967,28 @@ def validate_report_text(text):
                     raise ReleaseError("VALGRIND skip line lacks named reason")
                 if "pins=preserved-by-named-skip" not in line:
                     raise ReleaseError("VALGRIND skip line lacks preserved pins marker")
+    mc = {}
+    for line in lines:
+        if line.startswith("MC "):
+            parts = line.split()
+            tag = parts[1]
+            cycle = int(parts[2].split("=", 1)[1])
+            fields = {}
+            for item in parts[3:]:
+                if "=" in item:
+                    key, value = item.split("=", 1)
+                    fields[key] = int(value) if re.fullmatch(r"-?[0-9]+", value) else value
+            mc.setdefault(tag, {})[cycle] = fields
+    for tag in ("parent", "child", "fault_removed_release",
+                "fault_removed_sort_free"):
+        if sorted(mc.get(tag, {})) != list(range(0, 7)):
+            raise ReleaseError(f"MC {tag} cycles are missing")
+    for tag in ("fault_removed_release", "fault_removed_sort_free"):
+        for cycle in range(0, 7):
+            if mc[tag][cycle]["malloc"] != mc["child"][cycle]["malloc"]:
+                raise ReleaseError(
+                    f"MC {tag} cycle {cycle} malloc differs from child"
+                )
     if "OUTCOME T-C3=not met" in text and re.search(r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b|\bT-C3\s*=\s*met\b|\bT-C3\s+met\b", text):
         raise ReleaseError("report carries a positive T-C3 met claim")
 

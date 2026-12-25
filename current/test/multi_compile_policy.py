@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k25 borrow-signature release tier.
+"""Static and report policy checker for the talma_k26 borrow-signature list release tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -61,6 +61,7 @@ BASELINE_SECTIONS = (
     "## talma_k23 live-heap classification baseline",
     "## talma_k24 vt_tables release multi-compile baseline",
     "## talma_k25 borrow-signature release multi-compile baseline",
+    "## talma_k26 borrow-signature list release multi-compile baseline",
 )
 K22_BASELINE_TOKENS = (
     "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
@@ -133,6 +134,25 @@ K25_BASELINE_TOKENS = (
     "2480936", "9354", "2471582", "89288864", "7692632", "81596232",
     "2484236", "11714", "2472522", "89395592", "7771896", "81623696",
     "48", "1432", "47", "1200", "232",
+    "single-input limitation", "current/test/k14_select_probe.talma",
+    "0 errors from 0 contexts", "OUTCOME T-C3=not met",
+    "no target is marked met", "candidate 2 slice 2",
+    "candidate 3 root-drop implementation has not started",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79",
+)
+K26_BASELINE_TOKENS = (
+    "talma_k26", "tiers/talma_k25/", "copy identity 82/82",
+    "82 pinned sha256 rows", "79 retained tiers", "84 files",
+    "current/test/k26_release.py", "K26 RELEASE OK",
+    "1359822",
+    "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed",
+    "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
+    "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+    "2484236", "11714", "2472522", "89395592", "7771896", "81623696",
+    "2485215", "11718", "2473497", "89426544", "7798112", "81628432",
+    "4/536", "2/280", "2/256",
+    "fault_per_cycle_malloc_equality=yes",
     "single-input limitation", "current/test/k14_select_probe.talma",
     "0 errors from 0 contexts", "OUTCOME T-C3=not met",
     "no target is marked met", "candidate 2 slice 2",
@@ -312,9 +332,11 @@ def check_static(root):
     require_tokens(BASELINE, baseline, K23_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K24_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K25_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K26_BASELINE_TOKENS)
     k22 = root / "tiers" / "talma_k22"
     k23 = root / "tiers" / "talma_k23"
     k24 = root / "tiers" / "talma_k24"
+    k25 = root / "tiers" / "talma_k25"
     if k22.is_dir():
         for rel in ["src/compiler.talma", "frozen.clif"] + [
             f"lib/cmp/{p.name}" for p in sorted((k22 / "lib" / "cmp").glob("*.talma"))
@@ -341,14 +363,25 @@ def check_static(root):
             f"lib/cmp/{p.name}" for p in sorted((k24 / "lib" / "cmp").glob("*.talma"))
         ]:
             try:
-                if (root / "current" / rel).read_bytes() != (k24 / rel).read_bytes():
+                if (k25 / rel).read_bytes() != (k24 / rel).read_bytes():
                     k25_changed.add(rel)
             except OSError as exc:
                 fail(f"cannot compare k25 source/seed identity for {rel}: {exc}")
         if k25_changed != {"lib/cmp/borrow.talma", "lib/cmp/rc.talma"}:
             fail(f"k25 source allowlist changed files: {sorted(k25_changed)}")
-        if (root / "current" / "frozen.clif").read_bytes() == (k24 / "frozen.clif").read_bytes():
-            fail("current/frozen.clif unchanged from k24 seed")
+        k26_changed = set()
+        for rel in ["src/compiler.talma"] + [
+            f"lib/cmp/{p.name}" for p in sorted((k25 / "lib" / "cmp").glob("*.talma"))
+        ]:
+            try:
+                if (root / "current" / rel).read_bytes() != (k25 / rel).read_bytes():
+                    k26_changed.add(rel)
+            except OSError as exc:
+                fail(f"cannot compare k26 source/seed identity for {rel}: {exc}")
+        if k26_changed != {"lib/cmp/borrow.talma"}:
+            fail(f"k26 source allowlist changed files: {sorted(k26_changed)}")
+        if (root / "current" / "frozen.clif").read_bytes() == (k25 / "frozen.clif").read_bytes():
+            fail("current/frozen.clif unchanged from k25 seed")
 
     milestone = read(root, MILESTONE)
     if MET_CLAIM_PATTERN.search(milestone):
@@ -459,6 +492,20 @@ def check_static(root):
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing k24 token: {token}")
+        for token in (
+            "talma_k26", "current/OWNERSHIP_RELEASE.md",
+            "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k26_release.py", "current/test/k26_release_policy.py",
+            "2485215", "11718", "2473497", "89426544", "7798112", "81628432",
+            "193455/5749512", "7365/2074176", "193544/5742432", "7364/2057792",
+            "4/26216", "2/16408", "2/9808", "0 blocks / 0 bytes",
+            "1359822", "84 files", "79 retained tiers", "1 changed compiler-source file",
+            "candidate 2 slice 2", "explicitly deferred",
+            "candidate 3 root-drop implementation has not started",
+            "no target is marked met", "T-C3 is not met",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing k26 token: {token}")
         for token in (
             "k25", "current/OWNERSHIP_RELEASE.md",
             "current/LIVE_HEAP_CLASSIFICATION.md",

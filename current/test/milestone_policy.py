@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k25.
+"""Static pre-application performance milestone policy checker for talma_k26.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -670,6 +670,54 @@ K25_MILESTONE_TOKENS = K25_CORE_TOKENS
 K25_BASELINE_TOKENS = K25_CORE_TOKENS
 K25_PROGRESS_TOKENS = K25_CORE_TOKENS
 K25_RECORD_TOKENS = K25_CORE_TOKENS
+K26_CORE_TOKENS = (
+    "talma_k26", "tiers/talma_k25/", "copy identity 82/82",
+    "82 pinned sha256 rows", "79 retained tiers", "84 files",
+    "current/test/k26_release.py", "current/test/k26_release_policy.py",
+    "K26 RELEASE OK", "K26 RELEASE POLICY OK",
+    "current/OWNERSHIP_RELEASE.md", "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/MULTI_COMPILE_BASELINE.md", "current/COMPILER_BENCHMARK.md",
+    "1 changed compiler-source file",
+    "18 `current/lib/cmp/*.talma` modules",
+    "17 `current/lib/cmp/*.talma` modules",
+    "19 compiler source files",
+    "current/lib/cmp/borrow.talma",
+    "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
+    "current/lib/cmp/rc.talma",
+    "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+    "current/src/compiler.talma",
+    "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "1359822",
+    "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed",
+    "1358424",
+    "fbfbd1d699c7b954f92f3dce0718dafdfc300201eb0f5a878568e689238db861",
+    "193455/5749512", "7365/2074176", "193544/5742432", "7364/2057792",
+    "2484236", "11714", "2472522", "89395592", "7771896", "81623696",
+    "2485215", "11718", "2473497", "89426544", "7798112", "81628432",
+    "2472518", "2473501",
+    "4/26216", "2/16408", "2/9808", "4/536", "2/280", "2/256",
+    "0 blocks / 0 bytes",
+    "2446", "3 contexts",
+    "21 errors from 5 contexts", "30811 errors from 52 contexts",
+    "0 errors from 0 contexts",
+    "leak-check trigger", "--leak-check=no",
+    "raw_buf_list", "stale element pointers",
+    "`raw_buf_list` process-lifetime owner contract",
+    "single-input limitation", "current/test/k14_select_probe.talma",
+    "fault_per_cycle_malloc_equality=yes",
+    "candidate 2 slice 2", "non-escaping transient builders",
+    "escape analysis", "explicitly deferred", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
+    "0.193663", "0.177332", "-8.43%", "+21205.45%", "self-compile free",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79", "no timing threshold",
+    "no CI timing assertion", "K26a", "K26b", "K26c", "K26d",
+)
+K26_MILESTONE_TOKENS = K26_CORE_TOKENS
+K26_BASELINE_TOKENS = K26_CORE_TOKENS
+K26_PROGRESS_TOKENS = K26_CORE_TOKENS
+K26_RECORD_TOKENS = K26_CORE_TOKENS
 K24_MILESTONE_TOKENS = K24_CORE_TOKENS
 K24_BASELINE_TOKENS = K24_CORE_TOKENS
 K24_PROGRESS_TOKENS = K24_CORE_TOKENS
@@ -1631,6 +1679,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K23_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K24_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K25_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K26_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1652,6 +1701,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K23_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K24_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K25_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K26_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1673,6 +1723,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K23_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K24_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K25_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K26_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1696,6 +1747,7 @@ def main():
         require_tokens(rel, text, K23_RECORD_TOKENS)
         require_tokens(rel, text, K24_RECORD_TOKENS)
         require_tokens(rel, text, K25_RECORD_TOKENS)
+        require_tokens(rel, text, K26_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1847,6 +1899,16 @@ def main():
             "borrow_reuse_tables", "1221/39072", "1131/30184", "1/9768",
             "1223/39136", "1133/30216", "1/9784", "0 blocks / 0 bytes",
             "1359508", "82 files", "78 retained tiers", "2 changed compiler-source files",
+            "talma_k26", "current/OWNERSHIP_RELEASE.md",
+            "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k26_release.py", "current/test/k26_release_policy.py",
+            "2485215", "11718", "2473497", "89426544", "7798112", "81628432",
+            "193455/5749512", "7365/2074176", "193544/5742432", "7364/2057792",
+            "4/26216", "2/16408", "2/9808", "0 blocks / 0 bytes",
+            "1359822", "84 files", "79 retained tiers", "1 changed compiler-source file",
+            "candidate 2 slice 2", "explicitly deferred",
+            "candidate 3 root-drop implementation has not started",
+            "no target is marked met", "T-C3 is not met",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing carried token: {token}")
