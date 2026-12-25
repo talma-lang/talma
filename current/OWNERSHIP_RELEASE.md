@@ -632,3 +632,242 @@ passes the release assertion, a partition sum mismatch or non-deterministic
 report, a compiler benchmark non-free metric above 10% relative increase or a
 child median not below parent, a weakened inherited assertion or fault arm, or
 a positive T-C3 marked-met claim without the recorded conditions.
+
+# talma_k24 vt_tables raw-record release and candidate 2 slice 2 deferral
+
+## k24 scope and rotation
+
+`talma_k24` is the `vt_tables` raw-record release tier. It rotates
+`talma_k23` into retained `tiers/talma_k23/` (78 files, copy identity 78/78,
+78 pinned sha256 rows; the repository holds 77 retained tiers), keeps 80 files
+in `current/`, and adds `current/test/k24_release.py` (emitting
+`K24 RELEASE OK`) and `current/test/k24_release_policy.py` (emitting
+`K24 RELEASE POLICY OK`). Among the 19 compiler source files (18
+`current/lib/cmp/*.talma` modules, 17 others plus `base.talma`, and
+`current/src/compiler.talma`) exactly 2 changed compiler-source files differ
+from `tiers/talma_k23/`: `current/lib/cmp/types.talma` (sha256
+`1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16`) and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`). The other
+17 `current/lib/cmp/*.talma` modules are byte-identical to
+`tiers/talma_k23/`. `current/test/multi_compile_driver.talma` calls the same
+release helper once per compile cycle after `talma_mc_cycle` and the terminal
+release calls. There is no change to translation, elaboration, type checking,
+or emit lowering. `current/frozen.clif` is 1358090 bytes sha256
+`7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1`; the
+retained k23 seed is 1357044 bytes sha256
+`c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0`.
+
+## k24 candidate 2 slice 2 deferral
+
+Candidate 2 slice 2 (`non-escaping transient builders` and escape analysis) is
+explicitly deferred, not completed and not waived. It is not closed by this
+tier.
+
+Rationale: candidate 2 slice 2 requires escape analysis over raw builder handles
+across the compiler. The source has 174 call expressions matching
+`(bufNew`/`(listNew` across the 19 compiler source files (175 including the
+multi-compile driver's `bufNew`) and 206 source lines containing
+`bufNew`/`bufGrow`/`listNew`/`listGrow` references across those 19 files. The
+`raw_buf_list` family holds 244228 live blocks / 9713408 live bytes
+(`current/LIVE_HEAP_CLASSIFICATION.md:275`) that combine surviving final
+backing blocks, state cells, and transient builders. The libc interposer cannot
+separate escaping from non-escaping handles or prove which handles reach stored
+trees, `vt`, Program entries, loader records, or emitted output, so a bounded
+release cannot pass its proof obligation without a compiler-side escape-analysis
+and owner-handle mechanism. The `vt_tables` row is a single caller symbol with
+one raw 56-byte record type (`current/lib/cmp/types.talma:307-316`) and a
+closed proof checklist at `current/LIVE_HEAP_CLASSIFICATION.md:445`.
+
+Owner: long-lived compiler ownership, cleanup, and memory safety objective
+(carried `F049`/`F070`).
+
+Trigger: a bounded charter that introduces compiler-side transient-builder
+escape analysis or an explicit raw owner-handle contract, or a named consumer
+requirement for transient-builder release.
+
+Remaining-debt note: non-escaping transient builders from the base
+`buf*`/`list*` helpers and their escape classification remain unreleased;
+candidate 2 is not closed by this deferral, and `T-C3` remains not met.
+
+Candidate 3 status: candidate 3 root-drop implementation has not started;
+this tier does not implement candidate 3 root-drop paths. The next
+candidate-3 charter may begin only after this audited deferral is landed.
+
+## k24 vt_tables ownership contract and audit
+
+- `vEntry` remains a raw `malloc 56` record (`current/lib/cmp/types.talma:307-316`),
+  not an A4 header cell. `freeVtEntries` calls raw `free` on the base pointer
+  once per record and does not call `talmaIncRc`, `talmaDecRc`, or any
+  `talmaDrop<T>`.
+- The `vt` list is created once by `expandDataDecls` at
+  `current/lib/cmp/data.talma:309-310` with `(listNew 16)`, and each variant
+  pushes one `vEntry` after the duplicate check at
+  `current/lib/cmp/data.talma:230,257`. `vEntry` is called only at
+  `current/lib/cmp/data.talma:257`; the duplicate-name check rejects an
+  existing variant name before `listPush`, and each accepted push stores a
+  freshly allocated 56-byte record pointer, so the list contains no duplicate
+  pointer and no other `vEntry` allocation site exists.
+- Every `vtFind`, `vtFindByTag`, `vtFindParent`, and `vtTypeTag` result and
+  every `vt` use after `emitProgram` was audited. The call sites are:
+  `current/lib/cmp/elab.talma:49` (`vtFindParent` returns 0/1),
+  `elab.talma:712` (`vtFind` result read immediately for arity, parent slices,
+  variant slices, fields list, and tag; `buildMatchBinds` turns the slices and
+  fields into accessor slices and a `Term`; the `vEntry` pointer itself is not
+  stored), `elab.talma:758` (reads `veTnp`/`veTnl` scalar slices),
+  `elab.talma:813` (`vtFindByTag` result read for parent slices and reduced to
+  a 0/1 immediate-variant predicate), `current/lib/cmp/reuse.talma:41`
+  (`vtFindByTag` result read for variant slices and reduced by
+  `resultIsCtorOf` to 0/1), `reuse.talma:73,164` (`listGet vt` results read for
+  fields/constructor slices and reduced to 0/1), `current/lib/cmp/rc.talma:415`
+  (`listGet vt` result read for variant slices and fields, reduced to an
+  accessor slot integer), `current/lib/cmp/data.talma:432,485,574,591` (walker
+  synthesis reads variant fields and slices into synthesized Surface forms),
+  and `current/lib/cmp/types.talma:343,429,777,798,820,843,859` (internal `vt`
+  traversals read scalar or slice fields). `current/lib/cmp/emit.talma:552-553`
+  stores the `vt` list handle in `emitCtx`, not a `vEntry` pointer, and
+  `emit.talma:1144` calls `vtTypeTag`, which returns an integer type tag.
+- No `vEntry` pointer escapes into `Program`, `Term`, `FnType`, `cwf`, the emit
+  context, or any later-used tuple. `emitContext` holds only the `vt` list
+  handle; `emitProgram` returns the code-writer tuple with the output buffer
+  state and no `vt` or `vEntry` pointer; `cwf` is read only by `cwBuf` for the
+  terminal write at `current/src/compiler.talma:96`. Nothing reads `vt` after
+  that terminal write.
+- `freeVtEntries` never frees `vEntry.fields` lists, Surface children, or
+  source slices, and never dereferences a slice during the free walk. It loads
+  each element pointer from the `vt` list backing and calls `free` on the
+  56-byte record address. The `vt` list backing block and state cell belong to
+  `raw_buf_list` and stay unreleased in this tier.
+- `mlFreeSourceBuffers` ordering: `current/src/compiler.talma` calls
+  `freeVtEntries vt` in the post-write release block after `write`,
+  `mlFreeOutputBuffer`, and `mlFreeSourceBuffers` (`:96-99`). Freeing `vEntry`
+  records touches only the `vt` list element pointer array and the 56-byte
+  record address, not source slices, so the ordering creates no slice read and
+  no use-after-free on source buffers.
+- Reset/repeat contract: `freeVtEntries` consumes the `vt` handle exactly once
+  and the handle is not read afterward; each compile creates a fresh `vt` list
+  and fresh `vEntry` records; the multi-compile driver calls the same helper
+  once per compile cycle after `talma_mc_cycle`, preserving the
+  snapshot-before-release behavior; there is no process-exit registry or arena
+  and no escaping raw pointer.
+
+## k24 fixed-point protocols
+
+Immediate-parent protocol: parent seed `tiers/talma_k23/frozen.clif` sha256
+`c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0` compiles
+current source with `-I current/lib` to `clif_A`; `A` built from `clif_A`
+emits `clif_B`; `B` built from `clif_B` emits `clif_C`. Measured `clif_A`,
+`clif_B`, `clif_C`, and `current/frozen.clif` are all 1358090 bytes sha256
+`7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1`;
+`clif_A == clif_B == clif_C == current/frozen.clif`. K24a rejects
+`clif_A != clif_B` and `clif_B != clif_C` with fire-on-fault arms.
+
+Inherited shared-bootstrap active-pass protocol from
+`tiers/talma_k14/frozen.clif`: measured `clif_A` is 1356692 bytes sha256
+`a817571dc7029dbf1020e0d3d21680c7f650cb6a0243a8cba1b56162ff91b7ee`; `clif_B ==
+clif_C == current/frozen.clif` and `clif_A != clif_B` active pass is preserved
+with its fault arm.
+
+## k24 release evidence and fault isolation
+
+Before: parent k23 self-compile heap attribution
+`malloc=2478444 free=9296 live=2469148 requested_bytes=89205616
+freed_requested_bytes=7689232 live_requested_bytes=81516384`, with
+`D$$cmp_2ftypes$$vEntry 55 3080` and 168 caller symbols, `unknown_blocks=0
+unknown_bytes=0`. After: child k24 self-compile heap attribution
+`malloc=2480936 free=9354 live=2471582 requested_bytes=89288864
+freed_requested_bytes=7692632 live_requested_bytes=81596232`, with the
+`vEntry` row reduced from 55 blocks / 3080 bytes to 0 blocks / 0 bytes, 167
+caller symbols, 69 size classes, `unknown_blocks=0 unknown_bytes=0`, and
+`t_c3_required_frees=2470582`, `t_c4_infeasible=ok`.
+
+Cross-pair and source-text isolation: child k24 runtime on retained k23 source
+reports `malloc=2478444 free=9351 live=2469093 requested_bytes=89205616
+freed_requested_bytes=7692312 live_requested_bytes=81513304` with 0/0 `vEntry`
+(the exact 55-block / 3080-byte release on identical source); parent k23
+runtime on current k24 source reports `malloc=2480936 free=9299 live=2471637
+requested_bytes=89288864 freed_requested_bytes=7689552 live_requested_bytes=81599312`
+with `vEntry` 55/3080 (the source-text effect of the changed compiler source is
++2492 mallocs and +3 frees relative to parent source, and is not a release).
+The isolated child release is 55 blocks / 3080 bytes, matching the bound of at
+most 55 blocks and 3080 bytes; no other caller row loses blocks. Parent k23
+release assertion fails before the change (vEntry 55/3080, release 0/0), child
+k24 release assertion passes (vEntry 0/0, release 55/3080).
+
+Fault compilers built from scratch copies of current source isolate three
+failure modes:
+- removed free: types.talma helper free replaced with `0`; self-compile heap
+  attribution keeps `vEntry 55 3080` with `malloc=2480812 free=9299
+  live=2471513 requested_bytes=89284808 freed_requested_bytes=7689552
+  live_requested_bytes=81595256`, release delta 0/0, assertion failed as
+  expected with unchanged `vEntry` live total;
+- double free: second raw `free` on each `vEntry`; heap attribution fails on
+  `free(): double free detected` (rc nonzero) and Valgrind `--leak-check=no`
+  reports 55 errors from 1 contexts, assertion failed as expected;
+- free before emit: `freeVtEntries` moved before `emitProgram` in
+  `compiler.talma` and the driver; Valgrind `--leak-check=no` reports 31684
+  errors from 4 contexts (invalid reads), assertion failed as expected.
+
+The fixed-input multi-compile parent k23 and child k24 series both record cycle
+0 `malloc=27171 free=62 live=27109`, cycle 6 `malloc=190197 free=464
+live=189733`, every measured cycle `malloc_delta=27171` and
+`requested_delta=987768`, zero invalid free and zero double free, positive
+allocation, output equality at 16491 bytes sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`, and
+`OUTCOME T-C3=not met`. The fixed input contains 0 data declarations, so the
+per-cycle `vEntry` release on that input is 0 blocks / 0 bytes; the `vEntry`
+release measurement rests on the self-compile heap attribution above.
+
+## k24 valgrind and instrument limits
+
+Valgrind `--leak-check=no` child k24 self-compile reports `0 errors from 0
+contexts`; child fixed-input driver reports `0 errors from 0 contexts`; the k14
+probe host-skip pin preserves parent k13 `21 errors from 5 contexts` with child
+k24 `0 errors from 0 contexts`; the k22 reverted-fix comparison preserves
+`30811 errors from 52 contexts`; compiled probes remain clean. Leak checking is
+disabled (`--leak-check=no`) and no leak-clean claim is made. The libc
+`malloc`/`free` interposer sees only libc `malloc` and `free` and requested
+bytes; it cannot separate escaping from non-escaping raw handles, see
+overreads, `calloc`, `realloc`, `mmap`, or allocator padding, and does not
+measure peak RSS by phase. Valgrind deduplicates contexts and error counts
+depend on source text size and traversal path. When `valgrind` is not installed
+on a check runner, the release runner emits a named skip
+`VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip`
+and preserves the recorded pins for environments where Valgrind is present.
+
+## k24 compiler benchmark
+
+`current/COMPILER_BENCHMARK.md` is regenerated with parent
+`tiers/talma_k14/frozen.clif` and child `current/frozen.clif` under one warm-up,
+N=9, 4 GB/60 s caps, and a quiet check on the same host/session. Measured
+parent to child: self-compile median wall time 0.417961 s to 0.192230 s
+(`-54.01%`), peak RSS 118896 KiB to 113992 KiB, malloc 2491728 to 2480936, free
+55 to 9354 (`+16907.27%`), live 2491673 to 2471582, and requested bytes
+89333648 to 89288864. Only `self-compile free` is exempt from the 10% relative
+increase check and is required to increase; no non-free metric exceeds 10%
+relative increase (largest non-free increase 1.61%), the child self-compile
+median is below parent, no timing threshold or CI timing assertion is added,
+and the record row is `| record | \`current/COMPILER_BENCHMARK.md\` |`.
+
+## k24 outcome, findings, and falsifier
+
+`OUTCOME T-C3=not met` remains on both self-compile and fixed-input evidence;
+no target is marked met. `F049` and `F070` remain `carried` with historical
+k1/k18/k19/k20/k21/k22/k23 text and closure criteria plus k24 release and
+deferral pointers; `F079` remains `resolved` with `closure:3`; `rows=79` and
+`closure=3` are retained; no active `T-C4` row is present. K24a covers rotation,
+78 pinned rows, the two-file compiler-source allowlist with 17 unchanged
+modules, immediate-parent equality, inherited active-pass inequality, and
+source/seed/rotation faults; K24b covers the static policy and explicit
+deferral record with fire-on-fault arms; K24c covers the release runner,
+cross-pairs, fault compilers, Valgrind pins, and fresh determinism rerun; K24d
+covers inherited policies, docs, root, findings, benchmark, and license arms.
+
+Falsifier: the `vEntry` row not reduced to 0/0, an isolated release outside 55
+blocks / 3080 bytes, another caller row losing blocks, a fault compiler passing
+the release assertion, a post-free `vt` or slice read, a child Valgrind error
+above `0 errors from 0 contexts`, `clif_A != clif_B` under the immediate-parent
+protocol, `clif_A == clif_B` under the inherited active-pass protocol, a
+missing deferral field, a candidate 3 drop path, a magic-number or
+process-exit registry/arena implementation, a positive T-C3 marked-met claim,
+or a weakened inherited assertion or fault arm.

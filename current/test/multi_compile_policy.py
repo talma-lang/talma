@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k23 live-heap classification tier.
+"""Static and report policy checker for the talma_k24 vt_tables release tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -59,6 +59,7 @@ BASELINE_SECTIONS = (
     "## talma_k21 output and source-buffer release baseline",
     "## talma_k22 invalid-read guard-fix multi-compile baseline",
     "## talma_k23 live-heap classification baseline",
+    "## talma_k24 vt_tables release multi-compile baseline",
 )
 K22_BASELINE_TOKENS = (
     "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
@@ -98,6 +99,25 @@ K23_BASELINE_TOKENS = (
     "377239", "14857960", "2091909", "66658424",
     "18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`)",
     "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79",
+)
+K24_BASELINE_TOKENS = (
+    "talma_k24", "tiers/talma_k23/", "copy identity 78/78",
+    "78 pinned sha256 rows", "77 retained tiers", "80 files",
+    "current/test/k24_release.py",
+    "K24 RELEASE OK",
+    "1358090",
+    "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1",
+    "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
+    "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "2480936", "9354", "2471582", "89288864", "7692632", "81596232",
+    "55 blocks", "3080 bytes", "0 blocks / 0 bytes",
+    "18 `current/lib/cmp/*.talma` modules, 17 others plus `base.talma`",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "candidate 2 slice 2",
+    "candidate 3 root-drop implementation has not started",
     "F049", "F070", "carried", "F079", "resolved",
     "closure:3", "rows=79",
 )
@@ -271,16 +291,32 @@ def check_static(root):
     require_tokens(BASELINE, baseline, K21_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K22_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K23_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K24_BASELINE_TOKENS)
     k22 = root / "tiers" / "talma_k22"
+    k23 = root / "tiers" / "talma_k23"
     if k22.is_dir():
         for rel in ["src/compiler.talma", "frozen.clif"] + [
             f"lib/cmp/{p.name}" for p in sorted((k22 / "lib" / "cmp").glob("*.talma"))
         ]:
             try:
-                if (root / "current" / rel).read_bytes() != (k22 / rel).read_bytes():
+                if (k23 / rel).read_bytes() != (k22 / rel).read_bytes():
                     fail(f"k23 source/seed identity differs from tiers/talma_k22/{rel}")
             except OSError as exc:
                 fail(f"cannot compare k23 source/seed identity for {rel}: {exc}")
+    if k23.is_dir():
+        k24_changed = set()
+        for rel in ["src/compiler.talma"] + [
+            f"lib/cmp/{p.name}" for p in sorted((k23 / "lib" / "cmp").glob("*.talma"))
+        ]:
+            try:
+                if (root / "current" / rel).read_bytes() != (k23 / rel).read_bytes():
+                    k24_changed.add(rel)
+            except OSError as exc:
+                fail(f"cannot compare k24 source/seed identity for {rel}: {exc}")
+        if k24_changed != {"lib/cmp/types.talma", "src/compiler.talma"}:
+            fail(f"k24 source allowlist changed files: {sorted(k24_changed)}")
+        if (root / "current" / "frozen.clif").read_bytes() == (k23 / "frozen.clif").read_bytes():
+            fail("current/frozen.clif unchanged from k23 seed")
 
     milestone = read(root, MILESTONE)
     if MET_CLAIM_PATTERN.search(milestone):
@@ -380,6 +416,17 @@ def check_static(root):
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing k23 token: {token}")
+        for token in (
+            "k24", "current/OWNERSHIP_RELEASE.md",
+            "current/test/k24_release.py", "current/test/k24_release_policy.py",
+            "2480936", "9354", "2471582", "89288864", "7692632", "81596232",
+            "55 blocks", "3080 bytes", "0 blocks / 0 bytes",
+            "1358090", "77 retained tiers", "2 changed compiler-source files",
+            "candidate 2 slice 2", "explicitly deferred",
+            "remaining-debt note", "candidate 3 root-drop implementation has not started",
+        ):
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing k24 token: {token}")
         for token in (
             "k1", "k18", "2468649", "2468593", "88864584",
             "2467593", "3600000", "decision request",

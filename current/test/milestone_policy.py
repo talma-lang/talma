@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k23.
+"""Static pre-application performance milestone policy checker for talma_k24.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -595,6 +595,40 @@ K23_CORE_TOKENS = (
     "no target is marked met", "no timing threshold",
     "no CI timing assertion", "K23a", "K23b", "K23c", "K23d",
 )
+K24_CORE_TOKENS = (
+    "talma_k24", "tiers/talma_k23/", "copy identity 78/78",
+    "78 pinned sha256 rows", "77 retained tiers", "80 files",
+    "current/test/k24_release.py", "current/test/k24_release_policy.py",
+    "K24 RELEASE OK", "K24 RELEASE POLICY OK",
+    "current/OWNERSHIP_RELEASE.md", "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/MULTI_COMPILE_BASELINE.md", "current/COMPILER_BENCHMARK.md",
+    "2 changed compiler-source files",
+    "18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`)",
+    "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
+    "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "1358090",
+    "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1",
+    "1356692",
+    "a817571dc7029dbf1020e0d3d21680c7f650cb6a0243a8cba1b56162ff91b7ee",
+    "vt_tables", "D$$cmp_2ftypes$$vEntry",
+    "55 blocks", "3080 bytes", "0 blocks / 0 bytes",
+    "2478444", "9296", "2469148", "89205616", "7689232", "81516384",
+    "2480936", "9354", "2471582", "89288864", "7692632", "81596232",
+    "21 errors from 5 contexts", "30811 errors from 52 contexts",
+    "0 errors from 0 contexts",
+    "candidate 2 slice 2", "non-escaping transient builders",
+    "explicitly deferred", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
+    "0.417961", "0.192230", "-54.01%", "+16907.27%", "self-compile free",
+    "OUTCOME T-C3=not met", "no target is marked met",
+    "F049", "F070", "carried", "F079", "resolved",
+    "closure:3", "rows=79", "no timing threshold",
+    "no CI timing assertion", "K24a", "K24b", "K24c", "K24d",
+)
+K24_MILESTONE_TOKENS = K24_CORE_TOKENS
+K24_BASELINE_TOKENS = K24_CORE_TOKENS
+K24_PROGRESS_TOKENS = K24_CORE_TOKENS
+K24_RECORD_TOKENS = K24_CORE_TOKENS
 K22_MILESTONE_TOKENS = K22_CORE_TOKENS
 K22_BASELINE_TOKENS = K22_CORE_TOKENS
 K22_PROGRESS_TOKENS = K22_CORE_TOKENS
@@ -1550,6 +1584,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K21_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K22_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K23_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K24_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1569,6 +1604,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K21_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K22_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K23_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K24_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1588,6 +1624,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K21_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K22_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K23_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K24_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1609,6 +1646,7 @@ def main():
         require_tokens(rel, text, K21_RECORD_TOKENS)
         require_tokens(rel, text, K22_RECORD_TOKENS)
         require_tokens(rel, text, K23_RECORD_TOKENS)
+        require_tokens(rel, text, K24_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -1746,6 +1784,13 @@ def main():
             "2469148", "81516384", "377239", "14857960",
             "2091909", "66658424", "78 files", "76 retained tiers",
             "0 changed compiler-source files", "unchanged seed",
+            "k24", "current/OWNERSHIP_RELEASE.md",
+            "current/test/k24_release.py", "current/test/k24_release_policy.py",
+            "2480936", "9354", "2471582", "89288864", "7692632", "81596232",
+            "55 blocks", "3080 bytes", "0 blocks / 0 bytes",
+            "1358090", "77 retained tiers", "2 changed compiler-source files",
+            "candidate 2 slice 2", "explicitly deferred",
+            "remaining-debt note", "candidate 3 root-drop implementation has not started",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing carried token: {token}")

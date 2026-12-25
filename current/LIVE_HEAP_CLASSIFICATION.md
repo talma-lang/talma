@@ -451,3 +451,58 @@ Required instruments for that later tier: libc `malloc`/`free` interposer self-c
 The interposer observes libc `malloc`/`free` only; it cannot see non-libc storage, `mmap`, `calloc`, `realloc`, overreads, or unusable allocator padding. Caller symbols use return-address resolution (`ELF` symbol lookup); requested bytes are not allocator usable sizes. Peak RSS is not attributed by phase by this instrument. The compiler heap report uses a fixed 33-character scratch root, host `hakim-linux`, single host and session, and no Valgrind; Valgrind `--leak-check=no` cannot assert leak cleanliness, Valgrind deduplicates stack contexts, and context/error counts depend on source text size and traversal path. The static CLIF scan counts textual function definitions and signature references, not runtime invocation counts, and the heap-attribute classification does not prove ownership or absence of use-after-free.
 
 Falsifier for this classification: any caller-symbol row, block/byte value, or size-class row that differs from the fresh heap report; a missing or duplicate symbol row; a family sum differing from 2469148 blocks or 81516384 bytes; an unclassified or empty family; a non-zero unknown bucket; a static RC or ownership claim without cited source/CLIF evidence or a stated falsifier; or any family called provably drop-safe without a complete argument and matching evidence. The checker `current/test/k23_heap_classification.py --report <heap report>` rejects those cases with `K23 HEAP CLASSIFICATION FAIL`.
+
+## talma_k24 vt_tables release
+
+`talma_k24` rotates `talma_k23` into retained `tiers/talma_k23/` (78 files,
+copy identity 78/78, 78 pinned sha256 rows; 77 retained tiers), keeps 80 files
+in `current/`, and changes exactly 2 compiler-source files versus
+`tiers/talma_k23/`: `current/lib/cmp/types.talma` (sha256
+`1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16`) adds the
+raw `free` extern and `freeVtEntries`, and `current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) calls
+`freeVtEntries vt` after the terminal write; the other 17
+`current/lib/cmp/*.talma` modules are unchanged. `current/frozen.clif` is
+1358090 bytes sha256
+`7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1`.
+
+The k23 tables and baseline totals above remain the k23 record:
+`malloc=2478444 free=9296 live=2469148 requested_bytes=89205616
+freed_requested_bytes=7689232 live_requested_bytes=81516384`, 69 size classes,
+168 caller symbols, and `D$$cmp_2ftypes$$vEntry 55 3080`. The k24 child
+self-compile heap attribution is `malloc=2480936 free=9354 live=2471582
+requested_bytes=89288864 freed_requested_bytes=7692632
+live_requested_bytes=81596232`, 69 size classes, 167 caller symbols,
+`unknown_blocks=0 unknown_bytes=0`, `t_c3_required_frees=2470582`, and
+`t_c4_infeasible=ok`. The `D$$cmp_2ftypes$$vEntry` row moves from 55 blocks /
+3080 bytes to 0 blocks / 0 bytes; no other caller row loses blocks.
+
+Cross-pair isolation on identical source: child k24 runtime on retained k23
+source reports `malloc=2478444 free=9351 live=2469093 requested_bytes=89205616
+freed_requested_bytes=7692312 live_requested_bytes=81513304` with 0/0 `vEntry`;
+parent k23 runtime on current k24 source reports `malloc=2480936 free=9299
+live=2471637 requested_bytes=89288864 freed_requested_bytes=7689552
+live_requested_bytes=81599312` with `vEntry` 55/3080. The isolated release is 55
+blocks / 3080 bytes inside the at-most bound (measured by
+`current/test/k24_release.py`), parent release assertion fails
+before-failing (vEntry 55/3080, release 0/0), and child release assertion passes
+after-passing (vEntry 0/0, release 55/3080).
+
+Fault isolation: the removed-free fault keeps `vEntry 55 3080` (release delta
+0/0, assertion failed as expected); the double-free fault fails heap
+attribution on `free(): double free detected` and Valgrind `--leak-check=no`
+reports 55 errors from 1 contexts; the free-before-emit fault reports 31684
+errors from 4 contexts under Valgrind. Child self-compile and fixed-input
+Valgrind report `0 errors from 0 contexts`; the k14 probe parent pin remains
+`21 errors from 5 contexts`; the k22 reverted-fix comparison remains `30811
+errors from 52 contexts`. Leak checking is disabled and no leak-clean claim is
+made; the libc interposer sees only libc `malloc`/`free` and requested bytes
+and cannot separate escaping from non-escaping raw handles.
+
+Updated `vt_tables` disposition: the raw `vEntry` records are released once
+after the terminal write; the `vt` list backing block and state cell remain
+unreleased in family `raw_buf_list`. candidate 2 slice 2
+(`non-escaping transient builders` and escape analysis) is explicitly deferred
+in `current/OWNERSHIP_RELEASE.md` with owner, trigger, and remaining-debt note;
+candidate 2 is not closed, and candidate 3 root-drop implementation has not
+started. `OUTCOME T-C3=not met` remains and no target is marked met.

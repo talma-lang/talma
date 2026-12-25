@@ -36,6 +36,9 @@ CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
 EXPECTED_OUTPUT_SHA = "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790"
 EXPECTED_OUTPUT_BYTES = 16491
 
+K22_SRC_REL = "tiers/talma_k22/src/compiler.talma"
+K22_LIB_REL = "tiers/talma_k22/lib"
+
 PARENT_K21_K21SRC = (30772, 52)
 PARENT_K21_K22SRC = (30811, 52)
 CHILD_K22_K21SRC = (0, 0)
@@ -195,8 +198,8 @@ def build_binary(scratch, root, seed, name):
 
 def build_fault_compiler(scratch, root, parent_bin):
     tree = scratch / "reverted_fix"
-    shutil.copytree(root / "current" / "src", tree / "src")
-    shutil.copytree(root / "current" / "lib", tree / "lib")
+    shutil.copytree(root / "tiers" / "talma_k22" / "src", tree / "src")
+    shutil.copytree(root / "tiers" / "talma_k22" / "lib", tree / "lib")
     for rel in ("lib/cmp/borrow.talma", "lib/cmp/rc.talma", "lib/cmp/reuse.talma"):
         shutil.copyfile(root / "tiers" / "talma_k21" / rel, tree / rel)
     clif = scratch / "fault.clif"
@@ -305,6 +308,7 @@ def build_report(root, args, scratch):
     for rel in (
         PARENT_SEED_REL, PARENT_LIB_REL, PARENT_SRC_REL, PARENT_DRIVER_REL,
         CHILD_SEED_REL, CHILD_LIB_REL, CHILD_SRC_REL, CHILD_DRIVER_REL,
+        K22_SRC_REL, K22_LIB_REL,
     ):
         if not (root / rel).exists():
             raise TriageError(f"missing input: {rel}")
@@ -323,14 +327,14 @@ def build_report(root, args, scratch):
     jobs = {
         "parent_k21_k21src": (parent_bin, root / PARENT_LIB_REL,
                               root / PARENT_SRC_REL),
-        "parent_k21_k22src": (parent_bin, root / CHILD_LIB_REL,
-                              root / CHILD_SRC_REL),
+        "parent_k21_k22src": (parent_bin, root / K22_LIB_REL,
+                              root / K22_SRC_REL),
         "child_k22_k21src": (child_bin, root / PARENT_LIB_REL,
                              root / PARENT_SRC_REL),
         "child_k22_k22src": (child_bin, root / CHILD_LIB_REL,
                              root / CHILD_SRC_REL),
-        "fault_reverted_k22src": (fault_bin, root / CHILD_LIB_REL,
-                                  root / CHILD_SRC_REL),
+        "fault_reverted_k22src": (fault_bin, root / K22_LIB_REL,
+                                  root / K22_SRC_REL),
     }
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
