@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k23 buffer release proposal record.
+"""Static policy checker for the talma_k24 buffer release proposal record.
 
 Checks current/BUFFER_RELEASE_PROPOSAL.md for the measured baseline,
 complete size-class and caller-symbol attribution partition, ownership
@@ -174,6 +174,26 @@ FINDINGS_REQUIRED_TOKENS = (
     "78 files",
     "0 changed compiler-source files",
     "unchanged seed",
+    "talma_k24",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k24_release.py",
+    "current/test/k24_release_policy.py",
+    "2480936",
+    "9354",
+    "2471582",
+    "89288864",
+    "7692632",
+    "81596232",
+    "55 blocks",
+    "3080 bytes",
+    "0 blocks / 0 bytes",
+    "1358090",
+    "77 retained tiers",
+    "2 changed compiler-source files",
+    "candidate 2 slice 2",
+    "explicitly deferred",
+    "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
 )
 
 

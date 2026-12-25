@@ -96,4 +96,5 @@
                                               (let _ (write 1 (bufData buf) (bufLen buf))
                                                 (let _ (mlFreeOutputBuffer buf)
                                                   (let _ (mlFreeSourceBuffers srcs)
-                                                    0)))))))))))))))))))))))))))))))
+                                                    (let _ (freeVtEntries vt)
+                                                      0))))))))))))))))))))))))))))))))

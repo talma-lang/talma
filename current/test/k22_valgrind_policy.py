@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k22 invalid-read triage and guard fix under talma_k23.
+"""Static policy checker for the talma_k22 invalid-read triage and guard fix under talma_k24.
 
 Checks the triage record current/INVALID_READ_TRIAGE.md, the three-module
 compiler source allowlist against retained tiers/talma_k21/ (borrow, rc, reuse
@@ -31,8 +31,13 @@ K21_SEED_SIZE = 1354548
 K21_SEED_SHA = "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3"
 K21_FILE_COUNT = 73
 K22_FILE_COUNT = 76
-CURRENT_FILE_COUNT = 78
-TIER_COUNT = 76
+K23_FILE_COUNT = 78
+CURRENT_FILE_COUNT = 80
+TIER_COUNT = 77
+K24_SEED_SIZE = 1358090
+K24_SEED_SHA = "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1"
+K24_TYPES_SHA = "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16"
+K24_COMPILER_SHA = "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c"
 
 COMPILER_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
 LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
@@ -253,6 +258,31 @@ FINDINGS_TOKENS = (
     "78 files",
     "0 changed compiler-source files",
     "unchanged seed",
+    "talma_k24",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/test/k24_release.py",
+    "current/test/k24_release_policy.py",
+    "2478444",
+    "9296",
+    "2469148",
+    "89205616",
+    "7689232",
+    "81516384",
+    "2480936",
+    "9354",
+    "2471582",
+    "89288864",
+    "7692632",
+    "81596232",
+    "55 blocks",
+    "3080 bytes",
+    "0 blocks / 0 bytes",
+    "77 retained tiers",
+    "2 changed compiler-source files",
+    "candidate 2 slice 2",
+    "explicitly deferred",
+    "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -314,12 +344,16 @@ def check_rotation_and_sources(root):
             fail(f"missing new k22 file: current/{needed}")
     k21 = root / "tiers" / "talma_k21"
     k22 = root / "tiers" / "talma_k22"
+    k23 = root / "tiers" / "talma_k23"
     k21_files = sorted(p for p in k21.rglob("*") if p.is_file())
     if len(k21_files) != K21_FILE_COUNT:
         fail(f"retained tiers/talma_k21 file count is {len(k21_files)} expected {K21_FILE_COUNT}")
     k22_files = sorted(p for p in k22.rglob("*") if p.is_file())
     if len(k22_files) != K22_FILE_COUNT:
         fail(f"retained tiers/talma_k22 file count is {len(k22_files)} expected {K22_FILE_COUNT}")
+    k23_files = sorted(p for p in k23.rglob("*") if p.is_file())
+    if len(k23_files) != K23_FILE_COUNT:
+        fail(f"retained tiers/talma_k23 file count is {len(k23_files)} expected {K23_FILE_COUNT}")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
     if len(tier_dirs) != TIER_COUNT:
         fail(f"retained tier count is {len(tier_dirs)} expected {TIER_COUNT}")
@@ -333,9 +367,14 @@ def check_rotation_and_sources(root):
         fail(f"retained k22 seed size is {len(k22_seed)} expected {SEED_SIZE}")
     if hashlib.sha256(k22_seed).hexdigest() != SEED_SHA:
         fail("retained k22 seed sha256 differs from recorded k22 seed")
+    k23_seed = (k23 / "frozen.clif").read_bytes()
+    if len(k23_seed) != SEED_SIZE:
+        fail(f"retained k23 seed size is {len(k23_seed)} expected {SEED_SIZE}")
+    if hashlib.sha256(k23_seed).hexdigest() != SEED_SHA:
+        fail("retained k23 seed sha256 differs from recorded k23 seed")
     seed = (current / "frozen.clif").read_bytes()
-    if seed != k22_seed:
-        fail("current/frozen.clif differs from tiers/talma_k22/frozen.clif")
+    if len(seed) != K24_SEED_SIZE or hashlib.sha256(seed).hexdigest() != K24_SEED_SHA:
+        fail("current/frozen.clif differs from recorded k24 seed")
     cmp_modules = sorted((k22 / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != 18:
         fail(f"tiers/talma_k22/lib/cmp module count is {len(cmp_modules)} expected 18")
@@ -359,14 +398,10 @@ def check_rotation_and_sources(root):
         got = hashlib.sha256((k22 / rel).read_bytes()).hexdigest()
         if got != want:
             fail(f"tiers/talma_k22/{rel} sha256 is {got} expected {want}")
-        if (current / rel).read_bytes() != (k22 / rel).read_bytes():
-            fail(f"current/{rel} differs from tiers/talma_k22/{rel}")
     for rel, want in UNCHANGED_PINNED.items():
         got = hashlib.sha256((k22 / rel).read_bytes()).hexdigest()
         if got != want:
             fail(f"tiers/talma_k22/{rel} sha256 is {got} expected {want}")
-        if (current / rel).read_bytes() != (k22 / rel).read_bytes():
-            fail(f"current/{rel} differs from tiers/talma_k22/{rel}")
     retained_unchanged = [
         rel for rel in ("src/compiler.talma", "lib/cmp/base.talma",
                         "lib/cmp/loader.talma")
@@ -374,6 +409,23 @@ def check_rotation_and_sources(root):
     ]
     if len(retained_unchanged) != 3:
         fail("unchanged compiler.talma/base/loader copy identity differs from k21")
+    k23_changed = [
+        rel for rel in expected
+        if (k23 / rel).read_bytes() != (k22 / rel).read_bytes()
+    ]
+    if k23_changed:
+        fail(f"k23 source identity differs from tiers/talma_k22: {k23_changed}")
+    k24_changed = {
+        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        for rel in expected
+        if (current / rel).read_bytes() != (k23 / rel).read_bytes()
+    }
+    expected_k24 = {
+        "lib/cmp/types.talma": K24_TYPES_SHA,
+        "src/compiler.talma": K24_COMPILER_SHA,
+    }
+    if k24_changed != expected_k24:
+        fail(f"k24 source allowlist changed files: {sorted(k24_changed)}")
 
 
 def check_guard_shapes(root):

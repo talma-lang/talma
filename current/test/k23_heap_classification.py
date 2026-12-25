@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy and heap-report classification validator for talma_k23.
+"""Static policy and heap-report classification validator for talma_k23 under talma_k24.
 
 Static mode (--root) checks the live-heap classification record, exact tier
 counts, retained talma_k22 source/seed identity, the 11 static CLIF walker
@@ -22,9 +22,18 @@ MILESTONE = "docs/PERFORMANCE_MILESTONE.md"
 SEED_SIZE = 1357044
 SEED_SHA = "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0"
 SOURCE_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
-CURRENT_FILE_COUNT = 78
+CURRENT_FILE_COUNT = 80
 RETAINED_TIER_FILE_COUNT = 76
-RETAINED_TIER_COUNT = 76
+K23_FILE_COUNT = 78
+RETAINED_TIER_COUNT = 77
+K23_SEED_SIZE = 1357044
+K23_SEED_SHA = "c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0"
+K23_SOURCE_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
+K23_TYPES_SHA = "26aa77a2798e4f7a6718ccf8bc642f26bae161374c8828cafd19debcfee0f7bb"
+K24_SEED_SIZE = 1358090
+K24_SEED_SHA = "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1"
+K24_SOURCE_SHA = "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c"
+K24_TYPES_SHA = "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 TOTAL_BLOCKS = 2469148
@@ -137,6 +146,27 @@ RECORD_TOKENS = (
     "closure=3",
     "T-C3 remains not met",
     "no target is marked met",
+)
+K24_RECORD_TOKENS = (
+    "talma_k24",
+    "tiers/talma_k23/",
+    "copy identity 78/78",
+    "78 pinned sha256 rows",
+    "77 retained tiers",
+    "80 files",
+    "current/test/k24_release.py",
+    "2 compiler-source files",
+    "1358090",
+    K24_SEED_SHA,
+    K24_SOURCE_SHA,
+    K24_TYPES_SHA,
+    "55 blocks",
+    "3080 bytes",
+    "0 blocks / 0 bytes",
+    "candidate 2 slice 2",
+    "explicitly deferred",
+    "candidate 3 root-drop implementation has not started",
+    "OUTCOME T-C3=not met",
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -294,6 +324,7 @@ def parse_record(record):
     if order != sorted(order):
         fail("record sections are not in order")
     require_tokens("record", record, RECORD_TOKENS)
+    require_tokens("record", record, K24_RECORD_TOKENS)
     if MET_CLAIM_PATTERN.search(record):
         fail("record carries a positive T-C3 met claim")
     if "/tmp/" in record:
@@ -452,9 +483,10 @@ def check_root(root):
     if len(current_files) != CURRENT_FILE_COUNT:
         fail(f"current file count is {len(current_files)} expected {CURRENT_FILE_COUNT}")
     names = {p.relative_to(current).as_posix() for p in current_files}
-    for needed in ("LIVE_HEAP_CLASSIFICATION.md", "test/k23_heap_classification.py"):
+    for needed in ("LIVE_HEAP_CLASSIFICATION.md", "test/k23_heap_classification.py",
+                   "test/k24_release.py", "test/k24_release_policy.py"):
         if needed not in names:
-            fail(f"missing new k23 file: current/{needed}")
+            fail(f"missing new file: current/{needed}")
     tiers = root / "tiers"
     tier_dirs = sorted(p for p in tiers.iterdir() if p.is_dir())
     if len(tier_dirs) != RETAINED_TIER_COUNT:
@@ -465,12 +497,21 @@ def check_root(root):
     k22_files = sorted(p for p in k22.rglob("*") if p.is_file())
     if len(k22_files) != RETAINED_TIER_FILE_COUNT:
         fail(f"tiers/talma_k22 file count is {len(k22_files)} expected {RETAINED_TIER_FILE_COUNT}")
-    seed = (current / "frozen.clif").read_bytes()
-    if len(seed) != SEED_SIZE or hashlib.sha256(seed).hexdigest() != SEED_SHA:
-        fail("current seed identity differs from recorded k22 seed")
+    k23 = tiers / "talma_k23"
+    if not k23.is_dir():
+        fail("missing retained tiers/talma_k23/")
+    k23_files = sorted(p for p in k23.rglob("*") if p.is_file())
+    if len(k23_files) != K23_FILE_COUNT:
+        fail(f"tiers/talma_k23 file count is {len(k23_files)} expected {K23_FILE_COUNT}")
+    k23_seed = (k23 / "frozen.clif").read_bytes()
+    if len(k23_seed) != K23_SEED_SIZE or hashlib.sha256(k23_seed).hexdigest() != K23_SEED_SHA:
+        fail("retained k23 seed identity differs from recorded k23 seed")
     k22_seed = (k22 / "frozen.clif").read_bytes()
-    if seed != k22_seed:
-        fail("current/frozen.clif differs from tiers/talma_k22/frozen.clif")
+    if k23_seed != k22_seed:
+        fail("retained k23/frozen.clif differs from tiers/talma_k22/frozen.clif")
+    seed = (current / "frozen.clif").read_bytes()
+    if len(seed) != K24_SEED_SIZE or hashlib.sha256(seed).hexdigest() != K24_SEED_SHA:
+        fail("current seed identity differs from recorded k24 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -478,15 +519,34 @@ def check_root(root):
     if len(expected_rel) != COMPILER_SOURCES:
         fail(f"compiler source count is {len(expected_rel)} expected {COMPILER_SOURCES}")
     for rel in expected_rel:
-        cur = current / rel
         old = k22 / rel
-        if not old.is_file():
-            fail(f"tiers/talma_k22 missing compiler file: {rel}")
-        if cur.read_bytes() != old.read_bytes():
-            fail(f"current/{rel} differs from tiers/talma_k22/{rel}; source change forbidden")
-    src = (current / "src" / "compiler.talma").read_bytes()
-    if hashlib.sha256(src).hexdigest() != SOURCE_SHA:
-        fail("current/src/compiler.talma sha256 differs from recorded source hash")
+        k23f = k23 / rel
+        cur = current / rel
+        if not old.is_file() or not k23f.is_file():
+            fail(f"retained k23/k22 missing compiler file: {rel}")
+        if k23f.read_bytes() != old.read_bytes():
+            fail(f"tiers/talma_k23/{rel} differs from tiers/talma_k22/{rel}")
+    k23_changed = {
+        rel for rel in expected_rel
+        if (k23 / rel).read_bytes() != (k22 / rel).read_bytes()
+    }
+    if k23_changed:
+        fail(f"historical k23 source allowlist changed files: {sorted(k23_changed)}")
+    k24_changed = {
+        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        for rel in expected_rel
+        if (current / rel).read_bytes() != (k23 / rel).read_bytes()
+    }
+    expected_k24 = {
+        "lib/cmp/types.talma": K24_TYPES_SHA,
+        "src/compiler.talma": K24_SOURCE_SHA,
+    }
+    if k24_changed != expected_k24:
+        fail(f"k24 source allowlist changed files: {sorted(k24_changed)}")
+    if hashlib.sha256((k23 / "src" / "compiler.talma").read_bytes()).hexdigest() != K23_SOURCE_SHA:
+        fail("retained k23 src/compiler.talma sha256 differs")
+    if hashlib.sha256((k23 / "lib" / "cmp" / "types.talma").read_bytes()).hexdigest() != K23_TYPES_SHA:
+        fail("retained k23 lib/cmp/types.talma sha256 differs")
     scan_clif(root)
 
     findings = read(root, FINDINGS)
@@ -575,8 +635,8 @@ def main():
         "K23 HEAP CLASSIFICATION OK: "
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         f"current_files={CURRENT_FILE_COUNT} retained_tiers={RETAINED_TIER_COUNT} "
-        f"k22_files={RETAINED_TIER_FILE_COUNT} modules={CMP_MODULES} "
-        f"compiler_sources={COMPILER_SOURCES} source_unchanged=yes "
+        f"k23_files={K23_FILE_COUNT} k22_files={RETAINED_TIER_FILE_COUNT} modules={CMP_MODULES} "
+        f"compiler_sources={COMPILER_SOURCES} source_changed=types,compiler "
         "callers=168 size_classes=69 families=12 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

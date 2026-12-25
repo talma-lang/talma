@@ -1,7 +1,8 @@
 (use "cmp/base")
 (use "cmp/bytes")
-(export CallConv CoreType DataEntry DefnEntry FnEntry FnSig Program Surface Term Token Type caseBody caseCell caseTag dataFind dataKnown emitFieldBase emitLayout fnFind fnKnown fnSigToFnType layoutA4 pNl pNp pTy param prependClosureParam readFieldBase sCol sLine sTag tEnvExtend tEnvFind tEq tIsNoreturn tLong tagOf tyIsDropTracked typeHasImmediateVariant typeToEmitTag vEntry veArity veFields veTag veTnl veTnp veVnl veVnp vtFind vtFindByTag vtFindParent vtTypeTag)
+(export CallConv CoreType DataEntry DefnEntry FnEntry FnSig Program Surface Term Token Type caseBody caseCell caseTag dataFind dataKnown emitFieldBase emitLayout fnFind fnKnown fnSigToFnType freeVtEntries layoutA4 pNl pNp pTy param prependClosureParam readFieldBase sCol sLine sTag tEnvExtend tEnvFind tEq tIsNoreturn tLong tagOf tyIsDropTracked typeHasImmediateVariant typeToEmitTag vEntry veArity veFields veTag veTnl veTnp veVnl veVnp vtFind vtFindByTag vtFindParent vtTypeTag)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
 
 
 
@@ -330,6 +331,24 @@
 (defn veTnl    ((e i64)) i64 (loadI64 (iadd e 40)))
 
 (defn veFields ((e i64)) i64 (loadI64 (iadd e 48)))
+
+
+; Release every raw vEntry record held by the vt list exactly once, after the
+; terminal write and emitProgram have finished reading vt. Each element pointer
+; is loaded from the list backing and passed to raw free; no vEntry field,
+; fields list, Surface cell, or source slice is dereferenced or freed. The vt
+; list backing block and state cell belong to raw_buf_list and stay unreleased.
+; The vt handle is consumed once and must not be read after this call.
+(defn freeVtEntries ((vt i64)) i64
+  (freeVtEntriesGo vt 0 (listLen vt)))
+
+
+(defn freeVtEntriesGo ((vt i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet vt i)
+        (let _ (free e)
+          (freeVtEntriesGo vt (iadd i 1) n)))))
 
 
 ; Look up a variant by name. Returns the entry (or 0 if not found).

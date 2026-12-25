@@ -107,3 +107,72 @@ The triage record is `current/INVALID_READ_TRIAGE.md`; the triage runner `curren
 ## talma_k23 live-heap classification baseline
 
 The `talma_k23` tier is the live-heap classification and root-drop readiness tier with no compiler source, seed, multi-compile, or measurement change. It rotates `talma_k22` into retained `tiers/talma_k22/` (76 files, copy identity 76/76, 76 pinned sha256 rows; the repository holds 76 retained tiers), keeps 78 files in `current/`, leaves 0 changed compiler-source files versus `tiers/talma_k22/` (18 `current/lib/cmp/*.talma` modules (17 others plus `base.talma`; 19 compiler source files with `current/src/compiler.talma`), unchanged seed `current/frozen.clif` 1357044 bytes sha256 `c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0`), and adds `current/LIVE_HEAP_CLASSIFICATION.md` and `current/test/k23_heap_classification.py` emitting `K23 HEAP CLASSIFICATION OK`. Fresh heap attribution records `malloc=2478444 free=9296 live=2469148 requested_bytes=89205616 freed_requested_bytes=7689232 live_requested_bytes=81516384` with 69 size classes, 168 caller symbols, `unknown_blocks=0 unknown_bytes=0`, `t_c3_required_frees=2468148`, and `t_c4_infeasible=ok`; the record classifies 377239 ADT blocks / 14857960 ADT bytes and 2091909 non-constructor blocks / 66658424 non-constructor bytes across 12 families. The multi-compile conditions, persistent-state enumeration, fixed-input baseline, instrument limits, and falsifier above stay unchanged; `OUTCOME T-C3=not met` remains, no target is marked met, `F049` and `F070` remain `carried`, `F079` remains `resolved` with `closure:3`, and `rows=79` and `closure=3` remain.
+
+## talma_k24 vt_tables release multi-compile baseline
+
+The `talma_k24` tier rotates `talma_k23` into retained `tiers/talma_k23/` (78
+files, copy identity 78/78, 78 pinned sha256 rows; 77 retained tiers), keeps 80
+files in `current/`, changes exactly 2 compiler-source files
+(`current/lib/cmp/types.talma` sha256
+`1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16` and
+`current/src/compiler.talma` sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) among 19
+compiler source files (18 `current/lib/cmp/*.talma` modules, 17 others plus
+`base.talma`), and adds `current/test/k24_release.py` emitting `K24 RELEASE OK`
+and `current/test/k24_release_policy.py` emitting `K24 RELEASE POLICY OK`.
+`current/frozen.clif` is 1358090 bytes sha256
+`7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1`;
+immediate-parent fixed point from `tiers/talma_k23/frozen.clif` holds
+`clif_A == clif_B == clif_C == current/frozen.clif`, and inherited active-pass
+from `tiers/talma_k14/frozen.clif` keeps `clif_A != clif_B` with `clif_A`
+1356692 bytes sha256
+`a817571dc7029dbf1020e0d3d21680c7f650cb6a0243a8cba1b56162ff91b7ee`.
+
+`(measured)` Fresh fixed-input multi-compile parent k23
+(`tiers/talma_k23/frozen.clif`, `tiers/talma_k23/lib`,
+`tiers/talma_k23/test/multi_compile_driver.talma`) and child k24
+(`current/frozen.clif`, `current/lib`, `current/test/multi_compile_driver.talma`)
+were run with one warm-up, N=6 measured cycles, two independent runs, fixed
+input `current/test/k14_select_probe.talma` (3973 bytes sha256
+`c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`, 0 data
+declarations). Both series record cycle 0 `malloc=27171 free=62 live=27109
+requested_bytes=987768 freed_requested_bytes=43424 live_requested_bytes=944344`
+and cycle 6 `malloc=190197 free=464 live=189733 live_delta=162624
+requested_bytes=6914376 freed_requested_bytes=894464 live_requested_bytes=6019912
+live_bytes_delta=5075568`; every measured cycle has `malloc_delta=27171`,
+`requested_delta=987768`, positive allocation, zero invalid free, and zero
+double free. Because the fixed input declares no data types, it creates no
+`vEntry` records, so the per-cycle `vEntry` release on the fixed input is 0
+blocks / 0 bytes for both parent and child; the `vEntry` release is measured by
+the self-compile heap attribution (55 blocks / 3080 bytes isolated on identical
+source). Output equality holds at 16491 bytes sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` on every
+cycle, both runs are series-identical, child fixed-input Valgrind
+`--leak-check=no` reports `0 errors from 0 contexts`, and the series prints
+`OUTCOME T-C3=not met`.
+
+Self-compile heap attribution parent k23 is `malloc=2478444 free=9296
+live=2469148 requested_bytes=89205616 freed_requested_bytes=7689232
+live_requested_bytes=81516384` with `D$$cmp_2ftypes$$vEntry 55 3080` and 168
+caller symbols; child k24 is `malloc=2480936 free=9354 live=2471582
+requested_bytes=89288864 freed_requested_bytes=7692632 live_requested_bytes=81596232`
+with `vEntry` 0/0 and 167 caller symbols, 69 size classes, `unknown_blocks=0
+unknown_bytes=0`, `t_c3_required_frees=2470582`, and `t_c4_infeasible=ok`.
+Cross-pair isolation: child k24 runtime on retained k23 source reports
+`malloc=2478444 free=9351 live=2469093 requested_bytes=89205616
+freed_requested_bytes=7692312 live_requested_bytes=81513304` with `vEntry` 0/0;
+parent k23 runtime on current k24 source reports `malloc=2480936 free=9299
+live=2471637 requested_bytes=89288864 freed_requested_bytes=7689552
+live_requested_bytes=81599312` with `vEntry` 55/3080. Isolated release is 55
+blocks / 3080 bytes inside the at-most 55-block / 3080-byte bound. Fault
+isolation: removed free keeps `vEntry` 55/3080 with release delta 0/0, double
+free fails heap attribution and reports 55 errors from 1 contexts under
+Valgrind, and free-before-emit reports 31684 errors from 4 contexts. Child
+self-compile Valgrind reports `0 errors from 0 contexts`, the k14 probe parent
+pin remains `21 errors from 5 contexts`, and the k22 reverted-fix comparison
+remains `30811 errors from 52 contexts`; leak checking is disabled. candidate 2
+slice 2 is explicitly deferred in `current/OWNERSHIP_RELEASE.md` with owner,
+trigger, and remaining-debt note; candidate 3 root-drop implementation has not
+started. `F049` and `F070` remain `carried` with k24 deferral and release
+pointers, `F079` remains `resolved` with `closure:3`, `rows=79` and `closure=3`
+remain, `OUTCOME T-C3=not met` remains, and no target is marked met.
