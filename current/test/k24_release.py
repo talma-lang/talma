@@ -30,10 +30,10 @@ PARENT_SEED_REL = "tiers/talma_k23/frozen.clif"
 PARENT_LIB_REL = "tiers/talma_k23/lib"
 PARENT_SRC_REL = "tiers/talma_k23/src/compiler.talma"
 PARENT_DRIVER_REL = "tiers/talma_k23/test/multi_compile_driver.talma"
-CHILD_SEED_REL = "current/frozen.clif"
-CHILD_LIB_REL = "current/lib"
-CHILD_SRC_REL = "current/src/compiler.talma"
-CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
+CHILD_SEED_REL = "tiers/talma_k24/frozen.clif"
+CHILD_LIB_REL = "tiers/talma_k24/lib"
+CHILD_SRC_REL = "tiers/talma_k24/src/compiler.talma"
+CHILD_DRIVER_REL = "tiers/talma_k24/test/multi_compile_driver.talma"
 K22_SRC_REL = "tiers/talma_k22/src/compiler.talma"
 K22_LIB_REL = "tiers/talma_k22/lib"
 K21_SEED_REL = "tiers/talma_k21/frozen.clif"
@@ -290,7 +290,7 @@ def copy_tree(src, dst):
 
 def make_fault_tree(scratch, root, name):
     tree = scratch / f"fault_{name}"
-    copy_tree(root / "current", tree)
+    copy_tree(root / "tiers" / "talma_k24", tree)
     types = tree / "lib" / "cmp" / "types.talma"
     compiler = tree / "src" / "compiler.talma"
     driver = tree / "test" / "multi_compile_driver.talma"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the retained talma_k21 output and source-buffer release under talma_k24.
+"""Static policy checker for the retained talma_k21 output and source-buffer release under talma_k25.
 
 Checks the k21 release record current/OWNERSHIP_RELEASE.md (sections, lifetime
 proof tokens, measured evidence, no positive T-C3 met claim), the three-file
@@ -211,6 +211,20 @@ FINDINGS_TOKENS = (
     "explicitly deferred",
     "remaining-debt note",
     "candidate 3 root-drop implementation has not started",
+    "talma_k25",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/test/k25_release.py",
+    "current/test/k25_release_policy.py",
+    "2484236", "11714", "2472522", "89395592", "7771896", "81623696",
+    "2353/79024", "2357/79136", "2356/69352",
+    "borrow_reuse_tables", "1221/39072", "1131/30184", "1/9768",
+    "1223/39136", "1133/30216", "1/9784", "0 blocks / 0 bytes",
+    "1359508", "82 files", "78 retained tiers", "2 changed compiler-source files",
+    "candidate 2 slice 2", "explicitly deferred",
+    "candidate 3 root-drop implementation has not started",
+    "no target is marked met",
+    "T-C3 is not met",
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -266,9 +280,13 @@ def check_rotation_and_sources(root):
     k21 = root / "tiers" / "talma_k21"
     k22 = root / "tiers" / "talma_k22"
     k23 = root / "tiers" / "talma_k23"
+    k24 = root / "tiers" / "talma_k24"
     current_files = sorted(p for p in current.rglob("*") if p.is_file())
-    if len(current_files) != 80:
-        fail(f"current file count is {len(current_files)} expected 80")
+    if len(current_files) != 82:
+        fail(f"current file count is {len(current_files)} expected 82")
+    k24_files = sorted(p for p in k24.rglob("*") if p.is_file())
+    if len(k24_files) != 80:
+        fail(f"retained tiers/talma_k24 file count is {len(k24_files)} expected 80")
     k23_files = sorted(p for p in k23.rglob("*") if p.is_file())
     if len(k23_files) != 78:
         fail(f"retained tiers/talma_k23 file count is {len(k23_files)} expected 78")
@@ -288,8 +306,8 @@ def check_rotation_and_sources(root):
     if len(k20_files) != 71:
         fail(f"retained tiers/talma_k20 file count is {len(k20_files)} expected 71")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
-    if len(tier_dirs) != 77:
-        fail(f"retained tier count is {len(tier_dirs)} expected 77")
+    if len(tier_dirs) != 78:
+        fail(f"retained tier count is {len(tier_dirs)} expected 78")
     k20_seed = (root / "tiers" / "talma_k20" / "frozen.clif").read_bytes()
     if len(k20_seed) != K20_SEED_SIZE:
         fail(f"retained k20 seed size is {len(k20_seed)}")

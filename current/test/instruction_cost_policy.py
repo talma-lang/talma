@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k24 tier fixed-input instruction cost record (talma_k17 instrument).
+"""Static policy checker for the talma_k25 tier fixed-input instruction cost record (talma_k17 instrument).
 
 Checks current/INSTRUCTION_COST.md for the protocol, first record, reading
 rule, instrument limits, and falsifier; checks current/test/perf_instructions.py
@@ -271,11 +271,12 @@ def main():
                     fail(f"k23 source/seed identity differs from tiers/talma_k22/{rel}")
             except OSError as exc:
                 fail(f"cannot compare k23 source/seed identity for {rel}: {exc}")
+        k24 = root / "tiers" / "talma_k24"
         k24_changed = set()
         for rel in ["src/compiler.talma"] + [
             f"lib/cmp/{p.name}" for p in sorted((k23 / "lib" / "cmp").glob("*.talma"))
         ]:
-            cur = root / "current" / rel
+            cur = k24 / rel
             old = k23 / rel
             try:
                 if cur.read_bytes() != old.read_bytes():
@@ -284,15 +285,28 @@ def main():
                 fail(f"cannot compare k24 source/seed identity for {rel}: {exc}")
         if k24_changed != {"lib/cmp/types.talma", "src/compiler.talma"}:
             fail(f"k24 source allowlist changed files: {sorted(k24_changed)}")
-        if (root / "current" / "frozen.clif").read_bytes() == (k23 / "frozen.clif").read_bytes():
-            fail("current/frozen.clif unchanged from k23 seed")
+        k25_changed = set()
+        for rel in ["src/compiler.talma"] + [
+            f"lib/cmp/{p.name}" for p in sorted((k24 / "lib" / "cmp").glob("*.talma"))
+        ]:
+            cur = root / "current" / rel
+            old = k24 / rel
+            try:
+                if cur.read_bytes() != old.read_bytes():
+                    k25_changed.add(rel)
+            except OSError as exc:
+                fail(f"cannot compare k25 source/seed identity for {rel}: {exc}")
+        if k25_changed != {"lib/cmp/borrow.talma", "lib/cmp/rc.talma"}:
+            fail(f"k25 source allowlist changed files: {sorted(k25_changed)}")
+        if (root / "current" / "frozen.clif").read_bytes() == (k24 / "frozen.clif").read_bytes():
+            fail("current/frozen.clif unchanged from k24 seed")
 
     record_tokens = check_record(root)
     script_tokens = check_script(root)
     print(
         "INSTRUCTION COST POLICY OK: "
         f"record_sections={len(RECORD_SECTIONS)} record_tokens={record_tokens} "
-        f"script_tokens={script_tokens} no_threshold=ok no_ci_timing=ok source_changed=types,compiler"
+        f"script_tokens={script_tokens} no_threshold=ok no_ci_timing=ok source_changed=borrow,rc"
     )
 
 

@@ -31012,6 +31012,8 @@ function %D$$cmp_2fborrow$$sortBorrowSigs(i64) -> i64 tail {
     fn3 = %D$$cmp_2fborrow$$sigArrToList sig3
     sig4 = (i64) -> i64 tail
     fn4 = %D$$cmp_2fbase$$listNew sig4
+    sig5 = (i64) -> i64 system_v
+    fn5 = %free sig5
 block0(v0: i64):
     v1 = load.i64 v0
     v2 = iconst.i64 1
@@ -31030,7 +31032,59 @@ block2:
     v11 = call fn2(v7, v10, v1)
     v12 = iconst.i64 0
     v13 = call fn4(v1)
-    return_call fn3(v7, v12, v1, v13)
+    v14 = call fn3(v7, v12, v1, v13)
+    v15 = call fn5(v7)
+    return v14
+}
+
+function %D$$cmp_2fborrow$$freeBorrowSigs(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fborrow$$freeBorrowSigsGo sig0
+block0(v0: i64):
+    v1 = iconst.i64 0
+    v2 = load.i64 v0
+    return_call fn0(v0, v1, v2)
+}
+
+function %D$$cmp_2fborrow$$freeBorrowSigsGo(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %free sig0
+    sig1 = (i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fborrow$$freeBorrowSigsGo sig1
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = iconst.i64 16
+    v10 = iadd v3, v9
+    v11 = load.i64 v10
+    v12 = iconst.i64 8
+    v13 = imul v4, v12
+    v14 = iadd v11, v13
+    v15 = load.i64 v14
+    v16 = load.i64 v15+16
+    v17 = iconst.i64 0
+    v18 = icmp eq v16, v17
+    v19 = sextend.i64 v18
+    brif v19, block4, block5
+block4:
+    v20 = iconst.i64 0
+    jump block6(v20)
+block5:
+    v21 = call fn0(v16)
+    v22 = iconst.i64 0
+    jump block6(v22)
+block6(v23: i64):
+    v24 = call fn0(v15)
+    v25 = iconst.i64 1
+    v26 = iadd v4, v25
+    jump block1(v3, v26, v5)
 }
 
 function %D$$cmp_2fborrow$$buildBorrowSigsFix(i64, i64) -> i64 tail {
@@ -33381,8 +33435,10 @@ function %D$$cmp_2frc$$captureRewriteDefns(i64, i64) -> i64 tail {
     fn5 = %D$$cmp_2frc$$crwDefns sig5
     sig6 = (i64) -> i64 tail
     fn6 = %D$$cmp_2fbase$$listNew sig6
-    sig7 = (i64, i64, i64) -> i64 tail
-    fn7 = %v$$cmp_2ftypes$$Program sig7
+    sig7 = (i64) -> i64 tail
+    fn7 = %D$$cmp_2fborrow$$freeBorrowSigs sig7
+    sig8 = (i64, i64, i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$Program sig8
 block0(v0: i64, v1: i64):
     v2 = call fn0(v0)
     v3 = call fn1(v0)
@@ -33394,7 +33450,8 @@ block0(v0: i64, v1: i64):
     v9 = iconst.i64 16
     v10 = call fn6(v9)
     v11 = call fn5(v2, v7, v8, v10, v3, v4, v5, v1, v6)
-    return_call fn7(v3, v4, v11)
+    v12 = call fn7(v5)
+    return_call fn8(v3, v4, v11)
 }
 
 function %D$$cmp_2frc$$crwDefns(i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {

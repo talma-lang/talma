@@ -506,3 +506,56 @@ unreleased in family `raw_buf_list`. candidate 2 slice 2
 in `current/OWNERSHIP_RELEASE.md` with owner, trigger, and remaining-debt note;
 candidate 2 is not closed, and candidate 3 root-drop implementation has not
 started. `OUTCOME T-C3=not met` remains and no target is marked met.
+
+## talma_k25 borrow-signature release
+
+`talma_k25` rotates `talma_k24` into retained `tiers/talma_k24/` (80 files,
+copy identity 80/80, 80 pinned sha256 rows; 78 retained tiers), keeps 82 files
+in `current/`, and makes 2 changed compiler-source files versus
+`tiers/talma_k24/`: `current/lib/cmp/borrow.talma` (sha256
+`819f544af6dd7714d5ac56a7f0490a75500c0dd4d99cac1d5a1eabf2ad6fac9a`) adds the
+raw `free` extern, exports `freeBorrowSigs`, adds `freeBorrowSigs` and
+`freeBorrowSigsGo`, and frees the `arr` sort pointer array in `sortBorrowSigs`;
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`) calls
+`freeBorrowSigs borrows` in `captureRewriteDefns` after `crwDefns` returns and
+before the program returns. The other 16 `current/lib/cmp/*.talma` modules and
+`current/src/compiler.talma` are unchanged from `tiers/talma_k24/`.
+`current/frozen.clif` is 1359508 bytes sha256
+`a621f4bcf11fc5958e495d5e4cf9dc56e0ae54415c826815640b8964e4762b90`.
+
+The k23 caller, family, and size-class tables above remain the k23 historical
+record unchanged: `malloc=2478444 free=9296 live=2469148 requested_bytes=89205616
+freed_requested_bytes=7689232 live_requested_bytes=81516384`, 69 size classes,
+168 caller symbols, and `D$$cmp_2ftypes$$vEntry 55 3080`. The k24 section above
+remains unchanged as the k24 record. For k25, parent k24 self-compile heap
+attribution is `malloc=2480936 free=9354 live=2471582 requested_bytes=89288864
+freed_requested_bytes=7692632 live_requested_bytes=81596232` with rows
+`borrowSigEntry` 1221/39072, `buildBorrowSigsZero` 1131/30184, and
+`sortBorrowSigs` 1/9768. Child k25 self-compile heap attribution is
+`malloc=2484236 free=11714 live=2472522 requested_bytes=89395592
+freed_requested_bytes=7771896 live_requested_bytes=81623696` with 69 size
+classes, 164 caller symbols, `unknown_blocks=0 unknown_bytes=0`, and
+`t_c3_required_frees=2471522`.
+
+The three caller rows move to 0 blocks / 0 bytes: `borrowSigEntry`,
+`buildBorrowSigsZero`, and `sortBorrowSigs` all report 0 blocks / 0 bytes, and
+family `borrow_reuse_tables` moves from 2353/79024 to 0 blocks / 0 bytes.
+Cross-pair x1 reports `malloc=2480936 free=11707 live=2469229
+requested_bytes=89288864 freed_requested_bytes=7771656
+live_requested_bytes=81517208` with zero borrow rows; cross-pair x2 reports
+`malloc=2484236 free=9357 live=2474879 requested_bytes=89395592
+freed_requested_bytes=7692760 live_requested_bytes=81702832` with rows
+`borrowSigEntry` 1223/39136, `buildBorrowSigsZero` 1133/30216, and
+`sortBorrowSigs` 1/9784. The isolated current-source release is 2357/79136 and
+the isolated good-versus-fault moved-release delta is 2356/69352; these k25
+figures are measured by current/test/k25_release.py and current/test/k25_release_policy.py.
+
+Remaining debt: the two `listNew` list backings in `buildBorrowSigsFix` and
+`sortBorrowSigs` stay in family `raw_buf_list`; after the entry tuples are
+freed those backings contain stale element pointers, and no code reads them.
+Owner is the `raw_buf_list` process-lifetime owner contract; trigger is a later
+raw-buffer/list owner tier. candidate 2 slice 2 (`non-escaping transient
+builders` and escape analysis) remains explicitly deferred and is not closed;
+candidate 3 root-drop implementation has not started. `OUTCOME T-C3=not met`
+remains and no target is marked met.
