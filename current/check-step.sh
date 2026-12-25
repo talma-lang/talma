@@ -41468,6 +41468,9 @@ grep -Fq 'k26_doc_tokens=92' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs polic
 grep -Fq 'k25_doc_tokens=103' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy k25 token count differs"
 grep -Fq 'k24_doc_tokens=69' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy k24 token count differs"
 grep -Fq 'k23_doc_tokens=39' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy k23 token count differs"
+grep -Fq 'readme_current_tier=talma_k28' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy current-tier guard output differs"
+grep -Fq 'readme_retained_tiers=81' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy retained-tier guard output differs"
+grep -Fq 'readme_duplicate_tiers=0' "$SCRATCH/k28d_docs.out" || fail "(K28d) docs policy duplicate-tier guard output differs"
 policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k28d_bench.out" 2>&1 || fail "(K28d) compiler benchmark policy failed"
 policy_cache_cat "milestone_policy.py" > "$SCRATCH/k28d_ms.out" 2>&1 || fail "(K28d) milestone policy failed"
 policy_cache_cat "license_policy.py" > "$SCRATCH/k28d_license.out" 2>&1 || fail "(K28d) license policy failed"
@@ -41617,6 +41620,44 @@ assert n==1
 p.write_text(s2,encoding="utf-8")
 PYK28D8
 k28d_reject mutated_benchmark_cpu_frequency_malformed "$REPO/current/test/compiler_benchmark_policy.py" 'malformed cpu frequency value:'
+k28d_make_docs mutated_current_state_stale
+python3 - "$SCRATCH/k28d_mutated_current_state_stale/README.md" <<'PYK28D9'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='The current tier is `talma_k28`'
+assert old in s
+p.write_text(s.replace(old,'The current tier is `talma_k21`',1),encoding="utf-8")
+PYK28D9
+k28d_reject mutated_current_state_stale "$REPO/current/test/docs_policy.py" 'README Current state stale current-tier line: names `talma_k21` expected `talma_k28`'
+k28d_make_docs mutated_current_state_wrong_tier
+python3 - "$SCRATCH/k28d_mutated_current_state_wrong_tier/README.md" <<'PYK28D10'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='The current tier is `talma_k28`'
+assert old in s
+p.write_text(s.replace(old,'The current tier is `talma_k27`',1),encoding="utf-8")
+PYK28D10
+k28d_reject mutated_current_state_wrong_tier "$REPO/current/test/docs_policy.py" 'README Current state stale current-tier line: names `talma_k27` expected `talma_k28`'
+k28d_make_docs mutated_layout_duplicate_summary
+python3 - "$SCRATCH/k28d_mutated_layout_duplicate_summary/README.md" <<'PYK28D11'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='- `tiers/` holds the 81 previous retained tiers, each listed once: `tiers/talma_s1/`'
+assert old in s
+new='- `tiers/` holds the 81 previous retained tiers, each listed once: `tiers/talma_s1/`, `tiers/talma_s1/`'
+p.write_text(s.replace(old,new,1),encoding="utf-8")
+PYK28D11
+k28d_reject mutated_layout_duplicate_summary "$REPO/current/test/docs_policy.py" 'README Repository layout tiers summary list carries duplicate tier entry: tiers/talma_s1/'
+k28d_make_docs mutated_layout_duplicate_reference
+python3 - "$SCRATCH/k28d_mutated_layout_duplicate_reference/README.md" <<'PYK28D12'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='- Retained previous tiers under `tiers/`: `tiers/talma_s1/`'
+assert old in s
+new='- Retained previous tiers under `tiers/`: `tiers/talma_s1/`, `tiers/talma_s1/`'
+p.write_text(s.replace(old,new,1),encoding="utf-8")
+PYK28D12
+k28d_reject mutated_layout_duplicate_reference "$REPO/current/test/docs_policy.py" 'README Repository layout tiers reference list carries duplicate tier entry: tiers/talma_s1/'
 rm -rf "$SCRATCH/k28d_root_fault"; mkdir -p "$SCRATCH/k28d_root_fault/archive"
 cp "$REPO/README.md" "$SCRATCH/k28d_root_fault/README.md"; cp "$REPO/archive/README.md" "$SCRATCH/k28d_root_fault/archive/README.md"
 ln -s "$REPO/archive/tiers" "$SCRATCH/k28d_root_fault/archive/tiers"; ln -s "$REPO/archive/arcs" "$SCRATCH/k28d_root_fault/archive/arcs"
@@ -41631,6 +41672,6 @@ set +e; python3 -B "$REPO/tools/root_hygiene.py" --root "$SCRATCH/k28d_root_faul
 [ "$k28dr" -ne 0 ] || fail "(K28d fault root_k28_token) root hygiene accepted mutated k28 token"
 grep -Fq 'ROOT HYGIENE FAIL' "$SCRATCH/k28d_root_fault.out" || fail "(K28d fault root_k28_token) missing diagnostic"
 k28dfaults=$((k28dfaults+1))
-[ "$k28dfaults" -eq 9 ] || fail "(K28d) fault count is $k28dfaults expected 9"
-info "(K28d) all policies positive; rows=79 closure=3 F079 resolved F049/F070 carried with k28 evidence; tiers=81 arcs=5; current 88 files; K28a=11 K28b=11 K28c=5 K28d=9 faults; inherited fault counts preserved; $k28dfaults fault arms rejected ok"
+[ "$k28dfaults" -eq 13 ] || fail "(K28d) fault count is $k28dfaults expected 13"
+info "(K28d) all policies positive; rows=79 closure=3 F079 resolved F049/F070 carried with k28 evidence; tiers=81 arcs=5; current 88 files; K28a=11 K28b=11 K28c=5 K28d=13 faults; inherited fault counts preserved; $k28dfaults fault arms rejected ok"
 ok

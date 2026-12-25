@@ -19,6 +19,9 @@ README_SECTIONS = (
     "## Update rule",
 )
 
+README_CURRENT_TIER = "talma_k28"
+README_RETAINED_TIER_COUNT = 81
+
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
     "`arcs/compiler/ARC-CLOSURE.md`."
@@ -2897,6 +2900,67 @@ def check_k21_live_stale_docs(docs):
                 fail(f"{rel} carries {label}: {match.group(0)}")
 
 
+def readme_section(text, heading):
+    start = text.index(heading + "\n") + len(heading) + 1
+    end = text.find("\n## ", start)
+    return text[start:] if end == -1 else text[start:end]
+
+
+def check_readme_current_state(text):
+    current = readme_section(text, "## Current state")
+    matches = re.findall(r"(?i)\bthe current tier is `([a-z0-9_]+)`", text)
+    if not matches:
+        fail(f"README Current state missing current-tier line for `{README_CURRENT_TIER}`")
+    for tier in matches:
+        if tier != README_CURRENT_TIER:
+            fail(
+                f"README Current state stale current-tier line: names `{tier}` "
+                f"expected `{README_CURRENT_TIER}`"
+            )
+    if len(matches) != 1:
+        fail(f"README current-tier line count is {len(matches)} expected 1")
+    if not re.search(
+            rf"(?i)\bthe current tier is `{re.escape(README_CURRENT_TIER)}`", current):
+        fail(f"README Current state missing current-tier line for `{README_CURRENT_TIER}`")
+
+
+def check_readme_tier_lists(text):
+    layout = readme_section(text, "## Repository layout")
+    summary_lines = [
+        line for line in layout.splitlines()
+        if line.startswith("- `tiers/` holds the")
+    ]
+    if len(summary_lines) != 1:
+        fail(f"README Repository layout tiers summary list count is {len(summary_lines)} expected 1")
+    ref_start = layout.find("- Retained previous tiers under `tiers/`:")
+    if ref_start == -1:
+        fail("README Repository layout missing retained tiers reference list")
+    ref_end = layout.find("\n- ", ref_start)
+    ref_block = layout[ref_start:] if ref_end == -1 else layout[ref_start:ref_end]
+    seen_lists = {}
+    for label, block in (("summary", summary_lines[0]), ("reference", ref_block)):
+        entries = re.findall(r"tiers/talma_[A-Za-z0-9_]+/", block)
+        seen = set()
+        dups = []
+        for entry in entries:
+            if entry in seen and entry not in dups:
+                dups.append(entry)
+            seen.add(entry)
+        if dups:
+            fail(
+                f"README Repository layout tiers {label} list carries "
+                f"duplicate tier entry: {dups[0]}"
+            )
+        if len(seen) != README_RETAINED_TIER_COUNT:
+            fail(
+                f"README Repository layout tiers {label} list count is {len(seen)} "
+                f"expected {README_RETAINED_TIER_COUNT}"
+            )
+        seen_lists[label] = seen
+    if seen_lists["summary"] != seen_lists["reference"]:
+        fail("README Repository layout tiers summary and reference lists differ")
+
+
 def check_readme(root):
     text = read(root, "README.md")
     positions = []
@@ -2908,6 +2972,8 @@ def check_readme(root):
     if positions != sorted(positions):
         fail("README sections are not in required order")
     require_tokens("README", text, README_TOKENS)
+    check_readme_current_state(text)
+    check_readme_tier_lists(text)
     frag_count = text.count(README_X7_FRAGMENT)
     if frag_count != 1:
         fail(f"README x7 records fragment count is {frag_count} expected 1")
@@ -3075,7 +3141,10 @@ def main():
         f"k25_doc_tokens={len(K25_DOC_TOKENS)} "
         f"k26_doc_tokens={len(K26_DOC_TOKENS)} "
         f"k27_doc_tokens={len(K27_DOC_TOKENS)} "
-        f"k28_doc_tokens={len(K28_DOC_TOKENS)}"
+        f"k28_doc_tokens={len(K28_DOC_TOKENS)} "
+        f"readme_current_tier={README_CURRENT_TIER} "
+        f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
+        "readme_duplicate_tiers=0"
     )
 
 
