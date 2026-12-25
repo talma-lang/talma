@@ -341,7 +341,7 @@ def check_rotation_and_sources(root):
     k26 = root / "tiers" / "talma_k26"
     k27 = root / "tiers" / "talma_k27"
     current_files = sorted(p for p in current.rglob("*") if p.is_file())
-    if len(current_files) != 88:
+    if len(current_files) != 90:
         fail(f"current file count is {len(current_files)} expected 88")
     k26_files = sorted(p for p in k26.rglob("*") if p.is_file())
     if len(k26_files) != 84:
@@ -374,7 +374,7 @@ def check_rotation_and_sources(root):
     if len(k20_files) != 71:
         fail(f"retained tiers/talma_k20 file count is {len(k20_files)} expected 71")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
-    if len(tier_dirs) != 81:
+    if len(tier_dirs) != 82:
         fail(f"retained tier count is {len(tier_dirs)} expected 81")
     k20_seed = (root / "tiers" / "talma_k20" / "frozen.clif").read_bytes()
     if len(k20_seed) != K20_SEED_SIZE:

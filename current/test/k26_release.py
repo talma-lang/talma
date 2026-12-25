@@ -566,6 +566,26 @@ def build_report(root, args, scratch):
             text, _rc, _err = fut.result()
             heaps[tag] = parse_heap(text)
 
+    vg_pool = None
+    vg_futs = {}
+    if vg_available:
+        vg_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+        vg_futs["self"] = vg_pool.submit(
+            run_valgrind, scratch, "child_self", child_bin,
+            root / CHILD_LIB_REL, root / CHILD_SRC_REL)
+        vg_futs["k14_parent"] = vg_pool.submit(
+            run_valgrind, scratch, "k14_parent", k13_bin,
+            root / CHILD_LIB_REL, root / FIXED_INPUT_REL)
+        vg_futs["k14_child"] = vg_pool.submit(
+            run_valgrind, scratch, "k14_child", child_bin,
+            root / CHILD_LIB_REL, root / FIXED_INPUT_REL)
+        def _k29_reverted_vg():
+            reverted = build_reverted_k22(scratch, root, k21_bin)
+            return run_valgrind(
+                scratch, "reverted_k22", reverted, root / K22_LIB_REL,
+                root / K22_SRC_REL)
+        vg_futs["rev"] = vg_pool.submit(_k29_reverted_vg)
+
     parent_totals, parent_part, parent_rows, parent_callers = heaps["parent"]
     child_totals, child_part, child_rows, child_callers = heaps["child"]
     x1_totals, x1_part, x1_rows, x1_callers = heaps["x1"]
@@ -727,19 +747,11 @@ def build_report(root, args, scratch):
 
     # Valgrind --leak-check=no pins.
     if vg_available:
-        self_vg_rc, self_vg_errs, self_vg_ctx = run_valgrind(
-            scratch, "child_self", child_bin, root / CHILD_LIB_REL,
-            root / CHILD_SRC_REL)
-        k14_parent_rc, k14_parent_errs, k14_parent_ctx = run_valgrind(
-            scratch, "k14_parent", k13_bin, root / CHILD_LIB_REL,
-            root / FIXED_INPUT_REL)
-        k14_child_rc, k14_child_errs, k14_child_ctx = run_valgrind(
-            scratch, "k14_child", child_bin, root / CHILD_LIB_REL,
-            root / FIXED_INPUT_REL)
-        reverted_k22_bin = build_reverted_k22(scratch, root, k21_bin)
-        rev_rc, rev_errs, rev_ctx = run_valgrind(
-            scratch, "reverted_k22", reverted_k22_bin, root / K22_LIB_REL,
-            root / K22_SRC_REL)
+        self_vg_rc, self_vg_errs, self_vg_ctx = vg_futs["self"].result()
+        k14_parent_rc, k14_parent_errs, k14_parent_ctx = vg_futs["k14_parent"].result()
+        k14_child_rc, k14_child_errs, k14_child_ctx = vg_futs["k14_child"].result()
+        rev_rc, rev_errs, rev_ctx = vg_futs["rev"].result()
+        vg_pool.shutdown(wait=True)
     else:
         self_vg_errs = self_vg_ctx = None
         k14_parent_errs = k14_parent_ctx = None

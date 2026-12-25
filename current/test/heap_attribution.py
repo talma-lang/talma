@@ -813,6 +813,131 @@ def run_measurement(root, seed=None, lib=None, source=None, expected_emit=None):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def cache_input_digest(root, seed, lib, source, expected_emit):
+    h = hashlib.sha256()
+    for label, path in (("seed", seed), ("source", source),
+                        ("expected_emit", expected_emit if expected_emit is not None else seed)):
+        try:
+            rel = path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            rel = str(path.resolve())
+        h.update(label.encode()); h.update(b"\0"); h.update(rel.encode()); h.update(b"\0")
+        h.update(pathlib.Path(path).read_bytes())
+    for label, rel in (("driver", "current/test/multi_compile_driver.talma"),
+                       ("mark", "current/test/multi_compile_mark.c"),
+                       ("input", "current/test/k14_select_probe.talma")):
+        path = root / rel
+        h.update(label.encode()); h.update(b"\0")
+        if path.is_file():
+            h.update(rel.encode()); h.update(b"\0")
+            h.update(path.read_bytes())
+        else:
+            h.update(b"<absent>")
+    for lp in sorted(p for p in lib.glob("cmp/*.talma") if p.is_file()):
+        h.update(lp.name.encode()); h.update(b"\0"); h.update(lp.read_bytes())
+    return h.hexdigest()
+
+
+def cache_paths(cache_dir, digest):
+    base = pathlib.Path(cache_dir)
+    return base / (digest + ".txt"), base / (digest + ".meta")
+
+
+def cache_meta_text(digest, report):
+    return (
+        f"key={digest}\n"
+        f"report_sha256={hashlib.sha256(report.encode('utf-8')).hexdigest()}\n"
+    )
+
+
+def load_cached_report(cache_dir, digest):
+    txt, meta = cache_paths(cache_dir, digest)
+    if not txt.is_file() or not meta.is_file():
+        return None
+    try:
+        report = txt.read_text(encoding="utf-8")
+        meta_lines = meta.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    if f"key={digest}" not in meta_lines:
+        return None
+    sha_line = "report_sha256=" + hashlib.sha256(report.encode("utf-8")).hexdigest()
+    if sha_line not in meta_lines:
+        return None
+    try:
+        validate_report_text(report)
+    except AttrError:
+        return None
+    return report
+
+
+def store_cached_report(cache_dir, digest, report):
+    txt, meta = cache_paths(cache_dir, digest)
+    txt.parent.mkdir(parents=True, exist_ok=True)
+    suffix = f".tmp.{os.getpid()}.{secrets.token_hex(4)}"
+    tmp_txt = txt.with_name(txt.name + suffix)
+    tmp_meta = meta.with_name(meta.name + suffix)
+    tmp_txt.write_text(report, encoding="utf-8")
+    tmp_meta.write_text(cache_meta_text(digest, report), encoding="utf-8")
+    os.replace(tmp_txt, txt)
+    os.replace(tmp_meta, meta)
+
+
+def cache_selftest(root, seed, lib, source, expected_emit, args):
+    cache_dir = pathlib.Path(args.cache_dir)
+    if cache_dir.exists():
+        shutil.rmtree(cache_dir)
+    cache_dir.mkdir(parents=True)
+    report = pathlib.Path(args.report_file).read_text(encoding="utf-8")
+    other = pathlib.Path(args.other_report_file).read_text(encoding="utf-8")
+    validate_report_text(report)
+    validate_report_text(other)
+    if report == other:
+        raise AttrError("cache selftest reports are identical")
+    digest = cache_input_digest(root, seed, lib, source, expected_emit)
+    if load_cached_report(cache_dir, digest) is not None:
+        raise AttrError("cache selftest expected an empty-cache miss")
+    store_cached_report(cache_dir, digest, report)
+    hit = load_cached_report(cache_dir, digest)
+    if hit != report:
+        raise AttrError("cache selftest hit differs from stored report")
+    txt, meta = cache_paths(cache_dir, digest)
+    meta_text = meta.read_text(encoding="utf-8")
+    txt.write_text(report[: max(1, len(report) // 4)], encoding="utf-8")
+    if load_cached_report(cache_dir, digest) is not None:
+        raise AttrError("cache selftest accepted truncated report")
+    txt.write_text(other, encoding="utf-8")
+    if load_cached_report(cache_dir, digest) is not None:
+        raise AttrError("cache selftest accepted cross-input report")
+    txt.write_text(report, encoding="utf-8")
+    meta.write_text(meta_text.replace("report_sha256=", "report_sha256=0"), encoding="utf-8")
+    if load_cached_report(cache_dir, digest) is not None:
+        raise AttrError("cache selftest accepted mismatched meta digest")
+    other_digest = hashlib.sha256(b"other-input").hexdigest()
+    txt.write_text(other, encoding="utf-8")
+    meta.write_text(cache_meta_text(other_digest, other), encoding="utf-8")
+    if load_cached_report(cache_dir, digest) is not None:
+        raise AttrError("cache selftest accepted cross-input key entry")
+    store_cached_report(cache_dir, digest, report)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [pool.submit(store_cached_report, cache_dir, digest, report)
+                for _ in range(8)]
+        for fut in futs:
+            fut.result()
+    if load_cached_report(cache_dir, digest) != report:
+        raise AttrError("cache selftest concurrent write corrupted entry")
+    leftovers = list(cache_dir.glob("*.tmp.*"))
+    if leftovers:
+        raise AttrError("cache selftest left temporary files")
+    print(
+        "HEAP CACHE SELFTEST OK: "
+        f"digest={digest} miss=ok hit=ok stale_rejected=ok "
+        "poison_rejected=ok digest_rejected=ok key_rejected=ok concurrent=ok"
+    )
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="talma_k21 deterministic exit-heap attribution helper"
@@ -827,6 +952,11 @@ def main():
                     help="write the rendered report to this path as well as stdout")
     ap.add_argument("--validate-report", default=None,
                     help="validate a rendered attribution report file without measuring")
+    ap.add_argument("--cache-selftest", action="store_true",
+                    help="exercise cache miss/hit/stale/poison/concurrency without measuring")
+    ap.add_argument("--cache-dir", default=None)
+    ap.add_argument("--report-file", default=None)
+    ap.add_argument("--other-report-file", default=None)
     args = ap.parse_args()
     if args.validate_report:
         path = pathlib.Path(args.validate_report)
@@ -859,32 +989,25 @@ def main():
     lib = resolve(args.lib)
     source = resolve(args.source)
     expected_emit = resolve(args.expected_emit) if args.expected_emit is not None else None
+    if args.cache_selftest:
+        if not args.cache_dir or not args.report_file or not args.other_report_file:
+            print("HEAP CACHE SELFTEST FAIL: missing cache-selftest arguments")
+            return 1
+        try:
+            return cache_selftest(root, seed, lib, source, expected_emit, args)
+        except (AttrError, OSError) as exc:
+            print(f"HEAP CACHE SELFTEST FAIL: {exc}")
+            return 1
     cache_dir = os.environ.get("TALMA_HEAP_CACHE_DIR", "")
-    cache_file = None
+    cache_digest = None
     if cache_dir:
-        h = hashlib.sha256()
-        for label, path in (("seed", seed), ("source", source),
-                            ("expected_emit", expected_emit if expected_emit is not None else seed)):
-            try:
-                rel = path.resolve().relative_to(root).as_posix()
-            except ValueError:
-                rel = str(path.resolve())
-            h.update(label.encode()); h.update(b"\0"); h.update(rel.encode()); h.update(b"\0")
-            h.update(pathlib.Path(path).read_bytes())
-        for lp in sorted(p for p in lib.glob("cmp/*.talma") if p.is_file()):
-            h.update(lp.name.encode()); h.update(b"\0"); h.update(lp.read_bytes())
-        cache_file = pathlib.Path(cache_dir) / (h.hexdigest() + ".txt")
-        if cache_file.is_file():
-            report = cache_file.read_text(encoding="utf-8")
-            try:
-                validate_report_text(report)
-            except AttrError:
-                cache_file = None
-            else:
-                if args.out:
-                    pathlib.Path(args.out).write_text(report, encoding="utf-8")
-                sys.stdout.write(report)
-                return 0
+        cache_digest = cache_input_digest(root, seed, lib, source, expected_emit)
+        report = load_cached_report(cache_dir, cache_digest)
+        if report is not None:
+            if args.out:
+                pathlib.Path(args.out).write_text(report, encoding="utf-8")
+            sys.stdout.write(report)
+            return 0
     try:
         report = run_measurement(
             root, seed, lib, source, expected_emit,
@@ -897,11 +1020,8 @@ def main():
     except AttrError as exc:
         print(f"HEAP ATTRIBUTION FAIL: {exc}", file=sys.stderr)
         return 1
-    if cache_file is not None:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_file.with_suffix(".tmp")
-        tmp.write_text(report, encoding="utf-8")
-        tmp.replace(cache_file)
+    if cache_dir and cache_digest is not None:
+        store_cached_report(cache_dir, cache_digest, report)
     if args.out:
         pathlib.Path(args.out).write_text(report, encoding="utf-8")
     sys.stdout.write(report)

@@ -42,8 +42,8 @@ K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 88
-RETAINED_TIER_COUNT = 81
+CURRENT_FILE_COUNT = 90
+RETAINED_TIER_COUNT = 82
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
@@ -150,6 +150,7 @@ CURRENT_FILES = (
     'BUFFER_RELEASE_PROPOSAL.md',
     'COMPILER_BENCHMARK.md',
     'FREEZE_READINESS.md',
+    'GATE_COST.md',
     'INSTRUCTION_COST.md',
     'INVALID_READ_TRIAGE.md',
     'LIVE_HEAP_CLASSIFICATION.md',
@@ -223,6 +224,7 @@ CURRENT_FILES = (
     'test/k27_release_policy.py',
     'test/k28_release.py',
     'test/k28_release_policy.py',
+    'test/k29_gate_cost_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -611,7 +613,9 @@ def check_rotation_and_sources(root):
                                if f not in ("test/k27_release.py",
                                             "test/k27_release_policy.py",
                                             "test/k28_release.py",
-                                            "test/k28_release_policy.py"))
+                                            "test/k28_release_policy.py",
+                                            "GATE_COST.md",
+                                            "test/k29_gate_cost_policy.py"))
     if tuple(k26_files) != expected_k26_files:
         fail("tiers/talma_k26 exact file list differs")
     k26_seed = (k26 / "frozen.clif").read_bytes()
@@ -626,7 +630,9 @@ def check_rotation_and_sources(root):
         fail(f"tiers/talma_k27 file count is {len(k27_files)} expected {K27_FILE_COUNT}")
     expected_k27_files = tuple(f for f in CURRENT_FILES
                                if f not in ("test/k28_release.py",
-                                            "test/k28_release_policy.py"))
+                                            "test/k28_release_policy.py",
+                                            "GATE_COST.md",
+                                            "test/k29_gate_cost_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()
@@ -979,7 +985,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=borrow unchanged_cmp=16 "
-        "k25_files=82 k25_pins=82 k26_files=84 current_files=86 retained_tiers=80 "
+        "k25_files=82 k25_pins=82 k26_files=84 current_files=90 retained_tiers=82 "
         "seed=1359982 release=4/26216 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k28.
+"""Static pre-application performance milestone policy checker for talma_k29.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -862,6 +862,53 @@ K28_CORE_TOKENS = (
     'no CI timing assertion',
 )
 K28_MILESTONE_TOKENS = K28_CORE_TOKENS
+K29_CORE_TOKENS = (
+    'talma_k29',
+    'tiers/talma_k28/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '82 retained tiers',
+    '90 files',
+    '0 changed compiler-source files',
+    'unchanged seed',
+    'current/GATE_COST.md',
+    'current/test/k29_gate_cost_policy.py',
+    'GATE COST POLICY OK',
+    'K29a',
+    'K29b',
+    'K29c',
+    'K29d',
+    '1360245',
+    'fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7',
+    '1358847',
+    'b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5',
+    'current/lib/cmp/loader.talma',
+    '399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728',
+    '19 compiler source files',
+    '18 `current/lib/cmp/*.talma` modules',
+    '17 `current/lib/cmp/*.talma` modules',
+    'warm assembler target reuse',
+    'bounded parallel release-runner group',
+    'validated heap and multi-compile cache',
+    'immutable-report Valgrind pin reuse',
+    'no compiler pass or translation rule changed',
+    'timing record only',
+    'no timing threshold',
+    'no CI timing assertion',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-C3 is not met',
+    'no target is marked met',
+)
+K29_MILESTONE_TOKENS = K29_CORE_TOKENS
+K29_BASELINE_TOKENS = K29_CORE_TOKENS
+K29_PROGRESS_TOKENS = K29_CORE_TOKENS
+K29_RECORD_TOKENS = K29_CORE_TOKENS
 K28_BASELINE_TOKENS = K28_CORE_TOKENS
 K28_PROGRESS_TOKENS = K28_CORE_TOKENS
 K28_RECORD_TOKENS = K28_CORE_TOKENS
@@ -1833,6 +1880,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K26_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K27_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K28_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K29_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1857,6 +1905,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K26_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K27_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K28_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K29_BASELINE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1881,6 +1930,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K26_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K27_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K28_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K29_PROGRESS_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -1907,6 +1957,7 @@ def main():
         require_tokens(rel, text, K26_RECORD_TOKENS)
         require_tokens(rel, text, K27_RECORD_TOKENS)
         require_tokens(rel, text, K28_RECORD_TOKENS)
+        require_tokens(rel, text, K29_RECORD_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
@@ -2068,6 +2119,10 @@ def main():
             "candidate 2 slice 2", "explicitly deferred",
             "candidate 3 root-drop implementation has not started",
             "no target is marked met", "T-C3 is not met",
+            "talma_k29", "current/GATE_COST.md",
+            "current/test/k29_gate_cost_policy.py", "K29a", "K29b", "K29c", "K29d",
+            "82 retained tiers", "90 files", "0 changed compiler-source files",
+            "no timing threshold", "no CI timing assertion",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing carried token: {token}")

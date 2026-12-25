@@ -763,6 +763,26 @@ def build_report(root, args, scratch):
             x2_totals["live_requested_bytes"] - rel_bytes):
         raise ReleaseError("x2/child live requested byte delta differs from release bytes")
 
+    vg_pool = None
+    vg_futs = {}
+    if vg_available:
+        vg_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+        vg_futs["self"] = vg_pool.submit(
+            run_valgrind, scratch, "child_self", child_bin,
+            root / CHILD_LIB_REL, root / CHILD_SRC_REL)
+        vg_futs["stdin"] = vg_pool.submit(
+            run_valgrind_stdin, scratch, "child_stdin", child_bin,
+            root / CHILD_LIB_REL, root / FIXED_INPUT_REL)
+        if reuse_pins is None:
+            vg_futs["k14"] = vg_pool.submit(
+                run_valgrind, scratch, "k14_parent", k13_bin,
+                root / CHILD_LIB_REL, root / FIXED_INPUT_REL)
+            def _k29_reverted_vg():
+                reverted = build_reverted_k22(scratch, root, k21_bin)
+                return run_valgrind(
+                    scratch, "reverted_k22", reverted, root / K22_LIB_REL,
+                    root / K22_SRC_REL)
+            vg_futs["rev"] = vg_pool.submit(_k29_reverted_vg)
     fault_results = {}
     fault_clifs = {}
     fault_bins = {}
@@ -969,23 +989,15 @@ def build_report(root, args, scratch):
 
     # Valgrind --leak-check=no pins.
     if vg_available:
-        self_vg_rc, self_vg_errs, self_vg_ctx = run_valgrind(
-            scratch, "child_self", child_bin, root / CHILD_LIB_REL,
-            root / CHILD_SRC_REL)
-        stdin_vg_rc, stdin_vg_errs, stdin_vg_ctx = run_valgrind_stdin(
-            scratch, "child_stdin", child_bin, root / CHILD_LIB_REL,
-            root / FIXED_INPUT_REL)
+        self_vg_rc, self_vg_errs, self_vg_ctx = vg_futs["self"].result()
+        stdin_vg_rc, stdin_vg_errs, stdin_vg_ctx = vg_futs["stdin"].result()
         if reuse_pins is not None:
             k14_parent_errs, k14_parent_ctx = reuse_pins[0]
             rev_errs, rev_ctx = reuse_pins[1]
         else:
-            k14_parent_rc, k14_parent_errs, k14_parent_ctx = run_valgrind(
-                scratch, "k14_parent", k13_bin, root / CHILD_LIB_REL,
-                root / FIXED_INPUT_REL)
-            reverted_k22_bin = build_reverted_k22(scratch, root, k21_bin)
-            rev_rc, rev_errs, rev_ctx = run_valgrind(
-                scratch, "reverted_k22", reverted_k22_bin, root / K22_LIB_REL,
-                root / K22_SRC_REL)
+            k14_parent_rc, k14_parent_errs, k14_parent_ctx = vg_futs["k14"].result()
+            rev_rc, rev_errs, rev_ctx = vg_futs["rev"].result()
+        vg_pool.shutdown(wait=True)
     else:
         self_vg_errs = self_vg_ctx = None
         stdin_vg_errs = stdin_vg_ctx = None

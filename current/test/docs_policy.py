@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k28 tier.
+"""Static documentation policy checker for the talma_k29 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k28"
-README_RETAINED_TIER_COUNT = 81
+README_CURRENT_TIER = "talma_k29"
+README_RETAINED_TIER_COUNT = 82
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -2749,6 +2749,49 @@ K28_DOC_TOKENS = (
     'no timing threshold',
     'no CI timing assertion',
 )
+K29_DOC_TOKENS = (
+    'talma_k29',
+    'tiers/talma_k28/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '82 retained tiers',
+    '90 files',
+    '0 changed compiler-source files',
+    'unchanged seed',
+    'current/GATE_COST.md',
+    'current/test/k29_gate_cost_policy.py',
+    'GATE COST POLICY OK',
+    'K29a',
+    'K29b',
+    'K29c',
+    'K29d',
+    '1360245',
+    'fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7',
+    '1358847',
+    'b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5',
+    'current/lib/cmp/loader.talma',
+    '399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728',
+    '19 compiler source files',
+    '18 `current/lib/cmp/*.talma` modules',
+    '17 `current/lib/cmp/*.talma` modules',
+    'warm assembler target reuse',
+    'bounded parallel release-runner group',
+    'validated heap and multi-compile cache',
+    'immutable-report Valgrind pin reuse',
+    'no compiler pass or translation rule changed',
+    'timing record only',
+    'no timing threshold',
+    'no CI timing assertion',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-C3 is not met',
+    'no target is marked met',
+)
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3061,12 +3104,14 @@ def main():
             require_tokens(label, text, K26_DOC_TOKENS)
             require_tokens(label, text, K27_DOC_TOKENS)
             require_tokens(label, text, K28_DOC_TOKENS)
+            require_tokens(label, text, K29_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K26_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K27_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K28_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K29_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3143,6 +3188,7 @@ def main():
         f"k26_doc_tokens={len(K26_DOC_TOKENS)} "
         f"k27_doc_tokens={len(K27_DOC_TOKENS)} "
         f"k28_doc_tokens={len(K28_DOC_TOKENS)} "
+        f"k29_doc_tokens={len(K29_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

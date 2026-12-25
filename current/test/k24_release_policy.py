@@ -40,8 +40,8 @@ K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 88
-RETAINED_TIER_COUNT = 81
+CURRENT_FILE_COUNT = 90
+RETAINED_TIER_COUNT = 82
 K25_SEED_SIZE = 1359508
 K25_SEED_SHA = "a621f4bcf11fc5958e495d5e4cf9dc56e0ae54415c826815640b8964e4762b90"
 K26_SEED_SIZE = 1359822
@@ -149,6 +149,7 @@ CURRENT_FILES = (
     'BUFFER_RELEASE_PROPOSAL.md',
     'COMPILER_BENCHMARK.md',
     'FREEZE_READINESS.md',
+    'GATE_COST.md',
     'INSTRUCTION_COST.md',
     'INVALID_READ_TRIAGE.md',
     'LIVE_HEAP_CLASSIFICATION.md',
@@ -222,6 +223,7 @@ CURRENT_FILES = (
     'test/k27_release_policy.py',
     'test/k28_release.py',
     'test/k28_release_policy.py',
+    'test/k29_gate_cost_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -890,7 +892,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "deferral=explicit candidate2_slice2=deferred candidate3=not_started "
         "allowlist=2 changed=types,compiler unchanged_cmp=17 "
-        "k23_files=78 k23_pins=78 current_files=86 retained_tiers=80 "
+        "k23_files=78 k23_pins=78 current_files=90 retained_tiers=82 "
         "seed=1358090 release=55/3080 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

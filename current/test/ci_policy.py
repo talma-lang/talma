@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Policy checker for the talma_k1 CI workflow."""
 
+import pathlib
 import re
 import sys
 
@@ -378,11 +379,15 @@ def check_job(job, entries):
 
 
 def main():
-    if len(sys.argv) != 2:
-        fail("usage: ci_policy.py <workflow>")
-    path = sys.argv[1]
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--root":
+        path = pathlib.Path(args[1]) / ".github" / "workflows" / "ci.yml"
+    elif len(args) == 1 and not args[0].startswith("-"):
+        path = pathlib.Path(args[0])
+    else:
+        fail("usage: ci_policy.py [--root <root>] | <workflow>")
     try:
-        text = open(path, encoding="utf-8").read()
+        text = path.read_text(encoding="utf-8")
     except OSError as exc:
         fail(f"cannot read {path}: {exc}")
 
