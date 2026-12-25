@@ -308,10 +308,13 @@ against the 1100 s observation, 983 against the latest PR observation 1012 s,
 and 848 against the main-merge observation 877 s. The earlier passing run at
 `442.53 s` gives `k31_local_delta=-18.54` and projection
 `1139 + ceil(-18.54 * 2.3) = 1097`; the `446.55 s` run gives
-`k31_local_delta=-14.52` and projection `1106`, and the final acceptance run
-at `real 441.46 s` gives `k31_local_delta=-19.61` and projection
+`k31_local_delta=-14.52` and projection `1106`, and the run on head
+`aeedabc` at `real 441.46 s` gives `k31_local_delta=-19.61` and projection
 `1139 + ceil(-19.61 * 2.3) = 1094` (1055 against 1100 s, 967 against 1012 s,
-and 832 against 877 s). The post-K26c release-runner group measured
+and 832 against 877 s). The full-gate run on current head `2870281` at
+`real 442.25 s` gives `k31_local_delta=-18.82` and projection
+`1139 + ceil(-18.82 * 2.3) = 1139 - 43 = 1096` (1057 against 1100 s, 969
+against 1012 s, and 834 against 877 s). The post-K26c release-runner group measured
 K27c 21.76 s, K28c 17.29 s, K30c 17.39 s, and K31c 16.90 s wall for a serial
 sum of 73.35 s against a 21.76 s group wall, saving
 `k31_parallel_groups_saved=51.59` seconds; the standalone K31 runner measured
