@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k27 tier.
+"""Static documentation policy checker for the talma_k28 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -2642,6 +2642,110 @@ K27_DOC_TOKENS = (
     'F070', 'carried', 'F079', 'resolved', 'K27a', 'K27b', 'K27c', 'K27d',
     'no timing threshold', 'no CI timing assertion',
 )
+K28_DOC_TOKENS = (
+    'talma_k28',
+    'tiers/talma_k27/',
+    'copy identity 86/86',
+    '86 pinned sha256 rows',
+    '81 retained tiers',
+    '88 files',
+    '1 changed compiler-source file',
+    '18 `current/lib/cmp/*.talma` modules',
+    '17 `current/lib/cmp/*.talma` modules',
+    '19 compiler source files',
+    'current/lib/cmp/loader.talma',
+    '399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728',
+    'current/lib/cmp/base.talma',
+    'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54',
+    'current/lib/cmp/borrow.talma',
+    '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77',
+    'current/lib/cmp/rc.talma',
+    'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0',
+    'current/src/compiler.talma',
+    'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c',
+    'current/test/k28_release.py',
+    'current/test/k28_release_policy.py',
+    'K28 RELEASE OK',
+    'K28 RELEASE POLICY OK',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    '1360245',
+    'fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7',
+    '1358847',
+    'b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5',
+    '2486446',
+    '11738',
+    '2474708',
+    '89470584',
+    '7798448',
+    '81672136',
+    '2488148',
+    '11777',
+    '2476371',
+    '89532712',
+    '7799496',
+    '81733216',
+    '11775',
+    '2474671',
+    '7799336',
+    '81671248',
+    '11740',
+    '2476408',
+    '7798608',
+    '81734104',
+    'mlTryReadZ',
+    'mlLoadProgram',
+    '37/888',
+    '0/0',
+    '19/456',
+    '18/432',
+    '1/24',
+    '0 blocks / 0 bytes',
+    'loader_records',
+    'raw_buf_list',
+    'stale element pointers',
+    '`raw_buf_list` process-lifetime owner contract',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985',
+    '15441',
+    '19/2',
+    '38/6',
+    '21 errors from 5 contexts',
+    '30811 errors from 52 contexts',
+    '0 errors from 0 contexts',
+    'leak-check trigger',
+    '--leak-check=no',
+    'single-input limitation',
+    'current/test/k14_select_probe.talma',
+    'fault_per_cycle_malloc_equality=yes',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    '0.188849',
+    '0.172731',
+    '-8.53%',
+    '+21312.73%',
+    'self-compile free',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'K28a',
+    'K28b',
+    'K28c',
+    'K28d',
+    'no timing threshold',
+    'no CI timing assertion',
+)
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -2892,11 +2996,13 @@ def main():
             require_tokens(label, text, K25_DOC_TOKENS)
             require_tokens(label, text, K26_DOC_TOKENS)
             require_tokens(label, text, K27_DOC_TOKENS)
+            require_tokens(label, text, K28_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K26_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K27_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K28_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -2968,7 +3074,8 @@ def main():
         f"k24_doc_tokens={len(K24_DOC_TOKENS)} "
         f"k25_doc_tokens={len(K25_DOC_TOKENS)} "
         f"k26_doc_tokens={len(K26_DOC_TOKENS)} "
-        f"k27_doc_tokens={len(K27_DOC_TOKENS)}"
+        f"k27_doc_tokens={len(K27_DOC_TOKENS)} "
+        f"k28_doc_tokens={len(K28_DOC_TOKENS)}"
     )
 
 

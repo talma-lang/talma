@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k22 invalid-read triage and guard fix under talma_k27.
+"""Static policy checker for the talma_k22 invalid-read triage and guard fix under talma_k28.
 
 Checks the triage record current/INVALID_READ_TRIAGE.md, the three-module
 compiler source allowlist against retained tiers/talma_k21/ (borrow, rc, reuse
@@ -35,8 +35,9 @@ K23_FILE_COUNT = 78
 K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
 K26_FILE_COUNT = 84
-CURRENT_FILE_COUNT = 86
-TIER_COUNT = 80
+K27_FILE_COUNT = 86
+CURRENT_FILE_COUNT = 88
+TIER_COUNT = 81
 K24_SEED_SIZE = 1358090
 K24_SEED_SHA = "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1"
 K24_TYPES_SHA = "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16"
@@ -51,6 +52,9 @@ K26_BORROW_SHA = "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
+K28_SEED_SIZE = 1360245
+K28_SEED_SHA = "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7"
+K28_LOADER_SHA = "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728"
 
 COMPILER_SHA = "12b77b61f6995e46ec1acebaaf2e7afd9e27be43bfed39e1d8405b25914e15f7"
 LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
@@ -332,6 +336,40 @@ FINDINGS_TOKENS = (
     'candidate 2 slice 2', 'explicitly deferred',
     'candidate 3 root-drop implementation has not started', 'no target is marked met',
     'T-C3 is not met',
+    'talma_k28',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k28_release.py',
+    'current/test/k28_release_policy.py',
+    '2486446',
+    '11738',
+    '2474708',
+    '89470584',
+    '7798448',
+    '81672136',
+    '2488148',
+    '11777',
+    '2476371',
+    '89532712',
+    '7799496',
+    '81733216',
+    '37/888',
+    '0/0',
+    '19/456',
+    '18/432',
+    '1/24',
+    '0 blocks / 0 bytes',
+    '1360245',
+    '88 files',
+    '81 retained tiers',
+    '1 changed compiler-source file',
+    'current/lib/cmp/loader.talma',
+    '399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728',
+    'candidate 2 slice 2',
+    'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no target is marked met',
+    'T-C3 is not met',
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -418,6 +456,13 @@ def check_rotation_and_sources(root):
     k26_seed = (k26 / "frozen.clif").read_bytes()
     if len(k26_seed) != K26_SEED_SIZE or hashlib.sha256(k26_seed).hexdigest() != K26_SEED_SHA:
         fail("retained k26 seed identity differs from recorded k26 seed")
+    k27 = root / "tiers" / "talma_k27"
+    k27_files = sorted(p for p in k27.rglob("*") if p.is_file())
+    if len(k27_files) != K27_FILE_COUNT:
+        fail(f"retained tiers/talma_k27 file count is {len(k27_files)} expected {K27_FILE_COUNT}")
+    k27_seed = (k27 / "frozen.clif").read_bytes()
+    if len(k27_seed) != K27_SEED_SIZE or hashlib.sha256(k27_seed).hexdigest() != K27_SEED_SHA:
+        fail("retained k27 seed identity differs from recorded k27 seed")
     tier_dirs = sorted(p for p in (root / "tiers").iterdir() if p.is_dir())
     if len(tier_dirs) != TIER_COUNT:
         fail(f"retained tier count is {len(tier_dirs)} expected {TIER_COUNT}")
@@ -443,8 +488,8 @@ def check_rotation_and_sources(root):
     if len(k25_seed) != K25_SEED_SIZE or hashlib.sha256(k25_seed).hexdigest() != K25_SEED_SHA:
         fail("retained k25 seed identity differs from recorded k25 seed")
     seed = (current / "frozen.clif").read_bytes()
-    if len(seed) != K27_SEED_SIZE or hashlib.sha256(seed).hexdigest() != K27_SEED_SHA:
-        fail("current/frozen.clif differs from recorded k27 seed")
+    if len(seed) != K28_SEED_SIZE or hashlib.sha256(seed).hexdigest() != K28_SEED_SHA:
+        fail("current/frozen.clif differs from recorded k28 seed")
     cmp_modules = sorted((k22 / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != 18:
         fail(f"tiers/talma_k22/lib/cmp module count is {len(cmp_modules)} expected 18")
@@ -515,12 +560,19 @@ def check_rotation_and_sources(root):
     if k26_changed != {"lib/cmp/borrow.talma": K26_BORROW_SHA}:
         fail(f"k26 source allowlist changed files: {sorted(k26_changed)}")
     k27_changed = {
-        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        rel: hashlib.sha256((k27 / rel).read_bytes()).hexdigest()
         for rel in expected
-        if (current / rel).read_bytes() != (k26 / rel).read_bytes()
+        if (k27 / rel).read_bytes() != (k26 / rel).read_bytes()
     }
     if k27_changed != {"lib/cmp/loader.talma": K27_LOADER_SHA}:
         fail(f"k27 source allowlist changed files: {sorted(k27_changed)}")
+    k28_changed = {
+        rel: hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        for rel in expected
+        if (current / rel).read_bytes() != (k27 / rel).read_bytes()
+    }
+    if k28_changed != {"lib/cmp/loader.talma": K28_LOADER_SHA}:
+        fail(f"k28 source allowlist changed files: {sorted(k28_changed)}")
 
 
 def check_guard_shapes(root):

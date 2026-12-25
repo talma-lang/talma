@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Before/after release evidence for the talma_k27 readAll tuple release.
 
-Measures the retained k26 parent and current k27 child self-compile heap
+Measures the retained k26 parent and retained k27 child self-compile heap
 attribution, both cross-pairs, three isolated good-versus-fault same-input
 deltas built from scratch copies of current source with the k26 parent seed,
 fixed-input multi-compile parent/child/three fault series, the stdin call-site
@@ -34,10 +34,10 @@ PARENT_SEED_REL = "tiers/talma_k26/frozen.clif"
 PARENT_LIB_REL = "tiers/talma_k26/lib"
 PARENT_SRC_REL = "tiers/talma_k26/src/compiler.talma"
 PARENT_DRIVER_REL = "tiers/talma_k26/test/multi_compile_driver.talma"
-CHILD_SEED_REL = "current/frozen.clif"
-CHILD_LIB_REL = "current/lib"
-CHILD_SRC_REL = "current/src/compiler.talma"
-CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
+CHILD_SEED_REL = "tiers/talma_k27/frozen.clif"
+CHILD_LIB_REL = "tiers/talma_k27/lib"
+CHILD_SRC_REL = "tiers/talma_k27/src/compiler.talma"
+CHILD_DRIVER_REL = "tiers/talma_k27/test/multi_compile_driver.talma"
 K22_LIB_REL = "tiers/talma_k22/lib"
 K22_SRC_REL = "tiers/talma_k22/src/compiler.talma"
 K21_SEED_REL = "tiers/talma_k21/frozen.clif"
@@ -497,7 +497,7 @@ FILE_BEFORE_READ_BLOCK = """        (let pair (readAll fd)
 
 def make_fault_tree(scratch, root, name):
     tree = scratch / f"fault_{name}"
-    copy_tree(root / "current", tree)
+    copy_tree(root / "tiers" / "talma_k27", tree)
     loader_path = tree / "lib" / "cmp" / "loader.talma"
     text = loader_path.read_text(encoding="utf-8")
     if FILE_RELEASE_BLOCK not in text:
