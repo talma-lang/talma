@@ -1914,7 +1914,7 @@ transient-builder escape analysis or an explicit raw owner-handle contract for
 candidate 2 slice 2.
 
 Remaining-debt note: the `mlTryReadZ` result tuple is released at both consumer
-paths and the `loader_records` row is 0 blocks / 0 bytes; `mlLoadProgram`
+paths and the `mlTryReadZ` row is 0 blocks / 0 bytes; `mlLoadProgram`
 4-tuples, `mlAlloc` records, `mlPair`, `mlLoadModule` return records, other
 `loader_records`, the rest of `raw_buf_list`, `raw_tuple_scratch`, `other_raw`,
 residual tuples, and ADT families remain open with owner and trigger recorded;
