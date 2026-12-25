@@ -2972,8 +2972,6 @@ def check_readme(root):
     if positions != sorted(positions):
         fail("README sections are not in required order")
     require_tokens("README", text, README_TOKENS)
-    check_readme_current_state(text)
-    check_readme_tier_lists(text)
     frag_count = text.count(README_X7_FRAGMENT)
     if frag_count != 1:
         fail(f"README x7 records fragment count is {frag_count} expected 1")
@@ -3063,6 +3061,9 @@ def main():
             require_tokens(label, text, K26_DOC_TOKENS)
             require_tokens(label, text, K27_DOC_TOKENS)
             require_tokens(label, text, K28_DOC_TOKENS)
+    readme_guard_text = read(root, "README.md")
+    check_readme_current_state(readme_guard_text)
+    check_readme_tier_lists(readme_guard_text)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
