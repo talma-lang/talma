@@ -42174,7 +42174,7 @@ for k29cpair in "k24c_heap_cached.txt:k24c_heap_fresh.txt" "k27c_heap_cached.txt
   cmp -s "$SCRATCH/$k29ca" "$SCRATCH/$k29cb" || fail "(K29c) cached and fresh heap reports differ: $k29ca"
 done
 # re-run immutable probe capturing output
-python3 -B - "$REPO" "$SCRATCH/k27_release.txt" "$SCRATCH/k29c_pin_mut.txt" > "$SCRATCH/k29c_pin_probe.out" 2>&1 <<'PYK29CIMP2'
+if ! python3 -B - "$REPO" "$SCRATCH/k27_release.txt" "$SCRATCH/k29c_pin_mut.txt" > "$SCRATCH/k29c_pin_probe.out" 2>&1 <<'PYK29CIMP2'
 import importlib.util, os, pathlib, shutil, sys, tempfile
 root = pathlib.Path(sys.argv[1]).resolve()
 report_path = sys.argv[2]
@@ -42188,10 +42188,13 @@ pins = mod.parse_reuse_pins(report_path, vg)
 if vg and pins != ((21, 5), (30811, 52)):
     raise SystemExit("positive immutable pins differ")
 report = pathlib.Path(report_path).read_text(encoding="utf-8")
-if "valgrind_k14_parent=21/5" in report:
+if vg:
     mutated = report.replace("valgrind_k14_parent=21/5", "valgrind_k14_parent=22/5", 1)
 else:
-    mutated = report.replace("reason=valgrind_not_installed", "reason=valgrind_missing", 1)
+    target = "valgrind_k14_parent=skip-reason-valgrind_not_installed"
+    if target not in report:
+        raise SystemExit("immutable skip report missing k14 parent skip token")
+    mutated = report.replace(target, "valgrind_k14_parent=skip-reason-bad", 1)
 pin_mut.write_text(mutated, encoding="utf-8")
 try:
     mod.parse_reuse_pins(str(pin_mut), vg)
@@ -42217,6 +42220,9 @@ with tempfile.TemporaryDirectory(prefix="k29c-imm-") as td:
         raise SystemExit("accepted mutated immutable tier hash")
 print("IMMUTABLE PIN PROBE OK: positive=ok pin_poison=rejected hash_poison=rejected")
 PYK29CIMP2
+then
+  fail "(K29c) immutable pin probe failed: $(head -1 "$SCRATCH/k29c_pin_probe.out")"
+fi
 grep -Fq 'IMMUTABLE PIN PROBE OK: positive=ok pin_poison=rejected hash_poison=rejected' "$SCRATCH/k29c_pin_probe.out" || fail "(K29c) immutable pin probe failed: $(head -1 "$SCRATCH/k29c_pin_probe.out")"
 k29cfaults=$((k29cfaults+2))
 o5_warm_inputs_ok "$REPO" || fail "(K29c) O5b warm input check positive failed"
