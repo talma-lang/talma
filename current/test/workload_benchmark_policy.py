@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k5 tool-shaped workload corpus in the talma_k14 tier.
+"""Static policy checker for the talma_k5 tool-shaped workload corpus in the talma_k27 tier.
 
 Checks the workload runner, README protocol, RESULTS record shape and tokens,
 all five Talma/C/Rust source sets, unchanged benchmarks/strings and
@@ -123,7 +123,7 @@ BASELINE_TREES = {
     ),
     "benchmarks/compiler": (
         3,
-        "7524f984c7cd9902ffdf499f3cbb36ab830a922ebe87cc518070c41efc6df834",
+        "7c1ebcd47834d6f81968968ebded5658eb63fb5170bc72830a7b82fd1a1754a4",
     ),
 }
 

@@ -275,3 +275,61 @@ multi-module fixed inputs beyond self-compile. `F049` and `F070` remain
 `rows=79` and `closure:3` remain, `OUTCOME T-C3=not met` remains, and no target
 is marked met. candidate 2 slice 2 remains explicitly deferred and candidate 3
 root-drop implementation has not started.
+
+## talma_k27 readAll tuple release multi-compile baseline
+
+`talma_k27` rotates `talma_k26` into retained `tiers/talma_k26/` (84 files,
+copy identity 84/84, 84 pinned sha256 rows; 80 retained tiers), keeps 86 files
+in `current/`, and changes exactly 1 changed compiler-source file versus
+`tiers/talma_k26/`: `current/lib/cmp/loader.talma` (sha256
+`23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7`).
+`current/lib/cmp/base.talma` (sha256
+`bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) are
+byte-identical to `tiers/talma_k26/`. `current/frozen.clif` is 1359982 bytes
+sha256 `7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c`.
+`current/test/k27_release.py` emits `K27 RELEASE OK`; `current/test/multi_compile.py`,
+`current/test/multi_compile_mark.c`, and
+`current/test/multi_compile_driver.talma` are unchanged.
+
+Parent k26 fixed-input series: cycle 0 `malloc=27171 free=114 live=27057`, cycle
+6 `malloc=190197 free=828 live=189369`; child k27 series: cycle 0
+`malloc=27171 free=115 live=27056`, cycle 6 `malloc=190197 free=835
+live=189362`. The full per-cycle malloc, free, live, deltas, requested bytes,
+freed requested bytes, live requested bytes, peak requested bytes, peak RSS,
+and control spread are rendered by `current/test/k27_release.py` for parent,
+child, and all three removal faults. Self-compile heap attribution parent k26 is
+`malloc=2485215 free=11718 live=2473497 requested_bytes=89426544
+freed_requested_bytes=7798112 live_requested_bytes=81628432` with row
+`readAllGo` 19/304; child k27 is `malloc=2486446 free=11738 live=2474708
+requested_bytes=89470584 freed_requested_bytes=7798448
+live_requested_bytes=81672136` with row 0/0.
+
+Per-cycle release is 1 block / 16 bytes (compact 1/16); isolated
+good-versus-fault fixed-input deltas are 1 block / 16 bytes per cycle removed
+all, 1 block / 16 bytes per cycle removed file, and 0 block / 0 bytes per cycle
+removed stdin; all three faults emit identical output and have identical
+per-cycle malloc counts (`fault_per_cycle_malloc_equality=yes`). Output equality
+on every cycle is sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes), zero invalid free and zero double free occur, `series_identical=yes`,
+and child fixed-input Valgrind `--leak-check=no` reports `0 errors from 0
+contexts`. The stdin arm output is sha256
+`280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441 bytes)
+with good-versus-fault output equality and stdin `readAllGo` row 0/0 good
+versus 1/16 removed stdin; child stdin Valgrind reports `0 errors from 0
+contexts`.
+
+single-input limitation: `current/test/k14_select_probe.talma` is the only fixed
+input; the file-site release is exercised by the fixed input and the stdin site
+is covered by the separate stdin arm; no post-cleanup snapshot is added and no
+claim is made for data-bearing or multi-module fixed inputs beyond self-compile.
+`F049` and `F070` remain `carried` with k27 evidence, `F079` remains `resolved`
+with `closure:3`, `rows=79` and `closure:3` remain, `OUTCOME T-C3=not met`
+remains, and no target is marked met. candidate 2 slice 2 remains explicitly
+deferred and candidate 3 root-drop implementation has not started.

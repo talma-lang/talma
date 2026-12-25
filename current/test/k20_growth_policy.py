@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the retained talma_k20 candidate 1 growth release under talma_k26.
+"""Static policy checker for the retained talma_k20 candidate 1 growth release under talma_k27.
 
 Checks the release record current/OWNERSHIP_RELEASE.md, the base-only source
 allowlist, the growth fixture and runner, both fixed-point protocol records,
@@ -188,6 +188,16 @@ FINDINGS_TOKENS = (
     "candidate 2 slice 2", "explicitly deferred",
     "candidate 3 root-drop implementation has not started",
     "no target is marked met", "T-C3 is not met",
+    'talma_k27', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k27_release.py', 'current/test/k27_release_policy.py', '2486446',
+    '11738', '2474708', '89470584', '7798448', '81672136', '2485215', '11718', '2473497',
+    '89426544', '7798112', '81628432', '19/304', '0/0', '1/16', '0 blocks / 0 bytes',
+    '1359982', '86 files', '80 retained tiers', '1 changed compiler-source file',
+    'current/lib/cmp/loader.talma',
+    '23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started', 'no target is marked met',
+    'T-C3 is not met',
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -232,6 +242,11 @@ def check_sections(text):
 
 
 def check_counts(root):
+    k26_files = sorted(
+        p for p in (root / "tiers" / "talma_k26").rglob("*") if p.is_file()
+    )
+    if len(k26_files) != 84:
+        fail(f"retained tiers/talma_k26 file count is {len(k26_files)} expected 84")
     k25_files = sorted(
         p for p in (root / "tiers" / "talma_k25").rglob("*") if p.is_file()
     )
@@ -270,13 +285,13 @@ def check_counts(root):
     current_files = sorted(
         p for p in (root / "current").rglob("*") if p.is_file()
     )
-    if len(current_files) != 84:
-        fail(f"current file count is {len(current_files)} expected 84")
+    if len(current_files) != 86:
+        fail(f"current file count is {len(current_files)} expected 86")
     tier_dirs = sorted(
         p for p in (root / "tiers").iterdir() if p.is_dir()
     )
-    if len(tier_dirs) != 79:
-        fail(f"retained tier count is {len(tier_dirs)} expected 79")
+    if len(tier_dirs) != 80:
+        fail(f"retained tier count is {len(tier_dirs)} expected 80")
 
 
 def check_source_allowlist(root):
