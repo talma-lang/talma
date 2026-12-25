@@ -629,7 +629,6 @@ def parse_reuse_pins(path, vg_available=True):
         f"VALGRIND status=skip reason={VG_SKIP_REASON} pins=preserved-by-named-skip",
         f"valgrind_child_self={skip}",
         f"valgrind_child_fixed_input={skip}",
-        f"valgrind_child_stdin={skip}",
         f"valgrind_k14_parent={skip}",
         f"valgrind_reverted_k22={skip}",
     )
