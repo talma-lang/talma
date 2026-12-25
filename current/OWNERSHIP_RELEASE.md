@@ -1716,3 +1716,239 @@ lifetime change, a child Valgrind error above `0 errors from 0 contexts`,
 under the inherited active-pass protocol, a missing deferral field, a candidate
 3 drop path, a magic-number or process-exit registry or arena implementation, a
 positive T-C3 marked-met claim, or a weakened inherited assertion or fault arm.
+
+# talma_k28 mlTryReadZ result-tuple release
+
+## k28 scope and rotation
+
+`talma_k28` is the `mlTryReadZ` result-tuple release tier. It rotates `talma_k27`
+into retained `tiers/talma_k27/` (86 files, copy identity 86/86, 86 pinned
+sha256 rows; 81 retained tiers), keeps 88 files in `current/`, adds
+`current/test/k28_release.py` (emitting `K28 RELEASE OK`) and
+`current/test/k28_release_policy.py` (emitting `K28 RELEASE POLICY OK`), and
+changes exactly 1 changed compiler-source file among 19 compiler source files
+(18 `current/lib/cmp/*.talma` modules, 17 `current/lib/cmp/*.talma` modules
+other than `loader.talma`, and `current/src/compiler.talma`):
+`current/lib/cmp/loader.talma` (sha256
+`399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728`). The other
+17 `current/lib/cmp/*.talma` modules, including `current/lib/cmp/base.talma`
+(sha256 `bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`), are
+byte-identical to `tiers/talma_k27/`. Records are in
+`current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`,
+`current/MULTI_COMPILE_BASELINE.md`, and `current/COMPILER_BENCHMARK.md`.
+`current/frozen.clif` is 1360245 bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`.
+
+## k28 mlTryReadZ tuple ownership and escape contract
+
+1. Allocation site: `mlTryReadZ` (`loader.talma:403-420`; definition lines
+   410-419) returns one raw 3-tuple cell on both branches: `(tuple 0 0 0)` on
+   open failure and `(tuple 1 len src)` on success (24-byte headerless tuple).
+   No other tuple is allocated by `mlTryReadZ` per call. The parent k27
+   self-compile report records `D$$cmp_2floader$$mlTryReadZ 37 888`; 37
+   allocations are 19 successful source or module reads plus 18 failed candidate
+   path reads, each 24 bytes for 888 bytes; fixed input file mode performs one
+   successful `mlTryReadZ` per cycle for 1 block / 24 bytes.
+2. Call sites and owners: `mlTryReadZ` has exactly two call sites in the current
+   compiler source, both in `loader.talma`: `mlSearchRoots`
+   (`mlTryReadZ (bufData b)`, `loader.talma:443-468`) and the direct-root path
+   of `mlLoadModule` (`mlTryReadZ directP`, `loader.talma:559-598`). An audit of
+   `current/lib/cmp/*.talma`, `current/src/compiler.talma`, and
+   `current/test/multi_compile_driver.talma` confirms no other call site. In
+   `mlSearchRoots`, a failed tuple (`getField r 0 == 0`) is owned by that frame
+   and freed once at `loader.talma:467` before recursing to the next root; a
+   successful tuple is returned upward through `mlSearchModuleFile` to
+   `mlLoadModule`. In `mlLoadModule`, the direct or searched `r` is owned by
+   that frame; fields 1 and 2 are copied to `len` and `src`, and `r` is freed
+   once at `loader.talma:580` before any later use. The handle is not returned
+   (`mlLoadModule` returns `mod`). The all-roots-exhausted tuple is freed at
+   `loader.talma:450` before `mlDie`, and a direct-open failure tuple is freed at
+   `loader.talma:575` before `mlDie`; error exits through `mlDie` are process
+   exit paths outside successful-compile release measurements and leave no
+   tuple live on any successful compile.
+3. No escaping pointer (`no escaping pointer`): the tuple fields are `found`
+   (0 or 1), `len` (scalar), and `src` (source buffer base pointer). `src` is
+   pushed into the loader source list at `loader.talma:588` and is freed later
+   by `mlFreeSourceBuffers`; freeing the 3-tuple cell does not free or modify
+   `src`. No 3-tuple pointer is stored in a module record, surface form, source
+   list, emitted tuple, or later-used structure. The `mlTryReadZ` tuple is
+   distinct from the `mlLoadProgram` 4-tuple and the `readAll` 2-tuple;
+   `readAll` stays freed by k27.
+4. Exactly once (`no duplicate pointer`): each `mlTryReadZ` call returns one
+   fresh 3-tuple; each successful compile frees each successful tuple once in
+   `mlLoadModule` and each failed candidate tuple once in `mlSearchRoots`. No
+   tuple pointer is shared between callers and there is no double free.
+5. Release point and ordering: in `mlSearchRoots`, `(free r)` follows the
+   `(getField r 0)` check on the failure branch and precedes the recursive
+   `mlSearchRoots` call. In `mlLoadModule`, `(free r)` follows `(getField r 1)`
+   and `(getField r 2)` and precedes label extraction, the source-list push,
+   tokenize and parse, module construction, and recursive dependency scan. No
+   code reads `r` after either free.
+6. Repeat contract: each compile calls the loader once; each `mlTryReadZ` call
+   creates and frees a fresh tuple. The multi-compile driver calls the same
+   loader each cycle. There is `no process-exit registry or arena` and no
+   cross-compile sharing.
+7. Contract note (`caller-owns-return`): `mlTryReadZ` returns a caller-owned raw
+   3-tuple `(found, len, src)` whose cell every consumer must free once after
+   extracting fields, while `src` remains owned by the loader source list until
+   `mlFreeSourceBuffers`. The contract is documented at the definition and both
+   consumer sites in `current/lib/cmp/loader.talma`; the existing `free` extern
+   is kept and no new definition is added.
+8. Debt closure note: the k27 `loader_records` row
+   `D$$cmp_2floader$$mlTryReadZ` (37 blocks / 888 bytes) moves to 0 blocks / 0
+   bytes. `mlLoadProgram` 4-tuples (1 block / 32 bytes), `mlAlloc` records
+   (12788 blocks / 1023824 bytes), `mlPair` tuples, other loader records, and
+   all other families remain open debt with owner the relevant loader or
+   process-lifetime owner contract and trigger a later loader or ownership tier.
+
+## k28 fixed-point protocols
+
+Immediate-parent protocol: parent seed `tiers/talma_k27/frozen.clif` (1359982
+bytes sha256
+`7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c`) compiles
+current source with `-I current/lib` to `clif_A`; `A` built from `clif_A` emits
+`clif_B`; `B` built from `clif_B` emits `clif_C`. Measured `clif_A == clif_B ==
+clif_C == current/frozen.clif` at 1360245 bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`; fire-on-fault
+arms reject `clif_A != clif_B` and `clif_B != clif_C`. Inherited shared-bootstrap
+active-pass from `tiers/talma_k14/frozen.clif` measures `clif_A` at 1358847
+bytes sha256
+`b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5` with
+`clif_A != clif_B` and `clif_B == clif_C == current/frozen.clif`.
+
+## k28 release evidence and fault isolation
+
+Self-compile heap attribution (`current/test/heap_attribution.py`): parent k27
+heap totals are `malloc=2486446 free=11738 live=2474708 requested_bytes=89470584
+freed_requested_bytes=7798448 live_requested_bytes=81672136` with row
+`mlTryReadZ` 37/888 (`D$$cmp_2floader$$mlTryReadZ`) and `mlLoadProgram` 1/32;
+child k28 heap totals are `malloc=2488148 free=11777 live=2476371
+requested_bytes=89532712 freed_requested_bytes=7799496
+live_requested_bytes=81733216` with `mlTryReadZ` row 0/0 and `mlLoadProgram`
+1/32. Cross-pair x1 (child runtime on retained k27 source) totals are
+`malloc=2486446 free=11775 live=2474671 requested_bytes=89470584
+freed_requested_bytes=7799336 live_requested_bytes=81671248` with row 0/0;
+cross-pair x2 (parent k27 runtime on current source) totals are
+`malloc=2488148 free=11740 live=2476408 requested_bytes=89532712
+freed_requested_bytes=7798608 live_requested_bytes=81734104` with row 37/888.
+The isolated parent-source release is 37/888 and the current-source release is
+37/888 (37 blocks / 888 bytes); the isolated good-versus-fault deltas are
+37/888 removed all, 19/456 removed success-path (19 blocks / 456 bytes), and
+18/432 removed failed-path (18 blocks / 432 bytes), with
+`no_other_caller_row_changed=yes` and `emitted_clif_equals_current=yes`. Fixed
+input `current/test/k14_select_probe.talma` releases 1/24 per cycle (1 block /
+24 bytes) with fault deltas 1/24 removed all, 1/24 removed success-path, and 0/0
+removed failed-path, per-cycle malloc equality
+`fault_per_cycle_malloc_equality=yes`, output equality at sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes), zero invalid free and zero double free. The stdin control output is
+sha256 `280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441
+bytes) with good-versus-fault output equality; stdin `mlTryReadZ` rows are 0/0
+good and 0/0 for all faults with delta 0/0, stdin `readAllGo` is 0/0, and stdin
+is a control only because the stdin path does not call `mlTryReadZ`. Fault
+compilers for `fault_removed_all`, `fault_removed_success`, and
+`fault_removed_failed`, plus `fault_double_free` and `fault_before_read`, fail as
+expected; double-free Valgrind pin is 19/2 and free-before-read Valgrind pin is
+38/6. The single-input limitation applies: `current/test/k14_select_probe.talma`
+is the only fixed input; the release occurs in the loader before the existing
+`talma_mc_cycle` mark, no post-cleanup snapshot is added, and no claim is made
+for data-bearing or multi-module fixed inputs beyond self-compile.
+
+## k28 valgrind, leak-check trigger, and instrument limits
+
+Valgrind `--leak-check=no` pins: `valgrind_child_self=0/0`,
+`valgrind_child_fixed_input=0/0`, and `valgrind_child_stdin=0/0`, each
+`0 errors from 0 contexts`; `valgrind_k14_parent=21/5` (21 errors from 5
+contexts); `valgrind_reverted_k22=30811/52` (30811 errors from 52 contexts);
+fault free-before-read pin 38/6 and double-free pin 19/2. Valgrind deduplicates
+contexts and `--leak-check=no` cannot assert leak cleanliness; the leak-check
+trigger is a later charter or named tool requirement for a leak-check-enabled
+instrument, and `no leak-clean claim` is made. The libc malloc/free interposer
+cannot see non-libc storage, overreads, or reference-count imbalance; counts
+depend on source size and this single host and session.
+
+## k28 compiler benchmark
+
+`current/COMPILER_BENCHMARK.md` was regenerated by `benchmarks/compiler/run.sh`
+with parent seed `tiers/talma_k14/frozen.clif` and child seed
+`current/frozen.clif`, one warm-up, N=9, 4 GB vmem and 60 s per-process caps.
+The runner emitted both `host loadavg` and `cpu frequency` rows with no manual
+post-edit. Parent k14 to child k28 self-compile median is 0.188849 s to 0.172731
+s (`-8.53%`), peak RSS 118652 KiB to 114784 KiB, malloc 2498963 to 2488148,
+`self-compile free` 55 to 11777 (`+21312.73%`) under the single `self-compile
+free` exemption, live 2498908 to 2476371, and requested bytes 89577512 to
+89532712; no non-free metric exceeds the 10% margin, no compiler pass or
+translation rule changed, no timing threshold is asserted, and no CI timing
+assertion is added.
+
+## k28 outcome, findings, and falsifier
+
+`OUTCOME T-C3=not met` remains on both self-compile and fixed-input evidence; no
+target is marked met. Remaining open debt is `mlLoadProgram` 4-tuples, `mlAlloc`
+records, `mlPair` tuples, `mlLoadModule` return records, other `loader_records`,
+the `transmutes` list and `ctNameCell` tuples, the rest of `raw_buf_list`,
+`raw_tuple_scratch`, `other_raw`, and all ADT families; owner is the
+`raw_buf_list` process-lifetime owner contract and the relevant loader or
+process-lifetime owner contract, and trigger is a later raw-buffer/list or
+loader ownership tier; stale element pointers remain in the open `raw_buf_list`
+allocations.
+
+Rationale: candidate 2 slice 2 (`non-escaping transient builders` and escape
+analysis) requires escape analysis over raw builder handles; the k24 and k25
+deferrals and remaining-debt note remain in force, and candidate 3 root-drop is
+blocked by the k23 hazard inventory.
+
+Owner: long-lived compiler ownership, cleanup, and memory safety objective
+(carried `F049`/`F070`), the `raw_buf_list` process-lifetime owner contract, and
+the relevant loader or process-lifetime owner contract.
+
+Trigger: a later raw-buffer/list or loader ownership tier for the remaining open
+allocations, and a bounded charter that introduces compiler-side
+transient-builder escape analysis or an explicit raw owner-handle contract for
+candidate 2 slice 2.
+
+Remaining-debt note: the `mlTryReadZ` result tuple is released at both consumer
+paths and the `mlTryReadZ` row is 0 blocks / 0 bytes; `mlLoadProgram`
+4-tuples, `mlAlloc` records, `mlPair`, `mlLoadModule` return records, other
+`loader_records`, the rest of `raw_buf_list`, `raw_tuple_scratch`, `other_raw`,
+residual tuples, and ADT families remain open with owner and trigger recorded;
+candidate 2 slice 2 remains explicitly deferred and is not closed; `T-C3`
+remains not met.
+
+Candidate 2 status: candidate 2 slice 2 (`non-escaping transient builders` and
+escape analysis) remains explicitly deferred with rationale, owner, trigger, and
+remaining-debt note; candidate 2 is not completed and not waived and is not
+closed.
+
+Candidate 3 status: candidate 3 root-drop implementation has not started; this
+tier does not implement candidate 3 root-drop paths.
+
+`F049` and `F070` remain `carried` with historical k1 and k18 through k28
+evidence and source keys `prereqs:7:49` and `compiler:7:19`; `F079` remains
+`resolved` with `closure:3`; `rows=79` and `closure:3` are retained; no active
+`T-C4` row is present. `K28a` covers rotation, 86 pinned rows, the one-file
+compiler-source allowlist with 17 unchanged `lib/cmp` modules and unchanged
+`base.talma`, `borrow.talma`, `rc.talma`, and `compiler.talma`, immediate-parent
+equality, inherited active-pass inequality, and source/seed/rotation faults;
+`K28b` covers the static policy and record with fire-on-fault arms; `K28c`
+covers the release runner, cross-pairs, fault compilers, stdin control, Valgrind
+pins, immutable-pin cache-poison arms, and fresh determinism rerun; `K28d`
+covers inherited policies, docs, root, findings, benchmark host-row faults, and
+license arms.
+
+Falsifier: an `mlTryReadZ` tuple free that does not release 37 blocks / 888
+bytes on self-compile or 1 block / 24 bytes per cycle on the fixed input or
+1 block / 24 bytes on the fixed-input faults, another caller row changing, a
+fault compiler passing its release assertion, a post-free read of an
+`mlTryReadZ` tuple, a source buffer lifetime change, a child Valgrind error above
+`0 errors from 0 contexts`, `clif_A != clif_B` under the immediate-parent
+protocol, `clif_A == clif_B` under the inherited active-pass protocol, a missing
+deferral field, a candidate 3 drop path, a magic-number or process-exit registry
+or arena implementation, a positive T-C3 marked-met claim, or a weakened
+inherited assertion or fault arm.

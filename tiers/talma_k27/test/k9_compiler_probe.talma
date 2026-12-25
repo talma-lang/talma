@@ -1,0 +1,44 @@
+; K9 compiler probe: exercises data/match field accessors, recursive calls,
+; string helpers, and the compiler's list state-cell helpers. Expected stdout
+; is "K9 PROBE\n" (9 bytes) and exit 0.
+(use "cmp/base")
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "free" ((p ptr)) ptr)
+(bytes probeMsg "K9 PROBE\n")
+(data Box (MkBox (v i64)))
+(data Pair (MkPair (a i64) (b i64)))
+(defn boxVal ((b Box)) i64
+  (match b
+    ((MkBox v) v)
+    (_ -1)))
+(defn pairSum ((p Pair)) i64
+  (match p
+    ((MkPair a b) (iadd a b))
+    (_ -1)))
+(defn sumTo ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (sumTo (isub n 1) (iadd acc n))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let l0 (listNew 2)
+    (let l1 (listPush l0 13)
+      (let l2 (listPush l1 29)
+        (let v0 (listGet l2 0)
+          (let v1 (listGet l2 1)
+            (let n (listLen l2)
+              (let b (mkBox (iadd v0 v1))
+                (let p (mkPair (boxVal b) n)
+                  (let pv (pairSum p)
+                    (let s (sumTo 10 0)
+                      (let slen (stringLen "probe")
+                        (let eq (sliceEqCstr (addrOf probeMsg) (cstrLen (addrOf probeMsg)) (addrOf probeMsg))
+                          (let ok (iand (icmpEq pv 44)
+                                    (iand (icmpEq s 55)
+                                      (iand (icmpEq slen 5) (icmpEq eq 1))))
+                            (let _ (free (loadI64 (iadd l2 16)))
+                              (let _ (free l2)
+                                (if (icmpEq ok 1)
+                                    (let _ (write 1 (addrOf probeMsg) 9)
+                                      0)
+                                    1)))))))))))))))))

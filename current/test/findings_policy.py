@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k27 tier.
+"""Findings register policy checker for the talma_k28 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -518,6 +518,18 @@ def main():
             "1359982", "86 files", "80 retained tiers",
             "1 changed compiler-source file", "current/lib/cmp/loader.talma",
             "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7",
+            "candidate 2 slice 2", "explicitly deferred",
+            "candidate 3 root-drop implementation has not started",
+            "no target is marked met", "T-C3 is not met",
+            "talma_k28", "current/OWNERSHIP_RELEASE.md",
+            "current/LIVE_HEAP_CLASSIFICATION.md",
+            "current/test/k28_release.py", "current/test/k28_release_policy.py",
+            "2486446", "11738", "2474708", "89470584", "7798448", "81672136",
+            "2488148", "11777", "2476371", "89532712", "7799496", "81733216",
+            "37/888", "0/0", "19/456", "18/432", "1/24", "0 blocks / 0 bytes",
+            "1360245", "88 files", "81 retained tiers",
+            "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+            "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728",
             "candidate 2 slice 2", "explicitly deferred",
             "candidate 3 root-drop implementation has not started",
             "no target is marked met", "T-C3 is not met",

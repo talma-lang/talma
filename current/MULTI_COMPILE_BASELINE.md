@@ -333,3 +333,49 @@ claim is made for data-bearing or multi-module fixed inputs beyond self-compile.
 with `closure:3`, `rows=79` and `closure:3` remain, `OUTCOME T-C3=not met`
 remains, and no target is marked met. candidate 2 slice 2 remains explicitly
 deferred and candidate 3 root-drop implementation has not started.
+
+## talma_k28 mlTryReadZ tuple release multi-compile baseline
+
+`talma_k28` rotates `talma_k27` into retained `tiers/talma_k27/` (86 files,
+copy identity 86/86, 86 pinned sha256 rows; 81 retained tiers), keeps 88 files
+in `current/`, and changes exactly 1 changed compiler-source file
+`current/lib/cmp/loader.talma` among 19 compiler source files;
+`current/lib/cmp/base.talma` (sha256
+`bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) are
+byte-identical to `tiers/talma_k27/`; `current/lib/cmp/loader.talma` is sha256
+`399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728` and
+`current/frozen.clif` is 1360245 bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`.
+`current/test/k28_release.py` emits `K28 RELEASE OK`. Parent k27 fixed-input
+series has cycle 0 `malloc=27171 free=115 live=27056` and cycle 6
+`malloc=190197 free=835 live=189362`; child k28 series has cycle 0
+`malloc=27171 free=116 live=27055` and cycle 6 `malloc=190197 free=842 live=189355`.
+The isolated per-cycle release is 1 block / 24 bytes (compact 1/24) with fault
+deltas 1/24 removed all, 1/24 removed success-path, and 0/0 removed failed-path;
+per-cycle malloc equality is `fault_per_cycle_malloc_equality=yes`, output
+equality is byte-identical at sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes), zero invalid free and zero double free, and `series_identical=yes`. The
+stdin control with `current/test/k14_select_probe.talma` on stdin has output
+sha256 `280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441
+bytes), good-versus-fault output equality, and `mlTryReadZ` rows 0/0 good and
+0/0 for all faults with delta 0/0; stdin is a control only because the stdin
+path does not call `mlTryReadZ`. The single-input limitation is that
+`current/test/k14_select_probe.talma` is the only fixed input; the release
+occurs in the loader before the existing `talma_mc_cycle` mark, no post-cleanup
+snapshot is added, and no claim is made for data-bearing or multi-module fixed
+inputs beyond self-compile. Child fixed-input and child self-compile Valgrind
+`--leak-check=no` report `0 errors from 0 contexts`. Self-compile parent totals
+are `malloc=2486446 free=11738 live=2474708 requested_bytes=89470584
+freed_requested_bytes=7798448 live_requested_bytes=81672136` and child totals
+are `malloc=2488148 free=11777 live=2476371 requested_bytes=89532712
+freed_requested_bytes=7799496 live_requested_bytes=81733216` with isolated
+release 37/888 with isolated good-versus-fault deltas 37/888 removed all, 19/456 removed success-path, and 18/432 removed failed-path, and row `mlTryReadZ` 37/888 to 0/0. `OUTCOME T-C3=not met`; no
+target is marked met; candidate 2 slice 2 remains explicitly deferred and
+candidate 3 root-drop implementation has not started.

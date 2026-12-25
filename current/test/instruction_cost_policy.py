@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k27 tier fixed-input instruction cost record (talma_k17 instrument).
+"""Static policy checker for the talma_k28 tier fixed-input instruction cost record (talma_k17 instrument).
 
 Checks current/INSTRUCTION_COST.md for the protocol, first record, reading
 rule, instrument limits, and falsifier; checks current/test/perf_instructions.py

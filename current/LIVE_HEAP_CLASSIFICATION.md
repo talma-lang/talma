@@ -656,3 +656,48 @@ allocations. candidate 2 slice 2 (`non-escaping transient builders` and escape
 analysis) remains explicitly deferred and is not closed; candidate 3 root-drop
 implementation has not started. `OUTCOME T-C3=not met` remains and no target is
 marked met.
+
+## talma_k28 mlTryReadZ tuple release
+
+`talma_k28` rotates `talma_k27` into retained `tiers/talma_k27/` (86 files,
+copy identity 86/86, 86 pinned sha256 rows; 81 retained tiers), keeps 88 files
+in `current/`, adds `current/test/k28_release.py` and
+`current/test/k28_release_policy.py`, and changes exactly 1 changed
+compiler-source file among 19 compiler source files: `current/lib/cmp/loader.talma`
+(sha256 `399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728`).
+`current/lib/cmp/base.talma` (sha256
+`bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) remain
+byte-identical to retained `tiers/talma_k27/`; `current/frozen.clif` is 1360245
+bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`. The k23
+caller, family, and size-class tables and the k24 through k27 sections remain
+unchanged. Parent k27 self-compile heap attribution totals are
+`malloc=2486446 free=11738 live=2474708 requested_bytes=89470584
+freed_requested_bytes=7798448 live_requested_bytes=81672136` with
+`mlTryReadZ` row 37/888 and `mlLoadProgram` row 1/32; child k28 totals are
+`malloc=2488148 free=11777 live=2476371 requested_bytes=89532712
+freed_requested_bytes=7799496 live_requested_bytes=81733216` with `mlTryReadZ`
+row 0/0 and `mlLoadProgram` row 1/32. Cross-pair x1 totals are
+`malloc=2486446 free=11775 live=2474671 requested_bytes=89470584
+freed_requested_bytes=7799336 live_requested_bytes=81671248` with row 0/0;
+cross-pair x2 totals are `malloc=2488148 free=11740 live=2476408
+requested_bytes=89532712 freed_requested_bytes=7798608
+live_requested_bytes=81734104` with row 37/888. The `mlTryReadZ` row 37/888
+moves to 0 blocks / 0 bytes with isolated good-versus-fault deltas 37/888
+removed all, 19/456 removed success-path, and 18/432 removed failed-path; fixed
+input releases 1/24 per cycle; `mlLoadProgram` 4-tuples remain 1/32 open debt.
+Remaining open debt includes `mlLoadProgram` 4-tuples, `mlAlloc` records,
+`mlPair` tuples, `mlLoadModule` return records, other `loader_records`, the rest
+of `raw_buf_list`, `raw_tuple_scratch`, `other_raw`, and all ADT families; owner
+is the `raw_buf_list` process-lifetime owner contract and the relevant loader or
+process-lifetime owner contract, and trigger is a later raw-buffer/list or
+loader ownership tier; stale element pointers remain in the open `raw_buf_list`
+allocations. The candidate 2 slice 2 deferral stays explicitly deferred and candidate 3
+root-drop implementation has not started. `OUTCOME T-C3=not met`; no target is
+marked met.

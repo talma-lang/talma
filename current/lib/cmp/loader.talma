@@ -400,10 +400,13 @@
     (bufPushCstr b0 (addrOf mlDotTalma))))
 
 
-; Try open+read a NUL-terminated path. Returns (found, len, srcPtr).
-; readAll returns a caller-owned raw 2-tuple (len, src) cell; the caller
-; extracts both scalar fields and frees the tuple cell once. src remains owned
-; by the loader source list until mlFreeSourceBuffers.
+; Try open+read a NUL-terminated path. Returns a caller-owned raw 3-tuple
+; (found, len, srcPtr) cell in both branches: (tuple 0 0 0) on open failure
+; and (tuple 1 len src) on success. readAll returns a caller-owned raw 2-tuple
+; (len, src) cell; the caller extracts both scalar fields and frees the tuple
+; cell once. The caller of mlTryReadZ must free the returned 3-tuple cell once
+; after extracting fields; src remains owned by the loader source list until
+; mlFreeSourceBuffers.
 (defn mlTryReadZ ((pathPtr i64)) i64
   (let fd (open pathPtr 0)
     (if (icmpLt fd 0)
@@ -442,10 +445,17 @@
     (let r (mlSearchRoots roots idP idL 0 (listLen roots))
       (if (icmpNe (getField r 0) 0)
           r
-          (let (dp dl) (mlMissingDetail ctx idP idL)
-            (mlDie (sLine useForm) (sCol useForm) (addrOf mlErrNotFound) dp dl))))))
+          ; mlSearchRoots returns a caller-owned raw 3-tuple (found, len, src)
+          ; on all-roots-exhausted; free the failed cell before mlDie.
+          (let _ (free r)
+            (let (dp dl) (mlMissingDetail ctx idP idL)
+              (mlDie (sLine useForm) (sCol useForm) (addrOf mlErrNotFound) dp dl)))))))
 
 
+; mlTryReadZ returns a caller-owned raw 3-tuple (found, len, src) cell. A
+; failed candidate tuple is owned by this frame and freed once before recursing
+; to the next root; a successful tuple is returned upward to
+; mlSearchModuleFile and mlLoadModule.
 (defn mlSearchRoots ((roots i64) (idP i64) (idL i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       (tuple 0 0 0)
@@ -454,7 +464,8 @@
           (let r (mlTryReadZ (bufData b))
             (if (icmpNe (getField r 0) 0)
                 r
-                (mlSearchRoots roots idP idL (iadd i 1) n)))))))
+                (let _ (free r)
+                  (mlSearchRoots roots idP idL (iadd i 1) n))))))))
 
 
 ; --- Module graph loading ---
@@ -553,34 +564,38 @@
         (let ex (mlFindModByIdentity (loadI64 (iadd ctx 8)) idP idL)
           (if (icmpNe ex 0)
               ex
+              ; mlTryReadZ returns a caller-owned raw 3-tuple (found, len, src)
+              ; cell; mlLoadModule owns r (direct or searched), copies fields 1
+              ; and 2, and frees r once before any later use.
               (let r (if (icmpNe directP 0)
                           (let _ (mlDiagSet directP directL)
                             (let rr (mlTryReadZ directP)
                               (if (icmpNe (getField rr 0) 0)
                                   rr
-                                  (mlDie 0 0 (addrOf mlErrRootOpen) 0 0))))
+                                  (let _ (free rr)
+                                    (mlDie 0 0 (addrOf mlErrRootOpen) 0 0)))))
                           (mlSearchModuleFile ctx idP idL useForm))
                 (let len (getField r 1)
                   (let src (getField r 2)
-                    (let lab (if (icmpNe directP 0)
-                                 (tuple directP directL)
-                                 (let lb (mlMakeLabel idP idL)
-                                   (tuple (bufData lb) (bufLen lb))))
-                      (let labelP (getField lab 0)
-                        (let labelL (getField lab 1)
-                          (let _ (mlDiagSet labelP labelL)
-                            (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
-                            (let forms (parseUnit (tokenize src len))
-                              (let enc (mlEncodeId idP idL)
-                                (let mod (mlModNew idP idL (getField enc 0) (getField enc 1) forms isRoot)
-                                  (let _ (storeI64 labelP (iadd mod 104))
-                                    (let _ (storeI64 labelL (iadd mod 112))
-                                      (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
-                                        (let stack2 (mlPushCopy stack mod)
-                                          (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
-                                            (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
-                                              mod))))))))))))))))))))))
-
+                    (let _ (free r)
+                        (let lab (if (icmpNe directP 0)
+                                   (tuple directP directL)
+                                   (let lb (mlMakeLabel idP idL)
+                                     (tuple (bufData lb) (bufLen lb))))
+                        (let labelP (getField lab 0)
+                          (let labelL (getField lab 1)
+                            (let _ (mlDiagSet labelP labelL)
+                              (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
+                              (let forms (parseUnit (tokenize src len))
+                                (let enc (mlEncodeId idP idL)
+                                  (let mod (mlModNew idP idL (getField enc 0) (getField enc 1) forms isRoot)
+                                    (let _ (storeI64 labelP (iadd mod 104))
+                                      (let _ (storeI64 labelL (iadd mod 112))
+                                        (let _ (storeI64 (listPush (loadI64 (iadd ctx 8)) mod) (iadd ctx 8))
+                                          (let stack2 (mlPushCopy stack mod)
+                                            (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
+                                              (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
+                                                mod)))))))))))))))))))))))
 
 (defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
   (if (icmpEq i n)

@@ -1,0 +1,40 @@
+(use "std/option")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(data DiagWrap (MkDiag (s String) (n i64)))
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn wrapCount ((w DiagWrap)) i64
+  (match w
+    ((MkDiag s n) (let l (stringLen s) (iadd l n)))
+    (_ 0)))
+
+(defn optI64Code ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) 0)
+    (_ 0)))
+
+(defn errCode ((e Error)) i64
+  (match e
+    ((IoError n) n)
+    (_ 0)))
+
+(defn main () i32
+  (let a (let s "diag"
+           (let w (mkDiag s 7)
+             (let n (wrapCount w)
+               (mustEq n 11))))
+    (let b (let o (some i64 42)
+             (let n (optI64Code o)
+               (mustEq n 42)))
+      (let c (let e (ioError 2)
+               (let n (errCode e)
+                 (if (icmpEq n 2) 0 1)))
+        (let d (let s "hello"
+                 (if (icmpEq (stringLen s) 5) 0 1))
+          (if (icmpEq (iadd (iadd a b) (iadd c d)) 0) 0 1))))))
