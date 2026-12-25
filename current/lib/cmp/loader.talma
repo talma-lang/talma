@@ -129,6 +129,9 @@
 ; User identifiers cannot contain '$'; mono/literal/synth names never produce
 ; the "$$" delimiter, so this is disjoint from surface, mono, literal, drop,
 ; and prelude names.
+; mlMangleName returns a caller-owned raw 2-tuple (pointer, length) cell;
+; its caller copies both scalar fields and frees the cell once. The buffer
+; backing pointer and length remain alive for later mangle calls.
 (defn mlMangleName ((cat i64) (encP i64) (encL i64) (nameP i64) (nameL i64)) i64
   (let b0 (bufNew 64)
     (let b1 (bufPush b0 cat)
@@ -788,17 +791,25 @@
                           (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
                     (tuple np nl)
                     (mlMangleDefn mod np nl))
-      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
-                              0 0 0 0 0 0)
-        (mlAddLocal mod entry ln cl)))))
+      ; target is a caller-owned raw 2-tuple in both branches: copy both scalar
+      ; fields and free the cell once before mlEntryNew.
+      (let tP (getField target 0)
+        (let tL (getField target 1)
+          (let _ (free target)
+            (let entry (mlEntryNew np nl tP tL 0 0 0 0 0 0)
+              (mlAddLocal mod entry ln cl))))))))
 
 
 (defn mlCollectBytesEntry ((mod i64) (form i64)) i64
   (let (np nl ln cl) (mlBytesName form)
     (let target (mlMangleBytes mod np nl)
-      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
-                              0 0 1 0 0 0)
-        (mlAddLocal mod entry ln cl)))))
+      ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
+      ; the cell once before mlEntryNew.
+      (let tP (getField target 0)
+        (let tL (getField target 1)
+          (let _ (free target)
+            (let entry (mlEntryNew np nl tP tL 0 0 1 0 0 0)
+              (mlAddLocal mod entry ln cl))))))))
 
 
 (defn mlCollectDataFields ((mod i64) (variant i64) (vOrigP i64) (vOrigL i64)
@@ -843,11 +854,14 @@
                           (let vOrigP (sIdentPtr vn)
                             (let vOrigL (sIdentLen vn)
                               (let vTar (mlMangleVariant mod vOrigP vOrigL)
+                                ; vTar is a caller-owned raw 2-tuple: copy both
+                                ; scalar fields and free the cell once before later use.
                                 (let vTarP (getField vTar 0)
                                   (let vTarL (getField vTar 1)
-                                    (let arity (isub (sListCount v) 1)
-                                      (let ve (mlEntryNew vOrigP vOrigL vTarP vTarL
-                                                           tOrigP tOrigL 3 arity tpc mod)
+                                    (let _ (free vTar)
+                                      (let arity (isub (sListCount v) 1)
+                                        (let ve (mlEntryNew vOrigP vOrigL vTarP vTarL
+                                                             tOrigP tOrigL 3 arity tpc mod)
                                         (let _ (mlAddLocal mod ve (sLine vn) (sCol vn))
                                           (let (cOrigP cOrigL) (synthCtorName vOrigP vOrigL)
                                             (let (cTarP cTarL) (synthCtorName vTarP vTarL)
@@ -863,17 +877,21 @@
                                                                    vOrigP vOrigL vTarP vTarL
                                                                    tOrigP tOrigL 1 (sListCount v))
                                                             (mlCollectDataVariants mod form
-                                                              tOrigP tOrigL tpc
-                                                              (iadd i 1) n))))))))))))))))))))))))))
+                                                                tOrigP tOrigL tpc
+                                                                (iadd i 1) n)))))))))))))))))))))))))))
 
 
 (defn mlCollectDataEntry ((mod i64) (form i64)) i64
   (let (np nl ln cl tpc) (mlDataTypeName form)
     (let target (mlMangleType mod np nl)
-      (let entry (mlEntryNew np nl (getField target 0) (getField target 1)
-                               np nl 2 0 tpc mod)
-        (let _ (mlAddLocal mod entry ln cl)
-          (mlCollectDataVariants mod form np nl tpc 2 (sListCount form)))))))
+      ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
+      ; the cell once before mlEntryNew.
+      (let tP (getField target 0)
+        (let tL (getField target 1)
+          (let _ (free target)
+            (let entry (mlEntryNew np nl tP tL np nl 2 0 tpc mod)
+              (let _ (mlAddLocal mod entry ln cl)
+                (mlCollectDataVariants mod form np nl tpc 2 (sListCount form))))))))))
 
 
 (defn mlCollectLocalMappings ((mod i64) (forms i64) (i i64) (n i64)) i64

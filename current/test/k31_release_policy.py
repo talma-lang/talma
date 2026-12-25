@@ -40,7 +40,7 @@ K14_CLIF_A_SIZE = 1358895
 K14_CLIF_A_SHA = "e22caa171cd708c1643c7117445a5e94f73ded8fabc42738b29d523c00781bfd"
 K30_FILE_COUNT = 92
 CURRENT_FILE_COUNT = 94
-RETAINED_TIER_COUNT = 84
+RETAINED_TIER_COUNT = 85
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -416,7 +416,7 @@ def check_record(root):
 
 
 def check_rotation_and_sources(root):
-    current = root / "current"
+    current = root / "tiers" / "talma_k31"
     current_files = sorted(p.relative_to(current).as_posix()
                            for p in current.rglob("*") if p.is_file())
     if len(current_files) != CURRENT_FILE_COUNT:
@@ -458,7 +458,7 @@ def check_rotation_and_sources(root):
         fail("retained k30 check-docs.sh not executable")
     cur_seed = (current / "frozen.clif").read_bytes()
     if len(cur_seed) != SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k31 seed")
+        fail("retained k31 frozen.clif size or sha256 differs from k31 seed")
     if cur_seed == k30_seed:
         fail("current/frozen.clif unchanged from retained k30 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
@@ -495,12 +495,12 @@ def check_rotation_and_sources(root):
         fail("current/test/multi_compile_driver.talma sha256 differs")
     if "(freeVtEntries vt)" not in driver.decode("utf-8"):
         fail("multi_compile_driver.talma missing freeVtEntries call")
-    base_text = read(root, "current/lib/cmp/base.talma")
+    base_text = read(root, "tiers/talma_k31/lib/cmp/base.talma")
     for token in ("(defn readAll ((fd i32)) i64", "(defn readAllGo",
                   "(tuple off buf)"):
         if token not in base_text:
             fail(f"base.talma missing readAll token: {token}")
-    loader_text = read(root, "current/lib/cmp/loader.talma")
+    loader_text = read(root, "tiers/talma_k31/lib/cmp/loader.talma")
     loader_norm = normalize(re.sub(r"\n\s*;\s*", " ", loader_text))
     for token in ("(extern \"free\"", "(readAll fd)", "(readAll 0)",
                   "(let pair (readAll fd)", "(let pair (readAll 0)",
@@ -594,7 +594,7 @@ def check_rotation_and_sources(root):
     for rel in ("src/compiler.talma", "lib/cmp/loader.talma",
                 "lib/cmp/base.talma", "lib/cmp/borrow.talma",
                 "lib/cmp/rc.talma"):
-        text = read(root, "current/" + rel)
+        text = read(root, "tiers/talma_k31/" + rel)
         for marker in FORBIDDEN_DROP_MARKERS:
             if marker in text:
                 fail(f"current/{rel} carries forbidden candidate 3 drop marker: {marker}")
@@ -903,7 +903,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k30_files=92 k30_pins=92 current_files=94 retained_tiers=84 "
+        "k30_files=92 k30_pins=92 current_files=94 retained_tiers=85 "
         "seed=1360293 release=19/304 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

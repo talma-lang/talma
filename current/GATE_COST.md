@@ -322,3 +322,27 @@ sum of 73.35 s against a 21.76 s group wall, saving
 negative. The inherited CI jobs, timeouts, runner labels, and gate commands are
 preserved; no CI job gains a timing assertion or timing pass/fail threshold. No
 target is marked met and `OUTCOME T-C3=not met`.
+## k32 gate-cost reduction
+
+This section records the bounded k32 gate-cost measurement for the `talma_k32` loader mangle result-tuple release tier. The tier rotates `current/` into retained `tiers/talma_k31/` with copy identity 94/94 and 94 pinned sha256 rows, leaving 85 retained tiers, and makes exactly 1 changed compiler-source file among 19 compiler source files. `current/` holds 96 files and the k32 release runner emits `K32 RELEASE OK` while the policy emits `K32 RELEASE POLICY OK`. The k32 seed is 1360608 bytes with sha256 ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559; parent k31 heap attribution is malloc=2489876 free=11815 live=2478061 and child k32 heap attribution is malloc=2491833 free=13219 live=2478614. The release evidence records `mlMangleName` 1402/22432 and `mlCollectDefnEntry` 1/16 before and 0/0 after, `mlLoadProgram` 1/32, `loader_records` open debt, and isolated release 1403/22448, per-site deltas removed_defn 973/15568, removed_bytes 364/5824, removed_data_type 11/176, removed_variant 55/880, fixed-input per-cycle release 22/352, and k9 data arm delta 36/576; `current/GATE_COST.md` records `rows=79` and `closure:3`, with `F049` and `F070` carried, `F079` resolved, `candidate 2 slice 2` explicitly deferred with a remaining-debt note, `candidate 3 root-drop implementation has not started`, `no target is marked met`, and `OUTCOME T-C3=not met`.
+
+The k32 gate-cost change adds K32c to the `bounded parallel release-runner group` after the K24c-K26c group alongside K27c, K28c, K30c, and K31c with per-runner output paths and fault counts carried through files (K27c=3, K28c=5, K30c=5, K31c=5, K32c=5); inherited mechanisms remain intact, including warm assembler target reuse, validated heap and multi-compile cache, immutable-report Valgrind pin reuse, bounded parallel doc-policy group, and `concurrency-safe policy cache`. There is `no timing threshold` and `no CI timing assertion` added. The tier adds arms `K32a`, `K32b`, `K32c`, and `K32d`.
+
+k32_before_real=451.01
+k32_after_real=450.89
+k32_reduction_seconds=0.12
+k32_local_delta=-0.12
+k32_projection_check=1139
+k32_projection_under_1140=yes
+k32_projection_under_1200=yes
+k32_parallel_groups_saved=not_separately_remeasured_in_this_run
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k32 local baseline (k31 tree at 88876af) and final head measurement session, same host and instrumentation
+conditions=local 32-core x86_64 Linux host, existing gate commands, same session; baseline measured on the k31 tree copy and final on the k32 head
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local delta, not a CI measurement threshold
+command=bash current/check-step.sh
+
+The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the retained baseline k31 tree at commit `88876af37f6afad4be81ecb861e98e449173f8ce` in the same host and session at `real 451.01 s`; the final full-gate run on the k32 head measured `real 450.89 s`. The recorded fields give `k32_local_delta=-0.12`, `k32_reduction_seconds=0.12`, and projection `1139 + ceil(-0.12 * 2.3) = 1139`, strictly below 1140 (`k32_projection_under_1140=yes`) and below the 1200 s `check` timeout (`k32_projection_under_1200=yes`). The inherited CI jobs, timeouts (20 minutes for `check`, 15 minutes for `platform-arm64`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. The parallel release-runner group for K27c, K28c, K30c, K31c, and K32c was not separately re-timed in this session; its inherited k31 saved-time measurement is retained as historical context only, not claimed as a k32 measurement. No target is marked met and `OUTCOME T-C3=not met`.
+
+
