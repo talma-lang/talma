@@ -284,10 +284,10 @@ findings-row assertion fault, parallel/cache mechanism proofs, and 12 fault
 arms.
 
 k31_before_real=461.07
-k31_after_real=446.55
-k31_reduction_seconds=14.52
-k31_local_delta=-14.52
-k31_projection_check=1106
+k31_after_real=448.22
+k31_reduction_seconds=12.85
+k31_local_delta=-12.85
+k31_projection_check=1110
 k31_projection_under_1140=yes
 k31_parallel_groups_saved=51.59
 instrument=/usr/bin/time -p
@@ -299,16 +299,17 @@ command=bash current/check-step.sh
 
 The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh`
 on the same host and session at `real 461.07 s` on clean main
-`8c857437931d111ebb0d72c1af0a4926eb7b40d8` with the in-session final before the
-record-only update at `real 442.53 s` and the exact-head record rerun at
-`real 446.55 s`. The exact-head fields above reflect `446.55 s`,
-`k31_local_delta=-14.52`, `k31_reduction_seconds=14.52`, and
-`k31_projection_check=1139 + ceil(-14.52 * 2.3) = 1106`, which is strictly
-below 1140 (`k31_projection_under_1140=yes`); the same delta projects to 1067
-against the 1100 s observation, 979 against the latest PR observation 1012 s,
-and 844 against the main-merge observation 877 s. The earlier passing run at
+`8c857437931d111ebb0d72c1af0a4926eb7b40d8` with in-session passing runs at
+`real 442.53 s`, `real 446.55 s`, and the exact-head record run at
+`real 448.22 s`. The exact-head fields above reflect `448.22 s`,
+`k31_local_delta=-12.85`, `k31_reduction_seconds=12.85`, and
+`k31_projection_check=1139 + ceil(-12.85 * 2.3) = 1110`, which is strictly
+below 1140 (`k31_projection_under_1140=yes`); the same delta projects to 1071
+against the 1100 s observation, 983 against the latest PR observation 1012 s,
+and 848 against the main-merge observation 877 s. The earlier passing run at
 `442.53 s` gives `k31_local_delta=-18.54` and projection
-`1139 + ceil(-18.54 * 2.3) = 1097`. The post-K26c release-runner group measured
+`1139 + ceil(-18.54 * 2.3) = 1097`; the `446.55 s` run gives
+`k31_local_delta=-14.52` and projection `1106`. The post-K26c release-runner group measured
 K27c 21.76 s, K28c 17.29 s, K30c 17.39 s, and K31c 16.90 s wall for a serial
 sum of 73.35 s against a 21.76 s group wall, saving
 `k31_parallel_groups_saved=51.59` seconds; the standalone K31 runner measured
