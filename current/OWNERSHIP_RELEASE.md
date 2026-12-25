@@ -1287,9 +1287,9 @@ the escape argument. Caller symbols are allocation helpers, not call sites.
   Freeing entries or list backings does not dereference or free a slice, and no
   later stage reads them from the released table.
 - Debt closure note: the two borrow-signature list backing blocks and state
-  cells no longer carry stale element pointers after the release; no borrow
-  caller row remains at 0 blocks / 0 bytes and this closes the k25 `raw_buf_list`
-  debt item for those two lists only. All other `raw_buf_list` allocations
+  cells no longer carry stale element pointers after the release; all three
+  borrow caller rows remain at 0 blocks / 0 bytes and this closes the k25
+  `raw_buf_list` debt item for those two lists only. All other `raw_buf_list` allocations
   remain open debt: `bufNew`, `bufGrow`, other `listNew` and `listGrow` backing
   blocks and state cells, including the `vt` list, the `transmutes` list, and
   loader lists; the `transmutes` list and its `ctNameCell` tuples, residual

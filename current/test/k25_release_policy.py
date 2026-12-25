@@ -844,7 +844,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=2 changed=borrow,rc unchanged_cmp=16 "
-        "k24_files=80 k24_pins=80 current_files=82 retained_tiers=78 "
+        "k25_files=82 k25_pins=82 current_files=84 retained_tiers=79 "
         "seed=1359508 release=2357/79136 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

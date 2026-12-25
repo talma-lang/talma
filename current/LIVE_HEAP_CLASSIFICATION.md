@@ -564,7 +564,8 @@ remains and no target is marked met.
 
 `talma_k26` rotates `talma_k25` into retained `tiers/talma_k25/` (82 files,
 copy identity 82/82, 82 pinned sha256 rows; 79 retained tiers), keeps 84 files
-in `current/`, adds `current/test/k26_release.py`, and changes exactly 1 changed
+in `current/`, adds `current/test/k26_release.py` and
+`current/test/k26_release_policy.py`, and changes exactly 1 changed
 compiler-source file versus `tiers/talma_k25/`: `current/lib/cmp/borrow.talma` (sha256
 `1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`). The other
 16 `current/lib/cmp/*.talma` modules, `current/lib/cmp/rc.talma` (sha256
