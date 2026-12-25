@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k28 tier.
+"""Findings register policy checker for the talma_k29 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -533,6 +533,15 @@ def main():
             "candidate 2 slice 2", "explicitly deferred",
             "candidate 3 root-drop implementation has not started",
             "no target is marked met", "T-C3 is not met",
+            "talma_k29", "tiers/talma_k28/", "copy identity 88/88",
+            "88 pinned sha256 rows", "82 retained tiers", "90 files",
+            "0 changed compiler-source files", "unchanged seed",
+            "current/GATE_COST.md", "current/test/k29_gate_cost_policy.py",
+            "GATE COST POLICY OK", "K29a", "K29b", "K29c", "K29d",
+            "warm assembler target reuse", "bounded parallel release-runner group",
+            "validated heap and multi-compile cache",
+            "immutable-report Valgrind pin reuse", "no timing threshold",
+            "no CI timing assertion",
         ):
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")

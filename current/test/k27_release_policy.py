@@ -43,8 +43,8 @@ K14_CLIF_A_SIZE = 1358584
 K14_CLIF_A_SHA = "f64b5b742e90f93144fa2711b21f0d31ab41414d42b0ff7fecbbfa30704bab5e"
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 88
-RETAINED_TIER_COUNT = 81
+CURRENT_FILE_COUNT = 90
+RETAINED_TIER_COUNT = 82
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -143,6 +143,7 @@ CURRENT_FILES = (
     'BUFFER_RELEASE_PROPOSAL.md',
     'COMPILER_BENCHMARK.md',
     'FREEZE_READINESS.md',
+    'GATE_COST.md',
     'INSTRUCTION_COST.md',
     'INVALID_READ_TRIAGE.md',
     'LIVE_HEAP_CLASSIFICATION.md',
@@ -216,6 +217,7 @@ CURRENT_FILES = (
     'test/k27_release_policy.py',
     'test/k28_release.py',
     'test/k28_release_policy.py',
+    'test/k29_gate_cost_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -569,7 +571,9 @@ def check_rotation_and_sources(root):
         fail(f"tiers/talma_k27 file count is {len(k27_files)} expected {K27_FILE_COUNT}")
     expected_k27_files = tuple(f for f in CURRENT_FILES
                                if f not in ("test/k28_release.py",
-                                            "test/k28_release_policy.py"))
+                                            "test/k28_release_policy.py",
+                                            "GATE_COST.md",
+                                            "test/k29_gate_cost_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()
@@ -905,7 +909,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k26_files=84 k26_pins=84 k27_files=86 current_files=88 retained_tiers=81 "
+        "k26_files=84 k26_pins=84 k27_files=86 current_files=90 retained_tiers=82 "
         "seed=1360245 release=19/304 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

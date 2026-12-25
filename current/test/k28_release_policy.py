@@ -39,8 +39,8 @@ DRIVER_SHA = "0d7617479ef04061698ce47376c662f902bf61c84ee65828a850144951c92bd8"
 K14_CLIF_A_SIZE = 1358847
 K14_CLIF_A_SHA = "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5"
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 88
-RETAINED_TIER_COUNT = 81
+CURRENT_FILE_COUNT = 90
+RETAINED_TIER_COUNT = 82
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -143,6 +143,7 @@ CURRENT_FILES = (
     'BUFFER_RELEASE_PROPOSAL.md',
     'COMPILER_BENCHMARK.md',
     'FREEZE_READINESS.md',
+    'GATE_COST.md',
     'INSTRUCTION_COST.md',
     'INVALID_READ_TRIAGE.md',
     'LIVE_HEAP_CLASSIFICATION.md',
@@ -216,6 +217,7 @@ CURRENT_FILES = (
     'test/k27_release_policy.py',
     'test/k28_release.py',
     'test/k28_release_policy.py',
+    'test/k29_gate_cost_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -1104,7 +1106,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k27_files=86 k27_pins=86 current_files=88 retained_tiers=81 "
+        "k27_files=86 k27_pins=86 current_files=90 retained_tiers=82 "
         "seed=1360245 release=37/888 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )
