@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k29 tier.
+"""Root hygiene checker for the talma_k30 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -990,6 +990,8 @@ README_TOKENS = (
     'T-C3 is not met',
     'no target is marked met',
 )
+K30_CORE_TOKENS = ('talma_k30', 'tiers/talma_k29/', 'copy identity 90/90', '90 pinned sha256 rows', '83 retained tiers', '92 files', '1 changed compiler-source file', '18 `current/lib/cmp/*.talma` modules', '17 `current/lib/cmp/*.talma` modules', '19 compiler source files', 'current/lib/cmp/loader.talma', 'b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d', 'current/lib/cmp/base.talma', 'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54', 'current/lib/cmp/borrow.talma', '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77', 'current/lib/cmp/rc.talma', 'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0', 'current/src/compiler.talma', 'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c', 'current/test/k30_release.py', 'current/test/k30_release_policy.py', 'K30 RELEASE OK', 'K30 RELEASE POLICY OK', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md', '1360269', '0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75', '1358871', 'f414c481c329734b1212c1f164736141a07094ccb5de94064d1a0a03ac8b0628', '2488148', '11777', '2476371', '89532712', '7799496', '81733216', '2489044', '11796', '2477248', '89567160', '7799800', '81767360', '2476352', '81732912', '2477267', '81767664', 'mlLoadModule', 'mlLoadProgram', '19/304', '0/0', '1/16', '18/288', '0 blocks / 0 bytes', 'loader_records', 'raw_buf_list', 'stale element pointers', '`raw_buf_list` process-lifetime owner contract', '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441', '19/2', '38/6', '21 errors from 5 contexts', '30811 errors from 52 contexts', '0 errors from 0 contexts', 'leak-check trigger', '--leak-check=no', 'single-input limitation', 'current/test/k14_select_probe.talma', 'fault_per_cycle_malloc_equality=yes', 'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis', 'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started', '0.188042', '0.170889', '-9.12%', '+21347.27%', 'self-compile free', 'OUTCOME T-C3=not met', 'no target is marked met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved', 'K30a', 'K30b', 'K30c', 'K30d', 'bounded parallel doc-policy group', 'concurrency-safe policy cache', 'no timing threshold', 'no CI timing assertion')
+
 ARCHIVE_TOKENS = (
     "talma_h2",
     "talma_h3",
@@ -1557,6 +1559,9 @@ def main():
     if positions != sorted(positions):
         fail("README sections are not in required order")
     for token in README_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+    for token in K30_CORE_TOKENS:
         if token not in readme:
             fail(f"README missing required token: {token}")
 

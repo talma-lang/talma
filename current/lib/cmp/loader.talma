@@ -556,6 +556,13 @@
                       (mlScanModuleForms ctx mod forms stack (iadd i 1) n))))))))
 
 
+; mlLoadModule returns the caller-owned module record mod. This frame owns the
+; raw 2-tuple lab allocated in exactly one of two branches (direct root or
+; mlMakeLabel searched/import), copies the scalar fields labelP and labelL, and
+; frees lab once in this frame after both field reads and before mlDiagSet and
+; later uses. No label-tuple pointer is stored in a module record, surface form,
+; source list, emitted tuple, or later-used structure; labelP and labelL keep
+; argv or mlMakeLabel buffer lifetime unchanged.
 (defn mlLoadModule ((ctx i64) (idP i64) (idL i64) (directP i64) (directL i64)
                       (useForm i64) (stack i64) (isRoot i64)) i64
   (let cyc (mlFindModByIdentity stack idP idL)
@@ -584,6 +591,9 @@
                                      (tuple (bufData lb) (bufLen lb))))
                         (let labelP (getField lab 0)
                           (let labelL (getField lab 1)
+                            ; lab is frame-owned: free this raw 2-tuple once after both
+                            ; scalar field copies and before mlDiagSet or any later use.
+                            (let _ (free lab)
                             (let _ (mlDiagSet labelP labelL)
                               (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
                               (let forms (parseUnit (tokenize src len))
@@ -595,7 +605,7 @@
                                           (let stack2 (mlPushCopy stack mod)
                                             (let _ (mlScanModuleForms ctx mod forms stack2 0 (listLen forms))
                                               (let _ (storeI64 (listPush (loadI64 (iadd ctx 16)) mod) (iadd ctx 16))
-                                                mod)))))))))))))))))))))))
+                                                mod))))))))))))))))))))))))
 
 (defn mlCheckStdinUse ((forms i64) (i i64) (n i64)) i64
   (if (icmpEq i n)

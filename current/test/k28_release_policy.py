@@ -29,7 +29,8 @@ SEED_SIZE = 1360245
 SEED_SHA = "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7"
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
-LOADER_SHA = "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728"
+LOADER_SHA = "b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d"
+K28_LOADER_SHA = "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
 BORROW_SHA = "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77"
@@ -39,8 +40,8 @@ DRIVER_SHA = "0d7617479ef04061698ce47376c662f902bf61c84ee65828a850144951c92bd8"
 K14_CLIF_A_SIZE = 1358847
 K14_CLIF_A_SHA = "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5"
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 90
-RETAINED_TIER_COUNT = 82
+CURRENT_FILE_COUNT = 92
+RETAINED_TIER_COUNT = 83
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -48,7 +49,8 @@ CHANGED_SOURCES = {
 }
 K28_SEED_SIZE = 1360245
 K28_SEED_SHA = "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7"
-K28_LOADER_SHA = LOADER_SHA
+K30_CURRENT_SEED_SIZE = 1360269
+K30_CURRENT_SEED_SHA = "0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75"
 K27_PINS = {
     'BOTTLENECK_RESULTS.md': '89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032',
     'BUFFER_RELEASE_PROPOSAL.md': '0d6e358a6f1131944ec27c3f3e66c6fb053c6b520d5d7d82a293911ceedb79f1',
@@ -218,6 +220,8 @@ CURRENT_FILES = (
     'test/k28_release.py',
     'test/k28_release_policy.py',
     'test/k29_gate_cost_policy.py',
+    'test/k30_release.py',
+    'test/k30_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -684,11 +688,14 @@ def check_rotation_and_sources(root):
         fail("retained k27 check-step.sh not executable")
     if not (k27 / "check-docs.sh").stat().st_mode & 0o111:
         fail("retained k27 check-docs.sh not executable")
+    k28_seed = (tiers / "talma_k28" / "frozen.clif").read_bytes()
+    if len(k28_seed) != K28_SEED_SIZE or hashlib.sha256(k28_seed).hexdigest() != K28_SEED_SHA:
+        fail("retained k28 seed identity differs")
     cur_seed = (current / "frozen.clif").read_bytes()
-    if len(cur_seed) != SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k28 seed")
-    if cur_seed == k27_seed:
-        fail("current/frozen.clif unchanged from retained k27 seed")
+    if len(cur_seed) != K30_CURRENT_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K30_CURRENT_SEED_SHA:
+        fail("current/frozen.clif size or sha256 differs from k30 seed")
+    if cur_seed == k28_seed:
+        fail("current/frozen.clif unchanged from retained k28 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -697,16 +704,29 @@ def check_rotation_and_sources(root):
     ]
     if len(expected_sources) != COMPILER_SOURCES:
         fail(f"compiler source count is {len(expected_sources)} expected {COMPILER_SOURCES}")
+    k28 = tiers / "talma_k28"
+    if not k28.is_dir():
+        fail("missing retained tiers/talma_k28/")
     changed = {}
     for rel in expected_sources:
-        cur = current / rel
+        cur = k28 / rel
         old = k27 / rel
-        if not old.is_file():
-            fail(f"retained k27 missing compiler source: {rel}")
+        if not old.is_file() or not cur.is_file():
+            fail(f"retained k27/k28 missing compiler source: {rel}")
         if cur.read_bytes() != old.read_bytes():
             changed[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
-    if changed != CHANGED_SOURCES:
+    if changed != {"lib/cmp/loader.talma": K28_LOADER_SHA}:
         fail(f"k28 compiler source allowlist changed files: {sorted(changed)}")
+    current_changed = {}
+    for rel in expected_sources:
+        cur = current / rel
+        old = k28 / rel
+        if not old.is_file():
+            fail(f"retained k28 missing compiler source: {rel}")
+        if cur.read_bytes() != old.read_bytes():
+            current_changed[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if current_changed != CHANGED_SOURCES:
+        fail(f"k28 compiler source allowlist changed files: {sorted(current_changed)}")
     for rel, want in CHANGED_SOURCES.items():
         got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
         if got != want:
@@ -1106,7 +1126,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k27_files=86 k27_pins=86 current_files=90 retained_tiers=82 "
+        "k27_files=86 k27_pins=86 current_files=92 retained_tiers=83 "
         "seed=1360245 release=37/888 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

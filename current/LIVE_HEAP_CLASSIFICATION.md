@@ -701,3 +701,36 @@ loader ownership tier; stale element pointers remain in the open `raw_buf_list`
 allocations. The candidate 2 slice 2 deferral stays explicitly deferred and candidate 3
 root-drop implementation has not started. `OUTCOME T-C3=not met`; no target is
 marked met.
+
+## talma_k30 mlLoadModule label-tuple release
+
+`talma_k30` rotates `talma_k29` into retained `tiers/talma_k29/` (90 files,
+copy identity 90/90, 90 pinned sha256 rows; 83 retained tiers), keeps 92 files
+in `current/`, and changes 1 changed compiler-source file
+`current/lib/cmp/loader.talma` (sha256
+`b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d`) among 19
+compiler source files; `current/frozen.clif` is 1360269 bytes sha256
+`0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75`. The k23
+caller, family, and size-class tables and the k24 through k29 sections remain
+unchanged. Parent k29 self-compile heap totals are
+`malloc=2488148 free=11777 live=2476371 requested_bytes=89532712 freed_requested_bytes=7799496 live_requested_bytes=81733216`
+with `mlLoadModule` row 19/304 and `mlLoadProgram` 1/32; child k30 totals are
+`malloc=2489044 free=11796 live=2477248 requested_bytes=89567160 freed_requested_bytes=7799800 live_requested_bytes=81767360`
+with `mlLoadModule` row 0/0 and `mlLoadProgram` 1/32. Cross-pair x1 totals are
+`malloc=2488148 free=11796 live=2476352 requested_bytes=89532712 freed_requested_bytes=7799800 live_requested_bytes=81732912`
+with row 0/0; cross-pair x2 totals are
+`malloc=2489044 free=11777 live=2477267 requested_bytes=89567160 freed_requested_bytes=7799496 live_requested_bytes=81767664`
+with row 19/304. The `mlLoadModule` label row 19/304 moves to 0 blocks / 0
+bytes with isolated good-versus-fault deltas 19/304 removed all, 1/16 removed
+direct-root only, and 18/288 removed searched/import only; fixed input
+releases 1/16 per cycle. Remaining open debt includes `mlLoadProgram` 4-tuples
+1/32, `mlAlloc` records, `mlPair` tuples, `mlLoadModule` module records, other
+`loader_records`, the rest of `raw_buf_list`, `raw_tuple_scratch`, `other_raw`,
+and all ADT families; owner is the `raw_buf_list` process-lifetime owner
+contract and the relevant loader or process-lifetime owner contract, and
+trigger is a later raw-buffer/list or loader ownership tier; stale element
+pointers remain in the open `raw_buf_list` allocations. The candidate 2 slice 2
+deferral (`non-escaping transient builders` and escape analysis) stays
+explicitly deferred with rationale, owner, trigger, and remaining-debt note and
+candidate 3 root-drop implementation has not started; no process-exit registry
+or arena is introduced. `OUTCOME T-C3=not met`; no target is marked met.

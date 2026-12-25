@@ -1952,3 +1952,190 @@ protocol, `clif_A == clif_B` under the inherited active-pass protocol, a missing
 deferral field, a candidate 3 drop path, a magic-number or process-exit registry
 or arena implementation, a positive T-C3 marked-met claim, or a weakened
 inherited assertion or fault arm.
+
+# talma_k30 mlLoadModule label-tuple release
+
+## k30 scope and rotation
+
+`talma_k30` is the `mlLoadModule` label-tuple release tier with a bounded
+gate-cost reduction. It rotates `talma_k29` into retained `tiers/talma_k29/`
+(90 files, copy identity 90/90, 90 pinned sha256 rows; 83 retained tiers), keeps
+92 files in `current/`, adds `current/test/k30_release.py` (emitting
+`K30 RELEASE OK`) and `current/test/k30_release_policy.py` (emitting
+`K30 RELEASE POLICY OK`), and changes exactly 1 changed compiler-source file
+among 19 compiler source files (18 `current/lib/cmp/*.talma` modules, 17
+`current/lib/cmp/*.talma` modules other than `loader.talma`, and
+`current/src/compiler.talma`): `current/lib/cmp/loader.talma` (sha256
+`b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d`). The other
+17 `current/lib/cmp/*.talma` modules, including `current/lib/cmp/base.talma`
+(sha256 `bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`), remain
+byte-identical to `tiers/talma_k29/`. Records are in
+`current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`,
+`current/MULTI_COMPILE_BASELINE.md`, `current/COMPILER_BENCHMARK.md`, and
+`current/GATE_COST.md`. `current/frozen.clif` is 1360269 bytes sha256
+`0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75`.
+
+## k30 mlLoadModule label-tuple ownership and escape contract
+
+1. Definition and owner contract: `mlLoadModule` (`loader.talma:566-609`;
+   contract comment `loader.talma:559-565`) returns the caller-owned module
+   record `mod`. The parent k29 self-compile report records
+   `D$$cmp_2floader$$mlLoadModule` 19 blocks / 304 bytes (19 allocations at 16
+   bytes each: 1 direct root plus 18 imported modules), and fixed input file
+   mode loads one direct-root module for 1 block / 16 bytes per cycle.
+2. Allocation branches: `lab` is a frame-local raw 2-tuple allocated by exactly
+   one of two branches at `loader.talma:588-591`: `(tuple directP directL)` when
+   `directP` is nonzero (direct root) or `(tuple (bufData lb) (bufLen lb))`
+   after `mlMakeLabel` (searched/imported module). The frame owns the raw
+   2-tuple lab until release; no other tuple is allocated in `mlLoadModule`.
+3. Release point: after both scalar field reads `(getField lab 0)` and
+   `(getField lab 1)`, this frame calls `(free lab)` once at
+   `loader.talma:592-597` before `mlDiagSet`, the source-list push,
+   tokenize/parse, module construction, recursive scan, and module return.
+   `labelP` and `labelL` are scalar copies; for direct mode they point into
+   argv, and for searched mode they point into the `mlMakeLabel` buffer. Freeing
+   the tuple cell does not free or modify that buffer or slice. No label-tuple
+   pointer escapes: no escaping pointer is stored in a module record, surface
+   form, source list, emitted tuple, or later-used structure, and no duplicate
+   pointer is freed; each module load allocates one fresh label tuple and frees
+   it once in its own frame. Cycle and direct-open error paths call `mlDie`
+   before `lab` is allocated and are process-exit paths outside successful
+   compile release measurements.
+4. Debt closure note: the k29 `loader_records` row
+   `D$$cmp_2floader$$mlLoadModule` (19 blocks / 304 bytes) moves to 0 blocks / 0
+   bytes and the `mlLoadModule` label row is closed. `mlLoadProgram` 4-tuples
+   remain 1/32; `mlAlloc` records, `mlPair` tuples, `mlLoadModule` module
+   records, other loader records, the rest of `raw_buf_list`,
+   `raw_tuple_scratch`, `other_raw`, the `transmutes` list and `ctNameCell`
+   tuples, and all ADT families remain open debt with owner the `raw_buf_list`
+   process-lifetime owner contract and the relevant loader or process-lifetime
+   owner contract and trigger a later raw-buffer/list or loader ownership tier;
+   stale element pointers remain in the open `raw_buf_list` allocations. No
+   process-exit registry or arena is introduced.
+
+## k30 fixed-point protocols
+
+Immediate-parent protocol from parent seed `tiers/talma_k29/frozen.clif`
+(1360245 bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`): `P` emits
+current source to `clif_A`; `A` emits to `clif_B`; `B` emits to `clif_C`.
+Measured `clif_A == clif_B == clif_C == current/frozen.clif` at 1360269 bytes
+sha256 `0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75`.
+Inherited active-pass from `tiers/talma_k14/frozen.clif` keeps
+`clif_A != clif_B` with `clif_A` 1358871 bytes sha256
+`f414c481c329734b1212c1f164736141a07094ccb5de94064d1a0a03ac8b0628` and
+`clif_B == clif_C == current/frozen.clif`. No compiler pass or translation rule
+changed; `K30a` has fire-on-fault arms for `clif_A != clif_B`,
+`clif_B != clif_C`, changed seed, changed source outside the one-file
+allowlist, reverted allowed source, retained k29 pin drift, copy mode drift,
+current extra/missing/swapped file, and changed module count.
+
+## k30 release evidence and fault isolation
+
+Parent k29 self-compile heap totals are
+`malloc=2488148 free=11777 live=2476371 requested_bytes=89532712 freed_requested_bytes=7799496 live_requested_bytes=81733216`
+with `mlLoadModule` row 19/304 and `mlLoadProgram` row 1/32; child k30 totals
+are `malloc=2489044 free=11796 live=2477248 requested_bytes=89567160 freed_requested_bytes=7799800 live_requested_bytes=81767360`
+with `mlLoadModule` row 0/0 and `mlLoadProgram` row 1/32. Cross-pair x1 totals
+are `malloc=2488148 free=11796 live=2476352 requested_bytes=89532712 freed_requested_bytes=7799800 live_requested_bytes=81732912`
+with row 0/0; cross-pair x2 totals are
+`malloc=2489044 free=11777 live=2477267 requested_bytes=89567160 freed_requested_bytes=7799496 live_requested_bytes=81767664`
+with row 19/304. The isolated parent-source and current-source release are both
+19 blocks / 304 bytes (compact 19/304); isolated good-versus-fault deltas are
+19/304 removed all, 1/16 removed direct-root only (1 block / 16 bytes), and
+18/288 removed searched/import only (18 blocks / 288 bytes). Other caller rows
+do not change and emitted CLIF equals `current/frozen.clif`. Fault compilers
+`fault_removed_all`, `fault_removed_direct`, `fault_removed_import`,
+`fault_double_free`, and `fault_before_read` fail as expected. Fixed-input
+multi-compile releases 1 block / 16 bytes per cycle (compact 1/16) with fault
+deltas 1/16 removed all, 1/16 removed direct-root, and 0/0 removed
+searched/import, per-cycle malloc equality
+`fault_per_cycle_malloc_equality=yes`, output sha256
+`3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491
+bytes), zero invalid free and zero double free, and `series_identical=yes`. The
+stdin control with `current/test/k14_select_probe.talma` records output sha256
+`280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441
+bytes), `mlLoadModule` rows 0/0 for good and all faults, and `mlLoadProgram`
+row 1/32; stdout and fault output equality hold. The single-input limitation is
+that `current/test/k14_select_probe.talma` is the only fixed input; the release
+occurs in `mlLoadModule` before the existing `talma_mc_cycle` mark, no
+post-cleanup snapshot is added, and no claim is made for data-bearing or
+multi-module fixed inputs beyond self-compile.
+
+## k30 valgrind, leak-check trigger, and instrument limits
+
+Child k30 self-compile, child fixed-input, and child stdin Valgrind
+`--leak-check=no` report 0 errors from 0 contexts (`valgrind_child_self=0/0`,
+`valgrind_child_fixed_input=0/0`, `valgrind_child_stdin=0/0`). The immutable k14
+probe parent pin retains 21 errors from 5 contexts
+(`valgrind_k14_parent=21/5`) and the k22 reverted-fix comparison retains 30811
+errors from 52 contexts (`valgrind_reverted_k22=30811/52`) after immutable tier
+and fixed-input hash checks. The double-free fault pin is 19/2 and the
+free-before-read fault pin is 38/6. The interposer sees libc `malloc`/`free`
+only and cannot attribute allocation sites or detect overreads; Valgrind
+deduplicates contexts and `--leak-check=no` cannot assert leak cleanliness. The
+leak-check trigger is a later charter or named tool requirement for a
+leak-check-enabled instrument; no leak-clean claim is made.
+
+## k30 compiler benchmark
+
+The regenerated `current/COMPILER_BENCHMARK.md` records parent k14 to child k30
+self-compile median 0.188042 s to 0.170889 s (`-9.12%`), peak RSS 118652 KiB to
+114720 KiB, malloc 2499860 to 2489044, `self-compile free` 55 to 11796
+(`+21347.27%`) under the single `self-compile free` exemption, live 2499805 to
+2477248, and requested bytes 89611960 to 89567160. No non-free metric is above
+10%; runner-written host rows are present with no manual post-edit; no compiler
+pass or translation rule changed.
+
+## k30 outcome, findings, and falsifier
+
+`F049` and `F070` remain `carried` with historical k1 and k18 through k30
+evidence and source keys `prereqs:7:49` and `compiler:7:19`; `F079` remains
+`resolved` with `closure:3`; `rows=79` and `closure:3` remain; `OUTCOME T-C3=not met` and `T-C3 is not
+met`; no target is marked met; no timing threshold is asserted; no CI timing
+assertion is added. The k30 gate-cost reduction adds a `bounded parallel
+doc-policy group` for K8d-K10d and K11d-K14d with deterministic output replay,
+child failure propagation, fault counts carried through files, and a
+`concurrency-safe policy cache`, while inherited k29 mechanisms remain intact;
+`current/GATE_COST.md` records the timing arithmetic without a timing threshold.
+Gate arms `K30a`, `K30b`, `K30c`, and `K30d` cover rotation, policy, mechanism,
+and docs/root fault arms. Candidate 2 slice 2 (`non-escaping transient
+builders` and escape analysis) stays explicitly deferred with rationale, owner,
+trigger, and remaining-debt note and is not completed and not waived; candidate
+3 root-drop implementation has not started; no process-exit registry or arena
+is introduced.
+
+Rationale: the label tuple is a non-escaping transient allocation owned by one
+`mlLoadModule` frame; releasing it after both scalar reads closes the row
+without changing record or buffer lifetime.
+Owner: long-lived compiler ownership, cleanup, and memory safety objective
+(carried `F049`/`F070`), the `raw_buf_list` process-lifetime owner contract, and
+the relevant loader or process-lifetime owner contract.
+Trigger: a later raw-buffer/list or loader ownership tier.
+Remaining-debt note: `mlLoadProgram` 4-tuples, `mlAlloc` records, `mlPair`,
+`mlLoadModule` module records, other `loader_records`, the rest of
+`raw_buf_list`, `raw_tuple_scratch`, `other_raw`, `transmutes` list and
+`ctNameCell`, and ADT families remain open with owner and trigger recorded;
+candidate 2 slice 2 remains explicitly deferred and is not closed; `T-C3`
+remains not met.
+Candidate 2 status: candidate 2 slice 2 (`non-escaping transient builders` and
+escape analysis) remains explicitly deferred with rationale, owner, trigger, and
+remaining-debt note; candidate 2 is not completed and not waived and is not
+closed.
+Candidate 3 status: candidate 3 root-drop implementation has not started; this
+tier does not implement candidate 3 root-drop paths.
+Falsifier: a label tuple free that does not release 19 blocks / 304 bytes on
+self-compile or 1 block / 16 bytes per cycle on fixed input or the branch
+deltas, another caller row changing, a fault compiler passing its release
+assertion, a post-free read or double free, a label buffer or slice lifetime
+change, a child Valgrind error above `0 errors from 0 contexts`,
+`clif_A != clif_B` under the immediate-parent protocol, `clif_A == clif_B`
+under the inherited active-pass protocol, a missing deferral field, a candidate
+3 drop path, a positive T-C3 marked-met claim, or a weakened inherited
+assertion or fault arm.
