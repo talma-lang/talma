@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k26 tier.
+"""Static compiler benchmark record policy checker for the talma_k27 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -25,6 +25,9 @@ RUN_REQUIRED_TOKENS = (
     "ru_maxrss", "cmp", "250", "500", "1000",
     "signal.setitimer", "SIGALRM", "subprocess.Popen", "proc.wait()",
     "proc.communicate()", "TIME_CAP = 60",
+    "/proc/loadavg", "scaling_cur_freq", "/proc/cpuinfo",
+    "host_loadavg", "cpu_frequency_mhz", "| host loadavg |",
+    "| cpu frequency |",
 )
 
 README_REQUIRED_TOKENS = (
@@ -50,7 +53,8 @@ README_REQUIRED_TOKENS = (
     "no phase attribution", "cannot attribute allocation sites", "overreads",
     "reference-count imbalance", "determinism and self-reproduction only",
     "not runtime correctness", "Three sizes per shape",
-    "not an isolated loader bound",
+    "not an isolated loader bound", "host loadavg", "cpu frequency",
+    "/proc/loadavg", "scaling_cur_freq", "/proc/cpuinfo",
 )
 
 RESULTS_SECTIONS = (
@@ -122,7 +126,7 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 
 CHANGED_SOURCES = {
     "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
-    "lib/cmp/loader.talma": "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
+    "lib/cmp/loader.talma": "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7",
     "src/compiler.talma": "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
     "lib/cmp/types.talma": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
     "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
@@ -131,8 +135,8 @@ CHANGED_SOURCES = {
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1359822
-CURRENT_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
+CURRENT_SEED_SIZE = 1359982
+CURRENT_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -170,6 +174,43 @@ def require_tokens(label, text, tokens):
         wanted = re.sub(r"\s+", " ", token)
         if wanted not in normalized:
             fail(f"{label} missing required token: {token}")
+
+
+def validate_host_condition_rows(record):
+    lines = record.splitlines()
+    load_rows = [line.strip() for line in lines if line.startswith("| host loadavg |")]
+    if not load_rows:
+        fail("missing host loadavg condition row")
+    if len(load_rows) != 1:
+        fail(f"host loadavg condition row count is {len(load_rows)} expected 1")
+    cells = [cell.strip() for cell in load_rows[0].strip().strip("|").split("|")]
+    if len(cells) != 2 or cells[0] != "host loadavg":
+        fail(f"malformed host loadavg condition row: {load_rows[0]!r}")
+    value = cells[1].strip()
+    fields = value.split()
+    if len(fields) != 5:
+        fail(f"malformed host loadavg row: {value!r}")
+    if not all(re.fullmatch(r"[0-9]+\.[0-9]+", field) for field in fields[:3]):
+        fail(f"malformed host loadavg row: {value!r}")
+    if not re.fullmatch(r"[0-9]+/[0-9]+", fields[3]):
+        fail(f"malformed host loadavg row: {value!r}")
+    if not re.fullmatch(r"[0-9]+", fields[4]):
+        fail(f"malformed host loadavg row: {value!r}")
+    freq_rows = [line.strip() for line in lines if line.startswith("| cpu frequency |")]
+    if not freq_rows:
+        fail("missing cpu frequency condition row")
+    if len(freq_rows) != 1:
+        fail(f"cpu frequency condition row count is {len(freq_rows)} expected 1")
+    cells = [cell.strip() for cell in freq_rows[0].strip().strip("|").split("|")]
+    if len(cells) != 2 or cells[0] != "cpu frequency":
+        fail(f"malformed cpu frequency condition row: {freq_rows[0]!r}")
+    value = cells[1].strip()
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?) MHz", value)
+    if match is None:
+        fail(f"malformed cpu frequency value: {value!r}")
+    if float(match.group(1)) <= 0:
+        fail(f"malformed cpu frequency value: {value!r}")
+    return value
 
 
 def extract_embedded_python(label, text):
@@ -428,20 +469,33 @@ def main():
             fail(f"cannot compare k25 source identity for {rel}: {exc}")
     if k25_changed != k25_allowed:
         fail(f"k25 source allowlist changed files: {sorted(k25_changed)}")
+    k26 = root / "tiers" / "talma_k26"
     k26_allowed = {"lib/cmp/borrow.talma"}
     k26_changed = set()
     for rel in compiler_rels:
-        cur_path = root / "current" / rel
+        k26_path = k26 / rel
         k25_path = k25 / rel
         try:
-            if cur_path.read_bytes() != k25_path.read_bytes():
+            if k26_path.read_bytes() != k25_path.read_bytes():
                 k26_changed.add(rel)
         except OSError as exc:
             fail(f"cannot compare k26 source identity for {rel}: {exc}")
     if k26_changed != k26_allowed:
         fail(f"k26 source allowlist changed files: {sorted(k26_changed)}")
-    if (root / "current" / "frozen.clif").read_bytes() == (k25 / "frozen.clif").read_bytes():
-        fail("current/frozen.clif unchanged from k25 seed")
+    k27_allowed = {"lib/cmp/loader.talma"}
+    k27_changed = set()
+    for rel in compiler_rels:
+        cur_path = root / "current" / rel
+        k26_path = k26 / rel
+        try:
+            if cur_path.read_bytes() != k26_path.read_bytes():
+                k27_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k27 source identity for {rel}: {exc}")
+    if k27_changed != k27_allowed:
+        fail(f"k27 source allowlist changed files: {sorted(k27_changed)}")
+    if (root / "current" / "frozen.clif").read_bytes() == (k26 / "frozen.clif").read_bytes():
+        fail("current/frozen.clif unchanged from k26 seed")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -450,6 +504,7 @@ def main():
     record_rows = [line.strip() for line in record.splitlines() if line.startswith("| record |")]
     if record_rows != ["| record | `current/COMPILER_BENCHMARK.md` |"]:
         fail(f"COMPILER_BENCHMARK record path differs from current/COMPILER_BENCHMARK.md: {record_rows!r}")
+    validate_host_condition_rows(record)
     require_tokens("current/COMPILER_BENCHMARK.md", record, CURRENT_RECORD_REQUIRED_TOKENS)
     for token in (
         "tiers/talma_k14/frozen.clif",

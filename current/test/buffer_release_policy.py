@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k26 buffer release proposal record.
+"""Static policy checker for the talma_k27 buffer release proposal record.
 
 Checks current/BUFFER_RELEASE_PROPOSAL.md for the measured baseline,
 complete size-class and caller-symbol attribution partition, ownership
@@ -220,6 +220,16 @@ FINDINGS_REQUIRED_TOKENS = (
     "candidate 2 slice 2", "explicitly deferred",
     "candidate 3 root-drop implementation has not started",
     "no target is marked met", "T-C3 is not met",
+    'talma_k27', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k27_release.py', 'current/test/k27_release_policy.py', '2486446',
+    '11738', '2474708', '89470584', '7798448', '81672136', '2485215', '11718', '2473497',
+    '89426544', '7798112', '81628432', '19/304', '0/0', '1/16', '0 blocks / 0 bytes',
+    '1359982', '86 files', '80 retained tiers', '1 changed compiler-source file',
+    'current/lib/cmp/loader.talma',
+    '23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started', 'no target is marked met',
+    'T-C3 is not met',
 )
 
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Static policy and report validator for the talma_k26 borrow-signature list release.
+"""Static policy and report validator for the talma_k26 borrow-signature list release under talma_k27.
 
 Checks the k26 record, the one-file compiler-source allowlist against retained
-tiers/talma_k25/, the retained k25 82-file copy and 82 pins, the current 84-file
-list, the preserved F049/F070 carried rows with historical k1/k18..k26 evidence,
+tiers/talma_k25/, the retained k25 82-file copy and 82 pins, the retained k26 84-file copy, the current 86-file
+list, the preserved F049/F070 carried rows with historical k1/k18..k27 evidence,
 F079 resolved closure:3, rows=79, closure=3, no active T-C4 row, no positive
 T-C3 met claim, no magic-number or process-exit registry/arena implementation,
 no candidate 3 drop path, and the remaining raw_buf_list debt. With
@@ -40,8 +40,12 @@ K14_CLIF_A_SIZE = 1358424
 K14_CLIF_A_SHA = "fbfbd1d699c7b954f92f3dce0718dafdfc300201eb0f5a878568e689238db861"
 K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
-CURRENT_FILE_COUNT = 84
-RETAINED_TIER_COUNT = 79
+K26_FILE_COUNT = 84
+CURRENT_FILE_COUNT = 86
+RETAINED_TIER_COUNT = 80
+K27_SEED_SIZE = 1359982
+K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
+K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -211,6 +215,8 @@ CURRENT_FILES = (
     'test/k25_release_policy.py',
     'test/k26_release.py',
     'test/k26_release_policy.py',
+    'test/k27_release.py',
+    'test/k27_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -416,6 +422,16 @@ FINDINGS_K26_TOKENS = (
     "candidate 3 root-drop implementation has not started",
     "no target is marked met",
     "T-C3 is not met",
+    'talma_k27', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k27_release.py', 'current/test/k27_release_policy.py', '2486446',
+    '11738', '2474708', '89470584', '7798448', '81672136', '2485215', '11718', '2473497',
+    '89426544', '7798112', '81628432', '19/304', '0/0', '1/16', '0 blocks / 0 bytes',
+    '1359982', '86 files', '80 retained tiers', '1 changed compiler-source file',
+    'current/lib/cmp/loader.talma',
+    '23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started', 'no target is marked met',
+    'T-C3 is not met',
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -513,6 +529,7 @@ def check_rotation_and_sources(root):
         extra = sorted(set(current_files) - set(CURRENT_FILES))
         fail(f"current exact file list differs: missing={missing[:3]} extra={extra[:3]}")
     for needed in ("test/k26_release.py", "test/k26_release_policy.py",
+                   "test/k27_release.py", "test/k27_release_policy.py",
                    "OWNERSHIP_RELEASE.md", "LIVE_HEAP_CLASSIFICATION.md"):
         if needed not in current_files:
             fail(f"missing k26 file: current/{needed}")
@@ -542,11 +559,30 @@ def check_rotation_and_sources(root):
         fail("retained k25 check-step.sh not executable")
     if not (k25 / "check-docs.sh").stat().st_mode & 0o111:
         fail("retained k25 check-docs.sh not executable")
+    k26 = tiers / "talma_k26"
+    if not k26.is_dir():
+        fail("missing retained tiers/talma_k26/")
+    k26_files = sorted(p.relative_to(k26).as_posix()
+                       for p in k26.rglob("*") if p.is_file())
+    if len(k26_files) != K26_FILE_COUNT:
+        fail(f"tiers/talma_k26 file count is {len(k26_files)} expected {K26_FILE_COUNT}")
+    expected_k26_files = tuple(f for f in CURRENT_FILES
+                               if f not in ("test/k27_release.py",
+                                            "test/k27_release_policy.py"))
+    if tuple(k26_files) != expected_k26_files:
+        fail("tiers/talma_k26 exact file list differs")
+    k26_seed = (k26 / "frozen.clif").read_bytes()
+    if len(k26_seed) != SEED_SIZE or hashlib.sha256(k26_seed).hexdigest() != SEED_SHA:
+        fail("retained k26 seed identity differs")
+    if not (k26 / "check-step.sh").stat().st_mode & 0o111:
+        fail("retained k26 check-step.sh not executable")
+    if not (k26 / "check-docs.sh").stat().st_mode & 0o111:
+        fail("retained k26 check-docs.sh not executable")
     cur_seed = (current / "frozen.clif").read_bytes()
-    if len(cur_seed) != SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k26 seed")
-    if cur_seed == k25_seed:
-        fail("current/frozen.clif unchanged from retained k25 seed")
+    if len(cur_seed) != K27_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K27_SEED_SHA:
+        fail("current/frozen.clif size or sha256 differs from k27 seed")
+    if cur_seed == k26_seed:
+        fail("current/frozen.clif unchanged from retained k26 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -555,20 +591,37 @@ def check_rotation_and_sources(root):
     ]
     if len(expected_sources) != COMPILER_SOURCES:
         fail(f"compiler source count is {len(expected_sources)} expected {COMPILER_SOURCES}")
-    changed = {}
+    k26_changed = {}
     for rel in expected_sources:
-        cur = current / rel
+        cur = k26 / rel
         old = k25 / rel
         if not old.is_file():
             fail(f"retained k25 missing compiler source: {rel}")
         if cur.read_bytes() != old.read_bytes():
-            changed[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
-    if changed != CHANGED_SOURCES:
-        fail(f"k26 compiler source allowlist changed files: {sorted(changed)}")
+            k26_changed[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if k26_changed != CHANGED_SOURCES:
+        fail(f"k26 retained compiler source allowlist changed files: {sorted(k26_changed)}")
     for rel, want in CHANGED_SOURCES.items():
-        got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
+        got = hashlib.sha256((k26 / rel).read_bytes()).hexdigest()
         if got != want:
-            fail(f"current/{rel} sha256 is {got} expected {want}")
+            fail(f"tiers/talma_k26/{rel} sha256 is {got} expected {want}")
+    current_vs_k26 = {}
+    for rel in expected_sources:
+        cur = current / rel
+        old = k26 / rel
+        if cur.read_bytes() != old.read_bytes():
+            current_vs_k26[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if current_vs_k26 != {"lib/cmp/loader.talma": K27_LOADER_SHA}:
+        fail(f"k26 compiler source allowlist changed files: {sorted(current_vs_k26)}")
+    current_vs_k25 = {}
+    for rel in expected_sources:
+        cur = current / rel
+        old = k25 / rel
+        if cur.read_bytes() != old.read_bytes():
+            current_vs_k25[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if current_vs_k25 != {"lib/cmp/borrow.talma": BORROW_SHA,
+                          "lib/cmp/loader.talma": K27_LOADER_SHA}:
+        fail(f"current compiler source allowlist changed files: {sorted(current_vs_k25)}")
     if (current / "lib" / "cmp" / "rc.talma").read_bytes() != (k25 / "lib" / "cmp" / "rc.talma").read_bytes():
         fail("current/lib/cmp/rc.talma changed from retained k25")
     if hashlib.sha256((current / "lib" / "cmp" / "rc.talma").read_bytes()).hexdigest() != RC_SHA:
@@ -852,8 +905,8 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=borrow unchanged_cmp=16 "
-        "k25_files=82 k25_pins=82 current_files=84 retained_tiers=79 "
-        "seed=1359822 release=4/26216 rows=79 closure=3 "
+        "k25_files=82 k25_pins=82 k26_files=84 current_files=86 retained_tiers=80 "
+        "seed=1359982 release=4/26216 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )
     return 0

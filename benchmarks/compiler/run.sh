@@ -356,6 +356,48 @@ def host_metadata():
     }
 
 
+def host_loadavg():
+    path = pathlib.Path("/proc/loadavg")
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        fail(f"cannot read /proc/loadavg: {exc}")
+    fields = value.split()
+    if len(fields) != 5:
+        fail(f"malformed /proc/loadavg: {value!r}")
+    for field in fields[:3]:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+", field):
+            fail(f"malformed /proc/loadavg load value: {value!r}")
+    if not re.fullmatch(r"[0-9]+/[0-9]+", fields[3]):
+        fail(f"malformed /proc/loadavg runnable field: {value!r}")
+    if not re.fullmatch(r"[0-9]+", fields[4]):
+        fail(f"malformed /proc/loadavg last pid field: {value!r}")
+    return value
+
+
+def cpu_frequency_mhz():
+    sysfs = pathlib.Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+    if sysfs.is_file():
+        try:
+            khz = int(sysfs.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError) as exc:
+            fail(f"cannot read {sysfs}: {exc}")
+        return f"{khz / 1000.0:.3f}"
+    cpuinfo = pathlib.Path("/proc/cpuinfo")
+    try:
+        lines = cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        fail(f"cannot read cpu frequency source files: {exc}")
+    for line in lines:
+        if line.lower().startswith("cpu mhz"):
+            try:
+                value = float(line.split(":", 1)[1].strip())
+            except (IndexError, ValueError) as exc:
+                fail(f"malformed /proc/cpuinfo cpu MHz line: {line!r}")
+            return f"{value:.3f}"
+    fail("cannot measure cpu frequency: missing scaling_cur_freq and /proc/cpuinfo cpu MHz")
+
+
 def fmt_s(value):
     return f"{value:.6f}"
 
@@ -443,6 +485,8 @@ def run_check(seed, src, lib, scratch):
 def run_full(seed, src, lib, out, parent_seed, scratch):
     quiet = quiet_check()
     meta = host_metadata()
+    loadavg = host_loadavg()
+    cpu_freq_mhz = cpu_frequency_mhz()
     seed_bytes = seed.read_bytes()
     seed_sha = sha256_bytes(seed_bytes)
     src_bytes = src.read_bytes()
@@ -625,6 +669,8 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     add(f"| warm-up | {WARMUP} |")
     add("| timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |")
     add(f"| quiet check | {quiet} |")
+    add(f"| host loadavg | {loadavg} |")
+    add(f"| cpu frequency | {cpu_freq_mhz} MHz |")
     add(f"| empty-process floor | {fmt_s(floor)} s (empty C process, best of {N}) |")
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
     add("| allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy and report validator for the talma_k24 vt_tables release under talma_k26.
+"""Static policy and report validator for the talma_k24 vt_tables release under talma_k27.
 
 Checks the k24 record and explicit candidate 2 slice 2 deferral fields, the
 two-file compiler-source allowlist against retained tiers/talma_k23/, the
@@ -38,13 +38,17 @@ CLIF_A_SHA = "a817571dc7029dbf1020e0d3d21680c7f650cb6a0243a8cba1b56162ff91b7ee"
 K23_FILE_COUNT = 78
 K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
-CURRENT_FILE_COUNT = 84
-RETAINED_TIER_COUNT = 79
+K26_FILE_COUNT = 84
+CURRENT_FILE_COUNT = 86
+RETAINED_TIER_COUNT = 80
 K25_SEED_SIZE = 1359508
 K25_SEED_SHA = "a621f4bcf11fc5958e495d5e4cf9dc56e0ae54415c826815640b8964e4762b90"
 K26_SEED_SIZE = 1359822
 K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
 K26_BORROW_SHA = "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77"
+K27_SEED_SIZE = 1359982
+K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
+K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -210,6 +214,8 @@ CURRENT_FILES = (
     'test/k25_release_policy.py',
     'test/k26_release.py',
     'test/k26_release_policy.py',
+    'test/k27_release.py',
+    'test/k27_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -398,6 +404,16 @@ FINDINGS_K24_TOKENS = (
     "candidate 2 slice 2", "explicitly deferred",
     "candidate 3 root-drop implementation has not started",
     "no target is marked met", "T-C3 is not met",
+    'talma_k27', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/test/k27_release.py', 'current/test/k27_release_policy.py', '2486446',
+    '11738', '2474708', '89470584', '7798448', '81672136', '2485215', '11718', '2473497',
+    '89426544', '7798112', '81628432', '19/304', '0/0', '1/16', '0 blocks / 0 bytes',
+    '1359982', '86 files', '80 retained tiers', '1 changed compiler-source file',
+    'current/lib/cmp/loader.talma',
+    '23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started', 'no target is marked met',
+    'T-C3 is not met',
 )
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
@@ -501,6 +517,7 @@ def check_rotation_and_sources(root):
     for needed in ("test/k24_release.py", "test/k24_release_policy.py",
                    "test/k25_release.py", "test/k25_release_policy.py",
                    "test/k26_release.py", "test/k26_release_policy.py",
+                   "test/k27_release.py", "test/k27_release_policy.py",
                    "OWNERSHIP_RELEASE.md", "LIVE_HEAP_CLASSIFICATION.md"):
         if needed not in current_files:
             fail(f"missing k24/k25 file: current/{needed}")
@@ -528,6 +545,16 @@ def check_rotation_and_sources(root):
     k25_seed = (k25 / "frozen.clif").read_bytes()
     if len(k25_seed) != K25_SEED_SIZE or hashlib.sha256(k25_seed).hexdigest() != K25_SEED_SHA:
         fail("retained k25 seed identity differs")
+    k26 = tiers / "talma_k26"
+    if not k26.is_dir():
+        fail("missing retained tiers/talma_k26/")
+    k26_files = sorted(p.relative_to(k26).as_posix()
+                       for p in k26.rglob("*") if p.is_file())
+    if len(k26_files) != K26_FILE_COUNT:
+        fail(f"tiers/talma_k26 file count is {len(k26_files)} expected {K26_FILE_COUNT}")
+    k26_seed = (k26 / "frozen.clif").read_bytes()
+    if len(k26_seed) != K26_SEED_SIZE or hashlib.sha256(k26_seed).hexdigest() != K26_SEED_SHA:
+        fail("retained k26 seed identity differs")
     k23 = tiers / "talma_k23"
     if not k23.is_dir():
         fail("missing retained tiers/talma_k23/")
@@ -551,8 +578,8 @@ def check_rotation_and_sources(root):
     if not (k23 / "check-docs.sh").stat().st_mode & 0o111:
         fail("retained k23 check-docs.sh not executable")
     cur_seed = (current / "frozen.clif").read_bytes()
-    if len(cur_seed) != K26_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K26_SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k26 seed")
+    if len(cur_seed) != K27_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K27_SEED_SHA:
+        fail("current/frozen.clif size or sha256 differs from k27 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -586,6 +613,7 @@ def check_rotation_and_sources(root):
     expected_current_vs_k24 = {
         "lib/cmp/borrow.talma": K26_BORROW_SHA,
         "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+        "lib/cmp/loader.talma": K27_LOADER_SHA,
     }
     if changed_current_vs_k24 != expected_current_vs_k24:
         fail(f"k25 compiler source allowlist changed files: {sorted(changed_current_vs_k24)}")
@@ -605,12 +633,20 @@ def check_rotation_and_sources(root):
             fail(f"tiers/talma_k25/{rel} sha256 is {got} expected {want}")
     changed26 = {}
     for rel in expected_sources:
-        cur = current / rel
+        cur = k26 / rel
         old = k25 / rel
         if cur.read_bytes() != old.read_bytes():
             changed26[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
     if changed26 != {"lib/cmp/borrow.talma": K26_BORROW_SHA}:
         fail(f"k26 compiler source allowlist changed files: {sorted(changed26)}")
+    changed27 = {}
+    for rel in expected_sources:
+        cur = current / rel
+        old = k26 / rel
+        if cur.read_bytes() != old.read_bytes():
+            changed27[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if changed27 != {"lib/cmp/loader.talma": K27_LOADER_SHA}:
+        fail(f"k27 compiler source allowlist changed files: {sorted(changed27)}")
     driver = (current / "test" / "multi_compile_driver.talma").read_bytes()
     if hashlib.sha256(driver).hexdigest() != DRIVER_SHA:
         fail("current/test/multi_compile_driver.talma sha256 differs")
@@ -795,7 +831,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "deferral=explicit candidate2_slice2=deferred candidate3=not_started "
         "allowlist=2 changed=types,compiler unchanged_cmp=17 "
-        "k23_files=78 k23_pins=78 current_files=82 retained_tiers=78 "
+        "k23_files=78 k23_pins=78 current_files=86 retained_tiers=80 "
         "seed=1358090 release=55/3080 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

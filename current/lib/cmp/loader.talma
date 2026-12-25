@@ -401,13 +401,19 @@
 
 
 ; Try open+read a NUL-terminated path. Returns (found, len, srcPtr).
+; readAll returns a caller-owned raw 2-tuple (len, src) cell; the caller
+; extracts both scalar fields and frees the tuple cell once. src remains owned
+; by the loader source list until mlFreeSourceBuffers.
 (defn mlTryReadZ ((pathPtr i64)) i64
   (let fd (open pathPtr 0)
     (if (icmpLt fd 0)
         (tuple 0 0 0)
-        (let (len src) (readAll fd)
-          (let _ (close fd)
-            (tuple 1 len src))))))
+        (let pair (readAll fd)
+          (let len (getField pair 0)
+            (let src (getField pair 1)
+              (let _ (free pair)
+                (let _ (close fd)
+                  (tuple 1 len src)))))))))
 
 
 (defn mlMissingDetail ((ctx i64) (idP i64) (idL i64)) i64
@@ -1869,12 +1875,18 @@
   (let _ (mlDiagClear)
     (let ctx (mlParseCli argc argv)
       (if (icmpEq (loadI64 (iadd ctx 24)) 0)
-          (let (len src) (readAll 0)
-            (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
-              (let forms (parseUnit (tokenize src len))
-                (let _ (mlCheckStdinUse forms 0 (listLen forms))
-                  (let _ (mlValidateRootMain forms 0 (listLen forms))
-                    (tuple forms 0 0 (loadI64 (iadd ctx 96))))))))
+          ; readAll returns a caller-owned raw 2-tuple (len, src); extract both
+          ; scalar fields and free the tuple cell once before use. src stays
+          ; owned by the loader source list until mlFreeSourceBuffers.
+          (let pair (readAll 0)
+            (let len (getField pair 0)
+              (let src (getField pair 1)
+                (let _ (free pair)
+                  (let _ (storeI64 (listPush (loadI64 (iadd ctx 96)) src) (iadd ctx 96))
+                    (let forms (parseUnit (tokenize src len))
+                      (let _ (mlCheckStdinUse forms 0 (listLen forms))
+                        (let _ (mlValidateRootMain forms 0 (listLen forms))
+                          (tuple forms 0 0 (loadI64 (iadd ctx 96)))))))))))
           (let rootIdP (loadI64 (iadd ctx 40))
             (let rootIdL (loadI64 (iadd ctx 48))
               (let _ (mlLoadModule ctx rootIdP rootIdL

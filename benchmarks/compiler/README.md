@@ -67,8 +67,14 @@ bash benchmarks/compiler/run.sh --check
   variance, CLIF bytes, CLIF sha256, and per-step median ratios.
 - The record conditions include host, kernel, CPU, cores, distro, Python,
   compiler toolchain, assembler path, seed path/size/sha256, source path/hash,
-  caps, N=9, warm-up 1, quiet-machine result, empty-process floor, and the
-  timing, peak-RSS, and interposer instruments.
+  caps, N=9, warm-up 1, quiet-machine result, host loadavg, cpu frequency,
+  empty-process floor, and the timing, peak-RSS, and interposer instruments.
+- The runner measures and emits the `host loadavg` row from `/proc/loadavg`
+  and the `cpu frequency` row from
+  `/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq` in kHz divided by
+  1000 with three decimals, with a documented fallback to `/proc/cpuinfo`
+  `cpu MHz` when the sysfs file is absent. Both rows are written by the run
+  that writes the record; no manual post-edit insertion is used.
 
 ## Pre-stated regression margin
 

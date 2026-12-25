@@ -605,3 +605,54 @@ raw-buffer/list owner tier. candidate 2 slice 2 (`non-escaping transient
 builders` and escape analysis) remains explicitly deferred and is not closed;
 candidate 3 root-drop implementation has not started. `OUTCOME T-C3=not met`
 remains and no target is marked met.
+
+## talma_k27 readAll tuple release
+
+`talma_k27` rotates `talma_k26` into retained `tiers/talma_k26/` (84 files,
+copy identity 84/84, 84 pinned sha256 rows; 80 retained tiers), keeps 86 files
+in `current/`, adds `current/test/k27_release.py` and
+`current/test/k27_release_policy.py`, and changes exactly 1 changed
+compiler-source file versus `tiers/talma_k26/`: `current/lib/cmp/loader.talma`
+(sha256 `23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7`).
+`current/lib/cmp/base.talma` (sha256
+`bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`),
+`current/lib/cmp/borrow.talma` (sha256
+`1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`),
+`current/lib/cmp/rc.talma` (sha256
+`ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and
+`current/src/compiler.talma` (sha256
+`b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) are
+byte-identical to `tiers/talma_k26/`. `current/frozen.clif` is 1359982 bytes
+sha256 `7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c`.
+
+The k23 caller, family, and size-class tables above remain the k23 historical
+record unchanged. The k24, k25, and k26 sections above remain unchanged as
+their records. For k27, parent k26 self-compile heap attribution is
+`malloc=2485215 free=11718 live=2473497 requested_bytes=89426544
+freed_requested_bytes=7798112 live_requested_bytes=81628432` with row
+`readAllGo` 19/304 (`D$$cmp_2fbase$$readAllGo`). Child k27 self-compile heap
+attribution is `malloc=2486446 free=11738 live=2474708 requested_bytes=89470584
+freed_requested_bytes=7798448 live_requested_bytes=81672136` with 68 size
+classes, 163 caller symbols, `unknown_blocks=0 unknown_bytes=0`, and `readAllGo`
+row 0/0. Cross-pair x1 reports `malloc=2485215 free=11737 live=2473478
+requested_bytes=89426544 freed_requested_bytes=7798416
+live_requested_bytes=81628128` with row 0/0; cross-pair x2 reports
+`malloc=2486446 free=11719 live=2474727 requested_bytes=89470584
+freed_requested_bytes=7798144 live_requested_bytes=81672440` with row 19/304.
+The isolated parent-source release and current-source release are both 19/304
+(19 blocks / 304 bytes); isolated good-versus-fault deltas are 19/304 removed
+all, 19/304 removed file, and 0/0 removed stdin. The k26 `source_output_released`
+row `D$$cmp_2fbase$$readAllGo` (19 blocks / 304 bytes) moves to 0 blocks / 0
+bytes and family `source_output_released` moves to 0 blocks / 0 bytes.
+
+The remaining `raw_buf_list` allocations, `loader_records` including the
+`mlTryReadZ` 3-tuples and loader module and context records, `transmutes` list
+and `ctNameCell` tuples, `raw_tuple_scratch`, `other_raw`, residual source
+buffer and other tuples, and all ADT families stay open debt with owner the
+`raw_buf_list` process-lifetime owner contract and the relevant loader or
+process-lifetime owner contract and trigger a later raw-buffer/list or loader
+ownership tier; stale element pointers remain in the open `raw_buf_list`
+allocations. candidate 2 slice 2 (`non-escaping transient builders` and escape
+analysis) remains explicitly deferred and is not closed; candidate 3 root-drop
+implementation has not started. `OUTCOME T-C3=not met` remains and no target is
+marked met.
