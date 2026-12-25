@@ -637,14 +637,27 @@ def check_immutable_pins(root):
             raise ReleaseError(f"immutable file hash changed: {rel}: {got} expected {want}")
 
 
-def parse_reuse_pins(path):
+def parse_reuse_pins(path, vg_available=True):
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except OSError as exc:
         raise ReleaseError(f"cannot read immutable Valgrind report: {exc}")
-    if "valgrind_k14_parent=21/5" not in text or "valgrind_reverted_k22=30811/52" not in text:
-        raise ReleaseError("immutable Valgrind report lacks k14 parent 21/5 or reverted k22 30811/52 pins")
-    return K14_PARENT_PIN, K22_REVERTED_PIN
+    if vg_available:
+        if "valgrind_k14_parent=21/5" not in text or "valgrind_reverted_k22=30811/52" not in text:
+            raise ReleaseError("immutable Valgrind report lacks k14 parent 21/5 or reverted k22 30811/52 pins")
+        return K14_PARENT_PIN, K22_REVERTED_PIN
+    skip = f"skip-reason-{VG_SKIP_REASON}"
+    required = (
+        f"VALGRIND status=skip reason={VG_SKIP_REASON} pins=preserved-by-named-skip",
+        f"valgrind_child_self={skip}",
+        f"valgrind_child_fixed_input={skip}",
+        f"valgrind_child_stdin={skip}",
+        f"valgrind_k14_parent={skip}",
+        f"valgrind_reverted_k22={skip}",
+    )
+    if any(token not in text for token in required):
+        raise ReleaseError("immutable Valgrind report lacks named skip marker or pinned Valgrind rows")
+    return None
 
 
 def build_report(root, args, scratch):
@@ -672,8 +685,7 @@ def build_report(root, args, scratch):
     reuse_pins = None
     if reuse_report:
         check_immutable_pins(root)
-        if vg_available:
-            reuse_pins = parse_reuse_pins(reuse_report)
+        reuse_pins = parse_reuse_pins(reuse_report, vg_available)
 
     fixed = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:

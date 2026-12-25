@@ -41380,13 +41380,19 @@ grep -Fq 'K28 RELEASE POLICY OK: report_valid=yes' "$SCRATCH/k28c_relpol.val" ||
 k28cfaults=0
 # Immutable-pin cache-poison fire-on-fault arms.
 cp "$SCRATCH/k27_release.txt" "$SCRATCH/k28c_poison_pin.txt"
-sed -i 's/valgrind_k14_parent=21\/5/valgrind_k14_parent=22\/5/' "$SCRATCH/k28c_poison_pin.txt"
+if grep -Fq 'valgrind_k14_parent=21/5' "$SCRATCH/k28c_poison_pin.txt"; then
+  sed -i 's/valgrind_k14_parent=21\/5/valgrind_k14_parent=22\/5/' "$SCRATCH/k28c_poison_pin.txt"
+  k28c_poison_expect='immutable Valgrind report lacks k14 parent 21/5 or reverted k22 30811/52 pins'
+else
+  sed -i 's/valgrind_k14_parent=skip-reason-valgrind_not_installed/valgrind_k14_parent=skip-reason-bad/' "$SCRATCH/k28c_poison_pin.txt"
+  k28c_poison_expect='immutable Valgrind report lacks named skip marker or pinned Valgrind rows'
+fi
 cmp -s "$SCRATCH/k27_release.txt" "$SCRATCH/k28c_poison_pin.txt" && fail "(K28c fault immutable_pin_poison) mutation matched nothing"
 set +e
 python3 -B "$REPO/current/test/k28_release.py" --root "$REPO" --parent-bin "$SCRATCH/k28a_P" --child-bin "$SCRATCH/k28a_A" --k21-bin "$SCRATCH/k22a_P" --k13-bin "$SCRATCH/k14c_p" --immutable-valgrind-report "$SCRATCH/k28c_poison_pin.txt" > "$SCRATCH/k28c_poison_pin.out" 2>&1; k28cpp=$?
 set -e
 [ "$k28cpp" -ne 0 ] || fail "(K28c fault immutable_pin_poison) runner accepted mutated immutable pin"
-grep -Fq 'immutable Valgrind report lacks k14 parent 21/5 or reverted k22 30811/52 pins' "$SCRATCH/k28c_poison_pin.out" || fail "(K28c fault immutable_pin_poison) missing diagnostic"
+grep -Fq -- "$k28c_poison_expect" "$SCRATCH/k28c_poison_pin.out" || fail "(K28c fault immutable_pin_poison) missing diagnostic"
 k28cfaults=$((k28cfaults+1))
 rm -rf "$SCRATCH/k28c_poison_root"; mkdir -p "$SCRATCH/k28c_poison_root/tiers/talma_k13"
 ln -s "$REPO/assembler" "$SCRATCH/k28c_poison_root/assembler"
