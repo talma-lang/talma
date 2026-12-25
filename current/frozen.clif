@@ -41155,50 +41155,51 @@ block12:
 block13(v57: i64):
     v58 = load.i64 v57
     v59 = load.i64 v57+8
-    v60 = call fn4(v58, v59)
-    v61 = iconst.i64 96
-    v62 = iadd v0, v61
-    v63 = load.i64 v62
-    v64 = call fn10(v63, v41)
-    v65 = iconst.i64 96
-    v66 = iadd v0, v65
-    store.i64 v64, v66
-    v67 = iconst.i64 0
-    v68 = call fn12(v41, v40)
-    v69 = call fn11(v68)
-    v70 = call fn13(v1, v2)
-    v71 = load.i64 v70
-    v72 = load.i64 v70+8
-    v73 = call fn14(v1, v2, v71, v72, v69, v7)
-    v74 = iconst.i64 104
-    v75 = iadd v73, v74
-    store.i64 v58, v75
-    v76 = iconst.i64 0
-    v77 = iconst.i64 112
-    v78 = iadd v73, v77
-    store.i64 v59, v78
-    v79 = iconst.i64 0
-    v80 = iconst.i64 8
-    v81 = iadd v0, v80
-    v82 = load.i64 v81
-    v83 = call fn10(v82, v73)
-    v84 = iconst.i64 8
-    v85 = iadd v0, v84
-    store.i64 v83, v85
-    v86 = iconst.i64 0
-    v87 = call fn15(v6, v73)
-    v88 = iconst.i64 0
-    v89 = load.i64 v69
-    v90 = call fn16(v0, v73, v69, v87, v88, v89)
-    v91 = iconst.i64 16
-    v92 = iadd v0, v91
-    v93 = load.i64 v92
-    v94 = call fn10(v93, v73)
-    v95 = iconst.i64 16
-    v96 = iadd v0, v95
-    store.i64 v94, v96
-    v97 = iconst.i64 0
-    return v73
+    v60 = call fn6(v57)
+    v61 = call fn4(v58, v59)
+    v62 = iconst.i64 96
+    v63 = iadd v0, v62
+    v64 = load.i64 v63
+    v65 = call fn10(v64, v41)
+    v66 = iconst.i64 96
+    v67 = iadd v0, v66
+    store.i64 v65, v67
+    v68 = iconst.i64 0
+    v69 = call fn12(v41, v40)
+    v70 = call fn11(v69)
+    v71 = call fn13(v1, v2)
+    v72 = load.i64 v71
+    v73 = load.i64 v71+8
+    v74 = call fn14(v1, v2, v72, v73, v70, v7)
+    v75 = iconst.i64 104
+    v76 = iadd v74, v75
+    store.i64 v58, v76
+    v77 = iconst.i64 0
+    v78 = iconst.i64 112
+    v79 = iadd v74, v78
+    store.i64 v59, v79
+    v80 = iconst.i64 0
+    v81 = iconst.i64 8
+    v82 = iadd v0, v81
+    v83 = load.i64 v82
+    v84 = call fn10(v83, v74)
+    v85 = iconst.i64 8
+    v86 = iadd v0, v85
+    store.i64 v84, v86
+    v87 = iconst.i64 0
+    v88 = call fn15(v6, v74)
+    v89 = iconst.i64 0
+    v90 = load.i64 v70
+    v91 = call fn16(v0, v74, v70, v88, v89, v90)
+    v92 = iconst.i64 16
+    v93 = iadd v0, v92
+    v94 = load.i64 v93
+    v95 = call fn10(v94, v74)
+    v96 = iconst.i64 16
+    v97 = iadd v0, v96
+    store.i64 v95, v97
+    v98 = iconst.i64 0
+    return v74
 }
 
 function %D$$cmp_2floader$$mlCheckStdinUse(i64, i64, i64) -> i64 tail {

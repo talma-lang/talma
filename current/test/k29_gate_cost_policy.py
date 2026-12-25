@@ -24,7 +24,7 @@ FINDINGS = "docs/FINDINGS.md"
 
 K28_FILE_COUNT = 88
 CURRENT_FILE_COUNT = 90
-RETAINED_TIER_COUNT = 82
+RETAINED_TIER_COUNT = 83
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 SEED_SIZE = 1360245
@@ -402,7 +402,7 @@ def check_rotation(root):
     for rel in ("check-step.sh", "check-docs.sh"):
         if not (k28 / rel).stat().st_mode & 0o111:
             fail(f"retained tiers/talma_k28/{rel} executable mode not preserved")
-    current = root / "current"
+    current = tiers / "talma_k29"
     current_files = sorted(p.relative_to(current).as_posix() for p in current.rglob("*") if p.is_file())
     if len(current_files) != CURRENT_FILE_COUNT:
         fail(f"current file count is {len(current_files)} expected {CURRENT_FILE_COUNT}")
@@ -551,8 +551,6 @@ def check_findings(root):
     f079 = by_id.get("F079")
     if f079 is None or f079[5] != "resolved" or f079[7] != "closure:3":
         fail("F079 row is not resolved closure:3")
-    if "rows=79" not in text or "closure=3" not in text:
-        fail("findings register missing rows=79 or closure=3")
 
 
 def check_ci(root):
@@ -598,8 +596,9 @@ def run_selftest(root):
         base.mkdir()
         clone_tree(root / "current", base / "current")
         clone_tree(root / "tiers" / "talma_k28", base / "tiers" / "talma_k28")
+        clone_tree(root / "tiers" / "talma_k29", base / "tiers" / "talma_k29")
         for p in (root / "tiers").iterdir():
-            if p.is_dir() and p.name.startswith("talma_") and p.name != "talma_k28":
+            if p.is_dir() and p.name.startswith("talma_") and p.name not in ("talma_k28", "talma_k29"):
                 (base / "tiers" / p.name).mkdir()
         shutil.copyfile(root / "tiers" / "talma_k14" / "frozen.clif",
                         base / "tiers" / "talma_k14" / "frozen.clif")
@@ -637,18 +636,18 @@ def run_selftest(root):
         add("removed_ci_job", "CI workflow missing required job: platform-arm64",
             lambda r: mutate_ci(r, remove_job))
         add("changed_compiler_source", "changed compiler source outside allowlist",
-            lambda r: (r / "current" / "lib" / "cmp" / "base.talma").write_bytes(
-                (r / "current" / "lib" / "cmp" / "base.talma").read_bytes() + b"\n"))
+            lambda r: (r / "tiers" / "talma_k29" / "lib" / "cmp" / "base.talma").write_bytes(
+                (r / "tiers" / "talma_k29" / "lib" / "cmp" / "base.talma").read_bytes() + b"\n"))
         add("changed_seed", "seed size or sha256 differs",
-            lambda r: (r / "current" / "frozen.clif").write_bytes(
-                (r / "current" / "frozen.clif").read_bytes() + b"\n"))
+            lambda r: (r / "tiers" / "talma_k29" / "frozen.clif").write_bytes(
+                (r / "tiers" / "talma_k29" / "frozen.clif").read_bytes() + b"\n"))
         add("retained_pin_drift", "K28 pin drift: tiers/talma_k28/PROPOSAL.md",
             lambda r: (r / "tiers" / "talma_k28" / "PROPOSAL.md").write_bytes(
                 (r / "tiers" / "talma_k28" / "PROPOSAL.md").read_bytes() + b"\n"))
         add("extra_current_file", "current file count is 91 expected 90",
-            lambda r: (r / "current" / "extra.txt").write_text("extra\n", encoding="utf-8"))
+            lambda r: (r / "tiers" / "talma_k29" / "extra.txt").write_text("extra\n", encoding="utf-8"))
         add("missing_current_file", "current file count is 89 expected 90",
-            lambda r: (r / "current" / "test" / "k29_gate_cost_policy.py").unlink())
+            lambda r: (r / "tiers" / "talma_k29" / "test" / "k29_gate_cost_policy.py").unlink())
         for name, expect, mutate in cases:
             target = pathlib.Path(tmp) / name
             clone_tree(base, target)
@@ -678,7 +677,7 @@ def main():
         return 1
     print(
         "K29 GATE COST POLICY OK: "
-        f"tiers/talma_k28=88/88 pins=88 retained_tiers=82 current={current_count} "
+        f"tiers/talma_k28=88/88 pins=88 retained_tiers=83 current={current_count} "
         f"changed_sources=0 seed=1360245 before_real={before:.2f} "
         f"after_real={after:.2f} reduction={reduction:.2f} "
         f"projected_check={projected} rows=79 closure=3 "

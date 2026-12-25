@@ -379,3 +379,47 @@ freed_requested_bytes=7799496 live_requested_bytes=81733216` with isolated
 release 37/888 with isolated good-versus-fault deltas 37/888 removed all, 19/456 removed success-path, and 18/432 removed failed-path, and row `mlTryReadZ` 37/888 to 0/0. `OUTCOME T-C3=not met`; no
 target is marked met; candidate 2 slice 2 remains explicitly deferred and
 candidate 3 root-drop implementation has not started.
+
+## talma_k30 mlLoadModule label-tuple release multi-compile baseline
+
+`talma_k30` rotates `talma_k29` into retained `tiers/talma_k29/` (90 files,
+copy identity 90/90, 90 pinned sha256 rows; 83 retained tiers), keeps 92 files
+in `current/`, and changes 1 changed compiler-source file
+`current/lib/cmp/loader.talma` (sha256
+`b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d`) among 19
+compiler source files; `current/frozen.clif` is 1360269 bytes sha256
+`0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75`.
+`current/test/k30_release.py` emits `K30 RELEASE OK`. Parent k29 fixed-input
+series has cycle 0 `malloc=27171 free=116 live=27055` and cycle 6
+`malloc=190197 free=842 live=189355`; child k30 series has cycle 0
+`malloc=27171 free=117 live=27054` and cycle 6 `malloc=190197 free=849
+live=189348`. The isolated per-cycle release is 1 block / 16 bytes (compact
+1/16) with fault deltas 1/16 removed all, 1/16 removed direct-root, and 0/0
+removed searched/import; per-cycle malloc equality is
+`fault_per_cycle_malloc_equality=yes`, output equality is byte-identical at
+sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`
+(16491 bytes), zero invalid free and zero double free, and
+`series_identical=yes`. The stdin control with
+`current/test/k14_select_probe.talma` on stdin has output sha256
+`280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441
+bytes), good-versus-fault output equality, `mlLoadModule` rows 0/0 good and all
+faults, and `mlLoadProgram` row 1/32; stdin is a control only because the stdin
+path does not call `mlLoadModule`. The single-input limitation is that
+`current/test/k14_select_probe.talma` is the only fixed input; the release
+occurs in `mlLoadModule` before the existing `talma_mc_cycle` mark, no
+post-cleanup snapshot is added, and no claim is made for data-bearing or
+multi-module fixed inputs beyond self-compile. Child fixed-input and child
+self-compile Valgrind `--leak-check=no` report 0 errors from 0 contexts; self
+and fixed parent/child totals are
+`malloc=2488148 free=11777 live=2476371 requested_bytes=89532712 freed_requested_bytes=7799496 live_requested_bytes=81733216`
+and
+`malloc=2489044 free=11796 live=2477248 requested_bytes=89567160 freed_requested_bytes=7799800 live_requested_bytes=81767360`
+with isolated release 19/304 and isolated good-versus-fault deltas 19/304
+removed all, 1/16 removed direct-root only, and 18/288 removed searched/import
+only. Remaining open debt includes `mlLoadProgram` 1/32, `mlAlloc`, `mlPair`,
+`mlLoadModule` module records, other `loader_records`, the rest of
+`raw_buf_list`, `raw_tuple_scratch`, `other_raw`, and all ADT families with
+owner the `raw_buf_list` process-lifetime owner contract and trigger a later
+loader or raw-buffer ownership tier; `OUTCOME T-C3=not met`, no target is
+marked met, candidate 2 slice 2 stays explicitly deferred with remaining-debt
+note, and candidate 3 root-drop implementation has not started.
