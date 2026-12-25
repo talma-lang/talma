@@ -619,7 +619,7 @@ K24_CORE_TOKENS = (
     "candidate 2 slice 2", "non-escaping transient builders",
     "explicitly deferred", "remaining-debt note",
     "candidate 3 root-drop implementation has not started",
-    "0.417961", "0.192230", "-54.01%", "+16907.27%", "self-compile free",
+    "0.189606", "0.172033", "-9.27%", "+16907.27%", "self-compile free",
     "OUTCOME T-C3=not met", "no target is marked met",
     "F049", "F070", "carried", "F079", "resolved",
     "closure:3", "rows=79", "no timing threshold",

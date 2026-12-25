@@ -29807,8 +29807,8 @@ make("unchanged_allowed_source", lambda d: shutil.copy2(d/"tiers/talma_k14/lib/c
 make("frozen_baseline", lambda d: append_file(d,"tiers/talma_k1/frozen.clif",b"\n"))
 make("timing_threshold", lambda d: append_file(d,"current/COMPILER_BENCHMARK.md",b"\nTiming threshold: 1.5 s must be met.\n"))
 make("parent_equals_child", lambda d: shutil.copy2(d/"tiers/talma_k14/frozen.clif", d/"current/frozen.clif"))
-make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.417961 | 0.192230 | -0.225730 | -54.01% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
-make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.417961 | 0.192230 | -0.225730 | -54.01% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
+make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.189606 | 0.172033 | -0.017573 | -9.27% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
+make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.189606 | 0.172033 | -0.017573 | -9.27% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
 PYK9B
 k9bfaults=0
 for f in "$SCRATCH/k9b_cases"/*; do
@@ -36506,7 +36506,7 @@ set +e; k20_k19_pins_check "$SCRATCH/k20a_k19_pin_fault" > "$SCRATCH/k20a_k19_pi
 grep -Fq 'K20 K19 PIN FAIL' "$SCRATCH/k20a_k19_pin_fault.out" || fail "(K20a fault k19_pin_drift) missing diagnostic"
 k20afaults=$((k20afaults+1))
 [ "$k20afaults" -eq 11 ] || fail "(K20a) fault count is $k20afaults expected 11"
-info "(K20a) retained talma_k19 copy identity 67/67 and pins 67/67; current exact 76-file list; source allowlist 6 modules; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 c0b3f578...; shared bootstrap clif_A 1356692 bytes sha256 618418e0... != clif_B 1358090 bytes sha256 c0b3f578... with clif_B == clif_C == current/frozen.clif; all eight stdlib hashes unchanged; compiler and workload --check ok; $k20afaults fault arms rejected ok"
+info "(K20a) retained talma_k19 copy identity 67/67 and pins 67/67; current exact 80-file list; source allowlist 6 modules; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 7462c374...; shared bootstrap clif_A 1356692 bytes sha256 a817571d... != clif_B 1358090 bytes sha256 7462c374... with clif_B == clif_C == current/frozen.clif; all eight stdlib hashes unchanged; compiler and workload --check ok; $k20afaults fault arms rejected ok"
 ok
 
 step "(K20b) growth policy positive, audit/allowlist/findings fault arms, growth fixture before/after/fault compiler/Valgrind"
@@ -37212,7 +37212,7 @@ set +e; k21_k20_pins_check "$SCRATCH/k21a_k20_pin_fault" > "$SCRATCH/k21a_k20_pi
 grep -Fq 'K21 K20 PIN FAIL' "$SCRATCH/k21a_k20_pin_fault.out" || fail "(K21a fault k20_pin_drift) missing diagnostic"
 k21afaults=$((k21afaults+1))
 [ "$k21afaults" -eq 14 ] || fail "(K21a) fault count is $k21afaults expected 14"
-info "(K21a) retained talma_k20 copy identity 71/71 and pins 71/71; current exact 76-file list; source allowlist 6 modules (compiler, loader, base, borrow, rc, reuse); immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 c0b3f578...; shared bootstrap clif_A 1356692 bytes sha256 618418e0... != clif_B 1358090 bytes sha256 c0b3f578... with clif_B == clif_C == current/frozen.clif; $k21afaults fault arms rejected ok"
+info "(K21a) retained talma_k20 copy identity 71/71 and pins 71/71; current exact 80-file list; source allowlist 6 modules (compiler, loader, base, borrow, rc, reuse); immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 7462c374...; shared bootstrap clif_A 1356692 bytes sha256 a817571d... != clif_B 1358090 bytes sha256 7462c374... with clif_B == clif_C == current/frozen.clif; $k21afaults fault arms rejected ok"
 ok
 
 step "(K21b) release lifetime/policy positive and fire-on-fault arms"
@@ -37854,7 +37854,7 @@ set +e; k22_k21_pins_check "$SCRATCH/k22a_k21_pin_fault" > "$SCRATCH/k22a_k21_pi
 grep -Fq 'K22 K21 PIN FAIL' "$SCRATCH/k22a_k21_pin_fault.out" || fail "(K22a fault k21_pin_drift) missing diagnostic"
 k22afaults=$((k22afaults+1))
 [ "$k22afaults" -eq 11 ] || fail "(K22a) fault count is $k22afaults expected 11"
-info "(K22a) retained talma_k21 copy identity 73/73 and pins 73/73; current exact 76-file list; guard allowlist changed modules borrow,rc,reuse with 15 unchanged cmp modules; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 c0b3f578...; shared bootstrap clif_A 1356692 bytes sha256 618418e0... != clif_B with clif_B == clif_C == current/frozen.clif; $k22afaults fault arms rejected ok"
+info "(K22a) retained talma_k21 copy identity 73/73 and pins 73/73; current exact 80-file list; guard allowlist changed modules borrow,rc,reuse with 15 unchanged cmp modules; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1358090 bytes sha256 7462c374...; shared bootstrap clif_A 1356692 bytes sha256 a817571d... != clif_B with clif_B == clif_C == current/frozen.clif; $k22afaults fault arms rejected ok"
 ok
 
 step "(K22b) invalid-read policy positive and fire-on-fault arms"

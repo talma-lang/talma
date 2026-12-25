@@ -839,15 +839,22 @@ and preserves the recorded pins for environments where Valgrind is present.
 
 `current/COMPILER_BENCHMARK.md` is regenerated with parent
 `tiers/talma_k14/frozen.clif` and child `current/frozen.clif` under one warm-up,
-N=9, 4 GB/60 s caps, and a quiet check on the same host/session. Measured
-parent to child: self-compile median wall time 0.417961 s to 0.192230 s
-(`-54.01%`), peak RSS 118896 KiB to 113992 KiB, malloc 2491728 to 2480936, free
-55 to 9354 (`+16907.27%`), live 2491673 to 2471582, and requested bytes
-89333648 to 89288864. Only `self-compile free` is exempt from the 10% relative
-increase check and is required to increase; no non-free metric exceeds 10%
-relative increase (largest non-free increase 1.61%), the child self-compile
-median is below parent, no timing threshold or CI timing assertion is added,
-and the record row is `| record | \`current/COMPILER_BENCHMARK.md\` |`.
+N=9, 4 GB/60 s caps, and a quiet check on the same host/session. The record
+Conditions row carries the host context for this accepted run:
+`host loadavg` `2.51 6.20 7.12 2/4974 80` and `cpu frequency`
+`5457.743 MHz`. Its empty-process floor is `0.000834 s` and its scaling
+medians are `0.005088`/`0.011909`/`0.033626 s` (single-file) and
+`0.004871`/`0.010055`/`0.025551 s` (modules), near the k23 reference context
+`0.000784 s`, `0.005400`/`0.012244`/`0.033477 s`, and
+`0.005134`/`0.010395`/`0.024459 s`. Measured parent to child: self-compile
+median wall time 0.189606 s to 0.172033 s (`-9.27%`), peak RSS 118892 KiB to
+114216 KiB, malloc 2491728 to 2480936, free 55 to 9354 (`+16907.27%`), live
+2491673 to 2471582, and requested bytes 89333648 to 89288864. Only
+`self-compile free` is exempt from the 10% relative increase check and is
+required to increase; no non-free metric exceeds 10% relative increase (the
+largest non-free relative change is -0.05%), the child self-compile median is
+below parent, no timing threshold or CI timing assertion is added, and the
+record row is `| record | \`current/COMPILER_BENCHMARK.md\` |`.
 
 ## k24 outcome, findings, and falsifier
 
