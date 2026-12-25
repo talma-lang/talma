@@ -813,7 +813,7 @@ def build_report(root, args, scratch):
             )
         fault_results[fault_name] = (rows, totals, callers)
 
-    # Double free fault: frame-owned label 2-tuple freed twice in mlLoadModule.
+    # Double free fault: caller-owned mlEncodeId result tuple `enc` freed twice in mlLoadModule.
     _double_heap_text, double_heap_rc, double_heap_err = run_heap(
         scratch, root, "fault_double_free", fault_clifs["double_free"],
         root / CHILD_LIB_REL, root / CHILD_SRC_REL, root / CHILD_SEED_REL,
@@ -839,7 +839,7 @@ def build_report(root, args, scratch):
         double_heap_err.strip().splitlines()[-1],
     )
 
-    # Free-before-read fault: frame-owned label 2-tuple freed before getField reads.
+    # Free-before-read fault: caller-owned mlEncodeId result tuple `enc` freed before getField reads.
     if vg_available:
         before_rc, before_errs, before_ctx = run_valgrind(
             scratch, "fault_before_read", fault_bins["before_read"],
@@ -856,7 +856,7 @@ def build_report(root, args, scratch):
         before_rc = None
         before_errs = before_ctx = None
 
-    # Fixed-input fault series differ only in the loader label-tuple free statements.
+    # Fixed-input fault series differ only in the mlEncodeId result-tuple free statements.
     fault_fixed = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         futs = {

@@ -254,8 +254,7 @@ The k31 seed is 1360293 bytes with sha256 7d249b2a21ae4c45983e02cf227a768ca78c17
 parent k30 heap attribution is malloc=2489044 free=11796 live=2477248 and
 child k31 heap attribution is malloc=2489876 free=11815 live=2478061. The
 release evidence records 19/304 `mlEncodeId` release blocks before and 0/0
-after, with isolated delta 19/304 and fixed input release 1/16 per cycle; it moves the `loader_records` row to 0
-blocks / 0 bytes and leaves `mlLoadProgram` 1/32 unchanged. `current/GATE_COST.md`
+after, with isolated delta 19/304 and fixed input release 1/16 per cycle; it moves row `D$$cmp_2floader$$mlEncodeId` from 19 blocks / 304 bytes to 0 blocks / 0 bytes, while the rest of the `loader_records` family remains open debt, including `mlLoadProgram` 1/32 and the other loader rows. `current/GATE_COST.md`
 records `rows=79` and `closure:3`, with `F049` and `F070` carried, `F079`
 resolved, `candidate 2 slice 2` explicitly deferred with a remaining-debt
 note, `candidate 3 root-drop implementation has not started`, `no target is marked met`,
@@ -309,7 +308,10 @@ against the 1100 s observation, 983 against the latest PR observation 1012 s,
 and 848 against the main-merge observation 877 s. The earlier passing run at
 `442.53 s` gives `k31_local_delta=-18.54` and projection
 `1139 + ceil(-18.54 * 2.3) = 1097`; the `446.55 s` run gives
-`k31_local_delta=-14.52` and projection `1106`. The post-K26c release-runner group measured
+`k31_local_delta=-14.52` and projection `1106`, and the final acceptance run
+at `real 441.46 s` gives `k31_local_delta=-19.61` and projection
+`1139 + ceil(-19.61 * 2.3) = 1094` (1055 against 1100 s, 967 against 1012 s,
+and 832 against 877 s). The post-K26c release-runner group measured
 K27c 21.76 s, K28c 17.29 s, K30c 17.39 s, and K31c 16.90 s wall for a serial
 sum of 73.35 s against a 21.76 s group wall, saving
 `k31_parallel_groups_saved=51.59` seconds; the standalone K31 runner measured

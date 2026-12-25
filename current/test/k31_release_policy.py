@@ -409,7 +409,7 @@ def check_record(root):
     if projected != expected_projected:
         fail(f"k31 projection check {projected} differs from 1139 + ceil(d * 2.3) {expected_projected}")
     if projected >= 1140:
-        fail(f"k30 projected check {projected} is not strictly below 1140")
+        fail(f"k31 projected check {projected} is not strictly below 1140")
     if gate_fields["k31_projection_under_1140="] != "yes":
         fail("k31 projection_under_1140 claim expected yes")
     return body
