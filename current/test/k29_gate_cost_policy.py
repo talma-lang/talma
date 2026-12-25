@@ -551,6 +551,8 @@ def check_findings(root):
     f079 = by_id.get("F079")
     if f079 is None or f079[5] != "resolved" or f079[7] != "closure:3":
         fail("F079 row is not resolved closure:3")
+    if "rows=79" not in text or "closure=3" not in text:
+        fail("findings register missing rows=79 or closure=3")
 
 
 def check_ci(root):

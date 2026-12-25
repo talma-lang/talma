@@ -177,17 +177,17 @@ reuse. There is no timing threshold and no CI timing assertion added.
 
 The tier adds arms `K30a`, `K30b`, `K30c`, and `K30d`; `K30a` covers rotation,
 pins, current 92-file list, allowlist, immediate-parent fixed point, and 14
-fault arms; `K30b` covers the static release policy and 17 fault arms;
+fault arms; `K30b` covers the static release policy and 18 fault arms;
 `K30c` covers the release runner, heap attribution, fault compilers, stdin
 control, multi-compile, Valgrind pins, and 5 fault arms; `K30d` covers all
-policies, history tokens, docs/root/findings/benchmark/license faults, and 11
-mechanism fault arms.
+policies, history tokens, docs/root/findings/benchmark/license faults, preserved K29 findings-row
+assertion fault, and 12 mechanism fault arms.
 
 k30_before_real=472.86
-k30_after_real=462.43
-k30_reduction_seconds=10.43
-k30_local_delta=-10.43
-k30_projection_check=1116
+k30_after_real=468.70
+k30_reduction_seconds=4.16
+k30_local_delta=-4.16
+k30_projection_check=1130
 k30_projection_under_1140=yes
 k30_parallel_groups_saved=40.09
 instrument=/usr/bin/time -p
@@ -199,18 +199,29 @@ command=bash current/check-step.sh
 
 ## k30 projection arithmetic and CI preservation
 
+Two full local `/usr/bin/time -p` measurements are recorded under the same
+local 32-core host conditions. The earlier run before the record-only arithmetic
+update measured `real 462.43 s`: `k30_local_delta=-10.43`,
+`k30_reduction_seconds=10.43`, projection `1139 + ceil(-10.43 * 2.3) = 1116`
+and observed-1100 baseline projection `1077`. The exact-head rerun on commit
+`52d953f263549e835f84fa021b1970d9b61ba2dc` after that record-only update
+measured `real 468.70 s`: `k30_local_delta=-4.16`,
+`k30_reduction_seconds=4.16`, projection `1139 + ceil(-4.16 * 2.3) = 1130`
+(10 s below 1140) and observed-1100 baseline projection `1091`. The reported
+fields below reflect the exact-head `468.70/-4.16/1130` measurement.
+
 The conservative CI baseline is 1139 seconds for the `check` job. With local
-`k30_before_real=472.86` and final measured `k30_after_real=462.43`, the local
-delta is `k30_local_delta=-10.43` (`k30_reduction_seconds=10.43`); the
-projection is `1139 + ceil(-10.43 * 2.3) = 1139 + ceil(-23.989) = 1116`,
-strictly below 1140 (`k30_projection_under_1140=yes`). The bounded parallel
-doc-policy reduction groups contribute `k30_parallel_groups_saved=40.09`
-seconds against the baseline serial arms: K8d-K10d 27.35 s serial to 10.22 s
-group wall (17.13 s saved) and K11d-K14d 34.01 s serial to 11.05 s group wall
-(22.96 s saved). The derived new K30 runner contribution is 29.66 seconds
-(`40.09 - 10.43`), including K30a-K30d; the net final local delta remains
--10.43 seconds and the measured K21c-K23c and K24c-K26c inherited groups
-remain 12.65 s and 21.50 s wall. The
+`k30_before_real=472.86` and `k30_after_real=468.70`, the local delta is
+`k30_local_delta=-4.16` (`k30_reduction_seconds=4.16`); the projection is
+`1139 + ceil(-4.16 * 2.3) = 1139 + ceil(-9.568) = 1130`, strictly below 1140
+(`k30_projection_under_1140=yes`). The bounded parallel doc-policy reduction
+groups contribute `k30_parallel_groups_saved=40.09` seconds against the
+baseline serial arms: K8d-K10d 27.35 s serial to 10.22 s group wall (17.13 s
+saved) and K11d-K14d 34.01 s serial to 11.05 s group wall (22.96 s saved). The
+derived new K30 runner contribution is 35.93 seconds (`40.09 - 4.16`),
+including K30a-K30d; the earlier 10.43 s delta corresponds to 29.66 seconds.
+The net exact-head local delta remains -4.16 seconds and the measured
+K21c-K23c and K24c-K26c inherited groups remain 12.65 s and 21.50 s wall. The
 inherited CI jobs, timeouts, runner labels, and gate commands are preserved;
 no CI job gains a timing assertion or timing pass/fail threshold. No target is
 marked met and `OUTCOME T-C3=not met`.
@@ -222,8 +233,11 @@ tag order, child failure propagates with the failing child diagnostic, fault
 counts match K8d=8, K9d=8, K10d=8, K11d=8, K12d=10, K13d=10, and K14d=22,
 and the concurrency-safe policy cache runs eight concurrent readers with no
 temporary leftovers and recovers a stale partial cache entry. Fire-on-fault
-arms cover K30a rotation and identity faults, K30b static policy faults,
-K30c release report and immutable-pin faults, K30d docs/root/findings/
-benchmark/license faults, parallel child failure, and partial cache recovery.
+arms cover K30a rotation and identity faults, K30b static policy faults
+including a false projection claim (K30b 18 faults), K30c release report and
+immutable-pin faults, K30d docs/root/findings/benchmark/license faults,
+parallel child failure, partial cache recovery, and a mutated findings register
+proving the preserved K29 `rows=79`/`closure=3` assertion rejects missing
+markers (K30d 12 faults).
 `current/GATE_COST.md` and `current/test/k30_release_policy.py` carry the
 static checks; arms `K30a`, `K30b`, `K30c`, and `K30d` run in the gate.

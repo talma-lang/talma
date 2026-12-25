@@ -12,6 +12,7 @@ k30_release.py report. Reads only static files or one report.
 
 import argparse
 import hashlib
+import math
 import pathlib
 import re
 import sys
@@ -402,12 +403,38 @@ def check_record(root):
         fail("k30 gate-cost section heading count is not 1")
     gate_sec = gate[gate.find("## k30 gate-cost reduction"):]
     require_tokens("k30 gate-cost section", gate_sec, K30_GATE_TOKENS)
+    gate_fields = {}
     for field in ("k30_before_real=", "k30_after_real=", "k30_reduction_seconds=",
                   "k30_local_delta=", "k30_projection_check=",
                   "k30_projection_under_1140=", "k30_parallel_groups_saved=",
                   "instrument=", "command="):
-        if not re.search(rf"(?m)^{re.escape(field)}\S", gate_sec):
+        m = re.search(rf"(?m)^{re.escape(field)}(.+)$", gate_sec)
+        if not m or not m.group(1).strip():
             fail(f"k30 gate-cost section missing non-empty field: {field}")
+        gate_fields[field] = m.group(1).strip()
+    try:
+        before = float(gate_fields["k30_before_real="])
+        after = float(gate_fields["k30_after_real="])
+        reduction = float(gate_fields["k30_reduction_seconds="])
+        local_delta = float(gate_fields["k30_local_delta="])
+        projected = int(gate_fields["k30_projection_check="])
+    except ValueError as exc:
+        fail(f"k30 gate-cost malformed numeric field: {exc}")
+    expected_reduction = before - after
+    if abs(reduction - expected_reduction) > 0.02:
+        fail(f"k30 reduction_seconds {reduction} differs from before_real - after_real {expected_reduction:.2f}")
+    if reduction <= 0:
+        fail("k30 false reduction claim: after_real is not below before_real")
+    expected_delta = after - before
+    if abs(local_delta - expected_delta) > 0.02:
+        fail(f"k30 local_delta {local_delta} differs from after_real - before_real {expected_delta:.2f}")
+    expected_projected = 1139 + math.ceil((after - before) * 2.3)
+    if projected != expected_projected:
+        fail(f"k30 projection check {projected} differs from 1139 + ceil(d * 2.3) {expected_projected}")
+    if projected >= 1140:
+        fail(f"k30 projected check {projected} is not strictly below 1140")
+    if gate_fields["k30_projection_under_1140="] != "yes":
+        fail("k30 projection_under_1140 claim expected yes")
     return body
 
 

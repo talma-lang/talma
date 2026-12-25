@@ -42915,6 +42915,17 @@ k30b_reject missing_gate_token 'k30 gate-cost section missing required token: co
 k30b_make missing_gate_field
 sed -i 's/^k30_before_real=/k30_before_realX=/' "$SCRATCH/k30b_missing_gate_field/current/GATE_COST.md"
 k30b_reject missing_gate_field 'k30 gate-cost section missing non-empty field: k30_before_real='
+k30b_make false_projection_claim
+python3 - "$SCRATCH/k30b_false_projection_claim/current/GATE_COST.md" <<'PYK30B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+i=s.index("## k30 gate-cost reduction")
+head, body=s[:i], s[i:]
+assert "k30_projection_check=1130" in body
+body=body.replace("k30_projection_check=1130","k30_projection_check=1116",1)
+p.write_text(head+body,encoding="utf-8")
+PYK30B6
+k30b_reject false_projection_claim 'k30 projection check 1116 differs from 1139 + ceil(d * 2.3) 1130'
 k30b_make missing_findings_k30_token
 python3 - "$SCRATCH/k30b_missing_findings_k30_token/docs/FINDINGS.md" <<'PYK30B5'
 import pathlib, sys
@@ -42933,8 +42944,8 @@ k30b_reject missing_findings_k30_token 'F049 closure criterion missing k30 token
 k30b_make mutated_seed
 printf '\n' >> "$SCRATCH/k30b_mutated_seed/current/frozen.clif"
 k30b_reject mutated_seed 'current/frozen.clif size or sha256 differs from k30 seed'
-[ "$k30bfaults" -eq 17 ] || fail "(K30b) fault count is $k30bfaults expected 17"
-info "(K30b) K30 RELEASE POLICY OK; $k30bfaults deferral/release-token/met-claim/k30-token/allowlist/candidate3/live/multi/gate/findings/seed fault arms rejected ok"
+[ "$k30bfaults" -eq 18 ] || fail "(K30b) fault count is $k30bfaults expected 18"
+info "(K30b) K30 RELEASE POLICY OK; $k30bfaults deferral/release-token/met-claim/k30-token/allowlist/candidate3/live/multi/gate/projection/findings/seed fault arms rejected ok"
 ok
 
 step "(K30c) release runner, fresh heap attribution, parent/child/cross-pair release, fault compilers, stdin control, multi-compile, Valgrind pins"
@@ -43095,7 +43106,27 @@ policy_cache_cat "k29_gate_cost_policy.py" > "$SCRATCH/k30d_k29policy.out" 2>&1 
 grep -Fq 'K29 GATE COST POLICY OK:' "$SCRATCH/k30d_k29policy.out" || fail "(K30d) k29 policy output differs"
 python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$REPO" --self-test > "$SCRATCH/k30d_k29selftest.out" 2>&1 || fail "(K30d) k29 policy selftest failed"
 grep -Fq 'K29 GATE COST POLICY SELFTEST OK: faults=10' "$SCRATCH/k30d_k29selftest.out" || fail "(K30d) k29 selftest output differs"
-if grep -Fq 'fail("findings register missing rows=79 or closure=3")' "$REPO/current/test/k29_gate_cost_policy.py"; then fail "(K30d) k29 duplicate fail line not removed"; fi
+k30dfaults=0
+if ! grep -Fq 'if "rows=79" not in text or "closure=3" not in text:' "$REPO/current/test/k29_gate_cost_policy.py"; then fail "(K30d) k29 findings rows=79/closure=3 assertion missing"; fi
+if ! grep -Fq 'fail("findings register missing rows=79 or closure=3")' "$REPO/current/test/k29_gate_cost_policy.py"; then fail "(K30d) k29 findings assertion fail line missing"; fi
+rm -rf "$SCRATCH/k30d_k29_findings_fault"; mkdir -p "$SCRATCH/k30d_k29_findings_fault/docs"
+ln -s "$REPO/tiers" "$SCRATCH/k30d_k29_findings_fault/tiers"
+ln -s "$REPO/current" "$SCRATCH/k30d_k29_findings_fault/current"
+ln -s "$REPO/.github" "$SCRATCH/k30d_k29_findings_fault/.github"
+cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k30d_k29_findings_fault/docs/FINDINGS.md"
+python3 - "$SCRATCH/k30d_k29_findings_fault/docs/FINDINGS.md" <<'PYK30DK29'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert "rows=79" in s
+p.write_text(s.replace("rows=79","rows=80"),encoding="utf-8")
+PYK30DK29
+set +e
+python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$SCRATCH/k30d_k29_findings_fault" > "$SCRATCH/k30d_k29_findings_fault.out" 2>&1; k30d_k29f=$?
+set -e
+[ "$k30d_k29f" -ne 0 ] || fail "(K30d fault k29_findings_rows_assertion) k29 policy accepted missing rows=79"
+grep -Fq 'K29 GATE COST POLICY FAIL: findings register missing rows=79 or closure=3' "$SCRATCH/k30d_k29_findings_fault.out" || fail "(K30d fault k29_findings_rows_assertion) missing expected diagnostic"
+info "(K30d fault k29_findings_rows_assertion) $(head -1 "$SCRATCH/k30d_k29_findings_fault.out")"
+k30dfaults=$((k30dfaults+1))
 policy_cache_cat "k28_release_policy.py" > "$SCRATCH/k30d_k28.out" 2>&1 || fail "(K30d) k28 policy failed"
 policy_cache_cat "k27_release_policy.py" > "$SCRATCH/k30d_k27.out" 2>&1 || fail "(K30d) k27 policy failed"
 policy_cache_cat "k26_release_policy.py" > "$SCRATCH/k30d_k26.out" 2>&1 || fail "(K30d) k26 policy failed"
@@ -43198,7 +43229,7 @@ done
 [ "${k29cfaults:-0}" -eq 15 ] || fail "(K30d) K29c fault count assertion lost"
 [ "${k29dfaults:-0}" -eq 9 ] || fail "(K30d) K29d fault count assertion lost"
 [ "${k30afaults:-0}" -eq 14 ] || fail "(K30d) K30a fault count assertion lost"
-[ "${k30bfaults:-0}" -eq 17 ] || fail "(K30d) K30b fault count assertion lost"
+[ "${k30bfaults:-0}" -eq 18 ] || fail "(K30d) K30b fault count assertion lost"
 [ "${k30cfaults:-0}" -eq 5 ] || fail "(K30d) K30c fault count assertion lost"
 k30d_par_a() { printf 'K30D PAR A\n'; printf 'a\n' > "$SCRATCH/k30d_par_a.txt"; }
 k30d_par_b() { printf 'K30D PAR B\n'; printf 'b\n' > "$SCRATCH/k30d_par_b.txt"; }
@@ -43215,7 +43246,7 @@ set -e
 [ "$k30dpf" -ne 0 ] || fail "(K30d fault parallel_child_failure) parallel group accepted failing child"
 grep -Fq 'K30D PAR FAIL DIAG' "$SCRATCH/k30d_par_fault.err" || fail "(K30d fault parallel_child_failure) missing child diagnostic"
 grep -Fq 'K30d-fault) child bad failed' "$SCRATCH/k30d_par_fault.err" || fail "(K30d fault parallel_child_failure) missing parent child-failure diagnostic"
-k30dfaults=1
+k30dfaults=$((k30dfaults+1))
 rm -rf "$SCRATCH/k30d_cache"; mkdir -p "$SCRATCH/k30d_cache"
 set +e
 (
@@ -43347,6 +43378,6 @@ assert old in s
 p.write_text(s.replace(old,'publish = false\nlicense = "MIT"\n',1),encoding="utf-8")
 PYK30DL1
 k30d_license_arm cargo_mit_license "declares conflicting package license 'MIT'"
-[ "$k30dfaults" -eq 11 ] || fail "(K30d) fault count is $k30dfaults expected 11"
-info "(K30d) all policies positive; rows=79 closure=3 F079 resolved F049/F070 carried with k30 mlLoadModule no-release evidence; tiers=83 arcs=5; current 92 files; K30a=14 K30b=17 K30c=5 K30d=11 faults; inherited fault counts preserved; k29 mechanism and duplicate-line cleanup guards ok; LICENSE POLICY OK; $k30dfaults fault arms rejected ok"
+[ "$k30dfaults" -eq 12 ] || fail "(K30d) fault count is $k30dfaults expected 12"
+info "(K30d) all policies positive; rows=79 closure=3 F079 resolved F049/F070 carried with k30 mlLoadModule no-release evidence; tiers=83 arcs=5; current 92 files; K30a=14 K30b=18 K30c=5 K30d=12 faults; inherited fault counts preserved; k29 mechanism and preserved findings-assertion guards ok; LICENSE POLICY OK; $k30dfaults fault arms rejected ok"
 ok
