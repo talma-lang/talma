@@ -95,12 +95,14 @@ is not a timing pass/fail threshold.
 
 ## k29 CI durations and timeouts
 
-check_ci_observed_seconds=1135
-platform_arm64_ci_observed_seconds=117
-CI baseline durations observed on main merge `f1ee496d0093cc91c1f380ea7c77c18d1a7db70d`:
-`check` 1135 s (18m55s) and `platform-arm64` 117 s (1m57s); docs-only ledger
-commit `ea3654de47888bbd3b4a2b870d859bae9b18aa6b`: `check` 9 s and
-`platform-arm64` 10 s. The inherited CI jobs and timeouts are preserved:
+check_ci_observed_seconds=904
+platform_arm64_ci_observed_seconds=107
+PR #32 head `e2060542914c7c98a30a4649a52226ac8f93dc45` observed durations:
+`check` 904 s (15m04s) and `platform-arm64` 107 s (1m47s), against the
+conservative 1139 s `check` baseline. Baseline CI durations observed on main
+merge `f1ee496d0093cc91c1f380ea7c77c18d1a7db70d`: `check` 1135 s (18m55s) and
+`platform-arm64` 117 s (1m57s); docs-only ledger commit
+`ea3654de47888bbd3b4a2b870d859bae9b18aa6b`: `check` 9 s and `platform-arm64` 10 s. The inherited CI jobs and timeouts are preserved:
 `check` timeout 20 minutes, `platform-arm64` timeout 15 minutes, runner labels
 `ubuntu-latest` and `ubuntu-24.04-arm`, and gate commands `bash
 current/check-docs.sh`, `bash assembler/check-step.sh`, `bash
