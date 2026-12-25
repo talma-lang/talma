@@ -42,14 +42,14 @@ K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 94
-RETAINED_TIER_COUNT = 84
+CURRENT_FILE_COUNT = 96
+RETAINED_TIER_COUNT = 85
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
-K28_SEED_SIZE = 1360293
-K28_SEED_SHA = "7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa"
-K28_LOADER_SHA = "a036436732513d8837cf94bd3b76a8d60c825c505925991ebf66f12efa0b8835"
+K28_SEED_SIZE = 1360608
+K28_SEED_SHA = "ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559"
+K28_LOADER_SHA = "fd25cdcac6cb54ecaf0269a52d82d7be95f133a0db750f2d54aabd2c197cf071"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -229,6 +229,8 @@ CURRENT_FILES = (
     'test/k30_release_policy.py',
     'test/k31_release.py',
     'test/k31_release_policy.py',
+    'test/k32_release.py',
+    'test/k32_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -623,7 +625,9 @@ def check_rotation_and_sources(root):
                                             "test/k30_release.py",
                                             "test/k30_release_policy.py",
                                             "test/k31_release.py",
-                                            "test/k31_release_policy.py"))
+                                            "test/k31_release_policy.py",
+                                            "test/k32_release.py",
+                                            "test/k32_release_policy.py"))
     if tuple(k26_files) != expected_k26_files:
         fail("tiers/talma_k26 exact file list differs")
     k26_seed = (k26 / "frozen.clif").read_bytes()
@@ -644,7 +648,9 @@ def check_rotation_and_sources(root):
                                             "test/k30_release.py",
                                             "test/k30_release_policy.py",
                                             "test/k31_release.py",
-                                            "test/k31_release_policy.py"))
+                                            "test/k31_release_policy.py",
+                                            "test/k32_release.py",
+                                            "test/k32_release_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()

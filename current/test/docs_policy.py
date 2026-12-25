@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k31 tier.
+"""Static documentation policy checker for the talma_k32 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k31"
-README_RETAINED_TIER_COUNT = 84
+README_CURRENT_TIER = "talma_k32"
+README_RETAINED_TIER_COUNT = 85
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -2794,6 +2794,7 @@ K29_DOC_TOKENS = (
 )
 K30_DOC_TOKENS = ('talma_k30', 'tiers/talma_k29/', 'copy identity 90/90', '90 pinned sha256 rows', '83 retained tiers', '92 files', '1 changed compiler-source file', '18 `current/lib/cmp/*.talma` modules', '17 `current/lib/cmp/*.talma` modules', '19 compiler source files', 'current/lib/cmp/loader.talma', 'b8ad2a3a047a673fd3c1f300e10d84a2dd468af97c97b28ae7b73917bb6b394d', 'current/lib/cmp/base.talma', 'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54', 'current/lib/cmp/borrow.talma', '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77', 'current/lib/cmp/rc.talma', 'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0', 'current/src/compiler.talma', 'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c', 'current/test/k30_release.py', 'current/test/k30_release_policy.py', 'K30 RELEASE OK', 'K30 RELEASE POLICY OK', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md', '1360269', '0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75', '1358871', 'f414c481c329734b1212c1f164736141a07094ccb5de94064d1a0a03ac8b0628', '2488148', '11777', '2476371', '89532712', '7799496', '81733216', '2489044', '11796', '2477248', '89567160', '7799800', '81767360', '2476352', '81732912', '2477267', '81767664', 'mlLoadModule', 'mlLoadProgram', '19/304', '0/0', '1/16', '18/288', '0 blocks / 0 bytes', 'loader_records', 'raw_buf_list', 'stale element pointers', '`raw_buf_list` process-lifetime owner contract', '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441', '19/2', '38/6', '21 errors from 5 contexts', '30811 errors from 52 contexts', '0 errors from 0 contexts', 'leak-check trigger', '--leak-check=no', 'single-input limitation', 'current/test/k14_select_probe.talma', 'fault_per_cycle_malloc_equality=yes', 'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis', 'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started', '0.188042', '0.170889', '-9.12%', '+21347.27%', 'self-compile free', 'OUTCOME T-C3=not met', 'no target is marked met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved', 'K30a', 'K30b', 'K30c', 'K30d', 'bounded parallel doc-policy group', 'concurrency-safe policy cache', 'no timing threshold', 'no CI timing assertion')
 K31_DOC_TOKENS = ('talma_k31', 'tiers/talma_k30/', 'copy identity 92/92', '92 pinned sha256 rows', '84 retained tiers', '94 files', '1 changed compiler-source file', '18 `current/lib/cmp/*.talma` modules', '17 `current/lib/cmp/*.talma` modules', '19 compiler source files', 'current/lib/cmp/loader.talma', 'a036436732513d8837cf94bd3b76a8d60c825c505925991ebf66f12efa0b8835', 'current/lib/cmp/base.talma', 'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54', 'current/lib/cmp/borrow.talma', '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77', 'current/lib/cmp/rc.talma', 'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0', 'current/src/compiler.talma', 'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c', 'current/test/k31_release.py', 'current/test/k31_release_policy.py', 'K31 RELEASE OK', 'K31 RELEASE POLICY OK', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md', '1360293', '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa', '1358895', 'e22caa171cd708c1643c7117445a5e94f73ded8fabc42738b29d523c00781bfd', '2489044', '11796', '2477248', '89567160', '7799800', '81767360', '2489876', '11815', '2478061', '89598240', '7800104', '81798136', '2477229', '81767056', '2478080', '81798440', 'mlEncodeId', 'mlLoadProgram', '19/304', '0/0', '1/16', '0 blocks / 0 bytes', 'loader_records', 'raw_buf_list', 'stale element pointers', '`raw_buf_list` process-lifetime owner contract', '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441', '19/2', '38/6', '21 errors from 5 contexts', '30811 errors from 52 contexts', '0 errors from 0 contexts', 'leak-check trigger', '--leak-check=no', 'single-input limitation', 'current/test/k14_select_probe.talma', 'fault_per_cycle_malloc_equality=yes', 'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis', 'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started', '0.189392', '0.174710', '-7.75%', '+21381.82%', 'self-compile free', 'OUTCOME T-C3=not met', 'no target is marked met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved', 'K31a', 'K31b', 'K31c', 'K31d', 'bounded parallel release-runner group', 'concurrency-safe policy cache', 'no timing threshold', 'no CI timing assertion')
+K32_DOC_TOKENS = ('talma_k32', 'tiers/talma_k31/', 'copy identity 94/94', '94 pinned sha256 rows', '85 retained tiers', '96 files', '1 changed compiler-source file', '18 `current/lib/cmp/*.talma` modules', '17 `current/lib/cmp/*.talma` modules', '19 compiler source files', 'current/lib/cmp/loader.talma', 'fd25cdcac6cb54ecaf0269a52d82d7be95f133a0db750f2d54aabd2c197cf071', 'current/lib/cmp/base.talma', 'bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54', 'current/lib/cmp/borrow.talma', '1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77', 'current/lib/cmp/rc.talma', 'ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0', 'current/src/compiler.talma', 'b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c', 'current/test/k32_release.py', 'current/test/k32_release_policy.py', 'K32 RELEASE OK', 'K32 RELEASE POLICY OK', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md', '1360608', 'ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559', '1359210', '4940d74729b3531e593a3c17209b9a6b3ee9cf110d0560a150bd8e5c1e22e5c5', '2489876', '11815', '2478061', '89598240', '7800104', '81798136', '2491833', '13219', '2478614', '89667112', '7822584', '81844528', '2476658', '81775688', '2480017', '81866976', 'mlMangleName', 'mlCollectDefnEntry', 'mlLoadProgram', '1402/22432', '1/16', '0/0', '1403/22448', '973/15568', '364/5824', '11/176', '55/880', '22/352', '36/576', '31/496', '2/32', 'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776', '364/1', '728/2', '21 errors from 5 contexts', '30811 errors from 52 contexts', '0 errors from 0 contexts', 'leak-check trigger', '--leak-check=no', 'single-input limitation', 'current/test/k14_select_probe.talma', 'current/test/k9_compiler_probe.talma', 'fault_per_cycle_malloc_equality=yes', 'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis', 'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started', 'OUTCOME T-C3=not met', 'no target is marked met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved', 'K32a', 'K32b', 'K32c', 'K32d', 'bounded parallel release-runner group', 'concurrency-safe policy cache', 'no timing threshold', 'no CI timing assertion', '0.188742', '0.171405', '-9.19%', '+23934.55%', 'self-compile free')
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3109,6 +3110,7 @@ def main():
             require_tokens(label, text, K29_DOC_TOKENS)
             require_tokens(label, text, K30_DOC_TOKENS)
             require_tokens(label, text, K31_DOC_TOKENS)
+            require_tokens(label, text, K32_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3118,6 +3120,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K29_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K30_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K31_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K32_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3197,6 +3200,7 @@ def main():
         f"k29_doc_tokens={len(K29_DOC_TOKENS)} "
         f"k30_doc_tokens={len(K30_DOC_TOKENS)} "
         f"k31_doc_tokens={len(K31_DOC_TOKENS)} "
+        f"k32_doc_tokens={len(K32_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

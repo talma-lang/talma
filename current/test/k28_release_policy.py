@@ -29,7 +29,7 @@ SEED_SIZE = 1360245
 SEED_SHA = "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7"
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
-LOADER_SHA = "a036436732513d8837cf94bd3b76a8d60c825c505925991ebf66f12efa0b8835"
+LOADER_SHA = "fd25cdcac6cb54ecaf0269a52d82d7be95f133a0db750f2d54aabd2c197cf071"
 K28_LOADER_SHA = "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
@@ -40,8 +40,8 @@ DRIVER_SHA = "0d7617479ef04061698ce47376c662f902bf61c84ee65828a850144951c92bd8"
 K14_CLIF_A_SIZE = 1358847
 K14_CLIF_A_SHA = "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5"
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 94
-RETAINED_TIER_COUNT = 84
+CURRENT_FILE_COUNT = 96
+RETAINED_TIER_COUNT = 85
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -49,8 +49,8 @@ CHANGED_SOURCES = {
 }
 K28_SEED_SIZE = 1360245
 K28_SEED_SHA = "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7"
-K30_CURRENT_SEED_SIZE = 1360293
-K30_CURRENT_SEED_SHA = "7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa"
+K30_CURRENT_SEED_SIZE = 1360608
+K30_CURRENT_SEED_SHA = "ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559"
 K27_PINS = {
     'BOTTLENECK_RESULTS.md': '89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032',
     'BUFFER_RELEASE_PROPOSAL.md': '0d6e358a6f1131944ec27c3f3e66c6fb053c6b520d5d7d82a293911ceedb79f1',
@@ -224,6 +224,8 @@ CURRENT_FILES = (
     'test/k30_release_policy.py',
     'test/k31_release.py',
     'test/k31_release_policy.py',
+    'test/k32_release.py',
+    'test/k32_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -763,8 +765,8 @@ def check_rotation_and_sources(root):
         fail("loader.talma readAll call-site count differs from 1/1")
     if loader_text.count("(free pair)") != 2:
         fail("loader.talma free pair statement count differs from 2")
-    if loader_text.count("caller-owned raw 2-tuple") != 4:
-        fail("loader.talma caller-owns contract comment count differs from 4")
+    if loader_text.count("caller-owned raw 2-tuple") != 9:
+        fail("loader.talma caller-owns contract comment count differs from 9")
     if loader_text.count("(free r)") != 3 or loader_text.count("(free rr)") != 1:
         fail("loader.talma mlTryReadZ tuple free count differs from 3+1")
     if loader_text.count("caller-owned raw 3-tuple") < 3:

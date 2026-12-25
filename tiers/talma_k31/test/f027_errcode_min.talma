@@ -1,0 +1,13 @@
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn errCode ((e Error)) i64
+  (match e
+    ((IoError n) n)
+    (_ 0)))
+
+(defn main () i32
+  (let e (ioError 2)
+    (let n (errCode e)
+      (if (icmpEq n 2) 0 1))))
