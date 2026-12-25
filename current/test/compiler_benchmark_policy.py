@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k24 tier.
+"""Static compiler benchmark record policy checker for the talma_k25 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -125,14 +125,14 @@ CHANGED_SOURCES = {
     "lib/cmp/loader.talma": "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb",
     "src/compiler.talma": "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
     "lib/cmp/types.talma": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
-    "lib/cmp/rc.talma": "7adca05907cb4bc85f6ce0a95c349927e7f1730d9f5766296ae07012492c0f2d",
-    "lib/cmp/borrow.talma": "79f89ee386247c37c47207117138ed595b6af113008c9ba187c2f702eaa5e83c",
+    "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+    "lib/cmp/borrow.talma": "819f544af6dd7714d5ac56a7f0490a75500c0dd4d99cac1d5a1eabf2ad6fac9a",
     "lib/cmp/reuse.talma": "4c12e60900233c938610f3a33ba58bb59954a4dba221887b68ddc63786235f56",
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1358090
-CURRENT_SEED_SHA = "7462c374b592b36a32a32426a4bacf1e2bae3eb7a3060c4ffa7b3f726aee1cf1"
+CURRENT_SEED_SIZE = 1359508
+CURRENT_SEED_SHA = "a621f4bcf11fc5958e495d5e4cf9dc56e0ae54415c826815640b8964e4762b90"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -388,6 +388,7 @@ def main():
             fail(f"unexpected changed compiler source {rel}: {cur_sha}")
     k23 = root / "tiers" / "talma_k23"
     k22 = root / "tiers" / "talma_k22"
+    k24 = root / "tiers" / "talma_k24"
     for rel in compiler_rels + ["frozen.clif"]:
         k23_path = k23 / rel
         k22_path = k22 / rel
@@ -402,17 +403,32 @@ def main():
     }
     k24_changed = set()
     for rel in compiler_rels:
-        cur_path = root / "current" / rel
+        k24_path = k24 / rel
         k23_path = k23 / rel
         try:
-            if cur_path.read_bytes() != k23_path.read_bytes():
+            if k24_path.read_bytes() != k23_path.read_bytes():
                 k24_changed.add(rel)
         except OSError as exc:
             fail(f"cannot compare k24 source identity for {rel}: {exc}")
     if k24_changed != k24_allowed:
         fail(f"k24 source allowlist changed files: {sorted(k24_changed)}")
-    if (root / "current" / "frozen.clif").read_bytes() == (k23 / "frozen.clif").read_bytes():
-        fail("current/frozen.clif unchanged from k23 seed")
+    k25_allowed = {
+        "lib/cmp/borrow.talma",
+        "lib/cmp/rc.talma",
+    }
+    k25_changed = set()
+    for rel in compiler_rels:
+        cur_path = root / "current" / rel
+        k24_path = k24 / rel
+        try:
+            if cur_path.read_bytes() != k24_path.read_bytes():
+                k25_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k25 source identity for {rel}: {exc}")
+    if k25_changed != k25_allowed:
+        fail(f"k25 source allowlist changed files: {sorted(k25_changed)}")
+    if (root / "current" / "frozen.clif").read_bytes() == (k24 / "frozen.clif").read_bytes():
+        fail("current/frozen.clif unchanged from k24 seed")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")

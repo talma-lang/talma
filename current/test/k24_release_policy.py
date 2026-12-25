@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy and report validator for the talma_k24 vt_tables release.
+"""Static policy and report validator for the talma_k24 vt_tables release under talma_k25.
 
 Checks the k24 record and explicit candidate 2 slice 2 deferral fields, the
 two-file compiler-source allowlist against retained tiers/talma_k23/, the
@@ -36,13 +36,20 @@ DRIVER_SHA = "0d7617479ef04061698ce47376c662f902bf61c84ee65828a850144951c92bd8"
 CLIF_A_SIZE = 1356692
 CLIF_A_SHA = "a817571dc7029dbf1020e0d3d21680c7f650cb6a0243a8cba1b56162ff91b7ee"
 K23_FILE_COUNT = 78
-CURRENT_FILE_COUNT = 80
-RETAINED_TIER_COUNT = 77
+K24_FILE_COUNT = 80
+CURRENT_FILE_COUNT = 82
+RETAINED_TIER_COUNT = 78
+K25_SEED_SIZE = 1359508
+K25_SEED_SHA = "a621f4bcf11fc5958e495d5e4cf9dc56e0ae54415c826815640b8964e4762b90"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
     "lib/cmp/types.talma": TYPES_SHA,
     "src/compiler.talma": COMPILER_SHA,
+}
+K25_CHANGED_SOURCES = {
+    "lib/cmp/borrow.talma": "819f544af6dd7714d5ac56a7f0490a75500c0dd4d99cac1d5a1eabf2ad6fac9a",
+    "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
 }
 
 K23_PINS = {
@@ -195,6 +202,8 @@ CURRENT_FILES = (
     'test/k23_heap_classification.py',
     'test/k24_release.py',
     'test/k24_release_policy.py',
+    'test/k25_release.py',
+    'test/k25_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -417,7 +426,8 @@ def k24_body(record):
         fail("k24 release record heading missing")
     if record.count(RECORD_TITLE) != 1:
         fail("k24 release record heading count is not 1")
-    return record[start:]
+    end = record.find("# talma_k25 borrow-signature table pass-lifetime release\n", start)
+    return record[start:] if end == -1 else record[start:end]
 
 
 def check_record(root):
@@ -430,7 +440,7 @@ def check_record(root):
     if order != sorted(order):
         fail("k24 release record sections are not in order")
     require_tokens("k24 release record", body, RECORD_TOKENS)
-    if MET_CLAIM_PATTERN.search(body):
+    if MET_CLAIM_PATTERN.search(record):
         fail("k24 release record carries a positive T-C3 met claim")
     for field in ("Rationale:", "Owner:", "Trigger:",
                   "Remaining-debt note:", "Candidate 3 status:"):
@@ -443,15 +453,19 @@ def check_record(root):
     if "arena" in body and "no process-exit registry or arena" not in body:
         fail("k24 release record carries affirmative arena wording")
     for marker in FORBIDDEN_DROP_MARKERS:
-        if marker in body:
+        if marker in record:
             fail(f"k24 release record carries forbidden candidate 3 drop marker: {marker}")
     if "/tmp/" in body:
         fail("k24 release record carries a /tmp/ path")
     live = read(root, LIVE)
-    live_sec = live[live.find("## talma_k24 vt_tables release"):]
+    live_start = live.find("## talma_k24 vt_tables release")
+    live_end = live.find("## talma_k25 borrow-signature release", live_start)
+    live_sec = live[live_start:] if live_end == -1 else live[live_start:live_end]
     require_tokens("k24 live-heap release section", live_sec, LIVE_TOKENS)
     multi = read(root, MULTI)
-    multi_sec = multi[multi.find("## talma_k24 vt_tables release multi-compile baseline"):]
+    multi_start = multi.find("## talma_k24 vt_tables release multi-compile baseline")
+    multi_end = multi.find("## talma_k25 borrow-signature release multi-compile baseline", multi_start)
+    multi_sec = multi[multi_start:] if multi_end == -1 else multi[multi_start:multi_end]
     require_tokens("k24 multi-compile section", multi_sec, MULTI_TOKENS)
     return body
 
@@ -467,13 +481,24 @@ def check_rotation_and_sources(root):
         extra = sorted(set(current_files) - set(CURRENT_FILES))
         fail(f"current exact file list differs: missing={missing[:3]} extra={extra[:3]}")
     for needed in ("test/k24_release.py", "test/k24_release_policy.py",
+                   "test/k25_release.py", "test/k25_release_policy.py",
                    "OWNERSHIP_RELEASE.md", "LIVE_HEAP_CLASSIFICATION.md"):
         if needed not in current_files:
-            fail(f"missing k24 file: current/{needed}")
+            fail(f"missing k24/k25 file: current/{needed}")
     tiers = root / "tiers"
     tier_dirs = sorted(p for p in tiers.iterdir() if p.is_dir())
     if len(tier_dirs) != RETAINED_TIER_COUNT:
         fail(f"retained tier count is {len(tier_dirs)} expected {RETAINED_TIER_COUNT}")
+    k24 = tiers / "talma_k24"
+    if not k24.is_dir():
+        fail("missing retained tiers/talma_k24/")
+    k24_files = sorted(p.relative_to(k24).as_posix()
+                       for p in k24.rglob("*") if p.is_file())
+    if len(k24_files) != K24_FILE_COUNT:
+        fail(f"tiers/talma_k24 file count is {len(k24_files)} expected {K24_FILE_COUNT}")
+    k24_seed = (k24 / "frozen.clif").read_bytes()
+    if len(k24_seed) != SEED_SIZE or hashlib.sha256(k24_seed).hexdigest() != SEED_SHA:
+        fail("retained k24 seed identity differs")
     k23 = tiers / "talma_k23"
     if not k23.is_dir():
         fail("missing retained tiers/talma_k23/")
@@ -497,8 +522,8 @@ def check_rotation_and_sources(root):
     if not (k23 / "check-docs.sh").stat().st_mode & 0o111:
         fail("retained k23 check-docs.sh not executable")
     cur_seed = (current / "frozen.clif").read_bytes()
-    if len(cur_seed) != SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != SEED_SHA:
-        fail("current/frozen.clif size or sha256 differs from k24 seed")
+    if len(cur_seed) != K25_SEED_SIZE or hashlib.sha256(cur_seed).hexdigest() != K25_SEED_SHA:
+        fail("current/frozen.clif size or sha256 differs from k25 seed")
     cmp_modules = sorted((current / "lib" / "cmp").glob("*.talma"))
     if len(cmp_modules) != CMP_MODULES:
         fail(f"current/lib/cmp module count is {len(cmp_modules)} expected {CMP_MODULES}")
@@ -509,7 +534,7 @@ def check_rotation_and_sources(root):
         fail(f"compiler source count is {len(expected_sources)} expected {COMPILER_SOURCES}")
     changed = {}
     for rel in expected_sources:
-        cur = current / rel
+        cur = k24 / rel
         old = k23 / rel
         if not old.is_file():
             fail(f"retained k23 missing compiler source: {rel}")
@@ -518,6 +543,20 @@ def check_rotation_and_sources(root):
     if changed != CHANGED_SOURCES:
         fail(f"k24 compiler source allowlist changed files: {sorted(changed)}")
     for rel, want in CHANGED_SOURCES.items():
+        got = hashlib.sha256((k24 / rel).read_bytes()).hexdigest()
+        if got != want:
+            fail(f"tiers/talma_k24/{rel} sha256 is {got} expected {want}")
+    changed25 = {}
+    for rel in expected_sources:
+        cur = current / rel
+        old = k24 / rel
+        if not old.is_file():
+            fail(f"retained k24 missing compiler source: {rel}")
+        if cur.read_bytes() != old.read_bytes():
+            changed25[rel] = hashlib.sha256(cur.read_bytes()).hexdigest()
+    if changed25 != K25_CHANGED_SOURCES:
+        fail(f"k25 compiler source allowlist changed files: {sorted(changed25)}")
+    for rel, want in K25_CHANGED_SOURCES.items():
         got = hashlib.sha256((current / rel).read_bytes()).hexdigest()
         if got != want:
             fail(f"current/{rel} sha256 is {got} expected {want}")
@@ -705,7 +744,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "deferral=explicit candidate2_slice2=deferred candidate3=not_started "
         "allowlist=2 changed=types,compiler unchanged_cmp=17 "
-        "k23_files=78 k23_pins=78 current_files=80 retained_tiers=77 "
+        "k23_files=78 k23_pins=78 current_files=82 retained_tiers=78 "
         "seed=1358090 release=55/3080 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

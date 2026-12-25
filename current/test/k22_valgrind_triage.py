@@ -29,10 +29,10 @@ PARENT_LIB_REL = "tiers/talma_k21/lib"
 PARENT_SRC_REL = "tiers/talma_k21/src/compiler.talma"
 PARENT_DRIVER_REL = "tiers/talma_k21/test/multi_compile_driver.talma"
 PARENT_ENV_SRC_REL = "tiers/talma_k21"
-CHILD_SEED_REL = "current/frozen.clif"
-CHILD_LIB_REL = "current/lib"
-CHILD_SRC_REL = "current/src/compiler.talma"
-CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
+CHILD_SEED_REL = "tiers/talma_k24/frozen.clif"
+CHILD_LIB_REL = "tiers/talma_k24/lib"
+CHILD_SRC_REL = "tiers/talma_k24/src/compiler.talma"
+CHILD_DRIVER_REL = "tiers/talma_k24/test/multi_compile_driver.talma"
 EXPECTED_OUTPUT_SHA = "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790"
 EXPECTED_OUTPUT_BYTES = 16491
 
@@ -270,7 +270,7 @@ def run_probe(scratch, root, child_bin, name, expected):
     with open(clif, "wb") as out_h, open(err, "wb") as err_h:
         rc = run_capped(
             [child_bin, "-I", root / "collections" / "lib",
-             "-I", root / "stdlib" / "lib", "-I", root / "current" / "lib",
+             "-I", root / "stdlib" / "lib", "-I", root / CHILD_LIB_REL,
              src],
             CAP_COMPILE_AS, stdout=out_h, stderr=err_h,
         )

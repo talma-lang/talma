@@ -28,7 +28,8 @@
           (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
           (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
                                     (listNew 16) fns data borrows vt transmutes)
-            (program fns data newDefns))))))))
+            (let _ (freeBorrowSigs borrows)
+              (program fns data newDefns)))))))))
 
 
 (defn crwDefns ((defns i64) (i i64) (n i64) (acc i64)

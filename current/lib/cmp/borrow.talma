@@ -1,8 +1,9 @@
 (use "cmp/base")
 (use "cmp/bytes")
 (use "cmp/types")
-(export borrowMaskFor buildBorrowSigsFix calleeParamEscapes paramEscapesFix scrIsTagReadOnly)
+(export borrowMaskFor buildBorrowSigsFix calleeParamEscapes freeBorrowSigs paramEscapesFix scrIsTagReadOnly)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                     ptr)
 
 
 
@@ -440,7 +441,26 @@
         (let arr (malloc (imul n 8))
           (let _ (sigListToArr sigs 0 n arr)
             (let _ (sigSortGo arr 1 n)
-              (sigArrToList arr 0 n (listNew n))))))))
+              (let sorted (sigArrToList arr 0 n (listNew n))
+                (let _ (free arr)
+                  sorted))))))))
+
+; Release the borrow-signature table after crwDefns has finished reading it.
+; Each entry is a raw 4-tuple (np, nl, maskPtr, nParams); only a nonzero maskPtr
+; is owned by the table (zero when a callee has no params). The walk frees each
+; nonzero mask array, then the entry tuple cell, and never dereferences a slice
+; or the unreleased list backings. The sigs handle is consumed once.
+(defn freeBorrowSigs ((sigs i64)) i64
+  (freeBorrowSigsGo sigs 0 (listLen sigs)))
+
+(defn freeBorrowSigsGo ((sigs i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet sigs i)
+        (let mask (getField e 2)
+          (let _ (if (icmpEq mask 0) 0 (let _ (free mask) 0))
+            (let _ (free e)
+              (freeBorrowSigsGo sigs (iadd i 1) n)))))))
 
 (defn buildBorrowSigsFix ((defns i64) (fns i64)) i64
   (let n (listLen defns)
