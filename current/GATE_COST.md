@@ -544,11 +544,11 @@ k41_local_sys_seconds=38.07
 k41_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session, one run with /usr/bin/time -f
 k41_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
 k41_expected_increment=one B-LOADER-LOCAL-PAIRS release runner step, one K41a certification step, inherited loader runner pins with current-tree values, and linear manifest growth for 85 new frozen files; no compiler build and no historical release rerun
-k41_ci_pr_check_observed_seconds=0
-k41_ci_pr_platform_arm64_observed_seconds=0
-k41_ci_conditions=GitHub Actions PR CI jobs check and platform-arm64 pending measurement on the final PR head; unchanged jobs commands runners and timeouts
-k41_ci_pr_check_steps=pending
-k41_ci_pr_platform_arm64_steps=pending
+k41_ci_pr_check_observed_seconds=764
+k41_ci_pr_platform_arm64_observed_seconds=168
+k41_ci_conditions=GitHub Actions PR CI run 52006044317 on head 368d778 (code and record head before CI-record commit) success; unchanged jobs commands runners and timeouts; check 764 s below 960 s (80% of 20-minute timeout) and 436 s below 1200 s; platform-arm64 168 s below 900 s
+k41_ci_pr_check_steps=setup 1s, checkout 5s, classify 0s, static_docs 47s, cache 2s, toolchain 9s, build_assembler 35s, assembler_gate 105s, tier_gate 556s, post 1s, total 764s
+k41_ci_pr_platform_arm64_steps=setup 1s, checkout 4s, classify 0s, static_docs 48s, cache 1s, toolchain 6s, build_assembler 25s, assembler_gate 79s, platform_gate 1s, post 1s, total 168s
 k41_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
