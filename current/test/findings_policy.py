@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k38 tier.
+"""Findings register policy checker for the talma_k39 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -148,6 +148,25 @@ K38_CORE_TOKENS = (
     'current/test/gate_policy_suite.py', 'current/test/gate_architecture_policy.py',
     'current/test/current_tier_policy.py', 'current/test/historical_evidence_policy.py',
     'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
+)
+
+
+K39_CORE_TOKENS = (
+    'talma_k39', 'measurement and docs tier', '0 changed compiler-source files',
+    'no compiler source or seed change', 'no ownership release rung',
+    'no workload rerun performed in k39', 'no compiler benchmark rerun',
+    'fresh k31 workload rerun', 'tiers/talma_k31/frozen.clif', '1360293',
+    '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa',
+    'not on the `talma_k39` or `talma_k38` seed',
+    'no later workload rerun through `talma_k39` exists',
+    '0.163000', '1.77x', '0.011635', '1.22x', '0.140291', '1.98x',
+    '0.087715', '0.96x', '0.192703', '0.75x', '0.011309', '1.20x', '13.67x',
+    'T-W1', 'T-W2', 'T-W3', 'T-W4', 'T-W5', 'T-D1', 'T-D2', 'T-D3',
+    'T-C3', 'T-C4', 'no new target is marked met', 'no target is changed',
+    'OUTCOME T-C3=not met', 'F049', 'F070', 'carried', 'F079', 'resolved',
+    'rows=79', 'closure:3', 'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no timing threshold', 'no CI timing assertion',
 )
 
 def fail(message):
@@ -683,6 +702,9 @@ def main():
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         for token in K38_CORE_TOKENS:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        for token in K39_CORE_TOKENS:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         match = met_claim_re.search(row["closure criterion"])

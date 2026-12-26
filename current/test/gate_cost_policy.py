@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k38 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k39 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -321,12 +321,55 @@ def check_k38(root):
     if match:
         fail(f"k38 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
+K39_HEADING = "## k39 workload measurement record tier gate-cost record"
+K39_TOKENS = (
+    "talma_k39", "measurement and docs tier", "fresh k31 workload rerun",
+    "tiers/talma_k38/", "copy identity 84/84", "84 pinned sha256 rows",
+    "92 retained tiers", "84 files", "0 changed compiler-source files",
+    "19 compiler source files", "current/frozen.clif", "1366982",
+    "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
+    "no compiler source or seed change", "no ownership release rung",
+    "no workload rerun", "no compiler benchmark rerun", "K39a",
+    "k39_local_full_gate_command=", "k39_local_wall_seconds=",
+    "k39_local_user_seconds=", "k39_local_sys_seconds=",
+    "k39_local_conditions=", "k39_local_instrument_limits=",
+    "k39_expected_increment=", "k39_ci_pr_check_observed_seconds=",
+    "k39_ci_pr_platform_arm64_observed_seconds=", "k39_ci_conditions=",
+    "k39_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no new target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k39(root):
+    record = read(root, RECORD)
+    count = record.count(K39_HEADING + "\n")
+    if count != 1:
+        fail(f"k39 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K39_HEADING + "\n"):]
+    for token in K39_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k39 missing required token: {token}")
+    for field in ("k39_local_wall_seconds", "k39_local_user_seconds", "k39_local_sys_seconds",
+                  "k39_ci_pr_check_observed_seconds", "k39_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k39 gate-cost record missing numeric field: {field}")
+    for field in ("k39_local_full_gate_command", "k39_local_conditions",
+                  "k39_local_instrument_limits", "k39_expected_increment", "k39_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k39 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k39 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def validate(root):
     check_k29(root)
     check_ci(root)
     check_k36(root)
     check_k37(root)
     check_k38(root)
+    check_k39(root)
     return len(K29_SECTIONS)
 
 
@@ -372,6 +415,9 @@ def self_test(root):
         ("k38_missing_token", lambda t: replace_file(
             t / RECORD, "k38_no_timing_threshold", "k38_old"),
          "current/GATE_COST.md k38 missing required token: k38_no_timing_threshold"),
+        ("k39_missing_token", lambda t: replace_file(
+            t / RECORD, "k39_no_timing_threshold", "k39_old"),
+         "current/GATE_COST.md k39 missing required token: k39_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)

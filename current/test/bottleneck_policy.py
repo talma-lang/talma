@@ -24,7 +24,7 @@ CLOSURE_IDS = INVENTORY_IDS + ("F078", "F079")
 FROZEN_RECORD_HASHES = {
     "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
     "arcs/closure/ARC-AMENDMENT.md": "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
-    "benchmarks/workloads/RESULTS.md": "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "benchmarks/workloads/RESULTS.md": "ed5bf3580ebc4c2f3675ec383af2594655f6d1c070b102f041951afecdafe316",
     "benchmarks/workloads/dir_walk/dir_walk.talma": "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
     "benchmarks/compiler/RESULTS.md": "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
 }

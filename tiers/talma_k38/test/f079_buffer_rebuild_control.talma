@@ -1,0 +1,18 @@
+; F079 bound-let control: binding bufNew to a let before bufRebuild keeps the
+; caller-owned cell and its scope-end drop, so caller and callee stay balanced
+; before and after the fresh-argument temporary fix.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn bufRebuild ((b Buffer)) Buffer
+  (match b
+    ((MkBuffer len cap data) (mkBuffer len cap data))
+    (_ (mkBuffer 0 0 0))))
+(defn main () i32
+  (let r
+    (let b0 (bufNew 2)
+      (let b1 (bufRebuild b0)
+        (let l (bufLen b1)
+          (let f (bufFree b1)
+            (if (icmpEq l 0) f 1)))))
+    (if (icmpEq r 0) 0 1)))

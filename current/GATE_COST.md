@@ -492,3 +492,21 @@ k38_ci_pr_platform_arm64_steps=setup 1s, checkout 1s, classify 0s, static_docs 2
 k38_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
+
+## k39 workload measurement record tier gate-cost record
+
+The `talma_k39` tier is the measurement and docs tier that rotates `talma_k38` into retained `tiers/talma_k38/` (84 files, copy identity 84/84, 84 pinned sha256 rows; 92 retained tiers), keeps 84 files in `current/`, and changes 0 changed compiler-source files among 19 compiler source files; all 19 compiler source files and `current/frozen.clif` (1366982 bytes, sha256 `dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae`) stay byte-identical to `tiers/talma_k38/`, so there is no compiler source or seed change, no ownership release rung, and no compiler pass or translation rule changed. `talma_k39` performs no workload rerun and no compiler benchmark rerun (only `bash benchmarks/compiler/run.sh --check`); it records the fresh k31 workload rerun and extended `dir_walk` N=21 values from `benchmarks/workloads/RESULTS.md` and adds `K39a` current-tier certification and one fresh-record workload policy check. The expected CI increment is one `K39a` certification step with the immediate-parent fixed point instead of the retired `K38a` step, one extended workload benchmark policy check, and linear manifest growth for 84 new `tiers/talma_k38/` files with no compiler build and no historical rerun. The frozen-history manifest reports `tiers=92 files=3799 seeds=92 fixed_records=6`; the unchanged `check` 20-minute timeout and `platform-arm64` 15-minute timeout keep `check` below 80% of the timeout (960 s) and more than 3 minutes below 1,200 s.
+
+k39_local_full_gate_command=bash current/check-step.sh
+k39_local_wall_seconds=295.39
+k39_local_user_seconds=407.85
+k39_local_sys_seconds=33.70
+k39_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session, one run with /usr/bin/time -f
+k39_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k39_expected_increment=one K39a certification step replacing the retired K38a step, one fresh k31 workload policy check with fire-on-fault arms, and linear manifest growth for 84 new frozen files; no compiler build and no historical release rerun
+k39_ci_pr_check_observed_seconds=0
+k39_ci_pr_platform_arm64_observed_seconds=0
+k39_ci_conditions=pending PR CI observation on the PR head with unchanged jobs commands runners and timeouts
+k39_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no new target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

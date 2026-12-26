@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k5 tool-shaped workload corpus in the talma_k35 tier.
+"""Static policy checker for the talma_k5 tool-shaped workload corpus in the talma_k39 tier.
 
 Checks the workload runner, README protocol, RESULTS record shape and tokens,
 all five Talma/C/Rust source sets, unchanged benchmarks/strings and
@@ -129,6 +129,51 @@ BASELINE_TREES = {
 
 SEED_SIZE = 1275431
 SEED_SHA = "b56c69f7190f5597d6987626d474bb840a538dd1fda1ea2d034d387026562f60"
+
+K31_SEED_REL = "tiers/talma_k31/frozen.clif"
+K31_SEED_SIZE = 1360293
+K31_SEED_SHA = "7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa"
+FRESH_K31_TOKENS = (
+    "Fresh `talma_k31` tree rerun",
+    "merged `talma_k31` tree",
+    K31_SEED_REL, str(K31_SEED_SIZE), K31_SEED_SHA,
+    "not on the `talma_k39` or `talma_k38` seed",
+    "No later workload rerun through `talma_k39` exists",
+    "literal_search", "0.163000", "0.71x", "1.77x", "0.82x",
+    "dir_walk", "0.011635", "1.22x", "1.04x",
+    "json_filter", "0.140291", "0.58x", "1.98x", "2.81x",
+    "expr_interp", "0.087715", "0.52x", "0.96x", "0.89x",
+    "sort_map", "0.192703", "0.48x", "0.75x", "0.74x",
+    "Extended dir_walk N=21", "0.011099", "0.011309", "0.012926",
+    "2.067e-07", "15764", "0.009567", "0.009406", "0.010974",
+    "1.18x", "1.20x", "1.03x", "0.000814", "0.000827",
+    "13.67x", "13.90x", "16384 40 802777",
+    "one warm-up", "quiet host", "output equality", "cmp",
+    "T-W1", "T-W2", "T-W3", "T-W4", "T-W5", "T-D1", "T-D2", "T-D3",
+    "T-W1` met at 0.163000 s", "T-W2` met at 0.011635 s",
+    "T-W3` not met at 0.140291 s with ratios 1.98x/2.81x",
+    "T-W4` met at 0.087715 s", "T-W5` met at 0.192703 s",
+    "T-D1` met at N=21 median 0.011309 s",
+    "T-D2` met at T/C-O2 1.20x and T/Rust 1.03x",
+    "T-D3` met at 13.67x floor median and 13.90x floor min",
+    "T-C3` not met", "T-C4` stays dropped",
+    "T-W1` and `T-W2` remain met under their recorded thresholds while trailing C-O2 at 1.77x and 1.22x",
+    "T-W4` and `T-W5` beat C-O2 at 0.96x and 0.75x",
+    "No new target is marked met", "no target is changed",
+    "no timing threshold is added", "no CI timing assertion is added",
+    "OUTCOME T-C3=not met",
+    "Instrument limits", "Timing includes process start",
+    "cannot separate generation, parsing, scanning, or transformation phases",
+    "filesystem and page-cache sensitive", "Peak RSS includes loader/runtime",
+    "empty-process floor", "compared with `cmp` before timing",
+    "no phase-2 tool claim",
+)
+FRESH_K31_FORBIDDEN_TOKENS = (
+    "/tmp/talma-workloads-k31.md", "/tmp/talma-dirwalk-k31.md",
+    "measured on `current/frozen.clif`",
+    "measured on the `talma_k38` seed",
+    "measured on the `talma_k39` seed",
+)
 
 THRESHOLD_PATTERNS = (
     re.compile(
@@ -316,6 +361,28 @@ def check_results(root, results):
     check_thresholds("benchmarks/workloads/RESULTS.md", results)
 
 
+def check_fresh_k31_record(results):
+    marker = "\n## Historical talma_k4 pre-tool baseline\n"
+    if marker not in results:
+        fail("RESULTS missing preserved historical talma_k4 pre-tool baseline section")
+    fresh, historical = results.split(marker, 1)
+    require_tokens("benchmarks/workloads/RESULTS.md fresh k31 record", fresh, FRESH_K31_TOKENS)
+    for token in FRESH_K31_FORBIDDEN_TOKENS:
+        if token in fresh:
+            fail(f"RESULTS fresh k31 record carries forbidden token: {token}")
+    if "current/frozen.clif" in fresh:
+        fail("RESULTS fresh k31 record claims current/frozen.clif seed")
+    if "measured on the `talma_k31` tree" not in fresh and "measured on the merged `talma_k31` tree" not in fresh:
+        fail("RESULTS fresh k31 record missing merged talma_k31 tree condition")
+    for token in (
+        "Historical record, not current.",
+        "current/frozen.clif", "1275431", SEED_SHA,
+        "F037", "F051",
+    ):
+        if token not in historical:
+            fail(f"RESULTS historical talma_k4 baseline missing preserved token: {token}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -353,6 +420,7 @@ def main():
 
     results = read(root, "benchmarks/workloads/RESULTS.md")
     check_results(root, results)
+    check_fresh_k31_record(results)
 
     for name in WORKLOADS:
         for ext in (".talma", ".c", ".rs"):

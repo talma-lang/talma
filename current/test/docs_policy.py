@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k38 tier.
+"""Static documentation policy checker for the talma_k39 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k38"
-README_RETAINED_TIER_COUNT = 91
+README_CURRENT_TIER = "talma_k39"
+README_RETAINED_TIER_COUNT = 92
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -2920,6 +2920,39 @@ K38_CORE_TOKENS = (
     'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
 )
 K38_DOC_TOKENS = K38_CORE_TOKENS
+K39_CORE_TOKENS = (
+    'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
+    'tiers/talma_k38/', 'copy identity 84/84', '84 pinned sha256 rows',
+    '92 retained tiers', '84 files', '0 changed compiler-source files',
+    '19 compiler source files', 'current/frozen.clif', '1366982',
+    'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    'no compiler source or seed change', 'no ownership release rung',
+    'performs no workload rerun', 'no compiler benchmark rerun', 'K39a', 'K38a',
+    'tiers/talma_k31/frozen.clif', '1360293',
+    '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa',
+    'not on the `talma_k39` or `talma_k38` seed',
+    'no later workload rerun through `talma_k39` exists',
+    '0.163000', '0.011635', '0.140291', '0.087715', '0.192703',
+    '1.77x', '1.22x', '2.81x', '0.96x', '0.75x', '0.82x', '1.04x', '0.89x', '0.74x',
+    '0.011309', '13.67x', '13.90x', '16384 40 802777',
+    'T-W1', 'T-W2', 'T-W3', 'T-W4', 'T-W5', 'T-D1', 'T-D2', 'T-D3',
+    'T-C3', 'T-C4', 'OUTCOME T-C3=not met', 'rows=79', 'closure:3',
+    'F049', 'F070', 'carried', 'F079', 'resolved',
+    'mlPair', '8,267/132,272', 'mlLoadProgram', '1/32',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion', 'no phase-2 tool claim',
+    'No new target is marked met', 'no target is changed',
+    'timing includes process start',
+    'cannot separate generation, parsing, scanning, or transformation phases',
+    'filesystem and page-cache sensitive', 'peak RSS includes loader/runtime',
+    'empty-process floor', 'output equality is checked with `cmp` before timing',
+    'T-W1` and `T-W2` remain met under their recorded thresholds while trailing C-O2 at 1.77x and 1.22x',
+    'T-W4` and `T-W5` beat C-O2 at 0.96x and 0.75x',
+    'T-W3` is not met at 0.140291 s with ratios 1.98x/2.81x',
+)
+K39_DOC_TOKENS = K39_CORE_TOKENS
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3242,6 +3275,7 @@ def main():
             require_tokens(label, text, K36_DOC_TOKENS)
             require_tokens(label, text, K37_DOC_TOKENS)
             require_tokens(label, text, K38_DOC_TOKENS)
+            require_tokens(label, text, K39_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3258,6 +3292,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K36_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K37_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K38_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K39_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3344,6 +3379,7 @@ def main():
         f"k36_doc_tokens={len(K36_DOC_TOKENS)} "
         f"k37_doc_tokens={len(K37_DOC_TOKENS)} "
         f"k38_doc_tokens={len(K38_DOC_TOKENS)} "
+        f"k39_doc_tokens={len(K39_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

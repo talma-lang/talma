@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k38 active gate.
+"""Consolidated live policy suite for the talma_k39 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -38,6 +38,14 @@ FAULTS = (
         t, "current/COMPILER_BENCHMARK.md", "| record | `current/COMPILER_BENCHMARK.md` |", "| record | `/tmp/k36_compbench.md` |")),
     ("workload_benchmark", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
         t, "benchmarks/workloads/RESULTS.md", "### dir_walk\n", "### dir_walkX\n")),
+    ("workload_k31_value", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 0.163000", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "0.163000", "0.163001")),
+    ("workload_k31_seed", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 1360293", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "1360293", "1360294")),
+    ("workload_k31_false_current_seed", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "not on the `talma_k39` or `talma_k38` seed", "measured on the `talma_k39` seed")),
+    ("workload_k31_dirwalk_value", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 0.011309", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "0.011309", "0.011310")),
     ("findings", "FINDINGS POLICY FAIL:", lambda t: replace_text(
         t, "docs/FINDINGS.md", "K35 RELEASE OK", "K35 RELEASE BAD")),
     ("closure", "CLOSURE POLICY FAIL:", lambda t: replace_text(
@@ -91,6 +99,24 @@ FAULTS = (
         t, "current/MULTI_COMPILE_BASELINE.md",
         "## talma_k38 loader allocation record release multi-compile baseline",
         "## talma_k38 loader allocation record release multi-compile")),
+    ("docs_k39", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k39", "talma_kX")),
+    ("findings_k39", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun performed in k39", "no workload X")),
+    ("gate_cost_k39", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k39_no_timing_threshold", "k39_old")),
+    ("historical_k39", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
+        (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n")),
+    ("compiler_benchmark_k39", "COMPILER BENCHMARK POLICY FAIL:", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
+        (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n")),
+    ("multi_compile_k39", "MULTI_COMPILE POLICY FAIL:", lambda t: (t / "current" / "MULTI_COMPILE_BASELINE.md").write_bytes(
+        (t / "current" / "MULTI_COMPILE_BASELINE.md").read_bytes() + b"\n")),
+    ("root_k39", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k39", "talma_kX")),
+    ("current_tier_k39", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("gate_architecture_k39", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K39a", "K39X")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -266,6 +292,10 @@ def faults(root):
                 "docs": "current/test/docs_policy.py",
                 "compiler_benchmark": "current/test/compiler_benchmark_policy.py",
                 "workload_benchmark": "current/test/workload_benchmark_policy.py",
+                "workload_k31_value": "current/test/workload_benchmark_policy.py",
+                "workload_k31_seed": "current/test/workload_benchmark_policy.py",
+                "workload_k31_false_current_seed": "current/test/workload_benchmark_policy.py",
+                "workload_k31_dirwalk_value": "current/test/workload_benchmark_policy.py",
                 "findings": "current/test/findings_policy.py",
                 "closure": "current/test/closure_policy.py",
                 "bottleneck": "current/test/bottleneck_policy.py",
@@ -291,6 +321,15 @@ def faults(root):
                 "current_tier_k38": "current/test/current_tier_policy.py",
                 "compiler_benchmark_k38": "current/test/compiler_benchmark_policy.py",
                 "multi_compile_k38": "current/test/multi_compile_policy.py",
+                "docs_k39": "current/test/docs_policy.py",
+                "findings_k39": "current/test/findings_policy.py",
+                "gate_cost_k39": "current/test/gate_cost_policy.py",
+                "historical_k39": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k39": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k39": "current/test/multi_compile_policy.py",
+                "root_k39": "tools/root_hygiene.py",
+                "current_tier_k39": "current/test/current_tier_policy.py",
+                "gate_architecture_k39": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]

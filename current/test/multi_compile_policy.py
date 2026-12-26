@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k38 loader allocation record release tier.
+"""Static and report policy checker for the talma_k39 measurement and docs tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -872,6 +872,24 @@ def validate_report_text(text):
     return rows, data
 
 
+def check_k39_static(root):
+    baseline = read(root, BASELINE)
+    parent = root / "tiers" / "talma_k38" / "MULTI_COMPILE_BASELINE.md"
+    try:
+        if not parent.is_file() or baseline.encode("utf-8") != parent.read_bytes():
+            fail("k39 multi-compile baseline differs from tiers/talma_k38")
+    except OSError as exc:
+        fail(f"cannot compare k39 multi-compile baseline: {exc}")
+    progress = read(root, "docs/PERFORMANCE_PROGRESS.md")
+    for token in (
+        "talma_k39", "measurement and docs tier", "no ownership release rung",
+        "no compiler source or seed change", "no workload rerun",
+        "no timing threshold", "no CI timing assertion",
+    ):
+        if token not in progress:
+            fail(f"docs/PERFORMANCE_PROGRESS.md k39 multi-compile record missing token: {token}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=None)
@@ -894,6 +912,7 @@ def main():
         return 0
     root = pathlib.Path(args.root or ".").resolve()
     check_static(root)
+    check_k39_static(root)
     print(
         "MULTI_COMPILE POLICY OK: "
         f"baseline_sections={len(BASELINE_SECTIONS)} "
