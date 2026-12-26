@@ -504,9 +504,11 @@ k39_local_sys_seconds=33.70
 k39_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session, one run with /usr/bin/time -f
 k39_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
 k39_expected_increment=one K39a certification step replacing the retired K38a step, one fresh k31 workload policy check with fire-on-fault arms, and linear manifest growth for 84 new frozen files; no compiler build and no historical release rerun
-k39_ci_pr_check_observed_seconds=0
-k39_ci_pr_platform_arm64_observed_seconds=0
-k39_ci_conditions=pending PR CI observation on the PR head with unchanged jobs commands runners and timeouts
+k39_ci_pr_check_observed_seconds=684
+k39_ci_pr_platform_arm64_observed_seconds=146
+k39_ci_conditions=GitHub Actions PR CI run 51984807220 on head 9658fdf1d8b5fb999faa72cecbf2774c7b04ad52 success; unchanged jobs commands runners and timeouts; check 684 s below 960 s (80% of 20-minute timeout) and 516 s below 1200 s; platform-arm64 146 s below 900 s
+k39_ci_pr_check_steps=setup 1s, checkout 3s, classify 0s, static_docs 36s, cache 2s, toolchain 7s, build_assembler 28s, assembler_gate 95s, tier_gate 509s, post 1s, total 684s
+k39_ci_pr_platform_arm64_steps=setup 1s, checkout 2s, classify 1s, static_docs 38s, cache 1s, toolchain 6s, build_assembler 22s, assembler_gate 71s, platform_gate 1s, post 0s, total 146s
 k39_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no new target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
