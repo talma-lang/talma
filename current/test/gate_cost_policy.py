@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k36 reset.
+"""Active gate-cost and CI-preservation policy for the talma_k37 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -225,6 +225,48 @@ def check_ci(root):
         fail("CI workflow carries a timing pass/fail threshold expression")
 
 
+K37_HEADING = "## k37 stored loader record tuple cell release gate-cost record"
+K37_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "1364180", "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK", "K37a",
+    "B-STORED-RECORDS", "486/15112", "6/120",
+    "k37_local_full_gate_command=", "k37_local_wall_seconds=",
+    "k37_local_user_seconds=", "k37_local_sys_seconds=",
+    "k37_local_conditions=", "k37_local_instrument_limits=",
+    "k37_expected_increment=", "k37_ci_pr_check_observed_seconds=",
+    "k37_ci_pr_platform_arm64_observed_seconds=", "k37_ci_conditions=",
+    "k37_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k37(root):
+    record = read(root, RECORD)
+    count = record.count(K37_HEADING + "\n")
+    if count != 1:
+        fail(f"k37 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K37_HEADING + "\n"):]
+    for token in K37_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k37 missing required token: {token}")
+    for field in ("k37_local_wall_seconds", "k37_local_user_seconds", "k37_local_sys_seconds",
+                  "k37_ci_pr_check_observed_seconds", "k37_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k37 gate-cost record missing numeric field: {field}")
+    for field in ("k37_local_full_gate_command", "k37_local_conditions",
+                  "k37_local_instrument_limits", "k37_expected_increment", "k37_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k37 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k37 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def check_k36(root):
     record = read(root, RECORD)
     count = record.count(K36_HEADING + "\n")
@@ -241,6 +283,7 @@ def validate(root):
     check_k29(root)
     check_ci(root)
     check_k36(root)
+    check_k37(root)
     return len(K29_SECTIONS)
 
 
@@ -280,6 +323,9 @@ def self_test(root):
         ("k36_missing_token", lambda t: replace_file(
             t / RECORD, "B-GATE-MECH", "G-OLD"),
          "current/GATE_COST.md k36 missing required token: B-GATE-MECH"),
+        ("k37_missing_token", lambda t: replace_file(
+            t / RECORD, "k37_no_timing_threshold", "k37_old"),
+         "current/GATE_COST.md k37 missing required token: k37_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -312,7 +358,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)

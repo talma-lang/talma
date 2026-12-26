@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k36 gate architecture and growth rule."""
+"""Static policy checker for the talma_k37 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -30,6 +30,8 @@ RETIRED_TEST_FILES = (
     "k33_release.py", "k33_release_policy.py",
     "k34_release.py", "k34_release_policy.py",
     "k35_release.py", "k35_release_policy.py",
+    "k36_release.py", "k36_release_policy.py",
+    "k37_release.py", "k37_release_policy.py",
 )
 ARCH_TOKENS = (
     "## Three layers",
@@ -55,7 +57,10 @@ ARCH_TOKENS = (
     "no CI timing assertion",
     "manifest-covered file that is not checked",
     "K36a",
+    "K37a",
+    "B-STORED-RECORDS",
     "89 retained tiers",
+    "90 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -92,12 +97,13 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 36:
+        if number < 37:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K36a)',
+        'step "(K37a)',
+        'step "(B-STORED-RECORDS)',
         'step "(M1)',
         'step "(P1)',
         'step "(B-GATE-MECH)',
@@ -181,6 +187,13 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
+    try:
+        check_check_step_text(text + '\nstep "(K36a) retired arm"\n')
+    except PolicyError as exc:
+        if "retired arm is still executed" not in str(exc):
+            fail(f"self-test K36a retired arm diagnostic differs: {exc}")
+    else:
+        fail("self-test K36a retired arm still executed was accepted")
     # Retired per-tier script still present.
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-gate-policy-"))
     try:
@@ -212,7 +225,7 @@ def self_test(root):
             fail("self-test unchecked manifest file was accepted")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return 2
+    return 3
 
 
 def main():

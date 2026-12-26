@@ -1,0 +1,450 @@
+# talma_k29 gate-cost reduction
+
+## k29 scope and rotation
+
+`talma_k29` is the gate-cost reduction tier. It rotates `talma_k28` into retained
+`tiers/talma_k28/` (88 files, copy identity 88/88, 88 pinned sha256 rows; the
+repository holds 82 retained tiers), keeps 90 files in `current/`, and changes
+0 changed compiler-source files among 19 compiler source files (18
+`current/lib/cmp/*.talma` modules, 17 `current/lib/cmp/*.talma` modules other
+than `loader.talma`, and `current/src/compiler.talma`), including unchanged
+`current/lib/cmp/loader.talma` (sha256
+`399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728`). `current/frozen.clif` is
+unchanged seed 1360245 bytes sha256
+`fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7`;
+immediate-parent fixed point from `tiers/talma_k28/frozen.clif` holds
+`clif_A == clif_B == clif_C == current/frozen.clif`, and inherited active-pass
+from `tiers/talma_k14/frozen.clif` keeps `clif_A != clif_B` with `clif_A`
+1358847 bytes sha256
+`b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5`. In this tier no
+compiler pass or translation rule changed; `current/COMPILER_BENCHMARK.md`,
+`current/test/multi_compile_driver.talma`, `current/test/multi_compile_mark.c`,
+`current/test/k14_select_probe.talma`, and `current/test/k9_compiler_probe.talma`
+stay unchanged. The tier adds `current/GATE_COST.md` and
+`current/test/k29_gate_cost_policy.py` (emitting `GATE COST POLICY OK`) with
+gate arms `K29a`, `K29b`, `K29c`, and `K29d`. This file is a timing record only,
+not a pass/fail threshold; there is no timing pass/fail threshold, no timing
+threshold, and no CI timing assertion are added.
+
+## k29 mechanisms
+
+The reduced gate uses four bounded mechanisms. The first is warm assembler
+target reuse for O5b: after an immutable input check over `assembler/Cargo.toml`,
+`assembler/Cargo.lock`, and `assembler/src/main.rs`, the scratch build copies
+the warm `assembler/target` into scratch, removes stale or poisoned scratch
+package outputs and fingerprints, keeps the scratch manifest package rename and
+source, and verifies the scratch manifest provenance. The second is a bounded
+parallel measurement group for K21c, K22c, and K23c and a bounded parallel
+release-runner group for K24c, K25c, and K26c, with deterministic
+output replay, byte-identical reports and outputs relative to serial execution,
+and child failure propagation. The third is a validated heap and multi-compile
+cache with input-hash keys covering seed, source, expected emit or input,
+driver, mark, and compiler library files, plus a sidecar report digest; stale,
+truncated, malformed, or cross-input poisoned entries are rejected or
+recomputed, and concurrent writes use unique temporary names with atomic
+replace. The fourth is immutable-report Valgrind pin reuse verified by immutable
+tier and input hashes, as in the k27 and k28 pin reuse; the release runners also
+overlap independent Valgrind and fault work in bounded thread pools while
+preserving deterministic report output.
+
+## k29 local baseline and final timing
+
+before_real=559.68
+after_real=472.80
+reduction_seconds=86.88
+baseline_check_seconds=1139
+projected_check_seconds=940
+projection_below_1020=yes
+projection_below_960=yes
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k29 local baseline and final measurement session on 2026-12-25, same host
+conditions=serial host conditions with the existing gate commands and no other heavy workload
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; timestamped stdout lines are buffered by step boundaries and rounded to hundredths of a second; the projected CI value is arithmetic from the local reduction, not a CI measurement threshold
+command=bash current/check-step.sh
+
+## k29 per-step timing table
+
+Baseline and final per-step values are measured by the timestamped gate output on
+the same host and session; the changed arms are O5b, K21c, K22c, K23c, K24c,
+K25c, K26c, K27c, and K28c.
+
+| step | before_seconds | after_seconds | note |
+| --- | --- | --- | --- |
+| O5b | 33.07 | 12.80 | warm target reuse, scratch manifest provenance, parallel parent and mutant scratch builds |
+| K21c | 12.76 | 12.77 | bounded K21c-K23c parallel measurement group member |
+| K22c | 8.34 | 8.35 | bounded K21c-K23c parallel measurement group member |
+| K23c | 2.56 | 1.98 | bounded K21c-K23c parallel measurement group member |
+| K24c | 24.21 | 16.26 | bounded K24c-K26c parallel release-runner group member |
+| K25c | 28.13 | 20.18 | bounded K24c-K26c parallel release-runner group member |
+| K26c | 29.23 | 21.31 | bounded K24c-K26c parallel release-runner group member |
+| K27c | 24.17 | 20.12 | serial after K26c report exists, immutable pin reuse, concurrent Valgrind overlap |
+| K28c | 19.13 | 15.06 | serial after K27c report exists, immutable pin reuse, concurrent Valgrind overlap |
+| K21c_K23c_group | 23.66 | 12.77 | serial sum versus bounded group wall time |
+| K24c_K26c_group | 81.57 | 21.31 | serial sum versus bounded group wall time |
+
+## k29 projection arithmetic
+
+The conservative CI baseline is 1139 seconds for the `check` job and 1135
+observed seconds at the main merge. With local `before_real=559.68` and
+`after_real=472.80`, `d = after_real - before_real = -86.88` and
+`projected_check_seconds = 1139 + ceil(d * 2.3) = 1139 + ceil(-199.824) = 940`.
+The projection arithmetic is `1139 + ceil(d * 2.3)`; 940 is strictly below
+1020 and below 960. The projection is arithmetic from the local reduction and
+is not a timing pass/fail threshold.
+
+## k29 CI durations and timeouts
+
+check_ci_observed_seconds=904
+platform_arm64_ci_observed_seconds=107
+PR #32 head `e2060542914c7c98a30a4649a52226ac8f93dc45` observed durations:
+`check` 904 s (15m04s) and `platform-arm64` 107 s (1m47s), against the
+conservative 1139 s `check` baseline. Baseline CI durations observed on main
+merge `f1ee496d0093cc91c1f380ea7c77c18d1a7db70d`: `check` 1135 s (18m55s) and
+`platform-arm64` 117 s (1m57s); docs-only ledger commit
+`ea3654de47888bbd3b4a2b870d859bae9b18aa6b`: `check` 9 s and `platform-arm64` 10 s. The inherited CI jobs and timeouts are preserved:
+`check` timeout 20 minutes, `platform-arm64` timeout 15 minutes, runner labels
+`ubuntu-latest` and `ubuntu-24.04-arm`, and gate commands `bash
+current/check-docs.sh`, `bash assembler/check-step.sh`, `bash
+current/check-step.sh`, and `bash tiers/talma_o6/check-platform.sh`. No CI job
+gains a timing assertion or timing pass/fail threshold.
+
+## k29 mechanism evidence and fire-on-fault arms
+
+Positive evidence: serial and parallel release-runner outputs are byte-identical,
+each child prints deterministic output in a fixed replay order, the parallel
+group propagates a child nonzero exit with that child's diagnostic, a cache miss
+and cache hit produce byte-identical reports, unchanged inputs hit the cache and
+changed inputs recompute, stale, truncated, malformed, and cross-input poisoned
+cache entries are rejected or recomputed, concurrent cache writes use
+concurrency-safe unique temporary names and atomic replace, immutable-report
+hash and pin poison is rejected, and O5b warm target stale or poisoned scratch
+outputs are rejected or rebuilt while the scratch manifest probe verifies
+provenance. Fire-on-fault arms cover each mechanism and the static policy
+rejects mutated record tokens, missing measurements, a false reduction claim, a
+mutated `timeout-minutes`, a removed CI job, changed compiler source or seed,
+retained pin drift, and extra or missing current files.
+
+## k29 instrument, conditions, and non-claims
+
+Measurements use `/usr/bin/time -p` and timestamped gate output on the same
+host and session, with conditions recorded above and instrument limits stated
+above. The reductions are measured local wall-time records; the projection is
+arithmetic with the conservative 1139 s CI baseline and is not a CI timing
+assertion. In this tier no target is marked met, `T-C3 is not met`, `F049` and `F070` remain
+`carried` with a k29 no-release/no-compiler-change statement, `F079` remains
+`resolved` with `closure:3`, and `rows=79` with `closure=3` remain. The tier
+makes no compiler source, seed, benchmark record, fixed input, or ownership
+release change; candidate 2 slice 2 stays deferred and candidate 3 root-drop
+implementation has not started. Gate arms `K29a`, `K29b`, `K29c`, and `K29d`
+cover rotation and identity, static policy, mechanism proof, and docs/root fault
+arms. `OUTCOME T-C3=not met`.
+
+## k30 gate-cost reduction
+
+This section records the bounded k30 gate-cost reduction for the `talma_k30`
+`mlLoadModule` label-tuple release tier. The tier rotates `current/` into
+retained `tiers/talma_k29/` with copy identity 90/90 and 90 pinned sha256 rows,
+leaving 83 retained tiers, and makes exactly 1 changed compiler-source file
+among 19 compiler source files. `current/` holds 92 files and the k30 release
+runner emits `K30 RELEASE OK` while the policy emits `K30 RELEASE POLICY OK`.
+The k30 seed is 1360269 bytes with sha256 0377f484e39e1a63289ab154d7a7d794a2f2ad3d9d701fad63ede8b9efa0ca75;
+parent heap attribution is malloc=2488148 free=11777 live=2476371 and child
+heap attribution is malloc=2489044 free=11796 live=2477248. The release
+evidence records 19/304 `mlLoadModule` release blocks before and 0/0 after,
+with isolated branches 1/16 and 18/288; it adds `loader_records` ownership
+records and leaves `mlLoadProgram` 1/32 unchanged. The release
+runner's `self-compile free` delta and its `--leak-check=no` Valgrind scope
+are recorded in `current/COMPILER_BENCHMARK.md` and
+`current/OWNERSHIP_RELEASE.md`; `rows=79` and `closure:3` remain, with `F049`
+and `F070` carried, `F079` resolved, `candidate 2 slice 2` explicitly deferred
+with a remaining-debt note, `candidate 3 root-drop implementation has not
+started`, `no target is marked met`, and `OUTCOME T-C3=not met`.
+
+The k30 gate-cost reduction uses two bounded doc-policy groups: the
+`bounded parallel doc-policy group` K8d-K10d and the bounded parallel
+doc-policy group K11d-K14d. Each group runs independent doc-policy arms in a
+bounded parallel set, replays child stdout and stderr in tag order for
+deterministic output, propagates child failure, and preserves each arm's fault
+count through explicit per-child fault files (K8d 8, K9d 8, K10d 8, K11d 8,
+K12d 10, K13d 10, K14d 22). The shared positive policy cache uses a
+concurrency-safe policy cache with per-script `flock` locks and atomic
+unique-temporary writes, so concurrent doc-policy arms read one validated
+cache entry without partial files. Inherited K29 mechanisms are preserved:
+warm assembler target reuse, K21c-K23c and K24c-K26c parallel groups, the
+validated heap and multi-compile cache, and immutable-report Valgrind pin
+reuse. There is no timing threshold and no CI timing assertion added.
+
+The tier adds arms `K30a`, `K30b`, `K30c`, and `K30d`; `K30a` covers rotation,
+pins, current 92-file list, allowlist, immediate-parent fixed point, and 14
+fault arms; `K30b` covers the static release policy and 18 fault arms;
+`K30c` covers the release runner, heap attribution, fault compilers, stdin
+control, multi-compile, Valgrind pins, and 5 fault arms; `K30d` covers all
+policies, history tokens, docs/root/findings/benchmark/license faults, preserved K29 findings-row
+assertion fault, and 12 mechanism fault arms.
+
+k30_before_real=472.86
+k30_after_real=468.70
+k30_reduction_seconds=4.16
+k30_local_delta=-4.16
+k30_projection_check=1130
+k30_projection_under_1140=yes
+k30_parallel_groups_saved=40.09
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k30 local baseline and final measurement session on 2026-12-25, same host
+conditions=serial host conditions with the existing gate commands and no other heavy workload
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local reduction, not a CI measurement threshold
+command=bash current/check-step.sh
+
+## k30 projection arithmetic and CI preservation
+
+Two full local `/usr/bin/time -p` measurements are recorded under the same
+local 32-core host conditions. The earlier run before the record-only arithmetic
+update measured `real 462.43 s`: `k30_local_delta=-10.43`,
+`k30_reduction_seconds=10.43`, projection `1139 + ceil(-10.43 * 2.3) = 1116`
+and observed-1100 baseline projection `1077`. The exact-head rerun on commit
+`52d953f263549e835f84fa021b1970d9b61ba2dc` after that record-only update
+measured `real 468.70 s`: `k30_local_delta=-4.16`,
+`k30_reduction_seconds=4.16`, projection `1139 + ceil(-4.16 * 2.3) = 1130`
+(10 s below 1140) and observed-1100 baseline projection `1091`. The reported
+fields below reflect the exact-head `468.70/-4.16/1130` measurement.
+
+The conservative CI baseline is 1139 seconds for the `check` job. With local
+`k30_before_real=472.86` and `k30_after_real=468.70`, the local delta is
+`k30_local_delta=-4.16` (`k30_reduction_seconds=4.16`); the projection is
+`1139 + ceil(-4.16 * 2.3) = 1139 + ceil(-9.568) = 1130`, strictly below 1140
+(`k30_projection_under_1140=yes`). The bounded parallel doc-policy reduction
+groups contribute `k30_parallel_groups_saved=40.09` seconds against the
+baseline serial arms: K8d-K10d 27.35 s serial to 10.22 s group wall (17.13 s
+saved) and K11d-K14d 34.01 s serial to 11.05 s group wall (22.96 s saved). The
+derived new K30 runner contribution is 35.93 seconds (`40.09 - 4.16`),
+including K30a-K30d; the earlier 10.43 s delta corresponds to 29.66 seconds.
+The net exact-head local delta remains -4.16 seconds and the measured
+K21c-K23c and K24c-K26c inherited groups remain 12.65 s and 21.50 s wall. The
+inherited CI jobs, timeouts, runner labels, and gate commands are preserved;
+no CI job gains a timing assertion or timing pass/fail threshold. No target is
+marked met and `OUTCOME T-C3=not met`.
+
+## k30 mechanism evidence and fire-on-fault arms
+
+Positive evidence: each parallel group replays child output in deterministic
+tag order, child failure propagates with the failing child diagnostic, fault
+counts match K8d=8, K9d=8, K10d=8, K11d=8, K12d=10, K13d=10, and K14d=22,
+and the concurrency-safe policy cache runs eight concurrent readers with no
+temporary leftovers and recovers a stale partial cache entry. Fire-on-fault
+arms cover K30a rotation and identity faults, K30b static policy faults
+including a false projection claim (K30b 18 faults), K30c release report and
+immutable-pin faults, K30d docs/root/findings/benchmark/license faults,
+parallel child failure, partial cache recovery, and a mutated findings register
+proving the preserved K29 `rows=79`/`closure=3` assertion rejects missing
+markers (K30d 12 faults).
+`current/GATE_COST.md` and `current/test/k30_release_policy.py` carry the
+static checks; arms `K30a`, `K30b`, `K30c`, and `K30d` run in the gate.
+
+## k31 gate-cost reduction
+
+This section records the bounded k31 gate-cost reduction for the `talma_k31`
+`mlEncodeId` result-tuple release tier. The tier rotates `current/` into
+retained `tiers/talma_k30/` with copy identity 92/92 and 92 pinned sha256 rows,
+leaving 84 retained tiers, and makes exactly 1 changed compiler-source file
+among 19 compiler source files. `current/` holds 94 files and the k31 release
+runner emits `K31 RELEASE OK` while the policy emits `K31 RELEASE POLICY OK`.
+The k31 seed is 1360293 bytes with sha256 7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa;
+parent k30 heap attribution is malloc=2489044 free=11796 live=2477248 and
+child k31 heap attribution is malloc=2489876 free=11815 live=2478061. The
+release evidence records 19/304 `mlEncodeId` release blocks before and 0/0
+after, with isolated delta 19/304 and fixed input release 1/16 per cycle; it moves row `D$$cmp_2floader$$mlEncodeId` from 19 blocks / 304 bytes to 0 blocks / 0 bytes, while the rest of the `loader_records` family remains open debt, including `mlLoadProgram` 1/32 and the other loader rows. `current/GATE_COST.md`
+records `rows=79` and `closure:3`, with `F049` and `F070` carried, `F079`
+resolved, `candidate 2 slice 2` explicitly deferred with a remaining-debt
+note, `candidate 3 root-drop implementation has not started`, `no target is marked met`,
+and `OUTCOME T-C3=not met`.
+
+The k31 gate-cost reduction adds a `bounded parallel release-runner group` for
+K27c, K28c, K30c, and K31c after the K24c-K26c group, using immutable K26
+report pins, per-runner output paths, and fault counts carried through files
+(K27c=3, K28c=5, K30c=5, K31c=5). Each job uses its own temp/scratch output
+paths, shared heap, multi-compile, and policy caches remain concurrency-safe,
+stdout and artifact replay is deterministic and byte-identical to serial, and
+a child nonzero exit stops siblings and fails the gate. Inherited k29 and k30
+mechanisms are preserved: warm assembler target reuse, K21c-K23c and
+K24c-K26c parallel groups, the validated heap and multi-compile cache,
+immutable-report Valgrind pin reuse, the bounded parallel doc-policy group,
+and the concurrency-safe policy cache. There is no timing threshold and no CI
+timing assertion added.
+
+The tier adds arms `K31a`, `K31b`, `K31c`, and `K31d`; `K31a` covers rotation,
+pins, current 94-file list, allowlist, immediate-parent fixed point, and 14
+fault arms; `K31b` covers the static release policy and 18 fault arms; `K31c`
+covers the release runner, heap attribution, fault compilers, stdin control,
+multi-compile, Valgrind pins, and 5 fault arms; `K31d` covers all policies,
+history tokens, docs/root/findings/benchmark/license faults, preserved K29
+findings-row assertion fault, parallel/cache mechanism proofs, and 12 fault
+arms.
+
+k31_before_real=461.07
+k31_after_real=448.22
+k31_reduction_seconds=12.85
+k31_local_delta=-12.85
+k31_projection_check=1110
+k31_projection_under_1140=yes
+k31_parallel_groups_saved=51.59
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k31 local baseline and final measurement session on 2026-12-26, same host
+conditions=serial host conditions with the existing gate commands and no other heavy workload
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local reduction, not a CI measurement threshold
+command=bash current/check-step.sh
+
+The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh`
+on the same host and session at `real 461.07 s` on clean main
+`8c857437931d111ebb0d72c1af0a4926eb7b40d8` with in-session passing runs at
+`real 442.53 s`, `real 446.55 s`, and the exact-head record run at
+`real 448.22 s`. The exact-head fields above reflect `448.22 s`,
+`k31_local_delta=-12.85`, `k31_reduction_seconds=12.85`, and
+`k31_projection_check=1139 + ceil(-12.85 * 2.3) = 1110`, which is strictly
+below 1140 (`k31_projection_under_1140=yes`); the same delta projects to 1071
+against the 1100 s observation, 983 against the latest PR observation 1012 s,
+and 848 against the main-merge observation 877 s. The earlier passing run at
+`442.53 s` gives `k31_local_delta=-18.54` and projection
+`1139 + ceil(-18.54 * 2.3) = 1097`; the `446.55 s` run gives
+`k31_local_delta=-14.52` and projection `1106`, and the run on head
+`aeedabc` at `real 441.46 s` gives `k31_local_delta=-19.61` and projection
+`1139 + ceil(-19.61 * 2.3) = 1094` (1055 against 1100 s, 967 against 1012 s,
+and 832 against 877 s). The full-gate run on current head `2870281` at
+`real 442.25 s` gives `k31_local_delta=-18.82` and projection
+`1139 + ceil(-18.82 * 2.3) = 1139 - 43 = 1096` (1057 against 1100 s, 969
+against 1012 s, and 834 against 877 s). The post-K26c release-runner group measured
+K27c 21.76 s, K28c 17.29 s, K30c 17.39 s, and K31c 16.90 s wall for a serial
+sum of 73.35 s against a 21.76 s group wall, saving
+`k31_parallel_groups_saved=51.59` seconds; the standalone K31 runner measured
+14.25 s, so the reduction offsets the new runner and keeps the net local delta
+negative. The inherited CI jobs, timeouts, runner labels, and gate commands are
+preserved; no CI job gains a timing assertion or timing pass/fail threshold. No
+target is marked met and `OUTCOME T-C3=not met`.
+## k32 gate-cost reduction
+
+This section records the bounded k32 gate-cost measurement for the `talma_k32` loader mangle result-tuple release tier. The tier rotates `current/` into retained `tiers/talma_k31/` with copy identity 94/94 and 94 pinned sha256 rows, leaving 85 retained tiers, and makes exactly 1 changed compiler-source file among 19 compiler source files. `current/` holds 96 files and the k32 release runner emits `K32 RELEASE OK` while the policy emits `K32 RELEASE POLICY OK`. The k32 seed is 1360608 bytes with sha256 ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559; parent k31 heap attribution is malloc=2489876 free=11815 live=2478061 and child k32 heap attribution is malloc=2491833 free=13219 live=2478614. The release evidence records `mlMangleName` 1402/22432 and `mlCollectDefnEntry` 1/16 before and 0/0 after, `mlLoadProgram` 1/32, `loader_records` open debt, and isolated release 1403/22448, per-site deltas removed_defn 973/15568, removed_bytes 364/5824, removed_data_type 11/176, removed_variant 55/880, fixed-input per-cycle release 22/352, and k9 data arm delta 36/576; `current/GATE_COST.md` records `rows=79` and `closure:3`, with `F049` and `F070` carried, `F079` resolved, `candidate 2 slice 2` explicitly deferred with a remaining-debt note, `candidate 3 root-drop implementation has not started`, `no target is marked met`, and `OUTCOME T-C3=not met`.
+
+The k32 gate-cost change adds K32c to the `bounded parallel release-runner group` after the K24c-K26c group alongside K27c, K28c, K30c, and K31c with per-runner output paths and fault counts carried through files (K27c=3, K28c=5, K30c=5, K31c=5, K32c=5); inherited mechanisms remain intact, including warm assembler target reuse, validated heap and multi-compile cache, immutable-report Valgrind pin reuse, bounded parallel doc-policy group, and `concurrency-safe policy cache`. There is `no timing threshold` and `no CI timing assertion` added. The tier adds arms `K32a`, `K32b`, `K32c`, and `K32d`.
+
+k32_before_real=451.01
+k32_after_real=450.89
+k32_reduction_seconds=0.12
+k32_local_delta=-0.12
+k32_projection_check=1139
+k32_projection_under_1140=yes
+k32_projection_under_1200=yes
+k32_parallel_groups_saved=not_separately_remeasured_in_this_run
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k32 local baseline (k31 tree at 88876af) and final head measurement session, same host and instrumentation
+conditions=local 32-core x86_64 Linux host, existing gate commands, same session; baseline measured on the k31 tree copy and final on the k32 head
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local delta, not a CI measurement threshold
+command=bash current/check-step.sh
+
+The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the retained baseline k31 tree at commit `88876af37f6afad4be81ecb861e98e449173f8ce` in the same host and session at `real 451.01 s`; the final full-gate run on the k32 head measured `real 450.89 s`. The recorded fields give `k32_local_delta=-0.12`, `k32_reduction_seconds=0.12`, and projection `1139 + ceil(-0.12 * 2.3) = 1139`, strictly below 1140 (`k32_projection_under_1140=yes`) and below the 1200 s `check` timeout (`k32_projection_under_1200=yes`). The inherited CI jobs, timeouts (20 minutes for `check`, 15 minutes for `platform-arm64`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. The parallel release-runner group for K27c, K28c, K30c, K31c, and K32c was not separately re-timed in this session; its inherited k31 saved-time measurement is retained as historical context only, not claimed as a k32 measurement. No target is marked met and `OUTCOME T-C3=not met`.
+
+
+
+
+## k33 gate-cost reduction
+
+The `talma_k33` tier is the loader name-extractor result-tuple release tier with a bounded gate-cost reduction. It rotates `talma_k32` into retained `tiers/talma_k32/` (96 files, copy identity 96/96, 96 pinned sha256 rows; the repository holds 86 retained tiers), keeps 98 files in `current/`, and changes 1 changed compiler-source file among 19 compiler source files (18 `current/lib/cmp/*.talma` modules, 17 `current/lib/cmp/*.talma` modules other than `loader.talma`, and `current/src/compiler.talma`): `current/lib/cmp/loader.talma` (sha256 `baff08bb00dbdd5234fdf723279d479ecc1a631412ef935c1d69a2beabfca171`) frees the caller-owned raw result tuples returned by `mlDefnName` (4-tuple), `mlBytesName` (4-tuple), and `mlDataTypeName` (5-tuple) at their six loader call sites in `mlCollectDefnEntry`, `mlCollectBytesEntry`, `mlCollectDataEntry`, `mlRewriteDefnForm`, `mlRewriteDataForm`, and `mlRewriteBytesForm`, with caller-owns-return contract comments at all three definitions and all six sites; `current/lib/cmp/base.talma` (sha256 `bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`), `current/lib/cmp/borrow.talma` (sha256 `1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`), `current/lib/cmp/rc.talma` (sha256 `ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and `current/src/compiler.talma` (sha256 `b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) remain byte-identical to `tiers/talma_k32/`, and the tier adds `current/test/k33_release.py` (emitting `K33 RELEASE OK`) and `current/test/k33_release_policy.py` (emitting `K33 RELEASE POLICY OK`). Records are in `current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, `current/COMPILER_BENCHMARK.md`, and `current/GATE_COST.md`. `current/frozen.clif` is 1360923 bytes sha256 `dd5cc615b592edc0e826b20eaf88806ed5b957daf7ce08a9df2929fbf59dd6a1`; immediate-parent fixed point from `tiers/talma_k32/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`, and inherited active-pass from `tiers/talma_k14/frozen.clif` keeps `clif_A != clif_B` with `clif_A` 1359525 bytes sha256 `869c967e9d049e5cacd4474e5db21e6903dd518612bf7dab479841a65fbe46b3`. Parent k32 self-compile heap totals are `malloc=2491833 free=13219 live=2478614 requested_bytes=89667112 freed_requested_bytes=7822584 live_requested_bytes=81844528` with rows `mlDefnName` 1946/62272, `mlBytesName` 728/23296, `mlDataTypeName` 22/880, and `mlLoadProgram` 1/32; child k33 totals are `malloc=2495803 free=15913 live=2479890 requested_bytes=89810064 freed_requested_bytes=7908968 live_requested_bytes=81901096` with rows 0/0 and `mlLoadProgram` 1/32. Cross-pair x1 is `malloc=2491833 free=15915 live=2475918 requested_bytes=89667112 freed_requested_bytes=7909032 live_requested_bytes=81758080` with rows 0/0, and x2 is `malloc=2495803 free=13217 live=2482586 requested_bytes=89810064 freed_requested_bytes=7822520 live_requested_bytes=81987544` with rows `mlDefnName` 1946/62272, `mlBytesName` 728/23296, `mlDataTypeName` 22/880. The isolated good-versus-fault delta on the same current source is 2696 blocks / 86448 bytes (compact 2696/86448) for removed all, with per-site splits 973/31136 each for `removed_defn_collect` and `removed_defn_rewrite`, 364/11648 each for `removed_bytes_collect` and `removed_bytes_rewrite`, and 11/440 each for `removed_data_collect` and `removed_data_rewrite`; no other caller row changes and each fault emits current CLIF equal to the good child. The k32 `loader_records` rows `D$$cmp_2floader$$mlDefnName` 1946/62272, `D$$cmp_2floader$$mlBytesName` 728/23296, and `D$$cmp_2floader$$mlDataTypeName` 22/880 move to 0 blocks / 0 bytes; `mlLoadProgram` 1/32, `mlAlloc` records, `mlPair` tuples, `mlFinishRoot`, `mlMergeExternForm`, other `loader_records`, the rest of `raw_buf_list`, `raw_tuple_scratch`, `other_raw`, the `transmutes` list and `ctNameCell` tuples, and all ADT families remain open debt with owner the `raw_buf_list` process-lifetime owner contract and the relevant loader or process-lifetime owner contract and trigger a later raw-buffer/list or loader ownership tier; stale element pointers remain in the open `raw_buf_list` allocations. Fixed-input multi-compile releases 44 blocks / 1408 bytes per cycle (compact 44/1408) with fault delta 44/1408 removed all, per-cycle malloc equality `fault_per_cycle_malloc_equality=yes`, output equality at sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491 bytes), zero invalid free and zero double free, and `series_identical=yes`. The data-bearing k9 file arm with `current/test/k9_compiler_probe.talma` records output sha256 `b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d` (28776 bytes) equal for good and all faults, good rows 0/0, isolated fault deltas removed_all 68/2208, removed_defn_collect 31/992, removed_defn_rewrite 31/992, removed_bytes_collect 1/32, removed_bytes_rewrite 1/32, removed_data_collect 2/80, and removed_data_rewrite 2/80, with zero invalid/double free reported by the arm and child k9 Valgrind 0 errors from 0 contexts. The stdin control with `current/test/k14_select_probe.talma` on stdin records output sha256 `280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441 bytes), good-versus-fault output equality, rows 0/0 for good and removed all, and `mlLoadProgram` row 1/32; stdin is a control only because the stdin path does not call the name extractors. Fault compilers for removed all frees, the six per-site removals, double free, and free before read fail as expected; the double-free Valgrind pin is 364/1, the free-before-read Valgrind pin is 1456/4, child k33 self-compile, child fixed-input, child stdin, and child k9 Valgrind `--leak-check=no` report 0 errors from 0 contexts, the k14 probe parent pin retains 21 errors from 5 contexts, and the k22 reverted-fix comparison retains 30811 errors from 52 contexts; the leak-check trigger is a later charter or named tool requirement for a leak-check-enabled instrument, and no leak-clean claim is made. The single-input limitation is that `current/test/k14_select_probe.talma` is the only fixed multi-compile input; the data-bearing k9 arm covers the extractor sites for a single file compile, the release occurs in `mlLoadProgram` during `mlCollectLocalMappings` or `mlRewriteAllModules` before the existing `talma_mc_cycle` mark, no post-cleanup snapshot is added (the existing snapshot occurs before `mlFreeOutputBuffer`, `mlFreeSourceBuffers`, and `freeVtEntries`), and no claim is made for multi-module fixed multi-compile inputs beyond self-compile and the k9 arm. The regenerated `current/COMPILER_BENCHMARK.md` records parent k14 to child k33 self-compile median 0.194420 s to 0.175729 s (`-9.61%`), peak RSS 119164 KiB to 114952 KiB, malloc 2506630 to 2495803, `self-compile free` 55 to 15913 (`+28832.73%`) under the single `self-compile free` exemption, live 2506575 to 2479890, and requested bytes 89854864 to 89810064, with no non-free metric above 10%; runner-emitted host rows are present with no manual post-edit, and no compiler pass or translation rule changed. The k33 gate-cost section adds K33c to the bounded parallel release-runner group after the K24c-K26c group alongside K27c, K28c, K30c, K31c, and K32c with per-runner output paths and file-propagated fault counts, while inherited mechanisms remain intact (`warm assembler target reuse`, `bounded parallel release-runner group`, `validated heap and multi-compile cache`, `immutable-report Valgrind pin reuse`, `bounded parallel doc-policy group`, and `concurrency-safe policy cache`); `current/GATE_COST.md` records the k33 timing arithmetic without a timing threshold. Gate arms `K33a`, `K33b`, `K33c`, and `K33d` cover rotation, policy, release, and docs/root fault arms. The `candidate 2 slice 2` deferral (`non-escaping transient builders` and escape analysis) stays explicitly deferred with rationale, owner, trigger, and remaining-debt note in `current/OWNERSHIP_RELEASE.md` and is not completed and not waived; candidate 3 root-drop implementation has not started; no process-exit registry or arena is introduced. `F049` and `F070` remain `carried` with historical k1 and k18 through k33 evidence and source keys `prereqs:7:49` and `compiler:7:19`, `F079` remains `resolved` with `closure:3`, `rows=79` and `closure:3` remain, `T-C3 is not met`, no target is marked met, no timing threshold is asserted, no CI timing assertion is added, and `OUTCOME T-C3=not met`.
+
+The k33 gate-cost addition puts K33c in the bounded parallel release-runner group after the K24c-K26c group alongside K27c, K28c, K30c, K31c, and K32c with its own output path and file-propagated fault count (K33c=5); the inherited k29 and k30 mechanisms remain intact, including warm assembler target reuse, validated heap and multi-compile cache, immutable-report Valgrind pin reuse, bounded parallel doc-policy group, and concurrency-safe policy cache. There is no timing threshold and no CI timing assertion. The inherited CI timeouts remain unchanged: check 20 minutes and platform-arm64 15 minutes; the k32 main merge check job observed 1148 s of the 1200 s timeout (52 s margin).
+
+k33_before_real=477.62
+k33_after_real=472.37
+k33_reduction_seconds=5.25
+k33_local_delta=-5.25
+k33_projection_check=1127
+k33_projection_under_1200=yes
+k33_parallel_groups_saved=not_separately_remeasured_in_this_run
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for baseline and final
+session=k33 local baseline and final measurement session, same host and instrumentation
+conditions=local 32-core x86_64 Linux host, existing gate commands, same session; baseline measured on the parent k32 tree and final on the k33 head
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local delta, not a CI measurement threshold
+command=bash current/check-step.sh
+
+The local baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the parent k32 tree at commit `0204c8aa370e172c1137368fecd535366b551706` in the same host and session at `real 477.62 s`; the full gate on the k33 tree measured `real 472.37 s` with a passing exit. The recorded fields give `k33_local_delta=-5.25`, `k33_reduction_seconds=5.25`, and projection `1139 + ceil((472.37 - 477.62) * 2.3) = 1139 + ceil(-12.075) = 1127`, strictly below 1140 and below the 1200 s `check` timeout (`k33_projection_under_1200=yes`). The bounded parallel release-runner group for K27c, K28c, K30c, K31c, K32c, and K33c was not separately re-timed in this session; the measured before/after totals include that group and the new K33a-K33d arms, and the inherited k31 group saved-time measurement is retained as historical context only, not claimed as a k33 measurement. The inherited CI jobs, timeouts (20 minutes for `check`, 15 minutes for `platform-arm64`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. No target is marked met and `OUTCOME T-C3=not met`.
+
+## k34 gate-cost reduction
+
+The `talma_k34` tier is the loader rewrite-parameter result-tuple release tier with a bounded gate-cost reduction. It rotates `talma_k33` into retained `tiers/talma_k33/` (98 files, copy identity 98/98, 98 pinned sha256 rows; the repository holds 87 retained tiers), keeps 100 files in `current/`, and changes 1 changed compiler-source file among 19 compiler source files (18 `current/lib/cmp/*.talma` modules, 17 `current/lib/cmp/*.talma` modules other than `loader.talma`, and `current/src/compiler.talma`): `current/lib/cmp/loader.talma` (sha256 `07b2e9e0268e37a409c5ec8db2f1898ed47aacadd22e22061c7ffb38ea59261c`) frees the caller-owned raw 2-tuple result cells returned by `mlRewriteParamsGo` and `mlRewriteParams` at their five consumer sites, with caller-owns-return contract comments at both definitions and all five sites; `current/lib/cmp/base.talma` (sha256 `bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`), `current/lib/cmp/borrow.talma` (sha256 `1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`), `current/lib/cmp/rc.talma` (sha256 `ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`), and `current/src/compiler.talma` (sha256 `b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`) remain byte-identical to `tiers/talma_k33/`, and the tier adds `current/test/k34_release.py` (emitting `K34 RELEASE OK`) and `current/test/k34_release_policy.py` (emitting `K34 RELEASE POLICY OK`). Records are in `current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, `current/COMPILER_BENCHMARK.md`, and `current/GATE_COST.md`. `current/frozen.clif` is 1361279 bytes sha256 `41c2a46deb0cf5611dd7b6acf0a26aef0a63f82ce725c2d879d41e4fd13b4623`; immediate-parent fixed point from `tiers/talma_k33/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`, and inherited active-pass from `tiers/talma_k14/frozen.clif` keeps `clif_A != clif_B` with `clif_A` 1359881 bytes sha256 `63e8a2cd3f91d912ca216842ba453f56cfa00eaa65d23b2f1c49e7f6d13c1259`. Parent k33 self-compile heap totals are `malloc=2495803 free=15913 live=2479890 requested_bytes=89810064 freed_requested_bytes=7908968 live_requested_bytes=81901096` with rows `mlRewriteParamsGo` 997/15952, `mlRewriteParams` 997/15952, and `mlLoadProgram` 1/32; child k34 totals are `malloc=2499060 free=17907 live=2481153 requested_bytes=89927824 freed_requested_bytes=7940872 live_requested_bytes=81986952` with both rows 0/0 and `mlLoadProgram` 1/32. Cross-pair x1 is `malloc=2495803 free=17907 live=2477896 requested_bytes=89810064 freed_requested_bytes=7940872 live_requested_bytes=81869192` with rows 0/0 and 1/32, and x2 is `malloc=2499060 free=15913 live=2483147 requested_bytes=89927824 freed_requested_bytes=7908968 live_requested_bytes=82018856` with rows 997/15952 and 1/32. The isolated good-versus-fault delta on the same current source is 1994 blocks / 31904 bytes (compact 1994/31904) for removed all, with per-site splits removed_go 997/15952, removed_wrapper_fnrec 1/16, removed_wrapper_defn 973/15568, removed_wrapper_extern 23/368, and removed_wrapper_fn 0/0 on self-compile, exercised by the k11 inline probe at 1/16; no other caller row changes and each fault emits current CLIF equal to the good child. The k33 `loader_records` rows `D$$cmp_2floader$$mlRewriteParamsGo` 997/15952 and `D$$cmp_2floader$$mlRewriteParams` 997/15952 move to 0 blocks / 0 bytes; `mlLoadProgram` 1/32, `mlAlloc` records, `mlPair` tuples, `mlFinishRoot`, `mlMergeExternForm`, other `loader_records`, the rest of `raw_buf_list` with stale element pointers, `raw_tuple_scratch`, `other_raw`, the `transmutes` list and `ctNameCell` tuples, and all ADT families remain open debt with owner the `raw_buf_list` process-lifetime owner contract and the relevant loader or process-lifetime owner contract and trigger a later raw-buffer/list or loader ownership tier. Fixed-input multi-compile releases 48 blocks / 768 bytes per cycle (compact 48/768) with per-site fault deltas removed_all 48/768, removed_go 24/384, removed_wrapper_fn 0/0, removed_wrapper_fnrec 0/0, removed_wrapper_defn 21/336, and removed_wrapper_extern 3/48, per-cycle malloc equality `fault_per_cycle_malloc_equality=yes`, output equality at sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` (16491 bytes), zero invalid free and zero double free, and `series_identical=yes`. The data-bearing k9 file arm with `current/test/k9_compiler_probe.talma` records output sha256 `b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d` (28776 bytes) equal for good and all faults, good rows 0/0, isolated fault deltas removed_all 78/1248, removed_go 39/624, removed_wrapper_defn 31/496, removed_wrapper_extern 8/128, and 0/0 for removed_wrapper_fn and removed_wrapper_fnrec, with zero invalid/double free reported by the arm and child k9 Valgrind 0 errors from 0 contexts. The inline-probe k11 file arm with `current/test/k11_inline_probe.talma` records output sha256 `f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3` (28336 bytes) equal for good and all faults, good rows 0/0, isolated fault deltas removed_all 106/1696, removed_go 53/848, removed_wrapper_fn 1/16, removed_wrapper_defn 44/704, removed_wrapper_extern 8/128, and 0/0 for removed_wrapper_fnrec, with zero invalid/double free reported by the arm and child k11 Valgrind 0 errors from 0 contexts. The stdin control with `current/test/k14_select_probe.talma` on stdin records output sha256 `280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985` (15441 bytes), good-versus-fault output equality, rows 0/0 for good and removed all, and `mlLoadProgram` row 1/32; stdin is a control only because the stdin path does not call the rewrite passes. Fault compilers for removed_all, removed_go, removed_wrapper_fn, removed_wrapper_fnrec, removed_wrapper_defn, removed_wrapper_extern, double_free, and before_read fail or are covered as expected; the double-free Valgrind pin is 973/1, the free-before-read Valgrind pin is 1946/2, child k34 self-compile, child fixed-input, child stdin, child k9, and child k11 Valgrind `--leak-check=no` report 0 errors from 0 contexts, the k14 probe parent pin retains 21 errors from 5 contexts, and the k22 reverted-fix comparison retains 30811 errors from 52 contexts; the leak-check trigger is a later charter or named tool requirement for a leak-check-enabled instrument, and no leak-clean claim is made. The single-input limitation is that `current/test/k14_select_probe.talma` is the only fixed multi-compile input; k9 and k11 are single-compile file arms, no single-file fixture with fn-rec exists, the mlRewriteFnRec wrapper site is covered by self-compile only and its per-site delta is 0/0 on k14, k9, and k11, and no claim is made for multi-module fixed multi-compile inputs beyond self-compile and the k9 and k11 arms. The k34 gate-cost section adds `bounded parallel policy group` groups for K24b-K34b and K24d-K28d and K29d-K33d plus K34c in the `bounded parallel release-runner group`, keeps the `concurrency-safe policy cache`, asserts no timing threshold and no CI timing assertion, and records the k34 timing arithmetic. Gate arms `K34a`, `K34b`, `K34c`, and `K34d` cover rotation, policy, release, and docs/root fault arms. The `candidate 2 slice 2` deferral (`non-escaping transient builders` and escape analysis) stays explicitly deferred with rationale, owner, trigger, and remaining-debt note in `current/OWNERSHIP_RELEASE.md` and is not completed and not waived; candidate 3 root-drop implementation has not started; no process-exit registry or arena is introduced. `F049` and `F070` remain `carried` with historical k1 and k18 through k34 evidence and source keys `prereqs:7:49` and `compiler:7:19`, `F079` remains `resolved` with `closure:3`, `rows=79` and `closure:3` remain, `T-C3 is not met`, no target is marked met, no timing threshold is asserted, no CI timing assertion is added, and `OUTCOME T-C3=not met`.
+
+The k34 gate-cost reduction adds a `bounded parallel policy group` for K24b, K25b, K26b, K27b, K28b, K30b, K31b, K32b, K33b, and K34b with deterministic tagged output replay, child failure propagation, per-arm output directories, and fault counts carried through `$SCRATCH` files; it adds bounded parallel groups for K24d-K28d and K29d-K33d with the same replay and failure rules and keeps K34d as the final sequential aggregate; it adds bounded parallel groups for X5c-D1c, K1d-docs-faults, and K4c-K4d with distinct output tags; K34c joins the `bounded parallel release-runner group` alongside K27c, K28c, K30c, K31c, K32c, and K33c with its own output path and file-propagated fault count. Inherited mechanisms remain intact: `warm assembler target reuse`, `validated heap and multi-compile cache`, `immutable-report Valgrind pin reuse`, `bounded parallel doc-policy group`, and `concurrency-safe policy cache`. There is `no timing threshold` and no CI timing assertion.
+
+The observed main-merge ratios are 1190 / 472.37 = 2.519 and 1190 / 474.92 = 2.506; the k34 projection model is `observed_main_merge_ratio_2.52x` with `ceil(2.52 * k34_after_real)`. The local acceptance target is `k34_local_budget_seconds=444` so the projection stays at or below 1120 s with at least 80 s margin against the 1200 s timeout.
+
+Per-group timing rows use `TALMA_GATE_TIMING_DIR` child timestamps from the k34 gate: group wall is max end minus min start, serial sum is the sum of child durations, and saved time is serial sum minus wall. The moved group rows are `k34_group_k24b_k34b_wall_seconds=1.13 k34_group_k24b_k34b_serial_sum_seconds=8.45 k34_group_k24b_k34b_saved_seconds=7.32`, `k34_group_k24d_k28d_wall_seconds=7.56 k34_group_k24d_k28d_serial_sum_seconds=9.79 k34_group_k24d_k28d_saved_seconds=2.22`, and `k34_group_k29d_k33d_wall_seconds=5.01 k34_group_k29d_k33d_serial_sum_seconds=24.40 k34_group_k29d_k33d_saved_seconds=19.40`. K34d captures each moved group's combined stdout and compares it byte-identical to the tag-ordered concatenation of each child's captured `_par.out` output, with every child rc file at 0; the K34d `parallel_child_failure` fault arm and K29c failure propagation test the same helper's child failure propagation; fault count files and unchanged inherited fault count assertions are checked for all group arms. No timing threshold is added.
+
+k34_before_real=469.35
+k34_after_run1=440.75
+k34_after_run2=435.91
+k34_after_real=440.75
+k34_reduction_seconds=28.60
+k34_local_delta=-28.60
+k34_projection_model=observed_main_merge_ratio_2.52x
+k34_projection_check=1111
+k34_projection_under_1120=yes
+k34_projection_under_1200=yes
+k34_local_budget_seconds=444
+k34_local_budget_met=yes
+k34_parallel_groups_saved=50.55
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for before and both final runs
+session=k34 local parent before-run and two final run session
+conditions=local 32-core x86_64 Linux host, existing gate commands, same session; parent k33 tree before-run and k34 final runs
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local after value, not a CI measurement threshold
+command=bash current/check-step.sh
+observed_pr_check_seconds=827
+observed_pr_platform_arm64_seconds=111
+observed_main_check_seconds=1190
+observed_main_platform_arm64_seconds=117
+observed_prior_main_check_seconds=1148
+
+The local parent k33 baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the parent k33 tree at base commit `aaceaff5eb44ee8f424e863f4ff47a8ec7783d5d` in the same host and session at `real 469.35 s`; two k34 full-gate runs measured `real 440.75 s` and `real 435.91 s`, with `k34_after_real=440.75` at or below `k34_local_budget_seconds=444`. The recorded fields give `k34_local_delta=-28.60`, `k34_reduction_seconds=28.60`, and projection `ceil(2.52 * 440.75) = ceil(1110.69) = 1111`, strictly below 1120 (`k34_projection_under_1120=yes`) and below the 1200 s `check` timeout (`k34_projection_under_1200=yes`). Per-group saved time from the added and moved bounded groups sums to `k34_parallel_groups_saved=50.55`: X5c-D1c 13.52 s (individual gate trace step durations sum to 18.67 s before grouping versus 5.15 s maximum), K1d-docs-faults 4.00 s (consecutive full-gate wall time 448.84 s to 444.84 s), K4c-K4d 4.09 s (consecutive full-gate wall time 444.84 s to 440.75 s), K24b-K34b 7.32 s, K24d-K28d 2.22 s, and K29d-K33d 19.40 s; the measured before/after totals include these and all inherited groups, and no CI timing assertion or threshold is added. The k34 diagnostic text was corrected for K30a, K31a, K32a, and K33a so the printed shared-bootstrap and retained-tier clif sizes and hashes match the asserted values; no assertion expression, pin, or fault count changed. The inherited CI observations are PR #36 `check` 827 s and `platform-arm64` 111 s, the k33 main merge `check` 1190 s of the 1200 s timeout (10 s margin) with `platform-arm64` 117 s, and the k32 main merge `check` 1148 s (52 s margin). The inherited CI jobs, timeouts (`check 20 minutes`, `platform-arm64 15 minutes`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. `no target is marked met` and `OUTCOME T-C3=not met`.
+
+## k35 gate-cost reduction
+
+The `talma_k35` tier adds `K35a`, `K35b`, `K35c`, and `K35d`, extends the `bounded parallel policy group` to K24b-K35b, extends the `bounded parallel release-runner group` to K27c-K35c, moves K34d into the bounded parallel all-policies group, and keeps the `concurrency-safe policy cache`; no timing threshold and no CI timing assertion are added. The rotation, loader helper release record, release runner, and findings evidence are recorded in `current/OWNERSHIP_RELEASE.md`, `current/GATE_COST.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, and `current/COMPILER_BENCHMARK.md` with `K35 RELEASE OK` and `K35 RELEASE POLICY OK`, seed 1361698 sha256 `9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd`, retained `tiers/talma_k34/` copy identity 100/100 with 100 pinned sha256 rows, 88 retained tiers, 102 files, 1 changed compiler-source file `current/lib/cmp/loader.talma` sha256 `f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f`, loader_records helper rows `mlBuildExportMap` 454/7264, `mlExtractUsePath` 81/1296, `mlExternNameOf` 69/1104, `mlFinishRoot` 1/40, and isolated release 605/9704 with fixed-input 10/184. The observed prior main-merge ratio values are 2.519 and 2.506, the projection model is observed_main_merge_ratio_2.52x, and the projection check is ceil(2.52 * k35_after_real). Timeouts remain `check 20 minutes` and `platform-arm64 15 minutes` with unchanged runner labels and gate commands. `OUTCOME T-C3=not met`, no target is marked met, `rows=79`, `closure:3`, `F049` and `F070` remain `carried`, `F079` remains `resolved`, `candidate 2 slice 2` stays explicitly deferred with remaining-debt note, and candidate 3 root-drop implementation has not started.
+k35_before_real=431.77
+k35_after_run1=430.57
+k35_after_run2=430.79
+k35_after_real=430.79
+k35_reduction_seconds=0.98
+k35_local_delta=-0.98
+k35_projection_model=observed_main_merge_ratio_2.52x
+k35_projection_check=1086
+k35_projection_under_1120=yes
+k35_projection_under_1200=yes
+k35_local_budget_seconds=444
+k35_local_budget_met=yes
+k35_parallel_groups_saved=40.04
+instrument=/usr/bin/time -p
+host=local 32-core x86_64 Linux host, same host and session for before and both final runs
+session=k35 local parent before-run and two final run session
+conditions=local 32-core x86_64 Linux host, existing gate commands, same session; parent k34 tree before-run and k35 final runs
+instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local after value, not a CI measurement threshold
+command=bash current/check-step.sh
+observed_pr_check_seconds=859
+observed_pr_platform_arm64_seconds=119
+observed_main_check_seconds=1172
+observed_main_platform_arm64_seconds=120
+observed_prior_main_check_seconds=1172
+
+The local parent k34 baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the parent k34 tree at base commit `a8aa929836f4635ef0e4163417a32b5da56c0036` in the same host and session at `real 431.77 s`; two k35 full-gate runs measured `real 430.57 s` and `real 430.79 s`, with `k35_after_real=430.79` at or below `k35_local_budget_seconds=444`. The recorded fields give `k35_local_delta=-0.98`, `k35_reduction_seconds=0.98`, and projection `ceil(2.52 * 430.79) = ceil(1085.5908) = 1086`, strictly below 1120 (`k35_projection_under_1120=yes`) and below the 1200 s `check` timeout (`k35_projection_under_1200=yes`). The observed prior main-merge ratios are the inherited k33 values 2.519 and 2.506. Per-group timing rows use `TALMA_GATE_TIMING_DIR` child timestamps from the k35 gate: group wall is max end minus min start, serial sum is the sum of child durations measured in the instrumented run, and saved time is serial sum minus wall. The k35 added and moved bounded groups are `k35_group_k16d_k19d_wall_seconds=7.61 k35_group_k16d_k19d_serial_sum_seconds=16.38 k35_group_k16d_k19d_saved_seconds=8.77`, `k35_group_k20d_k23d_wall_seconds=4.76 k35_group_k20d_k23d_serial_sum_seconds=9.77 k35_group_k20d_k23d_saved_seconds=5.01`, and `k35_group_k29d_k34d_wall_seconds=5.50 k35_group_k29d_k34d_serial_sum_seconds=31.76 k35_group_k29d_k34d_saved_seconds=26.26`; their saved sum is `k35_parallel_groups_saved=40.04`. The extended inherited groups measured `k35_group_k24b_k35b_wall_seconds=1.15 k35_group_k24b_k35b_serial_sum_seconds=9.70 k35_group_k24b_k35b_saved_seconds=8.54`, `k35_group_k27c_k35c_wall_seconds=27.47 k35_group_k27c_k35c_serial_sum_seconds=193.60 k35_group_k27c_k35c_saved_seconds=166.13`, and `k35_group_k24d_k28d_wall_seconds=8.23 k35_group_k24d_k28d_serial_sum_seconds=10.51 k35_group_k24d_k28d_saved_seconds=2.28`. K35d captures each moved group's combined stdout and compares it byte-identical to the tag-ordered concatenation of each child's captured `_par.out` output, with every child rc file at 0; the K35d `parallel_child_failure` fault arm and K34d/K29c failure propagation test the same helper's child failure propagation; fault count files and unchanged inherited fault count assertions are checked for all group arms. The K30a-K34a diagnostic info lines were corrected so the printed shared-bootstrap clif sizes and hashes and retained-tier immediate-parent sizes and hashes match the k35 asserted values; no assertion expression, pin, or fault count changed for that text roll. The inherited CI observations carried in the numeric fields are PR #37 `check` 859 s and `platform-arm64` 119 s, the k34 main merge `check` 1172 s of the 1200 s timeout (28 s margin) with `platform-arm64` 120 s; k35 PR and main-merge CI durations are recorded in the implementer report and post-merge ledger/GATE_COST update. The inherited CI jobs, timeouts (`check 20 minutes`, `platform-arm64 15 minutes`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. `no target is marked met` and `OUTCOME T-C3=not met`.
+
+The `talma_k36` tier is the gate architecture tier. It rotates `talma_k35` into retained `tiers/talma_k35/` as an exact copy with copy identity 102/102 and 102 pinned sha256 rows, leaving 89 retained tiers in `tiers/`, and keeps 82 files in `current/`. It changes 0 changed compiler-source files among 19 compiler source files (18 `current/lib/cmp/*.talma` modules and `current/src/compiler.talma`), and keeps `current/frozen.clif` at 1361698 bytes sha256 `9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd`; `current/src/compiler.talma` sha256 `b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c`, `current/lib/cmp/base.talma` sha256 `bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54`, `current/lib/cmp/borrow.talma` sha256 `1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77`, `current/lib/cmp/rc.talma` sha256 `ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0`, and `current/lib/cmp/loader.talma` sha256 `f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f` stay byte-identical to `tiers/talma_k35/`, so no compiler source or seed changed and no compiler pass or translation rule changed. The tier adds `current/GATE_ARCHITECTURE.md`, `current/frozen_history_manifest.json`, `current/test/frozen_history_audit.py`, `current/test/gate_policy_suite.py`, `current/test/gate_architecture_policy.py`, `current/test/current_tier_policy.py`, `current/test/historical_evidence_policy.py`, `current/test/gate_cost_policy.py`, and `current/test/build_frozen_history_manifest.py`; the active gate runs the current behavioral regression suite, the frozen-history manifest audit `current/frozen_history_audit.py` with fixed-record evidence, the consolidated live policy suite, mechanism self-test `B-GATE-MECH`, and current-tier certification arm `K36a`; retired historical per-tier K1a-K35d arms leave the active path with one-to-one replacements recorded in `current/GATE_ARCHITECTURE.md`, and there is no ownership release rung. `F049` and `F070` remain `carried`, `F079` remains `resolved` with `closure:3`, `rows=79` and `closure:3` remain, no target is marked met, `OUTCOME T-C3=not met`, and no timing threshold and no CI timing assertion are added.
+
+## k36 gate architecture and gate-cost record
+
+The `talma_k36` gate tier replaces the cumulative per-tier gate with the three-layer active gate recorded in `current/GATE_ARCHITECTURE.md`: the current behavioral regression suite, the frozen-history manifest audit `current/frozen_history_audit.py` over `current/frozen_history_manifest.json` with `fixed_records`, the consolidated live policy suite `current/test/gate_policy_suite.py` including `current/test/historical_evidence_policy.py` and `current/test/gate_cost_policy.py`, the deterministic manifest generator `current/test/build_frozen_history_manifest.py`, the mechanism self-test `B-GATE-MECH`, and current-tier certification `K36a` only. Historical per-tier `K1a`-`K35d` arms and release reruns are removed from the active path; the retired scripts remain in `tiers/talma_k35/test/`. The retired-arm coverage ledger in `current/GATE_ARCHITECTURE.md` maps every retired label and group to its behavioral, manifest, or consolidated-policy replacement.
+
+The active gate now has 303 step labels, `current/check-step.sh` is 27999 lines and 1824513 bytes, and `current/test/` holds 47 files totaling 736162 bytes. The main k35 baseline had 425 step labels, `current/check-step.sh` 48235 lines, and `current/test/` 69 files totaling 2250322 bytes. The active gate has one current-tier certification, one frozen-history manifest audit, one consolidated policy suite with one fire-on-fault set per invariant, and one mechanism self-test; adding a tier adds one certification step and one manifest update, so active gate work does not grow with retained tier count. Manifest verification is a fixed byte-hash audit (`tiers=89 files=3550 seeds=89 reports=294 recorded_tokens=774 fixed_records=6 fixed_record_tokens=3431`; local audit 0.35 s) and performs no compiler build or historical release rerun.
+
+Local full-gate measurements use `/usr/bin/time -f 'wall=%e user=%U sys=%S' -o <file> bash current/check-step.sh` on the same local 32-core x86_64 host and session on the fix tree: run 1 `wall=329.49 user=398.91 sys=29.35` seconds (before the manifest generator scan-scope optimization) and run 2 `wall=254.54 user=323.47 sys=28.61` seconds (final code tree before this record-only timing update); the earlier reset-tree observation before restoring the re-homed F020/F045/F077/F013/F061 behavioral tests and adding the fixed-record and gate-cost checks measured `wall=239.49 user=311.36 sys=26.99` and `wall=240.54 user=309.80 sys=26.05` seconds. The main k35 baseline for comparison is the charter measurement (`wall` 382-406 s, user 1231.69 s plus sys 91.17 s, 1322.86 CPU-seconds, serial step durations 810 s with accumulated K arms about 75 percent). The fix-tree run 2 wall is 254.54 s against the 382-406 s charter range and its CPU total is 352.08 s against 1322.86 CPU-seconds; the comparison instruments are the recorded `time` output and step/CPU profile, and they do not see platform-arm64 or CI checkout/cache setup time. Earlier local-by-ratio CI projections are non-authoritative and are not used as a gate criterion; no timing pass/fail threshold and no CI timing assertion are added. Observed PR CI job durations including setup are `check` 553 s (9m13s) and `platform-arm64` 79 s (1m19s) on PR head commit `b38766663be8eb4d431a1c242a50da6dbbacd40e`, and `check` 676 s (11m16s) and `platform-arm64` 121 s (2m1s) on commit `06b6835ae2d6c5867961681d2a2b76ff35956cd3`; these observations are not a pass/fail threshold.
+
+The active gate is bounded below the unchanged `check` 20-minute timeout by doing less work rather than changing `.github/workflows/ci.yml`: jobs `check` and `platform-arm64`, commands, runner labels, and timeouts remain unchanged.
