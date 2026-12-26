@@ -28,6 +28,8 @@
 ; 0 idP, 8 idL, 16 encP, 24 encL, 32 forms, 40 imports, 48 exports,
 ; 56 namespace, 64 exportMap, 72 localAll, 80 externNames,
 ; 88 importForms, 96 isRoot, 104 pathP, 112 pathL.
+; Each module owns one fresh localAll list state cell and backing block at
+; mod + 72 (listNew 4); the list is not shared or copied between modules.
 (defn mlModNew ((idP i64) (idL i64) (encP i64) (encL i64) (forms i64) (isRoot i64)) i64
   (let m (mlAlloc 15)
     (let _ (storeI64 idP m)
@@ -757,6 +759,14 @@
                 (mlPushLocalThen mod entry line col)))))))
 
 
+; mlPushLocalThen allocates one fresh mlPair cell (op, ol) and stores that
+; pointer only in the module's localAll list at mod + 72. The op and ol fields
+; are unowned source slices; the pair cell owns neither field and cleanup must
+; not free them. Each pair cell is pushed once into a distinct per-module list,
+; is never copied or shared through mlPushCopy or any other field, list, or
+; returned structure, and its last read is mlOtherLocalHasGo during module
+; rewriting. Cleanup may free the pair cells and the final list backing block
+; and state cell only after mlValidateRootMain completes.
 (defn mlPushLocalThen ((mod i64) (entry i64) (line i64) (col i64)) i64
   (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) entry) (iadd mod 56))
     (let op (loadI64 entry)
@@ -2089,18 +2099,47 @@
 (defn mlFreeEntryCells ((lst i64)) i64
   (mlFreeEntryCellsGo lst 0 (listLen lst)))
 
-; Free each module's namespace and exportMap entry records once, then free the
-; module record itself. Modules are walked only through the ctx + 16 order list
-; because module pointers are shared across ctx + 8, ctx + 16, and mod + 40
-; import lists; ctx + 8 and mod + 40 are never walked for module frees.
+; Free each fresh mlPair cell in one module's localAll list once by index
+; without reading either pair field. The pair fields are unowned source slices
+; and are never freed here. After all pair cells in the list are freed, read
+; listData and free the final backing block, then free the 24-byte list state
+; cell. listGrow already freed any earlier backing blocks; no list field is
+; read after its free.
+(defn mlFreeLocalPairsGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (mlFreeLocalPairsGo lst (iadd i 1) n)))))
+
+(defn mlFreeLocalPairsList ((lst i64)) i64
+  (let n (listLen lst)
+    (let _ (mlFreeLocalPairsGo lst 0 n)
+      (let data (listData lst)
+        (let _ (free data)
+          (let _ (free lst)
+            0))))))
+
+; Free each module's localAll pair cells and list state/backing, then its
+; namespace and exportMap entry records, then the module record itself.
+; Modules are walked only through the ctx + 16 order list because module
+; pointers are shared across ctx + 8, ctx + 16, and mod + 40 import lists;
+; ctx + 8 and mod + 40 are never walked for module frees. The mod + 72 cleanup
+; runs after mlValidateRootMain (the last read of mod + 72 is mlOtherLocalHasGo
+; during mlRewriteAllModules) and after mlReleaseStoredRecords reads mod + 48,
+; mod + 80, and ctx + 56. Each module pointer is captured once; its mod + 72
+; list is freed before its entry cells and before the module record itself, so
+; no module, pair, list state, or list backing field is read after its free.
 (defn mlFreeModuleAllocRecordsGo ((order i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
       (let m (listGet order i)
-        (let _ (mlFreeEntryCells (loadI64 (iadd m 56)))
-          (let _ (mlFreeEntryCells (loadI64 (iadd m 64)))
-            (let _ (free m)
-              (mlFreeModuleAllocRecordsGo order (iadd i 1) n)))))))
+        (let lst (loadI64 (iadd m 72))
+          (let _ (mlFreeLocalPairsList lst)
+            (let _ (mlFreeEntryCells (loadI64 (iadd m 56)))
+              (let _ (mlFreeEntryCells (loadI64 (iadd m 64)))
+                (let _ (free m)
+                  (mlFreeModuleAllocRecordsGo order (iadd i 1) n)))))))))
 
 ; Free the single context record after all loader reads and field captures.
 (defn mlFreeContextRecord ((ctx i64)) i64

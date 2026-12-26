@@ -1755,6 +1755,55 @@ K40_CORE_TOKENS = (
     'no process-exit registry or arena', 'no timing threshold', 'no CI timing assertion',
     'no workload rerun in k40', 'k31 workload record preserved',
 )
+K41_CORE_TOKENS = (
+    'talma_k41', 'per-module localAll pair and list release', 'localAll pair and list release',
+    'tiers/talma_k40/', 'copy identity 85/85', '85 pinned sha256 rows', '94 retained tiers',
+    '86 files', '1 changed compiler-source file', '18 unchanged compiler source files',
+    '19 compiler source files', 'current/lib/cmp/loader.talma',
+    '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
+    '1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/multi_compile_driver.talma',
+    '5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec',
+    'current/test/loader_local_pairs_release.py', 'K41 RELEASE OK', 'K41a', 'B-LOADER-LOCAL-PAIRS',
+    'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1367066', '28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce',
+    '1368403', 'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df',
+    '1367005', '51d896f60f3b78081e52ff01cd8108b6c65a7f768d5dde6279d8ee8742003b69',
+    'clif_A != clif_B', 'clif_A == clif_B == clif_C == current/frozen.clif',
+    'mlPair', '8,269/132,304', '6,634/106,144',
+    'listNew', '195,598/5,803,184', '195,844/5,810,360',
+    'listGrow', '7,372/2,062,784', '7,356/2,043,520',
+    'mlLoadProgram', '0/0', 'mlAlloc', 'stored rows remain 0/0',
+    '1,645/26,320', '38/19,880', '1,683/46,200', '20/488', '18/19392',
+    'removed_pair_frees', 'removed_list_frees', 'removed_both', 'double_free', 'before_read',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336',
+    '19/1', '21/5', '30811/52', '0 errors from 0 contexts', '--leak-check=no',
+    'leak-check trigger', 'no leak cleanliness is claimed', 'single-input limitation',
+    'current/test/k14_select_probe.talma', 'current/test/k9_compiler_probe.talma',
+    'current/test/k11_inline_probe.talma', 'pre-cleanup snapshot', 'no post-cleanup snapshot',
+    '0.224035', '0.211851', '-5.44%', '+60949.09%', 'self-compile free',
+    'no compiler pass or translation rule changed', 'no non-free metric above 10%',
+    'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met',
+    'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved',
+    'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis',
+    'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold', 'no CI timing assertion',
+    'no workload rerun in k41', 'k31 workload record preserved',
+    'local_all_ownership', 'mod + 72', 'mlFreeLocalPairsList', 'mlPushLocalThen', 'mlModNew',
+    '`mlParseCliArgs` include-dir pairs', 'mlFinishRoot', 'mlEnvAdd', 'mlTypeParamEnvGo',
+    'raw_buf_list', 'raw_tuple_scratch', 'other_raw', 'transmutes', 'ctNameCell',
+)
 
 FROZEN_RECORD_HASHES = {
     "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
@@ -1966,6 +2015,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K30_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K39_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K40_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K41_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1994,6 +2044,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K30_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K39_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K40_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K41_CORE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -2022,6 +2073,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K30_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K39_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K40_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K41_CORE_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -2051,6 +2103,7 @@ def main():
         require_tokens(rel, text, K29_RECORD_TOKENS)
         require_tokens(rel, text, K30_RECORD_TOKENS)
         require_tokens(rel, text, K40_CORE_TOKENS)
+        require_tokens(rel, text, K41_CORE_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()
