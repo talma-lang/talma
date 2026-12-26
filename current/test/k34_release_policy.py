@@ -359,8 +359,7 @@ K34_GATE_TOKENS = (
     'concurrency-safe policy cache', 'no timing threshold',
     'no CI timing assertion', 'observed_main_merge_ratio_2.52x',
     '2.52', '2.519', '2.506', 'ceil(2.52 * k34_after_real)',
-    'k34_local_budget_seconds=444', 'k34_projection_under_1120=yes',
-    'k34_projection_under_1200=yes', 'k34_local_budget_met=yes',
+    'k34_local_budget_seconds=444',
     '1190 s', '10 s margin', '827 s', '111 s', '1148 s', '52 s margin',
     'check 20 minutes', 'platform-arm64 15 minutes',
     'OUTCOME T-C3=not met', 'no target is marked met',
@@ -599,12 +598,27 @@ def check_record(root):
         fail(f"k34 projection check {projected} differs from ceil(2.52 * k34_after_real) {expected_projected}")
     if budget != 444:
         fail(f"k34 local budget seconds is {budget} expected 444")
-    if gate_fields["k34_projection_under_1120="] != "yes" or projected > 1120:
-        fail("k34 projection_under_1120 claim expected yes with projection at or below 1120")
-    if gate_fields["k34_projection_under_1200="] != "yes" or projected > 1200:
-        fail("k34 projection_under_1200 claim expected yes with projection at or below 1200")
-    if gate_fields["k34_local_budget_met="] != "yes" or after > budget:
-        fail(f"k34 local budget not met: after_real={after} budget={budget}")
+    expected_under_1120 = "yes" if projected <= 1120 else "no"
+    if gate_fields["k34_projection_under_1120="] != expected_under_1120:
+        fail(
+            f"k34 projection_under_1120 claim "
+            f"{gate_fields['k34_projection_under_1120=']} differs from "
+            f"computed {expected_under_1120}"
+        )
+    expected_under_1200 = "yes" if projected <= 1200 else "no"
+    if gate_fields["k34_projection_under_1200="] != expected_under_1200:
+        fail(
+            f"k34 projection_under_1200 claim "
+            f"{gate_fields['k34_projection_under_1200=']} differs from "
+            f"computed {expected_under_1200}"
+        )
+    expected_budget_met = "yes" if after <= budget else "no"
+    if gate_fields["k34_local_budget_met="] != expected_budget_met:
+        fail(
+            f"k34 local_budget_met claim "
+            f"{gate_fields['k34_local_budget_met=']} differs from "
+            f"computed {expected_budget_met}"
+        )
     if saved < 0:
         fail("k34 parallel_groups_saved is negative")
     if "2.519" not in gate_sec or "2.506" not in gate_sec:

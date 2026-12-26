@@ -41304,7 +41304,8 @@ ok
 }
 step "(K24b-K34b) bounded parallel policy group"
 ok
-run_bounded_parallel_group "K24b-K34b" k24b:run_k24b_par_job k25b:run_k25b_par_job k26b:run_k26b_par_job k27b:run_k27b_par_job k28b:run_k28b_par_job k30b:run_k30b_par_job k31b:run_k31b_par_job k32b:run_k32b_par_job k33b:run_k33b_par_job k34b:run_k34b_par_job
+run_bounded_parallel_group "K24b-K34b" k24b:run_k24b_par_job k25b:run_k25b_par_job k26b:run_k26b_par_job k27b:run_k27b_par_job k28b:run_k28b_par_job k30b:run_k30b_par_job k31b:run_k31b_par_job k32b:run_k32b_par_job k33b:run_k33b_par_job k34b:run_k34b_par_job > "$SCRATCH/k24b_k34b_group.out"
+cat "$SCRATCH/k24b_k34b_group.out"
 k24bfaults=$(cat "$SCRATCH/k24b_faults")
 k25bfaults=$(cat "$SCRATCH/k25b_faults")
 k26bfaults=$(cat "$SCRATCH/k26b_faults")
@@ -41602,7 +41603,7 @@ set +e; k30_identity_check "$SCRATCH/k30a_modcount_fault" "K30 IDENTITY FAIL" > 
 grep -Fq 'module count 17 expected 18' "$SCRATCH/k30a_modcount_fault.out" || fail "(K30a fault changed_module_count) missing diagnostic"
 k30afaults=$((k30afaults+1))
 [ "$k30afaults" -eq 14 ] || fail "(K30a) fault count is $k30afaults expected 14"
-info "(K30a) retained talma_k29 copy identity 90/90 and pins 90/90; retained tiers 84; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader), new seed; immediate-parent retained k30 clif_A == clif_B == clif_C == tiers/talma_k30/frozen.clif 1360269 bytes sha256 0377f484...; shared bootstrap clif_A 1359881 bytes sha256 4940d747... != clif_B with clif_B == clif_C == current/frozen.clif; $k30afaults fault arms rejected ok"
+info "(K30a) retained talma_k29 copy identity 90/90 and pins 90/90; retained tiers 84; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader), new seed; immediate-parent retained k30 clif_A == clif_B == clif_C == tiers/talma_k30/frozen.clif 1360269 bytes sha256 0377f484...; shared bootstrap clif_A 1359881 bytes sha256 63e8a2cd... != clif_B 1361279 bytes sha256 41c2a46d... with clif_B == clif_C == current/frozen.clif; $k30afaults fault arms rejected ok"
 ok
 step "(K31a) rotation and identity, retained k30 pins/copy, retained k31 identity, current 98-file list, mlEncodeId allowlist, fixed point, faults"
 cat > "$SCRATCH/k31_k30_pins.txt" <<'K31K30PINS'
@@ -41890,7 +41891,7 @@ set +e; k31_identity_check "$SCRATCH/k31a_modcount_fault" "K31 IDENTITY FAIL" > 
 grep -Fq 'module count 17 expected 18' "$SCRATCH/k31a_modcount_fault.out" || fail "(K31a fault changed_module_count) missing diagnostic"
 k31afaults=$((k31afaults+1))
 [ "$k31afaults" -eq 14 ] || fail "(K31a) fault count is $k31afaults expected 14"
-info "(K31a) retained talma_k30 copy identity 92/92 and pins 92/92; retained k31 identity 94 files, retained tiers 85; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader); immediate-parent retained k31 clif_A == clif_B == clif_C == tiers/talma_k31/frozen.clif 1360293 bytes sha256 7d249b2a...; shared bootstrap clif_A 1359881 bytes sha256 4940d747... != clif_B with clif_B == clif_C == current/frozen.clif 1361279 bytes sha256 ab236f00...; $k31afaults fault arms rejected ok"
+info "(K31a) retained talma_k30 copy identity 92/92 and pins 92/92; retained k31 identity 94 files, retained tiers 85; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader); immediate-parent retained k31 clif_A == clif_B == clif_C == tiers/talma_k31/frozen.clif 1360293 bytes sha256 7d249b2a...; shared bootstrap clif_A 1359881 bytes sha256 63e8a2cd... != clif_B 1361279 bytes sha256 41c2a46d... with clif_B == clif_C == current/frozen.clif; $k31afaults fault arms rejected ok"
 ok
 step "(K32a) rotation and identity, retained k31 pins/copy, current 98-file list, mlMangleName allowlist, fixed point, faults"
 cat > "$SCRATCH/k32_k31_pins.txt" <<'K32K31PINS'
@@ -42194,7 +42195,7 @@ set +e; k32_identity_check "$SCRATCH/k32a_modcount_fault" "K32 IDENTITY FAIL" > 
 grep -Fq 'module count 17 expected 18' "$SCRATCH/k32a_modcount_fault.out" || fail "(K32a fault changed_module_count) missing diagnostic"
 k32afaults=$((k32afaults+1))
 [ "$k32afaults" -eq 14 ] || fail "(K32a) fault count is $k32afaults expected 14"
-info "(K32a) retained talma_k31 copy identity 94/94 and pins 94/94; retained tiers 85; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader), new seed; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1361279 bytes sha256 ab236f00...; shared bootstrap clif_A 1359881 bytes sha256 4940d747... != clif_B with clif_B == clif_C == current/frozen.clif; $k32afaults fault arms rejected ok"
+info "(K32a) retained talma_k31 copy identity 94/94 and pins 94/94; retained tiers 85; current exact 98-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 1 changed compiler-source file (loader), new seed; immediate-parent retained k32 clif_A == clif_B == clif_C == tiers/talma_k32/frozen.clif 1360608 bytes sha256 ab236f00...; shared bootstrap clif_A 1359881 bytes sha256 63e8a2cd... != clif_B 1361279 bytes sha256 41c2a46d... with clif_B == clif_C == current/frozen.clif; $k32afaults fault arms rejected ok"
 step "(K33a) rotation and identity, retained k32 pins/copy, current 98-file list, mlMangleName allowlist, fixed point, faults"
 cat > "$SCRATCH/k33_k32_pins.txt" <<'K33K32PINS'
 89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032  tiers/talma_k32/BOTTLENECK_RESULTS.md
@@ -42515,7 +42516,7 @@ set +e; k33_identity_check "$SCRATCH/k33a_modcount_fault" "K33 IDENTITY FAIL" > 
 grep -Fq 'module count 17 expected 18' "$SCRATCH/k33a_modcount_fault.out" || fail "(K33a fault changed_module_count) missing diagnostic"
 k33afaults=$((k33afaults+1))
 [ "$k33afaults" -eq 14 ] || fail "(K33a) fault count is $k33afaults expected 14"
-info "(K33a) retained talma_k33 identity 98 files and pins 98/98; retained tiers 87; current exact 100-file list; immediate-parent retained k33 clif_A == clif_B == clif_C == tiers/talma_k33/frozen.clif 1360923 bytes sha256 dd5cc615...; shared bootstrap clif_A 1359881 bytes sha256 63e8a2cd... != clif_B with clif_B == clif_C == current/frozen.clif; $k33afaults fault arms rejected ok"
+info "(K33a) retained talma_k33 identity 98 files and pins 98/98; retained tiers 87; current exact 100-file list; immediate-parent retained k33 clif_A == clif_B == clif_C == tiers/talma_k33/frozen.clif 1360923 bytes sha256 dd5cc615...; shared bootstrap clif_A 1359881 bytes sha256 63e8a2cd... != clif_B 1361279 bytes sha256 41c2a46d... with clif_B == clif_C == current/frozen.clif; $k33afaults fault arms rejected ok"
 ok
 step "(K34a) rotation and identity, retained k33 pins/copy, current 100-file list, rewrite-parameter allowlist, fixed point, faults"
 cat > "$SCRATCH/k34_k33_pins.txt" <<'K34K33PINS'
@@ -45018,7 +45019,8 @@ ok
 }
 step "(K24d-K28d) bounded parallel all-policies group"
 ok
-run_bounded_parallel_group "K24d-K28d" k24d:run_k24d_par_job k25d:run_k25d_par_job k26d:run_k26d_par_job k27d:run_k27d_par_job k28d:run_k28d_par_job
+run_bounded_parallel_group "K24d-K28d" k24d:run_k24d_par_job k25d:run_k25d_par_job k26d:run_k26d_par_job k27d:run_k27d_par_job k28d:run_k28d_par_job > "$SCRATCH/k24d_k28d_group.out"
+cat "$SCRATCH/k24d_k28d_group.out"
 k24dfaults=$(cat "$SCRATCH/k24d_faults")
 k25dfaults=$(cat "$SCRATCH/k25d_faults")
 k26dfaults=$(cat "$SCRATCH/k26d_faults")
@@ -46747,7 +46749,8 @@ ok
 }
 step "(K29d-K33d) bounded parallel all-policies group"
 ok
-run_bounded_parallel_group "K29d-K33d" k29d:run_k29d_par_job k30d:run_k30d_par_job k31d:run_k31d_par_job k32d:run_k32d_par_job k33d:run_k33d_par_job
+run_bounded_parallel_group "K29d-K33d" k29d:run_k29d_par_job k30d:run_k30d_par_job k31d:run_k31d_par_job k32d:run_k32d_par_job k33d:run_k33d_par_job > "$SCRATCH/k29d_k33d_group.out"
+cat "$SCRATCH/k29d_k33d_group.out"
 k29dfaults=$(cat "$SCRATCH/k29d_faults")
 k30dfaults=$(cat "$SCRATCH/k30d_faults")
 k31dfaults=$(cat "$SCRATCH/k31d_faults")
@@ -46873,6 +46876,23 @@ grep -Fq '(K33c) K33 RELEASE OK;' "$SCRATCH/k33c_par.out" || fail "(K34d) K33c r
 grep -Fq '(K34c) K34 RELEASE OK;' "$SCRATCH/k34c_par.out" || fail "(K34d) K34c replay stdout differs"
 for tag in k24b k25b k26b k27b k28b k30b k31b k32b k33b k34b; do [ -s "$SCRATCH/${tag}_par.out" ] || fail "(K34d) policy parallel group stdout missing: $tag"; done
 for tag in k24d k25d k26d k27d k28d k29d k30d k31d k32d k33d; do [ -s "$SCRATCH/${tag}_par.out" ] || fail "(K34d) d parallel group stdout missing: $tag"; done
+k34d_group_replay_check() { # $1=label $2=combined out; rest=tags in declared order
+  local label=$1 combined=$2 expected
+  shift 2
+  expected="$SCRATCH/k34d_${label}_serial_replay.out"
+  : > "$expected"
+  local tag rc
+  for tag in "$@"; do
+    [ -s "$SCRATCH/${tag}_par.out" ] || fail "(K34d) $label child stdout missing: $tag"
+    rc=$(cat "$SCRATCH/${tag}_par.rc" 2>/dev/null || printf k)
+    [ "$rc" = "0" ] || fail "(K34d) $label child $tag rc differs: $rc"
+    cat "$SCRATCH/${tag}_par.out" >> "$expected"
+  done
+  cmp -s "$combined" "$expected" || fail "(K34d) $label parallel group replay differs from serial tag-order concatenation"
+}
+k34d_group_replay_check k24b_k34b "$SCRATCH/k24b_k34b_group.out" k24b k25b k26b k27b k28b k30b k31b k32b k33b k34b
+k34d_group_replay_check k24d_k28d "$SCRATCH/k24d_k28d_group.out" k24d k25d k26d k27d k28d
+k34d_group_replay_check k29d_k33d "$SCRATCH/k29d_k33d_group.out" k29d k30d k31d k32d k33d
 for pair in k24b:k24bfaults:9 k25b:k25bfaults:11 k26b:k26bfaults:11 k27b:k27bfaults:11 k28b:k28bfaults:11 k30b:k30bfaults:18 k31b:k31bfaults:18 k32b:k32bfaults:18 k33b:k33bfaults:18 k34b:k34bfaults:18; do
   tag=${pair%%:*}; rest=${pair#*:}; var=${rest%%:*}; want=${rest##*:}
   [ "$(cat "$SCRATCH/${tag}_faults")" = "$want" ] || fail "(K34d) $tag fault file differs"
