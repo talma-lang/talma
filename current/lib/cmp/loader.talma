@@ -1195,6 +1195,9 @@
         (mlCollectBinderEnv (mlEnvAdd env b) binders (iadd i 1) n))))
 
 
+; mlRewriteParamsGo returns a caller-owned raw 2-tuple (acc env) cell; the
+; top-level caller mlRewriteParams copies both scalar fields and frees the cell
+; once. Recursive frames return the same cell and do not free it.
 (defn mlRewriteParamsGo ((mod i64) (ctx i64) (params i64) (i i64) (n i64)
                            (acc i64) (env i64) (tenv i64)) i64
   (if (icmpEq i n)
@@ -1216,11 +1219,20 @@
                                (listPush acc pair) env tenv)))))
 
 
+; mlRewriteParams returns a caller-owned raw 2-tuple (params env) cell; each of
+; its four callers copies both scalar fields and frees the cell once. The field
+; values are Surface and environment list handles that remain live under
+; existing list ownership.
 (defn mlRewriteParams ((mod i64) (ctx i64) (paramsE i64) (env0 i64) (tenv i64)) i64
   (if (icmpEq (sTag paramsE) (tagSList))
-      (let (acc env) (mlRewriteParamsGo mod ctx (sListItems paramsE) 0 (sListCount paramsE)
-                         (listNew 4) env0 tenv)
-        (tuple (makeSList (sLine paramsE) (sCol paramsE) acc) env))
+      ; result is a caller-owned raw 2-tuple from mlRewriteParamsGo: copy both
+      ; scalar fields and free the cell once before building the wrapper tuple.
+      (let res (mlRewriteParamsGo mod ctx (sListItems paramsE) 0 (sListCount paramsE)
+                    (listNew 4) env0 tenv)
+        (let acc (getField res 0)
+          (let env (getField res 1)
+            (let _ (free res)
+              (tuple (makeSList (sLine paramsE) (sCol paramsE) acc) env)))))
       (mlDie (sLine paramsE) (sCol paramsE) (addrOf mlErrBadDefn) 0 0)))
 
 
@@ -1315,15 +1327,20 @@
   (if (icmpNe (sListCount s) 4)
       (mlRewriteGenericList mod ctx s venv tenv)
       (let paramsE (formItem s 1)
-        (let (p2 env2) (mlRewriteParams mod ctx paramsE venv tenv)
-          (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 2) tenv)
-            (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
-              (let acc (listNew 4)
-                (let a1 (listPush acc (loadI64 (sListItems s)))
-                  (let a2 (listPush a1 p2)
-                    (let a3 (listPush a2 ret2)
-                      (let a4 (listPush a3 body2)
-                        (makeSList (sLine s) (sCol s) a4))))))))))))
+        ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
+        ; scalar fields and free the cell once before use.
+        (let res (mlRewriteParams mod ctx paramsE venv tenv)
+          (let p2 (getField res 0)
+            (let env2 (getField res 1)
+              (let _ (free res)
+                (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 2) tenv)
+                  (let body2 (mlRewriteExpr mod ctx (formItem s 3) env2 tenv)
+                    (let acc (listNew 4)
+                      (let a1 (listPush acc (loadI64 (sListItems s)))
+                        (let a2 (listPush a1 p2)
+                          (let a3 (listPush a2 ret2)
+                            (let a4 (listPush a3 body2)
+                              (makeSList (sLine s) (sCol s) a4)))))))))))))))
 
 
 (defn mlRewriteFnRec ((mod i64) (ctx i64) (s i64) (venv i64) (tenv i64)) i64
@@ -1334,16 +1351,21 @@
             (mlRewriteGenericList mod ctx s venv tenv)
             (let paramsE (formItem s 2)
               (let venv1 (mlEnvAdd venv nameE)
-                (let (p2 env2) (mlRewriteParams mod ctx paramsE venv1 tenv)
-                  (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 3) tenv)
-                    (let body2 (mlRewriteExpr mod ctx (formItem s 4) env2 tenv)
-                      (let acc (listNew 5)
-                        (let a1 (listPush acc (loadI64 (sListItems s)))
-                          (let a2 (listPush a1 nameE)
-                            (let a3 (listPush a2 p2)
-                              (let a4 (listPush a3 ret2)
-                                (let a5 (listPush a4 body2)
-                                  (makeSList (sLine s) (sCol s) a5))))))))))))))))
+                ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
+                ; scalar fields and free the cell once before use.
+                (let res (mlRewriteParams mod ctx paramsE venv1 tenv)
+                  (let p2 (getField res 0)
+                    (let env2 (getField res 1)
+                      (let _ (free res)
+                        (let ret2 (mlRewriteTypeExpr mod ctx (formItem s 3) tenv)
+                          (let body2 (mlRewriteExpr mod ctx (formItem s 4) env2 tenv)
+                            (let acc (listNew 5)
+                              (let a1 (listPush acc (loadI64 (sListItems s)))
+                                (let a2 (listPush a1 nameE)
+                                  (let a3 (listPush a2 p2)
+                                    (let a4 (listPush a3 ret2)
+                                      (let a5 (listPush a4 body2)
+                                        (makeSList (sLine s) (sCol s) a5)))))))))))))))))))
 
 
 (defn mlRewriteCases ((mod i64) (ctx i64) (casesE i64) (venv i64) (tenv i64)) i64
@@ -1598,16 +1620,21 @@
                        (mlTargetIdentFor mod nameE)
                        (let head (loadI64 (sListItems nameE))
                          (mlReplaceListHead nameE (mlTargetIdentFor mod head))))
-          (let (params2 env2) (mlRewriteParams mod ctx (formItem form 2) tenv tenv)
-            (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) tenv)
-              (let body2 (mlRewriteExpr mod ctx (formItem form 4) env2 tenv)
-                (let acc (listNew 5)
-                  (let a1 (listPush acc (loadI64 (sListItems form)))
-                    (let a2 (listPush a1 name2)
-                      (let a3 (listPush a2 params2)
-                        (let a4 (listPush a3 ret2)
-                          (let a5 (listPush a4 body2)
-                            (makeSList (sLine form) (sCol form) a5))))))))))))))))
+          ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
+          ; scalar fields and free the cell once before use.
+          (let res (mlRewriteParams mod ctx (formItem form 2) tenv tenv)
+            (let params2 (getField res 0)
+              (let env2 (getField res 1)
+                (let _ (free res)
+                  (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) tenv)
+                    (let body2 (mlRewriteExpr mod ctx (formItem form 4) env2 tenv)
+                      (let acc (listNew 5)
+                        (let a1 (listPush acc (loadI64 (sListItems form)))
+                          (let a2 (listPush a1 name2)
+                            (let a3 (listPush a2 params2)
+                              (let a4 (listPush a3 ret2)
+                                (let a5 (listPush a4 body2)
+                                  (makeSList (sLine form) (sCol form) a5)))))))))))))))))))
 
 
 (defn mlRewriteDataFields ((mod i64) (ctx i64) (variant i64) (i i64) (n i64)
@@ -1692,14 +1719,19 @@
   (let _ (mlExternNameOf form)
     (let nameE (formItem form 1)
       (let paramsE (formItem form 2)
-        (let (params2 env2) (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
-          (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) (listNew 4))
-            (let acc (listNew 4)
-              (let a1 (listPush acc (loadI64 (sListItems form)))
-                (let a2 (listPush a1 nameE)
-                  (let a3 (listPush a2 params2)
-                    (let a4 (listPush a3 ret2)
-                      (makeSList (sLine form) (sCol form) a4))))))))))))
+        ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
+        ; scalar fields and free the cell once before use.
+        (let res (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
+          (let params2 (getField res 0)
+            (let env2 (getField res 1)
+              (let _ (free res)
+                (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) (listNew 4))
+                  (let acc (listNew 4)
+                    (let a1 (listPush acc (loadI64 (sListItems form)))
+                      (let a2 (listPush a1 nameE)
+                        (let a3 (listPush a2 params2)
+                          (let a4 (listPush a3 ret2)
+                            (makeSList (sLine form) (sCol form) a4)))))))))))))))
 
 
 (defn mlSurfaceEqList ((a i64) (b i64) (i i64) (n i64)) i64
