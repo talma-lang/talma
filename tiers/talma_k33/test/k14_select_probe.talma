@@ -1,0 +1,127 @@
+; K14 branchless select probe: exercises pure scalar value-position
+; conditionals lowered to CLIF select and non-select-safe arms kept as
+; branch/block lowering. Expected stdout is exactly the 10-byte stream
+; "K14 PROBE\n" and exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes probeMsg "K14 PROBE\n")
+
+; (a) pure TVar arms -> select.
+(defn varSelect ((a i64) (b i64) (sel i64)) i64
+  (let r (if (icmpLt sel 0) a b) r))
+
+; (b) pure arithmetic arms -> select.
+(defn arithSelect ((x i64) (y i64)) i64
+  (let r (if (icmpLt x y)
+              (iadd (imul x 3) y)
+              (ixor (isub y x) (ineg x)))
+    r))
+
+; (c) nested select-safe if -> nested select.
+(defn nestedSelect ((x i64) (y i64) (z i64)) i64
+  (let r (if (icmpLt x y)
+              (if (icmpGt y z) (iadd x 1) (isub y 1))
+              z)
+    r))
+
+; (d) side-effecting condition evaluated once; safe arms -> select.
+(defn tick ((p ptr)) i64
+  (let n (loadI64 p)
+    (let _ (storeI64 (iadd n 1) p)
+      n)))
+
+(defn condSelect ((st ptr)) i64
+  (let r (if (icmpEq (tick st) 0) 10 20) r))
+
+; (e) load arm must stay a branch; untaken arm loads from null.
+(defn loadGuarded ((p ptr) (sel i64)) i64
+  (let r (if (icmpEq sel 0) 7 (loadI64 (iand p 0))) r))
+
+; (f) call arm must stay a branch and execute exactly once when taken.
+(defn incCell ((p ptr)) i64
+  (let n (iadd (loadI64 p) 1)
+    (let _ (storeI64 n p)
+      n)))
+
+(defn callGuarded ((p ptr) (sel i64)) i64
+  (let r (if (icmpEq sel 0) (incCell p) 99) r))
+
+; (g) idiv arm must stay a branch; untaken arm divides by zero.
+(defn divGuarded ((a i64) (b i64) (sel i64)) i64
+  (let r (if (icmpEq sel 0) (idiv a b) 42) r))
+
+; (h) TLet arm must stay a branch.
+(defn letGuarded ((a i64) (b i64) (sel i64)) i64
+  (let r (if (icmpEq sel 0) (let t (iadd a b) (iadd t 1)) 0) r))
+
+; (i) over-budget pure arm (>16 Term nodes) must stay a branch.
+(defn bigGuarded ((x i64) (sel i64)) i64
+  (let r (if (icmpEq sel 0)
+              (iadd (iadd (iadd (iadd (iadd (iadd (iadd (iadd (iadd (iadd (iadd (iadd x 1) 1) 1) 1) 1) 1) 1) 1) 1) 1) 1) 1)
+              0)
+    r))
+
+(defn checkVar () i32
+  (if (iand (icmpEq (varSelect 11 22 0) 22)
+            (icmpEq (varSelect 11 22 -1) 11))
+      0 1))
+
+(defn checkArith () i32
+  (if (iand (icmpEq (arithSelect 2 5) 11)
+            (icmpEq (arithSelect 5 2) 6))
+      0 1))
+
+(defn checkNested () i32
+  (if (iand (icmpEq (nestedSelect 1 5 3) 2)
+        (iand (icmpEq (nestedSelect 1 5 9) 4)
+              (icmpEq (nestedSelect 9 5 3) 3)))
+      0 1))
+
+(defn checkCond () i32
+  (let st (malloc 8)
+    (let _ (storeI64 0 st)
+      (let r (condSelect st)
+        (let cnt (loadI64 st)
+          (let _ (free st)
+            (if (iand (icmpEq r 10) (icmpEq cnt 1)) 0 1)))))))
+
+(defn checkLoad () i32
+  (let p (malloc 8)
+    (let _ (storeI64 123 p)
+      (let r0 (loadGuarded p 0)
+        (let _ (free p)
+          (if (icmpEq r0 7) 0 1))))))
+
+(defn checkCall () i32
+  (let s (malloc 8)
+    (let _ (storeI64 0 s)
+      (let r0 (callGuarded s 0)
+        (let r1 (callGuarded s 1)
+          (let cnt (loadI64 s)
+            (let _ (free s)
+              (if (iand (icmpEq r0 1)
+                        (iand (icmpEq r1 99) (icmpEq cnt 1))) 0 1))))))))
+
+(defn checkDiv () i32
+  (if (iand (icmpEq (divGuarded 10 0 1) 42)
+            (icmpEq (divGuarded 10 2 0) 5))
+      0 1))
+
+(defn checkLet () i32
+  (if (iand (icmpEq (letGuarded 3 4 0) 8)
+            (icmpEq (letGuarded 3 4 1) 0))
+      0 1))
+
+(defn checkBig () i32
+  (if (icmpEq (bigGuarded 10 0) 22) 0 1))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let total (iadd (iadd (iadd (checkVar) (checkArith))
+                         (iadd (checkNested) (checkCond)))
+                   (iadd (iadd (iadd (checkLoad) (checkCall))
+                               (iadd (checkDiv) (checkLet)))
+                         (checkBig)))
+    (if (icmpEq total 0)
+        (let _ (write 1 (addrOf probeMsg) 10) 0)
+        1)))

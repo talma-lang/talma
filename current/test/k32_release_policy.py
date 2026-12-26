@@ -40,7 +40,7 @@ K14_CLIF_A_SIZE = 1359210
 K14_CLIF_A_SHA = "4940d74729b3531e593a3c17209b9a6b3ee9cf110d0560a150bd8e5c1e22e5c5"
 K31_FILE_COUNT = 94
 CURRENT_FILE_COUNT = 96
-RETAINED_TIER_COUNT = 86
+RETAINED_TIER_COUNT = 87
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -560,8 +560,8 @@ def check_rotation_and_sources(root):
         fail("loader.talma readAll call-site count differs from 1/1")
     if loader_text.count("(free pair)") != 2:
         fail("loader.talma free pair statement count differs from 2")
-    if loader_text.count("caller-owned raw 2-tuple") != 9:
-        fail("loader.talma caller-owns 2-tuple contract comment count differs from 9")
+    if loader_text.count("caller-owned raw 2-tuple") != 16:
+        fail("loader.talma caller-owns 2-tuple contract comment count differs from 16")
     if loader_text.count("(free r)") != 3 or loader_text.count("(free rr)") != 1:
         fail("loader.talma mlTryReadZ tuple free count differs from 3+1")
     if loader_text.count("caller-owned raw 3-tuple") < 3:
@@ -1032,7 +1032,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k31_files=94 k31_pins=94 current_files=96 retained_tiers=86 "
+        "k31_files=94 k31_pins=94 current_files=96 retained_tiers=87 "
         "seed=1360608 release=1403/22448 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

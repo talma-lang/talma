@@ -40,7 +40,7 @@ K14_CLIF_A_SIZE = 1359525
 K14_CLIF_A_SHA = "869c967e9d049e5cacd4474e5db21e6903dd518612bf7dab479841a65fbe46b3"
 K32_FILE_COUNT = 96
 CURRENT_FILE_COUNT = 98
-RETAINED_TIER_COUNT = 86
+RETAINED_TIER_COUNT = 87
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -484,7 +484,7 @@ def check_record(root):
 
 
 def check_rotation_and_sources(root):
-    current = root / "current"
+    current = root / "tiers" / "talma_k33"
     current_files = sorted(p.relative_to(current).as_posix()
                            for p in current.rglob("*") if p.is_file())
     if len(current_files) != CURRENT_FILE_COUNT:
@@ -607,8 +607,8 @@ def check_rotation_and_sources(root):
         fail("loader.talma readAll call-site count differs from 1/1")
     if loader_text.count("(free pair)") != 2:
         fail("loader.talma free pair statement count differs from 2")
-    if loader_text.count("caller-owned raw 2-tuple") != 9:
-        fail("loader.talma caller-owns 2-tuple contract comment count differs from 9")
+    if loader_text.count("caller-owned raw 2-tuple") != 16:
+        fail("loader.talma caller-owns 2-tuple contract comment count differs from 16")
     if loader_text.count("(free r)") != 3 or loader_text.count("(free rr)") != 1:
         fail("loader.talma mlTryReadZ tuple free count differs from 3+1")
     if loader_text.count("caller-owned raw 3-tuple") < 3:
@@ -1163,7 +1163,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k32_files=96 k32_pins=96 current_files=98 retained_tiers=86 "
+        "k32_files=96 k32_pins=96 current_files=98 retained_tiers=87 "
         "seed=1360923 release=2696/86448 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )
