@@ -165,6 +165,14 @@
 
 ; --- Small slice / list helpers ---
 
+; mlPair allocates a fresh raw 2-tuple (p, l) cell. In the loader CLI/roots
+; path the p and l fields are unowned source or argv slices and are never freed
+; by loader cleanup. Include-dir pairs created in mlParseCliArgs and the root
+; pair created in mlFinishRoot are stored once each: mlAppendPairs copies the
+; idirs pair pointers by reference into the roots list, so after mlFinishRoot
+; frees the idirs list state cell and backing block the same pair cells remain
+; owned once by the roots list and are freed once by mlFreeRootPairsGo when
+; the context record is released.
 (defn mlPair ((p i64) (l i64)) i64 (tuple p l))
 
 
@@ -249,6 +257,14 @@
   (if (icmpLe l 0) 0 (mlValidTargetGo p l 0 0 0)))
 
 
+; mlParseCli creates the idirs list with (listNew 8) and mlParseCliArgs pushes
+; one fresh (mlPair dir dl) cell per -I entry. The idirs list state cell and
+; backing block are passed to mlFinishRoot, where mlAppendPairs copies the pair
+; pointers by reference into the roots list; mlFinishRoot then frees the idirs
+; list state cell and backing block once after mlAppendPairs returns. Pair
+; cells are never freed through the idirs list; roots-list cleanup frees each
+; once. The argc==1 stdin path creates an empty roots list with (listNew 4).
+; The dir and dl pair fields are unowned argv slices and are never freed.
 (defn mlParseCliArgs ((argc i32) (argv ptr) (i i64) (idirs i64)
                         (rootP i64) (rootL i64) (seenRoot i64)
                         (targetP i64) (targetL i64) (seenTarget i64)) i64
@@ -307,6 +323,15 @@
 ; caller-owns-return: mlFinishRoot returns a fresh raw 5-tuple
 ; (rootP rootL rootIdP rootIdL rootsList) cell; the caller copies all five
 ; scalar fields and frees the cell once.
+; Ownership and alias: roots0 is a fresh list from (listNew 8) that receives
+; the fresh root pair (mlPair rootP dirLen). mlAppendPairs copies the idirs
+; pair pointers by reference into that roots list without allocating pair
+; cells. After mlAppendPairs returns, the idirs list state cell and final
+; backing block are dead, and mlFinishRoot frees them once via
+; mlFreeListStateAndBacking; the pair cells themselves are not freed there
+; because the roots list now owns each once. The roots list is returned inside
+; the caller-owned 5-tuple and stored in ctx + 0 by mlCtxNew. Pair fields are
+; unowned source/argv slices and are never freed.
 (defn mlFinishRoot ((rootP i64) (rootL i64) (idirs i64)) i64
   (if (ior (icmpEq rootL 0) (icmpEq (mlEndsWithCstr rootP rootL (addrOf mlDotTalma)) 0))
       (mlDie 0 0 (addrOf mlErrRootSuffix) rootP rootL)
@@ -318,8 +343,21 @@
                 (let roots0 (listNew 8)
                   (let roots1 (listPush roots0 (mlPair rootP dirLen))
                     (let roots (mlAppendPairs roots1 idirs)
-                      (tuple rootP rootL (iadd rootP start) stemLen roots))))))))))
+                      (let _ (mlFreeListStateAndBacking idirs)
+                        (tuple rootP rootL (iadd rootP start) stemLen roots)))))))))))
 
+
+; Free a list state cell and its final backing block once without touching
+; element cells. Used for the include-dir list in mlFinishRoot after
+; mlAppendPairs has copied its pair pointers into the roots list; the pair
+; cells remain owned once by the roots list. listData is read once before the
+; backing free, then the state cell is freed; no list field is read after its
+; free.
+(defn mlFreeListStateAndBacking ((lst i64)) i64
+  (let data (listData lst)
+    (let _ (free data)
+      (let _ (free lst)
+        0))))
 
 (defn mlAppendPairs ((l1 i64) (l2 i64)) i64
   (mlAppendPairsGo l1 l2 0 (listLen l2)))
@@ -2141,16 +2179,42 @@
                 (let _ (free m)
                   (mlFreeModuleAllocRecordsGo order (iadd i 1) n)))))))))
 
+; Free each roots-list pair cell once by index without reading either pair
+; field. The root pair and every include-dir pair are fresh mlPair cells copied
+; by reference from the idirs list by mlAppendPairs; the idirs list state cell
+; and backing were already freed in mlFinishRoot, so each pair cell is freed
+; only through this roots-list walk. Pair fields are unowned source/argv slices
+; and are never freed here.
+(defn mlFreeRootPairsGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (mlFreeRootPairsGo lst (iadd i 1) n)))))
+
 ; Free the single context record after all loader reads and field captures.
+; ctx + 0 is the roots list. The last roots read is mlRootsToDetail or
+; mlSearchRoots during module loading/search, before mlValidateRootMain and
+; mlReleaseStoredRecords. Cleanup frees each roots-list pair cell once, then
+; reads listData and frees the roots final backing block, then frees the roots
+; list state cell, then frees the context record. No pair, roots list, or
+; context field is read after its free. The argc==1 stdin branch holds an empty
+; roots list from (listNew 4), so it frees zero pair cells and releases its
+; backing block and state cell.
 (defn mlFreeContextRecord ((ctx i64)) i64
-  (let _ (free ctx)
-    0))
+  (let roots (loadI64 ctx)
+    (let n (listLen roots)
+      (let _ (mlFreeRootPairsGo roots 0 n)
+        (let _ (mlFreeListStateAndBacking roots)
+          (let _ (free ctx)
+            0))))))
 
 ; Release the loader allocation records at the end of mlLoadProgram. The stored
 ; record cleanup must run first because it reads mod + 48, mod + 80, and ctx + 56;
-; module records are freed once through the order list, and the context record is
-; freed once after all module reads. No module, entry, or context field is read
-; after its cell is freed.
+; module records are freed once through the order list. Then mlFreeContextRecord
+; frees the roots-list pair cells, the roots list final backing block and state
+; cell, and the context record once after all module reads. No module, entry,
+; pair, list, or context field is read after its cell is freed.
 (defn mlReleaseAllocRecords ((ctx i64)) i64
   (let order (loadI64 (iadd ctx 16))
     (let _ (mlFreeModuleAllocRecordsGo order 0 (listLen order))

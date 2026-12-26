@@ -54,10 +54,10 @@ K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24b
 K11_OUTPUT_BYTES = 28336
 PARENT_SEED_SIZE = 1367066
 PARENT_SEED_SHA = "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce"
-CHILD_SEED_SIZE = 1368403
-CHILD_SEED_SHA = "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df"
+CHILD_SEED_SIZE = 1369806
+CHILD_SEED_SHA = "cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a"
 CHILD_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
-LOADER_SHA = "238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5"
+LOADER_SHA = "2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d"
 IMMUTABLE_FILE_PINS = {
     "tiers/talma_k13/frozen.clif": "ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a",
     "tiers/talma_k21/frozen.clif": "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
@@ -83,6 +83,9 @@ IMMUTABLE_FILE_PINS = {
     "tiers/talma_k40/frozen.clif": PARENT_SEED_SHA,
     "tiers/talma_k40/lib/cmp/loader.talma": "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
     "tiers/talma_k40/src/compiler.talma": CHILD_SRC_SHA,
+    "tiers/talma_k41/frozen.clif": "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df",
+    "tiers/talma_k41/lib/cmp/loader.talma": "238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5",
+    "tiers/talma_k41/src/compiler.talma": CHILD_SRC_SHA,
     "current/frozen.clif": CHILD_SEED_SHA,
     "current/src/compiler.talma": CHILD_SRC_SHA,
     "current/lib/cmp/loader.talma": LOADER_SHA,
@@ -112,55 +115,55 @@ PARENT_ROWS = (
     (0, 0), (0, 0), (0, 0), (0, 0), (195598, 5803184), (7372, 2062784),
 )
 CHILD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6634, 106144),
-    (0, 0), (0, 0), (0, 0), (0, 0), (195844, 5810360), (7356, 2043520),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6640, 106240),
+    (0, 0), (0, 0), (0, 0), (0, 0), (196112, 5817984), (7358, 2043648),
 )
 FAULT_SELF_ROWS = {
     "removed_pair_frees": (
-        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8279, 132464),
-        (0, 0), (0, 0), (0, 0), (0, 0), (195844, 5810360), (7356, 2043520),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8287, 132592),
+        (0, 0), (0, 0), (0, 0), (0, 0), (196112, 5817984), (7358, 2043648),
     ),
     "removed_list_frees": (
-        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6634, 106144),
-        (0, 0), (0, 0), (0, 0), (0, 0), (195864, 5810848), (7374, 2062912),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6640, 106240),
+        (0, 0), (0, 0), (0, 0), (0, 0), (196132, 5818472), (7376, 2063040),
     ),
     "removed_both": (
-        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8279, 132464),
-        (0, 0), (0, 0), (0, 0), (0, 0), (195864, 5810848), (7374, 2062912),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8287, 132592),
+        (0, 0), (0, 0), (0, 0), (0, 0), (196132, 5818472), (7376, 2063040),
     ),
 }
 FAULT_SELF_DELTAS = {
-    "removed_pair_frees": (1645, 26320),
+    "removed_pair_frees": (1647, 26352),
     "removed_list_frees": (38, 19880),
-    "removed_both": (1683, 46200),
+    "removed_both": (1685, 46232),
 }
 FAULT_CHANGED_ROWS = {
-    "removed_pair_frees": {SYM_PAIR: (1645, 26320)},
+    "removed_pair_frees": {SYM_PAIR: (1647, 26352)},
     "removed_list_frees": {
         SYM_LISTNEW: (20, 488), SYM_LISTGROW: (18, 19392),
     },
     "removed_both": {
-        SYM_PAIR: (1645, 26320),
+        SYM_PAIR: (1647, 26352),
         SYM_LISTNEW: (20, 488), SYM_LISTGROW: (18, 19392),
     },
 }
-PROBE_PER_CYCLE = (24, 632)
+PROBE_PER_CYCLE = (30, 840)
 PROBE_FAULT_DELTAS = {"removed_both": (24, 632)}
 STDIN_GOOD_ROWS = (
     (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0),
-    (0, 0), (0, 0), (0, 0), (0, 0), (2003, 61176), (41, 17088),
+    (0, 0), (0, 0), (0, 0), (0, 0), (2001, 61120), (41, 17088),
 )
 STDIN_FAULT_ROWS = {"removed_both": STDIN_GOOD_ROWS}
 STDIN_FAULT_DELTAS = {"removed_both": (0, 0)}
 STDIN_FAULT_CHANGED_ROWS = {"removed_both": {}}
 K9_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (127, 2032),
-    (0, 0), (0, 0), (0, 0), (0, 0), (5086, 148960), (72, 38784),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (125, 2000),
+    (0, 0), (0, 0), (0, 0), (0, 0), (5082, 148784), (72, 38784),
 )
 K9_FAULT_ROWS = {
     "removed_both": (
-        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (170, 2720),
-        (0, 0), (0, 0), (0, 0), (0, 0), (5088, 149008), (74, 39168),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (168, 2688),
+        (0, 0), (0, 0), (0, 0), (0, 0), (5084, 148832), (74, 39168),
     ),
 }
 K9_FAULT_DELTAS = {"removed_both": (47, 1120)}
@@ -170,13 +173,13 @@ K9_FAULT_CHANGED_ROWS = {
     },
 }
 K11_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (143, 2288),
-    (0, 0), (0, 0), (0, 0), (0, 0), (5354, 155312), (86, 39936),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (141, 2256),
+    (0, 0), (0, 0), (0, 0), (0, 0), (5350, 155136), (86, 39936),
 )
 K11_FAULT_ROWS = {
     "removed_both": (
-        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (193, 3088),
-        (0, 0), (0, 0), (0, 0), (0, 0), (5356, 155360), (88, 40448),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (191, 3056),
+        (0, 0), (0, 0), (0, 0), (0, 0), (5352, 155184), (88, 40448),
     ),
 }
 K11_FAULT_DELTAS = {"removed_both": (54, 1360)}
@@ -192,21 +195,21 @@ EXPECTED_HEAP_LINES = {
         "live_requested_bytes=81528928"
     ),
     "child": (
-        "malloc=2521020 free=33577 live=2487443 "
-        "requested_bytes=90680472 freed_requested_bytes=9043288 "
-        "live_requested_bytes=81637184"
+        "malloc=2527392 free=33603 live=2493789 "
+        "requested_bytes=90909336 freed_requested_bytes=9044104 "
+        "live_requested_bytes=81865232"
     ),
 }
 FAULT_SELF_TOTALS = {
-    "removed_pair_frees": "malloc=2521020 free=31932 live=2489088",
-    "removed_list_frees": "malloc=2521020 free=33539 live=2487481",
-    "removed_both": "malloc=2521020 free=31894 live=2489126",
+    "removed_pair_frees": "malloc=2527392 free=31956 live=2495436",
+    "removed_list_frees": "malloc=2527392 free=33565 live=2493827",
+    "removed_both": "malloc=2527392 free=31918 live=2495474",
 }
-K9_GOOD_TOTALS = "malloc=56284 free=639 live=55645 requested_bytes=2033864 freed_requested_bytes=244784 live_requested_bytes=1789080"
-K9_FAULT_TOTALS = "malloc=56284 free=592 live=55692 requested_bytes=2033864 freed_requested_bytes=243664 live_requested_bytes=1790200"
-K11_GOOD_TOTALS = "malloc=56540 free=720 live=55820 requested_bytes=2050208 freed_requested_bytes=247960 live_requested_bytes=1802248"
-K11_FAULT_TOTALS = "malloc=56540 free=666 live=55874 requested_bytes=2050208 freed_requested_bytes=246600 live_requested_bytes=1803608"
-STDIN_GOOD_TOTALS = "malloc=25914 free=112 live=25802 requested_bytes=913928 freed_requested_bytes=110520 live_requested_bytes=803408"
+K9_GOOD_TOTALS = "malloc=56284 free=645 live=55639 requested_bytes=2033864 freed_requested_bytes=244992 live_requested_bytes=1788872"
+K9_FAULT_TOTALS = "malloc=56284 free=598 live=55686 requested_bytes=2033864 freed_requested_bytes=243872 live_requested_bytes=1789992"
+K11_GOOD_TOTALS = "malloc=56540 free=726 live=55814 requested_bytes=2050208 freed_requested_bytes=248168 live_requested_bytes=1802040"
+K11_FAULT_TOTALS = "malloc=56540 free=672 live=55868 requested_bytes=2050208 freed_requested_bytes=246808 live_requested_bytes=1803400"
+STDIN_GOOD_TOTALS = "malloc=25914 free=114 live=25800 requested_bytes=913928 freed_requested_bytes=110576 live_requested_bytes=803352"
 STDIN_FAULT_TOTALS = STDIN_GOOD_TOTALS
 FAULT_DOUBLE_FREE_PIN = (19, 1)
 FAULT_BEFORE_READ_PIN = (19, 1)
@@ -830,8 +833,8 @@ def build_report(root, args, scratch):
             raise ReleaseError(f"{tag} unknown bucket nonzero")
     if parent_rows[5] != (8269, 132304):
         raise ReleaseError(f"parent mlPair row is {parent_rows[5]} expected (8269, 132304)")
-    if child_rows[5] != (6634, 106144):
-        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (6634, 106144)")
+    if child_rows[5] != (6640, 106240):
+        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (6640, 106240)")
 
     vg_pool = None
     vg_futs = {}
@@ -1282,8 +1285,8 @@ def build_report(root, args, scratch):
         f"child_source_sha256={CHILD_SRC_SHA} loader_sha256={LOADER_SHA} "
         f"{row_fields('parent_', parent_rows)} "
         f"{row_fields('child_', child_rows)} "
-        "release_blocks=1683 release_bytes=46200 "
-        "pair_cells_released=1645 pair_bytes=26320 "
+        "release_blocks=1685 release_bytes=46232 "
+        "pair_cells_released=1647 pair_bytes=26352 "
         "list_blocks_released=38 list_bytes=19880 "
         "list_new_blocks_released=20 list_new_bytes=488 "
         "list_grow_blocks_released=18 list_grow_bytes=19392 "
@@ -1292,7 +1295,7 @@ def build_report(root, args, scratch):
                           FAULT_SELF_DELTAS[name])
             for name in release_faults
         ) +
-        "fixed_per_cycle_release=24/632 fixed_removed_both_delta=24/632 "
+        "fixed_per_cycle_release=30/840 fixed_removed_both_delta=24/632 "
         f"{row_fields('k9_good_', _rows_of(gk9))} "
         f"{row_fields('k9_removed_both_', _rows_of(fk9))} "
         f"k9_release_delta={k9_delta[0]}/{k9_delta[1]} "
@@ -1349,8 +1352,8 @@ def build_report(root, args, scratch):
         "local_all_cleanup_isolated_by_faults=yes"
     )
     lines.append(
-        "ISOLATED removed_pair_frees=1645/26320 removed_list_frees=38/19880 "
-        "removed_both=1683/46200 full_release=1683/46200 "
+        "ISOLATED removed_pair_frees=1647/26352 removed_list_frees=38/19880 "
+        "removed_both=1685/46232 full_release=1685/46232 "
         "per_class_target=mlPair_listNew_listGrow emitted_clif_equals_current=yes "
         "no_other_caller_row_changed=yes "
         "removed_pair_frees_mlPair_only_changed_row=yes "
@@ -1389,7 +1392,7 @@ def build_report(root, args, scratch):
         f"parent_cycle6={parent_cycles[6]['malloc']}/{parent_cycles[6]['free']}/{parent_cycles[6]['live']} "
         f"parent_control_spread_kib={fixed['parent']['control_spread']} "
         f"child_control_spread_kib={fixed['child']['control_spread']} "
-        "per_cycle_release_blocks=24 per_cycle_release_bytes=632 "
+        "per_cycle_release_blocks=30 per_cycle_release_bytes=840 "
         "fixed_removed_both_delta=24/632 "
         "single_input_limitation=current_test_k14_select_probe_only "
         "file_path_exercised=yes stdin_control_only=yes k9_data_arm=yes "
@@ -1549,12 +1552,12 @@ def validate_report_text(text):
         f"output_bytes={EXPECTED_OUTPUT_BYTES}",
         f"stdin_output_sha256={STDIN_OUTPUT_SHA}",
         f"stdin_output_bytes={STDIN_OUTPUT_BYTES}",
-        "release_blocks=1683 release_bytes=46200",
-        "pair_cells_released=1645 pair_bytes=26320",
+        "release_blocks=1685 release_bytes=46232",
+        "pair_cells_released=1647 pair_bytes=26352",
         "list_blocks_released=38 list_bytes=19880",
         "list_new_blocks_released=20 list_new_bytes=488",
         "list_grow_blocks_released=18 list_grow_bytes=19392",
-        "fixed_per_cycle_release=24/632",
+        "fixed_per_cycle_release=30/840",
         "fixed_removed_both_delta=24/632",
         f"k9_output_sha256={K9_OUTPUT_SHA}",
         f"k9_output_bytes={K9_OUTPUT_BYTES}",
@@ -1663,11 +1666,11 @@ def validate_report_text(text):
     if src_line is None:
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
-        "parent_mlPair=8269/132304", "child_mlPair=6634/106144",
-        "parent_listNew=195598/5803184", "child_listNew=195844/5810360",
-        "parent_listGrow=7372/2062784", "child_listGrow=7356/2043520",
-        "mlPair_delta=-1635/-26160", "listNew_delta=246/7176",
-        "listGrow_delta=-16/-19264",
+        "parent_mlPair=8269/132304", "child_mlPair=6640/106240",
+        "parent_listNew=195598/5803184", "child_listNew=196112/5817984",
+        "parent_listGrow=7372/2062784", "child_listGrow=7358/2043648",
+        "mlPair_delta=-1629/-26064", "listNew_delta=514/14800",
+        "listGrow_delta=-14/-19136",
         "source_growth_explained=yes",
         "source_growth_reason=loader_local_pairs_cleanup_adds_loader_forms_and_releases_module_local_all_lists",
         "local_all_cleanup_isolated_by_faults=yes",
@@ -1678,8 +1681,8 @@ def validate_report_text(text):
     if iso_line is None:
         raise ReleaseError("report missing ISOLATED line")
     for token in (
-        "removed_pair_frees=1645/26320", "removed_list_frees=38/19880",
-        "removed_both=1683/46200", "full_release=1683/46200",
+        "removed_pair_frees=1647/26352", "removed_list_frees=38/19880",
+        "removed_both=1685/46232", "full_release=1685/46232",
         "per_class_target=mlPair_listNew_listGrow",
         "emitted_clif_equals_current=yes", "no_other_caller_row_changed=yes",
         "removed_pair_frees_mlPair_only_changed_row=yes",
@@ -1779,7 +1782,7 @@ def validate_report_text(text):
         "output_equality=yes", "zero_invalid_double_free=yes",
         "positive_allocation=yes", "series_identical=yes",
         "fault_per_cycle_malloc_equality=yes",
-        "per_cycle_release_blocks=24", "per_cycle_release_bytes=632",
+        "per_cycle_release_blocks=30", "per_cycle_release_bytes=840",
         "fixed_removed_both_delta=24/632",
     ):
         if token not in fixed_line:
@@ -1924,8 +1927,8 @@ def main():
         except (OSError, ReleaseError) as exc:
             print(f"K41 RELEASE FAIL: {exc}")
             return 1
-        print("K41 RELEASE OK: report_valid=yes release_blocks=1683 "
-              "release_bytes=46200 faults=5 fixed_delta=24/632 "
+        print("K41 RELEASE OK: report_valid=yes release_blocks=1685 "
+              "release_bytes=46232 faults=5 fixed_delta=30/840 "
               "k9_delta=47/1120 k11_delta=54/1360 stdin_delta=0/0 outcome=not_met")
         return 0
     root = pathlib.Path(args.root).resolve()

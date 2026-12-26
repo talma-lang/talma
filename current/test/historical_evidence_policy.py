@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, loader return tuple release, per-module localAll pair and list release, and talma_k39 measurement/docs record.
+"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, loader return tuple release, per-module localAll pair and list release, loader root and include-dir pair and list release, and talma_k39 measurement/docs record.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -597,11 +597,10 @@ def check_k38(root):
         fail("current/lib/cmp/loader.talma stdin context release ordering differs")
     helper_block = (
         loader[loader.index("(defn mlFreeEntryCellsGo"):loader.index("; Free each fresh mlPair cell")]
-        + loader[loader.index("; Free each module's localAll pair cells"):loader.index("; --- Entry point for the loader pass ---")]
+        + loader[loader.index("; Free each module's localAll pair cells"):loader.index("; Free each roots-list pair cell")]
     )
-    for allowed in ("(free e)", "(free m)", "(free ctx)"):
-        pass
-    if helper_block.count("(free e)") != 1 or helper_block.count("(free m)") != 1 or helper_block.count("(free ctx)") != 1:
+    ctx_helper = loader[loader.index("(defn mlFreeContextRecord"):loader.index("; Release the loader allocation records")]
+    if helper_block.count("(free e)") != 1 or helper_block.count("(free m)") != 1 or ctx_helper.count("(free ctx)") != 1:
         fail("current/lib/cmp/loader.talma alloc helper free counts differ")
     if any(bad in helper_block for bad in ("listData", "listState")):
         fail("current/lib/cmp/loader.talma alloc helper frees list storage")
@@ -723,6 +722,68 @@ K41_OWNERSHIP_SECTIONS = (
 )
 K41_LIVE_HEADING = '## talma_k41 per-module localAll pair and list release'
 K41_MULTI_HEADING = '## talma_k41 per-module localAll pair and list release multi-compile baseline'
+
+K42_CORE_TOKENS = (
+    'talma_k42', 'loader root and include-dir pair and list release',
+    'root and include-dir pair and list release', 'tiers/talma_k41/', 'copy identity 86/86',
+    '86 pinned sha256 rows', '95 retained tiers', '87 files', '1 changed compiler-source file',
+    '18 unchanged compiler source files', '19 compiler source files',
+    'current/lib/cmp/loader.talma',
+    '2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d',
+    '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/multi_compile_driver.talma',
+    '5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec',
+    'current/test/loader_root_pairs_release.py', 'K42 RELEASE OK', 'K42a', 'B-LOADER-ROOT-PAIRS',
+    'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py', '1368403',
+    'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df', '1369806',
+    'cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a', '1368408',
+    'd22489e6506be7ca5a79325245c24ce478abb8f4330eec4b5f0cc4a5839e6c41', 'clif_A != clif_B',
+    'clif_A == clif_B == clif_C == current/frozen.clif', 'mlPair', '6,634/106,144', '6,640/106,240',
+    'listNew', '195,844/5,810,360', '196,112/5,817,984', 'listGrow', '7,356/2,043,520',
+    '7,358/2,043,648', 'mlLoadProgram', '0/0', 'mlAlloc', 'stored rows remain 0/0', '6/208', '2/32',
+    '2/88', '6 blocks / 208 bytes', 'removed_pair_frees', 'removed_idirs_list_free',
+    'removed_roots_list_free', 'removed_all', 'double_free', 'before_read',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336', '2/1', '1/1',
+    '21/5', '30811/52', '0 errors from 0 contexts', '--leak-check=no', 'leak-check trigger',
+    'no leak cleanliness is claimed', 'single-input limitation',
+    'current/test/k14_select_probe.talma', 'current/test/k9_compiler_probe.talma',
+    'current/test/k11_inline_probe.talma', 'pre-cleanup snapshot', 'no post-cleanup snapshot',
+    '0.192757', '0.175919', '-8.74%', '+60996.36%', 'self-compile free',
+    'no compiler pass or translation rule changed', 'no non-free metric above 10%',
+    'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met', 'rows=79', 'closure:3',
+    'F049', 'F070', 'carried', 'F079', 'resolved', 'candidate 2 slice 2',
+    'non-escaping transient builders', 'escape analysis', 'explicitly deferred',
+    'remaining-debt note', 'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold', 'no CI timing assertion',
+    'no workload rerun in k42', 'k31 workload record preserved', 'root_pairs_ownership',
+    'mlFreeRootPairsGo', 'mlFreeListStateAndBacking', 'mlAppendPairs', 'mlParseCliArgs',
+    'mlFinishRoot', 'mlFreeContextRecord', 'mlEnvAdd', 'mlTypeParamEnvGo', 'mlPushCopy',
+    'raw_buf_list', 'raw_tuple_scratch', 'other_raw', 'transmutes', 'ctNameCell',
+)
+
+K42_OWNERSHIP_SECTIONS = (
+    '# talma_k42 loader root and include-dir pair and list release',
+    '## k42 scope and rotation',
+    '## k42 ownership and escape contract',
+    '## k42 fixed-point protocols',
+    '## k42 release evidence and fault isolation',
+    '## k42 valgrind, leak-check trigger, and instrument limits',
+    '## k42 compiler benchmark',
+    '## k42 outcome, findings, and falsifier',
+)
+K42_LIVE_HEADING = '## talma_k42 loader root and include-dir pair and list release'
+K42_MULTI_HEADING = '## talma_k42 loader root and include-dir pair and list release multi-compile baseline'
 
 K39_CORE_TOKENS = (
     'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
@@ -877,6 +938,56 @@ def check_k41(root):
         fail("current/lib/cmp/loader.talma localAll list backing freed after state cell")
 
 
+def check_k42(root):
+    record = read(root, RECORD)
+    for section in K42_OWNERSHIP_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"k42 ownership record section {section} count is {count} expected 1")
+    order = [record.index(section + "\n") for section in K42_OWNERSHIP_SECTIONS]
+    if order != sorted(order):
+        fail("k42 ownership record sections are not in order")
+    require_tokens("k42 ownership record", record, K42_CORE_TOKENS)
+    check_no_met_claim("k42 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K42_LIVE_HEADING + "\n") != 1:
+        fail("k42 live-heap heading count is not 1")
+    live_body = live[live.index(K42_LIVE_HEADING + "\n"):]
+    require_tokens("k42 live-heap record", live_body, K42_CORE_TOKENS)
+    check_no_met_claim("k42 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K42_MULTI_HEADING + "\n") != 1:
+        fail("k42 multi-compile heading count is not 1")
+    multi_body = multi[multi.index(K42_MULTI_HEADING + "\n"):]
+    require_tokens("k42 multi-compile record", multi_body, K42_CORE_TOKENS)
+    check_no_met_claim("k42 multi-compile record", multi_body)
+    loader = read(root, "current/lib/cmp/loader.talma")
+    for token in (
+        "(defn mlFreeListStateAndBacking ((lst i64)) i64",
+        "(defn mlFreeRootPairsGo ((lst i64) (i i64) (n i64)) i64",
+        "(let _ (mlFreeListStateAndBacking idirs)",
+        "(defn mlFreeContextRecord ((ctx i64)) i64",
+        "(let _ (mlFreeRootPairsGo roots 0 n)",
+        "(let _ (mlFreeListStateAndBacking roots)",
+        "(let _ (free ctx)",
+        "(defn mlReleaseAllocRecords ((ctx i64)) i64",
+    ):
+        if token not in loader:
+            fail(f"current/lib/cmp/loader.talma missing k42 root pair release shape: {token}")
+    finish = loader[loader.index("(defn mlFinishRoot"):loader.index("(defn mlAppendPairs")]
+    if finish.index("(mlAppendPairs roots1 idirs)") > finish.index("(mlFreeListStateAndBacking idirs)"):
+        fail("current/lib/cmp/loader.talma idirs list freed before mlAppendPairs copy")
+    if "(mlFreeLocalPairsList idirs)" in loader:
+        fail("current/lib/cmp/loader.talma frees pair cells through idirs list")
+    ctx_helper = loader[loader.index("(defn mlFreeContextRecord"):loader.index("; Release the loader allocation records")]
+    if ctx_helper.index("(mlFreeRootPairsGo roots 0 n)") > ctx_helper.index("(mlFreeListStateAndBacking roots)"):
+        fail("current/lib/cmp/loader.talma roots pairs freed after roots list state/backing")
+    if ctx_helper.index("(mlFreeListStateAndBacking roots)") > ctx_helper.index("(free ctx)"):
+        fail("current/lib/cmp/loader.talma roots list freed after context record")
+    if "(free e)" in ctx_helper:
+        fail("current/lib/cmp/loader.talma roots pair fields freed or read in context helper")
+
+
 def validate(root):
     check_k20_record(root)
     check_k20_sources(root)
@@ -890,7 +1001,8 @@ def validate(root):
     check_k39(root)
     check_k40(root)
     check_k41(root)
-    return 10
+    check_k42(root)
+    return 11
 
 
 def make_base(root):
@@ -994,6 +1106,19 @@ def self_test(root):
             t / "current" / "lib" / "cmp" / "loader.talma", "(defn mlFreeLocalPairsList ((lst i64)) i64",
             "(defn mlFreeLocalPairsListX ((lst i64)) i64"),
          "missing k41 localAll release shape"),
+        ("k42_ownership_missing_token", lambda t: replace_file(
+            t / RECORD, "6 blocks / 208 bytes", "6 blocks / 209 bytes"),
+         "k42 ownership record missing required token: 6 blocks / 208 bytes"),
+        ("k42_live_missing_token", lambda t: replace_file(
+            t / LIVE, "6 blocks / 208 bytes", "6 blocks / 209 bytes"),
+         "k42 live-heap record missing required token: 6 blocks / 208 bytes"),
+        ("k42_multi_missing_token", lambda t: replace_file(
+            t / "current" / "MULTI_COMPILE_BASELINE.md", "copy identity 86/86", "copy identity 86/87"),
+         "k42 multi-compile record missing required token: copy identity 86/86"),
+        ("k42_loader_missing_root_pairs", lambda t: replace_file(
+            t / "current" / "lib" / "cmp" / "loader.talma", "(defn mlFreeRootPairsGo ((lst i64) (i i64) (n i64)) i64",
+            "(defn mlFreeRootPairsGoX ((lst i64) (i i64) (n i64)) i64"),
+         "missing k42 root pair release shape"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
