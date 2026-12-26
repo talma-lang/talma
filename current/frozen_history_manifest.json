@@ -217,8 +217,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "00025af9b7db0fff04768394156d78f824ad09193bbc11e3b8ee18114d607af0",
-   "size": 67562,
+   "sha256": "596341ce8dc63cc860422523722da1f1945e113621d3a0ae52eac8048b2a9937",
+   "size": 67900,
    "tokens": [
     "# talma_k29 gate-cost reduction",
     "## k29 CI durations and timeouts",

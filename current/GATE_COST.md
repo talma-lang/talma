@@ -484,11 +484,11 @@ k38_local_sys_seconds=32.28
 k38_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session
 k38_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
 k38_expected_increment=one B-LOADER-ALLOC-RECORDS release runner step, one K38a certification step, inherited B-STORED-RECORDS steps with current-tree pins, and linear manifest growth for 83 new frozen files; no compiler build or historical release rerun for the manifest
-k38_ci_pr_check_observed_seconds=0
-k38_ci_pr_platform_arm64_observed_seconds=0
-k38_ci_conditions=GitHub Actions PR CI jobs check and platform-arm64 on the PR head, unchanged jobs commands runners and timeouts
-k38_ci_pr_check_steps=pending observation
-k38_ci_pr_platform_arm64_steps=pending observation
+k38_ci_pr_check_observed_seconds=610
+k38_ci_pr_platform_arm64_observed_seconds=94
+k38_ci_conditions=GitHub Actions PR CI run 51978183136 on head c70cd1771d341bb5018104938e5a8cf2d70b1ec0 success; unchanged jobs commands runners and timeouts; both jobs below timeouts with margin
+k38_ci_pr_check_steps=setup 1s, checkout 3s, classify 0s, static_docs 32s, cache 1s, toolchain 8s, build_assembler 28s, assembler_gate 86s, tier_gate 448s, post 1s, total 610s
+k38_ci_pr_platform_arm64_steps=setup 1s, checkout 1s, classify 0s, static_docs 28s, cache 2s, toolchain 5s, build_assembler 13s, assembler_gate 40s, platform_gate 0s, post 1s, total 94s
 k38_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
