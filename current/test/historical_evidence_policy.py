@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset and stored loader record release and loader allocation record release.
+"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, and talma_k39 measurement/docs record.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -603,6 +603,70 @@ def check_k38(root):
     if any(bad in helper_block for bad in ("listData", "listState")):
         fail("current/lib/cmp/loader.talma alloc helper frees list storage")
 
+K39_CORE_TOKENS = (
+    'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
+    'tiers/talma_k38/', 'copy identity 84/84', '84 pinned sha256 rows',
+    '92 retained tiers', '84 files', '0 changed compiler-source files',
+    '19 compiler source files', 'current/frozen.clif', '1366982',
+    'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    'no compiler source or seed change', 'no ownership release rung',
+    'performs no workload rerun', 'no compiler benchmark rerun', 'K39a', 'K38a',
+    'tiers/talma_k31/frozen.clif', '1360293',
+    '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa',
+    'not on the `talma_k39` or `talma_k38` seed',
+    'no later workload rerun through `talma_k39` exists',
+    '0.163000', '0.011635', '0.140291', '0.087715', '0.192703',
+    '1.77x', '1.22x', '2.81x', '0.96x', '0.75x', '0.82x', '1.04x', '0.89x', '0.74x',
+    '0.011309', '13.67x', '13.90x', '16384 40 802777',
+    'T-W1', 'T-W2', 'T-W3', 'T-W4', 'T-W5', 'T-D1', 'T-D2', 'T-D3',
+    'T-C3', 'T-C4', 'OUTCOME T-C3=not met', 'rows=79', 'closure:3',
+    'F049', 'F070', 'carried', 'F079', 'resolved',
+    'mlPair', '8,267/132,272', 'mlLoadProgram', '1/32',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion', 'no phase-2 tool claim',
+    'No new target is marked met', 'no target is changed',
+    'timing includes process start',
+    'cannot separate generation, parsing, scanning, or transformation phases',
+    'filesystem and page-cache sensitive', 'peak RSS includes loader/runtime',
+    'empty-process floor', 'output equality is checked with `cmp` before timing',
+    'T-W1` and `T-W2` remain met under their recorded thresholds while trailing C-O2 at 1.77x and 1.22x',
+    'T-W4` and `T-W5` beat C-O2 at 0.96x and 0.75x',
+    'T-W3` is not met at 0.140291 s with ratios 1.98x/2.81x',
+)
+
+K39_STATIC_RECORDS = (
+    "current/COMPILER_BENCHMARK.md",
+    "current/OWNERSHIP_RELEASE.md",
+    "current/LIVE_HEAP_CLASSIFICATION.md",
+    "current/MULTI_COMPILE_BASELINE.md",
+    "current/INVALID_READ_TRIAGE.md",
+)
+
+
+def check_k39(root):
+    progress = read(root, "docs/PERFORMANCE_PROGRESS.md")
+    require_tokens("k39 progress record", progress, K39_CORE_TOKENS)
+    check_no_met_claim("k39 progress record", progress)
+    findings = read(root, FINDINGS)
+    require_tokens("k39 findings record", findings, K39_CORE_TOKENS)
+    for rel in K39_STATIC_RECORDS:
+        cur = root / rel
+        parent = root / "tiers" / "talma_k38" / rel.removeprefix("current/")
+        if not cur.is_file() or not parent.is_file():
+            fail(f"k39 record missing: {rel}")
+        if cur.read_bytes() != parent.read_bytes():
+            label = {
+                "current/COMPILER_BENCHMARK.md": "k39 compiler benchmark record",
+                "current/OWNERSHIP_RELEASE.md": "k39 ownership record",
+                "current/LIVE_HEAP_CLASSIFICATION.md": "k39 live-heap record",
+                "current/MULTI_COMPILE_BASELINE.md": "k39 multi-compile record",
+                "current/INVALID_READ_TRIAGE.md": "k39 invalid-read record",
+            }[rel]
+            fail(f"{label} differs from tiers/talma_k38")
+
+
 def validate(root):
     check_k20_record(root)
     check_k20_sources(root)
@@ -613,7 +677,8 @@ def validate(root):
     check_manifest_fixed_records(root)
     check_k37(root)
     check_k38(root)
-    return 7
+    check_k39(root)
+    return 8
 
 
 def make_base(root):
@@ -623,6 +688,8 @@ def make_base(root):
             continue
         if entry.name == "current":
             shutil.copytree(entry, tmp / "current", symlinks=True)
+        elif entry.name == "docs":
+            shutil.copytree(entry, tmp / "docs", symlinks=True)
         elif entry.name == "tiers":
             tiers = tmp / "tiers"
             tiers.mkdir()
@@ -678,6 +745,15 @@ def self_test(root):
         ("k38_multi_delta", lambda t: replace_file(
             t / "current" / "MULTI_COMPILE_BASELINE.md", "24/1984", "24/1985"),
          "k38 multi-compile record missing required token"),
+        ("k39_progress_missing_token", lambda t: replace_file(
+            t / "docs" / "PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X"),
+         "k39 progress record missing required token: fresh k31 workload rerun"),
+        ("k39_compiler_record_changed", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
+            (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n"),
+         "k39 compiler benchmark record differs from tiers/talma_k38"),
+        ("k39_ownership_record_changed", lambda t: (t / "current" / "OWNERSHIP_RELEASE.md").write_bytes(
+            (t / "current" / "OWNERSHIP_RELEASE.md").read_bytes() + b"\n"),
+         "k39 ownership record differs from tiers/talma_k38"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)

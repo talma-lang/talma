@@ -1716,7 +1716,7 @@ RECORD_TOKENS = (
 FROZEN_RECORD_HASHES = {
     "arcs/closure/ARC-PROPOSAL.md": "3f98a657601d7d3051f2a004507555c41cad8b7ccea368b7d52e1c72612cff35",
     "arcs/closure/ARC-AMENDMENT.md": "8da9be3b5810c97dd612a0ec8127f767b4030b5c029828f8f3ebfd05f00879a8",
-    "benchmarks/workloads/RESULTS.md": "10240e074d43dfe69503d957e55c0a28915c2c01b3cf6e1eaa6b3261e3256d7e",
+    "benchmarks/workloads/RESULTS.md": "ed5bf3580ebc4c2f3675ec383af2594655f6d1c070b102f041951afecdafe316",
     "benchmarks/workloads/dir_walk/dir_walk.talma": "03d33bc1016518a0a165aa919c365e6b9808f50064741dd5e16fbbc0c68d2af7",
     "benchmarks/compiler/RESULTS.md": "4053e87d97bef6d9d24f1ada7e83c451981a4293b6ef0bdf82e3a482b67c793b",
 }
@@ -1765,6 +1765,39 @@ CLAIM_PATTERNS = (
     re.compile(r"(?i)\bmilestone\s+(?:is|was)\s+met\b"),
 )
 
+
+K39_CORE_TOKENS = (
+    'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
+    'tiers/talma_k38/', 'copy identity 84/84', '84 pinned sha256 rows',
+    '92 retained tiers', '84 files', '0 changed compiler-source files',
+    '19 compiler source files', 'current/frozen.clif', '1366982',
+    'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    'no compiler source or seed change', 'no ownership release rung',
+    'performs no workload rerun', 'no compiler benchmark rerun', 'K39a', 'K38a',
+    'tiers/talma_k31/frozen.clif', '1360293',
+    '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa',
+    'not on the `talma_k39` or `talma_k38` seed',
+    'no later workload rerun through `talma_k39` exists',
+    '0.163000', '0.011635', '0.140291', '0.087715', '0.192703',
+    '1.77x', '1.22x', '2.81x', '0.96x', '0.75x', '0.82x', '1.04x', '0.89x', '0.74x',
+    '0.011309', '13.67x', '13.90x', '16384 40 802777',
+    'T-W1', 'T-W2', 'T-W3', 'T-W4', 'T-W5', 'T-D1', 'T-D2', 'T-D3',
+    'T-C3', 'T-C4', 'OUTCOME T-C3=not met', 'rows=79', 'closure:3',
+    'F049', 'F070', 'carried', 'F079', 'resolved',
+    'mlPair', '8,267/132,272', 'mlLoadProgram', '1/32',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion', 'no phase-2 tool claim',
+    'No new target is marked met', 'no target is changed',
+    'timing includes process start',
+    'cannot separate generation, parsing, scanning, or transformation phases',
+    'filesystem and page-cache sensitive', 'peak RSS includes loader/runtime',
+    'empty-process floor', 'output equality is checked with `cmp` before timing',
+    'T-W1` and `T-W2` remain met under their recorded thresholds while trailing C-O2 at 1.77x and 1.22x',
+    'T-W4` and `T-W5` beat C-O2 at 0.96x and 0.75x',
+    'T-W3` is not met at 0.140291 s with ratios 1.98x/2.81x',
+)
 
 def fail(message):
     print(f"MILESTONE POLICY FAIL: {message}")
@@ -1888,6 +1921,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K28_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K29_MILESTONE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K30_MILESTONE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K39_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -1914,6 +1948,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K28_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K29_BASELINE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K30_BASELINE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K39_CORE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -1940,6 +1975,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K28_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K29_PROGRESS_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K30_PROGRESS_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K39_CORE_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")

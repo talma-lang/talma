@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# talma_k38 active gate: current behavioral regression suite, current-tier certification,
+# talma_k39 active gate: current behavioral regression suite, current-tier certification,
 # frozen-history manifest audit, and consolidated live policy suite.
-# Historical per-tier K1a-K37d arms are retired; their replacements are recorded in
+# Historical per-tier K1a-K38d arms are retired; their replacements are recorded in
 # current/GATE_ARCHITECTURE.md and their frozen scripts remain in the retained tiers.
 set -euo pipefail
 
@@ -28176,60 +28176,60 @@ if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/g1_recover.out" || grep -Fq
 info "(B-GATE-MECH) serial/parallel replay, child failure propagation, and policy cache partial recovery accepted with fire-on-fault arms ok"
 ok
 
-k38_exact_list_check() { # $1=tree dir
+k39_exact_list_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 84 ] || { echo "K38 CURRENT FILES FAIL: count=$count expected 84" >&2; return 1; }
-  [ -f "$tree/test/loader_stored_records_release.py" ] || { echo "K38 CURRENT FILES FAIL: missing stored capability release test" >&2; return 1; }
-  [ -f "$tree/test/loader_alloc_records_release.py" ] || { echo "K38 CURRENT FILES FAIL: missing alloc capability release test" >&2; return 1; }
-  for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k35_release_policy.py; do
-    [ ! -e "$tree/test/$retired" ] || { echo "K38 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
+  [ "$count" -eq 84 ] || { echo "K39 CURRENT FILES FAIL: count=$count expected 84" >&2; return 1; }
+  [ -f "$tree/test/loader_stored_records_release.py" ] || { echo "K39 CURRENT FILES FAIL: missing stored capability release test" >&2; return 1; }
+  [ -f "$tree/test/loader_alloc_records_release.py" ] || { echo "K39 CURRENT FILES FAIL: missing alloc capability release test" >&2; return 1; }
+  for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k38_release.py k38_release_policy.py k35_release_policy.py; do
+    [ ! -e "$tree/test/$retired" ] || { echo "K39 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
   done
   return 0
 }
 
-step "(K38a) current-tier certification: rotation copy identity, current file list, loader-only source change, seed change, immediate-parent fixed point, fire-on-fault arms"
-PARENT="$REPO/tiers/talma_k37"
-[ -d "$PARENT" ] || fail "(K38a) missing rotation copy tiers/talma_k37"
+step "(K39a) current-tier certification: rotation copy identity, current file list, unchanged compiler source and seed, immediate-parent fixed point, fire-on-fault arms"
+PARENT="$REPO/tiers/talma_k38"
+[ -d "$PARENT" ] || fail "(K39a) missing rotation copy tiers/talma_k38"
 PARENT_FILES=$(find -L "$PARENT" -type f | wc -l | tr -d ' ')
-[ "$PARENT_FILES" -eq 83 ] || fail "(K38a) rotation copy file count is $PARENT_FILES expected 83"
-k38_parent_identity_check() { # $1 parent tree
+[ "$PARENT_FILES" -eq 84 ] || fail "(K39a) rotation copy file count is $PARENT_FILES expected 84"
+k39_parent_identity_check() { # $1 parent tree
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 83 ] || { echo "K38 PARENT IDENTITY FAIL: file count $count expected 83" >&2; return 1; }
-  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K38 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
-  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK38PARENT'
+  [ "$count" -eq 84 ] || { echo "K39 PARENT IDENTITY FAIL: file count $count expected 84" >&2; return 1; }
+  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K39 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
+  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK39PARENT'
 import hashlib, json, pathlib, stat, sys
 tree = pathlib.Path(sys.argv[1])
 manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k37"), None)
+entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k38"), None)
 if entry is None:
-    print("K38 PARENT IDENTITY FAIL: manifest missing talma_k37 entry", file=sys.stderr)
+    print("K39 PARENT IDENTITY FAIL: manifest missing talma_k38 entry", file=sys.stderr)
     sys.exit(1)
 expected = {f["path"]: f for f in entry["files"]}
 actual = {p.relative_to(tree).as_posix(): p for p in tree.rglob("*") if p.is_file()}
 if set(actual) != set(expected):
-    print("K38 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
+    print("K39 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
     sys.exit(1)
 for rel, p in sorted(actual.items()):
     f = expected[rel]
     if p.stat().st_size != f["size"] or hashlib.sha256(p.read_bytes()).hexdigest() != f["sha256"]:
-        print(f"K38 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
+        print(f"K39 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
         sys.exit(1)
     mode = f"{stat.S_IMODE(p.stat().st_mode):04o}"
     if mode != f["mode"]:
-        print(f"K38 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
+        print(f"K39 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
         sys.exit(1)
-PYK38PARENT
+PYK39PARENT
   rc=$?
   [ "$rc" -eq 0 ] || return 1
   return 0
 }
-k38_parent_identity_check "$PARENT" || fail "(K38a) rotation copy identity positive failed"
-k38_current_identity_check() { # $1 current tree
+k39_parent_identity_check "$PARENT" || fail "(K39a) rotation copy identity positive failed"
+k39_current_identity_check() { # $1 current tree
   local cur=$1 rel got total=0 mods
   mods=$(find -L "$cur/lib/cmp" -maxdepth 1 -type f -name '*.talma' | wc -l | tr -d ' ')
-  [ "$mods" -eq 18 ] || { echo "K38 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
+  [ "$mods" -eq 18 ] || { echo "K39 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
   for pair in \
     src/compiler.talma=b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c \
     lib/cmp/base.talma=bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 \
@@ -28252,81 +28252,76 @@ k38_current_identity_check() { # $1 current tree
     lib/cmp/unroll.talma=ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5; do
     rel=${pair%%=*}; want=${pair#*=}; total=$((total+1))
     got=$(sha256sum "$cur/$rel" | awk '{print $1}')
-    [ "$got" = "$want" ] || { echo "K38 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
-    if [ "$rel" = "lib/cmp/loader.talma" ]; then
-      ! cmp -s "$cur/$rel" "$REPO/tiers/talma_k37/$rel" || { echo "K38 IDENTITY FAIL: loader.talma did not change from parent" >&2; return 1; }
-      [ "$(sha256sum "$REPO/tiers/talma_k37/$rel" | awk '{print $1}')" = "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a" ] || { echo "K38 IDENTITY FAIL: parent loader pin differs" >&2; return 1; }
-    else
-      cmp -s "$cur/$rel" "$REPO/tiers/talma_k37/$rel" || { echo "K38 IDENTITY FAIL: changed compiler source $rel; only loader.talma may change" >&2; return 1; }
-    fi
+    [ "$got" = "$want" ] || { echo "K39 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
+    cmp -s "$cur/$rel" "$REPO/tiers/talma_k38/$rel" || { echo "K39 IDENTITY FAIL: changed compiler source $rel; no compiler source change is allowed" >&2; return 1; }
   done
-  [ "$total" -eq 19 ] || { echo "K38 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
-  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k37/frozen.clif" && { echo "K38 IDENTITY FAIL: current seed unchanged from parent" >&2; return 1; }
+  [ "$total" -eq 19 ] || { echo "K39 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
+  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k38/frozen.clif" || { echo "K39 IDENTITY FAIL: current seed differs from parent" >&2; return 1; }
   got=$(sha256sum "$cur/frozen.clif" | awk '{print $1}')
-  [ "$got" = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae" ] || { echo "K38 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
-  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1366982 ] || { echo "K38 IDENTITY FAIL: current seed size differs" >&2; return 1; }
-  [ "$(sha256sum "$REPO/tiers/talma_k37/frozen.clif" | awk '{print $1}')" = "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e" ] || { echo "K38 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
+  [ "$got" = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae" ] || { echo "K39 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
+  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1366982 ] || { echo "K39 IDENTITY FAIL: current seed size differs" >&2; return 1; }
+  [ "$(sha256sum "$REPO/tiers/talma_k38/frozen.clif" | awk '{print $1}')" = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae" ] || { echo "K39 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
   return 0
 }
-k38_current_identity_check "$REPO/current" || fail "(K38a) current compiler source/seed identity positive failed"
-k38_exact_list_check "$REPO/current" || fail "(K38a) current file list positive failed"
-k38_ip_check() { if ! cmp -s "$1" "$2"; then echo "K38 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
-seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k38_P" || fail "(K38a) parent k37 compiler build failed"
-"$SCRATCH/k38_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k38_ip_clif_A" 2>"$SCRATCH/k38_ip_A.err" || fail "(K38a) parent k37 emit failed: $(head -1 "$SCRATCH/k38_ip_A.err")"
-seed_bin_cached "$SCRATCH/k38_ip_clif_A" "$SCRATCH/k38_A" || fail "(K38a) immediate-parent A build failed"
-"$SCRATCH/k38_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k38_ip_clif_B" 2>"$SCRATCH/k38_ip_B.err" || fail "(K38a) A emit failed: $(head -1 "$SCRATCH/k38_ip_B.err")"
-seed_bin_cached "$SCRATCH/k38_ip_clif_B" "$SCRATCH/k38_B" || fail "(K38a) immediate-parent B build failed"
-"$SCRATCH/k38_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k38_ip_clif_C" 2>"$SCRATCH/k38_ip_C.err" || fail "(K38a) B emit failed: $(head -1 "$SCRATCH/k38_ip_C.err")"
-k38_ip_check "$SCRATCH/k38_ip_clif_A" "$SCRATCH/k38_ip_clif_B" || fail "(K38a) immediate-parent clif_A == clif_B fixed point failed"
-k38_ip_check "$SCRATCH/k38_ip_clif_B" "$SCRATCH/k38_ip_clif_C" || fail "(K38a) immediate-parent clif_B == clif_C fixed point failed"
-cmp -s "$SCRATCH/k38_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K38a) immediate-parent clif_B differs from current/frozen.clif"
+k39_current_identity_check "$REPO/current" || fail "(K39a) current compiler source/seed identity positive failed"
+k39_exact_list_check "$REPO/current" || fail "(K39a) current file list positive failed"
+k39_ip_check() { if ! cmp -s "$1" "$2"; then echo "K39 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
+seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k39_P" || fail "(K39a) parent k38 compiler build failed"
+"$SCRATCH/k39_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k39_ip_clif_A" 2>"$SCRATCH/k39_ip_A.err" || fail "(K39a) parent k38 emit failed: $(head -1 "$SCRATCH/k39_ip_A.err")"
+seed_bin_cached "$SCRATCH/k39_ip_clif_A" "$SCRATCH/k39_A" || fail "(K39a) immediate-parent A build failed"
+"$SCRATCH/k39_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k39_ip_clif_B" 2>"$SCRATCH/k39_ip_B.err" || fail "(K39a) A emit failed: $(head -1 "$SCRATCH/k39_ip_B.err")"
+seed_bin_cached "$SCRATCH/k39_ip_clif_B" "$SCRATCH/k39_B" || fail "(K39a) immediate-parent B build failed"
+"$SCRATCH/k39_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k39_ip_clif_C" 2>"$SCRATCH/k39_ip_C.err" || fail "(K39a) B emit failed: $(head -1 "$SCRATCH/k39_ip_C.err")"
+k39_ip_check "$SCRATCH/k39_ip_clif_A" "$SCRATCH/k39_ip_clif_B" || fail "(K39a) immediate-parent clif_A == clif_B fixed point failed"
+k39_ip_check "$SCRATCH/k39_ip_clif_B" "$SCRATCH/k39_ip_clif_C" || fail "(K39a) immediate-parent clif_B == clif_C fixed point failed"
+cmp -s "$SCRATCH/k39_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K39a) immediate-parent clif_B differs from current/frozen.clif"
 for tag in A B C; do
-  sz=$(wc -c < "$SCRATCH/k38_ip_clif_$tag" | tr -d ' ')
-  sh=$(sha256sum "$SCRATCH/k38_ip_clif_$tag" | awk '{print $1}')
-  [ "$sz" -eq 1366982 ] || fail "(K38a) immediate-parent clif_$tag size is $sz expected 1366982"
-  [ "$sh" = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae" ] || fail "(K38a) immediate-parent clif_$tag sha256 is $sh"
+  sz=$(wc -c < "$SCRATCH/k39_ip_clif_$tag" | tr -d ' ')
+  sh=$(sha256sum "$SCRATCH/k39_ip_clif_$tag" | awk '{print $1}')
+  [ "$sz" -eq 1366982 ] || fail "(K39a) immediate-parent clif_$tag size is $sz expected 1366982"
+  [ "$sh" = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae" ] || fail "(K39a) immediate-parent clif_$tag sha256 is $sh"
 done
-k38afaults=0
-cp "$SCRATCH/k38_ip_clif_A" "$SCRATCH/k38_fault_ab.clif"; printf '\n' >> "$SCRATCH/k38_fault_ab.clif"
-set +e; k38_ip_check "$SCRATCH/k38_ip_clif_A" "$SCRATCH/k38_fault_ab.clif" > "$SCRATCH/k38_fault_ab.out" 2>&1; k38f_ab=$?; set -e
-[ "$k38f_ab" -ne 0 ] || fail "(K38a fault immediate_parent_mismatch) accepted clif_A != clif_B"
-grep -Fq 'K38 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k38_fault_ab.out" || fail "(K38a fault immediate_parent_mismatch) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_cur_seed"; mkdir -p "$SCRATCH/k38_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k38_cur_seed/"; printf '\n' >> "$SCRATCH/k38_cur_seed/frozen.clif"
-set +e; k38_current_identity_check "$SCRATCH/k38_cur_seed" > "$SCRATCH/k38_cur_seed.out" 2>&1; k38f_seed=$?; set -e
-[ "$k38f_seed" -ne 0 ] || fail "(K38a fault changed_seed_byte) passed changed seed"
-grep -Fq 'current seed' "$SCRATCH/k38_cur_seed.out" || fail "(K38a fault changed_seed_byte) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_cur_src"; mkdir -p "$SCRATCH/k38_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k38_cur_src/"; printf '\n' >> "$SCRATCH/k38_cur_src/lib/cmp/data.talma"
-set +e; k38_current_identity_check "$SCRATCH/k38_cur_src" > "$SCRATCH/k38_cur_src.out" 2>&1; k38f_src=$?; set -e
-[ "$k38f_src" -ne 0 ] || fail "(K38a fault changed_source) passed changed compiler source"
-grep -Fq 'K38 IDENTITY FAIL' "$SCRATCH/k38_cur_src.out" || fail "(K38a fault changed_source) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_cur_extra"; mkdir -p "$SCRATCH/k38_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k38_cur_extra/"; printf 'extra\n' > "$SCRATCH/k38_cur_extra/extra.txt"
-set +e; k38_exact_list_check "$SCRATCH/k38_cur_extra" > "$SCRATCH/k38_cur_extra.out" 2>&1; k38f_extra=$?; set -e
-[ "$k38f_extra" -ne 0 ] || fail "(K38a fault current_extra_file) passed extra current file"
-grep -Fq 'K38 CURRENT FILES FAIL' "$SCRATCH/k38_cur_extra.out" || fail "(K38a fault current_extra_file) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_cur_missing"; mkdir -p "$SCRATCH/k38_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k38_cur_missing/"; rm -f "$SCRATCH/k38_cur_missing/test/current_tier_policy.py"
-set +e; k38_exact_list_check "$SCRATCH/k38_cur_missing" > "$SCRATCH/k38_cur_missing.out" 2>&1; k38f_missing=$?; set -e
-[ "$k38f_missing" -ne 0 ] || fail "(K38a fault current_missing_file) passed missing current file"
-grep -Fq 'K38 CURRENT FILES FAIL' "$SCRATCH/k38_cur_missing.out" || fail "(K38a fault current_missing_file) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_parent_mode"; cp -a "$PARENT" "$SCRATCH/k38_parent_mode"; chmod 644 "$SCRATCH/k38_parent_mode/check-step.sh"
-set +e; k38_parent_identity_check "$SCRATCH/k38_parent_mode" > "$SCRATCH/k38_parent_mode.out" 2>&1; k38f_mode=$?; set -e
-[ "$k38f_mode" -ne 0 ] || fail "(K38a fault rotation_copy_mode) passed changed rotation copy mode"
-grep -Fq 'executable modes not preserved' "$SCRATCH/k38_parent_mode.out" || fail "(K38a fault rotation_copy_mode) missing diagnostic"
-k38afaults=$((k38afaults+1))
-rm -rf "$SCRATCH/k38_parent_hash"; cp -a "$PARENT" "$SCRATCH/k38_parent_hash"; printf '\n' >> "$SCRATCH/k38_parent_hash/PROPOSAL.md"
-set +e; k38_parent_identity_check "$SCRATCH/k38_parent_hash" > "$SCRATCH/k38_parent_hash.out" 2>&1; k38f_hash=$?; set -e
-[ "$k38f_hash" -ne 0 ] || fail "(K38a fault rotation_copy_changed) passed changed rotation copy bytes"
-grep -Fq 'K38 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k38_parent_hash.out" || fail "(K38a fault rotation_copy_changed) missing diagnostic"
-k38afaults=$((k38afaults+1))
-[ "$k38afaults" -eq 7 ] || fail "(K38a) fault count is $k38afaults expected 7"
-info "(K38a) rotation tiers/talma_k37 83/83 manifest-backed copy identity; current exact 84-file list including loader_stored_records_release.py and loader_alloc_records_release.py; 18 compiler source files byte-identical to talma_k37 with only loader.talma changed; seed 1366982 bytes sha256 dd2808ac...; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k38afaults fault arms rejected ok"
+k39afaults=0
+cp "$SCRATCH/k39_ip_clif_A" "$SCRATCH/k39_fault_ab.clif"; printf '\n' >> "$SCRATCH/k39_fault_ab.clif"
+set +e; k39_ip_check "$SCRATCH/k39_ip_clif_A" "$SCRATCH/k39_fault_ab.clif" > "$SCRATCH/k39_fault_ab.out" 2>&1; k39f_ab=$?; set -e
+[ "$k39f_ab" -ne 0 ] || fail "(K39a fault immediate_parent_mismatch) accepted clif_A != clif_B"
+grep -Fq 'K39 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k39_fault_ab.out" || fail "(K39a fault immediate_parent_mismatch) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_cur_seed"; mkdir -p "$SCRATCH/k39_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k39_cur_seed/"; printf '\n' >> "$SCRATCH/k39_cur_seed/frozen.clif"
+set +e; k39_current_identity_check "$SCRATCH/k39_cur_seed" > "$SCRATCH/k39_cur_seed.out" 2>&1; k39f_seed=$?; set -e
+[ "$k39f_seed" -ne 0 ] || fail "(K39a fault changed_seed_byte) passed changed seed"
+grep -Fq 'current seed' "$SCRATCH/k39_cur_seed.out" || fail "(K39a fault changed_seed_byte) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_cur_src"; mkdir -p "$SCRATCH/k39_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k39_cur_src/"; printf '\n' >> "$SCRATCH/k39_cur_src/lib/cmp/data.talma"
+set +e; k39_current_identity_check "$SCRATCH/k39_cur_src" > "$SCRATCH/k39_cur_src.out" 2>&1; k39f_src=$?; set -e
+[ "$k39f_src" -ne 0 ] || fail "(K39a fault changed_source) passed changed compiler source"
+grep -Fq 'K39 IDENTITY FAIL' "$SCRATCH/k39_cur_src.out" || fail "(K39a fault changed_source) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_cur_extra"; mkdir -p "$SCRATCH/k39_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k39_cur_extra/"; printf 'extra\n' > "$SCRATCH/k39_cur_extra/extra.txt"
+set +e; k39_exact_list_check "$SCRATCH/k39_cur_extra" > "$SCRATCH/k39_cur_extra.out" 2>&1; k39f_extra=$?; set -e
+[ "$k39f_extra" -ne 0 ] || fail "(K39a fault current_extra_file) passed extra current file"
+grep -Fq 'K39 CURRENT FILES FAIL' "$SCRATCH/k39_cur_extra.out" || fail "(K39a fault current_extra_file) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_cur_missing"; mkdir -p "$SCRATCH/k39_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k39_cur_missing/"; rm -f "$SCRATCH/k39_cur_missing/test/current_tier_policy.py"
+set +e; k39_exact_list_check "$SCRATCH/k39_cur_missing" > "$SCRATCH/k39_cur_missing.out" 2>&1; k39f_missing=$?; set -e
+[ "$k39f_missing" -ne 0 ] || fail "(K39a fault current_missing_file) passed missing current file"
+grep -Fq 'K39 CURRENT FILES FAIL' "$SCRATCH/k39_cur_missing.out" || fail "(K39a fault current_missing_file) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_parent_mode"; cp -a "$PARENT" "$SCRATCH/k39_parent_mode"; chmod 644 "$SCRATCH/k39_parent_mode/check-step.sh"
+set +e; k39_parent_identity_check "$SCRATCH/k39_parent_mode" > "$SCRATCH/k39_parent_mode.out" 2>&1; k39f_mode=$?; set -e
+[ "$k39f_mode" -ne 0 ] || fail "(K39a fault rotation_copy_mode) passed changed rotation copy mode"
+grep -Fq 'executable modes not preserved' "$SCRATCH/k39_parent_mode.out" || fail "(K39a fault rotation_copy_mode) missing diagnostic"
+k39afaults=$((k39afaults+1))
+rm -rf "$SCRATCH/k39_parent_hash"; cp -a "$PARENT" "$SCRATCH/k39_parent_hash"; printf '\n' >> "$SCRATCH/k39_parent_hash/PROPOSAL.md"
+set +e; k39_parent_identity_check "$SCRATCH/k39_parent_hash" > "$SCRATCH/k39_parent_hash.out" 2>&1; k39f_hash=$?; set -e
+[ "$k39f_hash" -ne 0 ] || fail "(K39a fault rotation_copy_changed) passed changed rotation copy bytes"
+grep -Fq 'K39 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k39_parent_hash.out" || fail "(K39a fault rotation_copy_changed) missing diagnostic"
+k39afaults=$((k39afaults+1))
+[ "$k39afaults" -eq 7 ] || fail "(K39a) fault count is $k39afaults expected 7"
+info "(K39a) rotation tiers/talma_k38 84/84 manifest-backed copy identity; current exact 84-file list; all 19 compiler source files and current/frozen.clif byte-identical to talma_k38 with no compiler source or seed change; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k39afaults fault arms rejected ok"
 ok
 
 step "(Z1) active gate summary"
-info "active gate: behavioral regression suite + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K38a current-tier certification; no historical per-tier release rerun"
+info "active gate: behavioral regression suite + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K39a current-tier certification; no historical per-tier release rerun"
 ok
 

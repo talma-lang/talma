@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k38 tier.
+"""Root hygiene checker for the talma_k39 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37", "talma_k38",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -1637,6 +1637,39 @@ K38_CORE_TOKENS = (
     'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
 )
 
+K39_CORE_TOKENS = (
+    'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
+    'tiers/talma_k38/', 'copy identity 84/84', '84 pinned sha256 rows',
+    '92 retained tiers', '84 files', '0 changed compiler-source files',
+    '19 compiler source files', 'current/frozen.clif', '1366982',
+    'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    'no compiler source or seed change', 'no ownership release rung',
+    'performs no workload rerun', 'no compiler benchmark rerun', 'K39a', 'K38a',
+    'tiers/talma_k31/frozen.clif', '1360293',
+    '7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa',
+    'not on the `talma_k39` or `talma_k38` seed',
+    'no later workload rerun through `talma_k39` exists',
+    '0.163000', '0.011635', '0.140291', '0.087715', '0.192703',
+    '1.77x', '1.22x', '2.81x', '0.96x', '0.75x', '0.82x', '1.04x', '0.89x', '0.74x',
+    '0.011309', '13.67x', '13.90x', '16384 40 802777',
+    'T-W1', 'T-W2', 'T-W3', 'T-W4', 'T-W5', 'T-D1', 'T-D2', 'T-D3',
+    'T-C3', 'T-C4', 'OUTCOME T-C3=not met', 'rows=79', 'closure:3',
+    'F049', 'F070', 'carried', 'F079', 'resolved',
+    'mlPair', '8,267/132,272', 'mlLoadProgram', '1/32',
+    'candidate 2 slice 2', 'explicitly deferred',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion', 'no phase-2 tool claim',
+    'No new target is marked met', 'no target is changed',
+    'timing includes process start',
+    'cannot separate generation, parsing, scanning, or transformation phases',
+    'filesystem and page-cache sensitive', 'peak RSS includes loader/runtime',
+    'empty-process floor', 'output equality is checked with `cmp` before timing',
+    'T-W1` and `T-W2` remain met under their recorded thresholds while trailing C-O2 at 1.77x and 1.22x',
+    'T-W4` and `T-W5` beat C-O2 at 0.96x and 0.75x',
+    'T-W3` is not met at 0.140291 s with ratios 1.98x/2.81x',
+)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -1710,6 +1743,9 @@ def main():
         if token not in readme:
             fail(f"README missing required token: {token}")
     for token in K38_CORE_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+    for token in K39_CORE_TOKENS:
         if token not in readme:
             fail(f"README missing required token: {token}")
 

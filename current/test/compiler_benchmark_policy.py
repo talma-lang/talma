@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k38 tier.
+"""Static compiler benchmark record policy checker for the talma_k39 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -608,6 +608,33 @@ def main():
     for pattern in THRESHOLD_PATTERNS:
         if pattern.search(record):
             fail("COMPILER_BENCHMARK carries a numeric timing threshold or wall-clock pass/fail rule")
+
+    k38 = root / "tiers" / "talma_k38"
+    if not k38.is_dir():
+        fail("k39 check missing retained tiers/talma_k38")
+    for rel in compiler_rels + ["frozen.clif"]:
+        cur_path = root / "current" / rel
+        par_path = k38 / rel
+        try:
+            if cur_path.read_bytes() != par_path.read_bytes():
+                fail(f"k39 compiler source or seed differs from tiers/talma_k38/{rel}")
+        except OSError as exc:
+            fail(f"cannot compare k39 source/seed identity for {rel}: {exc}")
+    cur_record = root / "current" / "COMPILER_BENCHMARK.md"
+    par_record = k38 / "COMPILER_BENCHMARK.md"
+    try:
+        if cur_record.read_bytes() != par_record.read_bytes():
+            fail("k39 compiler benchmark record differs from tiers/talma_k38")
+    except OSError as exc:
+        fail(f"cannot compare k39 compiler benchmark record: {exc}")
+    progress = read(root, "docs/PERFORMANCE_PROGRESS.md")
+    for token in (
+        "talma_k39", "measurement and docs tier", "no compiler benchmark rerun",
+        "fresh k31 workload rerun", "tiers/talma_k31/frozen.clif",
+        "7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa",
+    ):
+        if token not in progress:
+            fail(f"docs/PERFORMANCE_PROGRESS.md k39 compiler benchmark record missing token: {token}")
 
     print(
         "COMPILER BENCHMARK POLICY OK: "
