@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k36 tier.
+"""Static documentation policy checker for the talma_k37 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k36"
-README_RETAINED_TIER_COUNT = 89
+README_CURRENT_TIER = "talma_k37"
+README_RETAINED_TIER_COUNT = 90
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -2842,6 +2842,42 @@ K36_CORE_TOKENS = (
     'rows=79', 'closure:3', 'OUTCOME T-C3=not met',
 )
 K36_DOC_TOKENS = K36_CORE_TOKENS
+K37_CORE_TOKENS = (
+    'talma_k37', 'stored loader record tuple cell release', 'tiers/talma_k36/',
+    'copy identity 82/82', '82 pinned sha256 rows', '90 retained tiers', '83 files',
+    '1 changed compiler-source file', '18 unchanged compiler source files',
+    '19 compiler source files', 'current/lib/cmp/loader.talma',
+    '78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a',
+    'f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f',
+    'current/test/loader_stored_records_release.py', 'K37 RELEASE OK', 'K37a', 'B-STORED-RECORDS',
+    'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    '1364180', '1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e', '1361698',
+    '9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd', '454/14528', '23/368',
+    '9/216', '486/15112', '6/120', '32/840', '31/816', 'mlCollectExportNamesGo',
+    'mlCollectExternName', 'mlMergeExternForm', 'mlFreeStoredCellsGo', 'mlFreeStoredCells',
+    'mlFreeModuleStoredCellsGo', 'mlReleaseStoredRecords', '2503394', '18512', '2484882',
+    '90085344', '7950640', '82134704', '2508929', '19031', '2489898', '90264696', '7966712',
+    '82297984', '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336', '1/1', '2270/5',
+    '21/5', '30811/52', '3/48', '3/72', '0.188478', '0.170555', '-9.51%', '+34501.82%',
+    'self-compile free', 'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met',
+    'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved', 'candidate 2 slice 2',
+    'non-escaping transient builders', 'escape analysis', 'explicitly deferred',
+    'remaining-debt note', 'candidate 3 root-drop implementation has not started',
+    'single-input limitation', 'current/test/k14_select_probe.talma',
+    'fault_per_cycle_malloc_equality=yes', 'leak-check trigger', '--leak-check=no',
+    'stale element pointers', '`raw_buf_list` process-lifetime owner contract',
+    'no timing threshold', 'no CI timing assertion',
+    'no compiler pass or translation rule changed', 'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json', 'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py', 'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py', 'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
+)
+K37_DOC_TOKENS = K37_CORE_TOKENS
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3162,6 +3198,7 @@ def main():
             require_tokens(label, text, K34_DOC_TOKENS)
             require_tokens(label, text, K35_DOC_TOKENS)
             require_tokens(label, text, K36_DOC_TOKENS)
+            require_tokens(label, text, K37_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3176,6 +3213,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K34_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K35_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K36_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K37_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3260,6 +3298,7 @@ def main():
         f"k34_doc_tokens={len(K34_DOC_TOKENS)} "
         f"k35_doc_tokens={len(K35_DOC_TOKENS)} "
         f"k36_doc_tokens={len(K36_DOC_TOKENS)} "
+        f"k37_doc_tokens={len(K37_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

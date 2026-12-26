@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Active gate-cost and CI-preservation policy for the talma_k36 reset.
+
+Replaces the retired k29_gate_cost_policy checks with live checks: the k29
+gate-cost record sections and timing arithmetic, the inherited CI jobs,
+timeouts, runners, commands and non-timing constraints, and the current k36
+gate-architecture gate-cost record. Reads static files only; --self-test
+executes fire-on-fault arms in a temporary tree.
+"""
+
+import argparse
+import math
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+
+RECORD = "current/GATE_COST.md"
+CI_REL = ".github/workflows/ci.yml"
+K29_SECTIONS = (
+    "## k29 scope and rotation",
+    "## k29 mechanisms",
+    "## k29 local baseline and final timing",
+    "## k29 per-step timing table",
+    "## k29 projection arithmetic",
+    "## k29 CI durations and timeouts",
+    "## k29 mechanism evidence and fire-on-fault arms",
+    "## k29 instrument, conditions, and non-claims",
+)
+K29_TOKENS = (
+    "talma_k29", "tiers/talma_k28/", "copy identity 88/88",
+    "88 pinned sha256 rows", "82 retained tiers", "90 files",
+    "0 changed compiler-source files", "unchanged seed",
+    "current/GATE_COST.md", "current/test/k29_gate_cost_policy.py",
+    "GATE COST POLICY OK", "K29a", "K29b", "K29c", "K29d",
+    "1360245", "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7",
+    "1358847", "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5",
+    "current/lib/cmp/loader.talma",
+    "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728",
+    "19 compiler source files", "18 `current/lib/cmp/*.talma` modules",
+    "17 `current/lib/cmp/*.talma` modules",
+    "warm assembler target reuse", "bounded parallel release-runner group",
+    "validated heap and multi-compile cache", "immutable-report Valgrind pin reuse",
+    "no compiler pass or translation rule changed", "timing record only",
+    "no timing threshold", "no CI timing assertion", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved", "T-C3 is not met",
+    "no target is marked met", "instrument=/usr/bin/time -p",
+    "command=bash current/check-step.sh", "before_real=", "after_real=",
+    "reduction_seconds=", "projected_check_seconds=",
+    "baseline_check_seconds=1139", "2.3", "ceil",
+    "projection_below_1020=yes", "projection_below_960=yes",
+    "check_ci_observed_seconds=", "platform_arm64_ci_observed_seconds=",
+    "host=", "session=", "conditions=", "instrument_limits=",
+    "serial", "byte-identical", "child failure propagation",
+    "cache hit", "cache miss", "stale", "poison", "concurrency-safe",
+    "immutable-report", "scratch manifest", "warm target",
+    "no timing pass/fail threshold", "not a pass/fail threshold",
+    "O5b", "K24c", "K25c", "K26c", "K27c", "K28c",
+)
+CHANGED_ARMS = ("O5b", "K21c", "K22c", "K23c", "K24c", "K25c", "K26c", "K27c", "K28c")
+EXPECTED_TIMEOUTS = {"check": "20", "platform-arm64": "15"}
+EXPECTED_RUNNERS = {"check": "ubuntu-latest", "platform-arm64": "ubuntu-24.04-arm"}
+REQUIRED_CI_RUNS = (
+    "bash current/check-docs.sh",
+    "bash assembler/check-step.sh",
+    "bash current/check-step.sh",
+    "bash tiers/talma_o6/check-platform.sh",
+    "cargo build --release --locked --manifest-path assembler/Cargo.toml",
+)
+CI_FORBIDDEN = (
+    "continue-on-error", "qemu", "emulat", "cross-compil", "perf_counter",
+    "date +%s", "wall-clock", "wall clock", "timing", "elapsed", "threshold",
+    "pass/fail", "SECONDS",
+)
+K36_HEADING = "## k36 gate architecture and gate-cost record"
+K36_TOKENS = (
+    "talma_k36", "gate architecture tier", "tiers/talma_k35/",
+    "copy identity 102/102", "102 pinned sha256 rows", "89 retained tiers",
+    "82 files", "0 changed compiler-source files", "19 compiler source files",
+    "current/GATE_ARCHITECTURE.md", "current/frozen_history_manifest.json",
+    "current/test/frozen_history_audit.py", "current/test/gate_policy_suite.py",
+    "current/test/gate_architecture_policy.py", "current/test/current_tier_policy.py",
+    "current/test/historical_evidence_policy.py", "current/test/gate_cost_policy.py",
+    "current/test/build_frozen_history_manifest.py", "K36a", "B-GATE-MECH",
+    "current behavioral regression suite", "no compiler source or seed changed",
+    "no ownership release rung", "no compiler pass or translation rule changed",
+    "no timing threshold", "no CI timing assertion", "F049", "F070", "carried",
+    "F079", "resolved", "rows=79", "closure:3", "OUTCOME T-C3=not met",
+)
+MET_CLAIM_PATTERN = re.compile(
+    r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+    r"|\bT-C3\s*=\s*met\b|\bT-C3\s+met\b"
+)
+
+
+class PolicyError(Exception):
+    pass
+
+
+def fail(message):
+    raise PolicyError(message)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def normalize(text):
+    return re.sub(r"\s+", " ", text)
+
+
+def require_tokens(label, text, tokens):
+    norm = normalize(text)
+    for token in tokens:
+        if normalize(token) not in norm:
+            fail(f"{label} missing required token: {token}")
+
+
+def check_k29(root):
+    record = read(root, RECORD)
+    positions = []
+    for section in K29_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"gate-cost record section {section} count is {count} expected 1")
+        positions.append(record.index(section + "\n"))
+    if positions != sorted(positions):
+        fail("gate-cost record sections are not in required order")
+    require_tokens("current/GATE_COST.md k29", record, K29_TOKENS)
+
+    def field(name):
+        match = re.search(rf"(?m)^{re.escape(name)}=(.+)$", record)
+        if not match:
+            fail(f"missing measurement field: {name}")
+        return match.group(1).strip()
+
+    try:
+        before = float(field("before_real"))
+        after = float(field("after_real"))
+        reduction = float(field("reduction_seconds"))
+        projected = int(field("projected_check_seconds"))
+        baseline_check = int(field("baseline_check_seconds"))
+    except ValueError as exc:
+        fail(f"malformed measurement field: {exc}")
+    if baseline_check != 1139:
+        fail(f"baseline_check_seconds is {baseline_check} expected 1139")
+    expected_reduction = before - after
+    if abs(reduction - expected_reduction) > 0.02:
+        fail(f"reduction_seconds {reduction} differs from before_real - after_real {expected_reduction:.2f}")
+    if reduction <= 0:
+        fail("false reduction claim: after_real is not below before_real")
+    expected_projected = baseline_check + math.ceil((after - before) * 2.3)
+    if projected != expected_projected:
+        fail(f"projected_check_seconds {projected} differs from 1139 + ceil(d * 2.3) {expected_projected}")
+    if projected >= 1020:
+        fail(f"projected check {projected} is not strictly below 1020")
+    if "projection_below_1020=yes" not in record:
+        fail("missing projection_below_1020=yes claim")
+    claims_below_960 = "projection_below_960=yes" in record
+    if claims_below_960 != (projected < 960):
+        fail("projection_below_960 claim differs from arithmetic")
+    rows = {}
+    for line in record.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4 or cells[0] in ("step", "---"):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_]+", cells[0]):
+            continue
+        try:
+            b = float(cells[1])
+            a = float(cells[2])
+        except ValueError:
+            continue
+        rows[cells[0]] = (b, a)
+    for tag in CHANGED_ARMS:
+        if tag not in rows:
+            fail(f"per-step timing table missing arm: {tag}")
+        b, a = rows[tag]
+        if b <= 0 or a < 0:
+            fail(f"per-step timing values invalid for {tag}")
+    for tag in ("K21c_K23c_group", "K24c_K26c_group"):
+        if tag not in rows:
+            fail(f"per-step timing table missing group row: {tag}")
+        b, a = rows[tag]
+        if a >= b:
+            fail(f"bounded parallel group {tag} shows no measured reduction")
+    if rows["O5b"][1] >= rows["O5b"][0]:
+        fail("O5b warm target reuse shows no measured reduction")
+    for label in ("host=", "session=", "conditions=", "instrument_limits="):
+        if not re.search(rf"(?m)^{re.escape(label)}\S", record):
+            fail(f"record missing non-empty {label} field")
+    for label in ("check_ci_observed_seconds=", "platform_arm64_ci_observed_seconds="):
+        if not re.search(rf"(?m)^{re.escape(label)}\d+(\.\d+)?\s*$", record):
+            fail(f"record missing CI duration field {label}")
+
+
+def check_ci(root):
+    ci = read(root, CI_REL)
+    for token in CI_FORBIDDEN:
+        if token.lower() in ci.lower():
+            fail(f"CI workflow carries forbidden timing/fault token: {token}")
+    for job, timeout in EXPECTED_TIMEOUTS.items():
+        match = re.search(rf"(?m)^  {re.escape(job)}:\n((?:    .*\n|[^ ].*\n)*)", ci)
+        if not match:
+            fail(f"CI workflow missing required job: {job}")
+        block = match.group(1)
+        tm = re.search(r"(?m)^    timeout-minutes: (\S+)\s*$", block)
+        if not tm:
+            fail(f"CI job {job} missing timeout-minutes")
+        if tm.group(1) != timeout:
+            fail(f"CI job {job} timeout-minutes is {tm.group(1)} expected {timeout}")
+        rm = re.search(r"(?m)^    runs-on: (\S+)\s*$", block)
+        if not rm or rm.group(1) != EXPECTED_RUNNERS[job]:
+            fail(f"CI job {job} runner differs from {EXPECTED_RUNNERS[job]}")
+    for run in REQUIRED_CI_RUNS:
+        if f"run: {run}" not in ci:
+            fail(f"CI workflow missing required run command: {run}")
+    if re.search(r"(?im)^\s*[^#]*\b(?:if|then|while)\b[^\n]*(?:\$SECONDS|date \+%s|perf_counter|elapsed)", ci):
+        fail("CI workflow carries a timing pass/fail threshold expression")
+
+
+def check_k36(root):
+    record = read(root, RECORD)
+    count = record.count(K36_HEADING + "\n")
+    if count != 1:
+        fail(f"k36 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K36_HEADING + "\n"):]
+    require_tokens("current/GATE_COST.md k36", record, K36_TOKENS)
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k36 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+def validate(root):
+    check_k29(root)
+    check_ci(root)
+    check_k36(root)
+    return len(K29_SECTIONS)
+
+
+def make_base(root):
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-gate-cost-policy-"))
+    for entry in root.iterdir():
+        if entry.name == ".git":
+            continue
+        if entry.name == "current":
+            shutil.copytree(entry, tmp / "current", symlinks=True)
+        elif entry.name == ".github":
+            (tmp / ".github" / "workflows").mkdir(parents=True)
+            shutil.copy2(entry / "workflows" / "ci.yml", tmp / ".github" / "workflows" / "ci.yml")
+        else:
+            (tmp / entry.name).symlink_to(entry)
+    return tmp
+
+
+def replace_file(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    if old not in text:
+        fail(f"self-test mutation target missing in {path.name}: {old}")
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def self_test(root):
+    faults = [
+        ("k29_section_missing", lambda t: replace_file(
+            t / RECORD, "## k29 scope and rotation\n", "## k29 scope\n"),
+         "gate-cost record section"),
+        ("k29_false_reduction", lambda t: replace_file(
+            t / RECORD, "reduction_seconds=86.88", "reduction_seconds=99.99"),
+         "reduction_seconds"),
+        ("ci_timeout_changed", lambda t: replace_file(
+            t / ".github" / "workflows" / "ci.yml", "timeout-minutes: 20", "timeout-minutes: 19"),
+         "timeout-minutes is 19 expected 20"),
+        ("k36_missing_token", lambda t: replace_file(
+            t / RECORD, "B-GATE-MECH", "G-OLD"),
+         "current/GATE_COST.md k36 missing required token: B-GATE-MECH"),
+    ]
+    for name, mutate, expect in faults:
+        tmp = make_base(root)
+        try:
+            mutate(tmp)
+            try:
+                validate(tmp)
+            except PolicyError as exc:
+                if expect not in str(exc):
+                    fail(f"self-test {name} diagnostic differs: {exc}")
+            else:
+                fail(f"self-test {name} passed mutated tree")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return len(faults)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        if args.self_test:
+            faults = self_test(root)
+            print(f"GATE COST POLICY SELFTEST OK: faults={faults}")
+            return
+        sections = validate(root)
+        print(
+            "GATE COST POLICY OK: "
+            f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok rows=79 closure=3 t_c3=not_met"
+        )
+    except PolicyError as exc:
+        print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

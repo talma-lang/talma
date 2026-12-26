@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k28 mlTryReadZ result-tuple release tier.
+"""Static and report policy checker for the talma_k37 stored loader record release tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -64,7 +64,24 @@ BASELINE_SECTIONS = (
     "## talma_k26 borrow-signature list release multi-compile baseline",
     "## talma_k27 readAll tuple release multi-compile baseline",
     "## talma_k28 mlTryReadZ tuple release multi-compile baseline",
+    "## talma_k37 stored loader record tuple cell release multi-compile baseline",
 )
+K37_BASELINE_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK",
+    "1364180", "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "6/120", "0/0", "3/48", "3/72",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790", "16491",
+    "zero invalid free and zero double free", "series_identical=yes",
+    "fault_per_cycle_malloc_equality=yes", "OUTCOME T-C3=not met",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "candidate 2 slice 2", "candidate 3 root-drop implementation has not started",
+    "no timing threshold", "no CI timing assertion",
+)
+
 K22_BASELINE_TOKENS = (
     "talma_k22", "talma_k21", "tiers/talma_k21/", "copy identity 73/73",
     "73 pinned sha256 rows", "75 retained tiers", "76 files",
@@ -406,6 +423,7 @@ def check_static(root):
     require_tokens(BASELINE, baseline, K26_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K27_BASELINE_TOKENS)
     require_tokens(BASELINE, baseline, K28_BASELINE_TOKENS)
+    require_tokens(BASELINE, baseline, K37_BASELINE_TOKENS)
     k22 = root / "tiers" / "talma_k22"
     k23 = root / "tiers" / "talma_k23"
     k24 = root / "tiers" / "talma_k24"

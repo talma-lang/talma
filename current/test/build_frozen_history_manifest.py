@@ -48,7 +48,7 @@ CHAIN_ORDER = (
     "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24",
     "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29",
     "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34",
-    "talma_k35",
+    "talma_k35", "talma_k36",
 )
 TOKEN_MARKERS = ("TOKEN", "SECTIONS", "HEADINGS", "TITLE")
 
