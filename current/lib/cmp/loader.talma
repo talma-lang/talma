@@ -255,11 +255,20 @@
           (if (icmpEq seenTarget 1)
               (mlDie 0 0 (addrOf mlErrTargetNoRoot) 0 0)
               (mlDie 0 0 (addrOf mlErrINoRoot) 0 0))
-          (let (rp rl ridP ridL roots) (mlFinishRoot rootP rootL idirs)
-            (let ctx (mlCtxNew roots rp rl ridP ridL)
-              (let _ (storeI64 targetP (iadd ctx 80))
-                (let _ (storeI64 targetL (iadd ctx 88))
-                  ctx)))))
+          (let fr (mlFinishRoot rootP rootL idirs)
+            (let rp (getField fr 0)
+              (let rl (getField fr 1)
+                (let ridP (getField fr 2)
+                  (let ridL (getField fr 3)
+                    (let roots (getField fr 4)
+                      ; caller-owns-return: fr is a fresh raw 5-tuple from
+                      ; mlFinishRoot; copy fields 0 through 4 and free the cell
+                      ; once before mlCtxNew.
+                      (let _ (free fr)
+                        (let ctx (mlCtxNew roots rp rl ridP ridL)
+                          (let _ (storeI64 targetP (iadd ctx 80))
+                            (let _ (storeI64 targetL (iadd ctx 88))
+                              ctx)))))))))))
       (let arg (mlArgAt argv i)
         (let al (cstrLen arg)
           (if (iand (icmpGt al 0) (icmpEq (loadI8 arg) 45))
@@ -293,6 +302,9 @@
 ; Validate root path, derive root identity, and build roots list:
 ; root-containing-directory first, then -I directories in command-line order.
 ; Returns (rootP rootL rootIdP rootIdL rootsList) as a 5-tuple.
+; caller-owns-return: mlFinishRoot returns a fresh raw 5-tuple
+; (rootP rootL rootIdP rootIdL rootsList) cell; the caller copies all five
+; scalar fields and frees the cell once.
 (defn mlFinishRoot ((rootP i64) (rootL i64) (idirs i64)) i64
   (if (ior (icmpEq rootL 0) (icmpEq (mlEndsWithCstr rootP rootL (addrOf mlDotTalma)) 0))
       (mlDie 0 0 (addrOf mlErrRootSuffix) rootP rootL)
@@ -489,6 +501,8 @@
             (mlFindModByIdentityGo mods idP idL (iadd i 1) n)))))
 
 
+; caller-owns-return: mlExtractUsePath returns a fresh raw 2-tuple (pointer,
+; length) cell; the caller copies both scalar fields and frees the cell once.
 (defn mlExtractUsePath ((form i64)) i64
   (if (icmpNe (sListCount form) 2)
       (mlDie (sLine form) (sCol form) (addrOf mlErrBadUse) 0 0)
@@ -502,6 +516,8 @@
                     (tuple p l))))))))
 
 
+; caller-owns-return: mlExternNameOf returns a fresh raw 2-tuple (pointer,
+; length) cell; each caller copies both scalar fields and frees the cell once.
 (defn mlExternNameOf ((form i64)) i64
   (if (icmpNe (sListCount form) 4)
       (mlDie (sLine form) (sCol form) (addrOf mlErrBadExtern) 0 0)
@@ -534,9 +550,14 @@
 
 
 (defn mlCollectExternName ((mod i64) (form i64)) i64
-  (let (np nl) (mlExternNameOf form)
-    (let _ (storeI64 (listPush (loadI64 (iadd mod 80)) (tuple np nl)) (iadd mod 80))
-      np)))
+  ; caller-owns-return: en is a fresh raw 2-tuple from mlExternNameOf; copy both
+  ; scalar fields, free the cell once, and store a separate (tuple np nl).
+  (let en (mlExternNameOf form)
+    (let np (getField en 0)
+      (let nl (getField en 1)
+        (let _ (free en)
+          (let _ (storeI64 (listPush (loadI64 (iadd mod 80)) (tuple np nl)) (iadd mod 80))
+            np))))))
 
 
 (defn mlScanModuleForms ((ctx i64) (mod i64) (forms i64) (stack i64) (i i64) (n i64)) i64
@@ -545,14 +566,20 @@
       (let _ (mlDiagSetMod mod)
         (let form (listGet forms i)
           (if (icmpEq (isFormNamed form (addrOf mlKwUse)) 1)
-              (let (idP idL) (mlExtractUsePath form)
-                (let dep (mlFindModByIdentity (loadI64 (iadd mod 40)) idP idL)
-                  (if (icmpNe dep 0)
-                      (mlScanModuleForms ctx mod forms stack (iadd i 1) n)
-                      (let dep2 (mlLoadModule ctx idP idL 0 0 form stack 0)
-                        (let _ (storeI64 (listPush (loadI64 (iadd mod 40)) dep2) (iadd mod 40))
-                          (let _ (storeI64 (listPush (loadI64 (iadd mod 88)) form) (iadd mod 88))
-                            (mlScanModuleForms ctx mod forms stack (iadd i 1) n)))))))
+              (let up (mlExtractUsePath form)
+                (let idP (getField up 0)
+                  (let idL (getField up 1)
+                    ; caller-owns-return: up is a fresh raw 2-tuple from
+                    ; mlExtractUsePath; copy both scalar fields and free the
+                    ; cell once before mlFindModByIdentity.
+                    (let _ (free up)
+                      (let dep (mlFindModByIdentity (loadI64 (iadd mod 40)) idP idL)
+                        (if (icmpNe dep 0)
+                            (mlScanModuleForms ctx mod forms stack (iadd i 1) n)
+                            (let dep2 (mlLoadModule ctx idP idL 0 0 form stack 0)
+                              (let _ (storeI64 (listPush (loadI64 (iadd mod 40)) dep2) (iadd mod 40))
+                                (let _ (storeI64 (listPush (loadI64 (iadd mod 88)) form) (iadd mod 88))
+                                  (mlScanModuleForms ctx mod forms stack (iadd i 1) n))))))))))
               (if (icmpEq (isFormNamed form (addrOf mlKwExport)) 1)
                   (let _ (mlCollectExportNames mod form)
                     (mlScanModuleForms ctx mod forms stack (iadd i 1) n))
@@ -998,24 +1025,32 @@
               (mlExportDataUnit mod rootE line col (iadd i 1) n))))))
 
 
+; caller-owns-return: mlBuildExportMap allocates a fresh raw 2-tuple per loop
+; iteration; copy both scalar fields and free the cell once before line/column
+; reads and the mlDie/mlNsFindType/mlAddExportEntry path.
 (defn mlBuildExportMap ((mod i64) (exports i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
       (let item (listGet exports i)
-        (let (np nl) (tuple (getField item 0) (getField item 1))
-          (let line (getField item 2)
-            (let col (getField item 3)
-              (if (iand (icmpEq (loadI64 (iadd mod 96)) 0)
-                        (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
-                  (mlDie line col (addrOf mlErrNonRootMain) np nl)
-                  (let e (mlNsFindType mod np nl)
-                    (if (icmpEq e 0)
-                        (mlDie line col (addrOf mlErrUnknownExport) np nl)
-                        (let _ (if (icmpEq (loadI64 (iadd e 48)) 2)
-                                    (mlExportDataUnit mod e line col 0
-                                      (listLen (loadI64 (iadd mod 56))))
-                                    (mlAddExportEntry mod e line col))
-                          (mlBuildExportMap mod exports (iadd i 1) n)))))))))))
+        ; caller-owns-return: ep is the fresh raw 2-tuple for this iteration;
+        ; copy both scalar fields and free the cell once before line/column reads.
+        (let ep (tuple (getField item 0) (getField item 1))
+          (let np (getField ep 0)
+            (let nl (getField ep 1)
+              (let _ (free ep)
+                (let line (getField item 2)
+                  (let col (getField item 3)
+                    (if (iand (icmpEq (loadI64 (iadd mod 96)) 0)
+                              (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
+                        (mlDie line col (addrOf mlErrNonRootMain) np nl)
+                        (let e (mlNsFindType mod np nl)
+                          (if (icmpEq e 0)
+                              (mlDie line col (addrOf mlErrUnknownExport) np nl)
+                              (let _ (if (icmpEq (loadI64 (iadd e 48)) 2)
+                                          (mlExportDataUnit mod e line col 0
+                                            (listLen (loadI64 (iadd mod 56))))
+                                          (mlAddExportEntry mod e line col))
+                                (mlBuildExportMap mod exports (iadd i 1) n))))))))))))))
 
 
 (defn mlBuildModuleMapping ((ctx i64) (mod i64)) i64
@@ -1716,22 +1751,25 @@
 ; --- Extern rewriting, signature comparison, and dedup ---
 
 (defn mlRewriteExternForm ((mod i64) (ctx i64) (form i64)) i64
-  (let _ (mlExternNameOf form)
-    (let nameE (formItem form 1)
-      (let paramsE (formItem form 2)
-        ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
-        ; scalar fields and free the cell once before use.
-        (let res (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
-          (let params2 (getField res 0)
-            (let env2 (getField res 1)
-              (let _ (free res)
-                (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) (listNew 4))
-                  (let acc (listNew 4)
-                    (let a1 (listPush acc (loadI64 (sListItems form)))
-                      (let a2 (listPush a1 nameE)
-                        (let a3 (listPush a2 params2)
-                          (let a4 (listPush a3 ret2)
-                            (makeSList (sLine form) (sCol form) a4)))))))))))))))
+  ; caller-owns-return: en is a fresh raw 2-tuple from mlExternNameOf discarded
+  ; after validation; free the cell once immediately before the rewrite path.
+  (let en (mlExternNameOf form)
+    (let _ (free en)
+      (let nameE (formItem form 1)
+        (let paramsE (formItem form 2)
+          ; result is a caller-owned raw 2-tuple from mlRewriteParams: copy both
+          ; scalar fields and free the cell once before use.
+          (let res (mlRewriteParams mod ctx paramsE (listNew 4) (listNew 4))
+            (let params2 (getField res 0)
+              (let env2 (getField res 1)
+                (let _ (free res)
+                  (let ret2 (mlRewriteTypeExpr mod ctx (formItem form 3) (listNew 4))
+                    (let acc (listNew 4)
+                      (let a1 (listPush acc (loadI64 (sListItems form)))
+                        (let a2 (listPush a1 nameE)
+                          (let a3 (listPush a2 params2)
+                            (let a4 (listPush a3 ret2)
+                              (makeSList (sLine form) (sCol form) a4))))))))))))))))
 
 
 (defn mlSurfaceEqList ((a i64) (b i64) (i i64) (n i64)) i64
@@ -1812,20 +1850,26 @@
 
 
 (defn mlMergeExternForm ((ctx i64) (mod i64) (form i64)) i64
-  (let (np nl) (mlExternNameOf form)
-    (let old (mlExtTableFind (loadI64 (iadd ctx 56)) np nl)
-      (if (icmpEq old 0)
-          (let _ (storeI64
-                   (listPush (loadI64 (iadd ctx 56)) (tuple np nl form))
-                   (iadd ctx 56))
-            (let _ (storeI64
-                     (listPush (loadI64 (iadd ctx 64)) form)
-                     (iadd ctx 64))
-              0))
-          (if (icmpEq (mlExternSigsEqual old form) 1)
-              0
-              (mlDie (sLine form) (sCol form)
-                     (addrOf mlErrExternConflict) np nl))))))
+  ; caller-owns-return: en is a fresh raw 2-tuple from mlExternNameOf; copy both
+  ; scalar fields and free the cell once before mlExtTableFind; the stored
+  ; (tuple np nl form) is separate.
+  (let en (mlExternNameOf form)
+    (let np (getField en 0)
+      (let nl (getField en 1)
+        (let _ (free en)
+          (let old (mlExtTableFind (loadI64 (iadd ctx 56)) np nl)
+            (if (icmpEq old 0)
+                (let _ (storeI64
+                         (listPush (loadI64 (iadd ctx 56)) (tuple np nl form))
+                         (iadd ctx 56))
+                  (let _ (storeI64
+                           (listPush (loadI64 (iadd ctx 64)) form)
+                           (iadd ctx 64))
+                    0))
+                (if (icmpEq (mlExternSigsEqual old form) 1)
+                    0
+                    (mlDie (sLine form) (sCol form)
+                           (addrOf mlErrExternConflict) np nl)))))))))
 
 
 (defn mlCollectExternsModule ((ctx i64) (mod i64) (forms i64) (i i64) (n i64)) i64

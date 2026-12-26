@@ -24,7 +24,7 @@ FINDINGS = "docs/FINDINGS.md"
 
 K28_FILE_COUNT = 88
 CURRENT_FILE_COUNT = 90
-RETAINED_TIER_COUNT = 87
+RETAINED_TIER_COUNT = 88
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 SEED_SIZE = 1360245
@@ -679,7 +679,7 @@ def main():
         return 1
     print(
         "K29 GATE COST POLICY OK: "
-        f"tiers/talma_k28=88/88 pins=88 retained_tiers=87 current={current_count} "
+        f"tiers/talma_k28=88/88 pins=88 retained_tiers=88 current={current_count} "
         f"changed_sources=0 seed=1360245 before_real={before:.2f} "
         f"after_real={after:.2f} reduction={reduction:.2f} "
         f"projected_check={projected} rows=79 closure=3 "
