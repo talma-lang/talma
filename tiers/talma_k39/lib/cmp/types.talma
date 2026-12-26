@@ -1,0 +1,986 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(export CallConv CoreType DataEntry DefnEntry FnEntry FnSig Program Surface Term Token Type caseBody caseCell caseTag dataFind dataKnown emitFieldBase emitLayout fnFind fnKnown fnSigToFnType freeVtEntries layoutA4 pNl pNp pTy param prependClosureParam readFieldBase sCol sLine sTag tEnvExtend tEnvFind tEq tIsNoreturn tLong tagOf tyIsDropTracked typeHasImmediateVariant typeToEmitTag vEntry veArity veFields veTag veTnl veTnp veVnl veVnp vtFind vtFindByTag vtFindParent vtTypeTag)
+(extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
+
+
+
+
+; ---------------------------------------------------------------------------
+; 3. tag constants
+;
+; T1 has no const form. Each tag is a 0-arg tail-callable defn returning
+; the tag value as i64. Cranelift inlines these; runtime cost is zero.
+;
+; Token, Surface, Term, FnSig, FnEntry, DataEntry, DefnEntry, Program, and
+; all declared with (data ...); the desugarer synthesizes per-variant tag
+; accessors, constructors, and per-field accessors. CoreType and CallConv
+; remain hand-rolled because they are not declared as T6's data shapes
+; (no constructors are wanted for them; their tags are referenced only
+; from elab/emit dispatch).
+;
+; The constructors and accessors that the (data ...) declarations
+; synthesize replace the hand-rolled equivalents that previously lived
+; in sections 8 (Surface), 9 (Term/FnSig/FnEntry/DataEntry/DefnEntry/Program).
+; A handful of universal aliases (sTag/sLine/sCol) survive alongside
+; for the many non-dispatch sites that read tag/position from a Surface
+; value; see talma_tier6/PROPOSAL.md §3 for the rule (keep universal
+; aliases whose meaning is variant-independent; drop accident-of-layout
+; aliases).
+; ---------------------------------------------------------------------------
+
+(data Token
+  (TLParen   (line i64) (col i64))
+  (TRParen   (line i64) (col i64))
+  (TLBracket (line i64) (col i64))
+  (TRBracket (line i64) (col i64))
+  (TInt      (line i64) (col i64) (value i64))
+  (TString   (line i64) (col i64) (ptr i64) (len i64))
+  (TIdent    (line i64) (col i64) (ptr i64) (len i64))
+  (TEof      (line i64) (col i64)))
+
+
+(data Surface
+  (SInt      (line i64) (col i64) (value i64))
+  (SIdent    (line i64) (col i64) (ptr i64) (len i64))
+  (SString   (line i64) (col i64) (ptr i64) (len i64))
+  (SByteList (line i64) (col i64) (ptr i64) (len i64))
+  (SList     (line i64) (col i64) (items i64) (count i64)))
+
+
+; T11 adds three variants for indirect-call support:
+;   TFnRef            — a function pointer to a known function
+;                       (lowers to func_addr.i64 fnN at emit
+;                       time). Distinct from TAddrOf (which is
+;                       for data symbols) because conflating
+;                       function-pointer construction with data-
+;                       symbol address would compound in T13's
+;                       closure record format choice.
+;   TCallIndirect     — a non-tail call whose callee is a Term
+;                       evaluating to a function pointer.
+;                       Lowers to call_indirect at emit time.
+;   TTailCallIndirect — same shape as TCallIndirect but in tail
+;                       position; lowers to return_call_indirect.
+; Per the T11 PROPOSAL §3 audit (S1 vs S2): new variants over a
+; discriminated TCall — magic-value discriminators in variants
+; would compound rather than compose. Per the §6 audit (R2):
+; sig is NOT carried as a Term-node field; the callee's FnType
+; (which now carries conv at T11) provides it at emit time.
+;
+; T12 adds TLambda — the term-level lambda introducer. Its
+; fields are (np, nl) — the gensym'd lifted name; (params) —
+; the Param 3-tuple list (same shape parseParams produces and
+; FnSig.params holds); (ret) — the declared return Type; and
+; (body) — the lambda's body Term. The lifted name lives on
+; the TLambda variant itself (not synthesized only at emit
+; time) because (a) collectRefs adds it to fnRefs at the
+; introducer site so the enclosing defn's preamble emits the
+; corresponding sigN/fnN pair; (b) the lift pre-pass between
+; elab and typeCheck reads it when registering the synthesized
+; FnEntry into programFns. Per PROPOSAL §3.1 V2 resolution.
+;
+; Why TLambda is a Term variant rather than erased at elab
+; (V1): under V2 the lifting question localizes to three arms
+; (tcExpr, emit, collectRefs) instead of forcing the elab*
+; family to thread a defns-accumulator through 24 sites. Per
+; PROPOSAL §3.2 audit-resolved.
+(data Term
+  (TLitInt           (value i64))
+  (TVar              (np i64) (nl i64))
+  (TLet              (np i64) (nl i64) (val Term) (body Term))
+  (TIf               (cond Term) (th Term) (el Term))
+  (TCall             (np i64) (nl i64) (args i64) (n i64))
+  (TTailCall         (np i64) (nl i64) (args i64) (n i64))
+  (TSwitch           (scr Term) (cases i64) (n i64) (def Term))
+  (TTuple            (els i64) (n i64))
+  (TGetField         (tup Term) (idx i64))
+  (TAddrOf           (np i64) (nl i64))
+  (TBuiltin          (np i64) (nl i64) (args i64) (n i64))
+  (TFnRef            (np i64) (nl i64))
+  (TCallIndirect     (callee Term) (args i64) (n i64))
+  (TTailCallIndirect (callee Term) (args i64) (n i64))
+  ; T13: TLambda gains `captures` — a list of (np, nl, type)
+  ; Param 3-tuples for each name from the enclosing scope the
+  ; body references (free variables minus params minus
+  ; top-level names). Populated by captureRewriteDefns
+  ; between elab and lift; an empty list at elab time, written
+  ; with real captures at typeCheck-time-equivalent rewrite
+  ; time (PROPOSAL §4 C-f). The list shape mirrors fnSigParams
+  ; — captureRewriteDefns reuses the existing param helper
+  ; constructors when populating it.
+  ;
+  ; T14a: TLambda gains `selfNp/selfNl` — the optional self-
+  ; binding name from a (fn-rec name (params) ret body) form.
+  ; Sentinel-0 (selfNp=0) means the lambda is non-recursive
+  ; (a plain (fn ...) form). When non-zero, the body's emit
+  ; eenv binds (selfNp, selfNl) to the closure-pointer vid so
+  ; a TVar read of the self-name yields the lambda's own
+  ; closure pointer; the same name seeds tEnv at typeCheck
+  ; time bound to the lambda's own FnType. See PROPOSAL §3
+  ; T-1 and §4.2 R-a.
+  (TLambda           (np i64) (nl i64) (line i64) (col i64) (params i64) (ret Type) (body Term) (captures i64) (selfNp i64) (selfNl i64)))
+
+
+(data FnSig
+  (FnSig (params i64) (ret Type) (conv CallConv)))
+
+
+(data FnEntry
+  (FnEntry (np i64) (nl i64) (sig FnSig) (isExtern i64)))
+
+
+(data DataEntry
+  (DataEntry (np i64) (nl i64) (bp i64) (bl i64) (isExtern i64)))
+
+
+; T9 widens DefnEntry with (line, col) drawn from the defining
+; (defn ...) Surface form so the type checker can produce
+; per-defn-positioned diagnostics (PROPOSAL §11 audit refinement (8)).
+; The emitter ignores these fields; they exist solely so typeCheck
+; can prepend a real source position to errors caught inside a defn
+; body.
+;
+; T13: DefnEntry gains two fields:
+;
+;   - `captures` — empty list for user-written defns;
+;     populated for lifted defns with the (np, nl, type)
+;     3-tuples of names captured from the lambda's
+;     introducing scope. typeCheckGo seeds the lifted body's
+;     tEnv with these; emitFunction builds a per-defn
+;     captures table that emitValue's TVar arm consults to
+;     dispatch captured-name reads to closure-slot loads.
+;     PROPOSAL §3 B4 + §6.
+;
+;   - `takesClosure` — flag (1 or 0) set by the lift pre-pass
+;     after collectLambdas. True for every defn reachable via
+;     TFnRef anywhere in the program (lifted lambdas always;
+;     user defns whose name appears in any TFnRef). When set,
+;     emitFunction synthesizes a leading __closure: Ptr
+;     block0 parameter and seeds eenv with its vid; the body's
+;     captures-table reads use that vid as the base pointer.
+;     User defns with takesClosure=1 (e.g. bufGrowCap from
+;     T11's dogfood) declare __closure but never read it
+;     (their bodies have no captures). Per audit course-
+;     correction 2026-05-21 (P2 over P1): the closure-passing
+;     threading lives entirely on the emit side; user source
+;     stays clean.
+;
+; T14a: DefnEntry gains `selfNp/selfNl` — the lifted defn's
+; self-binding name when the source TLambda was a (fn-rec ...)
+; form. Sentinel-0 means the defn is not a recursive-lambda
+; lift (user defns and non-recursive lifted lambdas).
+; typeCheckGo seeds tEnv with (selfNp, selfNl, ownFnType) in
+; addition to the captures; emitFunction binds (selfNp, selfNl)
+; in the body-emit eenv to closureVid so a TVar read of the
+; self-name yields the closure pointer. The closure pointer
+; IS the self-value — no slot allocation, no captures-list
+; entry. See PROPOSAL §3 T-1 and §4.2 R-a / §4.4 TC-a.
+(data DefnEntry
+  (DefnEntry (np i64) (nl i64) (line i64) (col i64) (body Term)
+             (captures i64) (takesClosure i64) (selfNp i64) (selfNl i64)))
+
+
+; Renamed at T9 from `Unit` to `Program` to free the `Unit` name for
+; CoreType's primitive vocabulary (per Fungal alignment in PROPOSAL §4).
+; A Program value is the elaborator's compilation-unit output: the
+; function table, the data table, and the list of defn bodies.
+(data Program
+  (Program (fns i64) (data i64) (defns i64)))
+
+
+; T9 internal type representation (PROPOSAL §4). The type checker walks
+; Term trees with environments mapping bound names to Type values.
+;
+;   Prim     — a primitive (Byte/Int/Long/Ptr/Noreturn at T9; the rest
+;              of CoreType's vocabulary is constructively unreachable
+;              from T9's surface but kept for forward consistency).
+;   DataType — a named (data ...) type identified by name slice.
+;   FnType   — a function signature (callee lookup during call-arg
+;              checking).
+;
+; TupleType drops out under PROPOSAL §6 path (a): raw tuples are
+; unityped and (data ...)-typed values carry their declared type, so
+; the checker never constructs a TupleType.
+;
+; T11: FnType extended to carry conv (R2 from PROPOSAL §4.0).
+; FnType now parallels FnSig with all four pieces — params,
+; nParams, ret, conv. The synthesizer regenerates fnTypeConv
+; automatically from the field declaration. Why the conv field
+; lands here rather than as a sidecar on the call-site Term:
+; indirect-call sigref needs conv at emit time;
+; callOrTailcall-shape tail-position dispatch needs it at
+; type-check time. R2 commits FnType to the fully-loaded
+; function-type shape — same path the polymorphism arc and
+; effects arc will need (DESIGN.md §1.5 names effects as
+; capabilities tracked in function types). Future-tier
+; breadcrumb: when T12's lambda surface form lands, it needs a
+; conv-defaulting rule (probably ccTail for non-extern lambdas).
+(data Type
+  (Prim     (kind CoreType))
+  (DataType (np   i64) (nl  i64))
+  (FnType   (params i64) (nParams i64) (ret Type) (conv CallConv)))
+
+
+; CoreType (T9). Promoted from hand-rolled tag defns to a (data ...)
+; declaration covering Fungal's eventual primitive vocabulary. Talma's
+; surface at T9 only emits five of these: i8 -> Byte, i32 -> Int,
+; i64 -> Long, ptr -> Ptr, noreturn -> Noreturn. The unsigned/float/
+; boolean/char/string/unit/short variants are constructively
+; unreachable from T9's surface but exist so the surface-shift arc
+; (DESIGN.md §13) is purely a parser change. See PROPOSAL §4 for the
+; representation rationale and PROPOSAL §9 for the cwTy dogfood site.
+(data CoreType
+  (Byte) (Short) (Int) (Long)
+  (UByte) (UShort) (UInt) (ULong)
+  (Float) (Double)
+  (Boolean) (Char) (String) (Unit)
+  (Ptr) (Noreturn) (StringView))
+
+
+; CallConv (T10b2b). Promoted from hand-rolled tag defns to a
+; (data ...) declaration alongside the bulk migration. The
+; synthesizer produces zero-arg constructors ccTail / ccSysv
+; returning the parent type CallConv (a tagged tuple heap
+; pointer); tag accessors tagCcTail / tagCcSysv return the raw
+; integer tag value (declaration-order: CcTail=0, CcSysv=1).
+;
+; Three tag-comparison sites (callOrTailcall × 2, cwConvName)
+; rewrite from (icmpEq curConv (ccTail)) to (icmpEq (getField
+; curConv 0) (tagCcTail)) per PROPOSAL §1.4 Path A — the same
+; shape T9 already uses at lines 2204, 2206 to dispatch on Type
+; tags. Four storage sites (defnConv body × 2, collectExtern,
+; main's cwMake call) pass (ccTail) / (ccSysv) as a constructed
+; CallConv value into receiver slots that become CallConv-typed
+; via parameter migrations in B.2.
+(data CallConv (CcTail) (CcSysv))
+
+
+
+; ---------------------------------------------------------------------------
+; 8. parser
+;
+; Recursive descent over the token list. Each parse function takes the
+; token list `toks` (immutable) and a 0-based index `i`, and returns a
+; 2-tuple (next-i, surface-node) -- except errors, which call lex-die and
+; never return.
+;
+; Surface tree mirrors T0's surface.dart. SInt / SIdent / SString /
+; SByteList carry (line, col, payload). SList carries (line, col, items,
+; count) where items is a freshly allocated heap block of i64s pointing
+; to child surface nodes.
+;
+; The parser is intentionally shallow: it produces only S-expression
+; shapes, no awareness of which list is a defn / let / if / etc. The
+; elaborator (stage D) classifies them.
+; ---------------------------------------------------------------------------
+
+; Surface constructors and per-field accessors are synthesized from the
+; (data Surface ...) declaration in section 3. Universal aliases sTag,
+; sLine, sCol survive alongside the synthesized accessors because slots
+; 0/1/2 (tag, line, col) carry the same meaning across every Surface
+; variant; see PROPOSAL.md §3 for the variant-meaning vs accident-of-
+; layout rule. The variant-specific accessors (sIntValue, sIdentPtr,
+; sStringPtr, etc.) are now the synthesized ones.
+(defn sTag  ((s Surface)) i64 (tagOf s))
+
+; A4-done-right: Surface ctor_id moved to header; line/col fields shift down 1 (slot 1→0, 2→1).
+; R2′: Surface line/col are payload fields 0,1 (after the variant's other fields? no — line/col ARE
+; fields 0,1 of every Surface variant). Read-side field-shift: field j at payload slot readFieldBase+j.
+; A5 → slots 1,2 (today); A4 → slots 0,1. Computed-address load (getField needs a literal index).
+(defn sLine ((s Surface)) i64 (loadI64 (iadd s 0)))
+
+(defn sCol  ((s Surface)) i64 (loadI64 (iadd s 8)))
+
+
+; A variant-table entry is a 7-tuple: (vNp, vNl, tag, arity, tNp, tNl,
+; fields). (vNp, vNl) is the variant name slice. tag is its
+; declaration-order index. arity is the field count. (tNp, tNl) is
+; the parent type name slice. fields is the (alternating
+; nameSI/typeSI) flat list collected during expansion -- used by
+; T10a's elabMatch lowering to derive the synthesized accessor name
+; for each binder slot.
+;
+; T10a widens vEntry from a 6-tuple to a 7-tuple. expandVariant
+; passes the fieldList through; elabMatch's buildMatchBinds reads
+; veFields to build (tCall <synthAccessorName V fieldName> __sN)
+; lowerings.
+(defn vEntry ((vNp i64) (vNl i64) (tag i64) (arity i64)
+                (tNp i64) (tNl i64) (fields i64)) i64
+  (let p (malloc 56)
+    (let _ (storeI64 vNp p)
+      (let _ (storeI64 vNl (iadd p 8))
+        (let _ (storeI64 tag (iadd p 16))
+          (let _ (storeI64 arity (iadd p 24))
+            (let _ (storeI64 tNp (iadd p 32))
+              (let _ (storeI64 tNl (iadd p 40))
+                (let _ (storeI64 fields (iadd p 48))
+                  p)))))))))
+
+
+(defn veVnp    ((e i64)) i64 (loadI64 e))
+
+(defn veVnl    ((e i64)) i64 (loadI64 (iadd e 8)))
+
+(defn veTag    ((e i64)) i64 (loadI64 (iadd e 16)))
+
+(defn veArity  ((e i64)) i64 (loadI64 (iadd e 24)))
+
+(defn veTnp    ((e i64)) i64 (loadI64 (iadd e 32)))
+
+(defn veTnl    ((e i64)) i64 (loadI64 (iadd e 40)))
+
+(defn veFields ((e i64)) i64 (loadI64 (iadd e 48)))
+
+
+; Release every raw vEntry record held by the vt list exactly once, after the
+; terminal write and emitProgram have finished reading vt. Each element pointer
+; is loaded from the list backing and passed to raw free; no vEntry field,
+; fields list, Surface cell, or source slice is dereferenced or freed. The vt
+; list backing block and state cell belong to raw_buf_list and stay unreleased.
+; The vt handle is consumed once and must not be read after this call.
+(defn freeVtEntries ((vt i64)) i64
+  (freeVtEntriesGo vt 0 (listLen vt)))
+
+
+(defn freeVtEntriesGo ((vt i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet vt i)
+        (let _ (free e)
+          (freeVtEntriesGo vt (iadd i 1) n)))))
+
+
+; Look up a variant by name. Returns the entry (or 0 if not found).
+(defn vtFind ((vt i64) (vp i64) (vl i64)) i64
+  (vtFindGo vt vp vl 0 (listLen vt)))
+
+
+(defn vtFindGo ((vt i64) (vp i64) (vl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let evp (loadI64 e)
+          (let evl (loadI64 (iadd e 8))
+            (if (if (icmpEq vl evl)
+                    (if (icmpEq vl 0)
+                        1
+                        (if (icmpEq (loadI8 vp) (loadI8 evp))
+                            (sliceEq vp vl evp evl)
+                            0))
+                    0)
+                e
+                (vtFindGo vt vp vl (iadd i 1) n)))))))
+
+
+
+; ---------------------------------------------------------------------------
+; 9. elaborator
+;
+; Two-pass, mirrors T0's elab.dart byte-for-byte at the Term level.
+;
+; Pass 1 walks every top-level Surface form and collects header
+; information: function signatures (params + return type + calling
+; convention + link name) and data symbols (name + bytes). It does NOT
+; descend into defn bodies -- call sites can refer to functions defined
+; later in the file, so all signatures must be visible before any body
+; is elaborated.
+;
+; Pass 2 walks each defn body, converts Surface to Term, and threads an
+; in-tail-position flag down. The flag starts true at the body of every
+; function, propagates through let bodies / if branches / switch arms,
+; and is forced to false at every let-value, if-cond, switch-scrutinee,
+; tuple element, get-field operand, builtin arg, and call arg.
+;
+; Tail-call lowering rule (DESIGN.md §7.5 + the noreturn fix from B):
+; emit TTailCall iff (a) the call is in tail position AND (b) the
+; current defn's conv is `tail` AND (c) the callee's conv is `tail`
+; AND (d) the callee's return type is not `noreturn`. Otherwise emit
+; TCall, which the emitter handles correctly in both tail and value
+; positions (call+trap for noreturn, call+return otherwise).
+;
+; A Param is a 3-tuple (name-ptr, name-len, type-tag).
+; A FnSig is a 3-tuple (params-list, return-type-tag, conv-tag).
+;   params-list is a list-of-Param; return-type and conv are tags.
+; A function-table entry is a 4-tuple (name-ptr, name-len, sig, is-extern).
+; A data-table entry is a 5-tuple
+;   (name-ptr, name-len, bytes-ptr, byte-len, is-extern).
+; A Program is a 3-tuple (fn-table, data-table, defns-list) where each
+; entry of defns-list is a 3-tuple (name-ptr, name-len, body-term).
+; ---------------------------------------------------------------------------
+
+; --- Constructors and accessors ------------------------------------------
+;
+; Param and caseCell stay hand-rolled: they are emit-internal aggregates
+; whose conversion would manufacture churn for no information win
+; (PROPOSAL.md §2). FnSig, FnEntry, DataEntry, DefnEntry, Program, Term are
+; declared via (data ...) in section 3; the synthesizer produces their
+; constructors and per-field accessors. Term has no surviving universal
+; alias: the (match ...) form reads the tag directly via tGetField.
+
+(defn param ((np i64) (nl i64) (ty Type)) i64 (tuple np nl ty))
+
+(defn pNp ((p i64)) i64 (getField p 0))
+
+(defn pNl ((p i64)) i64 (getField p 1))
+
+(defn pTy ((p i64)) i64 (getField p 2))
+
+
+; A switch case stored in a list: (tag, body-term).
+(defn caseCell ((tag i64) (body i64)) i64 (tuple tag body))
+
+(defn caseTag  ((c i64)) i64 (getField c 0))
+
+(defn caseBody ((c i64)) i64 (getField c 1))
+
+
+; Look up a (data ...) parent-type name in vt. Returns 1 if any vt
+; entry's parent-type slice equals (np, nl), else 0. Companion to
+; vtFind (which keys on variant name); this one keys on parent type.
+(defn vtFindParent ((vt i64) (np i64) (nl i64)) i64
+  (vtFindParentGo vt np nl 0 (listLen vt)))
+
+
+(defn vtFindParentGo ((vt i64) (np i64) (nl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let etp (loadI64 (iadd e 32))
+          (let etl (loadI64 (iadd e 40))
+            (if (if (icmpEq nl etl)
+                    (if (icmpEq nl 0)
+                        1
+                        (if (icmpEq (loadI8 np) (loadI8 etp))
+                            (sliceEq np nl etp etl)
+                            0))
+                    0)
+                1
+                (vtFindParentGo vt np nl (iadd i 1) n)))))))
+
+
+; --- Function-table / data-table lookups ---------------------------------
+
+; Find an fn-table entry by (ptr,len). Returns the entry, or 0 if absent.
+(defn fnFind ((tbl i64) (ptr i64) (len i64)) i64
+  (fnFindGo tbl ptr len 0 (listLen tbl)))
+
+
+(defn fnFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd tbl 16)) (imul i 8)))
+        (let enp (loadI64 e)
+          (let enl (loadI64 (iadd e 8))
+            (if (if (icmpEq len enl)
+                    (if (icmpEq len 0)
+                        1
+                        (if (icmpEq (loadI8 ptr) (loadI8 enp))
+                            (sliceEq ptr len enp enl)
+                            0))
+                    0)
+                e
+                (fnFindGo tbl ptr len (iadd i 1) n)))))))
+
+
+; True iff a function with that name is already in the table.
+(defn fnKnown ((tbl i64) (ptr i64) (len i64)) i64
+  (icmpNe (fnFind tbl ptr len) 0))
+
+
+(defn dataFind ((tbl i64) (ptr i64) (len i64)) i64
+  (dataFindGo tbl ptr len 0 (listLen tbl)))
+
+
+(defn dataFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd tbl 16)) (imul i 8)))
+        (let enp (loadI64 e)
+          (let enl (loadI64 (iadd e 8))
+            (if (if (icmpEq len enl)
+                    (if (icmpEq len 0)
+                        1
+                        (if (icmpEq (loadI8 ptr) (loadI8 enp))
+                            (sliceEq ptr len enp enl)
+                            0))
+                    0)
+                e
+                (dataFindGo tbl ptr len (iadd i 1) n)))))))
+
+
+(defn dataKnown ((tbl i64) (ptr i64) (len i64)) i64
+  (icmpNe (dataFind tbl ptr len) 0))
+
+
+
+; ---------------------------------------------------------------------------
+; 10. type checker (T9)
+;
+; Walks every defn body Term tree validating:
+;   - call argument types match callee parameter types
+;   - return values match declared return types
+;   - if-branch types agree; condition is i64
+;   - switch scrutinee is i64; arms agree
+;   - get-field, addr-of, builtins typed per their signatures
+;
+; The checker's tEq function carries a structural bridge mediating
+; (Prim Long) ↔ (DataType ...) at one shape: heterogeneous-array
+; element loads at type-check time. (loadI64 ...) over args/cases/
+; els arrays returns (Prim Long); the result flows into a variant-
+; typed callee parameter, and the bridge mediates the tEq Long↔X
+; comparison at tcCallArgs. See tEq's comment block for the full
+; framing. Eliminating the bridge requires polymorphic array
+; typing — future arc.
+;
+; Per PROPOSAL §7 narrow primitive params (i8, i32) are widened to i64
+; at function entry by the emitter; the checker treats narrow params
+; as i64 inside bodies and only checks the declared narrow type at
+; call-site argument positions. cwiCoerceFromI64 handles the actual
+; widening.
+;
+; Returns the program unchanged on success; lexDie's on rejection.
+; ---------------------------------------------------------------------------
+
+; --- Type environment (cons-list of name -> Type bindings) ---------------
+;
+; A tEnv cell is (next-or-0, name-ptr, name-len, type). The empty env
+; is 0. Pure data, branches of an if extend the same parent
+; independently. Parallels the elab-time scope shape from §9.
+
+(defn tEnvEmpty () i64 0)
+
+
+(defn tEnvExtend ((parent i64) (np i64) (nl i64) (ty Type)) i64
+  (tuple parent np nl ty))
+
+
+; Look up a name in tEnv. Returns the Type or 0 if not found. Callers
+; treat 0 as "well-elaborated input has no unbound names; if we get
+; here it's an internal bug" — the elaborator already rejected
+; unbound vars at elab time.
+(defn tEnvFind ((env i64) (np i64) (nl i64)) i64
+  (if (icmpEq env 0)
+      0
+      (if (sliceEq np nl (getField env 1) (getField env 2))
+          (getField env 3)
+          (tEnvFind (getField env 0) np nl))))
+
+
+; --- R2′ (tier21) layout-migration constants (the two-constant skew migration) -----------
+;
+; A4-done-right moves ctor_id from payload-slot-0 (A5, 40B Cons) into the header byte-12
+; (Fungal-exact, 32B Cons). A self-hosting compiler can't flip that in one generation: a
+; binary's CELLS are laid out by its PARENT's emitTuple, while its hand-written READS are
+; current-source — so a one-step flip makes current-A4-reads disagree with parent-A5-cells
+; (verified: the skew is real in one binary). The migration needs READ to LAG EMIT by one
+; generation, which two independent constants express:
+;
+;   emitLayout — the layout this compiler WRITES (what its emitTuple lays out for its children).
+;   readLayout — the layout this compiler READS (how tagOf / accessors / field-shifts interpret
+;                THIS binary's own cells, which were written by its PARENT's emitLayout).
+;
+; Self-consistency invariant: readLayout(this binary) == emitLayout(parent). The migration:
+;   Stage 1: emit=A5 read=A5  (no-op parameterization; must self-host byte-equiv)
+;   Stage 2: emit=A4 read=A5  (SKEW — writes A4 for children, reads its own A5 cells)
+;   Stage 3: emit=A4 read=A4  (its cells came from stage-2=A4; self-consistent A4; 32B)
+;   Stage 4: retire A5 branches.
+; Layout tag: 0 = A5 (ctor_id @ payload slot 0, fields @ slot 1+);
+;             1 = A4 (ctor_id @ header byte-12 = p−4, fields @ slot 0+).
+(defn layoutA5 () i64 0)
+
+(defn layoutA4 () i64 1)
+
+(defn emitLayout () i64 (layoutA4))
+      ; STAGE 3 (final): A4 — writes byte-exact Fungal 32B cells
+(defn readLayout () i64 (layoutA4))
+      ; STAGE 3 (final): A4 — reads ctor_id from header (p−4)
+
+; Payload slot of the FIRST field: A5 → 1 (ctor_id occupies slot 0); A4 → 0 (ctor_id in header).
+; TWO field-base helpers, gated on DIFFERENT constants — the load-bearing emit/read distinction:
+;
+;   readFieldBase  (gated readLayout)  — for HAND-WRITTEN reads in THIS binary's body (sLine, tEq
+;     np/nl, buildDropCall, parseByteListGo, emitTuple's retTy read). They read THIS binary's own
+;     cells, written by the PARENT's emit; the invariant readLayout==parent-emit makes this correct.
+;   emitFieldBase  (gated emitLayout)  — for code this binary GENERATES FOR ITS CHILD that travels
+;     with the cells it emits: the synthesized field accessors (expandVariant slot base) and the
+;     synthesized drop-walker's tag-read + field chain. These must match the CELLS this binary
+;     emits (= emitLayout), since they're compiled into the child and read the child's cells.
+;
+; At stage 1 (emit==read==A5) the two coincide (both 1); the distinction only bites at the stage-2
+; skew (emit=A4 read=A5: emitFieldBase=0, readFieldBase=1). That's why stage 2's gate is the
+; chain-through-stage-3, not stage-2 in isolation.
+(defn readFieldBase () i64 (if (icmpEq (readLayout) (layoutA4)) 0 1))
+
+(defn emitFieldBase () i64 (if (icmpEq (emitLayout) (layoutA4)) 0 1))
+
+
+; --- Type predicates and helpers -----------------------------------------
+
+; R2′ (tier21): tagOf — read the constructor tag (ctor_id) of a HEADERED value, the single
+; accessor every tag-read routes through (so the layout move changes ONE definition, not ~45
+; sites). Operand is i64 (the bridge level — Term/Type/Surface/Token/CallConv all bridge to i64);
+; the value MUST be headered (getField0-classification gates this — raw headerless field-0 reads
+; stay bare getField). READ-side: gated on readLayout. A5 → (getField x 0) = payload slot 0;
+; A4 → (loadI32 (isub x 4)) = header byte-12 (loadI32 sextends; ctor_ids are small non-negative,
+; value-preserving for the tag compare). Source-expressible either way — bridge-door stays shut.
+; Stage 3 final layout is A4 (readLayout == emitLayout == layoutA4); the
+; K9a gate asserts those two definitions stay layoutA4. Reading ctor_id
+; from header byte-12 is therefore the single active path.
+(defn tagOf ((x i64)) i64
+  (loadI32 (isub x 4)))
+
+
+; Is `ty` (Prim (long))?  Used as the escape-hatch sentinel: any
+; value flows into i64 slots and any i64 slot accepts any value.
+;
+; Short-circuit form: under T15's RC discipline, (primKind ty) is a
+; non-DataType-typed accessor (returns CoreType) so its tagged-tuple
+; isn't headered, but reaching it on a non-Prim ty would race with
+; per-variant layout assumptions; the strict (iand A B) form
+; speculatively evaluated B before T15. Pre-existing latent
+; correctness hazard; RC made it live by adding the inc on the
+; speculative result. Same fix applies to tIsNoreturn and the
+; inline form in parseOneParam (line 2186).
+(defn tIsLong ((ty Type)) i64
+  (if (icmpEq (tagOf ty) (tagPrim))
+      (icmpEq (tagOf (primKind ty)) (tagLong))
+      0))
+
+
+; Is `ty` (Prim (noreturn))?
+(defn tIsNoreturn ((ty Type)) i64
+  (if (icmpEq (tagOf ty) (tagPrim))
+      (icmpEq (tagOf (primKind ty)) (tagNoreturn))
+      0))
+
+
+; Type equality. Structural over the Type wrapper:
+;   Prim    : equal iff inner CoreType tags equal
+;   DataType: equal iff name slices equal
+;   FnType  : structural — equal iff param counts match,
+;             per-position params tEq, returns tEq, conv tags
+;             equal. (T11: replaces T10b2b's unconditional-zero
+;             stub now that the closures arc surfaces FnType
+;             values to compare.)
+;
+; Structural bridge: when either side is (Prim Long), tEq returns
+; 1. The bridge mediates one shape — heterogeneous-array element
+; loads at type-check time. (loadI64 ...) over args/cases/els
+; arrays returns (Prim Long) per the loadI64 builtin signature;
+; the loaded value is then passed to a variant-typed callee
+; parameter, and the bridge mediates the tEq Long↔DataType
+; comparison at tcCallArgs.
+;
+; What the bridge is NOT mediating (post-T10b2a/T10b2b
+; substrate audit):
+;   - Emit-path Long↔DataType cases. T10b2a's typeToEmitTag and
+;     cwAnyTy handle these natively at codegen.
+;   - Synthesized constructor body returns. typeCheckGo discards
+;     the body return type; only tail-call returns are checked
+;     against the enclosing defn's declared return. So this case
+;     never fires a tEq comparison.
+;
+; The bridge is not provisional permissiveness; it is the
+; consequence of design decisions made at T9 (path-(a) tuple
+; typing per T9 PROPOSAL §6) plus a structural reality
+; (heterogeneous arrays without polymorphism). Eliminating the
+; bridge requires polymorphic array typing — give loadI64 over
+; a typed array its element type. Future arc.
+(defn tEq ((a Type) (b Type)) i64
+  (if (ior (tIsLong a) (tIsLong b))
+      1                                ; structural bridge
+      ; tag-to-tag compare (the §2 site that S2 misses, classified by S1: a,b:Type).
+      (if (icmpNe (tagOf a) (tagOf b))
+          0
+          (if (icmpEq (tagOf a) (tagPrim))
+              (icmpEq (tagOf (primKind a))
+                      (tagOf (primKind b)))
+              ; A4-done-right: DataType's (np,nl) fields are at payload slots 0,1 (ctor_id in header).
+              ; DataType (np,nl) = payload fields 0,1 → slots readFieldBase+{0,1}. Read-side.
+              (if (icmpEq (tagOf a) (tagDataType))
+                  (sliceEq (loadI64 (iadd a (imul (readFieldBase) 8)))
+                           (loadI64 (iadd a (imul (iadd (readFieldBase) 1) 8)))
+                           (loadI64 (iadd b (imul (readFieldBase) 8)))
+                           (loadI64 (iadd b (imul (iadd (readFieldBase) 1) 8))))
+                  (if (icmpEq (tagOf a) (tagFnType))
+                      (tEqFnType a b)
+                      0))))))
+                ; unknown variant: not equal
+
+; T11: structural comparison for two FnType values. Param count
+; must match; each per-position param tEq's against the other;
+; return types tEq; conv tags equal. Conv comparison uses Path A
+; (read slot 0 of the CallConv tagged tuple, compare directly) —
+; the same pattern T10b2b uses for CallConv tag dispatch.
+(defn tEqFnType ((a Type) (b Type)) i64
+  (let na (fnTypeNParams a)
+    (let nb (fnTypeNParams b)
+      (if (icmpNe na nb)
+          0
+          (if (icmpEq (tEqTypeArray (fnTypeParams a)
+                                       (fnTypeParams b) na 0) 0)
+              0
+              (if (icmpEq (tEq (fnTypeRet a) (fnTypeRet b)) 0)
+                  0
+                  (icmpEq (tagOf (fnTypeConv a))
+                          (tagOf (fnTypeConv b)))))))))
+
+
+; Walk two same-length Type arrays and call tEq per-position.
+; Used by tEqFnType.
+(defn tEqTypeArray ((aArr i64) (bArr i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      1
+      (let ai (loadI64 (iadd aArr (imul i 8)))
+        (let bi (loadI64 (iadd bArr (imul i 8)))
+          (if (icmpEq (tEq ai bi) 0)
+              0
+              (tEqTypeArray aArr bArr n (iadd i 1)))))))
+
+
+; Pre-built (Prim Long) for the many sites that produce / accept i64.
+(defn tLong () i64 (prim (long)))
+
+
+; T11: build an FnType from an FnSig. The FnSig's params field
+; is a list of Param 3-tuples (np, nl, ty); the FnType's params
+; field is a Type-only array. Walk the list, extract each Param's
+; type via pTy, copy into a fresh malloc'd Type-only array.
+(defn fnSigToFnType ((sig FnSig)) Type
+  (let params (fnSigParams sig)
+    (let n (listLen params)
+      (let buf (malloc (imul n 8))
+        (let _ (fnSigToFnTypeGo params n 0 buf)
+          (fnType buf n (fnSigRet sig) (fnSigConv sig)))))))
+
+
+(defn fnSigToFnTypeGo ((params i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      0
+      (let p (listGet params i)
+        (let _ (storeI64 (pTy p) (iadd buf (imul i 8)))
+          (fnSigToFnTypeGo params n (iadd i 1) buf)))))
+
+
+; ── T18 reuse: consume-transfer (intercept-and-transmute) — GATE-A detection ──
+;
+; The Perceus/Lorenzen in-place-reuse mechanism, static-gated on a borrow-default
+; substrate (see PROPOSAL §0; the static-unconditional variant of Lorenzen's
+; frame-limited reuse — no `dropru` runtime check, no token). A defn is
+; CONSUME-TRANSFER iff it consumes its (single, borrow-classified, drop-tracked)
+; param into a SAME-VARIANT reconstruct on every value path: the param cell IS
+; repurposed as the result cell (overwrite fields in place, rc untouched, no
+; malloc, no free). GATE-A detects it here; the body rewrite (transmuteBody) and
+; the call-site propagation (GATE-B in crwTerm's TCall arm) consume the result.
+;
+; The post-elab body shape we match (mapInc / mapT):
+;   TLet g (TVar param)                        ; scrutinee gensym = the param itself
+;     (TSwitch (TGetField (TVar g) 0)          ; tag-switch on g
+;        cases def)
+; and each NON-default case body, after stripping the accessor-let chain
+; (TLet bi (accessor g) …), is a TCall to synthCtorName(variant-of-this-case)
+; — i.e. it rebuilds the SAME variant it matched. The default arm (and any arm)
+; that does NOT same-variant-reconstruct disqualifies the whole defn
+; (conservative-to-no-transmute). Nil→Nil and Leaf→Leaf reconstructs qualify too
+; (same-variant, possibly zero heap fields). Same (tNp,tNl) ⇒ same size class
+; (the in-place write can't overflow) — guaranteed by same-variant.
+
+; Variant entry by tag (the inverse of caseTag = veTag).
+(defn vtFindByTag ((vt i64) (tag i64)) i64
+  (vtFindByTagGo vt tag 0 (listLen vt)))
+
+(defn vtFindByTagGo ((vt i64) (tag i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (icmpEq (loadI64 (iadd e 16)) tag)
+            e
+            (vtFindByTagGo vt tag (iadd i 1) n)))))
+
+
+; R1: the vt-based form of the B-i discriminator, for elabMatch time (vt
+; complete). A type (tNp,tNl) is IMMEDIATE-CARRYING — i.e. its match lowering
+; needs the immediate-vs-pointer tag-expr — iff it BOTH (a) is directly
+; recursive (some variant of it has a field typed (tNp,tNl)) AND (b) has a
+; nullary variant (arity 0, which becomes the immediate). Same predicate as the
+; form-based dataDeclIsRecursive, expressed over the completed vt. Returns 1/0.
+; When 0, the match lowers to today's bare (getField t 0) (no dead LSB branch).
+(defn typeHasImmediateVariant ((vt i64) (tNp i64) (tNl i64)) i64
+  (iand (vtTypeIsRecursive vt tNp tNl 0 (listLen vt))
+        (vtTypeHasNullary vt tNp tNl 0 (listLen vt))))
+
+; (a) some variant of (tNp,tNl) has a field whose type-name == (tNp,tNl).
+(defn vtTypeIsRecursive ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (if (icmpEq (sliceEq tNp tNl (loadI64 (iadd e 32)) (loadI64 (iadd e 40))) 1)
+                (let fl (loadI64 (iadd e 48))
+                  (veFieldsHaveType fl 0 (loadI64 fl) tNp tNl))
+                0)
+            1
+            (vtTypeIsRecursive vt tNp tNl (iadd i 1) n)))))
+
+; veFields is a flat (nameSI typeSI nameSI typeSI ...) list; check the typeSI
+; slots (odd indices) for a slice-equal to (tNp,tNl).
+(defn veFieldsHaveType ((fl i64) (i i64) (n i64) (tNp i64) (tNl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let typeSI (loadI64 (iadd (loadI64 (iadd fl 16)) (imul (iadd i 1) 8)))
+        (if (sliceEq tNp tNl (loadI64 (iadd typeSI 16)) (loadI64 (iadd typeSI 24)))
+            1
+            (veFieldsHaveType fl (iadd i 2) n tNp tNl)))))
+
+; (b) some variant of (tNp,tNl) has arity 0.
+(defn vtTypeHasNullary ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (if (if (icmpEq (sliceEq tNp tNl (loadI64 (iadd e 32)) (loadI64 (iadd e 40))) 1)
+                (icmpEq (loadI64 (iadd e 24)) 0)
+                0)
+            1
+            (vtTypeHasNullary vt tNp tNl (iadd i 1) n)))))
+
+
+; R2 (A4): the runtime type_tag for type (tNp,tNl). User types are 100+, assigned by
+; FIRST-OCCURRENCE order of the distinct type-name among the vt entries (mirroring Fungal's
+; "assigned incrementally during compilation", builtins 1-99 reserved). Deterministic from vt
+; alone, so it's stable across the fixed-point self-emit. Walks vt counting distinct type
+; names until it reaches (tNp,tNl); returns 100 + that ordinal. Returns 100 defensively if
+; the type isn't found (no variant — shouldn't happen for a constructor body's parent type).
+(defn vtTypeTag ((vt i64) (tNp i64) (tNl i64)) i64
+  (iadd 100 (vtTypeTagGo vt tNp tNl 0 (listLen vt) 0)))
+
+; ord = count of DISTINCT type-names appearing before (tNp,tNl)'s first occurrence. A type
+; name is "first-seen at index i" iff no earlier entry has the same name. We count first-seen
+; distinct names until we hit the target's first occurrence.
+(defn vtTypeTagGo ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64) (ord i64)) i64
+  (if (icmpEq i n)
+      ord
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul i 8)))
+        (let etp (loadI64 (iadd e 32))
+          (let etl (loadI64 (iadd e 40))
+            (if (sliceEq tNp tNl etp etl)
+                ord                                   ; reached the target type → its ordinal
+                (if (veIsFirstOccurrence vt etp etl i)
+                    (vtTypeTagGo vt tNp tNl (iadd i 1) n (iadd ord 1))   ; new distinct type → bump
+                    (vtTypeTagGo vt tNp tNl (iadd i 1) n ord))))))))
+       ; repeat of a seen type
+; True iff vt entry `idx`'s type-name (tnp,tnl) does NOT appear in any entry before idx.
+(defn veIsFirstOccurrence ((vt i64) (tnp i64) (tnl i64) (idx i64)) i64
+  (veIsFirstOccurrenceGo vt tnp tnl 0 idx))
+
+(defn veIsFirstOccurrenceGo ((vt i64) (tnp i64) (tnl i64) (j i64) (idx i64)) i64
+  (if (icmpEq j idx)
+      1
+      (let e (loadI64 (iadd (loadI64 (iadd vt 16)) (imul j 8)))
+        (if (sliceEq tnp tnl (loadI64 (iadd e 32)) (loadI64 (iadd e 40)))
+            0
+            (veIsFirstOccurrenceGo vt tnp tnl (iadd j 1) idx)))))
+
+
+; --- T15 RC inc/dec injection helpers (clause 2/3) -------------------------
+;
+; These run inside crwTerm, rewriting the program's AST so the EMITTED
+; program refcounts its own heap values. The injected calls (talmaDrop<T>,
+; talmaIncRc) resolve at emit time: talmaDrop<T> is synthesized into forms by
+; appendDropWalkers and talmaIncRc by the prelude injection, both BEFORE
+; crwTerm runs — so they're in the fn-table. (No bootstrap wall: these calls
+; are GENERATED by crwTerm at runtime, not present in compiler source text,
+; unlike tokAt's inline inc.)
+
+; Is `ty` a heap RC-tracked type? Returns 1/0. DataType (per-type talmaDrop
+; walker) OR FnType (closure record, dropped by the generic talmaDropClosure).
+; [T16A] FnType added. This is THE single gate (RC_INJECTION_ENUMERATION.md
+; STANDING INVARIANT): it is the sole predicate for BOTH consume-inc
+; (incIfBorrow, ~3582) AND scope-end drop (crwTerm TLet arm, ~3628), so
+; extending it here flips both halves atomically — no inc-without-drop
+; imbalance. The drop fn is selected by buildDropCall's tag branch
+; (FnType → talmaDropClosure; DataType → per-type walker).
+(defn tyIsDropTracked ((ty Type)) i64
+  (if (icmpEq ty 0)
+      0
+      (if (icmpEq (tagOf ty) (tagPrim))
+          (ior (icmpEq (tagOf (primKind ty)) (tagString))
+               (icmpEq (tagOf (primKind ty)) (tagStringView)))
+          (ior (icmpEq (tagOf ty) (tagDataType))
+               (icmpEq (tagOf ty) (tagFnType))))))
+
+
+; T13 (P2): prepend a synthesized __closure: Ptr Param to a
+; Param list. Used by emitFunction when synthesizing the
+; emitParams list for a defn with takesClosure=1 — the
+; emitted CLIF function declares __closure as v0 in block0,
+; and user params shift to v1..vM. The Param's name slice
+; "__closure" goes into eenv via bindParamVidsGo (harmless;
+; never collides with user names because user identifiers
+; can't start with `_` per is-ident-start at line 791).
+(defn prependClosureParam ((params i64)) i64
+  (prependClosureParamGo params 0 (listLen params)
+                            (listPush (listNew 4)
+                                       (param (addrOf closureParamName) 9
+                                              (prim (ptr))))))
+
+
+(defn prependClosureParamGo ((params i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let p (listGet params i)
+        (prependClosureParamGo params (iadd i 1) n
+                                  (listPush acc p)))))
+ ; unreachable at T9; mandate per T7 §2b
+
+; --- T10b2a: emit-path Type extension ------------------------------------
+;
+; typeToEmitTag and cwAnyTy concentrate the emit path's handling
+; of DataType-tagged Type values. T10b2b's synthesizer change
+; turns synthesized constructors and accessors into defns whose
+; declared return / parameter types are DataType (the parent
+; variant type of a (data ...) declaration); at the CLIF level
+; every such value lowers to a heap-pointer-shaped 64-bit value
+; (i64). Both helpers map DataType inputs to the Long-equivalent
+; path: emit-tag = (tagLong); rendered text = "i64".
+;
+; **Invariant T10b2b must preserve.** Every emit-time site that
+; reads (primKind ty) to dispatch on a CoreType tag MUST go
+; through typeToEmitTag, and every emit-time site that renders a
+; Type's CLIF text MUST go through cwAnyTy. T10b2a routes the
+; ten unguarded primKind sites in T10b1's source through these
+; helpers; T10b2b's parameter migrations must not introduce a new
+; emit-time site that reads primKind directly. If a future tier
+; extends Type with new variants (structural tuples,
+; polymorphism), the helpers are the one site that updates.
+;
+; Branch-coverage gap acknowledged: T10b2a's own source never
+; constructs a DataType return at emit time, so the
+; (icmpEq (tagOf ty) (tagDataType)) branch in each helper
+; falls through to the Prim path at every freeze-gate run. The
+; branch IS exercised at T10b2b's freeze when synthesized
+; constructors start declaring DataType returns. See PROPOSAL §6.
+
+; Map a Type to its emit-relevant CoreType tag. DataType maps to
+; (tagLong) — the same physical lowering as Ptr/Long. FnType also
+; maps to (tagLong) — function pointer values lower to i64
+; addresses at the CLIF level. Prim unwraps via primKind.
+;
+; T12: FnType branch added per PROPOSAL §6. The future-tier
+; breadcrumb at T11.A's lines 3015-3019 anticipated this
+; extension; T12 acts on it because the lambda introducer
+; produces FnType-typed defn parameters and returns. The
+; branch goes live at T12's freeze through the FnType-typed-
+; parameter dogfood (PROPOSAL §2.4 D1). Same physical lowering
+; as DataType / Long / Ptr; new branches ahead would be T13's
+; closure-record refinements or polymorphism's type-parameter
+; rendering.
+(defn typeToEmitTag ((ty Type)) i64
+  (if (ior (icmpEq (tagOf ty) (tagDataType))
+           (icmpEq (tagOf ty) (tagFnType)))
+      (tagLong)
+      (if (icmpEq (tagOf ty) (tagPrim))
+          (if (ior (icmpEq (tagOf (primKind ty)) (tagString))
+                   (icmpEq (tagOf (primKind ty)) (tagStringView)))
+              (tagLong)
+              (tagOf (primKind ty)))
+          (tagOf (primKind ty)))))

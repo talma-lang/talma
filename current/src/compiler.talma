@@ -10,11 +10,20 @@
 (use "cmp/rc")
 (use "cmp/loader")
 (extern "write"   ((fd i32) (buf ptr) (n i64))  i64)
+(extern "free"    ((p ptr))                    ptr)
 
 
 
 (defn main ((argc i32) (argv ptr)) i32
-  (let (forms tgtP tgtL srcs) (mlLoadProgram argc argv)
+  ; caller-owns-return: mlLoadProgram returns a fresh raw 4-tuple
+  ; (forms, tgtP, tgtL, srcs) cell; copy all four scalar fields and free the
+  ; tuple cell once after the four reads and before the compile body.
+  (let loaded (mlLoadProgram argc argv)
+    (let forms (getField loaded 0)
+      (let tgtP (getField loaded 1)
+        (let tgtL (getField loaded 2)
+          (let srcs (getField loaded 3)
+            (let _ (free loaded)
       ; T14b dogfood (D-c2-source): a tail-recursive lambda
       ; that captures a let-bound value. Replaces T14a's D-y
       ; site at this position. The recursive call (sumAcc
@@ -97,4 +106,4 @@
                                                 (let _ (mlFreeOutputBuffer buf)
                                                   (let _ (mlFreeSourceBuffers srcs)
                                                     (let _ (freeVtEntries vt)
-                                                      0))))))))))))))))))))))))))))))))
+                                                      0)))))))))))))))))))))))))))))))))))))

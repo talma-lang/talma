@@ -313,11 +313,12 @@ def main():
                 fail(f"cannot compare k26 source/seed identity for {rel}: {exc}")
         if k26_changed != {"lib/cmp/borrow.talma"}:
             fail(f"k26 source allowlist changed files: {sorted(k26_changed)}")
+        k27 = root / "tiers" / "talma_k27"
         k27_changed = set()
         for rel in ["src/compiler.talma"] + [
             f"lib/cmp/{p.name}" for p in sorted((k26 / "lib" / "cmp").glob("*.talma"))
         ]:
-            cur = root / "current" / rel
+            cur = k27 / rel
             old = k26 / rel
             try:
                 if cur.read_bytes() != old.read_bytes():
@@ -326,6 +327,8 @@ def main():
                 fail(f"cannot compare k27 source/seed identity for {rel}: {exc}")
         if k27_changed != {"lib/cmp/loader.talma"}:
             fail(f"k27 source allowlist changed files: {sorted(k27_changed)}")
+        if (k27 / "frozen.clif").read_bytes() == (k26 / "frozen.clif").read_bytes():
+            fail("k27 frozen seed unchanged from k26 seed")
         if (root / "current" / "frozen.clif").read_bytes() == (k26 / "frozen.clif").read_bytes():
             fail("current/frozen.clif unchanged from k26 seed")
 

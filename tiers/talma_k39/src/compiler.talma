@@ -1,0 +1,100 @@
+(use "cmp/base")
+(use "cmp/types")
+(use "cmp/unroll")
+(use "cmp/emit")
+(use "cmp/data")
+(use "cmp/prelude")
+(use "cmp/mono")
+(use "cmp/typecheck")
+(use "cmp/elab")
+(use "cmp/rc")
+(use "cmp/loader")
+(extern "write"   ((fd i32) (buf ptr) (n i64))  i64)
+
+
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let (forms tgtP tgtL srcs) (mlLoadProgram argc argv)
+      ; T14b dogfood (D-c2-source): a tail-recursive lambda
+      ; that captures a let-bound value. Replaces T14a's D-y
+      ; site at this position. The recursive call (sumAcc
+      ; ...) is in TAIL position (it's the else-arm of the
+      ; if, which is itself the body of the lambda); under
+      ; T14a.A this would emit call_indirect → return (C1,
+      ; stack-grows on deep recursion); under T14b.A this
+      ; emits return_call_indirect (C2 promotion, frame-
+      ; reusing). The recursive call goes through
+      ; TCallIndirect with a TVar callee (the self-name
+      ; `sumAcc` eenv-bound to closureVid per T14a R-a);
+      ; T14b's emitTailCallIndirect's four-condition check
+      ; recovers the callee FnSig via recoverIndirectCallSig
+      ; and the caller FnSig via ecSig ctx, both of which
+      ; are ccTail and non-noreturn for this site.
+      ;
+      ; Body: applyI64Fn invokes the lambda once with `acc=0`;
+      ; the lambda recurses 42 times incrementing acc until
+      ; it equals captured `depth`, then returns acc. The
+      ; captured `depth` is read from the closure record's
+      ; slot 1 at every recursion step (T13 capture
+      ; machinery). The return value (= depth = 42) is
+      ; discarded into _c2Sum.
+      ;
+      ; The discriminator at this site is byte-content of
+      ; the emitted .clif at the recursive call: T14a.A
+      ; would emit `call_indirect ... → return v`; T14b.A
+      ; emits `return_call_indirect ...`. The simple
+      ; iterate-and-return body keeps the recursive call in
+      ; tail position (the else-arm of the if is the lambda
+      ; body's tail; the call is the else-arm directly with
+      ; no consumer). A sum-accumulating shape like
+      ; `(iadd 1 (sumAcc ...))` would consume the call and
+      ; place it in a NON-tail position, which would
+      ; suppress C2 firing at this site — defeating the
+      ; dogfood.
+      ;
+      ; The freeze observable for D-c2-source is the .clif
+      ; fixed-point: T14b.A's emit at this site contains
+      ; `return_call_indirect` (the C2 path) where T14a.A's
+      ; emit would have contained `call_indirect` followed
+      ; by `return v`. Per PROPOSAL §8.2 D-c2-test handles
+      ; the depth-discrimination observable separately
+      ; (test/golden/deep_tail.talma).
+      (let depth 42
+        (let _c2Sum (applyI64Fn (fn-rec sumAcc ((acc i64)) i64
+                                   (if (icmpEq acc depth)
+                                       acc
+                                       (sumAcc (iadd acc 1))))
+                                 0)
+          (let (forms0 vt) (expandDataDecls (monoForms forms))
+            (let (formsL litUsed) (lowerStringLits forms0)
+              (let usesView (formsUseView formsL)
+                (let usesS3 (formsUseS3 formsL)
+                  (let usesFmt (formsUseFmt formsL)
+                  (let uses (if (ior (icmpEq litUsed 1)
+                                 (ior (icmpEq (formsUseString formsL) 1)
+                                 (ior (icmpEq usesView 1)
+                                 (ior (icmpEq usesS3 1)
+                                      (icmpEq usesFmt 1))))) 1 0)
+                    (let formsP0 (injectRcPrelude formsL)
+                      (let formsP (if (icmpEq uses 1) (injectStrPrelude formsP0) formsP0)
+                        (let formsV (if (icmpEq usesView 1) (injectViewPrelude formsP) formsP)
+                          (let formsU (if (icmpEq usesS3 1) (injectUtf8Prelude formsV) formsV)
+                            (let formsUF (if (iand (icmpEq usesFmt 1) (icmpEq usesS3 0)) (injectUtf8Prelude formsU) formsU)
+                              (let formsF (if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)
+                            (let forms (appendDropWalkers formsF vt)
+                          (let u0e (elaborate forms vt)
+                            (let u0 (unrollDefns u0e vt)          ; T23: non-tail self-recursion unroll (pre-RC)
+                              (let uA (captureRewriteDefns u0 vt)  ; T13: populate TLambda captures
+                                (let uI (inlineLeafCalls uA vt)  ; T-K11: post-RC pure leaf-call inlining
+                                (let u1 (liftLambdas uI)         ; T12: lift TLambdas into programDefns
+                                  (let u (typeCheck u1 vt)        ; T9: type-check between elab and emit
+                                    (let out0 (bufNew 4096)
+                                      (let cw0 (cwMake (ccTail) out0)
+                                        (let cwM (if (icmpEq tgtL 0) cw0 (emitTargetMarker cw0 tgtP tgtL))
+                                          (let cwf (emitProgram cwM u vt)
+                                            (let buf (cwBuf cwf)
+                                              (let _ (write 1 (bufData buf) (bufLen buf))
+                                                (let _ (mlFreeOutputBuffer buf)
+                                                  (let _ (mlFreeSourceBuffers srcs)
+                                                    (let _ (freeVtEntries vt)
+                                                      0))))))))))))))))))))))))))))))))

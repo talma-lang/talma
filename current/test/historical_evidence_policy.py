@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, and talma_k39 measurement/docs record.
+"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, loader return tuple release, and talma_k39 measurement/docs record.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -603,6 +603,61 @@ def check_k38(root):
     if any(bad in helper_block for bad in ("listData", "listState")):
         fail("current/lib/cmp/loader.talma alloc helper frees list storage")
 
+K40_CORE_TOKENS = (
+    'talma_k40', 'caller-owned mlLoadProgram return tuple release', 'mlLoadProgram return tuple release',
+    'tiers/talma_k39/', 'copy identity 84/84', '84 pinned sha256 rows', '93 retained tiers',
+    '85 files', '1 changed compiler-source file', '18 unchanged compiler source files',
+    '19 compiler source files', 'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/lib/cmp/loader.talma',
+    '1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609',
+    'current/test/multi_compile_driver.talma',
+    '5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec',
+    'current/test/loader_return_tuple_release.py', 'K40 RELEASE OK', 'K40a', 'B-LOADER-RETURN-TUPLE',
+    'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1366982', 'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    '1367066', '28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce',
+    '1365668', '14f518ccad80d6a707a72f45493b5894eab2cb8dbfdefcea564b858eb0d9ac13',
+    'clif_A != clif_B', 'clif_A == clif_B == clif_C == current/frozen.clif',
+    'mlLoadProgram', '1/32', '0/0', 'mlPair', '8,267/132,272', '8,269/132,304',
+    'mlAlloc', 'stored rows remain 0/0', '1 block / 32 bytes',
+    'removed_caller_free', 'removed_driver_free', 'double_free', 'before_read',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336',
+    '1/1', '21/5', '30811/52', '0 errors from 0 contexts', '--leak-check=no',
+    'leak-check trigger', 'no leak cleanliness is claimed', 'single-input limitation',
+    'current/test/k14_select_probe.talma', 'current/test/k9_compiler_probe.talma',
+    'current/test/k11_inline_probe.talma', 'pre-cleanup snapshot', 'no post-cleanup snapshot',
+    '0.190886', '0.177739', '-6.89%', '+57856.36%', 'self-compile free',
+    'no compiler pass or translation rule changed', 'no non-free metric above 10%',
+    'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met',
+    'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079', 'resolved',
+    'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis',
+    'explicitly deferred', 'remaining-debt note', 'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold', 'no CI timing assertion',
+    'no workload rerun in k40', 'k31 workload record preserved',
+)
+K40_OWNERSHIP_SECTIONS = (
+    '# talma_k40 mlLoadProgram return tuple release',
+    '## k40 scope and rotation',
+    '## k40 ownership and escape contract',
+    '## k40 fixed-point protocols',
+    '## k40 release evidence and fault isolation',
+    '## k40 valgrind, leak-check trigger, and instrument limits',
+    '## k40 compiler benchmark',
+    '## k40 outcome, findings, and falsifier',
+)
+K40_LIVE_HEADING = '## talma_k40 mlLoadProgram return tuple release'
+K40_MULTI_HEADING = '## talma_k40 mlLoadProgram return tuple release multi-compile baseline'
+
 K39_CORE_TOKENS = (
     'talma_k39', 'measurement and docs tier', 'fresh k31 workload rerun',
     'tiers/talma_k38/', 'copy identity 84/84', '84 pinned sha256 rows',
@@ -652,19 +707,61 @@ def check_k39(root):
     findings = read(root, FINDINGS)
     require_tokens("k39 findings record", findings, K39_CORE_TOKENS)
     for rel in K39_STATIC_RECORDS:
-        cur = root / rel
+        frozen = root / "tiers" / "talma_k39" / rel.removeprefix("current/")
         parent = root / "tiers" / "talma_k38" / rel.removeprefix("current/")
-        if not cur.is_file() or not parent.is_file():
-            fail(f"k39 record missing: {rel}")
-        if cur.read_bytes() != parent.read_bytes():
-            label = {
-                "current/COMPILER_BENCHMARK.md": "k39 compiler benchmark record",
-                "current/OWNERSHIP_RELEASE.md": "k39 ownership record",
-                "current/LIVE_HEAP_CLASSIFICATION.md": "k39 live-heap record",
-                "current/MULTI_COMPILE_BASELINE.md": "k39 multi-compile record",
-                "current/INVALID_READ_TRIAGE.md": "k39 invalid-read record",
-            }[rel]
-            fail(f"{label} differs from tiers/talma_k38")
+        if not frozen.is_file() or not parent.is_file():
+            fail(f"k39 frozen record missing: {rel}")
+        if frozen.read_bytes() != parent.read_bytes():
+            fail(f"k39 frozen record differs from tiers/talma_k38: {rel}")
+
+
+def check_k40(root):
+    record = read(root, RECORD)
+    for section in K40_OWNERSHIP_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"k40 ownership record section {section} count is {count} expected 1")
+    order = [record.index(section + "\n") for section in K40_OWNERSHIP_SECTIONS]
+    if order != sorted(order):
+        fail("k40 ownership record sections are not in order")
+    require_tokens("k40 ownership record", record, K40_CORE_TOKENS)
+    check_no_met_claim("k40 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K40_LIVE_HEADING + "\n") != 1:
+        fail("k40 live-heap heading count is not 1")
+    live_body = live[live.index(K40_LIVE_HEADING + "\n"):]
+    require_tokens("k40 live-heap record", live_body, K40_CORE_TOKENS)
+    check_no_met_claim("k40 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K40_MULTI_HEADING + "\n") != 1:
+        fail("k40 multi-compile heading count is not 1")
+    multi_body = multi[multi.index(K40_MULTI_HEADING + "\n"):]
+    require_tokens("k40 multi-compile record", multi_body, K40_CORE_TOKENS)
+    check_no_met_claim("k40 multi-compile record", multi_body)
+    compiler = read(root, "current/src/compiler.talma")
+    driver = read(root, "current/test/multi_compile_driver.talma")
+    loader = read(root, "current/lib/cmp/loader.talma")
+    for label, text, body_anchor in (
+        ("compiler.talma", compiler, "(let depth 42"),
+        ("multi_compile_driver.talma", driver, "(expandDataDecls"),
+    ):
+        if '(extern "free"' not in text:
+            fail(f"current source {label} missing k40 free extern")
+        if text.count("(let loaded (mlLoadProgram argc argv)") != 1:
+            fail(f"current source {label} mlLoadProgram binding count is not 1")
+        if text.count("(getField loaded ") != 4:
+            fail(f"current source {label} getField loaded count is not 4")
+        if text.count("(let _ (free loaded)") != 1:
+            fail(f"current source {label} missing k40 caller free shape")
+        frees = [m.start() for m in re.finditer(r"\(let _ \(free loaded\)", text)]
+        fields = [m.start() for m in re.finditer(r"\(getField loaded [0-3]\)", text)]
+        if len(frees) != 1 or len(fields) != 4 or max(fields) > frees[0]:
+            fail(f"current source {label} free does not follow all four field reads")
+        anchor = text.find(body_anchor)
+        if anchor < 0 or frees[0] > anchor:
+            fail(f"current source {label} free does not run before the compile body")
+    if "(tuple forms2 tp tl srcs)" not in loader or "(tuple forms 0 0 srcs)" not in loader:
+        fail("current/lib/cmp/loader.talma missing mlLoadProgram return tuple shapes")
 
 
 def validate(root):
@@ -678,7 +775,8 @@ def validate(root):
     check_k37(root)
     check_k38(root)
     check_k39(root)
-    return 8
+    check_k40(root)
+    return 9
 
 
 def make_base(root):
@@ -748,12 +846,27 @@ def self_test(root):
         ("k39_progress_missing_token", lambda t: replace_file(
             t / "docs" / "PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X"),
          "k39 progress record missing required token: fresh k31 workload rerun"),
-        ("k39_compiler_record_changed", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
-            (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n"),
-         "k39 compiler benchmark record differs from tiers/talma_k38"),
-        ("k39_ownership_record_changed", lambda t: (t / "current" / "OWNERSHIP_RELEASE.md").write_bytes(
-            (t / "current" / "OWNERSHIP_RELEASE.md").read_bytes() + b"\n"),
-         "k39 ownership record differs from tiers/talma_k38"),
+        ("k39_findings_missing_token", lambda t: replace_file(
+            t / "docs" / "FINDINGS.md", "fresh k31 workload rerun", "fresh k31 workload X"),
+         "k39 findings record missing required token: fresh k31 workload rerun"),
+        ("k39_progress_missing_tier", lambda t: replace_file(
+            t / "docs" / "PERFORMANCE_PROGRESS.md", "measurement and docs tier", "measurement and docs X"),
+         "k39 progress record missing required token: measurement and docs tier"),
+        ("k40_ownership_missing_token", lambda t: replace_file(
+            t / RECORD, "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X"),
+         "k40 ownership record missing required token: caller-owned mlLoadProgram return tuple release"),
+        ("k40_live_missing_token", lambda t: replace_file(
+            t / LIVE, "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X"),
+         "k40 live-heap record missing required token: caller-owned mlLoadProgram return tuple release"),
+        ("k40_multi_missing_token", lambda t: replace_file(
+            t / "current" / "MULTI_COMPILE_BASELINE.md", "copy identity 84/84", "copy identity 84/85"),
+         "k40 multi-compile record missing required token: copy identity 84/84"),
+        ("k40_source_missing_free", lambda t: replace_file(
+            t / "current" / "src" / "compiler.talma", "(let _ (free loaded)", "(let _ 0"),
+         "missing k40 caller free shape"),
+        ("k40_driver_missing_free", lambda t: replace_file(
+            t / "current" / "test" / "multi_compile_driver.talma", "(let _ (free loaded)", "(let _ 0"),
+         "missing k40 caller free shape"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
