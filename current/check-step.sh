@@ -2992,324 +2992,6 @@ s2run "$SCRATCH/w4fbin"
 [ "$EC" -ne 0 ] || fail "(W4) lone-high library fault still passed w4_bjq"
 ok
 
-step "(W5) build_fmt_s4/format_ops equality, raw control, interposer; i64-min branch fault fails"
-gcc -O0 -o "$SCRATCH/w5_fo_c0" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O0 format_ops.c"
-gcc -O2 -o "$SCRATCH/w5_fo_c2" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O2 format_ops.c"
-rustc -O -o "$SCRATCH/w5_fo_rs" "$S3COMP/format_ops/format_ops.rs" || fail "(W5) rustc format_ops.rs"
-gcc -O0 -o "$SCRATCH/w5_bf_c0" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O0 build_fmt.c"
-gcc -O2 -o "$SCRATCH/w5_bf_c2" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O2 build_fmt.c"
-rustc -O -o "$SCRATCH/w5_bf_rs" "$S3COMP/build_fmt/build_fmt.rs" || fail "(W5) rustc build_fmt.rs"
-for size in 200000 2000000 20000000; do
-  sed "s/(let m 200000$/(let m $size/" "$S3COMP/build_fmt/build_fmt_s4.talma" > "$SCRATCH/w5_bf_$size.talma"
-  grep -q "(let m $size" "$SCRATCH/w5_bf_$size.talma" || fail "(W5) size substitution failed build_fmt_s4 $size"
-  s1compile "$SCRATCH/B" "$SCRATCH/w5_bf_$size.talma" "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_$size.clif" \
-    || fail "(W5) build_fmt_s4 size=$size build failed"
-  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops/format_ops.talma" > "$SCRATCH/w5_fo_$size.talma"
-  grep -q "(let m $size" "$SCRATCH/w5_fo_$size.talma" || fail "(W5) size substitution failed format_ops $size"
-  s1compile "$SCRATCH/B" "$SCRATCH/w5_fo_$size.talma" "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_$size.clif" \
-    || fail "(W5) format_ops size=$size build failed"
-  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w5_for_$size.talma"
-  grep -q "(let m $size" "$SCRATCH/w5_for_$size.talma" || fail "(W5) size substitution failed format_ops_raw $size"
-  s1compile "$SCRATCH/B" "$SCRATCH/w5_for_$size.talma" "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_$size.clif" \
-    || fail "(W5) format_ops_raw size=$size build failed"
-  w5run "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_t_$size.out" || fail "(W5) build_fmt_s4 run failed size=$size"
-  w5run "$SCRATCH/w5_bf_c0" "$SCRATCH/w5_bf_c0_$size.out" "$size" || fail "(W5) build_fmt C-O0 run failed"
-  w5run "$SCRATCH/w5_bf_c2" "$SCRATCH/w5_bf_c2_$size.out" "$size" || fail "(W5) build_fmt C-O2 run failed"
-  w5run "$SCRATCH/w5_bf_rs" "$SCRATCH/w5_bf_rs_$size.out" "$size" || fail "(W5) build_fmt Rust run failed"
-  for f in w5_bf_c0 w5_bf_c2 w5_bf_rs; do
-    cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) build_fmt_s4 output mismatch vs $f size=$size"
-  done
-  w5run "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops run failed size=$size"
-  w5run "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_t_$size.out" || fail "(W5) format_ops_raw run failed size=$size"
-  w5run "$SCRATCH/w5_fo_c0" "$SCRATCH/w5_fo_c0_$size.out" "$size" || fail "(W5) format_ops C-O0 run failed"
-  w5run "$SCRATCH/w5_fo_c2" "$SCRATCH/w5_fo_c2_$size.out" "$size" || fail "(W5) format_ops C-O2 run failed"
-  w5run "$SCRATCH/w5_fo_rs" "$SCRATCH/w5_fo_rs_$size.out" "$size" || fail "(W5) format_ops Rust run failed"
-  for f in w5_fo_c0 w5_fo_c2 w5_fo_rs; do
-    cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) format_ops output mismatch vs $f size=$size"
-  done
-  cmp -s "$SCRATCH/w5_for_t_$size.out" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops_raw output mismatch size=$size"
-done
-s2run_mc "$SCRATCH/w5_fo_200000"
-[ "$EC" -eq 0 ] || fail "(W5) format_ops interposer exit $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
-  || fail "(W5) format_ops interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
-s2run_mc "$SCRATCH/w5_bf_200000"
-[ "$EC" -eq 0 ] || fail "(W5) build_fmt_s4 interposer exit $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 9600128" ] \
-  || fail "(W5) build_fmt_s4 interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 9600128"
-s2run_mc "$SCRATCH/w5_for_200000"
-[ "$EC" -eq 0 ] || fail "(W5) format_ops_raw interposer exit $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
-  || fail "(W5) format_ops_raw interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
-sed 's/(if (icmpEq n (isub (isub 0 9223372036854775807) 1))/(if (icmpEq n 0)/' "$H2SRC_BYTES" > "$SCRATCH/w5mut.talma"
-if cmp -s "$H2SRC_BYTES" "$SCRATCH/w5mut.talma"; then fail "(W5) i64-min branch sed matched nothing"; fi
-s1faultcomp "$SCRATCH/w5mut.talma" "$SCRATCH/FW5C" "$H2SRC_BYTES"
-s1compile "$SCRATCH/FW5C" "$SCRATCH/w5_fo_200000.talma" "$SCRATCH/w5fbin" "$SCRATCH/w5f.clif" \
-  || fail "(W5) digit-branch fault compiler failed on format_ops"
-w5run "$SCRATCH/w5fbin" "$SCRATCH/w5f.out" || fail "(W5) digit-branch fault run failed"
-if cmp -s "$SCRATCH/w5f.out" "$SCRATCH/w5_fo_t_200000.out"; then
-  fail "(W5) digit-branch fault still matched peer output"
-fi
-ok
-
-step "(W6) prelude/scan/conditional injection, identity; injection-disabled fault fails"
-for fx in w6_format_only w6_int_only w6_both; do
-  s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/${fx}bin" "$SCRATCH/${fx}.clif" \
-    || fail "(W6) $fx did not compile/link"
-  s2run "$SCRATCH/${fx}bin"
-  [ "$EC" -eq 0 ] || fail "(W6) $fx exited $EC, expected 0"
-done
-for h in talmaFormatInt talmaFormatScalar talmaUtf8ScalarLen talmaUtf8Encode talmaStrCopy; do
-  grep -q "function %$h(" "$SCRATCH/w6_format_only.clif" || fail "(W6) format-only .clif missing %$h"
-done
-# m1 parent P is s4 (format superset); the pre-format before-failing witness is
-# built from the s3 grandparent seed so this premise stays executable unchanged.
-"$ASM" "$ROOT/talma_s3/frozen.clif" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) assembler on talma_s3/frozen.clif"
-cc -o "$SCRATCH/w6_P0" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) cc s3 grandparent P0"
-set +e
-( ulimit -v 4000000; "$SCRATCH/w6_P0" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6p.clif" 2>"$SCRATCH/w6p.err" ); w6pe=$?
-set -e
-[ "$w6pe" -ne 0 ] || fail "(W6) s3 grandparent compiled w6_format_only (before-failing premise failed)"
-grep -q 'unknown function' "$SCRATCH/w6p.err" || fail "(W6) s3 grandparent failed without unknown function: $(head -1 "$SCRATCH/w6p.err")"
-info "s3 grandparent rejects w6_format_only: exit $w6pe ($(head -1 "$SCRATCH/w6p.err"))"
-[ "$(grep -c 'function %talmaFormatInt(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
-  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatInt"
-[ "$(grep -c 'function %talmaFormatScalar(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
-  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatScalar"
-[ "$(grep -c 'function %talmaUtf8ScalarLen(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
-  || fail "(W6) both format+s3 .clif has duplicate/missing talmaUtf8ScalarLen"
-s1compile "$SCRATCH/B" "$ROOT/talma_s2/test/view_nontrigger.talma" "$SCRATCH/w6npbin" "$SCRATCH/w6np.clif" \
-  || fail "(W6) view_nontrigger child compile"
-NP=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaUtf8ScalarLen\|function %talmaStrView' "$SCRATCH/w6np.clif" || true)
-[ "$NP" -eq 0 ] || fail "(W6) non-format program .clif has $NP prelude functions"
-s1compile "$SCRATCH/B" "$S3T/u9_s3_only.talma" "$SCRATCH/w6s3bin" "$SCRATCH/w6s3.clif" \
-  || fail "(W6) s3-only child compile"
-set +e
-( ulimit -v 4000000; "$SCRATCH/P" < "$S3T/u9_s3_only.talma" > "$SCRATCH/w6s3_p.clif" 2>/dev/null ); w6p=$?
-set -e
-[ "$w6p" -eq 0 ] || fail "(W6) parent failed on u9_s3_only"
-cmp -s "$SCRATCH/w6s3.clif" "$SCRATCH/w6s3_p.clif" || fail "(W6) s3-only child emit != s3 parent emit"
-sed 's/(if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)/(if (icmpEq usesFmt 1) formsUF formsUF)/' "$SRC" > "$SCRATCH/w6mut.talma"
-if cmp -s "$SRC" "$SCRATCH/w6mut.talma"; then fail "(W6) injectFmtPrelude sed matched nothing"; fi
-s1faultcomp "$SCRATCH/w6mut.talma" "$SCRATCH/FW6C" "$SRC"
-set +e
-( ulimit -v 4000000; "$SCRATCH/FW6C" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6f.clif" 2>"$SCRATCH/w6f.err" ); w6e=$?
-set -e
-if [ "$w6e" -eq 0 ] && [ -s "$SCRATCH/w6f.clif" ]; then
-  if "$ASM" "$SCRATCH/w6f.clif" "$SCRATCH/w6f.o" >/dev/null 2>&1 && cc -o "$SCRATCH/w6f" "$SCRATCH/w6f.o" >/dev/null 2>&1; then
-    s2run "$SCRATCH/w6f"
-    [ "$EC" -ne 0 ] || fail "(W6) injection-disabled fault still compiled/ran w6_format_only"
-  fi
-fi
-ok
-
-step "(W7) fixed point/token scan/inherited targets/no min literal; usesFmt fault"
-! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(W7) gate (5) differs"
-cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(W7) gate (8) differs"
-k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(W7) 24c byte-identity lost"
-k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(W7) 24d byte-identity lost"
-k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(W7) 24e byte-identity lost"
-PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
-[ "$PRE" -eq 0 ] || fail "(W7) compiler own .clif has $PRE s1/s2/s3/s4 prelude functions"
-python3 - "$H2ALL" <<'PYSCAN4' || fail "(W7) token scan found executable format/s3 names or helper names"
-import re,sys
-s=open(sys.argv[1]).read(); out=[]; i=0
-while i<len(s):
-    c=s[i]
-    if c==';':
-        while i<len(s) and s[i]!='\n': i+=1
-        continue
-    if c=='"':
-        i+=1
-        while i<len(s):
-            if s[i]=='\\': i+=2; continue
-            if s[i]=='"': i+=1; break
-            i+=1
-        out.append(' '); continue
-    out.append(c); i+=1
-toks=re.findall(r'[A-Za-z_][A-Za-z0-9_-]*', ''.join(out))
-names=['bytesValid','stringValid','viewValid','stringCopyValid','utf8DecodeAt','viewDecodeAt','utf8ScalarLen','utf8Encode',
-       'talmaBytesValid','talmaStrValid','talmaViewValid','talmaStrCopyValid','talmaUtf8DecodeAt','talmaViewDecodeAt','talmaUtf8ScalarLen','talmaUtf8Encode',
-       'formatInt','formatScalar','talmaFormatInt','talmaFormatScalar']
-bad=[(n,toks.count(n)) for n in names if toks.count(n)!=0]
-if bad: raise SystemExit('token counts: %r' % bad)
-if toks.count('String')!=1 or toks.count('StringView')!=1: raise SystemExit('CoreType variant counts changed')
-if toks.count('utf8Valid')!=2: raise SystemExit('internal utf8Valid count changed')
-PYSCAN4
-for f in "$H2ALL" "$S4T"/*.talma "$S3COMP/build_fmt/build_fmt_s4.talma" "$S3COMP/format_ops/format_ops.talma" "$S3COMP/format_ops_raw.talma"; do
-  if grep -Fq -- '-9223372036854775808' "$f"; then fail "(W7) signed i64-min literal present in $f"; fi
-done
-while IFS= read -r target; do
-  [ -n "$target" ] || continue
-  grep -Fq -- "$target" "$H2ALL" || fail "(W7) inherited sed target missing: $target"
-done <<'SEDTARGETS4'
-(icmpEq (utf8Valid p len) 0)
-(iadd len 8) (iadd base 8)
-(iand (icmpGe i 0) (icmpLt i (loadI64 s)))
-(ior (icmpLt len 0) (icmpGt len 4294967287))
-(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))
-(paramEscapesFixArgsBorrow args n 0 np nl sigs)
-(injectStrPrelude formsP0)
-(icmpEq (tagOf pty) (tagDataType))
-(sliceEqCstr tp tl (addrOf tyI8Name))
-(let usesView (formsUseView formsL)
-(storeI32 24 (iadd base 8))
-(if (icmpGt len (isub (loadI64 s) off)) (exit 136)
-(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))
-(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)
-(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))
-(malloc 40)
-(let _ (talmaIncRc s) (let base (malloc 40)
-(let _ (talmaDropString owner) (talmaFree (isub p 16) 40)
-(talmaFree (isub p 16) 40)
-(let _ (talmaIncRc owner) (let base (malloc 40)
-(prim (stringView))
-(injectViewPrelude formsP)
-SEDTARGETS4
-grep -q '^                           (prim (stringView))$' "$H2ALL" || fail "(W7) V10 exact indented line missing"
-sed 's/(let usesFmt (formsUseFmt formsL)/(let usesFmt 1/' "$SRC" > "$SCRATCH/w7mut.talma"
-if cmp -s "$SRC" "$SCRATCH/w7mut.talma"; then fail "(W7) usesFmt sed matched nothing"; fi
-s1faultcomp "$SCRATCH/w7mut.talma" "$SCRATCH/FW7C" "$SRC"
-set +e
-( ulimit -v 4000000; "$SCRATCH/FW7C" -I "$ROOT/talma_k16/lib" "$SRC" > "$SCRATCH/w7f.clif" 2>"$SCRATCH/w7f.err" ); w7e=$?
-set -e
-[ "$w7e" -eq 0 ] || fail "(W7) usesFmt=1 fault compiler failed on s4 source: $(head -2 "$SCRATCH/w7f.err")"
-grep -q 'function %talmaFormatInt\|function %talmaFormatScalar' "$SCRATCH/w7f.clif" || fail "(W7) usesFmt=1 fault did not inject format prelude into compiler .clif"
-ok
-
-step "(W8) allocation/drop/RC and valgrind; malloc-injection fault fails"
-s1compile "$SCRATCH/B" "$S4T/w8_format_pure.talma" "$SCRATCH/w8pbin" "$SCRATCH/w8p.clif" \
-  || fail "(W8) w8_format_pure did not compile/link"
-s2run_mc "$SCRATCH/w8pbin"
-[ "$EC" -eq 0 ] || fail "(W8) w8_format_pure exited $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "0 0 0 0" ] \
-  || fail "(W8) format-only MFLB=$MALLOC $FREE $LIVE $BYTES, expected 0 0 0 0"
-s1compile "$SCRATCH/B" "$S4T/w8_conv.talma" "$SCRATCH/w8cbin" "$SCRATCH/w8c.clif" \
-  || fail "(W8) w8_conv did not compile/link"
-s2run_mc "$SCRATCH/w8cbin"
-[ "$EC" -eq 0 ] || fail "(W8) w8_conv exited $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 26" ] \
-  || fail "(W8) w8_conv MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 26"
-s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/w8bjbin" "$SCRATCH/w8bj.clif" \
-  || fail "(W8) w4_bjq splice did not compile/link"
-s2run_mc "$SCRATCH/w8bjbin"
-[ "$EC" -eq 0 ] || fail "(W8) w4_bjq interposer exit $EC"
-[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 48" ] \
-  || fail "(W8) w4_bjq MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 48"
-if command -v valgrind >/dev/null 2>&1; then
-  VGVER4=$(valgrind --version)
-  for fx in w1_scalar w2_int w3_nontrap w8_conv; do
-    s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/vg4_$fx" "$SCRATCH/vg4_$fx.clif" \
-      || fail "(W8) valgrind fixture $fx compile"
-    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
-      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
-    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
-    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
-    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
-  done
-  s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/vg4_w4" "$SCRATCH/vg4_w4.clif" \
-    || fail "(W8) valgrind w4_bjq splice compile"
-  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_w4" >/dev/null 2>"$SCRATCH/vg4_w4.log" \
-    || fail "(W8) valgrind errors on w4_bjq"
-  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_w4.log" || fail "(W8) valgrind summary not 0 on w4_bjq"
-  for fx in w5_fo_200000 w5_bf_200000; do
-    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
-      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
-    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
-    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
-    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
-  done
-  info "valgrind $VGVER4: 7 fixtures clean (0 errors)"
-else
-  info "valgrind not installed — W8 memcheck arm skipped on this host"
-fi
-sed 's/(let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len))/(let _ (malloc 8) (let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len)))/' "$H2SRC_BYTES" > "$SCRATCH/w8mut.talma"
-if cmp -s "$H2SRC_BYTES" "$SCRATCH/w8mut.talma"; then fail "(W8) malloc-injection sed matched nothing"; fi
-s1faultcomp "$SCRATCH/w8mut.talma" "$SCRATCH/FW8C" "$H2SRC_BYTES"
-s1compile "$SCRATCH/FW8C" "$S4T/w8_format_pure.talma" "$SCRATCH/w8fbin" "$SCRATCH/w8f.clif" \
-  || fail "(W8) malloc-injection fault compiler failed on w8_format_pure"
-s2run_mc "$SCRATCH/w8fbin"
-if [ "$EC" -eq 0 ] && [ "${MALLOC:-0}" = "0" ] && [ "${LIVE:-0}" = "0" ]; then
-  fail "(W8) malloc-injection fault ran flat (MALLOC=0 LIVE=0); allocation arm did not fire"
-fi
-ok
-
-step "(W9) benchmark instrumentation/A6-A7; raw-control output fault fails"
-RPT="$ROOT/talma_s4/RESULTS.md"
-[ -f "$RPT" ] || fail "(W9) talma_s4/RESULTS.md missing"
-for h in '^## Summary$' '^## Conditions$' '^## Results (format_ops)$' '^## Results (build_fmt_s4)$' '^## Raw control' '^## Peak RSS' '^## Valgrind memcheck' '^## Output equality$'; do
-  grep -q "$h" "$RPT" || fail "(W9) RESULTS.md missing section: $h"
-done
-for size in 200000 2000000 20000000; do
-  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_fo_c0_$size.out" || fail "(W9) format_ops equality lost at $size"
-  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_for_t_$size.out" || fail "(W9) raw equality lost at $size"
-  cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/w5_bf_c0_$size.out" || fail "(W9) build_fmt_s4 equality lost at $size"
-done
-W9RSS=$(python3 - "$SCRATCH/w5_fo_200000" <<'PYRSS'
-import os, resource, sys
-pid = os.fork()
-if pid == 0:
-    resource.setrlimit(resource.RLIMIT_AS, (32000000000, 32000000000))
-    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
-    dn = os.open(os.devnull, os.O_WRONLY); os.dup2(dn, 1); os.dup2(dn, 2)
-    os.execvp(sys.argv[1], [sys.argv[1]])
-_, status, ru = os.wait4(pid, 0)
-if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
-    raise SystemExit(1)
-print(ru.ru_maxrss)
-PYRSS
-)
-[ "${W9RSS:-0}" -gt 0 ] || fail "(W9) peak RSS pass returned no value"
-if command -v perf >/dev/null 2>&1; then
-  w9ins() { # $1=bin -> min of 3 instructions:u
-    local bin=$1 i out
-    : > "$SCRATCH/w9_instrs"
-    for i in 1 2 3; do
-      if ! ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf stat -e instructions:u -x, -o "$SCRATCH/w9_perf.out" -- "$bin" >/dev/null 2>&1 ); then
-        return 1
-      fi
-      out=$(awk -F, '/instructions:u/ {print $1}' "$SCRATCH/w9_perf.out" | tr -d ' ')
-      [ -n "$out" ] || return 1
-      echo "$out" >> "$SCRATCH/w9_instrs"
-    done
-    sort -n "$SCRATCH/w9_instrs" | head -1
-  }
-  if w9ins "$SCRATCH/w5_fo_200000" >/dev/null && w9ins "$SCRATCH/w5_for_200000" >/dev/null; then
-    F1=$(w9ins "$SCRATCH/w5_fo_200000"); R1=$(w9ins "$SCRATCH/w5_for_200000")
-    F2=$(w9ins "$SCRATCH/w5_fo_2000000"); R2=$(w9ins "$SCRATCH/w5_for_2000000")
-    H2=$((F1 - R1)); D2=$((F2 - R2))
-    [ "$H2" -gt 0 ] && [ "$D2" -gt 0 ] || fail "(W9) raw-control instruction delta not positive (H2=$H2 D2=$D2)"
-    python3 - "$H2" "$D2" <<'PYP'
-import sys
-d1=int(sys.argv[1]); d2=int(sys.argv[2])
-if d1 <= 0 or d2 <= 0:
-    raise SystemExit(1)
-r = (d2/2000000.0) / (d1/200000.0)
-if not (0.99 <= r <= 1.01):
-    print(f"per-record delta ratio {r:.6f} outside 0.99..1.01 (H2={d1} D2={d2})")
-    raise SystemExit(1)
-PYP
-    info "perf stat raw-control delta H2=$H2 D2=$D2 (per-record ratio constant)"
-  else
-    info "perf stat unavailable/failed on this host — W9 perf stat arm skipped"
-  fi
-  if ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf record -g -o "$SCRATCH/w9_perf.data" -- "$SCRATCH/w5_fo_200000" >/dev/null 2>"$SCRATCH/w9_perf.err" ); then
-    info "perf record succeeded"
-  else
-    info "perf record unavailable on this host: $(grep -m1 -E 'Failure to open|Access to performance|Permission' "$SCRATCH/w9_perf.err" | head -c 120 || true)"
-  fi
-else
-  info "perf not installed — W9 perf stat/record arm skipped"
-fi
-sed 's/(storeI8 190 (iadd p (iadd at 13))) (iadd at 14)/(storeI8 190 (iadd p (iadd at 13))) (iadd at 15)/' "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w9rawmut.talma"
-if cmp -s "$S3COMP/format_ops_raw.talma" "$SCRATCH/w9rawmut.talma"; then fail "(W9) raw-control output sed matched nothing"; fi
-s1compile "$SCRATCH/B" "$SCRATCH/w9rawmut.talma" "$SCRATCH/w9fbin" "$SCRATCH/w9f.clif" \
-  || fail "(W9) raw-control fault fixture failed to compile"
-w5run "$SCRATCH/w9fbin" "$SCRATCH/w9f.out" || fail "(W9) raw-control fault run failed"
-if cmp -s "$SCRATCH/w9f.out" "$SCRATCH/w5_fo_t_200000.out"; then
-  fail "(W9) raw-control output fault still matched format_ops"
-fi
-ok
 
 # ===========================================================================
 # TALMA_M1 own feature gates: whole-program source modules + module CLI.
@@ -12932,7 +12614,7 @@ info "(O5a) compiler marker/CLI, no-flag byte identity (plain+platform, file+std
 ok
 
 # (O5b) Assembler target selection, parent before-failing, default preservation, fault.
-step "(O5b) assembler target selection, parent before-failing, default preservation, fault"
+# bounded parallel heavy self-contained serial arms moved before O5c and W/M boundary
 o5_asm_base_text() {
   cat <<'CEOF'
 ;@data msg "ok"
@@ -13053,6 +12735,8 @@ o5_build_asm_scratch() { # src dir bin target modefile
   o5_scratch_manifest_write "$dir" "$bin" "$modefile"
   o5_scratch_manifest_verify "$dir" "$bin" "$src" || fail "(O5b) scratch manifest provenance check failed for $bin"
 }
+run_o5b_par_job() {
+step "(O5b) assembler target selection, parent before-failing, default preservation, fault"
 O5SNAP_ASM="$ROOT/talma_o5/test/parent/assembler_main.rs"
 [ -f "$O5SNAP_ASM" ] || fail "(O5b) parent assembler snapshot missing"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -13248,6 +12932,915 @@ info "(O5b) parent scratch build+sha, default byte identity, parent before-faili
 ok
 
 # (O5c) Driver target selection and host probe.
+}
+run_w5w9_par_job() {
+step "(W5) build_fmt_s4/format_ops equality, raw control, interposer; i64-min branch fault fails"
+gcc -O0 -o "$SCRATCH/w5_fo_c0" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O0 format_ops.c"
+gcc -O2 -o "$SCRATCH/w5_fo_c2" "$S3COMP/format_ops/format_ops.c" || fail "(W5) gcc -O2 format_ops.c"
+rustc -O -o "$SCRATCH/w5_fo_rs" "$S3COMP/format_ops/format_ops.rs" || fail "(W5) rustc format_ops.rs"
+gcc -O0 -o "$SCRATCH/w5_bf_c0" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O0 build_fmt.c"
+gcc -O2 -o "$SCRATCH/w5_bf_c2" "$S3COMP/build_fmt/build_fmt.c" || fail "(W5) gcc -O2 build_fmt.c"
+rustc -O -o "$SCRATCH/w5_bf_rs" "$S3COMP/build_fmt/build_fmt.rs" || fail "(W5) rustc build_fmt.rs"
+for size in 200000 2000000 20000000; do
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/build_fmt/build_fmt_s4.talma" > "$SCRATCH/w5_bf_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_bf_$size.talma" || fail "(W5) size substitution failed build_fmt_s4 $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_bf_$size.talma" "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_$size.clif" \
+    || fail "(W5) build_fmt_s4 size=$size build failed"
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops/format_ops.talma" > "$SCRATCH/w5_fo_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_fo_$size.talma" || fail "(W5) size substitution failed format_ops $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_fo_$size.talma" "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_$size.clif" \
+    || fail "(W5) format_ops size=$size build failed"
+  sed "s/(let m 200000$/(let m $size/" "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w5_for_$size.talma"
+  grep -q "(let m $size" "$SCRATCH/w5_for_$size.talma" || fail "(W5) size substitution failed format_ops_raw $size"
+  s1compile "$SCRATCH/B" "$SCRATCH/w5_for_$size.talma" "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_$size.clif" \
+    || fail "(W5) format_ops_raw size=$size build failed"
+  w5run "$SCRATCH/w5_bf_$size" "$SCRATCH/w5_bf_t_$size.out" || fail "(W5) build_fmt_s4 run failed size=$size"
+  w5run "$SCRATCH/w5_bf_c0" "$SCRATCH/w5_bf_c0_$size.out" "$size" || fail "(W5) build_fmt C-O0 run failed"
+  w5run "$SCRATCH/w5_bf_c2" "$SCRATCH/w5_bf_c2_$size.out" "$size" || fail "(W5) build_fmt C-O2 run failed"
+  w5run "$SCRATCH/w5_bf_rs" "$SCRATCH/w5_bf_rs_$size.out" "$size" || fail "(W5) build_fmt Rust run failed"
+  for f in w5_bf_c0 w5_bf_c2 w5_bf_rs; do
+    cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) build_fmt_s4 output mismatch vs $f size=$size"
+  done
+  w5run "$SCRATCH/w5_fo_$size" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops run failed size=$size"
+  w5run "$SCRATCH/w5_for_$size" "$SCRATCH/w5_for_t_$size.out" || fail "(W5) format_ops_raw run failed size=$size"
+  w5run "$SCRATCH/w5_fo_c0" "$SCRATCH/w5_fo_c0_$size.out" "$size" || fail "(W5) format_ops C-O0 run failed"
+  w5run "$SCRATCH/w5_fo_c2" "$SCRATCH/w5_fo_c2_$size.out" "$size" || fail "(W5) format_ops C-O2 run failed"
+  w5run "$SCRATCH/w5_fo_rs" "$SCRATCH/w5_fo_rs_$size.out" "$size" || fail "(W5) format_ops Rust run failed"
+  for f in w5_fo_c0 w5_fo_c2 w5_fo_rs; do
+    cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/${f}_$size.out" || fail "(W5) format_ops output mismatch vs $f size=$size"
+  done
+  cmp -s "$SCRATCH/w5_for_t_$size.out" "$SCRATCH/w5_fo_t_$size.out" || fail "(W5) format_ops_raw output mismatch size=$size"
+done
+s2run_mc "$SCRATCH/w5_fo_200000"
+[ "$EC" -eq 0 ] || fail "(W5) format_ops interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
+  || fail "(W5) format_ops interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
+s2run_mc "$SCRATCH/w5_bf_200000"
+[ "$EC" -eq 0 ] || fail "(W5) build_fmt_s4 interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 9600128" ] \
+  || fail "(W5) build_fmt_s4 interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 9600128"
+s2run_mc "$SCRATCH/w5_for_200000"
+[ "$EC" -eq 0 ] || fail "(W5) format_ops_raw interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "2 2 0 14400128" ] \
+  || fail "(W5) format_ops_raw interposer MFLB=$MALLOC $FREE $LIVE $BYTES, expected 2 2 0 14400128"
+sed 's/(if (icmpEq n (isub (isub 0 9223372036854775807) 1))/(if (icmpEq n 0)/' "$H2SRC_BYTES" > "$SCRATCH/w5mut.talma"
+if cmp -s "$H2SRC_BYTES" "$SCRATCH/w5mut.talma"; then fail "(W5) i64-min branch sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w5mut.talma" "$SCRATCH/FW5C" "$H2SRC_BYTES"
+s1compile "$SCRATCH/FW5C" "$SCRATCH/w5_fo_200000.talma" "$SCRATCH/w5fbin" "$SCRATCH/w5f.clif" \
+  || fail "(W5) digit-branch fault compiler failed on format_ops"
+w5run "$SCRATCH/w5fbin" "$SCRATCH/w5f.out" || fail "(W5) digit-branch fault run failed"
+if cmp -s "$SCRATCH/w5f.out" "$SCRATCH/w5_fo_t_200000.out"; then
+  fail "(W5) digit-branch fault still matched peer output"
+fi
+ok
+
+step "(W6) prelude/scan/conditional injection, identity; injection-disabled fault fails"
+for fx in w6_format_only w6_int_only w6_both; do
+  s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/${fx}bin" "$SCRATCH/${fx}.clif" \
+    || fail "(W6) $fx did not compile/link"
+  s2run "$SCRATCH/${fx}bin"
+  [ "$EC" -eq 0 ] || fail "(W6) $fx exited $EC, expected 0"
+done
+for h in talmaFormatInt talmaFormatScalar talmaUtf8ScalarLen talmaUtf8Encode talmaStrCopy; do
+  grep -q "function %$h(" "$SCRATCH/w6_format_only.clif" || fail "(W6) format-only .clif missing %$h"
+done
+# m1 parent P is s4 (format superset); the pre-format before-failing witness is
+# built from the s3 grandparent seed so this premise stays executable unchanged.
+"$ASM" "$ROOT/talma_s3/frozen.clif" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) assembler on talma_s3/frozen.clif"
+cc -o "$SCRATCH/w6_P0" "$SCRATCH/w6_P0.o" >/dev/null 2>&1 || fail "(W6) cc s3 grandparent P0"
+set +e
+( ulimit -v 4000000; "$SCRATCH/w6_P0" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6p.clif" 2>"$SCRATCH/w6p.err" ); w6pe=$?
+set -e
+[ "$w6pe" -ne 0 ] || fail "(W6) s3 grandparent compiled w6_format_only (before-failing premise failed)"
+grep -q 'unknown function' "$SCRATCH/w6p.err" || fail "(W6) s3 grandparent failed without unknown function: $(head -1 "$SCRATCH/w6p.err")"
+info "s3 grandparent rejects w6_format_only: exit $w6pe ($(head -1 "$SCRATCH/w6p.err"))"
+[ "$(grep -c 'function %talmaFormatInt(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatInt"
+[ "$(grep -c 'function %talmaFormatScalar(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaFormatScalar"
+[ "$(grep -c 'function %talmaUtf8ScalarLen(' "$SCRATCH/w6_both.clif" || true)" -eq 1 ] \
+  || fail "(W6) both format+s3 .clif has duplicate/missing talmaUtf8ScalarLen"
+s1compile "$SCRATCH/B" "$ROOT/talma_s2/test/view_nontrigger.talma" "$SCRATCH/w6npbin" "$SCRATCH/w6np.clif" \
+  || fail "(W6) view_nontrigger child compile"
+NP=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaUtf8ScalarLen\|function %talmaStrView' "$SCRATCH/w6np.clif" || true)
+[ "$NP" -eq 0 ] || fail "(W6) non-format program .clif has $NP prelude functions"
+s1compile "$SCRATCH/B" "$S3T/u9_s3_only.talma" "$SCRATCH/w6s3bin" "$SCRATCH/w6s3.clif" \
+  || fail "(W6) s3-only child compile"
+set +e
+( ulimit -v 4000000; "$SCRATCH/P" < "$S3T/u9_s3_only.talma" > "$SCRATCH/w6s3_p.clif" 2>/dev/null ); w6p=$?
+set -e
+[ "$w6p" -eq 0 ] || fail "(W6) parent failed on u9_s3_only"
+cmp -s "$SCRATCH/w6s3.clif" "$SCRATCH/w6s3_p.clif" || fail "(W6) s3-only child emit != s3 parent emit"
+sed 's/(if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)/(if (icmpEq usesFmt 1) formsUF formsUF)/' "$SRC" > "$SCRATCH/w6mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w6mut.talma"; then fail "(W6) injectFmtPrelude sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w6mut.talma" "$SCRATCH/FW6C" "$SRC"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FW6C" < "$S4T/w6_format_only.talma" > "$SCRATCH/w6f.clif" 2>"$SCRATCH/w6f.err" ); w6e=$?
+set -e
+if [ "$w6e" -eq 0 ] && [ -s "$SCRATCH/w6f.clif" ]; then
+  if "$ASM" "$SCRATCH/w6f.clif" "$SCRATCH/w6f.o" >/dev/null 2>&1 && cc -o "$SCRATCH/w6f" "$SCRATCH/w6f.o" >/dev/null 2>&1; then
+    s2run "$SCRATCH/w6f"
+    [ "$EC" -ne 0 ] || fail "(W6) injection-disabled fault still compiled/ran w6_format_only"
+  fi
+fi
+ok
+
+step "(W7) fixed point/token scan/inherited targets/no min literal; usesFmt fault"
+! cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" || fail "(W7) gate (5) differs"
+cmp -s "$SCRATCH/clif_B" "$SCRATCH/clif_C" || fail "(W7) gate (8) differs"
+k11_block_equal "$SCRATCH/mi_p.clif" "$SCRATCH/mi_c.clif" mapInc "24mi" || fail "(W7) 24c byte-identity lost"
+k11_block_equal "$SCRATCH/to_p.clif" "$SCRATCH/to_c.clif" boxlen "24to" || fail "(W7) 24d byte-identity lost"
+k11_block_equal "$SCRATCH/dp_p.clif" "$SCRATCH/dp_c.clif" depth "24dp" || fail "(W7) 24e byte-identity lost"
+PRE=$(grep -c 'function %talmaBytesValid\|function %talmaStrValid\|function %talmaViewValid\|function %talmaStrCopyValid\|function %talmaUtf8DecodeAt\|function %talmaViewDecodeAt\|function %talmaUtf8ScalarLen\|function %talmaUtf8Encode\|function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/clif_B" || true)
+[ "$PRE" -eq 0 ] || fail "(W7) compiler own .clif has $PRE s1/s2/s3/s4 prelude functions"
+python3 - "$H2ALL" <<'PYSCAN4' || fail "(W7) token scan found executable format/s3 names or helper names"
+import re,sys
+s=open(sys.argv[1]).read(); out=[]; i=0
+while i<len(s):
+    c=s[i]
+    if c==';':
+        while i<len(s) and s[i]!='\n': i+=1
+        continue
+    if c=='"':
+        i+=1
+        while i<len(s):
+            if s[i]=='\\': i+=2; continue
+            if s[i]=='"': i+=1; break
+            i+=1
+        out.append(' '); continue
+    out.append(c); i+=1
+toks=re.findall(r'[A-Za-z_][A-Za-z0-9_-]*', ''.join(out))
+names=['bytesValid','stringValid','viewValid','stringCopyValid','utf8DecodeAt','viewDecodeAt','utf8ScalarLen','utf8Encode',
+       'talmaBytesValid','talmaStrValid','talmaViewValid','talmaStrCopyValid','talmaUtf8DecodeAt','talmaViewDecodeAt','talmaUtf8ScalarLen','talmaUtf8Encode',
+       'formatInt','formatScalar','talmaFormatInt','talmaFormatScalar']
+bad=[(n,toks.count(n)) for n in names if toks.count(n)!=0]
+if bad: raise SystemExit('token counts: %r' % bad)
+if toks.count('String')!=1 or toks.count('StringView')!=1: raise SystemExit('CoreType variant counts changed')
+if toks.count('utf8Valid')!=2: raise SystemExit('internal utf8Valid count changed')
+PYSCAN4
+for f in "$H2ALL" "$S4T"/*.talma "$S3COMP/build_fmt/build_fmt_s4.talma" "$S3COMP/format_ops/format_ops.talma" "$S3COMP/format_ops_raw.talma"; do
+  if grep -Fq -- '-9223372036854775808' "$f"; then fail "(W7) signed i64-min literal present in $f"; fi
+done
+while IFS= read -r target; do
+  [ -n "$target" ] || continue
+  grep -Fq -- "$target" "$H2ALL" || fail "(W7) inherited sed target missing: $target"
+done <<'SEDTARGETS4'
+(icmpEq (utf8Valid p len) 0)
+(iadd len 8) (iadd base 8)
+(iand (icmpGe i 0) (icmpLt i (loadI64 s)))
+(ior (icmpLt len 0) (icmpGt len 4294967287))
+(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))
+(paramEscapesFixArgsBorrow args n 0 np nl sigs)
+(injectStrPrelude formsP0)
+(icmpEq (tagOf pty) (tagDataType))
+(sliceEqCstr tp tl (addrOf tyI8Name))
+(let usesView (formsUseView formsL)
+(storeI32 24 (iadd base 8))
+(if (icmpGt len (isub (loadI64 s) off)) (exit 136)
+(if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16))))
+(cwiLoadOff cw1 (addrOf clLoadI64Sp) base 16)
+(storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24))
+(malloc 40)
+(let _ (talmaIncRc s) (let base (malloc 40)
+(let _ (talmaDropString owner) (talmaFree (isub p 16) 40)
+(talmaFree (isub p 16) 40)
+(let _ (talmaIncRc owner) (let base (malloc 40)
+(prim (stringView))
+(injectViewPrelude formsP)
+SEDTARGETS4
+grep -q '^                           (prim (stringView))$' "$H2ALL" || fail "(W7) V10 exact indented line missing"
+sed 's/(let usesFmt (formsUseFmt formsL)/(let usesFmt 1/' "$SRC" > "$SCRATCH/w7mut.talma"
+if cmp -s "$SRC" "$SCRATCH/w7mut.talma"; then fail "(W7) usesFmt sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w7mut.talma" "$SCRATCH/FW7C" "$SRC"
+set +e
+( ulimit -v 4000000; "$SCRATCH/FW7C" -I "$ROOT/talma_k16/lib" "$SRC" > "$SCRATCH/w7f.clif" 2>"$SCRATCH/w7f.err" ); w7e=$?
+set -e
+[ "$w7e" -eq 0 ] || fail "(W7) usesFmt=1 fault compiler failed on s4 source: $(head -2 "$SCRATCH/w7f.err")"
+grep -q 'function %talmaFormatInt\|function %talmaFormatScalar' "$SCRATCH/w7f.clif" || fail "(W7) usesFmt=1 fault did not inject format prelude into compiler .clif"
+ok
+
+step "(W8) allocation/drop/RC and valgrind; malloc-injection fault fails"
+s1compile "$SCRATCH/B" "$S4T/w8_format_pure.talma" "$SCRATCH/w8pbin" "$SCRATCH/w8p.clif" \
+  || fail "(W8) w8_format_pure did not compile/link"
+s2run_mc "$SCRATCH/w8pbin"
+[ "$EC" -eq 0 ] || fail "(W8) w8_format_pure exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "0 0 0 0" ] \
+  || fail "(W8) format-only MFLB=$MALLOC $FREE $LIVE $BYTES, expected 0 0 0 0"
+s1compile "$SCRATCH/B" "$S4T/w8_conv.talma" "$SCRATCH/w8cbin" "$SCRATCH/w8c.clif" \
+  || fail "(W8) w8_conv did not compile/link"
+s2run_mc "$SCRATCH/w8cbin"
+[ "$EC" -eq 0 ] || fail "(W8) w8_conv exited $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 26" ] \
+  || fail "(W8) w8_conv MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 26"
+s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/w8bjbin" "$SCRATCH/w8bj.clif" \
+  || fail "(W8) w4_bjq splice did not compile/link"
+s2run_mc "$SCRATCH/w8bjbin"
+[ "$EC" -eq 0 ] || fail "(W8) w4_bjq interposer exit $EC"
+[ "${MALLOC:-x} ${FREE:-x} ${LIVE:-x} ${BYTES:-x}" = "1 1 0 48" ] \
+  || fail "(W8) w4_bjq MFLB=$MALLOC $FREE $LIVE $BYTES, expected 1 1 0 48"
+if command -v valgrind >/dev/null 2>&1; then
+  VGVER4=$(valgrind --version)
+  for fx in w1_scalar w2_int w3_nontrap w8_conv; do
+    s1compile "$SCRATCH/B" "$S4T/$fx.talma" "$SCRATCH/vg4_$fx" "$SCRATCH/vg4_$fx.clif" \
+      || fail "(W8) valgrind fixture $fx compile"
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
+      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
+  done
+  s3compile_splice "$SCRATCH/B" "$S4T/w4_bjq.talma" "$SCRATCH/vg4_w4" "$SCRATCH/vg4_w4.clif" \
+    || fail "(W8) valgrind w4_bjq splice compile"
+  valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/vg4_w4" >/dev/null 2>"$SCRATCH/vg4_w4.log" \
+    || fail "(W8) valgrind errors on w4_bjq"
+  grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_w4.log" || fail "(W8) valgrind summary not 0 on w4_bjq"
+  for fx in w5_fo_200000 w5_bf_200000; do
+    valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/$fx" >/dev/null 2>"$SCRATCH/vg4_$fx.log" \
+      || fail "(W8) valgrind errors on $fx: $(grep -E 'ERROR SUMMARY|Invalid' "$SCRATCH/vg4_$fx.log" | head -2)"
+    grep -q 'ERROR SUMMARY: 0 errors' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind summary not 0 on $fx"
+    ! grep -qE 'Invalid (read|write)' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind invalid access on $fx"
+    ! grep -qE 'definitely lost: [1-9]' "$SCRATCH/vg4_$fx.log" || fail "(W8) valgrind definite leak on $fx"
+  done
+  info "valgrind $VGVER4: 7 fixtures clean (0 errors)"
+else
+  info "valgrind not installed — W8 memcheck arm skipped on this host"
+fi
+sed 's/(let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len))/(let _ (malloc 8) (let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len)))/' "$H2SRC_BYTES" > "$SCRATCH/w8mut.talma"
+if cmp -s "$H2SRC_BYTES" "$SCRATCH/w8mut.talma"; then fail "(W8) malloc-injection sed matched nothing"; fi
+s1faultcomp "$SCRATCH/w8mut.talma" "$SCRATCH/FW8C" "$H2SRC_BYTES"
+s1compile "$SCRATCH/FW8C" "$S4T/w8_format_pure.talma" "$SCRATCH/w8fbin" "$SCRATCH/w8f.clif" \
+  || fail "(W8) malloc-injection fault compiler failed on w8_format_pure"
+s2run_mc "$SCRATCH/w8fbin"
+if [ "$EC" -eq 0 ] && [ "${MALLOC:-0}" = "0" ] && [ "${LIVE:-0}" = "0" ]; then
+  fail "(W8) malloc-injection fault ran flat (MALLOC=0 LIVE=0); allocation arm did not fire"
+fi
+ok
+
+step "(W9) benchmark instrumentation/A6-A7; raw-control output fault fails"
+RPT="$ROOT/talma_s4/RESULTS.md"
+[ -f "$RPT" ] || fail "(W9) talma_s4/RESULTS.md missing"
+for h in '^## Summary$' '^## Conditions$' '^## Results (format_ops)$' '^## Results (build_fmt_s4)$' '^## Raw control' '^## Peak RSS' '^## Valgrind memcheck' '^## Output equality$'; do
+  grep -q "$h" "$RPT" || fail "(W9) RESULTS.md missing section: $h"
+done
+for size in 200000 2000000 20000000; do
+  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_fo_c0_$size.out" || fail "(W9) format_ops equality lost at $size"
+  cmp -s "$SCRATCH/w5_fo_t_$size.out" "$SCRATCH/w5_for_t_$size.out" || fail "(W9) raw equality lost at $size"
+  cmp -s "$SCRATCH/w5_bf_t_$size.out" "$SCRATCH/w5_bf_c0_$size.out" || fail "(W9) build_fmt_s4 equality lost at $size"
+done
+W9RSS=$(python3 - "$SCRATCH/w5_fo_200000" <<'PYRSS'
+import os, resource, sys
+pid = os.fork()
+if pid == 0:
+    resource.setrlimit(resource.RLIMIT_AS, (32000000000, 32000000000))
+    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+    dn = os.open(os.devnull, os.O_WRONLY); os.dup2(dn, 1); os.dup2(dn, 2)
+    os.execvp(sys.argv[1], [sys.argv[1]])
+_, status, ru = os.wait4(pid, 0)
+if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+    raise SystemExit(1)
+print(ru.ru_maxrss)
+PYRSS
+)
+[ "${W9RSS:-0}" -gt 0 ] || fail "(W9) peak RSS pass returned no value"
+if command -v perf >/dev/null 2>&1; then
+  w9ins() { # $1=bin -> min of 3 instructions:u
+    local bin=$1 i out
+    : > "$SCRATCH/w9_instrs"
+    for i in 1 2 3; do
+      if ! ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf stat -e instructions:u -x, -o "$SCRATCH/w9_perf.out" -- "$bin" >/dev/null 2>&1 ); then
+        return 1
+      fi
+      out=$(awk -F, '/instructions:u/ {print $1}' "$SCRATCH/w9_perf.out" | tr -d ' ')
+      [ -n "$out" ] || return 1
+      echo "$out" >> "$SCRATCH/w9_instrs"
+    done
+    sort -n "$SCRATCH/w9_instrs" | head -1
+  }
+  if w9ins "$SCRATCH/w5_fo_200000" >/dev/null && w9ins "$SCRATCH/w5_for_200000" >/dev/null; then
+    F1=$(w9ins "$SCRATCH/w5_fo_200000"); R1=$(w9ins "$SCRATCH/w5_for_200000")
+    F2=$(w9ins "$SCRATCH/w5_fo_2000000"); R2=$(w9ins "$SCRATCH/w5_for_2000000")
+    H2=$((F1 - R1)); D2=$((F2 - R2))
+    [ "$H2" -gt 0 ] && [ "$D2" -gt 0 ] || fail "(W9) raw-control instruction delta not positive (H2=$H2 D2=$D2)"
+    python3 - "$H2" "$D2" <<'PYP'
+import sys
+d1=int(sys.argv[1]); d2=int(sys.argv[2])
+if d1 <= 0 or d2 <= 0:
+    raise SystemExit(1)
+r = (d2/2000000.0) / (d1/200000.0)
+if not (0.99 <= r <= 1.01):
+    print(f"per-record delta ratio {r:.6f} outside 0.99..1.01 (H2={d1} D2={d2})")
+    raise SystemExit(1)
+PYP
+    info "perf stat raw-control delta H2=$H2 D2=$D2 (per-record ratio constant)"
+  else
+    info "perf stat unavailable/failed on this host — W9 perf stat arm skipped"
+  fi
+  if ( ulimit -v $W_CAP_KB; timeout "$W_TIME_CAP" perf record -g -o "$SCRATCH/w9_perf.data" -- "$SCRATCH/w5_fo_200000" >/dev/null 2>"$SCRATCH/w9_perf.err" ); then
+    info "perf record succeeded"
+  else
+    info "perf record unavailable on this host: $(grep -m1 -E 'Failure to open|Access to performance|Permission' "$SCRATCH/w9_perf.err" | head -c 120 || true)"
+  fi
+else
+  info "perf not installed — W9 perf stat/record arm skipped"
+fi
+sed 's/(storeI8 190 (iadd p (iadd at 13))) (iadd at 14)/(storeI8 190 (iadd p (iadd at 13))) (iadd at 15)/' "$S3COMP/format_ops_raw.talma" > "$SCRATCH/w9rawmut.talma"
+if cmp -s "$S3COMP/format_ops_raw.talma" "$SCRATCH/w9rawmut.talma"; then fail "(W9) raw-control output sed matched nothing"; fi
+s1compile "$SCRATCH/B" "$SCRATCH/w9rawmut.talma" "$SCRATCH/w9fbin" "$SCRATCH/w9f.clif" \
+  || fail "(W9) raw-control fault fixture failed to compile"
+w5run "$SCRATCH/w9fbin" "$SCRATCH/w9f.out" || fail "(W9) raw-control fault run failed"
+if cmp -s "$SCRATCH/w9f.out" "$SCRATCH/w5_fo_t_200000.out"; then
+  fail "(W9) raw-control output fault still matched format_ops"
+fi
+ok
+}
+run_k1d_par_job() {
+  H3T="$ROOT/talma_k16/test"
+  H3DOCS="$ROOT/talma_k16/check-docs.sh"
+  H3DOCSPOL="$H3T/docs_policy.py"
+step "(K1d) static docs checker positive and fire-on-fault arms"
+python3 -B "$H3DOCSPOL" --root "$ROOT" > "$SCRATCH/h3_docs_positive.out" 2>&1 || fail "(K1d) docs policy failed: $(cat "$SCRATCH/h3_docs_positive.out")"
+grep -Fq 'DOCS POLICY OK:' "$SCRATCH/h3_docs_positive.out" || fail "(K1d) docs policy output missing OK"
+bash "$H3DOCS" > "$SCRATCH/h3_check_docs.out" 2>&1 || fail "(K1d) check-docs.sh failed: $(cat "$SCRATCH/h3_check_docs.out")"
+grep -Fq 'DOCS POLICY OK:' "$SCRATCH/h3_check_docs.out" || fail "(K1d) check-docs.sh output missing OK"
+python3 -B - "$ROOT" "$SCRATCH/h3_docs_faults" <<'PYH3D'
+import pathlib
+import shutil
+import sys
+
+root = pathlib.Path(sys.argv[1])
+out = pathlib.Path(sys.argv[2])
+files = [
+    "README.md",
+    "BENCHMARKS.md",
+    "archive/README.md",
+    "docs/PERFORMANCE_DISCIPLINE.md",
+    "docs/BACKEND_ASSEMBLER_NOTE.md",
+    "docs/TOOL_LANGUAGE_PLAN.md",
+    "docs/FINDINGS.md",
+    "docs/START_HERE.md",
+    "docs/TIERS.md",
+    "docs/INDEX.md",
+    "docs/ARCHITECTURE.md",
+    "docs/PERFORMANCE_MILESTONE.md",
+    "docs/PERFORMANCE_BASELINE.md",
+    "docs/PERFORMANCE_PROGRESS.md",
+    "benchmarks/compiler/README.md",
+    "benchmarks/compiler/RESULTS.md",
+    "benchmarks/workloads/README.md",
+    "benchmarks/workloads/RESULTS.md",
+]
+if out.exists():
+    shutil.rmtree(out)
+
+
+def make(label, mutate):
+    dest = out / label
+    for rel in files:
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / rel, target)
+    mutate(dest)
+
+
+def mutate_readme_gate(dest):
+    p = dest / "README.md"
+    s = p.read_text(encoding="utf-8")
+    assert "current/check-step.sh" in s
+    p.write_text(s.replace("current/check-step.sh", "current/check-stepX.sh"), encoding="utf-8")
+
+
+def mutate_archive_mapping(dest):
+    p = dest / "archive/README.md"
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    keep = [l for l in lines if "| `talma_tier1/` | `archive/tiers/talma_tier1/` |" not in l]
+    assert len(keep) == len(lines) - 1
+    p.write_text("".join(keep), encoding="utf-8")
+
+
+def mutate_plan_token(dest):
+    p = dest / "docs/TOOL_LANGUAGE_PLAN.md"
+    s = p.read_text(encoding="utf-8")
+    assert "current/PROPOSAL.md" in s
+    p.write_text(s.replace("current/PROPOSAL.md", "current/PROPOSALX.md"), encoding="utf-8")
+
+
+def mutate_readme_x7_records(dest):
+    p = dest / "README.md"
+    s = p.read_text(encoding="utf-8")
+    assert "tiers/talma_x7/PROPOSAL.md" in s
+    p.write_text(s.replace("tiers/talma_x7/PROPOSAL.md", "tiers/talma_x7/PROPOSALX.md"), encoding="utf-8")
+
+
+def mutate_readme_aarch64(dest):
+    p = dest / "README.md"
+    s = p.read_text(encoding="utf-8")
+    assert "linux-glibc-aarch64" in s
+    p.write_text(s.replace("linux-glibc-aarch64", "linux-glibc-arm64"), encoding="utf-8")
+
+
+def mutate_readme_role_token(dest):
+    p = dest / "README.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_archive_role_token(dest):
+    p = dest / "archive/README.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nauditor\n", encoding="utf-8")
+
+
+def mutate_plan_skip_token(dest):
+    p = dest / "docs/TOOL_LANGUAGE_PLAN.md"
+    s = p.read_text(encoding="utf-8")
+    import re as _re
+    out = _re.sub(r"skip(ped)?", "omit", s, flags=_re.IGNORECASE)
+    assert out != s
+    p.write_text(out, encoding="utf-8")
+
+
+def mutate_readme_findings_link(dest):
+    p = dest / "README.md"
+    s = p.read_text(encoding="utf-8")
+    assert "docs/FINDINGS.md" in s
+    p.write_text(s.replace("docs/FINDINGS.md", "docs/FINDINGSX.md"), encoding="utf-8")
+
+
+def mutate_findings_role_token(dest):
+    p = dest / "docs/FINDINGS.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_start_gate(dest):
+    p = dest / "docs/START_HERE.md"
+    s = p.read_text(encoding="utf-8")
+    assert "bash current/check-step.sh" in s
+    p.write_text(s.replace("bash current/check-step.sh", "bash current/check-stepX.sh"), encoding="utf-8")
+
+
+def mutate_start_role_token(dest):
+    p = dest / "docs/START_HERE.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_tiers_seed(dest):
+    p = dest / "docs/TIERS.md"
+    s = p.read_text(encoding="utf-8")
+    assert "current/frozen.clif" in s
+    p.write_text(s.replace("current/frozen.clif", "current/frozenX.clif"), encoding="utf-8")
+
+
+def mutate_index_start_link(dest):
+    p = dest / "docs/INDEX.md"
+    s = p.read_text(encoding="utf-8")
+    assert "docs/START_HERE.md" in s
+    p.write_text(s.replace("docs/START_HERE.md", "docs/STARTX_HERE.md"), encoding="utf-8")
+
+
+def mutate_index_closure(dest):
+    p = dest / "docs/INDEX.md"
+    s = p.read_text(encoding="utf-8")
+    assert "arcs/strings/ARC-CLOSURE.md" in s
+    p.write_text(s.replace("arcs/strings/ARC-CLOSURE.md", "arcs/strings/ARC-CLOSUREX.md"), encoding="utf-8")
+
+
+def mutate_index_role_token(dest):
+    p = dest / "docs/INDEX.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_architecture_token(dest):
+    p = dest / "docs/ARCHITECTURE.md"
+    s = p.read_text(encoding="utf-8")
+    assert "current/src/compiler.talma" in s
+    p.write_text(s.replace("current/src/compiler.talma", "current/src/compilerX.talma"), encoding="utf-8")
+
+
+def mutate_architecture_role_token(dest):
+    p = dest / "docs/ARCHITECTURE.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_benchmark_deferred_phrase(dest):
+    p = dest / "benchmarks/compiler/README.md"
+    s = p.read_text(encoding="utf-8")
+    assert "following increment" not in s
+    p.write_text(s + "\ncompiler benchmark baseline rules and `benchmarks/compiler/` land in the following increment.\n", encoding="utf-8")
+
+
+def mutate_benchmark_required_token(dest):
+    p = dest / "BENCHMARKS.md"
+    s = p.read_text(encoding="utf-8")
+    assert "benchmarks/compiler/" in s
+    p.write_text(s.replace("benchmarks/compiler/", "benchmarks/compilerX/"), encoding="utf-8")
+
+
+def mutate_compiler_readme_role_token(dest):
+    p = dest / "benchmarks/compiler/README.md"
+    s = p.read_text(encoding="utf-8")
+    p.write_text(s + "\nimplementer\n", encoding="utf-8")
+
+
+def mutate_compiler_results_token(dest):
+    p = dest / "benchmarks/compiler/RESULTS.md"
+    s = p.read_text(encoding="utf-8")
+    assert "single M=250" in s
+    p.write_text(s.replace("single M=250", "single M=999"), encoding="utf-8")
+
+
+make("readme_gate_token", mutate_readme_gate)
+make("archive_mapping_entry", mutate_archive_mapping)
+make("plan_current_token", mutate_plan_token)
+make("readme_x7_records_token", mutate_readme_x7_records)
+make("readme_aarch64_token", mutate_readme_aarch64)
+make("readme_role_token", mutate_readme_role_token)
+make("archive_role_token", mutate_archive_role_token)
+make("plan_skip_token", mutate_plan_skip_token)
+make("readme_findings_link", mutate_readme_findings_link)
+make("findings_role_token", mutate_findings_role_token)
+make("start_gate_token", mutate_start_gate)
+make("start_role_token", mutate_start_role_token)
+make("tiers_seed_token", mutate_tiers_seed)
+make("index_start_link", mutate_index_start_link)
+make("index_closure_link", mutate_index_closure)
+make("index_role_token", mutate_index_role_token)
+make("architecture_token", mutate_architecture_token)
+make("architecture_role_token", mutate_architecture_role_token)
+make("benchmark_deferred_phrase", mutate_benchmark_deferred_phrase)
+make("benchmark_required_token", mutate_benchmark_required_token)
+make("compiler_readme_role_token", mutate_compiler_readme_role_token)
+make("compiler_results_token", mutate_compiler_results_token)
+PYH3D
+k1d_docs_case() { # $1=case
+  local h1case=$1 h1rc
+  set +e
+  python3 -B "$H3DOCSPOL" --root "$SCRATCH/h3_docs_faults/$h1case" > "$SCRATCH/h3_docs_$h1case.out" 2>&1
+  h1rc=$?
+  set -e
+  [ "$h1rc" -ne 0 ] || fail "(K1d fault $h1case) docs policy passed mutated docs"
+  grep -Fq 'DOCS POLICY FAIL' "$SCRATCH/h3_docs_$h1case.out" || fail "(K1d fault $h1case) missing DOCS POLICY FAIL diagnostic"
+  info "(K1d fault $h1case) $(head -1 "$SCRATCH/h3_docs_$h1case.out")"
+}
+k1d_cases=(readme_gate_token archive_mapping_entry plan_current_token readme_x7_records_token readme_aarch64_token readme_role_token archive_role_token plan_skip_token readme_findings_link findings_role_token start_gate_token start_role_token tiers_seed_token index_start_link index_closure_link index_role_token architecture_token architecture_role_token benchmark_deferred_phrase benchmark_required_token compiler_readme_role_token compiler_results_token)
+k1d_group_args=()
+for h1idx in "${!k1d_cases[@]}"; do
+  h1case=${k1d_cases[$h1idx]}
+  h1fn="k1d_docs_$h1case"
+  eval "$h1fn() { k1d_docs_case '$h1case'; }"
+  k1d_group_args+=("k1df$h1idx:$h1fn")
+done
+run_bounded_parallel_group "K1d-docs-faults" "${k1d_group_args[@]}"
+h1dfaults=${#k1d_cases[@]}
+python3 -B - "$REPO" "$SCRATCH/h3_wrapper_fault" <<'PYH3W'
+import os
+import pathlib
+import shutil
+import sys
+
+root = pathlib.Path(sys.argv[1])
+dest = pathlib.Path(sys.argv[2])
+if dest.exists():
+    shutil.rmtree(dest)
+dest.mkdir(parents=True)
+for name in (
+    "README.md", "BENCHMARKS.md", "STATE" + ".md", "DESIGN.md", "BASELINE.md",
+    "talma_build.sh", "rust-toolchain.toml", ".gitignore", "assembler", "docs",
+    "tools", ".github", "tiers", "arcs", "stdlib", "collections", "platform",
+):
+    os.symlink(root / name, dest / name)
+(dest / "current").mkdir()
+shutil.copy2(root / "current" / "check-docs.sh", dest / "current" / "check-docs.sh")
+for name in ("test", "src", "lib", "frozen.clif", "check-step.sh", "PROPOSAL.md", "FREEZE_READINESS.md", "COMPILER_BENCHMARK.md"):
+    os.symlink(root / "current" / name, dest / "current" / name)
+(dest / "archive").mkdir()
+shutil.copyfile(root / "archive" / "README.md", dest / "archive" / "README.md")
+os.symlink(root / "archive" / "tiers", dest / "archive" / "tiers")
+os.symlink(root / "archive" / "arcs", dest / "archive" / "arcs")
+(dest / "benchmarks").mkdir()
+os.symlink(root / "benchmarks" / "strings", dest / "benchmarks" / "strings")
+os.symlink(root / "benchmarks" / "workloads", dest / "benchmarks" / "workloads")
+(dest / "benchmarks" / "compiler").mkdir()
+for name in ("run.sh", "README.md", "RESULTS.md"):
+    shutil.copy2(root / "benchmarks" / "compiler" / name, dest / "benchmarks" / "compiler" / name)
+p = dest / "benchmarks" / "compiler" / "RESULTS.md"
+s = p.read_text(encoding="utf-8")
+lines = [l for l in s.splitlines(keepends=True) if not l.startswith("| single M=500 | 500 |")]
+assert len(lines) == len(s.splitlines(keepends=True)) - 1
+p.write_text("".join(lines), encoding="utf-8")
+PYH3W
+set +e
+bash "$REPO/current/check-docs.sh" --root "$SCRATCH/h3_wrapper_fault" > "$SCRATCH/h3_wrapper_fault.out" 2>&1
+h3wrc=$?
+set -e
+[ "$h3wrc" -ne 0 ] || fail "(K1d fault wrapper_compiler_policy) check-docs.sh passed mutated record"
+grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/h3_wrapper_fault.out" || fail "(K1d fault wrapper_compiler_policy) missing COMPILER BENCHMARK POLICY FAIL diagnostic: $(cat "$SCRATCH/h3_wrapper_fault.out")"
+info "(K1d fault wrapper_compiler_policy) $(grep -Fm1 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/h3_wrapper_fault.out")"
+info "(K1d) $(cat "$SCRATCH/h3_docs_positive.out"); check-docs wrapper positive; $h1dfaults fire-on-fault arms rejected ok"
+ok
+}
+run_r7ce_par_job() {
+  R7T="$ROOT/talma_r7/test"
+  R7V="$ROOT/talma_prereqs/DEEP-STACK.md"
+  R7P="$ROOT/talma_r7/PROPOSAL.md"
+  R7R="$ROOT/talma_r7/RESULTS.md"
+  R7F="$ROOT/talma_r7/FREEZE_READINESS.md"
+  R7SRC="$ROOT/talma_r7/src/compiler.talma"
+  R7SEED="$ROOT/talma_r7/frozen.clif"
+  R7LIB="$R7T/lib"
+  R7HELPER="$R7LIB/std/deepwork.talma"
+  R7FIXTURES="bdu_deep bjq_deep bfd_deep bgrep_deep"
+  R7LADDER="0 1 16 256 4096 4097 65536 262144 1048576"
+  R7CI="$ROOT/.github/workflows/ci.yml"
+  R7NAMES=(bdu bjq bfd bgrep)
+  R7FIXN=(bdu_deep bjq_deep bfd_deep bgrep_deep)
+step "(R7c) caged deep-stack matrix, instruments, Valgrind, nested ADT observation"
+python3 "$ROOT/talma_r5/test/pre_root_check.py" --root "$ROOT" > "$SCRATCH/r7_pre_root.out" 2>&1 || fail "(R7c) pre_root_check failed: $(cat "$SCRATCH/r7_pre_root.out")"
+grep -Fq 'PRE ROOT CHECK OK' "$SCRATCH/r7_pre_root.out" || fail "(R7c) pre_root_check output missing OK"
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$R7LIB" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$R7HELPER" > "$SCRATCH/r7c_helper.clif" ) 2>"$SCRATCH/r7c_helper.err"
+R7HRC=$?
+set -e
+[ "$R7HRC" -eq 0 ] || fail "(R7c) helper standalone compile failed: $(head -1 "$SCRATCH/r7c_helper.err")"
+[ -s "$SCRATCH/r7c_helper.clif" ] || fail "(R7c) helper module emitted empty clif"
+cat > "$SCRATCH/r7_mc.c" <<'MC_EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
+MC_EOF
+cc -shared -fPIC -o "$SCRATCH/r7_mc.so" "$SCRATCH/r7_mc.c" -ldl >/dev/null 2>&1 || fail "(R7c) interposer build failed"
+r7_compile() { # src outname
+  local src=$1 nm=$2 crc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$R7LIB" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$src" > "$SCRATCH/r7c_$nm.clif" ) 2>"$SCRATCH/r7c_$nm.err"
+  crc=$?
+  set -e
+  [ "$crc" -eq 0 ] || fail "(R7c) $nm compile failed rc=$crc: $(head -1 "$SCRATCH/r7c_$nm.err")"
+  [ -s "$SCRATCH/r7c_$nm.clif" ] || fail "(R7c) $nm emitted empty clif"
+  "$ASM" "$SCRATCH/r7c_$nm.clif" "$SCRATCH/r7c_$nm.o" >/dev/null 2>&1 || fail "(R7c) $nm assemble failed"
+  cc -o "$SCRATCH/r7c_$nm" "$SCRATCH/r7c_$nm.o" >/dev/null 2>&1 || fail "(R7c) $nm link failed"
+}
+declare -A R7EXP
+while read -r sh dep cnt sm; do R7EXP["$sh:$dep"]="$cnt $sm"; done < <(python3 - <<'PY'
+for shape in range(4):
+    for d in (0, 1, 16, 256, 4096, 4097, 65536, 262144, 1048576):
+        c = s = 0
+        for i in range(d):
+            if shape == 0:
+                a = 1000 + i % 8; b = 1 + i % 5; c += 1; s += a + b
+            elif shape == 1:
+                a = 10 + i % 13; c += 1; s += a
+            elif shape == 2:
+                a = 2 + i % 5; b = 3 + i % 4; c += 1; s += a + b
+            else:
+                a = 1 if i % 2 == 0 else 0; b = 1 + i % 251; c += a; s += b
+        print(shape, d, c, s)
+PY
+)
+for fx in $R7FIXTURES; do r7_compile "$R7T/$fx.talma" "$fx"; done
+r7_run_cell() { # bin method depth outfile -> R7RC
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 "$1" "$2" "$3" > "$4" 2>"$4.err" ) 2>/dev/null
+  R7RC=$?
+  set -e
+}
+r7_expect_file() { printf '%s\n' "$2" > "$1"; }
+r7_run_interposer() { # bin method depth outfile memfile -> R7MRC
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 env LD_PRELOAD="$SCRATCH/r7_mc.so" "$1" "$2" "$3" > "$4" 2>"$5" )
+  R7MRC=$?
+  set -e
+}
+r7_check_mfl() { # label memfile want_bytes
+  local label=$1 mem=$2 wb=$3 line m f l b
+  line=$(grep '^MFL ' "$mem" | tail -1)
+  [ -n "$line" ] || fail "(R7c interposer) $label produced no MFL line"
+  m=$(printf '%s\n' "$line" | awk '{print $2}')
+  f=$(printf '%s\n' "$line" | awk '{print $3}')
+  l=$(printf '%s\n' "$line" | awk '{print $4}')
+  b=$(printf '%s\n' "$line" | awk '{print $5}')
+  [ "$m" = "$f" ] || fail "(R7c interposer) $label MALLOC=$m FREE=$f"
+  [ "$l" = "0" ] || fail "(R7c interposer) $label LIVE=$l"
+  [ "$m" -gt 0 ] || fail "(R7c interposer) $label MALLOC=$m"
+  [ "$b" = "$wb" ] || fail "(R7c interposer) $label bytes=$b expected=$wb"
+  R7MFL_LINE="$line"
+}
+R7VALGRIND=""
+command -v valgrind >/dev/null 2>&1 && R7VALGRIND="yes"
+r7_check_valgrind() { # label vgfile
+  local label=$1 vg=$2
+  grep -q 'ERROR SUMMARY: 0 errors' "$vg" || fail "(R7c valgrind) $label summary not 0 errors"
+  ! grep -qE 'Invalid (read|write)' "$vg" || fail "(R7c valgrind) $label invalid read/write"
+  ! grep -qE 'definitely lost: [1-9]' "$vg" || fail "(R7c valgrind) $label definite leak"
+}
+for sid in 0 1 2 3; do
+  shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
+  for d in $R7LADDER; do
+    read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
+    expres="RESULT $shape $d $ecnt $esum"
+    r7_expect_file "$SCRATCH/r7c_exp.out" "$expres"
+    for method in rec work flat bounded; do
+      r7_run_cell "$bin" "$method" "$d" "$SCRATCH/r7c.out"
+      rc=$R7RC
+      if [ "$method" = "rec" ]; then
+        if [ "$d" -le 65536 ]; then
+          [ "$rc" -eq 0 ] || fail "(R7c) $shape rec d=$d exited $rc expected 0"
+          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape rec d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+        else
+          case "$rc" in 139|134|135|124) ;; *) fail "(R7c) $shape rec d=$d exit $rc not failure class" ;; esac
+          if grep -q '^RESULT ' "$SCRATCH/r7c.out"; then fail "(R7c) $shape rec d=$d printed RESULT on failure"; fi
+        fi
+      elif [ "$method" = "work" ] || [ "$method" = "flat" ]; then
+        [ "$rc" -eq 0 ] || fail "(R7c) $shape $method d=$d exited $rc expected 0"
+        cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape $method d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+        r7_run_interposer "$bin" "$method" "$d" "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_mc.mem"
+        [ "$R7MRC" -eq 0 ] || fail "(R7c interposer) $shape $method d=$d exited $R7MRC"
+        cmp -s "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_exp.out" || fail "(R7c interposer) $shape $method d=$d output mismatch"
+        if [ "$method" = "work" ]; then wantb=$(( 40 * (d + 1) )); else wantb=$(( 24 * d + 8 )); fi
+        r7_check_mfl "$shape $method d=$d" "$SCRATCH/r7c_mc.mem" "$wantb"
+      else
+        if [ "$d" -le 4096 ]; then
+          [ "$rc" -eq 0 ] || fail "(R7c) $shape bounded d=$d exited $rc expected 0"
+          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape bounded d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+          r7_run_interposer "$bin" "$method" "$d" "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_mc.mem"
+          [ "$R7MRC" -eq 0 ] || fail "(R7c interposer) $shape bounded d=$d exited $R7MRC"
+          cmp -s "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_exp.out" || fail "(R7c interposer) $shape bounded d=$d output mismatch"
+          r7_check_mfl "$shape bounded d=$d" "$SCRATCH/r7c_mc.mem" "$(( 32 * (d + 1) ))"
+        else
+          [ "$rc" -eq 64 ] || fail "(R7c) $shape bounded d=$d exited $rc expected 64"
+          r7_expect_file "$SCRATCH/r7c_exp.out" "LIMIT $shape $d 4096"
+          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape bounded d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+        fi
+      fi
+    done
+  done
+done
+for sid in 0 1 2 3; do
+  shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
+  for d in 0 1 16 256 4096 4097 65536; do
+    read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
+    r7_expect_file "$SCRATCH/r7c_exp.out" "BUILD $shape $d $ecnt $esum"
+    r7_run_cell "$bin" build "$d" "$SCRATCH/r7c.out"
+    [ "$R7RC" -eq 0 ] || fail "(R7c) $shape build d=$d exited $R7RC expected 0"
+    cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape build d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+    r7_expect_file "$SCRATCH/r7c_exp.out" "DROPPED $shape $d $ecnt $esum"
+    r7_run_cell "$bin" drop "$d" "$SCRATCH/r7c.out"
+    [ "$R7RC" -eq 0 ] || fail "(R7c) $shape drop d=$d exited $R7RC expected 0"
+    cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape drop d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
+  done
+  for d in 262144 1048576; do
+    for mode in build drop; do
+      r7_run_cell "$bin" "$mode" "$d" "$SCRATCH/r7c.out"
+      case "$R7RC" in 139|134|135|124) ;; *) fail "(R7c observation) $shape $mode d=$d exit $R7RC not failure class" ;; esac
+      if grep -qE '^(BUILD|DROPPED) ' "$SCRATCH/r7c.out"; then fail "(R7c observation) $shape $mode d=$d emitted line on failure"; fi
+    done
+  done
+done
+if [ -n "$R7VALGRIND" ]; then
+  for sid in 0 1 2 3; do
+    shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
+    for method in rec work flat bounded; do
+      for d in 16 256 4096; do
+        read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
+        r7_expect_file "$SCRATCH/r7c_exp.out" "RESULT $shape $d $ecnt $esum"
+        set +e
+        ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" "$method" "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
+        vrc=$?
+        set -e
+        [ "$vrc" -eq 0 ] || fail "(R7c valgrind) $shape $method d=$d exited $vrc"
+        cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind) $shape $method d=$d output mismatch"
+        r7_check_valgrind "$shape $method d=$d" "$SCRATCH/r7c_vg.err"
+      done
+      if [ "$method" != "bounded" ]; then
+        d=65536
+        read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
+        r7_expect_file "$SCRATCH/r7c_exp.out" "RESULT $shape $d $ecnt $esum"
+        set +e
+        ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" "$method" "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
+        vrc=$?
+        set -e
+        [ "$vrc" -eq 0 ] || fail "(R7c valgrind) $shape $method d=$d exited $vrc"
+        cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind) $shape $method d=$d output mismatch"
+        r7_check_valgrind "$shape $method d=$d" "$SCRATCH/r7c_vg.err"
+      fi
+    done
+    for d in 16 256 4096 65536; do
+      read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
+      r7_expect_file "$SCRATCH/r7c_exp.out" "DROPPED $shape $d $ecnt $esum"
+      set +e
+      ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" drop "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
+      vrc=$?
+      set -e
+      [ "$vrc" -eq 0 ] || fail "(R7c valgrind drop) $shape d=$d exited $vrc"
+      cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind drop) $shape d=$d output mismatch"
+      r7_check_valgrind "$shape drop d=$d" "$SCRATCH/r7c_vg.err"
+    done
+  done
+  info "(R7c Valgrind) valgrind clean on representative positives (16/256/4096 for each shape/method; 65536 for rec/work/flat and drop observation); ERROR SUMMARY: 0 errors, no Invalid read/write, no definitely lost"
+else
+  info "(R7c Valgrind) valgrind not installed — representative memcheck arm skipped on this host"
+fi
+info "(R7c) 4 shapes x 9 ladder depths x 4 methods caged; work/flat exact output exit 0; bounded exit 64 at 4097+; rec exit 139 at 262144/1048576; build/drop observation exact through 65536 and 139 at 262144/1048576; interposer balance/live/bytes; PRE ROOT CHECK OK"
+ok
+step "(R7e) fire-on-fault arms"
+r7_mutlib() {
+  rm -rf "$SCRATCH/r7_mutlib"
+  mkdir -p "$SCRATCH/r7_mutlib/std"
+  cp "$R7HELPER" "$SCRATCH/r7_mutlib/std/deepwork.talma"
+}
+r7_fault_build() { # libroot fixture label
+  local lib=$1 fx=$2 label=$3 crc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$lib" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$fx" > "$SCRATCH/r7e_$label.clif" ) 2>"$SCRATCH/r7e_$label.err"
+  crc=$?
+  set -e
+  [ "$crc" -eq 0 ] || fail "(R7e fault $label) compile failed under mutation: $(head -1 "$SCRATCH/r7e_$label.err")"
+  [ -s "$SCRATCH/r7e_$label.clif" ] || fail "(R7e fault $label) empty clif under mutation"
+  "$ASM" "$SCRATCH/r7e_$label.clif" "$SCRATCH/r7e_$label.o" >/dev/null 2>&1 || fail "(R7e fault $label) assemble failed under mutation"
+  cc -o "$SCRATCH/r7e_$label" "$SCRATCH/r7e_$label.o" >/dev/null 2>&1 || fail "(R7e fault $label) link failed under mutation"
+}
+r7_mut_assert() { # label old new
+  local label=$1 old=$2 new=$3
+  python3 - "$SCRATCH/r7_mutlib/std/deepwork.talma" "$old" "$new" <<'PY'
+import sys
+p, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+s = open(p).read()
+assert old in s, "mutation old text missing: " + old
+open(p, 'w').write(s.replace(old, new, 1))
+PY
+  if cmp -s "$R7HELPER" "$SCRATCH/r7_mutlib/std/deepwork.talma"; then fail "(R7e fault $label) mutation matched nothing"; fi
+}
+# 1. worklist push/visit contribution mutation
+r7_mutlib
+r7_mut_assert worklist '(dwWorkWalk shape wl (iadd idx 1) (iadd pack one))' '(dwWorkWalk shape wl (iadd idx 1) pack)'
+r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" worklist
+r7_expect_file "$SCRATCH/r7e_exp.out" "RESULT bdu 16 16 16102"
+r7_run_cell "$SCRATCH/r7e_worklist" work 16 "$SCRATCH/r7e_worklist.out"
+if [ "$R7RC" -eq 0 ] && cmp -s "$SCRATCH/r7e_worklist.out" "$SCRATCH/r7e_exp.out"; then fail "(R7e fault worklist) mutated worklist still matched expected output"; fi
+info "(R7e fault worklist) compile/link ok; mutated work 16 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_worklist.out") (output mismatch/nonzero accepted)"
+# 2. flat walker index/bounds mutation
+r7_mutlib
+r7_mut_assert flat_bounds '(if (icmpGe i d)
+      pack
+      (let base' '(if (icmpGe i (isub d 1))
+      pack
+      (let base'
+r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" flat_bounds
+r7_expect_file "$SCRATCH/r7e_exp.out" "RESULT bdu 16 16 16102"
+r7_run_cell "$SCRATCH/r7e_flat_bounds" flat 16 "$SCRATCH/r7e_flat_bounds.out"
+if [ "$R7RC" -eq 0 ] && cmp -s "$SCRATCH/r7e_flat_bounds.out" "$SCRATCH/r7e_exp.out"; then fail "(R7e fault flat_bounds) mutated flat walker still matched expected output"; fi
+info "(R7e fault flat_bounds) compile/link ok; mutated flat 16 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_flat_bounds.out") (output mismatch/nonzero accepted)"
+# 3. flat release branch mutation (caught by interposer balance)
+r7_mutlib
+r7_mut_assert flat_release '(let _ (free tbl)' '(let _ (free (dwNullPtr))'
+r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" flat_release
+r7_run_interposer "$SCRATCH/r7e_flat_release" flat 16 "$SCRATCH/r7e_flat_release.out" "$SCRATCH/r7e_flat_release.mem"
+R7M=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $2}')
+R7Ff=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $3}')
+R7L=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $4}')
+if [ "${R7M:-x}" = "${R7Ff:-y}" ] && [ "${R7L:-1}" = "0" ]; then fail "(R7e fault flat_release) mutated release still balanced under interposer"; fi
+info "(R7e fault flat_release) compile/link ok; interposer rc=$R7MRC MFL ${R7M:-?} ${R7Ff:-?} ${R7L:-?} (release fault detected)"
+# 4. bounded recursion guard mutation (weaker depth limit)
+r7_mutlib
+r7_mut_assert bounded_guard '(if (icmpGe depth limit)' '(if (icmpGe depth (iadd limit 1))'
+r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" bounded_guard
+r7_run_cell "$SCRATCH/r7e_bounded_guard" bounded 4097 "$SCRATCH/r7e_bounded_guard.out"
+r7_expect_file "$SCRATCH/r7e_limit.out" "LIMIT bdu 4097 4096"
+if [ "$R7RC" -eq 64 ] && cmp -s "$SCRATCH/r7e_bounded_guard.out" "$SCRATCH/r7e_limit.out"; then fail "(R7e fault bounded_guard) mutated guard still returned the limit result at 4097"; fi
+if ! grep -q '^RESULT ' "$SCRATCH/r7e_bounded_guard.out"; then fail "(R7e fault bounded_guard) mutated guard did not return success at 4097"; fi
+info "(R7e fault bounded_guard) compile/link ok; mutated bounded 4097 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_bounded_guard.out") (weakened guard returns success at 4097; limit-boundary check rejects it)"
+# 5. decision-record mutation through decision_check.py
+sed 's/[Ff]alsifier/claim/g' "$R7V" > "$SCRATCH/r7e_decision_fault.md"
+if cmp -s "$R7V" "$SCRATCH/r7e_decision_fault.md"; then fail "(R7e fault decision) sed matched nothing"; fi
+set +e; python3 "$R7T/decision_check.py" "$SCRATCH/r7e_decision_fault.md" > "$SCRATCH/r7e_decision_fault.out" 2>&1; drc=$?; set -e
+[ "$drc" -ne 0 ] || fail "(R7e fault decision) decision validator passed mutated record"
+grep -Fq 'DECISION CHECK FAIL' "$SCRATCH/r7e_decision_fault.out" || fail "(R7e fault decision) missing failure diagnostic"
+# 6. CI stale-gate mutation rejected by r7 ci_policy.py
+sed 's#bash current/check-step.sh#bash tiers/talma_x5/check-step.sh#' "$R7CI" > "$SCRATCH/r7e_ci_stale.yml"
+if cmp -s "$R7CI" "$SCRATCH/r7e_ci_stale.yml"; then fail "(R7e fault ci_stale) sed matched nothing"; fi
+set +e; python3 "$ROOT/talma_k16/test/ci_policy.py" "$SCRATCH/r7e_ci_stale.yml" > "$SCRATCH/r7e_ci_stale.out" 2>&1; circ=$?; set -e
+[ "$circ" -ne 0 ] || fail "(R7e fault ci_stale) ci_policy passed stale r6 gate line"
+grep -Fq 'CI POLICY FAIL' "$SCRATCH/r7e_ci_stale.out" || fail "(R7e fault ci_stale) missing CI POLICY FAIL diagnostic"
+# 7. inherited s2/s3 arms unchanged and green; no r7 compiler mutation arm
+for tok in 'step "(V3)' 'step "(V7)' 'step "(V13)' 'step "(V14)' 'step "(U1)' 'step "(U12)' 'step "(U13)'; do
+  grep -Fq -- "$tok" "$ROOT/talma_r7/check-step.sh" || fail "(R7e inherited) missing $tok"
+done
+cmp -s "$R7SRC" "$ROOT/talma_r6/src/compiler.talma" || fail "(R7e inherited) compiler source differs from r6"
+info "(R7e) worklist push/visit, flat bounds, flat release, bounded guard, decision-record, and CI stale-gate mutations rejected; inherited s2 V3/V7/V13/V14 and s3 U1-U13 blocks unchanged and green; no r7 compiler mutation arm added"
+ok
+}
+step "(O5b-group) bounded parallel O5b-W5-K1d-R7c serial-arm group"
+ok
+run_bounded_parallel_group "O5b-W5-K1d-R7c" o5b:run_o5b_par_job w5w9:run_w5w9_par_job k1d:run_k1d_par_job r7ce:run_r7ce_par_job > "$SCRATCH/o5b_w5_k1d_r7c_group.out"
+cat "$SCRATCH/o5b_w5_k1d_r7c_group.out"
 step "(O5c) driver --target, host probe, root order, failure matrix, faults"
 O5DRV="$ROOT/talma_build.sh"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -16815,199 +17408,6 @@ r7_dec_mut option 's/Selected option: option (a)/Selected option: option (b)/'
 info "(R7b) $(cat "$SCRATCH/r7_decision_positive.out"); 12 record mutations rejected ok; sha256 $(sha256sum "$R7V" | awk '{print $1}')"
 ok
 
-step "(R7c) caged deep-stack matrix, instruments, Valgrind, nested ADT observation"
-python3 "$ROOT/talma_r5/test/pre_root_check.py" --root "$ROOT" > "$SCRATCH/r7_pre_root.out" 2>&1 || fail "(R7c) pre_root_check failed: $(cat "$SCRATCH/r7_pre_root.out")"
-grep -Fq 'PRE ROOT CHECK OK' "$SCRATCH/r7_pre_root.out" || fail "(R7c) pre_root_check output missing OK"
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$R7LIB" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$R7HELPER" > "$SCRATCH/r7c_helper.clif" ) 2>"$SCRATCH/r7c_helper.err"
-R7HRC=$?
-set -e
-[ "$R7HRC" -eq 0 ] || fail "(R7c) helper standalone compile failed: $(head -1 "$SCRATCH/r7c_helper.err")"
-[ -s "$SCRATCH/r7c_helper.clif" ] || fail "(R7c) helper module emitted empty clif"
-cat > "$SCRATCH/r7_mc.c" <<'MC_EOF'
-#define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
-void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
-void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
-__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
-MC_EOF
-cc -shared -fPIC -o "$SCRATCH/r7_mc.so" "$SCRATCH/r7_mc.c" -ldl >/dev/null 2>&1 || fail "(R7c) interposer build failed"
-r7_compile() { # src outname
-  local src=$1 nm=$2 crc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$R7LIB" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$src" > "$SCRATCH/r7c_$nm.clif" ) 2>"$SCRATCH/r7c_$nm.err"
-  crc=$?
-  set -e
-  [ "$crc" -eq 0 ] || fail "(R7c) $nm compile failed rc=$crc: $(head -1 "$SCRATCH/r7c_$nm.err")"
-  [ -s "$SCRATCH/r7c_$nm.clif" ] || fail "(R7c) $nm emitted empty clif"
-  "$ASM" "$SCRATCH/r7c_$nm.clif" "$SCRATCH/r7c_$nm.o" >/dev/null 2>&1 || fail "(R7c) $nm assemble failed"
-  cc -o "$SCRATCH/r7c_$nm" "$SCRATCH/r7c_$nm.o" >/dev/null 2>&1 || fail "(R7c) $nm link failed"
-}
-declare -A R7EXP
-while read -r sh dep cnt sm; do R7EXP["$sh:$dep"]="$cnt $sm"; done < <(python3 - <<'PY'
-for shape in range(4):
-    for d in (0, 1, 16, 256, 4096, 4097, 65536, 262144, 1048576):
-        c = s = 0
-        for i in range(d):
-            if shape == 0:
-                a = 1000 + i % 8; b = 1 + i % 5; c += 1; s += a + b
-            elif shape == 1:
-                a = 10 + i % 13; c += 1; s += a
-            elif shape == 2:
-                a = 2 + i % 5; b = 3 + i % 4; c += 1; s += a + b
-            else:
-                a = 1 if i % 2 == 0 else 0; b = 1 + i % 251; c += a; s += b
-        print(shape, d, c, s)
-PY
-)
-for fx in $R7FIXTURES; do r7_compile "$R7T/$fx.talma" "$fx"; done
-r7_run_cell() { # bin method depth outfile -> R7RC
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 "$1" "$2" "$3" > "$4" 2>"$4.err" ) 2>/dev/null
-  R7RC=$?
-  set -e
-}
-r7_expect_file() { printf '%s\n' "$2" > "$1"; }
-r7_run_interposer() { # bin method depth outfile memfile -> R7MRC
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 env LD_PRELOAD="$SCRATCH/r7_mc.so" "$1" "$2" "$3" > "$4" 2>"$5" )
-  R7MRC=$?
-  set -e
-}
-r7_check_mfl() { # label memfile want_bytes
-  local label=$1 mem=$2 wb=$3 line m f l b
-  line=$(grep '^MFL ' "$mem" | tail -1)
-  [ -n "$line" ] || fail "(R7c interposer) $label produced no MFL line"
-  m=$(printf '%s\n' "$line" | awk '{print $2}')
-  f=$(printf '%s\n' "$line" | awk '{print $3}')
-  l=$(printf '%s\n' "$line" | awk '{print $4}')
-  b=$(printf '%s\n' "$line" | awk '{print $5}')
-  [ "$m" = "$f" ] || fail "(R7c interposer) $label MALLOC=$m FREE=$f"
-  [ "$l" = "0" ] || fail "(R7c interposer) $label LIVE=$l"
-  [ "$m" -gt 0 ] || fail "(R7c interposer) $label MALLOC=$m"
-  [ "$b" = "$wb" ] || fail "(R7c interposer) $label bytes=$b expected=$wb"
-  R7MFL_LINE="$line"
-}
-R7VALGRIND=""
-command -v valgrind >/dev/null 2>&1 && R7VALGRIND="yes"
-r7_check_valgrind() { # label vgfile
-  local label=$1 vg=$2
-  grep -q 'ERROR SUMMARY: 0 errors' "$vg" || fail "(R7c valgrind) $label summary not 0 errors"
-  ! grep -qE 'Invalid (read|write)' "$vg" || fail "(R7c valgrind) $label invalid read/write"
-  ! grep -qE 'definitely lost: [1-9]' "$vg" || fail "(R7c valgrind) $label definite leak"
-}
-for sid in 0 1 2 3; do
-  shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
-  for d in $R7LADDER; do
-    read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
-    expres="RESULT $shape $d $ecnt $esum"
-    r7_expect_file "$SCRATCH/r7c_exp.out" "$expres"
-    for method in rec work flat bounded; do
-      r7_run_cell "$bin" "$method" "$d" "$SCRATCH/r7c.out"
-      rc=$R7RC
-      if [ "$method" = "rec" ]; then
-        if [ "$d" -le 65536 ]; then
-          [ "$rc" -eq 0 ] || fail "(R7c) $shape rec d=$d exited $rc expected 0"
-          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape rec d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-        else
-          case "$rc" in 139|134|135|124) ;; *) fail "(R7c) $shape rec d=$d exit $rc not failure class" ;; esac
-          if grep -q '^RESULT ' "$SCRATCH/r7c.out"; then fail "(R7c) $shape rec d=$d printed RESULT on failure"; fi
-        fi
-      elif [ "$method" = "work" ] || [ "$method" = "flat" ]; then
-        [ "$rc" -eq 0 ] || fail "(R7c) $shape $method d=$d exited $rc expected 0"
-        cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape $method d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-        r7_run_interposer "$bin" "$method" "$d" "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_mc.mem"
-        [ "$R7MRC" -eq 0 ] || fail "(R7c interposer) $shape $method d=$d exited $R7MRC"
-        cmp -s "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_exp.out" || fail "(R7c interposer) $shape $method d=$d output mismatch"
-        if [ "$method" = "work" ]; then wantb=$(( 40 * (d + 1) )); else wantb=$(( 24 * d + 8 )); fi
-        r7_check_mfl "$shape $method d=$d" "$SCRATCH/r7c_mc.mem" "$wantb"
-      else
-        if [ "$d" -le 4096 ]; then
-          [ "$rc" -eq 0 ] || fail "(R7c) $shape bounded d=$d exited $rc expected 0"
-          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape bounded d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-          r7_run_interposer "$bin" "$method" "$d" "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_mc.mem"
-          [ "$R7MRC" -eq 0 ] || fail "(R7c interposer) $shape bounded d=$d exited $R7MRC"
-          cmp -s "$SCRATCH/r7c_mc.out" "$SCRATCH/r7c_exp.out" || fail "(R7c interposer) $shape bounded d=$d output mismatch"
-          r7_check_mfl "$shape bounded d=$d" "$SCRATCH/r7c_mc.mem" "$(( 32 * (d + 1) ))"
-        else
-          [ "$rc" -eq 64 ] || fail "(R7c) $shape bounded d=$d exited $rc expected 64"
-          r7_expect_file "$SCRATCH/r7c_exp.out" "LIMIT $shape $d 4096"
-          cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape bounded d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-        fi
-      fi
-    done
-  done
-done
-for sid in 0 1 2 3; do
-  shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
-  for d in 0 1 16 256 4096 4097 65536; do
-    read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
-    r7_expect_file "$SCRATCH/r7c_exp.out" "BUILD $shape $d $ecnt $esum"
-    r7_run_cell "$bin" build "$d" "$SCRATCH/r7c.out"
-    [ "$R7RC" -eq 0 ] || fail "(R7c) $shape build d=$d exited $R7RC expected 0"
-    cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape build d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-    r7_expect_file "$SCRATCH/r7c_exp.out" "DROPPED $shape $d $ecnt $esum"
-    r7_run_cell "$bin" drop "$d" "$SCRATCH/r7c.out"
-    [ "$R7RC" -eq 0 ] || fail "(R7c) $shape drop d=$d exited $R7RC expected 0"
-    cmp -s "$SCRATCH/r7c.out" "$SCRATCH/r7c_exp.out" || fail "(R7c) $shape drop d=$d output mismatch: $(cat "$SCRATCH/r7c.out")"
-  done
-  for d in 262144 1048576; do
-    for mode in build drop; do
-      r7_run_cell "$bin" "$mode" "$d" "$SCRATCH/r7c.out"
-      case "$R7RC" in 139|134|135|124) ;; *) fail "(R7c observation) $shape $mode d=$d exit $R7RC not failure class" ;; esac
-      if grep -qE '^(BUILD|DROPPED) ' "$SCRATCH/r7c.out"; then fail "(R7c observation) $shape $mode d=$d emitted line on failure"; fi
-    done
-  done
-done
-if [ -n "$R7VALGRIND" ]; then
-  for sid in 0 1 2 3; do
-    shape=${R7NAMES[$sid]}; fx=${R7FIXN[$sid]}; bin="$SCRATCH/r7c_$fx"
-    for method in rec work flat bounded; do
-      for d in 16 256 4096; do
-        read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
-        r7_expect_file "$SCRATCH/r7c_exp.out" "RESULT $shape $d $ecnt $esum"
-        set +e
-        ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" "$method" "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
-        vrc=$?
-        set -e
-        [ "$vrc" -eq 0 ] || fail "(R7c valgrind) $shape $method d=$d exited $vrc"
-        cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind) $shape $method d=$d output mismatch"
-        r7_check_valgrind "$shape $method d=$d" "$SCRATCH/r7c_vg.err"
-      done
-      if [ "$method" != "bounded" ]; then
-        d=65536
-        read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
-        r7_expect_file "$SCRATCH/r7c_exp.out" "RESULT $shape $d $ecnt $esum"
-        set +e
-        ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" "$method" "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
-        vrc=$?
-        set -e
-        [ "$vrc" -eq 0 ] || fail "(R7c valgrind) $shape $method d=$d exited $vrc"
-        cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind) $shape $method d=$d output mismatch"
-        r7_check_valgrind "$shape $method d=$d" "$SCRATCH/r7c_vg.err"
-      fi
-    done
-    for d in 16 256 4096 65536; do
-      read -r ecnt esum <<< "${R7EXP[$sid:$d]}"
-      r7_expect_file "$SCRATCH/r7c_exp.out" "DROPPED $shape $d $ecnt $esum"
-      set +e
-      ( ulimit -c 0; ulimit -v 32000000; ulimit -s 8192; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$bin" drop "$d" > "$SCRATCH/r7c_vg.out" 2>"$SCRATCH/r7c_vg.err" )
-      vrc=$?
-      set -e
-      [ "$vrc" -eq 0 ] || fail "(R7c valgrind drop) $shape d=$d exited $vrc"
-      cmp -s "$SCRATCH/r7c_vg.out" "$SCRATCH/r7c_exp.out" || fail "(R7c valgrind drop) $shape d=$d output mismatch"
-      r7_check_valgrind "$shape drop d=$d" "$SCRATCH/r7c_vg.err"
-    done
-  done
-  info "(R7c Valgrind) valgrind clean on representative positives (16/256/4096 for each shape/method; 65536 for rec/work/flat and drop observation); ERROR SUMMARY: 0 errors, no Invalid read/write, no definitely lost"
-else
-  info "(R7c Valgrind) valgrind not installed — representative memcheck arm skipped on this host"
-fi
-info "(R7c) 4 shapes x 9 ladder depths x 4 methods caged; work/flat exact output exit 0; bounded exit 64 at 4097+; rec exit 139 at 262144/1048576; build/drop observation exact through 65536 and 139 at 262144/1048576; interposer balance/live/bytes; PRE ROOT CHECK OK"
-ok
 
 step "(R7d) before-failing parent tree and presence check"
 [ ! -e "$ROOT/talma_r6/talma_r7" ] || fail "(R7d) r6 tree unexpectedly carries talma_r7 path"
@@ -17044,92 +17444,6 @@ info "(R7d before-failing) $(cat "$SCRATCH/r7_parent_dec.out")"
 info "(R7d) r6 tree lacks r7 decision/fixtures/validators/helper; parent-like presence check nonzero: $(head -2 "$SCRATCH/r7_parent_presence.out" | tr '\n' ' ')"
 ok
 
-step "(R7e) fire-on-fault arms"
-r7_mutlib() {
-  rm -rf "$SCRATCH/r7_mutlib"
-  mkdir -p "$SCRATCH/r7_mutlib/std"
-  cp "$R7HELPER" "$SCRATCH/r7_mutlib/std/deepwork.talma"
-}
-r7_fault_build() { # libroot fixture label
-  local lib=$1 fx=$2 label=$3 crc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$lib" -I "$ROOT/talma_prereqs/lib" -I "$ROOT/talma_collections/lib" -I "$ROOT/talma_stdlib/lib" "$fx" > "$SCRATCH/r7e_$label.clif" ) 2>"$SCRATCH/r7e_$label.err"
-  crc=$?
-  set -e
-  [ "$crc" -eq 0 ] || fail "(R7e fault $label) compile failed under mutation: $(head -1 "$SCRATCH/r7e_$label.err")"
-  [ -s "$SCRATCH/r7e_$label.clif" ] || fail "(R7e fault $label) empty clif under mutation"
-  "$ASM" "$SCRATCH/r7e_$label.clif" "$SCRATCH/r7e_$label.o" >/dev/null 2>&1 || fail "(R7e fault $label) assemble failed under mutation"
-  cc -o "$SCRATCH/r7e_$label" "$SCRATCH/r7e_$label.o" >/dev/null 2>&1 || fail "(R7e fault $label) link failed under mutation"
-}
-r7_mut_assert() { # label old new
-  local label=$1 old=$2 new=$3
-  python3 - "$SCRATCH/r7_mutlib/std/deepwork.talma" "$old" "$new" <<'PY'
-import sys
-p, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
-s = open(p).read()
-assert old in s, "mutation old text missing: " + old
-open(p, 'w').write(s.replace(old, new, 1))
-PY
-  if cmp -s "$R7HELPER" "$SCRATCH/r7_mutlib/std/deepwork.talma"; then fail "(R7e fault $label) mutation matched nothing"; fi
-}
-# 1. worklist push/visit contribution mutation
-r7_mutlib
-r7_mut_assert worklist '(dwWorkWalk shape wl (iadd idx 1) (iadd pack one))' '(dwWorkWalk shape wl (iadd idx 1) pack)'
-r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" worklist
-r7_expect_file "$SCRATCH/r7e_exp.out" "RESULT bdu 16 16 16102"
-r7_run_cell "$SCRATCH/r7e_worklist" work 16 "$SCRATCH/r7e_worklist.out"
-if [ "$R7RC" -eq 0 ] && cmp -s "$SCRATCH/r7e_worklist.out" "$SCRATCH/r7e_exp.out"; then fail "(R7e fault worklist) mutated worklist still matched expected output"; fi
-info "(R7e fault worklist) compile/link ok; mutated work 16 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_worklist.out") (output mismatch/nonzero accepted)"
-# 2. flat walker index/bounds mutation
-r7_mutlib
-r7_mut_assert flat_bounds '(if (icmpGe i d)
-      pack
-      (let base' '(if (icmpGe i (isub d 1))
-      pack
-      (let base'
-r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" flat_bounds
-r7_expect_file "$SCRATCH/r7e_exp.out" "RESULT bdu 16 16 16102"
-r7_run_cell "$SCRATCH/r7e_flat_bounds" flat 16 "$SCRATCH/r7e_flat_bounds.out"
-if [ "$R7RC" -eq 0 ] && cmp -s "$SCRATCH/r7e_flat_bounds.out" "$SCRATCH/r7e_exp.out"; then fail "(R7e fault flat_bounds) mutated flat walker still matched expected output"; fi
-info "(R7e fault flat_bounds) compile/link ok; mutated flat 16 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_flat_bounds.out") (output mismatch/nonzero accepted)"
-# 3. flat release branch mutation (caught by interposer balance)
-r7_mutlib
-r7_mut_assert flat_release '(let _ (free tbl)' '(let _ (free (dwNullPtr))'
-r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" flat_release
-r7_run_interposer "$SCRATCH/r7e_flat_release" flat 16 "$SCRATCH/r7e_flat_release.out" "$SCRATCH/r7e_flat_release.mem"
-R7M=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $2}')
-R7Ff=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $3}')
-R7L=$(grep '^MFL ' "$SCRATCH/r7e_flat_release.mem" | tail -1 | awk '{print $4}')
-if [ "${R7M:-x}" = "${R7Ff:-y}" ] && [ "${R7L:-1}" = "0" ]; then fail "(R7e fault flat_release) mutated release still balanced under interposer"; fi
-info "(R7e fault flat_release) compile/link ok; interposer rc=$R7MRC MFL ${R7M:-?} ${R7Ff:-?} ${R7L:-?} (release fault detected)"
-# 4. bounded recursion guard mutation (weaker depth limit)
-r7_mutlib
-r7_mut_assert bounded_guard '(if (icmpGe depth limit)' '(if (icmpGe depth (iadd limit 1))'
-r7_fault_build "$SCRATCH/r7_mutlib" "$R7T/bdu_deep.talma" bounded_guard
-r7_run_cell "$SCRATCH/r7e_bounded_guard" bounded 4097 "$SCRATCH/r7e_bounded_guard.out"
-r7_expect_file "$SCRATCH/r7e_limit.out" "LIMIT bdu 4097 4096"
-if [ "$R7RC" -eq 64 ] && cmp -s "$SCRATCH/r7e_bounded_guard.out" "$SCRATCH/r7e_limit.out"; then fail "(R7e fault bounded_guard) mutated guard still returned the limit result at 4097"; fi
-if ! grep -q '^RESULT ' "$SCRATCH/r7e_bounded_guard.out"; then fail "(R7e fault bounded_guard) mutated guard did not return success at 4097"; fi
-info "(R7e fault bounded_guard) compile/link ok; mutated bounded 4097 rc=$R7RC out=$(tr -d '\n' < "$SCRATCH/r7e_bounded_guard.out") (weakened guard returns success at 4097; limit-boundary check rejects it)"
-# 5. decision-record mutation through decision_check.py
-sed 's/[Ff]alsifier/claim/g' "$R7V" > "$SCRATCH/r7e_decision_fault.md"
-if cmp -s "$R7V" "$SCRATCH/r7e_decision_fault.md"; then fail "(R7e fault decision) sed matched nothing"; fi
-set +e; python3 "$R7T/decision_check.py" "$SCRATCH/r7e_decision_fault.md" > "$SCRATCH/r7e_decision_fault.out" 2>&1; drc=$?; set -e
-[ "$drc" -ne 0 ] || fail "(R7e fault decision) decision validator passed mutated record"
-grep -Fq 'DECISION CHECK FAIL' "$SCRATCH/r7e_decision_fault.out" || fail "(R7e fault decision) missing failure diagnostic"
-# 6. CI stale-gate mutation rejected by r7 ci_policy.py
-sed 's#bash current/check-step.sh#bash tiers/talma_x5/check-step.sh#' "$R7CI" > "$SCRATCH/r7e_ci_stale.yml"
-if cmp -s "$R7CI" "$SCRATCH/r7e_ci_stale.yml"; then fail "(R7e fault ci_stale) sed matched nothing"; fi
-set +e; python3 "$ROOT/talma_k16/test/ci_policy.py" "$SCRATCH/r7e_ci_stale.yml" > "$SCRATCH/r7e_ci_stale.out" 2>&1; circ=$?; set -e
-[ "$circ" -ne 0 ] || fail "(R7e fault ci_stale) ci_policy passed stale r6 gate line"
-grep -Fq 'CI POLICY FAIL' "$SCRATCH/r7e_ci_stale.out" || fail "(R7e fault ci_stale) missing CI POLICY FAIL diagnostic"
-# 7. inherited s2/s3 arms unchanged and green; no r7 compiler mutation arm
-for tok in 'step "(V3)' 'step "(V7)' 'step "(V13)' 'step "(V14)' 'step "(U1)' 'step "(U12)' 'step "(U13)'; do
-  grep -Fq -- "$tok" "$ROOT/talma_r7/check-step.sh" || fail "(R7e inherited) missing $tok"
-done
-cmp -s "$R7SRC" "$ROOT/talma_r6/src/compiler.talma" || fail "(R7e inherited) compiler source differs from r6"
-info "(R7e) worklist push/visit, flat bounds, flat release, bounded guard, decision-record, and CI stale-gate mutations rejected; inherited s2 V3/V7/V13/V14 and s3 U1-U13 blocks unchanged and green; no r7 compiler mutation arm added"
-ok
 
 step "(R7f) pins, docs, CI, executable checks, non-claims"
 [ -x "$ROOT/talma_r7/check-step.sh" ] || fail "(R7f) check-step.sh not executable"
@@ -25221,290 +25535,6 @@ grep -Fq 'expected 136' "$SCRATCH/k1_champ_fault.out" || fail "(K1c fault champ_
 info "(K1c) $(cat "$SCRATCH/k1_champ_positive.out"); shipped guard exit 136, no draft live-root import, fire-on-fault: $(head -1 "$SCRATCH/k1_champ_fault.out")"
 ok
 
-step "(K1d) static docs checker positive and fire-on-fault arms"
-python3 -B "$H3DOCSPOL" --root "$ROOT" > "$SCRATCH/h3_docs_positive.out" 2>&1 || fail "(K1d) docs policy failed: $(cat "$SCRATCH/h3_docs_positive.out")"
-grep -Fq 'DOCS POLICY OK:' "$SCRATCH/h3_docs_positive.out" || fail "(K1d) docs policy output missing OK"
-bash "$H3DOCS" > "$SCRATCH/h3_check_docs.out" 2>&1 || fail "(K1d) check-docs.sh failed: $(cat "$SCRATCH/h3_check_docs.out")"
-grep -Fq 'DOCS POLICY OK:' "$SCRATCH/h3_check_docs.out" || fail "(K1d) check-docs.sh output missing OK"
-python3 -B - "$ROOT" "$SCRATCH/h3_docs_faults" <<'PYH3D'
-import pathlib
-import shutil
-import sys
-
-root = pathlib.Path(sys.argv[1])
-out = pathlib.Path(sys.argv[2])
-files = [
-    "README.md",
-    "BENCHMARKS.md",
-    "archive/README.md",
-    "docs/PERFORMANCE_DISCIPLINE.md",
-    "docs/BACKEND_ASSEMBLER_NOTE.md",
-    "docs/TOOL_LANGUAGE_PLAN.md",
-    "docs/FINDINGS.md",
-    "docs/START_HERE.md",
-    "docs/TIERS.md",
-    "docs/INDEX.md",
-    "docs/ARCHITECTURE.md",
-    "docs/PERFORMANCE_MILESTONE.md",
-    "docs/PERFORMANCE_BASELINE.md",
-    "docs/PERFORMANCE_PROGRESS.md",
-    "benchmarks/compiler/README.md",
-    "benchmarks/compiler/RESULTS.md",
-    "benchmarks/workloads/README.md",
-    "benchmarks/workloads/RESULTS.md",
-]
-if out.exists():
-    shutil.rmtree(out)
-
-
-def make(label, mutate):
-    dest = out / label
-    for rel in files:
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(root / rel, target)
-    mutate(dest)
-
-
-def mutate_readme_gate(dest):
-    p = dest / "README.md"
-    s = p.read_text(encoding="utf-8")
-    assert "current/check-step.sh" in s
-    p.write_text(s.replace("current/check-step.sh", "current/check-stepX.sh"), encoding="utf-8")
-
-
-def mutate_archive_mapping(dest):
-    p = dest / "archive/README.md"
-    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-    keep = [l for l in lines if "| `talma_tier1/` | `archive/tiers/talma_tier1/` |" not in l]
-    assert len(keep) == len(lines) - 1
-    p.write_text("".join(keep), encoding="utf-8")
-
-
-def mutate_plan_token(dest):
-    p = dest / "docs/TOOL_LANGUAGE_PLAN.md"
-    s = p.read_text(encoding="utf-8")
-    assert "current/PROPOSAL.md" in s
-    p.write_text(s.replace("current/PROPOSAL.md", "current/PROPOSALX.md"), encoding="utf-8")
-
-
-def mutate_readme_x7_records(dest):
-    p = dest / "README.md"
-    s = p.read_text(encoding="utf-8")
-    assert "tiers/talma_x7/PROPOSAL.md" in s
-    p.write_text(s.replace("tiers/talma_x7/PROPOSAL.md", "tiers/talma_x7/PROPOSALX.md"), encoding="utf-8")
-
-
-def mutate_readme_aarch64(dest):
-    p = dest / "README.md"
-    s = p.read_text(encoding="utf-8")
-    assert "linux-glibc-aarch64" in s
-    p.write_text(s.replace("linux-glibc-aarch64", "linux-glibc-arm64"), encoding="utf-8")
-
-
-def mutate_readme_role_token(dest):
-    p = dest / "README.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_archive_role_token(dest):
-    p = dest / "archive/README.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nauditor\n", encoding="utf-8")
-
-
-def mutate_plan_skip_token(dest):
-    p = dest / "docs/TOOL_LANGUAGE_PLAN.md"
-    s = p.read_text(encoding="utf-8")
-    import re as _re
-    out = _re.sub(r"skip(ped)?", "omit", s, flags=_re.IGNORECASE)
-    assert out != s
-    p.write_text(out, encoding="utf-8")
-
-
-def mutate_readme_findings_link(dest):
-    p = dest / "README.md"
-    s = p.read_text(encoding="utf-8")
-    assert "docs/FINDINGS.md" in s
-    p.write_text(s.replace("docs/FINDINGS.md", "docs/FINDINGSX.md"), encoding="utf-8")
-
-
-def mutate_findings_role_token(dest):
-    p = dest / "docs/FINDINGS.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_start_gate(dest):
-    p = dest / "docs/START_HERE.md"
-    s = p.read_text(encoding="utf-8")
-    assert "bash current/check-step.sh" in s
-    p.write_text(s.replace("bash current/check-step.sh", "bash current/check-stepX.sh"), encoding="utf-8")
-
-
-def mutate_start_role_token(dest):
-    p = dest / "docs/START_HERE.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_tiers_seed(dest):
-    p = dest / "docs/TIERS.md"
-    s = p.read_text(encoding="utf-8")
-    assert "current/frozen.clif" in s
-    p.write_text(s.replace("current/frozen.clif", "current/frozenX.clif"), encoding="utf-8")
-
-
-def mutate_index_start_link(dest):
-    p = dest / "docs/INDEX.md"
-    s = p.read_text(encoding="utf-8")
-    assert "docs/START_HERE.md" in s
-    p.write_text(s.replace("docs/START_HERE.md", "docs/STARTX_HERE.md"), encoding="utf-8")
-
-
-def mutate_index_closure(dest):
-    p = dest / "docs/INDEX.md"
-    s = p.read_text(encoding="utf-8")
-    assert "arcs/strings/ARC-CLOSURE.md" in s
-    p.write_text(s.replace("arcs/strings/ARC-CLOSURE.md", "arcs/strings/ARC-CLOSUREX.md"), encoding="utf-8")
-
-
-def mutate_index_role_token(dest):
-    p = dest / "docs/INDEX.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_architecture_token(dest):
-    p = dest / "docs/ARCHITECTURE.md"
-    s = p.read_text(encoding="utf-8")
-    assert "current/src/compiler.talma" in s
-    p.write_text(s.replace("current/src/compiler.talma", "current/src/compilerX.talma"), encoding="utf-8")
-
-
-def mutate_architecture_role_token(dest):
-    p = dest / "docs/ARCHITECTURE.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_benchmark_deferred_phrase(dest):
-    p = dest / "benchmarks/compiler/README.md"
-    s = p.read_text(encoding="utf-8")
-    assert "following increment" not in s
-    p.write_text(s + "\ncompiler benchmark baseline rules and `benchmarks/compiler/` land in the following increment.\n", encoding="utf-8")
-
-
-def mutate_benchmark_required_token(dest):
-    p = dest / "BENCHMARKS.md"
-    s = p.read_text(encoding="utf-8")
-    assert "benchmarks/compiler/" in s
-    p.write_text(s.replace("benchmarks/compiler/", "benchmarks/compilerX/"), encoding="utf-8")
-
-
-def mutate_compiler_readme_role_token(dest):
-    p = dest / "benchmarks/compiler/README.md"
-    s = p.read_text(encoding="utf-8")
-    p.write_text(s + "\nimplementer\n", encoding="utf-8")
-
-
-def mutate_compiler_results_token(dest):
-    p = dest / "benchmarks/compiler/RESULTS.md"
-    s = p.read_text(encoding="utf-8")
-    assert "single M=250" in s
-    p.write_text(s.replace("single M=250", "single M=999"), encoding="utf-8")
-
-
-make("readme_gate_token", mutate_readme_gate)
-make("archive_mapping_entry", mutate_archive_mapping)
-make("plan_current_token", mutate_plan_token)
-make("readme_x7_records_token", mutate_readme_x7_records)
-make("readme_aarch64_token", mutate_readme_aarch64)
-make("readme_role_token", mutate_readme_role_token)
-make("archive_role_token", mutate_archive_role_token)
-make("plan_skip_token", mutate_plan_skip_token)
-make("readme_findings_link", mutate_readme_findings_link)
-make("findings_role_token", mutate_findings_role_token)
-make("start_gate_token", mutate_start_gate)
-make("start_role_token", mutate_start_role_token)
-make("tiers_seed_token", mutate_tiers_seed)
-make("index_start_link", mutate_index_start_link)
-make("index_closure_link", mutate_index_closure)
-make("index_role_token", mutate_index_role_token)
-make("architecture_token", mutate_architecture_token)
-make("architecture_role_token", mutate_architecture_role_token)
-make("benchmark_deferred_phrase", mutate_benchmark_deferred_phrase)
-make("benchmark_required_token", mutate_benchmark_required_token)
-make("compiler_readme_role_token", mutate_compiler_readme_role_token)
-make("compiler_results_token", mutate_compiler_results_token)
-PYH3D
-k1d_docs_case() { # $1=case
-  local h1case=$1 h1rc
-  set +e
-  python3 -B "$H3DOCSPOL" --root "$SCRATCH/h3_docs_faults/$h1case" > "$SCRATCH/h3_docs_$h1case.out" 2>&1
-  h1rc=$?
-  set -e
-  [ "$h1rc" -ne 0 ] || fail "(K1d fault $h1case) docs policy passed mutated docs"
-  grep -Fq 'DOCS POLICY FAIL' "$SCRATCH/h3_docs_$h1case.out" || fail "(K1d fault $h1case) missing DOCS POLICY FAIL diagnostic"
-  info "(K1d fault $h1case) $(head -1 "$SCRATCH/h3_docs_$h1case.out")"
-}
-k1d_cases=(readme_gate_token archive_mapping_entry plan_current_token readme_x7_records_token readme_aarch64_token readme_role_token archive_role_token plan_skip_token readme_findings_link findings_role_token start_gate_token start_role_token tiers_seed_token index_start_link index_closure_link index_role_token architecture_token architecture_role_token benchmark_deferred_phrase benchmark_required_token compiler_readme_role_token compiler_results_token)
-k1d_group_args=()
-for h1idx in "${!k1d_cases[@]}"; do
-  h1case=${k1d_cases[$h1idx]}
-  h1fn="k1d_docs_$h1case"
-  eval "$h1fn() { k1d_docs_case '$h1case'; }"
-  k1d_group_args+=("k1df$h1idx:$h1fn")
-done
-run_bounded_parallel_group "K1d-docs-faults" "${k1d_group_args[@]}"
-h1dfaults=${#k1d_cases[@]}
-python3 -B - "$REPO" "$SCRATCH/h3_wrapper_fault" <<'PYH3W'
-import os
-import pathlib
-import shutil
-import sys
-
-root = pathlib.Path(sys.argv[1])
-dest = pathlib.Path(sys.argv[2])
-if dest.exists():
-    shutil.rmtree(dest)
-dest.mkdir(parents=True)
-for name in (
-    "README.md", "BENCHMARKS.md", "STATE" + ".md", "DESIGN.md", "BASELINE.md",
-    "talma_build.sh", "rust-toolchain.toml", ".gitignore", "assembler", "docs",
-    "tools", ".github", "tiers", "arcs", "stdlib", "collections", "platform",
-):
-    os.symlink(root / name, dest / name)
-(dest / "current").mkdir()
-shutil.copy2(root / "current" / "check-docs.sh", dest / "current" / "check-docs.sh")
-for name in ("test", "src", "lib", "frozen.clif", "check-step.sh", "PROPOSAL.md", "FREEZE_READINESS.md", "COMPILER_BENCHMARK.md"):
-    os.symlink(root / "current" / name, dest / "current" / name)
-(dest / "archive").mkdir()
-shutil.copyfile(root / "archive" / "README.md", dest / "archive" / "README.md")
-os.symlink(root / "archive" / "tiers", dest / "archive" / "tiers")
-os.symlink(root / "archive" / "arcs", dest / "archive" / "arcs")
-(dest / "benchmarks").mkdir()
-os.symlink(root / "benchmarks" / "strings", dest / "benchmarks" / "strings")
-os.symlink(root / "benchmarks" / "workloads", dest / "benchmarks" / "workloads")
-(dest / "benchmarks" / "compiler").mkdir()
-for name in ("run.sh", "README.md", "RESULTS.md"):
-    shutil.copy2(root / "benchmarks" / "compiler" / name, dest / "benchmarks" / "compiler" / name)
-p = dest / "benchmarks" / "compiler" / "RESULTS.md"
-s = p.read_text(encoding="utf-8")
-lines = [l for l in s.splitlines(keepends=True) if not l.startswith("| single M=500 | 500 |")]
-assert len(lines) == len(s.splitlines(keepends=True)) - 1
-p.write_text("".join(lines), encoding="utf-8")
-PYH3W
-set +e
-bash "$REPO/current/check-docs.sh" --root "$SCRATCH/h3_wrapper_fault" > "$SCRATCH/h3_wrapper_fault.out" 2>&1
-h3wrc=$?
-set -e
-[ "$h3wrc" -ne 0 ] || fail "(K1d fault wrapper_compiler_policy) check-docs.sh passed mutated record"
-grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/h3_wrapper_fault.out" || fail "(K1d fault wrapper_compiler_policy) missing COMPILER BENCHMARK POLICY FAIL diagnostic: $(cat "$SCRATCH/h3_wrapper_fault.out")"
-info "(K1d fault wrapper_compiler_policy) $(grep -Fm1 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/h3_wrapper_fault.out")"
-info "(K1d) $(cat "$SCRATCH/h3_docs_positive.out"); check-docs wrapper positive; $h1dfaults fire-on-fault arms rejected ok"
-ok
 
 step "(K1d) closure policy positive and fire-on-fault arms"
 python3 -B "$H3CLOSURE" --root "$REPO" > "$SCRATCH/k1_closure_positive.out" 2>&1 || fail "(K1d) closure policy failed: $(cat "$SCRATCH/k1_closure_positive.out")"
@@ -29260,6 +29290,7 @@ info "(K8a fault k7_pin_drift) $(head -1 "$SCRATCH/k8_k7_pin_fault.out")"
 info "(K8a) retained talma_k7 copy identity 45/45 and pins 45/45, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 76-file list, current seed/clif_B 1360245 bytes sha256 eb39e501..., clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, five fault arms rejected ok"
 ok
 
+run_k8b_par_job() {
 step "(K8b) compiler benchmark policy positive, before-failing baseline, and fire-on-fault arms"
 policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k8b_positive.out" 2>&1 || fail "(K8b) compiler benchmark policy failed: $(cat "$SCRATCH/k8b_positive.out")"
 grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k8b_positive.out" || fail "(K8b) compiler benchmark policy output differs"
@@ -29344,6 +29375,232 @@ done
 [ "$k8bfaults" -eq 9 ] || fail "(K8b) fault count is $k8bfaults expected 9"
 info "(K8b) $(cat "$SCRATCH/k8b_positive.out"); before-failing k7-like baseline rejected; $k8bfaults mutation faults rejected ok"
 ok
+  printf '%s\n' "${k8bfaults:-0}" > "$SCRATCH/k8b_faults"
+}
+run_k9b_par_job() {
+step "(K9b) compiler benchmark policy positive, before-failing baseline, 10% margin, and fire-on-fault arms"
+policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k9b_positive.out" 2>&1 || fail "(K9b) compiler benchmark policy failed: $(cat "$SCRATCH/k9b_positive.out")"
+grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k9b_positive.out" || fail "(K9b) compiler benchmark policy output differs"
+python3 -B - "$REPO" "$SCRATCH/k9b_before" <<'PYK9BBEFORE'
+import pathlib, shutil, sys
+root=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2])
+if dest.exists(): shutil.rmtree(dest)
+for rel in ("benchmarks/compiler","tiers/talma_k1","tiers/talma_k14","tiers/talma_k22","tiers/talma_k23","tiers/talma_k24","tiers/talma_k25","tiers/talma_k26","tiers/talma_k27"):
+    shutil.copytree(root/rel, dest/rel)
+shutil.copytree(root/"tiers/talma_k14", dest/"current")
+PYK9BBEFORE
+set +e
+python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k9b_before" > "$SCRATCH/k9b_before.out" 2>&1; k9bbrc=$?
+set -e
+[ "$k9bbrc" -ne 0 ] || fail "(K9b before-failing) compiler benchmark policy passed baseline k8-like tree"
+grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k9b_before.out" || fail "(K9b before-failing) missing diagnostic"
+info "(K9b before-failing) $(head -1 "$SCRATCH/k9b_before.out")"
+python3 -B - "$REPO" "$SCRATCH/k9b_cases" <<'PYK9B'
+import os, pathlib, shutil, sys
+root=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2])
+if out.exists(): shutil.rmtree(out)
+libs=["base","borrow","bytes","data","diag","elab","emit","lexer","loader","mono","names","parser","prelude","rc","reuse","typecheck","types","unroll"]
+files=["benchmarks/compiler/run.sh","benchmarks/compiler/README.md","benchmarks/compiler/RESULTS.md",
+       "current/frozen.clif","current/src/compiler.talma","current/COMPILER_BENCHMARK.md",
+       "tiers/talma_k1/frozen.clif","tiers/talma_k1/src/compiler.talma",
+       "tiers/talma_k14/frozen.clif","tiers/talma_k14/src/compiler.talma"]
+files += [f"current/lib/cmp/{x}.talma" for x in libs]
+files += [f"tiers/talma_k14/lib/cmp/{x}.talma" for x in libs]
+def make(label, mutate):
+    dest=out/label
+    for rel in files:
+        t=dest/rel; t.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(root/rel,t)
+    shutil.copytree(root/"tiers"/"talma_k22", dest/"tiers"/"talma_k22", dirs_exist_ok=True)
+    shutil.copytree(root/"tiers"/"talma_k23", dest/"tiers"/"talma_k23", dirs_exist_ok=True)
+    shutil.copytree(root/"tiers"/"talma_k24", dest/"tiers"/"talma_k24", dirs_exist_ok=True)
+    shutil.copytree(root/"tiers"/"talma_k25", dest/"tiers"/"talma_k25", dirs_exist_ok=True)
+    shutil.copytree(root/"tiers"/"talma_k26", dest/"tiers"/"talma_k26", dirs_exist_ok=True)
+    shutil.copytree(root/"tiers"/"talma_k27", dest/"tiers"/"talma_k27", dirs_exist_ok=True)
+    os.chmod(dest/"benchmarks/compiler/run.sh",0o755)
+    mutate(dest)
+def rw(dest,rel,fn):
+    p=dest/rel; s=p.read_text(encoding="utf-8"); o=fn(s); assert o!=s,(rel,); p.write_text(o,encoding="utf-8")
+def append_file(dest,rel,extra):
+    p=dest/rel; p.write_bytes(p.read_bytes()+extra)
+def remove_prefix_line(dest,rel,prefix):
+    p=dest/rel; lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
+    keep=[l for l in lines if not l.startswith(prefix)]
+    assert len(keep)==len(lines)-1,(rel,prefix)
+    p.write_text("".join(keep),encoding="utf-8")
+def remove_delta_row(dest,rel,prefix):
+    p=dest/rel; lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
+    keep=[]; removed=0
+    for l in lines:
+        if l.startswith(prefix) and len([c for c in l.strip().strip("|").split("|")])==5:
+            removed+=1
+        else:
+            keep.append(l)
+    assert removed==1,(rel,prefix,removed)
+    p.write_text("".join(keep),encoding="utf-8")
+make("parent_seed_file", lambda d: append_file(d,"tiers/talma_k14/frozen.clif",b"\n"))
+make("parent_hash_record", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337","0"*64)))
+make("record_row", lambda d: remove_prefix_line(d,"current/COMPILER_BENCHMARK.md","| single M=500 | 500 |"))
+make("delta_row", lambda d: remove_delta_row(d,"current/COMPILER_BENCHMARK.md","| modules K=20 per=25 median (s) |"))
+make("record_source_hash", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c","0"*64)))
+make("changed_source_outside_allowlist", lambda d: append_file(d,"current/lib/cmp/emit.talma",b"\n"))
+make("unchanged_allowed_source", lambda d: shutil.copy2(d/"tiers/talma_k14/lib/cmp/rc.talma", d/"current/lib/cmp/rc.talma"))
+make("frozen_baseline", lambda d: append_file(d,"tiers/talma_k1/frozen.clif",b"\n"))
+make("timing_threshold", lambda d: append_file(d,"current/COMPILER_BENCHMARK.md",b"\nTiming threshold: 1.5 s must be met.\n"))
+make("parent_equals_child", lambda d: shutil.copy2(d/"tiers/talma_k14/frozen.clif", d/"current/frozen.clif"))
+make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.190144 | 0.170253 | -0.019891 | -10.46% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
+make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.190144 | 0.170253 | -0.019891 | -10.46% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
+PYK9B
+k9bfaults=0
+for f in "$SCRATCH/k9b_cases"/*; do
+  [ -d "$f" ] || continue
+  case=$(basename "$f")
+  set +e
+  python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$f" > "$SCRATCH/k9b_$case.out" 2>&1; rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K9b fault $case) compiler benchmark policy passed mutated tree"
+  grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k9b_$case.out" || fail "(K9b fault $case) missing diagnostic"
+  info "(K9b fault $case) $(head -1 "$SCRATCH/k9b_$case.out")"
+  k9bfaults=$((k9bfaults+1))
+done
+[ "$k9bfaults" -eq 12 ] || fail "(K9b) fault count is $k9bfaults expected 12"
+info "(K9b) $(cat "$SCRATCH/k9b_positive.out"); before-failing k8-like baseline rejected; $k9bfaults mutation faults including both allowlist directions, 10% margin, and child>parent ordering rejected ok"
+ok
+  printf '%s\n' "${k9bfaults:-0}" > "$SCRATCH/k9b_faults"
+}
+run_k10b_par_job() {
+step "(K10b) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault"
+cat > "$SCRATCH/k10b_guard.py" <<'PYK10BG'
+import pathlib, re, sys
+clif_path, label = sys.argv[1], sys.argv[2]
+text = pathlib.Path(clif_path).read_text(encoding="utf-8", errors="replace")
+hot = {
+    "dirHasNul": False, "dirCopyPath": True, "dirNameLen": False, "dirCopyName": True,
+    "statHasNul": False, "statCopyPath": True,
+    "pathHasNul": False, "pathCopyRange": True,
+    "pathStripTrailSlash": False, "pathSegStartBack": False,
+    "pathSegIsDot": False, "pathSegIsDotDot": False, "pathLastSlash": False,
+}
+for m in re.finditer(r"(?m)^function %([^\s(]+)\([^\n]*\{\n(.*?)^\}", text, re.S):
+    name, body = m.group(1), m.group(2)
+    if name.rsplit("$$", 1)[-1] in ("pathByteAt", "statByteAt", "dirByteAt") or name.endswith("ByteAt"):
+        print(f"K10B STRUCTURAL FAIL: {label}: emitted per-byte helper function {name}")
+        sys.exit(1)
+    suffix = name.rsplit("$$", 1)[-1]
+    if suffix not in hot:
+        continue
+    want_store = hot[suffix]
+    if "= call " in body:
+        print(f"K10B STRUCTURAL FAIL: {label}: hot function {suffix} still contains a call instruction")
+        sys.exit(1)
+    if "load.i8" not in body and "uload8.i64" not in body:
+        print(f"K10B STRUCTURAL FAIL: {label}: hot function {suffix} missing direct load.i8 or uload8.i64")
+        sys.exit(1)
+    if want_store and "store.i8" not in body:
+        print(f"K10B STRUCTURAL FAIL: {label}: copy function {suffix} missing direct store.i8")
+        sys.exit(1)
+    hot[suffix] = None
+missing = [name for name, value in hot.items() if value is not None]
+if missing:
+    print(f"K10B STRUCTURAL FAIL: {label}: missing hot function(s) {','.join(missing)}")
+    sys.exit(1)
+if re.search(r"^function %[^\n]*(pathByteAt|statByteAt|dirByteAt)\(", text, re.M):
+    print(f"K10B STRUCTURAL FAIL: {label}: emitted per-byte helper symbol present")
+    sys.exit(1)
+print(f"K10B STRUCTURAL OK: {label}: {len(hot)} hot functions use direct loads/stores and no per-byte helper calls")
+PYK10BG
+k10b_compile() { # $1 src $2 stdlib dir $3 out clif $4 tag
+  local src=$1 std=$2 out=$3 clif=$4 tag=$5 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$std" "$src" > "$clif" 2>"$SCRATCH/k10b_${tag}.err" )
+  ec=$?
+  set -e
+  K10B_CLIF="$clif"
+  if [ "$ec" -ne 0 ] || [ ! -s "$clif" ]; then
+    echo "K10B COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k10b_${tag}.err")" >&2
+    return 1
+  fi
+  return 0
+}
+k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$REPO/stdlib/lib" "$SCRATCH/k10b_dirwalk.bin" "$SCRATCH/k10b_dirwalk.clif" dirwalk_current || fail "(K10b) current dir_walk compile failed"
+python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_dirwalk.clif" dirwalk_current > "$SCRATCH/k10b_guard_dirwalk.out" 2>&1 || fail "(K10b) structural guard failed on current dir_walk: $(cat "$SCRATCH/k10b_guard_dirwalk.out")"
+grep -Fq 'K10B STRUCTURAL OK:' "$SCRATCH/k10b_guard_dirwalk.out" || fail "(K10b) structural guard output differs"
+info "(K10b positive) $(cat "$SCRATCH/k10b_guard_dirwalk.out")"
+k10b_compile "$ROOT/current/test/k10_dir_walk_probe.talma" "$REPO/stdlib/lib" "$SCRATCH/k10b_probe.bin" "$SCRATCH/k10b_probe.clif" probe_current || fail "(K10b) current probe compile failed"
+python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_probe.clif" probe_current > "$SCRATCH/k10b_guard_probe.out" 2>&1 || fail "(K10b) structural guard failed on current probe: $(cat "$SCRATCH/k10b_guard_probe.out")"
+grep -Fq 'K10B STRUCTURAL OK:' "$SCRATCH/k10b_guard_probe.out" || fail "(K10b) probe structural guard output differs"
+python3 -B - "$REPO/stdlib/lib" "$SCRATCH/k10b_baseline_stdlib" <<'PYK10BM'
+import pathlib, re, shutil, sys
+src=pathlib.Path(sys.argv[1]); dst=pathlib.Path(sys.argv[2])
+if dst.exists(): shutil.rmtree(dst)
+shutil.copytree(src, dst)
+# dir reverse transform
+p=dst/'std/dir.talma'; s=p.read_text(encoding='utf-8')
+m=re.search(r'^\(bytes dirPathScratch "[^"]*"\)\n', s, re.M); assert m
+s=s[:m.end()]+'\n(defn dirByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
+s=s.replace('(storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))','(storeI8 (dirByteAt src i) (iadd dst i))')
+s=s.replace('(icmpEq (iand (loadI8 (iadd p i)) 255) 0)','(icmpEq (dirByteAt p i) 0)')
+p.write_text(s,encoding='utf-8')
+# stat reverse transform
+p=dst/'std/stat.talma'; s=p.read_text(encoding='utf-8')
+m=re.search(r'^\(bytes statStructScratch "[^"]*"\)\n', s, re.M); assert m
+s=s[:m.end()]+'\n(defn statByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
+s=s.replace('(storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))','(storeI8 (statByteAt src i) (iadd dst i))')
+s=s.replace('(icmpEq (iand (loadI8 (iadd p i)) 255) 0)','(icmpEq (statByteAt p i) 0)')
+p.write_text(s,encoding='utf-8')
+# path reverse transform
+p=dst/'std/path.talma'; s=p.read_text(encoding='utf-8')
+m=re.search(r'^\(export [^\n]*\)\n', s, re.M); assert m
+s=s[:m.end()]+'\n(defn pathByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
+repls=[
+ ('(storeI8 (iand (loadI8 (iadd src (iadd srcOff i))) 255)\n                      (iadd dst (iadd dstOff i)))','(storeI8 (pathByteAt src (iadd srcOff i)) (iadd dst (iadd dstOff i)))'),
+ ('(iand (loadI8 (iadd p i)) 255)','(pathByteAt p i)'),
+ ('(iand (loadI8 (iadd p (isub end 1))) 255)','(pathByteAt p (isub end 1))'),
+ ('(iand (loadI8 (iadd p (isub i 1))) 255)','(pathByteAt p (isub i 1))'),
+ ('(iand (loadI8 (iadd p start)) 255)','(pathByteAt p start)'),
+ ('(iand (loadI8 (iadd p (iadd start 1))) 255)','(pathByteAt p (iadd start 1))'),
+ ('(iand (loadI8 b) 255)','(pathByteAt b 0)'),
+ ('(iand (loadI8 (iadd a (isub aLen 1))) 255)','(pathByteAt a (isub aLen 1))'),
+ ('(iand (loadI8 p) 255)','(pathByteAt p 0)'),
+]
+for old,new in repls:
+    s=s.replace(old,new)
+p.write_text(s,encoding='utf-8')
+PYK10BM
+k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$SCRATCH/k10b_baseline_stdlib" "$SCRATCH/k10b_baseline.bin" "$SCRATCH/k10b_baseline.clif" baseline_style || fail "(K10b before-failing) baseline-style helper-call stdlib did not compile"
+set +e
+python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_baseline.clif" baseline_style > "$SCRATCH/k10b_guard_baseline.out" 2>&1; k10bbrc=$?
+set -e
+[ "$k10bbrc" -ne 0 ] || fail "(K10b before-failing) structural guard accepted baseline-style helper-call stdlib"
+grep -Fq 'K10B STRUCTURAL FAIL:' "$SCRATCH/k10b_guard_baseline.out" || fail "(K10b before-failing) missing diagnostic"
+info "(K10b before-failing) $(head -1 "$SCRATCH/k10b_guard_baseline.out")"
+rm -rf "$SCRATCH/k10b_fault_stdlib"; cp -a "$REPO/stdlib/lib" "$SCRATCH/k10b_fault_stdlib"
+python3 -B - "$SCRATCH/k10b_fault_stdlib/std/dir.talma" <<'PYK10BF'
+import pathlib, re, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+m=re.search(r'^\(bytes dirPathScratch "[^"]*"\)\n', s, re.M); assert m
+s=s[:m.end()]+'\n(defn dirByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
+old='(let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))\n        (dirCopyPath src dst (iadd i 1) n))))'
+new='(let _ (storeI8 (dirByteAt src i) (iadd dst i))\n        (dirCopyPath src dst (iadd i 1) n))))'
+assert old in s
+s=s.replace(old,new,1)
+p.write_text(s,encoding='utf-8')
+PYK10BF
+k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$SCRATCH/k10b_fault_stdlib" "$SCRATCH/k10b_fault.bin" "$SCRATCH/k10b_fault.clif" fault_dir_copy || fail "(K10b fire-on-fault) reverted loop stdlib did not compile"
+set +e
+python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_fault.clif" fault_dir_copy > "$SCRATCH/k10b_guard_fault.out" 2>&1; k10bfrc=$?
+set -e
+[ "$k10bfrc" -ne 0 ] || fail "(K10b fire-on-fault) structural guard accepted loop reverted to helper calls"
+grep -Fq 'K10B STRUCTURAL FAIL:' "$SCRATCH/k10b_guard_fault.out" || fail "(K10b fire-on-fault) missing diagnostic"
+info "(K10b fire-on-fault) $(head -1 "$SCRATCH/k10b_guard_fault.out")"
+info "(K10b) dir_walk and probe compiled with current compiler/stdlib; 13 hot functions direct loads/stores no per-byte helper calls; baseline-style helper-call stdlib compiled and rejected; single reverted loop compiled and rejected ok"
+ok
+}
+step "(K8b-K10b) bounded parallel policy and guard group"
+ok
+run_bounded_parallel_group "K8b-K10b" k8b:run_k8b_par_job k9b:run_k9b_par_job k10b:run_k10b_par_job > "$SCRATCH/k8b_k10b_group.out"
+cat "$SCRATCH/k8b_k10b_group.out"
+k8bfaults=$(cat "$SCRATCH/k8b_faults")
+k9bfaults=$(cat "$SCRATCH/k9b_faults")
 
 step "(K8c) compiler probe CLIF/output, interposer reduction, Valgrind, before-failing, fault compilers"
 python3 -B -c 'import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))' "$REPO/current/test/dir_walk_extended.py" || fail "(K8c) dir_walk_extended.py syntax check failed"
@@ -30302,93 +30559,6 @@ info "(K9a fault k8_pin_drift) $(head -1 "$SCRATCH/k9_k8_pin_fault.out")"
 info "(K9a) retained talma_k8 copy identity 47/47 and pins 47/47, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 76-file list, current seed/clif_B 1360245 bytes sha256 eb39e501..., clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules, layout A4 and raw list-cell assertion, clif_B == clif_C == current seed with active clif_A != clif_B, parent/child emit-or-run parity 25/25 (two probes, five workloads, 18 fixtures), five fault arms rejected ok"
 ok
 
-step "(K9b) compiler benchmark policy positive, before-failing baseline, 10% margin, and fire-on-fault arms"
-policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k9b_positive.out" 2>&1 || fail "(K9b) compiler benchmark policy failed: $(cat "$SCRATCH/k9b_positive.out")"
-grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k9b_positive.out" || fail "(K9b) compiler benchmark policy output differs"
-python3 -B - "$REPO" "$SCRATCH/k9b_before" <<'PYK9BBEFORE'
-import pathlib, shutil, sys
-root=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2])
-if dest.exists(): shutil.rmtree(dest)
-for rel in ("benchmarks/compiler","tiers/talma_k1","tiers/talma_k14","tiers/talma_k22","tiers/talma_k23","tiers/talma_k24","tiers/talma_k25","tiers/talma_k26","tiers/talma_k27"):
-    shutil.copytree(root/rel, dest/rel)
-shutil.copytree(root/"tiers/talma_k14", dest/"current")
-PYK9BBEFORE
-set +e
-python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$SCRATCH/k9b_before" > "$SCRATCH/k9b_before.out" 2>&1; k9bbrc=$?
-set -e
-[ "$k9bbrc" -ne 0 ] || fail "(K9b before-failing) compiler benchmark policy passed baseline k8-like tree"
-grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k9b_before.out" || fail "(K9b before-failing) missing diagnostic"
-info "(K9b before-failing) $(head -1 "$SCRATCH/k9b_before.out")"
-python3 -B - "$REPO" "$SCRATCH/k9b_cases" <<'PYK9B'
-import os, pathlib, shutil, sys
-root=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2])
-if out.exists(): shutil.rmtree(out)
-libs=["base","borrow","bytes","data","diag","elab","emit","lexer","loader","mono","names","parser","prelude","rc","reuse","typecheck","types","unroll"]
-files=["benchmarks/compiler/run.sh","benchmarks/compiler/README.md","benchmarks/compiler/RESULTS.md",
-       "current/frozen.clif","current/src/compiler.talma","current/COMPILER_BENCHMARK.md",
-       "tiers/talma_k1/frozen.clif","tiers/talma_k1/src/compiler.talma",
-       "tiers/talma_k14/frozen.clif","tiers/talma_k14/src/compiler.talma"]
-files += [f"current/lib/cmp/{x}.talma" for x in libs]
-files += [f"tiers/talma_k14/lib/cmp/{x}.talma" for x in libs]
-def make(label, mutate):
-    dest=out/label
-    for rel in files:
-        t=dest/rel; t.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(root/rel,t)
-    shutil.copytree(root/"tiers"/"talma_k22", dest/"tiers"/"talma_k22", dirs_exist_ok=True)
-    shutil.copytree(root/"tiers"/"talma_k23", dest/"tiers"/"talma_k23", dirs_exist_ok=True)
-    shutil.copytree(root/"tiers"/"talma_k24", dest/"tiers"/"talma_k24", dirs_exist_ok=True)
-    shutil.copytree(root/"tiers"/"talma_k25", dest/"tiers"/"talma_k25", dirs_exist_ok=True)
-    shutil.copytree(root/"tiers"/"talma_k26", dest/"tiers"/"talma_k26", dirs_exist_ok=True)
-    shutil.copytree(root/"tiers"/"talma_k27", dest/"tiers"/"talma_k27", dirs_exist_ok=True)
-    os.chmod(dest/"benchmarks/compiler/run.sh",0o755)
-    mutate(dest)
-def rw(dest,rel,fn):
-    p=dest/rel; s=p.read_text(encoding="utf-8"); o=fn(s); assert o!=s,(rel,); p.write_text(o,encoding="utf-8")
-def append_file(dest,rel,extra):
-    p=dest/rel; p.write_bytes(p.read_bytes()+extra)
-def remove_prefix_line(dest,rel,prefix):
-    p=dest/rel; lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
-    keep=[l for l in lines if not l.startswith(prefix)]
-    assert len(keep)==len(lines)-1,(rel,prefix)
-    p.write_text("".join(keep),encoding="utf-8")
-def remove_delta_row(dest,rel,prefix):
-    p=dest/rel; lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
-    keep=[]; removed=0
-    for l in lines:
-        if l.startswith(prefix) and len([c for c in l.strip().strip("|").split("|")])==5:
-            removed+=1
-        else:
-            keep.append(l)
-    assert removed==1,(rel,prefix,removed)
-    p.write_text("".join(keep),encoding="utf-8")
-make("parent_seed_file", lambda d: append_file(d,"tiers/talma_k14/frozen.clif",b"\n"))
-make("parent_hash_record", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337","0"*64)))
-make("record_row", lambda d: remove_prefix_line(d,"current/COMPILER_BENCHMARK.md","| single M=500 | 500 |"))
-make("delta_row", lambda d: remove_delta_row(d,"current/COMPILER_BENCHMARK.md","| modules K=20 per=25 median (s) |"))
-make("record_source_hash", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c","0"*64)))
-make("changed_source_outside_allowlist", lambda d: append_file(d,"current/lib/cmp/emit.talma",b"\n"))
-make("unchanged_allowed_source", lambda d: shutil.copy2(d/"tiers/talma_k14/lib/cmp/rc.talma", d/"current/lib/cmp/rc.talma"))
-make("frozen_baseline", lambda d: append_file(d,"tiers/talma_k1/frozen.clif",b"\n"))
-make("timing_threshold", lambda d: append_file(d,"current/COMPILER_BENCHMARK.md",b"\nTiming threshold: 1.5 s must be met.\n"))
-make("parent_equals_child", lambda d: shutil.copy2(d/"tiers/talma_k14/frozen.clif", d/"current/frozen.clif"))
-make("margin_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.190144 | 0.170253 | -0.019891 | -10.46% |","| self-compile median wall time (s) | 0.171137 | 0.250000 | 0.078863 | +46.08% |")))
-make("ordering_regression", lambda d: rw(d,"current/COMPILER_BENCHMARK.md",lambda s: s.replace("| self-compile median wall time (s) | 0.190144 | 0.170253 | -0.019891 | -10.46% |","| self-compile median wall time (s) | 0.160000 | 0.175000 | 0.015000 | +9.38% |")))
-PYK9B
-k9bfaults=0
-for f in "$SCRATCH/k9b_cases"/*; do
-  [ -d "$f" ] || continue
-  case=$(basename "$f")
-  set +e
-  python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$f" > "$SCRATCH/k9b_$case.out" 2>&1; rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K9b fault $case) compiler benchmark policy passed mutated tree"
-  grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k9b_$case.out" || fail "(K9b fault $case) missing diagnostic"
-  info "(K9b fault $case) $(head -1 "$SCRATCH/k9b_$case.out")"
-  k9bfaults=$((k9bfaults+1))
-done
-[ "$k9bfaults" -eq 12 ] || fail "(K9b) fault count is $k9bfaults expected 12"
-info "(K9b) $(cat "$SCRATCH/k9b_positive.out"); before-failing k8-like baseline rejected; $k9bfaults mutation faults including both allowlist directions, 10% margin, and child>parent ordering rejected ok"
-ok
 
 step "(K9c) K9 probe CLIF/output, interposer counts, Valgrind, before-failing, and fault compilers"
 python3 -B -c 'import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))' "$REPO/current/test/dir_walk_extended.py" || fail "(K9c) dir_walk_extended.py syntax check failed"
@@ -30968,132 +31138,6 @@ k10afaults=$((k10afaults+1))
 info "(K10a) retained talma_k9 copy identity 48/48 and pins 48/48, pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48, retained talma_k11 copy identity 50/50 and pins 50/50, current exact 76-file list, current seed/clif_B 1360245 bytes sha256 eb39e501..., clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B, one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules and seed check, all eight stdlib hashes pinned, clif_B == clif_C == current/frozen.clif and A/B self-emit equal seed, workloads --check ok, six fault arms rejected ok"
 ok
 
-step "(K10b) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault"
-cat > "$SCRATCH/k10b_guard.py" <<'PYK10BG'
-import pathlib, re, sys
-clif_path, label = sys.argv[1], sys.argv[2]
-text = pathlib.Path(clif_path).read_text(encoding="utf-8", errors="replace")
-hot = {
-    "dirHasNul": False, "dirCopyPath": True, "dirNameLen": False, "dirCopyName": True,
-    "statHasNul": False, "statCopyPath": True,
-    "pathHasNul": False, "pathCopyRange": True,
-    "pathStripTrailSlash": False, "pathSegStartBack": False,
-    "pathSegIsDot": False, "pathSegIsDotDot": False, "pathLastSlash": False,
-}
-for m in re.finditer(r"(?m)^function %([^\s(]+)\([^\n]*\{\n(.*?)^\}", text, re.S):
-    name, body = m.group(1), m.group(2)
-    if name.rsplit("$$", 1)[-1] in ("pathByteAt", "statByteAt", "dirByteAt") or name.endswith("ByteAt"):
-        print(f"K10B STRUCTURAL FAIL: {label}: emitted per-byte helper function {name}")
-        sys.exit(1)
-    suffix = name.rsplit("$$", 1)[-1]
-    if suffix not in hot:
-        continue
-    want_store = hot[suffix]
-    if "= call " in body:
-        print(f"K10B STRUCTURAL FAIL: {label}: hot function {suffix} still contains a call instruction")
-        sys.exit(1)
-    if "load.i8" not in body and "uload8.i64" not in body:
-        print(f"K10B STRUCTURAL FAIL: {label}: hot function {suffix} missing direct load.i8 or uload8.i64")
-        sys.exit(1)
-    if want_store and "store.i8" not in body:
-        print(f"K10B STRUCTURAL FAIL: {label}: copy function {suffix} missing direct store.i8")
-        sys.exit(1)
-    hot[suffix] = None
-missing = [name for name, value in hot.items() if value is not None]
-if missing:
-    print(f"K10B STRUCTURAL FAIL: {label}: missing hot function(s) {','.join(missing)}")
-    sys.exit(1)
-if re.search(r"^function %[^\n]*(pathByteAt|statByteAt|dirByteAt)\(", text, re.M):
-    print(f"K10B STRUCTURAL FAIL: {label}: emitted per-byte helper symbol present")
-    sys.exit(1)
-print(f"K10B STRUCTURAL OK: {label}: {len(hot)} hot functions use direct loads/stores and no per-byte helper calls")
-PYK10BG
-k10b_compile() { # $1 src $2 stdlib dir $3 out clif $4 tag
-  local src=$1 std=$2 out=$3 clif=$4 tag=$5 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/B" -I "$std" "$src" > "$clif" 2>"$SCRATCH/k10b_${tag}.err" )
-  ec=$?
-  set -e
-  K10B_CLIF="$clif"
-  if [ "$ec" -ne 0 ] || [ ! -s "$clif" ]; then
-    echo "K10B COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k10b_${tag}.err")" >&2
-    return 1
-  fi
-  return 0
-}
-k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$REPO/stdlib/lib" "$SCRATCH/k10b_dirwalk.bin" "$SCRATCH/k10b_dirwalk.clif" dirwalk_current || fail "(K10b) current dir_walk compile failed"
-python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_dirwalk.clif" dirwalk_current > "$SCRATCH/k10b_guard_dirwalk.out" 2>&1 || fail "(K10b) structural guard failed on current dir_walk: $(cat "$SCRATCH/k10b_guard_dirwalk.out")"
-grep -Fq 'K10B STRUCTURAL OK:' "$SCRATCH/k10b_guard_dirwalk.out" || fail "(K10b) structural guard output differs"
-info "(K10b positive) $(cat "$SCRATCH/k10b_guard_dirwalk.out")"
-k10b_compile "$ROOT/current/test/k10_dir_walk_probe.talma" "$REPO/stdlib/lib" "$SCRATCH/k10b_probe.bin" "$SCRATCH/k10b_probe.clif" probe_current || fail "(K10b) current probe compile failed"
-python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_probe.clif" probe_current > "$SCRATCH/k10b_guard_probe.out" 2>&1 || fail "(K10b) structural guard failed on current probe: $(cat "$SCRATCH/k10b_guard_probe.out")"
-grep -Fq 'K10B STRUCTURAL OK:' "$SCRATCH/k10b_guard_probe.out" || fail "(K10b) probe structural guard output differs"
-python3 -B - "$REPO/stdlib/lib" "$SCRATCH/k10b_baseline_stdlib" <<'PYK10BM'
-import pathlib, re, shutil, sys
-src=pathlib.Path(sys.argv[1]); dst=pathlib.Path(sys.argv[2])
-if dst.exists(): shutil.rmtree(dst)
-shutil.copytree(src, dst)
-# dir reverse transform
-p=dst/'std/dir.talma'; s=p.read_text(encoding='utf-8')
-m=re.search(r'^\(bytes dirPathScratch "[^"]*"\)\n', s, re.M); assert m
-s=s[:m.end()]+'\n(defn dirByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
-s=s.replace('(storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))','(storeI8 (dirByteAt src i) (iadd dst i))')
-s=s.replace('(icmpEq (iand (loadI8 (iadd p i)) 255) 0)','(icmpEq (dirByteAt p i) 0)')
-p.write_text(s,encoding='utf-8')
-# stat reverse transform
-p=dst/'std/stat.talma'; s=p.read_text(encoding='utf-8')
-m=re.search(r'^\(bytes statStructScratch "[^"]*"\)\n', s, re.M); assert m
-s=s[:m.end()]+'\n(defn statByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
-s=s.replace('(storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))','(storeI8 (statByteAt src i) (iadd dst i))')
-s=s.replace('(icmpEq (iand (loadI8 (iadd p i)) 255) 0)','(icmpEq (statByteAt p i) 0)')
-p.write_text(s,encoding='utf-8')
-# path reverse transform
-p=dst/'std/path.talma'; s=p.read_text(encoding='utf-8')
-m=re.search(r'^\(export [^\n]*\)\n', s, re.M); assert m
-s=s[:m.end()]+'\n(defn pathByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
-repls=[
- ('(storeI8 (iand (loadI8 (iadd src (iadd srcOff i))) 255)\n                      (iadd dst (iadd dstOff i)))','(storeI8 (pathByteAt src (iadd srcOff i)) (iadd dst (iadd dstOff i)))'),
- ('(iand (loadI8 (iadd p i)) 255)','(pathByteAt p i)'),
- ('(iand (loadI8 (iadd p (isub end 1))) 255)','(pathByteAt p (isub end 1))'),
- ('(iand (loadI8 (iadd p (isub i 1))) 255)','(pathByteAt p (isub i 1))'),
- ('(iand (loadI8 (iadd p start)) 255)','(pathByteAt p start)'),
- ('(iand (loadI8 (iadd p (iadd start 1))) 255)','(pathByteAt p (iadd start 1))'),
- ('(iand (loadI8 b) 255)','(pathByteAt b 0)'),
- ('(iand (loadI8 (iadd a (isub aLen 1))) 255)','(pathByteAt a (isub aLen 1))'),
- ('(iand (loadI8 p) 255)','(pathByteAt p 0)'),
-]
-for old,new in repls:
-    s=s.replace(old,new)
-p.write_text(s,encoding='utf-8')
-PYK10BM
-k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$SCRATCH/k10b_baseline_stdlib" "$SCRATCH/k10b_baseline.bin" "$SCRATCH/k10b_baseline.clif" baseline_style || fail "(K10b before-failing) baseline-style helper-call stdlib did not compile"
-set +e
-python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_baseline.clif" baseline_style > "$SCRATCH/k10b_guard_baseline.out" 2>&1; k10bbrc=$?
-set -e
-[ "$k10bbrc" -ne 0 ] || fail "(K10b before-failing) structural guard accepted baseline-style helper-call stdlib"
-grep -Fq 'K10B STRUCTURAL FAIL:' "$SCRATCH/k10b_guard_baseline.out" || fail "(K10b before-failing) missing diagnostic"
-info "(K10b before-failing) $(head -1 "$SCRATCH/k10b_guard_baseline.out")"
-rm -rf "$SCRATCH/k10b_fault_stdlib"; cp -a "$REPO/stdlib/lib" "$SCRATCH/k10b_fault_stdlib"
-python3 -B - "$SCRATCH/k10b_fault_stdlib/std/dir.talma" <<'PYK10BF'
-import pathlib, re, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-m=re.search(r'^\(bytes dirPathScratch "[^"]*"\)\n', s, re.M); assert m
-s=s[:m.end()]+'\n(defn dirByteAt ((p ptr) (i i64)) i64\n  (iand (loadI8 (iadd p i)) 255))\n'+s[m.end():]
-old='(let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))\n        (dirCopyPath src dst (iadd i 1) n))))'
-new='(let _ (storeI8 (dirByteAt src i) (iadd dst i))\n        (dirCopyPath src dst (iadd i 1) n))))'
-assert old in s
-s=s.replace(old,new,1)
-p.write_text(s,encoding='utf-8')
-PYK10BF
-k10b_compile "$ROOT/benchmarks/workloads/dir_walk/dir_walk.talma" "$SCRATCH/k10b_fault_stdlib" "$SCRATCH/k10b_fault.bin" "$SCRATCH/k10b_fault.clif" fault_dir_copy || fail "(K10b fire-on-fault) reverted loop stdlib did not compile"
-set +e
-python3 -B "$SCRATCH/k10b_guard.py" "$SCRATCH/k10b_fault.clif" fault_dir_copy > "$SCRATCH/k10b_guard_fault.out" 2>&1; k10bfrc=$?
-set -e
-[ "$k10bfrc" -ne 0 ] || fail "(K10b fire-on-fault) structural guard accepted loop reverted to helper calls"
-grep -Fq 'K10B STRUCTURAL FAIL:' "$SCRATCH/k10b_guard_fault.out" || fail "(K10b fire-on-fault) missing diagnostic"
-info "(K10b fire-on-fault) $(head -1 "$SCRATCH/k10b_guard_fault.out")"
-info "(K10b) dir_walk and probe compiled with current compiler/stdlib; 13 hot functions direct loads/stores no per-byte helper calls; baseline-style helper-call stdlib compiled and rejected; single reverted loop compiled and rejected ok"
-ok
 
 step "(K10c) k10 probe compile/output/exit, Valgrind, interposer, dir_walk outputs, two fault stdlibs"
 k10c_compile_run_probe() { # $1 compiler $2 stdlib dir $3 tag; sets K10C_CLIF K10C_BIN K10C_RC
@@ -31623,6 +31667,7 @@ set +e; cmp -s "$SCRATCH/clif_A" "$SCRATCH/clif_B" >/dev/null 2>&1; k11oldfp=$?;
 info "(K11a) retained talma_k10 copy identity 49/49 and pins 49/49; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49; retained talma_k11 copy identity 50/50 and pins 50/50; current exact 76-file list; current seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B 1360245 bytes sha256 eb39e501...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; one changed compiler module current/lib/cmp/unroll.talma plus 18 unchanged modules; all eight stdlib hashes unchanged; compiler and workload --check ok; seven fault arms rejected ok"
 ok
 
+run_k11bc_par_job() {
 step "(K11b) structural inlining guard positive, before-failing, disabled-inlining fault compiler, compiler benchmark policy"
 cat > "$SCRATCH/k11b_guard.py" <<'K11BG'
 import re, sys, pathlib
@@ -31710,7 +31755,6 @@ for case in parent_seed_file parent_hash_record delta_row record_source_hash par
 done
 info "(K11b) literal_search scanGo calls=0 no matchAt call; probe eligible sites inlined and excluded sites remain calls with talmaIncRc; parent compiler before-failing rejected; disabled-inlining fault compiler built, compiled, run, emitted calls, and rejected; compiler benchmark policy positive and inherited fault arms rejected ok"
 ok
-
 step "(K11c) probe compile/run parent/child parity, Valgrind, interposer, compiler host skip, fault compilers"
 "$ASM" "$REPO/tiers/talma_k11/frozen.clif" "$SCRATCH/k11c_p.o" >/dev/null 2>&1 || fail "(K11c) parent compiler assemble failed"
 cc -o "$SCRATCH/k11c_p" "$SCRATCH/k11c_p.o" >/dev/null 2>&1 || fail "(K11c) parent compiler link failed"
@@ -31910,6 +31954,2384 @@ fi
 grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k11_fault_k8probe.out" || fail "(K11c fault restored_k8c_probe_exact) missing diagnostic"
 info "(K11c) probe parent/child compile/run parity; k8/k9/k10 probes and five workloads parent/child output parity; compiled probe Valgrind clean; interposer counts recorded; compiler host skip named; corrupted-substitution and permissive-drop-wrapper fault compilers compiled, linked, run, and rejected ok"
 ok
+}
+run_k12bc_par_job() {
+step "(K12b) structural inlining guard positive, parent before-failing, three fault compilers, compiler benchmark policy"
+cat > "$SCRATCH/k12b_guard.py" <<'K12BG'
+import re, sys, pathlib
+mode = sys.argv[1]
+text = pathlib.Path(sys.argv[2]).read_text()
+def blocks(text):
+    out = {}
+    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
+        out[m.group(1)] = m.group(2)
+    return out
+def find_block(bs, name):
+    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
+def fail(msg):
+    print(f"K12B STRUCTURAL FAIL: {msg}")
+    sys.exit(1)
+if mode == "expr":
+    bs = blocks(text)
+    g = find_block(bs, "genGroup")
+    mk = find_block(bs, "mkWord")
+    if g is None: fail("missing genGroup")
+    if mk is None: fail("missing mkWord defn")
+    calls = len(re.findall(r'\bcall ', g))
+    srems = len(re.findall(r'\bsrem\b', g))
+    if calls != 2: fail(f"genGroup calls={calls} expected 2")
+    if srems != 2: fail(f"genGroup srem={srems} expected 2")
+    if not re.search(r'fn\d+ = %[^\n]*mkWord', g): fail("genGroup missing mkWord reference")
+    if not re.search(r'\bcall fn\d+', g): fail("genGroup missing calls")
+    print("K12B STRUCTURAL OK: expr_interp genGroup calls=2 srem=2 mkWord calls remain for irem args; mkWord defn present")
+elif mode == "json":
+    bs = blocks(text)
+    if find_block(bs, "jb") is None: fail("missing jb defn")
+    for name in ("jExpect", "jHex4"):
+        b = find_block(bs, name)
+        if b is None: fail(f"missing {name}")
+        if re.search(r'\bcall ', b): fail(f"{name} still has call")
+        if re.search(r'fn\d+ = %[^\n]*jb', b): fail(f"{name} still references jb")
+    s = find_block(bs, "jStrGo")
+    if s is None: fail("missing jStrGo")
+    if len(re.findall(r'\bcall fn\d+', s)) != 1: fail("jStrGo call count differs from 1")
+    if re.search(r'fn\d+ = %[^\n]*jb', s): fail("jStrGo still references jb")
+    if not re.search(r'fn\d+ = %[^\n]*jHex4', s): fail("jStrGo missing jHex4 reference")
+    print("K12B STRUCTURAL OK: json_filter jExpect/jHex4 no jb call; jStrGo retains only jHex4 call; jb defn present")
+elif mode == "k12probe":
+    bs = blocks(text)
+    for name in ("k12Single", "k12Nested"):
+        if find_block(bs, name) is None: fail(f"missing defn {name}")
+        if re.search(r'fn\d+ = %[^\n]*' + re.escape(name), text): fail(f"eligible helper {name} still called")
+    for name in ("k12Twice", "k12Zero", "k12NonPure", "k12Order", "idI64", "recSum", "bumpCell"):
+        if not re.search(r'fn\d+ = %[^\n]*' + re.escape(name), text): fail(f"excluded helper {name} has no surviving call")
+    drop = find_block(bs, "checkDropArg")
+    if drop is None or 'talmaIncRc' not in text: fail("missing talmaIncRc evidence")
+    if not re.search(r'fn\d+ = %talmaIncRc', drop): fail("drop-tracked argument wrapper missing in checkDropArg")
+    if not re.search(r'call fn\d+', drop): fail("checkDropArg has no surviving call")
+    print("K12B STRUCTURAL OK: k12 probe single-use pure sites inlined; twice/unused/non-pure/drop/recursive/store sites remain calls; talmaIncRc wrapper present")
+else:
+    fail("unknown mode")
+K12BG
+k12b_compile() { # $1 compiler $2 source $3 prefixtag
+  local comp=$1 src=$2 pref=$3 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K12B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
+  return 0
+}
+k12b_guard() { python3 -B "$SCRATCH/k12b_guard.py" "$1" "$2"; }
+printf 'K12 PROBE\n' > "$SCRATCH/k12_expected.out"
+# child positives
+k12b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_expr_child" || fail "(K12b) expr_interp child compile failed"
+k12b_guard expr "$SCRATCH/k12b_expr_child.clif" > "$SCRATCH/k12b_expr_child.guard" 2>&1 || fail "(K12b) expr guard failed: $(cat "$SCRATCH/k12b_expr_child.guard")"
+grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_expr_child.guard" || fail "(K12b) expr guard output differs"
+k12b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_json_child" || fail "(K12b) json_filter child compile failed"
+k12b_guard json "$SCRATCH/k12b_json_child.clif" > "$SCRATCH/k12b_json_child.guard" 2>&1 || fail "(K12b) json guard failed: $(cat "$SCRATCH/k12b_json_child.guard")"
+grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_json_child.guard" || fail "(K12b) json guard output differs"
+k12b_compile "$SCRATCH/B" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_probe_child" || fail "(K12b) probe child compile failed"
+k12b_guard k12probe "$SCRATCH/k12b_probe_child.clif" > "$SCRATCH/k12b_probe_child.guard" 2>&1 || fail "(K12b) probe guard failed: $(cat "$SCRATCH/k12b_probe_child.guard")"
+grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_probe_child.guard" || fail "(K12b) probe guard output differs"
+# parent k11 before-failing
+"$ASM" "$REPO/tiers/talma_k11/frozen.clif" "$SCRATCH/k12b_parent.o" >/dev/null 2>&1 || fail "(K12b) parent compiler assemble failed"
+cc -o "$SCRATCH/k12b_parent" "$SCRATCH/k12b_parent.o" >/dev/null 2>&1 || fail "(K12b) parent compiler link failed"
+k12b_compile "$SCRATCH/k12b_parent" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_expr_parent" || fail "(K12b before-failing) parent expr compile failed"
+k12b_compile "$SCRATCH/k12b_parent" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_json_parent" || fail "(K12b before-failing) parent json compile failed"
+k12b_compile "$SCRATCH/k12b_parent" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_probe_parent" || fail "(K12b before-failing) parent probe compile failed"
+for pair in "expr k12b_expr_parent.clif" "json k12b_json_parent.clif" "k12probe k12b_probe_parent.clif"; do
+  set -- $pair; mode=$1; file="$SCRATCH/$2"
+  set +e; k12b_guard "$mode" "$file" > "$SCRATCH/k12b_parent_$mode.guard" 2>&1; k12bprc=$?; set -e
+  [ "$k12bprc" -ne 0 ] || fail "(K12b before-failing) parent compiler accepted by $mode guard"
+  grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_parent_$mode.guard" || fail "(K12b before-failing) missing $mode diagnostic"
+done
+# fault compiler 1: new rule disabled (old k11 simple-argument behavior)
+rm -rf "$SCRATCH/k12b_f1src"; mkdir -p "$SCRATCH/k12b_f1src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f1src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f1src/lib"
+python3 - "$SCRATCH/k12b_f1src/lib/cmp/unroll.talma" <<'PYK12F1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="            (if (icmpLt (argPureCount a) 0)\n                0"
+new="            (if 1\n                0"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYK12F1
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f1src/lib" "$SCRATCH/k12b_f1src/src/compiler.talma" ) > "$SCRATCH/k12b_f1.clif" 2>"$SCRATCH/k12b_f1.err"; k12bf1c=$?
+set -e
+[ "$k12bf1c" -eq 0 ] && [ -s "$SCRATCH/k12b_f1.clif" ] || fail "(K12b fault rule_disabled) source compile failed: $(head -1 "$SCRATCH/k12b_f1.err")"
+"$ASM" "$SCRATCH/k12b_f1.clif" "$SCRATCH/k12b_f1.o" >/dev/null 2>&1 || fail "(K12b fault rule_disabled) assemble failed"
+cc -o "$SCRATCH/k12b_f1_bin" "$SCRATCH/k12b_f1.o" >/dev/null 2>&1 || fail "(K12b fault rule_disabled) link failed"
+k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_f1_expr" || fail "(K12b fault rule_disabled) expr compile failed"
+k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_f1_json" || fail "(K12b fault rule_disabled) json compile failed"
+k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f1_probe" || fail "(K12b fault rule_disabled) probe compile failed"
+for pair in "expr k12b_f1_expr.clif" "json k12b_f1_json.clif" "k12probe k12b_f1_probe.clif"; do
+  set -- $pair; mode=$1; file="$SCRATCH/$2"
+  set +e; k12b_guard "$mode" "$file" > "$SCRATCH/k12b_f1_$mode.guard" 2>&1; k12bf1r=$?; set -e
+  [ "$k12bf1r" -ne 0 ] || fail "(K12b fault rule_disabled) $mode guard accepted old k11 behavior"
+  grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f1_$mode.guard" || fail "(K12b fault rule_disabled) missing $mode diagnostic"
+done
+# fault compiler 2: purity predicate bypassed
+rm -rf "$SCRATCH/k12b_f2src"; mkdir -p "$SCRATCH/k12b_f2src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f2src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f2src/lib"
+python3 - "$SCRATCH/k12b_f2src/lib/cmp/unroll.talma" <<'PYK12F2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="            (if (icmpLt (argPureCount a) 0)\n                0"
+new="            (if 0\n                0"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYK12F2
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f2src/lib" "$SCRATCH/k12b_f2src/src/compiler.talma" ) > "$SCRATCH/k12b_f2.clif" 2>"$SCRATCH/k12b_f2.err"; k12bf2c=$?
+set -e
+[ "$k12bf2c" -eq 0 ] && [ -s "$SCRATCH/k12b_f2.clif" ] || fail "(K12b fault purity_bypass) source compile failed: $(head -1 "$SCRATCH/k12b_f2.err")"
+"$ASM" "$SCRATCH/k12b_f2.clif" "$SCRATCH/k12b_f2.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) assemble failed"
+cc -o "$SCRATCH/k12b_f2_bin" "$SCRATCH/k12b_f2.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) link failed"
+k12b_compile "$SCRATCH/k12b_f2_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f2_probe" || fail "(K12b fault purity_bypass) probe compile failed"
+"$ASM" "$SCRATCH/k12b_f2_probe.clif" "$SCRATCH/k12b_f2_probe.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) probe assemble failed"
+cc -o "$SCRATCH/k12b_f2_probe_bin" "$SCRATCH/k12b_f2_probe.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) probe link failed"
+set +e
+( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k12b_f2_probe_bin" ) > "$SCRATCH/k12b_f2_probe.out" 2>"$SCRATCH/k12b_f2_probe.runerr"; k12bf2rc=$?
+set -e
+if [ "$k12bf2rc" -eq 0 ] && cmp -s "$SCRATCH/k12b_f2_probe.out" "$SCRATCH/k12_expected.out"; then
+  fail "(K12b fault purity_bypass) probe output/exit unexpectedly matched"
+fi
+set +e; k12b_guard k12probe "$SCRATCH/k12b_f2_probe.clif" > "$SCRATCH/k12b_f2.guard" 2>&1; k12bf2g=$?; set -e
+[ "$k12bf2g" -ne 0 ] || fail "(K12b fault purity_bypass) structural guard accepted bypassed purity"
+grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f2.guard" || fail "(K12b fault purity_bypass) missing diagnostic"
+# fault compiler 3: exactly-once check bypassed
+rm -rf "$SCRATCH/k12b_f3src"; mkdir -p "$SCRATCH/k12b_f3src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f3src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f3src/lib"
+python3 - "$SCRATCH/k12b_f3src/lib/cmp/unroll.talma" <<'PYK12F3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="                  (if (icmpEq (paramUseCount body (pNp p) (pNl p)) 1)"
+new="                  (if 1"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYK12F3
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f3src/lib" "$SCRATCH/k12b_f3src/src/compiler.talma" ) > "$SCRATCH/k12b_f3.clif" 2>"$SCRATCH/k12b_f3.err"; k12bf3c=$?
+set -e
+[ "$k12bf3c" -eq 0 ] && [ -s "$SCRATCH/k12b_f3.clif" ] || fail "(K12b fault exactly_once_bypass) source compile failed: $(head -1 "$SCRATCH/k12b_f3.err")"
+"$ASM" "$SCRATCH/k12b_f3.clif" "$SCRATCH/k12b_f3.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) assemble failed"
+cc -o "$SCRATCH/k12b_f3_bin" "$SCRATCH/k12b_f3.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) link failed"
+k12b_compile "$SCRATCH/k12b_f3_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f3_probe" || fail "(K12b fault exactly_once_bypass) probe compile failed"
+"$ASM" "$SCRATCH/k12b_f3_probe.clif" "$SCRATCH/k12b_f3_probe.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) probe assemble failed"
+cc -o "$SCRATCH/k12b_f3_probe_bin" "$SCRATCH/k12b_f3_probe.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) probe link failed"
+set +e
+( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k12b_f3_probe_bin" ) > "$SCRATCH/k12b_f3_probe.out" 2>"$SCRATCH/k12b_f3_probe.runerr"; k12bf3rc=$?
+set -e
+set +e; k12b_guard k12probe "$SCRATCH/k12b_f3_probe.clif" > "$SCRATCH/k12b_f3.guard" 2>&1; k12bf3g=$?; set -e
+[ "$k12bf3g" -ne 0 ] || fail "(K12b fault exactly_once_bypass) structural guard accepted twice-used complex arg inlining"
+grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f3.guard" || fail "(K12b fault exactly_once_bypass) missing diagnostic"
+policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k12b_bench_positive.out" 2>&1 || fail "(K12b) compiler benchmark policy failed"
+grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k12b_bench_positive.out" || fail "(K12b) compiler benchmark policy output differs"
+k12b_case_count=0
+for case_dir in "$SCRATCH/k9b_cases"/*; do
+  [ -d "$case_dir" ] || continue
+  case=$(basename "$case_dir")
+  set +e; python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$case_dir" > "$SCRATCH/k12b_case_$case.out" 2>&1; k12bcr=$?; set -e
+  [ "$k12bcr" -ne 0 ] || fail "(K12b fault compiler_bench $case) compiler benchmark policy passed mutated tree"
+  grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k12b_case_$case.out" || fail "(K12b fault compiler_bench $case) missing diagnostic"
+  k12b_case_count=$((k12b_case_count+1))
+done
+[ "$k12b_case_count" -eq 12 ] || fail "(K12b) inherited compiler benchmark fault count is $k12b_case_count expected 12"
+info "(K12b) expr_interp genGroup calls=2 srem=2; json_filter jExpect/jHex4 no jb call and jStrGo only jHex4; k12 probe eligible sites inlined and excluded sites remain calls; parent k11 before-failing rejected on all three; disabled-rule, purity-bypassed (probe output/exit failed too), and exactly-once-bypassed fault compilers built, linked, run, and rejected; compiler benchmark policy positive and $k12b_case_count inherited fault arms rejected ok"
+ok
+step "(K12c) probe parent/child parity, probe/workload parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
+"$ASM" "$REPO/tiers/talma_k11/frozen.clif" "$SCRATCH/k12c_p.o" >/dev/null 2>&1 || fail "(K12c) parent compiler assemble failed"
+cc -o "$SCRATCH/k12c_p" "$SCRATCH/k12c_p.o" >/dev/null 2>&1 || fail "(K12c) parent compiler link failed"
+"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k12c_c.o" >/dev/null 2>&1 || fail "(K12c) child compiler assemble failed"
+cc -o "$SCRATCH/k12c_c" "$SCRATCH/k12c_c.o" >/dev/null 2>&1 || fail "(K12c) child compiler link failed"
+k12c_compile_run() { # $1 compiler $2 source $3 tag $4... args
+  local comp=$1 src=$2 tag=$3; shift 3
+  local clif="$SCRATCH/k12c_${tag}.clif" obj="$SCRATCH/k12c_${tag}.o" bin="$SCRATCH/k12c_${tag}" ec rc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k12c_${tag}.cerr" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K12C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k12c_${tag}.cerr")" >&2; return 1; }
+  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K12C ASSEMBLE FAIL: $tag" >&2; return 1; }
+  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K12C LINK FAIL: $tag" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k12c_${tag}.out" 2>"$SCRATCH/k12c_${tag}.runerr"; rc=$?
+  set -e
+  K12C_RC=$rc; K12C_BIN=$bin; K12C_CLIF=$clif
+  return 0
+}
+k12c_compile_run "$SCRATCH/k12c_c" "$REPO/current/test/k12_inline_probe.talma" probe_child || fail "(K12c) child probe compile/run failed"
+[ "$K12C_RC" -eq 0 ] || fail "(K12c) child probe exit $K12C_RC"
+cmp -s "$SCRATCH/k12c_probe_child.out" "$SCRATCH/k12_expected.out" || fail "(K12c) child probe stdout differs from expected 10 bytes"
+[ "$(wc -c < "$SCRATCH/k12c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K12c) child probe stdout byte count differs from 10"
+k12c_compile_run "$SCRATCH/k12c_p" "$REPO/current/test/k12_inline_probe.talma" probe_parent || fail "(K12c) parent probe compile/run failed"
+[ "$K12C_RC" -eq 0 ] || fail "(K12c) parent probe exit $K12C_RC"
+cmp -s "$SCRATCH/k12c_probe_parent.out" "$SCRATCH/k12_expected.out" || fail "(K12c) parent probe stdout differs from expected 10 bytes"
+for p in k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
+  k12c_compile_run "$SCRATCH/k12c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K12c) parent $p compile/run failed"
+  [ "$K12C_RC" -eq 0 ] || fail "(K12c) parent $p exit $K12C_RC"
+  k12c_compile_run "$SCRATCH/k12c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K12c) child $p compile/run failed"
+  [ "$K12C_RC" -eq 0 ] || fail "(K12c) child $p exit $K12C_RC"
+  cmp -s "$SCRATCH/k12c_${p}_parent.out" "$SCRATCH/k12c_${p}_child.out" || fail "(K12c) parent/child output differs for $p"
+done
+for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k12c_tree/a$a/b$b/c$c"; done; done; done
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k12c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
+for w in literal_search json_filter expr_interp sort_map; do
+  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
+  k12c_compile_run "$SCRATCH/k12c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K12c) parent $w run failed"
+  k12c_compile_run "$SCRATCH/k12c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K12c) child $w run failed"
+  cmp -s "$SCRATCH/k12c_wl_${w}_parent.out" "$SCRATCH/k12c_wl_${w}_child.out" || fail "(K12c) parent/child output differs for $w"
+done
+k12c_compile_run "$SCRATCH/k12c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k12c_tree" || fail "(K12c) parent dir_walk run failed"
+k12c_compile_run "$SCRATCH/k12c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k12c_tree" || fail "(K12c) child dir_walk run failed"
+cmp -s "$SCRATCH/k12c_wl_dirwalk_parent.out" "$SCRATCH/k12c_wl_dirwalk_child.out" || fail "(K12c) parent/child output differs for dir_walk"
+if command -v valgrind >/dev/null 2>&1; then
+  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k12c_probe_child" ) >/dev/null 2>"$SCRATCH/k12c_probe_child.vg"; k12cvg=$?; set -e
+  [ "$k12cvg" -eq 0 ] || fail "(K12c) compiled probe Valgrind failed rc=$k12cvg"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k12c_probe_child.vg" || fail "(K12c) probe Valgrind missing zero summary"
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k12c_probe_child.vg" || fail "(K12c) probe Valgrind unclean"
+  set +e
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k12c_p" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_vgp.clif" 2>"$SCRATCH/k12c_vgp.log"; k12cvgp=$?
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k12c_c" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_vgc.clif" 2>"$SCRATCH/k12c_vgc.log"; k12cvgc=$?
+  set -e
+  [ "$k12cvgp" -eq 0 ] && [ "$k12cvgc" -eq 0 ] || fail "(K12c) compiler binary Valgrind run failed"
+  cmp -s "$SCRATCH/k12c_vgp.clif" "$SCRATCH/k12c_probe_parent.clif" || fail "(K12c) parent compiler under Valgrind emitted different CLIF"
+  cmp -s "$SCRATCH/k12c_vgc.clif" "$SCRATCH/k12c_probe_child.clif" || fail "(K12c) child compiler under Valgrind emitted different CLIF"
+  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k12c_vgp.log" | head -1)
+  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k12c_vgc.log" | head -1)
+  k12c_host_skip_check() { # $1 parent summary $2 child summary
+    if [ "$1" = "ERROR SUMMARY: 70 errors from 14 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    return 1
+  }
+  k12c_host_skip_check "$psum" "$csum" || fail "(K12c) compiler host skip counts differ: parent=$psum child=$csum"
+  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 71 errors from 14 contexts" > "$SCRATCH/k12c_vg_fault1.out" 2>&1; then
+    fail "(K12c fault valgrind_host_skip_error) +1 error accepted"
+  fi
+  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 70 errors from 15 contexts" > "$SCRATCH/k12c_vg_fault2.out" 2>&1; then
+    fail "(K12c fault valgrind_host_skip_context) +1 context accepted"
+  fi
+  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 70 errors from 14 contexts" > "$SCRATCH/k12c_vg_fault3.out" 2>&1; then
+    fail "(K12c fault valgrind_reverted_child) nonzero child count accepted"
+  fi
+  info "(K12c compiler-binary host skip) parent k11 reports $psum historical 70 errors from 14 contexts, child k22 reports $csum clean on the k12 probe; inherited k11-probe pin 74 errors from 14 contexts and k9-probe pin 133 errors from 17 contexts preserved; compiled probe arm clean"
+else
+  info "(K12c Valgrind skip) valgrind not installed"
+fi
+cat > "$SCRATCH/k12mc.c" <<'K12MCEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
+K12MCEOF
+cc -shared -fPIC -o "$SCRATCH/k12mc.so" "$SCRATCH/k12mc.c" -ldl >/dev/null 2>&1 || fail "(K12c) interposer build failed"
+k12c_interp() { # $1 compiler $2 tag
+  local comp=$1 tag=$2 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k12mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_${tag}.iclf" 2>"$SCRATCH/k12c_${tag}.mem"; ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k12c_${tag}.iclf" ] || fail "(K12c) interposer compile $tag failed"
+  K12C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k12c_${tag}.mem")
+  K12C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k12c_${tag}.mem")
+  K12C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k12c_${tag}.mem")
+  K12C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k12c_${tag}.mem")
+  [ -n "$K12C_M" ] || fail "(K12c) missing MFL count $tag"
+}
+k12c_interp "$SCRATCH/k12c_p" pinterp
+K12C_PM=$K12C_M; K12C_PF=$K12C_F; K12C_PL=$K12C_L; K12C_PB=$K12C_B
+k12c_interp "$SCRATCH/k12c_c" cinterp
+info "(K12c) probe compile interposer parent $K12C_PM/$K12C_PF/$K12C_PL/$K12C_PB child $K12C_M/$K12C_F/$K12C_L/$K12C_B (recorded; inlining allocates copied AST bodies)"
+# inherited exact/block/semantic parity guards and K9c 1% bound remain intact
+k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k12c_exact_positive" || fail "(K12c) inherited exact identity positive failed"
+cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k12c_exact_fault.clif"
+if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_exact_fault.clif" "k12c_exact_fault" > "$SCRATCH/k12c_exact_fault.out" 2>&1; then
+  fail "(K12c fault exact_identity) guard accepted byte-changed CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k12c_exact_fault.out" || fail "(K12c fault exact_identity) missing diagnostic"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k12c_block_positive" || fail "(K12c) inherited block equality positive failed"
+python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k12c_block_fault.clif" <<'PYK12CB'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m
+blk = m.group(0)
+pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
+PYK12CB
+if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_block_fault.clif" sumTo "k12c_block_fault" > "$SCRATCH/k12c_block_fault.out" 2>&1; then
+  fail "(K12c fault block_equal) guard accepted changed sumTo block"
+fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k12c_block_fault.out" || fail "(K12c fault block_equal) missing diagnostic"
+k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k12c_sem_positive || fail "(K12c) inherited semantic parity positive failed"
+printf '(defn main () i32 0)\n' > "$SCRATCH/k12c_sem_0.talma"
+printf '(defn main () i32 1)\n' > "$SCRATCH/k12c_sem_1.talma"
+"$SCRATCH/k12c_c" < "$SCRATCH/k12c_sem_0.talma" > "$SCRATCH/k12c_sem_0.clif" 2>/dev/null || fail "(K12c fault semantic parity) compile exit0 fixture"
+"$SCRATCH/k12c_c" < "$SCRATCH/k12c_sem_1.talma" > "$SCRATCH/k12c_sem_1.clif" 2>/dev/null || fail "(K12c fault semantic parity) compile exit1 fixture"
+if k11_semantic_parity_clif "$SCRATCH/k12c_sem_0.clif" "$SCRATCH/k12c_sem_1.clif" k12c_sem_fault > "$SCRATCH/k12c_sem_fault.out" 2>&1; then
+  fail "(K12c fault semantic_parity) guard accepted differing exit behavior"
+fi
+grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k12c_sem_fault.out" || fail "(K12c fault semantic_parity) missing diagnostic"
+k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K12c) inherited K9c 1% interposer bound failed"
+info "(K12c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
+# corrupted substitution fault compiler
+rm -rf "$SCRATCH/k12c_subsrc"; mkdir -p "$SCRATCH/k12c_subsrc"; cp -R "$REPO/current/src" "$SCRATCH/k12c_subsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12c_subsrc/lib"
+python3 - "$SCRATCH/k12c_subsrc/lib/cmp/unroll.talma" <<'PYK12SUB'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(if (icmpEq r 0) t r)"
+assert old in s
+p.write_text(s.replace(old,"(if (icmpEq r 0) t (tLitInt 0))",1))
+PYK12SUB
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12c_p" -I "$SCRATCH/k12c_subsrc/lib" "$SCRATCH/k12c_subsrc/src/compiler.talma" ) > "$SCRATCH/k12c_sub.clif" 2>"$SCRATCH/k12c_sub.err"; k12csubc=$?
+set -e
+[ "$k12csubc" -eq 0 ] && [ -s "$SCRATCH/k12c_sub.clif" ] || fail "(K12c fault corrupt_substitution) source compile failed: $(head -1 "$SCRATCH/k12c_sub.err")"
+"$ASM" "$SCRATCH/k12c_sub.clif" "$SCRATCH/k12c_sub.o" >/dev/null 2>&1 || fail "(K12c fault corrupt_substitution) assemble failed"
+cc -o "$SCRATCH/k12c_sub_bin" "$SCRATCH/k12c_sub.o" >/dev/null 2>&1 || fail "(K12c fault corrupt_substitution) link failed"
+k12c_compile_run "$SCRATCH/k12c_sub_bin" "$REPO/current/test/k12_inline_probe.talma" probe_subfault || fail "(K12c fault corrupt_substitution) probe compile/run failed"
+set +e
+if [ "$K12C_RC" -eq 0 ] && cmp -s "$SCRATCH/k12c_probe_subfault.out" "$SCRATCH/k12_expected.out"; then k12csubrej=1; else k12csubrej=0; fi
+set -e
+[ "$k12csubrej" -eq 0 ] || fail "(K12c fault corrupt_substitution) probe output/exit unexpectedly matched"
+# permissive simple-argument fault compiler
+rm -rf "$SCRATCH/k12c_permsrc"; mkdir -p "$SCRATCH/k12c_permsrc"; cp -R "$REPO/current/src" "$SCRATCH/k12c_permsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12c_permsrc/lib"
+python3 - "$SCRATCH/k12c_permsrc/lib/cmp/unroll.talma" <<'PYK12PERM'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="        (if (ior (icmpEq (tagOf a) (tagTVar))\n                 (icmpEq (tagOf a) (tagTLitInt)))"
+new="        (if 1"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYK12PERM
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12c_p" -I "$SCRATCH/k12c_permsrc/lib" "$SCRATCH/k12c_permsrc/src/compiler.talma" ) > "$SCRATCH/k12c_perm.clif" 2>"$SCRATCH/k12c_perm.err"; k12cpermc=$?
+set -e
+[ "$k12cpermc" -eq 0 ] && [ -s "$SCRATCH/k12c_perm.clif" ] || fail "(K12c fault permissive_simple_arg) source compile failed: $(head -1 "$SCRATCH/k12c_perm.err")"
+"$ASM" "$SCRATCH/k12c_perm.clif" "$SCRATCH/k12c_perm.o" >/dev/null 2>&1 || fail "(K12c fault permissive_simple_arg) assemble failed"
+cc -o "$SCRATCH/k12c_perm_bin" "$SCRATCH/k12c_perm.o" >/dev/null 2>&1 || fail "(K12c fault permissive_simple_arg) link failed"
+k12c_compile_run "$SCRATCH/k12c_perm_bin" "$REPO/current/test/k12_inline_probe.talma" probe_permfault || fail "(K12c fault permissive_simple_arg) probe compile/run failed"
+set +e; k12b_guard k12probe "$SCRATCH/k12c_probe_permfault.clif" > "$SCRATCH/k12c_perm_guard.out" 2>&1; k12cperr=$?; set -e
+[ "$k12cperr" -ne 0 ] || fail "(K12c fault permissive_simple_arg) structural guard accepted inlined drop-tracked argument call"
+grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12c_perm_guard.out" || fail "(K12c fault permissive_simple_arg) missing diagnostic"
+info "(K12c) k12 probe parent/child output 10 bytes; k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent/child recorded; host skip 70/14 pinned with +1 error/+1 context faults rejected; exact/block/semantic parity and K9c 1% bound preserved; corrupted-substitution and permissive-simple-arg fault compilers compiled, linked, run, and rejected ok"
+ok
+}
+run_k13bc_par_job() {
+step "(K13b) structural uload8 guard positive, parent k12 before-failing, three fault compilers"
+cat > "$SCRATCH/k13b_guard.py" <<'K13BG'
+import re, sys, pathlib
+mode = sys.argv[1]
+text = pathlib.Path(sys.argv[2]).read_text()
+def blocks(text):
+    out = {}
+    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
+        out[m.group(1)] = m.group(2)
+    return out
+def find_block(bs, name):
+    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
+def cnt(body, pat):
+    return len(re.findall(pat, body))
+def fail(msg):
+    print(f"K13B STRUCTURAL FAIL: {msg}")
+    sys.exit(1)
+LOAD_SEXT = re.compile(r'load\.i8 [^\n]+\n\s+v\d+ = sextend\.i64')
+NONLOAD_255_BAND = re.compile(r'iconst\.i64 300\n\s+v\d+ = iconst\.i64 255\n\s+v\d+ = band ')
+if mode == "probe":
+    bs = blocks(text)
+    ca = find_block(bs, "checkAt")
+    ver = find_block(bs, "verify")
+    if ca is None: fail("missing checkAt")
+    if ver is None: fail("missing verify")
+    if cnt(ca, r'\buload8\.i64\b') < 2: fail(f"checkAt uload8={cnt(ca, r'\\buload8\\.i64\\b')} expected >=2")
+    if cnt(ca, r'\bload\.i8\b') != 0: fail("checkAt still has load.i8")
+    if cnt(ca, r'\bband\b') != 0: fail("checkAt still has band")
+    if cnt(ver, r'\buload8\.i64\b') < 1: fail("verify missing uload8 for masked loads")
+    if not NONLOAD_255_BAND.search(ver): fail("verify missing band for non-load iand x 255")
+    if cnt(ver, r'\bload\.i8\b') < 1: fail("verify missing unmasked load.i8")
+    if not LOAD_SEXT.search(ver): fail("verify unmasked load.i8 missing sextend.i64")
+    print("K13B STRUCTURAL OK: k13 probe masked loads use uload8.i64 both orders; non-load iand remains band; unmasked load.i8 uses load.i8+sextend.i64")
+elif mode == "literal":
+    bs = blocks(text)
+    ma = find_block(bs, "matchAt"); sc = find_block(bs, "scanGo")
+    fg = find_block(bs, "fillGo"); rr = find_block(bs, "revRange"); pd = find_block(bs, "parseDecGo")
+    for n, b in (("matchAt", ma), ("scanGo", sc), ("fillGo", fg), ("revRange", rr), ("parseDecGo", pd)):
+        if b is None: fail(f"missing {n}")
+    if cnt(ma, r'\buload8\.i64\b') != 6: fail(f"matchAt uload8={cnt(ma, r'\\buload8\\.i64\\b')} expected 6")
+    if cnt(ma, r'\bload\.i8\b') != 0: fail("matchAt has signed load.i8")
+    if cnt(ma, r'\bband\b') != 0: fail("matchAt still has band")
+    if cnt(sc, r'\buload8\.i64\b') != 6: fail(f"scanGo uload8={cnt(sc, r'\\buload8\\.i64\\b')} expected 6")
+    if cnt(sc, r'\bload\.i8\b') != 0: fail("scanGo has signed load.i8")
+    if cnt(sc, r'\bband\b') != 0: fail("scanGo still has band")
+    if cnt(fg, r'\bband\b') < 1: fail("fillGo non-load iand 255 lost band")
+    if cnt(fg, r'\buload8\.i64\b') != 0: fail("fillGo unexpectedly has uload8")
+    if cnt(rr, r'\bload\.i8\b') != 2: fail(f"revRange load.i8={cnt(rr, r'\\bload\\.i8\\b')} expected 2")
+    if cnt(rr, r'\buload8\.i64\b') != 0: fail("revRange unexpectedly has uload8")
+    if not LOAD_SEXT.search(rr): fail("revRange unmasked load.i8 missing sextend.i64")
+    if cnt(pd, r'\buload8\.i64\b') != 1: fail(f"parseDecGo uload8={cnt(pd, r'\\buload8\\.i64\\b')} expected 1")
+    print("K13B STRUCTURAL OK: literal_search matchAt/scanGo 6 uload8 each, fillGo band remains, revRange load.i8+sextend remains")
+elif mode == "json":
+    bs = blocks(text)
+    jb = find_block(bs, "jb"); je = find_block(bs, "jExpect")
+    as_ = find_block(bs, "appStr"); jh = find_block(bs, "jHex4")
+    for n, b in (("jb", jb), ("jExpect", je), ("appStr", as_), ("jHex4", jh)):
+        if b is None: fail(f"missing {n}")
+    if cnt(jb, r'\buload8\.i64\b') < 1: fail("jb missing uload8.i64")
+    if cnt(jb, r'\bload\.i8\b') != 0 or cnt(jb, r'\bband\b') != 0: fail("jb still has load.i8/band")
+    if cnt(je, r'\buload8\.i64\b') < 2: fail("jExpect masked literal loads missing uload8.i64")
+    if cnt(je, r'\bload\.i8\b') != 0: fail("jExpect has signed load.i8")
+    if cnt(as_, r'\bload\.i8\b') < 1: fail("appStr unmasked load.i8 missing")
+    if cnt(as_, r'\buload8\.i64\b') != 0: fail("appStr unexpectedly has uload8")
+    if not LOAD_SEXT.search(as_): fail("appStr unmasked load.i8 missing sextend.i64")
+    if cnt(jh, r'\bband\b') < 3: fail(f"jHex4 non-load iand count {cnt(jh, r'\\bband\\b')} expected >=3")
+    if cnt(jh, r'\buload8\.i64\b') < 1: fail("jHex4 masked load missing uload8.i64")
+    print("K13B STRUCTURAL OK: json_filter jb/jExpect masked loads use uload8.i64, appStr load.i8+sextend remains, non-load bands remain")
+else:
+    fail("unknown mode")
+K13BG
+k13b_compile() { # $1 compiler $2 source $3 prefixtag
+  local comp=$1 src=$2 pref=$3 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K13B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
+  return 0
+}
+k13b_guard() { python3 -B "$SCRATCH/k13b_guard.py" "$1" "$2"; }
+printf 'K13 PROBE\n' > "$SCRATCH/k13_expected.out"
+k13b_compile "$SCRATCH/B" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_probe_child" || fail "(K13b) probe child compile failed"
+k13b_guard probe "$SCRATCH/k13b_probe_child.clif" > "$SCRATCH/k13b_probe_child.guard" 2>&1 || fail "(K13b) probe guard failed: $(cat "$SCRATCH/k13b_probe_child.guard")"
+grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_probe_child.guard" || fail "(K13b) probe guard output differs"
+k13b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/literal_search/literal_search.talma" "$SCRATCH/k13b_lit_child" || fail "(K13b) literal_search child compile failed"
+k13b_guard literal "$SCRATCH/k13b_lit_child.clif" > "$SCRATCH/k13b_lit_child.guard" 2>&1 || fail "(K13b) literal guard failed: $(cat "$SCRATCH/k13b_lit_child.guard")"
+grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_lit_child.guard" || fail "(K13b) literal guard output differs"
+k13b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k13b_json_child" || fail "(K13b) json_filter child compile failed"
+k13b_guard json "$SCRATCH/k13b_json_child.clif" > "$SCRATCH/k13b_json_child.guard" 2>&1 || fail "(K13b) json guard failed: $(cat "$SCRATCH/k13b_json_child.guard")"
+grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_json_child.guard" || fail "(K13b) json guard output differs"
+# parent k12 before-failing
+"$ASM" "$REPO/tiers/talma_k12/frozen.clif" "$SCRATCH/k13b_parent.o" >/dev/null 2>&1 || fail "(K13b) parent k12 compiler assemble failed"
+cc -o "$SCRATCH/k13b_parent" "$SCRATCH/k13b_parent.o" >/dev/null 2>&1 || fail "(K13b) parent k12 compiler link failed"
+k13b_compile "$SCRATCH/k13b_parent" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_probe_parent" || fail "(K13b before-failing) parent probe compile failed"
+k13b_compile "$SCRATCH/k13b_parent" "$REPO/benchmarks/workloads/literal_search/literal_search.talma" "$SCRATCH/k13b_lit_parent" || fail "(K13b before-failing) parent literal compile failed"
+k13b_compile "$SCRATCH/k13b_parent" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k13b_json_parent" || fail "(K13b before-failing) parent json compile failed"
+for pair in "probe k13b_probe_parent.clif" "literal k13b_lit_parent.clif" "json k13b_json_parent.clif"; do
+  set -- $pair; mode=$1; file="$SCRATCH/$2"
+  set +e; k13b_guard "$mode" "$file" > "$SCRATCH/k13b_parent_$mode.guard" 2>&1; k13bprc=$?; set -e
+  [ "$k13bprc" -ne 0 ] || fail "(K13b before-failing) parent compiler accepted by $mode guard"
+  grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13b_parent_$mode.guard" || fail "(K13b before-failing) missing $mode diagnostic"
+done
+# shared fault-compiler builder: $1 label, $2 python patch file (edits lib/cmp/emit.talma)
+k13b_build_fault() {
+  local label=$1 patch=$2
+  rm -rf "$SCRATCH/k13b_f_$label"; mkdir -p "$SCRATCH/k13b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k13b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13b_f_$label/lib"
+  python3 -B "$patch" "$SCRATCH/k13b_f_$label/lib/cmp/emit.talma" || { echo "K13B FAULT BUILD FAIL: $label patch" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13b_parent" -I "$SCRATCH/k13b_f_$label/lib" "$SCRATCH/k13b_f_$label/src/compiler.talma" ) > "$SCRATCH/k13b_f_$label.clif" 2>"$SCRATCH/k13b_f_$label.err"; local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k13b_f_$label.clif" ] || { echo "K13B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k13b_f_$label.err")" >&2; return 1; }
+  "$ASM" "$SCRATCH/k13b_f_$label.clif" "$SCRATCH/k13b_f_$label.o" >/dev/null 2>&1 || { echo "K13B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
+  cc -o "$SCRATCH/k13b_f_${label}_bin" "$SCRATCH/k13b_f_$label.o" >/dev/null 2>&1 || { echo "K13B FAULT BUILD FAIL: $label link" >&2; return 1; }
+  return 0
+}
+cat > "$SCRATCH/k13b_patch_disabled.py" <<'PYD'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(defn maskedByteLoadBase ((args i64) (n i64)) i64\n  (if (icmpEq n 2)"
+new="(defn maskedByteLoadBase ((args i64) (n i64)) i64\n  (if 0"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYD
+cat > "$SCRATCH/k13b_patch_signed.py" <<'PYS'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))"
+new="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI8Sp) base 0)\n      (cwiSextend cw2 raw))))"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYS
+cat > "$SCRATCH/k13b_patch_overbroad.py" <<'PYO'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64\n  (let (cw1 va) (emitValue cw env ctx (loadI64 args))\n    (let (cw2 vb) (emitValue cw1 env ctx (loadI64 (iadd args 8)))\n      (cwiBinop cw2 opCstr va vb))))"
+new="(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64\n  (let (cw1 va) (emitValue cw env ctx (loadI64 args))\n    (let bterm (loadI64 (iadd args 8))\n      (let (cw2 vb) (emitValue cw1 env ctx bterm)\n        (let is255 (match bterm\n                     ((TLitInt v) (if (icmpEq v 255) 1 0))\n                     (_ 0))\n          (if (iand (icmpEq opCstr (addrOf clBandSp)) is255)\n              (tuple cw2 va)\n              (cwiBinop cw2 opCstr va vb)))))))"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYO
+for spec in "disabled k13b_patch_disabled.py" "signed_mask k13b_patch_signed.py" "overbroad_nonload k13b_patch_overbroad.py"; do
+  set -- $spec; label=$1; patch="$SCRATCH/$2"
+  k13b_build_fault "$label" "$patch" || fail "(K13b fault $label) fault compiler build failed"
+  k13b_compile "$SCRATCH/k13b_f_${label}_bin" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_f_${label}_probe" || fail "(K13b fault $label) probe compile failed"
+  "$ASM" "$SCRATCH/k13b_f_${label}_probe.clif" "$SCRATCH/k13b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K13b fault $label) probe assemble failed"
+  cc -o "$SCRATCH/k13b_f_${label}_probe_bin" "$SCRATCH/k13b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K13b fault $label) probe link failed"
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k13b_f_${label}_probe_bin" ) > "$SCRATCH/k13b_f_${label}_probe.out" 2>"$SCRATCH/k13b_f_${label}_probe.runerr"; k13bfrc=$?
+  set -e
+  set +e; k13b_guard probe "$SCRATCH/k13b_f_${label}_probe.clif" > "$SCRATCH/k13b_f_${label}.guard" 2>&1; k13bfg=$?; set -e
+  [ "$k13bfg" -ne 0 ] || fail "(K13b fault $label) structural guard accepted fault compiler"
+  grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13b_f_${label}.guard" || fail "(K13b fault $label) missing structural diagnostic"
+  if [ "$label" = "disabled" ]; then
+    [ "$k13bfrc" -eq 0 ] && cmp -s "$SCRATCH/k13b_f_${label}_probe.out" "$SCRATCH/k13_expected.out" || fail "(K13b fault $label) disabled-peephole probe output/exit changed"
+  else
+    if [ "$k13bfrc" -eq 0 ] && cmp -s "$SCRATCH/k13b_f_${label}_probe.out" "$SCRATCH/k13_expected.out"; then
+      fail "(K13b fault $label) probe output/exit unexpectedly matched expected"
+    fi
+    info "(K13b fault $label) probe run rc=$k13bfrc output_bytes=$(wc -c < "$SCRATCH/k13b_f_${label}_probe.out" | tr -d ' '); $(head -1 "$SCRATCH/k13b_f_${label}.guard")"
+  fi
+done
+info "(K13b) k13 probe/literal_search/json_filter structural uload8 guard positive; parent k12 before-failing rejected on all three; disabled, signed-mask-drop (wrong high-bit output), and overbroad non-load mask-removal (wrong x=300 output) fault compilers built, linked, run, and rejected ok"
+ok
+step "(K13c) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
+"$ASM" "$REPO/tiers/talma_k12/frozen.clif" "$SCRATCH/k13c_p.o" >/dev/null 2>&1 || fail "(K13c) parent k12 compiler assemble failed"
+cc -o "$SCRATCH/k13c_p" "$SCRATCH/k13c_p.o" >/dev/null 2>&1 || fail "(K13c) parent k12 compiler link failed"
+"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k13c_c.o" >/dev/null 2>&1 || fail "(K13c) child compiler assemble failed"
+cc -o "$SCRATCH/k13c_c" "$SCRATCH/k13c_c.o" >/dev/null 2>&1 || fail "(K13c) child compiler link failed"
+printf 'K13 PROBE\n' > "$SCRATCH/k13_expected.out"
+k13c_compile_run() { # $1 compiler $2 source $3 tag $4... args
+  local comp=$1 src=$2 tag=$3; shift 3
+  local clif="$SCRATCH/k13c_${tag}.clif" obj="$SCRATCH/k13c_${tag}.o" bin="$SCRATCH/k13c_${tag}" ec rc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k13c_${tag}.cerr" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K13C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k13c_${tag}.cerr")" >&2; return 1; }
+  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K13C ASSEMBLE FAIL: $tag" >&2; return 1; }
+  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K13C LINK FAIL: $tag" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k13c_${tag}.out" 2>"$SCRATCH/k13c_${tag}.runerr"; rc=$?
+  set -e
+  K13C_RC=$rc; K13C_BIN=$bin; K13C_CLIF=$clif
+  return 0
+}
+k13c_compile_run "$SCRATCH/k13c_c" "$REPO/current/test/k13_byte_mask_probe.talma" probe_child || fail "(K13c) child probe compile/run failed"
+[ "$K13C_RC" -eq 0 ] || fail "(K13c) child probe exit $K13C_RC"
+cmp -s "$SCRATCH/k13c_probe_child.out" "$SCRATCH/k13_expected.out" || fail "(K13c) child probe stdout differs from expected 10 bytes"
+[ "$(wc -c < "$SCRATCH/k13c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K13c) child probe stdout byte count differs from 10"
+k13c_compile_run "$SCRATCH/k13c_p" "$REPO/current/test/k13_byte_mask_probe.talma" probe_parent || fail "(K13c) parent probe compile/run failed"
+[ "$K13C_RC" -eq 0 ] || fail "(K13c) parent probe exit $K13C_RC"
+cmp -s "$SCRATCH/k13c_probe_parent.out" "$SCRATCH/k13_expected.out" || fail "(K13c) parent probe stdout differs from expected 10 bytes"
+for p in k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
+  k13c_compile_run "$SCRATCH/k13c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K13c) parent $p compile/run failed"
+  k13c_compile_run "$SCRATCH/k13c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K13c) child $p compile/run failed"
+  cmp -s "$SCRATCH/k13c_${p}_parent.out" "$SCRATCH/k13c_${p}_child.out" || fail "(K13c) parent/child output differs for $p"
+done
+for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k13c_tree/a$a/b$b/c$c"; done; done; done
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k13c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
+for w in literal_search json_filter expr_interp sort_map; do
+  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
+  k13c_compile_run "$SCRATCH/k13c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K13c) parent $w run failed"
+  k13c_compile_run "$SCRATCH/k13c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K13c) child $w run failed"
+  cmp -s "$SCRATCH/k13c_wl_${w}_parent.out" "$SCRATCH/k13c_wl_${w}_child.out" || fail "(K13c) parent/child output differs for $w"
+done
+k13c_compile_run "$SCRATCH/k13c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k13c_tree" || fail "(K13c) parent dir_walk run failed"
+k13c_compile_run "$SCRATCH/k13c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k13c_tree" || fail "(K13c) child dir_walk run failed"
+cmp -s "$SCRATCH/k13c_wl_dirwalk_parent.out" "$SCRATCH/k13c_wl_dirwalk_child.out" || fail "(K13c) parent/child output differs for dir_walk"
+if command -v valgrind >/dev/null 2>&1; then
+  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k13c_probe_child" ) >/dev/null 2>"$SCRATCH/k13c_probe_child.vg"; k13cvg=$?; set -e
+  [ "$k13cvg" -eq 0 ] || fail "(K13c) compiled probe Valgrind failed rc=$k13cvg"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k13c_probe_child.vg" || fail "(K13c) probe Valgrind missing zero summary"
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k13c_probe_child.vg" || fail "(K13c) probe Valgrind unclean"
+  set +e
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k13c_p" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_vgp.clif" 2>"$SCRATCH/k13c_vgp.log"; k13cvgp=$?
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k13c_c" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_vgc.clif" 2>"$SCRATCH/k13c_vgc.log"; k13cvgc=$?
+  set -e
+  [ "$k13cvgp" -eq 0 ] && [ "$k13cvgc" -eq 0 ] || fail "(K13c) compiler binary Valgrind run failed"
+  cmp -s "$SCRATCH/k13c_vgp.clif" "$SCRATCH/k13c_probe_parent.clif" || fail "(K13c) parent compiler under Valgrind emitted different CLIF"
+  cmp -s "$SCRATCH/k13c_vgc.clif" "$SCRATCH/k13c_probe_child.clif" || fail "(K13c) child compiler under Valgrind emitted different CLIF"
+  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k13c_vgp.log" | head -1)
+  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k13c_vgc.log" | head -1)
+  k13c_host_skip_check() { # $1 parent summary $2 child summary
+    if [ "$1" = "ERROR SUMMARY: 33 errors from 8 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    echo "K13C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
+    return 1
+  }
+  k13c_host_skip_check "$psum" "$csum" || fail "(K13c) compiler host skip counts differ: parent=$psum child=$csum"
+  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 34 errors from 8 contexts" > "$SCRATCH/k13c_vg_fault1.out" 2>&1; then
+    fail "(K13c fault valgrind_host_skip_error) +1 error accepted"
+  fi
+  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault1.out" || fail "(K13c fault valgrind_host_skip_error) missing diagnostic"
+  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 33 errors from 9 contexts" > "$SCRATCH/k13c_vg_fault2.out" 2>&1; then
+    fail "(K13c fault valgrind_host_skip_context) +1 context accepted"
+  fi
+  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault2.out" || fail "(K13c fault valgrind_host_skip_context) missing diagnostic"
+  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 33 errors from 8 contexts" > "$SCRATCH/k13c_vg_fault3.out" 2>&1; then
+    fail "(K13c fault valgrind_reverted_child) nonzero child count accepted"
+  fi
+  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault3.out" || fail "(K13c fault valgrind_reverted_child) missing diagnostic"
+  info "(K13c compiler-binary host skip) parent k12 reports $psum historical 33 errors from 8 contexts, child k22 reports $csum clean on the k13 probe; inherited k12 probe pin 70 errors from 14 contexts, k11-probe pin 74 errors from 14 contexts, and k9-probe pin 133 errors from 17 contexts preserved; compiled probe arm clean"
+else
+  info "(K13c Valgrind skip) valgrind not installed"
+fi
+cat > "$SCRATCH/k13mc.c" <<'K13MCEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
+K13MCEOF
+cc -shared -fPIC -o "$SCRATCH/k13mc.so" "$SCRATCH/k13mc.c" -ldl >/dev/null 2>&1 || fail "(K13c) interposer build failed"
+k13c_interp() { # $1 compiler $2 tag
+  local comp=$1 tag=$2 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k13mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_${tag}.iclf" 2>"$SCRATCH/k13c_${tag}.mem"; ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k13c_${tag}.iclf" ] || fail "(K13c) interposer compile $tag failed"
+  K13C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k13c_${tag}.mem")
+  K13C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k13c_${tag}.mem")
+  K13C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k13c_${tag}.mem")
+  K13C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k13c_${tag}.mem")
+  [ -n "$K13C_M" ] || fail "(K13c) missing MFL count $tag"
+  [ "$K13C_M" -gt 0 ] || fail "(K13c) nonpositive MFL count $tag"
+}
+k13c_interp "$SCRATCH/k13c_p" pinterp
+K13C_PM=$K13C_M; K13C_PF=$K13C_F; K13C_PL=$K13C_L; K13C_PB=$K13C_B
+k13c_interp "$SCRATCH/k13c_c" cinterp
+info "(K13c) probe compile interposer parent $K13C_PM/$K13C_PF/$K13C_PL/$K13C_PB child $K13C_M/$K13C_F/$K13C_L/$K13C_B (recorded; peephole changes compiler allocation counts)"
+# inherited exact/block/semantic parity guards and K9c 1% bound remain intact
+k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k13c_exact_positive" || fail "(K13c) inherited exact identity positive failed"
+cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k13c_exact_fault.clif"
+if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_exact_fault.clif" "k13c_exact_fault" > "$SCRATCH/k13c_exact_fault.out" 2>&1; then
+  fail "(K13c fault exact_identity) guard accepted byte-changed CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k13c_exact_fault.out" || fail "(K13c fault exact_identity) missing diagnostic"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k13c_block_positive" || fail "(K13c) inherited block equality positive failed"
+python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k13c_block_fault.clif" <<'PYK13CB'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m
+blk = m.group(0)
+pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
+PYK13CB
+if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_block_fault.clif" sumTo "k13c_block_fault" > "$SCRATCH/k13c_block_fault.out" 2>&1; then
+  fail "(K13c fault block_equal) guard accepted changed sumTo block"
+fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k13c_block_fault.out" || fail "(K13c fault block_equal) missing diagnostic"
+k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k13c_sem_positive || fail "(K13c) inherited semantic parity positive failed"
+printf '(defn main () i32 0)\n' > "$SCRATCH/k13c_sem_0.talma"
+printf '(defn main () i32 1)\n' > "$SCRATCH/k13c_sem_1.talma"
+"$SCRATCH/k13c_c" < "$SCRATCH/k13c_sem_0.talma" > "$SCRATCH/k13c_sem_0.clif" 2>/dev/null || fail "(K13c fault semantic parity) compile exit0 fixture"
+"$SCRATCH/k13c_c" < "$SCRATCH/k13c_sem_1.talma" > "$SCRATCH/k13c_sem_1.clif" 2>/dev/null || fail "(K13c fault semantic parity) compile exit1 fixture"
+if k11_semantic_parity_clif "$SCRATCH/k13c_sem_0.clif" "$SCRATCH/k13c_sem_1.clif" k13c_sem_fault > "$SCRATCH/k13c_sem_fault.out" 2>&1; then
+  fail "(K13c fault semantic_parity) guard accepted differing exit behavior"
+fi
+grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k13c_sem_fault.out" || fail "(K13c fault semantic_parity) missing diagnostic"
+k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K13c) inherited K9c 1% interposer bound failed"
+info "(K13c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
+# fault compiler 1: corrupted peephole output (emits iconst 0 instead of the loaded byte)
+rm -rf "$SCRATCH/k13c_corrsrc"; mkdir -p "$SCRATCH/k13c_corrsrc"; cp -R "$REPO/current/src" "$SCRATCH/k13c_corrsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13c_corrsrc/lib"
+python3 - "$SCRATCH/k13c_corrsrc/lib/cmp/emit.talma" <<'PYK13CORR'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))"
+new="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiIconst cw1 0)))"
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYK13CORR
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13c_p" -I "$SCRATCH/k13c_corrsrc/lib" "$SCRATCH/k13c_corrsrc/src/compiler.talma" ) > "$SCRATCH/k13c_corr.clif" 2>"$SCRATCH/k13c_corr.err"; k13ccorrc=$?
+set -e
+[ "$k13ccorrc" -eq 0 ] && [ -s "$SCRATCH/k13c_corr.clif" ] || fail "(K13c fault corrupt_peephole) source compile failed: $(head -1 "$SCRATCH/k13c_corr.err")"
+"$ASM" "$SCRATCH/k13c_corr.clif" "$SCRATCH/k13c_corr.o" >/dev/null 2>&1 || fail "(K13c fault corrupt_peephole) assemble failed"
+cc -o "$SCRATCH/k13c_corr_bin" "$SCRATCH/k13c_corr.o" >/dev/null 2>&1 || fail "(K13c fault corrupt_peephole) link failed"
+k13c_compile_run "$SCRATCH/k13c_corr_bin" "$REPO/current/test/k13_byte_mask_probe.talma" probe_corrfault || fail "(K13c fault corrupt_peephole) probe compile/run failed"
+if [ "$K13C_RC" -eq 0 ] && cmp -s "$SCRATCH/k13c_probe_corrfault.out" "$SCRATCH/k13_expected.out"; then
+  fail "(K13c fault corrupt_peephole) probe output/exit unexpectedly matched"
+fi
+set +e; k13b_guard probe "$SCRATCH/k13c_probe_corrfault.clif" > "$SCRATCH/k13c_corr_guard.out" 2>&1; k13ccorrg=$?; set -e
+[ "$k13ccorrg" -ne 0 ] || fail "(K13c fault corrupt_peephole) structural guard accepted corrupted peephole"
+grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13c_corr_guard.out" || fail "(K13c fault corrupt_peephole) missing diagnostic"
+# fault compiler 2: permissive mask-constant match (matches any mask > 0, so mask 254 wrongly uses uload8)
+rm -rf "$SCRATCH/k13c_permsrc"; mkdir -p "$SCRATCH/k13c_permsrc"; cp -R "$REPO/current/src" "$SCRATCH/k13c_permsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13c_permsrc/lib"
+python3 - "$SCRATCH/k13c_permsrc/lib/cmp/emit.talma" <<'PYK13PERM'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="((TLitInt v) (if (icmpEq v 255) 1 0))"
+new="((TLitInt v) (if (icmpGt v 0) 1 0))"
+assert s.count(old)==2
+p.write_text(s.replace(old,new))
+PYK13PERM
+set +e
+( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13c_p" -I "$SCRATCH/k13c_permsrc/lib" "$SCRATCH/k13c_permsrc/src/compiler.talma" ) > "$SCRATCH/k13c_perm.clif" 2>"$SCRATCH/k13c_perm.err"; k13cpermc=$?
+set -e
+[ "$k13cpermc" -eq 0 ] && [ -s "$SCRATCH/k13c_perm.clif" ] || fail "(K13c fault permissive_mask_constant) source compile failed: $(head -1 "$SCRATCH/k13c_perm.err")"
+"$ASM" "$SCRATCH/k13c_perm.clif" "$SCRATCH/k13c_perm.o" >/dev/null 2>&1 || fail "(K13c fault permissive_mask_constant) assemble failed"
+cc -o "$SCRATCH/k13c_perm_bin" "$SCRATCH/k13c_perm.o" >/dev/null 2>&1 || fail "(K13c fault permissive_mask_constant) link failed"
+cat > "$SCRATCH/k13c_mask254.talma" <<'TALMA254'
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 1)
+    (let _ (storeI8 255 p)
+      (let v (iand (loadI8 p) 254)
+        (let _ (free p)
+          (if (icmpEq v 254) (exit 0) (exit 7)))))))
+TALMA254
+k13c_compile_run "$SCRATCH/k13c_perm_bin" "$SCRATCH/k13c_mask254.talma" probe_mask254 || fail "(K13c fault permissive_mask_constant) mask254 probe compile/run failed"
+if [ "$K13C_RC" -eq 0 ]; then
+  fail "(K13c fault permissive_mask_constant) mask254 probe unexpectedly exited 0 under permissive compiler"
+fi
+printf 'K13C PERMISSIVE FAIL: mask254 rc=%s\n' "$K13C_RC" > "$SCRATCH/k13c_perm_fault.out"
+info "(K13c fault permissive_mask_constant) mask254 probe compiled, linked, and ran with rc=$K13C_RC (expected exit 7 from wrong mask constant) rejected"
+info "(K13c) k13 probe parent/child output 10 bytes; k12/k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent $K13C_PM/$K13C_PF/$K13C_PL/$K13C_PB child $K13C_M/$K13C_F/$K13C_L/$K13C_B; host skip 33/8 pinned with +1 error/+1 context faults rejected; exact/block/semantic parity and K9c 1% bound preserved; corrupted-peephole/permissive-mask fault compilers compiled, linked, run, and rejected ok"
+ok
+}
+run_k14bc_par_job() {
+step "(K14b) structural select guard positive, parent k13 before-failing, three fault compilers"
+"$ASM" "$REPO/tiers/talma_k13/frozen.clif" "$SCRATCH/k14b_parent.o" >/dev/null 2>&1 || fail "(K14b) parent k13 compiler assemble failed"
+cc -o "$SCRATCH/k14b_parent" "$SCRATCH/k14b_parent.o" >/dev/null 2>&1 || fail "(K14b) parent k13 compiler link failed"
+cat > "$SCRATCH/k14b_guard.py" <<'K14BG'
+import re, sys, pathlib
+mode = sys.argv[1]
+text = pathlib.Path(sys.argv[2]).read_text()
+def blocks(text):
+    out = {}
+    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
+        out[m.group(1)] = m.group(2)
+    return out
+def find_block(bs, name):
+    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
+def cnt(body, pat):
+    return len(re.findall(pat, body))
+def fail(msg):
+    print(f"K14B STRUCTURAL FAIL: {msg}")
+    sys.exit(1)
+if mode == "probe":
+    bs = blocks(text)
+    vs = find_block(bs, "varSelect")
+    if vs is None: fail("missing varSelect")
+    if cnt(vs, r'\bselect\b') != 1: fail(f"varSelect select={cnt(vs, r'\\bselect\\b')} expected 1")
+    if cnt(vs, r'\bbrif\b') != 0: fail("varSelect still has brif")
+    if not re.search(r'select v\d+, v0, v1', vs): fail("varSelect select operand order differs")
+    ar = find_block(bs, "arithSelect")
+    if ar is None: fail("missing arithSelect")
+    if cnt(ar, r'\bselect\b') != 1 or cnt(ar, r'\bbrif\b') != 0: fail("arithSelect shape differs")
+    ns = find_block(bs, "nestedSelect")
+    if ns is None: fail("missing nestedSelect")
+    if cnt(ns, r'\bselect\b') != 2 or cnt(ns, r'\bbrif\b') != 0: fail("nestedSelect shape differs")
+    cs = find_block(bs, "condSelect")
+    if cs is None: fail("missing condSelect")
+    if cnt(cs, r'\bselect\b') != 1 or cnt(cs, r'\bbrif\b') != 0: fail("condSelect shape differs")
+    if cnt(cs, r'\bcall ') != 1: fail(f"condSelect condition call count={cnt(cs, r'\\bcall ')} expected 1")
+    for name in ("loadGuarded", "callGuarded", "divGuarded", "letGuarded", "bigGuarded"):
+        b = find_block(bs, name)
+        if b is None: fail(f"missing {name}")
+        if cnt(b, r'\bselect\b') != 0: fail(f"{name} unexpectedly lowered to select")
+        if cnt(b, r'\bbrif\b') < 1: fail(f"{name} lost branch lowering")
+    print("K14B STRUCTURAL OK: probe pure value conditionals use select with correct operand order; side-effecting condition called once; guarded load/call/idiv/TLet/over-16-node arms keep branch lowering")
+elif mode == "sort":
+    bs = blocks(text)
+    sift = find_block(bs, "sift")
+    if sift is None: fail("missing sift")
+    if cnt(sift, r'\bselect\b') != 1: fail(f"sift select={cnt(sift, r'\\bselect\\b')} expected 1")
+    if cnt(sift, r'\bbrif\b') < 3: fail(f"sift brif={cnt(sift, r'\\bbrif\\b')} expected >=3")
+    print("K14B STRUCTURAL OK: sort_map sift inner pure value selection uses one select; load-bearing conditionals keep branch lowering")
+else:
+    fail("unknown mode")
+K14BG
+k14b_compile() { # $1 compiler $2 source $3 prefixtag
+  local comp=$1 src=$2 pref=$3 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K14B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
+  return 0
+}
+k14b_guard() { python3 -B "$SCRATCH/k14b_guard.py" "$1" "$2"; }
+printf 'K14 PROBE\n' > "$SCRATCH/k14_expected.out"
+k14b_compile "$SCRATCH/B" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_probe_child" || fail "(K14b) probe child compile failed"
+k14b_guard probe "$SCRATCH/k14b_probe_child.clif" > "$SCRATCH/k14b_probe_child.guard" 2>&1 || fail "(K14b) probe guard failed: $(cat "$SCRATCH/k14b_probe_child.guard")"
+grep -Fq 'K14B STRUCTURAL OK:' "$SCRATCH/k14b_probe_child.guard" || fail "(K14b) probe guard output differs"
+k14b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_sort_child" || fail "(K14b) sort_map child compile failed"
+k14b_guard sort "$SCRATCH/k14b_sort_child.clif" > "$SCRATCH/k14b_sort_child.guard" 2>&1 || fail "(K14b) sort guard failed: $(cat "$SCRATCH/k14b_sort_child.guard")"
+grep -Fq 'K14B STRUCTURAL OK:' "$SCRATCH/k14b_sort_child.guard" || fail "(K14b) sort guard output differs"
+"$ASM" "$SCRATCH/k14b_sort_child.clif" "$SCRATCH/k14b_sort_child.o" >/dev/null 2>&1 || fail "(K14b) sort child assemble failed"
+cc -o "$SCRATCH/k14b_sort_child_bin" "$SCRATCH/k14b_sort_child.o" >/dev/null 2>&1 || fail "(K14b) sort child link failed"
+( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_sort_child_bin" 10000 ) > "$SCRATCH/k14b_sort_ref.out" 2>/dev/null || fail "(K14b) sort child run failed"
+# parent k13 before-failing
+k14b_compile "$SCRATCH/k14b_parent" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_probe_parent" || fail "(K14b before-failing) parent probe compile failed"
+k14b_compile "$SCRATCH/k14b_parent" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_sort_parent" || fail "(K14b before-failing) parent sort compile failed"
+for pair in "probe k14b_probe_parent.clif" "sort k14b_sort_parent.clif"; do
+  set -- $pair; mode=$1; file="$SCRATCH/$2"
+  set +e; k14b_guard "$mode" "$file" > "$SCRATCH/k14b_parent_$mode.guard" 2>&1; k14bprc=$?; set -e
+  [ "$k14bprc" -ne 0 ] || fail "(K14b before-failing) parent compiler accepted by $mode guard"
+  grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14b_parent_$mode.guard" || fail "(K14b before-failing) missing $mode diagnostic"
+done
+# shared fault-compiler builder: $1 label, $2 python patch file (edits lib/cmp/emit.talma)
+k14b_build_fault() {
+  local label=$1 patch=$2
+  rm -rf "$SCRATCH/k14b_f_$label"; mkdir -p "$SCRATCH/k14b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k14b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k14b_f_$label/lib"
+  python3 -B "$patch" "$SCRATCH/k14b_f_$label/lib/cmp/emit.talma" || { echo "K14B FAULT BUILD FAIL: $label patch" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k14b_parent" -I "$SCRATCH/k14b_f_$label/lib" "$SCRATCH/k14b_f_$label/src/compiler.talma" ) > "$SCRATCH/k14b_f_$label.clif" 2>"$SCRATCH/k14b_f_$label.err"; local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k14b_f_$label.clif" ] || { echo "K14B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k14b_f_$label.err")" >&2; return 1; }
+  "$ASM" "$SCRATCH/k14b_f_$label.clif" "$SCRATCH/k14b_f_$label.o" >/dev/null 2>&1 || { echo "K14B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
+  cc -o "$SCRATCH/k14b_f_${label}_bin" "$SCRATCH/k14b_f_$label.o" >/dev/null 2>&1 || { echo "K14B FAULT BUILD FAIL: $label link" >&2; return 1; }
+  return 0
+}
+cat > "$SCRATCH/k14b_patch_disabled.py" <<'PYD'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="""(defn selectSafeIf ((t i64)) i64
+  (if (icmpGe (selectSafeArm (getField t 1) 16) 0)
+      (if (icmpGe (selectSafeArm (getField t 2) 16) 0) 1 0)
+      0))"""
+new="""(defn selectSafeIf ((t i64)) i64
+  0)"""
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYD
+cat > "$SCRATCH/k14b_patch_swapped.py" <<'PYS'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(cwiSelect cw3 vc vt ve)"
+new="(cwiSelect cw3 vc ve vt)"
+assert s.count(old)==1
+p.write_text(s.replace(old,new,1))
+PYS
+cat > "$SCRATCH/k14b_patch_overbroad.py" <<'PYO'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="""(defn selectSafeIf ((t i64)) i64
+  (if (icmpGe (selectSafeArm (getField t 1) 16) 0)
+      (if (icmpGe (selectSafeArm (getField t 2) 16) 0) 1 0)
+      0))"""
+new="""(defn selectSafeIf ((t i64)) i64
+  1)"""
+assert old in s
+p.write_text(s.replace(old,new,1))
+PYO
+for spec in "disabled k14b_patch_disabled.py" "swapped k14b_patch_swapped.py" "overbroad k14b_patch_overbroad.py"; do
+  set -- $spec; label=$1; patch="$SCRATCH/$2"
+  k14b_build_fault "$label" "$patch" || fail "(K14b fault $label) fault compiler build failed"
+  k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_f_${label}_probe" || fail "(K14b fault $label) probe compile failed"
+  "$ASM" "$SCRATCH/k14b_f_${label}_probe.clif" "$SCRATCH/k14b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K14b fault $label) probe assemble failed"
+  cc -o "$SCRATCH/k14b_f_${label}_probe_bin" "$SCRATCH/k14b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K14b fault $label) probe link failed"
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_f_${label}_probe_bin" ) > "$SCRATCH/k14b_f_${label}_probe.out" 2>"$SCRATCH/k14b_f_${label}_probe.runerr"; k14bfrc=$?
+  set -e
+  set +e; k14b_guard probe "$SCRATCH/k14b_f_${label}_probe.clif" > "$SCRATCH/k14b_f_${label}.guard" 2>&1; k14bfg=$?; set -e
+  [ "$k14bfg" -ne 0 ] || fail "(K14b fault $label) structural guard accepted fault compiler"
+  grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14b_f_${label}.guard" || fail "(K14b fault $label) missing structural diagnostic"
+  if [ "$label" = "disabled" ]; then
+    [ "$k14bfrc" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_probe.out" "$SCRATCH/k14_expected.out" || fail "(K14b fault $label) disabled-lowering probe output/exit changed"
+    k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_f_${label}_sort" || fail "(K14b fault $label) sort compile failed"
+    set +e; k14b_guard sort "$SCRATCH/k14b_f_${label}_sort.clif" > "$SCRATCH/k14b_f_${label}_sort.guard" 2>&1; k14bfsg=$?; set -e
+    [ "$k14bfsg" -ne 0 ] || fail "(K14b fault $label) sort guard accepted disabled lowering"
+    info "(K14b fault $label) probe output/exit matches expected; sort guard rejected: $(head -1 "$SCRATCH/k14b_f_${label}_sort.guard")"
+  else
+    if [ "$k14bfrc" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_probe.out" "$SCRATCH/k14_expected.out"; then
+      fail "(K14b fault $label) probe output/exit unexpectedly matched expected"
+    fi
+    info "(K14b fault $label) probe run rc=$k14bfrc output_bytes=$(wc -c < "$SCRATCH/k14b_f_${label}_probe.out" | tr -d ' '); $(head -1 "$SCRATCH/k14b_f_${label}.guard")"
+  fi
+  if [ "$label" = "swapped" ]; then
+    k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_f_${label}_sort" || fail "(K14b fault $label) sort compile failed"
+    "$ASM" "$SCRATCH/k14b_f_${label}_sort.clif" "$SCRATCH/k14b_f_${label}_sort.o" >/dev/null 2>&1 || fail "(K14b fault $label) sort assemble failed"
+    cc -o "$SCRATCH/k14b_f_${label}_sort_bin" "$SCRATCH/k14b_f_${label}_sort.o" >/dev/null 2>&1 || fail "(K14b fault $label) sort link failed"
+    set +e; ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_f_${label}_sort_bin" 10000 ) > "$SCRATCH/k14b_f_${label}_sort.out" 2>/dev/null; k14bfsrt=$?; set -e
+    if [ "$k14bfsrt" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_sort.out" "$SCRATCH/k14b_sort_ref.out"; then
+      fail "(K14b fault $label) swapped-operand sort output unexpectedly matched"
+    fi
+    info "(K14b fault $label) sort run rc=$k14bfsrt output=$(head -1 "$SCRATCH/k14b_f_${label}_sort.out") differs from reference output=$(head -1 "$SCRATCH/k14b_sort_ref.out")"
+  fi
+done
+info "(K14b) k14 probe/sort_map structural select guard positive; parent k13 before-failing rejected on both; disabled, swapped (wrong output), and overbroad (probe trap/ordering failure and guard rejection) fault compilers built, linked, run, and rejected ok"
+ok
+step "(K14c) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
+"$ASM" "$REPO/tiers/talma_k13/frozen.clif" "$SCRATCH/k14c_p.o" >/dev/null 2>&1 || fail "(K14c) parent k13 compiler assemble failed"
+cc -o "$SCRATCH/k14c_p" "$SCRATCH/k14c_p.o" >/dev/null 2>&1 || fail "(K14c) parent k13 compiler link failed"
+"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k14c_c.o" >/dev/null 2>&1 || fail "(K14c) child compiler assemble failed"
+cc -o "$SCRATCH/k14c_c" "$SCRATCH/k14c_c.o" >/dev/null 2>&1 || fail "(K14c) child compiler link failed"
+printf 'K14 PROBE\n' > "$SCRATCH/k14_expected.out"
+k14c_compile_run() { # $1 compiler $2 source $3 tag $4... args
+  local comp=$1 src=$2 tag=$3; shift 3
+  local clif="$SCRATCH/k14c_${tag}.clif" obj="$SCRATCH/k14c_${tag}.o" bin="$SCRATCH/k14c_${tag}" ec rc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k14c_${tag}.cerr" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K14C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k14c_${tag}.cerr")" >&2; return 1; }
+  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K14C ASSEMBLE FAIL: $tag" >&2; return 1; }
+  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K14C LINK FAIL: $tag" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k14c_${tag}.out" 2>"$SCRATCH/k14c_${tag}.runerr"; rc=$?
+  set -e
+  K14C_RC=$rc; K14C_BIN=$bin; K14C_CLIF=$clif
+  return 0
+}
+k14c_compile_run "$SCRATCH/k14c_c" "$REPO/current/test/k14_select_probe.talma" probe_child || fail "(K14c) child probe compile/run failed"
+[ "$K14C_RC" -eq 0 ] || fail "(K14c) child probe exit $K14C_RC"
+cmp -s "$SCRATCH/k14c_probe_child.out" "$SCRATCH/k14_expected.out" || fail "(K14c) child probe stdout differs from expected 10 bytes"
+[ "$(wc -c < "$SCRATCH/k14c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K14c) child probe stdout byte count differs from 10"
+k14c_compile_run "$SCRATCH/k14c_p" "$REPO/current/test/k14_select_probe.talma" probe_parent || fail "(K14c) parent probe compile/run failed"
+[ "$K14C_RC" -eq 0 ] || fail "(K14c) parent probe exit $K14C_RC"
+cmp -s "$SCRATCH/k14c_probe_parent.out" "$SCRATCH/k14_expected.out" || fail "(K14c) parent probe stdout differs from expected 10 bytes"
+for p in k13_byte_mask_probe k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
+  k14c_compile_run "$SCRATCH/k14c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K14c) parent $p compile/run failed"
+  k14c_compile_run "$SCRATCH/k14c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K14c) child $p compile/run failed"
+  cmp -s "$SCRATCH/k14c_${p}_parent.out" "$SCRATCH/k14c_${p}_child.out" || fail "(K14c) parent/child output differs for $p"
+done
+for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k14c_tree/a$a/b$b/c$c"; done; done; done
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k14c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
+for w in literal_search json_filter expr_interp sort_map; do
+  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
+  k14c_compile_run "$SCRATCH/k14c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K14c) parent $w run failed"
+  k14c_compile_run "$SCRATCH/k14c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K14c) child $w run failed"
+  cmp -s "$SCRATCH/k14c_wl_${w}_parent.out" "$SCRATCH/k14c_wl_${w}_child.out" || fail "(K14c) parent/child output differs for $w"
+done
+k14c_compile_run "$SCRATCH/k14c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k14c_tree" || fail "(K14c) parent dir_walk run failed"
+k14c_compile_run "$SCRATCH/k14c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k14c_tree" || fail "(K14c) child dir_walk run failed"
+cmp -s "$SCRATCH/k14c_wl_dirwalk_parent.out" "$SCRATCH/k14c_wl_dirwalk_child.out" || fail "(K14c) parent/child output differs for dir_walk"
+if command -v valgrind >/dev/null 2>&1; then
+  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k14c_probe_child" ) >/dev/null 2>"$SCRATCH/k14c_probe_child.vg"; k14cvg=$?; set -e
+  [ "$k14cvg" -eq 0 ] || fail "(K14c) compiled probe Valgrind failed rc=$k14cvg"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k14c_probe_child.vg" || fail "(K14c) probe Valgrind missing zero summary"
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k14c_probe_child.vg" || fail "(K14c) probe Valgrind unclean"
+  set +e
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_p" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_vgp.clif" 2>"$SCRATCH/k14c_vgp.log"; k14cvgp=$?
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_c" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_vgc.clif" 2>"$SCRATCH/k14c_vgc.log"; k14cvgc=$?
+  set -e
+  [ "$k14cvgp" -eq 0 ] && [ "$k14cvgc" -eq 0 ] || fail "(K14c) compiler binary Valgrind run failed"
+  cmp -s "$SCRATCH/k14c_vgp.clif" "$SCRATCH/k14c_probe_parent.clif" || fail "(K14c) parent compiler under Valgrind emitted different CLIF"
+  cmp -s "$SCRATCH/k14c_vgc.clif" "$SCRATCH/k14c_probe_child.clif" || fail "(K14c) child compiler under Valgrind emitted different CLIF"
+  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k14c_vgp.log" | head -1)
+  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k14c_vgc.log" | head -1)
+  k14c_host_skip_check() { # $1 parent summary $2 child summary
+    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    echo "K14C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
+    return 1
+  }
+  k14c_host_skip_check "$psum" "$csum" || fail "(K14c) compiler host skip counts differ: parent=$psum child=$csum"
+  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k14c_vg_fault1.out" 2>&1; then
+    fail "(K14c fault valgrind_host_skip_error) +1 error accepted"
+  fi
+  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault1.out" || fail "(K14c fault valgrind_host_skip_error) missing diagnostic"
+  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k14c_vg_fault2.out" 2>&1; then
+    fail "(K14c fault valgrind_host_skip_context) +1 context accepted"
+  fi
+  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault2.out" || fail "(K14c fault valgrind_host_skip_context) missing diagnostic"
+  set +e
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_p" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) >/dev/null 2>"$SCRATCH/k14c_k13p.log"; k14c_k13p=$?
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_c" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) >/dev/null 2>"$SCRATCH/k14c_k13c.log"; k14c_k13c=$?
+  set -e
+  [ "$k14c_k13p" -eq 0 ] && [ "$k14c_k13c" -eq 0 ] || fail "(K14c) inherited k13 probe Valgrind run failed"
+  grep -q 'ERROR SUMMARY: 33 errors from 8 contexts' "$SCRATCH/k14c_k13p.log" || fail "(K14c) inherited k13 parent host skip pin differs"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k14c_k13c.log" || fail "(K14c) inherited k13 child host skip pin differs"
+  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k14c_vg_fault3.out" 2>&1; then
+    fail "(K14c fault valgrind_reverted_child) nonzero child count accepted"
+  fi
+  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault3.out" || fail "(K14c fault valgrind_reverted_child) missing diagnostic"
+  info "(K14c compiler-binary host skip) parent k13 reports $psum historical 21 errors from 5 contexts, child k22 reports $csum clean on the k14 probe; inherited k13 probe pin 33 errors from 8 contexts preserved for parent k13 and 0 errors from 0 contexts for child k22; inherited k12 70/14, k11 74/14, and k9 133/17 pins preserved; compiled probe arm clean"
+else
+  info "(K14c Valgrind skip) valgrind not installed"
+fi
+cat > "$SCRATCH/k14mc.c" <<'K14MCEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
+K14MCEOF
+cc -shared -fPIC -o "$SCRATCH/k14mc.so" "$SCRATCH/k14mc.c" -ldl >/dev/null 2>&1 || fail "(K14c) interposer build failed"
+k14c_interp() { # $1 compiler $2 tag
+  local comp=$1 tag=$2 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k14mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_${tag}.iclf" 2>"$SCRATCH/k14c_${tag}.mem"; ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k14c_${tag}.iclf" ] || fail "(K14c) interposer compile $tag failed"
+  K14C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k14c_${tag}.mem")
+  K14C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k14c_${tag}.mem")
+  K14C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k14c_${tag}.mem")
+  K14C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k14c_${tag}.mem")
+  [ -n "$K14C_M" ] || fail "(K14c) missing MFL count $tag"
+  [ "$K14C_M" -gt 0 ] || fail "(K14c) nonpositive MFL count $tag"
+}
+k14c_interp "$SCRATCH/k14c_p" pinterp
+K14C_PM=$K14C_M; K14C_PF=$K14C_F; K14C_PL=$K14C_L; K14C_PB=$K14C_B
+k14c_interp "$SCRATCH/k14c_c" cinterp
+info "(K14c) probe compile interposer parent $K14C_PM/$K14C_PF/$K14C_PL/$K14C_PB child $K14C_M/$K14C_F/$K14C_L/$K14C_B (recorded; select lowering changes compiler allocation counts)"
+k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K14c) inherited K9c 1% interposer bound failed"
+k9c_interposer_not_above_check "$K14C_PM" "$K14C_M" "$K14C_PB" "$K14C_B" || fail "(K14c) parent/child probe interposer bound failed"
+info "(K14c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
+# inherited exact/block/semantic parity guards remain intact
+k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k14c_exact_positive" || fail "(K14c) inherited exact identity positive failed"
+cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k14c_exact_fault.clif"
+if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_exact_fault.clif" "k14c_exact_fault" > "$SCRATCH/k14c_exact_fault.out" 2>&1; then
+  fail "(K14c fault exact_identity) guard accepted byte-changed CLIF"
+fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k14c_exact_fault.out" || fail "(K14c fault exact_identity) missing diagnostic"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k14c_block_positive" || fail "(K14c) inherited block equality positive failed"
+python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k14c_block_fault.clif" <<'PYK14CB'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m
+blk = m.group(0)
+pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
+PYK14CB
+if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_block_fault.clif" sumTo "k14c_block_fault" > "$SCRATCH/k14c_block_fault.out" 2>&1; then
+  fail "(K14c fault block_equal) guard accepted changed sumTo block"
+fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k14c_block_fault.out" || fail "(K14c fault block_equal) missing diagnostic"
+k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k14c_sem_positive || fail "(K14c) inherited semantic parity positive failed"
+printf '(defn main () i32 0)\n' > "$SCRATCH/k14c_sem_0.talma"
+printf '(defn main () i32 1)\n' > "$SCRATCH/k14c_sem_1.talma"
+"$SCRATCH/k14c_c" < "$SCRATCH/k14c_sem_0.talma" > "$SCRATCH/k14c_sem_0.clif" 2>/dev/null || fail "(K14c fault semantic parity) compile exit0 fixture"
+"$SCRATCH/k14c_c" < "$SCRATCH/k14c_sem_1.talma" > "$SCRATCH/k14c_sem_1.clif" 2>/dev/null || fail "(K14c fault semantic parity) compile exit1 fixture"
+if k11_semantic_parity_clif "$SCRATCH/k14c_sem_0.clif" "$SCRATCH/k14c_sem_1.clif" k14c_sem_fault > "$SCRATCH/k14c_sem_fault.out" 2>&1; then
+  fail "(K14c fault semantic_parity) guard accepted differing exit behavior"
+fi
+grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k14c_sem_fault.out" || fail "(K14c fault semantic_parity) missing diagnostic"
+# fault compiler 1: corrupted select lowering (emits iconst 0 instead of select)
+cat > "$SCRATCH/k14c_patch_corrupt.py" <<'PYCOR'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(cwiSelect cw3 vc vt ve)"
+new="(cwiIconst cw3 0)"
+assert s.count(old)==1
+p.write_text(s.replace(old,new,1))
+PYCOR
+k14b_build_fault corrupt_select "$SCRATCH/k14c_patch_corrupt.py" || fail "(K14c fault corrupt_select) fault compiler build failed"
+k14c_compile_run "$SCRATCH/k14b_f_corrupt_select_bin" "$REPO/current/test/k14_select_probe.talma" probe_corrfault || fail "(K14c fault corrupt_select) probe compile/run failed"
+if [ "$K14C_RC" -eq 0 ] && cmp -s "$SCRATCH/k14c_probe_corrfault.out" "$SCRATCH/k14_expected.out"; then
+  fail "(K14c fault corrupt_select) probe output/exit unexpectedly matched"
+fi
+set +e; k14b_guard probe "$SCRATCH/k14c_probe_corrfault.clif" > "$SCRATCH/k14c_corr_guard.out" 2>&1; k14ccorrg=$?; set -e
+[ "$k14ccorrg" -ne 0 ] || fail "(K14c fault corrupt_select) structural guard accepted corrupted lowering"
+grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14c_corr_guard.out" || fail "(K14c fault corrupt_select) missing diagnostic"
+# fault compiler 2: permissive arm safety (all builtins treated select-safe, so load arm lowers to select)
+cat > "$SCRATCH/k14c_patch_permissive.py" <<'PYPERM'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+i=s.index("(defn selectSafeBuiltin")
+j=s.index("; Walk a builtin argument list")
+s=s[:i]+"(defn selectSafeBuiltin ((np i64) (nl i64) (n i64)) i64 1)\n\n\n"+s[j:]
+p.write_text(s)
+PYPERM
+k14b_build_fault permissive_safety "$SCRATCH/k14c_patch_permissive.py" || fail "(K14c fault permissive_safety) fault compiler build failed"
+k14c_compile_run "$SCRATCH/k14b_f_permissive_safety_bin" "$REPO/current/test/k14_select_probe.talma" probe_permfault || fail "(K14c fault permissive_safety) probe compile/run failed"
+if [ "$K14C_RC" -eq 0 ] && cmp -s "$SCRATCH/k14c_probe_permfault.out" "$SCRATCH/k14_expected.out"; then
+  fail "(K14c fault permissive_safety) probe output/exit unexpectedly matched expected"
+fi
+set +e; k14b_guard probe "$SCRATCH/k14c_probe_permfault.clif" > "$SCRATCH/k14c_perm_guard.out" 2>&1; k14cpermg=$?; set -e
+[ "$k14cpermg" -ne 0 ] || fail "(K14c fault permissive_safety) structural guard accepted permissive safety"
+grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14c_perm_guard.out" || fail "(K14c fault permissive_safety) missing diagnostic"
+info "(K14c fault permissive_safety) probe run rc=$K14C_RC output_bytes=$(wc -c < "$SCRATCH/k14c_probe_permfault.out" | tr -d ' '); $(head -1 "$SCRATCH/k14c_perm_guard.out")"
+info "(K14c) k14 probe parent/child output 10 bytes; k13/k12/k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent $K14C_PM/$K14C_PF/$K14C_PL/$K14C_PB child $K14C_M/$K14C_F/$K14C_L/$K14C_B; host skip 21/5 pinned with +1 error/+1 context faults rejected and inherited k13 33/8 preserved; exact/block/semantic parity and K9c 1% bound preserved; corrupted-select/permissive-safety fault compilers compiled, linked, run, and rejected ok"
+ok
+}
+run_k16bc_par_job() {
+step "(K16b) F079 structural guard positive, parent k14 before-failing, child k16 after-passing, three fault compilers"
+"$ASM" "$REPO/tiers/talma_k14/frozen.clif" "$SCRATCH/k16b_parent.o" >/dev/null 2>&1 || fail "(K16b) parent k14 compiler assemble failed"
+cc -o "$SCRATCH/k16b_parent" "$SCRATCH/k16b_parent.o" >/dev/null 2>&1 || fail "(K16b) parent k14 compiler link failed"
+cat > "$SCRATCH/k16b_guard.py" <<'K16BG'
+import re, sys, pathlib
+mode = sys.argv[1]
+text = pathlib.Path(sys.argv[2]).read_text()
+def blocks(text):
+    out = {}
+    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
+        out[m.group(1)] = m.group(2)
+    return out
+def find_block(bs, name):
+    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
+def fail(msg):
+    print(f"K16B STRUCTURAL FAIL: {msg}")
+    sys.exit(1)
+if mode != "repro":
+    fail("unknown mode")
+bs = blocks(text)
+main = find_block(bs, "main")
+if main is None:
+    fail("missing main")
+fnmap = {}
+for m in re.finditer(r'^\s*(fn\d+) = %([^\s]+)', main, re.M):
+    fnmap[m.group(1)] = m.group(2)
+def find_fn(substr):
+    return next((k for k, v in fnmap.items() if substr in v), None)
+newfn = find_fn("bufNew")
+rebfn = find_fn("bufRebuild")
+dropfn = find_fn("talmaDropT")
+if not newfn or not rebfn or not dropfn:
+    fail(f"missing call symbols new={newfn} rebuild={rebfn} drop={dropfn}")
+lines = main.splitlines()
+new_regs = {}
+rebuild_args = []
+drop_lines = {}
+for idx, line in enumerate(lines):
+    m = re.match(r'^\s*(v\d+) = call (fn\d+)\(([^)]*)\)\s*$', line)
+    if not m:
+        continue
+    reg, fn, args = m.group(1), m.group(2), m.group(3).strip()
+    if fn == newfn:
+        new_regs[reg] = idx
+    if fn == rebfn:
+        rebuild_args.append((idx, args))
+    if fn == dropfn:
+        drop_lines.setdefault(args, []).append(idx)
+if not new_regs:
+    fail("no bufNew call result")
+if not rebuild_args:
+    fail("no bufRebuild call")
+found = False
+for ridx, args in rebuild_args:
+    arg = args.split(',')[0].strip() if args else ''
+    if arg in new_regs and new_regs[arg] < ridx:
+        for didx in drop_lines.get(arg, []):
+            if didx > ridx:
+                found = True
+if not found:
+    fail("missing caller-side drop of fresh owned argument temporary after bufRebuild")
+print("K16B STRUCTURAL OK: fresh owned argument temporary from bufNew is dropped after bufRebuild returns")
+K16BG
+k16b_compile() { # $1 compiler $2 fixture $3 tag
+  local comp=$1 fx=$2 tag=$3 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/collections/lib" -I "$REPO/stdlib/lib" "$fx" > "$SCRATCH/k16b_${tag}.clif" 2>"$SCRATCH/k16b_${tag}.cerr" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k16b_${tag}.clif" ] || { echo "K16B COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k16b_${tag}.cerr")" >&2; return 1; }
+  "$ASM" "$SCRATCH/k16b_${tag}.clif" "$SCRATCH/k16b_${tag}.o" >/dev/null 2>&1 || { echo "K16B ASSEMBLE FAIL: $tag" >&2; return 1; }
+  cc -o "$SCRATCH/k16b_${tag}" "$SCRATCH/k16b_${tag}.o" >/dev/null 2>&1 || { echo "K16B LINK FAIL: $tag" >&2; return 1; }
+  return 0
+}
+cat > "$SCRATCH/k16b_mc.c" <<'K16MCEOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
+K16MCEOF
+cc -shared -fPIC -o "$SCRATCH/k16b_mc.so" "$SCRATCH/k16b_mc.c" -ldl >/dev/null 2>&1 || fail "(K16b) interposer build failed"
+k16b_run_mfl() { # $1 tag; sets K16EC K16M K16F K16L K16B
+  local tag=$1
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$SCRATCH/k16b_${tag}" ) > "$SCRATCH/k16b_${tag}.out" 2>"$SCRATCH/k16b_${tag}.mem"
+  K16EC=$?
+  set -e
+  K16M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k16b_${tag}.mem")
+  K16F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k16b_${tag}.mem")
+  K16L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k16b_${tag}.mem")
+  K16B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k16b_${tag}.mem")
+}
+K16VG=0
+k16b_valgrind() { # $1 tag
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    info "(K16b Valgrind skip) valgrind not installed for $tag"
+    return 0
+  fi
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k16b_${tag}" ) >/dev/null 2>"$SCRATCH/k16b_${tag}.vg"
+  K16VG=$?
+  set -e
+}
+k16b_vg_clean() { # $1 tag
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  [ "$K16VG" -eq 0 ] || { echo "K16B VALGRIND FAIL: $tag rc=$K16VG" >&2; return 1; }
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag not zero" >&2; return 1; }
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag unclean" >&2; return 1; }
+  return 0
+}
+k16b_vg_parent_leak() { # $1 tag
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  grep -Fq 'definitely lost: 40 bytes in 1 blocks' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag missing 40-byte leak" >&2; return 1; }
+  ! grep -qE 'Invalid (read|write)' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag invalid access" >&2; return 1; }
+  return 0
+}
+k16b_vg_zero_opt() { # $1 tag; optional Valgrind zero-summary check
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  [ "$K16VG" -eq 0 ] && grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg"
+}
+k16b_vg_clean_opt() { # $1 tag; optional Valgrind clean check
+  local tag=$1
+  if ! command -v valgrind >/dev/null 2>&1; then
+    return 0
+  fi
+  k16b_vg_clean "$tag"
+}
+K16_REPRO="$REPO/tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma"
+K16_DROP="$REPO/current/test/f079_buffer_rebuild_drop.talma"
+K16_CONTROL="$REPO/current/test/f079_buffer_rebuild_control.talma"
+k16b_compile "$SCRATCH/B" "$K16_DROP" drop_child || fail "(K16b) child drop fixture compile failed"
+python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_drop_child.clif" > "$SCRATCH/k16b_guard_child.out" 2>&1 || fail "(K16b) structural guard positive failed: $(cat "$SCRATCH/k16b_guard_child.out")"
+grep -Fq 'K16B STRUCTURAL OK:' "$SCRATCH/k16b_guard_child.out" || fail "(K16b) guard output differs"
+k16b_compile "$SCRATCH/B" "$K16_REPRO" repro_child || fail "(K16b) child retained reproducer compile failed"
+python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_repro_child.clif" > "$SCRATCH/k16b_guard_repro.out" 2>&1 || fail "(K16b) structural guard retained reproducer positive failed"
+k16b_compile "$SCRATCH/k16b_parent" "$K16_DROP" drop_parent || fail "(K16b) parent drop fixture compile failed"
+set +e; python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_drop_parent.clif" > "$SCRATCH/k16b_guard_parent.out" 2>&1; k16bgp=$?
+set -e
+[ "$k16bgp" -ne 0 ] || fail "(K16b before-failing) parent CLIF accepted by structural guard"
+grep -Fq 'K16B STRUCTURAL FAIL:' "$SCRATCH/k16b_guard_parent.out" || fail "(K16b before-failing) missing guard diagnostic"
+for spec in "repro_parent:$K16_REPRO" "drop_parent:$K16_DROP"; do
+  tag=${spec%%:*}; fx=${spec#*:}
+  k16b_compile "$SCRATCH/k16b_parent" "$fx" "$tag" || fail "(K16b before-failing) parent compile $tag failed"
+  k16b_run_mfl "$tag"
+  [ "$K16EC" -eq 0 ] || fail "(K16b before-failing) parent $tag exit $K16EC"
+  [ ! -s "$SCRATCH/k16b_${tag}.out" ] || fail "(K16b before-failing) parent $tag stdout not empty"
+  [ "$K16M $K16F $K16L $K16B" = "3 2 1 82" ] || fail "(K16b before-failing) parent $tag MFL '$K16M $K16F $K16L $K16B' expected '3 2 1 82'"
+  k16b_valgrind "$tag" || fail "(K16b before-failing) parent $tag Valgrind run failed"
+  k16b_vg_parent_leak "$tag" || fail "(K16b before-failing) parent $tag Valgrind leak evidence differs"
+done
+k16b_compile "$SCRATCH/k16b_parent" "$K16_CONTROL" control_parent || fail "(K16b before-failing) parent control compile failed"
+k16b_run_mfl control_parent
+[ "$K16EC" -eq 0 ] || fail "(K16b before-failing) parent control exit $K16EC"
+[ ! -s "$SCRATCH/k16b_control_parent.out" ] || fail "(K16b before-failing) parent control stdout not empty"
+[ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b before-failing) parent control MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
+k16b_valgrind control_parent || fail "(K16b before-failing) parent control Valgrind run failed"
+k16b_vg_clean control_parent || fail "(K16b before-failing) parent control Valgrind not clean"
+for spec in "repro_child:$K16_REPRO" "drop_child:$K16_DROP"; do
+  tag=${spec%%:*}; fx=${spec#*:}
+  k16b_compile "$SCRATCH/B" "$fx" "$tag" || fail "(K16b after-passing) child compile $tag failed"
+  k16b_run_mfl "$tag"
+  [ "$K16EC" -eq 0 ] || fail "(K16b after-passing) child $tag exit $K16EC"
+  [ ! -s "$SCRATCH/k16b_${tag}.out" ] || fail "(K16b after-passing) child $tag stdout not empty"
+  [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b after-passing) child $tag MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
+  [ "$K16M" = "$K16F" ] && [ "$K16L" = "0" ] && [ "$K16M" -gt 0 ] || fail "(K16b after-passing) child $tag balance differs"
+  k16b_valgrind "$tag" || fail "(K16b after-passing) child $tag Valgrind run failed"
+  k16b_vg_clean "$tag" || fail "(K16b after-passing) child $tag Valgrind not clean"
+done
+cmp -s "$SCRATCH/k16b_repro_parent.out" "$SCRATCH/k16b_repro_child.out" || fail "(K16b) parent/child retained reproducer output differs"
+cmp -s "$SCRATCH/k16b_drop_parent.out" "$SCRATCH/k16b_drop_child.out" || fail "(K16b) parent/child drop fixture output differs"
+k16b_compile "$SCRATCH/B" "$K16_CONTROL" control_child || fail "(K16b after-passing) child control compile failed"
+k16b_run_mfl control_child
+[ "$K16EC" -eq 0 ] || fail "(K16b after-passing) child control exit $K16EC"
+[ ! -s "$SCRATCH/k16b_control_child.out" ] || fail "(K16b after-passing) child control stdout not empty"
+[ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b after-passing) child control MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
+k16b_valgrind control_child || fail "(K16b after-passing) child control Valgrind run failed"
+k16b_vg_clean control_child || fail "(K16b after-passing) child control Valgrind not clean"
+k16b_build_fault() { # $1 label $2 patch
+  local label=$1 patch=$2
+  rm -rf "$SCRATCH/k16b_f_$label"; mkdir -p "$SCRATCH/k16b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k16b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k16b_f_$label/lib"
+  python3 -B "$patch" "$SCRATCH/k16b_f_$label/lib/cmp/rc.talma" || { echo "K16B FAULT BUILD FAIL: $label patch" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k16b_parent" -I "$SCRATCH/k16b_f_$label/lib" "$SCRATCH/k16b_f_$label/src/compiler.talma" ) > "$SCRATCH/k16b_f_$label.clif" 2>"$SCRATCH/k16b_f_$label.err"; local rc=$?
+  set -e
+  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k16b_f_$label.clif" ] || { echo "K16B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k16b_f_$label.err")" >&2; return 1; }
+  "$ASM" "$SCRATCH/k16b_f_$label.clif" "$SCRATCH/k16b_f_$label.o" >/dev/null 2>&1 || { echo "K16B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
+  cc -o "$SCRATCH/k16b_f_${label}_bin" "$SCRATCH/k16b_f_$label.o" >/dev/null 2>&1 || { echo "K16B FAULT BUILD FAIL: $label link" >&2; return 1; }
+  return 0
+}
+cat > "$SCRATCH/k16b_patch_disabled.py" <<'K16PD'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="""(if (iand (icmpEq bit 0)
+                              (let tg (tagOf a)
+                                (ior (icmpEq tg (tagTCall))
+                                     (ior (icmpEq tg (tagTTuple))
+                                          (icmpEq tg (tagTLambda))))))
+                        (let aty"""
+new="""(if 0
+                        (let aty"""
+assert old in s
+p.write_text(s.replace(old,new,1))
+K16PD
+cat > "$SCRATCH/k16b_patch_corrupt.py" <<'K16PC'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="(buildDropCall (getField e 3) (tVar (getField e 0) (getField e 1)))"
+new="(buildDropCall (getField e 3) (tVar (addrOf synthRcDropTmp) 8))"
+assert s.count(old)==1
+p.write_text(s.replace(old,new,1))
+K16PC
+cat > "$SCRATCH/k16b_patch_overbroad.py" <<'K16PO'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="""(if (iand (icmpEq bit 0)
+                              (let tg (tagOf a)
+                                (ior (icmpEq tg (tagTCall))
+                                     (ior (icmpEq tg (tagTTuple))
+                                          (icmpEq tg (tagTLambda))))))"""
+new="""(if (icmpEq bit 0)"""
+assert old in s
+p.write_text(s.replace(old,new,1))
+K16PO
+for spec in "disabled k16b_patch_disabled.py" "corrupt k16b_patch_corrupt.py" "overbroad k16b_patch_overbroad.py"; do
+  set -- $spec; label=$1; patch="$SCRATCH/$2"
+  k16b_build_fault "$label" "$patch" || fail "(K16b fault $label) fault compiler build failed"
+  k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_REPRO" "f_${label}_repro" || fail "(K16b fault $label) repro compile failed"
+  if [ "$label" = "disabled" ] || [ "$label" = "corrupt" ]; then
+    set +e; python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_f_${label}_repro.clif" > "$SCRATCH/k16b_f_${label}.guard" 2>&1; k16bfg=$?
+    set -e
+    [ "$k16bfg" -ne 0 ] || fail "(K16b fault $label) structural guard accepted fault compiler"
+    grep -Fq 'K16B STRUCTURAL FAIL:' "$SCRATCH/k16b_f_${label}.guard" || fail "(K16b fault $label) missing guard diagnostic"
+  fi
+  k16b_run_mfl "f_${label}_repro"
+  K16B_FR_EC=$K16EC; K16B_FR_MFL="$K16M $K16F $K16L $K16B"
+  if [ "$label" = "disabled" ]; then
+    [ "$K16EC" -eq 0 ] || fail "(K16b fault disabled) repro exit $K16EC"
+    [ "$K16M $K16F $K16L $K16B" = "3 2 1 82" ] || fail "(K16b fault disabled) repro MFL '$K16M $K16F $K16L $K16B' expected parent '3 2 1 82'"
+    k16b_valgrind "f_${label}_repro" || fail "(K16b fault disabled) Valgrind run failed"
+    k16b_vg_parent_leak "f_${label}_repro" || fail "(K16b fault disabled) Valgrind did not restore leak"
+  elif [ "$label" = "corrupt" ]; then
+    k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault corrupt) control compile failed"
+    k16b_run_mfl "f_${label}_control"
+    k16b_valgrind "f_${label}_control" || true
+    if [ "$K16B_FR_EC" -eq 0 ] && [ "$K16B_FR_MFL" = "3 3 0 82" ] && [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_zero_opt "f_${label}_control"; then
+      fail "(K16b fault corrupt) guard and repro/control/interposer/Valgrind all accepted corrupt drop target"
+    fi
+  else
+    k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault overbroad) control compile failed"
+    k16b_run_mfl "f_${label}_control"
+    k16b_valgrind "f_${label}_control" || true
+    if [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_clean_opt "f_${label}_control"; then
+      fail "(K16b fault overbroad) control/interposer/Valgrind all accepted bare-TVar drop"
+    fi
+  fi
+  info "(K16b fault $label) compiled, assembled, linked, run, and rejected"
+done
+if command -v valgrind >/dev/null 2>&1; then
+  info "(K16b) parent k14 repro/drop MFL 3 2 1 82 and Valgrind definitely lost 40 bytes in 1 blocks no invalid access; child k16 byte-identical output MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 Valgrind clean; control MFL 3 3 0 82 Valgrind clean on both; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
+else
+  info "(K16b Valgrind skip) valgrind not installed; parent k14 MFL 3 2 1 82 and child k16 MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 checked by interposer; parent/child parity; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
+fi
+ok
+step "(K16c) inherited probe/workload parity, Valgrind, interposer, host skip and parity guards, arr_rebuild MFL, benchmark delta"
+"$ASM" "$REPO/tiers/talma_k14/frozen.clif" "$SCRATCH/k16c_p.o" >/dev/null 2>&1 || fail "(K16c) parent k14 compiler assemble failed"
+cc -o "$SCRATCH/k16c_p" "$SCRATCH/k16c_p.o" >/dev/null 2>&1 || fail "(K16c) parent k14 compiler link failed"
+"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k16c_c.o" >/dev/null 2>&1 || fail "(K16c) child compiler assemble failed"
+cc -o "$SCRATCH/k16c_c" "$SCRATCH/k16c_c.o" >/dev/null 2>&1 || fail "(K16c) child compiler link failed"
+k16c_compile_run() { # $1 compiler $2 source $3 tag $4... args
+  local comp=$1 src=$2 tag=$3; shift 3
+  local clif="$SCRATCH/k16c_${tag}.clif" obj="$SCRATCH/k16c_${tag}.o" bin="$SCRATCH/k16c_${tag}" ec rc
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/collections/lib" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k16c_${tag}.cerr" ); ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K16C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k16c_${tag}.cerr")" >&2; return 1; }
+  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K16C ASSEMBLE FAIL: $tag" >&2; return 1; }
+  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K16C LINK FAIL: $tag" >&2; return 1; }
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k16c_${tag}.out" 2>"$SCRATCH/k16c_${tag}.runerr"; rc=$?
+  set -e
+  K16C_RC=$rc; K16C_BIN=$bin; K16C_CLIF=$clif
+  return 0
+}
+for p in k14_select_probe k13_byte_mask_probe k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
+  k16c_compile_run "$SCRATCH/k16c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K16c) parent $p compile/run failed"
+  [ "$K16C_RC" -eq 0 ] || fail "(K16c) parent $p exit $K16C_RC"
+  k16c_compile_run "$SCRATCH/k16c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K16c) child $p compile/run failed"
+  [ "$K16C_RC" -eq 0 ] || fail "(K16c) child $p exit $K16C_RC"
+  cmp -s "$SCRATCH/k16c_${p}_parent.out" "$SCRATCH/k16c_${p}_child.out" || fail "(K16c) parent/child output differs for $p"
+done
+for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k16c_tree/a$a/b$b/c$c"; done; done; done
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k16c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
+for w in literal_search json_filter expr_interp sort_map; do
+  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
+  k16c_compile_run "$SCRATCH/k16c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K16c) parent $w run failed"
+  k16c_compile_run "$SCRATCH/k16c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K16c) child $w run failed"
+  cmp -s "$SCRATCH/k16c_wl_${w}_parent.out" "$SCRATCH/k16c_wl_${w}_child.out" || fail "(K16c) parent/child output differs for $w"
+done
+k16c_compile_run "$SCRATCH/k16c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k16c_tree" || fail "(K16c) parent dir_walk run failed"
+k16c_compile_run "$SCRATCH/k16c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k16c_tree" || fail "(K16c) child dir_walk run failed"
+cmp -s "$SCRATCH/k16c_wl_dirwalk_parent.out" "$SCRATCH/k16c_wl_dirwalk_child.out" || fail "(K16c) parent/child output differs for dir_walk"
+for comp in p c; do
+  k16c_compile_run "$SCRATCH/k16c_$comp" "$REPO/tiers/talma_c3/test/arr_rebuild.talma" "arr_$comp" || fail "(K16c) arr_rebuild $comp compile/run failed"
+  [ "$K16C_RC" -eq 0 ] || fail "(K16c) arr_rebuild $comp exit $K16C_RC"
+  set +e
+  ( ulimit -c 0; ulimit -v 32000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$SCRATCH/k16c_arr_$comp" ) > "$SCRATCH/k16c_arr_$comp.out" 2>"$SCRATCH/k16c_arr_$comp.mem"
+  K16C_ARRRC=$?
+  set -e
+  [ "$K16C_ARRRC" -eq 0 ] || fail "(K16c) arr_rebuild $comp interposer run exit $K16C_ARRRC"
+  eval "K16C_ARRM_$comp=\$(awk '/^MFL /{m=\$2} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
+  eval "K16C_ARRF_$comp=\$(awk '/^MFL /{m=\$3} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
+  eval "K16C_ARRL_$comp=\$(awk '/^MFL /{m=\$4} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
+  eval "K16C_ARRB_$comp=\$(awk '/^MFL /{m=\$5} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
+done
+K16C_ARRP="$K16C_ARRM_p $K16C_ARRF_p $K16C_ARRL_p $K16C_ARRB_p"
+K16C_ARRC="$K16C_ARRM_c $K16C_ARRF_c $K16C_ARRL_c $K16C_ARRB_c"
+info "(K16c arr_rebuild) parent k14 MFL $K16C_ARRP; child k16 MFL $K16C_ARRC; no F011 or arr_rebuild closure claimed"
+if command -v valgrind >/dev/null 2>&1; then
+  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k16c_k14_select_probe_child" ) >/dev/null 2>"$SCRATCH/k16c_probe_child.vg"; k16cvg=$?; set -e
+  [ "$k16cvg" -eq 0 ] || fail "(K16c) compiled probe Valgrind failed rc=$k16cvg"
+  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16c_probe_child.vg" || fail "(K16c) probe Valgrind missing zero summary"
+  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16c_probe_child.vg" || fail "(K16c) probe Valgrind unclean"
+  set +e
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k16c_p" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_vgp.clif" 2>"$SCRATCH/k16c_vgp.log"; k16cvgp=$?
+  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k16c_c" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_vgc.clif" 2>"$SCRATCH/k16c_vgc.log"; k16cvgc=$?
+  set -e
+  [ "$k16cvgp" -eq 0 ] && [ "$k16cvgc" -eq 0 ] || fail "(K16c) compiler binary Valgrind run failed"
+  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgp.log" | head -1)
+  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgc.log" | head -1)
+  k16c_host_skip_check() {
+    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
+    echo "K16C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2; return 1
+  }
+  k16c_host_skip_check "$psum" "$csum" || fail "(K16c) compiler host skip counts differ: parent=$psum child=$csum"
+  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k16c_vg_fault1.out" 2>&1; then fail "(K16c fault valgrind_host_skip_error) +1 error accepted"; fi
+  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault1.out" || fail "(K16c fault valgrind_host_skip_error) missing diagnostic"
+  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k16c_vg_fault2.out" 2>&1; then fail "(K16c fault valgrind_host_skip_context) +1 context accepted"; fi
+  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault2.out" || fail "(K16c fault valgrind_host_skip_context) missing diagnostic"
+  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k16c_vg_fault3.out" 2>&1; then fail "(K16c fault valgrind_reverted_child) nonzero child count accepted"; fi
+  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault3.out" || fail "(K16c fault valgrind_reverted_child) missing diagnostic"
+  info "(K16c compiler-binary host skip) parent k14 reports $psum historical 21 errors from 5 contexts, child k22 reports $csum clean on the k14 probe; +1 error/+1 context faults and reverted-fix child rejected; compiled probe arm clean"
+else
+  info "(K16c Valgrind skip) valgrind not installed"
+fi
+k16c_interp() { # $1 compiler $2 tag
+  local comp=$1 tag=$2 ec
+  set +e
+  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_${tag}.iclf" 2>"$SCRATCH/k16c_${tag}.mem"; ec=$?
+  set -e
+  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k16c_${tag}.iclf" ] || fail "(K16c) interposer compile $tag failed"
+  K16C_IM=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k16c_${tag}.mem")
+  K16C_IF=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k16c_${tag}.mem")
+  K16C_IL=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k16c_${tag}.mem")
+  K16C_IB=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k16c_${tag}.mem")
+}
+k16c_interp "$SCRATCH/k16c_p" pinterp
+K16C_PM=$K16C_IM; K16C_PF=$K16C_IF; K16C_PL=$K16C_IL; K16C_PB=$K16C_IB
+k16c_interp "$SCRATCH/k16c_c" cinterp
+info "(K16c) probe compile interposer parent k14 $K16C_PM/$K16C_PF/$K16C_PL/$K16C_PB child k16 $K16C_IM/$K16C_IF/$K16C_IL/$K16C_IB recorded"
+k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k16c_exact_positive" || fail "(K16c) inherited exact identity positive failed"
+cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k16c_exact_fault.clif"
+if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_exact_fault.clif" "k16c_exact_fault" > "$SCRATCH/k16c_exact_fault.out" 2>&1; then fail "(K16c fault exact_identity) guard accepted byte-changed CLIF"; fi
+grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k16c_exact_fault.out" || fail "(K16c fault exact_identity) missing diagnostic"
+k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k16c_block_positive" || fail "(K16c) inherited block equality positive failed"
+python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k16c_block_fault.clif" <<'PYK16CB'
+import pathlib, re, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = pathlib.Path(src).read_text()
+m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
+assert m
+blk = m.group(0)
+pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
+PYK16CB
+if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_block_fault.clif" sumTo "k16c_block_fault" > "$SCRATCH/k16c_block_fault.out" 2>&1; then fail "(K16c fault block_equal) guard accepted changed sumTo block"; fi
+grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k16c_block_fault.out" || fail "(K16c fault block_equal) missing diagnostic"
+k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k16c_sem_positive || fail "(K16c) inherited semantic parity positive failed"
+printf '(defn main () i32 0)\n' > "$SCRATCH/k16c_sem_0.talma"
+printf '(defn main () i32 1)\n' > "$SCRATCH/k16c_sem_1.talma"
+"$SCRATCH/k16c_c" < "$SCRATCH/k16c_sem_0.talma" > "$SCRATCH/k16c_sem_0.clif" 2>/dev/null || fail "(K16c fault semantic parity) compile exit0 fixture"
+"$SCRATCH/k16c_c" < "$SCRATCH/k16c_sem_1.talma" > "$SCRATCH/k16c_sem_1.clif" 2>/dev/null || fail "(K16c fault semantic parity) compile exit1 fixture"
+if k11_semantic_parity_clif "$SCRATCH/k16c_sem_0.clif" "$SCRATCH/k16c_sem_1.clif" k16c_sem_fault > "$SCRATCH/k16c_sem_fault.out" 2>&1; then fail "(K16c fault semantic_parity) guard accepted differing exit behavior"; fi
+grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k16c_sem_fault.out" || fail "(K16c fault semantic_parity) missing diagnostic"
+policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k16c_benchpol.out" 2>&1 || fail "(K16c) compiler benchmark policy failed"
+grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k16c_benchpol.out" || fail "(K16c) compiler benchmark policy output differs"
+info "(K16c) inherited k14/k13/k12/k11/k10/k9/k8 probes and five workloads parent/child output parity; arr_rebuild parent $K16C_ARRP child $K16C_ARRC; compiled probe Valgrind clean; interposer parent $K16C_PM/$K16C_PF/$K16C_PL/$K16C_PB child $K16C_IM/$K16C_IF/$K16C_IL/$K16C_IB; exact/block/semantic parity positive and fault arms rejected; compiler benchmark policy ok with parent/child deltas within 10% margin"
+ok
+}
+run_k17b_par_job() {
+step "(K17b) instruction-cost policy positive, script syntax/help, stub-perf self-test, fire-on-fault arms"
+policy_cache_cat "instruction_cost_policy.py" > "$SCRATCH/k17b_policy.out" 2>&1 || fail "(K17b) instruction cost policy failed: $(cat "$SCRATCH/k17b_policy.out")"
+grep -Fq 'INSTRUCTION COST POLICY OK:' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy output differs"
+grep -Fq 'no_threshold=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy threshold guard missing"
+grep -Fq 'no_ci_timing=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy CI timing guard missing"
+python3 -B - "$REPO/current/test/perf_instructions.py" > "$SCRATCH/k17b_syntax.out" 2>&1 <<'PYK17SYN'
+import ast, pathlib, sys
+ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])
+PYK17SYN
+python3 -B "$REPO/current/test/perf_instructions.py" --help > "$SCRATCH/k17b_help.out" 2>&1 || fail "(K17b) perf_instructions.py --help failed"
+grep -Fq 'usage: perf_instructions.py' "$SCRATCH/k17b_help.out" || fail "(K17b) help output differs"
+grep -Fq -- '--self-test' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --self-test"
+grep -Fq -- '--perf-bin' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --perf-bin"
+python3 -B "$REPO/current/test/perf_instructions.py" --self-test > "$SCRATCH/k17b_selftest.out" 2>&1 || fail "(K17b) self-test failed: $(cat "$SCRATCH/k17b_selftest.out")"
+grep -Fq 'SELF-TEST OK:' "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test output differs"
+for tok in 'parse=ok' 'single_event=ok' 'lc_all=C' 'warmup=2' 'interleave=old,new,control_a,control_b' 'spread=ok' 'control=ok' 'fixed_input=ok' 'include=ok' 'clif_equality=ok' 'determinism_fault=rejected' 'context_fields=ok'; do
+  grep -Fq "$tok" "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test missing token $tok"
+done
+rm -rf "$SCRATCH/k17b_base"; mkdir -p "$SCRATCH/k17b_base/current/test"
+cp "$REPO/current/INSTRUCTION_COST.md" "$SCRATCH/k17b_base/current/INSTRUCTION_COST.md"
+cp "$REPO/current/test/perf_instructions.py" "$SCRATCH/k17b_base/current/test/perf_instructions.py"
+k17bfaults=0
+k17b_make() { local name=$1; rm -rf "$SCRATCH/k17b_$name"; cp -a "$SCRATCH/k17b_base" "$SCRATCH/k17b_$name"; }
+k17b_reject() { # $1 name $2 expected diagnostic
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/instruction_cost_policy.py" --root "$SCRATCH/k17b_$name" > "$SCRATCH/k17b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K17b fault $name) instruction cost policy passed mutated tree"
+  grep -Fq 'INSTRUCTION COST POLICY FAIL' "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing expected diagnostic: $expect"
+  info "(K17b fault $name) $(head -1 "$SCRATCH/k17b_$name.out")"
+  k17bfaults=$((k17bfaults+1))
+}
+k17b_make missing_warmup
+python3 - "$SCRATCH/k17b_missing_warmup/current/test/perf_instructions.py" <<'PYK17B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'warmup_{side}' in s
+p.write_text(s.replace('warmup_{side}', 'warm_step_{side}', 1), encoding='utf-8')
+PYK17B1
+k17b_reject missing_warmup 'missing required token: warmup_{side}'
+k17b_make non_interleaved_order
+python3 - "$SCRATCH/k17b_non_interleaved_order/current/test/perf_instructions.py" <<'PYK17B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='                ("old", old_bin),\n                ("new", new_bin),'
+new='                ("new", new_bin),\n                ("old", old_bin),'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B2
+k17b_reject non_interleaved_order 'missing interleaved old,new,control_a,control_b block'
+k17b_make scaled_output_accepted
+python3 - "$SCRATCH/k17b_scaled_output_accepted/current/test/perf_instructions.py" <<'PYK17B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    if "%" in text:\n        raise InstrumentError("perf output carries a scaling percentage")'
+new='    if False:\n        pass'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B3
+k17b_reject scaled_output_accepted 'missing required token: if "%" in text:'
+k17b_make multi_event_accepted
+python3 - "$SCRATCH/k17b_multi_event_accepted/current/test/perf_instructions.py" <<'PYK17B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    if len(events) != 1:\n        raise InstrumentError(\n            f"expected one single-event line, got {len(events)}"\n        )'
+new='    if False:\n        pass'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B4
+k17b_reject multi_event_accepted 'missing required token: if len(events) != 1:'
+k17b_make wall_used_as_count
+python3 - "$SCRATCH/k17b_wall_used_as_count/current/test/perf_instructions.py" <<'PYK17B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='    count = parse_perf_output(perf_text)'
+new='    count = max(1, int(parse_time_v(time_file)[0] * 1000000))'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B5
+k17b_reject wall_used_as_count 'missing required token: count = parse_perf_output(perf_text)'
+k17b_make missing_determinism_check
+python3 - "$SCRATCH/k17b_missing_determinism_check/current/test/perf_instructions.py" <<'PYK17B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='            clif[side] = check_determinism(all_runs[side], side)'
+new='            clif[side] = (0, "0" * 64)'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B6
+k17b_reject missing_determinism_check 'missing required token: check_determinism(all_runs[side], side)'
+k17b_make missing_clif_equality_check
+python3 - "$SCRATCH/k17b_missing_clif_equality_check/current/test/perf_instructions.py" <<'PYK17B7'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='        clif_equal = clif["old"] == clif["new"]'
+new='        clif_equal = True'
+assert old in s
+p.write_text(s.replace(old,new,1), encoding='utf-8')
+PYK17B7
+k17b_reject missing_clif_equality_check 'missing required token: clif_equal = clif["old"] == clif["new"]'
+k17b_make missing_same_binary_control
+python3 - "$SCRATCH/k17b_missing_same_binary_control/current/test/perf_instructions.py" <<'PYK17B8'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='        control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
+new='        control_spread = 0.0'
+assert old in s
+s=s.replace(old,new,1)
+s=s.replace('                ("control_a", new_bin),\n                ("control_b", new_bin),\n','')
+p.write_text(s, encoding='utf-8')
+PYK17B8
+k17b_reject missing_same_binary_control 'missing required token: control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
+k17b_make numeric_timing_threshold
+printf '\nTiming threshold: fail when instructions:u delta exceeds 0.1%%.\n' >> "$SCRATCH/k17b_numeric_timing_threshold/current/INSTRUCTION_COST.md"
+k17b_reject numeric_timing_threshold 'carries a numeric timing threshold'
+k17b_make ci_enforces_timing_rule
+printf '\nCI enforces a timing rule on instructions:u.\n' >> "$SCRATCH/k17b_ci_enforces_timing_rule/current/INSTRUCTION_COST.md"
+k17b_reject ci_enforces_timing_rule 'claims CI enforces a timing rule'
+[ "$k17bfaults" -eq 10 ] || fail "(K17b) fault count is $k17bfaults expected 10"
+info "(K17b) instruction cost policy positive; script syntax and help ok; stub-perf self-test ok; 10 fire-on-fault arms rejected ok"
+ok
+  printf '%s\n' "${k17bfaults:-0}" > "$SCRATCH/k17b_faults"
+}
+run_k18b_par_job() {
+step "(K18b) buffer-release proposal policy positive, before-failing k17 state, fire-on-fault arms"
+policy_cache_cat "buffer_release_policy.py" > "$SCRATCH/k18b_policy.out" 2>&1 || fail "(K18b) buffer release policy failed: $(cat "$SCRATCH/k18b_policy.out")"
+grep -Fq 'BUFFER RELEASE POLICY OK:' "$SCRATCH/k18b_policy.out" || fail "(K18b) buffer release policy output differs"
+[ ! -e "$REPO/tiers/talma_k17/BUFFER_RELEASE_PROPOSAL.md" ] || fail "(K18b before-failing) retained tiers/talma_k17 has a proposal record"
+rm -rf "$SCRATCH/k18b_base"; mkdir -p "$SCRATCH/k18b_base/current" "$SCRATCH/k18b_base/docs"
+cp "$REPO/current/BUFFER_RELEASE_PROPOSAL.md" "$SCRATCH/k18b_base/current/BUFFER_RELEASE_PROPOSAL.md"
+cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k18b_base/docs/FINDINGS.md"
+cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k18b_base/docs/PERFORMANCE_MILESTONE.md"
+rm -rf "$SCRATCH/k18b_k17_rows"; cp -a "$SCRATCH/k18b_base" "$SCRATCH/k18b_k17_rows"
+python3 - "$SCRATCH/k18b_k17_rows/docs/FINDINGS.md" <<'PYK18BK17'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+hdr=next([c.strip() for c in l.strip().strip('|').split('|')] for l in lines if l.startswith('|') and 'id' in l and 'closure criterion' in l)
+ci=hdr.index('closure criterion'); out=[]; found=0
+for l in lines:
+    if l.startswith('| F049 |') or l.startswith('| F070 |'):
+        found+=1; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[ci]=c[ci].replace('current/BUFFER_RELEASE_PROPOSAL.md','current/OLD_PROPOSAL.md')
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found==2
+p.write_text(''.join(out),encoding='utf-8')
+PYK18BK17
+set +e; python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k18b_k17_rows" > "$SCRATCH/k18b_k17_rows.out" 2>&1; k18bk17=$?; set -e
+[ "$k18bk17" -ne 0 ] || fail "(K18b before-failing) policy accepted k17-style F049/F070 rows without proposal pointer"
+grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k18b_k17_rows.out" || fail "(K18b before-failing) missing diagnostic"
+info "(K18b before-failing) retained tiers/talma_k17 has no proposal record and k17-style F049/F070 rows lack the proposal pointer"
+k18bfaults=0
+k18b_make() { local name=$1; rm -rf "$SCRATCH/k18b_$name"; cp -a "$SCRATCH/k18b_base" "$SCRATCH/k18b_$name"; }
+k18b_reject() { # $1 name $2 expected diagnostic
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k18b_$name" > "$SCRATCH/k18b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K18b fault $name) policy passed mutated tree"
+  grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k18b_$name.out" || fail "(K18b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k18b_$name.out" || fail "(K18b fault $name) missing expected diagnostic: $expect"
+  info "(K18b fault $name) $(head -1 "$SCRATCH/k18b_$name.out")"
+  k18bfaults=$((k18bfaults+1))
+}
+k18b_make missing_proposal
+rm -f "$SCRATCH/k18b_missing_proposal/current/BUFFER_RELEASE_PROPOSAL.md"
+k18b_reject missing_proposal 'missing proposal record'
+k18b_make dropped_attribution_class
+python3 - "$SCRATCH/k18b_dropped_attribution_class/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[l for l in lines if not l.startswith('| 32 | 723783 |')]
+assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
+PYK18B1
+k18b_reject dropped_attribution_class 'size-class row count'
+k18b_make altered_baseline_number
+python3 - "$SCRATCH/k18b_altered_baseline_number/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+assert 'malloc=2468649' in s
+p.write_text(s.replace('malloc=2468649','malloc=2468650',1),encoding='utf-8')
+PYK18B2
+k18b_reject altered_baseline_number 'missing required token: malloc=2468649'
+k18b_make missing_candidate
+python3 - "$SCRATCH/k18b_missing_candidate/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B3'
+import pathlib, sys, re
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='### Candidate 1: free old backing blocks in bufGrow and listGrow'
+assert old in s
+s=s.replace(old,'### Removed candidate: old backing',1)
+p.write_text(s,encoding='utf-8')
+PYK18B3
+k18b_reject missing_candidate 'missing required token: free old backing blocks in bufGrow and listGrow'
+k18b_make missing_falsifier
+python3 - "$SCRATCH/k18b_missing_falsifier/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='Falsifier: a sound instrument run'
+assert old in s
+p.write_text(s.replace(old,'Removed: a sound instrument run',1),encoding='utf-8')
+PYK18B4
+k18b_reject missing_falsifier 'missing required token: Falsifier: a sound instrument run'
+k18b_make false_met_claim
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k18b_false_met_claim/current/BUFFER_RELEASE_PROPOSAL.md"
+k18b_reject false_met_claim 'positive T-C3/T-C4 met claim'
+k18b_make changed_target_table
+python3 - "$SCRATCH/k18b_changed_target_table/docs/PERFORMANCE_MILESTONE.md" <<'PYK18B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| T-C3 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[3]='live at or below 999'
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found
+p.write_text(''.join(out),encoding='utf-8')
+PYK18B5
+k18b_reject changed_target_table 'goal changed'
+k18b_make missing_decision_request
+python3 - "$SCRATCH/k18b_missing_decision_request/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+old='Decision request:'
+assert old in s
+p.write_text(s.replace(old,'Note:',1),encoding='utf-8')
+PYK18B6
+k18b_reject missing_decision_request 'missing required token: Decision request:'
+[ "$k18bfaults" -eq 8 ] || fail "(K18b) fault count is $k18bfaults expected 8"
+info "(K18b) buffer release proposal policy positive; retained k17 has no proposal record; k17-style F049/F070 rows rejected; 8 fire-on-fault arms rejected ok"
+ok
+  printf '%s\n' "${k18bfaults:-0}" > "$SCRATCH/k18b_faults"
+}
+run_k19b_par_job() {
+step "(K19b) target revision policy positive, before-failing k18 active table state, carried F049/F070 rows, fire-on-fault arms"
+policy_cache_cat "multi_compile_policy.py" > "$SCRATCH/k19b_mcp.out" 2>&1 || fail "(K19b) multi-compile policy failed: $(cat "$SCRATCH/k19b_mcp.out")"
+grep -Fq 'MULTI_COMPILE POLICY OK:' "$SCRATCH/k19b_mcp.out" || fail "(K19b) multi-compile policy output differs"
+policy_cache_cat "findings_policy.py" > "$SCRATCH/k19b_find.out" 2>&1 || fail "(K19b) findings policy failed"
+grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k19b_find.out" || fail "(K19b) findings policy output differs"
+python3 -B - "$REPO/docs/FINDINGS.md" <<'PYK19BF'
+import pathlib, sys
+t = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+for rid, src in (('F049','prereqs:7:49'), ('F070','compiler:7:19')):
+    line = next(l for l in t.splitlines() if l.startswith(f'| {rid} |'))
+    c = [x.strip() for x in line.strip().strip('|').split('|')]
+    assert c[5] == 'carried', (rid, c[5])
+    assert c[7] == src, (rid, c[7])
+    assert c[8].startswith('carried open debt for the long-lived cleanup objective'), (rid, c[8])
+    for tok in ('k1','k18','current/BUFFER_RELEASE_PROPOSAL.md','2468649','2468593','88864584','2467593','3600000','instrument limits','falsifier','decision request','T-C3','T-C4','not met','no target is marked met','current/test/multi_compile_driver.talma','current/test/multi_compile.py','current/MULTI_COMPILE_BASELINE.md'):
+        assert tok in c[6], (rid, tok)
+assert 'rows=79' in t and 'closure=3' in t
+PYK19BF
+rm -rf "$SCRATCH/k19b_old"; mkdir -p "$SCRATCH/k19b_old/docs" "$SCRATCH/k19b_old/current"
+for rel in docs/PERFORMANCE_MILESTONE.md docs/PERFORMANCE_BASELINE.md docs/FINDINGS.md current/MULTI_COMPILE_BASELINE.md current/BUFFER_RELEASE_PROPOSAL.md; do
+  mkdir -p "$SCRATCH/k19b_old/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k19b_old/$rel"
+done
+python3 - "$SCRATCH/k19b_old/docs/PERFORMANCE_MILESTONE.md" <<'PYK19BOLD'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| T-C3 |'):
+        found=True
+        out.append('| T-C3 | self-compile live count (allocation-drop gap) | live 3668293, malloc 3668348, free 55 | live at or below 1000 with malloc greater than free | measured live count above 1000 or malloc not greater than free under the protocol |\n')
+        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
+    else:
+        out.append(l)
+assert found
+p.write_text(''.join(out),encoding='utf-8')
+PYK19BOLD
+set +e; python3 -B "$REPO/current/test/multi_compile_policy.py" --root "$SCRATCH/k19b_old" > "$SCRATCH/k19b_old_mcp.out" 2>&1; k19bold=$?; set -e
+[ "$k19bold" -ne 0 ] || fail "(K19b before-failing) multi-compile policy accepted old k18 active table state"
+grep -Fq 'MULTI_COMPILE POLICY FAIL' "$SCRATCH/k19b_old_mcp.out" || fail "(K19b before-failing) missing multi-compile diagnostic"
+set +e; python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k19b_old" > "$SCRATCH/k19b_old_buf.out" 2>&1; k19boldb=$?; set -e
+[ "$k19boldb" -ne 0 ] || fail "(K19b before-failing) buffer-release policy accepted old k18 active table state"
+grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k19b_old_buf.out" || fail "(K19b before-failing) missing buffer-release diagnostic"
+info "(K19b before-failing) old k18 active T-C3/T-C4 table state rejected by multi-compile and buffer-release policies"
+rm -rf "$SCRATCH/k19b_base"; mkdir -p "$SCRATCH/k19b_base/docs" "$SCRATCH/k19b_base/current"
+for rel in docs/PERFORMANCE_MILESTONE.md docs/FINDINGS.md current/MULTI_COMPILE_BASELINE.md current/BUFFER_RELEASE_PROPOSAL.md arcs/prereqs/ARC-CLOSURE.md arcs/compiler/ARC-CLOSURE.md; do
+  mkdir -p "$SCRATCH/k19b_base/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k19b_base/$rel"
+done
+k19bfaults=0
+k19b_make() { local name=$1; rm -rf "$SCRATCH/k19b_$name"; cp -a "$SCRATCH/k19b_base" "$SCRATCH/k19b_$name"; }
+k19b_reject() { # $1 name $2 policy path $3 expect
+  local name=$1 pol=$2 expect=$3
+  set +e
+  python3 -B "$pol" --root "$SCRATCH/k19b_$name" > "$SCRATCH/k19b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K19b fault $name) policy passed mutated tree"
+  grep -Fq -- "$expect" "$SCRATCH/k19b_$name.out" || fail "(K19b fault $name) missing diagnostic: $expect"
+  info "(K19b fault $name) $(head -1 "$SCRATCH/k19b_$name.out")"
+  k19bfaults=$((k19bfaults+1))
+}
+k19b_make active_t_c4_row
+python3 - "$SCRATCH/k19b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]
+for l in lines:
+    out.append(l)
+    if l.startswith('| T-C3 |'):
+        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
+p.write_text(''.join(out),encoding='utf-8')
+PYK19B1
+k19b_reject active_t_c4_row "$REPO/current/test/multi_compile_policy.py" 'carries a T-C4 row'
+k19b_make old_t_c3_goal
+python3 - "$SCRATCH/k19b_old_t_c3_goal/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| T-C3 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[3]='live at or below 1000 with malloc greater than free'
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding='utf-8')
+PYK19B2
+k19b_reject old_t_c3_goal "$REPO/current/test/multi_compile_policy.py" 'comparison-and-goal cell differs'
+k19b_reject old_t_c3_goal "$REPO/current/test/buffer_release_policy.py" 'goal changed'
+k19b_make old_t_c3_falsifier
+python3 - "$SCRATCH/k19b_old_t_c3_falsifier/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| T-C3 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[4]='measured live count above 1000 or malloc not greater than free under the protocol'
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding='utf-8')
+PYK19B3
+k19b_reject old_t_c3_falsifier "$REPO/current/test/multi_compile_policy.py" 'falsifier cell differs'
+k19b_reject old_t_c3_falsifier "$REPO/current/test/buffer_release_policy.py" 'falsifier changed'
+k19b_make false_t_c3_met_claim_milestone
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k19b_false_t_c3_met_claim_milestone/docs/PERFORMANCE_MILESTONE.md"
+k19b_reject false_t_c3_met_claim_milestone "$REPO/current/test/multi_compile_policy.py" 'positive T-C3 met claim'
+k19b_reject false_t_c3_met_claim_milestone "$REPO/current/test/buffer_release_policy.py" 'positive T-C3/T-C4 met claim'
+k19b_make false_t_c3_met_claim_findings
+python3 - "$SCRATCH/k19b_false_t_c3_met_claim_findings/docs/FINDINGS.md" <<'PYK19B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| F049 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[6]=c[6]+' T-C3 is met.'
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding='utf-8')
+PYK19B4
+k19b_reject false_t_c3_met_claim_findings "$REPO/current/test/findings_policy.py" 'positive T-C3 met claim'
+for pair in 'Derivation:|Basis:' 'Instrument:|Tooling:' 'Conditions:|Setup:' 'Falsifier:|Refutation:'; do
+    field=${pair%%|*}
+    repl=${pair#*|}
+    name="missing_revision_$(printf '%s' "$field" | tr -d ':' | tr 'A-Z' 'a-z')"
+    k19b_make "$name"
+    python3 - "$SCRATCH/k19b_$name/docs/PERFORMANCE_MILESTONE.md" "$field" "$repl" <<'PYK19B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
+field, repl = sys.argv[2], sys.argv[3]
+assert field in s, field
+p.write_text(s.replace(field, repl, 1), encoding='utf-8')
+PYK19B5
+    k19b_reject "$name" "$REPO/current/test/multi_compile_policy.py" "missing required token: $field"
+done
+k19b_make missing_carried_field
+python3 - "$SCRATCH/k19b_missing_carried_field/docs/FINDINGS.md" <<'PYK19B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith('| F049 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        assert 'current/test/multi_compile.py' in c[6]
+        c[6]=c[6].replace('current/test/multi_compile.py','current/test/OLD.py')
+        l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding='utf-8')
+PYK19B6
+k19b_reject missing_carried_field "$REPO/current/test/multi_compile_policy.py" 'closure criterion missing token: current/test/multi_compile.py'
+k19b_make dropped_finding_row
+python3 - "$SCRATCH/k19b_dropped_finding_row/docs/FINDINGS.md" <<'PYK19B7'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[l for l in lines if not l.startswith('| F070 |')]
+assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
+PYK19B7
+k19b_reject dropped_finding_row "$REPO/current/test/multi_compile_policy.py" 'row count is 78 expected 79'
+for rid in F049 F070; do
+  name="reverted_${rid}_status"
+  k19b_make "$name"
+  python3 - "$SCRATCH/k19b_$name/docs/FINDINGS.md" "$rid" <<'PYK19B8'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); rid=sys.argv[2]
+lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
+out=[]; found=False
+for l in lines:
+    if l.startswith(f'| {rid} |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
+        c[5]='resolved'; l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding='utf-8')
+PYK19B8
+  k19b_reject "$name" "$REPO/current/test/multi_compile_policy.py" 'expected carried'
+done
+[ "$k19bfaults" -eq 16 ] || fail "(K19b) fault count is $k19bfaults expected 16"
+info "(K19b) target revision policy positive; before-failing old k18 active table rejected by multi-compile and buffer-release policies; carried F049/F070 rows positive; $k19bfaults fault arms rejected ok"
+ok
+  printf '%s\n' "${k19bfaults:-0}" > "$SCRATCH/k19b_faults"
+}
+run_k20b_par_job() {
+step "(K20b) growth policy positive, audit/allowlist/findings fault arms, growth fixture before/after/fault compiler/Valgrind"
+policy_cache_cat "k20_growth_policy.py" > "$SCRATCH/k20b_policy.out" 2>&1 || fail "(K20b) k20 growth policy failed: $(cat "$SCRATCH/k20b_policy.out")"
+grep -Fq 'K20 GROWTH POLICY OK:' "$SCRATCH/k20b_policy.out" || fail "(K20b) k20 growth policy output differs"
+rm -rf "$SCRATCH/k20b_base"; mkdir -p "$SCRATCH/k20b_base/tiers" "$SCRATCH/k20b_base/docs"
+cp -a "$REPO/current" "$SCRATCH/k20b_base/current"
+cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k20b_base/docs/FINDINGS.md"
+for d in "$REPO"/tiers/*; do
+  name=$(basename "$d")
+  [ "$name" = "talma_k19" ] && continue
+  [ "$name" = "talma_k22" ] && continue
+  ln -s "$d" "$SCRATCH/k20b_base/tiers/$name"
+done
+cp -a "$REPO/tiers/talma_k19" "$SCRATCH/k20b_base/tiers/talma_k19"
+cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k20b_base/tiers/talma_k22"
+k20bfaults=0
+k20b_make() { local name=$1; rm -rf "$SCRATCH/k20b_$name"; cp -a "$SCRATCH/k20b_base" "$SCRATCH/k20b_$name"; }
+k20b_reject() { # $1 name $2 expect
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/k20_growth_policy.py" --root "$SCRATCH/k20b_$name" > "$SCRATCH/k20b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K20b fault $name) k20 growth policy passed mutated tree"
+  grep -Fq 'K20 GROWTH POLICY FAIL' "$SCRATCH/k20b_$name.out" || fail "(K20b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k20b_$name.out" || fail "(K20b fault $name) missing expected diagnostic: $expect"
+  info "(K20b fault $name) $(head -1 "$SCRATCH/k20b_$name.out")"
+  k20bfaults=$((k20bfaults+1))
+}
+k20b_make missing_record_token
+python3 - "$SCRATCH/k20b_missing_record_token/current/OWNERSHIP_RELEASE.md" <<'PYK20B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '0 live-alias' in s
+p.write_text(s.replace('0 live-alias','1 live-alias',1),encoding="utf-8")
+PYK20B1
+k20b_reject missing_record_token 'missing required token: 0 live-alias'
+k20b_make false_met_claim
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k20b_false_met_claim/current/OWNERSHIP_RELEASE.md"
+k20b_reject false_met_claim 'positive T-C3 met claim'
+k20b_make missing_findings_token
+python3 - "$SCRATCH/k20b_missing_findings_token/docs/FINDINGS.md" <<'PYK20B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '2468146' in s
+p.write_text(s.replace('2468146','2468147'),encoding="utf-8")
+PYK20B2
+k20b_reject missing_findings_token 'closure criterion missing k20 token: 2468146'
+k20b_make reverted_f049_status
+python3 - "$SCRATCH/k20b_reverted_f049_status/docs/FINDINGS.md" <<'PYK20B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]; found=False
+for l in lines:
+    if l.startswith('| F049 |'):
+        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]; c[5]='resolved'; l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+assert found; p.write_text(''.join(out),encoding="utf-8")
+PYK20B3
+k20b_reject reverted_f049_status 'expected carried'
+k20b_make changed_translator_source
+printf '\n' >> "$SCRATCH/k20b_changed_translator_source/tiers/talma_k22/lib/cmp/emit.talma"
+k20b_reject changed_translator_source 'k22 source allowlist changed files'
+k20b_make reverted_base
+cp "$REPO/tiers/talma_k19/lib/cmp/base.talma" "$SCRATCH/k20b_reverted_base/tiers/talma_k22/lib/cmp/base.talma"
+k20b_reject reverted_base 'base.talma free-old site count is not 2'
+k20b_make cap0_fixture
+printf '\n(bufNew 0)\n' >> "$SCRATCH/k20b_cap0_fixture/current/test/k20_growth_ownership.talma"
+k20b_reject cap0_fixture 'growth fixture uses cap-0 growth'
+k20b_make changed_protocol
+python3 - "$SCRATCH/k20b_changed_protocol/current/OWNERSHIP_RELEASE.md" <<'PYK20B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert 'clif_A == clif_B == clif_C == current/frozen.clif' in s
+p.write_text(s.replace('clif_A == clif_B == clif_C == current/frozen.clif','clif_A != clif_B',1),encoding="utf-8")
+PYK20B4
+k20b_reject changed_protocol 'missing required token: clif_A == clif_B == clif_C == current/frozen.clif'
+[ "$k20bfaults" -eq 8 ] || fail "(K20b) fault count is $k20bfaults expected 8"
+( cd "$REPO" && python3 -B current/test/k20_growth_release.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --expect-fail ) > "$SCRATCH/k20b_parent.out" 2>"$SCRATCH/k20b_parent.err" || fail "(K20b) parent growth release run failed: $(head -1 "$SCRATCH/k20b_parent.err")"
+grep -Fq 'K20 GROWTH RELEASE OK:' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release output missing OK"
+grep -Fq 'mode=expect-fail' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release mode differs"
+grep -Fq 'observed_frees=0' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release did not fail release assertion with free=0"
+grep -Fq 'assertion=failed-as-expected' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release assertion status differs"
+( cd "$REPO" && python3 -B current/test/k20_growth_release.py --root "$PWD" --seed current/frozen.clif --lib current/lib --expect-pass ) > "$SCRATCH/k20b_child.out" 2>"$SCRATCH/k20b_child.err" || fail "(K20b) child growth release run failed: $(head -1 "$SCRATCH/k20b_child.err")"
+grep -Fq 'K20 GROWTH RELEASE OK:' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release output missing OK"
+grep -Fq 'mode=expect-pass' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release mode differs"
+grep -Fq 'observed_frees=12' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release freed count differs"
+grep -Fq 'assertion=passed' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release assertion did not pass"
+grep -Fq 'fault_compiler_observed_frees=0' "$SCRATCH/k20b_child.out" || fail "(K20b) fault compiler observed free count differs"
+grep -Fq 'fault_assertion=failed-as-expected' "$SCRATCH/k20b_child.out" || fail "(K20b) fault compiler assertion status differs"
+grep -Eq '^VALGRIND status=(ran .*errors=0 contexts=0|skip .*reason=)' "$SCRATCH/k20b_child.out" || fail "(K20b) child fixture Valgrind result or named skip missing"
+if grep -q '^VALGRIND status=ran' "$SCRATCH/k20b_child.out"; then
+  grep -Fq 'invalid_access=none' "$SCRATCH/k20b_child.out" || fail "(K20b) child fixture Valgrind reported invalid access"
+fi
+info "(K20b) K20 GROWTH POLICY OK; 8 audit/allowlist/findings policy faults rejected; parent release assertion fails free=0; child release assertion passes free=12 live=14; fault compiler free=0 fails; Valgrind fixture clean or named skip"
+ok
+  printf '%s\n' "${k20bfaults:-0}" > "$SCRATCH/k20b_faults"
+}
+run_k21b_par_job() {
+step "(K21b) release lifetime/policy positive and fire-on-fault arms"
+policy_cache_cat "k21_release_policy.py" > "$SCRATCH/k21b_policy.out" 2>&1 || fail "(K21b) k21 release policy failed: $(cat "$SCRATCH/k21b_policy.out")"
+grep -Fq 'K21 RELEASE POLICY OK:' "$SCRATCH/k21b_policy.out" || fail "(K21b) k21 release policy output differs"
+rm -rf "$SCRATCH/k21b_base"; mkdir -p "$SCRATCH/k21b_base/docs" "$SCRATCH/k21b_base/tiers"
+cp -a "$REPO/current" "$SCRATCH/k21b_base/current"
+cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k21b_base/docs/FINDINGS.md"
+cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k21b_base/docs/PERFORMANCE_MILESTONE.md"
+for d in "$REPO"/tiers/*; do
+  name=$(basename "$d")
+  [ "$name" = "talma_k20" ] && continue
+  [ "$name" = "talma_k21" ] && continue
+  [ "$name" = "talma_k22" ] && continue
+  ln -s "$d" "$SCRATCH/k21b_base/tiers/$name"
+done
+cp -a "$REPO/tiers/talma_k20" "$SCRATCH/k21b_base/tiers/talma_k20"
+cp -a "$REPO/tiers/talma_k21" "$SCRATCH/k21b_base/tiers/talma_k21"
+cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k21b_base/tiers/talma_k22"
+k21bfaults=0
+k21b_make() { local name=$1; rm -rf "$SCRATCH/k21b_$name"; cp -a "$SCRATCH/k21b_base" "$SCRATCH/k21b_$name"; }
+k21b_reject() { # $1 name $2 expect
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/k21_release_policy.py" --root "$SCRATCH/k21b_$name" > "$SCRATCH/k21b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K21b fault $name) k21 release policy passed mutated tree"
+  grep -Fq 'K21 RELEASE POLICY FAIL' "$SCRATCH/k21b_$name.out" || fail "(K21b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k21b_$name.out" || fail "(K21b fault $name) missing expected diagnostic: $expect"
+  info "(K21b fault $name) $(head -1 "$SCRATCH/k21b_$name.out")"
+  k21bfaults=$((k21bfaults+1))
+}
+k21b_make missing_record_token
+python3 - "$SCRATCH/k21b_missing_record_token/current/OWNERSHIP_RELEASE.md" <<'PYK21B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '26 blocks' in s
+p.write_text(s.replace('26 blocks','27 blocks'),encoding="utf-8")
+PYK21B1
+k21b_reject missing_record_token 'missing required token: 26 blocks'
+k21b_make false_met_claim
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k21b_false_met_claim/current/OWNERSHIP_RELEASE.md"
+k21b_reject false_met_claim 'positive T-C3 met claim'
+k21b_make changed_allowed_source
+printf '\n' >> "$SCRATCH/k21b_changed_allowed_source/tiers/talma_k21/lib/cmp/emit.talma"
+k21b_reject changed_allowed_source 'k21 compiler source allowlist changed files'
+k21b_make reverted_changed_source
+cp "$REPO/tiers/talma_k20/lib/cmp/loader.talma" "$SCRATCH/k21b_reverted_changed_source/tiers/talma_k21/lib/cmp/loader.talma"
+k21b_reject reverted_changed_source 'k21 compiler source allowlist changed files'
+k21b_make missing_lifetime_token
+python3 - "$SCRATCH/k21b_missing_lifetime_token/current/OWNERSHIP_RELEASE.md" <<'PYK21B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert 'No escaping pointer:' in s
+p.write_text(s.replace('No escaping pointer:','No escape pointer:'),encoding="utf-8")
+PYK21B2
+k21b_reject missing_lifetime_token 'missing required token: No escaping pointer:'
+k21b_make missing_readallgo_free
+python3 - "$SCRATCH/k21b_missing_readallgo_free/tiers/talma_k21/lib/cmp/base.talma" <<'PYK21B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '(let _ (free buf)' in s
+p.write_text(s.replace('(let _ (free buf)','(let _ 0',1),encoding="utf-8")
+PYK21B3
+k21b_reject missing_readallgo_free 'readAllGo growth free site count is not 1'
+k21b_make missing_helper_export
+python3 - "$SCRATCH/k21b_missing_helper_export/tiers/talma_k21/lib/cmp/loader.talma" <<'PYK21B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='(export mlLoadProgram mlFreeOutputBuffer mlFreeSourceBuffers)'
+assert old in s
+p.write_text(s.replace(old,'(export mlLoadProgram)',1),encoding="utf-8")
+PYK21B4
+k21b_reject missing_helper_export 'loader.talma missing release token'
+k21b_make missing_findings_k21_token
+python3 - "$SCRATCH/k21b_missing_findings_k21_token/docs/FINDINGS.md" <<'PYK21B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '2474395' in s
+p.write_text(s.replace('2474395','2474396'),encoding="utf-8")
+PYK21B5
+k21b_reject missing_findings_k21_token 'closure criterion missing k21 token: 2474395'
+k21b_make changed_seed_byte
+printf '\n' >> "$SCRATCH/k21b_changed_seed_byte/tiers/talma_k21/frozen.clif"
+k21b_reject changed_seed_byte 'k21 seed size'
+k21b_make extra_current_file
+printf 'extra\n' > "$SCRATCH/k21b_extra_current_file/tiers/talma_k22/extra.txt"
+k21b_reject extra_current_file 'retained tiers/talma_k22 file count is 77 expected 76'
+k21b_make missing_runner
+rm -f "$SCRATCH/k21b_missing_runner/tiers/talma_k22/test/k21_release.py"
+k21b_reject missing_runner 'retained tiers/talma_k22 file count is 75 expected 76'
+k21b_make active_t_c4_row
+python3 - "$SCRATCH/k21b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK21B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
+out=[]
+for l in lines:
+    out.append(l)
+    if l.startswith('| T-C3 |'):
+        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
+p.write_text(''.join(out),encoding="utf-8")
+PYK21B6
+k21b_reject active_t_c4_row 'milestone active target table carries a T-C4 row'
+[ "$k21bfaults" -eq 12 ] || fail "(K21b) fault count is $k21bfaults expected 12"
+info "(K21b) K21 RELEASE POLICY OK; 12 lifetime/allowlist/findings/milestone fault arms rejected ok"
+ok
+  printf '%s\n' "${k21bfaults:-0}" > "$SCRATCH/k21b_faults"
+}
+run_k22b_par_job() {
+step "(K22b) invalid-read policy positive and fire-on-fault arms"
+policy_cache_cat "k22_valgrind_policy.py" > "$SCRATCH/k22b_policy.out" 2>&1 || fail "(K22b) k22 policy failed: $(cat "$SCRATCH/k22b_policy.out")"
+grep -Fq 'K22 INVALID READ POLICY OK:' "$SCRATCH/k22b_policy.out" || fail "(K22b) k22 policy output differs"
+rm -rf "$SCRATCH/k22b_base"; mkdir -p "$SCRATCH/k22b_base/docs" "$SCRATCH/k22b_base/archive" "$SCRATCH/k22b_base/tiers"
+cp -a "$REPO/current" "$SCRATCH/k22b_base/current"
+for rel in README.md BENCHMARKS.md archive/README.md docs/ARCHITECTURE.md docs/INDEX.md docs/START_HERE.md docs/TIERS.md docs/TOOL_LANGUAGE_PLAN.md docs/PERFORMANCE_DISCIPLINE.md docs/FINDINGS.md docs/PERFORMANCE_MILESTONE.md; do
+  cp "$REPO/$rel" "$SCRATCH/k22b_base/$rel"
+done
+for d in "$REPO"/tiers/*; do
+  name=$(basename "$d")
+  [ "$name" = "talma_k21" ] && continue
+  [ "$name" = "talma_k22" ] && continue
+  ln -s "$d" "$SCRATCH/k22b_base/tiers/$name"
+done
+cp -a "$REPO/tiers/talma_k21" "$SCRATCH/k22b_base/tiers/talma_k21"
+cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k22b_base/tiers/talma_k22"
+k22bfaults=0
+k22b_make() { local name=$1; rm -rf "$SCRATCH/k22b_$name"; cp -a "$SCRATCH/k22b_base" "$SCRATCH/k22b_$name"; }
+k22b_reject() { # $1 name $2 expect
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/k22_valgrind_policy.py" --root "$SCRATCH/k22b_$name" > "$SCRATCH/k22b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K22b fault $name) k22 policy passed mutated tree"
+  grep -Fq 'K22 INVALID READ POLICY FAIL' "$SCRATCH/k22b_$name.out" || fail "(K22b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k22b_$name.out" || fail "(K22b fault $name) missing expected diagnostic: $expect"
+  info "(K22b fault $name) $(head -1 "$SCRATCH/k22b_$name.out")"
+  k22bfaults=$((k22bfaults+1))
+}
+k22b_make missing_record_token
+python3 - "$SCRATCH/k22b_missing_record_token/current/INVALID_READ_TRIAGE.md" <<'PYK22B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '30772 errors from 52 contexts' in s
+p.write_text(s.replace('30772 errors from 52 contexts','30773 errors from 52 contexts'),encoding="utf-8")
+PYK22B1
+k22b_reject missing_record_token 'missing required token: 30772 errors from 52 contexts'
+k22b_make false_met_claim
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k22b_false_met_claim/current/INVALID_READ_TRIAGE.md"
+k22b_reject false_met_claim 'positive T-C3 met claim'
+k22b_make tmp_record_path
+printf '\n/tmp/k22_triage.txt\n' >> "$SCRATCH/k22b_tmp_record_path/current/INVALID_READ_TRIAGE.md"
+k22b_reject tmp_record_path 'carries a /tmp/ record path'
+k22b_make changed_allowed_source
+printf '\n' >> "$SCRATCH/k22b_changed_allowed_source/tiers/talma_k22/lib/cmp/borrow.talma"
+k22b_reject changed_allowed_source 'tiers/talma_k22/lib/cmp/borrow.talma sha256 is'
+k22b_make reverted_old_guard
+cp "$REPO/tiers/talma_k21/lib/cmp/borrow.talma" "$SCRATCH/k22b_reverted_old_guard/tiers/talma_k22/lib/cmp/borrow.talma"
+k22b_reject reverted_old_guard 'k22 source allowlist changed files'
+k22b_make extra_current_file
+printf 'extra\n' > "$SCRATCH/k22b_extra_current_file/tiers/talma_k22/extra.txt"
+k22b_reject extra_current_file 'retained tiers/talma_k22 file count is 77 expected 76'
+k22b_make changed_seed_byte
+printf '\n' >> "$SCRATCH/k22b_changed_seed_byte/tiers/talma_k22/frozen.clif"
+k22b_reject changed_seed_byte 'retained k22 seed size is'
+k22b_make missing_findings_k22_token
+python3 - "$SCRATCH/k22b_missing_findings_k22_token/docs/FINDINGS.md" <<'PYK22B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '2478444' in s
+p.write_text(s.replace('2478444','2478445'),encoding="utf-8")
+PYK22B2
+k22b_reject missing_findings_k22_token 'closure criterion missing k22 token: 2478444'
+k22b_make active_t_c4_row
+python3 - "$SCRATCH/k22b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK22B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
+for l in lines:
+    out.append(l)
+    if l.startswith('| T-C3 |'):
+        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
+p.write_text(''.join(out),encoding="utf-8")
+PYK22B3
+k22b_reject active_t_c4_row 'milestone active target table carries a T-C4 row'
+k22b_make missing_docs_k22_token
+python3 - "$SCRATCH/k22b_missing_docs_k22_token/README.md" <<'PYK22B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert 'talma_k22' in s
+p.write_text(s.replace('talma_k22','talma_kX'),encoding="utf-8")
+PYK22B4
+k22b_reject missing_docs_k22_token 'README.md missing required token: talma_k22'
+k22bfaults_extra=0
+[ "$k22bfaults" -eq 10 ] || fail "(K22b) fault count is $k22bfaults expected 10"
+info "(K22b) K22 INVALID READ POLICY OK; $k22bfaults triage/allowlist/guard/findings/docs/milestone fault arms rejected ok"
+ok
+  printf '%s\n' "${k22bfaults:-0}" > "$SCRATCH/k22b_faults"
+}
+run_k23b_par_job() {
+step "(K23b) classification policy positive and fire-on-fault arms on record copies"
+policy_cache_cat "k23_heap_classification.py" > "$SCRATCH/k23b_policy.out" 2>&1 || fail "(K23b) k23 policy failed: $(cat "$SCRATCH/k23b_policy.out")"
+grep -Fq 'K23 HEAP CLASSIFICATION OK:' "$SCRATCH/k23b_policy.out" || fail "(K23b) k23 policy output differs"
+rm -rf "$SCRATCH/k23b_base"; mkdir -p "$SCRATCH/k23b_base/docs" "$SCRATCH/k23b_base/tiers"
+cp -a "$REPO/current" "$SCRATCH/k23b_base/current"
+cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k23b_base/docs/FINDINGS.md"
+cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k23b_base/docs/PERFORMANCE_MILESTONE.md"
+for d in "$REPO"/tiers/*; do
+  name=$(basename "$d")
+  [ "$name" = "talma_k22" ] && continue
+  ln -s "$d" "$SCRATCH/k23b_base/tiers/$name"
+done
+cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k23b_base/tiers/talma_k22"
+k23bfaults=0
+k23b_make() { local name=$1; rm -rf "$SCRATCH/k23b_$name"; cp -a "$SCRATCH/k23b_base" "$SCRATCH/k23b_$name"; }
+k23b_reject() { # $1 name $2 expect
+  local name=$1 expect=$2
+  set +e
+  python3 -B "$REPO/current/test/k23_heap_classification.py" --root "$SCRATCH/k23b_$name" > "$SCRATCH/k23b_$name.out" 2>&1; local rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "(K23b fault $name) k23 policy passed mutated tree"
+  grep -Fq 'K23 HEAP CLASSIFICATION FAIL' "$SCRATCH/k23b_$name.out" || fail "(K23b fault $name) missing diagnostic"
+  grep -Fq -- "$expect" "$SCRATCH/k23b_$name.out" || fail "(K23b fault $name) missing expected diagnostic: $expect"
+  info "(K23b fault $name) $(head -1 "$SCRATCH/k23b_$name.out")"
+  k23bfaults=$((k23bfaults+1))
+}
+k23b_make missing_symbol_row
+python3 - "$SCRATCH/k23b_missing_symbol_row/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B1'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
+out=[l for l in lines if not l.startswith('| D$$cmp_2flexer$$lsAdvance |')]
+assert len(out)==len(lines)-1
+p.write_text(''.join(out),encoding="utf-8")
+PYK23B1
+k23b_reject missing_symbol_row 'record caller rows is 167 expected 168'
+k23b_make duplicate_symbol_row
+python3 - "$SCRATCH/k23b_duplicate_symbol_row/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B2'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
+row=next(l for l in lines if l.startswith('| D$$cmp_2flexer$$lsAdvance |'))
+out=[]
+for l in lines:
+    if l.startswith('| D$$cmp_2fparser$$pp |'):
+        l=row
+    out.append(l)
+p.write_text(''.join(out),encoding="utf-8")
+PYK23B2
+k23b_reject duplicate_symbol_row 'duplicate caller symbol row: D$$cmp_2flexer$$lsAdvance'
+k23b_make wrong_blocks
+python3 - "$SCRATCH/k23b_wrong_blocks/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B3'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| D$$cmp_2flexer$$lsAdvance | 688628 |' in s
+p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 |','| D$$cmp_2flexer$$lsAdvance | 688629 |',1),encoding="utf-8")
+PYK23B3
+k23b_reject wrong_blocks 'record caller block sum differs from live total'
+k23b_make wrong_bytes
+python3 - "$SCRATCH/k23b_wrong_bytes/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B4'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 |' in s
+p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 |','| D$$cmp_2flexer$$lsAdvance | 688628 | 27545121 |',1),encoding="utf-8")
+PYK23B4
+k23b_reject wrong_bytes 'record caller byte sum differs from live total'
+k23b_make unknown_family
+python3 - "$SCRATCH/k23b_unknown_family/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B5'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | raw_tuple_scratch |' in s
+p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | raw_tuple_scratch |','| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | mystery_family |',1),encoding="utf-8")
+PYK23B5
+k23b_reject unknown_family 'unknown family mystery_family for symbol D$$cmp_2flexer$$lsAdvance'
+k23b_make missing_owner
+python3 - "$SCRATCH/k23b_missing_owner/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B6'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
+for l in lines:
+    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
+        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[6]=''; l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+p.write_text(''.join(out),encoding="utf-8")
+PYK23B6
+k23b_reject missing_owner 'has empty owner'
+k23b_make missing_trigger
+python3 - "$SCRATCH/k23b_missing_trigger/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B7'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
+for l in lines:
+    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
+        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[7]=''; l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+p.write_text(''.join(out),encoding="utf-8")
+PYK23B7
+k23b_reject missing_trigger 'has empty trigger'
+k23b_make missing_disposition
+python3 - "$SCRATCH/k23b_missing_disposition/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B8'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
+for l in lines:
+    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
+        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[5]=''; l='| '+' | '.join(c)+' |\n'
+    out.append(l)
+p.write_text(''.join(out),encoding="utf-8")
+PYK23B8
+k23b_reject missing_disposition 'has empty disposition'
+k23b_make family_sum_mismatch
+python3 - "$SCRATCH/k23b_family_sum_mismatch/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B9'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| raw_tuple_scratch | 1789103 | 54808808 |' in s
+p.write_text(s.replace('| raw_tuple_scratch | 1789103 | 54808808 |','| raw_tuple_scratch | 1789104 | 54808808 |',1),encoding="utf-8")
+PYK23B9
+k23b_reject family_sum_mismatch 'family raw_tuple_scratch summary'
+k23b_make size_class_mismatch
+python3 - "$SCRATCH/k23b_size_class_mismatch/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B10'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert '| 32 | 719232 | 23015424 |' in s
+p.write_text(s.replace('| 32 | 719232 | 23015424 |','| 32 | 719233 | 23015424 |',1),encoding="utf-8")
+PYK23B10
+k23b_reject size_class_mismatch 'record size-class block sum differs from live total'
+k23b_make missing_rc_root_token
+python3 - "$SCRATCH/k23b_missing_rc_root_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B11'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+assert 'incIfBorrow' in s
+p.write_text(s.replace('incIfBorrow','incIfBorow'),encoding="utf-8")
+PYK23B11
+k23b_reject missing_rc_root_token 'missing required token: incIfBorrow'
+k23b_make false_met_claim
+printf '\n`T-C3` is met.\n' >> "$SCRATCH/k23b_false_met_claim/current/LIVE_HEAP_CLASSIFICATION.md"
+k23b_reject false_met_claim 'positive T-C3 met claim'
+k23b_make missing_k23_token
+python3 - "$SCRATCH/k23b_missing_k23_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B13'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='current/test/k23_heap_classification.py'
+assert old in s
+p.write_text(s.replace(old,'current/test/k23_heap_classificationX.py'),encoding="utf-8")
+PYK23B13
+k23b_reject missing_k23_token 'missing required token: current/test/k23_heap_classification.py'
+k23b_make source_seed_change_token
+python3 - "$SCRATCH/k23b_source_seed_change_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B14'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+old='0 changed compiler-source files versus `tiers/talma_k22/`'
+assert old in s
+p.write_text(s.replace(old,'1 changed compiler-source file versus `tiers/talma_k22/`',1),encoding="utf-8")
+PYK23B14
+k23b_reject source_seed_change_token 'missing required token: 0 changed compiler-source files versus'
+[ "$k23bfaults" -eq 14 ] || fail "(K23b) fault count is $k23bfaults expected 14"
+info "(K23b) K23 HEAP CLASSIFICATION OK; $k23bfaults record/symbol/family/size-class/RC/token/met-claim fault arms rejected ok"
+ok
+  printf '%s\n' "${k23bfaults:-0}" > "$SCRATCH/k23b_faults"
+}
+run_k29b_par_job() {
+step "(K29b) static gate-cost policy positive and fire-on-fault arms, CI policy preservation"
+python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$REPO" > "$SCRATCH/k29b_policy.out" 2>&1 || fail "(K29b) k29 gate-cost policy failed: $(head -2 "$SCRATCH/k29b_policy.out")"
+grep -Fq 'K29 GATE COST POLICY OK:' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 gate-cost policy output differs"
+grep -Fq 'tiers/talma_k28=88/88 pins=88 retained_tiers=89 current=90 changed_sources=0 seed=1360245' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 policy identity output differs"
+grep -Fq 'rows=79 closure=3 f049_f070=carried f079=resolved t_c3=not_met' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 policy findings output differs"
+python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$REPO" --self-test > "$SCRATCH/k29b_selftest.out" 2>&1 || fail "(K29b) k29 gate-cost policy selftest failed: $(tail -2 "$SCRATCH/k29b_selftest.out")"
+grep -Fq 'K29 GATE COST POLICY SELFTEST OK: faults=10' "$SCRATCH/k29b_selftest.out" || fail "(K29b) k29 policy selftest output differs"
+k29bfaults=10
+python3 -B "$REPO/current/test/ci_policy.py" --root "$REPO" > "$SCRATCH/k29b_ci.out" 2>&1 || fail "(K29b) CI policy failed: $(head -1 "$SCRATCH/k29b_ci.out")"
+grep -Fq 'CI POLICY OK: jobs=check,platform-arm64 runners=ubuntu-latest,ubuntu-24.04-arm' "$SCRATCH/k29b_ci.out" || fail "(K29b) CI policy output differs"
+sed 's/timeout-minutes: 20/timeout-minutes: 19/' "$REPO/.github/workflows/ci.yml" > "$SCRATCH/k29b_ci_timeout.yml"
+cmp -s "$REPO/.github/workflows/ci.yml" "$SCRATCH/k29b_ci_timeout.yml" && fail "(K29b fault ci_timeout_mutation) mutation matched nothing"
+set +e; python3 -B "$REPO/current/test/ci_policy.py" "$SCRATCH/k29b_ci_timeout.yml" > "$SCRATCH/k29b_ci_timeout.out" 2>&1; k29bcit=$?; set -e
+[ "$k29bcit" -ne 0 ] || fail "(K29b fault ci_timeout_mutation) CI policy accepted mutated timeout"
+grep -Fq 'CI POLICY FAIL' "$SCRATCH/k29b_ci_timeout.out" || fail "(K29b fault ci_timeout_mutation) missing diagnostic"
+k29bfaults=$((k29bfaults+1))
+sed '/^  platform-arm64:/,$d' "$REPO/.github/workflows/ci.yml" > "$SCRATCH/k29b_ci_job.yml"
+set +e; python3 -B "$REPO/current/test/ci_policy.py" "$SCRATCH/k29b_ci_job.yml" > "$SCRATCH/k29b_ci_job.out" 2>&1; k29bcij=$?; set -e
+[ "$k29bcij" -ne 0 ] || fail "(K29b fault ci_removed_job) CI policy accepted removed job"
+grep -Fq 'CI POLICY FAIL' "$SCRATCH/k29b_ci_job.out" || fail "(K29b fault ci_removed_job) missing diagnostic"
+k29bfaults=$((k29bfaults+1))
+[ "$k29bfaults" -eq 12 ] || fail "(K29b) fault count is $k29bfaults expected 12"
+info "(K29b) K29 GATE COST POLICY OK; policy selftest faults=10; CI POLICY OK; 2 CI timeout/job fault arms rejected ok; $k29bfaults fault arms rejected ok"
+ok
+  printf '%s\n' "${k29bfaults:-0}" > "$SCRATCH/k29b_faults"
+}
+step "(K11b-K29b) bounded parallel release and policy group"
+ok
+run_bounded_parallel_group "K11b-K29b" k11bc:run_k11bc_par_job k12bc:run_k12bc_par_job k13bc:run_k13bc_par_job k14bc:run_k14bc_par_job k16bc:run_k16bc_par_job k17b:run_k17b_par_job k18b:run_k18b_par_job k19b:run_k19b_par_job k20b:run_k20b_par_job k21b:run_k21b_par_job k22b:run_k22b_par_job k23b:run_k23b_par_job k29b:run_k29b_par_job > "$SCRATCH/k11b_k29b_group.out"
+cat "$SCRATCH/k11b_k29b_group.out"
+k17bfaults=$(cat "$SCRATCH/k17b_faults")
+k18bfaults=$(cat "$SCRATCH/k18b_faults")
+k19bfaults=$(cat "$SCRATCH/k19b_faults")
+k20bfaults=$(cat "$SCRATCH/k20b_faults")
+k21bfaults=$(cat "$SCRATCH/k21b_faults")
+k22bfaults=$(cat "$SCRATCH/k22b_faults")
+k23bfaults=$(cat "$SCRATCH/k23b_faults")
+k29bfaults=$(cat "$SCRATCH/k29b_faults")
+
 
 # bounded parallel doc-policy group: independent K11d/K12d/K13d/K14d arms
 run_k11d_par_job() {
@@ -32519,366 +34941,7 @@ info "(K12a fault instrument_dirwalk_polling) $(head -1 "$SCRATCH/k12a_instr_dir
 info "(K12a) retained talma_k11 copy identity 50/50 and pins 50/50; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50; current exact 76-file list; current seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B 1360245 bytes sha256 eb39e501...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; allowlist one changed module (current/lib/cmp/unroll.talma) plus 18 unchanged; all eight stdlib hashes unchanged; compiler and workload --check ok; twelve fault arms rejected ok"
 ok
 
-step "(K12b) structural inlining guard positive, parent before-failing, three fault compilers, compiler benchmark policy"
-cat > "$SCRATCH/k12b_guard.py" <<'K12BG'
-import re, sys, pathlib
-mode = sys.argv[1]
-text = pathlib.Path(sys.argv[2]).read_text()
-def blocks(text):
-    out = {}
-    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
-        out[m.group(1)] = m.group(2)
-    return out
-def find_block(bs, name):
-    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
-def fail(msg):
-    print(f"K12B STRUCTURAL FAIL: {msg}")
-    sys.exit(1)
-if mode == "expr":
-    bs = blocks(text)
-    g = find_block(bs, "genGroup")
-    mk = find_block(bs, "mkWord")
-    if g is None: fail("missing genGroup")
-    if mk is None: fail("missing mkWord defn")
-    calls = len(re.findall(r'\bcall ', g))
-    srems = len(re.findall(r'\bsrem\b', g))
-    if calls != 2: fail(f"genGroup calls={calls} expected 2")
-    if srems != 2: fail(f"genGroup srem={srems} expected 2")
-    if not re.search(r'fn\d+ = %[^\n]*mkWord', g): fail("genGroup missing mkWord reference")
-    if not re.search(r'\bcall fn\d+', g): fail("genGroup missing calls")
-    print("K12B STRUCTURAL OK: expr_interp genGroup calls=2 srem=2 mkWord calls remain for irem args; mkWord defn present")
-elif mode == "json":
-    bs = blocks(text)
-    if find_block(bs, "jb") is None: fail("missing jb defn")
-    for name in ("jExpect", "jHex4"):
-        b = find_block(bs, name)
-        if b is None: fail(f"missing {name}")
-        if re.search(r'\bcall ', b): fail(f"{name} still has call")
-        if re.search(r'fn\d+ = %[^\n]*jb', b): fail(f"{name} still references jb")
-    s = find_block(bs, "jStrGo")
-    if s is None: fail("missing jStrGo")
-    if len(re.findall(r'\bcall fn\d+', s)) != 1: fail("jStrGo call count differs from 1")
-    if re.search(r'fn\d+ = %[^\n]*jb', s): fail("jStrGo still references jb")
-    if not re.search(r'fn\d+ = %[^\n]*jHex4', s): fail("jStrGo missing jHex4 reference")
-    print("K12B STRUCTURAL OK: json_filter jExpect/jHex4 no jb call; jStrGo retains only jHex4 call; jb defn present")
-elif mode == "k12probe":
-    bs = blocks(text)
-    for name in ("k12Single", "k12Nested"):
-        if find_block(bs, name) is None: fail(f"missing defn {name}")
-        if re.search(r'fn\d+ = %[^\n]*' + re.escape(name), text): fail(f"eligible helper {name} still called")
-    for name in ("k12Twice", "k12Zero", "k12NonPure", "k12Order", "idI64", "recSum", "bumpCell"):
-        if not re.search(r'fn\d+ = %[^\n]*' + re.escape(name), text): fail(f"excluded helper {name} has no surviving call")
-    drop = find_block(bs, "checkDropArg")
-    if drop is None or 'talmaIncRc' not in text: fail("missing talmaIncRc evidence")
-    if not re.search(r'fn\d+ = %talmaIncRc', drop): fail("drop-tracked argument wrapper missing in checkDropArg")
-    if not re.search(r'call fn\d+', drop): fail("checkDropArg has no surviving call")
-    print("K12B STRUCTURAL OK: k12 probe single-use pure sites inlined; twice/unused/non-pure/drop/recursive/store sites remain calls; talmaIncRc wrapper present")
-else:
-    fail("unknown mode")
-K12BG
-k12b_compile() { # $1 compiler $2 source $3 prefixtag
-  local comp=$1 src=$2 pref=$3 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K12B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
-  return 0
-}
-k12b_guard() { python3 -B "$SCRATCH/k12b_guard.py" "$1" "$2"; }
-printf 'K12 PROBE\n' > "$SCRATCH/k12_expected.out"
-# child positives
-k12b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_expr_child" || fail "(K12b) expr_interp child compile failed"
-k12b_guard expr "$SCRATCH/k12b_expr_child.clif" > "$SCRATCH/k12b_expr_child.guard" 2>&1 || fail "(K12b) expr guard failed: $(cat "$SCRATCH/k12b_expr_child.guard")"
-grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_expr_child.guard" || fail "(K12b) expr guard output differs"
-k12b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_json_child" || fail "(K12b) json_filter child compile failed"
-k12b_guard json "$SCRATCH/k12b_json_child.clif" > "$SCRATCH/k12b_json_child.guard" 2>&1 || fail "(K12b) json guard failed: $(cat "$SCRATCH/k12b_json_child.guard")"
-grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_json_child.guard" || fail "(K12b) json guard output differs"
-k12b_compile "$SCRATCH/B" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_probe_child" || fail "(K12b) probe child compile failed"
-k12b_guard k12probe "$SCRATCH/k12b_probe_child.clif" > "$SCRATCH/k12b_probe_child.guard" 2>&1 || fail "(K12b) probe guard failed: $(cat "$SCRATCH/k12b_probe_child.guard")"
-grep -Fq 'K12B STRUCTURAL OK:' "$SCRATCH/k12b_probe_child.guard" || fail "(K12b) probe guard output differs"
-# parent k11 before-failing
-"$ASM" "$REPO/tiers/talma_k11/frozen.clif" "$SCRATCH/k12b_parent.o" >/dev/null 2>&1 || fail "(K12b) parent compiler assemble failed"
-cc -o "$SCRATCH/k12b_parent" "$SCRATCH/k12b_parent.o" >/dev/null 2>&1 || fail "(K12b) parent compiler link failed"
-k12b_compile "$SCRATCH/k12b_parent" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_expr_parent" || fail "(K12b before-failing) parent expr compile failed"
-k12b_compile "$SCRATCH/k12b_parent" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_json_parent" || fail "(K12b before-failing) parent json compile failed"
-k12b_compile "$SCRATCH/k12b_parent" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_probe_parent" || fail "(K12b before-failing) parent probe compile failed"
-for pair in "expr k12b_expr_parent.clif" "json k12b_json_parent.clif" "k12probe k12b_probe_parent.clif"; do
-  set -- $pair; mode=$1; file="$SCRATCH/$2"
-  set +e; k12b_guard "$mode" "$file" > "$SCRATCH/k12b_parent_$mode.guard" 2>&1; k12bprc=$?; set -e
-  [ "$k12bprc" -ne 0 ] || fail "(K12b before-failing) parent compiler accepted by $mode guard"
-  grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_parent_$mode.guard" || fail "(K12b before-failing) missing $mode diagnostic"
-done
-# fault compiler 1: new rule disabled (old k11 simple-argument behavior)
-rm -rf "$SCRATCH/k12b_f1src"; mkdir -p "$SCRATCH/k12b_f1src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f1src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f1src/lib"
-python3 - "$SCRATCH/k12b_f1src/lib/cmp/unroll.talma" <<'PYK12F1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="            (if (icmpLt (argPureCount a) 0)\n                0"
-new="            (if 1\n                0"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYK12F1
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f1src/lib" "$SCRATCH/k12b_f1src/src/compiler.talma" ) > "$SCRATCH/k12b_f1.clif" 2>"$SCRATCH/k12b_f1.err"; k12bf1c=$?
-set -e
-[ "$k12bf1c" -eq 0 ] && [ -s "$SCRATCH/k12b_f1.clif" ] || fail "(K12b fault rule_disabled) source compile failed: $(head -1 "$SCRATCH/k12b_f1.err")"
-"$ASM" "$SCRATCH/k12b_f1.clif" "$SCRATCH/k12b_f1.o" >/dev/null 2>&1 || fail "(K12b fault rule_disabled) assemble failed"
-cc -o "$SCRATCH/k12b_f1_bin" "$SCRATCH/k12b_f1.o" >/dev/null 2>&1 || fail "(K12b fault rule_disabled) link failed"
-k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/benchmarks/workloads/expr_interp/expr_interp.talma" "$SCRATCH/k12b_f1_expr" || fail "(K12b fault rule_disabled) expr compile failed"
-k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k12b_f1_json" || fail "(K12b fault rule_disabled) json compile failed"
-k12b_compile "$SCRATCH/k12b_f1_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f1_probe" || fail "(K12b fault rule_disabled) probe compile failed"
-for pair in "expr k12b_f1_expr.clif" "json k12b_f1_json.clif" "k12probe k12b_f1_probe.clif"; do
-  set -- $pair; mode=$1; file="$SCRATCH/$2"
-  set +e; k12b_guard "$mode" "$file" > "$SCRATCH/k12b_f1_$mode.guard" 2>&1; k12bf1r=$?; set -e
-  [ "$k12bf1r" -ne 0 ] || fail "(K12b fault rule_disabled) $mode guard accepted old k11 behavior"
-  grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f1_$mode.guard" || fail "(K12b fault rule_disabled) missing $mode diagnostic"
-done
-# fault compiler 2: purity predicate bypassed
-rm -rf "$SCRATCH/k12b_f2src"; mkdir -p "$SCRATCH/k12b_f2src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f2src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f2src/lib"
-python3 - "$SCRATCH/k12b_f2src/lib/cmp/unroll.talma" <<'PYK12F2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="            (if (icmpLt (argPureCount a) 0)\n                0"
-new="            (if 0\n                0"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYK12F2
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f2src/lib" "$SCRATCH/k12b_f2src/src/compiler.talma" ) > "$SCRATCH/k12b_f2.clif" 2>"$SCRATCH/k12b_f2.err"; k12bf2c=$?
-set -e
-[ "$k12bf2c" -eq 0 ] && [ -s "$SCRATCH/k12b_f2.clif" ] || fail "(K12b fault purity_bypass) source compile failed: $(head -1 "$SCRATCH/k12b_f2.err")"
-"$ASM" "$SCRATCH/k12b_f2.clif" "$SCRATCH/k12b_f2.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) assemble failed"
-cc -o "$SCRATCH/k12b_f2_bin" "$SCRATCH/k12b_f2.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) link failed"
-k12b_compile "$SCRATCH/k12b_f2_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f2_probe" || fail "(K12b fault purity_bypass) probe compile failed"
-"$ASM" "$SCRATCH/k12b_f2_probe.clif" "$SCRATCH/k12b_f2_probe.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) probe assemble failed"
-cc -o "$SCRATCH/k12b_f2_probe_bin" "$SCRATCH/k12b_f2_probe.o" >/dev/null 2>&1 || fail "(K12b fault purity_bypass) probe link failed"
-set +e
-( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k12b_f2_probe_bin" ) > "$SCRATCH/k12b_f2_probe.out" 2>"$SCRATCH/k12b_f2_probe.runerr"; k12bf2rc=$?
-set -e
-if [ "$k12bf2rc" -eq 0 ] && cmp -s "$SCRATCH/k12b_f2_probe.out" "$SCRATCH/k12_expected.out"; then
-  fail "(K12b fault purity_bypass) probe output/exit unexpectedly matched"
-fi
-set +e; k12b_guard k12probe "$SCRATCH/k12b_f2_probe.clif" > "$SCRATCH/k12b_f2.guard" 2>&1; k12bf2g=$?; set -e
-[ "$k12bf2g" -ne 0 ] || fail "(K12b fault purity_bypass) structural guard accepted bypassed purity"
-grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f2.guard" || fail "(K12b fault purity_bypass) missing diagnostic"
-# fault compiler 3: exactly-once check bypassed
-rm -rf "$SCRATCH/k12b_f3src"; mkdir -p "$SCRATCH/k12b_f3src"; cp -R "$REPO/current/src" "$SCRATCH/k12b_f3src/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12b_f3src/lib"
-python3 - "$SCRATCH/k12b_f3src/lib/cmp/unroll.talma" <<'PYK12F3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="                  (if (icmpEq (paramUseCount body (pNp p) (pNl p)) 1)"
-new="                  (if 1"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYK12F3
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12b_parent" -I "$SCRATCH/k12b_f3src/lib" "$SCRATCH/k12b_f3src/src/compiler.talma" ) > "$SCRATCH/k12b_f3.clif" 2>"$SCRATCH/k12b_f3.err"; k12bf3c=$?
-set -e
-[ "$k12bf3c" -eq 0 ] && [ -s "$SCRATCH/k12b_f3.clif" ] || fail "(K12b fault exactly_once_bypass) source compile failed: $(head -1 "$SCRATCH/k12b_f3.err")"
-"$ASM" "$SCRATCH/k12b_f3.clif" "$SCRATCH/k12b_f3.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) assemble failed"
-cc -o "$SCRATCH/k12b_f3_bin" "$SCRATCH/k12b_f3.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) link failed"
-k12b_compile "$SCRATCH/k12b_f3_bin" "$REPO/current/test/k12_inline_probe.talma" "$SCRATCH/k12b_f3_probe" || fail "(K12b fault exactly_once_bypass) probe compile failed"
-"$ASM" "$SCRATCH/k12b_f3_probe.clif" "$SCRATCH/k12b_f3_probe.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) probe assemble failed"
-cc -o "$SCRATCH/k12b_f3_probe_bin" "$SCRATCH/k12b_f3_probe.o" >/dev/null 2>&1 || fail "(K12b fault exactly_once_bypass) probe link failed"
-set +e
-( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k12b_f3_probe_bin" ) > "$SCRATCH/k12b_f3_probe.out" 2>"$SCRATCH/k12b_f3_probe.runerr"; k12bf3rc=$?
-set -e
-set +e; k12b_guard k12probe "$SCRATCH/k12b_f3_probe.clif" > "$SCRATCH/k12b_f3.guard" 2>&1; k12bf3g=$?; set -e
-[ "$k12bf3g" -ne 0 ] || fail "(K12b fault exactly_once_bypass) structural guard accepted twice-used complex arg inlining"
-grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12b_f3.guard" || fail "(K12b fault exactly_once_bypass) missing diagnostic"
-policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k12b_bench_positive.out" 2>&1 || fail "(K12b) compiler benchmark policy failed"
-grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k12b_bench_positive.out" || fail "(K12b) compiler benchmark policy output differs"
-k12b_case_count=0
-for case_dir in "$SCRATCH/k9b_cases"/*; do
-  [ -d "$case_dir" ] || continue
-  case=$(basename "$case_dir")
-  set +e; python3 -B "$REPO/current/test/compiler_benchmark_policy.py" --root "$case_dir" > "$SCRATCH/k12b_case_$case.out" 2>&1; k12bcr=$?; set -e
-  [ "$k12bcr" -ne 0 ] || fail "(K12b fault compiler_bench $case) compiler benchmark policy passed mutated tree"
-  grep -Fq 'COMPILER BENCHMARK POLICY FAIL' "$SCRATCH/k12b_case_$case.out" || fail "(K12b fault compiler_bench $case) missing diagnostic"
-  k12b_case_count=$((k12b_case_count+1))
-done
-[ "$k12b_case_count" -eq 12 ] || fail "(K12b) inherited compiler benchmark fault count is $k12b_case_count expected 12"
-info "(K12b) expr_interp genGroup calls=2 srem=2; json_filter jExpect/jHex4 no jb call and jStrGo only jHex4; k12 probe eligible sites inlined and excluded sites remain calls; parent k11 before-failing rejected on all three; disabled-rule, purity-bypassed (probe output/exit failed too), and exactly-once-bypassed fault compilers built, linked, run, and rejected; compiler benchmark policy positive and $k12b_case_count inherited fault arms rejected ok"
-ok
 
-step "(K12c) probe parent/child parity, probe/workload parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
-"$ASM" "$REPO/tiers/talma_k11/frozen.clif" "$SCRATCH/k12c_p.o" >/dev/null 2>&1 || fail "(K12c) parent compiler assemble failed"
-cc -o "$SCRATCH/k12c_p" "$SCRATCH/k12c_p.o" >/dev/null 2>&1 || fail "(K12c) parent compiler link failed"
-"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k12c_c.o" >/dev/null 2>&1 || fail "(K12c) child compiler assemble failed"
-cc -o "$SCRATCH/k12c_c" "$SCRATCH/k12c_c.o" >/dev/null 2>&1 || fail "(K12c) child compiler link failed"
-k12c_compile_run() { # $1 compiler $2 source $3 tag $4... args
-  local comp=$1 src=$2 tag=$3; shift 3
-  local clif="$SCRATCH/k12c_${tag}.clif" obj="$SCRATCH/k12c_${tag}.o" bin="$SCRATCH/k12c_${tag}" ec rc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k12c_${tag}.cerr" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K12C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k12c_${tag}.cerr")" >&2; return 1; }
-  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K12C ASSEMBLE FAIL: $tag" >&2; return 1; }
-  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K12C LINK FAIL: $tag" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k12c_${tag}.out" 2>"$SCRATCH/k12c_${tag}.runerr"; rc=$?
-  set -e
-  K12C_RC=$rc; K12C_BIN=$bin; K12C_CLIF=$clif
-  return 0
-}
-k12c_compile_run "$SCRATCH/k12c_c" "$REPO/current/test/k12_inline_probe.talma" probe_child || fail "(K12c) child probe compile/run failed"
-[ "$K12C_RC" -eq 0 ] || fail "(K12c) child probe exit $K12C_RC"
-cmp -s "$SCRATCH/k12c_probe_child.out" "$SCRATCH/k12_expected.out" || fail "(K12c) child probe stdout differs from expected 10 bytes"
-[ "$(wc -c < "$SCRATCH/k12c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K12c) child probe stdout byte count differs from 10"
-k12c_compile_run "$SCRATCH/k12c_p" "$REPO/current/test/k12_inline_probe.talma" probe_parent || fail "(K12c) parent probe compile/run failed"
-[ "$K12C_RC" -eq 0 ] || fail "(K12c) parent probe exit $K12C_RC"
-cmp -s "$SCRATCH/k12c_probe_parent.out" "$SCRATCH/k12_expected.out" || fail "(K12c) parent probe stdout differs from expected 10 bytes"
-for p in k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
-  k12c_compile_run "$SCRATCH/k12c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K12c) parent $p compile/run failed"
-  [ "$K12C_RC" -eq 0 ] || fail "(K12c) parent $p exit $K12C_RC"
-  k12c_compile_run "$SCRATCH/k12c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K12c) child $p compile/run failed"
-  [ "$K12C_RC" -eq 0 ] || fail "(K12c) child $p exit $K12C_RC"
-  cmp -s "$SCRATCH/k12c_${p}_parent.out" "$SCRATCH/k12c_${p}_child.out" || fail "(K12c) parent/child output differs for $p"
-done
-for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k12c_tree/a$a/b$b/c$c"; done; done; done
-for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k12c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
-for w in literal_search json_filter expr_interp sort_map; do
-  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
-  k12c_compile_run "$SCRATCH/k12c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K12c) parent $w run failed"
-  k12c_compile_run "$SCRATCH/k12c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K12c) child $w run failed"
-  cmp -s "$SCRATCH/k12c_wl_${w}_parent.out" "$SCRATCH/k12c_wl_${w}_child.out" || fail "(K12c) parent/child output differs for $w"
-done
-k12c_compile_run "$SCRATCH/k12c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k12c_tree" || fail "(K12c) parent dir_walk run failed"
-k12c_compile_run "$SCRATCH/k12c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k12c_tree" || fail "(K12c) child dir_walk run failed"
-cmp -s "$SCRATCH/k12c_wl_dirwalk_parent.out" "$SCRATCH/k12c_wl_dirwalk_child.out" || fail "(K12c) parent/child output differs for dir_walk"
-if command -v valgrind >/dev/null 2>&1; then
-  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k12c_probe_child" ) >/dev/null 2>"$SCRATCH/k12c_probe_child.vg"; k12cvg=$?; set -e
-  [ "$k12cvg" -eq 0 ] || fail "(K12c) compiled probe Valgrind failed rc=$k12cvg"
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k12c_probe_child.vg" || fail "(K12c) probe Valgrind missing zero summary"
-  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k12c_probe_child.vg" || fail "(K12c) probe Valgrind unclean"
-  set +e
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k12c_p" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_vgp.clif" 2>"$SCRATCH/k12c_vgp.log"; k12cvgp=$?
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k12c_c" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_vgc.clif" 2>"$SCRATCH/k12c_vgc.log"; k12cvgc=$?
-  set -e
-  [ "$k12cvgp" -eq 0 ] && [ "$k12cvgc" -eq 0 ] || fail "(K12c) compiler binary Valgrind run failed"
-  cmp -s "$SCRATCH/k12c_vgp.clif" "$SCRATCH/k12c_probe_parent.clif" || fail "(K12c) parent compiler under Valgrind emitted different CLIF"
-  cmp -s "$SCRATCH/k12c_vgc.clif" "$SCRATCH/k12c_probe_child.clif" || fail "(K12c) child compiler under Valgrind emitted different CLIF"
-  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k12c_vgp.log" | head -1)
-  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k12c_vgc.log" | head -1)
-  k12c_host_skip_check() { # $1 parent summary $2 child summary
-    if [ "$1" = "ERROR SUMMARY: 70 errors from 14 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
-    return 1
-  }
-  k12c_host_skip_check "$psum" "$csum" || fail "(K12c) compiler host skip counts differ: parent=$psum child=$csum"
-  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 71 errors from 14 contexts" > "$SCRATCH/k12c_vg_fault1.out" 2>&1; then
-    fail "(K12c fault valgrind_host_skip_error) +1 error accepted"
-  fi
-  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 70 errors from 15 contexts" > "$SCRATCH/k12c_vg_fault2.out" 2>&1; then
-    fail "(K12c fault valgrind_host_skip_context) +1 context accepted"
-  fi
-  if k12c_host_skip_check "ERROR SUMMARY: 70 errors from 14 contexts" "ERROR SUMMARY: 70 errors from 14 contexts" > "$SCRATCH/k12c_vg_fault3.out" 2>&1; then
-    fail "(K12c fault valgrind_reverted_child) nonzero child count accepted"
-  fi
-  info "(K12c compiler-binary host skip) parent k11 reports $psum historical 70 errors from 14 contexts, child k22 reports $csum clean on the k12 probe; inherited k11-probe pin 74 errors from 14 contexts and k9-probe pin 133 errors from 17 contexts preserved; compiled probe arm clean"
-else
-  info "(K12c Valgrind skip) valgrind not installed"
-fi
-cat > "$SCRATCH/k12mc.c" <<'K12MCEOF'
-#define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
-void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
-void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
-__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
-K12MCEOF
-cc -shared -fPIC -o "$SCRATCH/k12mc.so" "$SCRATCH/k12mc.c" -ldl >/dev/null 2>&1 || fail "(K12c) interposer build failed"
-k12c_interp() { # $1 compiler $2 tag
-  local comp=$1 tag=$2 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k12mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k12_inline_probe.talma" ) > "$SCRATCH/k12c_${tag}.iclf" 2>"$SCRATCH/k12c_${tag}.mem"; ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k12c_${tag}.iclf" ] || fail "(K12c) interposer compile $tag failed"
-  K12C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k12c_${tag}.mem")
-  K12C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k12c_${tag}.mem")
-  K12C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k12c_${tag}.mem")
-  K12C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k12c_${tag}.mem")
-  [ -n "$K12C_M" ] || fail "(K12c) missing MFL count $tag"
-}
-k12c_interp "$SCRATCH/k12c_p" pinterp
-K12C_PM=$K12C_M; K12C_PF=$K12C_F; K12C_PL=$K12C_L; K12C_PB=$K12C_B
-k12c_interp "$SCRATCH/k12c_c" cinterp
-info "(K12c) probe compile interposer parent $K12C_PM/$K12C_PF/$K12C_PL/$K12C_PB child $K12C_M/$K12C_F/$K12C_L/$K12C_B (recorded; inlining allocates copied AST bodies)"
-# inherited exact/block/semantic parity guards and K9c 1% bound remain intact
-k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k12c_exact_positive" || fail "(K12c) inherited exact identity positive failed"
-cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k12c_exact_fault.clif"
-if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_exact_fault.clif" "k12c_exact_fault" > "$SCRATCH/k12c_exact_fault.out" 2>&1; then
-  fail "(K12c fault exact_identity) guard accepted byte-changed CLIF"
-fi
-grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k12c_exact_fault.out" || fail "(K12c fault exact_identity) missing diagnostic"
-k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k12c_block_positive" || fail "(K12c) inherited block equality positive failed"
-python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k12c_block_fault.clif" <<'PYK12CB'
-import pathlib, re, sys
-src, dst = sys.argv[1], sys.argv[2]
-text = pathlib.Path(src).read_text()
-m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
-assert m
-blk = m.group(0)
-pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
-PYK12CB
-if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k12c_block_fault.clif" sumTo "k12c_block_fault" > "$SCRATCH/k12c_block_fault.out" 2>&1; then
-  fail "(K12c fault block_equal) guard accepted changed sumTo block"
-fi
-grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k12c_block_fault.out" || fail "(K12c fault block_equal) missing diagnostic"
-k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k12c_sem_positive || fail "(K12c) inherited semantic parity positive failed"
-printf '(defn main () i32 0)\n' > "$SCRATCH/k12c_sem_0.talma"
-printf '(defn main () i32 1)\n' > "$SCRATCH/k12c_sem_1.talma"
-"$SCRATCH/k12c_c" < "$SCRATCH/k12c_sem_0.talma" > "$SCRATCH/k12c_sem_0.clif" 2>/dev/null || fail "(K12c fault semantic parity) compile exit0 fixture"
-"$SCRATCH/k12c_c" < "$SCRATCH/k12c_sem_1.talma" > "$SCRATCH/k12c_sem_1.clif" 2>/dev/null || fail "(K12c fault semantic parity) compile exit1 fixture"
-if k11_semantic_parity_clif "$SCRATCH/k12c_sem_0.clif" "$SCRATCH/k12c_sem_1.clif" k12c_sem_fault > "$SCRATCH/k12c_sem_fault.out" 2>&1; then
-  fail "(K12c fault semantic_parity) guard accepted differing exit behavior"
-fi
-grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k12c_sem_fault.out" || fail "(K12c fault semantic_parity) missing diagnostic"
-k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K12c) inherited K9c 1% interposer bound failed"
-info "(K12c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
-# corrupted substitution fault compiler
-rm -rf "$SCRATCH/k12c_subsrc"; mkdir -p "$SCRATCH/k12c_subsrc"; cp -R "$REPO/current/src" "$SCRATCH/k12c_subsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12c_subsrc/lib"
-python3 - "$SCRATCH/k12c_subsrc/lib/cmp/unroll.talma" <<'PYK12SUB'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(if (icmpEq r 0) t r)"
-assert old in s
-p.write_text(s.replace(old,"(if (icmpEq r 0) t (tLitInt 0))",1))
-PYK12SUB
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12c_p" -I "$SCRATCH/k12c_subsrc/lib" "$SCRATCH/k12c_subsrc/src/compiler.talma" ) > "$SCRATCH/k12c_sub.clif" 2>"$SCRATCH/k12c_sub.err"; k12csubc=$?
-set -e
-[ "$k12csubc" -eq 0 ] && [ -s "$SCRATCH/k12c_sub.clif" ] || fail "(K12c fault corrupt_substitution) source compile failed: $(head -1 "$SCRATCH/k12c_sub.err")"
-"$ASM" "$SCRATCH/k12c_sub.clif" "$SCRATCH/k12c_sub.o" >/dev/null 2>&1 || fail "(K12c fault corrupt_substitution) assemble failed"
-cc -o "$SCRATCH/k12c_sub_bin" "$SCRATCH/k12c_sub.o" >/dev/null 2>&1 || fail "(K12c fault corrupt_substitution) link failed"
-k12c_compile_run "$SCRATCH/k12c_sub_bin" "$REPO/current/test/k12_inline_probe.talma" probe_subfault || fail "(K12c fault corrupt_substitution) probe compile/run failed"
-set +e
-if [ "$K12C_RC" -eq 0 ] && cmp -s "$SCRATCH/k12c_probe_subfault.out" "$SCRATCH/k12_expected.out"; then k12csubrej=1; else k12csubrej=0; fi
-set -e
-[ "$k12csubrej" -eq 0 ] || fail "(K12c fault corrupt_substitution) probe output/exit unexpectedly matched"
-# permissive simple-argument fault compiler
-rm -rf "$SCRATCH/k12c_permsrc"; mkdir -p "$SCRATCH/k12c_permsrc"; cp -R "$REPO/current/src" "$SCRATCH/k12c_permsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k12c_permsrc/lib"
-python3 - "$SCRATCH/k12c_permsrc/lib/cmp/unroll.talma" <<'PYK12PERM'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="        (if (ior (icmpEq (tagOf a) (tagTVar))\n                 (icmpEq (tagOf a) (tagTLitInt)))"
-new="        (if 1"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYK12PERM
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k12c_p" -I "$SCRATCH/k12c_permsrc/lib" "$SCRATCH/k12c_permsrc/src/compiler.talma" ) > "$SCRATCH/k12c_perm.clif" 2>"$SCRATCH/k12c_perm.err"; k12cpermc=$?
-set -e
-[ "$k12cpermc" -eq 0 ] && [ -s "$SCRATCH/k12c_perm.clif" ] || fail "(K12c fault permissive_simple_arg) source compile failed: $(head -1 "$SCRATCH/k12c_perm.err")"
-"$ASM" "$SCRATCH/k12c_perm.clif" "$SCRATCH/k12c_perm.o" >/dev/null 2>&1 || fail "(K12c fault permissive_simple_arg) assemble failed"
-cc -o "$SCRATCH/k12c_perm_bin" "$SCRATCH/k12c_perm.o" >/dev/null 2>&1 || fail "(K12c fault permissive_simple_arg) link failed"
-k12c_compile_run "$SCRATCH/k12c_perm_bin" "$REPO/current/test/k12_inline_probe.talma" probe_permfault || fail "(K12c fault permissive_simple_arg) probe compile/run failed"
-set +e; k12b_guard k12probe "$SCRATCH/k12c_probe_permfault.clif" > "$SCRATCH/k12c_perm_guard.out" 2>&1; k12cperr=$?; set -e
-[ "$k12cperr" -ne 0 ] || fail "(K12c fault permissive_simple_arg) structural guard accepted inlined drop-tracked argument call"
-grep -Fq 'K12B STRUCTURAL FAIL:' "$SCRATCH/k12c_perm_guard.out" || fail "(K12c fault permissive_simple_arg) missing diagnostic"
-info "(K12c) k12 probe parent/child output 10 bytes; k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent/child recorded; host skip 70/14 pinned with +1 error/+1 context faults rejected; exact/block/semantic parity and K9c 1% bound preserved; corrupted-substitution and permissive-simple-arg fault compilers compiled, linked, run, and rejected ok"
-ok
 
 
 # ============================================================================
@@ -33109,367 +35172,7 @@ grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k13a_revert_seed_reject.out" || fail 
 info "(K13a) retained talma_k12 copy identity 51/51 and pins 51/51; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51; current exact 76-file list; current seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B 1360245 bytes sha256 eb39e501...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
-step "(K13b) structural uload8 guard positive, parent k12 before-failing, three fault compilers"
-cat > "$SCRATCH/k13b_guard.py" <<'K13BG'
-import re, sys, pathlib
-mode = sys.argv[1]
-text = pathlib.Path(sys.argv[2]).read_text()
-def blocks(text):
-    out = {}
-    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
-        out[m.group(1)] = m.group(2)
-    return out
-def find_block(bs, name):
-    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
-def cnt(body, pat):
-    return len(re.findall(pat, body))
-def fail(msg):
-    print(f"K13B STRUCTURAL FAIL: {msg}")
-    sys.exit(1)
-LOAD_SEXT = re.compile(r'load\.i8 [^\n]+\n\s+v\d+ = sextend\.i64')
-NONLOAD_255_BAND = re.compile(r'iconst\.i64 300\n\s+v\d+ = iconst\.i64 255\n\s+v\d+ = band ')
-if mode == "probe":
-    bs = blocks(text)
-    ca = find_block(bs, "checkAt")
-    ver = find_block(bs, "verify")
-    if ca is None: fail("missing checkAt")
-    if ver is None: fail("missing verify")
-    if cnt(ca, r'\buload8\.i64\b') < 2: fail(f"checkAt uload8={cnt(ca, r'\\buload8\\.i64\\b')} expected >=2")
-    if cnt(ca, r'\bload\.i8\b') != 0: fail("checkAt still has load.i8")
-    if cnt(ca, r'\bband\b') != 0: fail("checkAt still has band")
-    if cnt(ver, r'\buload8\.i64\b') < 1: fail("verify missing uload8 for masked loads")
-    if not NONLOAD_255_BAND.search(ver): fail("verify missing band for non-load iand x 255")
-    if cnt(ver, r'\bload\.i8\b') < 1: fail("verify missing unmasked load.i8")
-    if not LOAD_SEXT.search(ver): fail("verify unmasked load.i8 missing sextend.i64")
-    print("K13B STRUCTURAL OK: k13 probe masked loads use uload8.i64 both orders; non-load iand remains band; unmasked load.i8 uses load.i8+sextend.i64")
-elif mode == "literal":
-    bs = blocks(text)
-    ma = find_block(bs, "matchAt"); sc = find_block(bs, "scanGo")
-    fg = find_block(bs, "fillGo"); rr = find_block(bs, "revRange"); pd = find_block(bs, "parseDecGo")
-    for n, b in (("matchAt", ma), ("scanGo", sc), ("fillGo", fg), ("revRange", rr), ("parseDecGo", pd)):
-        if b is None: fail(f"missing {n}")
-    if cnt(ma, r'\buload8\.i64\b') != 6: fail(f"matchAt uload8={cnt(ma, r'\\buload8\\.i64\\b')} expected 6")
-    if cnt(ma, r'\bload\.i8\b') != 0: fail("matchAt has signed load.i8")
-    if cnt(ma, r'\bband\b') != 0: fail("matchAt still has band")
-    if cnt(sc, r'\buload8\.i64\b') != 6: fail(f"scanGo uload8={cnt(sc, r'\\buload8\\.i64\\b')} expected 6")
-    if cnt(sc, r'\bload\.i8\b') != 0: fail("scanGo has signed load.i8")
-    if cnt(sc, r'\bband\b') != 0: fail("scanGo still has band")
-    if cnt(fg, r'\bband\b') < 1: fail("fillGo non-load iand 255 lost band")
-    if cnt(fg, r'\buload8\.i64\b') != 0: fail("fillGo unexpectedly has uload8")
-    if cnt(rr, r'\bload\.i8\b') != 2: fail(f"revRange load.i8={cnt(rr, r'\\bload\\.i8\\b')} expected 2")
-    if cnt(rr, r'\buload8\.i64\b') != 0: fail("revRange unexpectedly has uload8")
-    if not LOAD_SEXT.search(rr): fail("revRange unmasked load.i8 missing sextend.i64")
-    if cnt(pd, r'\buload8\.i64\b') != 1: fail(f"parseDecGo uload8={cnt(pd, r'\\buload8\\.i64\\b')} expected 1")
-    print("K13B STRUCTURAL OK: literal_search matchAt/scanGo 6 uload8 each, fillGo band remains, revRange load.i8+sextend remains")
-elif mode == "json":
-    bs = blocks(text)
-    jb = find_block(bs, "jb"); je = find_block(bs, "jExpect")
-    as_ = find_block(bs, "appStr"); jh = find_block(bs, "jHex4")
-    for n, b in (("jb", jb), ("jExpect", je), ("appStr", as_), ("jHex4", jh)):
-        if b is None: fail(f"missing {n}")
-    if cnt(jb, r'\buload8\.i64\b') < 1: fail("jb missing uload8.i64")
-    if cnt(jb, r'\bload\.i8\b') != 0 or cnt(jb, r'\bband\b') != 0: fail("jb still has load.i8/band")
-    if cnt(je, r'\buload8\.i64\b') < 2: fail("jExpect masked literal loads missing uload8.i64")
-    if cnt(je, r'\bload\.i8\b') != 0: fail("jExpect has signed load.i8")
-    if cnt(as_, r'\bload\.i8\b') < 1: fail("appStr unmasked load.i8 missing")
-    if cnt(as_, r'\buload8\.i64\b') != 0: fail("appStr unexpectedly has uload8")
-    if not LOAD_SEXT.search(as_): fail("appStr unmasked load.i8 missing sextend.i64")
-    if cnt(jh, r'\bband\b') < 3: fail(f"jHex4 non-load iand count {cnt(jh, r'\\bband\\b')} expected >=3")
-    if cnt(jh, r'\buload8\.i64\b') < 1: fail("jHex4 masked load missing uload8.i64")
-    print("K13B STRUCTURAL OK: json_filter jb/jExpect masked loads use uload8.i64, appStr load.i8+sextend remains, non-load bands remain")
-else:
-    fail("unknown mode")
-K13BG
-k13b_compile() { # $1 compiler $2 source $3 prefixtag
-  local comp=$1 src=$2 pref=$3 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K13B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
-  return 0
-}
-k13b_guard() { python3 -B "$SCRATCH/k13b_guard.py" "$1" "$2"; }
-printf 'K13 PROBE\n' > "$SCRATCH/k13_expected.out"
-k13b_compile "$SCRATCH/B" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_probe_child" || fail "(K13b) probe child compile failed"
-k13b_guard probe "$SCRATCH/k13b_probe_child.clif" > "$SCRATCH/k13b_probe_child.guard" 2>&1 || fail "(K13b) probe guard failed: $(cat "$SCRATCH/k13b_probe_child.guard")"
-grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_probe_child.guard" || fail "(K13b) probe guard output differs"
-k13b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/literal_search/literal_search.talma" "$SCRATCH/k13b_lit_child" || fail "(K13b) literal_search child compile failed"
-k13b_guard literal "$SCRATCH/k13b_lit_child.clif" > "$SCRATCH/k13b_lit_child.guard" 2>&1 || fail "(K13b) literal guard failed: $(cat "$SCRATCH/k13b_lit_child.guard")"
-grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_lit_child.guard" || fail "(K13b) literal guard output differs"
-k13b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k13b_json_child" || fail "(K13b) json_filter child compile failed"
-k13b_guard json "$SCRATCH/k13b_json_child.clif" > "$SCRATCH/k13b_json_child.guard" 2>&1 || fail "(K13b) json guard failed: $(cat "$SCRATCH/k13b_json_child.guard")"
-grep -Fq 'K13B STRUCTURAL OK:' "$SCRATCH/k13b_json_child.guard" || fail "(K13b) json guard output differs"
-# parent k12 before-failing
-"$ASM" "$REPO/tiers/talma_k12/frozen.clif" "$SCRATCH/k13b_parent.o" >/dev/null 2>&1 || fail "(K13b) parent k12 compiler assemble failed"
-cc -o "$SCRATCH/k13b_parent" "$SCRATCH/k13b_parent.o" >/dev/null 2>&1 || fail "(K13b) parent k12 compiler link failed"
-k13b_compile "$SCRATCH/k13b_parent" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_probe_parent" || fail "(K13b before-failing) parent probe compile failed"
-k13b_compile "$SCRATCH/k13b_parent" "$REPO/benchmarks/workloads/literal_search/literal_search.talma" "$SCRATCH/k13b_lit_parent" || fail "(K13b before-failing) parent literal compile failed"
-k13b_compile "$SCRATCH/k13b_parent" "$REPO/benchmarks/workloads/json_filter/json_filter.talma" "$SCRATCH/k13b_json_parent" || fail "(K13b before-failing) parent json compile failed"
-for pair in "probe k13b_probe_parent.clif" "literal k13b_lit_parent.clif" "json k13b_json_parent.clif"; do
-  set -- $pair; mode=$1; file="$SCRATCH/$2"
-  set +e; k13b_guard "$mode" "$file" > "$SCRATCH/k13b_parent_$mode.guard" 2>&1; k13bprc=$?; set -e
-  [ "$k13bprc" -ne 0 ] || fail "(K13b before-failing) parent compiler accepted by $mode guard"
-  grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13b_parent_$mode.guard" || fail "(K13b before-failing) missing $mode diagnostic"
-done
-# shared fault-compiler builder: $1 label, $2 python patch file (edits lib/cmp/emit.talma)
-k13b_build_fault() {
-  local label=$1 patch=$2
-  rm -rf "$SCRATCH/k13b_f_$label"; mkdir -p "$SCRATCH/k13b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k13b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13b_f_$label/lib"
-  python3 -B "$patch" "$SCRATCH/k13b_f_$label/lib/cmp/emit.talma" || { echo "K13B FAULT BUILD FAIL: $label patch" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13b_parent" -I "$SCRATCH/k13b_f_$label/lib" "$SCRATCH/k13b_f_$label/src/compiler.talma" ) > "$SCRATCH/k13b_f_$label.clif" 2>"$SCRATCH/k13b_f_$label.err"; local rc=$?
-  set -e
-  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k13b_f_$label.clif" ] || { echo "K13B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k13b_f_$label.err")" >&2; return 1; }
-  "$ASM" "$SCRATCH/k13b_f_$label.clif" "$SCRATCH/k13b_f_$label.o" >/dev/null 2>&1 || { echo "K13B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
-  cc -o "$SCRATCH/k13b_f_${label}_bin" "$SCRATCH/k13b_f_$label.o" >/dev/null 2>&1 || { echo "K13B FAULT BUILD FAIL: $label link" >&2; return 1; }
-  return 0
-}
-cat > "$SCRATCH/k13b_patch_disabled.py" <<'PYD'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(defn maskedByteLoadBase ((args i64) (n i64)) i64\n  (if (icmpEq n 2)"
-new="(defn maskedByteLoadBase ((args i64) (n i64)) i64\n  (if 0"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYD
-cat > "$SCRATCH/k13b_patch_signed.py" <<'PYS'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))"
-new="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (let (cw2 raw) (cwiLoadOff cw1 (addrOf clLoadI8Sp) base 0)\n      (cwiSextend cw2 raw))))"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYS
-cat > "$SCRATCH/k13b_patch_overbroad.py" <<'PYO'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64\n  (let (cw1 va) (emitValue cw env ctx (loadI64 args))\n    (let (cw2 vb) (emitValue cw1 env ctx (loadI64 (iadd args 8)))\n      (cwiBinop cw2 opCstr va vb))))"
-new="(defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64\n  (let (cw1 va) (emitValue cw env ctx (loadI64 args))\n    (let bterm (loadI64 (iadd args 8))\n      (let (cw2 vb) (emitValue cw1 env ctx bterm)\n        (let is255 (match bterm\n                     ((TLitInt v) (if (icmpEq v 255) 1 0))\n                     (_ 0))\n          (if (iand (icmpEq opCstr (addrOf clBandSp)) is255)\n              (tuple cw2 va)\n              (cwiBinop cw2 opCstr va vb)))))))"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYO
-for spec in "disabled k13b_patch_disabled.py" "signed_mask k13b_patch_signed.py" "overbroad_nonload k13b_patch_overbroad.py"; do
-  set -- $spec; label=$1; patch="$SCRATCH/$2"
-  k13b_build_fault "$label" "$patch" || fail "(K13b fault $label) fault compiler build failed"
-  k13b_compile "$SCRATCH/k13b_f_${label}_bin" "$REPO/current/test/k13_byte_mask_probe.talma" "$SCRATCH/k13b_f_${label}_probe" || fail "(K13b fault $label) probe compile failed"
-  "$ASM" "$SCRATCH/k13b_f_${label}_probe.clif" "$SCRATCH/k13b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K13b fault $label) probe assemble failed"
-  cc -o "$SCRATCH/k13b_f_${label}_probe_bin" "$SCRATCH/k13b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K13b fault $label) probe link failed"
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; timeout 60 "$SCRATCH/k13b_f_${label}_probe_bin" ) > "$SCRATCH/k13b_f_${label}_probe.out" 2>"$SCRATCH/k13b_f_${label}_probe.runerr"; k13bfrc=$?
-  set -e
-  set +e; k13b_guard probe "$SCRATCH/k13b_f_${label}_probe.clif" > "$SCRATCH/k13b_f_${label}.guard" 2>&1; k13bfg=$?; set -e
-  [ "$k13bfg" -ne 0 ] || fail "(K13b fault $label) structural guard accepted fault compiler"
-  grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13b_f_${label}.guard" || fail "(K13b fault $label) missing structural diagnostic"
-  if [ "$label" = "disabled" ]; then
-    [ "$k13bfrc" -eq 0 ] && cmp -s "$SCRATCH/k13b_f_${label}_probe.out" "$SCRATCH/k13_expected.out" || fail "(K13b fault $label) disabled-peephole probe output/exit changed"
-  else
-    if [ "$k13bfrc" -eq 0 ] && cmp -s "$SCRATCH/k13b_f_${label}_probe.out" "$SCRATCH/k13_expected.out"; then
-      fail "(K13b fault $label) probe output/exit unexpectedly matched expected"
-    fi
-    info "(K13b fault $label) probe run rc=$k13bfrc output_bytes=$(wc -c < "$SCRATCH/k13b_f_${label}_probe.out" | tr -d ' '); $(head -1 "$SCRATCH/k13b_f_${label}.guard")"
-  fi
-done
-info "(K13b) k13 probe/literal_search/json_filter structural uload8 guard positive; parent k12 before-failing rejected on all three; disabled, signed-mask-drop (wrong high-bit output), and overbroad non-load mask-removal (wrong x=300 output) fault compilers built, linked, run, and rejected ok"
-ok
 
-step "(K13c) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
-"$ASM" "$REPO/tiers/talma_k12/frozen.clif" "$SCRATCH/k13c_p.o" >/dev/null 2>&1 || fail "(K13c) parent k12 compiler assemble failed"
-cc -o "$SCRATCH/k13c_p" "$SCRATCH/k13c_p.o" >/dev/null 2>&1 || fail "(K13c) parent k12 compiler link failed"
-"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k13c_c.o" >/dev/null 2>&1 || fail "(K13c) child compiler assemble failed"
-cc -o "$SCRATCH/k13c_c" "$SCRATCH/k13c_c.o" >/dev/null 2>&1 || fail "(K13c) child compiler link failed"
-printf 'K13 PROBE\n' > "$SCRATCH/k13_expected.out"
-k13c_compile_run() { # $1 compiler $2 source $3 tag $4... args
-  local comp=$1 src=$2 tag=$3; shift 3
-  local clif="$SCRATCH/k13c_${tag}.clif" obj="$SCRATCH/k13c_${tag}.o" bin="$SCRATCH/k13c_${tag}" ec rc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k13c_${tag}.cerr" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K13C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k13c_${tag}.cerr")" >&2; return 1; }
-  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K13C ASSEMBLE FAIL: $tag" >&2; return 1; }
-  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K13C LINK FAIL: $tag" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k13c_${tag}.out" 2>"$SCRATCH/k13c_${tag}.runerr"; rc=$?
-  set -e
-  K13C_RC=$rc; K13C_BIN=$bin; K13C_CLIF=$clif
-  return 0
-}
-k13c_compile_run "$SCRATCH/k13c_c" "$REPO/current/test/k13_byte_mask_probe.talma" probe_child || fail "(K13c) child probe compile/run failed"
-[ "$K13C_RC" -eq 0 ] || fail "(K13c) child probe exit $K13C_RC"
-cmp -s "$SCRATCH/k13c_probe_child.out" "$SCRATCH/k13_expected.out" || fail "(K13c) child probe stdout differs from expected 10 bytes"
-[ "$(wc -c < "$SCRATCH/k13c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K13c) child probe stdout byte count differs from 10"
-k13c_compile_run "$SCRATCH/k13c_p" "$REPO/current/test/k13_byte_mask_probe.talma" probe_parent || fail "(K13c) parent probe compile/run failed"
-[ "$K13C_RC" -eq 0 ] || fail "(K13c) parent probe exit $K13C_RC"
-cmp -s "$SCRATCH/k13c_probe_parent.out" "$SCRATCH/k13_expected.out" || fail "(K13c) parent probe stdout differs from expected 10 bytes"
-for p in k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
-  k13c_compile_run "$SCRATCH/k13c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K13c) parent $p compile/run failed"
-  k13c_compile_run "$SCRATCH/k13c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K13c) child $p compile/run failed"
-  cmp -s "$SCRATCH/k13c_${p}_parent.out" "$SCRATCH/k13c_${p}_child.out" || fail "(K13c) parent/child output differs for $p"
-done
-for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k13c_tree/a$a/b$b/c$c"; done; done; done
-for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k13c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
-for w in literal_search json_filter expr_interp sort_map; do
-  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
-  k13c_compile_run "$SCRATCH/k13c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K13c) parent $w run failed"
-  k13c_compile_run "$SCRATCH/k13c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K13c) child $w run failed"
-  cmp -s "$SCRATCH/k13c_wl_${w}_parent.out" "$SCRATCH/k13c_wl_${w}_child.out" || fail "(K13c) parent/child output differs for $w"
-done
-k13c_compile_run "$SCRATCH/k13c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k13c_tree" || fail "(K13c) parent dir_walk run failed"
-k13c_compile_run "$SCRATCH/k13c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k13c_tree" || fail "(K13c) child dir_walk run failed"
-cmp -s "$SCRATCH/k13c_wl_dirwalk_parent.out" "$SCRATCH/k13c_wl_dirwalk_child.out" || fail "(K13c) parent/child output differs for dir_walk"
-if command -v valgrind >/dev/null 2>&1; then
-  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k13c_probe_child" ) >/dev/null 2>"$SCRATCH/k13c_probe_child.vg"; k13cvg=$?; set -e
-  [ "$k13cvg" -eq 0 ] || fail "(K13c) compiled probe Valgrind failed rc=$k13cvg"
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k13c_probe_child.vg" || fail "(K13c) probe Valgrind missing zero summary"
-  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k13c_probe_child.vg" || fail "(K13c) probe Valgrind unclean"
-  set +e
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k13c_p" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_vgp.clif" 2>"$SCRATCH/k13c_vgp.log"; k13cvgp=$?
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k13c_c" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_vgc.clif" 2>"$SCRATCH/k13c_vgc.log"; k13cvgc=$?
-  set -e
-  [ "$k13cvgp" -eq 0 ] && [ "$k13cvgc" -eq 0 ] || fail "(K13c) compiler binary Valgrind run failed"
-  cmp -s "$SCRATCH/k13c_vgp.clif" "$SCRATCH/k13c_probe_parent.clif" || fail "(K13c) parent compiler under Valgrind emitted different CLIF"
-  cmp -s "$SCRATCH/k13c_vgc.clif" "$SCRATCH/k13c_probe_child.clif" || fail "(K13c) child compiler under Valgrind emitted different CLIF"
-  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k13c_vgp.log" | head -1)
-  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k13c_vgc.log" | head -1)
-  k13c_host_skip_check() { # $1 parent summary $2 child summary
-    if [ "$1" = "ERROR SUMMARY: 33 errors from 8 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
-    echo "K13C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
-    return 1
-  }
-  k13c_host_skip_check "$psum" "$csum" || fail "(K13c) compiler host skip counts differ: parent=$psum child=$csum"
-  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 34 errors from 8 contexts" > "$SCRATCH/k13c_vg_fault1.out" 2>&1; then
-    fail "(K13c fault valgrind_host_skip_error) +1 error accepted"
-  fi
-  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault1.out" || fail "(K13c fault valgrind_host_skip_error) missing diagnostic"
-  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 33 errors from 9 contexts" > "$SCRATCH/k13c_vg_fault2.out" 2>&1; then
-    fail "(K13c fault valgrind_host_skip_context) +1 context accepted"
-  fi
-  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault2.out" || fail "(K13c fault valgrind_host_skip_context) missing diagnostic"
-  if k13c_host_skip_check "ERROR SUMMARY: 33 errors from 8 contexts" "ERROR SUMMARY: 33 errors from 8 contexts" > "$SCRATCH/k13c_vg_fault3.out" 2>&1; then
-    fail "(K13c fault valgrind_reverted_child) nonzero child count accepted"
-  fi
-  grep -Fq 'K13C COMPILER HOST SKIP FAIL:' "$SCRATCH/k13c_vg_fault3.out" || fail "(K13c fault valgrind_reverted_child) missing diagnostic"
-  info "(K13c compiler-binary host skip) parent k12 reports $psum historical 33 errors from 8 contexts, child k22 reports $csum clean on the k13 probe; inherited k12 probe pin 70 errors from 14 contexts, k11-probe pin 74 errors from 14 contexts, and k9-probe pin 133 errors from 17 contexts preserved; compiled probe arm clean"
-else
-  info "(K13c Valgrind skip) valgrind not installed"
-fi
-cat > "$SCRATCH/k13mc.c" <<'K13MCEOF'
-#define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
-void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
-void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
-__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
-K13MCEOF
-cc -shared -fPIC -o "$SCRATCH/k13mc.so" "$SCRATCH/k13mc.c" -ldl >/dev/null 2>&1 || fail "(K13c) interposer build failed"
-k13c_interp() { # $1 compiler $2 tag
-  local comp=$1 tag=$2 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k13mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) > "$SCRATCH/k13c_${tag}.iclf" 2>"$SCRATCH/k13c_${tag}.mem"; ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k13c_${tag}.iclf" ] || fail "(K13c) interposer compile $tag failed"
-  K13C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k13c_${tag}.mem")
-  K13C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k13c_${tag}.mem")
-  K13C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k13c_${tag}.mem")
-  K13C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k13c_${tag}.mem")
-  [ -n "$K13C_M" ] || fail "(K13c) missing MFL count $tag"
-  [ "$K13C_M" -gt 0 ] || fail "(K13c) nonpositive MFL count $tag"
-}
-k13c_interp "$SCRATCH/k13c_p" pinterp
-K13C_PM=$K13C_M; K13C_PF=$K13C_F; K13C_PL=$K13C_L; K13C_PB=$K13C_B
-k13c_interp "$SCRATCH/k13c_c" cinterp
-info "(K13c) probe compile interposer parent $K13C_PM/$K13C_PF/$K13C_PL/$K13C_PB child $K13C_M/$K13C_F/$K13C_L/$K13C_B (recorded; peephole changes compiler allocation counts)"
-# inherited exact/block/semantic parity guards and K9c 1% bound remain intact
-k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k13c_exact_positive" || fail "(K13c) inherited exact identity positive failed"
-cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k13c_exact_fault.clif"
-if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_exact_fault.clif" "k13c_exact_fault" > "$SCRATCH/k13c_exact_fault.out" 2>&1; then
-  fail "(K13c fault exact_identity) guard accepted byte-changed CLIF"
-fi
-grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k13c_exact_fault.out" || fail "(K13c fault exact_identity) missing diagnostic"
-k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k13c_block_positive" || fail "(K13c) inherited block equality positive failed"
-python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k13c_block_fault.clif" <<'PYK13CB'
-import pathlib, re, sys
-src, dst = sys.argv[1], sys.argv[2]
-text = pathlib.Path(src).read_text()
-m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
-assert m
-blk = m.group(0)
-pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
-PYK13CB
-if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k13c_block_fault.clif" sumTo "k13c_block_fault" > "$SCRATCH/k13c_block_fault.out" 2>&1; then
-  fail "(K13c fault block_equal) guard accepted changed sumTo block"
-fi
-grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k13c_block_fault.out" || fail "(K13c fault block_equal) missing diagnostic"
-k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k13c_sem_positive || fail "(K13c) inherited semantic parity positive failed"
-printf '(defn main () i32 0)\n' > "$SCRATCH/k13c_sem_0.talma"
-printf '(defn main () i32 1)\n' > "$SCRATCH/k13c_sem_1.talma"
-"$SCRATCH/k13c_c" < "$SCRATCH/k13c_sem_0.talma" > "$SCRATCH/k13c_sem_0.clif" 2>/dev/null || fail "(K13c fault semantic parity) compile exit0 fixture"
-"$SCRATCH/k13c_c" < "$SCRATCH/k13c_sem_1.talma" > "$SCRATCH/k13c_sem_1.clif" 2>/dev/null || fail "(K13c fault semantic parity) compile exit1 fixture"
-if k11_semantic_parity_clif "$SCRATCH/k13c_sem_0.clif" "$SCRATCH/k13c_sem_1.clif" k13c_sem_fault > "$SCRATCH/k13c_sem_fault.out" 2>&1; then
-  fail "(K13c fault semantic_parity) guard accepted differing exit behavior"
-fi
-grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k13c_sem_fault.out" || fail "(K13c fault semantic_parity) missing diagnostic"
-k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K13c) inherited K9c 1% interposer bound failed"
-info "(K13c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
-# fault compiler 1: corrupted peephole output (emits iconst 0 instead of the loaded byte)
-rm -rf "$SCRATCH/k13c_corrsrc"; mkdir -p "$SCRATCH/k13c_corrsrc"; cp -R "$REPO/current/src" "$SCRATCH/k13c_corrsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13c_corrsrc/lib"
-python3 - "$SCRATCH/k13c_corrsrc/lib/cmp/emit.talma" <<'PYK13CORR'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))"
-new="(defn emitMaskedByteLoad ((cw i64) (env i64) (ctx i64) (baseTerm i64)) i64\n  (let (cw1 base) (emitValue cw env ctx baseTerm)\n    (cwiIconst cw1 0)))"
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYK13CORR
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13c_p" -I "$SCRATCH/k13c_corrsrc/lib" "$SCRATCH/k13c_corrsrc/src/compiler.talma" ) > "$SCRATCH/k13c_corr.clif" 2>"$SCRATCH/k13c_corr.err"; k13ccorrc=$?
-set -e
-[ "$k13ccorrc" -eq 0 ] && [ -s "$SCRATCH/k13c_corr.clif" ] || fail "(K13c fault corrupt_peephole) source compile failed: $(head -1 "$SCRATCH/k13c_corr.err")"
-"$ASM" "$SCRATCH/k13c_corr.clif" "$SCRATCH/k13c_corr.o" >/dev/null 2>&1 || fail "(K13c fault corrupt_peephole) assemble failed"
-cc -o "$SCRATCH/k13c_corr_bin" "$SCRATCH/k13c_corr.o" >/dev/null 2>&1 || fail "(K13c fault corrupt_peephole) link failed"
-k13c_compile_run "$SCRATCH/k13c_corr_bin" "$REPO/current/test/k13_byte_mask_probe.talma" probe_corrfault || fail "(K13c fault corrupt_peephole) probe compile/run failed"
-if [ "$K13C_RC" -eq 0 ] && cmp -s "$SCRATCH/k13c_probe_corrfault.out" "$SCRATCH/k13_expected.out"; then
-  fail "(K13c fault corrupt_peephole) probe output/exit unexpectedly matched"
-fi
-set +e; k13b_guard probe "$SCRATCH/k13c_probe_corrfault.clif" > "$SCRATCH/k13c_corr_guard.out" 2>&1; k13ccorrg=$?; set -e
-[ "$k13ccorrg" -ne 0 ] || fail "(K13c fault corrupt_peephole) structural guard accepted corrupted peephole"
-grep -Fq 'K13B STRUCTURAL FAIL:' "$SCRATCH/k13c_corr_guard.out" || fail "(K13c fault corrupt_peephole) missing diagnostic"
-# fault compiler 2: permissive mask-constant match (matches any mask > 0, so mask 254 wrongly uses uload8)
-rm -rf "$SCRATCH/k13c_permsrc"; mkdir -p "$SCRATCH/k13c_permsrc"; cp -R "$REPO/current/src" "$SCRATCH/k13c_permsrc/src"; cp -R "$REPO/current/lib" "$SCRATCH/k13c_permsrc/lib"
-python3 - "$SCRATCH/k13c_permsrc/lib/cmp/emit.talma" <<'PYK13PERM'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="((TLitInt v) (if (icmpEq v 255) 1 0))"
-new="((TLitInt v) (if (icmpGt v 0) 1 0))"
-assert s.count(old)==2
-p.write_text(s.replace(old,new))
-PYK13PERM
-set +e
-( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k13c_p" -I "$SCRATCH/k13c_permsrc/lib" "$SCRATCH/k13c_permsrc/src/compiler.talma" ) > "$SCRATCH/k13c_perm.clif" 2>"$SCRATCH/k13c_perm.err"; k13cpermc=$?
-set -e
-[ "$k13cpermc" -eq 0 ] && [ -s "$SCRATCH/k13c_perm.clif" ] || fail "(K13c fault permissive_mask_constant) source compile failed: $(head -1 "$SCRATCH/k13c_perm.err")"
-"$ASM" "$SCRATCH/k13c_perm.clif" "$SCRATCH/k13c_perm.o" >/dev/null 2>&1 || fail "(K13c fault permissive_mask_constant) assemble failed"
-cc -o "$SCRATCH/k13c_perm_bin" "$SCRATCH/k13c_perm.o" >/dev/null 2>&1 || fail "(K13c fault permissive_mask_constant) link failed"
-cat > "$SCRATCH/k13c_mask254.talma" <<'TALMA254'
-(extern "exit" ((code i32)) noreturn)
-(extern "malloc" ((size i64)) ptr)
-(extern "free" ((p ptr)) ptr)
-(defn main ((argc i32) (argv ptr)) i32
-  (let p (malloc 1)
-    (let _ (storeI8 255 p)
-      (let v (iand (loadI8 p) 254)
-        (let _ (free p)
-          (if (icmpEq v 254) (exit 0) (exit 7)))))))
-TALMA254
-k13c_compile_run "$SCRATCH/k13c_perm_bin" "$SCRATCH/k13c_mask254.talma" probe_mask254 || fail "(K13c fault permissive_mask_constant) mask254 probe compile/run failed"
-if [ "$K13C_RC" -eq 0 ]; then
-  fail "(K13c fault permissive_mask_constant) mask254 probe unexpectedly exited 0 under permissive compiler"
-fi
-printf 'K13C PERMISSIVE FAIL: mask254 rc=%s\n' "$K13C_RC" > "$SCRATCH/k13c_perm_fault.out"
-info "(K13c fault permissive_mask_constant) mask254 probe compiled, linked, and ran with rc=$K13C_RC (expected exit 7 from wrong mask constant) rejected"
-info "(K13c) k13 probe parent/child output 10 bytes; k12/k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent $K13C_PM/$K13C_PF/$K13C_PL/$K13C_PB child $K13C_M/$K13C_F/$K13C_L/$K13C_B; host skip 33/8 pinned with +1 error/+1 context faults rejected; exact/block/semantic parity and K9c 1% bound preserved; corrupted-peephole/permissive-mask fault compilers compiled, linked, run, and rejected ok"
-ok
 
 
 
@@ -33705,354 +35408,7 @@ grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k14a_revert_seed_reject.out" || fail 
 info "(K14a) retained talma_k13 copy identity 52/52 and pins 52/52; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52; current exact 76-file list; current seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B 1360245 bytes sha256 eb39e501...; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/emit.talma + current/lib/cmp/bytes.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
-step "(K14b) structural select guard positive, parent k13 before-failing, three fault compilers"
-"$ASM" "$REPO/tiers/talma_k13/frozen.clif" "$SCRATCH/k14b_parent.o" >/dev/null 2>&1 || fail "(K14b) parent k13 compiler assemble failed"
-cc -o "$SCRATCH/k14b_parent" "$SCRATCH/k14b_parent.o" >/dev/null 2>&1 || fail "(K14b) parent k13 compiler link failed"
-cat > "$SCRATCH/k14b_guard.py" <<'K14BG'
-import re, sys, pathlib
-mode = sys.argv[1]
-text = pathlib.Path(sys.argv[2]).read_text()
-def blocks(text):
-    out = {}
-    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
-        out[m.group(1)] = m.group(2)
-    return out
-def find_block(bs, name):
-    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
-def cnt(body, pat):
-    return len(re.findall(pat, body))
-def fail(msg):
-    print(f"K14B STRUCTURAL FAIL: {msg}")
-    sys.exit(1)
-if mode == "probe":
-    bs = blocks(text)
-    vs = find_block(bs, "varSelect")
-    if vs is None: fail("missing varSelect")
-    if cnt(vs, r'\bselect\b') != 1: fail(f"varSelect select={cnt(vs, r'\\bselect\\b')} expected 1")
-    if cnt(vs, r'\bbrif\b') != 0: fail("varSelect still has brif")
-    if not re.search(r'select v\d+, v0, v1', vs): fail("varSelect select operand order differs")
-    ar = find_block(bs, "arithSelect")
-    if ar is None: fail("missing arithSelect")
-    if cnt(ar, r'\bselect\b') != 1 or cnt(ar, r'\bbrif\b') != 0: fail("arithSelect shape differs")
-    ns = find_block(bs, "nestedSelect")
-    if ns is None: fail("missing nestedSelect")
-    if cnt(ns, r'\bselect\b') != 2 or cnt(ns, r'\bbrif\b') != 0: fail("nestedSelect shape differs")
-    cs = find_block(bs, "condSelect")
-    if cs is None: fail("missing condSelect")
-    if cnt(cs, r'\bselect\b') != 1 or cnt(cs, r'\bbrif\b') != 0: fail("condSelect shape differs")
-    if cnt(cs, r'\bcall ') != 1: fail(f"condSelect condition call count={cnt(cs, r'\\bcall ')} expected 1")
-    for name in ("loadGuarded", "callGuarded", "divGuarded", "letGuarded", "bigGuarded"):
-        b = find_block(bs, name)
-        if b is None: fail(f"missing {name}")
-        if cnt(b, r'\bselect\b') != 0: fail(f"{name} unexpectedly lowered to select")
-        if cnt(b, r'\bbrif\b') < 1: fail(f"{name} lost branch lowering")
-    print("K14B STRUCTURAL OK: probe pure value conditionals use select with correct operand order; side-effecting condition called once; guarded load/call/idiv/TLet/over-16-node arms keep branch lowering")
-elif mode == "sort":
-    bs = blocks(text)
-    sift = find_block(bs, "sift")
-    if sift is None: fail("missing sift")
-    if cnt(sift, r'\bselect\b') != 1: fail(f"sift select={cnt(sift, r'\\bselect\\b')} expected 1")
-    if cnt(sift, r'\bbrif\b') < 3: fail(f"sift brif={cnt(sift, r'\\bbrif\\b')} expected >=3")
-    print("K14B STRUCTURAL OK: sort_map sift inner pure value selection uses one select; load-bearing conditionals keep branch lowering")
-else:
-    fail("unknown mode")
-K14BG
-k14b_compile() { # $1 compiler $2 source $3 prefixtag
-  local comp=$1 src=$2 pref=$3 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "${pref}.clif" 2>"${pref}.err" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "${pref}.clif" ] || { echo "K14B COMPILE FAIL: $pref rc=$ec $(head -1 "${pref}.err")" >&2; return 1; }
-  return 0
-}
-k14b_guard() { python3 -B "$SCRATCH/k14b_guard.py" "$1" "$2"; }
-printf 'K14 PROBE\n' > "$SCRATCH/k14_expected.out"
-k14b_compile "$SCRATCH/B" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_probe_child" || fail "(K14b) probe child compile failed"
-k14b_guard probe "$SCRATCH/k14b_probe_child.clif" > "$SCRATCH/k14b_probe_child.guard" 2>&1 || fail "(K14b) probe guard failed: $(cat "$SCRATCH/k14b_probe_child.guard")"
-grep -Fq 'K14B STRUCTURAL OK:' "$SCRATCH/k14b_probe_child.guard" || fail "(K14b) probe guard output differs"
-k14b_compile "$SCRATCH/B" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_sort_child" || fail "(K14b) sort_map child compile failed"
-k14b_guard sort "$SCRATCH/k14b_sort_child.clif" > "$SCRATCH/k14b_sort_child.guard" 2>&1 || fail "(K14b) sort guard failed: $(cat "$SCRATCH/k14b_sort_child.guard")"
-grep -Fq 'K14B STRUCTURAL OK:' "$SCRATCH/k14b_sort_child.guard" || fail "(K14b) sort guard output differs"
-"$ASM" "$SCRATCH/k14b_sort_child.clif" "$SCRATCH/k14b_sort_child.o" >/dev/null 2>&1 || fail "(K14b) sort child assemble failed"
-cc -o "$SCRATCH/k14b_sort_child_bin" "$SCRATCH/k14b_sort_child.o" >/dev/null 2>&1 || fail "(K14b) sort child link failed"
-( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_sort_child_bin" 10000 ) > "$SCRATCH/k14b_sort_ref.out" 2>/dev/null || fail "(K14b) sort child run failed"
-# parent k13 before-failing
-k14b_compile "$SCRATCH/k14b_parent" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_probe_parent" || fail "(K14b before-failing) parent probe compile failed"
-k14b_compile "$SCRATCH/k14b_parent" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_sort_parent" || fail "(K14b before-failing) parent sort compile failed"
-for pair in "probe k14b_probe_parent.clif" "sort k14b_sort_parent.clif"; do
-  set -- $pair; mode=$1; file="$SCRATCH/$2"
-  set +e; k14b_guard "$mode" "$file" > "$SCRATCH/k14b_parent_$mode.guard" 2>&1; k14bprc=$?; set -e
-  [ "$k14bprc" -ne 0 ] || fail "(K14b before-failing) parent compiler accepted by $mode guard"
-  grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14b_parent_$mode.guard" || fail "(K14b before-failing) missing $mode diagnostic"
-done
-# shared fault-compiler builder: $1 label, $2 python patch file (edits lib/cmp/emit.talma)
-k14b_build_fault() {
-  local label=$1 patch=$2
-  rm -rf "$SCRATCH/k14b_f_$label"; mkdir -p "$SCRATCH/k14b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k14b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k14b_f_$label/lib"
-  python3 -B "$patch" "$SCRATCH/k14b_f_$label/lib/cmp/emit.talma" || { echo "K14B FAULT BUILD FAIL: $label patch" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k14b_parent" -I "$SCRATCH/k14b_f_$label/lib" "$SCRATCH/k14b_f_$label/src/compiler.talma" ) > "$SCRATCH/k14b_f_$label.clif" 2>"$SCRATCH/k14b_f_$label.err"; local rc=$?
-  set -e
-  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k14b_f_$label.clif" ] || { echo "K14B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k14b_f_$label.err")" >&2; return 1; }
-  "$ASM" "$SCRATCH/k14b_f_$label.clif" "$SCRATCH/k14b_f_$label.o" >/dev/null 2>&1 || { echo "K14B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
-  cc -o "$SCRATCH/k14b_f_${label}_bin" "$SCRATCH/k14b_f_$label.o" >/dev/null 2>&1 || { echo "K14B FAULT BUILD FAIL: $label link" >&2; return 1; }
-  return 0
-}
-cat > "$SCRATCH/k14b_patch_disabled.py" <<'PYD'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="""(defn selectSafeIf ((t i64)) i64
-  (if (icmpGe (selectSafeArm (getField t 1) 16) 0)
-      (if (icmpGe (selectSafeArm (getField t 2) 16) 0) 1 0)
-      0))"""
-new="""(defn selectSafeIf ((t i64)) i64
-  0)"""
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYD
-cat > "$SCRATCH/k14b_patch_swapped.py" <<'PYS'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(cwiSelect cw3 vc vt ve)"
-new="(cwiSelect cw3 vc ve vt)"
-assert s.count(old)==1
-p.write_text(s.replace(old,new,1))
-PYS
-cat > "$SCRATCH/k14b_patch_overbroad.py" <<'PYO'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="""(defn selectSafeIf ((t i64)) i64
-  (if (icmpGe (selectSafeArm (getField t 1) 16) 0)
-      (if (icmpGe (selectSafeArm (getField t 2) 16) 0) 1 0)
-      0))"""
-new="""(defn selectSafeIf ((t i64)) i64
-  1)"""
-assert old in s
-p.write_text(s.replace(old,new,1))
-PYO
-for spec in "disabled k14b_patch_disabled.py" "swapped k14b_patch_swapped.py" "overbroad k14b_patch_overbroad.py"; do
-  set -- $spec; label=$1; patch="$SCRATCH/$2"
-  k14b_build_fault "$label" "$patch" || fail "(K14b fault $label) fault compiler build failed"
-  k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/current/test/k14_select_probe.talma" "$SCRATCH/k14b_f_${label}_probe" || fail "(K14b fault $label) probe compile failed"
-  "$ASM" "$SCRATCH/k14b_f_${label}_probe.clif" "$SCRATCH/k14b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K14b fault $label) probe assemble failed"
-  cc -o "$SCRATCH/k14b_f_${label}_probe_bin" "$SCRATCH/k14b_f_${label}_probe.o" >/dev/null 2>&1 || fail "(K14b fault $label) probe link failed"
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_f_${label}_probe_bin" ) > "$SCRATCH/k14b_f_${label}_probe.out" 2>"$SCRATCH/k14b_f_${label}_probe.runerr"; k14bfrc=$?
-  set -e
-  set +e; k14b_guard probe "$SCRATCH/k14b_f_${label}_probe.clif" > "$SCRATCH/k14b_f_${label}.guard" 2>&1; k14bfg=$?; set -e
-  [ "$k14bfg" -ne 0 ] || fail "(K14b fault $label) structural guard accepted fault compiler"
-  grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14b_f_${label}.guard" || fail "(K14b fault $label) missing structural diagnostic"
-  if [ "$label" = "disabled" ]; then
-    [ "$k14bfrc" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_probe.out" "$SCRATCH/k14_expected.out" || fail "(K14b fault $label) disabled-lowering probe output/exit changed"
-    k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_f_${label}_sort" || fail "(K14b fault $label) sort compile failed"
-    set +e; k14b_guard sort "$SCRATCH/k14b_f_${label}_sort.clif" > "$SCRATCH/k14b_f_${label}_sort.guard" 2>&1; k14bfsg=$?; set -e
-    [ "$k14bfsg" -ne 0 ] || fail "(K14b fault $label) sort guard accepted disabled lowering"
-    info "(K14b fault $label) probe output/exit matches expected; sort guard rejected: $(head -1 "$SCRATCH/k14b_f_${label}_sort.guard")"
-  else
-    if [ "$k14bfrc" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_probe.out" "$SCRATCH/k14_expected.out"; then
-      fail "(K14b fault $label) probe output/exit unexpectedly matched expected"
-    fi
-    info "(K14b fault $label) probe run rc=$k14bfrc output_bytes=$(wc -c < "$SCRATCH/k14b_f_${label}_probe.out" | tr -d ' '); $(head -1 "$SCRATCH/k14b_f_${label}.guard")"
-  fi
-  if [ "$label" = "swapped" ]; then
-    k14b_compile "$SCRATCH/k14b_f_${label}_bin" "$REPO/benchmarks/workloads/sort_map/sort_map.talma" "$SCRATCH/k14b_f_${label}_sort" || fail "(K14b fault $label) sort compile failed"
-    "$ASM" "$SCRATCH/k14b_f_${label}_sort.clif" "$SCRATCH/k14b_f_${label}_sort.o" >/dev/null 2>&1 || fail "(K14b fault $label) sort assemble failed"
-    cc -o "$SCRATCH/k14b_f_${label}_sort_bin" "$SCRATCH/k14b_f_${label}_sort.o" >/dev/null 2>&1 || fail "(K14b fault $label) sort link failed"
-    set +e; ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$SCRATCH/k14b_f_${label}_sort_bin" 10000 ) > "$SCRATCH/k14b_f_${label}_sort.out" 2>/dev/null; k14bfsrt=$?; set -e
-    if [ "$k14bfsrt" -eq 0 ] && cmp -s "$SCRATCH/k14b_f_${label}_sort.out" "$SCRATCH/k14b_sort_ref.out"; then
-      fail "(K14b fault $label) swapped-operand sort output unexpectedly matched"
-    fi
-    info "(K14b fault $label) sort run rc=$k14bfsrt output=$(head -1 "$SCRATCH/k14b_f_${label}_sort.out") differs from reference output=$(head -1 "$SCRATCH/k14b_sort_ref.out")"
-  fi
-done
-info "(K14b) k14 probe/sort_map structural select guard positive; parent k13 before-failing rejected on both; disabled, swapped (wrong output), and overbroad (probe trap/ordering failure and guard rejection) fault compilers built, linked, run, and rejected ok"
-ok
 
-step "(K14c) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers"
-"$ASM" "$REPO/tiers/talma_k13/frozen.clif" "$SCRATCH/k14c_p.o" >/dev/null 2>&1 || fail "(K14c) parent k13 compiler assemble failed"
-cc -o "$SCRATCH/k14c_p" "$SCRATCH/k14c_p.o" >/dev/null 2>&1 || fail "(K14c) parent k13 compiler link failed"
-"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k14c_c.o" >/dev/null 2>&1 || fail "(K14c) child compiler assemble failed"
-cc -o "$SCRATCH/k14c_c" "$SCRATCH/k14c_c.o" >/dev/null 2>&1 || fail "(K14c) child compiler link failed"
-printf 'K14 PROBE\n' > "$SCRATCH/k14_expected.out"
-k14c_compile_run() { # $1 compiler $2 source $3 tag $4... args
-  local comp=$1 src=$2 tag=$3; shift 3
-  local clif="$SCRATCH/k14c_${tag}.clif" obj="$SCRATCH/k14c_${tag}.o" bin="$SCRATCH/k14c_${tag}" ec rc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k14c_${tag}.cerr" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K14C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k14c_${tag}.cerr")" >&2; return 1; }
-  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K14C ASSEMBLE FAIL: $tag" >&2; return 1; }
-  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K14C LINK FAIL: $tag" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k14c_${tag}.out" 2>"$SCRATCH/k14c_${tag}.runerr"; rc=$?
-  set -e
-  K14C_RC=$rc; K14C_BIN=$bin; K14C_CLIF=$clif
-  return 0
-}
-k14c_compile_run "$SCRATCH/k14c_c" "$REPO/current/test/k14_select_probe.talma" probe_child || fail "(K14c) child probe compile/run failed"
-[ "$K14C_RC" -eq 0 ] || fail "(K14c) child probe exit $K14C_RC"
-cmp -s "$SCRATCH/k14c_probe_child.out" "$SCRATCH/k14_expected.out" || fail "(K14c) child probe stdout differs from expected 10 bytes"
-[ "$(wc -c < "$SCRATCH/k14c_probe_child.out" | tr -d ' ')" -eq 10 ] || fail "(K14c) child probe stdout byte count differs from 10"
-k14c_compile_run "$SCRATCH/k14c_p" "$REPO/current/test/k14_select_probe.talma" probe_parent || fail "(K14c) parent probe compile/run failed"
-[ "$K14C_RC" -eq 0 ] || fail "(K14c) parent probe exit $K14C_RC"
-cmp -s "$SCRATCH/k14c_probe_parent.out" "$SCRATCH/k14_expected.out" || fail "(K14c) parent probe stdout differs from expected 10 bytes"
-for p in k13_byte_mask_probe k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
-  k14c_compile_run "$SCRATCH/k14c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K14c) parent $p compile/run failed"
-  k14c_compile_run "$SCRATCH/k14c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K14c) child $p compile/run failed"
-  cmp -s "$SCRATCH/k14c_${p}_parent.out" "$SCRATCH/k14c_${p}_child.out" || fail "(K14c) parent/child output differs for $p"
-done
-for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k14c_tree/a$a/b$b/c$c"; done; done; done
-for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k14c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
-for w in literal_search json_filter expr_interp sort_map; do
-  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
-  k14c_compile_run "$SCRATCH/k14c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K14c) parent $w run failed"
-  k14c_compile_run "$SCRATCH/k14c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K14c) child $w run failed"
-  cmp -s "$SCRATCH/k14c_wl_${w}_parent.out" "$SCRATCH/k14c_wl_${w}_child.out" || fail "(K14c) parent/child output differs for $w"
-done
-k14c_compile_run "$SCRATCH/k14c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k14c_tree" || fail "(K14c) parent dir_walk run failed"
-k14c_compile_run "$SCRATCH/k14c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k14c_tree" || fail "(K14c) child dir_walk run failed"
-cmp -s "$SCRATCH/k14c_wl_dirwalk_parent.out" "$SCRATCH/k14c_wl_dirwalk_child.out" || fail "(K14c) parent/child output differs for dir_walk"
-if command -v valgrind >/dev/null 2>&1; then
-  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k14c_probe_child" ) >/dev/null 2>"$SCRATCH/k14c_probe_child.vg"; k14cvg=$?; set -e
-  [ "$k14cvg" -eq 0 ] || fail "(K14c) compiled probe Valgrind failed rc=$k14cvg"
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k14c_probe_child.vg" || fail "(K14c) probe Valgrind missing zero summary"
-  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]' "$SCRATCH/k14c_probe_child.vg" || fail "(K14c) probe Valgrind unclean"
-  set +e
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_p" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_vgp.clif" 2>"$SCRATCH/k14c_vgp.log"; k14cvgp=$?
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_c" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_vgc.clif" 2>"$SCRATCH/k14c_vgc.log"; k14cvgc=$?
-  set -e
-  [ "$k14cvgp" -eq 0 ] && [ "$k14cvgc" -eq 0 ] || fail "(K14c) compiler binary Valgrind run failed"
-  cmp -s "$SCRATCH/k14c_vgp.clif" "$SCRATCH/k14c_probe_parent.clif" || fail "(K14c) parent compiler under Valgrind emitted different CLIF"
-  cmp -s "$SCRATCH/k14c_vgc.clif" "$SCRATCH/k14c_probe_child.clif" || fail "(K14c) child compiler under Valgrind emitted different CLIF"
-  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k14c_vgp.log" | head -1)
-  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k14c_vgc.log" | head -1)
-  k14c_host_skip_check() { # $1 parent summary $2 child summary
-    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
-    echo "K14C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2
-    return 1
-  }
-  k14c_host_skip_check "$psum" "$csum" || fail "(K14c) compiler host skip counts differ: parent=$psum child=$csum"
-  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k14c_vg_fault1.out" 2>&1; then
-    fail "(K14c fault valgrind_host_skip_error) +1 error accepted"
-  fi
-  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault1.out" || fail "(K14c fault valgrind_host_skip_error) missing diagnostic"
-  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k14c_vg_fault2.out" 2>&1; then
-    fail "(K14c fault valgrind_host_skip_context) +1 context accepted"
-  fi
-  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault2.out" || fail "(K14c fault valgrind_host_skip_context) missing diagnostic"
-  set +e
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_p" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) >/dev/null 2>"$SCRATCH/k14c_k13p.log"; k14c_k13p=$?
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k14c_c" -I "$REPO/current/lib" "$REPO/current/test/k13_byte_mask_probe.talma" ) >/dev/null 2>"$SCRATCH/k14c_k13c.log"; k14c_k13c=$?
-  set -e
-  [ "$k14c_k13p" -eq 0 ] && [ "$k14c_k13c" -eq 0 ] || fail "(K14c) inherited k13 probe Valgrind run failed"
-  grep -q 'ERROR SUMMARY: 33 errors from 8 contexts' "$SCRATCH/k14c_k13p.log" || fail "(K14c) inherited k13 parent host skip pin differs"
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k14c_k13c.log" || fail "(K14c) inherited k13 child host skip pin differs"
-  if k14c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k14c_vg_fault3.out" 2>&1; then
-    fail "(K14c fault valgrind_reverted_child) nonzero child count accepted"
-  fi
-  grep -Fq 'K14C COMPILER HOST SKIP FAIL:' "$SCRATCH/k14c_vg_fault3.out" || fail "(K14c fault valgrind_reverted_child) missing diagnostic"
-  info "(K14c compiler-binary host skip) parent k13 reports $psum historical 21 errors from 5 contexts, child k22 reports $csum clean on the k14 probe; inherited k13 probe pin 33 errors from 8 contexts preserved for parent k13 and 0 errors from 0 contexts for child k22; inherited k12 70/14, k11 74/14, and k9 133/17 pins preserved; compiled probe arm clean"
-else
-  info "(K14c Valgrind skip) valgrind not installed"
-fi
-cat > "$SCRATCH/k14mc.c" <<'K14MCEOF'
-#define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
-void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
-void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
-__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
-K14MCEOF
-cc -shared -fPIC -o "$SCRATCH/k14mc.so" "$SCRATCH/k14mc.c" -ldl >/dev/null 2>&1 || fail "(K14c) interposer build failed"
-k14c_interp() { # $1 compiler $2 tag
-  local comp=$1 tag=$2 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k14mc.so" "$comp" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k14c_${tag}.iclf" 2>"$SCRATCH/k14c_${tag}.mem"; ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k14c_${tag}.iclf" ] || fail "(K14c) interposer compile $tag failed"
-  K14C_M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k14c_${tag}.mem")
-  K14C_F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k14c_${tag}.mem")
-  K14C_L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k14c_${tag}.mem")
-  K14C_B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k14c_${tag}.mem")
-  [ -n "$K14C_M" ] || fail "(K14c) missing MFL count $tag"
-  [ "$K14C_M" -gt 0 ] || fail "(K14c) nonpositive MFL count $tag"
-}
-k14c_interp "$SCRATCH/k14c_p" pinterp
-K14C_PM=$K14C_M; K14C_PF=$K14C_F; K14C_PL=$K14C_L; K14C_PB=$K14C_B
-k14c_interp "$SCRATCH/k14c_c" cinterp
-info "(K14c) probe compile interposer parent $K14C_PM/$K14C_PF/$K14C_PL/$K14C_PB child $K14C_M/$K14C_F/$K14C_L/$K14C_B (recorded; select lowering changes compiler allocation counts)"
-k9c_interposer_not_above_check "$K9C_PM" "$K9C_CM" "$K9C_PB" "$K9C_CB" || fail "(K14c) inherited K9c 1% interposer bound failed"
-k9c_interposer_not_above_check "$K14C_PM" "$K14C_M" "$K14C_PB" "$K14C_B" || fail "(K14c) parent/child probe interposer bound failed"
-info "(K14c) inherited K9c 1% interposer bound preserved parent $K9C_PM/$K9C_PB child $K9C_CM/$K9C_CB"
-# inherited exact/block/semantic parity guards remain intact
-k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k14c_exact_positive" || fail "(K14c) inherited exact identity positive failed"
-cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k14c_exact_fault.clif"
-if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_exact_fault.clif" "k14c_exact_fault" > "$SCRATCH/k14c_exact_fault.out" 2>&1; then
-  fail "(K14c fault exact_identity) guard accepted byte-changed CLIF"
-fi
-grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k14c_exact_fault.out" || fail "(K14c fault exact_identity) missing diagnostic"
-k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k14c_block_positive" || fail "(K14c) inherited block equality positive failed"
-python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k14c_block_fault.clif" <<'PYK14CB'
-import pathlib, re, sys
-src, dst = sys.argv[1], sys.argv[2]
-text = pathlib.Path(src).read_text()
-m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
-assert m
-blk = m.group(0)
-pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
-PYK14CB
-if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k14c_block_fault.clif" sumTo "k14c_block_fault" > "$SCRATCH/k14c_block_fault.out" 2>&1; then
-  fail "(K14c fault block_equal) guard accepted changed sumTo block"
-fi
-grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k14c_block_fault.out" || fail "(K14c fault block_equal) missing diagnostic"
-k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k14c_sem_positive || fail "(K14c) inherited semantic parity positive failed"
-printf '(defn main () i32 0)\n' > "$SCRATCH/k14c_sem_0.talma"
-printf '(defn main () i32 1)\n' > "$SCRATCH/k14c_sem_1.talma"
-"$SCRATCH/k14c_c" < "$SCRATCH/k14c_sem_0.talma" > "$SCRATCH/k14c_sem_0.clif" 2>/dev/null || fail "(K14c fault semantic parity) compile exit0 fixture"
-"$SCRATCH/k14c_c" < "$SCRATCH/k14c_sem_1.talma" > "$SCRATCH/k14c_sem_1.clif" 2>/dev/null || fail "(K14c fault semantic parity) compile exit1 fixture"
-if k11_semantic_parity_clif "$SCRATCH/k14c_sem_0.clif" "$SCRATCH/k14c_sem_1.clif" k14c_sem_fault > "$SCRATCH/k14c_sem_fault.out" 2>&1; then
-  fail "(K14c fault semantic_parity) guard accepted differing exit behavior"
-fi
-grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k14c_sem_fault.out" || fail "(K14c fault semantic_parity) missing diagnostic"
-# fault compiler 1: corrupted select lowering (emits iconst 0 instead of select)
-cat > "$SCRATCH/k14c_patch_corrupt.py" <<'PYCOR'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(cwiSelect cw3 vc vt ve)"
-new="(cwiIconst cw3 0)"
-assert s.count(old)==1
-p.write_text(s.replace(old,new,1))
-PYCOR
-k14b_build_fault corrupt_select "$SCRATCH/k14c_patch_corrupt.py" || fail "(K14c fault corrupt_select) fault compiler build failed"
-k14c_compile_run "$SCRATCH/k14b_f_corrupt_select_bin" "$REPO/current/test/k14_select_probe.talma" probe_corrfault || fail "(K14c fault corrupt_select) probe compile/run failed"
-if [ "$K14C_RC" -eq 0 ] && cmp -s "$SCRATCH/k14c_probe_corrfault.out" "$SCRATCH/k14_expected.out"; then
-  fail "(K14c fault corrupt_select) probe output/exit unexpectedly matched"
-fi
-set +e; k14b_guard probe "$SCRATCH/k14c_probe_corrfault.clif" > "$SCRATCH/k14c_corr_guard.out" 2>&1; k14ccorrg=$?; set -e
-[ "$k14ccorrg" -ne 0 ] || fail "(K14c fault corrupt_select) structural guard accepted corrupted lowering"
-grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14c_corr_guard.out" || fail "(K14c fault corrupt_select) missing diagnostic"
-# fault compiler 2: permissive arm safety (all builtins treated select-safe, so load arm lowers to select)
-cat > "$SCRATCH/k14c_patch_permissive.py" <<'PYPERM'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-i=s.index("(defn selectSafeBuiltin")
-j=s.index("; Walk a builtin argument list")
-s=s[:i]+"(defn selectSafeBuiltin ((np i64) (nl i64) (n i64)) i64 1)\n\n\n"+s[j:]
-p.write_text(s)
-PYPERM
-k14b_build_fault permissive_safety "$SCRATCH/k14c_patch_permissive.py" || fail "(K14c fault permissive_safety) fault compiler build failed"
-k14c_compile_run "$SCRATCH/k14b_f_permissive_safety_bin" "$REPO/current/test/k14_select_probe.talma" probe_permfault || fail "(K14c fault permissive_safety) probe compile/run failed"
-if [ "$K14C_RC" -eq 0 ] && cmp -s "$SCRATCH/k14c_probe_permfault.out" "$SCRATCH/k14_expected.out"; then
-  fail "(K14c fault permissive_safety) probe output/exit unexpectedly matched expected"
-fi
-set +e; k14b_guard probe "$SCRATCH/k14c_probe_permfault.clif" > "$SCRATCH/k14c_perm_guard.out" 2>&1; k14cpermg=$?; set -e
-[ "$k14cpermg" -ne 0 ] || fail "(K14c fault permissive_safety) structural guard accepted permissive safety"
-grep -Fq 'K14B STRUCTURAL FAIL:' "$SCRATCH/k14c_perm_guard.out" || fail "(K14c fault permissive_safety) missing diagnostic"
-info "(K14c fault permissive_safety) probe run rc=$K14C_RC output_bytes=$(wc -c < "$SCRATCH/k14c_probe_permfault.out" | tr -d ' '); $(head -1 "$SCRATCH/k14c_perm_guard.out")"
-info "(K14c) k14 probe parent/child output 10 bytes; k13/k12/k11/k10/k9/k8 probes and five workload sources parent/child output parity; compiled probe Valgrind clean; interposer counts parent $K14C_PM/$K14C_PF/$K14C_PL/$K14C_PB child $K14C_M/$K14C_F/$K14C_L/$K14C_B; host skip 21/5 pinned with +1 error/+1 context faults rejected and inherited k13 33/8 preserved; exact/block/semantic parity and K9c 1% bound preserved; corrupted-select/permissive-safety fault compilers compiled, linked, run, and rejected ok"
-ok
 
 
 
@@ -34291,406 +35647,7 @@ grep -Fq 'K11 CURRENT SEED FAIL' "$SCRATCH/k16a_revert_seed_reject.out" || fail 
 info "(K16a) retained talma_k14 copy identity 54/54 and pins 54/54; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54; current exact 76-file list; current seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B; clif_B == clif_C == current/frozen.clif; A/B self-emit equal seed; two-module allowlist (current/lib/cmp/rc.talma + current/lib/cmp/borrow.talma) plus 17 unchanged compiler files; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
-step "(K16b) F079 structural guard positive, parent k14 before-failing, child k16 after-passing, three fault compilers"
-"$ASM" "$REPO/tiers/talma_k14/frozen.clif" "$SCRATCH/k16b_parent.o" >/dev/null 2>&1 || fail "(K16b) parent k14 compiler assemble failed"
-cc -o "$SCRATCH/k16b_parent" "$SCRATCH/k16b_parent.o" >/dev/null 2>&1 || fail "(K16b) parent k14 compiler link failed"
-cat > "$SCRATCH/k16b_guard.py" <<'K16BG'
-import re, sys, pathlib
-mode = sys.argv[1]
-text = pathlib.Path(sys.argv[2]).read_text()
-def blocks(text):
-    out = {}
-    for m in re.finditer(r'function %([^\(]+)\([^\n]*\)[^\n]*\{(.*?)\n\}', text, re.S):
-        out[m.group(1)] = m.group(2)
-    return out
-def find_block(bs, name):
-    return next((v for k, v in bs.items() if k == name or k.endswith('$$' + name)), None)
-def fail(msg):
-    print(f"K16B STRUCTURAL FAIL: {msg}")
-    sys.exit(1)
-if mode != "repro":
-    fail("unknown mode")
-bs = blocks(text)
-main = find_block(bs, "main")
-if main is None:
-    fail("missing main")
-fnmap = {}
-for m in re.finditer(r'^\s*(fn\d+) = %([^\s]+)', main, re.M):
-    fnmap[m.group(1)] = m.group(2)
-def find_fn(substr):
-    return next((k for k, v in fnmap.items() if substr in v), None)
-newfn = find_fn("bufNew")
-rebfn = find_fn("bufRebuild")
-dropfn = find_fn("talmaDropT")
-if not newfn or not rebfn or not dropfn:
-    fail(f"missing call symbols new={newfn} rebuild={rebfn} drop={dropfn}")
-lines = main.splitlines()
-new_regs = {}
-rebuild_args = []
-drop_lines = {}
-for idx, line in enumerate(lines):
-    m = re.match(r'^\s*(v\d+) = call (fn\d+)\(([^)]*)\)\s*$', line)
-    if not m:
-        continue
-    reg, fn, args = m.group(1), m.group(2), m.group(3).strip()
-    if fn == newfn:
-        new_regs[reg] = idx
-    if fn == rebfn:
-        rebuild_args.append((idx, args))
-    if fn == dropfn:
-        drop_lines.setdefault(args, []).append(idx)
-if not new_regs:
-    fail("no bufNew call result")
-if not rebuild_args:
-    fail("no bufRebuild call")
-found = False
-for ridx, args in rebuild_args:
-    arg = args.split(',')[0].strip() if args else ''
-    if arg in new_regs and new_regs[arg] < ridx:
-        for didx in drop_lines.get(arg, []):
-            if didx > ridx:
-                found = True
-if not found:
-    fail("missing caller-side drop of fresh owned argument temporary after bufRebuild")
-print("K16B STRUCTURAL OK: fresh owned argument temporary from bufNew is dropped after bufRebuild returns")
-K16BG
-k16b_compile() { # $1 compiler $2 fixture $3 tag
-  local comp=$1 fx=$2 tag=$3 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/collections/lib" -I "$REPO/stdlib/lib" "$fx" > "$SCRATCH/k16b_${tag}.clif" 2>"$SCRATCH/k16b_${tag}.cerr" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k16b_${tag}.clif" ] || { echo "K16B COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k16b_${tag}.cerr")" >&2; return 1; }
-  "$ASM" "$SCRATCH/k16b_${tag}.clif" "$SCRATCH/k16b_${tag}.o" >/dev/null 2>&1 || { echo "K16B ASSEMBLE FAIL: $tag" >&2; return 1; }
-  cc -o "$SCRATCH/k16b_${tag}" "$SCRATCH/k16b_${tag}.o" >/dev/null 2>&1 || { echo "K16B LINK FAIL: $tag" >&2; return 1; }
-  return 0
-}
-cat > "$SCRATCH/k16b_mc.c" <<'K16MCEOF'
-#define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
-void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
-void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
-__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFL %ld %ld %ld %ld\n",n,f,n-f,b); }
-K16MCEOF
-cc -shared -fPIC -o "$SCRATCH/k16b_mc.so" "$SCRATCH/k16b_mc.c" -ldl >/dev/null 2>&1 || fail "(K16b) interposer build failed"
-k16b_run_mfl() { # $1 tag; sets K16EC K16M K16F K16L K16B
-  local tag=$1
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$SCRATCH/k16b_${tag}" ) > "$SCRATCH/k16b_${tag}.out" 2>"$SCRATCH/k16b_${tag}.mem"
-  K16EC=$?
-  set -e
-  K16M=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k16b_${tag}.mem")
-  K16F=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k16b_${tag}.mem")
-  K16L=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k16b_${tag}.mem")
-  K16B=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k16b_${tag}.mem")
-}
-K16VG=0
-k16b_valgrind() { # $1 tag
-  local tag=$1
-  if ! command -v valgrind >/dev/null 2>&1; then
-    info "(K16b Valgrind skip) valgrind not installed for $tag"
-    return 0
-  fi
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k16b_${tag}" ) >/dev/null 2>"$SCRATCH/k16b_${tag}.vg"
-  K16VG=$?
-  set -e
-}
-k16b_vg_clean() { # $1 tag
-  local tag=$1
-  if ! command -v valgrind >/dev/null 2>&1; then
-    return 0
-  fi
-  [ "$K16VG" -eq 0 ] || { echo "K16B VALGRIND FAIL: $tag rc=$K16VG" >&2; return 1; }
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag not zero" >&2; return 1; }
-  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag unclean" >&2; return 1; }
-  return 0
-}
-k16b_vg_parent_leak() { # $1 tag
-  local tag=$1
-  if ! command -v valgrind >/dev/null 2>&1; then
-    return 0
-  fi
-  grep -Fq 'definitely lost: 40 bytes in 1 blocks' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag missing 40-byte leak" >&2; return 1; }
-  ! grep -qE 'Invalid (read|write)' "$SCRATCH/k16b_${tag}.vg" || { echo "K16B VALGRIND FAIL: $tag invalid access" >&2; return 1; }
-  return 0
-}
-k16b_vg_zero_opt() { # $1 tag; optional Valgrind zero-summary check
-  local tag=$1
-  if ! command -v valgrind >/dev/null 2>&1; then
-    return 0
-  fi
-  [ "$K16VG" -eq 0 ] && grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16b_${tag}.vg"
-}
-k16b_vg_clean_opt() { # $1 tag; optional Valgrind clean check
-  local tag=$1
-  if ! command -v valgrind >/dev/null 2>&1; then
-    return 0
-  fi
-  k16b_vg_clean "$tag"
-}
-K16_REPRO="$REPO/tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma"
-K16_DROP="$REPO/current/test/f079_buffer_rebuild_drop.talma"
-K16_CONTROL="$REPO/current/test/f079_buffer_rebuild_control.talma"
-k16b_compile "$SCRATCH/B" "$K16_DROP" drop_child || fail "(K16b) child drop fixture compile failed"
-python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_drop_child.clif" > "$SCRATCH/k16b_guard_child.out" 2>&1 || fail "(K16b) structural guard positive failed: $(cat "$SCRATCH/k16b_guard_child.out")"
-grep -Fq 'K16B STRUCTURAL OK:' "$SCRATCH/k16b_guard_child.out" || fail "(K16b) guard output differs"
-k16b_compile "$SCRATCH/B" "$K16_REPRO" repro_child || fail "(K16b) child retained reproducer compile failed"
-python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_repro_child.clif" > "$SCRATCH/k16b_guard_repro.out" 2>&1 || fail "(K16b) structural guard retained reproducer positive failed"
-k16b_compile "$SCRATCH/k16b_parent" "$K16_DROP" drop_parent || fail "(K16b) parent drop fixture compile failed"
-set +e; python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_drop_parent.clif" > "$SCRATCH/k16b_guard_parent.out" 2>&1; k16bgp=$?
-set -e
-[ "$k16bgp" -ne 0 ] || fail "(K16b before-failing) parent CLIF accepted by structural guard"
-grep -Fq 'K16B STRUCTURAL FAIL:' "$SCRATCH/k16b_guard_parent.out" || fail "(K16b before-failing) missing guard diagnostic"
-for spec in "repro_parent:$K16_REPRO" "drop_parent:$K16_DROP"; do
-  tag=${spec%%:*}; fx=${spec#*:}
-  k16b_compile "$SCRATCH/k16b_parent" "$fx" "$tag" || fail "(K16b before-failing) parent compile $tag failed"
-  k16b_run_mfl "$tag"
-  [ "$K16EC" -eq 0 ] || fail "(K16b before-failing) parent $tag exit $K16EC"
-  [ ! -s "$SCRATCH/k16b_${tag}.out" ] || fail "(K16b before-failing) parent $tag stdout not empty"
-  [ "$K16M $K16F $K16L $K16B" = "3 2 1 82" ] || fail "(K16b before-failing) parent $tag MFL '$K16M $K16F $K16L $K16B' expected '3 2 1 82'"
-  k16b_valgrind "$tag" || fail "(K16b before-failing) parent $tag Valgrind run failed"
-  k16b_vg_parent_leak "$tag" || fail "(K16b before-failing) parent $tag Valgrind leak evidence differs"
-done
-k16b_compile "$SCRATCH/k16b_parent" "$K16_CONTROL" control_parent || fail "(K16b before-failing) parent control compile failed"
-k16b_run_mfl control_parent
-[ "$K16EC" -eq 0 ] || fail "(K16b before-failing) parent control exit $K16EC"
-[ ! -s "$SCRATCH/k16b_control_parent.out" ] || fail "(K16b before-failing) parent control stdout not empty"
-[ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b before-failing) parent control MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
-k16b_valgrind control_parent || fail "(K16b before-failing) parent control Valgrind run failed"
-k16b_vg_clean control_parent || fail "(K16b before-failing) parent control Valgrind not clean"
-for spec in "repro_child:$K16_REPRO" "drop_child:$K16_DROP"; do
-  tag=${spec%%:*}; fx=${spec#*:}
-  k16b_compile "$SCRATCH/B" "$fx" "$tag" || fail "(K16b after-passing) child compile $tag failed"
-  k16b_run_mfl "$tag"
-  [ "$K16EC" -eq 0 ] || fail "(K16b after-passing) child $tag exit $K16EC"
-  [ ! -s "$SCRATCH/k16b_${tag}.out" ] || fail "(K16b after-passing) child $tag stdout not empty"
-  [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b after-passing) child $tag MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
-  [ "$K16M" = "$K16F" ] && [ "$K16L" = "0" ] && [ "$K16M" -gt 0 ] || fail "(K16b after-passing) child $tag balance differs"
-  k16b_valgrind "$tag" || fail "(K16b after-passing) child $tag Valgrind run failed"
-  k16b_vg_clean "$tag" || fail "(K16b after-passing) child $tag Valgrind not clean"
-done
-cmp -s "$SCRATCH/k16b_repro_parent.out" "$SCRATCH/k16b_repro_child.out" || fail "(K16b) parent/child retained reproducer output differs"
-cmp -s "$SCRATCH/k16b_drop_parent.out" "$SCRATCH/k16b_drop_child.out" || fail "(K16b) parent/child drop fixture output differs"
-k16b_compile "$SCRATCH/B" "$K16_CONTROL" control_child || fail "(K16b after-passing) child control compile failed"
-k16b_run_mfl control_child
-[ "$K16EC" -eq 0 ] || fail "(K16b after-passing) child control exit $K16EC"
-[ ! -s "$SCRATCH/k16b_control_child.out" ] || fail "(K16b after-passing) child control stdout not empty"
-[ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] || fail "(K16b after-passing) child control MFL '$K16M $K16F $K16L $K16B' expected '3 3 0 82'"
-k16b_valgrind control_child || fail "(K16b after-passing) child control Valgrind run failed"
-k16b_vg_clean control_child || fail "(K16b after-passing) child control Valgrind not clean"
-k16b_build_fault() { # $1 label $2 patch
-  local label=$1 patch=$2
-  rm -rf "$SCRATCH/k16b_f_$label"; mkdir -p "$SCRATCH/k16b_f_$label"; cp -R "$REPO/current/src" "$SCRATCH/k16b_f_$label/src"; cp -R "$REPO/current/lib" "$SCRATCH/k16b_f_$label/lib"
-  python3 -B "$patch" "$SCRATCH/k16b_f_$label/lib/cmp/rc.talma" || { echo "K16B FAULT BUILD FAIL: $label patch" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$SCRATCH/k16b_parent" -I "$SCRATCH/k16b_f_$label/lib" "$SCRATCH/k16b_f_$label/src/compiler.talma" ) > "$SCRATCH/k16b_f_$label.clif" 2>"$SCRATCH/k16b_f_$label.err"; local rc=$?
-  set -e
-  [ "$rc" -eq 0 ] && [ -s "$SCRATCH/k16b_f_$label.clif" ] || { echo "K16B FAULT BUILD FAIL: $label compile rc=$rc $(head -1 "$SCRATCH/k16b_f_$label.err")" >&2; return 1; }
-  "$ASM" "$SCRATCH/k16b_f_$label.clif" "$SCRATCH/k16b_f_$label.o" >/dev/null 2>&1 || { echo "K16B FAULT BUILD FAIL: $label assemble" >&2; return 1; }
-  cc -o "$SCRATCH/k16b_f_${label}_bin" "$SCRATCH/k16b_f_$label.o" >/dev/null 2>&1 || { echo "K16B FAULT BUILD FAIL: $label link" >&2; return 1; }
-  return 0
-}
-cat > "$SCRATCH/k16b_patch_disabled.py" <<'K16PD'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="""(if (iand (icmpEq bit 0)
-                              (let tg (tagOf a)
-                                (ior (icmpEq tg (tagTCall))
-                                     (ior (icmpEq tg (tagTTuple))
-                                          (icmpEq tg (tagTLambda))))))
-                        (let aty"""
-new="""(if 0
-                        (let aty"""
-assert old in s
-p.write_text(s.replace(old,new,1))
-K16PD
-cat > "$SCRATCH/k16b_patch_corrupt.py" <<'K16PC'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="(buildDropCall (getField e 3) (tVar (getField e 0) (getField e 1)))"
-new="(buildDropCall (getField e 3) (tVar (addrOf synthRcDropTmp) 8))"
-assert s.count(old)==1
-p.write_text(s.replace(old,new,1))
-K16PC
-cat > "$SCRATCH/k16b_patch_overbroad.py" <<'K16PO'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-old="""(if (iand (icmpEq bit 0)
-                              (let tg (tagOf a)
-                                (ior (icmpEq tg (tagTCall))
-                                     (ior (icmpEq tg (tagTTuple))
-                                          (icmpEq tg (tagTLambda))))))"""
-new="""(if (icmpEq bit 0)"""
-assert old in s
-p.write_text(s.replace(old,new,1))
-K16PO
-for spec in "disabled k16b_patch_disabled.py" "corrupt k16b_patch_corrupt.py" "overbroad k16b_patch_overbroad.py"; do
-  set -- $spec; label=$1; patch="$SCRATCH/$2"
-  k16b_build_fault "$label" "$patch" || fail "(K16b fault $label) fault compiler build failed"
-  k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_REPRO" "f_${label}_repro" || fail "(K16b fault $label) repro compile failed"
-  if [ "$label" = "disabled" ] || [ "$label" = "corrupt" ]; then
-    set +e; python3 -B "$SCRATCH/k16b_guard.py" repro "$SCRATCH/k16b_f_${label}_repro.clif" > "$SCRATCH/k16b_f_${label}.guard" 2>&1; k16bfg=$?
-    set -e
-    [ "$k16bfg" -ne 0 ] || fail "(K16b fault $label) structural guard accepted fault compiler"
-    grep -Fq 'K16B STRUCTURAL FAIL:' "$SCRATCH/k16b_f_${label}.guard" || fail "(K16b fault $label) missing guard diagnostic"
-  fi
-  k16b_run_mfl "f_${label}_repro"
-  K16B_FR_EC=$K16EC; K16B_FR_MFL="$K16M $K16F $K16L $K16B"
-  if [ "$label" = "disabled" ]; then
-    [ "$K16EC" -eq 0 ] || fail "(K16b fault disabled) repro exit $K16EC"
-    [ "$K16M $K16F $K16L $K16B" = "3 2 1 82" ] || fail "(K16b fault disabled) repro MFL '$K16M $K16F $K16L $K16B' expected parent '3 2 1 82'"
-    k16b_valgrind "f_${label}_repro" || fail "(K16b fault disabled) Valgrind run failed"
-    k16b_vg_parent_leak "f_${label}_repro" || fail "(K16b fault disabled) Valgrind did not restore leak"
-  elif [ "$label" = "corrupt" ]; then
-    k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault corrupt) control compile failed"
-    k16b_run_mfl "f_${label}_control"
-    k16b_valgrind "f_${label}_control" || true
-    if [ "$K16B_FR_EC" -eq 0 ] && [ "$K16B_FR_MFL" = "3 3 0 82" ] && [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_zero_opt "f_${label}_control"; then
-      fail "(K16b fault corrupt) guard and repro/control/interposer/Valgrind all accepted corrupt drop target"
-    fi
-  else
-    k16b_compile "$SCRATCH/k16b_f_${label}_bin" "$K16_CONTROL" "f_${label}_control" || fail "(K16b fault overbroad) control compile failed"
-    k16b_run_mfl "f_${label}_control"
-    k16b_valgrind "f_${label}_control" || true
-    if [ "$K16EC" -eq 0 ] && [ "$K16M $K16F $K16L $K16B" = "3 3 0 82" ] && k16b_vg_clean_opt "f_${label}_control"; then
-      fail "(K16b fault overbroad) control/interposer/Valgrind all accepted bare-TVar drop"
-    fi
-  fi
-  info "(K16b fault $label) compiled, assembled, linked, run, and rejected"
-done
-if command -v valgrind >/dev/null 2>&1; then
-  info "(K16b) parent k14 repro/drop MFL 3 2 1 82 and Valgrind definitely lost 40 bytes in 1 blocks no invalid access; child k16 byte-identical output MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 Valgrind clean; control MFL 3 3 0 82 Valgrind clean on both; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
-else
-  info "(K16b Valgrind skip) valgrind not installed; parent k14 MFL 3 2 1 82 and child k16 MFL 3 3 0 82 MALLOC == FREE LIVE == 0 MALLOC > 0 checked by interposer; parent/child parity; structural guard positive and parent/fault arms rejected; disabled, corrupt-target, and overbroad bare-TVar fault compilers rejected ok"
-fi
-ok
 
-step "(K16c) inherited probe/workload parity, Valgrind, interposer, host skip and parity guards, arr_rebuild MFL, benchmark delta"
-"$ASM" "$REPO/tiers/talma_k14/frozen.clif" "$SCRATCH/k16c_p.o" >/dev/null 2>&1 || fail "(K16c) parent k14 compiler assemble failed"
-cc -o "$SCRATCH/k16c_p" "$SCRATCH/k16c_p.o" >/dev/null 2>&1 || fail "(K16c) parent k14 compiler link failed"
-"$ASM" "$REPO/current/frozen.clif" "$SCRATCH/k16c_c.o" >/dev/null 2>&1 || fail "(K16c) child compiler assemble failed"
-cc -o "$SCRATCH/k16c_c" "$SCRATCH/k16c_c.o" >/dev/null 2>&1 || fail "(K16c) child compiler link failed"
-k16c_compile_run() { # $1 compiler $2 source $3 tag $4... args
-  local comp=$1 src=$2 tag=$3; shift 3
-  local clif="$SCRATCH/k16c_${tag}.clif" obj="$SCRATCH/k16c_${tag}.o" bin="$SCRATCH/k16c_${tag}" ec rc
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 "$comp" -I "$REPO/collections/lib" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$src" > "$clif" 2>"$SCRATCH/k16c_${tag}.cerr" ); ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$clif" ] || { echo "K16C COMPILE FAIL: $tag rc=$ec $(head -1 "$SCRATCH/k16c_${tag}.cerr")" >&2; return 1; }
-  "$ASM" "$clif" "$obj" >/dev/null 2>&1 || { echo "K16C ASSEMBLE FAIL: $tag" >&2; return 1; }
-  cc -o "$bin" "$obj" >/dev/null 2>&1 || { echo "K16C LINK FAIL: $tag" >&2; return 1; }
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; timeout 60 "$bin" "$@" ) > "$SCRATCH/k16c_${tag}.out" 2>"$SCRATCH/k16c_${tag}.runerr"; rc=$?
-  set -e
-  K16C_RC=$rc; K16C_BIN=$bin; K16C_CLIF=$clif
-  return 0
-}
-for p in k14_select_probe k13_byte_mask_probe k12_inline_probe k11_inline_probe k10_dir_walk_probe k9_compiler_probe k8_compiler_probe; do
-  k16c_compile_run "$SCRATCH/k16c_p" "$REPO/current/test/${p}.talma" "${p}_parent" || fail "(K16c) parent $p compile/run failed"
-  [ "$K16C_RC" -eq 0 ] || fail "(K16c) parent $p exit $K16C_RC"
-  k16c_compile_run "$SCRATCH/k16c_c" "$REPO/current/test/${p}.talma" "${p}_child" || fail "(K16c) child $p compile/run failed"
-  [ "$K16C_RC" -eq 0 ] || fail "(K16c) child $p exit $K16C_RC"
-  cmp -s "$SCRATCH/k16c_${p}_parent.out" "$SCRATCH/k16c_${p}_child.out" || fail "(K16c) parent/child output differs for $p"
-done
-for a in 0 1 2; do for b in 0 1 2 3; do for c in 0 1; do mkdir -p "$SCRATCH/k16c_tree/a$a/b$b/c$c"; done; done; done
-for i in 0 1 2 3 4 5 6 7 8 9 10 11; do printf 'x' > "$SCRATCH/k16c_tree/a$((i%3))/b$(((i/3)%4))/c$((i/12))/f$(printf '%05d' $i).bin"; done
-for w in literal_search json_filter expr_interp sort_map; do
-  case $w in literal_search) sz=16000000;; json_filter) sz=100000;; expr_interp) sz=500000;; sort_map) sz=200000;; esac
-  k16c_compile_run "$SCRATCH/k16c_p" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_parent" "$sz" || fail "(K16c) parent $w run failed"
-  k16c_compile_run "$SCRATCH/k16c_c" "$REPO/benchmarks/workloads/$w/$w.talma" "wl_${w}_child" "$sz" || fail "(K16c) child $w run failed"
-  cmp -s "$SCRATCH/k16c_wl_${w}_parent.out" "$SCRATCH/k16c_wl_${w}_child.out" || fail "(K16c) parent/child output differs for $w"
-done
-k16c_compile_run "$SCRATCH/k16c_p" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_parent "$SCRATCH/k16c_tree" || fail "(K16c) parent dir_walk run failed"
-k16c_compile_run "$SCRATCH/k16c_c" "$REPO/benchmarks/workloads/dir_walk/dir_walk.talma" wl_dirwalk_child "$SCRATCH/k16c_tree" || fail "(K16c) child dir_walk run failed"
-cmp -s "$SCRATCH/k16c_wl_dirwalk_parent.out" "$SCRATCH/k16c_wl_dirwalk_child.out" || fail "(K16c) parent/child output differs for dir_walk"
-for comp in p c; do
-  k16c_compile_run "$SCRATCH/k16c_$comp" "$REPO/tiers/talma_c3/test/arr_rebuild.talma" "arr_$comp" || fail "(K16c) arr_rebuild $comp compile/run failed"
-  [ "$K16C_RC" -eq 0 ] || fail "(K16c) arr_rebuild $comp exit $K16C_RC"
-  set +e
-  ( ulimit -c 0; ulimit -v 32000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$SCRATCH/k16c_arr_$comp" ) > "$SCRATCH/k16c_arr_$comp.out" 2>"$SCRATCH/k16c_arr_$comp.mem"
-  K16C_ARRRC=$?
-  set -e
-  [ "$K16C_ARRRC" -eq 0 ] || fail "(K16c) arr_rebuild $comp interposer run exit $K16C_ARRRC"
-  eval "K16C_ARRM_$comp=\$(awk '/^MFL /{m=\$2} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
-  eval "K16C_ARRF_$comp=\$(awk '/^MFL /{m=\$3} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
-  eval "K16C_ARRL_$comp=\$(awk '/^MFL /{m=\$4} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
-  eval "K16C_ARRB_$comp=\$(awk '/^MFL /{m=\$5} END{print m}' "$SCRATCH/k16c_arr_$comp.mem")"
-done
-K16C_ARRP="$K16C_ARRM_p $K16C_ARRF_p $K16C_ARRL_p $K16C_ARRB_p"
-K16C_ARRC="$K16C_ARRM_c $K16C_ARRF_c $K16C_ARRL_c $K16C_ARRB_c"
-info "(K16c arr_rebuild) parent k14 MFL $K16C_ARRP; child k16 MFL $K16C_ARRC; no F011 or arr_rebuild closure claimed"
-if command -v valgrind >/dev/null 2>&1; then
-  set +e; ( ulimit -c 0; timeout 60 valgrind --leak-check=full --error-exitcode=99 "$SCRATCH/k16c_k14_select_probe_child" ) >/dev/null 2>"$SCRATCH/k16c_probe_child.vg"; k16cvg=$?; set -e
-  [ "$k16cvg" -eq 0 ] || fail "(K16c) compiled probe Valgrind failed rc=$k16cvg"
-  grep -q 'ERROR SUMMARY: 0 errors from 0 contexts' "$SCRATCH/k16c_probe_child.vg" || fail "(K16c) probe Valgrind missing zero summary"
-  ! grep -qE 'Invalid (read|write)|definitely lost: [1-9]|indirectly lost: [1-9]' "$SCRATCH/k16c_probe_child.vg" || fail "(K16c) probe Valgrind unclean"
-  set +e
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k16c_p" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_vgp.clif" 2>"$SCRATCH/k16c_vgp.log"; k16cvgp=$?
-  ( ulimit -c 0; timeout 60 valgrind --leak-check=no "$SCRATCH/k16c_c" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_vgc.clif" 2>"$SCRATCH/k16c_vgc.log"; k16cvgc=$?
-  set -e
-  [ "$k16cvgp" -eq 0 ] && [ "$k16cvgc" -eq 0 ] || fail "(K16c) compiler binary Valgrind run failed"
-  psum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgp.log" | head -1)
-  csum=$(grep -o 'ERROR SUMMARY: [0-9]* errors from [0-9]* contexts' "$SCRATCH/k16c_vgc.log" | head -1)
-  k16c_host_skip_check() {
-    if [ "$1" = "ERROR SUMMARY: 21 errors from 5 contexts" ] && [ "$2" = "ERROR SUMMARY: 0 errors from 0 contexts" ]; then return 0; fi
-    echo "K16C COMPILER HOST SKIP FAIL: parent=$1 child=$2" >&2; return 1
-  }
-  k16c_host_skip_check "$psum" "$csum" || fail "(K16c) compiler host skip counts differ: parent=$psum child=$csum"
-  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 22 errors from 5 contexts" > "$SCRATCH/k16c_vg_fault1.out" 2>&1; then fail "(K16c fault valgrind_host_skip_error) +1 error accepted"; fi
-  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault1.out" || fail "(K16c fault valgrind_host_skip_error) missing diagnostic"
-  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 6 contexts" > "$SCRATCH/k16c_vg_fault2.out" 2>&1; then fail "(K16c fault valgrind_host_skip_context) +1 context accepted"; fi
-  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault2.out" || fail "(K16c fault valgrind_host_skip_context) missing diagnostic"
-  if k16c_host_skip_check "ERROR SUMMARY: 21 errors from 5 contexts" "ERROR SUMMARY: 21 errors from 5 contexts" > "$SCRATCH/k16c_vg_fault3.out" 2>&1; then fail "(K16c fault valgrind_reverted_child) nonzero child count accepted"; fi
-  grep -Fq 'K16C COMPILER HOST SKIP FAIL:' "$SCRATCH/k16c_vg_fault3.out" || fail "(K16c fault valgrind_reverted_child) missing diagnostic"
-  info "(K16c compiler-binary host skip) parent k14 reports $psum historical 21 errors from 5 contexts, child k22 reports $csum clean on the k14 probe; +1 error/+1 context faults and reverted-fix child rejected; compiled probe arm clean"
-else
-  info "(K16c Valgrind skip) valgrind not installed"
-fi
-k16c_interp() { # $1 compiler $2 tag
-  local comp=$1 tag=$2 ec
-  set +e
-  ( ulimit -c 0; ulimit -v 4000000; timeout 60 env LD_PRELOAD="$SCRATCH/k16b_mc.so" "$comp" -I "$REPO/stdlib/lib" -I "$REPO/current/lib" "$REPO/current/test/k14_select_probe.talma" ) > "$SCRATCH/k16c_${tag}.iclf" 2>"$SCRATCH/k16c_${tag}.mem"; ec=$?
-  set -e
-  [ "$ec" -eq 0 ] && [ -s "$SCRATCH/k16c_${tag}.iclf" ] || fail "(K16c) interposer compile $tag failed"
-  K16C_IM=$(awk '/^MFL /{m=$2} END{print m}' "$SCRATCH/k16c_${tag}.mem")
-  K16C_IF=$(awk '/^MFL /{m=$3} END{print m}' "$SCRATCH/k16c_${tag}.mem")
-  K16C_IL=$(awk '/^MFL /{m=$4} END{print m}' "$SCRATCH/k16c_${tag}.mem")
-  K16C_IB=$(awk '/^MFL /{m=$5} END{print m}' "$SCRATCH/k16c_${tag}.mem")
-}
-k16c_interp "$SCRATCH/k16c_p" pinterp
-K16C_PM=$K16C_IM; K16C_PF=$K16C_IF; K16C_PL=$K16C_IL; K16C_PB=$K16C_IB
-k16c_interp "$SCRATCH/k16c_c" cinterp
-info "(K16c) probe compile interposer parent k14 $K16C_PM/$K16C_PF/$K16C_PL/$K16C_PB child k16 $K16C_IM/$K16C_IF/$K16C_IL/$K16C_IB recorded"
-k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_parent.clif" "k16c_exact_positive" || fail "(K16c) inherited exact identity positive failed"
-cp "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_exact_fault.clif"; printf '\n' >> "$SCRATCH/k16c_exact_fault.clif"
-if k11_exact_clif_check "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_exact_fault.clif" "k16c_exact_fault" > "$SCRATCH/k16c_exact_fault.out" 2>&1; then fail "(K16c fault exact_identity) guard accepted byte-changed CLIF"; fi
-grep -Fq 'K11 EXACT CLIF IDENTITY FAIL' "$SCRATCH/k16c_exact_fault.out" || fail "(K16c fault exact_identity) missing diagnostic"
-k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" sumTo "k16c_block_positive" || fail "(K16c) inherited block equality positive failed"
-python3 - "$SCRATCH/k9c_child.clif" "$SCRATCH/k16c_block_fault.clif" <<'PYK16CB'
-import pathlib, re, sys
-src, dst = sys.argv[1], sys.argv[2]
-text = pathlib.Path(src).read_text()
-m = re.search(r'function %(?:[^\n]*\$\$)?sumTo\([^\n]*\)[^\n]*\{.*?\n\}', text, re.S)
-assert m
-blk = m.group(0)
-pathlib.Path(dst).write_text(text[:m.start()] + blk[:-2] + '\n;fault\n}' + text[m.end():])
-PYK16CB
-if k11_block_equal "$SCRATCH/k9c_parent.clif" "$SCRATCH/k16c_block_fault.clif" sumTo "k16c_block_fault" > "$SCRATCH/k16c_block_fault.out" 2>&1; then fail "(K16c fault block_equal) guard accepted changed sumTo block"; fi
-grep -Fq 'K11 BLOCK EQUAL FAIL' "$SCRATCH/k16c_block_fault.out" || fail "(K16c fault block_equal) missing diagnostic"
-k11_semantic_parity_clif "$SCRATCH/k9c_parent.clif" "$SCRATCH/k9c_child.clif" k16c_sem_positive || fail "(K16c) inherited semantic parity positive failed"
-printf '(defn main () i32 0)\n' > "$SCRATCH/k16c_sem_0.talma"
-printf '(defn main () i32 1)\n' > "$SCRATCH/k16c_sem_1.talma"
-"$SCRATCH/k16c_c" < "$SCRATCH/k16c_sem_0.talma" > "$SCRATCH/k16c_sem_0.clif" 2>/dev/null || fail "(K16c fault semantic parity) compile exit0 fixture"
-"$SCRATCH/k16c_c" < "$SCRATCH/k16c_sem_1.talma" > "$SCRATCH/k16c_sem_1.clif" 2>/dev/null || fail "(K16c fault semantic parity) compile exit1 fixture"
-if k11_semantic_parity_clif "$SCRATCH/k16c_sem_0.clif" "$SCRATCH/k16c_sem_1.clif" k16c_sem_fault > "$SCRATCH/k16c_sem_fault.out" 2>&1; then fail "(K16c fault semantic_parity) guard accepted differing exit behavior"; fi
-grep -Fq 'K11 SEMANTIC PARITY FAIL' "$SCRATCH/k16c_sem_fault.out" || fail "(K16c fault semantic_parity) missing diagnostic"
-policy_cache_cat "compiler_benchmark_policy.py" > "$SCRATCH/k16c_benchpol.out" 2>&1 || fail "(K16c) compiler benchmark policy failed"
-grep -Fq 'COMPILER BENCHMARK POLICY OK:' "$SCRATCH/k16c_benchpol.out" || fail "(K16c) compiler benchmark policy output differs"
-info "(K16c) inherited k14/k13/k12/k11/k10/k9/k8 probes and five workloads parent/child output parity; arr_rebuild parent $K16C_ARRP child $K16C_ARRC; compiled probe Valgrind clean; interposer parent $K16C_PM/$K16C_PF/$K16C_PL/$K16C_PB child $K16C_IM/$K16C_IF/$K16C_IL/$K16C_IB; exact/block/semantic parity positive and fault arms rejected; compiler benchmark policy ok with parent/child deltas within 10% margin"
-ok
 
 run_k16d_par_job() {
 step "(K16d) findings/docs/root/milestone/progress/workload/license policies positive and fire-on-fault arms"
@@ -35092,129 +36049,6 @@ grep -Fq 'K17 K16 PIN FAIL' "$SCRATCH/k17a_k16_pin_fault.out" || fail "(K17a fau
 info "(K17a) retained talma_k16 copy identity 56/56 and pins 56/56; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54/k16 56; current exact 76-file list; seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B; clif_B == clif_C == current/frozen.clif; compiler copy identity 20/20 with tiers/talma_k16; all eight stdlib hashes unchanged; compiler and workload --check ok; ten fault arms rejected ok"
 ok
 
-step "(K17b) instruction-cost policy positive, script syntax/help, stub-perf self-test, fire-on-fault arms"
-policy_cache_cat "instruction_cost_policy.py" > "$SCRATCH/k17b_policy.out" 2>&1 || fail "(K17b) instruction cost policy failed: $(cat "$SCRATCH/k17b_policy.out")"
-grep -Fq 'INSTRUCTION COST POLICY OK:' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy output differs"
-grep -Fq 'no_threshold=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy threshold guard missing"
-grep -Fq 'no_ci_timing=ok' "$SCRATCH/k17b_policy.out" || fail "(K17b) instruction cost policy CI timing guard missing"
-python3 -B - "$REPO/current/test/perf_instructions.py" > "$SCRATCH/k17b_syntax.out" 2>&1 <<'PYK17SYN'
-import ast, pathlib, sys
-ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])
-PYK17SYN
-python3 -B "$REPO/current/test/perf_instructions.py" --help > "$SCRATCH/k17b_help.out" 2>&1 || fail "(K17b) perf_instructions.py --help failed"
-grep -Fq 'usage: perf_instructions.py' "$SCRATCH/k17b_help.out" || fail "(K17b) help output differs"
-grep -Fq -- '--self-test' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --self-test"
-grep -Fq -- '--perf-bin' "$SCRATCH/k17b_help.out" || fail "(K17b) help missing --perf-bin"
-python3 -B "$REPO/current/test/perf_instructions.py" --self-test > "$SCRATCH/k17b_selftest.out" 2>&1 || fail "(K17b) self-test failed: $(cat "$SCRATCH/k17b_selftest.out")"
-grep -Fq 'SELF-TEST OK:' "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test output differs"
-for tok in 'parse=ok' 'single_event=ok' 'lc_all=C' 'warmup=2' 'interleave=old,new,control_a,control_b' 'spread=ok' 'control=ok' 'fixed_input=ok' 'include=ok' 'clif_equality=ok' 'determinism_fault=rejected' 'context_fields=ok'; do
-  grep -Fq "$tok" "$SCRATCH/k17b_selftest.out" || fail "(K17b) self-test missing token $tok"
-done
-rm -rf "$SCRATCH/k17b_base"; mkdir -p "$SCRATCH/k17b_base/current/test"
-cp "$REPO/current/INSTRUCTION_COST.md" "$SCRATCH/k17b_base/current/INSTRUCTION_COST.md"
-cp "$REPO/current/test/perf_instructions.py" "$SCRATCH/k17b_base/current/test/perf_instructions.py"
-k17bfaults=0
-k17b_make() { local name=$1; rm -rf "$SCRATCH/k17b_$name"; cp -a "$SCRATCH/k17b_base" "$SCRATCH/k17b_$name"; }
-k17b_reject() { # $1 name $2 expected diagnostic
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/instruction_cost_policy.py" --root "$SCRATCH/k17b_$name" > "$SCRATCH/k17b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K17b fault $name) instruction cost policy passed mutated tree"
-  grep -Fq 'INSTRUCTION COST POLICY FAIL' "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k17b_$name.out" || fail "(K17b fault $name) missing expected diagnostic: $expect"
-  info "(K17b fault $name) $(head -1 "$SCRATCH/k17b_$name.out")"
-  k17bfaults=$((k17bfaults+1))
-}
-k17b_make missing_warmup
-python3 - "$SCRATCH/k17b_missing_warmup/current/test/perf_instructions.py" <<'PYK17B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-assert 'warmup_{side}' in s
-p.write_text(s.replace('warmup_{side}', 'warm_step_{side}', 1), encoding='utf-8')
-PYK17B1
-k17b_reject missing_warmup 'missing required token: warmup_{side}'
-k17b_make non_interleaved_order
-python3 - "$SCRATCH/k17b_non_interleaved_order/current/test/perf_instructions.py" <<'PYK17B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='                ("old", old_bin),\n                ("new", new_bin),'
-new='                ("new", new_bin),\n                ("old", old_bin),'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B2
-k17b_reject non_interleaved_order 'missing interleaved old,new,control_a,control_b block'
-k17b_make scaled_output_accepted
-python3 - "$SCRATCH/k17b_scaled_output_accepted/current/test/perf_instructions.py" <<'PYK17B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='    if "%" in text:\n        raise InstrumentError("perf output carries a scaling percentage")'
-new='    if False:\n        pass'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B3
-k17b_reject scaled_output_accepted 'missing required token: if "%" in text:'
-k17b_make multi_event_accepted
-python3 - "$SCRATCH/k17b_multi_event_accepted/current/test/perf_instructions.py" <<'PYK17B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='    if len(events) != 1:\n        raise InstrumentError(\n            f"expected one single-event line, got {len(events)}"\n        )'
-new='    if False:\n        pass'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B4
-k17b_reject multi_event_accepted 'missing required token: if len(events) != 1:'
-k17b_make wall_used_as_count
-python3 - "$SCRATCH/k17b_wall_used_as_count/current/test/perf_instructions.py" <<'PYK17B5'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='    count = parse_perf_output(perf_text)'
-new='    count = max(1, int(parse_time_v(time_file)[0] * 1000000))'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B5
-k17b_reject wall_used_as_count 'missing required token: count = parse_perf_output(perf_text)'
-k17b_make missing_determinism_check
-python3 - "$SCRATCH/k17b_missing_determinism_check/current/test/perf_instructions.py" <<'PYK17B6'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='            clif[side] = check_determinism(all_runs[side], side)'
-new='            clif[side] = (0, "0" * 64)'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B6
-k17b_reject missing_determinism_check 'missing required token: check_determinism(all_runs[side], side)'
-k17b_make missing_clif_equality_check
-python3 - "$SCRATCH/k17b_missing_clif_equality_check/current/test/perf_instructions.py" <<'PYK17B7'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='        clif_equal = clif["old"] == clif["new"]'
-new='        clif_equal = True'
-assert old in s
-p.write_text(s.replace(old,new,1), encoding='utf-8')
-PYK17B7
-k17b_reject missing_clif_equality_check 'missing required token: clif_equal = clif["old"] == clif["new"]'
-k17b_make missing_same_binary_control
-python3 - "$SCRATCH/k17b_missing_same_binary_control/current/test/perf_instructions.py" <<'PYK17B8'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='        control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
-new='        control_spread = 0.0'
-assert old in s
-s=s.replace(old,new,1)
-s=s.replace('                ("control_a", new_bin),\n                ("control_b", new_bin),\n','')
-p.write_text(s, encoding='utf-8')
-PYK17B8
-k17b_reject missing_same_binary_control 'missing required token: control_spread = max(stats["control_a"]["spread"], stats["control_b"]["spread"])'
-k17b_make numeric_timing_threshold
-printf '\nTiming threshold: fail when instructions:u delta exceeds 0.1%%.\n' >> "$SCRATCH/k17b_numeric_timing_threshold/current/INSTRUCTION_COST.md"
-k17b_reject numeric_timing_threshold 'carries a numeric timing threshold'
-k17b_make ci_enforces_timing_rule
-printf '\nCI enforces a timing rule on instructions:u.\n' >> "$SCRATCH/k17b_ci_enforces_timing_rule/current/INSTRUCTION_COST.md"
-k17b_reject ci_enforces_timing_rule 'claims CI enforces a timing rule'
-[ "$k17bfaults" -eq 10 ] || fail "(K17b) fault count is $k17bfaults expected 10"
-info "(K17b) instruction cost policy positive; script syntax and help ok; stub-perf self-test ok; 10 fire-on-fault arms rejected ok"
-ok
 
 step "(K17c) perf-unavailable skip path, local k16 parent/child measurement, preserved Valgrind pins"
 PYBIN=$(command -v python3)
@@ -35671,114 +36505,6 @@ grep -Fq 'K18 K17 PIN FAIL' "$SCRATCH/k18a_k17_pin_fault.out" || fail "(K18a fau
 info "(K18a) retained talma_k17 copy identity 59/59 and pins 59/59; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54/k16 56/k17 59; current exact 76-file list; seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B; clif_B == clif_C == current/frozen.clif; compiler copy identity 20/20 with tiers/talma_k17; all eight stdlib hashes unchanged; compiler and workload --check ok; ten fault arms rejected ok"
 ok
 
-step "(K18b) buffer-release proposal policy positive, before-failing k17 state, fire-on-fault arms"
-policy_cache_cat "buffer_release_policy.py" > "$SCRATCH/k18b_policy.out" 2>&1 || fail "(K18b) buffer release policy failed: $(cat "$SCRATCH/k18b_policy.out")"
-grep -Fq 'BUFFER RELEASE POLICY OK:' "$SCRATCH/k18b_policy.out" || fail "(K18b) buffer release policy output differs"
-[ ! -e "$REPO/tiers/talma_k17/BUFFER_RELEASE_PROPOSAL.md" ] || fail "(K18b before-failing) retained tiers/talma_k17 has a proposal record"
-rm -rf "$SCRATCH/k18b_base"; mkdir -p "$SCRATCH/k18b_base/current" "$SCRATCH/k18b_base/docs"
-cp "$REPO/current/BUFFER_RELEASE_PROPOSAL.md" "$SCRATCH/k18b_base/current/BUFFER_RELEASE_PROPOSAL.md"
-cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k18b_base/docs/FINDINGS.md"
-cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k18b_base/docs/PERFORMANCE_MILESTONE.md"
-rm -rf "$SCRATCH/k18b_k17_rows"; cp -a "$SCRATCH/k18b_base" "$SCRATCH/k18b_k17_rows"
-python3 - "$SCRATCH/k18b_k17_rows/docs/FINDINGS.md" <<'PYK18BK17'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-hdr=next([c.strip() for c in l.strip().strip('|').split('|')] for l in lines if l.startswith('|') and 'id' in l and 'closure criterion' in l)
-ci=hdr.index('closure criterion'); out=[]; found=0
-for l in lines:
-    if l.startswith('| F049 |') or l.startswith('| F070 |'):
-        found+=1; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[ci]=c[ci].replace('current/BUFFER_RELEASE_PROPOSAL.md','current/OLD_PROPOSAL.md')
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found==2
-p.write_text(''.join(out),encoding='utf-8')
-PYK18BK17
-set +e; python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k18b_k17_rows" > "$SCRATCH/k18b_k17_rows.out" 2>&1; k18bk17=$?; set -e
-[ "$k18bk17" -ne 0 ] || fail "(K18b before-failing) policy accepted k17-style F049/F070 rows without proposal pointer"
-grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k18b_k17_rows.out" || fail "(K18b before-failing) missing diagnostic"
-info "(K18b before-failing) retained tiers/talma_k17 has no proposal record and k17-style F049/F070 rows lack the proposal pointer"
-k18bfaults=0
-k18b_make() { local name=$1; rm -rf "$SCRATCH/k18b_$name"; cp -a "$SCRATCH/k18b_base" "$SCRATCH/k18b_$name"; }
-k18b_reject() { # $1 name $2 expected diagnostic
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k18b_$name" > "$SCRATCH/k18b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K18b fault $name) policy passed mutated tree"
-  grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k18b_$name.out" || fail "(K18b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k18b_$name.out" || fail "(K18b fault $name) missing expected diagnostic: $expect"
-  info "(K18b fault $name) $(head -1 "$SCRATCH/k18b_$name.out")"
-  k18bfaults=$((k18bfaults+1))
-}
-k18b_make missing_proposal
-rm -f "$SCRATCH/k18b_missing_proposal/current/BUFFER_RELEASE_PROPOSAL.md"
-k18b_reject missing_proposal 'missing proposal record'
-k18b_make dropped_attribution_class
-python3 - "$SCRATCH/k18b_dropped_attribution_class/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[l for l in lines if not l.startswith('| 32 | 723783 |')]
-assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
-PYK18B1
-k18b_reject dropped_attribution_class 'size-class row count'
-k18b_make altered_baseline_number
-python3 - "$SCRATCH/k18b_altered_baseline_number/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-assert 'malloc=2468649' in s
-p.write_text(s.replace('malloc=2468649','malloc=2468650',1),encoding='utf-8')
-PYK18B2
-k18b_reject altered_baseline_number 'missing required token: malloc=2468649'
-k18b_make missing_candidate
-python3 - "$SCRATCH/k18b_missing_candidate/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B3'
-import pathlib, sys, re
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='### Candidate 1: free old backing blocks in bufGrow and listGrow'
-assert old in s
-s=s.replace(old,'### Removed candidate: old backing',1)
-p.write_text(s,encoding='utf-8')
-PYK18B3
-k18b_reject missing_candidate 'missing required token: free old backing blocks in bufGrow and listGrow'
-k18b_make missing_falsifier
-python3 - "$SCRATCH/k18b_missing_falsifier/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='Falsifier: a sound instrument run'
-assert old in s
-p.write_text(s.replace(old,'Removed: a sound instrument run',1),encoding='utf-8')
-PYK18B4
-k18b_reject missing_falsifier 'missing required token: Falsifier: a sound instrument run'
-k18b_make false_met_claim
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k18b_false_met_claim/current/BUFFER_RELEASE_PROPOSAL.md"
-k18b_reject false_met_claim 'positive T-C3/T-C4 met claim'
-k18b_make changed_target_table
-python3 - "$SCRATCH/k18b_changed_target_table/docs/PERFORMANCE_MILESTONE.md" <<'PYK18B5'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| T-C3 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[3]='live at or below 999'
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found
-p.write_text(''.join(out),encoding='utf-8')
-PYK18B5
-k18b_reject changed_target_table 'goal changed'
-k18b_make missing_decision_request
-python3 - "$SCRATCH/k18b_missing_decision_request/current/BUFFER_RELEASE_PROPOSAL.md" <<'PYK18B6'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-old='Decision request:'
-assert old in s
-p.write_text(s.replace(old,'Note:',1),encoding='utf-8')
-PYK18B6
-k18b_reject missing_decision_request 'missing required token: Decision request:'
-[ "$k18bfaults" -eq 8 ] || fail "(K18b) fault count is $k18bfaults expected 8"
-info "(K18b) buffer release proposal policy positive; retained k17 has no proposal record; k17-style F049/F070 rows rejected; 8 fire-on-fault arms rejected ok"
-ok
 
 step "(K18c) exit-heap attribution helper positive, partition/derived checks, determinism, Valgrind pins, output faults"
 ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" ) > "$SCRATCH/k18c_report1.txt" 2> "$SCRATCH/k18c_report1.err" || fail "(K18c) helper run failed: $(head -1 "$SCRATCH/k18c_report1.err")"
@@ -36216,182 +36942,6 @@ grep -Fq 'K19 K18 PIN FAIL' "$SCRATCH/k19a_k18_pin_fault.out" || fail "(K19a fau
 info "(K19a) retained talma_k18 copy identity 62/62 and pins 62/62; pins h1 27/h2 28/h3 29/k1 30/k2 35/k3 39/k4 40/k5 42/k6 44/k7 45/k8 47/k9 48/k10 49/k11 50/k12 51/k13 52/k14 54/k16 56/k17 59/k18 62; current exact 76-file list; seed/clif_B 1360245 bytes sha256 eb39e501...; clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B; clif_B == clif_C == current/frozen.clif; compiler copy identity 20/20 with tiers/talma_k18; all eight stdlib hashes unchanged; compiler and workload --check ok; eight fault arms rejected ok"
 ok
 
-step "(K19b) target revision policy positive, before-failing k18 active table state, carried F049/F070 rows, fire-on-fault arms"
-policy_cache_cat "multi_compile_policy.py" > "$SCRATCH/k19b_mcp.out" 2>&1 || fail "(K19b) multi-compile policy failed: $(cat "$SCRATCH/k19b_mcp.out")"
-grep -Fq 'MULTI_COMPILE POLICY OK:' "$SCRATCH/k19b_mcp.out" || fail "(K19b) multi-compile policy output differs"
-policy_cache_cat "findings_policy.py" > "$SCRATCH/k19b_find.out" 2>&1 || fail "(K19b) findings policy failed"
-grep -Fq 'FINDINGS POLICY OK: rows=79 sources=prereqs=51,compiler=25,closure=3' "$SCRATCH/k19b_find.out" || fail "(K19b) findings policy output differs"
-python3 -B - "$REPO/docs/FINDINGS.md" <<'PYK19BF'
-import pathlib, sys
-t = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
-for rid, src in (('F049','prereqs:7:49'), ('F070','compiler:7:19')):
-    line = next(l for l in t.splitlines() if l.startswith(f'| {rid} |'))
-    c = [x.strip() for x in line.strip().strip('|').split('|')]
-    assert c[5] == 'carried', (rid, c[5])
-    assert c[7] == src, (rid, c[7])
-    assert c[8].startswith('carried open debt for the long-lived cleanup objective'), (rid, c[8])
-    for tok in ('k1','k18','current/BUFFER_RELEASE_PROPOSAL.md','2468649','2468593','88864584','2467593','3600000','instrument limits','falsifier','decision request','T-C3','T-C4','not met','no target is marked met','current/test/multi_compile_driver.talma','current/test/multi_compile.py','current/MULTI_COMPILE_BASELINE.md'):
-        assert tok in c[6], (rid, tok)
-assert 'rows=79' in t and 'closure=3' in t
-PYK19BF
-rm -rf "$SCRATCH/k19b_old"; mkdir -p "$SCRATCH/k19b_old/docs" "$SCRATCH/k19b_old/current"
-for rel in docs/PERFORMANCE_MILESTONE.md docs/PERFORMANCE_BASELINE.md docs/FINDINGS.md current/MULTI_COMPILE_BASELINE.md current/BUFFER_RELEASE_PROPOSAL.md; do
-  mkdir -p "$SCRATCH/k19b_old/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k19b_old/$rel"
-done
-python3 - "$SCRATCH/k19b_old/docs/PERFORMANCE_MILESTONE.md" <<'PYK19BOLD'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| T-C3 |'):
-        found=True
-        out.append('| T-C3 | self-compile live count (allocation-drop gap) | live 3668293, malloc 3668348, free 55 | live at or below 1000 with malloc greater than free | measured live count above 1000 or malloc not greater than free under the protocol |\n')
-        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
-    else:
-        out.append(l)
-assert found
-p.write_text(''.join(out),encoding='utf-8')
-PYK19BOLD
-set +e; python3 -B "$REPO/current/test/multi_compile_policy.py" --root "$SCRATCH/k19b_old" > "$SCRATCH/k19b_old_mcp.out" 2>&1; k19bold=$?; set -e
-[ "$k19bold" -ne 0 ] || fail "(K19b before-failing) multi-compile policy accepted old k18 active table state"
-grep -Fq 'MULTI_COMPILE POLICY FAIL' "$SCRATCH/k19b_old_mcp.out" || fail "(K19b before-failing) missing multi-compile diagnostic"
-set +e; python3 -B "$REPO/current/test/buffer_release_policy.py" --root "$SCRATCH/k19b_old" > "$SCRATCH/k19b_old_buf.out" 2>&1; k19boldb=$?; set -e
-[ "$k19boldb" -ne 0 ] || fail "(K19b before-failing) buffer-release policy accepted old k18 active table state"
-grep -Fq 'BUFFER RELEASE POLICY FAIL' "$SCRATCH/k19b_old_buf.out" || fail "(K19b before-failing) missing buffer-release diagnostic"
-info "(K19b before-failing) old k18 active T-C3/T-C4 table state rejected by multi-compile and buffer-release policies"
-rm -rf "$SCRATCH/k19b_base"; mkdir -p "$SCRATCH/k19b_base/docs" "$SCRATCH/k19b_base/current"
-for rel in docs/PERFORMANCE_MILESTONE.md docs/FINDINGS.md current/MULTI_COMPILE_BASELINE.md current/BUFFER_RELEASE_PROPOSAL.md arcs/prereqs/ARC-CLOSURE.md arcs/compiler/ARC-CLOSURE.md; do
-  mkdir -p "$SCRATCH/k19b_base/$(dirname "$rel")"; cp -a "$REPO/$rel" "$SCRATCH/k19b_base/$rel"
-done
-k19bfaults=0
-k19b_make() { local name=$1; rm -rf "$SCRATCH/k19b_$name"; cp -a "$SCRATCH/k19b_base" "$SCRATCH/k19b_$name"; }
-k19b_reject() { # $1 name $2 policy path $3 expect
-  local name=$1 pol=$2 expect=$3
-  set +e
-  python3 -B "$pol" --root "$SCRATCH/k19b_$name" > "$SCRATCH/k19b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K19b fault $name) policy passed mutated tree"
-  grep -Fq -- "$expect" "$SCRATCH/k19b_$name.out" || fail "(K19b fault $name) missing diagnostic: $expect"
-  info "(K19b fault $name) $(head -1 "$SCRATCH/k19b_$name.out")"
-  k19bfaults=$((k19bfaults+1))
-}
-k19b_make active_t_c4_row
-python3 - "$SCRATCH/k19b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]
-for l in lines:
-    out.append(l)
-    if l.startswith('| T-C3 |'):
-        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
-p.write_text(''.join(out),encoding='utf-8')
-PYK19B1
-k19b_reject active_t_c4_row "$REPO/current/test/multi_compile_policy.py" 'carries a T-C4 row'
-k19b_make old_t_c3_goal
-python3 - "$SCRATCH/k19b_old_t_c3_goal/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| T-C3 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[3]='live at or below 1000 with malloc greater than free'
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding='utf-8')
-PYK19B2
-k19b_reject old_t_c3_goal "$REPO/current/test/multi_compile_policy.py" 'comparison-and-goal cell differs'
-k19b_reject old_t_c3_goal "$REPO/current/test/buffer_release_policy.py" 'goal changed'
-k19b_make old_t_c3_falsifier
-python3 - "$SCRATCH/k19b_old_t_c3_falsifier/docs/PERFORMANCE_MILESTONE.md" <<'PYK19B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| T-C3 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[4]='measured live count above 1000 or malloc not greater than free under the protocol'
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding='utf-8')
-PYK19B3
-k19b_reject old_t_c3_falsifier "$REPO/current/test/multi_compile_policy.py" 'falsifier cell differs'
-k19b_reject old_t_c3_falsifier "$REPO/current/test/buffer_release_policy.py" 'falsifier changed'
-k19b_make false_t_c3_met_claim_milestone
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k19b_false_t_c3_met_claim_milestone/docs/PERFORMANCE_MILESTONE.md"
-k19b_reject false_t_c3_met_claim_milestone "$REPO/current/test/multi_compile_policy.py" 'positive T-C3 met claim'
-k19b_reject false_t_c3_met_claim_milestone "$REPO/current/test/buffer_release_policy.py" 'positive T-C3/T-C4 met claim'
-k19b_make false_t_c3_met_claim_findings
-python3 - "$SCRATCH/k19b_false_t_c3_met_claim_findings/docs/FINDINGS.md" <<'PYK19B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| F049 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[6]=c[6]+' T-C3 is met.'
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding='utf-8')
-PYK19B4
-k19b_reject false_t_c3_met_claim_findings "$REPO/current/test/findings_policy.py" 'positive T-C3 met claim'
-for pair in 'Derivation:|Basis:' 'Instrument:|Tooling:' 'Conditions:|Setup:' 'Falsifier:|Refutation:'; do
-    field=${pair%%|*}
-    repl=${pair#*|}
-    name="missing_revision_$(printf '%s' "$field" | tr -d ':' | tr 'A-Z' 'a-z')"
-    k19b_make "$name"
-    python3 - "$SCRATCH/k19b_$name/docs/PERFORMANCE_MILESTONE.md" "$field" "$repl" <<'PYK19B5'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-field, repl = sys.argv[2], sys.argv[3]
-assert field in s, field
-p.write_text(s.replace(field, repl, 1), encoding='utf-8')
-PYK19B5
-    k19b_reject "$name" "$REPO/current/test/multi_compile_policy.py" "missing required token: $field"
-done
-k19b_make missing_carried_field
-python3 - "$SCRATCH/k19b_missing_carried_field/docs/FINDINGS.md" <<'PYK19B6'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith('| F049 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        assert 'current/test/multi_compile.py' in c[6]
-        c[6]=c[6].replace('current/test/multi_compile.py','current/test/OLD.py')
-        l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding='utf-8')
-PYK19B6
-k19b_reject missing_carried_field "$REPO/current/test/multi_compile_policy.py" 'closure criterion missing token: current/test/multi_compile.py'
-k19b_make dropped_finding_row
-python3 - "$SCRATCH/k19b_dropped_finding_row/docs/FINDINGS.md" <<'PYK19B7'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[l for l in lines if not l.startswith('| F070 |')]
-assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
-PYK19B7
-k19b_reject dropped_finding_row "$REPO/current/test/multi_compile_policy.py" 'row count is 78 expected 79'
-for rid in F049 F070; do
-  name="reverted_${rid}_status"
-  k19b_make "$name"
-  python3 - "$SCRATCH/k19b_$name/docs/FINDINGS.md" "$rid" <<'PYK19B8'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); rid=sys.argv[2]
-lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[]; found=False
-for l in lines:
-    if l.startswith(f'| {rid} |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]
-        c[5]='resolved'; l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding='utf-8')
-PYK19B8
-  k19b_reject "$name" "$REPO/current/test/multi_compile_policy.py" 'expected carried'
-done
-[ "$k19bfaults" -eq 16 ] || fail "(K19b) fault count is $k19bfaults expected 16"
-info "(K19b) target revision policy positive; before-failing old k18 active table rejected by multi-compile and buffer-release policies; carried F049/F070 rows positive; $k19bfaults fault arms rejected ok"
-ok
 
 step "(K19c) multi-compile tool positive, baseline report validation, expected not-met outcome, and report fire-on-fault arms"
 python3 -B "$REPO/current/test/multi_compile.py" --root "$REPO" --out "$SCRATCH/k19c_report.txt" > "$SCRATCH/k19c_stdout.txt" 2> "$SCRATCH/k19c_run.err" || fail "(K19c) multi-compile tool failed: $(head -1 "$SCRATCH/k19c_run.err")"
@@ -36922,99 +37472,6 @@ k20afaults=$((k20afaults+1))
 info "(K20a) retained talma_k19 copy identity 67/67 and pins 67/67; current exact 84-file list; source allowlist 6 modules; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1360245 bytes sha256 eb39e501...; shared bootstrap clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B 1360245 bytes sha256 eb39e501... with clif_B == clif_C == current/frozen.clif; all eight stdlib hashes unchanged; compiler and workload --check ok; $k20afaults fault arms rejected ok"
 ok
 
-step "(K20b) growth policy positive, audit/allowlist/findings fault arms, growth fixture before/after/fault compiler/Valgrind"
-policy_cache_cat "k20_growth_policy.py" > "$SCRATCH/k20b_policy.out" 2>&1 || fail "(K20b) k20 growth policy failed: $(cat "$SCRATCH/k20b_policy.out")"
-grep -Fq 'K20 GROWTH POLICY OK:' "$SCRATCH/k20b_policy.out" || fail "(K20b) k20 growth policy output differs"
-rm -rf "$SCRATCH/k20b_base"; mkdir -p "$SCRATCH/k20b_base/tiers" "$SCRATCH/k20b_base/docs"
-cp -a "$REPO/current" "$SCRATCH/k20b_base/current"
-cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k20b_base/docs/FINDINGS.md"
-for d in "$REPO"/tiers/*; do
-  name=$(basename "$d")
-  [ "$name" = "talma_k19" ] && continue
-  [ "$name" = "talma_k22" ] && continue
-  ln -s "$d" "$SCRATCH/k20b_base/tiers/$name"
-done
-cp -a "$REPO/tiers/talma_k19" "$SCRATCH/k20b_base/tiers/talma_k19"
-cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k20b_base/tiers/talma_k22"
-k20bfaults=0
-k20b_make() { local name=$1; rm -rf "$SCRATCH/k20b_$name"; cp -a "$SCRATCH/k20b_base" "$SCRATCH/k20b_$name"; }
-k20b_reject() { # $1 name $2 expect
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/k20_growth_policy.py" --root "$SCRATCH/k20b_$name" > "$SCRATCH/k20b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K20b fault $name) k20 growth policy passed mutated tree"
-  grep -Fq 'K20 GROWTH POLICY FAIL' "$SCRATCH/k20b_$name.out" || fail "(K20b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k20b_$name.out" || fail "(K20b fault $name) missing expected diagnostic: $expect"
-  info "(K20b fault $name) $(head -1 "$SCRATCH/k20b_$name.out")"
-  k20bfaults=$((k20bfaults+1))
-}
-k20b_make missing_record_token
-python3 - "$SCRATCH/k20b_missing_record_token/current/OWNERSHIP_RELEASE.md" <<'PYK20B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '0 live-alias' in s
-p.write_text(s.replace('0 live-alias','1 live-alias',1),encoding="utf-8")
-PYK20B1
-k20b_reject missing_record_token 'missing required token: 0 live-alias'
-k20b_make false_met_claim
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k20b_false_met_claim/current/OWNERSHIP_RELEASE.md"
-k20b_reject false_met_claim 'positive T-C3 met claim'
-k20b_make missing_findings_token
-python3 - "$SCRATCH/k20b_missing_findings_token/docs/FINDINGS.md" <<'PYK20B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '2468146' in s
-p.write_text(s.replace('2468146','2468147'),encoding="utf-8")
-PYK20B2
-k20b_reject missing_findings_token 'closure criterion missing k20 token: 2468146'
-k20b_make reverted_f049_status
-python3 - "$SCRATCH/k20b_reverted_f049_status/docs/FINDINGS.md" <<'PYK20B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]; found=False
-for l in lines:
-    if l.startswith('| F049 |'):
-        found=True; c=[x.strip() for x in l.strip().strip('|').split('|')]; c[5]='resolved'; l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-assert found; p.write_text(''.join(out),encoding="utf-8")
-PYK20B3
-k20b_reject reverted_f049_status 'expected carried'
-k20b_make changed_translator_source
-printf '\n' >> "$SCRATCH/k20b_changed_translator_source/tiers/talma_k22/lib/cmp/emit.talma"
-k20b_reject changed_translator_source 'k22 source allowlist changed files'
-k20b_make reverted_base
-cp "$REPO/tiers/talma_k19/lib/cmp/base.talma" "$SCRATCH/k20b_reverted_base/tiers/talma_k22/lib/cmp/base.talma"
-k20b_reject reverted_base 'base.talma free-old site count is not 2'
-k20b_make cap0_fixture
-printf '\n(bufNew 0)\n' >> "$SCRATCH/k20b_cap0_fixture/current/test/k20_growth_ownership.talma"
-k20b_reject cap0_fixture 'growth fixture uses cap-0 growth'
-k20b_make changed_protocol
-python3 - "$SCRATCH/k20b_changed_protocol/current/OWNERSHIP_RELEASE.md" <<'PYK20B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert 'clif_A == clif_B == clif_C == current/frozen.clif' in s
-p.write_text(s.replace('clif_A == clif_B == clif_C == current/frozen.clif','clif_A != clif_B',1),encoding="utf-8")
-PYK20B4
-k20b_reject changed_protocol 'missing required token: clif_A == clif_B == clif_C == current/frozen.clif'
-[ "$k20bfaults" -eq 8 ] || fail "(K20b) fault count is $k20bfaults expected 8"
-( cd "$REPO" && python3 -B current/test/k20_growth_release.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --expect-fail ) > "$SCRATCH/k20b_parent.out" 2>"$SCRATCH/k20b_parent.err" || fail "(K20b) parent growth release run failed: $(head -1 "$SCRATCH/k20b_parent.err")"
-grep -Fq 'K20 GROWTH RELEASE OK:' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release output missing OK"
-grep -Fq 'mode=expect-fail' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release mode differs"
-grep -Fq 'observed_frees=0' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release did not fail release assertion with free=0"
-grep -Fq 'assertion=failed-as-expected' "$SCRATCH/k20b_parent.out" || fail "(K20b) parent growth release assertion status differs"
-( cd "$REPO" && python3 -B current/test/k20_growth_release.py --root "$PWD" --seed current/frozen.clif --lib current/lib --expect-pass ) > "$SCRATCH/k20b_child.out" 2>"$SCRATCH/k20b_child.err" || fail "(K20b) child growth release run failed: $(head -1 "$SCRATCH/k20b_child.err")"
-grep -Fq 'K20 GROWTH RELEASE OK:' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release output missing OK"
-grep -Fq 'mode=expect-pass' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release mode differs"
-grep -Fq 'observed_frees=12' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release freed count differs"
-grep -Fq 'assertion=passed' "$SCRATCH/k20b_child.out" || fail "(K20b) child growth release assertion did not pass"
-grep -Fq 'fault_compiler_observed_frees=0' "$SCRATCH/k20b_child.out" || fail "(K20b) fault compiler observed free count differs"
-grep -Fq 'fault_assertion=failed-as-expected' "$SCRATCH/k20b_child.out" || fail "(K20b) fault compiler assertion status differs"
-grep -Eq '^VALGRIND status=(ran .*errors=0 contexts=0|skip .*reason=)' "$SCRATCH/k20b_child.out" || fail "(K20b) child fixture Valgrind result or named skip missing"
-if grep -q '^VALGRIND status=ran' "$SCRATCH/k20b_child.out"; then
-  grep -Fq 'invalid_access=none' "$SCRATCH/k20b_child.out" || fail "(K20b) child fixture Valgrind reported invalid access"
-fi
-info "(K20b) K20 GROWTH POLICY OK; 8 audit/allowlist/findings policy faults rejected; parent release assertion fails free=0; child release assertion passes free=12 live=14; fault compiler free=0 fails; Valgrind fixture clean or named skip"
-ok
 
 export TALMA_HEAP_CACHE_DIR="$SCRATCH/heap_cache"
 export TALMA_MC_CACHE_DIR="$SCRATCH/mc_cache"
@@ -38098,351 +38555,8 @@ k23afaults=$((k23afaults+1))
 info "(K23a) retained talma_k22 copy identity 76/76 and pins 76/76 and retained k23 identity/pins; retained tiers 79; current exact 84-file list; 18 lib/cmp modules, 19 compiler source files; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1360245 bytes sha256 eb39e501...; shared bootstrap clif_A 1362782 bytes sha256 fbfbd1d6... != clif_B with clif_B == clif_C == current/frozen.clif; $k23afaults fault arms rejected ok"
 ok
 
-step "(K21b) release lifetime/policy positive and fire-on-fault arms"
-policy_cache_cat "k21_release_policy.py" > "$SCRATCH/k21b_policy.out" 2>&1 || fail "(K21b) k21 release policy failed: $(cat "$SCRATCH/k21b_policy.out")"
-grep -Fq 'K21 RELEASE POLICY OK:' "$SCRATCH/k21b_policy.out" || fail "(K21b) k21 release policy output differs"
-rm -rf "$SCRATCH/k21b_base"; mkdir -p "$SCRATCH/k21b_base/docs" "$SCRATCH/k21b_base/tiers"
-cp -a "$REPO/current" "$SCRATCH/k21b_base/current"
-cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k21b_base/docs/FINDINGS.md"
-cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k21b_base/docs/PERFORMANCE_MILESTONE.md"
-for d in "$REPO"/tiers/*; do
-  name=$(basename "$d")
-  [ "$name" = "talma_k20" ] && continue
-  [ "$name" = "talma_k21" ] && continue
-  [ "$name" = "talma_k22" ] && continue
-  ln -s "$d" "$SCRATCH/k21b_base/tiers/$name"
-done
-cp -a "$REPO/tiers/talma_k20" "$SCRATCH/k21b_base/tiers/talma_k20"
-cp -a "$REPO/tiers/talma_k21" "$SCRATCH/k21b_base/tiers/talma_k21"
-cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k21b_base/tiers/talma_k22"
-k21bfaults=0
-k21b_make() { local name=$1; rm -rf "$SCRATCH/k21b_$name"; cp -a "$SCRATCH/k21b_base" "$SCRATCH/k21b_$name"; }
-k21b_reject() { # $1 name $2 expect
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/k21_release_policy.py" --root "$SCRATCH/k21b_$name" > "$SCRATCH/k21b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K21b fault $name) k21 release policy passed mutated tree"
-  grep -Fq 'K21 RELEASE POLICY FAIL' "$SCRATCH/k21b_$name.out" || fail "(K21b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k21b_$name.out" || fail "(K21b fault $name) missing expected diagnostic: $expect"
-  info "(K21b fault $name) $(head -1 "$SCRATCH/k21b_$name.out")"
-  k21bfaults=$((k21bfaults+1))
-}
-k21b_make missing_record_token
-python3 - "$SCRATCH/k21b_missing_record_token/current/OWNERSHIP_RELEASE.md" <<'PYK21B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '26 blocks' in s
-p.write_text(s.replace('26 blocks','27 blocks'),encoding="utf-8")
-PYK21B1
-k21b_reject missing_record_token 'missing required token: 26 blocks'
-k21b_make false_met_claim
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k21b_false_met_claim/current/OWNERSHIP_RELEASE.md"
-k21b_reject false_met_claim 'positive T-C3 met claim'
-k21b_make changed_allowed_source
-printf '\n' >> "$SCRATCH/k21b_changed_allowed_source/tiers/talma_k21/lib/cmp/emit.talma"
-k21b_reject changed_allowed_source 'k21 compiler source allowlist changed files'
-k21b_make reverted_changed_source
-cp "$REPO/tiers/talma_k20/lib/cmp/loader.talma" "$SCRATCH/k21b_reverted_changed_source/tiers/talma_k21/lib/cmp/loader.talma"
-k21b_reject reverted_changed_source 'k21 compiler source allowlist changed files'
-k21b_make missing_lifetime_token
-python3 - "$SCRATCH/k21b_missing_lifetime_token/current/OWNERSHIP_RELEASE.md" <<'PYK21B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert 'No escaping pointer:' in s
-p.write_text(s.replace('No escaping pointer:','No escape pointer:'),encoding="utf-8")
-PYK21B2
-k21b_reject missing_lifetime_token 'missing required token: No escaping pointer:'
-k21b_make missing_readallgo_free
-python3 - "$SCRATCH/k21b_missing_readallgo_free/tiers/talma_k21/lib/cmp/base.talma" <<'PYK21B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '(let _ (free buf)' in s
-p.write_text(s.replace('(let _ (free buf)','(let _ 0',1),encoding="utf-8")
-PYK21B3
-k21b_reject missing_readallgo_free 'readAllGo growth free site count is not 1'
-k21b_make missing_helper_export
-python3 - "$SCRATCH/k21b_missing_helper_export/tiers/talma_k21/lib/cmp/loader.talma" <<'PYK21B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-old='(export mlLoadProgram mlFreeOutputBuffer mlFreeSourceBuffers)'
-assert old in s
-p.write_text(s.replace(old,'(export mlLoadProgram)',1),encoding="utf-8")
-PYK21B4
-k21b_reject missing_helper_export 'loader.talma missing release token'
-k21b_make missing_findings_k21_token
-python3 - "$SCRATCH/k21b_missing_findings_k21_token/docs/FINDINGS.md" <<'PYK21B5'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '2474395' in s
-p.write_text(s.replace('2474395','2474396'),encoding="utf-8")
-PYK21B5
-k21b_reject missing_findings_k21_token 'closure criterion missing k21 token: 2474395'
-k21b_make changed_seed_byte
-printf '\n' >> "$SCRATCH/k21b_changed_seed_byte/tiers/talma_k21/frozen.clif"
-k21b_reject changed_seed_byte 'k21 seed size'
-k21b_make extra_current_file
-printf 'extra\n' > "$SCRATCH/k21b_extra_current_file/tiers/talma_k22/extra.txt"
-k21b_reject extra_current_file 'retained tiers/talma_k22 file count is 77 expected 76'
-k21b_make missing_runner
-rm -f "$SCRATCH/k21b_missing_runner/tiers/talma_k22/test/k21_release.py"
-k21b_reject missing_runner 'retained tiers/talma_k22 file count is 75 expected 76'
-k21b_make active_t_c4_row
-python3 - "$SCRATCH/k21b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK21B6'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
-out=[]
-for l in lines:
-    out.append(l)
-    if l.startswith('| T-C3 |'):
-        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
-p.write_text(''.join(out),encoding="utf-8")
-PYK21B6
-k21b_reject active_t_c4_row 'milestone active target table carries a T-C4 row'
-[ "$k21bfaults" -eq 12 ] || fail "(K21b) fault count is $k21bfaults expected 12"
-info "(K21b) K21 RELEASE POLICY OK; 12 lifetime/allowlist/findings/milestone fault arms rejected ok"
-ok
 
-step "(K22b) invalid-read policy positive and fire-on-fault arms"
-policy_cache_cat "k22_valgrind_policy.py" > "$SCRATCH/k22b_policy.out" 2>&1 || fail "(K22b) k22 policy failed: $(cat "$SCRATCH/k22b_policy.out")"
-grep -Fq 'K22 INVALID READ POLICY OK:' "$SCRATCH/k22b_policy.out" || fail "(K22b) k22 policy output differs"
-rm -rf "$SCRATCH/k22b_base"; mkdir -p "$SCRATCH/k22b_base/docs" "$SCRATCH/k22b_base/archive" "$SCRATCH/k22b_base/tiers"
-cp -a "$REPO/current" "$SCRATCH/k22b_base/current"
-for rel in README.md BENCHMARKS.md archive/README.md docs/ARCHITECTURE.md docs/INDEX.md docs/START_HERE.md docs/TIERS.md docs/TOOL_LANGUAGE_PLAN.md docs/PERFORMANCE_DISCIPLINE.md docs/FINDINGS.md docs/PERFORMANCE_MILESTONE.md; do
-  cp "$REPO/$rel" "$SCRATCH/k22b_base/$rel"
-done
-for d in "$REPO"/tiers/*; do
-  name=$(basename "$d")
-  [ "$name" = "talma_k21" ] && continue
-  [ "$name" = "talma_k22" ] && continue
-  ln -s "$d" "$SCRATCH/k22b_base/tiers/$name"
-done
-cp -a "$REPO/tiers/talma_k21" "$SCRATCH/k22b_base/tiers/talma_k21"
-cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k22b_base/tiers/talma_k22"
-k22bfaults=0
-k22b_make() { local name=$1; rm -rf "$SCRATCH/k22b_$name"; cp -a "$SCRATCH/k22b_base" "$SCRATCH/k22b_$name"; }
-k22b_reject() { # $1 name $2 expect
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/k22_valgrind_policy.py" --root "$SCRATCH/k22b_$name" > "$SCRATCH/k22b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K22b fault $name) k22 policy passed mutated tree"
-  grep -Fq 'K22 INVALID READ POLICY FAIL' "$SCRATCH/k22b_$name.out" || fail "(K22b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k22b_$name.out" || fail "(K22b fault $name) missing expected diagnostic: $expect"
-  info "(K22b fault $name) $(head -1 "$SCRATCH/k22b_$name.out")"
-  k22bfaults=$((k22bfaults+1))
-}
-k22b_make missing_record_token
-python3 - "$SCRATCH/k22b_missing_record_token/current/INVALID_READ_TRIAGE.md" <<'PYK22B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '30772 errors from 52 contexts' in s
-p.write_text(s.replace('30772 errors from 52 contexts','30773 errors from 52 contexts'),encoding="utf-8")
-PYK22B1
-k22b_reject missing_record_token 'missing required token: 30772 errors from 52 contexts'
-k22b_make false_met_claim
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k22b_false_met_claim/current/INVALID_READ_TRIAGE.md"
-k22b_reject false_met_claim 'positive T-C3 met claim'
-k22b_make tmp_record_path
-printf '\n/tmp/k22_triage.txt\n' >> "$SCRATCH/k22b_tmp_record_path/current/INVALID_READ_TRIAGE.md"
-k22b_reject tmp_record_path 'carries a /tmp/ record path'
-k22b_make changed_allowed_source
-printf '\n' >> "$SCRATCH/k22b_changed_allowed_source/tiers/talma_k22/lib/cmp/borrow.talma"
-k22b_reject changed_allowed_source 'tiers/talma_k22/lib/cmp/borrow.talma sha256 is'
-k22b_make reverted_old_guard
-cp "$REPO/tiers/talma_k21/lib/cmp/borrow.talma" "$SCRATCH/k22b_reverted_old_guard/tiers/talma_k22/lib/cmp/borrow.talma"
-k22b_reject reverted_old_guard 'k22 source allowlist changed files'
-k22b_make extra_current_file
-printf 'extra\n' > "$SCRATCH/k22b_extra_current_file/tiers/talma_k22/extra.txt"
-k22b_reject extra_current_file 'retained tiers/talma_k22 file count is 77 expected 76'
-k22b_make changed_seed_byte
-printf '\n' >> "$SCRATCH/k22b_changed_seed_byte/tiers/talma_k22/frozen.clif"
-k22b_reject changed_seed_byte 'retained k22 seed size is'
-k22b_make missing_findings_k22_token
-python3 - "$SCRATCH/k22b_missing_findings_k22_token/docs/FINDINGS.md" <<'PYK22B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '2478444' in s
-p.write_text(s.replace('2478444','2478445'),encoding="utf-8")
-PYK22B2
-k22b_reject missing_findings_k22_token 'closure criterion missing k22 token: 2478444'
-k22b_make active_t_c4_row
-python3 - "$SCRATCH/k22b_active_t_c4_row/docs/PERFORMANCE_MILESTONE.md" <<'PYK22B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
-for l in lines:
-    out.append(l)
-    if l.startswith('| T-C3 |'):
-        out.append('| T-C4 | self-compile free count | 55 | free count at or above 3600000 | measured free count below 3600000 under the protocol |\n')
-p.write_text(''.join(out),encoding="utf-8")
-PYK22B3
-k22b_reject active_t_c4_row 'milestone active target table carries a T-C4 row'
-k22b_make missing_docs_k22_token
-python3 - "$SCRATCH/k22b_missing_docs_k22_token/README.md" <<'PYK22B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert 'talma_k22' in s
-p.write_text(s.replace('talma_k22','talma_kX'),encoding="utf-8")
-PYK22B4
-k22b_reject missing_docs_k22_token 'README.md missing required token: talma_k22'
-k22bfaults_extra=0
-[ "$k22bfaults" -eq 10 ] || fail "(K22b) fault count is $k22bfaults expected 10"
-info "(K22b) K22 INVALID READ POLICY OK; $k22bfaults triage/allowlist/guard/findings/docs/milestone fault arms rejected ok"
-ok
 
-step "(K23b) classification policy positive and fire-on-fault arms on record copies"
-policy_cache_cat "k23_heap_classification.py" > "$SCRATCH/k23b_policy.out" 2>&1 || fail "(K23b) k23 policy failed: $(cat "$SCRATCH/k23b_policy.out")"
-grep -Fq 'K23 HEAP CLASSIFICATION OK:' "$SCRATCH/k23b_policy.out" || fail "(K23b) k23 policy output differs"
-rm -rf "$SCRATCH/k23b_base"; mkdir -p "$SCRATCH/k23b_base/docs" "$SCRATCH/k23b_base/tiers"
-cp -a "$REPO/current" "$SCRATCH/k23b_base/current"
-cp "$REPO/docs/FINDINGS.md" "$SCRATCH/k23b_base/docs/FINDINGS.md"
-cp "$REPO/docs/PERFORMANCE_MILESTONE.md" "$SCRATCH/k23b_base/docs/PERFORMANCE_MILESTONE.md"
-for d in "$REPO"/tiers/*; do
-  name=$(basename "$d")
-  [ "$name" = "talma_k22" ] && continue
-  ln -s "$d" "$SCRATCH/k23b_base/tiers/$name"
-done
-cp -a "$REPO/tiers/talma_k22" "$SCRATCH/k23b_base/tiers/talma_k22"
-k23bfaults=0
-k23b_make() { local name=$1; rm -rf "$SCRATCH/k23b_$name"; cp -a "$SCRATCH/k23b_base" "$SCRATCH/k23b_$name"; }
-k23b_reject() { # $1 name $2 expect
-  local name=$1 expect=$2
-  set +e
-  python3 -B "$REPO/current/test/k23_heap_classification.py" --root "$SCRATCH/k23b_$name" > "$SCRATCH/k23b_$name.out" 2>&1; local rc=$?
-  set -e
-  [ "$rc" -ne 0 ] || fail "(K23b fault $name) k23 policy passed mutated tree"
-  grep -Fq 'K23 HEAP CLASSIFICATION FAIL' "$SCRATCH/k23b_$name.out" || fail "(K23b fault $name) missing diagnostic"
-  grep -Fq -- "$expect" "$SCRATCH/k23b_$name.out" || fail "(K23b fault $name) missing expected diagnostic: $expect"
-  info "(K23b fault $name) $(head -1 "$SCRATCH/k23b_$name.out")"
-  k23bfaults=$((k23bfaults+1))
-}
-k23b_make missing_symbol_row
-python3 - "$SCRATCH/k23b_missing_symbol_row/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B1'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
-out=[l for l in lines if not l.startswith('| D$$cmp_2flexer$$lsAdvance |')]
-assert len(out)==len(lines)-1
-p.write_text(''.join(out),encoding="utf-8")
-PYK23B1
-k23b_reject missing_symbol_row 'record caller rows is 167 expected 168'
-k23b_make duplicate_symbol_row
-python3 - "$SCRATCH/k23b_duplicate_symbol_row/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B2'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True)
-row=next(l for l in lines if l.startswith('| D$$cmp_2flexer$$lsAdvance |'))
-out=[]
-for l in lines:
-    if l.startswith('| D$$cmp_2fparser$$pp |'):
-        l=row
-    out.append(l)
-p.write_text(''.join(out),encoding="utf-8")
-PYK23B2
-k23b_reject duplicate_symbol_row 'duplicate caller symbol row: D$$cmp_2flexer$$lsAdvance'
-k23b_make wrong_blocks
-python3 - "$SCRATCH/k23b_wrong_blocks/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B3'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '| D$$cmp_2flexer$$lsAdvance | 688628 |' in s
-p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 |','| D$$cmp_2flexer$$lsAdvance | 688629 |',1),encoding="utf-8")
-PYK23B3
-k23b_reject wrong_blocks 'record caller block sum differs from live total'
-k23b_make wrong_bytes
-python3 - "$SCRATCH/k23b_wrong_bytes/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B4'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 |' in s
-p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 |','| D$$cmp_2flexer$$lsAdvance | 688628 | 27545121 |',1),encoding="utf-8")
-PYK23B4
-k23b_reject wrong_bytes 'record caller byte sum differs from live total'
-k23b_make unknown_family
-python3 - "$SCRATCH/k23b_unknown_family/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B5'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | raw_tuple_scratch |' in s
-p.write_text(s.replace('| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | raw_tuple_scratch |','| D$$cmp_2flexer$$lsAdvance | 688628 | 27545120 | mystery_family |',1),encoding="utf-8")
-PYK23B5
-k23b_reject unknown_family 'unknown family mystery_family for symbol D$$cmp_2flexer$$lsAdvance'
-k23b_make missing_owner
-python3 - "$SCRATCH/k23b_missing_owner/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B6'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
-for l in lines:
-    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
-        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[6]=''; l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-p.write_text(''.join(out),encoding="utf-8")
-PYK23B6
-k23b_reject missing_owner 'has empty owner'
-k23b_make missing_trigger
-python3 - "$SCRATCH/k23b_missing_trigger/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B7'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
-for l in lines:
-    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
-        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[7]=''; l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-p.write_text(''.join(out),encoding="utf-8")
-PYK23B7
-k23b_reject missing_trigger 'has empty trigger'
-k23b_make missing_disposition
-python3 - "$SCRATCH/k23b_missing_disposition/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B8'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding="utf-8").splitlines(keepends=True); out=[]
-for l in lines:
-    if l.startswith('| D$$cmp_2flexer$$lsAdvance |'):
-        c=[x.strip() for x in l.strip().strip('|').split('|')]; c[5]=''; l='| '+' | '.join(c)+' |\n'
-    out.append(l)
-p.write_text(''.join(out),encoding="utf-8")
-PYK23B8
-k23b_reject missing_disposition 'has empty disposition'
-k23b_make family_sum_mismatch
-python3 - "$SCRATCH/k23b_family_sum_mismatch/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B9'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '| raw_tuple_scratch | 1789103 | 54808808 |' in s
-p.write_text(s.replace('| raw_tuple_scratch | 1789103 | 54808808 |','| raw_tuple_scratch | 1789104 | 54808808 |',1),encoding="utf-8")
-PYK23B9
-k23b_reject family_sum_mismatch 'family raw_tuple_scratch summary'
-k23b_make size_class_mismatch
-python3 - "$SCRATCH/k23b_size_class_mismatch/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B10'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert '| 32 | 719232 | 23015424 |' in s
-p.write_text(s.replace('| 32 | 719232 | 23015424 |','| 32 | 719233 | 23015424 |',1),encoding="utf-8")
-PYK23B10
-k23b_reject size_class_mismatch 'record size-class block sum differs from live total'
-k23b_make missing_rc_root_token
-python3 - "$SCRATCH/k23b_missing_rc_root_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B11'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-assert 'incIfBorrow' in s
-p.write_text(s.replace('incIfBorrow','incIfBorow'),encoding="utf-8")
-PYK23B11
-k23b_reject missing_rc_root_token 'missing required token: incIfBorrow'
-k23b_make false_met_claim
-printf '\n`T-C3` is met.\n' >> "$SCRATCH/k23b_false_met_claim/current/LIVE_HEAP_CLASSIFICATION.md"
-k23b_reject false_met_claim 'positive T-C3 met claim'
-k23b_make missing_k23_token
-python3 - "$SCRATCH/k23b_missing_k23_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B13'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-old='current/test/k23_heap_classification.py'
-assert old in s
-p.write_text(s.replace(old,'current/test/k23_heap_classificationX.py'),encoding="utf-8")
-PYK23B13
-k23b_reject missing_k23_token 'missing required token: current/test/k23_heap_classification.py'
-k23b_make source_seed_change_token
-python3 - "$SCRATCH/k23b_source_seed_change_token/current/LIVE_HEAP_CLASSIFICATION.md" <<'PYK23B14'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-old='0 changed compiler-source files versus `tiers/talma_k22/`'
-assert old in s
-p.write_text(s.replace(old,'1 changed compiler-source file versus `tiers/talma_k22/`',1),encoding="utf-8")
-PYK23B14
-k23b_reject source_seed_change_token 'missing required token: 0 changed compiler-source files versus'
-[ "$k23bfaults" -eq 14 ] || fail "(K23b) fault count is $k23bfaults expected 14"
-info "(K23b) K23 HEAP CLASSIFICATION OK; $k23bfaults record/symbol/family/size-class/RC/token/met-claim fault arms rejected ok"
-ok
 
 run_k21c_par_job() {
 step "(K21c) fresh release measurements: fixed input, self-compile heap child/parent/faults, cross-pairs, Valgrind"
@@ -41503,7 +41617,7 @@ ok
   printf '%s\n' "${k35bfaults:-0}" > "$SCRATCH/k35b_faults"
 }
 run_k36b_par_job() {
-step "(K36b) static policy and loader helper result-tuple release record fault arms"
+step "(K36b) static policy and stored loader record release record fault arms"
 policy_cache_cat "k36_release_policy.py" > "$SCRATCH/k36b_policy.out" 2>&1 || fail "(K36b) k36 release policy failed: $(cat "$SCRATCH/k36b_policy.out")"
 grep -Fq 'K36 RELEASE POLICY OK:' "$SCRATCH/k36b_policy.out" || fail "(K36b) k36 release policy output differs"
 rm -rf "$SCRATCH/k36b_base"; mkdir -p "$SCRATCH/k36b_base/docs" "$SCRATCH/k36b_base/tiers"
@@ -46623,30 +46737,6 @@ k29afaults=$((k29afaults+1))
 info "(K29a) retained talma_k28 copy identity 88/88 and pins 88/88; retained tiers 82; current exact 90-file list; 18 lib/cmp modules (17 others plus loader), 19 compiler source files, 0 changed compiler-source files, unchanged seed; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif 1360245 bytes sha256 fd4a916d...; shared bootstrap clif_A 1362782 bytes sha256 b5742ddd... != clif_B with clif_B == clif_C == current/frozen.clif; $k29afaults fault arms rejected ok"
 ok
 
-step "(K29b) static gate-cost policy positive and fire-on-fault arms, CI policy preservation"
-python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$REPO" > "$SCRATCH/k29b_policy.out" 2>&1 || fail "(K29b) k29 gate-cost policy failed: $(head -2 "$SCRATCH/k29b_policy.out")"
-grep -Fq 'K29 GATE COST POLICY OK:' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 gate-cost policy output differs"
-grep -Fq 'tiers/talma_k28=88/88 pins=88 retained_tiers=89 current=90 changed_sources=0 seed=1360245' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 policy identity output differs"
-grep -Fq 'rows=79 closure=3 f049_f070=carried f079=resolved t_c3=not_met' "$SCRATCH/k29b_policy.out" || fail "(K29b) k29 policy findings output differs"
-python3 -B "$REPO/current/test/k29_gate_cost_policy.py" --root "$REPO" --self-test > "$SCRATCH/k29b_selftest.out" 2>&1 || fail "(K29b) k29 gate-cost policy selftest failed: $(tail -2 "$SCRATCH/k29b_selftest.out")"
-grep -Fq 'K29 GATE COST POLICY SELFTEST OK: faults=10' "$SCRATCH/k29b_selftest.out" || fail "(K29b) k29 policy selftest output differs"
-k29bfaults=10
-python3 -B "$REPO/current/test/ci_policy.py" --root "$REPO" > "$SCRATCH/k29b_ci.out" 2>&1 || fail "(K29b) CI policy failed: $(head -1 "$SCRATCH/k29b_ci.out")"
-grep -Fq 'CI POLICY OK: jobs=check,platform-arm64 runners=ubuntu-latest,ubuntu-24.04-arm' "$SCRATCH/k29b_ci.out" || fail "(K29b) CI policy output differs"
-sed 's/timeout-minutes: 20/timeout-minutes: 19/' "$REPO/.github/workflows/ci.yml" > "$SCRATCH/k29b_ci_timeout.yml"
-cmp -s "$REPO/.github/workflows/ci.yml" "$SCRATCH/k29b_ci_timeout.yml" && fail "(K29b fault ci_timeout_mutation) mutation matched nothing"
-set +e; python3 -B "$REPO/current/test/ci_policy.py" "$SCRATCH/k29b_ci_timeout.yml" > "$SCRATCH/k29b_ci_timeout.out" 2>&1; k29bcit=$?; set -e
-[ "$k29bcit" -ne 0 ] || fail "(K29b fault ci_timeout_mutation) CI policy accepted mutated timeout"
-grep -Fq 'CI POLICY FAIL' "$SCRATCH/k29b_ci_timeout.out" || fail "(K29b fault ci_timeout_mutation) missing diagnostic"
-k29bfaults=$((k29bfaults+1))
-sed '/^  platform-arm64:/,$d' "$REPO/.github/workflows/ci.yml" > "$SCRATCH/k29b_ci_job.yml"
-set +e; python3 -B "$REPO/current/test/ci_policy.py" "$SCRATCH/k29b_ci_job.yml" > "$SCRATCH/k29b_ci_job.out" 2>&1; k29bcij=$?; set -e
-[ "$k29bcij" -ne 0 ] || fail "(K29b fault ci_removed_job) CI policy accepted removed job"
-grep -Fq 'CI POLICY FAIL' "$SCRATCH/k29b_ci_job.out" || fail "(K29b fault ci_removed_job) missing diagnostic"
-k29bfaults=$((k29bfaults+1))
-[ "$k29bfaults" -eq 12 ] || fail "(K29b) fault count is $k29bfaults expected 12"
-info "(K29b) K29 GATE COST POLICY OK; policy selftest faults=10; CI POLICY OK; 2 CI timeout/job fault arms rejected ok; $k29bfaults fault arms rejected ok"
-ok
 
 step "(K29c) gate-cost mechanism proof: timing record, serial/parallel equivalence, child failure propagation, cache and pin poison, warm target probes"
 k29cfaults=0
@@ -48236,7 +48326,7 @@ k34d_par_b >> "$SCRATCH/k34d_serial.out"
 k34d_par_c >> "$SCRATCH/k34d_serial.out"
 k34d_par_d >> "$SCRATCH/k34d_serial.out"
 export K34D_DIR="$SCRATCH/k34d_par"
-run_bounded_parallel_group "K34d-par-selftest" a:k34d_par_a b:k34d_par_b c:k34d_par_c d:k34d_par_d > "$SCRATCH/k34d_par.out" 2> "$SCRATCH/k34d_par.err" || fail "(K34d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k34d_par.err")"
+run_bounded_parallel_group "K34d-par-selftest" k34da:k34d_par_a k34db:k34d_par_b k34dc:k34d_par_c k34dd:k34d_par_d > "$SCRATCH/k34d_par.out" 2> "$SCRATCH/k34d_par.err" || fail "(K34d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k34d_par.err")"
 cmp -s "$SCRATCH/k34d_serial.out" "$SCRATCH/k34d_par.out" || fail "(K34d) serial and parallel stdout differ"
 for k34df in a b c d; do cmp -s "$SCRATCH/k34d_serial/files/$k34df.txt" "$SCRATCH/k34d_par/files/$k34df.txt" || fail "(K34d) serial and parallel file $k34df differs"; done
 [ "$(cat "$SCRATCH/k34d_par/fault_a")" = "3" ] && [ "$(cat "$SCRATCH/k34d_par/fault_b")" = "5" ] && [ "$(cat "$SCRATCH/k34d_par/fault_c")" = "5" ] && [ "$(cat "$SCRATCH/k34d_par/fault_d")" = "5" ] || fail "(K34d) parallel group fault files differ"
@@ -48683,7 +48773,7 @@ k35d_par_b >> "$SCRATCH/k35d_serial.out"
 k35d_par_c >> "$SCRATCH/k35d_serial.out"
 k35d_par_d >> "$SCRATCH/k35d_serial.out"
 export K35D_DIR="$SCRATCH/k35d_par"
-run_bounded_parallel_group "K35d-par-selftest" a:k35d_par_a b:k35d_par_b c:k35d_par_c d:k35d_par_d > "$SCRATCH/k35d_par.out" 2> "$SCRATCH/k35d_par.err" || fail "(K35d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k35d_par.err")"
+run_bounded_parallel_group "K35d-par-selftest" k35da:k35d_par_a k35db:k35d_par_b k35dc:k35d_par_c k35dd:k35d_par_d > "$SCRATCH/k35d_par.out" 2> "$SCRATCH/k35d_par.err" || fail "(K35d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k35d_par.err")"
 cmp -s "$SCRATCH/k35d_serial.out" "$SCRATCH/k35d_par.out" || fail "(K35d) serial and parallel stdout differ"
 for k35df in a b c d; do cmp -s "$SCRATCH/k35d_serial/files/$k35df.txt" "$SCRATCH/k35d_par/files/$k35df.txt" || fail "(K35d) serial and parallel file $k35df differs"; done
 [ "$(cat "$SCRATCH/k35d_par/fault_a")" = "3" ] && [ "$(cat "$SCRATCH/k35d_par/fault_b")" = "5" ] && [ "$(cat "$SCRATCH/k35d_par/fault_c")" = "5" ] && [ "$(cat "$SCRATCH/k35d_par/fault_d")" = "5" ] || fail "(K35d) parallel group fault files differ"
@@ -48902,9 +48992,9 @@ grep -Fq 'sections=7 tokens=143 candidate2_slice2=deferred candidate3=not_starte
 python3 -B "$REPO/current/test/k35_release_policy.py" --root "$REPO" > "$SCRATCH/k36d_k35policy_direct.out" 2>&1 || fail "(K36d) k35 policy direct positive failed"
 
 policy_cache_cat "k36_release_policy.py" > "$SCRATCH/k36d_k36policy.out" 2>&1 || fail "(K36d) k36 release policy failed: $(cat "$SCRATCH/k36d_k36policy.out")"
-grep -Fq 'K36 RELEASE POLICY OK:' "$SCRATCH/k36d_k36policy.out" || fail "(K36d) k35 policy output differs"
-grep -Fq 'sections=7 tokens=151 candidate2_slice2=deferred candidate3=not_started allowlist=1 changed=loader unchanged_cmp=17 k35_files=102 k35_pins=102 current_files=104 retained_tiers=89 seed=1364180 release=486/15112 rows=79 closure=3 f049_f070=carried f079=resolved t_c3=not_met' "$SCRATCH/k36d_k36policy.out" || fail "(K36d) k35 policy identity output differs"
-python3 -B "$REPO/current/test/k36_release_policy.py" --root "$REPO" > "$SCRATCH/k36d_k35policy_direct.out" 2>&1 || fail "(K36d) k35 policy direct positive failed"
+grep -Fq 'K36 RELEASE POLICY OK:' "$SCRATCH/k36d_k36policy.out" || fail "(K36d) k36 policy output differs"
+grep -Fq 'sections=7 tokens=151 candidate2_slice2=deferred candidate3=not_started allowlist=1 changed=loader unchanged_cmp=17 k35_files=102 k35_pins=102 current_files=104 retained_tiers=89 seed=1364180 release=486/15112 rows=79 closure=3 f049_f070=carried f079=resolved t_c3=not_met' "$SCRATCH/k36d_k36policy.out" || fail "(K36d) k36 policy identity output differs"
+python3 -B "$REPO/current/test/k36_release_policy.py" --root "$REPO" > "$SCRATCH/k36d_k36policy_direct.out" 2>&1 || fail "(K36d) k36 policy direct positive failed"
 policy_cache_cat "k34_release_policy.py" > "$SCRATCH/k36d_k34policy.out" 2>&1 || fail "(K36d) k34 release policy failed: $(cat "$SCRATCH/k36d_k34policy.out")"
 grep -Fq 'K34 RELEASE POLICY OK:' "$SCRATCH/k36d_k34policy.out" || fail "(K36d) k34 policy output differs"
 grep -Fq 'sections=7 tokens=152 candidate2_slice2=deferred candidate3=not_started allowlist=1 changed=loader unchanged_cmp=17 k33_files=98 k33_pins=98 current_files=100 retained_tiers=89 seed=1361279 release=1994/31904 rows=79 closure=3 f049_f070=carried f079=resolved t_c3=not_met' "$SCRATCH/k36d_k34policy.out" || fail "(K36d) k34 policy identity output differs"
@@ -49144,6 +49234,9 @@ k36d_group_replay_check k20d_k23d "$SCRATCH/k20d_k23d_group.out" k20d k21d k22d 
 k36d_group_replay_check k24b_k36b "$SCRATCH/k24b_k36b_group.out" k24b k25b k26b k27b k28b k30b k31b k32b k33b k34b k35b k36b
 k36d_group_replay_check k24d_k28d "$SCRATCH/k24d_k28d_group.out" k24d k25d k26d k27d k28d
 k36d_group_replay_check k29d_k35d "$SCRATCH/k29d_k35d_group.out" k29d k30d k31d k32d k33d k34d k35d
+k36d_group_replay_check k8b_k10b "$SCRATCH/k8b_k10b_group.out" k8b k9b k10b
+k36d_group_replay_check k11b_k29b "$SCRATCH/k11b_k29b_group.out" k11bc k12bc k13bc k14bc k16bc k17b k18b k19b k20b k21b k22b k23b k29b
+k36d_group_replay_check o5b_w5_k1d_r7c "$SCRATCH/o5b_w5_k1d_r7c_group.out" o5b w5w9 k1d r7ce
 for pair in k24b:k24bfaults:9 k25b:k25bfaults:11 k26b:k26bfaults:11 k27b:k27bfaults:11 k28b:k28bfaults:11 k30b:k30bfaults:18 k31b:k31bfaults:18 k32b:k32bfaults:18 k33b:k33bfaults:18 k34b:k34bfaults:18 k35b:k35bfaults:18 k36b:k36bfaults:18; do
   tag=${pair%%:*}; rest=${pair#*:}; var=${rest%%:*}; want=${rest##*:}
   [ "$(cat "$SCRATCH/${tag}_faults")" = "$want" ] || fail "(K36d) $tag fault file differs"
@@ -49169,6 +49262,12 @@ for pair in k24d:k24dfaults:5 k25d:k25dfaults:5 k26d:k26dfaults:5 k27d:k27dfault
   [ "$got" -eq "$want" ] || fail "(K36d) $var fault count differs"
 done
 for pair in k29d:k29dfaults:9 k30d:k30dfaults:12 k31d:k31dfaults:12 k32d:k32dfaults:12 k33d:k33dfaults:12 k34d:k34dfaults:12 k35d:k35dfaults:12; do
+  tag=${pair%%:*}; rest=${pair#*:}; var=${rest%%:*}; want=${rest##*:}
+  [ "$(cat "$SCRATCH/${tag}_faults")" = "$want" ] || fail "(K36d) $tag fault file differs"
+  eval "got=\${$var:-0}"
+  [ "$got" -eq "$want" ] || fail "(K36d) $var fault count differs"
+done
+for pair in k8b:k8bfaults:9 k9b:k9bfaults:12 k17b:k17bfaults:10 k18b:k18bfaults:8 k19b:k19bfaults:16 k20b:k20bfaults:8 k21b:k21bfaults:12 k22b:k22bfaults:10 k23b:k23bfaults:14 k29b:k29bfaults:12; do
   tag=${pair%%:*}; rest=${pair#*:}; var=${rest%%:*}; want=${rest##*:}
   [ "$(cat "$SCRATCH/${tag}_faults")" = "$want" ] || fail "(K36d) $tag fault file differs"
   eval "got=\${$var:-0}"
@@ -49201,7 +49300,7 @@ k36d_par_b >> "$SCRATCH/k36d_serial.out"
 k36d_par_c >> "$SCRATCH/k36d_serial.out"
 k36d_par_d >> "$SCRATCH/k36d_serial.out"
 export K36D_DIR="$SCRATCH/k36d_par"
-run_bounded_parallel_group "K36d-par-selftest" a:k36d_par_a b:k36d_par_b c:k36d_par_c d:k36d_par_d > "$SCRATCH/k36d_par.out" 2> "$SCRATCH/k36d_par.err" || fail "(K36d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k36d_par.err")"
+run_bounded_parallel_group "K36d-par-selftest" k36da:k36d_par_a k36db:k36d_par_b k36dc:k36d_par_c k36dd:k36d_par_d > "$SCRATCH/k36d_par.out" 2> "$SCRATCH/k36d_par.err" || fail "(K36d) parallel group deterministic replay selftest failed: $(cat "$SCRATCH/k36d_par.err")"
 cmp -s "$SCRATCH/k36d_serial.out" "$SCRATCH/k36d_par.out" || fail "(K36d) serial and parallel stdout differ"
 for k36df in a b c d; do cmp -s "$SCRATCH/k36d_serial/files/$k36df.txt" "$SCRATCH/k36d_par/files/$k36df.txt" || fail "(K36d) serial and parallel file $k36df differs"; done
 [ "$(cat "$SCRATCH/k36d_par/fault_a")" = "3" ] && [ "$(cat "$SCRATCH/k36d_par/fault_b")" = "5" ] && [ "$(cat "$SCRATCH/k36d_par/fault_c")" = "5" ] && [ "$(cat "$SCRATCH/k36d_par/fault_d")" = "5" ] || fail "(K36d) parallel group fault files differ"

@@ -441,28 +441,35 @@ The local parent k34 baseline was measured with `/usr/bin/time -p bash current/c
 
 The `talma_k36` tier adds `K36a`, `K36b`, `K36c`, and `K36d`, extends the `bounded parallel policy group` to K24b-K36b, extends the `bounded parallel release-runner group` to K27c-K36c, moves K35d into the bounded parallel all-policies group, and keeps the `concurrency-safe policy cache`; no timing threshold and no CI timing assertion are added. The rotation, loader record release record, release runner, and findings evidence are recorded in `current/OWNERSHIP_RELEASE.md`, `current/GATE_COST.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, and `current/COMPILER_BENCHMARK.md` with `K36 RELEASE OK` and `K36 RELEASE POLICY OK`, seed 1364180 sha256 `1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e`, retained `tiers/talma_k35/` copy identity 102/102 with 102 pinned sha256 rows, 89 retained tiers, 104 files, 1 changed compiler-source file `current/lib/cmp/loader.talma` sha256 `78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a`, loader_records stored rows `mlCollectExportNamesGo` 454/14528, `mlCollectExternName` 23/368, `mlMergeExternForm` 9/216, and isolated release 486/15112 with fixed-input 6/120. The observed prior main-merge ratio values are 2.519 and 2.506, the projection model is observed_main_merge_ratio_2.52x, and the projection check is ceil(2.52 * k36_after_real). Timeouts remain `check 20 minutes` and `platform-arm64 15 minutes` with unchanged runner labels and gate commands. `OUTCOME T-C3=not met`, no target is marked met, `rows=79`, `closure:3`, `F049` and `F070` remain `carried`, `F079` remains `resolved`, `candidate 2 slice 2` stays explicitly deferred with remaining-debt note, and candidate 3 root-drop implementation has not started.
 k36_before_real=429.24
-k36_after_run1=443.43
-k36_after_run2=439.74
-k36_after_real=443.43
-k36_reduction_seconds=-14.19
-k36_local_delta=14.19
+k36_after_run1=382.38
+k36_after_run2=406.29
+k36_after_real=406.29
+k36_reduction_seconds=22.95
+k36_local_delta=-22.95
 k36_projection_model=observed_main_merge_ratio_2.52x
-k36_projection_check=1118
+k36_projection_check=1024
 k36_projection_under_1120=yes
 k36_projection_under_1200=yes
 k36_local_budget_seconds=444
 k36_local_budget_met=yes
-k36_parallel_groups_saved=246.29
+k36_parallel_groups_saved=319.58
 instrument=/usr/bin/time -p
 host=local 32-core x86_64 Linux host, same host and session for before and both final runs
 session=k36 local parent before-run and two final run session
 conditions=local 32-core x86_64 Linux host, existing gate commands, same session; parent k35 tree before-run and k36 final runs
 instrument_limits=/usr/bin/time -p reports wall time with hundredth-second precision; the projected CI value is arithmetic from the local after value, not a CI measurement threshold
 command=bash current/check-step.sh
-observed_pr_check_seconds=993
-observed_pr_platform_arm64_seconds=109
+observed_pr_check_seconds=1200
+observed_pr_platform_arm64_seconds=117
 observed_main_check_seconds=973
 observed_main_platform_arm64_seconds=119
 observed_prior_main_check_seconds=973
+observed_pr39_run=51933182170
+observed_pr39_check_cancelled=yes
+observed_pr39_check_job_seconds=1217
+observed_pr39_check_setup_seconds=173
+observed_pr39_tier_gate_cancelled_seconds=1040
+observed_pr39_platform_arm64_seconds=117
+local_budget_444_green_pr_check=no
 
-The local parent k35 baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the parent k35 tree at commit `4124c9984d21673d486c19a933128a37f56a4c39` in the same host and session at `real 429.24 s`; two k36 full-gate runs measured `real 443.43 s` and `real 439.74 s`, with `k36_after_real=443.43` at or below `k36_local_budget_seconds=444`. The recorded fields give `k36_local_delta=14.19`, `k36_reduction_seconds=-14.19`, and projection `ceil(2.52 * 443.43) = ceil(1117.4436) = 1118`, strictly below 1120 (`k36_projection_under_1120=yes`) and below the 1200 s `check` timeout (`k36_projection_under_1200=yes`). Per-group timing rows use `TALMA_GATE_TIMING_DIR` child timestamps from the k36 gate: group wall is max end minus min start, serial sum is the sum of child durations measured in the instrumented run, and saved time is serial sum minus wall. The measured extended and moved groups are `k36_group_k24b_k36b_wall_seconds=1.19 k36_group_k24b_k36b_serial_sum_seconds=11.05 k36_group_k24b_k36b_saved_seconds=9.86`, `k36_group_k27c_k36c_wall_seconds=28.98 k36_group_k27c_k36c_serial_sum_seconds=231.45 k36_group_k27c_k36c_saved_seconds=202.47`, and `k36_group_k29d_k35d_wall_seconds=5.88 k36_group_k29d_k35d_serial_sum_seconds=39.85 k36_group_k29d_k35d_saved_seconds=33.96`; their saved sum is `k36_parallel_groups_saved=246.29`. The K30a-K35a diagnostic info lines were corrected so printed shared-bootstrap clif sizes and hashes match the k36 asserted values; no assertion expression, pin, or fault count changed for that text roll. The inherited CI observations carried in the numeric fields are PR #38 `check` 993 s and `platform-arm64` 109 s, main merge `23648e2` `check` 973 s of the 1200 s timeout (227 s margin) with `platform-arm64` 119 s; k36 PR and main-merge CI durations are recorded in the implementer report and post-merge ledger/GATE_COST update. The inherited CI jobs, timeouts (`check 20 minutes`, `platform-arm64 15 minutes`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. `no target is marked met` and `OUTCOME T-C3=not met`.
+The local parent k35 baseline was measured with `/usr/bin/time -p bash current/check-step.sh` on the parent k35 tree at commit `4124c9984d21673d486c19a933128a37f56a4c39` in the same host session at `real 429.24 s`; two same-session k36 full-gate runs after the bounded parallel reduction measured `real 382.38 s` and `real 406.29 s`, with `k36_after_real=406.29` at or below `k36_local_budget_seconds=444`. The recorded fields give `k36_local_delta=-22.95`, `k36_reduction_seconds=22.95`, and projection `ceil(2.52 * 406.29) = ceil(1023.8508) = 1024`, below 1120 (`k36_projection_under_1120=yes`) and below the 1200 s `check` timeout (`k36_projection_under_1200=yes`). The reported local 444 s budget did not yield a green PR #39 `check` job: workflow run `51933182170` `check` job started `2026-12-26T10:14:21Z`, the `Tier gate` step started `2026-12-26T10:17:14Z` after 173 s of setup, and the job was cancelled at `2026-12-26T10:34:38Z` after the 20-minute timeout with the `Tier gate` cancelled at `2026-12-26T10:34:34Z` (1040 s); `platform-arm64` was green from `10:14:18Z` to `10:16:15Z` (117 s). The bounded parallel fallback adds `K8b-K10b`, `K11b-K29b`, and `O5b-W5-K1d-R7c` groups and extends the bounded policy and release groups without weakening assertions, pins, fault counts, runner labels, timeouts, or gate commands. Per-group timing rows use `TALMA_GATE_TIMING_DIR` child timestamps: group wall is max end minus min start, serial sum is the sum of child durations measured in the instrumented run, and saved time is serial sum minus wall. The measured groups are `k36_group_k24b_k36b_wall_seconds=1.19 k36_group_k24b_k36b_serial_sum_seconds=11.12 k36_group_k24b_k36b_saved_seconds=9.92`, `k36_group_k27c_k36c_wall_seconds=28.75 k36_group_k27c_k36c_serial_sum_seconds=230.93 k36_group_k27c_k36c_saved_seconds=202.18`, `k36_group_k29d_k35d_wall_seconds=5.97 k36_group_k29d_k35d_serial_sum_seconds=40.22 k36_group_k29d_k35d_saved_seconds=34.25`, `k36_group_k8b_k10b_wall_seconds=0.99 k36_group_k8b_k10b_serial_sum_seconds=1.90 k36_group_k8b_k10b_saved_seconds=0.92`, `k36_group_k11b_k29b_wall_seconds=5.21 k36_group_k11b_k29b_serial_sum_seconds=31.84 k36_group_k11b_k29b_saved_seconds=26.63`, and `k36_group_o5b_w5_k1d_r7c_wall_seconds=22.24 k36_group_o5b_w5_k1d_r7c_serial_sum_seconds=67.92 k36_group_o5b_w5_k1d_r7c_saved_seconds=45.68`; their saved sum is `k36_parallel_groups_saved=319.58`. The K30a-K35a diagnostic info lines were corrected so printed shared-bootstrap clif sizes and hashes match the k36 asserted values; no assertion expression, pin, or fault count changed for that text roll. The inherited CI observations carried in the main/prior numeric fields are main merge `23648e2` `check` 973 s of the 1200 s timeout (227 s margin) with `platform-arm64` 119 s; k36 PR and main-merge CI durations are recorded in the implementer report and post-merge ledger/GATE_COST update. The inherited CI jobs, timeouts (`check 20 minutes`, `platform-arm64 15 minutes`), runner labels, and gate commands are preserved; no CI job gains a timing assertion or timing pass/fail threshold. `no target is marked met` and `OUTCOME T-C3=not met`.
