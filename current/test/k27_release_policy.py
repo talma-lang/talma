@@ -29,9 +29,9 @@ SEED_SIZE = 1359982
 SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K26_SEED_SIZE = 1359822
 K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
-K28_SEED_SIZE = 1361279
-K28_SEED_SHA = "41c2a46deb0cf5611dd7b6acf0a26aef0a63f82ce725c2d879d41e4fd13b4623"
-K28_LOADER_SHA = "07b2e9e0268e37a409c5ec8db2f1898ed47aacadd22e22061c7ffb38ea59261c"
+K28_SEED_SIZE = 1361698
+K28_SEED_SHA = "9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd"
+K28_LOADER_SHA = "f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f"
 LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 K26_LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
 BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
@@ -43,8 +43,8 @@ K14_CLIF_A_SIZE = 1358584
 K14_CLIF_A_SHA = "f64b5b742e90f93144fa2711b21f0d31ab41414d42b0ff7fecbbfa30704bab5e"
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 100
-RETAINED_TIER_COUNT = 87
+CURRENT_FILE_COUNT = 102
+RETAINED_TIER_COUNT = 88
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -228,6 +228,8 @@ CURRENT_FILES = (
     'test/k33_release_policy.py',
     'test/k34_release.py',
     'test/k34_release_policy.py',
+    'test/k35_release.py',
+    'test/k35_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -593,7 +595,9 @@ def check_rotation_and_sources(root):
                                             "test/k33_release.py",
                                             "test/k33_release_policy.py",
                                             "test/k34_release.py",
-                                            "test/k34_release_policy.py"))
+                                            "test/k34_release_policy.py",
+                                            "test/k35_release.py",
+                                            "test/k35_release_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()
