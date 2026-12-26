@@ -28,6 +28,8 @@ POLICY_SCRIPTS = (
     ("multi_compile", "current/test/multi_compile_policy.py", "MULTI_COMPILE POLICY OK:"),
     ("root", "tools/root_hygiene.py", "ROOT HYGIENE OK:"),
     ("gate_architecture", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY OK:"),
+    ("gate_cost", "current/test/gate_cost_policy.py", "GATE COST POLICY OK:"),
+    ("historical_evidence", "current/test/historical_evidence_policy.py", "HISTORICAL EVIDENCE POLICY OK:"),
     ("current_tier", "current/test/current_tier_policy.py", "CURRENT TIER POLICY OK:"),
 )
 FAULTS = (
@@ -56,9 +58,14 @@ FAULTS = (
     ("root", "ROOT HYGIENE FAIL:", lambda t: replace_text(t, "README.md", "talma_k36", "talma_kX")),
     ("gate_architecture", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "## Rotation rule", "## Rotation")),
+    ("gate_cost", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "## k29 scope and rotation\n", "## k29 scope\n")),
+    ("historical_evidence", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/test/k20_growth_ownership.talma", "K20 GROWTH OK", "K20 GROWTH BAD")),
     ("current_tier", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
         t, "current/FREEZE_READINESS.md", "talma_k36", "talma_kX")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
+    ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
 
 
@@ -202,10 +209,18 @@ def positive(root):
     count += 1
     run([sys.executable, "-B", str(root / "current/test/frozen_history_audit.py"), "--root", str(root)], root, expect_text="FROZEN HISTORY AUDIT OK:", label="positive manifest")
     count += 1
+    run(
+        [sys.executable, "-B", str(root / "current/test/build_frozen_history_manifest.py"), "--root", str(root), "--check"],
+        root, expect_text="FROZEN HISTORY MANIFEST CHECK OK:", label="positive manifest_generator_check",
+    )
+    count += 1
     for name, script, token in (
         ("gate_architecture_selftest", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY SELFTEST OK:"),
         ("current_tier_selftest", "current/test/current_tier_policy.py", "CURRENT TIER POLICY SELFTEST OK:"),
         ("manifest_selftest", "current/test/frozen_history_audit.py", "FROZEN HISTORY AUDIT SELFTEST OK:"),
+        ("manifest_generator_selftest", "current/test/build_frozen_history_manifest.py", "FROZEN HISTORY MANIFEST SELFTEST OK:"),
+        ("historical_evidence_selftest", "current/test/historical_evidence_policy.py", "HISTORICAL EVIDENCE POLICY SELFTEST OK:"),
+        ("gate_cost_selftest", "current/test/gate_cost_policy.py", "GATE COST POLICY SELFTEST OK:"),
     ):
         run([sys.executable, "-B", str(root / script), "--root", str(root), "--self-test"], root, expect_text=token, label=f"positive {name}")
         count += 1
@@ -235,8 +250,11 @@ def faults(root):
                 "ci": "current/test/ci_policy.py",
                 "root": "tools/root_hygiene.py",
                 "gate_architecture": "current/test/gate_architecture_policy.py",
+                "gate_cost": "current/test/gate_cost_policy.py",
+                "historical_evidence": "current/test/historical_evidence_policy.py",
                 "current_tier": "current/test/current_tier_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
+                "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
             run([sys.executable, "-B", str(tmp / policy), "--root", str(tmp)], tmp, expect_text=expect, label=f"fault {name}", expect_rc=1)
             count += 1

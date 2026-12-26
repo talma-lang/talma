@@ -15,7 +15,7 @@ import tempfile
 CURRENT_TIER = "talma_k36"
 PARENT_TIER = "talma_k35"
 PARENT_FILE_COUNT = 102
-CURRENT_FILE_COUNT = 79
+CURRENT_FILE_COUNT = 82
 RETAINED_TIER_COUNT = 89
 SEED_SIZE = 1361698
 SEED_SHA = "9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd"
@@ -78,6 +78,7 @@ CURRENT_FILES = (
     'src/compiler.talma',
     'test/bottleneck_policy.py',
     'test/buffer_release_policy.py',
+    'test/build_frozen_history_manifest.py',
     'test/change_policy.py',
     'test/ci_policy.py',
     'test/closure_policy.py',
@@ -99,8 +100,10 @@ CURRENT_FILES = (
     'test/findings_policy.py',
     'test/frozen_history_audit.py',
     'test/gate_architecture_policy.py',
+    'test/gate_cost_policy.py',
     'test/gate_policy_suite.py',
     'test/heap_attribution.py',
+    'test/historical_evidence_policy.py',
     'test/instruction_cost_policy.py',
     'test/k10_dir_walk_probe.talma',
     'test/k11_inline_probe.talma',
@@ -136,7 +139,11 @@ RECORD_TOKENS = (
     "current/test/gate_policy_suite.py",
     "current/test/gate_architecture_policy.py",
     "current/test/current_tier_policy.py",
+    "current/test/historical_evidence_policy.py",
+    "current/test/gate_cost_policy.py",
+    "current/test/build_frozen_history_manifest.py",
     "K36a",
+    "B-GATE-MECH",
     "no compiler source or seed changed",
     "no ownership release rung",
     "no compiler pass or translation rule changed",
@@ -159,6 +166,11 @@ ARCH_TOKENS = (
     "## Growth invariant",
     "## Adding a new invariant without duplicating",
     "## Coverage ledger",
+    "B-GATE-MECH",
+    "historical_evidence_policy.py",
+    "gate_cost_policy.py",
+    "build_frozen_history_manifest.py",
+    "fixed_records",
 )
 RETIRED_TEST_FILES = (
     "k20_growth_policy.py",
@@ -311,7 +323,7 @@ def check_static(root):
     arch = read(root, "current/GATE_ARCHITECTURE.md")
     require_tokens("current/GATE_ARCHITECTURE.md", arch, ARCH_TOKENS)
     check_step = read(root, "current/check-step.sh")
-    for token in ('(K36a)', "frozen_history_audit.py", "gate_policy_suite.py"):
+    for token in ('(K36a)', '(M1)', '(P1)', '(B-GATE-MECH)', "frozen_history_audit.py", "gate_policy_suite.py", "historical_evidence_policy.py", "gate_cost_policy.py", "build_frozen_history_manifest.py"):
         if token not in check_step:
             fail(f"current/check-step.sh missing required certification token: {token}")
     for match in re.finditer(r'^\s*step\s+"\(K(\d+)([a-d])\)', check_step, re.M):

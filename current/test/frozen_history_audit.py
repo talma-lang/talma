@@ -18,9 +18,10 @@ import sys
 import tempfile
 
 MANIFEST_REL = "current/frozen_history_manifest.json"
-ALLOWED_KEYS = {"schema", "tier_count", "tiers", "seed_chain"}
+ALLOWED_KEYS = {"schema", "tier_count", "tiers", "seed_chain", "fixed_records"}
 ALLOWED_TIER_KEYS = {"tier", "file_count", "seed", "files", "reports"}
 ALLOWED_FILE_KEYS = {"path", "size", "sha256", "mode", "executable"}
+ALLOWED_FIXED_RECORD_KEYS = {"path", "size", "sha256", "mode", "executable", "tokens"}
 
 
 class AuditError(Exception):
@@ -69,15 +70,17 @@ def read_manifest(path):
     extra = sorted(set(data) - ALLOWED_KEYS)
     if extra:
         fail(f"manifest carries unknown top-level key: {extra[0]}")
-    for key in ("schema", "tier_count", "tiers", "seed_chain"):
+    for key in ("schema", "tier_count", "tiers", "seed_chain", "fixed_records"):
         if key not in data:
             fail(f"manifest missing top-level key: {key}")
-    if data["schema"] != 1:
+    if data["schema"] != 2:
         fail(f"manifest schema differs: {data['schema']}")
     if not isinstance(data["tiers"], list):
         fail("manifest tiers is not a list")
     if not isinstance(data["seed_chain"], list):
         fail("manifest seed_chain is not a list")
+    if not isinstance(data["fixed_records"], list):
+        fail("manifest fixed_records is not a list")
     return data
 
 
@@ -101,6 +104,8 @@ def audit(root, manifest_path):
     file_total = 0
     report_total = 0
     token_total = 0
+    fixed_total = 0
+    fixed_token_total = 0
     for entry in manifest["tiers"]:
         if not isinstance(entry, dict):
             fail("manifest tier entry is not an object")
@@ -238,12 +243,59 @@ def audit(root, manifest_path):
     if missing_chain:
         fail(f"seed_chain omits retained tier: {missing_chain[0]}")
 
+    seen_fixed = set()
+    for fentry in manifest["fixed_records"]:
+        if not isinstance(fentry, dict):
+            fail("fixed record entry is not an object")
+        fextra = sorted(set(fentry) - ALLOWED_FIXED_RECORD_KEYS)
+        if fextra:
+            fail(f"fixed record entry carries unknown key: {fextra[0]}")
+        for key in ALLOWED_FIXED_RECORD_KEYS:
+            if key not in fentry:
+                fail(f"fixed record entry missing key: {key}")
+        rel = fentry["path"]
+        if not isinstance(rel, str) or not rel:
+            fail("fixed record path is malformed")
+        if rel in seen_fixed:
+            fail(f"duplicate fixed record path: {rel}")
+        seen_fixed.add(rel)
+        path = root / rel
+        if not path.is_file():
+            fail(f"missing fixed record: {rel}")
+        st = path.stat()
+        if st.st_size != fentry["size"]:
+            fail(f"fixed record {rel} size is {st.st_size} expected {fentry['size']}")
+        got = sha256_file(path)
+        if got != fentry["sha256"]:
+            fail(f"fixed record {rel} sha256 differs: {got} expected {fentry['sha256']}")
+        mode = f"{stat.S_IMODE(st.st_mode):04o}"
+        if mode != fentry["mode"]:
+            fail(f"fixed record {rel} mode differs: {mode} expected {fentry['mode']}")
+        is_exec = bool(st.st_mode & 0o111)
+        if is_exec != fentry["executable"]:
+            fail(f"fixed record {rel} executable bit differs: {is_exec} expected {fentry['executable']}")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            fail(f"cannot read fixed record {rel}: {exc}")
+        if not isinstance(fentry["tokens"], list) or not fentry["tokens"]:
+            fail(f"fixed record {rel} has no fixed tokens")
+        for token in fentry["tokens"]:
+            if not isinstance(token, str) or not token:
+                fail(f"fixed record {rel} has malformed token")
+            if token not in text:
+                fail(f"fixed record {rel} missing fixed token: {token}")
+            fixed_token_total += 1
+        fixed_total += 1
+
     return {
         "tiers": len(entries),
         "files": file_total,
         "seeds": len(chain),
         "reports": report_total,
         "tokens": token_total,
+        "fixed_records": fixed_total,
+        "fixed_record_tokens": fixed_token_total,
     }
 
 
@@ -263,6 +315,12 @@ def make_root(base_root, target_tier):
     shutil.copyfile(
         base_root / MANIFEST_REL, tmp / MANIFEST_REL
     )
+    manifest = json.loads((base_root / MANIFEST_REL).read_text(encoding="utf-8"))
+    for fentry in manifest.get("fixed_records", []):
+        rel = fentry["path"]
+        target = tmp / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(base_root / rel, target)
     return tmp
 
 
@@ -339,6 +397,17 @@ def self_test(root):
     def manifest_token_drift(data):
         data["tiers"][0]["reports"][0]["tokens"][0] = "MISSING_FIXED_TOKEN"
 
+    def manifest_fixed_token_drift(data):
+        data["fixed_records"][0]["tokens"][0] = "MISSING_FIXED_RECORD_TOKEN"
+
+    def fixed_record_byte_mutation(tmp):
+        p = tmp / "current" / "OWNERSHIP_RELEASE.md"
+        with open(p, "ab") as handle:
+            handle.write(b"\n")
+
+    def fixed_record_missing(tmp):
+        (tmp / "current" / "COMPILER_BENCHMARK.md").unlink()
+
     faults = [
         ("tier_byte_mutation", mutate_tier_file("PROPOSAL.md", flip_byte), "sha256 differs"),
         ("tier_missing_file", remove_file("PROPOSAL.md"), "missing file"),
@@ -349,6 +418,9 @@ def self_test(root):
         ("manifest_sha_drift", change_manifest(manifest_file_hash_drift), "sha256 differs"),
         ("manifest_entry_drift", change_manifest(manifest_drop_file_entry), "additional file"),
         ("recorded_token_drift", change_manifest(manifest_token_drift), "recorded report"),
+        ("fixed_record_byte_mutation", fixed_record_byte_mutation, "fixed record current/OWNERSHIP_RELEASE.md size is"),
+        ("fixed_record_missing", fixed_record_missing, "missing fixed record"),
+        ("fixed_record_token_drift", change_manifest(manifest_fixed_token_drift), "fixed record current/COMPILER_BENCHMARK.md missing fixed token"),
     ]
     for name, mutate, expect in faults:
         run_fault(name, mutate, expect, root, target)
@@ -373,7 +445,9 @@ def main():
             "FROZEN HISTORY AUDIT OK: "
             f"tiers={result['tiers']} files={result['files']} "
             f"seeds={result['seeds']} reports={result['reports']} "
-            f"recorded_tokens={result['tokens']}"
+            f"recorded_tokens={result['tokens']} "
+            f"fixed_records={result['fixed_records']} "
+            f"fixed_record_tokens={result['fixed_record_tokens']}"
         )
     except AuditError as exc:
         print(f"FROZEN HISTORY AUDIT FAIL: {exc}", file=sys.stderr)

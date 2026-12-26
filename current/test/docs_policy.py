@@ -2830,10 +2830,12 @@ K35_CORE_TOKENS = (
 K35_DOC_TOKENS = K35_CORE_TOKENS
 K36_CORE_TOKENS = (
     'talma_k36', 'gate architecture tier', 'tiers/talma_k35/', 'copy identity 102/102',
-    '102 pinned sha256 rows', '89 retained tiers', '79 files', '0 changed compiler-source files',
+    '102 pinned sha256 rows', '89 retained tiers', '82 files', '0 changed compiler-source files',
     '19 compiler source files', 'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
     'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
     'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py', 'B-GATE-MECH',
     'K36a', 'no compiler source or seed changed', 'no ownership release rung',
     'no compiler pass or translation rule changed', 'no timing threshold',
     'no CI timing assertion', 'F049', 'F070', 'carried', 'F079', 'resolved',

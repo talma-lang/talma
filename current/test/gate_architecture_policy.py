@@ -41,6 +41,11 @@ ARCH_TOKENS = (
     "current/test/frozen_history_audit.py",
     "current/frozen_history_manifest.json",
     "current/test/gate_policy_suite.py",
+    "current/test/historical_evidence_policy.py",
+    "current/test/gate_cost_policy.py",
+    "current/test/build_frozen_history_manifest.py",
+    "B-GATE-MECH",
+    "fixed_records",
     "current behavioral regression suite",
     "current-tier certification",
     "frozen-history manifest audit",
@@ -93,6 +98,9 @@ def check_check_step_text(text):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
         'step "(K36a)',
+        'step "(M1)',
+        'step "(P1)',
+        'step "(B-GATE-MECH)',
         "frozen_history_audit.py",
         "gate_policy_suite.py",
     ):
@@ -138,14 +146,16 @@ def check_manifest_coverage(root, manifest_path):
     for entry in manifest["tiers"]:
         for fentry in entry["files"]:
             expected.append(str(root / "tiers" / entry["tier"] / fentry["path"]))
+    for fentry in manifest.get("fixed_records", []):
+        expected.append(str(root / fentry["path"]))
     check_hashed_coverage(expected, calls, result)
 
 
 def check_hashed_coverage(expected_paths, calls, result=None):
-    if result is not None and len(calls) != result["files"] + result["tiers"]:
+    if result is not None and len(calls) != result["files"] + result["tiers"] + result.get("fixed_records", 0):
         fail(
             "manifest-covered file is unchecked: hash calls "
-            f"{len(calls)} expected {result['files'] + result['tiers']}"
+            f"{len(calls)} expected {result['files'] + result['tiers'] + result.get('fixed_records', 0)}"
         )
     missing = sorted(set(expected_paths) - set(calls))
     if missing:

@@ -3,48 +3,6 @@
 # frozen-history manifest audit, and consolidated live policy suite.
 # Historical per-tier K1a-K35d arms are retired; their replacements are recorded in
 # current/GATE_ARCHITECTURE.md and their frozen scripts remain in tiers/talma_k35/test/.
-# Per-step bootstrap check for T23 (non-tail self-recursion -> unroll).
-#
-# Bootstraps from tier22/frozen.clif (the parent tier's frozen seed) since T23's
-# frozen.clif isn't updated until freeze. T23 is a PURE TERM-LEVEL change (a
-# pre-RC unroll pass; layout-identical to T22), so there is NO layout migration —
-# T22.A builds directly from tier22/frozen.clif and emits T23 source.
-#
-# Steps:
-#   (1) Build P (parent, T22.A) from tier22/frozen.clif.
-#   (2) P emits T23 source -> clif_A.
-#   (3) Build A (child, T23.A) from clif_A.
-#   (4) A emits T23 source -> clif_B.
-#   (5) INFO: report whether clif_A == clif_B (see note below).
-#   (6) Build B (child, T23.B) from clif_B.
-#   (7) B emits T23 source -> clif_C.
-#   (8) PASS if clif_B == clif_C (fixed-point — the hard gate).
-#
-# The hard gate is (8): the child compiler must be a fixed point on its own
-# source (clif_B == clif_C). For T23 the fixed point is R1-SHAPED BLIND to the
-# feature (PROPOSAL §5.1): every compiler non-tail self-recursion carries
-# match-binders (countVarUses, tEq, the tree-walkers all `match` on Term/Type),
-# so the E2′ whitelist excludes ALL of them — unrolling never fires on
-# self-compile. So (8) here is the GATE-TOO-LOOSE backstop: if E2′∧E4 wrongly
-# admits a compiler function and miscompiles it, the child breaks. The freeze is
-# carried by the EXTERNAL fixtures (24x) + positive-fire + non-regression, NOT
-# by the fixed point. This is the inverse of T22 and the same basis R1 froze on.
-#
-# (5) clif_A == clif_B is NOT a gate, only a signal. For T23, since no compiler
-# function is eligible (§5.1 blindness), (5) is EXPECTED TO MATCH (the unroller is
-# a no-op on the compiler's own source). A DIFFER would mean some compiler fn was
-# unrolled — investigate (the 24-positive-fire gate verifies unrolling fires on
-# an EXTERNAL eligible fixture, fib, not on self-compile).
-#
-# NOTE on inherited gates 9-23: each prior tier's feature gates are repurposed as
-# REGRESSION guards (parent and child both carry them; the child must stay sound).
-# The unroll pass touches none of their machinery (it runs pre-RC and rewrites
-# only eligible — binder-free/heap-free — bodies), so any red there is a
-# regression. T23's OWN feature is verified by gates (24a-h).
-#
-# Run this after every saved edit to talma_tier23/src/compiler.talma during
-# implementation.
-
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -24595,7 +24553,41 @@ k2_compile_run "$SCRATCH/k2_fault_k2b.bin" "current/test/f027_errcode_min.talma"
 info "(K2b) parent diag MFL 5 1 4, errmin MFL 1 0 1; child MALLOC == FREE LIVE == 0 MALLOC > 0; Valgrind clean; fault borrow mutation MFL 5 1 4 / 1 0 1 rejected ok"
 ok
 
-step "(B-F069/F077/F013/F061) F069 i64-min before/after, Valgrind, fire-on-fault"
+step "(B-F020) F020 before/after interposer, Valgrind, fire-on-fault"
+for pair in "tiers/talma_s3/test/u2_wrappers.talma u2" "tiers/talma_s3/test/u4_decode.talma u4" "current/test/f020_literal_temp.talma litmin"; do
+  set -- $pair; fx=$1; tag=$2
+  k2_compile_run "$SCRATCH/PK1" "$fx" "parent_$tag"
+  [ "$K2EC" -eq 0 ] || fail "(B-F020) parent compile/run failed on $fx"
+  [ "${K2L:-0}" -gt 0 ] || fail "(B-F020) parent $fx LIVE=$K2L expected > 0"
+  k2_valgrind_leaks "$SCRATCH/k2_parent_$tag" "parent_$tag" || fail "(B-F020) parent Valgrind did not observe a literal leak on $fx"
+  k2_compile_run "$SCRATCH/B" "$fx" "child_$tag"
+  [ "$K2EC" -eq 0 ] || fail "(B-F020) child compile/run failed on $fx"
+  [ -n "$K2M" ] && [ "$K2M" = "$K2F" ] && [ "$K2L" = "0" ] && [ "$K2M" -gt 0 ] \
+    || fail "(B-F020) child $fx MFL '$K2M $K2F $K2L' leaks or is empty"
+  k2_valgrind_clean "$SCRATCH/k2_child_$tag" "child_$tag" || fail "(B-F020) child Valgrind not clean on $fx"
+done
+k2_build_fault k2c lib/cmp/rc.talma '(if (icmpEq (tagOf a0) (tagTAddrOf)) a0 0)' '(if (icmpEq (tagOf a0) (tagTAddrOf)) 0 0)' || fail "(B-F020) fault compiler build failed"
+k2_compile_run "$SCRATCH/k2_fault_k2c.bin" "current/test/f020_literal_temp.talma" "fault_litmin"
+[ "$K2M $K2F $K2L" = "1 0 1" ] || fail "(B-F020 fault) litmin MFL '$K2M $K2F $K2L' expected '1 0 1'"
+info "(B-F020) parent u2 MFL 20 13 7, u4 MFL 39 22 17, litmin MFL 1 0 1; child MALLOC == FREE LIVE == 0 MALLOC > 0; Valgrind clean; fault literal mutation MFL 1 0 1 rejected ok"
+ok
+
+step "(B-F045) F045 before/after interposer, Valgrind, fire-on-fault"
+k2_compile_run "$SCRATCH/PK1" "current/test/f045_tail_builder.talma" "parent_f045"
+[ "$K2EC" -eq 0 ] || fail "(B-F045) parent compile/run failed"
+[ "$K2M $K2F $K2L" = "17 1 16" ] || fail "(B-F045) parent f045 MFL '$K2M $K2F $K2L' expected '17 1 16'"
+k2_valgrind_leaks "$SCRATCH/k2_parent_f045" "parent_f045" || fail "(B-F045) parent Valgrind did not observe a leak"
+k2_compile_run "$SCRATCH/B" "current/test/f045_tail_builder.talma" "child_f045"
+[ "$K2EC" -eq 0 ] || fail "(B-F045) child compile/run failed"
+[ "$K2M $K2F $K2L" = "17 17 0" ] || fail "(B-F045) child f045 MFL '$K2M $K2F $K2L' expected '17 17 0'"
+k2_valgrind_clean "$SCRATCH/k2_child_f045" "child_f045" || fail "(B-F045) child Valgrind not clean"
+k2_build_fault k2d lib/cmp/rc.talma '(let moved (tailMoveParam body selfNp selfNl (pNp p) (pNl p))' '(let moved body' || fail "(B-F045) fault compiler build failed"
+k2_compile_run "$SCRATCH/k2_fault_k2d.bin" "current/test/f045_tail_builder.talma" "fault_f045"
+[ "$K2M $K2F $K2L" = "17 1 16" ] || fail "(B-F045 fault) f045 MFL '$K2M $K2F $K2L' expected '17 1 16'"
+info "(B-F045) parent MFL 17 1 16; child MALLOC == FREE LIVE == 0 MALLOC > 0 MFL 17 17 0; Valgrind clean; fault tail-move mutation MFL 17 1 16 rejected ok"
+ok
+
+step "(B-F069) F069 i64-min before/after, Valgrind, fire-on-fault"
 k3_compile_only "$SCRATCH/PK2" "current/test/f069_i64min.talma" "parent_f069"
 [ "$K3CC" -eq 0 ] || fail "(K3b) parent k2 compile failed unexpectedly rc=$K3CC"
 [ -s "$SCRATCH/k3_parent_f069.clif" ] || fail "(K3b) parent k2 emitted empty CLIF"
@@ -24643,6 +24635,90 @@ grep -Fq 'K3 F069 CHECK FAIL' "$SCRATCH/k3_fault_k3b.out" || fail "(K3b fault) m
 grep -Fq 'min literal mismatch' "$SCRATCH/k3_fault_k3b.out" || fail "(K3b fault) diagnostic missing min literal mismatch"
 info "(K3b fault bufPushDec) $(head -1 "$SCRATCH/k3_fault_k3b.out")"
 info "(K3b) parent k2 malformed min literal rejected by assembler; child exact iconst.i64 -9223372036854775808, exit 0, Valgrind clean; fault ineg mutation rejected ok"
+ok
+
+step "(B-F077) F077 tuple no-malloc before/after, positive control, Valgrind, fire-on-fault"
+k3_compile_only "$SCRATCH/PK2" "current/test/f077_tuple_no_malloc.talma" "parent_f077"
+[ "$K3CC" -ne 0 ] || fail "(B-F077) parent k2 compiled no-malloc F077 fixture"
+[ ! -s "$SCRATCH/k3_parent_f077.clif" ] || fail "(B-F077) parent k2 emitted nonempty CLIF for F077"
+info "(B-F077) parent k2 F077 compile exit $K3CC"
+k3_compile_only "$SCRATCH/B" "current/test/f077_tuple_no_malloc.talma" "child_f077"
+[ "$K3CC" -eq 0 ] || fail "(B-F077) child compile failed rc=$K3CC: $(head -2 "$K3CERR")"
+[ -s "$SCRATCH/k3_child_f077.clif" ] || fail "(B-F077) child emitted empty CLIF"
+k3mdecl=$(grep -c ';@externfunc malloc ' "$SCRATCH/k3_child_f077.clif" || true)
+[ "$k3mdecl" -eq 1 ] || fail "(B-F077) child malloc extern count $k3mdecl expected 1"
+grep -q '= %malloc' "$SCRATCH/k3_child_f077.clif" || fail "(B-F077) child CLIF missing malloc declaration/call"
+k3_assemble_link "child_f077" || fail "(B-F077) child assemble/link failed"
+k3_run "child_f077"
+[ "$K3RUNEC" -eq 0 ] || fail "(B-F077) child run exit $K3RUNEC"
+printf 'F077 ok' > "$SCRATCH/k3_f077.exp"
+cmp -s "$SCRATCH/k3_child_f077.out" "$SCRATCH/k3_f077.exp" || fail "(B-F077) child output differs: [$(cat "$SCRATCH/k3_child_f077.out")]"
+[ "$K3M $K3F $K3L" = "3 0 3" ] || fail "(B-F077) child MFL '$K3M $K3F $K3L' expected '3 0 3'"
+k3_valgrind_f077 "$SCRATCH/k3_child_f077.bin" "child_f077" || fail "(B-F077) child Valgrind observation failed"
+{ printf '(extern "malloc" ((size i64)) ptr)\n'; cat "$REPO/current/test/f077_tuple_no_malloc.talma"; } > "$SCRATCH/k3_f077_ctrl.talma"
+k3_compile_only "$SCRATCH/B" "$SCRATCH/k3_f077_ctrl.talma" "ctrl_f077"
+[ "$K3CC" -eq 0 ] || fail "(B-F077) positive control compile failed rc=$K3CC: $(head -2 "$K3CERR")"
+k3mdecl=$(grep -c ';@externfunc malloc ' "$SCRATCH/k3_ctrl_f077.clif" || true)
+[ "$k3mdecl" -eq 1 ] || fail "(B-F077) positive control malloc extern count $k3mdecl expected 1"
+grep -q '= %malloc' "$SCRATCH/k3_ctrl_f077.clif" || fail "(B-F077) positive control missing malloc declaration/call"
+k3_assemble_link "ctrl_f077" || fail "(B-F077) positive control assemble/link failed"
+k3_run "ctrl_f077"
+[ "$K3RUNEC" -eq 0 ] || fail "(B-F077) positive control run exit $K3RUNEC"
+cmp -s "$SCRATCH/k3_ctrl_f077.out" "$SCRATCH/k3_f077.exp" || fail "(B-F077) positive control output differs"
+k3_build_fault k3c lib/cmp/prelude.talma '(if (iand (icmpEq implicit 1) (icmpEq explicit 0))' '(if (iand (icmpEq implicit 0) (icmpEq explicit 0))' || fail "(B-F077) fault compiler build failed"
+k3_compile_only "$SCRATCH/k3_fault_k3c.bin" "current/test/f077_tuple_no_malloc.talma" "fault_f077"
+if [ "$K3CC" -eq 0 ] && [ -s "$SCRATCH/k3_fault_f077.clif" ]; then fail "(B-F077 fault) implicit-malloc mutation accepted F077 no-malloc fixture"; fi
+info "(B-F077 fault implicit_malloc) F077 no-malloc compile rejected under mutation rs=$K3CC $(head -1 "$SCRATCH/k3_fault_f077.cerr")"
+info "(B-F077) parent exit $K3CC; child output F077 ok, exit 0, one %malloc declaration/call, interposer MFL 3 0 3, Valgrind raw-tuple observation ok; explicit-malloc control one entry; fault implicit-malloc mutation rejected ok"
+ok
+
+step "(B-F013/F061) F013/F061 before/after, interposer, Valgrind, shared fire-on-fault"
+for pair in "current/test/f013_data_no_malloc.talma parent_f013" "current/test/f061_raw_ptr_field.talma parent_f061"; do
+  set -- $pair; fx=$1; tag=$2
+  k3_compile_only "$SCRATCH/PK2" "$fx" "$tag"
+  [ "$K3CC" -ne 0 ] || fail "(B-F013/F061) parent k2 compiled $fx"
+  [ ! -s "$SCRATCH/k3_${tag}.clif" ] || fail "(B-F013/F061) parent k2 emitted nonempty CLIF for $fx"
+  info "(B-F013/F061) parent k2 $fx compile exit $K3CC"
+done
+k3_compile_only "$SCRATCH/B" "current/test/f013_data_no_malloc.talma" "child_f013"
+[ "$K3CC" -eq 0 ] || fail "(B-F013/F061) child F013 compile failed rc=$K3CC: $(head -2 "$K3CERR")"
+k3mdecl=$(grep -c ';@externfunc malloc ' "$SCRATCH/k3_child_f013.clif" || true)
+[ "$k3mdecl" -eq 1 ] || fail "(B-F013/F061) F013 malloc extern count $k3mdecl expected 1"
+k3_assemble_link "child_f013" || fail "(B-F013/F061) F013 assemble/link failed"
+k3_run "child_f013"
+[ "$K3RUNEC" -eq 0 ] || fail "(B-F013/F061) F013 run exit $K3RUNEC"
+printf 'F013 ok' > "$SCRATCH/k3_f013.exp"
+cmp -s "$SCRATCH/k3_child_f013.out" "$SCRATCH/k3_f013.exp" || fail "(B-F013/F061) F013 output differs: [$(cat "$SCRATCH/k3_child_f013.out")]"
+[ "$K3M $K3F $K3L" = "1 1 0" ] || fail "(B-F013/F061) F013 MFL '$K3M $K3F $K3L' expected '1 1 0'"
+k3_valgrind_clean "$SCRATCH/k3_child_f013.bin" "child_f013" || fail "(B-F013/F061) F013 Valgrind not clean"
+cat > "$SCRATCH/k3_noalloc.talma" <<'EOF'
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32 (if (icmpEq (iadd 2 3) 5) 0 1))
+EOF
+k3_compile_only "$SCRATCH/B" "$SCRATCH/k3_noalloc.talma" "ctrl_noalloc"
+[ "$K3CC" -eq 0 ] || fail "(B-F013/F061) no-allocation control compile failed"
+if grep -q 'malloc' "$SCRATCH/k3_ctrl_noalloc.clif"; then fail "(B-F013/F061) no-allocation control emitted unused malloc declaration"; fi
+k3_assemble_link "ctrl_noalloc" || fail "(B-F013/F061) no-allocation control assemble/link failed"
+k3_run "ctrl_noalloc"
+[ "$K3RUNEC" -eq 0 ] || fail "(B-F013/F061) no-allocation control run exit $K3RUNEC"
+k3_compile_only "$SCRATCH/B" "current/test/f061_raw_ptr_field.talma" "child_f061"
+[ "$K3CC" -eq 0 ] || fail "(B-F013/F061) child F061 compile failed rc=$K3CC: $(head -2 "$K3CERR")"
+k3mdecl=$(grep -c ';@externfunc malloc ' "$SCRATCH/k3_child_f061.clif" || true)
+[ "$k3mdecl" -eq 1 ] || fail "(B-F013/F061) F061 malloc extern count $k3mdecl expected 1"
+k3_assemble_link "child_f061" || fail "(B-F013/F061) F061 assemble/link failed"
+k3_run "child_f061"
+[ "$K3RUNEC" -eq 0 ] || fail "(B-F013/F061) F061 run exit $K3RUNEC"
+printf 'ABCD' > "$SCRATCH/k3_f061.exp"
+cmp -s "$SCRATCH/k3_child_f061.out" "$SCRATCH/k3_f061.exp" || fail "(B-F013/F061) F061 output differs: [$(cat "$SCRATCH/k3_child_f061.out")]"
+[ "$K3M $K3F $K3L" = "2 2 0" ] || fail "(B-F013/F061) F061 MFL '$K3M $K3F $K3L' expected '2 2 0'"
+k3_valgrind_clean "$SCRATCH/k3_child_f061.bin" "child_f061" || fail "(B-F013/F061) F061 Valgrind not clean"
+for pair in "current/test/f013_data_no_malloc.talma fault_f013" "current/test/f061_raw_ptr_field.talma fault_f061"; do
+  set -- $pair; fx=$1; tag=$2
+  k3_compile_only "$SCRATCH/k3_fault_k3c.bin" "$fx" "$tag"
+  if [ "$K3CC" -eq 0 ] && [ -s "$SCRATCH/k3_${tag}.clif" ]; then fail "(B-F013/F061 fault) implicit-malloc mutation accepted $fx"; fi
+  info "(B-F013/F061 fault implicit_malloc) $fx compile rejected under shared F077 mutation rc=$K3CC $(head -1 "$SCRATCH/k3_${tag}.cerr")"
+done
+info "(B-F013/F061) parent exit 139 on F013/F061; child F013 output F013 ok MFL 1 1 0, F061 output ABCD MFL 2 2 0, both MALLOC == FREE LIVE == 0 MALLOC > 0 and Valgrind clean; no-allocation control has no malloc; shared fault mutation rejected both ok"
 ok
 
 step "(B-WORKLOAD-EQ) output equality check positive and fire-on-fault arms"
@@ -27793,33 +27869,34 @@ python3 -B "$REPO/current/test/frozen_history_audit.py" --root "$REPO" --self-te
 cat "$SCRATCH/manifest_audit_selftest.out"
 ok
 
+# P1 gate_policy_suite.py includes historical_evidence_policy.py, gate_cost_policy.py, and build_frozen_history_manifest.py --check.
 step "(P1) consolidated live policy suite positive and fire-on-fault arms"
 python3 -B "$REPO/current/test/gate_policy_suite.py" --root "$REPO" > "$SCRATCH/policy_suite.out" 2>&1 || fail "(P1) consolidated policy suite failed: $(cat "$SCRATCH/policy_suite.out")"
 cat "$SCRATCH/policy_suite.out"
 ok
 
-step "(G1) active gate mechanism self-test: parallel replay, child failure, policy cache recovery"
-g1_a() { printf 'G1 PAR A\n'; printf 'a\n' > "$SCRATCH/g1_files_a"; }
-g1_b() { printf 'G1 PAR B\n'; printf 'b\n' > "$SCRATCH/g1_files_b"; }
-g1_bad() { printf 'G1 PAR BAD\n'; printf 'G1 PAR FAIL DIAG\n' >&2; return 1; }
+step "(B-GATE-MECH) active gate mechanism self-test: parallel replay, child failure, policy cache recovery"
+g1_a() { printf 'B-GATE-MECH PAR A\n'; printf 'a\n' > "$SCRATCH/g1_files_a"; }
+g1_b() { printf 'B-GATE-MECH PAR B\n'; printf 'b\n' > "$SCRATCH/g1_files_b"; }
+g1_bad() { printf 'B-GATE-MECH PAR BAD\n'; printf 'B-GATE-MECH PAR FAIL DIAG\n' >&2; return 1; }
 rm -f "$SCRATCH/g1_files_a" "$SCRATCH/g1_files_b"
-run_bounded_parallel_group "G1-par-selftest" g1a:g1_a g1b:g1_b > "$SCRATCH/g1_par.out" 2> "$SCRATCH/g1_par.err" || fail "(G1) parallel replay selftest failed: $(cat "$SCRATCH/g1_par.err")"
-printf 'G1 PAR A\nG1 PAR B\n' > "$SCRATCH/g1_expected.out"
-cmp -s "$SCRATCH/g1_par.out" "$SCRATCH/g1_expected.out" || fail "(G1) parallel replay output differs"
+run_bounded_parallel_group "B-GATE-MECH-par-selftest" g1a:g1_a g1b:g1_b > "$SCRATCH/g1_par.out" 2> "$SCRATCH/g1_par.err" || fail "(B-GATE-MECH) parallel replay selftest failed: $(cat "$SCRATCH/g1_par.err")"
+printf 'B-GATE-MECH PAR A\nB-GATE-MECH PAR B\n' > "$SCRATCH/g1_expected.out"
+cmp -s "$SCRATCH/g1_par.out" "$SCRATCH/g1_expected.out" || fail "(B-GATE-MECH) parallel replay output differs"
 set +e
-( run_bounded_parallel_group "G1-par-fault" g1sib:g1_a g1bad:g1_bad ) > "$SCRATCH/g1_par_fault.out" 2> "$SCRATCH/g1_par_fault.err"
+( run_bounded_parallel_group "B-GATE-MECH-par-fault" g1sib:g1_a g1bad:g1_bad ) > "$SCRATCH/g1_par_fault.out" 2> "$SCRATCH/g1_par_fault.err"
 g1pfc=$?
 set -e
-[ "$g1pfc" -ne 0 ] || fail "(G1 fault parallel_child_failure) parallel group accepted failing child"
-grep -Fq 'G1 PAR FAIL DIAG' "$SCRATCH/g1_par_fault.err" || fail "(G1 fault parallel_child_failure) missing child diagnostic"
-grep -Fq 'G1-par-fault) child g1bad failed' "$SCRATCH/g1_par_fault.err" || fail "(G1 fault parallel_child_failure) missing parent diagnostic"
+[ "$g1pfc" -ne 0 ] || fail "(B-GATE-MECH fault parallel_child_failure) parallel group accepted failing child"
+grep -Fq 'B-GATE-MECH PAR FAIL DIAG' "$SCRATCH/g1_par_fault.err" || fail "(B-GATE-MECH fault parallel_child_failure) missing child diagnostic"
+grep -Fq 'B-GATE-MECH-par-fault) child g1bad failed' "$SCRATCH/g1_par_fault.err" || fail "(B-GATE-MECH fault parallel_child_failure) missing parent diagnostic"
 rm -rf "$SCRATCH/g1_cache"; mkdir -p "$SCRATCH/g1_cache/policy_cache"
 printf 'STALE PARTIAL CACHE\n' > "$SCRATCH/g1_cache/policy_cache/findings_policy_py.out"
-( export SCRATCH="$SCRATCH/g1_cache"; policy_cache_cat "findings_policy.py" > "$SCRATCH/g1_recover.out" 2>&1 ) || fail "(G1 fault cache_partial_recovery) partial cache recovery failed"
-grep -Fq 'FINDINGS POLICY OK: rows=79' "$SCRATCH/g1_cache/g1_recover.out" || fail "(G1 fault cache_partial_recovery) recovered output differs"
-if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/g1_recover.out" || grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/policy_cache/findings_policy_py.out"; then fail "(G1 fault cache_partial_recovery) stale partial cache was reused"; fi
-[ "$(cat "$SCRATCH/g1_cache/policy_cache/findings_policy_py.rc")" = "0" ] || fail "(G1 fault cache_partial_recovery) recovered rc differs"
-info "(G1) serial/parallel replay, child failure propagation, and policy cache partial recovery accepted with fire-on-fault arms ok"
+( export SCRATCH="$SCRATCH/g1_cache"; policy_cache_cat "findings_policy.py" > "$SCRATCH/g1_recover.out" 2>&1 ) || fail "(B-GATE-MECH fault cache_partial_recovery) partial cache recovery failed"
+grep -Fq 'FINDINGS POLICY OK: rows=79' "$SCRATCH/g1_cache/g1_recover.out" || fail "(B-GATE-MECH fault cache_partial_recovery) recovered output differs"
+if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/g1_recover.out" || grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/policy_cache/findings_policy_py.out"; then fail "(B-GATE-MECH fault cache_partial_recovery) stale partial cache was reused"; fi
+[ "$(cat "$SCRATCH/g1_cache/policy_cache/findings_policy_py.rc")" = "0" ] || fail "(B-GATE-MECH fault cache_partial_recovery) recovered rc differs"
+info "(B-GATE-MECH) serial/parallel replay, child failure propagation, and policy cache partial recovery accepted with fire-on-fault arms ok"
 ok
 
 k36_exact_list_check() { # $1=tree dir
@@ -27913,10 +27990,10 @@ set +e; k36_parent_identity_check "$SCRATCH/k36_parent_hash" > "$SCRATCH/k36_par
 [ "$k36f_hash" -ne 0 ] || fail "(K36a fault rotation_copy_changed) passed changed rotation copy bytes"
 k36afaults=$((k36afaults+1))
 [ "$k36afaults" -eq 7 ] || fail "(K36a) fault count is $k36afaults expected 7"
-info "(K36a) rotation tiers/talma_k35 102/102; current exact 79-file list; 19 compiler source files byte-identical to talma_k35; seed 1361698 bytes sha256 9081fdb3...; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k36afaults fault arms rejected ok"
+info "(K36a) rotation tiers/talma_k35 102/102; current exact 82-file list; 19 compiler source files byte-identical to talma_k35; seed 1361698 bytes sha256 9081fdb3...; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k36afaults fault arms rejected ok"
 ok
 
 step "(Z1) active gate summary"
-info "active gate: behavioral regression suite + manifest audit + consolidated policy suite + G1 mechanism self-test + K36a current-tier certification; no historical per-tier release rerun"
+info "active gate: behavioral regression suite + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K36a current-tier certification; no historical per-tier release rerun"
 ok
 
