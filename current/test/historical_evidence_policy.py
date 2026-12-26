@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset.
+"""Active policy for historical evidence retained by the gate architecture reset and stored loader record release.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -125,6 +125,43 @@ FORBIDDEN_DROP_MARKERS = (
     "candidate 3 root-drop implementation complete",
     "candidate 3 root-drop implementation landed",
 )
+K37_RECORD_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "18 unchanged compiler source files",
+    "19 compiler source files", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK", "K37a",
+    "B-STORED-RECORDS", "1364180",
+    "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "454/14528", "23/368", "9/216", "486/15112", "6/120", "32/840", "31/816",
+    "mlCollectExportNamesGo", "mlCollectExternName", "mlMergeExternForm",
+    "mlFreeStoredCellsGo", "mlFreeStoredCells", "mlFreeModuleStoredCellsGo",
+    "mlReleaseStoredRecords", "stale element pointers",
+    "`raw_buf_list` process-lifetime owner contract", "leak-check trigger",
+    "--leak-check=no", "leak_cleanliness=not_asserted",
+    "single-input limitation", "current/test/k14_select_probe.talma",
+    "OUTCOME T-C3=not met", "no target is marked met", "T-C3 is not met",
+    "rows=79", "closure:3", "F049", "F070", "carried", "F079", "resolved",
+    "candidate 2 slice 2", "non-escaping transient builders", "escape analysis",
+    "explicitly deferred", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
+    "no timing threshold", "no CI timing assertion",
+)
+K37_OWNERSHIP_SECTIONS = (
+    "# talma_k37 stored loader record tuple cell release",
+    "## k37 scope and rotation",
+    "## k37 stored record ownership and escape contract",
+    "## k37 fixed-point protocols",
+    "## k37 release evidence and fault isolation",
+    "## k37 valgrind, leak-check trigger, and instrument limits",
+    "## k37 compiler benchmark",
+    "## k37 outcome, findings, and falsifier",
+)
+K37_LIVE_HEADING = "## talma_k37 stored loader record tuple cell release"
+K37_MULTI_HEADING = "## talma_k37 stored loader record tuple cell release multi-compile baseline"
+
 MET_CLAIM_PATTERN = re.compile(
     r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
     r"|\bT-C3\s*=\s*met\b|\bT-C3\s+met\b"
@@ -340,6 +377,90 @@ def check_manifest_fixed_records(root):
             fail(f"manifest fixed record lacks tokens or hash: {entry.get('path')}")
 
 
+K37_LIVE_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
+    "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+    "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "1364180", "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK",
+    "mlFreeStoredCellsGo", "mlFreeStoredCells", "mlFreeModuleStoredCellsGo",
+    "mlReleaseStoredRecords", "mlCollectExternName", "mlMergeExternForm",
+    "454/14528", "23/368", "9/216", "486/15112", "6/120", "32/840", "31/816",
+    "stale element pointers", "`raw_buf_list` process-lifetime owner contract",
+    "leak-check trigger", "--leak-check=no", "single-input limitation",
+    "current/test/k14_select_probe.talma", "OUTCOME T-C3=not met",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "candidate 2 slice 2", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started",
+    "no timing threshold", "no CI timing assertion",
+)
+K37_MULTI_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK",
+    "1364180", "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "6/120", "0/0", "3/48", "3/72",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790", "16491",
+    "zero invalid free and zero double free", "series_identical=yes",
+    "fault_per_cycle_malloc_equality=yes", "OUTCOME T-C3=not met",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "candidate 2 slice 2", "candidate 3 root-drop implementation has not started",
+    "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k37(root):
+    record = read(root, RECORD)
+    for section in K37_OWNERSHIP_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"k37 ownership record section {section} count is {count} expected 1")
+    order = [record.index(section + "\n") for section in K37_OWNERSHIP_SECTIONS]
+    if order != sorted(order):
+        fail("k37 ownership record sections are not in order")
+    require_tokens("k37 ownership record", record, K37_RECORD_TOKENS)
+    check_no_met_claim("k37 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K37_LIVE_HEADING + "\n") != 1:
+        fail("k37 live-heap heading count is not 1")
+    live_body = live[live.index(K37_LIVE_HEADING + "\n"):]
+    require_tokens("k37 live-heap record", live_body, K37_LIVE_TOKENS)
+    check_no_met_claim("k37 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K37_MULTI_HEADING + "\n") != 1:
+        fail("k37 multi-compile heading count is not 1")
+    multi_body = multi[multi.index(K37_MULTI_HEADING + "\n"):]
+    require_tokens("k37 multi-compile record", multi_body, K37_MULTI_TOKENS)
+    check_no_met_claim("k37 multi-compile record", multi_body)
+    loader = read(root, "current/lib/cmp/loader.talma")
+    for token in (
+        "(defn mlFreeStoredCellsGo ((lst i64)",
+        "(defn mlFreeStoredCells ((lst i64)",
+        "(defn mlFreeModuleStoredCellsGo ((mods i64)",
+        "(defn mlReleaseStoredRecords ((ctx i64)",
+        "(let _ (mlReleaseStoredRecords ctx)",
+        "(tuple forms2 tp tl srcs)",
+    ):
+        if token not in loader:
+            fail(f"current/lib/cmp/loader.talma missing stored release shape: {token}")
+    if loader.count("(mlReleaseStoredRecords ctx)") != 1:
+        fail("current/lib/cmp/loader.talma mlReleaseStoredRecords call count is not 1")
+    if loader.index("(let _ (mlReleaseStoredRecords ctx)") > loader.index("(tuple forms2 tp tl srcs)"):
+        fail("current/lib/cmp/loader.talma release does not run after captures")
+    helper_block = loader[loader.index("(defn mlFreeStoredCellsGo"):loader.index("; --- Entry point for the loader pass ---")]
+    if "listData" in helper_block or "listState" in helper_block or "loadI64 (iadd e" in helper_block:
+        fail("current/lib/cmp/loader.talma stored helper frees list storage or reads tuple fields")
+    if helper_block.count("(free e)") != 1:
+        fail("current/lib/cmp/loader.talma stored helper free(e) count is not 1")
+
+
 def validate(root):
     check_k20_record(root)
     check_k20_sources(root)
@@ -348,6 +469,7 @@ def validate(root):
     check_k23(root)
     check_records_hygiene(root)
     check_manifest_fixed_records(root)
+    check_k37(root)
     return 6
 
 
@@ -393,6 +515,16 @@ def self_test(root):
         ("candidate3_drop_marker", lambda t: replace_file(
             t / "current" / "src" / "compiler.talma", "(defn ", "(defn talmaDropProgram "),
          "forbidden candidate 3 drop marker"),
+        ("k37_record_missing_token", lambda t: replace_file(
+            t / RECORD, "`mlFreeStoredCellsGo`", "`mlFreeStoredStorage`"),
+         "k37 ownership record missing required token"),
+        ("k37_loader_removed", lambda t: replace_file(
+            t / "current" / "lib" / "cmp" / "loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
+            "(defn mlReleaseStoredRecordX ((ctx i64)) i64"),
+         "missing stored release shape"),
+        ("k37_multi_delta", lambda t: replace_file(
+            t / "current" / "MULTI_COMPILE_BASELINE.md", "6/120", "6/121"),
+         "k37 multi-compile record missing required token"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)

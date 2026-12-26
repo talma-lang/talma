@@ -46590,6 +46590,96 @@ block0(v0: i64):
     return v9
 }
 
+function %D$$cmp_2floader$$mlFreeStoredCellsGo(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %free sig0
+    sig1 = (i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFreeStoredCellsGo sig1
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = iconst.i64 16
+    v10 = iadd v3, v9
+    v11 = load.i64 v10
+    v12 = iconst.i64 8
+    v13 = imul v4, v12
+    v14 = iadd v11, v13
+    v15 = load.i64 v14
+    v16 = call fn0(v15)
+    v17 = iconst.i64 1
+    v18 = iadd v4, v17
+    jump block1(v3, v18, v5)
+}
+
+function %D$$cmp_2floader$$mlFreeStoredCells(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlFreeStoredCellsGo sig0
+block0(v0: i64):
+    v1 = iconst.i64 0
+    v2 = load.i64 v0
+    return_call fn0(v0, v1, v2)
+}
+
+function %D$$cmp_2floader$$mlFreeModuleStoredCellsGo(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlFreeStoredCells sig0
+    sig1 = (i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFreeModuleStoredCellsGo sig1
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = iconst.i64 16
+    v10 = iadd v3, v9
+    v11 = load.i64 v10
+    v12 = iconst.i64 8
+    v13 = imul v4, v12
+    v14 = iadd v11, v13
+    v15 = load.i64 v14
+    v16 = iconst.i64 48
+    v17 = iadd v15, v16
+    v18 = load.i64 v17
+    v19 = call fn0(v18)
+    v20 = iconst.i64 80
+    v21 = iadd v15, v20
+    v22 = load.i64 v21
+    v23 = call fn0(v22)
+    v24 = iconst.i64 1
+    v25 = iadd v4, v24
+    jump block1(v3, v25, v5)
+}
+
+function %D$$cmp_2floader$$mlReleaseStoredRecords(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlFreeModuleStoredCellsGo sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFreeStoredCells sig1
+block0(v0: i64):
+    v1 = iconst.i64 8
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    v4 = iconst.i64 0
+    v5 = load.i64 v3
+    v6 = call fn0(v3, v4, v5)
+    v7 = iconst.i64 56
+    v8 = iadd v0, v7
+    v9 = load.i64 v8
+    return_call fn1(v9)
+}
+
 function %D$$cmp_2floader$$mlLoadProgram(i32, i64) -> i64 tail {
     sig0 = () -> i64 tail
     fn0 = %D$$cmp_2fdiag$$mlDiagClear sig0
@@ -46623,6 +46713,8 @@ function %D$$cmp_2floader$$mlLoadProgram(i32, i64) -> i64 tail {
     fn14 = %D$$cmp_2floader$$mlRewriteAllModules sig14
     sig15 = (i64, i64) -> i64 tail
     fn15 = %D$$cmp_2fdiag$$mlDiagSet sig15
+    sig16 = (i64) -> i64 tail
+    fn16 = %D$$cmp_2floader$$mlReleaseStoredRecords sig16
 block0(v0: i32, v1: i64):
     v2 = sextend.i64 v0
     v3 = call fn0()
@@ -46706,13 +46798,14 @@ block2:
     v72 = iconst.i64 96
     v73 = iadd v5, v72
     v74 = load.i64 v73
-    v75 = iconst.i64 32
-    v76 = call fn9(v75)
-    store.i64 v59, v76
-    store.i64 v68, v76+8
-    store.i64 v71, v76+16
-    store.i64 v74, v76+24
-    return v76
+    v75 = call fn16(v5)
+    v76 = iconst.i64 32
+    v77 = call fn9(v76)
+    store.i64 v59, v77
+    store.i64 v68, v77+8
+    store.i64 v71, v77+16
+    store.i64 v74, v77+24
+    return v77
 }
 
 function %main(i32, i64) -> i32 system_v {

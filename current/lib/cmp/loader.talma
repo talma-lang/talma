@@ -2037,6 +2037,40 @@
             0))))))
 
 
+; --- Stored loader record release ---
+
+; Free the element tuple cell of each stored list entry once without reading
+; any tuple field. The list backing block and state cell remain allocated in
+; open raw_buf_list debt with stale element pointers never read after cleanup.
+(defn mlFreeStoredCellsGo ((lst i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (listGet lst i)
+        (let _ (free e)
+          (mlFreeStoredCellsGo lst (iadd i 1) n)))))
+
+(defn mlFreeStoredCells ((lst i64)) i64
+  (mlFreeStoredCellsGo lst 0 (listLen lst)))
+
+(defn mlFreeModuleStoredCellsGo ((mods i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let m (listGet mods i)
+        (let _ (mlFreeStoredCells (loadI64 (iadd m 48)))
+          (let _ (mlFreeStoredCells (loadI64 (iadd m 80)))
+            (mlFreeModuleStoredCellsGo mods (iadd i 1) n))))))
+
+; Release the stored export-name 4-tuple cells, extern-name 2-tuple cells, and
+; external-table 3-tuple cells after their last reads at the end of
+; mlLoadProgram. Only the element tuple cells are freed; module records,
+; context records, list backing blocks, list state cells, form pointers, and
+; source slices remain allocated.
+(defn mlReleaseStoredRecords ((ctx i64)) i64
+  (let mods (loadI64 (iadd ctx 8))
+    (let _ (mlFreeModuleStoredCellsGo mods 0 (listLen mods))
+      (mlFreeStoredCells (loadI64 (iadd ctx 56))))))
+
+
 ; --- Entry point for the loader pass ---
 
 (defn mlLoadProgram ((argc i32) (argv ptr)) i64
@@ -2065,6 +2099,12 @@
                     (let forms2 (mlRewriteAllModules ctx)
                       (let _ (mlValidateRootMain forms2 0 (listLen forms2))
                         (let _ (mlDiagSet 0 0)
-                          (tuple forms2 (loadI64 (iadd ctx 80)) (loadI64 (iadd ctx 88))
-                                 (loadI64 (iadd ctx 96)))))))))))))))
+                          (let tp (loadI64 (iadd ctx 80))
+                            (let tl (loadI64 (iadd ctx 88))
+                              (let srcs (loadI64 (iadd ctx 96))
+                                ; Release the stored loader record tuple cells after
+                                ; their last reads and after the returned fields are
+                                ; captured; return the captured tuple unchanged.
+                                (let _ (mlReleaseStoredRecords ctx)
+                                  (tuple forms2 tp tl srcs)))))))))))))))))
 

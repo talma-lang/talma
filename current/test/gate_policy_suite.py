@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k36 active gate.
+"""Consolidated live policy suite for the talma_k37 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -33,7 +33,7 @@ POLICY_SCRIPTS = (
     ("current_tier", "current/test/current_tier_policy.py", "CURRENT TIER POLICY OK:"),
 )
 FAULTS = (
-    ("docs", "DOCS POLICY FAIL:", lambda t: replace_text(t, "README.md", "talma_k36", "talma_kX")),
+    ("docs", "DOCS POLICY FAIL:", lambda t: replace_text(t, "README.md", "talma_k37", "talma_kX")),
     ("compiler_benchmark", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
         t, "current/COMPILER_BENCHMARK.md", "| record | `current/COMPILER_BENCHMARK.md` |", "| record | `/tmp/k36_compbench.md` |")),
     ("workload_benchmark", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
@@ -55,7 +55,7 @@ FAULTS = (
         t, "current/MULTI_COMPILE_BASELINE.md", "OUTCOME T-C3=not met", "OUTCOME T-C3=met")),
     ("ci", "CI POLICY FAIL:", lambda t: replace_text(
         t, ".github/workflows/ci.yml", "timeout-minutes: 20", "timeout-minutes: 15")),
-    ("root", "ROOT HYGIENE FAIL:", lambda t: replace_text(t, "README.md", "talma_k36", "talma_kX")),
+    ("root", "ROOT HYGIENE FAIL:", lambda t: replace_text(t, "README.md", "talma_k37", "talma_kX")),
     ("gate_architecture", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "## Rotation rule", "## Rotation")),
     ("gate_cost", "GATE COST POLICY FAIL:", lambda t: replace_text(
@@ -63,7 +63,17 @@ FAULTS = (
     ("historical_evidence", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
         t, "current/test/k20_growth_ownership.talma", "K20 GROWTH OK", "K20 GROWTH BAD")),
     ("current_tier", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
-        t, "current/FREEZE_READINESS.md", "talma_k36", "talma_kX")),
+        t, "current/FREEZE_READINESS.md", "talma_k37", "talma_kX")),
+    ("findings_k37", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "talma_k37", "talma_kX")),
+    ("gate_cost_k37", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "## k37 stored loader record tuple cell release gate-cost record\n",
+        "## k37 stored loader record tuple cell release gate-cost\n")),
+    ("historical_k37", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
+        "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
+    ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "1364180", "1364181")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -253,6 +263,10 @@ def faults(root):
                 "gate_cost": "current/test/gate_cost_policy.py",
                 "historical_evidence": "current/test/historical_evidence_policy.py",
                 "current_tier": "current/test/current_tier_policy.py",
+                "findings_k37": "current/test/findings_policy.py",
+                "gate_cost_k37": "current/test/gate_cost_policy.py",
+                "historical_k37": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k37": "current/test/compiler_benchmark_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
