@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "F013 ok")
+(data Box (MkBox (v i64)))
+(defn boxVal ((b Box)) i64
+  (match b ((MkBox v) v) (_ -1)))
+(defn main () i32
+  (let b (mkBox 13)
+    (let v (boxVal b)
+      (if (icmpEq v 13)
+          (let _ (write 1 (addrOf ok) 7) 0)
+          1))))

@@ -1,0 +1,125 @@
+; K12 inline probe: exercises the talma_k12 pure-argument/single-use rule
+; on top of the k11 post-RC leaf-call inliner.
+; Expected stdout is exactly the 10-byte stream "K12 PROBE\n" (write length 10;
+; the `bytes` literal stores a trailing NUL byte that is not written) and exit 0.
+(use "cmp/base")
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes probeMsg "K12 PROBE\n")
+
+; (a) single-use scalar param, complex pure arithmetic argument -> inlined.
+(defn k12Single ((x i64)) i64
+  (iadd x 1))
+
+; (b) single-use scalar param, nested complex pure argument -> inlined.
+(defn k12Nested ((x i64)) i64
+  (isub x 2))
+
+; (c) twice-used param, complex pure argument -> call remains (no duplication).
+(defn k12Twice ((x i64)) i64
+  (iadd x x))
+
+; (d) unused param, complex pure argument -> call remains under exactly-once.
+(defn k12Zero ((x i64)) i64
+  7)
+
+; (e) single-use param, non-pure argument (side-effecting call or load) -> remains.
+(defn k12NonPure ((x i64)) i64
+  (iadd x 1))
+
+(defn bumpCell ((p ptr)) i64
+  (let _ (storeI64 (iadd (loadI64 p) 1) p)
+    (loadI64 p)))
+
+; (e2) single-use params with a side-effecting call argument: inlining would
+; reorder the load and the call, so the call must remain and preserve order.
+(defn k12Order ((x i64) (p ptr)) i64
+  (iadd (loadI64 p) x))
+
+; (f) drop-tracked Box argument wrapped in talmaIncRc -> remains a call.
+(data Box (MkBox (v i64)))
+
+(defn idI64 ((x i64)) i64
+  x)
+
+; (g) recursive helper and indirect closure call remain calls.
+(defn recSum ((n i64)) i64
+  (if (icmpEq n 0)
+      0
+      (iadd n (recSum (isub n 1)))))
+
+(defn checkSingle () i32
+  (let v 10
+    (let r (k12Single (iadd (imul v 3) 1))
+      (if (icmpEq r 32) 0 1))))
+
+(defn checkNested () i32
+  (let v 5
+    (let r (k12Nested (iadd (imul (isub v 1) 2) (iand v 7)))
+      (if (icmpEq r 11) 0 1))))
+
+(defn checkTwice () i32
+  (let v 6
+    (let r (k12Twice (iadd (imul v 3) 1))
+      (if (icmpEq r 38) 0 1))))
+
+(defn checkZero () i32
+  (let v 4
+    (let r (k12Zero (iadd (imul v 5) 2))
+      (if (icmpEq r 7) 0 1))))
+
+(defn checkNonPure () i32
+  (let c (malloc 8)
+    (let _ (storeI64 0 c)
+      (let r (k12NonPure (bumpCell c))
+        (let v (loadI64 c)
+          (let q (malloc 8)
+            (let _ (storeI64 9 q)
+              (let r2 (k12NonPure (loadI64 q))
+                (let _ (free q)
+                  (let _ (free c)
+                    (if (iand (icmpEq r 2)
+                              (iand (icmpEq v 1) (icmpEq r2 10)))
+                        0 1)))))))))))
+
+(defn checkOrder () i32
+  (let c (malloc 8)
+    (let _ (storeI64 0 c)
+      (let r (k12Order (bumpCell c) c)
+        (let v (loadI64 c)
+          (let _ (free c)
+            (if (iand (icmpEq r 2) (icmpEq v 1)) 0 1)))))))
+
+(defn checkDropArg () i32
+  (let b (mkBox 7)
+    (let r (idI64 b)
+      (let _ (free (isub b 16))
+        (if (icmpEq r 0) 1 0)))))
+
+(defn checkRecursive () i32
+  (if (icmpEq (recSum (iadd 2 2)) 10) 0 1))
+
+(defn checkClosure () i32
+  (let g (fn ((a i64)) i64 (iadd a 1))
+    (let r (applyI64Fn g 41)
+      (let _ (free (isub g 16))
+        (if (icmpEq r 42) 0 1)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let a (checkSingle)
+    (let b (checkNested)
+      (let c (checkTwice)
+        (let d (checkZero)
+          (let e (checkNonPure)
+            (let f (checkOrder)
+              (let g (checkDropArg)
+                (let h (checkRecursive)
+                  (let i (checkClosure)
+                    (let total (iadd (iadd (iadd a b) (iadd c d))
+                                     (iadd (iadd e f) (iadd g h))
+                                     )
+                      (let total2 (iadd total i)
+                        (if (icmpEq total2 0)
+                            (let _ (write 1 (addrOf probeMsg) 10) 0)
+                            1)))))))))))))

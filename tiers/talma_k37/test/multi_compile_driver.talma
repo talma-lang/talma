@@ -1,0 +1,66 @@
+; Multi-compile in-process steady-state driver for the talma_k19 target
+; revision. Performs one warm-up plus N measured compilations of the fixed
+; input using the same compiler pass sequence as current/src/compiler.talma,
+; without shelling out per cycle. The only omission from the compiler root is
+; its dead self-test sumAcc closure computation.
+(use "cmp/base")
+(use "cmp/types")
+(use "cmp/unroll")
+(use "cmp/emit")
+(use "cmp/data")
+(use "cmp/prelude")
+(use "cmp/mono")
+(use "cmp/typecheck")
+(use "cmp/elab")
+(use "cmp/rc")
+(use "cmp/loader")
+(extern "talma_mc_init" ((argc i32) (argv ptr)) i64)
+(extern "talma_mc_cycle" ((cycle i64) (buf ptr) (n i64)) i64)
+(extern "talma_mc_limit" () i64)
+
+(defn compileOnce ((cycle i64) (argc i32) (argv ptr)) i64
+  (let (forms tgtP tgtL srcs) (mlLoadProgram argc argv)
+    (let (forms0 vt) (expandDataDecls (monoForms forms))
+      (let (formsL litUsed) (lowerStringLits forms0)
+        (let usesView (formsUseView formsL)
+          (let usesS3 (formsUseS3 formsL)
+            (let usesFmt (formsUseFmt formsL)
+              (let uses (if (ior (icmpEq litUsed 1)
+                             (ior (icmpEq (formsUseString formsL) 1)
+                             (ior (icmpEq usesView 1)
+                             (ior (icmpEq usesS3 1)
+                                  (icmpEq usesFmt 1))))) 1 0)
+                (let formsP0 (injectRcPrelude formsL)
+                  (let formsP (if (icmpEq uses 1) (injectStrPrelude formsP0) formsP0)
+                    (let formsV (if (icmpEq usesView 1) (injectViewPrelude formsP) formsP)
+                      (let formsU (if (icmpEq usesS3 1) (injectUtf8Prelude formsV) formsV)
+                        (let formsUF (if (iand (icmpEq usesFmt 1) (icmpEq usesS3 0)) (injectUtf8Prelude formsU) formsU)
+                          (let formsF (if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)
+                            (let formsF2 (appendDropWalkers formsF vt)
+                              (let u0e (elaborate formsF2 vt)
+                                (let u0 (unrollDefns u0e vt)
+                                  (let uA (captureRewriteDefns u0 vt)
+                                    (let uI (inlineLeafCalls uA vt)
+                                      (let u1 (liftLambdas uI)
+                                        (let u (typeCheck u1 vt)
+                                          (let out0 (bufNew 4096)
+                                            (let cw0 (cwMake (ccTail) out0)
+                                              (let cwM (if (icmpEq tgtL 0) cw0 (emitTargetMarker cw0 tgtP tgtL))
+                                                (let cwf (emitProgram cwM u vt)
+                                                  (let buf (cwBuf cwf)
+                                                    (let _ (talma_mc_cycle cycle (bufData buf) (bufLen buf))
+                                                      (let _ (mlFreeOutputBuffer buf)
+                                                        (let _ (mlFreeSourceBuffers srcs)
+                                                          (let _ (freeVtEntries vt)
+                                                            0))))))))))))))))))))))))))))))
+
+(defn cycleLoop ((cycle i64) (argc i32) (argv ptr)) i32
+  (let limit (talma_mc_limit)
+    (if (icmpGt cycle limit)
+        0
+        (let _ (compileOnce cycle argc argv)
+          (cycleLoop (iadd cycle 1) argc argv)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let _ (talma_mc_init argc argv)
+    (cycleLoop 0 argc argv)))

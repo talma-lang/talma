@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k37 tier.
+"""Findings register policy checker for the talma_k38 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -97,6 +97,49 @@ K37_CORE_TOKENS = (
     'non-escaping transient builders', 'escape analysis', 'explicitly deferred',
     'remaining-debt note', 'candidate 3 root-drop implementation has not started',
     'single-input limitation', 'current/test/k14_select_probe.talma',
+    'fault_per_cycle_malloc_equality=yes', 'leak-check trigger', '--leak-check=no',
+    'stale element pointers', '`raw_buf_list` process-lifetime owner contract',
+    'no timing threshold', 'no CI timing assertion',
+    'no compiler pass or translation rule changed', 'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json', 'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py', 'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py', 'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
+)
+
+K38_CORE_TOKENS = (
+    'talma_k38', 'loader allocation record release', 'tiers/talma_k37/',
+    'copy identity 83/83', '83 pinned sha256 rows', '91 retained tiers', '84 files',
+    '1 changed compiler-source file', '18 unchanged compiler source files',
+    '19 compiler source files', 'current/lib/cmp/loader.talma',
+    '1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609',
+    '78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a',
+    'current/test/loader_alloc_records_release.py', 'K38 RELEASE OK', 'K38a',
+    'B-LOADER-ALLOC-RECORDS', 'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    '1366982', 'dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae',
+    '1364180', '1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e',
+    '12792/1024144', '12797/1024544', '12777/1022160', '19/2280', '1/104',
+    '24/1984', '22/1760', '1/120', '80/6504', '87/7064', 'source_entry_growth=5/400',
+    '2508929', '19031', '2489898', '90264696', '7966712', '82297984',
+    '2515635', '31868', '2483767', '90486688', '8992288', '81494400',
+    '2477106', '2496564', 'mlFreeEntryCellsGo', 'mlFreeEntryCells',
+    'mlFreeModuleAllocRecordsGo', 'mlFreeContextRecord', 'mlReleaseAllocRecords',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336',
+    '1/1', '21/5', '30811/52', '0 errors from 0 contexts',
+    'pre-cleanup snapshot', 'no post-cleanup snapshot',
+    '0.188823', '0.172013', '-8.90%', '+57841.82%',
+    'self-compile free', 'OUTCOME T-C3=not met', 'no target is marked met',
+    'T-C3 is not met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried',
+    'F079', 'resolved', 'candidate 2 slice 2', 'non-escaping transient builders',
+    'escape analysis', 'explicitly deferred', 'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'single-input limitation', 'current/test/k14_select_probe.talma',
+    'current/test/k9_compiler_probe.talma', 'current/test/k11_inline_probe.talma',
     'fault_per_cycle_malloc_equality=yes', 'leak-check trigger', '--leak-check=no',
     'stale element pointers', '`raw_buf_list` process-lifetime owner contract',
     'no timing threshold', 'no CI timing assertion',
@@ -637,6 +680,9 @@ def main():
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         for token in K37_CORE_TOKENS:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        for token in K38_CORE_TOKENS:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         match = met_claim_re.search(row["closure criterion"])

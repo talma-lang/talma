@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset and stored loader record release.
+"""Active policy for historical evidence retained by the gate architecture reset and stored loader record release and loader allocation record release.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -454,12 +454,154 @@ def check_k37(root):
         fail("current/lib/cmp/loader.talma mlReleaseStoredRecords call count is not 1")
     if loader.index("(let _ (mlReleaseStoredRecords ctx)") > loader.index("(tuple forms2 tp tl srcs)"):
         fail("current/lib/cmp/loader.talma release does not run after captures")
-    helper_block = loader[loader.index("(defn mlFreeStoredCellsGo"):loader.index("; --- Entry point for the loader pass ---")]
+    helper_block = loader[loader.index("(defn mlFreeStoredCellsGo"):loader.index("; --- Loader allocation record release ---")]
     if "listData" in helper_block or "listState" in helper_block or "loadI64 (iadd e" in helper_block:
         fail("current/lib/cmp/loader.talma stored helper frees list storage or reads tuple fields")
     if helper_block.count("(free e)") != 1:
         fail("current/lib/cmp/loader.talma stored helper free(e) count is not 1")
 
+
+
+
+K38_RECORD_TOKENS = (
+    "talma_k38", "loader allocation record release", "tiers/talma_k37/",
+    "copy identity 83/83", "83 pinned sha256 rows", "91 retained tiers", "84 files",
+    "1 changed compiler-source file", "18 unchanged compiler source files",
+    "19 compiler source files", "current/lib/cmp/loader.talma",
+    "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "current/test/loader_alloc_records_release.py", "K38 RELEASE OK", "K38a",
+    "B-LOADER-ALLOC-RECORDS", "current/test/loader_stored_records_release.py",
+    "mlFreeEntryCellsGo", "mlFreeEntryCells", "mlFreeModuleAllocRecordsGo",
+    "mlFreeContextRecord", "mlReleaseAllocRecords",
+    "12792/1024144", "12797/1024544", "19/2280", "12777/1022160", "1/104",
+    "24/1984", "22/1760", "1/120", "80/6504", "87/7064", "source_entry_growth=5/400",
+    "2508929", "19031", "2489898", "90264696", "7966712", "82297984",
+    "2515635", "31868", "2483767", "90486688", "8992288", "81494400",
+    "2477106", "2496564",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790", "16491",
+    "280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985", "15441",
+    "b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d", "28776",
+    "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3", "28336",
+    "1/1", "21/5", "30811/52", "0 errors from 0 contexts",
+    "leak-check trigger", "--leak-check=no", "stale element pointers",
+    "`raw_buf_list` process-lifetime owner contract", "single-input limitation",
+    "current/test/k14_select_probe.talma", "current/test/k9_compiler_probe.talma",
+    "current/test/k11_inline_probe.talma", "pre-cleanup snapshot",
+    "no post-cleanup snapshot", "OUTCOME T-C3=not met", "no target is marked met",
+    "T-C3 is not met", "rows=79", "closure:3", "F049", "F070", "carried",
+    "F079", "resolved", "candidate 2 slice 2", "non-escaping transient builders",
+    "escape analysis", "explicitly deferred", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started", "no timing threshold",
+    "no CI timing assertion", "no compiler pass or translation rule changed",
+    "0.188823", "0.172013", "-8.90%", "+57841.82%", "self-compile free",
+)
+K38_OWNERSHIP_SECTIONS = (
+    "# talma_k38 loader allocation record release",
+    "## k38 scope and rotation",
+    "## k38 loader allocation record ownership and escape contract",
+    "## k38 fixed-point protocols",
+    "## k38 release evidence and fault isolation",
+    "## k38 valgrind, leak-check trigger, and instrument limits",
+    "## k38 compiler benchmark",
+    "## k38 outcome, findings, and falsifier",
+)
+K38_LIVE_HEADING = "## talma_k38 loader allocation record release"
+K38_MULTI_HEADING = "## talma_k38 loader allocation record release multi-compile baseline"
+K38_LIVE_TOKENS = (
+    "talma_k38", "loader allocation record release", "tiers/talma_k37/",
+    "copy identity 83/83", "83 pinned sha256 rows", "91 retained tiers", "84 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
+    "1366982", "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
+    "12792/1024144", "12797/1024544", "12777/1022160", "19/2280", "1/104",
+    "24/1984", "22/1760", "1/120", "80/6504", "87/7064", "8,249/131,984",
+    "8,267/132,272", "1/32",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+    "2508929", "19031", "2489898", "90264696", "7966712", "82297984",
+    "2515635", "31868", "2483767", "90486688", "8992288", "81494400",
+    "OUTCOME T-C3=not met", "rows=79", "closure:3", "F049", "F070", "carried",
+    "F079", "resolved", "candidate 2 slice 2", "remaining-debt note",
+    "candidate 3 root-drop implementation has not started", "0 errors from 0 contexts",
+    "21/5", "30811/52", "1/1", "leak-check trigger", "--leak-check=no",
+    "single-input limitation", "current/test/k14_select_probe.talma",
+    "no post-cleanup snapshot", "stale element pointers",
+    "`raw_buf_list` process-lifetime owner contract", "no timing threshold",
+    "no CI timing assertion",
+)
+K38_MULTI_TOKENS = (
+    "talma_k38", "loader allocation record release", "tiers/talma_k37/",
+    "copy identity 83/83", "83 pinned sha256 rows", "91 retained tiers", "84 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "current/test/loader_alloc_records_release.py", "K38 RELEASE OK",
+    "1366982", "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
+    "24/1984", "1/120", "22/1760", "1/104", "80/6504", "87/7064",
+    "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790", "16491",
+    "zero invalid free and zero double free", "series_identical=yes",
+    "fault_per_cycle_malloc_equality=yes", "OUTCOME T-C3=not met",
+    "pre-cleanup snapshot", "no post-cleanup snapshot",
+    "F049", "F070", "carried", "F079", "resolved", "closure:3", "rows=79",
+    "candidate 2 slice 2", "candidate 3 root-drop implementation has not started",
+    "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k38(root):
+    record = read(root, RECORD)
+    for section in K38_OWNERSHIP_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"k38 ownership record section {section} count is {count} expected 1")
+    order = [record.index(section + "\n") for section in K38_OWNERSHIP_SECTIONS]
+    if order != sorted(order):
+        fail("k38 ownership record sections are not in order")
+    require_tokens("k38 ownership record", record, K38_RECORD_TOKENS)
+    check_no_met_claim("k38 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K38_LIVE_HEADING + "\n") != 1:
+        fail("k38 live-heap heading count is not 1")
+    live_body = live[live.index(K38_LIVE_HEADING + "\n"):]
+    require_tokens("k38 live-heap record", live_body, K38_LIVE_TOKENS)
+    check_no_met_claim("k38 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K38_MULTI_HEADING + "\n") != 1:
+        fail("k38 multi-compile heading count is not 1")
+    multi_body = multi[multi.index(K38_MULTI_HEADING + "\n"):]
+    require_tokens("k38 multi-compile record", multi_body, K38_MULTI_TOKENS)
+    check_no_met_claim("k38 multi-compile record", multi_body)
+    loader = read(root, "current/lib/cmp/loader.talma")
+    for token in (
+        "(defn mlFreeEntryCellsGo ((lst i64)",
+        "(defn mlFreeEntryCells ((lst i64)",
+        "(defn mlFreeModuleAllocRecordsGo ((order i64)",
+        "(defn mlFreeContextRecord ((ctx i64)",
+        "(defn mlReleaseAllocRecords ((ctx i64)",
+        "(let _ (mlReleaseStoredRecords ctx)",
+        "(let _ (mlReleaseAllocRecords ctx)",
+        "(let _ (mlFreeContextRecord ctx)",
+        "(tuple forms2 tp tl srcs)",
+        "(tuple forms 0 0 srcs)",
+    ):
+        if token not in loader:
+            fail(f"current/lib/cmp/loader.talma missing alloc release shape: {token}")
+    if loader.count("(mlReleaseAllocRecords ctx)") != 1:
+        fail("current/lib/cmp/loader.talma mlReleaseAllocRecords call count is not 1")
+    if loader.index("(let _ (mlReleaseStoredRecords ctx)") > loader.index("(let _ (mlReleaseAllocRecords ctx)"):
+        fail("current/lib/cmp/loader.talma alloc release does not run after stored release")
+    if loader.index("(let _ (mlReleaseAllocRecords ctx)") > loader.index("(tuple forms2 tp tl srcs)"):
+        fail("current/lib/cmp/loader.talma alloc release does not run after captures")
+    stdin_idx = loader.index("(tuple forms 0 0 srcs)")
+    if loader.rindex("(let _ (mlFreeContextRecord ctx)", 0, stdin_idx) > stdin_idx:
+        fail("current/lib/cmp/loader.talma stdin context release ordering differs")
+    helper_block = loader[loader.index("(defn mlFreeEntryCellsGo"):loader.index("; --- Entry point for the loader pass ---")]
+    for allowed in ("(free e)", "(free m)", "(free ctx)"):
+        pass
+    if helper_block.count("(free e)") != 1 or helper_block.count("(free m)") != 1 or helper_block.count("(free ctx)") != 1:
+        fail("current/lib/cmp/loader.talma alloc helper free counts differ")
+    if any(bad in helper_block for bad in ("listData", "listState")):
+        fail("current/lib/cmp/loader.talma alloc helper frees list storage")
 
 def validate(root):
     check_k20_record(root)
@@ -470,7 +612,8 @@ def validate(root):
     check_records_hygiene(root)
     check_manifest_fixed_records(root)
     check_k37(root)
-    return 6
+    check_k38(root)
+    return 7
 
 
 def make_base(root):
@@ -525,6 +668,16 @@ def self_test(root):
         ("k37_multi_delta", lambda t: replace_file(
             t / "current" / "MULTI_COMPILE_BASELINE.md", "6/120", "6/121"),
          "k37 multi-compile record missing required token"),
+        ("k38_record_missing_token", lambda t: replace_file(
+            t / RECORD, "`mlFreeEntryCellsGo`", "`mlFreeEntryStorage`"),
+         "k38 ownership record missing required token"),
+        ("k38_loader_removed", lambda t: replace_file(
+            t / "current" / "lib" / "cmp" / "loader.talma", "(defn mlReleaseAllocRecords ((ctx i64)) i64",
+            "(defn mlReleaseAllocRecordX ((ctx i64)) i64"),
+         "missing alloc release shape"),
+        ("k38_multi_delta", lambda t: replace_file(
+            t / "current" / "MULTI_COMPILE_BASELINE.md", "24/1984", "24/1985"),
+         "k38 multi-compile record missing required token"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
