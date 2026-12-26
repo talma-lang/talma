@@ -1,0 +1,204 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(export defnConv expectIdent formItem isBuiltin isFormNamed isHeapTypeName isPascal isUnderscore makeSList sidentEqCstr synthAccessorName synthCstrIdent synthCtorName synthDropName synthIdent synthParamList synthTagName)
+
+
+
+
+; ---------------------------------------------------------------------------
+; 8b. (data ...) desugarer (T5c)
+;
+; Pre-pass run between parseUnit and elaborate. Walks the top-level form
+; list; each (data Name (V0 fields0...) (V1 fields1...) ...) form is
+; replaced by a sequence of synthesized (defn ...) Surface nodes:
+;
+;   - one tag accessor per variant: (defn tag<V> () i64 <i>)
+;   - one constructor per variant: (defn <v> ((f1 t1) ...) i64
+;                                    (tuple (tag<V>) f1 ...))
+;   - one accessor per field per variant: (defn <v><Fname> ((v i64))
+;                                            <ftype> (getField v <slot>))
+;
+; Naming: lowercase the first letter of <V> for the constructor; uppercase
+; the first letter of each field name and append. See PROPOSAL.md §2.
+; ---------------------------------------------------------------------------
+
+; ASCII case toggles. Letters only; other bytes pass through.
+(defn toLowerByte ((b i64)) i64
+  (if (iand (icmpGe b 65) (icmpLe b 90))   ; A-Z
+      (iadd b 32)
+      b))
+
+
+(defn toUpperByte ((b i64)) i64
+  (if (iand (icmpGe b 97) (icmpLe b 122))  ; a-z
+      (isub b 32)
+      b))
+
+
+; Push a (ptr,len) byte slice with the first byte case-toggled.
+(defn bufPushFirstLower ((b i64) (sp i64) (sl i64)) i64
+  (if (icmpEq sl 0)
+      b
+      (let b1 (bufPush b (toLowerByte (loadI8 sp)))
+        (bufPushBytes b1 (iadd sp 1) (isub sl 1)))))
+
+
+(defn bufPushFirstUpper ((b i64) (sp i64) (sl i64)) i64
+  (if (icmpEq sl 0)
+      b
+      (let b1 (bufPush b (toUpperByte (loadI8 sp)))
+        (bufPushBytes b1 (iadd sp 1) (isub sl 1)))))
+
+
+; Synthesize the cstr for a tag accessor: "tag" + V. Returns (ptr, len).
+; The buffer is heap-allocated; len excludes any trailing 0.
+(defn synthTagName ((vp i64) (vl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf tagPrefix))
+      (let b2 (bufPushBytes b1 vp vl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+; T15: Synthesize the cstr for a per-type drop helper: "talmaDrop" + T.
+; Returns (ptr, len). emitTuple's F-1 partition resolves this name at
+; construction time when (fnSigRet (ecSig ctx)) is a DataType.
+; expandVariant emits the talmaDrop<T> defn alongside the constructors
+; and accessors at synth time.
+(defn synthDropName ((tp i64) (tl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushCstr b0 (addrOf dropPrefix))
+      (let b2 (bufPushBytes b1 tp tl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+; Synthesize the constructor name: <v> = lowercase-first(V). Returns (ptr,len).
+(defn synthCtorName ((vp i64) (vl i64)) i64
+  (let b0 (bufNew 32)
+    (let b1 (bufPushFirstLower b0 vp vl)
+      (tuple (bufData b1) (bufLen b1)))))
+
+
+; T15: vt-free heap-type classifier on a type-name slice. A field is
+; heap-typed (a DataType — its value is a refcounted pointer needing
+; inc/drop) iff its declared type name is NOT one of the five surface
+; primitives (i8/i32/i64/ptr/noreturn). Mirrors parseTypeIdent's
+; dispatch but keys only on the name, so it's correct regardless of
+; vt-population order — usable during expansion (when vt is still
+; incomplete) and in the post-pass alike. Verified exhaustive per
+; decision 2: no data-type field is FnType-typed, so every heap field
+; is a DataType-named SIdent; the only non-primitive type names are
+; DataTypes. Returns 1 for heap-typed, 0 for primitive.
+(defn isHeapTypeName ((tp i64) (tl i64)) i64
+  (if (ior (sliceEqCstr tp tl (addrOf tyI8Name))
+      (ior (sliceEqCstr tp tl (addrOf tyI32Name))
+      (ior (sliceEqCstr tp tl (addrOf tyI64Name))
+      (ior (sliceEqCstr tp tl (addrOf tyPtrName))
+           (sliceEqCstr tp tl (addrOf tyNorName))))))
+      0
+      1))
+
+
+; Synthesize a per-field accessor name: <v><Fname>. Returns (ptr,len).
+(defn synthAccessorName ((vp i64) (vl i64) (fp i64) (fl i64)) i64
+  (let b0 (bufNew 64)
+    (let b1 (bufPushFirstLower b0 vp vl)
+      (let b2 (bufPushFirstUpper b1 fp fl)
+        (tuple (bufData b2) (bufLen b2))))))
+
+
+; Helper: build an SList from an accumulator buffer of children. Mirrors
+; the parseListGo finalize step: (sList line col (listData acc) (listLen acc)).
+(defn makeSList ((line i64) (col i64) (acc i64)) i64
+  (sList line col (listData acc) (listLen acc)))
+
+
+; Build an SIdent from a (ptr,len). Position info copied from the source
+; (data ...) form so error messages on synthesized defns point back at the
+; declaration site.
+(defn synthIdent ((line i64) (col i64) (np i64) (nl i64)) i64
+  (sIdent line col np nl))
+
+
+; Build an SIdent for a literal cstr (e.g. "defn", "tuple", "i64").
+(defn synthCstrIdent ((line i64) (col i64) (cstr i64)) i64
+  (sIdent line col cstr (cstrLen cstr)))
+
+
+; Build the parameter SList ((f1 t1) (f2 t2) ...) from a list of
+; (fname-ident, ftype-ident) pairs in fieldList. The pairs were produced
+; by walking the variant's field children. fieldList is laid out as
+; pairs of (sIdent, sIdent) entries -- we walk them by stepping by 2.
+(defn synthParamList ((line i64) (col i64) (fieldList i64)) i64
+  (synthParamListGo line col fieldList 0 (listLen fieldList) (listNew 4)))
+
+
+(defn synthParamListGo ((line i64) (col i64) (fl i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (makeSList line col acc)
+      (let nameSI (listGet fl i)
+        (let typeSI (listGet fl (iadd i 1))
+          (let pair (listNew 2)
+            (let pair1 (listPush pair nameSI)
+              (let pair2 (listPush pair1 typeSI)
+                (synthParamListGo line col fl (iadd i 2) n
+                                    (listPush acc (makeSList line col pair2))))))))))
+
+
+; PascalCase check on a (ptr,len) slice: first byte must be A-Z. Returns 1 if ok.
+(defn isPascal ((p i64) (l i64)) i64
+  (if (icmpEq l 0)
+      0
+      (iand (icmpGe (loadI8 p) 65) (icmpLe (loadI8 p) 90))))
+
+
+; --- Slice helpers tied to Surface nodes ---------------------------------
+
+; True iff the SIdent `s` matches the cstr.
+(defn sidentEqCstr ((s Surface) (cstr i64)) i64
+  (sliceEqCstr (sIdentPtr s) (sIdentLen s) cstr))
+
+
+; True iff slice (ptr,len) names a builtin op (DESIGN.md §7.2).
+(defn isBuiltin ((ptr i64) (len i64)) i64
+  (ior (sliceEqCstr ptr len (addrOf biFormatInt)) (ior (sliceEqCstr ptr len (addrOf biFormatScalar)) (ior (sliceEqCstr ptr len (addrOf biStringCopy)) (ior (sliceEqCstr ptr len (addrOf biStringLen)) (ior (sliceEqCstr ptr len (addrOf biStringByte)) (ior (sliceEqCstr ptr len (addrOf biStringSlice)) (ior (sliceEqCstr ptr len (addrOf biViewSlice)) (ior (sliceEqCstr ptr len (addrOf biViewLen)) (ior (sliceEqCstr ptr len (addrOf biViewByte)) (ior (sliceEqCstr ptr len (addrOf biBytesValid)) (ior (sliceEqCstr ptr len (addrOf biStringValid)) (ior (sliceEqCstr ptr len (addrOf biViewValid)) (ior (sliceEqCstr ptr len (addrOf biStringCopyValid)) (ior (sliceEqCstr ptr len (addrOf biUtf8DecodeAt)) (ior (sliceEqCstr ptr len (addrOf biViewDecodeAt)) (ior (sliceEqCstr ptr len (addrOf biUtf8ScalarLen)) (ior (sliceEqCstr ptr len (addrOf biUtf8Encode)) (ior (sliceEqCstr ptr len (addrOf biIadd)) (ior (sliceEqCstr ptr len (addrOf biIsub)) (ior (sliceEqCstr ptr len (addrOf biImul)) (ior (sliceEqCstr ptr len (addrOf biIdiv)) (ior (sliceEqCstr ptr len (addrOf biIrem)) (ior (sliceEqCstr ptr len (addrOf biIneg)) (ior (sliceEqCstr ptr len (addrOf biIand)) (ior (sliceEqCstr ptr len (addrOf biIor)) (ior (sliceEqCstr ptr len (addrOf biIxor)) (ior (sliceEqCstr ptr len (addrOf biIshl)) (ior (sliceEqCstr ptr len (addrOf biIshr)) (ior (sliceEqCstr ptr len (addrOf biIushr)) (ior (sliceEqCstr ptr len (addrOf biIcmpEq)) (ior (sliceEqCstr ptr len (addrOf biIcmpNe)) (ior (sliceEqCstr ptr len (addrOf biIcmpLt)) (ior (sliceEqCstr ptr len (addrOf biIcmpLe)) (ior (sliceEqCstr ptr len (addrOf biIcmpGt)) (ior (sliceEqCstr ptr len (addrOf biIcmpGe)) (ior (sliceEqCstr ptr len (addrOf biLoadI8)) (ior (sliceEqCstr ptr len (addrOf biLoadI32)) (ior (sliceEqCstr ptr len (addrOf biLoadI64)) (ior (sliceEqCstr ptr len (addrOf biLoadPtr)) (ior (sliceEqCstr ptr len (addrOf biStoreI8)) (ior (sliceEqCstr ptr len (addrOf biStoreI32)) (ior (sliceEqCstr ptr len (addrOf biStoreI64)) (sliceEqCstr ptr len (addrOf biStorePtr)))))))))))))))))))))))))))))))))))))))))))))
+
+
+; Demand the Surface node is an SIdent, return it (else die).
+(defn expectIdent ((s Surface)) i64
+  (if (icmpEq (sTag s) (tagSIdent))
+      s
+      (lexDie (sLine s) (sCol s) (addrOf errNeedIdent))))
+
+; True iff `s` is an SList whose head is an SIdent equal to the given cstr.
+(defn isFormNamed ((s Surface) (cstr i64)) i64
+  (if (icmpNe (sTag s) (tagSList))
+      0
+      (if (icmpEq (sListCount s) 0)
+          0
+          (let head (loadI64 (sListItems s))
+            (if (icmpNe (sTag head) (tagSIdent))
+                0
+                (sidentEqCstr head cstr))))))
+
+
+; Slot getter for a top-level form's items.
+(defn formItem ((s Surface) (i i64)) i64
+  (loadI64 (iadd (sListItems s) (imul i 8))))
+
+
+; Choose the calling convention for a defn by name. `main` is SystemV
+; (called by libc _start); everything else uses Tail.
+(defn defnConv ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf kwMain))
+      (ccSysv)
+      (ccTail)))
+
+
+; True iff `s` is the underscore SIdent (literal "_").
+(defn isUnderscore ((s Surface)) i64
+  (if (icmpNe (sTag s) (tagSIdent))
+      0
+      (sliceEqCstr (sIdentPtr s) (sIdentLen s) (addrOf kwUnderscore))))
+

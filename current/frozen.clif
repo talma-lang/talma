@@ -42042,14 +42042,14 @@ function %D$$cmp_2floader$$mlCollectDefnEntry(i64, i64) -> i64 tail {
     gv0 = symbol colocated %B$$cmp_2fbytes$$kwMain
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlDefnName sig0
-    sig1 = (i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbase$$sliceEqCstr sig1
-    sig2 = (i64) -> i64 system_v
-    fn2 = %malloc sig2
-    sig3 = (i64, i64, i64) -> i64 tail
-    fn3 = %D$$cmp_2floader$$mlMangleDefn sig3
-    sig4 = (i64) -> i64 system_v
-    fn4 = %free sig4
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fbase$$sliceEqCstr sig2
+    sig3 = (i64) -> i64 system_v
+    fn3 = %malloc sig3
+    sig4 = (i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2floader$$mlMangleDefn sig4
     sig5 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn5 = %D$$cmp_2floader$$mlEntryNew sig5
     sig6 = (i64, i64, i64, i64) -> i64 tail
@@ -42060,49 +42060,50 @@ block0(v0: i64, v1: i64):
     v4 = load.i64 v2+8
     v5 = load.i64 v2+16
     v6 = load.i64 v2+24
-    v7 = iconst.i64 96
-    v8 = iadd v0, v7
-    v9 = load.i64 v8
-    v10 = iconst.i64 1
-    v11 = icmp eq v9, v10
-    v12 = sextend.i64 v11
-    v13 = symbol_value.i64 gv0
-    v14 = call fn1(v3, v4, v13)
-    v15 = iconst.i64 1
-    v16 = icmp eq v14, v15
-    v17 = sextend.i64 v16
-    v18 = band v12, v17
-    brif v18, block1, block2
+    v7 = call fn1(v2)
+    v8 = iconst.i64 96
+    v9 = iadd v0, v8
+    v10 = load.i64 v9
+    v11 = iconst.i64 1
+    v12 = icmp eq v10, v11
+    v13 = sextend.i64 v12
+    v14 = symbol_value.i64 gv0
+    v15 = call fn2(v3, v4, v14)
+    v16 = iconst.i64 1
+    v17 = icmp eq v15, v16
+    v18 = sextend.i64 v17
+    v19 = band v13, v18
+    brif v19, block1, block2
 block1:
-    v19 = iconst.i64 16
-    v20 = call fn2(v19)
-    store.i64 v3, v20
-    store.i64 v4, v20+8
-    jump block3(v20)
-block2:
-    v21 = call fn3(v0, v3, v4)
+    v20 = iconst.i64 16
+    v21 = call fn3(v20)
+    store.i64 v3, v21
+    store.i64 v4, v21+8
     jump block3(v21)
-block3(v22: i64):
-    v23 = load.i64 v22
-    v24 = load.i64 v22+8
-    v25 = call fn4(v22)
-    v26 = iconst.i64 0
+block2:
+    v22 = call fn4(v0, v3, v4)
+    jump block3(v22)
+block3(v23: i64):
+    v24 = load.i64 v23
+    v25 = load.i64 v23+8
+    v26 = call fn1(v23)
     v27 = iconst.i64 0
     v28 = iconst.i64 0
     v29 = iconst.i64 0
     v30 = iconst.i64 0
     v31 = iconst.i64 0
-    v32 = call fn5(v3, v4, v23, v24, v26, v27, v28, v29, v30, v31)
-    return_call fn6(v0, v32, v5, v6)
+    v32 = iconst.i64 0
+    v33 = call fn5(v3, v4, v24, v25, v27, v28, v29, v30, v31, v32)
+    return_call fn6(v0, v33, v5, v6)
 }
 
 function %D$$cmp_2floader$$mlCollectBytesEntry(i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlBytesName sig0
-    sig1 = (i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlMangleBytes sig1
-    sig2 = (i64) -> i64 system_v
-    fn2 = %free sig2
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlMangleBytes sig2
     sig3 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn3 = %D$$cmp_2floader$$mlEntryNew sig3
     sig4 = (i64, i64, i64, i64) -> i64 tail
@@ -42113,18 +42114,19 @@ block0(v0: i64, v1: i64):
     v4 = load.i64 v2+8
     v5 = load.i64 v2+16
     v6 = load.i64 v2+24
-    v7 = call fn1(v0, v3, v4)
-    v8 = load.i64 v7
-    v9 = load.i64 v7+8
-    v10 = call fn2(v7)
-    v11 = iconst.i64 0
+    v7 = call fn1(v2)
+    v8 = call fn2(v0, v3, v4)
+    v9 = load.i64 v8
+    v10 = load.i64 v8+8
+    v11 = call fn1(v8)
     v12 = iconst.i64 0
-    v13 = iconst.i64 1
-    v14 = iconst.i64 0
+    v13 = iconst.i64 0
+    v14 = iconst.i64 1
     v15 = iconst.i64 0
     v16 = iconst.i64 0
-    v17 = call fn3(v3, v4, v8, v9, v11, v12, v13, v14, v15, v16)
-    return_call fn4(v0, v17, v5, v6)
+    v17 = iconst.i64 0
+    v18 = call fn3(v3, v4, v9, v10, v12, v13, v14, v15, v16, v17)
+    return_call fn4(v0, v18, v5, v6)
 }
 
 function %D$$cmp_2floader$$mlCollectDataFields(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
@@ -42393,10 +42395,10 @@ block11:
 function %D$$cmp_2floader$$mlCollectDataEntry(i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlDataTypeName sig0
-    sig1 = (i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2floader$$mlMangleType sig1
-    sig2 = (i64) -> i64 system_v
-    fn2 = %free sig2
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2floader$$mlMangleType sig2
     sig3 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn3 = %D$$cmp_2floader$$mlEntryNew sig3
     sig4 = (i64, i64, i64, i64) -> i64 tail
@@ -42412,17 +42414,18 @@ block0(v0: i64, v1: i64):
     v5 = load.i64 v2+16
     v6 = load.i64 v2+24
     v7 = load.i64 v2+32
-    v8 = call fn1(v0, v3, v4)
-    v9 = load.i64 v8
-    v10 = load.i64 v8+8
-    v11 = call fn2(v8)
-    v12 = iconst.i64 2
-    v13 = iconst.i64 0
-    v14 = call fn3(v3, v4, v9, v10, v3, v4, v12, v13, v7, v0)
-    v15 = call fn4(v0, v14, v5, v6)
-    v16 = iconst.i64 2
-    v17 = call fn6(v1)
-    return_call fn5(v0, v1, v3, v4, v7, v16, v17)
+    v8 = call fn1(v2)
+    v9 = call fn2(v0, v3, v4)
+    v10 = load.i64 v9
+    v11 = load.i64 v9+8
+    v12 = call fn1(v9)
+    v13 = iconst.i64 2
+    v14 = iconst.i64 0
+    v15 = call fn3(v3, v4, v10, v11, v3, v4, v13, v14, v7, v0)
+    v16 = call fn4(v0, v15, v5, v6)
+    v17 = iconst.i64 2
+    v18 = call fn6(v1)
+    return_call fn5(v0, v1, v3, v4, v7, v17, v18)
 }
 
 function %D$$cmp_2floader$$mlCollectLocalMappings(i64, i64, i64, i64) -> i64 tail {
@@ -45092,77 +45095,80 @@ block0(v0: i64, v1: i64):
 function %D$$cmp_2floader$$mlRewriteDefnForm(i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlDefnName sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fnames$$formItem sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlTypeParamEnvList sig2
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fnames$$formItem sig2
     sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2ftypes$$sTag sig3
-    sig4 = (i64, i64) -> i64 tail
-    fn4 = %D$$cmp_2floader$$mlTargetIdentFor sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %v$$cmp_2ftypes$$SListItems sig5
-    sig6 = (i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2floader$$mlReplaceListHead sig6
-    sig7 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn7 = %D$$cmp_2floader$$mlRewriteParams sig7
-    sig8 = (i64, i64, i64, i64) -> i64 tail
-    fn8 = %D$$cmp_2floader$$mlRewriteTypeExpr sig8
-    sig9 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn9 = %D$$cmp_2floader$$mlRewriteExpr sig9
-    sig10 = (i64) -> i64 tail
-    fn10 = %D$$cmp_2fbase$$listNew sig10
-    sig11 = (i64, i64) -> i64 tail
-    fn11 = %D$$cmp_2fbase$$listPush sig11
-    sig12 = (i64, i64, i64) -> i64 tail
-    fn12 = %D$$cmp_2fnames$$makeSList sig12
-    sig13 = (i64) -> i64 tail
-    fn13 = %D$$cmp_2ftypes$$sLine sig13
+    fn3 = %D$$cmp_2floader$$mlTypeParamEnvList sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %D$$cmp_2ftypes$$sTag sig4
+    sig5 = (i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlTargetIdentFor sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SListItems sig6
+    sig7 = (i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlReplaceListHead sig7
+    sig8 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn8 = %D$$cmp_2floader$$mlRewriteParams sig8
+    sig9 = (i64, i64, i64, i64) -> i64 tail
+    fn9 = %D$$cmp_2floader$$mlRewriteTypeExpr sig9
+    sig10 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn10 = %D$$cmp_2floader$$mlRewriteExpr sig10
+    sig11 = (i64) -> i64 tail
+    fn11 = %D$$cmp_2fbase$$listNew sig11
+    sig12 = (i64, i64) -> i64 tail
+    fn12 = %D$$cmp_2fbase$$listPush sig12
+    sig13 = (i64, i64, i64) -> i64 tail
+    fn13 = %D$$cmp_2fnames$$makeSList sig13
     sig14 = (i64) -> i64 tail
-    fn14 = %D$$cmp_2ftypes$$sCol sig14
+    fn14 = %D$$cmp_2ftypes$$sLine sig14
+    sig15 = (i64) -> i64 tail
+    fn15 = %D$$cmp_2ftypes$$sCol sig15
 block0(v0: i64, v1: i64, v2: i64):
     v3 = call fn0(v2)
-    v4 = iconst.i64 1
-    v5 = call fn1(v2, v4)
-    v6 = call fn2(v5)
-    v7 = call fn3(v5)
-    v8 = iconst.i64 1
-    v9 = icmp eq v7, v8
-    v10 = sextend.i64 v9
-    brif v10, block1, block2
+    v4 = call fn1(v3)
+    v5 = iconst.i64 1
+    v6 = call fn2(v2, v5)
+    v7 = call fn3(v6)
+    v8 = call fn4(v6)
+    v9 = iconst.i64 1
+    v10 = icmp eq v8, v9
+    v11 = sextend.i64 v10
+    brif v11, block1, block2
 block1:
-    v11 = call fn4(v0, v5)
-    jump block3(v11)
+    v12 = call fn5(v0, v6)
+    jump block3(v12)
 block2:
-    v12 = call fn5(v5)
-    v13 = load.i64 v12
-    v14 = call fn4(v0, v13)
-    v15 = call fn6(v5, v14)
-    jump block3(v15)
-block3(v16: i64):
-    v17 = iconst.i64 2
-    v18 = call fn1(v2, v17)
-    v19 = call fn7(v0, v1, v18, v6, v6)
-    v20 = load.i64 v19
-    v21 = load.i64 v19+8
-    v22 = iconst.i64 3
-    v23 = call fn1(v2, v22)
-    v24 = call fn8(v0, v1, v23, v6)
-    v25 = iconst.i64 4
-    v26 = call fn1(v2, v25)
-    v27 = call fn9(v0, v1, v26, v21, v6)
-    v28 = iconst.i64 5
-    v29 = call fn10(v28)
-    v30 = call fn5(v2)
-    v31 = load.i64 v30
-    v32 = call fn11(v29, v31)
-    v33 = call fn11(v32, v16)
-    v34 = call fn11(v33, v20)
-    v35 = call fn11(v34, v24)
-    v36 = call fn11(v35, v27)
-    v37 = call fn13(v2)
+    v13 = call fn6(v6)
+    v14 = load.i64 v13
+    v15 = call fn5(v0, v14)
+    v16 = call fn7(v6, v15)
+    jump block3(v16)
+block3(v17: i64):
+    v18 = iconst.i64 2
+    v19 = call fn2(v2, v18)
+    v20 = call fn8(v0, v1, v19, v7, v7)
+    v21 = load.i64 v20
+    v22 = load.i64 v20+8
+    v23 = iconst.i64 3
+    v24 = call fn2(v2, v23)
+    v25 = call fn9(v0, v1, v24, v7)
+    v26 = iconst.i64 4
+    v27 = call fn2(v2, v26)
+    v28 = call fn10(v0, v1, v27, v22, v7)
+    v29 = iconst.i64 5
+    v30 = call fn11(v29)
+    v31 = call fn6(v2)
+    v32 = load.i64 v31
+    v33 = call fn12(v30, v32)
+    v34 = call fn12(v33, v17)
+    v35 = call fn12(v34, v21)
+    v36 = call fn12(v35, v25)
+    v37 = call fn12(v36, v28)
     v38 = call fn14(v2)
-    return_call fn12(v37, v38, v36)
+    v39 = call fn15(v2)
+    return_call fn13(v38, v39, v37)
 }
 
 function %D$$cmp_2floader$$mlRewriteDataFields(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
@@ -45359,104 +45365,110 @@ block3:
 function %D$$cmp_2floader$$mlRewriteDataForm(i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlDataTypeName sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fnames$$formItem sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlTypeParamEnvList sig2
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %D$$cmp_2fnames$$formItem sig2
     sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2ftypes$$sTag sig3
-    sig4 = (i64, i64, i64) -> i64 tail
-    fn4 = %D$$cmp_2floader$$mlTargetIdentForKind sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %v$$cmp_2ftypes$$SListItems sig5
-    sig6 = (i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2floader$$mlReplaceListHead sig6
-    sig7 = (i64) -> i64 tail
-    fn7 = %D$$cmp_2fbase$$listNew sig7
+    fn3 = %D$$cmp_2floader$$mlTypeParamEnvList sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %D$$cmp_2ftypes$$sTag sig4
+    sig5 = (i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2floader$$mlTargetIdentForKind sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SListItems sig6
+    sig7 = (i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2floader$$mlReplaceListHead sig7
     sig8 = (i64) -> i64 tail
-    fn8 = %v$$cmp_2ftypes$$SListCount sig8
-    sig9 = (i64, i64) -> i64 tail
-    fn9 = %D$$cmp_2fbase$$listPush sig9
-    sig10 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn10 = %D$$cmp_2floader$$mlRewriteDataVariants sig10
-    sig11 = (i64, i64, i64) -> i64 tail
-    fn11 = %D$$cmp_2fnames$$makeSList sig11
-    sig12 = (i64) -> i64 tail
-    fn12 = %D$$cmp_2ftypes$$sLine sig12
+    fn8 = %D$$cmp_2fbase$$listNew sig8
+    sig9 = (i64) -> i64 tail
+    fn9 = %v$$cmp_2ftypes$$SListCount sig9
+    sig10 = (i64, i64) -> i64 tail
+    fn10 = %D$$cmp_2fbase$$listPush sig10
+    sig11 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn11 = %D$$cmp_2floader$$mlRewriteDataVariants sig11
+    sig12 = (i64, i64, i64) -> i64 tail
+    fn12 = %D$$cmp_2fnames$$makeSList sig12
     sig13 = (i64) -> i64 tail
-    fn13 = %D$$cmp_2ftypes$$sCol sig13
+    fn13 = %D$$cmp_2ftypes$$sLine sig13
+    sig14 = (i64) -> i64 tail
+    fn14 = %D$$cmp_2ftypes$$sCol sig14
 block0(v0: i64, v1: i64, v2: i64):
     v3 = call fn0(v2)
-    v4 = iconst.i64 1
-    v5 = call fn1(v2, v4)
-    v6 = call fn2(v5)
-    v7 = call fn3(v5)
-    v8 = iconst.i64 1
-    v9 = icmp eq v7, v8
-    v10 = sextend.i64 v9
-    brif v10, block1, block2
+    v4 = call fn1(v3)
+    v5 = iconst.i64 1
+    v6 = call fn2(v2, v5)
+    v7 = call fn3(v6)
+    v8 = call fn4(v6)
+    v9 = iconst.i64 1
+    v10 = icmp eq v8, v9
+    v11 = sextend.i64 v10
+    brif v11, block1, block2
 block1:
-    v11 = iconst.i64 1
-    v12 = call fn4(v0, v5, v11)
-    jump block3(v12)
+    v12 = iconst.i64 1
+    v13 = call fn5(v0, v6, v12)
+    jump block3(v13)
 block2:
-    v13 = call fn5(v5)
-    v14 = load.i64 v13
-    v15 = iconst.i64 1
-    v16 = call fn4(v0, v14, v15)
-    v17 = call fn6(v5, v16)
-    jump block3(v17)
-block3(v18: i64):
-    v19 = call fn8(v2)
-    v20 = call fn7(v19)
-    v21 = call fn5(v2)
-    v22 = load.i64 v21
-    v23 = call fn9(v20, v22)
-    v24 = call fn9(v23, v18)
-    v25 = iconst.i64 2
-    v26 = call fn8(v2)
-    v27 = call fn10(v0, v1, v2, v25, v26, v24, v6)
-    v28 = call fn12(v2)
+    v14 = call fn6(v6)
+    v15 = load.i64 v14
+    v16 = iconst.i64 1
+    v17 = call fn5(v0, v15, v16)
+    v18 = call fn7(v6, v17)
+    jump block3(v18)
+block3(v19: i64):
+    v20 = call fn9(v2)
+    v21 = call fn8(v20)
+    v22 = call fn6(v2)
+    v23 = load.i64 v22
+    v24 = call fn10(v21, v23)
+    v25 = call fn10(v24, v19)
+    v26 = iconst.i64 2
+    v27 = call fn9(v2)
+    v28 = call fn11(v0, v1, v2, v26, v27, v25, v7)
     v29 = call fn13(v2)
-    return_call fn11(v28, v29, v27)
+    v30 = call fn14(v2)
+    return_call fn12(v29, v30, v28)
 }
 
 function %D$$cmp_2floader$$mlRewriteBytesForm(i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2floader$$mlBytesName sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fnames$$formItem sig1
+    sig1 = (i64) -> i64 system_v
+    fn1 = %free sig1
     sig2 = (i64, i64) -> i64 tail
-    fn2 = %D$$cmp_2floader$$mlTargetIdentFor sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2fbase$$listNew sig3
-    sig4 = (i64, i64) -> i64 tail
-    fn4 = %D$$cmp_2fbase$$listPush sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %v$$cmp_2ftypes$$SListItems sig5
-    sig6 = (i64, i64, i64) -> i64 tail
-    fn6 = %D$$cmp_2fnames$$makeSList sig6
-    sig7 = (i64) -> i64 tail
-    fn7 = %D$$cmp_2ftypes$$sLine sig7
+    fn2 = %D$$cmp_2fnames$$formItem sig2
+    sig3 = (i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2floader$$mlTargetIdentFor sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %D$$cmp_2fbase$$listNew sig4
+    sig5 = (i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2fbase$$listPush sig5
+    sig6 = (i64) -> i64 tail
+    fn6 = %v$$cmp_2ftypes$$SListItems sig6
+    sig7 = (i64, i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2fnames$$makeSList sig7
     sig8 = (i64) -> i64 tail
-    fn8 = %D$$cmp_2ftypes$$sCol sig8
+    fn8 = %D$$cmp_2ftypes$$sLine sig8
+    sig9 = (i64) -> i64 tail
+    fn9 = %D$$cmp_2ftypes$$sCol sig9
 block0(v0: i64, v1: i64, v2: i64):
     v3 = call fn0(v2)
-    v4 = iconst.i64 1
-    v5 = call fn1(v2, v4)
-    v6 = call fn2(v0, v5)
-    v7 = iconst.i64 3
-    v8 = call fn3(v7)
-    v9 = call fn5(v2)
-    v10 = load.i64 v9
-    v11 = call fn4(v8, v10)
-    v12 = call fn4(v11, v6)
-    v13 = iconst.i64 2
-    v14 = call fn1(v2, v13)
-    v15 = call fn4(v12, v14)
-    v16 = call fn7(v2)
+    v4 = call fn1(v3)
+    v5 = iconst.i64 1
+    v6 = call fn2(v2, v5)
+    v7 = call fn3(v0, v6)
+    v8 = iconst.i64 3
+    v9 = call fn4(v8)
+    v10 = call fn6(v2)
+    v11 = load.i64 v10
+    v12 = call fn5(v9, v11)
+    v13 = call fn5(v12, v7)
+    v14 = iconst.i64 2
+    v15 = call fn2(v2, v14)
+    v16 = call fn5(v13, v15)
     v17 = call fn8(v2)
-    return_call fn6(v16, v17, v15)
+    v18 = call fn9(v2)
+    return_call fn7(v17, v18, v16)
 }
 
 function %D$$cmp_2floader$$mlRewriteExternForm(i64, i64, i64) -> i64 tail {

@@ -1,0 +1,17 @@
+; F079 regression fixture derived from the retained reproducer
+; tiers/talma_r8/test/reuse/reuse_buffer_nofire.talma. bufNew returns a fresh
+; owned Buffer cell passed directly to bufRebuild's borrow-classified param.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn bufRebuild ((b Buffer)) Buffer
+  (match b
+    ((MkBuffer len cap data) (mkBuffer len cap data))
+    (_ (mkBuffer 0 0 0))))
+(defn main () i32
+  (let r
+    (let b1 (bufRebuild (bufNew 2))
+      (let l (bufLen b1)
+        (let f (bufFree b1)
+          (if (icmpEq l 0) f 1))))
+    (if (icmpEq r 0) 0 1)))

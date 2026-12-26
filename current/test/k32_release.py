@@ -36,10 +36,10 @@ PARENT_SEED_REL = "tiers/talma_k31/frozen.clif"
 PARENT_LIB_REL = "tiers/talma_k31/lib"
 PARENT_SRC_REL = "tiers/talma_k31/src/compiler.talma"
 PARENT_DRIVER_REL = "tiers/talma_k31/test/multi_compile_driver.talma"
-CHILD_SEED_REL = "current/frozen.clif"
-CHILD_LIB_REL = "current/lib"
-CHILD_SRC_REL = "current/src/compiler.talma"
-CHILD_DRIVER_REL = "current/test/multi_compile_driver.talma"
+CHILD_SEED_REL = "tiers/talma_k32/frozen.clif"
+CHILD_LIB_REL = "tiers/talma_k32/lib"
+CHILD_SRC_REL = "tiers/talma_k32/src/compiler.talma"
+CHILD_DRIVER_REL = "tiers/talma_k32/test/multi_compile_driver.talma"
 K22_LIB_REL = "tiers/talma_k22/lib"
 K22_SRC_REL = "tiers/talma_k22/src/compiler.talma"
 K21_SEED_REL = "tiers/talma_k21/frozen.clif"
@@ -667,7 +667,7 @@ def _replace_once(text, old, new, label):
 
 def make_fault_tree(scratch, root, name):
     tree = scratch / f"fault_{name}"
-    copy_tree(root / "current", tree)
+    copy_tree(root / "tiers" / "talma_k32", tree)
     loader_path = tree / "lib" / "cmp" / "loader.talma"
     text = loader_path.read_text(encoding="utf-8")
     if name in REMOVAL_FAULTS:
