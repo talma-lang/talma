@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Consolidated live policy suite for the talma_k36 active gate.
+
+Runs one positive check per live policy invariant and one fire-on-fault set per
+invariant in a temporary tree. No historical per-tier release runner is invoked.
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+POLICY_SCRIPTS = (
+    ("docs", "current/test/docs_policy.py", "DOCS POLICY OK:"),
+    ("compiler_benchmark", "current/test/compiler_benchmark_policy.py", "COMPILER BENCHMARK POLICY OK:"),
+    ("workload_benchmark", "current/test/workload_benchmark_policy.py", "WORKLOAD BENCHMARK POLICY OK:"),
+    ("findings", "current/test/findings_policy.py", "FINDINGS POLICY OK:"),
+    ("closure", "current/test/closure_policy.py", "CLOSURE POLICY OK:"),
+    ("bottleneck", "current/test/bottleneck_policy.py", "BOTTLENECK POLICY OK:"),
+    ("milestone", "current/test/milestone_policy.py", "MILESTONE POLICY OK:"),
+    ("license", "current/test/license_policy.py", "LICENSE POLICY OK:"),
+    ("instruction_cost", "current/test/instruction_cost_policy.py", "INSTRUCTION COST POLICY OK:"),
+    ("buffer_release", "current/test/buffer_release_policy.py", "BUFFER RELEASE POLICY OK:"),
+    ("multi_compile", "current/test/multi_compile_policy.py", "MULTI_COMPILE POLICY OK:"),
+    ("root", "tools/root_hygiene.py", "ROOT HYGIENE OK:"),
+    ("gate_architecture", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY OK:"),
+    ("current_tier", "current/test/current_tier_policy.py", "CURRENT TIER POLICY OK:"),
+)
+FAULTS = (
+    ("docs", "DOCS POLICY FAIL:", lambda t: replace_text(t, "README.md", "talma_k36", "talma_kX")),
+    ("compiler_benchmark", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "| record | `current/COMPILER_BENCHMARK.md` |", "| record | `/tmp/k36_compbench.md` |")),
+    ("workload_benchmark", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "### dir_walk\n", "### dir_walkX\n")),
+    ("findings", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "K35 RELEASE OK", "K35 RELEASE BAD")),
+    ("closure", "CLOSURE POLICY FAIL:", lambda t: replace_text(
+        t, "arcs/closure/ARC-PROPOSAL.md", "## Objective and authority", "## Objective")),
+    ("bottleneck", "BOTTLENECK POLICY FAIL:", lambda t: replace_text(
+        t, "current/BOTTLENECK_RESULTS.md", "## At a glance", "## Glance")),
+    ("milestone", "MILESTONE POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_BASELINE.md", "0.020448", "0.000000")),
+    ("license", "LICENSE POLICY FAIL:", lambda t: (t / "LICENSE").unlink()),
+    ("instruction_cost", "INSTRUCTION COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/INSTRUCTION_COST.md", "## Protocol", "## Proto")),
+    ("buffer_release", "BUFFER RELEASE POLICY FAIL:", lambda t: replace_text(
+        t, "current/BUFFER_RELEASE_PROPOSAL.md", "## Baseline and conditions", "## Baseline")),
+    ("multi_compile", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "OUTCOME T-C3=not met", "OUTCOME T-C3=met")),
+    ("ci", "CI POLICY FAIL:", lambda t: replace_text(
+        t, ".github/workflows/ci.yml", "timeout-minutes: 20", "timeout-minutes: 15")),
+    ("root", "ROOT HYGIENE FAIL:", lambda t: replace_text(t, "README.md", "talma_k36", "talma_kX")),
+    ("gate_architecture", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "## Rotation rule", "## Rotation")),
+    ("current_tier", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "talma_k36", "talma_kX")),
+    ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
+)
+
+
+class SuiteError(Exception):
+    pass
+
+
+def fail(message):
+    raise SuiteError(message)
+
+
+def replace_text(root, rel, old, new):
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    if old not in s:
+        fail(f"mutation target missing in {rel}: {old}")
+    p.write_text(s.replace(old, new), encoding="utf-8")
+
+
+def mutate_manifest_count(root):
+    p = root / "current" / "frozen_history_manifest.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["tier_count"] = data["tier_count"] - 1
+    p.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def run(cmd, root, expect_rc=0, expect_text=None, label=None, env=None):
+    run_env = None
+    if env:
+        run_env = dict(os.environ)
+        run_env.update(env)
+    proc = subprocess.run(
+        cmd, cwd=str(root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, check=False, env=run_env,
+    )
+    out = proc.stdout + proc.stderr
+    if proc.returncode != expect_rc:
+        fail(f"{label} rc={proc.returncode} expected {expect_rc}: {out.strip()[:400]}")
+    if expect_text and expect_text not in out:
+        fail(f"{label} output missing {expect_text!r}: {out.strip()[:400]}")
+    return out
+
+
+def change_policy_arms(root):
+    script = root / "current/test/change_policy.py"
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "README.md"], root, label="change_policy docs")
+    if "heavy=false" not in out:
+        fail(f"change_policy docs-only classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "current/src/compiler.talma"], root, label="change_policy code")
+    if "heavy=true" not in out:
+        fail(f"change_policy code classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "README.md,current/src/compiler.talma"], root, label="change_policy mixed")
+    if "heavy=true" not in out:
+        fail(f"change_policy mixed classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "/etc/passwd"], root, label="change_policy absolute")
+    if "heavy=true" not in out:
+        fail(f"change_policy absolute path classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "../README.md"], root, label="change_policy parent")
+    if "heavy=true" not in out:
+        fail(f"change_policy parent path classification differs: {out.strip()}")
+    # Git event classification in a small temporary repository.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-change-policy-"))
+    try:
+        def git(*args):
+            proc = subprocess.run(["git", "-C", str(tmp)] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+            return proc.stdout.strip()
+        git("init", "-q")
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "test")
+        git("checkout", "-q", "-b", "main")
+        (tmp / "README.md").write_text("base\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (tmp / "README.md").write_text("docs\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "docs")
+        head = git("rev-parse", "HEAD")
+        event = tmp / "event_docs.json"
+        event.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}), encoding="utf-8")
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event)], tmp, label="change_policy docs event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=false" not in out:
+            fail(f"change_policy docs event differs: {out.strip()}")
+        (tmp / "src").mkdir()
+        (tmp / "src" / "compiler.talma").write_text("code\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "code")
+        code = git("rev-parse", "HEAD")
+        event2 = tmp / "event_code.json"
+        event2.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "head": {"sha": code}}}), encoding="utf-8")
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event2)], tmp, label="change_policy code event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=true" not in out:
+            fail(f"change_policy code event differs: {out.strip()}")
+        event3 = tmp / "event_missing.json"
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event3)], tmp, label="change_policy missing event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=true" not in out:
+            fail(f"change_policy missing event differs: {out.strip()}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 4
+
+
+def copy_or_link(src, dst):
+    if src.name in ("current", "docs", "arcs", "benchmarks"):
+        shutil.copytree(src, dst, symlinks=True)
+    elif src.name in ("README.md", "BENCHMARKS.md", "LICENSE"):
+        shutil.copy2(src, dst)
+    elif src.name == "archive":
+        dst.mkdir()
+        shutil.copy2(src / "README.md", dst / "README.md")
+        os.symlink(src / "tiers", dst / "tiers")
+        os.symlink(src / "arcs", dst / "arcs")
+    elif src.name == "assembler":
+        dst.mkdir()
+        shutil.copy2(src / "Cargo.toml", dst / "Cargo.toml")
+    elif src.name == "tools":
+        dst.mkdir()
+        shutil.copy2(src / "root_hygiene.py", dst / "root_hygiene.py")
+    elif src.name == ".github":
+        (dst / "workflows").mkdir(parents=True)
+        shutil.copy2(src / "workflows" / "ci.yml", dst / "workflows" / "ci.yml")
+    else:
+        os.symlink(src, dst)
+
+
+def make_base(root):
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-policy-suite-"))
+    for entry in sorted(root.iterdir()):
+        if entry.name == ".git":
+            continue
+        copy_or_link(entry, tmp / entry.name)
+    return tmp
+
+
+def positive(root):
+    count = 0
+    for name, script, token in POLICY_SCRIPTS:
+        run([sys.executable, "-B", str(root / script), "--root", str(root)], root, expect_text=token, label=f"positive {name}")
+        count += 1
+    run([sys.executable, "-B", str(root / "current/test/ci_policy.py"), "--root", str(root)], root, expect_text="CI POLICY OK:", label="positive ci")
+    count += 1
+    run([sys.executable, "-B", str(root / "current/test/frozen_history_audit.py"), "--root", str(root)], root, expect_text="FROZEN HISTORY AUDIT OK:", label="positive manifest")
+    count += 1
+    for name, script, token in (
+        ("gate_architecture_selftest", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY SELFTEST OK:"),
+        ("current_tier_selftest", "current/test/current_tier_policy.py", "CURRENT TIER POLICY SELFTEST OK:"),
+        ("manifest_selftest", "current/test/frozen_history_audit.py", "FROZEN HISTORY AUDIT SELFTEST OK:"),
+    ):
+        run([sys.executable, "-B", str(root / script), "--root", str(root), "--self-test"], root, expect_text=token, label=f"positive {name}")
+        count += 1
+    change_policy_arms(root)
+    count += 1
+    return count
+
+
+def faults(root):
+    count = 0
+    for name, expect, mutate in FAULTS:
+        tmp = make_base(root)
+        try:
+            mutate(tmp)
+            policy = {
+                "docs": "current/test/docs_policy.py",
+                "compiler_benchmark": "current/test/compiler_benchmark_policy.py",
+                "workload_benchmark": "current/test/workload_benchmark_policy.py",
+                "findings": "current/test/findings_policy.py",
+                "closure": "current/test/closure_policy.py",
+                "bottleneck": "current/test/bottleneck_policy.py",
+                "milestone": "current/test/milestone_policy.py",
+                "license": "current/test/license_policy.py",
+                "instruction_cost": "current/test/instruction_cost_policy.py",
+                "buffer_release": "current/test/buffer_release_policy.py",
+                "multi_compile": "current/test/multi_compile_policy.py",
+                "ci": "current/test/ci_policy.py",
+                "root": "tools/root_hygiene.py",
+                "gate_architecture": "current/test/gate_architecture_policy.py",
+                "current_tier": "current/test/current_tier_policy.py",
+                "manifest": "current/test/frozen_history_audit.py",
+            }[name]
+            run([sys.executable, "-B", str(tmp / policy), "--root", str(tmp)], tmp, expect_text=expect, label=f"fault {name}", expect_rc=1)
+            count += 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return count
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        inv = positive(root)
+        fault = faults(root)
+        print(
+            "CONSOLIDATED POLICY SUITE OK: "
+            f"invariants={inv} faults={fault} "
+            f"positive_checks={inv} fault_sets={fault} no_historical_reruns=yes"
+        )
+    except SuiteError as exc:
+        print(f"CONSOLIDATED POLICY SUITE FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

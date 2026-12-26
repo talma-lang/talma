@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k35 tier.
+"""Root hygiene checker for the talma_k36 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -1611,6 +1611,20 @@ def main():
         if token not in readme:
             fail(f"README missing required token: {token}")
     for token in K35_CORE_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+    for token in (
+        "talma_k36", "gate architecture tier", "tiers/talma_k35/",
+        "copy identity 102/102", "102 pinned sha256 rows", "89 retained tiers",
+        "79 files", "0 changed compiler-source files", "19 compiler source files",
+        "current/GATE_ARCHITECTURE.md", "current/frozen_history_manifest.json",
+        "current/test/frozen_history_audit.py", "current/test/gate_policy_suite.py",
+        "current/test/gate_architecture_policy.py", "current/test/current_tier_policy.py",
+        "K36a", "no compiler source or seed changed", "no ownership release rung",
+        "no compiler pass or translation rule changed", "no timing threshold",
+        "no CI timing assertion", "F049", "F070", "carried", "F079", "resolved",
+        "rows=79", "closure:3", "OUTCOME T-C3=not met",
+    ):
         if token not in readme:
             fail(f"README missing required token: {token}")
 

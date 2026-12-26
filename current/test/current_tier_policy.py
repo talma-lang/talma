@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""Current-tier record and identity policy for the talma_k36 gate architecture tier."""
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import stat
+import sys
+import tempfile
+
+CURRENT_TIER = "talma_k36"
+PARENT_TIER = "talma_k35"
+PARENT_FILE_COUNT = 102
+CURRENT_FILE_COUNT = 79
+RETAINED_TIER_COUNT = 89
+SEED_SIZE = 1361698
+SEED_SHA = "9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd"
+COMPILER_SOURCES = {
+    "src/compiler.talma": "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+    "lib/cmp/borrow.talma": "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
+    "lib/cmp/bytes.talma": "468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d",
+    "lib/cmp/data.talma": "a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2",
+    "lib/cmp/diag.talma": "b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f",
+    "lib/cmp/elab.talma": "87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb",
+    "lib/cmp/emit.talma": "3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495",
+    "lib/cmp/lexer.talma": "df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1",
+    "lib/cmp/loader.talma": "f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f",
+    "lib/cmp/mono.talma": "3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072",
+    "lib/cmp/names.talma": "67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6",
+    "lib/cmp/parser.talma": "e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a",
+    "lib/cmp/prelude.talma": "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+    "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+    "lib/cmp/reuse.talma": "4c12e60900233c938610f3a33ba58bb59954a4dba221887b68ddc63786235f56",
+    "lib/cmp/typecheck.talma": "255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39",
+    "lib/cmp/types.talma": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
+    "lib/cmp/unroll.talma": "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5",
+}
+CURRENT_FILES = (
+    'BOTTLENECK_RESULTS.md',
+    'BUFFER_RELEASE_PROPOSAL.md',
+    'COMPILER_BENCHMARK.md',
+    'FREEZE_READINESS.md',
+    'GATE_ARCHITECTURE.md',
+    'GATE_COST.md',
+    'INSTRUCTION_COST.md',
+    'INVALID_READ_TRIAGE.md',
+    'LIVE_HEAP_CLASSIFICATION.md',
+    'MULTI_COMPILE_BASELINE.md',
+    'OWNERSHIP_RELEASE.md',
+    'PROPOSAL.md',
+    'check-docs.sh',
+    'check-step.sh',
+    'frozen.clif',
+    'frozen_history_manifest.json',
+    'lib/cmp/base.talma',
+    'lib/cmp/borrow.talma',
+    'lib/cmp/bytes.talma',
+    'lib/cmp/data.talma',
+    'lib/cmp/diag.talma',
+    'lib/cmp/elab.talma',
+    'lib/cmp/emit.talma',
+    'lib/cmp/lexer.talma',
+    'lib/cmp/loader.talma',
+    'lib/cmp/mono.talma',
+    'lib/cmp/names.talma',
+    'lib/cmp/parser.talma',
+    'lib/cmp/prelude.talma',
+    'lib/cmp/rc.talma',
+    'lib/cmp/reuse.talma',
+    'lib/cmp/typecheck.talma',
+    'lib/cmp/types.talma',
+    'lib/cmp/unroll.talma',
+    'src/compiler.talma',
+    'test/bottleneck_policy.py',
+    'test/buffer_release_policy.py',
+    'test/change_policy.py',
+    'test/ci_policy.py',
+    'test/closure_policy.py',
+    'test/compiler_benchmark_policy.py',
+    'test/current_tier_policy.py',
+    'test/dir_walk_extended.py',
+    'test/docs_policy.py',
+    'test/f013_data_no_malloc.talma',
+    'test/f020_literal_temp.talma',
+    'test/f027_errcode_min.talma',
+    'test/f045_tail_builder.talma',
+    'test/f061_raw_ptr_field.talma',
+    'test/f069_i64min.talma',
+    'test/f077_tuple_no_malloc.talma',
+    'test/f078_nested_let_control.talma',
+    'test/f078_stat_binding_drop.talma',
+    'test/f079_buffer_rebuild_control.talma',
+    'test/f079_buffer_rebuild_drop.talma',
+    'test/findings_policy.py',
+    'test/frozen_history_audit.py',
+    'test/gate_architecture_policy.py',
+    'test/gate_policy_suite.py',
+    'test/heap_attribution.py',
+    'test/instruction_cost_policy.py',
+    'test/k10_dir_walk_probe.talma',
+    'test/k11_inline_probe.talma',
+    'test/k12_inline_probe.talma',
+    'test/k13_byte_mask_probe.talma',
+    'test/k14_select_probe.talma',
+    'test/k20_growth_ownership.talma',
+    'test/k20_growth_release.py',
+    'test/k8_compiler_probe.talma',
+    'test/k9_compiler_probe.talma',
+    'test/license_policy.py',
+    'test/milestone_policy.py',
+    'test/multi_compile.py',
+    'test/multi_compile_driver.talma',
+    'test/multi_compile_mark.c',
+    'test/multi_compile_policy.py',
+    'test/owned_diag_helper_param.talma',
+    'test/perf_instructions.py',
+    'test/workload_benchmark_policy.py',
+)
+RECORD_TOKENS = (
+    "talma_k36",
+    "gate architecture tier",
+    "tiers/talma_k35/",
+    "copy identity 102/102",
+    "102 pinned sha256 rows",
+    "89 retained tiers",
+    "0 changed compiler-source files",
+    "19 compiler source files",
+    "current/GATE_ARCHITECTURE.md",
+    "current/frozen_history_manifest.json",
+    "current/test/frozen_history_audit.py",
+    "current/test/gate_policy_suite.py",
+    "current/test/gate_architecture_policy.py",
+    "current/test/current_tier_policy.py",
+    "K36a",
+    "no compiler source or seed changed",
+    "no ownership release rung",
+    "no compiler pass or translation rule changed",
+    "no timing threshold",
+    "no CI timing assertion",
+    "F049",
+    "F070",
+    "carried",
+    "F079",
+    "resolved",
+    "rows=79",
+    "closure:3",
+    "OUTCOME T-C3=not met",
+)
+ARCH_TOKENS = (
+    "# Gate architecture",
+    "## Three layers",
+    "## Retired-arm coverage policy",
+    "## Rotation rule",
+    "## Growth invariant",
+    "## Adding a new invariant without duplicating",
+    "## Coverage ledger",
+)
+RETIRED_TEST_FILES = (
+    "k20_growth_policy.py",
+    "k21_release.py", "k21_release_policy.py",
+    "k22_valgrind_policy.py", "k22_valgrind_triage.py",
+    "k23_heap_classification.py",
+    "k24_release.py", "k24_release_policy.py",
+    "k25_release.py", "k25_release_policy.py",
+    "k26_release.py", "k26_release_policy.py",
+    "k27_release.py", "k27_release_policy.py",
+    "k28_release.py", "k28_release_policy.py",
+    "k29_gate_cost_policy.py",
+    "k30_release.py", "k30_release_policy.py",
+    "k31_release.py", "k31_release_policy.py",
+    "k32_release.py", "k32_release_policy.py",
+    "k33_release.py", "k33_release_policy.py",
+    "k34_release.py", "k34_release_policy.py",
+    "k35_release.py", "k35_release_policy.py",
+)
+
+
+class PolicyError(Exception):
+    pass
+
+
+def fail(message):
+    raise PolicyError(message)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def require_tokens(label, text, tokens):
+    for token in tokens:
+        if token not in text:
+            fail(f"{label} missing required token: {token}")
+
+
+def check_current_list(root):
+    cur = root / "current"
+    for name in RETIRED_TEST_FILES:
+        if (cur / "test" / name).exists():
+            fail(f"retired per-tier script remains in current/test: {name}")
+    actual = sorted(
+        p.relative_to(cur).as_posix()
+        for p in cur.rglob("*")
+        if p.is_file()
+    )
+    expected = sorted(CURRENT_FILES)
+    if len(expected) != CURRENT_FILE_COUNT:
+        fail(f"policy current file list count is {len(expected)} expected {CURRENT_FILE_COUNT}")
+    if actual != expected:
+        extra = sorted(set(actual) - set(expected))
+        missing = sorted(set(expected) - set(actual))
+        if extra:
+            fail(f"current file list has extra file: {extra[0]}")
+        fail(f"current file list missing file: {missing[0]}")
+    for rel in ("check-step.sh", "check-docs.sh"):
+        if not os.access(cur / rel, os.X_OK):
+            fail(f"current/{rel} is not executable")
+
+
+def check_rotation_copy(root):
+    parent = root / "tiers" / PARENT_TIER
+    if not parent.is_dir():
+        fail(f"missing rotation copy tiers/{PARENT_TIER}")
+    files = sorted(p for p in parent.rglob("*") if p.is_file())
+    if len(files) != PARENT_FILE_COUNT:
+        fail(f"rotation copy {PARENT_TIER} file count is {len(files)} expected {PARENT_FILE_COUNT}")
+    manifest_path = root / "current" / "frozen_history_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        fail(f"cannot read manifest for rotation identity: {exc}")
+    entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == PARENT_TIER), None)
+    if entry is None:
+        fail(f"manifest missing rotation tier entry: {PARENT_TIER}")
+    if entry.get("file_count") != PARENT_FILE_COUNT:
+        fail(f"manifest rotation file_count is {entry.get('file_count')} expected {PARENT_FILE_COUNT}")
+    expected = {f["path"]: f for f in entry["files"]}
+    actual = {p.relative_to(parent).as_posix(): p for p in files}
+    if set(actual) != set(expected):
+        extra = sorted(set(actual) - set(expected))
+        missing = sorted(set(expected) - set(actual))
+        if extra:
+            fail(f"rotation copy has extra file: {extra[0]}")
+        fail(f"rotation copy missing file: {missing[0]}")
+    for rel, p in actual.items():
+        f = expected[rel]
+        if p.stat().st_size != f["size"]:
+            fail(f"rotation copy size differs: {rel}")
+        if sha256_file(p) != f["sha256"]:
+            fail(f"rotation copy hash differs: {rel}")
+        mode = f"{stat.S_IMODE(p.stat().st_mode):04o}"
+        if mode != f["mode"]:
+            fail(f"rotation copy mode differs: {rel}: {mode} expected {f['mode']}")
+
+
+def check_identity(root):
+    cur = root / "current"
+    parent = root / "tiers" / PARENT_TIER
+    if len(COMPILER_SOURCES) != 19:
+        fail("policy compiler source count differs from 19")
+    for rel, expected in COMPILER_SOURCES.items():
+        p = cur / rel
+        if not p.is_file():
+            fail(f"missing current compiler source: {rel}")
+        got = sha256_file(p)
+        if got != expected:
+            fail(f"compiler source hash differs: {rel}: {got} expected {expected}")
+        q = parent / rel
+        if not q.is_file():
+            fail(f"missing parent compiler source: tiers/{PARENT_TIER}/{rel}")
+        if p.read_bytes() != q.read_bytes():
+            fail(f"compiler source differs from parent: {rel}")
+    seed = cur / "frozen.clif"
+    if not seed.is_file():
+        fail("missing current/frozen.clif")
+    size = seed.stat().st_size
+    digest = sha256_file(seed)
+    if size != SEED_SIZE:
+        fail(f"current seed size is {size} expected {SEED_SIZE}")
+    if digest != SEED_SHA:
+        fail(f"current seed hash differs: {digest} expected {SEED_SHA}")
+    pseed = parent / "frozen.clif"
+    if not pseed.is_file():
+        fail(f"missing tiers/{PARENT_TIER}/frozen.clif")
+    if seed.read_bytes() != pseed.read_bytes():
+        fail("current seed differs from parent seed; no compiler source or seed change allowed")
+    if (cur / "test" / "k36_release.py").exists() or (cur / "test" / "k36_release_policy.py").exists():
+        fail("no ownership release rung allowed in talma_k36")
+    return cur
+
+
+def check_static(root):
+    for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
+        require_tokens(rel, read(root, rel), RECORD_TOKENS)
+    arch = read(root, "current/GATE_ARCHITECTURE.md")
+    require_tokens("current/GATE_ARCHITECTURE.md", arch, ARCH_TOKENS)
+    check_step = read(root, "current/check-step.sh")
+    for token in ('(K36a)', "frozen_history_audit.py", "gate_policy_suite.py"):
+        if token not in check_step:
+            fail(f"current/check-step.sh missing required certification token: {token}")
+    for match in re.finditer(r'^\s*step\s+"\(K(\d+)([a-d])\)', check_step, re.M):
+        if int(match.group(1)) < 36:
+            fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
+    tiers = sorted(
+        p.name for p in (root / "tiers").iterdir() if p.is_dir()
+    )
+    if len(tiers) != RETAINED_TIER_COUNT:
+        fail(f"retained tier count is {len(tiers)} expected {RETAINED_TIER_COUNT}")
+    if PARENT_TIER not in tiers:
+        fail(f"retained tier missing: {PARENT_TIER}")
+    check_docs = read(root, "current/check-docs.sh")
+    for name in RETIRED_TEST_FILES:
+        if name in check_docs:
+            fail(f"check-docs.sh references retired per-tier script: {name}")
+
+
+def validate(root):
+    require_tokens("current/PROPOSAL.md", read(root, "current/PROPOSAL.md"), RECORD_TOKENS)
+    require_tokens("current/FREEZE_READINESS.md", read(root, "current/FREEZE_READINESS.md"), RECORD_TOKENS)
+    require_tokens("current/GATE_ARCHITECTURE.md", read(root, "current/GATE_ARCHITECTURE.md"), ARCH_TOKENS)
+    check_current_list(root)
+    check_rotation_copy(root)
+    check_identity(root)
+    check_static(root)
+    return len(RECORD_TOKENS)
+
+
+def make_base(root):
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-current-tier-"))
+    for entry in root.iterdir():
+        if entry.name == ".git":
+            continue
+        if entry.name == "current":
+            shutil.copytree(entry, tmp / "current", symlinks=True)
+        elif entry.name == "tiers":
+            tiers = tmp / "tiers"
+            tiers.mkdir()
+            for child in sorted(entry.iterdir()):
+                if not child.is_dir():
+                    continue
+                if child.name == PARENT_TIER:
+                    shutil.copytree(child, tiers / child.name)
+                else:
+                    (tiers / child.name).symlink_to(child)
+        else:
+            (tmp / entry.name).symlink_to(entry)
+    return tmp
+
+
+def run_fault(root, name, mutate, expect):
+    tmp = make_base(root)
+    try:
+        mutate(tmp)
+        try:
+            validate(tmp)
+        except PolicyError as exc:
+            if expect not in str(exc):
+                fail(f"self-test {name} diagnostic differs: {exc}")
+            return
+        fail(f"self-test {name} passed mutated tree")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def self_test(root):
+    def flip(path):
+        data = bytearray(path.read_bytes())
+        data[0] ^= 1
+        path.write_bytes(bytes(data))
+
+    faults = [
+        ("changed_source", lambda t: (t / "current" / "lib" / "cmp" / "data.talma").write_bytes(
+            (t / "current" / "lib" / "cmp" / "data.talma").read_bytes() + b"\n"), "compiler source hash differs"),
+        ("changed_seed", lambda t: flip(t / "current" / "frozen.clif"), "seed"),
+        ("missing_record_token", lambda t: (t / "current" / "FREEZE_READINESS.md").write_text(
+            (t / "current" / "FREEZE_READINESS.md").read_text(encoding="utf-8").replace("talma_k36", "talma_kX", 1),
+            encoding="utf-8"), "missing required token"),
+        ("current_extra_file", lambda t: (t / "current" / "extra.txt").write_text("x\n", encoding="utf-8"), "extra file"),
+        ("current_missing_file", lambda t: (t / "current" / "test" / "gate_policy_suite.py").unlink(), "missing file"),
+        ("retired_arm", lambda t: (t / "current" / "check-step.sh").write_text(
+            (t / "current" / "check-step.sh").read_text(encoding="utf-8") + '\nstep "(K2b) retired"\n',
+            encoding="utf-8"), "retired"),
+        ("retired_script", lambda t: (t / "current" / "test" / "k24_release.py").write_text(
+            "#!/usr/bin/env python3\n", encoding="utf-8"), "retired"),
+        ("rotation_copy_changed", lambda t: (t / "tiers" / PARENT_TIER / "PROPOSAL.md").write_bytes(
+            (t / "tiers" / PARENT_TIER / "PROPOSAL.md").read_bytes() + b"\n"), "rotation copy"),
+        ("rotation_copy_mode", lambda t: (t / "tiers" / PARENT_TIER / "check-step.sh").chmod(0o644), "rotation copy mode"),
+    ]
+    for name, mutate, expect in faults:
+        run_fault(root, name, mutate, expect)
+    return len(faults)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        if args.self_test:
+            faults = self_test(root)
+            print(f"CURRENT TIER POLICY SELFTEST OK: faults={faults}")
+            return
+        tokens = validate(root)
+        print(
+            "CURRENT TIER POLICY OK: "
+            f"tier={CURRENT_TIER} parent={PARENT_TIER} "
+            f"current_files={CURRENT_FILE_COUNT} parent_files={PARENT_FILE_COUNT} "
+            f"retained_tiers={RETAINED_TIER_COUNT} changed_compiler_sources=0 "
+            f"seed={SEED_SIZE}/{SEED_SHA[:12]} tokens={tokens}"
+        )
+    except PolicyError as exc:
+        print(f"CURRENT TIER POLICY FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

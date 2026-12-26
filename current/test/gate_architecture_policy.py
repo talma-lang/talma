@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Static policy checker for the talma_k36 gate architecture and growth rule."""
+
+import argparse
+import hashlib
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+
+ARCH = "current/GATE_ARCHITECTURE.md"
+CHECK_STEP = "current/check-step.sh"
+CHECK_DOCS = "current/check-docs.sh"
+MANIFEST = "current/frozen_history_manifest.json"
+RETIRED_TEST_FILES = (
+    "k20_growth_policy.py",
+    "k21_release.py", "k21_release_policy.py",
+    "k22_valgrind_policy.py", "k22_valgrind_triage.py",
+    "k23_heap_classification.py",
+    "k24_release.py", "k24_release_policy.py",
+    "k25_release.py", "k25_release_policy.py",
+    "k26_release.py", "k26_release_policy.py",
+    "k27_release.py", "k27_release_policy.py",
+    "k28_release.py", "k28_release_policy.py",
+    "k29_gate_cost_policy.py",
+    "k30_release.py", "k30_release_policy.py",
+    "k31_release.py", "k31_release_policy.py",
+    "k32_release.py", "k32_release_policy.py",
+    "k33_release.py", "k33_release_policy.py",
+    "k34_release.py", "k34_release_policy.py",
+    "k35_release.py", "k35_release_policy.py",
+)
+ARCH_TOKENS = (
+    "## Three layers",
+    "## Retired-arm coverage policy",
+    "## Rotation rule",
+    "## Growth invariant",
+    "## Adding a new invariant without duplicating",
+    "## Coverage ledger",
+    "current/test/frozen_history_audit.py",
+    "current/frozen_history_manifest.json",
+    "current/test/gate_policy_suite.py",
+    "current behavioral regression suite",
+    "current-tier certification",
+    "frozen-history manifest audit",
+    "every retired historical assertion has a one-to-one replacement",
+    "active gate work is bounded and does not grow with tier count",
+    "no timing pass/fail threshold",
+    "no CI timing assertion",
+    "manifest-covered file that is not checked",
+    "K36a",
+    "89 retained tiers",
+)
+
+RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
+ACTIVE_RETIRED_PATH_RE = re.compile(
+    r"(?<!tiers/talma_k35/)current/test/(k\d+_(?:release|release_policy|gate_cost_policy|growth_policy)\.py|k2[12]_valgrind_(?:policy|triage)\.py|k23_heap_classification\.py)"
+)
+
+
+class PolicyError(Exception):
+    pass
+
+
+def fail(message):
+    raise PolicyError(message)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def check_arch_text(text):
+    lowered = text.lower()
+    for token in ARCH_TOKENS:
+        if token.lower() not in lowered:
+            fail(f"GATE_ARCHITECTURE missing required token: {token}")
+
+
+def check_check_step_text(text):
+    stripped = "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+    for match in RETIRED_STEP_RE.finditer(stripped):
+        number = int(match.group(1))
+        if number < 36:
+            fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
+    for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
+        fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
+    for token in (
+        'step "(K36a)',
+        "frozen_history_audit.py",
+        "gate_policy_suite.py",
+    ):
+        if token not in stripped:
+            fail(f"check-step.sh missing required active layer token: {token}")
+
+
+def check_active_files(root):
+    test_dir = root / "current" / "test"
+    for name in RETIRED_TEST_FILES:
+        if (test_dir / name).exists():
+            fail(f"retired per-tier script remains in current/test: {name}")
+    check_docs = read(root, CHECK_DOCS)
+    for name in RETIRED_TEST_FILES:
+        if name in check_docs:
+            fail(f"check-docs.sh references retired per-tier script: {name}")
+    if "gate_policy_suite.py" not in check_docs and "frozen_history_audit.py" not in check_docs:
+        fail("check-docs.sh missing active policy suite or manifest audit")
+
+
+def check_manifest_coverage(root, manifest_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "frozen_history_audit", root / "current" / "test" / "frozen_history_audit.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    import json
+    manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+    calls = []
+    original = mod.sha256_file
+
+    def spy(path):
+        calls.append(str(pathlib.Path(path)))
+        return original(path)
+
+    mod.sha256_file = spy
+    try:
+        result = mod.audit(root, pathlib.Path(manifest_path))
+    finally:
+        mod.sha256_file = original
+    expected = []
+    for entry in manifest["tiers"]:
+        for fentry in entry["files"]:
+            expected.append(str(root / "tiers" / entry["tier"] / fentry["path"]))
+    check_hashed_coverage(expected, calls, result)
+
+
+def check_hashed_coverage(expected_paths, calls, result=None):
+    if result is not None and len(calls) != result["files"] + result["tiers"]:
+        fail(
+            "manifest-covered file is unchecked: hash calls "
+            f"{len(calls)} expected {result['files'] + result['tiers']}"
+        )
+    missing = sorted(set(expected_paths) - set(calls))
+    if missing:
+        fail(f"manifest-covered file is unchecked: {missing[0]}")
+
+
+def validate(root):
+    arch = read(root, ARCH)
+    check_arch_text(arch)
+    check_check_step_text(read(root, CHECK_STEP))
+    check_active_files(root)
+    check_manifest_coverage(root, root / MANIFEST)
+    return len(ARCH_TOKENS)
+
+
+def self_test(root):
+    # Retired arm still executed.
+    text = read(root, CHECK_STEP)
+    try:
+        check_check_step_text(text + '\nstep "(K2b) retired arm"\n')
+    except PolicyError as exc:
+        if "retired arm is still executed" not in str(exc):
+            fail(f"self-test retired arm diagnostic differs: {exc}")
+    else:
+        fail("self-test retired arm still executed was accepted")
+    # Retired per-tier script still present.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-gate-policy-"))
+    try:
+        for entry in root.iterdir():
+            if entry.name == ".git":
+                continue
+            if entry.name == "current":
+                shutil.copytree(entry, tmp / "current", symlinks=True)
+            else:
+                (tmp / entry.name).symlink_to(entry)
+        (tmp / "current" / "test" / "k24_release.py").write_text(
+            "#!/usr/bin/env python3\n", encoding="utf-8"
+        )
+        try:
+            check_active_files(tmp)
+        except PolicyError as exc:
+            if "retired per-tier script remains" not in str(exc):
+                fail(f"self-test retired script diagnostic differs: {exc}")
+        else:
+            fail("self-test retired per-tier script was accepted")
+        # Manifest-covered file that is unchecked: drop one hash call.
+        expected = [str(root / "tiers" / "talma_k35" / "PROPOSAL.md")]
+        try:
+            check_hashed_coverage(expected, [], {"files": 1, "tiers": 1})
+        except PolicyError as exc:
+            if "manifest-covered file is unchecked" not in str(exc):
+                fail(f"self-test unchecked manifest diagnostic differs: {exc}")
+        else:
+            fail("self-test unchecked manifest file was accepted")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 2
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        if args.self_test:
+            faults = self_test(root)
+            print(f"GATE ARCHITECTURE POLICY SELFTEST OK: faults={faults}")
+            return
+        tokens = validate(root)
+        print(f"GATE ARCHITECTURE POLICY OK: tokens={tokens} retired_arms_rejected=yes")
+    except PolicyError as exc:
+        print(f"GATE ARCHITECTURE POLICY FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
