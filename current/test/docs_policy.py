@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k35 tier.
+"""Static documentation policy checker for the talma_k36 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k35"
-README_RETAINED_TIER_COUNT = 88
+README_CURRENT_TIER = "talma_k36"
+README_RETAINED_TIER_COUNT = 89
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -2828,6 +2828,20 @@ K35_CORE_TOKENS = (
     'concurrency-safe policy cache', 'no timing threshold', 'no CI timing assertion',
 )
 K35_DOC_TOKENS = K35_CORE_TOKENS
+K36_CORE_TOKENS = (
+    'talma_k36', 'gate architecture tier', 'tiers/talma_k35/', 'copy identity 102/102',
+    '102 pinned sha256 rows', '89 retained tiers', '82 files', '0 changed compiler-source files',
+    '19 compiler source files', 'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py', 'B-GATE-MECH',
+    'K36a', 'no compiler source or seed changed', 'no ownership release rung',
+    'no compiler pass or translation rule changed', 'no timing threshold',
+    'no CI timing assertion', 'F049', 'F070', 'carried', 'F079', 'resolved',
+    'rows=79', 'closure:3', 'OUTCOME T-C3=not met',
+)
+K36_DOC_TOKENS = K36_CORE_TOKENS
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3147,6 +3161,7 @@ def main():
             require_tokens(label, text, K33_DOC_TOKENS)
             require_tokens(label, text, K34_DOC_TOKENS)
             require_tokens(label, text, K35_DOC_TOKENS)
+            require_tokens(label, text, K36_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3160,6 +3175,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K33_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K34_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K35_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K36_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3243,6 +3259,7 @@ def main():
         f"k33_doc_tokens={len(K33_DOC_TOKENS)} "
         f"k34_doc_tokens={len(K34_DOC_TOKENS)} "
         f"k35_doc_tokens={len(K35_DOC_TOKENS)} "
+        f"k36_doc_tokens={len(K36_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"
