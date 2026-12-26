@@ -54,10 +54,10 @@ K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24b
 K11_OUTPUT_BYTES = 28336
 PARENT_SEED_SIZE = 1366982
 PARENT_SEED_SHA = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae"
-CHILD_SEED_SIZE = 1367066
-CHILD_SEED_SHA = "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce"
+CHILD_SEED_SIZE = 1368403
+CHILD_SEED_SHA = "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df"
 CHILD_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
-LOADER_SHA = "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609"
+LOADER_SHA = "238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5"
 IMMUTABLE_FILE_PINS = {
     "tiers/talma_k13/frozen.clif": "ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a",
     "tiers/talma_k21/frozen.clif": "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
@@ -78,8 +78,11 @@ IMMUTABLE_FILE_PINS = {
     "tiers/talma_k38/frozen.clif": "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
     "tiers/talma_k38/lib/cmp/loader.talma": "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
     "tiers/talma_k39/frozen.clif": PARENT_SEED_SHA,
-    "tiers/talma_k39/lib/cmp/loader.talma": LOADER_SHA,
+    "tiers/talma_k39/lib/cmp/loader.talma": "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
     "tiers/talma_k39/src/compiler.talma": "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
+    "tiers/talma_k40/frozen.clif": "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce",
+    "tiers/talma_k40/lib/cmp/loader.talma": "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
+    "tiers/talma_k40/src/compiler.talma": CHILD_SRC_SHA,
     "current/frozen.clif": CHILD_SEED_SHA,
     "current/src/compiler.talma": CHILD_SRC_SHA,
     "current/lib/cmp/loader.talma": LOADER_SHA,
@@ -107,18 +110,18 @@ PARENT_ROWS = (
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 CHILD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8269, 132304),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6634, 106144),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 FAULT_SELF_ROWS = {
     "removed_caller_free": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (8269, 132304),
+        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (6634, 106144),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
 FAULT_SELF_DELTAS = {"removed_caller_free": (1, 32)}
 FAULT_CHANGED_ROWS = {"removed_caller_free": {LOADPROG_SYM: (1, 32)}}
-PROBE_PER_CYCLE = (1, 32)
+PROBE_PER_CYCLE = (25, 664)
 PROBE_FAULT_DELTAS = {"removed_driver_free": (1, 32)}
 STDIN_GOOD_ROWS = (
     (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0),
@@ -133,24 +136,24 @@ STDIN_FAULT_ROWS = {
 STDIN_FAULT_DELTAS = {"removed_caller_free": (1, 32)}
 STDIN_FAULT_CHANGED_ROWS = {"removed_caller_free": {LOADPROG_SYM: (1, 32)}}
 K9_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (170, 2720),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (127, 2032),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 K9_FAULT_ROWS = {
     "removed_caller_free": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (170, 2720),
+        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (127, 2032),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
 K9_FAULT_DELTAS = {"removed_caller_free": (1, 32)}
 K9_FAULT_CHANGED_ROWS = {"removed_caller_free": {LOADPROG_SYM: (1, 32)}}
 K11_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (193, 3088),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (143, 2288),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 K11_FAULT_ROWS = {
     "removed_caller_free": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (193, 3088),
+        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (143, 2288),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
@@ -163,18 +166,18 @@ EXPECTED_HEAP_LINES = {
         "live_requested_bytes=81494400"
     ),
     "child": (
-        "malloc=2516509 free=31876 live=2484633 "
-        "requested_bytes=90525440 freed_requested_bytes=8996512 "
-        "live_requested_bytes=81528928"
+        "malloc=2521020 free=33577 live=2487443 "
+        "requested_bytes=90680472 freed_requested_bytes=9043288 "
+        "live_requested_bytes=81637184"
     ),
 }
 FAULT_SELF_TOTALS = {
-    "removed_caller_free": "malloc=2516509 free=31875 live=2484634",
+    "removed_caller_free": "malloc=2521020 free=33576 live=2487444",
 }
-K9_GOOD_TOTALS = "malloc=56284 free=592 live=55692 requested_bytes=2033864 freed_requested_bytes=243664 live_requested_bytes=1790200"
-K9_FAULT_TOTALS = "malloc=56284 free=591 live=55693 requested_bytes=2033864 freed_requested_bytes=243632 live_requested_bytes=1790232"
-K11_GOOD_TOTALS = "malloc=56540 free=666 live=55874 requested_bytes=2050208 freed_requested_bytes=246600 live_requested_bytes=1803608"
-K11_FAULT_TOTALS = "malloc=56540 free=665 live=55875 requested_bytes=2050208 freed_requested_bytes=246568 live_requested_bytes=1803640"
+K9_GOOD_TOTALS = "malloc=56284 free=639 live=55645 requested_bytes=2033864 freed_requested_bytes=244784 live_requested_bytes=1789080"
+K9_FAULT_TOTALS = "malloc=56284 free=638 live=55646 requested_bytes=2033864 freed_requested_bytes=244752 live_requested_bytes=1789112"
+K11_GOOD_TOTALS = "malloc=56540 free=720 live=55820 requested_bytes=2050208 freed_requested_bytes=247960 live_requested_bytes=1802248"
+K11_FAULT_TOTALS = "malloc=56540 free=719 live=55821 requested_bytes=2050208 freed_requested_bytes=246928 live_requested_bytes=1802280"
 STDIN_GOOD_TOTALS = "malloc=25914 free=112 live=25802 requested_bytes=913928 freed_requested_bytes=110520 live_requested_bytes=803408"
 STDIN_FAULT_TOTALS = "malloc=25914 free=111 live=25803 requested_bytes=913928 freed_requested_bytes=110488 live_requested_bytes=803440"
 FAULT_DOUBLE_FREE_PIN = (1, 1)
@@ -1243,7 +1246,7 @@ def build_report(root, args, scratch):
         f"{row_fields('child_', child_rows)} "
         f"release_blocks=1 release_bytes=32 "
         f"{fault_summary}"
-        f"fixed_per_cycle_release=1/32 fixed_removed_driver_free_delta=1/32 "
+        f"fixed_per_cycle_release=25/664 fixed_removed_driver_free_delta=1/32 "
         f"{row_fields('k9_good_', _rows_of(gk9))} "
         f"{row_fields('k9_removed_caller_free_', _rows_of(fk9))} "
         f"k9_release_delta={k9_delta[0]}/{k9_delta[1]} "
@@ -1287,7 +1290,7 @@ def build_report(root, args, scratch):
         f"mlLoadProgram_delta={child_lp[0]-parent_lp[0]}/{child_lp[1]-parent_lp[1]} "
         f"mlPair_delta={child_pair[0]-parent_pair[0]}/{child_pair[1]-parent_pair[1]} "
         "source_growth_explained=yes "
-        "source_growth_reason=compiler_main_binding_split_adds_two_loader_env_pairs "
+        "source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms "
         "source_scope=compiler_talma_main_caller_free_only "
         "totals_context_only=yes"
     )
@@ -1329,7 +1332,7 @@ def build_report(root, args, scratch):
         f"parent_cycle6={parent_cycles[6]['malloc']}/{parent_cycles[6]['free']}/{parent_cycles[6]['live']} "
         f"parent_control_spread_kib={fixed['parent']['control_spread']} "
         f"child_control_spread_kib={fixed['child']['control_spread']} "
-        "per_cycle_release_blocks=1 per_cycle_release_bytes=32 "
+        "per_cycle_release_blocks=25 per_cycle_release_bytes=664 "
         "fixed_removed_driver_free_delta=1/32 "
         "single_input_limitation=current_test_k14_select_probe_only "
         "file_path_exercised=yes stdin_control_only=yes k9_data_arm=yes "
@@ -1487,7 +1490,7 @@ def validate_report_text(text):
         f"stdin_output_sha256={STDIN_OUTPUT_SHA}",
         f"stdin_output_bytes={STDIN_OUTPUT_BYTES}",
         "release_blocks=1 release_bytes=32",
-        "fixed_per_cycle_release=1/32",
+        "fixed_per_cycle_release=25/664",
         "fixed_removed_driver_free_delta=1/32",
         f"k9_output_sha256={K9_OUTPUT_SHA}",
         f"k9_output_bytes={K9_OUTPUT_BYTES}",
@@ -1595,10 +1598,10 @@ def validate_report_text(text):
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
         "parent_mlLoadProgram=1/32", "child_mlLoadProgram=0/0",
-        "parent_mlPair=8267/132272", "child_mlPair=8269/132304",
-        "mlLoadProgram_delta=-1/-32", "mlPair_delta=2/32",
+        "parent_mlPair=8267/132272", "child_mlPair=6634/106144",
+        "mlLoadProgram_delta=-1/-32", "mlPair_delta=-1633/-26128",
         "source_growth_explained=yes",
-        "source_growth_reason=compiler_main_binding_split_adds_two_loader_env_pairs",
+        "source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms",
         "source_scope=compiler_talma_main_caller_free_only",
         "totals_context_only=yes",
     ):
@@ -1686,10 +1689,11 @@ def validate_report_text(text):
                 or int(cf["out_bytes"]) != EXPECTED_OUTPUT_BYTES):
             raise ReleaseError("MC child output differs")
     for tag in ("fault_removed_driver_free",):
+        expected = PROBE_FAULT_DELTAS["removed_driver_free"]
         blocks, bytes_ = per_cycle_release(mc["child"], mc[tag])
-        if set(blocks) != {PROBE_PER_CYCLE[0]} or set(bytes_) != {PROBE_PER_CYCLE[1]}:
+        if set(blocks) != {expected[0]} or set(bytes_) != {expected[1]}:
             raise ReleaseError(
-                f"MC {tag} per-cycle delta {blocks}/{bytes_} differs from {PROBE_PER_CYCLE}")
+                f"MC {tag} per-cycle delta {blocks}/{bytes_} differs from {expected}")
     blocks, bytes_ = per_cycle_release(mc["child"], mc["parent"])
     if set(blocks) != {PROBE_PER_CYCLE[0]} or set(bytes_) != {PROBE_PER_CYCLE[1]}:
         raise ReleaseError(
@@ -1701,7 +1705,7 @@ def validate_report_text(text):
         "output_equality=yes", "zero_invalid_double_free=yes",
         "positive_allocation=yes", "series_identical=yes",
         "fault_per_cycle_malloc_equality=yes",
-        "per_cycle_release_blocks=1", "per_cycle_release_bytes=32",
+        "per_cycle_release_blocks=25", "per_cycle_release_bytes=664",
         "fixed_removed_driver_free_delta=1/32",
     ):
         if token not in fixed_line:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k40 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k41 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -407,6 +407,49 @@ def check_k40(root):
         fail(f"k40 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K41_HEADING = "## k41 per-module localAll pair and list release gate-cost record"
+K41_TOKENS = (
+    "talma_k41", "per-module localAll pair and list release", "tiers/talma_k40/",
+    "copy identity 85/85", "85 pinned sha256 rows", "94 retained tiers", "86 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5",
+    "1368403", "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df",
+    "current/test/loader_local_pairs_release.py", "K41 RELEASE OK", "K41a",
+    "B-LOADER-LOCAL-PAIRS", "1683/46200", "24/632",
+    "k41_local_full_gate_command=", "k41_local_wall_seconds=",
+    "k41_local_user_seconds=", "k41_local_sys_seconds=",
+    "k41_local_conditions=", "k41_local_instrument_limits=",
+    "k41_expected_increment=", "k41_ci_pr_check_observed_seconds=",
+    "k41_ci_pr_platform_arm64_observed_seconds=", "k41_ci_conditions=",
+    "k41_ci_pr_check_steps=", "k41_ci_pr_platform_arm64_steps=",
+    "k41_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k41(root):
+    record = read(root, RECORD)
+    count = record.count(K41_HEADING + "\n")
+    if count != 1:
+        fail(f"k41 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K41_HEADING + "\n"):]
+    for token in K41_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k41 missing required token: {token}")
+    for field in ("k41_local_wall_seconds", "k41_local_user_seconds", "k41_local_sys_seconds",
+                  "k41_ci_pr_check_observed_seconds", "k41_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k41 gate-cost record missing numeric field: {field}")
+    for field in ("k41_local_full_gate_command", "k41_local_conditions",
+                  "k41_local_instrument_limits", "k41_expected_increment", "k41_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k41 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k41 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def validate(root):
     check_k29(root)
     check_ci(root)
@@ -415,6 +458,7 @@ def validate(root):
     check_k38(root)
     check_k39(root)
     check_k40(root)
+    check_k41(root)
     return len(K29_SECTIONS)
 
 
@@ -466,6 +510,9 @@ def self_test(root):
         ("k40_missing_token", lambda t: replace_file(
             t / RECORD, "k40_no_timing_threshold", "k40_old"),
          "current/GATE_COST.md k40 missing required token: k40_no_timing_threshold"),
+        ("k41_missing_token", lambda t: replace_file(
+            t / RECORD, "k41_no_timing_threshold", "k41_old"),
+         "current/GATE_COST.md k41 missing required token: k41_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -498,7 +545,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)

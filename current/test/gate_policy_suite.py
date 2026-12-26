@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k40 active gate.
+"""Consolidated live policy suite for the talma_k41 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -81,7 +81,7 @@ FAULTS = (
         t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
         "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
     ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1367066", "1367067")),
+        t, "current/COMPILER_BENCHMARK.md", "1368403", "1368404")),
     ("docs_k38", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "loader allocation record release", "loader allocation record X")),
     ("findings_k38", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -94,7 +94,7 @@ FAULTS = (
     ("current_tier_k38", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
         t, "current/FREEZE_READINESS.md", "loader allocation record release", "loader allocation record X")),
     ("compiler_benchmark_k38", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1367066", "1367067")),
+        t, "current/COMPILER_BENCHMARK.md", "1368403", "1368404")),
     ("multi_compile_k38", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
         t, "current/MULTI_COMPILE_BASELINE.md",
         "## talma_k38 loader allocation record release multi-compile baseline",
@@ -126,9 +126,7 @@ FAULTS = (
     ("historical_k40", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
         t, "current/src/compiler.talma", "(let _ (free loaded)", "(let _ 0")),
     ("compiler_benchmark_k40", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md",
-        "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce",
-        "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026cf")),
+        t, "docs/PERFORMANCE_PROGRESS.md", "0.190886", "0.190887")),
     ("multi_compile_k40", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
         t, "current/MULTI_COMPILE_BASELINE.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
     ("root_k40", "ROOT HYGIENE FAIL:", lambda t: replace_text(
@@ -137,6 +135,25 @@ FAULTS = (
         t, "current/FREEZE_READINESS.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
     ("gate_architecture_k40", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K40a", "K40X")),
+    ("docs_k41", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("findings_k41", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k41", "no workload X")),
+    ("gate_cost_k41", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k41_no_timing_threshold", "k41_old")),
+    ("historical_k41", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlFreeLocalPairsList ((lst i64)) i64",
+        "(defn mlFreeLocalPairsListX ((lst i64)) i64")),
+    ("compiler_benchmark_k41", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("multi_compile_k41", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 85/85", "copy identity 85/86")),
+    ("root_k41", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k41", "talma_kX")),
+    ("current_tier_k41", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("gate_architecture_k41", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K41a", "K41X")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -359,6 +376,15 @@ def faults(root):
                 "root_k40": "tools/root_hygiene.py",
                 "current_tier_k40": "current/test/current_tier_policy.py",
                 "gate_architecture_k40": "current/test/gate_architecture_policy.py",
+                "docs_k41": "current/test/docs_policy.py",
+                "findings_k41": "current/test/findings_policy.py",
+                "gate_cost_k41": "current/test/gate_cost_policy.py",
+                "historical_k41": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k41": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k41": "current/test/multi_compile_policy.py",
+                "root_k41": "tools/root_hygiene.py",
+                "current_tier_k41": "current/test/current_tier_policy.py",
+                "gate_architecture_k41": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
