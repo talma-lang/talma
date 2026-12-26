@@ -42,7 +42,7 @@ K14_CLIF_A_SIZE = 1360300
 K14_CLIF_A_SHA = "3b1df0a9f2ca9e72521d68a4297d755a2b0530fb672a12ff8f3cadbc0b7c57dc"
 K34_FILE_COUNT = 100
 CURRENT_FILE_COUNT = 102
-RETAINED_TIER_COUNT = 88
+RETAINED_TIER_COUNT = 89
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -717,7 +717,7 @@ def check_record(root):
     return body
 
 def check_rotation_and_sources(root):
-    current = root / "current"
+    current = root / "tiers" / "talma_k35"
     current_files = sorted(p.relative_to(current).as_posix()
                            for p in current.rglob("*") if p.is_file())
     if len(current_files) != CURRENT_FILE_COUNT:
@@ -1693,7 +1693,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k34_files=100 k34_pins=100 current_files=102 retained_tiers=88 "
+        "k34_files=100 k34_pins=100 current_files=102 retained_tiers=89 "
         "seed=1361698 release=605/9704 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

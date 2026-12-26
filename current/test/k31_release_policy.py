@@ -40,7 +40,7 @@ K14_CLIF_A_SIZE = 1358895
 K14_CLIF_A_SHA = "e22caa171cd708c1643c7117445a5e94f73ded8fabc42738b29d523c00781bfd"
 K30_FILE_COUNT = 92
 CURRENT_FILE_COUNT = 94
-RETAINED_TIER_COUNT = 88
+RETAINED_TIER_COUNT = 89
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -903,7 +903,7 @@ def main():
         f"sections={len(RECORD_SECTIONS)} tokens={len(RECORD_TOKENS)} "
         "candidate2_slice2=deferred candidate3=not_started "
         "allowlist=1 changed=loader unchanged_cmp=17 "
-        "k30_files=92 k30_pins=92 current_files=94 retained_tiers=88 "
+        "k30_files=92 k30_pins=92 current_files=94 retained_tiers=89 "
         "seed=1360293 release=19/304 rows=79 closure=3 "
         "f049_f070=carried f079=resolved t_c3=not_met"
     )

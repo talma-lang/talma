@@ -42,17 +42,17 @@ K24_FILE_COUNT = 80
 K25_FILE_COUNT = 82
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 102
-RETAINED_TIER_COUNT = 88
+CURRENT_FILE_COUNT = 104
+RETAINED_TIER_COUNT = 89
 K26_SEED_SIZE = 1359822
 K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
 K26_BORROW_SHA = "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77"
 K27_SEED_SIZE = 1359982
 K27_SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K27_LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
-K28_SEED_SIZE = 1361698
-K28_SEED_SHA = "9081fdb3b71b63436052e7bc5055295b4274de900cecb4966d7f3e23545a06cd"
-K28_LOADER_SHA = "f3fae633e0b24ea7a4b9fd671d68db443299e76ddb2fe3bc128f4b64b309651f"
+K28_SEED_SIZE = 1364180
+K28_SEED_SHA = "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e"
+K28_LOADER_SHA = "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a"
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -322,6 +322,8 @@ CURRENT_FILES = (
     'test/k34_release_policy.py',
     'test/k35_release.py',
     'test/k35_release_policy.py',
+    'test/k36_release.py',
+    'test/k36_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -731,7 +733,9 @@ def check_rotation_and_sources(root):
                                             "test/k34_release.py",
                                             "test/k34_release_policy.py",
                                             "test/k35_release.py",
-                                            "test/k35_release_policy.py"))
+                                            "test/k35_release_policy.py",
+                                            "test/k36_release.py",
+                                            "test/k36_release_policy.py"))
     if tuple(k25_files) != expected_k25_files:
         fail("tiers/talma_k25 exact file list differs")
     k25_seed = (k25 / "frozen.clif").read_bytes()
@@ -782,7 +786,9 @@ def check_rotation_and_sources(root):
                                             "test/k34_release.py",
                                             "test/k34_release_policy.py",
                                             "test/k35_release.py",
-                                            "test/k35_release_policy.py"))
+                                            "test/k35_release_policy.py",
+                                            "test/k36_release.py",
+                                            "test/k36_release_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()

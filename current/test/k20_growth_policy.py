@@ -324,13 +324,13 @@ def check_counts(root):
     current_files = sorted(
         p for p in (root / "current").rglob("*") if p.is_file()
     )
-    if len(current_files) != 102:
-        fail(f"current file count is {len(current_files)} expected 102")
+    if len(current_files) != 104:
+        fail(f"current file count is {len(current_files)} expected 104")
     tier_dirs = sorted(
         p for p in (root / "tiers").iterdir() if p.is_dir()
     )
-    if len(tier_dirs) != 88:
-        fail(f"retained tier count is {len(tier_dirs)} expected 88")
+    if len(tier_dirs) != 89:
+        fail(f"retained tier count is {len(tier_dirs)} expected 89")
 
 
 def check_source_allowlist(root):
