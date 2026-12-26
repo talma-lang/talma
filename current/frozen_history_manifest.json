@@ -222,8 +222,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "1f66dfc8867148ca18df4e9e7643e2761cb37f494e1e1302f14238706a3f5e03",
-   "size": 64098,
+   "sha256": "f65ea4d4185c4f10736530afc2ce62915ffc4de8a9810bb9be925624cf83b094",
+   "size": 64447,
    "tokens": [
     "# talma_k29 gate-cost reduction",
     "## k29 CI durations and timeouts",
@@ -726,6 +726,7 @@
     "unchanged seed",
     "user_s",
     "validated heap and multi-compile cache",
+    "variance",
     "wall_s",
     "warm assembler target reuse",
     "warm target"
