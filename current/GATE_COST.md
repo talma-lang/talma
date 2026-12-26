@@ -472,3 +472,23 @@ k37_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged j
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
 
+
+## k38 loader allocation record release gate-cost record
+
+The `talma_k38` tier is the loader allocation record release tier. It rotates `talma_k37` into retained `tiers/talma_k37/` (83 files, copy identity 83/83, 83 pinned sha256 rows; 91 retained tiers), keeps 84 files in `current/`, and changes 1 changed compiler-source file `current/lib/cmp/loader.talma` (sha256 `1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609`); `current/frozen.clif` is 1366982 bytes sha256 `dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae` and the immediate-parent fixed point from `tiers/talma_k37/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/loader_alloc_records_release.py` (emitting `K38 RELEASE OK`) and gate steps `B-LOADER-ALLOC-RECORDS` and `K38a`; the loader allocation record release is 12797 blocks / 1024544 bytes (12797/1024544) on the current source with per-cycle fixed-input release 24/1984, and the frozen-history manifest grows to 91 tiers and covers the 83 new `tiers/talma_k37/` files by linear hash audit with no compiler build or historical release rerun. The expected CI increment is bounded: one capped release-runner step, one `K38a` certification step with the immediate-parent fixed point, inherited `B-STORED-RECORDS` pins updated for the current tree, and manifest growth for 83 files. The unchanged `check` 20-minute timeout and `platform-arm64` 15-minute timeout keep `check` well below 80% of the timeout (960 s); observed PR CI and main-merge durations are recorded below and in the implementer report. No timing pass/fail threshold and no CI timing assertion are added, and CI jobs, commands, runner labels, and timeouts remain unchanged.
+
+k38_local_full_gate_command=bash current/check-step.sh
+k38_local_wall_seconds=284.94
+k38_local_user_seconds=395.07
+k38_local_sys_seconds=32.28
+k38_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session
+k38_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k38_expected_increment=one B-LOADER-ALLOC-RECORDS release runner step, one K38a certification step, inherited B-STORED-RECORDS steps with current-tree pins, and linear manifest growth for 83 new frozen files; no compiler build or historical release rerun for the manifest
+k38_ci_pr_check_observed_seconds=610
+k38_ci_pr_platform_arm64_observed_seconds=94
+k38_ci_conditions=GitHub Actions PR CI run 51978183136 on head c70cd1771d341bb5018104938e5a8cf2d70b1ec0 success; unchanged jobs commands runners and timeouts; both jobs below timeouts with margin
+k38_ci_pr_check_steps=setup 1s, checkout 3s, classify 0s, static_docs 32s, cache 1s, toolchain 8s, build_assembler 28s, assembler_gate 86s, tier_gate 448s, post 1s, total 610s
+k38_ci_pr_platform_arm64_steps=setup 1s, checkout 1s, classify 0s, static_docs 28s, cache 2s, toolchain 5s, build_assembler 13s, assembler_gate 40s, platform_gate 0s, post 1s, total 94s
+k38_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

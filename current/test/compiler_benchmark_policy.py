@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k37 tier.
+"""Static compiler benchmark record policy checker for the talma_k38 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -126,7 +126,7 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 
 CHANGED_SOURCES = {
     "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
-    "lib/cmp/loader.talma": "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "lib/cmp/loader.talma": "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
     "src/compiler.talma": "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
     "lib/cmp/types.talma": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
     "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
@@ -135,8 +135,8 @@ CHANGED_SOURCES = {
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1364180
-CURRENT_SEED_SHA = "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e"
+CURRENT_SEED_SIZE = 1366982
+CURRENT_SEED_SHA = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -521,6 +521,18 @@ def main():
         fail(f"k37 source allowlist changed files: {sorted(k36_changed)}")
     if (root / "current" / "frozen.clif").read_bytes() == (k36 / "frozen.clif").read_bytes():
         fail("current/frozen.clif unchanged from k36 seed")
+    k37 = root / "tiers" / "talma_k37"
+    k37_changed = set()
+    for rel in compiler_rels:
+        try:
+            if (root / "current" / rel).read_bytes() != (k37 / rel).read_bytes():
+                k37_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k38 source identity for {rel}: {exc}")
+    if k37_changed != {"lib/cmp/loader.talma"}:
+        fail(f"k38 source allowlist changed files: {sorted(k37_changed)}")
+    if (root / "current" / "frozen.clif").read_bytes() == (k37 / "frozen.clif").read_bytes():
+        fail("current/frozen.clif unchanged from k37 seed")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")

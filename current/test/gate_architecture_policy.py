@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k37 gate architecture and growth rule."""
+"""Static policy checker for the talma_k38 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -58,9 +58,12 @@ ARCH_TOKENS = (
     "manifest-covered file that is not checked",
     "K36a",
     "K37a",
+    "K38a",
     "B-STORED-RECORDS",
+    "B-LOADER-ALLOC-RECORDS",
+    "loader allocation record release",
     "89 retained tiers",
-    "90 retained tiers",
+    "91 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -97,13 +100,14 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 37:
+        if number < 38:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K37a)',
+        'step "(K38a)',
         'step "(B-STORED-RECORDS)',
+        'step "(B-LOADER-ALLOC-RECORDS)',
         'step "(M1)',
         'step "(P1)',
         'step "(B-GATE-MECH)',
@@ -187,13 +191,14 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    try:
-        check_check_step_text(text + '\nstep "(K36a) retired arm"\n')
-    except PolicyError as exc:
-        if "retired arm is still executed" not in str(exc):
-            fail(f"self-test K36a retired arm diagnostic differs: {exc}")
-    else:
-        fail("self-test K36a retired arm still executed was accepted")
+    for retired_label in ("K36a", "K37a"):
+        try:
+            check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
+        except PolicyError as exc:
+            if "retired arm is still executed" not in str(exc):
+                fail(f"self-test {retired_label} retired arm diagnostic differs: {exc}")
+        else:
+            fail(f"self-test {retired_label} retired arm still executed was accepted")
     # Retired per-tier script still present.
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-gate-policy-"))
     try:

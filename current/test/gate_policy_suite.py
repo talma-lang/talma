@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k37 active gate.
+"""Consolidated live policy suite for the talma_k38 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -73,7 +73,24 @@ FAULTS = (
         t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
         "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
     ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1364180", "1364181")),
+        t, "current/COMPILER_BENCHMARK.md", "1366982", "1366983")),
+    ("docs_k38", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "loader allocation record release", "loader allocation record X")),
+    ("findings_k38", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "K38 RELEASE OK", "K38 RELEASE BAD")),
+    ("gate_cost_k38", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k38_no_timing_threshold", "k38_old")),
+    ("historical_k38", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlReleaseAllocRecords ((ctx i64)) i64",
+        "(defn mlReleaseAllocRecordX ((ctx i64)) i64")),
+    ("current_tier_k38", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "loader allocation record release", "loader allocation record X")),
+    ("compiler_benchmark_k38", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "1366982", "1366983")),
+    ("multi_compile_k38", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md",
+        "## talma_k38 loader allocation record release multi-compile baseline",
+        "## talma_k38 loader allocation record release multi-compile")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -267,6 +284,13 @@ def faults(root):
                 "gate_cost_k37": "current/test/gate_cost_policy.py",
                 "historical_k37": "current/test/historical_evidence_policy.py",
                 "compiler_benchmark_k37": "current/test/compiler_benchmark_policy.py",
+                "docs_k38": "current/test/docs_policy.py",
+                "findings_k38": "current/test/findings_policy.py",
+                "gate_cost_k38": "current/test/gate_cost_policy.py",
+                "historical_k38": "current/test/historical_evidence_policy.py",
+                "current_tier_k38": "current/test/current_tier_policy.py",
+                "compiler_benchmark_k38": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k38": "current/test/multi_compile_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
