@@ -552,3 +552,23 @@ k41_ci_pr_platform_arm64_steps=setup 1s, checkout 3s, classify 0s, static_docs 3
 k41_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
+
+## k42 loader root and include-dir pair and list release gate-cost record
+
+The `talma_k42` tier is the loader root and include-dir pair and list release tier. It rotates `talma_k41` into retained `tiers/talma_k41/` (86 files, copy identity 86/86, 86 pinned sha256 rows; 95 retained tiers), keeps 87 files in `current/`, and changes 1 changed compiler-source file `current/lib/cmp/loader.talma` (sha256 `2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d`); `current/frozen.clif` is 1369806 bytes sha256 `cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a` and the immediate-parent fixed point from `tiers/talma_k41/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/loader_root_pairs_release.py` (emitting `K42 RELEASE OK`) and gate steps `B-LOADER-ROOT-PAIRS` and `K42a`; the release is 6 blocks / 208 bytes (6/208) on self-compile and 6/208 per cycle on fixed input, with `OUTCOME T-C3=not met`; the frozen-history manifest grows to 95 tiers and covers the 86 new `tiers/talma_k41/` files by linear hash audit with no compiler build and no historical release rerun. The expected CI increment is bounded: one capped release-runner step (local runner about 20 seconds), one `K42a` certification step with the immediate-parent fixed point, inherited loader runner pins updated for the current tree, and manifest growth for 86 files. No timing pass/fail threshold and no CI timing assertion are added, and CI jobs, commands, runner labels, and timeouts remain unchanged.
+
+k42_local_full_gate_command=bash current/check-step.sh
+k42_local_wall_seconds=360.13
+k42_local_user_seconds=497.17
+k42_local_sys_seconds=37.23
+k42_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session, one run with /usr/bin/time -f
+k42_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k42_expected_increment=one B-LOADER-ROOT-PAIRS release runner step, one K42a certification step, inherited loader runner pins with current-tree values, and linear manifest growth for 86 new frozen files; no compiler build and no historical release rerun
+k42_ci_pr_check_observed_seconds=0
+k42_ci_pr_platform_arm64_observed_seconds=0
+k42_ci_conditions=GitHub Actions PR CI pending; unchanged jobs commands runners and timeouts; no CI timing assertion
+k42_ci_pr_check_steps=pending
+k42_ci_pr_platform_arm64_steps=pending
+k42_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

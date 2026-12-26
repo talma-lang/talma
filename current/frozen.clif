@@ -39940,8 +39940,10 @@ function %D$$cmp_2floader$$mlFinishRoot(i64, i64, i64) -> i64 tail {
     fn6 = %D$$cmp_2floader$$mlPair sig6
     sig7 = (i64, i64) -> i64 tail
     fn7 = %D$$cmp_2floader$$mlAppendPairs sig7
-    sig8 = (i64) -> i64 system_v
-    fn8 = %malloc sig8
+    sig8 = (i64) -> i64 tail
+    fn8 = %D$$cmp_2floader$$mlFreeListStateAndBacking sig8
+    sig9 = (i64) -> i64 system_v
+    fn9 = %malloc sig9
 block0(v0: i64, v1: i64, v2: i64):
     v3 = iconst.i64 0
     v4 = icmp eq v1, v3
@@ -39981,15 +39983,29 @@ block4:
     v28 = call fn6(v0, v25)
     v29 = call fn5(v27, v28)
     v30 = call fn7(v29, v2)
-    v31 = iadd v0, v15
-    v32 = iconst.i64 40
-    v33 = call fn8(v32)
-    store.i64 v0, v33
-    store.i64 v1, v33+8
-    store.i64 v31, v33+16
-    store.i64 v18, v33+24
-    store.i64 v30, v33+32
-    return v33
+    v31 = call fn8(v2)
+    v32 = iadd v0, v15
+    v33 = iconst.i64 40
+    v34 = call fn9(v33)
+    store.i64 v0, v34
+    store.i64 v1, v34+8
+    store.i64 v32, v34+16
+    store.i64 v18, v34+24
+    store.i64 v30, v34+32
+    return v34
+}
+
+function %D$$cmp_2floader$$mlFreeListStateAndBacking(i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %free sig0
+block0(v0: i64):
+    v1 = iconst.i64 16
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    v4 = call fn0(v3)
+    v5 = call fn0(v0)
+    v6 = iconst.i64 0
+    return v6
 }
 
 function %D$$cmp_2floader$$mlAppendPairs(i64, i64) -> i64 tail {
@@ -46807,13 +46823,50 @@ block3:
     jump block1(v3, v30, v5)
 }
 
-function %D$$cmp_2floader$$mlFreeContextRecord(i64) -> i64 tail {
+function %D$$cmp_2floader$$mlFreeRootPairsGo(i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %free sig0
+    sig1 = (i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFreeRootPairsGo sig1
+block0(v0: i64, v1: i64, v2: i64):
+    jump block1(v0, v1, v2)
+block1(v3: i64, v4: i64, v5: i64):
+    v6 = icmp eq v4, v5
+    v7 = sextend.i64 v6
+    brif v7, block2, block3
+block2:
+    v8 = iconst.i64 0
+    return v8
+block3:
+    v9 = iconst.i64 16
+    v10 = iadd v3, v9
+    v11 = load.i64 v10
+    v12 = iconst.i64 8
+    v13 = imul v4, v12
+    v14 = iadd v11, v13
+    v15 = load.i64 v14
+    v16 = call fn0(v15)
+    v17 = iconst.i64 1
+    v18 = iadd v4, v17
+    jump block1(v3, v18, v5)
+}
+
+function %D$$cmp_2floader$$mlFreeContextRecord(i64) -> i64 tail {
+    sig0 = (i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2floader$$mlFreeRootPairsGo sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %D$$cmp_2floader$$mlFreeListStateAndBacking sig1
+    sig2 = (i64) -> i64 system_v
+    fn2 = %free sig2
 block0(v0: i64):
-    v1 = call fn0(v0)
-    v2 = iconst.i64 0
-    return v2
+    v1 = load.i64 v0
+    v2 = load.i64 v1
+    v3 = iconst.i64 0
+    v4 = call fn0(v1, v3, v2)
+    v5 = call fn1(v1)
+    v6 = call fn2(v0)
+    v7 = iconst.i64 0
+    return v7
 }
 
 function %D$$cmp_2floader$$mlReleaseAllocRecords(i64) -> i64 tail {

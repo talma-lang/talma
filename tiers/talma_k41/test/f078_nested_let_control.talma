@@ -1,0 +1,18 @@
+(use "std/stat")
+(extern "exit" ((code i32)) noreturn)
+
+; Nested-let control for F078: the same statPath binding and match are wrapped
+; in a value-position add so the binding exits scope in a non-tail let. The
+; control stays balanced before and after the fix, guarding against double
+; drop or use-after-free.
+(defn f078Control ((p ptr) (n i64)) i64
+  (iadd
+    (let s (statPath p n)
+      (let v (match s
+        ((MkStat st sz md bl) st)
+        (_ -1))
+        v))
+    0))
+
+(defn main () i32
+  (if (icmpEq (f078Control 0 0) -1) (exit 0) (exit 1)))

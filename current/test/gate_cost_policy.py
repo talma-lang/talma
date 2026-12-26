@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k41 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k42 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -450,6 +450,50 @@ def check_k41(root):
         fail(f"k41 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K42_HEADING = "## k42 loader root and include-dir pair and list release gate-cost record"
+K42_TOKENS = (
+    "talma_k42", "loader root and include-dir pair and list release",
+    "tiers/talma_k41/", "copy identity 86/86", "86 pinned sha256 rows",
+    "95 retained tiers", "87 files", "1 changed compiler-source file",
+    "current/lib/cmp/loader.talma",
+    "2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d",
+    "1369806", "cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a",
+    "current/test/loader_root_pairs_release.py", "K42 RELEASE OK", "K42a",
+    "B-LOADER-ROOT-PAIRS", "6/208", "6 blocks / 208 bytes",
+    "k42_local_full_gate_command=", "k42_local_wall_seconds=",
+    "k42_local_user_seconds=", "k42_local_sys_seconds=",
+    "k42_local_conditions=", "k42_local_instrument_limits=",
+    "k42_expected_increment=", "k42_ci_pr_check_observed_seconds=",
+    "k42_ci_pr_platform_arm64_observed_seconds=", "k42_ci_conditions=",
+    "k42_ci_pr_check_steps=", "k42_ci_pr_platform_arm64_steps=",
+    "k42_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k42(root):
+    record = read(root, RECORD)
+    count = record.count(K42_HEADING + "\n")
+    if count != 1:
+        fail(f"k42 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K42_HEADING + "\n"):]
+    for token in K42_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k42 missing required token: {token}")
+    for field in ("k42_local_wall_seconds", "k42_local_user_seconds", "k42_local_sys_seconds",
+                  "k42_ci_pr_check_observed_seconds", "k42_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k42 gate-cost record missing numeric field: {field}")
+    for field in ("k42_local_full_gate_command", "k42_local_conditions",
+                  "k42_local_instrument_limits", "k42_expected_increment", "k42_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k42 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k42 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def validate(root):
     check_k29(root)
     check_ci(root)
@@ -459,6 +503,7 @@ def validate(root):
     check_k39(root)
     check_k40(root)
     check_k41(root)
+    check_k42(root)
     return len(K29_SECTIONS)
 
 
@@ -513,6 +558,9 @@ def self_test(root):
         ("k41_missing_token", lambda t: replace_file(
             t / RECORD, "k41_no_timing_threshold", "k41_old"),
          "current/GATE_COST.md k41 missing required token: k41_no_timing_threshold"),
+        ("k42_missing_token", lambda t: replace_file(
+            t / RECORD, "k42_no_timing_threshold", "k42_old"),
+         "current/GATE_COST.md k42 missing required token: k42_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -545,7 +593,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)
