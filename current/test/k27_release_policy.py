@@ -29,9 +29,9 @@ SEED_SIZE = 1359982
 SEED_SHA = "7c007372cd79f3f5692a1b8d386462bd8f4225240fdffe7cf45206d71bf7d56c"
 K26_SEED_SIZE = 1359822
 K26_SEED_SHA = "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed"
-K28_SEED_SIZE = 1360608
-K28_SEED_SHA = "ab236f009a97eebc7e62c9f862eaf0c0b86f15e99ea777b3f9a4d00314e63559"
-K28_LOADER_SHA = "fd25cdcac6cb54ecaf0269a52d82d7be95f133a0db750f2d54aabd2c197cf071"
+K28_SEED_SIZE = 1360923
+K28_SEED_SHA = "dd5cc615b592edc0e826b20eaf88806ed5b957daf7ce08a9df2929fbf59dd6a1"
+K28_LOADER_SHA = "baff08bb00dbdd5234fdf723279d479ecc1a631412ef935c1d69a2beabfca171"
 LOADER_SHA = "23810542ddb1fe44be436d872a2f316c81799e6df2989d71039fb587e99dffa7"
 K26_LOADER_SHA = "51c799b8892ef4527003e32f2565bdfd23af02e031e5678c2189249ec71707cb"
 BASE_SHA = "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54"
@@ -43,8 +43,8 @@ K14_CLIF_A_SIZE = 1358584
 K14_CLIF_A_SHA = "f64b5b742e90f93144fa2711b21f0d31ab41414d42b0ff7fecbbfa30704bab5e"
 K26_FILE_COUNT = 84
 K27_FILE_COUNT = 86
-CURRENT_FILE_COUNT = 96
-RETAINED_TIER_COUNT = 85
+CURRENT_FILE_COUNT = 98
+RETAINED_TIER_COUNT = 86
 CMP_MODULES = 18
 COMPILER_SOURCES = 19
 CHANGED_SOURCES = {
@@ -224,6 +224,8 @@ CURRENT_FILES = (
     'test/k31_release_policy.py',
     'test/k32_release.py',
     'test/k32_release_policy.py',
+    'test/k33_release.py',
+    'test/k33_release_policy.py',
     'test/k8_compiler_probe.talma',
     'test/k9_compiler_probe.talma',
     'test/license_policy.py',
@@ -585,7 +587,9 @@ def check_rotation_and_sources(root):
                                             "test/k31_release.py",
                                             "test/k31_release_policy.py",
                                             "test/k32_release.py",
-                                            "test/k32_release_policy.py"))
+                                            "test/k32_release_policy.py",
+                                            "test/k33_release.py",
+                                            "test/k33_release_policy.py"))
     if tuple(k27_files) != expected_k27_files:
         fail("tiers/talma_k27 exact file list differs")
     k27_seed = (k27 / "frozen.clif").read_bytes()

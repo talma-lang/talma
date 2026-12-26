@@ -738,6 +738,9 @@
           entry)))))
 
 
+; mlDefnName returns a caller-owned raw 4-tuple (pointer, length, line, column)
+; cell; its caller copies or discards the scalar fields and frees the cell once.
+; The pointer field is a source slice owned by the loader source list.
 (defn mlDefnName ((form i64)) i64
   (if (icmpNe (sListCount form) 5)
       (mlDie (sLine form) (sCol form) (addrOf mlErrBadDefn) 0 0)
@@ -754,6 +757,9 @@
                 (mlDie (sLine nameE) (sCol nameE) (addrOf mlErrBadDefn) 0 0))))))
 
 
+; mlBytesName returns a caller-owned raw 4-tuple (pointer, length, line, column)
+; cell; its caller copies or discards the scalar fields and frees the cell once.
+; The pointer field is a source slice owned by the loader source list.
 (defn mlBytesName ((form i64)) i64
   (if (icmpNe (sListCount form) 3)
       (mlDie (sLine form) (sCol form) (addrOf mlErrBadBytes) 0 0)
@@ -763,6 +769,10 @@
             (tuple (sIdentPtr nameE) (sIdentLen nameE) (sLine nameE) (sCol nameE))))))
 
 
+; mlDataTypeName returns a caller-owned raw 5-tuple (pointer, length, line,
+; column, type-parameter count) cell; its caller copies or discards the scalar
+; fields and frees the cell once. The pointer field is a source slice owned by
+; the loader source list.
 (defn mlDataTypeName ((form i64)) i64
   (if (icmpLt (sListCount form) 2)
       (mlDie (sLine form) (sCol form) (addrOf mlErrBadData) 0 0)
@@ -786,30 +796,44 @@
 
 
 (defn mlCollectDefnEntry ((mod i64) (form i64)) i64
-  (let (np nl ln cl) (mlDefnName form)
-    (let target (if (iand (icmpEq (loadI64 (iadd mod 96)) 1)
-                          (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
-                    (tuple np nl)
-                    (mlMangleDefn mod np nl))
-      ; target is a caller-owned raw 2-tuple in both branches: copy both scalar
-      ; fields and free the cell once before mlEntryNew.
-      (let tP (getField target 0)
-        (let tL (getField target 1)
-          (let _ (free target)
-            (let entry (mlEntryNew np nl tP tL 0 0 0 0 0 0)
-              (mlAddLocal mod entry ln cl))))))))
+  ; name is a caller-owned raw 4-tuple: copy all four scalar fields and free
+  ; the cell once before the mangle and entry path.
+  (let name (mlDefnName form)
+    (let np (getField name 0)
+      (let nl (getField name 1)
+        (let ln (getField name 2)
+          (let cl (getField name 3)
+            (let _ (free name)
+              (let target (if (iand (icmpEq (loadI64 (iadd mod 96)) 1)
+                                    (icmpEq (sliceEqCstr np nl (addrOf kwMain)) 1))
+                              (tuple np nl)
+                              (mlMangleDefn mod np nl))
+                ; target is a caller-owned raw 2-tuple in both branches: copy both scalar
+                ; fields and free the cell once before mlEntryNew.
+                (let tP (getField target 0)
+                  (let tL (getField target 1)
+                    (let _ (free target)
+                      (let entry (mlEntryNew np nl tP tL 0 0 0 0 0 0)
+                        (mlAddLocal mod entry ln cl)))))))))))))
 
 
 (defn mlCollectBytesEntry ((mod i64) (form i64)) i64
-  (let (np nl ln cl) (mlBytesName form)
-    (let target (mlMangleBytes mod np nl)
-      ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
-      ; the cell once before mlEntryNew.
-      (let tP (getField target 0)
-        (let tL (getField target 1)
-          (let _ (free target)
-            (let entry (mlEntryNew np nl tP tL 0 0 1 0 0 0)
-              (mlAddLocal mod entry ln cl))))))))
+  ; name is a caller-owned raw 4-tuple: copy all four scalar fields and free
+  ; the cell once before the mangle and entry path.
+  (let name (mlBytesName form)
+    (let np (getField name 0)
+      (let nl (getField name 1)
+        (let ln (getField name 2)
+          (let cl (getField name 3)
+            (let _ (free name)
+              (let target (mlMangleBytes mod np nl)
+                ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
+                ; the cell once before mlEntryNew.
+                (let tP (getField target 0)
+                  (let tL (getField target 1)
+                    (let _ (free target)
+                      (let entry (mlEntryNew np nl tP tL 0 0 1 0 0 0)
+                        (mlAddLocal mod entry ln cl)))))))))))))
 
 
 (defn mlCollectDataFields ((mod i64) (variant i64) (vOrigP i64) (vOrigL i64)
@@ -882,16 +906,24 @@
 
 
 (defn mlCollectDataEntry ((mod i64) (form i64)) i64
-  (let (np nl ln cl tpc) (mlDataTypeName form)
-    (let target (mlMangleType mod np nl)
-      ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
-      ; the cell once before mlEntryNew.
-      (let tP (getField target 0)
-        (let tL (getField target 1)
-          (let _ (free target)
-            (let entry (mlEntryNew np nl tP tL np nl 2 0 tpc mod)
-              (let _ (mlAddLocal mod entry ln cl)
-                (mlCollectDataVariants mod form np nl tpc 2 (sListCount form))))))))))
+  ; name is a caller-owned raw 5-tuple: copy all five scalar fields and free
+  ; the cell once before the mangle and entry path.
+  (let name (mlDataTypeName form)
+    (let np (getField name 0)
+      (let nl (getField name 1)
+        (let ln (getField name 2)
+          (let cl (getField name 3)
+            (let tpc (getField name 4)
+              (let _ (free name)
+                (let target (mlMangleType mod np nl)
+                  ; target is a caller-owned raw 2-tuple: copy both scalar fields and free
+                  ; the cell once before mlEntryNew.
+                  (let tP (getField target 0)
+                    (let tL (getField target 1)
+                      (let _ (free target)
+                        (let entry (mlEntryNew np nl tP tL np nl 2 0 tpc mod)
+                          (let _ (mlAddLocal mod entry ln cl)
+                            (mlCollectDataVariants mod form np nl tpc 2 (sListCount form))))))))))))))))
 
 
 (defn mlCollectLocalMappings ((mod i64) (forms i64) (i i64) (n i64)) i64
@@ -1556,8 +1588,11 @@
 
 
 (defn mlRewriteDefnForm ((mod i64) (ctx i64) (form i64)) i64
-  (let _ (mlDefnName form)
-    (let nameE (formItem form 1)
+  ; result is a caller-owned raw 4-tuple discarded after validation; free the
+  ; cell once before the rewrite path.
+  (let name (mlDefnName form)
+    (let _ (free name)
+      (let nameE (formItem form 1)
       (let tenv (mlTypeParamEnvList nameE)
         (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
                        (mlTargetIdentFor mod nameE)
@@ -1572,7 +1607,7 @@
                       (let a3 (listPush a2 params2)
                         (let a4 (listPush a3 ret2)
                           (let a5 (listPush a4 body2)
-                            (makeSList (sLine form) (sCol form) a5)))))))))))))))
+                            (makeSList (sLine form) (sCol form) a5))))))))))))))))
 
 
 (defn mlRewriteDataFields ((mod i64) (ctx i64) (variant i64) (i i64) (n i64)
@@ -1619,8 +1654,11 @@
 
 
 (defn mlRewriteDataForm ((mod i64) (ctx i64) (form i64)) i64
-  (let _ (mlDataTypeName form)
-    (let nameE (formItem form 1)
+  ; result is a caller-owned raw 5-tuple discarded after validation; free the
+  ; cell once before the rewrite path.
+  (let name (mlDataTypeName form)
+    (let _ (free name)
+      (let nameE (formItem form 1)
       (let tenv (mlTypeParamEnvList nameE)
         (let name2 (if (icmpEq (sTag nameE) (tagSIdent))
                        (mlTargetIdentForKind mod nameE 1)
@@ -1631,18 +1669,21 @@
               (let acc2 (listPush acc1 name2)
                 (let acc3 (mlRewriteDataVariants mod ctx form 2 (sListCount form)
                              acc2 tenv)
-                  (makeSList (sLine form) (sCol form) acc3))))))))))
+                  (makeSList (sLine form) (sCol form) acc3)))))))))))
 
 
 (defn mlRewriteBytesForm ((mod i64) (ctx i64) (form i64)) i64
-  (let _ (mlBytesName form)
-    (let nameE (formItem form 1)
+  ; result is a caller-owned raw 4-tuple discarded after validation; free the
+  ; cell once before the rewrite path.
+  (let name (mlBytesName form)
+    (let _ (free name)
+      (let nameE (formItem form 1)
       (let name2 (mlTargetIdentFor mod nameE)
         (let acc (listNew 3)
           (let a1 (listPush acc (loadI64 (sListItems form)))
             (let a2 (listPush a1 name2)
               (let a3 (listPush a2 (formItem form 2))
-                (makeSList (sLine form) (sCol form) a3)))))))))
+                (makeSList (sLine form) (sCol form) a3))))))))))
 
 
 ; --- Extern rewriting, signature comparison, and dedup ---
