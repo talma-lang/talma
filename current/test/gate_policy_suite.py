@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k39 active gate.
+"""Consolidated live policy suite for the talma_k40 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -81,7 +81,7 @@ FAULTS = (
         t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
         "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
     ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1366982", "1366983")),
+        t, "current/COMPILER_BENCHMARK.md", "1367066", "1367067")),
     ("docs_k38", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "loader allocation record release", "loader allocation record X")),
     ("findings_k38", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -94,7 +94,7 @@ FAULTS = (
     ("current_tier_k38", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
         t, "current/FREEZE_READINESS.md", "loader allocation record release", "loader allocation record X")),
     ("compiler_benchmark_k38", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1366982", "1366983")),
+        t, "current/COMPILER_BENCHMARK.md", "1367066", "1367067")),
     ("multi_compile_k38", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
         t, "current/MULTI_COMPILE_BASELINE.md",
         "## talma_k38 loader allocation record release multi-compile baseline",
@@ -105,18 +105,38 @@ FAULTS = (
         t, "docs/FINDINGS.md", "no workload rerun performed in k39", "no workload X")),
     ("gate_cost_k39", "GATE COST POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_COST.md", "k39_no_timing_threshold", "k39_old")),
-    ("historical_k39", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
-        (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n")),
-    ("compiler_benchmark_k39", "COMPILER BENCHMARK POLICY FAIL:", lambda t: (t / "current" / "COMPILER_BENCHMARK.md").write_bytes(
-        (t / "current" / "COMPILER_BENCHMARK.md").read_bytes() + b"\n")),
-    ("multi_compile_k39", "MULTI_COMPILE POLICY FAIL:", lambda t: (t / "current" / "MULTI_COMPILE_BASELINE.md").write_bytes(
-        (t / "current" / "MULTI_COMPILE_BASELINE.md").read_bytes() + b"\n")),
+    ("historical_k39", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("compiler_benchmark_k39", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("multi_compile_k39", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "per-cycle 1/32", "per-cycle 1/99")),
     ("root_k39", "ROOT HYGIENE FAIL:", lambda t: replace_text(
         t, "README.md", "talma_k39", "talma_kX")),
     ("current_tier_k39", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
         t, "current/FREEZE_READINESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
     ("gate_architecture_k39", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K39a", "K39X")),
+    ("docs_k40", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("findings_k40", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k40", "no workload X")),
+    ("gate_cost_k40", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k40_no_timing_threshold", "k40_old")),
+    ("historical_k40", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/src/compiler.talma", "(let _ (free loaded)", "(let _ 0")),
+    ("compiler_benchmark_k40", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md",
+        "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce",
+        "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026cf")),
+    ("multi_compile_k40", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("root_k40", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k40", "talma_kX")),
+    ("current_tier_k40", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("gate_architecture_k40", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K40a", "K40X")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -330,6 +350,15 @@ def faults(root):
                 "root_k39": "tools/root_hygiene.py",
                 "current_tier_k39": "current/test/current_tier_policy.py",
                 "gate_architecture_k39": "current/test/gate_architecture_policy.py",
+                "docs_k40": "current/test/docs_policy.py",
+                "findings_k40": "current/test/findings_policy.py",
+                "gate_cost_k40": "current/test/gate_cost_policy.py",
+                "historical_k40": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k40": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k40": "current/test/multi_compile_policy.py",
+                "root_k40": "tools/root_hygiene.py",
+                "current_tier_k40": "current/test/current_tier_policy.py",
+                "gate_architecture_k40": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]

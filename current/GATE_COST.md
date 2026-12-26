@@ -512,3 +512,23 @@ k39_ci_pr_platform_arm64_steps=setup 1s, checkout 2s, classify 1s, static_docs 3
 k39_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no new target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
+
+## k40 loader return tuple release gate-cost record
+
+The `talma_k40` tier is the caller-owned mlLoadProgram return tuple release tier. It rotates `talma_k39` into retained `tiers/talma_k39/` (84 files, copy identity 84/84, 84 pinned sha256 rows; 93 retained tiers), keeps 85 files in `current/`, and changes 1 changed compiler-source file `current/src/compiler.talma` (sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`); `current/frozen.clif` is 1367066 bytes sha256 `28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce` and the immediate-parent fixed point from `tiers/talma_k39/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/loader_return_tuple_release.py` (emitting `K40 RELEASE OK`) and gate steps `B-LOADER-RETURN-TUPLE` and `K40a`; the release is 1 block / 32 bytes (1/32) on self-compile and 1/32 per cycle on fixed input, with `OUTCOME T-C3=not met`; the frozen-history manifest grows to 93 tiers and covers the 84 new `tiers/talma_k39/` files by linear hash audit with no compiler build and no historical release rerun. The expected CI increment is bounded: one capped release-runner step (local runner about 15 seconds), one `K40a` certification step with the immediate-parent fixed point, and manifest growth for 84 files. Local full-gate timing measured wall=306.57 user=425.07 sys=34.44 seconds on the fix tree versus the prior k39 local wall=295.39 seconds on the same host and session (+11.18 s). No timing pass/fail threshold and no CI timing assertion are added, and CI jobs, commands, runner labels, and timeouts remain unchanged.
+
+k40_local_full_gate_command=bash current/check-step.sh
+k40_local_wall_seconds=306.57
+k40_local_user_seconds=425.07
+k40_local_sys_seconds=34.44
+k40_local_conditions=local 32-core x86_64 Linux host, full gate fix tree, same host and session, one run with /usr/bin/time -f
+k40_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k40_expected_increment=one B-LOADER-RETURN-TUPLE release runner step, one K40a certification step, and linear manifest growth for 84 new frozen files; no compiler build and no historical release rerun
+k40_ci_pr_check_observed_seconds=565
+k40_ci_pr_platform_arm64_observed_seconds=154
+k40_ci_conditions=GitHub Actions PR CI run 51995019440 on head 887e9e4949e5fa90119e5f0e37a733e90a60d140 success; unchanged jobs commands runners and timeouts; check 565 s below 960 s (80% of 20-minute timeout) and 635 s below 1200 s; platform-arm64 154 s below 900 s
+k40_ci_pr_check_steps=setup 1s, checkout 2s, classify 0s, static_docs 33s, cache 2s, toolchain 8s, build_assembler 26s, assembler_gate 82s, tier_gate 407s, post 0s, total 565s
+k40_ci_pr_platform_arm64_steps=setup 1s, checkout 2s, classify 0s, static_docs 43s, cache 1s, toolchain 6s, build_assembler 23s, assembler_gate 74s, platform_gate 0s, post 1s, total 154s
+k40_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

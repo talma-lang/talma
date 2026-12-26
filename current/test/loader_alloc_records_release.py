@@ -56,8 +56,8 @@ K9_OUTPUT_SHA = "b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861
 K9_OUTPUT_BYTES = 28776
 K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3"
 K11_OUTPUT_BYTES = 28336
-CHILD_SEED_SIZE = 1366982
-CHILD_SEED_SHA = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae"
+CHILD_SEED_SIZE = 1367066
+CHILD_SEED_SHA = "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce"
 IMMUTABLE_FILE_PINS = {
     "tiers/talma_k13/frozen.clif": "ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a",
     "tiers/talma_k21/frozen.clif": "46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3",
@@ -99,19 +99,19 @@ PARENT_ROWS = (
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 CHILD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (8267, 132272),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8269, 132304),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 X1_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (8249, 131984),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (8249, 131984),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 X2_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (12797, 1024544), (8267, 132272),
+    (0, 0), (0, 0), (0, 0), (1, 32), (12797, 1024544), (8269, 132304),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
-PARENT_RELEASE = (12792, 1024144)
-CHILD_RELEASE = (12797, 1024544)
+PARENT_RELEASE = (12793, 1024176)
+CHILD_RELEASE = (12798, 1024576)
 SOURCE_ENTRY_GROWTH = (5, 400)
 FAULT_NAMES = (
     "removed_all",
@@ -126,19 +126,19 @@ FAULT_SITE_NAMES = (
 )
 FAULT_SELF_ROWS = {
     "removed_all": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (12797, 1024544), (8267, 132272),
+        (0, 0), (0, 0), (0, 0), (0, 0), (12797, 1024544), (8269, 132304),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_modules": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (19, 2280), (8267, 132272),
+        (0, 0), (0, 0), (0, 0), (0, 0), (19, 2280), (8269, 132304),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_entries": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (12777, 1022160), (8267, 132272),
+        (0, 0), (0, 0), (0, 0), (0, 0), (12777, 1022160), (8269, 132304),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_context": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (1, 104), (8267, 132272),
+        (0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (8269, 132304),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
@@ -154,7 +154,7 @@ FAULT_CHANGED_ROWS = {
     "removed_entries": {SYM_ALLOC: (12777, 1022160)},
     "removed_context": {SYM_ALLOC: (1, 104)},
 }
-PROBE_PER_CYCLE = (24, 1984)
+PROBE_PER_CYCLE = (25, 2016)
 PROBE_FAULT_DELTAS = {
     "removed_all": (24, 1984),
     "removed_modules": (1, 120),
@@ -162,24 +162,24 @@ PROBE_FAULT_DELTAS = {
     "removed_context": (1, 104),
 }
 STDIN_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (0, 0),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
 STDIN_FAULT_ROWS = {
     "removed_all": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (1, 104), (0, 0),
+        (0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (0, 0),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_modules": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (0, 0),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_entries": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (0, 0),
+        (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_context": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (1, 104), (0, 0),
+        (0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (0, 0),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
@@ -190,25 +190,25 @@ STDIN_FAULT_DELTAS = {
     "removed_context": (1, 104),
 }
 K9_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (170, 2720),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (170, 2720),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
-K9_GOOD_FREE = 591
+K9_GOOD_FREE = 592
 K9_FAULT_ROWS = {
     "removed_all": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (80, 6504), (170, 2720),
+        (0, 0), (0, 0), (0, 0), (0, 0), (80, 6504), (170, 2720),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_modules": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (2, 240), (170, 2720),
+        (0, 0), (0, 0), (0, 0), (0, 0), (2, 240), (170, 2720),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_entries": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (77, 6160), (170, 2720),
+        (0, 0), (0, 0), (0, 0), (0, 0), (77, 6160), (170, 2720),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_context": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (1, 104), (170, 2720),
+        (0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (170, 2720),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
@@ -225,25 +225,25 @@ K9_FAULT_CHANGED_ROWS = {
     "removed_context": {SYM_ALLOC: (1, 104)},
 }
 K11_GOOD_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (193, 3088),
+    (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (193, 3088),
     (0, 0), (0, 0), (0, 0), (0, 0),
 )
-K11_GOOD_FREE = 665
+K11_GOOD_FREE = 666
 K11_FAULT_ROWS = {
     "removed_all": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (87, 7064), (193, 3088),
+        (0, 0), (0, 0), (0, 0), (0, 0), (87, 7064), (193, 3088),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_modules": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (2, 240), (193, 3088),
+        (0, 0), (0, 0), (0, 0), (0, 0), (2, 240), (193, 3088),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_entries": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (84, 6720), (193, 3088),
+        (0, 0), (0, 0), (0, 0), (0, 0), (84, 6720), (193, 3088),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
     "removed_context": (
-        (0, 0), (0, 0), (0, 0), (1, 32), (1, 104), (193, 3088),
+        (0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (193, 3088),
         (0, 0), (0, 0), (0, 0), (0, 0),
     ),
 }
@@ -266,26 +266,26 @@ EXPECTED_HEAP_LINES = {
         "live_requested_bytes=82297984"
     ),
     "child": (
-        "malloc=2515635 free=31868 live=2483767 "
-        "requested_bytes=90486688 freed_requested_bytes=8992288 "
-        "live_requested_bytes=81494400"
+        "malloc=2516509 free=31876 live=2484633 "
+        "requested_bytes=90525440 freed_requested_bytes=8996512 "
+        "live_requested_bytes=81528928"
     ),
     "x1": (
-        "malloc=2508929 free=31823 live=2477106 "
-        "requested_bytes=90264696 freed_requested_bytes=8990856 "
-        "live_requested_bytes=81273840"
+        "malloc=2508929 free=31824 live=2477105 "
+        "requested_bytes=90264696 freed_requested_bytes=8990888 "
+        "live_requested_bytes=81273808"
     ),
     "x2": (
-        "malloc=2515635 free=19071 live=2496564 "
-        "requested_bytes=90486688 freed_requested_bytes=7967744 "
-        "live_requested_bytes=82518944"
+        "malloc=2516509 free=19078 live=2497431 "
+        "requested_bytes=90525440 freed_requested_bytes=7971936 "
+        "live_requested_bytes=82553504"
     ),
 }
 FAULT_SELF_TOTALS = {
-    "removed_all": "malloc=2515635 free=19071 live=2496564",
-    "removed_modules": "malloc=2515635 free=31849 live=2483786",
-    "removed_entries": "malloc=2515635 free=19091 live=2496544",
-    "removed_context": "malloc=2515635 free=31867 live=2483768",
+    "removed_all": "malloc=2516509 free=19079 live=2497430",
+    "removed_modules": "malloc=2516509 free=31857 live=2484652",
+    "removed_entries": "malloc=2516509 free=19099 live=2497410",
+    "removed_context": "malloc=2516509 free=31875 live=2484634",
 }
 FAULT_DOUBLE_FREE_PIN = (1, 1)
 FAULT_BEFORE_READ_PIN = (1, 1)
@@ -1609,7 +1609,7 @@ def build_report(root, args, scratch):
         "emitted_clif_equals_current=yes no_other_caller_row_changed=yes "
         "mlAlloc_only_changed_row=yes stored_cell_rows_remain_0/0=yes "
         "delta_explained=mlAlloc_context_module_entry_records_plus_5_added_defn_entries "
-        "parent_source_release_explained=parent_source_12792_entries"
+        "parent_source_release_explained=parent_source_12793_entries"
     )
     mc_series = [("parent", fixed["parent"]), ("child", fixed["child"])] + [
         (f"fault_{name}", fault_fixed[name]) for name in FAULT_NAMES
@@ -1803,10 +1803,10 @@ def validate_report_text(text):
         f"output_bytes={EXPECTED_OUTPUT_BYTES}",
         f"stdin_output_sha256={STDIN_OUTPUT_SHA}",
         f"stdin_output_bytes={STDIN_OUTPUT_BYTES}",
-        "release_blocks=12797 release_bytes=1024544",
-        "parent_source_release=12792/1024144",
+        "release_blocks=12798 release_bytes=1024576",
+        "parent_source_release=12793/1024176",
         "source_entry_growth=5/400",
-        "fixed_per_cycle_release=24/1984",
+        "fixed_per_cycle_release=25/2016",
         f"k9_output_sha256={K9_OUTPUT_SHA}",
         f"k9_output_bytes={K9_OUTPUT_BYTES}",
         "k9_release_delta=80/6504",
@@ -1927,8 +1927,8 @@ def validate_report_text(text):
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
         "parent_mlAlloc=12792/1024144", "child_mlAlloc=0/0",
-        "parent_mlPair=8249/131984", "child_mlPair=8267/132272",
-        "mlAlloc_delta=-12792/-1024144", "mlPair_delta=18/288",
+        "parent_mlPair=8249/131984", "child_mlPair=8269/132304",
+        "mlAlloc_delta=-12792/-1024144", "mlPair_delta=20/320",
         "source_entry_growth=5/400", "source_growth_explained=yes",
         "scope=added_loader_record_helpers_and_free_calls",
     ):
@@ -2183,8 +2183,8 @@ def main():
         except (OSError, ReleaseError) as exc:
             print(f"K38 RELEASE FAIL: {exc}")
             return 1
-        print("K38 RELEASE OK: report_valid=yes release_blocks=12797 "
-              "release_bytes=1024544 faults=6 sites=3 k9_delta=80/6504 "
+        print("K38 RELEASE OK: report_valid=yes release_blocks=12798 "
+              "release_bytes=1024576 faults=6 sites=3 k9_delta=80/6504 "
               "k11_delta=87/7064 stdin_delta=1/104 outcome=not_met")
         return 0
     root = pathlib.Path(args.root).resolve()
