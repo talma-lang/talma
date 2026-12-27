@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k42 tier.
+"""Root hygiene checker for the talma_k43 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41", "talma_k42",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -1811,6 +1811,59 @@ K42_CORE_TOKENS = (
     'raw_buf_list', 'raw_tuple_scratch', 'other_raw', 'transmutes', 'ctNameCell',
 )
 
+K43_CORE_TOKENS = (
+    'talma_k43', 'loader context internal-list release', 'context internal-list release',
+    'tiers/talma_k42/', 'copy identity 87/87', '87 pinned sha256 rows',
+    '96 retained tiers', '88 files', '1 changed compiler-source file',
+    '18 unchanged compiler source files', '19 compiler source files',
+    'current/lib/cmp/loader.talma',
+    '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc',
+    '2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/multi_compile_driver.talma',
+    '5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec',
+    'current/test/loader_context_lists_release.py', 'K43 RELEASE OK', 'K43a',
+    'B-LOADER-CONTEXT-LISTS', 'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md', 'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md', 'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md', 'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py', 'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py', '1369806',
+    'cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a', '1370177',
+    'a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef', '1368779',
+    'f74f9203d6d05182409420cc2a6ff33960e1afb7aa97a8e7c8820124310f0167', 'clif_A != clif_B',
+    'clif_A == clif_B == clif_C == current/frozen.clif', 'mlPair', '6,640/106,240',
+    'listNew', '196,112/5,817,984', '196,251/5,822,112', 'listGrow', '7,358/2,043,648',
+    '7,355/2,043,008', 'mlLoadProgram', '0/0', 'mlAlloc', 'stored rows remain 0/0',
+    '8/864', '4/560', '4/304', '2/48', '2/512', '3/176', '1/128', '5/224', '3/640',
+    '8 blocks / 864 bytes', 'removed_loaded_order_list_frees',
+    'removed_ext_forms_list_frees', 'removed_all', 'double_free', 'before_read',
+    '3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790', '16491',
+    '280dc0abaaae19e6039c570e2a19bfaf07c915927812b7727eb47ba167487985', '15441',
+    'b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d', '28776',
+    'f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3', '28336', '3/3',
+    '22/6', '21/5', '30811/52', '0 errors from 0 contexts', '--leak-check=no',
+    'leak-check trigger', 'no leak cleanliness is claimed', 'single-input limitation',
+    'current/test/k14_select_probe.talma', 'current/test/k9_compiler_probe.talma',
+    'current/test/k11_inline_probe.talma', 'pre-cleanup snapshot',
+    'no post-cleanup snapshot', '0.192666', '0.178312', '-7.45%', '+61010.91%',
+    'self-compile free', 'no compiler pass or translation rule changed',
+    'no non-free metric above 10%', 'OUTCOME T-C3=not met', 'no target is marked met',
+    'T-C3 is not met', 'rows=79', 'closure:3', 'F049', 'F070', 'carried', 'F079',
+    'resolved', 'candidate 2 slice 2', 'non-escaping transient builders',
+    'escape analysis', 'explicitly deferred', 'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena', 'no timing threshold', 'no CI timing assertion',
+    'no workload rerun in k43', 'k31 workload record preserved', 'context_lists_ownership',
+    'mlFreeContextRecord', 'mlFreeListStateAndBacking', 'mlReleaseStoredRecords',
+    'mlReleaseAllocRecords', 'mlFreeStoredCells', 'mlCtxNew', 'mlEnvAdd',
+    'mlTypeParamEnvGo', 'mlPushCopy', 'raw_buf_list', 'raw_tuple_scratch', 'other_raw',
+    'transmutes', 'ctNameCell', '8/416', '8/384',
+)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -1896,6 +1949,9 @@ def main():
         if token not in readme:
             fail(f"README missing required token: {token}")
     for token in K42_CORE_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+    for token in K43_CORE_TOKENS:
         if token not in readme:
             fail(f"README missing required token: {token}")
 

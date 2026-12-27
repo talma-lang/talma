@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k42 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k43 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -494,6 +494,55 @@ def check_k42(root):
         fail(f"k42 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K43_HEADING = "## k43 loader context internal-list release gate-cost record"
+K43_TOKENS = (
+    "talma_k43", "loader context internal-list release", "context internal-list release",
+    "tiers/talma_k42/", "copy identity 87/87", "87 pinned sha256 rows",
+    "96 retained tiers", "88 files", "1 changed compiler-source file",
+    "current/lib/cmp/loader.talma",
+    "711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc",
+    "1370177", "a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef",
+    "current/test/loader_context_lists_release.py", "K43 RELEASE OK", "K43a",
+    "B-LOADER-CONTEXT-LISTS", "8/864", "8/384", "8 blocks / 864 bytes",
+    "k43_local_full_gate_command=", "k43_local_wall_seconds=",
+    "k43_local_user_seconds=", "k43_local_sys_seconds=",
+    "k43_local_conditions=", "k43_local_instrument_limits=",
+    "k43_parallel_group_serial_sum_seconds=", "k43_parallel_group_wall_seconds=",
+    "k43_parallel_group_saved_seconds=", "k43_parallel_group_conditions=",
+    "k43_expected_increment=", "k43_ci_pr_check_observed_seconds=",
+    "k43_ci_pr_platform_arm64_observed_seconds=", "k43_ci_conditions=",
+    "k43_ci_pr_check_steps=", "k43_ci_pr_platform_arm64_steps=",
+    "k43_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k43(root):
+    record = read(root, RECORD)
+    count = record.count(K43_HEADING + "\n")
+    if count != 1:
+        fail(f"k43 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K43_HEADING + "\n"):]
+    for token in K43_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k43 missing required token: {token}")
+    for field in ("k43_local_wall_seconds", "k43_local_user_seconds", "k43_local_sys_seconds",
+                  "k43_parallel_group_serial_sum_seconds", "k43_parallel_group_wall_seconds",
+                  "k43_parallel_group_saved_seconds",
+                  "k43_ci_pr_check_observed_seconds", "k43_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k43 gate-cost record missing numeric field: {field}")
+    for field in ("k43_local_full_gate_command", "k43_local_conditions",
+                  "k43_local_instrument_limits", "k43_parallel_group_conditions",
+                  "k43_expected_increment", "k43_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k43 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k43 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def validate(root):
     check_k29(root)
     check_ci(root)
@@ -504,6 +553,7 @@ def validate(root):
     check_k40(root)
     check_k41(root)
     check_k42(root)
+    check_k43(root)
     return len(K29_SECTIONS)
 
 
@@ -561,6 +611,9 @@ def self_test(root):
         ("k42_missing_token", lambda t: replace_file(
             t / RECORD, "k42_no_timing_threshold", "k42_old"),
          "current/GATE_COST.md k42 missing required token: k42_no_timing_threshold"),
+        ("k43_missing_token", lambda t: replace_file(
+            t / RECORD, "k43_no_timing_threshold", "k43_old"),
+         "current/GATE_COST.md k43 missing required token: k43_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -593,7 +646,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)

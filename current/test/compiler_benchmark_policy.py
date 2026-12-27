@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k42 tier.
+"""Static compiler benchmark record policy checker for the talma_k43 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -126,7 +126,7 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
 
 CHANGED_SOURCES = {
     "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
-    "lib/cmp/loader.talma": "2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d",
+    "lib/cmp/loader.talma": "711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc",
     "src/compiler.talma": "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f",
     "lib/cmp/types.talma": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
     "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
@@ -135,8 +135,8 @@ CHANGED_SOURCES = {
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1369806
-CURRENT_SEED_SHA = "cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a"
+CURRENT_SEED_SIZE = 1370177
+CURRENT_SEED_SHA = "a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -407,7 +407,7 @@ def main():
     if current_seed_sha == parent_seed_sha:
         fail("current/frozen.clif equals the retained parent k14 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k42 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k43 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
@@ -571,17 +571,29 @@ def main():
         fail(f"k41 source allowlist changed files: {sorted(k41_changed)}")
     if (k41 / "frozen.clif").read_bytes() == (k40 / "frozen.clif").read_bytes():
         fail("k41 frozen.clif unchanged from k40 seed")
+    k42 = root / "tiers" / "talma_k42"
     k42_changed = set()
     for rel in compiler_rels:
         try:
-            if (root / "current" / rel).read_bytes() != (k41 / rel).read_bytes():
+            if (k42 / rel).read_bytes() != (k41 / rel).read_bytes():
                 k42_changed.add(rel)
         except OSError as exc:
             fail(f"cannot compare k42 source identity for {rel}: {exc}")
     if k42_changed != {"lib/cmp/loader.talma"}:
         fail(f"k42 source allowlist changed files: {sorted(k42_changed)}")
-    if (root / "current" / "frozen.clif").read_bytes() == (k41 / "frozen.clif").read_bytes():
-        fail("current/frozen.clif unchanged from k41 seed")
+    if (k42 / "frozen.clif").read_bytes() == (k41 / "frozen.clif").read_bytes():
+        fail("k42 frozen.clif unchanged from k41 seed")
+    k43_changed = set()
+    for rel in compiler_rels:
+        try:
+            if (root / "current" / rel).read_bytes() != (k42 / rel).read_bytes():
+                k43_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k43 source identity for {rel}: {exc}")
+    if k43_changed != {"lib/cmp/loader.talma"}:
+        fail(f"k43 source allowlist changed files: {sorted(k43_changed)}")
+    if (root / "current" / "frozen.clif").read_bytes() == (k42 / "frozen.clif").read_bytes():
+        fail("current/frozen.clif unchanged from k42 seed")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -729,6 +741,20 @@ def main():
     ):
         if token not in cur_record_text and token not in progress:
             fail(f"k42 compiler benchmark record missing token: {token}")
+    k42_record = root / "tiers" / "talma_k42" / "COMPILER_BENCHMARK.md"
+    try:
+        if cur_record.read_bytes() == k42_record.read_bytes():
+            fail("k43 compiler benchmark record unchanged from tiers/talma_k42")
+    except OSError as exc:
+        fail(f"cannot compare k43 compiler benchmark record: {exc}")
+    for token in (
+        "talma_k43", "loader context internal-list release",
+        "current/test/loader_context_lists_release.py", "K43 RELEASE OK",
+        "0.192666", "0.178312", "-7.45%", "+61010.91%",
+        "no compiler pass or translation rule changed",
+    ):
+        if token not in cur_record_text and token not in progress:
+            fail(f"k43 compiler benchmark record missing token: {token}")
 
     print(
         "COMPILER BENCHMARK POLICY OK: "
