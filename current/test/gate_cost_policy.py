@@ -1913,6 +1913,11 @@ K52_TOKENS = K52_CORE_TOKENS + (
     "talma_k52_local_conditions=", "talma_k52_local_instrument_limits=",
     "talma_k52_profile=", "talma_k52_mechanisms=",
     "talma_k52_fire_on_fault_arms=", "talma_k52_ci_baseline=",
+    "talma_k52_ci_after_run=",
+    "talma_k52_ci_after_check_observed_seconds=",
+    "talma_k52_ci_after_platform_arm64_observed_seconds=",
+    "talma_k52_ci_after_check_steps=", "talma_k52_ci_after_platform_arm64_steps=",
+    "talma_k52_ci_after_conditions=",
     "talma_k52_ci_conditions=", "talma_k52_no_timing_threshold=",
     "no timing threshold", "no CI timing assertion",
 )
@@ -1932,6 +1937,8 @@ def check_k52(root):
         "talma_k52_local_reduction_percent",
         "talma_k52_local_before_user_seconds", "talma_k52_local_before_sys_seconds",
         "talma_k52_local_after_user_seconds", "talma_k52_local_after_sys_seconds",
+        "talma_k52_ci_after_check_observed_seconds",
+        "talma_k52_ci_after_platform_arm64_observed_seconds",
     ):
         if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
             fail(f"k52 gate-cost record missing numeric field: {field}")
@@ -1940,6 +1947,8 @@ def check_k52(root):
         "talma_k52_local_instrument_limits", "talma_k52_profile",
         "talma_k52_mechanisms", "talma_k52_fire_on_fault_arms",
         "talma_k52_ci_baseline", "talma_k52_ci_conditions",
+        "talma_k52_ci_after_run", "talma_k52_ci_after_check_steps",
+        "talma_k52_ci_after_platform_arm64_steps", "talma_k52_ci_after_conditions",
     ):
         if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
             fail(f"k52 gate-cost record missing non-empty field: {field}")
