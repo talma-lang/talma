@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, loader return tuple release, per-module localAll pair and list release, loader root and include-dir pair and list release, loader context internal-list release, talma_k39 measurement/docs record, the record-only talma_k48 STOP tier, the talma_k49 T-W3 combined lowering tier, and the record-only talma_k50 STOP tier.
+"""Active policy for historical evidence retained by the gate architecture reset, stored loader record release, loader allocation record release, loader return tuple release, per-module localAll pair and list release, loader root and include-dir pair and list release, loader context internal-list release, talma_k39 measurement/docs record, the record-only talma_k48 STOP tier, the talma_k49 T-W3 combined lowering tier, the record-only talma_k50 STOP tier, and the talma_k51 immediate-parent compiler benchmark policy tier.
 
 Checks semantic historical assertions that remain live outside the manifest hash
 audit: k20 growth source allowlist and fixture/runner contract, k22 guard shapes
@@ -2384,6 +2384,125 @@ def check_k49(root):
         fail(f"cannot compare k49 current record identity: {exc}")
 
 
+K51_CORE_TOKENS = (
+    'talma_k51',
+    'immediate-parent compiler benchmark policy tier',
+    'record-only gate/policy tier',
+    'tiers/talma_k50/',
+    'copy identity 92/92',
+    '92 pinned sha256 rows',
+    '104 retained tiers',
+    '94 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K51a',
+    'K50a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k50/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k50',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'historical audit of k44-k49 and k50',
+    'k16 through k43 carry only the k14 comparison',
+    'k44 +0.40% versus k43',
+    '-0.09% median delta',
+    '+1.24% mean pair',
+    '+0.54% median pair',
+    'noise-level, unproven',
+    'k45 and k48 record-only derived 0 by copy identity',
+    'k46 report -1.59%',
+    '-0.64% median',
+    '-0.95% mean',
+    'k47 report -0.83%',
+    '+0.89% median',
+    '+1.55% mean pair',
+    'k49 report -0.07%',
+    '-0.54% median',
+    '-0.28% mean',
+    'k50 failed strict',
+    'current host/session',
+    'both compilers compiling the child source/lib',
+    '21 alternating pairs',
+    'no quiet-host gating or layout control',
+    'rule applies to all future compiler-changing tiers',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
+
+K51_HEADING = '## talma_k51 immediate-parent compiler benchmark policy'
+
 K50_HEADING = '## talma_k50 STOP record and root-cause analysis'
 
 
@@ -2423,6 +2542,47 @@ def check_k50(root):
     except OSError as exc:
         fail(f"cannot compare k50 current record identity: {exc}")
 
+
+def check_k51(root):
+    record = read(root, RECORD)
+    require_tokens("k51 ownership record", record, K51_CORE_TOKENS)
+    check_no_met_claim("k51 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K51_HEADING + "\n") != 1:
+        fail(f"k51 live-heap heading count is {live.count(K51_HEADING + chr(10))} expected 1")
+    live_body = live[live.index(K51_HEADING + "\n"):]
+    require_tokens("k51 live-heap record", live_body, K51_CORE_TOKENS)
+    check_no_met_claim("k51 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K51_HEADING + "\n") != 1:
+        fail(f"k51 multi-compile heading count is {multi.count(K51_HEADING + chr(10))} expected 1")
+    multi_body = multi[multi.index(K51_HEADING + "\n"):]
+    require_tokens("k51 multi-compile record", multi_body, K51_CORE_TOKENS)
+    check_no_met_claim("k51 multi-compile record", multi_body)
+    parent = root / "tiers" / "talma_k50"
+    rels = ["src/compiler.talma"] + [
+        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+    ]
+    for rel in rels:
+        try:
+            cur = (root / "current" / rel).read_bytes()
+            par = (parent / rel).read_bytes()
+        except OSError as exc:
+            fail(f"cannot compare k51 compiler source identity for {rel}: {exc}")
+        if cur != par:
+            fail(f"k51 compiler source differs from tiers/talma_k50/{rel}")
+    try:
+        if (root / "current" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
+            fail("k51 current/frozen.clif differs from tiers/talma_k50/frozen.clif")
+        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k51 current/COMPILER_BENCHMARK.md differs from tiers/talma_k50")
+        for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"):
+            if not (root / rel).is_file():
+                fail(f"k51 missing immediate-parent record: {rel}")
+    except OSError as exc:
+        fail(f"cannot compare k51 current record identity: {exc}")
+
+
 def validate(root):
     check_k20_record(root)
     check_k20_sources(root)
@@ -2445,6 +2605,7 @@ def validate(root):
     check_k48(root)
     check_k49(root)
     check_k50(root)
+    check_k51(root)
     return 15
 
 
@@ -2591,6 +2752,9 @@ def self_test(root):
         ("k50_ownership_missing_token", lambda t: replace_file(
             t / RECORD, "STOP record and root-cause analysis", "STOP record and root-cause X"),
          "k50 ownership record missing required token: STOP record and root-cause analysis"),
+        ("k51_ownership_missing_token", lambda t: replace_file(
+            t / RECORD, "immediate-parent compiler benchmark policy tier", "immediate-parent compiler benchmark policy X"),
+         "k51 ownership record missing required token: immediate-parent compiler benchmark policy tier"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)

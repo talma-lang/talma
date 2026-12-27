@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k50 active gate.
+"""Consolidated live policy suite for the talma_k51 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -265,7 +266,7 @@ FAULTS = (
     ("gate_architecture_k47", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K47a", "K47X")),
     ("architecture_ledger_missing", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K50a |\n", "")),
+        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K51a |\n", "")),
     ("docs_k48", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "no talma_k48 performance tier landed", "no talma_k48 performance X")),
     ("findings_k48", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -285,40 +286,40 @@ FAULTS = (
     ("gate_architecture_k48", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K48a", "K48X")),
     ("architecture_active_label", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "Active current-tier label: `K50a`",
-        "Active current-tier label: `K49a`")),
+        t, "current/GATE_ARCHITECTURE.md", "Active current-tier label: `K51a`",
+        "Active current-tier label: `K50a`")),
     ("architecture_layer2_stale", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "Step `K50a` certifies only `talma_k50`",
-        "Step `K49a` certifies only `talma_k49`")),
+        t, "current/GATE_ARCHITECTURE.md", "Step `K51a` certifies only `talma_k51`",
+        "Step `K50a` certifies only `talma_k50`")),
     ("architecture_ledger_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K51a |",
         "| `K47a` | R/H | manifest + K47a |")),
     ("architecture_ledger_other_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K51a |",
         "| `K1a` | R/H | manifest + K47a |")),
     ("architecture_prose_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(82 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
+        "(82 file rows plus seed-chain link) with its one-to-one replacement `K51a`",
         "(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`")),
     ("architecture_ledger_k1a_k46a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K51a |",
         "| `K1a` | R/H | manifest + K46a |")),
     ("architecture_prose_k46a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(82 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
+        "(82 file rows plus seed-chain link) with its one-to-one replacement `K51a`",
         "(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`")),
     ("architecture_ledger_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K51a |",
         "| `K48a` | R/H | manifest + K48a |")),
     ("architecture_ledger_other_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K51a |",
         "| `K1a` | R/H | manifest + K48a |")),
     ("architecture_prose_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(91 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
+        "(91 file rows plus seed-chain link) with its one-to-one replacement `K51a`",
         "(91 file rows plus seed-chain link) with its one-to-one replacement `K48a`")),
     ("architecture_missing_k48a_row", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K50a |\n", "")),
+        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K51a |\n", "")),
     ("architecture_layer1_combined", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "`B-COMBINED-LOWERING`", "`B-OTHER`")),
     ("docs_k49", "DOCS POLICY FAIL:", lambda t: replace_text(
@@ -340,17 +341,17 @@ FAULTS = (
     ("gate_architecture_k49", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K49a", "K49X")),
     ("architecture_ledger_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K51a |",
         "| `K49a` | R/H | manifest + K49a |")),
     ("architecture_ledger_other_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K51a |",
         "| `K1a` | R/H | manifest + K49a |")),
     ("architecture_prose_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(92 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
+        "(92 file rows plus seed-chain link) with its one-to-one replacement `K51a`",
         "(92 file rows plus seed-chain link) with its one-to-one replacement `K49a`")),
     ("architecture_missing_k49a_row", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K50a |\n", "")),
+        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K51a |\n", "")),
     ("docs_k50", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "no talma_k50 performance tier landed", "no talma_k50 performance X")),
     ("findings_k50", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -369,6 +370,62 @@ FAULTS = (
         t, "current/FREEZE_READINESS.md", "talma_k50", "talma_kX")),
     ("gate_architecture_k50", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K50a", "K50X")),
+    ("docs_k51", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "immediate-parent compiler benchmark policy tier", "immediate-parent compiler benchmark policy X")),
+    ("findings_k51", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49")),
+    ("gate_cost_k51", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k51_no_timing_threshold", "k51_old")),
+    ("historical_k51", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/OWNERSHIP_RELEASE.md", "immediate-parent compiler benchmark policy tier", "immediate-parent compiler benchmark policy X")),
+    ("compiler_benchmark_k51", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "talma_k51", "talma_kX")),
+    ("multi_compile_k51", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "immediate-parent compiler benchmark policy tier", "immediate-parent compiler benchmark policy X")),
+    ("root_k51", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k51", "talma_kX")),
+    ("current_tier_k51", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "talma_k51", "talma_kX")),
+    ("gate_architecture_k51", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K51a", "K51X")),
+    ("architecture_layer1_k51", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md",
+        "`current/test/compiler_benchmark_policy.py`",
+        "`current/test/other_checker.py`")),
+    ("architecture_ledger_k50a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K50a` | R/H | manifest + K51a |",
+        "| `K50a` | R/H | manifest + K50a |")),
+    ("architecture_ledger_other_k50a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K51a |",
+        "| `K1a` | R/H | manifest + K50a |")),
+    ("architecture_prose_k50a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md",
+        "(92 file rows plus seed-chain link) with its one-to-one replacement `K51a`",
+        "(92 file rows plus seed-chain link) with its one-to-one replacement `K50a`")),
+    ("architecture_missing_k50a_row", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K50a` | R/H | manifest + K51a |\n", "")),
+    ("immediate_parent_child_median_ge", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, parent_kwargs={"child_median": 0.200000, "parent_median": 0.199000})),
+    ("immediate_parent_wrong_tier", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_fault="wrong_parent_tier")),
+    ("immediate_parent_nonfree_gt_10", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, parent_kwargs={"nonfree_rel": 11.0})),
+    ("immediate_parent_scaling_gt_10", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, parent_kwargs={"scaling_rel": 11.0})),
+    ("immediate_parent_fewer_than_3_repeats", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_kwargs={"repeats": 2})),
+    ("immediate_parent_repeat_child_ge_parent", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_kwargs={"repeat_bad_child": True})),
+    ("immediate_parent_fewer_than_21_pairs", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_kwargs={"pairs": 20})),
+    ("immediate_parent_interleaved_median_ge_parent", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_kwargs={"interleaved_bad": True})),
+    ("immediate_parent_missing_variance_layout_note", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_kwargs={"layout_missing": True})),
+    ("immediate_parent_missing_evidence_record", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_numeric_mode_tree(
+        t, evidence_fault="missing_evidence_record")),
+    ("immediate_parent_copy_identity_claimed_source_differs", "COMPILER BENCHMARK POLICY FAIL:", lambda t: make_copy_identity_source_diff_tree(t)),
+    ("retained_k14_strict_ordering", "COMPILER BENCHMARK POLICY FAIL:", lambda t: mutate_k14_strict_ordering(t)),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -388,6 +445,79 @@ def replace_text(root, rel, old, new):
     if old not in s:
         fail(f"mutation target missing in {rel}: {old}")
     p.write_text(s.replace(old, new), encoding="utf-8")
+
+
+def load_compiler_benchmark_policy():
+    import importlib.util
+    path = pathlib.Path(__file__).resolve().parent / "compiler_benchmark_policy.py"
+    spec = importlib.util.spec_from_file_location("talma_compiler_benchmark_policy_impl", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def copy_tiers_with_mutable_parent(root):
+    tiers = root / "tiers"
+    target = tiers.resolve() if tiers.is_symlink() else tiers
+    if tiers.is_symlink() or tiers.is_file():
+        tiers.unlink()
+    elif tiers.is_dir():
+        shutil.rmtree(tiers)
+    tiers.mkdir()
+    for child in sorted(target.iterdir()):
+        if child.name == "talma_k50":
+            shutil.copytree(child, tiers / "talma_k50")
+        elif child.is_dir():
+            (tiers / child.name).symlink_to(child)
+    return tiers / "talma_k50"
+
+
+def make_numeric_mode_tree(root, parent_kwargs=None, evidence_kwargs=None, evidence_fault=None):
+    parent_dir = copy_tiers_with_mutable_parent(root)
+    seed_path = parent_dir / "frozen.clif"
+    seed_path.write_bytes(seed_path.read_bytes() + b"\n")
+    parent_bytes = seed_path.read_bytes()
+    child_bytes = (root / "current" / "frozen.clif").read_bytes()
+    child_src = (root / "current" / "src" / "compiler.talma").read_bytes()
+    parent_sha = hashlib.sha256(parent_bytes).hexdigest()
+    child_sha = hashlib.sha256(child_bytes).hexdigest()
+    child_src_sha = hashlib.sha256(child_src).hexdigest()
+    mod = load_compiler_benchmark_policy()
+    parent_text = mod.build_numeric_parent_text(
+        "talma_k50", len(parent_bytes), parent_sha, len(child_bytes),
+        child_sha, child_src_sha, **(parent_kwargs or {}),
+    )
+    evidence_text = mod.build_numeric_evidence_text(
+        "talma_k50", len(parent_bytes), parent_sha, len(child_bytes),
+        child_sha, **(evidence_kwargs or {}),
+    )
+    if evidence_fault == "wrong_parent_tier":
+        evidence_text = evidence_text.replace(
+            "immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49", 1,
+        )
+    (root / "current" / "COMPILER_BENCHMARK_PARENT.md").write_text(parent_text, encoding="utf-8")
+    evidence_path = root / "current" / "COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
+    if evidence_fault == "missing_evidence_record":
+        if evidence_path.exists():
+            evidence_path.unlink()
+    else:
+        evidence_path.write_text(evidence_text, encoding="utf-8")
+
+
+def make_copy_identity_source_diff_tree(root):
+    parent_dir = copy_tiers_with_mutable_parent(root)
+    seed_path = parent_dir / "frozen.clif"
+    seed_path.write_bytes(seed_path.read_bytes() + b"\n")
+
+
+def mutate_k14_strict_ordering(root):
+    p = root / "current" / "COMPILER_BENCHMARK.md"
+    text = p.read_text(encoding="utf-8")
+    old = "| self-compile median wall time (s) | 0.217934 | 0.197631 | -0.020303 | -9.32% |"
+    new = "| self-compile median wall time (s) | 0.217934 | 0.220000 | 0.002066 | +0.95% |"
+    if old not in text:
+        fail("mutation target missing in current/COMPILER_BENCHMARK.md: self-compile median row")
+    p.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
 def mutate_manifest_count(root):
@@ -520,6 +650,7 @@ def positive(root):
     )
     count += 1
     for name, script, token in (
+        ("compiler_benchmark_selftest", "current/test/compiler_benchmark_policy.py", "COMPILER BENCHMARK POLICY SELFTEST OK:"),
         ("gate_architecture_selftest", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY SELFTEST OK:"),
         ("current_tier_selftest", "current/test/current_tier_policy.py", "CURRENT TIER POLICY SELFTEST OK:"),
         ("manifest_selftest", "current/test/frozen_history_audit.py", "FROZEN HISTORY AUDIT SELFTEST OK:"),
@@ -698,6 +829,32 @@ def faults(root):
                 "root_k50": "tools/root_hygiene.py",
                 "current_tier_k50": "current/test/current_tier_policy.py",
                 "gate_architecture_k50": "current/test/gate_architecture_policy.py",
+                "docs_k51": "current/test/docs_policy.py",
+                "findings_k51": "current/test/findings_policy.py",
+                "gate_cost_k51": "current/test/gate_cost_policy.py",
+                "historical_k51": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k51": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k51": "current/test/multi_compile_policy.py",
+                "root_k51": "tools/root_hygiene.py",
+                "current_tier_k51": "current/test/current_tier_policy.py",
+                "gate_architecture_k51": "current/test/gate_architecture_policy.py",
+                "architecture_layer1_k51": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_k50a": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_other_k50a": "current/test/gate_architecture_policy.py",
+                "architecture_prose_k50a": "current/test/gate_architecture_policy.py",
+                "architecture_missing_k50a_row": "current/test/gate_architecture_policy.py",
+                "immediate_parent_child_median_ge": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_wrong_tier": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_nonfree_gt_10": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_scaling_gt_10": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_fewer_than_3_repeats": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_repeat_child_ge_parent": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_fewer_than_21_pairs": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_interleaved_median_ge_parent": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_missing_variance_layout_note": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_missing_evidence_record": "current/test/compiler_benchmark_policy.py",
+                "immediate_parent_copy_identity_claimed_source_differs": "current/test/compiler_benchmark_policy.py",
+                "retained_k14_strict_ordering": "current/test/compiler_benchmark_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]

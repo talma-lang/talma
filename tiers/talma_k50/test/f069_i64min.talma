@@ -1,0 +1,24 @@
+(extern "exit" ((code i32)) noreturn)
+
+(defn vmin () i64 -9223372036854775808)
+(defn vmin1 () i64 -9223372036854775807)
+(defn vm10 () i64 -10)
+(defn vm1 () i64 -1)
+(defn v0 () i64 0)
+(defn v1 () i64 1)
+(defn v10 () i64 10)
+(defn vmax () i64 9223372036854775807)
+
+(defn main () i32
+  (let ok0 (icmpEq (vmin) -9223372036854775808)
+    (let ok1 (icmpEq (iadd (vmin) 1) (vmin1))
+      (let ok2 (icmpLt (vmin1) (vm10))
+        (let ok3 (icmpLt (vm10) (vm1))
+          (let ok4 (icmpLt (vm1) (v0))
+            (let ok5 (icmpLt (v0) (v1))
+              (let ok6 (icmpLt (v1) (v10))
+                (let ok7 (icmpLt (v10) (vmax))
+                  (let ok8 (icmpEq (imul (vmin) -1) (vmin))
+                    (if (iand ok0 (iand ok1 (iand ok2 (iand ok3 (iand ok4 (iand ok5 (iand ok6 (iand ok7 ok8))))))))
+                        0
+                        1)))))))))))

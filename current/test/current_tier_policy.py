@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Current-tier record and identity policy for the talma_k50 STOP record tier."""
+"""Current-tier record and identity policy for the talma_k51 immediate-parent compiler benchmark policy tier."""
 
 import argparse
 import hashlib
@@ -12,11 +12,11 @@ import stat
 import sys
 import tempfile
 
-CURRENT_TIER = "talma_k50"
-PARENT_TIER = "talma_k49"
+CURRENT_TIER = "talma_k51"
+PARENT_TIER = "talma_k50"
 PARENT_FILE_COUNT = 92
-CURRENT_FILE_COUNT = 92
-RETAINED_TIER_COUNT = 103
+CURRENT_FILE_COUNT = 94
+RETAINED_TIER_COUNT = 104
 SEED_SIZE = 1535983
 SEED_SHA = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641"
 PARENT_SEED_SIZE = 1535983
@@ -46,6 +46,8 @@ CURRENT_FILES = (
     'BOTTLENECK_RESULTS.md',
     'BUFFER_RELEASE_PROPOSAL.md',
     'COMPILER_BENCHMARK.md',
+    'COMPILER_BENCHMARK_PARENT.md',
+    'COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
     'FREEZE_READINESS.md',
     'GATE_ARCHITECTURE.md',
     'GATE_COST.md',
@@ -1394,7 +1396,123 @@ K50_CORE_TOKENS = (
 )
 K48_RECORD_TOKENS = K48_CORE_TOKENS
 
-RECORD_TOKENS = K38_RECORD_TOKENS + K39_RECORD_TOKENS + K40_RECORD_TOKENS + K41_RECORD_TOKENS + K42_RECORD_TOKENS + K43_RECORD_TOKENS + K44_RECORD_TOKENS + K45_RECORD_TOKENS + K46_RECORD_TOKENS + K47_RECORD_TOKENS + K48_RECORD_TOKENS + K49_CORE_TOKENS + K50_CORE_TOKENS
+K51_CORE_TOKENS = (
+    'talma_k51',
+    'immediate-parent compiler benchmark policy tier',
+    'record-only gate/policy tier',
+    'tiers/talma_k50/',
+    'copy identity 92/92',
+    '92 pinned sha256 rows',
+    '104 retained tiers',
+    '94 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K51a',
+    'K50a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k50/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k50',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'historical audit of k44-k49 and k50',
+    'k16 through k43 carry only the k14 comparison',
+    'k44 +0.40% versus k43',
+    '-0.09% median delta',
+    '+1.24% mean pair',
+    '+0.54% median pair',
+    'noise-level, unproven',
+    'k45 and k48 record-only derived 0 by copy identity',
+    'k46 report -1.59%',
+    '-0.64% median',
+    '-0.95% mean',
+    'k47 report -0.83%',
+    '+0.89% median',
+    '+1.55% mean pair',
+    'k49 report -0.07%',
+    '-0.54% median',
+    '-0.28% mean',
+    'k50 failed strict',
+    'current host/session',
+    'both compilers compiling the child source/lib',
+    '21 alternating pairs',
+    'no quiet-host gating or layout control',
+    'rule applies to all future compiler-changing tiers',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
+RECORD_TOKENS = K38_RECORD_TOKENS + K39_RECORD_TOKENS + K40_RECORD_TOKENS + K41_RECORD_TOKENS + K42_RECORD_TOKENS + K43_RECORD_TOKENS + K44_RECORD_TOKENS + K45_RECORD_TOKENS + K46_RECORD_TOKENS + K47_RECORD_TOKENS + K48_RECORD_TOKENS + K49_CORE_TOKENS + K50_CORE_TOKENS + K51_CORE_TOKENS
 ARCH_TOKENS = (
     "# Gate architecture",
     "## Three layers",
@@ -1418,6 +1536,11 @@ ARCH_TOKENS = (
     "K48a",
     "K49a",
     "K50a",
+    "K51a",
+    "immediate-parent compiler benchmark policy tier",
+    "record-only gate/policy tier",
+    "current/COMPILER_BENCHMARK_PARENT.md",
+    "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md",
     "STOP record and latency-bound analysis",
     "STOP record and root-cause analysis",
     "Root-cause experiment and STOP record",
@@ -1450,6 +1573,7 @@ ARCH_TOKENS = (
     "101 retained tiers",
     "102 retained tiers",
     "103 retained tiers",
+    "104 retained tiers",
 )
 RETIRED_TEST_FILES = (
     "k20_growth_policy.py",
@@ -1584,7 +1708,7 @@ def check_identity(root):
         if not q.is_file():
             fail(f"missing parent compiler source: tiers/{PARENT_TIER}/{rel}")
         if p.read_bytes() != q.read_bytes():
-            fail(f"compiler source differs from parent k49: {rel}")
+            fail(f"compiler source differs from parent k50: {rel}")
     seed = cur / "frozen.clif"
     if not seed.is_file():
         fail("missing current/frozen.clif")
@@ -1598,9 +1722,9 @@ def check_identity(root):
     if not pseed.is_file():
         fail(f"missing tiers/{PARENT_TIER}/frozen.clif")
     if pseed.stat().st_size != PARENT_SEED_SIZE or sha256_file(pseed) != PARENT_SEED_SHA:
-        fail("parent seed does not match k49 pin")
+        fail("parent seed does not match k50 pin")
     if seed.read_bytes() != pseed.read_bytes():
-        fail("current seed differs from parent k49 seed")
+        fail("current seed differs from parent k50 seed")
     if not (cur / "test" / "byte_induction_fill.py").is_file():
         fail("missing capability test current/test/byte_induction_fill.py")
     if not (cur / "test" / "t_w3_digit_append.py").is_file():
@@ -1632,11 +1756,11 @@ def check_static(root):
     arch = read(root, "current/GATE_ARCHITECTURE.md")
     require_tokens("current/GATE_ARCHITECTURE.md", arch, ARCH_TOKENS)
     check_step = read(root, "current/check-step.sh")
-    for token in ('(K50a)', '(B-COMBINED-LOWERING)', '(B-PARSE-LOWERING)', '(B-DIGIT-APPEND-LOWERING)', '(B-BYTE-INDUCTION-FILL)', '(B-STORED-RECORDS)', '(B-LOADER-ALLOC-RECORDS)', '(B-LOADER-RETURN-TUPLE)', '(B-LOADER-LOCAL-PAIRS)', '(B-LOADER-ROOT-PAIRS)', '(B-LOADER-CONTEXT-LISTS)', '(M1)', '(P1)', '(B-GATE-MECH)', "frozen_history_audit.py", "gate_policy_suite.py", "historical_evidence_policy.py", "gate_cost_policy.py", "build_frozen_history_manifest.py"):
+    for token in ('(K51a)', '(B-COMBINED-LOWERING)', '(B-PARSE-LOWERING)', '(B-DIGIT-APPEND-LOWERING)', '(B-BYTE-INDUCTION-FILL)', '(B-STORED-RECORDS)', '(B-LOADER-ALLOC-RECORDS)', '(B-LOADER-RETURN-TUPLE)', '(B-LOADER-LOCAL-PAIRS)', '(B-LOADER-ROOT-PAIRS)', '(B-LOADER-CONTEXT-LISTS)', '(M1)', '(P1)', '(B-GATE-MECH)', "frozen_history_audit.py", "gate_policy_suite.py", "historical_evidence_policy.py", "gate_cost_policy.py", "build_frozen_history_manifest.py"):
         if token not in check_step:
             fail(f"current/check-step.sh missing required certification token: {token}")
     for match in re.finditer(r'^\s*step\s+"\(K(\d+)([a-d])\)', check_step, re.M):
-        if int(match.group(1)) < 50:
+        if int(match.group(1)) < 51:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     tiers = sorted(
         p.name for p in (root / "tiers").iterdir() if p.is_dir()
@@ -1713,7 +1837,7 @@ def self_test(root):
             (t / "current" / "lib" / "cmp" / "emit.talma").read_bytes() + b"\n"), "compiler source hash differs"),
         ("changed_seed", lambda t: flip(t / "current" / "frozen.clif"), "seed"),
         ("missing_record_token", lambda t: (t / "current" / "FREEZE_READINESS.md").write_text(
-            (t / "current" / "FREEZE_READINESS.md").read_text(encoding="utf-8").replace("talma_k50", "talma_kX"),
+            (t / "current" / "FREEZE_READINESS.md").read_text(encoding="utf-8").replace("talma_k51", "talma_kX"),
             encoding="utf-8"), "missing required token"),
         ("current_extra_file", lambda t: (t / "current" / "extra.txt").write_text("x\n", encoding="utf-8"), "extra file"),
         ("current_missing_file", lambda t: (t / "current" / "test" / "gate_policy_suite.py").unlink(), "missing file"),
@@ -1755,6 +1879,9 @@ def self_test(root):
             encoding="utf-8"), "retired"),
         ("retired_arm_k49", lambda t: (t / "current" / "check-step.sh").write_text(
             (t / "current" / "check-step.sh").read_text(encoding="utf-8") + '\nstep "(K49a) retired"\n',
+            encoding="utf-8"), "retired"),
+        ("retired_arm_k50", lambda t: (t / "current" / "check-step.sh").write_text(
+            (t / "current" / "check-step.sh").read_text(encoding="utf-8") + '\nstep "(K50a) retired"\n',
             encoding="utf-8"), "retired"),
         ("retired_script", lambda t: (t / "current" / "test" / "k24_release.py").write_text(
             "#!/usr/bin/env python3\n", encoding="utf-8"), "retired"),
