@@ -2837,6 +2837,399 @@
                             (k46EmitExitsGo cwHot atV exitB 0 8)))))))))))))))
 
 
+; --- K47: literal-match loop lowering ------------------------------------
+;
+; Recognize the jExpect-shaped NUL-terminated literal-match loop emitted by
+; T22 after leaf-call inlining:
+;
+;   (defn <self> ((p ptr) (i i64) (lit ptr) (k i64)) i64
+;     (let lb (iand (loadI8 (iadd lit k)) 255)
+;       (if (icmpEq lb 0)
+;           (iadd i k)
+;           (if (icmpEq (iand (loadI8 (iadd p (iadd i k))) 255) lb)
+;               (<self> p i lit (iadd k 1))
+;               -1))))
+;
+; Preconditions (all required; any other shape leaves the existing T22
+; emission unchanged):
+;   - exactly four parameters in order (p, i, lit, k);
+;   - body is TLet b (masked byte load at literal address) (TIf ...),
+;     with b distinct from all four parameter names;
+;   - the literal address is (iadd lit k) in either operand order;
+;   - the terminator test is (icmpEq b 0) in either operand order and the
+;     zero branch returns (iadd i k);
+;   - the else branch is TIf with condition comparing the masked byte load at
+;     (iadd p (iadd i k)) against b in either operand order, then branch
+;     self-tail-call (<self> p i lit (iadd k 1)) and else branch -1;
+;   - the masked byte load is (iand (loadI8 addr) 255) in either operand
+;     order.
+;
+; Transformation: unroll the loop body by 8 sequential byte lanes. Each lane
+; loads the literal byte with a single byte load, tests it for zero before
+; the corresponding input load and before any later lane literal load, then
+; loads the input byte and compares it. No word-size load is introduced, so
+; no byte at or after the literal terminator is read and no out-of-bounds
+; read is added. The zero exit for lane j returns i + k + j, matching the
+; original loop after j increments of k. The mismatch exit returns -1. The
+; back edge advances k by 8. The literal-then-input load order of every lane
+; matches the original loop, so overlapping literal/input buffers keep the
+; same observed reads; the loop performs no stores. Both loads use the same
+; zero-extended byte width as the original masked load, preserving bytes
+; 128..255 and embedded escapes. The header parameter vids are the same four
+; i64 vids as T22; the header computes i+k, lit+k, and p+(i+k) once per
+; 8-lane group. Empty, one-byte, seven/eight/nine/sixteen-byte and long
+; literals all exit through the lane-zero or lane-j return with the same
+; result as the single-step loop. Any shape outside the preconditions uses
+; the existing T22 emission unchanged.
+
+(defn k47mIsVarNamed ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TVar vnp vnl) (sliceEq vnp vnl np nl))
+    (_ 0)))
+
+(defn k47mIsLitOne ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 1))
+    (_ 0)))
+
+(defn k47mIsLitZero ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 0))
+    (_ 0)))
+
+(defn k47mIsLit255 ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 255))
+    (_ 0)))
+
+(defn k47mIsLitNegOne ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v -1))
+    (_ 0)))
+
+(defn k47mNameNotParams ((bnp i64) (bnl i64)
+                          (p0np i64) (p0nl i64)
+                          (p1np i64) (p1nl i64)
+                          (p2np i64) (p2nl i64)
+                          (p3np i64) (p3nl i64)) i64
+  (if (sliceEq bnp bnl p0np p0nl) 0
+    (if (sliceEq bnp bnl p1np p1nl) 0
+      (if (sliceEq bnp bnl p2np p2nl) 0
+        (if (sliceEq bnp bnl p3np p3nl) 0 1)))))
+
+(defn k47mIaddVarsInfo ((t i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIadd)) (icmpEq n 2))
+          (match (loadI64 args)
+            ((TVar np0 nl0)
+              (match (loadI64 (iadd args 8))
+                ((TVar np1 nl1) (tuple np0 nl0 np1 nl1))
+                (_ 0)))
+            (_ 0))
+          0))
+    (_ 0)))
+
+(defn k47mPairVarsOk ((t i64)
+                       (pnp i64) (pnl i64)
+                       (qnp i64) (qnl i64)) i64
+  (let info (k47mIaddVarsInfo t)
+    (if (icmpEq info 0)
+        0
+        (let anp (getField info 0)
+          (let anl (getField info 1)
+            (let bnp (getField info 2)
+              (let bnl (getField info 3)
+                (if (iand (sliceEq anp anl pnp pnl)
+                          (sliceEq bnp bnl qnp qnl))
+                    1
+                    (if (iand (sliceEq anp anl qnp qnl)
+                              (sliceEq bnp bnl pnp pnl))
+                        1
+                        0)))))))))
+
+(defn k47mLoadI8Addr ((t i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biLoadI8)) (icmpEq n 1))
+          (loadI64 args)
+          0))
+    (_ 0)))
+
+(defn k47mMaskedLoadAddr ((t i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIand)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (icmpEq (k47mIsLit255 a1) 1)
+                  (k47mLoadI8Addr a0)
+                  (if (icmpEq (k47mIsLit255 a0) 1)
+                      (k47mLoadI8Addr a1)
+                      0))))
+          0))
+    (_ 0)))
+
+(defn k47mCondVarZero ((t i64) (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin bnp0 bnl0 args n)
+      (if (iand (sliceEqCstr bnp0 bnl0 (addrOf biIcmpEq)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k47mIsVarNamed a0 bnp bnl) (icmpEq (k47mIsLitZero a1) 1)) 1
+                (if (iand (icmpEq (k47mIsLitZero a0) 1) (k47mIsVarNamed a1 bnp bnl)) 1 0))))
+          0))
+    (_ 0)))
+
+(defn k47mInputAddrOk ((t i64)
+                        (pnp i64) (pnl i64)
+                        (inp i64) (inl i64)
+                        (knp i64) (knl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k47mIsVarNamed a0 pnp pnl)
+                        (k47mPairVarsOk a1 inp inl knp knl))
+                  1
+                  (if (iand (k47mIsVarNamed a1 pnp pnl)
+                            (k47mPairVarsOk a0 inp inl knp knl))
+                      1
+                      0))))
+          0))
+    (_ 0)))
+
+(defn k47mInputLoadOk ((t i64)
+                        (pnp i64) (pnl i64)
+                        (inp i64) (inl i64)
+                        (knp i64) (knl i64)) i64
+  (let addr (k47mMaskedLoadAddr t)
+    (if (icmpEq addr 0)
+        0
+        (k47mInputAddrOk addr pnp pnl inp inl knp knl))))
+
+(defn k47mLiteralLoadOk ((t i64)
+                          (lnp i64) (lnl i64)
+                          (knp i64) (knl i64)) i64
+  (let addr (k47mMaskedLoadAddr t)
+    (if (icmpEq addr 0)
+        0
+        (k47mPairVarsOk addr lnp lnl knp knl))))
+
+(defn k47mCondInputB ((t i64) (bnp i64) (bnl i64)
+                       (pnp i64) (pnl i64)
+                       (inp i64) (inl i64)
+                       (knp i64) (knl i64)) i64
+  (match t
+    ((TBuiltin bnp0 bnl0 args n)
+      (if (iand (sliceEqCstr bnp0 bnl0 (addrOf biIcmpEq)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k47mIsVarNamed a0 bnp bnl)
+                        (k47mInputLoadOk a1 pnp pnl inp inl knp knl))
+                  1
+                  (if (iand (k47mIsVarNamed a1 bnp bnl)
+                            (k47mInputLoadOk a0 pnp pnl inp inl knp knl))
+                      1
+                      0))))
+          0))
+    (_ 0)))
+
+(defn k47mIncVar ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k47mIsVarNamed a0 np nl) (icmpEq (k47mIsLitOne a1) 1)) 1
+                (if (iand (icmpEq (k47mIsLitOne a0) 1) (k47mIsVarNamed a1 np nl)) 1 0))))
+          0))
+    (_ 0)))
+
+(defn k47mTailOk ((t i64) (enp i64) (enl i64)
+                   (p0np i64) (p0nl i64)
+                   (p1np i64) (p1nl i64)
+                   (p2np i64) (p2nl i64)
+                   (p3np i64) (p3nl i64)) i64
+  (match t
+    ((TTailCall tnp tnl args n)
+      (if (iand (sliceEq tnp tnl enp enl) (icmpEq n 4))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (let a2 (loadI64 (iadd args 16))
+                (let a3 (loadI64 (iadd args 24))
+                  (if (iand (k47mIsVarNamed a0 p0np p0nl)
+                        (iand (k47mIsVarNamed a1 p1np p1nl)
+                          (iand (k47mIsVarNamed a2 p2np p2nl)
+                            (k47mIncVar a3 p3np p3nl))))
+                      1
+                      0)))))
+          0))
+    (_ 0)))
+
+(defn k47mInnerIfOk ((elT i64) (bnp i64) (bnl i64)
+                      (p0np i64) (p0nl i64)
+                      (p1np i64) (p1nl i64)
+                      (p2np i64) (p2nl i64)
+                      (p3np i64) (p3nl i64)
+                      (enp i64) (enl i64)) i64
+  (match elT
+    ((TIf cond2 th2 el2)
+      (if (icmpEq (k47mCondInputB cond2 bnp bnl
+                     p0np p0nl p1np p1nl p3np p3nl) 1)
+          (if (icmpEq (k47mTailOk th2 enp enl
+                         p0np p0nl p1np p1nl p2np p2nl p3np p3nl) 1)
+              (k47mIsLitNegOne el2)
+              0)
+          0))
+    (_ 0)))
+
+(defn k47mOuterIfOk ((ifT i64) (bnp i64) (bnl i64)
+                      (p0np i64) (p0nl i64)
+                      (p1np i64) (p1nl i64)
+                      (p2np i64) (p2nl i64)
+                      (p3np i64) (p3nl i64)
+                      (enp i64) (enl i64)) i64
+  (match ifT
+    ((TIf cond th el)
+      (if (icmpEq (k47mCondVarZero cond bnp bnl) 1)
+          (if (icmpEq (k47mPairVarsOk th p1np p1nl p3np p3nl) 1)
+              (k47mInnerIfOk el bnp bnl
+                p0np p0nl p1np p1nl p2np p2nl p3np p3nl enp enl)
+              0)
+          0))
+    (_ 0)))
+
+(defn k47mLetBody ((bnp i64) (bnl i64) (loadT i64) (ifT i64)
+                    (p0 i64) (p1 i64) (p2 i64) (p3 i64)
+                    (enp i64) (enl i64)) i64
+  (let p0np (pNp p0)
+    (let p0nl (pNl p0)
+      (let p1np (pNp p1)
+        (let p1nl (pNl p1)
+          (let p2np (pNp p2)
+            (let p2nl (pNl p2)
+              (let p3np (pNp p3)
+                (let p3nl (pNl p3)
+                  (if (icmpEq (k47mNameNotParams bnp bnl
+                                p0np p0nl p1np p1nl p2np p2nl p3np p3nl) 1)
+                      (if (icmpEq (k47mLiteralLoadOk loadT
+                                     p2np p2nl p3np p3nl) 1)
+                          (k47mOuterIfOk ifT bnp bnl
+                            p0np p0nl p1np p1nl p2np p2nl p3np p3nl enp enl)
+                          0)
+                      0))))))))))
+
+(defn k47mExpectLoopInfo ((body Term) (params i64) (nparams i64)
+                           (enp i64) (enl i64)) i64
+  (if (icmpEq nparams 4)
+      (let p0 (listGet params 0)
+        (let p1 (listGet params 1)
+          (let p2 (listGet params 2)
+            (let p3 (listGet params 3)
+              (match body
+                ((TLet bnp bnl loadT ifT)
+                  (k47mLetBody bnp bnl loadT ifT p0 p1 p2 p3 enp enl))
+                (_ 0))))))
+      0))
+
+(defn k47mEmitLitCheck ((cw i64) (baseLitV i64) (off i64)
+                         (exitB i64) (contB i64)) i64
+  (let (cw1 raw) (cwiLoadOff cw (addrOf clUload8Sp) baseLitV off)
+    (let (cw2 zero) (cwiIconst cw1 0)
+      (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpEq) raw zero)
+        (let (cw4 cond) (cwiSextend cw3 cmp)
+          (let cw5 (cwcBrif cw4 cond exitB contB)
+            (tuple cw5 raw)))))))
+
+(defn k47mEmitInputCheck ((cw i64) (baseInV i64) (off i64) (litRawV i64)
+                           (okB i64) (failB i64)) i64
+  (let (cw1 raw) (cwiLoadOff cw (addrOf clUload8Sp) baseInV off)
+    (let (cw2 cmp) (cwiIcmp cw1 (addrOf clCmpEq) raw litRawV)
+      (let (cw3 cond) (cwiSextend cw2 cmp)
+        (cwcBrif cw3 cond okB failB)))))
+
+(defn k47mWriteBackJump ((cw i64) (hdr i64) (v0 i64) (v1 i64)
+                          (v2 i64) (v3 i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 hdr)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwVid cw4 v0)
+            (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+              (let cw7 (cwVid cw6 v1)
+                (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+                  (let cw9 (cwVid cw8 v2)
+                    (let cwa (cwCstr cw9 (addrOf clCommaSp))
+                      (let cwb (cwVid cwa v3)
+                        (let cwc (cwByte cwb 41)
+                          (cwByte cwc 10))))))))))))))
+
+(defn k47mEmitBackBlock ((cw i64) (pV i64) (iV i64) (litV i64) (kV i64)
+                          (backB i64) (hdr i64)) i64
+  (let cw1 (cwcBlockHeader cw backB)
+    (let (cw2 c8) (cwiIconst cw1 8)
+      (let (cw3 k2) (cwiBinop cw2 (addrOf clIaddSp) kV c8)
+        (k47mWriteBackJump cw3 hdr pV iV litV k2)))))
+
+(defn k47mEmitLaneGo ((cw i64) (j i64) (K i64)
+                       (baseLitV i64) (baseInV i64)
+                       (litRawV i64) (pV i64) (iV i64) (litV i64) (kV i64)
+                       (inB i64) (litB i64) (exitB i64) (failB i64)
+                       (backB i64) (hdr i64)) i64
+  (let cw1 (cwcBlockHeader cw (listGet inB j))
+    (if (icmpEq j (isub K 1))
+        (let cw2 (k47mEmitInputCheck cw1 baseInV j litRawV backB failB)
+          (k47mEmitBackBlock cw2 pV iV litV kV backB hdr))
+        (let cw2 (k47mEmitInputCheck cw1 baseInV j litRawV
+                    (listGet litB j) failB)
+          (let cw3 (cwcBlockHeader cw2 (listGet litB j))
+            (let (cw4 rawNext) (k47mEmitLitCheck cw3 baseLitV (iadd j 1)
+                                  (listGet exitB (iadd j 1))
+                                  (listGet inB (iadd j 1)))
+              (k47mEmitLaneGo cw4 (iadd j 1) K baseLitV baseInV rawNext
+                pV iV litV kV inB litB exitB failB backB hdr)))))))
+
+(defn k47mEmitExitsGo ((cw i64) (ikV i64) (exitB i64) (i i64) (K i64)) i64
+  (if (icmpEq i K)
+      cw
+      (let cw1 (cwcBlockHeader cw (listGet exitB i))
+        (if (icmpEq i 0)
+            (k47mEmitExitsGo (cwcReturn cw1 ikV) ikV exitB (iadd i 1) K)
+            (let (cw2 kc) (cwiIconst cw1 i)
+              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) ikV kc)
+                (k47mEmitExitsGo (cwcReturn cw3 rv) ikV exitB
+                  (iadd i 1) K)))))))
+
+(defn k47mEmitExpectLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+  (let (cwL hdr) (cwFreshB cwe)
+    (let (cwL2 pBuf) (allocLoopVids cwL m)
+      (let (cwL3 inB) (allocBlocks cwL2 8)
+        (let (cwL4 litB) (allocBlocks cwL3 7)
+          (let (cwL5 exitB) (allocBlocks cwL4 8)
+            (let (cwL6 backB) (cwFreshB cwL5)
+              (let (cwL7 failB) (cwFreshB cwL6)
+                (let cwL8 (cwWriteInitialJump cwL7 hdr rawBuf widBuf m)
+                  (let cwL9 (cwWriteLoopHeader cwL8 hdr pBuf m)
+                    (let pV (loadI64 pBuf)
+                      (let iV (loadI64 (iadd pBuf 8))
+                        (let litP (loadI64 (iadd pBuf 16))
+                          (let kV (loadI64 (iadd pBuf 24))
+                            (let (cwH1 ikV) (cwiBinop cwL9 (addrOf clIaddSp) iV kV)
+                              (let (cwH2 baseLitV) (cwiBinop cwH1 (addrOf clIaddSp) litP kV)
+                                (let (cwH3 baseInV) (cwiBinop cwH2 (addrOf clIaddSp) pV ikV)
+                                  (let (cwH4 raw0) (k47mEmitLitCheck cwH3 baseLitV 0
+                                                      (listGet exitB 0) (listGet inB 0))
+                                    (let cwLanes (k47mEmitLaneGo cwH4 0 8 baseLitV baseInV
+                                                    raw0 pV iV litP kV
+                                                    inB litB exitB failB backB hdr)
+                                      (let cwEx (k47mEmitExitsGo cwLanes ikV exitB 0 8)
+                                        (let cwF0 (cwcBlockHeader cwEx failB)
+                                          (let (cwF1 mn) (cwiIconst cwF0 -1)
+                                            (cwcReturn cwF1 mn)))))))))))))))))))))))
+
+
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------
 ;
 ; A loop-converted function emits:
@@ -3095,21 +3488,27 @@
     (let appendInfo (if (iand (icmpEq loopEligible 1) (icmpEq fillInfo 0))
                         (k46AppendLoopInfo body emitParams m np nl)
                         0)
+    (let litInfo (if (iand (icmpEq loopEligible 1)
+                           (iand (icmpEq fillInfo 0) (icmpEq appendInfo 0)))
+                     (k47mExpectLoopInfo body emitParams m np nl)
+                     0)
     (let cwf (if (icmpEq loopEligible 1)
                  (if (icmpNe fillInfo 0)
                      (k44EmitFillLoop cwe ctx emitParams m rawBuf widBuf body fillInfo)
                      (if (icmpNe appendInfo 0)
                          (k46EmitAppendLoop cwe m rawBuf widBuf)
-                         (let (cwL hdr)   (cwFreshB cwe)
-                           (let (cwL2 pBuf) (allocLoopVids cwL m)
-                             (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
-                               (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
-                                 (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
-                                   (let ctxL (ecWithLoop ctx hdr)
-                                     (emitTail cwL4 envL ctxL body)))))))))
+                         (if (icmpNe litInfo 0)
+                             (k47mEmitExpectLoop cwe m rawBuf widBuf)
+                             (let (cwL hdr)   (cwFreshB cwe)
+                               (let (cwL2 pBuf) (allocLoopVids cwL m)
+                                 (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
+                                   (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
+                                     (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                                       (let ctxL (ecWithLoop ctx hdr)
+                                         (emitTail cwL4 envL ctxL body))))))))))
                  (emitTail cwe env ctx body))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))))
 
 
 

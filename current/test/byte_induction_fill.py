@@ -33,9 +33,9 @@ WORKLOAD_SEED_ARG = "benchmarks/workloads/literal_search/literal_search.talma"
 STDLIB_REL = "stdlib/lib"
 PARENT_SEED_SIZE = 1370177
 PARENT_SEED_SHA = "a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef"
-CHILD_SEED_SIZE = 1439400
-CHILD_SEED_SHA = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35"
-EMIT_SHA = "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99"
+CHILD_SEED_SIZE = 1478585
+CHILD_SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
+EMIT_SHA = "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 21193
 EXPECTED_CHILD_CLIF_BYTES = 21211
@@ -564,7 +564,7 @@ def validate_report_text(text):
     for token in (
         "parent_seed_size=1370177",
         "parent_seed_sha256=" + PARENT_SEED_SHA,
-        "child_seed_size=1439400",
+        "child_seed_size=1478585",
         "child_seed_sha256=" + CHILD_SEED_SHA,
         "emit_sha256=" + EMIT_SHA,
         f"parent_bytes={EXPECTED_PARENT_CLIF_BYTES}",

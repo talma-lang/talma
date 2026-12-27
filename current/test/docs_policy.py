@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k46"
-README_RETAINED_TIER_COUNT = 99
+README_CURRENT_TIER = "talma_k47"
+README_RETAINED_TIER_COUNT = 100
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -3487,6 +3487,147 @@ K46_CORE_TOKENS = (
 )
 K46_DOC_TOKENS = K46_CORE_TOKENS
 
+K47_CORE_TOKENS = (
+    'talma_k47',
+    'T-W3 literal-match lowering',
+    'literal-match loop lowering',
+    'tiers/talma_k46/',
+    'copy identity 90/90',
+    '90 pinned sha256 rows',
+    '100 retained tiers',
+    '91 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1478585',
+    'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_parse_lowering.py',
+    'K47 T-W3 PARSE-LOWERING OK',
+    'B-PARSE-LOWERING',
+    'K47a',
+    'K46a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 paired signed range-check lowering',
+    'candidate 2 literal-match loop lowering',
+    'rejected',
+    'selected',
+    'below 10%',
+    '8 sequential byte lanes',
+    'no word-size read',
+    'no read past the literal terminator',
+    'empty',
+    'one-byte',
+    'seven',
+    'eight',
+    'nine',
+    'sixteen',
+    'long',
+    'NUL terminator',
+    'mismatch at each lane',
+    'overlapping literal/input',
+    'high-bit bytes',
+    '2,943,784,662',
+    '657,411,682',
+    '488 samples',
+    'lost samples 0',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    'parse/filter total',
+    'generation total',
+    'jExpect',
+    'jNumGo',
+    'digGo',
+    '0.123934',
+    '0.104698',
+    '-15.52%',
+    '1.49x',
+    '2.10x',
+    '0.080',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207305',
+    '0.187963',
+    '-9.33%',
+    '0.189011',
+    '0.187436',
+    '-0.83%',
+    '123964',
+    '123704',
+    '2725402',
+    '35088',
+    '2690314',
+    '97421840',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k47',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+K47_DOC_TOKENS = K47_CORE_TOKENS
+
+
 K21_LIVE_STALE_PATTERNS = (
     (
         re.compile(r"(?i)\bthe current tier is `talma_k20`"),
@@ -3817,6 +3958,7 @@ def main():
             require_tokens(label, text, K44_DOC_TOKENS)
             require_tokens(label, text, K45_DOC_TOKENS)
             require_tokens(label, text, K46_DOC_TOKENS)
+            require_tokens(label, text, K47_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3841,6 +3983,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K44_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K45_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K46_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K47_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3935,6 +4078,7 @@ def main():
         f"k44_doc_tokens={len(K44_DOC_TOKENS)} "
         f"k45_doc_tokens={len(K45_DOC_TOKENS)} "
         f"k46_doc_tokens={len(K46_DOC_TOKENS)} "
+        f"k47_doc_tokens={len(K47_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"
