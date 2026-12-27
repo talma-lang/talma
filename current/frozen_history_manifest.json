@@ -216,8 +216,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "917d66f58c44237d803680cf17b7fbbfe10af469a1222049830bb2d5b751fee7",
-   "size": 100798,
+   "sha256": "d6f27ba349cc011770084255b659650f4c752f3684619787a8d435a66e294b3f",
+   "size": 101196,
    "tokens": [
     "# talma_k29 gate-cost reduction",
     "## k29 CI durations and timeouts",
@@ -997,8 +997,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/LIVE_HEAP_CLASSIFICATION.md",
-   "sha256": "2909783c45f4b38a139f13a800e397f18622c2f161559b4a27f2c1175ca7203a",
-   "size": 185594,
+   "sha256": "e95356ea0d31bd370e4a9d79d820d5fa26ec2f10dca48c6384705dbaa6d90457",
+   "size": 185992,
    "tokens": [
     "# talma_k23 live-heap classification and root-drop readiness ledger",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -1769,8 +1769,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/MULTI_COMPILE_BASELINE.md",
-   "sha256": "c507104fdf83f7d78c49bd9637a01899beeb02fd5001d8d9327a60fdd1a9fe16",
-   "size": 126651,
+   "sha256": "0c26777698af0bccde97c5ee6568c90a5f6b5cbe1cc76674e4318a2172f7bb0f",
+   "size": 127049,
    "tokens": [
     "# Multi-compile steady-state baseline",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -2651,8 +2651,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/OWNERSHIP_RELEASE.md",
-   "sha256": "37b6a6f330904337fa0158d5e321181914645b04f1a76efadfc62078b4d0614b",
-   "size": 304759,
+   "sha256": "1b80fc0001705ff87b1577596ba7bfebbe44f58ebaf94d68e2ac1726eb12f6a2",
+   "size": 305157,
    "tokens": [
     "# talma_k20 candidate 1 ownership release record",
     "# talma_k21 output and source-buffer release record",
