@@ -17,5 +17,6 @@ python3 -B "$REPO/current/test/historical_evidence_policy.py" --root "$REPO" "$@
 python3 -B "$REPO/current/test/gate_cost_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/current_tier_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/frozen_history_audit.py" --root "$REPO" "$@"
+python3 -B "$REPO/current/test/layout_policy.py" --root "$REPO" "$@"
 python3 -B "$REPO/current/test/gate_policy_suite.py" --root "$REPO" "$@"
 python3 -B "$REPO/tools/root_hygiene.py" --root "$REPO" "$@"

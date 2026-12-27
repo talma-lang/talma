@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k52 tier.
+"""Static compiler benchmark record policy checker for the talma_k53 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -8,7 +8,7 @@ files (not mutable current/); the current parent k8 and child k9 seed facts;
 the k9 changed compiler source allowlist and unchanged compiler sources against
 retained tiers/talma_k8; current/COMPILER_BENCHMARK.md parent seed, child
 seed/source facts, self-compile and six scaling delta rows, 10% margin, and no
-numeric timing threshold; and the talma_k52 immediate-parent compiler benchmark
+numeric timing threshold; and the talma_k53 immediate-parent compiler benchmark
 policy in copy-identity mode (this tier) or numeric mode (future
 compiler-changing tiers) across current/COMPILER_BENCHMARK_PARENT.md and
 current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md.
@@ -972,9 +972,9 @@ THRESHOLD_PATTERNS = (
     re.compile(r"(?i)\b(?:timing|wall-clock)\s+(?:threshold|pass/fail)\s*(?:is|:)\s*\d"),
 )
 
-EXPECTED_PARENT_TIER = "talma_k51"
+EXPECTED_PARENT_TIER = "talma_k52"
 EXPECTED_PARENT_FILE_COUNT = 94
-EXPECTED_CURRENT_FILE_COUNT = 94
+EXPECTED_CURRENT_FILE_COUNT = 95
 PARENT_RECORD_REL = "current/COMPILER_BENCHMARK_PARENT.md"
 PARENT_EVIDENCE_REL = "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
 NUMERIC_DELTA_LABELS = (
@@ -1260,11 +1260,36 @@ def validate_numeric_evidence_record(evidence_text, expected_parent_tier,
         ip_fail("immediate-parent evidence missing variance/layout note")
     layout_body = layout_part[1]
     layout = parse_key_values(layout_body)
-    for key in ("seed_size_delta_bytes", "compiler_text_size_delta_bytes"):
+    for key in (
+        "seed_size_delta_bytes", "compiler_text_size_delta_bytes",
+        "layout_address_shift_bytes", "layout_variants",
+        "layout_wall_spread_percent", "layout_cycles_spread_percent",
+        "layout_seed_delta_bytes", "layout_text_delta_bytes",
+    ):
         require_numeric_field("immediate-parent variance/layout note", layout, key)
-    for key in ("layout_sensitivity", "instrument_limits"):
+    require_kv(
+        "immediate-parent variance/layout note", layout, "layout_method",
+        "padding-function insertion",
+    )
+    for key in (
+        "layout_output_equality", "layout_instructions_note",
+        "layout_sensitivity", "layout_instrument_limits", "instrument_limits",
+    ):
         require_nonempty_field("immediate-parent variance/layout note", layout, key)
-    for token in ("layout sensitivity", "instrument limits", "variance"):
+    if float(layout["layout_address_shift_bytes"]) < 64.0:
+        ip_fail(
+            "immediate-parent variance/layout note layout_address_shift_bytes is below 64: "
+            f"{layout['layout_address_shift_bytes']}"
+        )
+    if float(layout["layout_variants"]) < 5.0:
+        ip_fail(
+            "immediate-parent variance/layout note layout_variants is fewer than 5: "
+            f"{layout['layout_variants']}"
+        )
+    for token in (
+        "layout sensitivity", "instrument limits", "variance",
+        "padding-function insertion", "byte-identical",
+    ):
         if token not in layout_body:
             ip_fail(f"immediate-parent variance/layout note missing token: {token}")
 
@@ -1794,6 +1819,117 @@ K52_CORE_TOKENS = (
     'BENCHMARKS.md',
     'README.md',
 )
+K53_CORE_TOKENS = (
+    'talma_k53',
+    'record-only layout-policy tier',
+    'tiers/talma_k52/',
+    'copy identity 94/94',
+    '94 pinned sha256 rows',
+    '106 retained tiers',
+    '94 files',
+    '95 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K53a',
+    'K52a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k52/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k52',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'layout-sensitivity policy',
+    'current/test/layout_policy.py',
+    'LAYOUT POLICY OK',
+    'layout_method=',
+    'layout_address_shift_bytes=',
+    'layout_variants=',
+    'layout_output_equality=',
+    'layout_instructions_note=',
+    'layout_wall_spread_percent=',
+    'layout_cycles_spread_percent=',
+    'layout_seed_delta_bytes=',
+    'layout_text_delta_bytes=',
+    'layout_instrument_limits=',
+    'layout padding-function insertion',
+    'strict child-below-parent',
+    '10% non-free margin',
+    '10% scaling margin',
+    'k14 record checks',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
 
 
 def build_numeric_parent_text(parent_tier, parent_size, parent_sha,
@@ -1966,7 +2102,17 @@ def build_numeric_evidence_text(parent_tier, parent_size, parent_sha,
             "",
             "seed_size_delta_bytes=31772",
             "compiler_text_size_delta_bytes=0",
+            "layout_method=padding-function insertion",
+            "layout_address_shift_bytes=408",
+            "layout_variants=6",
+            "layout_output_equality=byte-identical",
+            "layout_instructions_note=instructions:u constant within repeat spread",
+            "layout_wall_spread_percent=4.03",
+            "layout_cycles_spread_percent=6.24",
+            "layout_seed_delta_bytes=31772",
+            "layout_text_delta_bytes=0",
             "layout_sensitivity=layout sensitivity is recorded with seed and .text deltas",
+            "layout_instrument_limits=time.perf_counter process lifecycle, one warm-up; variance is recorded and instrument limits exclude kernel time",
             "instrument_limits=time.perf_counter process lifecycle, one warm-up; variance is recorded and instrument limits exclude kernel time",
             "",
         ]
@@ -2024,7 +2170,7 @@ def self_test(root):
 
     expect_ip(
         "copy_identity_wrong_parent_tier", record_text,
-        evidence_text.replace("immediate_parent_tier=talma_k51", "immediate_parent_tier=talma_k50"),
+        evidence_text.replace("immediate_parent_tier=talma_k52", "immediate_parent_tier=talma_k51"),
         True, True, "immediate_parent_tier differs",
     )
     expect_ip(
@@ -2061,7 +2207,7 @@ def self_test(root):
     )
     expect_ip(
         "numeric_wrong_parent_tier", numeric_parent,
-        numeric_evidence.replace("immediate_parent_tier=talma_k51", "immediate_parent_tier=talma_k50"),
+        numeric_evidence.replace("immediate_parent_tier=talma_k52", "immediate_parent_tier=talma_k51"),
         False, False, "immediate_parent_tier differs",
     )
     expect_ip(
@@ -2120,6 +2266,41 @@ def self_test(root):
             child_sha, layout_missing=True,
         ),
         False, False, "variance/layout note",
+    )
+    expect_ip(
+        "numeric_missing_layout_method", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+        ).replace("layout_method=padding-function insertion", "layout_method=function-order permutation"),
+        False, False, "layout_method",
+    )
+    expect_ip(
+        "numeric_invalid_layout_address_shift", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+        ).replace("layout_address_shift_bytes=408", "layout_address_shift_bytes=abc"),
+        False, False, "layout_address_shift_bytes",
+    )
+    expect_ip(
+        "numeric_below_64_layout_address_shift", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+        ).replace("layout_address_shift_bytes=408", "layout_address_shift_bytes=32"),
+        False, False, "below 64",
+    )
+    expect_ip(
+        "numeric_invalid_layout_wall_spread", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+        ).replace("layout_wall_spread_percent=4.03", "layout_wall_spread_percent=abc"),
+        False, False, "layout_wall_spread_percent",
+    )
+    expect_ip(
+        "numeric_missing_layout_output_equality", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+        ).replace("layout_output_equality=byte-identical", "layout_output_equality="),
+        False, False, "layout_output_equality",
     )
     # Missing evidence record arm in a temporary tree.
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-compbench-selftest-"))
@@ -2750,6 +2931,9 @@ def main():
     for token in K52_CORE_TOKENS:
         if token not in cur_record_text and token not in progress:
             fail(f"k52 compiler benchmark record missing token: {token}")
+    for token in K53_CORE_TOKENS:
+        if token not in cur_record_text and token not in progress:
+            fail(f"k53 compiler benchmark record missing token: {token}")
 
     try:
         immediate = check_immediate_parent(root)
@@ -2768,7 +2952,7 @@ def main():
         f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
         f"changed_sources={len(CHANGED_SOURCES)} "
         f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
-        f"fixture_rows={len(FIXTURE_ROWS)} k51_tokens={len(K51_CORE_TOKENS)} k52_tokens={len(K52_CORE_TOKENS)} "
+        f"fixture_rows={len(FIXTURE_ROWS)} k51_tokens={len(K51_CORE_TOKENS)} k52_tokens={len(K52_CORE_TOKENS)} k53_tokens={len(K53_CORE_TOKENS)} "
         f"immediate_parent_mode={immediate['mode']} "
         f"immediate_parent_sources_identical={immediate['identical']}/19 "
         f"immediate_parent_changed_sources={immediate['changed']}"

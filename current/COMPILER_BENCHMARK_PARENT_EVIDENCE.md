@@ -1,8 +1,8 @@
 # Compiler benchmark immediate-parent evidence
 
 record_mode=copy-identity
-immediate_parent_tier=talma_k51
-parent_seed_path=tiers/talma_k51/frozen.clif
+immediate_parent_tier=talma_k52
+parent_seed_path=tiers/talma_k52/frozen.clif
 child_seed_path=current/frozen.clif
 parent_seed_size=1535983
 parent_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641
@@ -22,10 +22,10 @@ no_ci_timing_assertion=yes
 no_live_timing_run=yes
 
 Copy-identity evidence: `current/COMPILER_BENCHMARK.md` is byte-identical to
-`tiers/talma_k51/COMPILER_BENCHMARK.md`, all 19 compiler source files and
-`current/frozen.clif` are byte-identical to `tiers/talma_k51/`, and the
+`tiers/talma_k52/COMPILER_BENCHMARK.md`, all 19 compiler source files and
+`current/frozen.clif` are byte-identical to `tiers/talma_k52/`, and the
 immediate-parent delta is `0 (derived by copy identity)`. No timing run is
-required or recorded for this gate-cost tier.
+required or recorded for this layout-policy tier.
 
 The numeric mode evidence requirements for future compiler-changing tiers are
 at least three independent same-session `run.sh` parent-vs-child runs with all
@@ -51,7 +51,7 @@ not robust); k49 report `-0.07%` with retrospective median `-0.54%` and mean
 `-0.28%` negative; k50 failed strict. Retrospective measurement limits are the
 current host/session, both compilers compiling the child source/lib, 21
 alternating pairs, one warm-up, and no quiet-host gating or layout control.
-This gate-cost tier's own immediate-parent delta is derived `0` by copy
+This layout-policy tier's own immediate-parent delta is derived `0` by copy
 identity, and the immediate-parent rule applies to all future compiler-changing
 tiers. The historical audit is recorded here without rewriting historical tiers
 or claiming a tradeoff.
