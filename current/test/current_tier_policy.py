@@ -438,7 +438,7 @@ K44_RECORD_TOKENS = (
     'candidate 2 slice 2', 'non-escaping transient builders', 'escape analysis',
     'explicitly deferred', 'remaining-debt note',
     'candidate 3 root-drop implementation has not started',
-    'no process-exit registry or arena', 'no workload rerun in k44',
+    'no process-exit registry or arena', 'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
     'k31 workload record preserved',
 )
 

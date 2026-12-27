@@ -307,9 +307,6 @@ def check_fill_invariants(clif_text, func_name="fillGo"):
         return diags
     acc_init = jargs[3]
     init_ops = dependency_ops(defs0, acc_init)
-    if entry_index_vid not in defs0 and entry_index_vid not in [
-            op for v in defs0 for op in defs0[v][1]]:
-        pass
     if "imul" not in init_ops or not any(
             entry_index_vid in defs0[v][1] for v in defs0
             if defs0[v][0] == "imul"):

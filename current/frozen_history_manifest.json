@@ -951,8 +951,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/LIVE_HEAP_CLASSIFICATION.md",
-   "sha256": "ef47b56f481ad949fe919ea2cacc547a69f4f24eeb015fe227b232e790d424e3",
-   "size": 175399,
+   "sha256": "02bbf6cb02f9cd2390513512ba0fc6893328f93473766912737f214294f6ff94",
+   "size": 175501,
    "tokens": [
     "# talma_k23 live-heap classification and root-drop readiness ledger",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -1677,8 +1677,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/MULTI_COMPILE_BASELINE.md",
-   "sha256": "76f7d82fa474fc528ad83f4f7e4a63bde04c48cd09158cc3e661c1a1a0b2a79f",
-   "size": 116456,
+   "sha256": "90a84fca45997e9e6fbb65146a271d5ba323862e87d3bfbc85626d089696b834",
+   "size": 116558,
    "tokens": [
     "# Multi-compile steady-state baseline",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -2524,8 +2524,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/OWNERSHIP_RELEASE.md",
-   "sha256": "f8a87f7428d2bb239eb695189f4b3b2c415fe63b3759ba09facfe24409e435c8",
-   "size": 294564,
+   "sha256": "cf78aacfef401792f28336760671568381fd755247db3b07e572b5567457755b",
+   "size": 294666,
    "tokens": [
     "# talma_k20 candidate 1 ownership release record",
     "# talma_k21 output and source-buffer release record",

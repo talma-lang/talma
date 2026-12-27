@@ -195,7 +195,7 @@ FAULTS = (
     ("docs_k44", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "L2 byte-induction fill peephole", "L2 byte-induction fill X")),
     ("findings_k44", "FINDINGS POLICY FAIL:", lambda t: replace_text(
-        t, "docs/FINDINGS.md", "no workload rerun in k44", "no workload X")),
+        t, "docs/FINDINGS.md", "no committed workload record rewrite in k44", "no committed workload record rewrite in kX")),
     ("gate_cost_k44", "GATE COST POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_COST.md", "k44_no_timing_threshold", "k44_old")),
     ("historical_k44", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(

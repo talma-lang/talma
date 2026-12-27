@@ -923,7 +923,7 @@ K44_CORE_TOKENS = (
     'remaining-debt note',
     'candidate 3 root-drop implementation has not started',
     'no process-exit registry or arena',
-    'no workload rerun in k44',
+    'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
     'k31 workload record preserved',
 )
 
