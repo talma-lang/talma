@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k45 tier.
+"""Static documentation policy checker for the talma_k46 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k45"
-README_RETAINED_TIER_COUNT = 98
+README_CURRENT_TIER = "talma_k46"
+README_RETAINED_TIER_COUNT = 99
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -3338,6 +3338,154 @@ K45_CORE_TOKENS = (
     'no CI timing assertion',
 )
 K45_DOC_TOKENS = K45_CORE_TOKENS
+K46_CORE_TOKENS = (
+    'talma_k46',
+    'T-W3 append-copy unroll peephole',
+    'append-copy unroll peephole',
+    'tiers/talma_k45/',
+    'copy identity 89/89',
+    '89 pinned sha256 rows',
+    '99 retained tiers',
+    '90 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_digit_append.py',
+    'K46 T-W3 DIGIT-APPEND OK',
+    'B-DIGIT-APPEND-LOWERING',
+    'K46a',
+    'K45a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 constant-divisor strength reduction',
+    'candidate 2 shared quotient/remainder',
+    'candidate 3 append-copy unroll',
+    'rejected',
+    'selected',
+    'no measurable gain',
+    'already strength-reduced by Cranelift',
+    'already merged by Cranelift GVN',
+    '8 byte lanes',
+    'no word-size read',
+    'no out-of-bounds read',
+    'empty',
+    'one-byte',
+    'embedded-escape',
+    'long',
+    'non-NUL',
+    'INT64_MIN',
+    'INT64_MAX',
+    '0.140971',
+    '0.124945',
+    '-11.37%',
+    '0.139005',
+    '0.123478',
+    '-11.17%',
+    '3,172,584,692',
+    '2,943,784,665',
+    '742,960,209',
+    '656,172,619',
+    '29,379',
+    '30,934',
+    '+1,555',
+    '631',
+    '2,186',
+    '6,087',
+    '6,287',
+    '+200',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    '1.77x',
+    '2.49x',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207853',
+    '0.188251',
+    '-9.43%',
+    '126332',
+    '120452',
+    '2663086',
+    '2651623',
+    '55',
+    '34517',
+    'self-compile free',
+    '2663031',
+    '2617106',
+    '95133680',
+    '95085944',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    '0.191173',
+    '0.188135',
+    '-1.59%',
+    '120216',
+    '120100',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k46',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+K46_DOC_TOKENS = K46_CORE_TOKENS
 
 K21_LIVE_STALE_PATTERNS = (
     (
@@ -3668,6 +3816,7 @@ def main():
             require_tokens(label, text, K43_DOC_TOKENS)
             require_tokens(label, text, K44_DOC_TOKENS)
             require_tokens(label, text, K45_DOC_TOKENS)
+            require_tokens(label, text, K46_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3691,6 +3840,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K43_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K44_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K45_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K46_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3784,6 +3934,7 @@ def main():
         f"k43_doc_tokens={len(K43_DOC_TOKENS)} "
         f"k44_doc_tokens={len(K44_DOC_TOKENS)} "
         f"k45_doc_tokens={len(K45_DOC_TOKENS)} "
+        f"k46_doc_tokens={len(K46_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

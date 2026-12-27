@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k45 gate architecture and growth rule."""
+"""Static policy checker for the talma_k46 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -41,6 +41,23 @@ RETIRED_TEST_FILES = (
     "k44_release.py", "k44_release_policy.py",
     "k45_release.py", "k45_release_policy.py",
 )
+K46_CONTROL_SPREAD_TOKENS = (
+    'parent_control_spread_kib=420 child_control_spread_kib=324',
+    'tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324',
+    'same-tree rerun evidence: spread 384 and 164 KiB',
+    'identical deterministic series',
+    'implementer observed samples: 300/452, 272/368, 460, 148, 268',
+    'Exact equality on these two fields is not a deterministic invariant',
+    'correction is independent of the T-W3 lowering candidate',
+    'numeric presence in gate and validator',
+    'FIXED line missing or non-numeric parent_control_spread_kib',
+    'missing_control_spread and nonnumeric_control_spread',
+    'k42faults count 9 -> 11',
+    'peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed',
+    'all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates',
+    'no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts',
+)
+
 ARCH_TOKENS = (
     "## Three layers",
     "## Retired-arm coverage policy",
@@ -74,8 +91,11 @@ ARCH_TOKENS = (
     "K43a",
     "K44a",
     "K45a",
+    "K46a",
     "L4 STOP record and json_filter profiling tier",
     "json_filter profiling tier",
+    "T-W3 append-copy unroll peephole",
+    "B-DIGIT-APPEND-LOWERING",
     "no new B-* step",
     "B-STORED-RECORDS",
     "B-LOADER-ALLOC-RECORDS",
@@ -101,6 +121,7 @@ ARCH_TOKENS = (
     "96 retained tiers",
     "97 retained tiers",
     "98 retained tiers",
+    "99 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -129,6 +150,9 @@ def check_arch_text(text):
     for token in ARCH_TOKENS:
         if token.lower() not in lowered:
             fail(f"GATE_ARCHITECTURE missing required token: {token}")
+    for token in K46_CONTROL_SPREAD_TOKENS:
+        if token not in text:
+            fail(f"GATE_ARCHITECTURE missing k46 control-spread token: {token}")
 
 
 def check_check_step_text(text):
@@ -137,12 +161,13 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 45:
+        if number < 46:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K45a)',
+        'step "(K46a)',
+        'step "(B-DIGIT-APPEND-LOWERING)',
         'step "(B-BYTE-INDUCTION-FILL)',
         'step "(B-STORED-RECORDS)',
         'step "(B-LOADER-ALLOC-RECORDS)',
@@ -233,7 +258,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:

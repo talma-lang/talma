@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k45 tier.
+"""Static compiler benchmark record policy checker for the talma_k46 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -124,6 +124,154 @@ CURRENT_RECORD_REQUIRED_TOKENS = (
     "| modules K=40 per=25 median (s) |",
 )
 
+K46_CORE_TOKENS = (
+    'talma_k46',
+    'T-W3 append-copy unroll peephole',
+    'append-copy unroll peephole',
+    'tiers/talma_k45/',
+    'copy identity 89/89',
+    '89 pinned sha256 rows',
+    '99 retained tiers',
+    '90 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_digit_append.py',
+    'K46 T-W3 DIGIT-APPEND OK',
+    'B-DIGIT-APPEND-LOWERING',
+    'K46a',
+    'K45a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 constant-divisor strength reduction',
+    'candidate 2 shared quotient/remainder',
+    'candidate 3 append-copy unroll',
+    'rejected',
+    'selected',
+    'no measurable gain',
+    'already strength-reduced by Cranelift',
+    'already merged by Cranelift GVN',
+    '8 byte lanes',
+    'no word-size read',
+    'no out-of-bounds read',
+    'empty',
+    'one-byte',
+    'embedded-escape',
+    'long',
+    'non-NUL',
+    'INT64_MIN',
+    'INT64_MAX',
+    '0.140971',
+    '0.124945',
+    '-11.37%',
+    '0.139005',
+    '0.123478',
+    '-11.17%',
+    '3,172,584,692',
+    '2,943,784,665',
+    '742,960,209',
+    '656,172,619',
+    '29,379',
+    '30,934',
+    '+1,555',
+    '631',
+    '2,186',
+    '6,087',
+    '6,287',
+    '+200',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    '1.77x',
+    '2.49x',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207853',
+    '0.188251',
+    '-9.43%',
+    '126332',
+    '120452',
+    '2663086',
+    '2651623',
+    '55',
+    '34517',
+    'self-compile free',
+    '2663031',
+    '2617106',
+    '95133680',
+    '95085944',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    '0.191173',
+    '0.188135',
+    '-1.59%',
+    '120216',
+    '120100',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k46',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+
 CHANGED_SOURCES = {
     "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
     "lib/cmp/loader.talma": "711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc",
@@ -132,12 +280,12 @@ CHANGED_SOURCES = {
     "lib/cmp/rc.talma": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
     "lib/cmp/borrow.talma": "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
     "lib/cmp/reuse.talma": "4c12e60900233c938610f3a33ba58bb59954a4dba221887b68ddc63786235f56",
-    "lib/cmp/emit.talma": "1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc",
+    "lib/cmp/emit.talma": "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99",
 }
 PARENT_SEED_SIZE = 1338739
 PARENT_SEED_SHA = "032c45b862de2a29ee787edf7975baf0cf133d81f6267cbdb6aa03d2556c3337"
-CURRENT_SEED_SIZE = 1408892
-CURRENT_SEED_SHA = "6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70"
+CURRENT_SEED_SIZE = 1439400
+CURRENT_SEED_SHA = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35"
 
 FIXTURE_ROWS = (
     "| single M=250 | 250 |", "| single M=500 | 500 |",
@@ -408,7 +556,7 @@ def main():
     if current_seed_sha == parent_seed_sha:
         fail("current/frozen.clif equals the retained parent k14 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k45 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k46 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
@@ -608,20 +756,43 @@ def main():
     if (root / "current" / "frozen.clif").read_bytes() == (k43 / "frozen.clif").read_bytes():
         fail("current/frozen.clif unchanged from k43 seed")
     k45_parent = root / "tiers" / "talma_k44"
+    k45_child = root / "tiers" / "talma_k45"
     k45_changed = set()
     for rel in compiler_rels:
         try:
-            if (root / "current" / rel).read_bytes() != (k45_parent / rel).read_bytes():
+            if (k45_child / rel).read_bytes() != (k45_parent / rel).read_bytes():
                 k45_changed.add(rel)
         except OSError as exc:
             fail(f"cannot compare k45 source identity for {rel}: {exc}")
     if k45_changed:
         fail(f"k45 source changed files: {sorted(k45_changed)}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() != (k45_parent / "frozen.clif").read_bytes():
+        if (k45_child / "frozen.clif").read_bytes() != (k45_parent / "frozen.clif").read_bytes():
             fail("k45 frozen seed differs from tiers/talma_k44/frozen.clif")
     except OSError as exc:
         fail(f"cannot compare k45 seed identity: {exc}")
+    k45_record_frozen = k45_child / "COMPILER_BENCHMARK.md"
+    k44_record_frozen = k45_parent / "COMPILER_BENCHMARK.md"
+    try:
+        if k45_record_frozen.read_bytes() != k44_record_frozen.read_bytes():
+            fail("k45 compiler benchmark record differs from tiers/talma_k44")
+    except OSError as exc:
+        fail(f"cannot compare k45 compiler benchmark record: {exc}")
+    k46_parent = root / "tiers" / "talma_k45"
+    k46_changed = set()
+    for rel in compiler_rels:
+        try:
+            if (root / "current" / rel).read_bytes() != (k46_parent / rel).read_bytes():
+                k46_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k46 source identity for {rel}: {exc}")
+    if k46_changed != {"lib/cmp/emit.talma"}:
+        fail(f"k46 source changed files: {sorted(k46_changed)}")
+    try:
+        if (root / "current" / "frozen.clif").read_bytes() == (k46_parent / "frozen.clif").read_bytes():
+            fail("current/frozen.clif unchanged from tiers/talma_k45/frozen.clif")
+    except OSError as exc:
+        fail(f"cannot compare k46 seed identity: {exc}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -797,8 +968,9 @@ def main():
         if token not in cur_record_text and token not in progress:
             fail(f"k44 compiler benchmark record missing token: {token}")
     k44_record = root / "tiers" / "talma_k44" / "COMPILER_BENCHMARK.md"
+    k45_record = root / "tiers" / "talma_k45" / "COMPILER_BENCHMARK.md"
     try:
-        if cur_record.read_bytes() != k44_record.read_bytes():
+        if k45_record.read_bytes() != k44_record.read_bytes():
             fail("k45 compiler benchmark record differs from tiers/talma_k44")
     except OSError as exc:
         fail(f"cannot compare k45 compiler benchmark record: {exc}")
@@ -813,6 +985,14 @@ def main():
     ):
         if token not in cur_record_text and token not in progress:
             fail(f"k45 compiler benchmark record missing token: {token}")
+    try:
+        if cur_record.read_bytes() == k46_parent.joinpath("COMPILER_BENCHMARK.md").read_bytes():
+            fail("k46 compiler benchmark record unchanged from tiers/talma_k45")
+    except OSError as exc:
+        fail(f"cannot compare k46 compiler benchmark record: {exc}")
+    for token in K46_CORE_TOKENS:
+        if token not in cur_record_text and token not in progress:
+            fail(f"k46 compiler benchmark record missing token: {token}")
 
     print(
         "COMPILER BENCHMARK POLICY OK: "

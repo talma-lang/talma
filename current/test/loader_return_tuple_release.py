@@ -54,8 +54,8 @@ K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24b
 K11_OUTPUT_BYTES = 28336
 PARENT_SEED_SIZE = 1366982
 PARENT_SEED_SHA = "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae"
-CHILD_SEED_SIZE = 1408892
-CHILD_SEED_SHA = '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70'
+CHILD_SEED_SIZE = 1439400
+CHILD_SEED_SHA = '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35'
 CHILD_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 LOADER_SHA = '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
 IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
@@ -85,7 +85,7 @@ IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c035
  'tiers/talma_k41/frozen.clif': 'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df',
  'tiers/talma_k41/lib/cmp/loader.talma': '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
  'tiers/talma_k41/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
- 'current/frozen.clif': '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+ 'current/frozen.clif': '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
  'current/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
  'current/lib/cmp/loader.talma': '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc',
  'current/test/k14_select_probe.talma': 'c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2',
@@ -106,21 +106,9 @@ SELF_SYMS = (
     SYM_EXPORT, SYM_EXTERN, SYM_TABLE, LOADPROG_SYM, SYM_ALLOC, SYM_PAIR,
     SYM_BUILD, SYM_USE, SYM_EXT, SYM_ROOT,
 )
-PARENT_ROWS = (
-    (0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (8267, 132272),
-    (0, 0), (0, 0), (0, 0), (0, 0),
-)
-CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6877, 110032), (0, 0), (0, 0), (0, 0), (0, 0))
-FAULT_SELF_ROWS = {'removed_caller_free': ((0, 0),
-                         (0, 0),
-                         (0, 0),
-                         (1, 32),
-                         (0, 0),
-                         (6877, 110032),
-                         (0, 0),
-                         (0, 0),
-                         (0, 0),
-                         (0, 0))}
+PARENT_ROWS = ((0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (8267, 132272), (0, 0), (0, 0), (0, 0), (0, 0))
+CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7109, 113744), (0, 0), (0, 0), (0, 0), (0, 0))
+FAULT_SELF_ROWS = {'removed_caller_free': ((0, 0), (0, 0), (0, 0), (1, 32), (0, 0), (7109, 113744), (0, 0), (0, 0), (0, 0), (0, 0))}
 FAULT_SELF_DELTAS = {"removed_caller_free": (1, 32)}
 FAULT_CHANGED_ROWS = {"removed_caller_free": {LOADPROG_SYM: (1, 32)}}
 PROBE_PER_CYCLE = (39, 1256)
@@ -164,11 +152,11 @@ K11_FAULT_ROWS = {'removed_caller_free': ((0, 0),
                          (0, 0))}
 K11_FAULT_DELTAS = {'removed_caller_free': (1, 32)}
 K11_FAULT_CHANGED_ROWS = {"removed_caller_free": {LOADPROG_SYM: (1, 32)}}
-EXPECTED_HEAP_LINES = {'child': 'malloc=2595325 free=34105 live=2561220 requested_bytes=93047192 freed_requested_bytes=9061720 '
-          'live_requested_bytes=83985472',
+EXPECTED_HEAP_LINES = {'child': 'malloc=2651623 free=34517 live=2617106 requested_bytes=95085944 freed_requested_bytes=9338624 '
+          'live_requested_bytes=85747320',
  'parent': 'malloc=2515635 free=31868 live=2483767 requested_bytes=90486688 freed_requested_bytes=8992288 '
            'live_requested_bytes=81494400'}
-FAULT_SELF_TOTALS = {'removed_caller_free': 'malloc=2595325 free=34104 live=2561221'}
+FAULT_SELF_TOTALS = {'removed_caller_free': 'malloc=2651623 free=34516 live=2617107'}
 K9_GOOD_TOTALS = ('malloc=56284 free=653 live=55631 requested_bytes=2033864 freed_requested_bytes=245408 '
  'live_requested_bytes=1788456')
 K9_FAULT_TOTALS = ('malloc=56284 free=652 live=55632 requested_bytes=2033864 freed_requested_bytes=245376 '
@@ -1599,8 +1587,8 @@ def validate_report_text(text):
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
         "parent_mlLoadProgram=1/32", "child_mlLoadProgram=0/0",
-        "parent_mlPair=8267/132272", "child_mlPair=6877/110032",
-        "mlLoadProgram_delta=-1/-32", "mlPair_delta=-1390/-22240",
+        "parent_mlPair=8267/132272", "child_mlPair=7109/113744",
+        "mlLoadProgram_delta=-1/-32", "mlPair_delta=-1158/-18528",
         "source_growth_explained=yes",
         "source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms",
         "source_scope=compiler_talma_main_caller_free_only",

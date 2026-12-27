@@ -1,0 +1,12 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "F077 ok")
+(defn main () i32
+  (let (a b) (tuple 7 35)
+    (let (c d) (tuple (iadd a b) (imul a b))
+      (let pair (tuple c d)
+        (let x (getField pair 0)
+          (let y (getField pair 1)
+            (if (iand (icmpEq a 7) (iand (icmpEq b 35) (iand (icmpEq x 42) (icmpEq y 245))))
+                (let _ (write 1 (addrOf ok) 7) 0)
+                1)))))))
