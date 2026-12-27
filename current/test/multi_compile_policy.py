@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k52 tier.
+"""Static and report policy checker for the talma_k53 tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -79,6 +79,7 @@ BASELINE_SECTIONS = (
     "## talma_k50 STOP record and root-cause analysis",
     "## talma_k51 immediate-parent compiler benchmark policy",
     "## talma_k52 gate-cost reduction",
+    "## talma_k53 layout-sensitivity policy tier",
 )
 K40_BASELINE_TOKENS = (
     'talma_k40', 'caller-owned mlLoadProgram return tuple release', 'mlLoadProgram return tuple release',
@@ -1301,6 +1302,117 @@ K52_CORE_TOKENS = (
     'BENCHMARKS.md',
     'README.md',
 )
+K53_CORE_TOKENS = (
+    'talma_k53',
+    'record-only layout-policy tier',
+    'tiers/talma_k52/',
+    'copy identity 94/94',
+    '94 pinned sha256 rows',
+    '106 retained tiers',
+    '94 files',
+    '95 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K53a',
+    'K52a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k52/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k52',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'layout-sensitivity policy',
+    'current/test/layout_policy.py',
+    'LAYOUT POLICY OK',
+    'layout_method=',
+    'layout_address_shift_bytes=',
+    'layout_variants=',
+    'layout_output_equality=',
+    'layout_instructions_note=',
+    'layout_wall_spread_percent=',
+    'layout_cycles_spread_percent=',
+    'layout_seed_delta_bytes=',
+    'layout_text_delta_bytes=',
+    'layout_instrument_limits=',
+    'layout padding-function insertion',
+    'strict child-below-parent',
+    '10% non-free margin',
+    '10% scaling margin',
+    'k14 record checks',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
 
 
 K50_CORE_TOKENS = (
@@ -1492,6 +1604,7 @@ K50_CORE_TOKENS = (
 K50_BASELINE_TOKENS = K50_CORE_TOKENS
 K51_BASELINE_TOKENS = K51_CORE_TOKENS
 K52_BASELINE_TOKENS = K52_CORE_TOKENS
+K53_BASELINE_TOKENS = K53_CORE_TOKENS
 K49_BASELINE_TOKENS = K49_CORE_TOKENS
 K44_BASELINE_TOKENS = K44_CORE_TOKENS
 K43_BASELINE_TOKENS = K43_CORE_TOKENS
@@ -2510,6 +2623,19 @@ def check_k52_static(root):
             fail(f"k52 multi-compile record missing required token: {token}")
 
 
+def check_k53_static(root):
+    baseline = read(root, BASELINE)
+    frozen = root / "tiers" / "talma_k52" / "MULTI_COMPILE_BASELINE.md"
+    try:
+        if baseline.encode("utf-8") == frozen.read_bytes():
+            fail("k53 multi-compile baseline unchanged from tiers/talma_k52")
+    except OSError as exc:
+        fail(f"cannot compare k53 multi-compile baseline: {exc}")
+    for token in K53_BASELINE_TOKENS:
+        if token not in baseline:
+            fail(f"k53 multi-compile record missing required token: {token}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=None)
@@ -2546,6 +2672,7 @@ def main():
     check_k50_static(root)
     check_k51_static(root)
     check_k52_static(root)
+    check_k53_static(root)
     print(
         "MULTI_COMPILE POLICY OK: "
         f"baseline_sections={len(BASELINE_SECTIONS)} "

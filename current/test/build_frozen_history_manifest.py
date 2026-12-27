@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic generator for current/frozen_history_manifest.json for talma_k52.
+"""Deterministic generator for current/frozen_history_manifest.json for talma_k53.
 
 Builds the retained-tier manifest from the repository tree, including every
 file size, mode, executable bit, seed hash, seed chain link, recorded report
@@ -48,7 +48,7 @@ CHAIN_ORDER = (
     "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24",
     "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29",
     "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34",
-    "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41", "talma_k42", "talma_k43", "talma_k44", "talma_k45", "talma_k46", "talma_k47", "talma_k48", "talma_k49", "talma_k50", "talma_k51",
+    "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41", "talma_k42", "talma_k43", "talma_k44", "talma_k45", "talma_k46", "talma_k47", "talma_k48", "talma_k49", "talma_k50", "talma_k51", "talma_k52",
 )
 TOKEN_MARKERS = ("TOKEN", "SECTIONS", "HEADINGS", "TITLE")
 
