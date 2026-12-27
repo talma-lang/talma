@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static pre-application performance milestone policy checker for talma_k51.
+"""Static pre-application performance milestone policy checker for talma_k52.
 
 Checks docs/PERFORMANCE_MILESTONE.md, docs/PERFORMANCE_BASELINE.md,
 docs/PERFORMANCE_PROGRESS.md, the current tier records, the five workload
@@ -1589,6 +1589,104 @@ K51_CORE_TOKENS = (
     '21 alternating pairs',
     'no quiet-host gating or layout control',
     'rule applies to all future compiler-changing tiers',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
+K52_CORE_TOKENS = (
+    'talma_k52',
+    'record-only gate-cost tier',
+    'tiers/talma_k51/',
+    'copy identity 94/94',
+    '94 pinned sha256 rows',
+    '105 retained tiers',
+    '94 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K52a',
+    'K51a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k51/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k51',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'bounded background gate-cost groups',
+    'B-LOADER-PAR-1',
+    'B-LOADER-PAR-2',
+    'K52-BG-SECTIONS',
+    'record-only timing instrumentation',
+    'TALMA_GATE_TIMING_DIR',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
     'OUTCOME T-C3=not met',
     'no target is marked met',
     'T-C3 is not met',
@@ -3245,6 +3343,7 @@ def main():
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K49_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K50_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K51_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, K52_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_MILESTONE.md", milestone, (K19_TARGET,))
     if milestone.count(K19_TARGET) < 2:
         fail("milestone missing revision target wording")
@@ -3284,6 +3383,7 @@ def main():
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K49_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K50_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K51_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_BASELINE.md", baseline, K52_CORE_TOKENS)
     if "No timing value" not in baseline or "pass/fail rule" not in baseline:
         fail("baseline missing no-timing-rule statement")
     if "no performance improvement is claimed" not in baseline.lower():
@@ -3323,6 +3423,7 @@ def main():
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K49_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K50_CORE_TOKENS)
     require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K51_CORE_TOKENS)
+    require_tokens("docs/PERFORMANCE_PROGRESS.md", progress, K52_CORE_TOKENS)
     check_progress_table(progress)
     if "No timing threshold is asserted" not in progress:
         fail("progress missing no-timing-threshold statement")
@@ -3363,6 +3464,7 @@ def main():
         require_tokens(rel, text, K49_CORE_TOKENS)
         require_tokens(rel, text, K50_CORE_TOKENS)
         require_tokens(rel, text, K51_CORE_TOKENS)
+        require_tokens(rel, text, K52_CORE_TOKENS)
     freeze = read(root, "current/FREEZE_READINESS.md")
     pin_lines = [
         line for line in freeze.splitlines()

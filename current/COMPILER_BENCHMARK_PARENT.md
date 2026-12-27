@@ -1,8 +1,8 @@
 # Compiler benchmark immediate-parent record
 
 record_mode=copy-identity
-immediate_parent_tier=talma_k50
-parent_seed_path=tiers/talma_k50/frozen.clif
+immediate_parent_tier=talma_k51
+parent_seed_path=tiers/talma_k51/frozen.clif
 child_seed_path=current/frozen.clif
 parent_seed_size=1535983
 parent_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641
@@ -16,10 +16,10 @@ k14_record_byte_identical=yes
 no_compiler_source_or_seed_change=yes
 immediate_parent_rule=strict child self-compile median below parent for compiler-changing tiers
 
-The `talma_k51` tier is a record-only gate/policy tier: all 19 compiler source
-files and `current/frozen.clif` are byte-identical to `tiers/talma_k50/`, and
+The `talma_k52` tier is a record-only gate-cost tier: all 19 compiler source
+files and `current/frozen.clif` are byte-identical to `tiers/talma_k51/`, and
 `current/COMPILER_BENCHMARK.md` is byte-identical to
-`tiers/talma_k50/COMPILER_BENCHMARK.md`. Copy-identity mode derives the
+`tiers/talma_k51/COMPILER_BENCHMARK.md`. Copy-identity mode derives the
 immediate-parent delta as `0` by copy identity and requires no timing run.
 
 Numeric mode (future compiler-changing tiers) requires

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k51 tier.
+"""Static compiler benchmark record policy checker for the talma_k52 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -8,7 +8,7 @@ files (not mutable current/); the current parent k8 and child k9 seed facts;
 the k9 changed compiler source allowlist and unchanged compiler sources against
 retained tiers/talma_k8; current/COMPILER_BENCHMARK.md parent seed, child
 seed/source facts, self-compile and six scaling delta rows, 10% margin, and no
-numeric timing threshold; and the talma_k51 immediate-parent compiler benchmark
+numeric timing threshold; and the talma_k52 immediate-parent compiler benchmark
 policy in copy-identity mode (this tier) or numeric mode (future
 compiler-changing tiers) across current/COMPILER_BENCHMARK_PARENT.md and
 current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md.
@@ -972,8 +972,8 @@ THRESHOLD_PATTERNS = (
     re.compile(r"(?i)\b(?:timing|wall-clock)\s+(?:threshold|pass/fail)\s*(?:is|:)\s*\d"),
 )
 
-EXPECTED_PARENT_TIER = "talma_k50"
-EXPECTED_PARENT_FILE_COUNT = 92
+EXPECTED_PARENT_TIER = "talma_k51"
+EXPECTED_PARENT_FILE_COUNT = 94
 EXPECTED_CURRENT_FILE_COUNT = 94
 PARENT_RECORD_REL = "current/COMPILER_BENCHMARK_PARENT.md"
 PARENT_EVIDENCE_REL = "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
@@ -1697,6 +1697,104 @@ K51_CORE_TOKENS = (
     'README.md',
 )
 
+K52_CORE_TOKENS = (
+    'talma_k52',
+    'record-only gate-cost tier',
+    'tiers/talma_k51/',
+    'copy identity 94/94',
+    '94 pinned sha256 rows',
+    '105 retained tiers',
+    '94 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K52a',
+    'K51a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k51/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k51',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'bounded background gate-cost groups',
+    'B-LOADER-PAR-1',
+    'B-LOADER-PAR-2',
+    'K52-BG-SECTIONS',
+    'record-only timing instrumentation',
+    'TALMA_GATE_TIMING_DIR',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
 
 def build_numeric_parent_text(parent_tier, parent_size, parent_sha,
                               child_size, child_sha, child_src_sha, *,
@@ -1926,7 +2024,7 @@ def self_test(root):
 
     expect_ip(
         "copy_identity_wrong_parent_tier", record_text,
-        evidence_text.replace("immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49"),
+        evidence_text.replace("immediate_parent_tier=talma_k51", "immediate_parent_tier=talma_k50"),
         True, True, "immediate_parent_tier differs",
     )
     expect_ip(
@@ -1963,7 +2061,7 @@ def self_test(root):
     )
     expect_ip(
         "numeric_wrong_parent_tier", numeric_parent,
-        numeric_evidence.replace("immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49"),
+        numeric_evidence.replace("immediate_parent_tier=talma_k51", "immediate_parent_tier=talma_k50"),
         False, False, "immediate_parent_tier differs",
     )
     expect_ip(
@@ -2649,6 +2747,9 @@ def main():
     for token in K51_CORE_TOKENS:
         if token not in cur_record_text and token not in progress:
             fail(f"k51 compiler benchmark record missing token: {token}")
+    for token in K52_CORE_TOKENS:
+        if token not in cur_record_text and token not in progress:
+            fail(f"k52 compiler benchmark record missing token: {token}")
 
     try:
         immediate = check_immediate_parent(root)
@@ -2667,7 +2768,7 @@ def main():
         f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
         f"changed_sources={len(CHANGED_SOURCES)} "
         f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
-        f"fixture_rows={len(FIXTURE_ROWS)} k51_tokens={len(K51_CORE_TOKENS)} "
+        f"fixture_rows={len(FIXTURE_ROWS)} k51_tokens={len(K51_CORE_TOKENS)} k52_tokens={len(K52_CORE_TOKENS)} "
         f"immediate_parent_mode={immediate['mode']} "
         f"immediate_parent_sources_identical={immediate['identical']}/19 "
         f"immediate_parent_changed_sources={immediate['changed']}"

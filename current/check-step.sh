@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# talma_k51 active gate: current behavioral regression suite, current-tier certification,
+# talma_k52 active gate: current behavioral regression suite, current-tier certification,
 # frozen-history manifest audit, and consolidated live policy suite.
 # Historical per-tier K1a-K38d arms are retired; their replacements are recorded in
 # current/GATE_ARCHITECTURE.md and their frozen scripts remain in the retained tiers.
@@ -419,8 +419,21 @@ frozen_tree_self_emit() { # $1=key $2=lib $3=src $4=out
   cp "$cache" "$out"
 }
 
-step() { printf '  %-50s' "$1"; }
-ok()   { printf '\033[32mok\033[0m\n'; }
+step() {
+  printf '  %-50s' "$1"
+  if [ -n "${TALMA_GATE_TIMING_DIR:-}" ]; then
+    mkdir -p "$TALMA_GATE_TIMING_DIR"
+    __k52_step_label=$1
+    __k52_step_t0=$(date +%s.%N)
+  fi
+}
+ok()   {
+  printf '\033[32mok\033[0m\n'
+  if [ -n "${TALMA_GATE_TIMING_DIR:-}" ]; then
+    __k52_step_t1=$(date +%s.%N)
+    printf '%s\t%s\t%s\n' "$__k52_step_label" "$__k52_step_t0" "$__k52_step_t1" >> "$TALMA_GATE_TIMING_DIR/steps.tsv"
+  fi
+}
 fail() { printf '\033[31mFAIL\033[0m\n'; echo "$1" >&2; exit 1; }
 info() { printf '\033[33m%s\033[0m\n' "$1"; }
 
@@ -563,6 +576,91 @@ tier_seed_check() { # $1=seed path $2=expected size $3=expected sha
   fi
   return 0
 }
+
+k37_par_job() { ( cd "$REPO" && python3 -B current/test/loader_stored_records_release.py --root "$PWD" --out "$SCRATCH/k37_release.txt" ); }
+k38_par_job() { ( cd "$REPO" && python3 -B current/test/loader_alloc_records_release.py --root "$PWD" --out "$SCRATCH/k38_release.txt" ); }
+k40_par_job() { ( cd "$REPO" && python3 -B current/test/loader_return_tuple_release.py --root "$PWD" --out "$SCRATCH/k40_release.txt" ); }
+k41_par_job() { ( cd "$REPO" && python3 -B current/test/loader_local_pairs_release.py --root "$PWD" --out "$SCRATCH/k41_release.txt" ); }
+k42_par_job() { ( cd "$REPO" && python3 -B current/test/loader_root_pairs_release.py --root "$PWD" --out "$SCRATCH/k42_release.txt" ); }
+k43_par_job() { ( cd "$REPO" && python3 -B current/test/loader_context_lists_release.py --root "$PWD" --out "$SCRATCH/k43_release.txt" ); }
+k52_policy_suite_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/gate_policy_suite.py" --root "$REPO" > "$SCRATCH/policy_suite.out" 2>&1
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/policy_suite.rc"
+  return "$rc"
+}
+k52_k44_fill_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/byte_induction_fill.py" --root "$REPO" --out "$SCRATCH/k44_fill.txt" > "$SCRATCH/k44_fill.out" 2> "$SCRATCH/k44_fill.err"
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/k44_fill.rc"
+  return "$rc"
+}
+k52_k46_digit_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/t_w3_digit_append.py" --root "$REPO" --out "$SCRATCH/k46_digit_append.txt" > "$SCRATCH/k46_digit_append.out" 2> "$SCRATCH/k46_digit_append.err"
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/k46_digit_append.rc"
+  return "$rc"
+}
+k52_k47_parse_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/t_w3_parse_lowering.py" --root "$REPO" --out "$SCRATCH/k47_parse.txt" > "$SCRATCH/k47_parse.out" 2> "$SCRATCH/k47_parse.err"
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/k47_parse.rc"
+  return "$rc"
+}
+k52_k49_combined_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/t_w3_combined_lowering.py" --root "$REPO" --out "$SCRATCH/k49_combined.txt" > "$SCRATCH/k49_combined.out" 2> "$SCRATCH/k49_combined.err"
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/k49_combined.rc"
+  return "$rc"
+}
+(
+  export TALMA_HEAP_CACHE_DIR="$SCRATCH/k52_loader_heap_cache"
+  export TALMA_MC_CACHE_DIR="$SCRATCH/k52_loader_mc_cache"
+  k52_bg_rc=0
+  if ( run_bounded_parallel_group "B-LOADER-PAR-1" k37:k37_par_job k38:k38_par_job k40:k40_par_job > "$SCRATCH/b_loader_par1_replay.out" 2> "$SCRATCH/b_loader_par1_replay.err" ); then
+    :
+  else
+    printf '1\n' > "$SCRATCH/b_loader_groups.failed"
+    k52_bg_rc=1
+  fi
+  if [ "$k52_bg_rc" -eq 0 ]; then
+    if ( run_bounded_parallel_group "B-LOADER-PAR-2" k41:k41_par_job k42:k42_par_job k43:k43_par_job > "$SCRATCH/b_loader_par2_replay.out" 2> "$SCRATCH/b_loader_par2_replay.err" ); then
+      :
+    else
+      printf '2\n' > "$SCRATCH/b_loader_groups.failed"
+      k52_bg_rc=1
+    fi
+  fi
+  printf '%s\n' "$k52_bg_rc" > "$SCRATCH/b_loader_groups.rc"
+  exit "$k52_bg_rc"
+) &
+k52_loader_pid=$!
+(
+  k52_bg_rc=0
+  if ( run_bounded_parallel_group "K52-BG-SECTIONS" p1:k52_policy_suite_job k44:k52_k44_fill_job k46:k52_k46_digit_job k47:k52_k47_parse_job k49:k52_k49_combined_job > "$SCRATCH/k52_sections_replay.out" 2> "$SCRATCH/k52_sections_replay.err" ); then
+    :
+  else
+    k52_bg_rc=$?
+  fi
+  printf '%s\n' "$k52_bg_rc" > "$SCRATCH/k52_sections.rc"
+  exit "$k52_bg_rc"
+) &
+k52_sections_pid=$!
 
 echo "talma_k16 step check (ownership temporary closure extension: bootstrap from talma_k14/frozen.clif)"
 
@@ -27632,13 +27730,14 @@ export TALMA_HEAP_CACHE_DIR="$SCRATCH/heap_cache"
 export TALMA_MC_CACHE_DIR="$SCRATCH/mc_cache"
 step "(B-HEAP-MC-BASELINE) fresh before/after multi-compile and heap-attribution runs, deterministic counts, Valgrind, report fault arms"
 # K20c parallel independent measurements (results deterministic; assertions unchanged).
-( set +e; ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --out "$SCRATCH/k20c_mc_before.txt" ) > "$SCRATCH/k20c_mc_before.stdout" 2> "$SCRATCH/k20c_mc_before.err"; echo $? > "$SCRATCH/k20c_mc_before.rc" ) &
-( set +e; ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --out "$SCRATCH/k20c_mc_after.txt" ) > "$SCRATCH/k20c_mc_after.stdout" 2> "$SCRATCH/k20c_mc_after.err"; echo $? > "$SCRATCH/k20c_mc_after.rc" ) &
-( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --source tiers/talma_k19/src/compiler.talma --out "$SCRATCH/k20c_heap_before.txt" ) > "$SCRATCH/k20c_heap_before.stdout" 2> "$SCRATCH/k20c_heap_before.err"; echo $? > "$SCRATCH/k20c_heap_before.rc" ) &
-( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_after.txt" ) > "$SCRATCH/k20c_heap_after.stdout" 2> "$SCRATCH/k20c_heap_after.err"; echo $? > "$SCRATCH/k20c_heap_after.rc" ) &
-( set +e; ( cd "$REPO" && TALMA_HEAP_CACHE_DIR= python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_after2.txt" ) > /dev/null 2> "$SCRATCH/k20c_heap_after2.err"; echo $? > "$SCRATCH/k20c_heap_after2.rc" ) &
-( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k24/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_x1.txt" ) > "$SCRATCH/k20c_heap_x1.stdout" 2> "$SCRATCH/k20c_heap_x1.err"; echo $? > "$SCRATCH/k20c_heap_x1.rc" ) &
-wait
+k20c_pids=()
+( set +e; ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --out "$SCRATCH/k20c_mc_before.txt" ) > "$SCRATCH/k20c_mc_before.stdout" 2> "$SCRATCH/k20c_mc_before.err"; echo $? > "$SCRATCH/k20c_mc_before.rc" ) & k20c_pids+=("$!")
+( set +e; ( cd "$REPO" && python3 -B current/test/multi_compile.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --out "$SCRATCH/k20c_mc_after.txt" ) > "$SCRATCH/k20c_mc_after.stdout" 2> "$SCRATCH/k20c_mc_after.err"; echo $? > "$SCRATCH/k20c_mc_after.rc" ) & k20c_pids+=("$!")
+( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k19/frozen.clif --lib tiers/talma_k19/lib --source tiers/talma_k19/src/compiler.talma --out "$SCRATCH/k20c_heap_before.txt" ) > "$SCRATCH/k20c_heap_before.stdout" 2> "$SCRATCH/k20c_heap_before.err"; echo $? > "$SCRATCH/k20c_heap_before.rc" ) & k20c_pids+=("$!")
+( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_after.txt" ) > "$SCRATCH/k20c_heap_after.stdout" 2> "$SCRATCH/k20c_heap_after.err"; echo $? > "$SCRATCH/k20c_heap_after.rc" ) & k20c_pids+=("$!")
+( set +e; ( cd "$REPO" && TALMA_HEAP_CACHE_DIR= python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k20/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_after2.txt" ) > /dev/null 2> "$SCRATCH/k20c_heap_after2.err"; echo $? > "$SCRATCH/k20c_heap_after2.rc" ) & k20c_pids+=("$!")
+( set +e; ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" --seed tiers/talma_k24/frozen.clif --lib tiers/talma_k20/lib --source tiers/talma_k20/src/compiler.talma --expected-emit tiers/talma_k20/frozen.clif --out "$SCRATCH/k20c_heap_x1.txt" ) > "$SCRATCH/k20c_heap_x1.stdout" 2> "$SCRATCH/k20c_heap_x1.err"; echo $? > "$SCRATCH/k20c_heap_x1.rc" ) & k20c_pids+=("$!")
+wait "${k20c_pids[@]}"
 [ "$(cat "$SCRATCH/k20c_mc_before.rc")" -eq 0 ] || fail "(K20c) before multi-compile failed: $(head -1 "$SCRATCH/k20c_mc_before.err")"
 [ "$(cat "$SCRATCH/k20c_mc_after.rc")" -eq 0 ] || fail "(K20c) after multi-compile failed: $(head -1 "$SCRATCH/k20c_mc_after.err")"
 [ "$(cat "$SCRATCH/k20c_heap_before.rc")" -eq 0 ] || fail "(K20c) before heap attribution failed: $(head -1 "$SCRATCH/k20c_heap_before.err")"
@@ -27863,14 +27962,20 @@ ok
 export TALMA_HEAP_CACHE_DIR="$SCRATCH/heap_cache"
 export TALMA_MC_CACHE_DIR="$SCRATCH/mc_cache"
 
-k37_par_job() { ( cd "$REPO" && python3 -B current/test/loader_stored_records_release.py --root "$PWD" --out "$SCRATCH/k37_release.txt" ); }
-k38_par_job() { ( cd "$REPO" && python3 -B current/test/loader_alloc_records_release.py --root "$PWD" --out "$SCRATCH/k38_release.txt" ); }
-k40_par_job() { ( cd "$REPO" && python3 -B current/test/loader_return_tuple_release.py --root "$PWD" --out "$SCRATCH/k40_release.txt" ); }
-k41_par_job() { ( cd "$REPO" && python3 -B current/test/loader_local_pairs_release.py --root "$PWD" --out "$SCRATCH/k41_release.txt" ); }
-k42_par_job() { ( cd "$REPO" && python3 -B current/test/loader_root_pairs_release.py --root "$PWD" --out "$SCRATCH/k42_release.txt" ); }
-k43_par_job() { ( cd "$REPO" && python3 -B current/test/loader_context_lists_release.py --root "$PWD" --out "$SCRATCH/k43_release.txt" ); }
-run_bounded_parallel_group "B-LOADER-PAR-1" k37:k37_par_job k38:k38_par_job k40:k40_par_job > "$SCRATCH/b_loader_par1_replay.out" 2> "$SCRATCH/b_loader_par1_replay.err" || fail "(B-LOADER-PAR-1) loader parallel group failed: $(tail -3 "$SCRATCH/b_loader_par1_replay.err")"
-run_bounded_parallel_group "B-LOADER-PAR-2" k41:k41_par_job k42:k42_par_job k43:k43_par_job > "$SCRATCH/b_loader_par2_replay.out" 2> "$SCRATCH/b_loader_par2_replay.err" || fail "(B-LOADER-PAR-2) loader parallel group failed: $(tail -3 "$SCRATCH/b_loader_par2_replay.err")"
+if [ -f "$SCRATCH/b_loader_groups.rc" ]; then
+  k52_loader_rc=$(cat "$SCRATCH/b_loader_groups.rc" 2>/dev/null || printf k)
+else
+  set +e
+  wait "$k52_loader_pid"
+  k52_loader_rc=$?
+  set -e
+fi
+if [ "$k52_loader_rc" != "0" ]; then
+  if [ "$(cat "$SCRATCH/b_loader_groups.failed" 2>/dev/null || true)" = "2" ]; then
+    fail "(B-LOADER-PAR-2) loader parallel group failed: $(tail -3 "$SCRATCH/b_loader_par2_replay.err")"
+  fi
+  fail "(B-LOADER-PAR-1) loader parallel group failed: $(tail -3 "$SCRATCH/b_loader_par1_replay.err")"
+fi
 
 
 step "(B-STORED-RECORDS) stored loader record tuple cell release positive, fault compilers, and report fire-on-fault arms"
@@ -28862,7 +28967,16 @@ info "(B-LOADER-CONTEXT-LISTS) K43 RELEASE OK; parent k42 mlPair 6640/106240 lis
 ok
 
 step "(B-BYTE-INDUCTION-FILL) L2 byte-induction fill peephole positive, fault compilers, and report fire-on-fault arms"
-python3 -B "$REPO/current/test/byte_induction_fill.py" --root "$REPO" --out "$SCRATCH/k44_fill.txt" > "$SCRATCH/k44_fill.out" 2> "$SCRATCH/k44_fill.err" || fail "(B-BYTE-INDUCTION-FILL) fill runner failed: $(cat "$SCRATCH/k44_fill.err")"
+if [ -f "$SCRATCH/k52_sections.rc" ]; then
+  k52_sections_rc=$(cat "$SCRATCH/k52_sections.rc" 2>/dev/null || printf k)
+else
+  set +e
+  wait "$k52_sections_pid"
+  k52_sections_rc=$?
+  set -e
+fi
+[ "$k52_sections_rc" = "0" ] || fail "(K52-BG-SECTIONS) background section group failed: $(tail -3 "$SCRATCH/k52_sections_replay.err")"
+[ "$(cat "$SCRATCH/k44_fill.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-BYTE-INDUCTION-FILL) fill runner failed: $(cat "$SCRATCH/k44_fill.err" 2>/dev/null)"
 [ -f "$SCRATCH/k44_fill.txt" ] || fail "(B-BYTE-INDUCTION-FILL) fill runner produced no report"
 cmp -s "$SCRATCH/k44_fill.txt" "$SCRATCH/k44_fill.out" || fail "(B-BYTE-INDUCTION-FILL) fill runner --out differs from stdout"
 grep -Fq 'K44 BYTE-INDUCTION OK: tier=talma_k44 experiment=L2' "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report first line differs"
@@ -28915,7 +29029,7 @@ info "(B-BYTE-INDUCTION-FILL) K44 BYTE-INDUCTION OK; parent/child literal_search
 ok
 
 step "(B-DIGIT-APPEND-LOWERING) T-W3 append-copy unroll peephole positive, edge-case probes, fault compilers, and report fire-on-fault arms"
-python3 -B "$REPO/current/test/t_w3_digit_append.py" --root "$REPO" --out "$SCRATCH/k46_digit_append.txt" > "$SCRATCH/k46_digit_append.out" 2> "$SCRATCH/k46_digit_append.err" || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner failed: $(cat "$SCRATCH/k46_digit_append.err")"
+[ "$(cat "$SCRATCH/k46_digit_append.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner failed: $(cat "$SCRATCH/k46_digit_append.err" 2>/dev/null)"
 [ -f "$SCRATCH/k46_digit_append.txt" ] || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner produced no report"
 cmp -s "$SCRATCH/k46_digit_append.txt" "$SCRATCH/k46_digit_append.out" || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner --out differs from stdout"
 grep -Fq 'K46 T-W3 DIGIT-APPEND OK: tier=talma_k46 experiment=T-W3' "$SCRATCH/k46_digit_append.txt" || fail "(B-DIGIT-APPEND-LOWERING) digit/append report first line differs"
@@ -28971,7 +29085,7 @@ info "(B-DIGIT-APPEND-LOWERING) K46 T-W3 DIGIT-APPEND OK; parent/child json_filt
 ok
 
 step "(B-PARSE-LOWERING) T-W3 literal-match loop lowering positive, edge-case probes, fault compilers, and report fire-on-fault arms"
-python3 -B "$REPO/current/test/t_w3_parse_lowering.py" --root "$REPO" --out "$SCRATCH/k47_parse.txt" > "$SCRATCH/k47_parse.out" 2> "$SCRATCH/k47_parse.err" || fail "(B-PARSE-LOWERING) parse lowering runner failed: $(cat "$SCRATCH/k47_parse.err")"
+[ "$(cat "$SCRATCH/k47_parse.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-PARSE-LOWERING) parse lowering runner failed: $(cat "$SCRATCH/k47_parse.err" 2>/dev/null)"
 [ -f "$SCRATCH/k47_parse.txt" ] || fail "(B-PARSE-LOWERING) parse lowering runner produced no report"
 cmp -s "$SCRATCH/k47_parse.txt" "$SCRATCH/k47_parse.out" || fail "(B-PARSE-LOWERING) parse lowering runner --out differs from stdout"
 grep -Fq 'K47 T-W3 PARSE-LOWERING OK: tier=talma_k47 experiment=T-W3' "$SCRATCH/k47_parse.txt" || fail "(B-PARSE-LOWERING) parse lowering report first line differs"
@@ -29030,7 +29144,7 @@ info "(B-PARSE-LOWERING) K47 T-W3 PARSE-LOWERING OK; parent/child json_filter CL
 ok
 
 step "(B-COMBINED-LOWERING) T-W3 combined digGo, appStr, and revRange lowering positive, edge-case probes, fault compilers, and report fire-on-fault arms"
-python3 -B "$REPO/current/test/t_w3_combined_lowering.py" --root "$REPO" --out "$SCRATCH/k49_combined.txt" > "$SCRATCH/k49_combined.out" 2> "$SCRATCH/k49_combined.err" || fail "(B-COMBINED-LOWERING) combined lowering runner failed: $(cat "$SCRATCH/k49_combined.err")"
+[ "$(cat "$SCRATCH/k49_combined.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-COMBINED-LOWERING) combined lowering runner failed: $(cat "$SCRATCH/k49_combined.err" 2>/dev/null)"
 [ -f "$SCRATCH/k49_combined.txt" ] || fail "(B-COMBINED-LOWERING) combined lowering runner produced no report"
 cmp -s "$SCRATCH/k49_combined.txt" "$SCRATCH/k49_combined.out" || fail "(B-COMBINED-LOWERING) combined lowering runner --out differs from stdout"
 grep -Fq 'K49 T-W3 COMBINED-LOWERING OK: tier=talma_k49 experiment=T-W3' "$SCRATCH/k49_combined.txt" || fail "(B-COMBINED-LOWERING) combined lowering report first line differs"
@@ -29103,7 +29217,7 @@ ok
 
 # P1 gate_policy_suite.py includes historical_evidence_policy.py, gate_cost_policy.py, and build_frozen_history_manifest.py --check.
 step "(P1) consolidated live policy suite positive and fire-on-fault arms"
-python3 -B "$REPO/current/test/gate_policy_suite.py" --root "$REPO" > "$SCRATCH/policy_suite.out" 2>&1 || fail "(P1) consolidated policy suite failed: $(cat "$SCRATCH/policy_suite.out")"
+[ "$(cat "$SCRATCH/policy_suite.rc" 2>/dev/null || printf k)" = "0" ] || fail "(P1) consolidated policy suite failed: $(cat "$SCRATCH/policy_suite.out" 2>/dev/null)"
 cat "$SCRATCH/policy_suite.out"
 ok
 
@@ -29128,67 +29242,96 @@ printf 'STALE PARTIAL CACHE\n' > "$SCRATCH/g1_cache/policy_cache/findings_policy
 grep -Fq 'FINDINGS POLICY OK: rows=79' "$SCRATCH/g1_cache/g1_recover.out" || fail "(B-GATE-MECH fault cache_partial_recovery) recovered output differs"
 if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/g1_recover.out" || grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/policy_cache/findings_policy_py.out"; then fail "(B-GATE-MECH fault cache_partial_recovery) stale partial cache was reused"; fi
 [ "$(cat "$SCRATCH/g1_cache/policy_cache/findings_policy_py.rc")" = "0" ] || fail "(B-GATE-MECH fault cache_partial_recovery) recovered rc differs"
-info "(B-GATE-MECH) serial/parallel replay, child failure propagation, and policy cache partial recovery accepted with fire-on-fault arms ok"
+# K52a bounded background group replay, child failure propagation, and isolated cache recovery.
+bg1() { printf 'B-GATE-MECH BG A\n'; printf 'a\n' > "$SCRATCH/bg1_a"; }
+bg2() { printf 'B-GATE-MECH BG B\n'; printf 'b\n' > "$SCRATCH/bg2_b"; }
+bg_bad() { printf 'B-GATE-MECH BG FAIL DIAG\n' >&2; return 1; }
+rm -f "$SCRATCH/bg1_a" "$SCRATCH/bg2_b"
+( run_bounded_parallel_group "B-GATE-MECH-bg-replay" bga:bg1 bgb:bg2 > "$SCRATCH/bg_replay.out" 2> "$SCRATCH/bg_replay.err"; ) &
+bgpid=$!
+wait "$bgpid" || fail "(B-GATE-MECH fault background_parallel_replay) background group failed"
+printf 'B-GATE-MECH BG A\nB-GATE-MECH BG B\n' > "$SCRATCH/bg_expected.out"
+cmp -s "$SCRATCH/bg_replay.out" "$SCRATCH/bg_expected.out" || fail "(B-GATE-MECH fault background_parallel_replay) background output differs from serial replay"
+[ -f "$SCRATCH/bg1_a" ] && [ -f "$SCRATCH/bg2_b" ] || fail "(B-GATE-MECH fault background_parallel_replay) isolated scratch outputs missing"
+set +e
+( run_bounded_parallel_group "B-GATE-MECH-bg-fault" bgsib:bg1 bgbad:bg_bad > "$SCRATCH/bg_fault.out" 2> "$SCRATCH/bg_fault.err" ) &
+bgfpid=$!
+wait "$bgfpid"
+bgfrc=$?
+set -e
+[ "$bgfrc" -ne 0 ] || fail "(B-GATE-MECH fault background_child_failure) background group accepted failing child"
+grep -Fq 'B-GATE-MECH BG FAIL DIAG' "$SCRATCH/bg_fault.err" || fail "(B-GATE-MECH fault background_child_failure) missing child diagnostic"
+grep -Fq 'B-GATE-MECH-bg-fault) child bgbad failed' "$SCRATCH/bg_fault.err" || fail "(B-GATE-MECH fault background_child_failure) missing parent diagnostic"
+rm -rf "$SCRATCH/bg_cache"; mkdir -p "$SCRATCH/bg_cache/policy_cache"
+printf 'STALE PARTIAL CACHE\n' > "$SCRATCH/bg_cache/policy_cache/findings_policy_py.out"
+bgcachejob() { ( export SCRATCH="$SCRATCH/bg_cache"; policy_cache_cat "findings_policy.py" > "$SCRATCH/recover.out" 2>&1 ); }
+( run_bounded_parallel_group "B-GATE-MECH-bg-cache" bgc:bgcachejob > "$SCRATCH/bg_cache_group.out" 2> "$SCRATCH/bg_cache_group.err" ) &
+bgcpid=$!
+wait "$bgcpid" || fail "(B-GATE-MECH fault background_cache_recovery) background cache job failed: $(cat "$SCRATCH/bg_cache_group.err")"
+grep -Fq 'FINDINGS POLICY OK: rows=79' "$SCRATCH/bg_cache/recover.out" || fail "(B-GATE-MECH fault background_cache_recovery) recovered output differs"
+if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/bg_cache/recover.out" || grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/bg_cache/policy_cache/findings_policy_py.out"; then fail "(B-GATE-MECH fault background_cache_recovery) stale partial cache was reused"; fi
+[ "$(cat "$SCRATCH/bg_cache/policy_cache/findings_policy_py.rc")" = "0" ] || fail "(B-GATE-MECH fault background_cache_recovery) recovered rc differs"
+info "(B-GATE-MECH) serial/parallel replay, child failure propagation, policy cache partial recovery, and bounded background replay/failure/isolation accepted with fire-on-fault arms ok"
 ok
 
-k51_exact_list_check() { # $1=tree dir
+k52_exact_list_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 94 ] || { echo "K51 CURRENT FILES FAIL: count=$count expected 94" >&2; return 1; }
+  [ "$count" -eq 94 ] || { echo "K52 CURRENT FILES FAIL: count=$count expected 94" >&2; return 1; }
   for f in COMPILER_BENCHMARK_PARENT.md COMPILER_BENCHMARK_PARENT_EVIDENCE.md byte_induction_fill.py t_w3_digit_append.py t_w3_parse_lowering.py t_w3_combined_lowering.py loader_context_lists_release.py loader_root_pairs_release.py loader_local_pairs_release.py loader_return_tuple_release.py loader_stored_records_release.py loader_alloc_records_release.py; do
-    [ -f "$tree/$f" ] || [ -f "$tree/test/$f" ] || { echo "K51 CURRENT FILES FAIL: missing required file $f" >&2; return 1; }
+    [ -f "$tree/$f" ] || [ -f "$tree/test/$f" ] || { echo "K52 CURRENT FILES FAIL: missing required file $f" >&2; return 1; }
   done
   for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k38_release.py k38_release_policy.py k39_release.py k39_release_policy.py k40_release.py k40_release_policy.py k41_release.py k41_release_policy.py k42_release.py k42_release_policy.py k43_release.py k43_release_policy.py k44_release.py k44_release_policy.py k45_release.py k45_release_policy.py k48_release.py k48_release_policy.py k46_release.py k46_release_policy.py k35_release_policy.py k50_release.py k50_release_policy.py; do
-    [ ! -e "$tree/test/$retired" ] || { echo "K51 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
+    [ ! -e "$tree/test/$retired" ] || { echo "K52 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
   done
   return 0
 }
 
-step "(K51a) current-tier certification: rotation copy identity, exact current file list, unchanged 19 compiler source files and seed, immediate-parent fixed point, fire-on-fault arms"
-PARENT="$REPO/tiers/talma_k50"
-[ -d "$PARENT" ] || fail "(K51a) missing rotation copy tiers/talma_k50"
+step "(K52a) current-tier certification: rotation copy identity, exact current file list, unchanged 19 compiler source files and seed, immediate-parent fixed point, fire-on-fault arms"
+PARENT="$REPO/tiers/talma_k51"
+[ -d "$PARENT" ] || fail "(K52a) missing rotation copy tiers/talma_k51"
 PARENT_FILES=$(find -L "$PARENT" -type f | wc -l | tr -d ' ')
-[ "$PARENT_FILES" -eq 92 ] || fail "(K51a) rotation copy file count is $PARENT_FILES expected 92"
-k51_parent_identity_check() { # $1 parent tree
+[ "$PARENT_FILES" -eq 94 ] || fail "(K52a) rotation copy file count is $PARENT_FILES expected 94"
+k52_parent_identity_check() { # $1 parent tree
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 92 ] || { echo "K51 PARENT IDENTITY FAIL: file count $count expected 92" >&2; return 1; }
-  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K51 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
-  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK51PARENT'
+  [ "$count" -eq 94 ] || { echo "K52 PARENT IDENTITY FAIL: file count $count expected 94" >&2; return 1; }
+  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K52 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
+  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK52PARENT'
 import hashlib, json, pathlib, stat, sys
 tree = pathlib.Path(sys.argv[1])
 manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k50"), None)
+entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k51"), None)
 if entry is None:
-    print("K51 PARENT IDENTITY FAIL: manifest missing talma_k50 entry", file=sys.stderr)
+    print("K52 PARENT IDENTITY FAIL: manifest missing talma_k51 entry", file=sys.stderr)
     sys.exit(1)
 expected = {f["path"]: f for f in entry["files"]}
-if len(expected) != 92:
-    print(f"K51 PARENT IDENTITY FAIL: manifest talma_k50 pinned rows {len(expected)} expected 92", file=sys.stderr)
+if len(expected) != 94:
+    print(f"K52 PARENT IDENTITY FAIL: manifest talma_k51 pinned rows {len(expected)} expected 94", file=sys.stderr)
     sys.exit(1)
 actual = {p.relative_to(tree).as_posix(): p for p in tree.rglob("*") if p.is_file()}
 if set(actual) != set(expected):
-    print("K51 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
+    print("K52 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
     sys.exit(1)
 for rel, p in sorted(actual.items()):
     f = expected[rel]
     if p.stat().st_size != f["size"] or hashlib.sha256(p.read_bytes()).hexdigest() != f["sha256"]:
-        print(f"K51 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
+        print(f"K52 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
         sys.exit(1)
     mode = f"{stat.S_IMODE(p.stat().st_mode):04o}"
     if mode != f["mode"]:
-        print(f"K51 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
+        print(f"K52 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
         sys.exit(1)
-PYK51PARENT
+PYK52PARENT
   rc=$?
   [ "$rc" -eq 0 ] || return 1
   return 0
 }
-k51_parent_identity_check "$PARENT" || fail "(K51a) rotation copy identity positive failed"
-k51_current_identity_check() { # $1 current tree
+k52_parent_identity_check "$PARENT" || fail "(K52a) rotation copy identity positive failed"
+k52_current_identity_check() { # $1 current tree
   local cur=$1 rel got total=0 mods
   mods=$(find -L "$cur/lib/cmp" -maxdepth 1 -type f -name '*.talma' | wc -l | tr -d ' ')
-  [ "$mods" -eq 18 ] || { echo "K51 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
+  [ "$mods" -eq 18 ] || { echo "K52 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
   for pair in \
     src/compiler.talma=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f \
     lib/cmp/base.talma=bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 \
@@ -29211,80 +29354,80 @@ k51_current_identity_check() { # $1 current tree
     lib/cmp/unroll.talma=ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5; do
     rel=${pair%%=*}; want=${pair#*=}; total=$((total+1))
     got=$(sha256sum "$cur/$rel" | awk '{print $1}')
-    [ "$got" = "$want" ] || { echo "K51 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
-    cmp -s "$cur/$rel" "$REPO/tiers/talma_k50/$rel" || { echo "K51 IDENTITY FAIL: changed compiler source $rel; 0 changed compiler-source files allowed" >&2; return 1; }
+    [ "$got" = "$want" ] || { echo "K52 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
+    cmp -s "$cur/$rel" "$REPO/tiers/talma_k51/$rel" || { echo "K52 IDENTITY FAIL: changed compiler source $rel; 0 changed compiler-source files allowed" >&2; return 1; }
   done
-  [ "$total" -eq 19 ] || { echo "K51 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
+  [ "$total" -eq 19 ] || { echo "K52 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
   got=$(sha256sum "$cur/frozen.clif" | awk '{print $1}')
-  [ "$got" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K51 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
-  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K51 IDENTITY FAIL: current seed size differs" >&2; return 1; }
-  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k50/frozen.clif" || { echo "K51 IDENTITY FAIL: current seed differs from parent k50 seed" >&2; return 1; }
-  [ "$(wc -c < "$REPO/tiers/talma_k50/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K51 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
-  [ "$(sha256sum "$REPO/tiers/talma_k50/frozen.clif" | awk '{print $1}')" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K51 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
+  [ "$got" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K52 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
+  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K52 IDENTITY FAIL: current seed size differs" >&2; return 1; }
+  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k51/frozen.clif" || { echo "K52 IDENTITY FAIL: current seed differs from parent k51 seed" >&2; return 1; }
+  [ "$(wc -c < "$REPO/tiers/talma_k51/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K52 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
+  [ "$(sha256sum "$REPO/tiers/talma_k51/frozen.clif" | awk '{print $1}')" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K52 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
   return 0
 }
-k51_current_identity_check "$REPO/current" || fail "(K51a) current compiler source/seed identity positive failed"
-k51_exact_list_check "$REPO/current" || fail "(K51a) current file list positive failed"
-k51_ip_check() { if ! cmp -s "$1" "$2"; then echo "K51 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
-seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k51_P" || fail "(K51a) parent k50 compiler build failed"
-"$SCRATCH/k51_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k51_ip_clif_A" 2>"$SCRATCH/k51_ip_A.err" || fail "(K51a) parent k50 emit failed: $(head -1 "$SCRATCH/k51_ip_A.err")"
-seed_bin_cached "$SCRATCH/k51_ip_clif_A" "$SCRATCH/k51_A" || fail "(K51a) immediate-parent A build failed"
-"$SCRATCH/k51_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k51_ip_clif_B" 2>"$SCRATCH/k51_ip_B.err" || fail "(K51a) A emit failed: $(head -1 "$SCRATCH/k51_ip_B.err")"
-seed_bin_cached "$SCRATCH/k51_ip_clif_B" "$SCRATCH/k51_B" || fail "(K51a) immediate-parent B build failed"
-"$SCRATCH/k51_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k51_ip_clif_C" 2>"$SCRATCH/k51_ip_C.err" || fail "(K51a) B emit failed: $(head -1 "$SCRATCH/k51_ip_C.err")"
-k51_ip_check "$SCRATCH/k51_ip_clif_A" "$SCRATCH/k51_ip_clif_B" || fail "(K51a) immediate-parent clif_A == clif_B fixed point failed"
-k51_ip_check "$SCRATCH/k51_ip_clif_B" "$SCRATCH/k51_ip_clif_C" || fail "(K51a) immediate-parent clif_B == clif_C fixed point failed"
-cmp -s "$SCRATCH/k51_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K51a) immediate-parent clif_B differs from current/frozen.clif"
-cmp -s "$REPO/current/frozen.clif" "$REPO/tiers/talma_k50/frozen.clif" || fail "(K51a) current/frozen.clif differs from tiers/talma_k50/frozen.clif"
+k52_current_identity_check "$REPO/current" || fail "(K52a) current compiler source/seed identity positive failed"
+k52_exact_list_check "$REPO/current" || fail "(K52a) current file list positive failed"
+k52_ip_check() { if ! cmp -s "$1" "$2"; then echo "K52 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
+seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k52_P" || fail "(K52a) parent k51 compiler build failed"
+"$SCRATCH/k52_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k52_ip_clif_A" 2>"$SCRATCH/k52_ip_A.err" || fail "(K52a) parent k51 emit failed: $(head -1 "$SCRATCH/k52_ip_A.err")"
+seed_bin_cached "$SCRATCH/k52_ip_clif_A" "$SCRATCH/k52_A" || fail "(K52a) immediate-parent A build failed"
+"$SCRATCH/k52_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k52_ip_clif_B" 2>"$SCRATCH/k52_ip_B.err" || fail "(K52a) A emit failed: $(head -1 "$SCRATCH/k52_ip_B.err")"
+seed_bin_cached "$SCRATCH/k52_ip_clif_B" "$SCRATCH/k52_B" || fail "(K52a) immediate-parent B build failed"
+"$SCRATCH/k52_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k52_ip_clif_C" 2>"$SCRATCH/k52_ip_C.err" || fail "(K52a) B emit failed: $(head -1 "$SCRATCH/k52_ip_C.err")"
+k52_ip_check "$SCRATCH/k52_ip_clif_A" "$SCRATCH/k52_ip_clif_B" || fail "(K52a) immediate-parent clif_A == clif_B fixed point failed"
+k52_ip_check "$SCRATCH/k52_ip_clif_B" "$SCRATCH/k52_ip_clif_C" || fail "(K52a) immediate-parent clif_B == clif_C fixed point failed"
+cmp -s "$SCRATCH/k52_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K52a) immediate-parent clif_B differs from current/frozen.clif"
+cmp -s "$REPO/current/frozen.clif" "$REPO/tiers/talma_k51/frozen.clif" || fail "(K52a) current/frozen.clif differs from tiers/talma_k51/frozen.clif"
 for tag in A B C; do
-  sz=$(wc -c < "$SCRATCH/k51_ip_clif_$tag" | tr -d ' ')
-  sh=$(sha256sum "$SCRATCH/k51_ip_clif_$tag" | awk '{print $1}')
-  [ "$sz" -eq 1535983 ] || fail "(K51a) immediate-parent clif_$tag size is $sz expected 1535983"
-  [ "$sh" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || fail "(K51a) immediate-parent clif_$tag sha256 is $sh"
+  sz=$(wc -c < "$SCRATCH/k52_ip_clif_$tag" | tr -d ' ')
+  sh=$(sha256sum "$SCRATCH/k52_ip_clif_$tag" | awk '{print $1}')
+  [ "$sz" -eq 1535983 ] || fail "(K52a) immediate-parent clif_$tag size is $sz expected 1535983"
+  [ "$sh" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || fail "(K52a) immediate-parent clif_$tag sha256 is $sh"
 done
-k51afaults=0
-cp "$SCRATCH/k51_ip_clif_A" "$SCRATCH/k51_fault_ab.clif"; printf '\n' >> "$SCRATCH/k51_fault_ab.clif"
-set +e; k51_ip_check "$SCRATCH/k51_ip_clif_A" "$SCRATCH/k51_fault_ab.clif" > "$SCRATCH/k51_fault_ab.out" 2>&1; k51f_ab=$?; set -e
-[ "$k51f_ab" -ne 0 ] || fail "(K51a fault immediate_parent_mismatch) accepted clif_A != clif_B"
-grep -Fq 'K51 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k51_fault_ab.out" || fail "(K51a fault immediate_parent_mismatch) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_cur_seed"; mkdir -p "$SCRATCH/k51_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k51_cur_seed/"; printf '\n' >> "$SCRATCH/k51_cur_seed/frozen.clif"
-set +e; k51_current_identity_check "$SCRATCH/k51_cur_seed" > "$SCRATCH/k51_cur_seed.out" 2>&1; k51f_seed=$?; set -e
-[ "$k51f_seed" -ne 0 ] || fail "(K51a fault changed_seed_byte) passed changed seed"
-grep -Fq 'K51 IDENTITY FAIL' "$SCRATCH/k51_cur_seed.out" || fail "(K51a fault changed_seed_byte) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_cur_src"; mkdir -p "$SCRATCH/k51_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k51_cur_src/"; printf '\n' >> "$SCRATCH/k51_cur_src/lib/cmp/data.talma"
-set +e; k51_current_identity_check "$SCRATCH/k51_cur_src" > "$SCRATCH/k51_cur_src.out" 2>&1; k51f_src=$?; set -e
-[ "$k51f_src" -ne 0 ] || fail "(K51a fault changed_source) passed changed compiler source"
-grep -Fq 'K51 IDENTITY FAIL' "$SCRATCH/k51_cur_src.out" || fail "(K51a fault changed_source) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_cur_extra"; mkdir -p "$SCRATCH/k51_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k51_cur_extra/"; printf 'extra\n' > "$SCRATCH/k51_cur_extra/extra.txt"
-set +e; k51_exact_list_check "$SCRATCH/k51_cur_extra" > "$SCRATCH/k51_cur_extra.out" 2>&1; k51f_extra=$?; set -e
-[ "$k51f_extra" -ne 0 ] || fail "(K51a fault current_extra_file) passed extra current file"
-grep -Fq 'K51 CURRENT FILES FAIL' "$SCRATCH/k51_cur_extra.out" || fail "(K51a fault current_extra_file) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_cur_missing"; mkdir -p "$SCRATCH/k51_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k51_cur_missing/"; rm -f "$SCRATCH/k51_cur_missing/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
-set +e; k51_exact_list_check "$SCRATCH/k51_cur_missing" > "$SCRATCH/k51_cur_missing.out" 2>&1; k51f_missing=$?; set -e
-[ "$k51f_missing" -ne 0 ] || fail "(K51a fault current_missing_file) passed missing current file"
-grep -Fq 'K51 CURRENT FILES FAIL' "$SCRATCH/k51_cur_missing.out" || fail "(K51a fault current_missing_file) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_parent_mode"; cp -a "$PARENT" "$SCRATCH/k51_parent_mode"; chmod 644 "$SCRATCH/k51_parent_mode/check-step.sh"
-set +e; k51_parent_identity_check "$SCRATCH/k51_parent_mode" > "$SCRATCH/k51_parent_mode.out" 2>&1; k51f_mode=$?; set -e
-[ "$k51f_mode" -ne 0 ] || fail "(K51a fault rotation_copy_mode) passed changed rotation copy mode"
-grep -Fq 'executable modes not preserved' "$SCRATCH/k51_parent_mode.out" || fail "(K51a fault rotation_copy_mode) missing diagnostic"
-k51afaults=$((k51afaults+1))
-rm -rf "$SCRATCH/k51_parent_hash"; cp -a "$PARENT" "$SCRATCH/k51_parent_hash"; printf '\n' >> "$SCRATCH/k51_parent_hash/PROPOSAL.md"
-set +e; k51_parent_identity_check "$SCRATCH/k51_parent_hash" > "$SCRATCH/k51_parent_hash.out" 2>&1; k51f_hash=$?; set -e
-[ "$k51f_hash" -ne 0 ] || fail "(K51a fault rotation_copy_changed) passed changed rotation copy bytes"
-grep -Fq 'K51 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k51_parent_hash.out" || fail "(K51a fault rotation_copy_changed) missing diagnostic"
-k51afaults=$((k51afaults+1))
-if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K50a\)' "$REPO/current/check-step.sh"; then fail "(K51a fault retired_k50a) retired K50a arm still executed"; fi
-k51afaults=$((k51afaults+1))
-[ "$k51afaults" -eq 8 ] || fail "(K51a) fault count is $k51afaults expected 8"
-info "(K51a) rotation tiers/talma_k50 92/92 manifest-backed copy identity with 92 pinned sha256 rows; current exact 94-file list; all 19 compiler source files byte-identical to tiers/talma_k50 with 0 changed compiler-source files and unchanged seed 1535983/e5a6c6; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k51afaults fault arms rejected ok"
+k52afaults=0
+cp "$SCRATCH/k52_ip_clif_A" "$SCRATCH/k52_fault_ab.clif"; printf '\n' >> "$SCRATCH/k52_fault_ab.clif"
+set +e; k52_ip_check "$SCRATCH/k52_ip_clif_A" "$SCRATCH/k52_fault_ab.clif" > "$SCRATCH/k52_fault_ab.out" 2>&1; k52f_ab=$?; set -e
+[ "$k52f_ab" -ne 0 ] || fail "(K52a fault immediate_parent_mismatch) accepted clif_A != clif_B"
+grep -Fq 'K52 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k52_fault_ab.out" || fail "(K52a fault immediate_parent_mismatch) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_cur_seed"; mkdir -p "$SCRATCH/k52_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k52_cur_seed/"; printf '\n' >> "$SCRATCH/k52_cur_seed/frozen.clif"
+set +e; k52_current_identity_check "$SCRATCH/k52_cur_seed" > "$SCRATCH/k52_cur_seed.out" 2>&1; k52f_seed=$?; set -e
+[ "$k52f_seed" -ne 0 ] || fail "(K52a fault changed_seed_byte) passed changed seed"
+grep -Fq 'K52 IDENTITY FAIL' "$SCRATCH/k52_cur_seed.out" || fail "(K52a fault changed_seed_byte) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_cur_src"; mkdir -p "$SCRATCH/k52_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k52_cur_src/"; printf '\n' >> "$SCRATCH/k52_cur_src/lib/cmp/data.talma"
+set +e; k52_current_identity_check "$SCRATCH/k52_cur_src" > "$SCRATCH/k52_cur_src.out" 2>&1; k52f_src=$?; set -e
+[ "$k52f_src" -ne 0 ] || fail "(K52a fault changed_source) passed changed compiler source"
+grep -Fq 'K52 IDENTITY FAIL' "$SCRATCH/k52_cur_src.out" || fail "(K52a fault changed_source) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_cur_extra"; mkdir -p "$SCRATCH/k52_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k52_cur_extra/"; printf 'extra\n' > "$SCRATCH/k52_cur_extra/extra.txt"
+set +e; k52_exact_list_check "$SCRATCH/k52_cur_extra" > "$SCRATCH/k52_cur_extra.out" 2>&1; k52f_extra=$?; set -e
+[ "$k52f_extra" -ne 0 ] || fail "(K52a fault current_extra_file) passed extra current file"
+grep -Fq 'K52 CURRENT FILES FAIL' "$SCRATCH/k52_cur_extra.out" || fail "(K52a fault current_extra_file) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_cur_missing"; mkdir -p "$SCRATCH/k52_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k52_cur_missing/"; rm -f "$SCRATCH/k52_cur_missing/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
+set +e; k52_exact_list_check "$SCRATCH/k52_cur_missing" > "$SCRATCH/k52_cur_missing.out" 2>&1; k52f_missing=$?; set -e
+[ "$k52f_missing" -ne 0 ] || fail "(K52a fault current_missing_file) passed missing current file"
+grep -Fq 'K52 CURRENT FILES FAIL' "$SCRATCH/k52_cur_missing.out" || fail "(K52a fault current_missing_file) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_parent_mode"; cp -a "$PARENT" "$SCRATCH/k52_parent_mode"; chmod 644 "$SCRATCH/k52_parent_mode/check-step.sh"
+set +e; k52_parent_identity_check "$SCRATCH/k52_parent_mode" > "$SCRATCH/k52_parent_mode.out" 2>&1; k52f_mode=$?; set -e
+[ "$k52f_mode" -ne 0 ] || fail "(K52a fault rotation_copy_mode) passed changed rotation copy mode"
+grep -Fq 'executable modes not preserved' "$SCRATCH/k52_parent_mode.out" || fail "(K52a fault rotation_copy_mode) missing diagnostic"
+k52afaults=$((k52afaults+1))
+rm -rf "$SCRATCH/k52_parent_hash"; cp -a "$PARENT" "$SCRATCH/k52_parent_hash"; printf '\n' >> "$SCRATCH/k52_parent_hash/PROPOSAL.md"
+set +e; k52_parent_identity_check "$SCRATCH/k52_parent_hash" > "$SCRATCH/k52_parent_hash.out" 2>&1; k52f_hash=$?; set -e
+[ "$k52f_hash" -ne 0 ] || fail "(K52a fault rotation_copy_changed) passed changed rotation copy bytes"
+grep -Fq 'K52 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k52_parent_hash.out" || fail "(K52a fault rotation_copy_changed) missing diagnostic"
+k52afaults=$((k52afaults+1))
+if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K51a\)' "$REPO/current/check-step.sh"; then fail "(K52a fault retired_k51a) retired K51a arm still executed"; fi
+k52afaults=$((k52afaults+1))
+[ "$k52afaults" -eq 8 ] || fail "(K52a) fault count is $k52afaults expected 8"
+info "(K52a) rotation tiers/talma_k51 94/94 manifest-backed copy identity with 94 pinned sha256 rows; current exact 94-file list; all 19 compiler source files byte-identical to tiers/talma_k51 with 0 changed compiler-source files and unchanged seed 1535983/e5a6c6; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k52afaults fault arms rejected ok"
 ok
 
 step "(Z1) active gate summary"
-info "active gate: behavioral regression suite + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + T-W3 combined digGo, appStr, and revRange lowering (B-COMBINED-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K51a current-tier certification; no historical per-tier release rerun"
+info "active gate: behavioral regression suite + bounded background gate-cost groups + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + T-W3 combined digGo, appStr, and revRange lowering (B-COMBINED-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K52a current-tier certification; no historical per-tier release rerun"
 ok
 
