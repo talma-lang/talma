@@ -295,6 +295,51 @@ def check_arch_text(text):
     for token in K47_CORE_TOKENS:
         if token not in text:
             fail(f"GATE_ARCHITECTURE missing k47 token: {token}")
+    check_arch_state(text)
+
+
+def check_arch_state(text):
+    if "Active current-tier label: `K47a`" not in text:
+        fail("GATE_ARCHITECTURE active current-tier label differs from K47a")
+    layers = text.split("## Three layers", 1)[1].split(
+        "## Retired-arm coverage policy", 1)[0]
+    if "`B-PARSE-LOWERING`" not in layers or (
+            "current/test/t_w3_parse_lowering.py" not in layers):
+        fail("GATE_ARCHITECTURE layer 1 missing B-PARSE-LOWERING active label")
+    if "Step `K46a` certifies only" in text:
+        fail("GATE_ARCHITECTURE stale active certification Step K46a certifies only")
+    if "Step `K47a` certifies only `talma_k47`" not in text:
+        fail("GATE_ARCHITECTURE layer 2 missing K47a talma_k47 certification")
+    layer2 = text.split("2. Current-tier certification.", 1)[1].split(
+        "3. Frozen-history manifest audit.", 1)[0]
+    layer2_norm = re.sub(r"\s+", " ", layer2)
+    for token in (
+        "`tiers/talma_k46/`", "copy identity 90/90",
+        "90 pinned sha256 rows", "100 retained tiers", "91 files",
+        "18 other `current/lib/cmp/*.talma` modules",
+        "current/lib/cmp/emit.talma",
+        "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb",
+        "1478585", "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+        "tiers/talma_k46/frozen.clif", "retired `K46a` rejection",
+    ):
+        if token not in layer2_norm:
+            fail(f"GATE_ARCHITECTURE layer 2 missing K47a certification token: {token}")
+    if "certifies only `talma_k46`" in layer2_norm:
+        fail("GATE_ARCHITECTURE layer 2 stale talma_k46 certification")
+    ledger = text.split("## Coverage ledger", 1)[1]
+    rows = {}
+    for match in re.finditer(
+            r"^\|\s*`([^`]+)`\s*\|\s*([^|]+)\|\s*([^|]*)\|\s*$", ledger, re.M):
+        rows[match.group(1)] = (match.group(2).strip(), match.group(3).strip())
+    if "K46a" not in rows:
+        fail("GATE_ARCHITECTURE missing retired K46a ledger row")
+    if "manifest + K47a" not in rows["K46a"][1]:
+        fail("GATE_ARCHITECTURE K46a ledger row lacks manifest + K47a replacement")
+    if not any("manifest + K47a" in rep for _cls, rep in rows.values()):
+        fail("GATE_ARCHITECTURE ledger missing manifest + K47a replacement row")
+    for label, (_cls, rep) in rows.items():
+        if "manifest + K46a" in rep:
+            fail(f"GATE_ARCHITECTURE ledger replacement uses retired K46a: {label}")
 
 
 def check_check_step_text(text):
@@ -321,6 +366,7 @@ def check_check_step_text(text):
         'step "(M1)',
         'step "(P1)',
         'step "(B-GATE-MECH)',
+        "retired_k46a",
         "frozen_history_audit.py",
         "gate_policy_suite.py",
     ):
@@ -440,7 +486,47 @@ def self_test(root):
             fail("self-test unchecked manifest file was accepted")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return 3
+    arch_text = read(root, ARCH)
+    def layer1_without_parse(text):
+        start = text.index("## Three layers")
+        end = text.index("## Retired-arm coverage policy")
+        layer = text[start:end].replace("`B-PARSE-LOWERING`", "`B-OTHER`")
+        return text[:start] + layer + text[end:]
+    arch_faults = (
+        ("active_label", lambda t: t.replace(
+            "Active current-tier label: `K47a`",
+            "Active current-tier label: `K46a`", 1),
+         "active current-tier label differs from K47a"),
+        ("layer2_stale_step", lambda t: t.replace(
+            "Step `K47a` certifies only `talma_k47`",
+            "Step `K46a` certifies only `talma_k46`", 1),
+         "stale active certification Step K46a certifies only"),
+        ("layer1_missing_parse", layer1_without_parse,
+         "layer 1 missing B-PARSE-LOWERING active label"),
+        ("ledger_retired_k46a", lambda t: t.replace(
+            "| `K46a` | R/H | manifest + K47a |",
+            "| `K46a` | R/H | manifest + K46a |", 1),
+         "K46a ledger row lacks manifest + K47a replacement"),
+        ("ledger_other_k46a", lambda t: t.replace(
+            "| `K1a` | R/H | manifest + K47a |",
+            "| `K1a` | R/H | manifest + K46a |", 1),
+         "ledger replacement uses retired K46a: K1a"),
+        ("ledger_missing_k46a_row", lambda t: t.replace(
+            "| `K46a` | R/H | manifest + K47a |\n", "", 1),
+         "missing retired K46a ledger row"),
+    )
+    for name, mutate, expect in arch_faults:
+        mutated = mutate(arch_text)
+        if mutated == arch_text:
+            fail(f"self-test arch {name} mutation did not change text")
+        try:
+            check_arch_text(mutated)
+        except PolicyError as exc:
+            if expect not in str(exc):
+                fail(f"self-test arch {name} diagnostic differs: {exc}")
+        else:
+            fail(f"self-test arch {name} accepted stale architecture state")
+    return 3 + len(arch_faults)
 
 
 def main():

@@ -29241,7 +29241,7 @@ set +e; k47_parent_identity_check "$SCRATCH/k47_parent_hash" > "$SCRATCH/k47_par
 [ "$k47f_hash" -ne 0 ] || fail "(K47a fault rotation_copy_changed) passed changed rotation copy bytes"
 grep -Fq 'K47 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k47_parent_hash.out" || fail "(K47a fault rotation_copy_changed) missing diagnostic"
 k47afaults=$((k47afaults+1))
-if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K46a\)' "$REPO/current/check-step.sh"; then fail "(K47a fault retired_k45a) retired K46a arm still executed"; fi
+if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K46a\)' "$REPO/current/check-step.sh"; then fail "(K47a fault retired_k46a) retired K46a arm still executed"; fi
 k47afaults=$((k47afaults+1))
 [ "$k47afaults" -eq 8 ] || fail "(K47a) fault count is $k47afaults expected 8"
 info "(K47a) rotation tiers/talma_k46 90/90 manifest-backed copy identity; current exact 91-file list; 18 current/lib/cmp modules byte-identical to talma_k46 except changed current/lib/cmp/emit.talma with src/compiler.talma unchanged and new seed 1478585/a0ec7c; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k47afaults fault arms rejected ok"

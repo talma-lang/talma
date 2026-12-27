@@ -217,7 +217,7 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "121088133980461ec71c9c19be5784e424f8eb6a533087cf970ecf7333000b22",
+   "sha256": "c021f179d02c5150bb65e729839e14127f0edcba45ad964ecfde32fbd82dbab6",
    "size": 120888,
    "tokens": [
     "# talma_k29 gate-cost reduction",

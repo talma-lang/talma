@@ -264,6 +264,17 @@ FAULTS = (
         t, "current/FREEZE_READINESS.md", "talma_k47", "talma_kX")),
     ("gate_architecture_k47", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K47a", "K47X")),
+    ("architecture_active_label", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "Active current-tier label: `K47a`",
+        "Active current-tier label: `K46a`")),
+    ("architecture_layer2_stale", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "Step `K47a` certifies only `talma_k47`",
+        "Step `K46a` certifies only `talma_k46`")),
+    ("architecture_ledger_k46a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K46a` | R/H | manifest + K47a |",
+        "| `K46a` | R/H | manifest + K46a |")),
+    ("architecture_ledger_missing", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K46a` | R/H | manifest + K47a |\n", "")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -549,6 +560,10 @@ def faults(root):
                 "root_k47": "tools/root_hygiene.py",
                 "current_tier_k47": "current/test/current_tier_policy.py",
                 "gate_architecture_k47": "current/test/gate_architecture_policy.py",
+                "architecture_active_label": "current/test/gate_architecture_policy.py",
+                "architecture_layer2_stale": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_k46a": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_missing": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
