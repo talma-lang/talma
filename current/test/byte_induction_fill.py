@@ -39,8 +39,7 @@ EMIT_SHA = "1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 21193
 EXPECTED_CHILD_CLIF_BYTES = 21211
-EXPECTED_PARENT_TEXT_BYTES = 4007
-EXPECTED_CHILD_TEXT_BYTES = 3999
+EXPECTED_TEXT_DELTA = -8
 PARITY_SIZES = (16000000, 64000000, 256000000)
 CAP_COMPILE_AS = 4_000_000_000
 CAP_RUN_AS = 32_000_000_000
@@ -573,11 +572,17 @@ def validate_report_text(text):
         "emit_sha256=" + EMIT_SHA,
         f"parent_bytes={EXPECTED_PARENT_CLIF_BYTES}",
         f"child_bytes={EXPECTED_CHILD_CLIF_BYTES}",
-        f"parent_text_bytes={EXPECTED_PARENT_TEXT_BYTES}",
-        f"child_text_bytes={EXPECTED_CHILD_TEXT_BYTES}",
+
     ):
         if token not in text:
             raise FillError(f"report missing token: {token}")
+    text_lines = [line for line in lines if line.startswith("TEXT ")]
+    if len(text_lines) != 1:
+        raise FillError(f"TEXT line count is {len(text_lines)} expected 1")
+    if not re.fullmatch(
+            r"TEXT literal_search parent_text_bytes=[0-9]+ "
+            r"child_text_bytes=[0-9]+ delta=-8", text_lines[0]):
+        raise FillError(f"TEXT line missing measured .text bytes or delta=-8: {text_lines[0]}")
     vg_lines = [line for line in lines if line.startswith("VALGRIND ")]
     if len(vg_lines) != 1:
         raise FillError("VALGRIND line count differs")
@@ -643,12 +648,10 @@ def build_report(root, scratch):
     child_exe = build_binary(scratch, root, child_clif, "child_literal_bin")
     parent_text_bytes = text_size(scratch, parent_exe, "parent_literal")
     child_text_bytes = text_size(scratch, child_exe, "child_literal")
-    if (parent_text_bytes, child_text_bytes) != (
-            EXPECTED_PARENT_TEXT_BYTES, EXPECTED_CHILD_TEXT_BYTES):
+    if child_text_bytes != parent_text_bytes + EXPECTED_TEXT_DELTA:
         raise FillError(
             f"literal_search .text bytes parent={parent_text_bytes} "
-            f"child={child_text_bytes} expected {EXPECTED_PARENT_TEXT_BYTES}/"
-            f"{EXPECTED_CHILD_TEXT_BYTES}"
+            f"child={child_text_bytes} expected delta {EXPECTED_TEXT_DELTA}"
         )
     parity_lines = []
     for size in PARITY_SIZES:

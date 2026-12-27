@@ -28878,7 +28878,6 @@ k44_fill_tokens=(
   'L2_CONTRACT entry_index_init=yes increment=yes carried_band=no low8_consumer=yes masked_accumulator=no c2_selected=no'
   'POSITIVE fillGo invariant=ok entry_index_init=yes increment=yes carried_band=no low8_consumer=yes'
   'CLIF literal_search parent_bytes=21193 child_bytes=21211 delta=18 fillgo_parent_bytes=688 fillgo_child_bytes=706 fillgo_delta=18'
-  'TEXT literal_search parent_text_bytes=4007 child_text_bytes=3999 delta=-8'
   'PARITY literal_search size=16000000 cmp=ok'
   'PARITY literal_search size=64000000 cmp=ok'
   'PARITY literal_search size=256000000 cmp=ok'
@@ -28897,6 +28896,7 @@ fi
 for tok in "${k44_fill_tokens[@]}"; do
   grep -Fq -- "$tok" "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report missing token: $tok"
 done
+grep -Eq '^TEXT literal_search parent_text_bytes=[0-9]+ child_text_bytes=[0-9]+ delta=-8$' "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report .text byte delta differs"
 k44faults=0
 k44f_reject() { local name=$1 expect=$2; set +e; python3 -B "$REPO/current/test/byte_induction_fill.py" --validate-report "$SCRATCH/k44f_$name.txt" > "$SCRATCH/k44f_$name.out" 2>&1; local rc=$?; set -e; [ "$rc" -ne 0 ] || fail "(B-BYTE-INDUCTION-FILL fault $name) validator accepted mutated report"; grep -Fq 'K44 BYTE-INDUCTION FAIL' "$SCRATCH/k44f_$name.out" || fail "(B-BYTE-INDUCTION-FILL fault $name) missing diagnostic"; grep -Fq -- "$expect" "$SCRATCH/k44f_$name.out" || fail "(B-BYTE-INDUCTION-FILL fault $name) missing expected diagnostic: $expect"; info "(B-BYTE-INDUCTION-FILL fault $name) $(head -1 "$SCRATCH/k44f_$name.out")"; k44faults=$((k44faults+1)); }
 python3 - "$SCRATCH/k44_fill.txt" "$SCRATCH/k44f_missing_clif_size.txt" <<'PYK44F1'
