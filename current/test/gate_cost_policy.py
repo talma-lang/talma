@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k45 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k46 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -659,6 +659,154 @@ K45_CORE_TOKENS = (
 )
 
 
+K46_CORE_TOKENS = (
+    'talma_k46',
+    'T-W3 append-copy unroll peephole',
+    'append-copy unroll peephole',
+    'tiers/talma_k45/',
+    'copy identity 89/89',
+    '89 pinned sha256 rows',
+    '99 retained tiers',
+    '90 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_digit_append.py',
+    'K46 T-W3 DIGIT-APPEND OK',
+    'B-DIGIT-APPEND-LOWERING',
+    'K46a',
+    'K45a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 constant-divisor strength reduction',
+    'candidate 2 shared quotient/remainder',
+    'candidate 3 append-copy unroll',
+    'rejected',
+    'selected',
+    'no measurable gain',
+    'already strength-reduced by Cranelift',
+    'already merged by Cranelift GVN',
+    '8 byte lanes',
+    'no word-size read',
+    'no out-of-bounds read',
+    'empty',
+    'one-byte',
+    'embedded-escape',
+    'long',
+    'non-NUL',
+    'INT64_MIN',
+    'INT64_MAX',
+    '0.140971',
+    '0.124945',
+    '-11.37%',
+    '0.139005',
+    '0.123478',
+    '-11.17%',
+    '3,172,584,692',
+    '2,943,784,665',
+    '742,960,209',
+    '656,172,619',
+    '29,379',
+    '30,934',
+    '+1,555',
+    '631',
+    '2,186',
+    '6,087',
+    '6,287',
+    '+200',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    '1.77x',
+    '2.49x',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207853',
+    '0.188251',
+    '-9.43%',
+    '126332',
+    '120452',
+    '2663086',
+    '2651623',
+    '55',
+    '34517',
+    'self-compile free',
+    '2663031',
+    '2617106',
+    '95133680',
+    '95085944',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    '0.191173',
+    '0.188135',
+    '-1.59%',
+    '120216',
+    '120100',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k46',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+
 def check_k44(root):
     record = read(root, RECORD)
     count = record.count(K44_HEADING + "\n")
@@ -718,6 +866,42 @@ def check_k45(root):
         fail(f"k45 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K46_HEADING = "## k46 T-W3 append-copy unroll peephole gate-cost record"
+K46_TOKENS = K46_CORE_TOKENS + (
+    "k46_local_full_gate_command=", "k46_local_wall_seconds=",
+    "k46_local_user_seconds=", "k46_local_sys_seconds=",
+    "k46_local_conditions=", "k46_local_instrument_limits=",
+    "k46_new_step_wall_seconds=",
+    "k46_expected_increment=", "k46_ci_pr_check_observed_seconds=",
+    "k46_ci_pr_platform_arm64_observed_seconds=", "k46_ci_conditions=",
+    "k46_ci_pr_check_steps=", "k46_ci_pr_platform_arm64_steps=",
+    "k46_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k46(root):
+    record = read(root, RECORD)
+    count = record.count(K46_HEADING + "\n")
+    if count != 1:
+        fail(f"k46 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K46_HEADING + "\n"):]
+    for token in K46_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k46 missing required token: {token}")
+    for field in ("k46_local_wall_seconds", "k46_local_user_seconds", "k46_local_sys_seconds",
+                  "k46_new_step_wall_seconds",
+                  "k46_ci_pr_check_observed_seconds", "k46_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k46 gate-cost record missing numeric field: {field}")
+    for field in ("k46_local_full_gate_command", "k46_local_conditions",
+                  "k46_local_instrument_limits", "k46_expected_increment", "k46_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k46 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k46 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 def validate(root):
     check_k29(root)
     check_ci(root)
@@ -731,6 +915,7 @@ def validate(root):
     check_k43(root)
     check_k44(root)
     check_k45(root)
+    check_k46(root)
     return len(K29_SECTIONS)
 
 
@@ -797,6 +982,9 @@ def self_test(root):
         ("k45_missing_token", lambda t: replace_file(
             t / RECORD, "k45_no_timing_threshold", "k45_old"),
          "current/GATE_COST.md k45 missing required token: k45_no_timing_threshold"),
+        ("k46_missing_token", lambda t: replace_file(
+            t / RECORD, "k46_no_timing_threshold", "k46_old"),
+         "current/GATE_COST.md k46 missing required token: k46_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -829,7 +1017,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok k44_record=ok k45_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok k44_record=ok k45_record=ok k46_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)

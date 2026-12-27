@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k45 gate architecture and growth rule."""
+"""Static policy checker for the talma_k46 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -74,8 +74,11 @@ ARCH_TOKENS = (
     "K43a",
     "K44a",
     "K45a",
+    "K46a",
     "L4 STOP record and json_filter profiling tier",
     "json_filter profiling tier",
+    "T-W3 append-copy unroll peephole",
+    "B-DIGIT-APPEND-LOWERING",
     "no new B-* step",
     "B-STORED-RECORDS",
     "B-LOADER-ALLOC-RECORDS",
@@ -101,6 +104,7 @@ ARCH_TOKENS = (
     "96 retained tiers",
     "97 retained tiers",
     "98 retained tiers",
+    "99 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -137,12 +141,13 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 45:
+        if number < 46:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K45a)',
+        'step "(K46a)',
+        'step "(B-DIGIT-APPEND-LOWERING)',
         'step "(B-BYTE-INDUCTION-FILL)',
         'step "(B-STORED-RECORDS)',
         'step "(B-LOADER-ALLOC-RECORDS)',
@@ -233,7 +238,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:
