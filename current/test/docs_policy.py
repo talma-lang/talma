@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k43 tier.
+"""Static documentation policy checker for the talma_k44 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k43"
-README_RETAINED_TIER_COUNT = 96
+README_CURRENT_TIER = "talma_k44"
+README_RETAINED_TIER_COUNT = 97
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -3150,6 +3150,100 @@ K43_CORE_TOKENS = (
     'transmutes', 'ctNameCell', '8/416', '8/384',
 )
 K43_DOC_TOKENS = K43_CORE_TOKENS
+K44_CORE_TOKENS = (
+    'talma_k44',
+    'L2 byte-induction fill peephole',
+    'byte-induction fill peephole',
+    'tiers/talma_k43/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '97 retained tiers',
+    '89 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/byte_induction_fill.py',
+    'K44 BYTE-INDUCTION OK',
+    'K44a',
+    'B-BYTE-INDUCTION-FILL',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1370177',
+    'a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    '21193',
+    '21211',
+    '4007',
+    '3999',
+    '688',
+    '706',
+    '0.170755',
+    '0.139730',
+    '-18.17%',
+    '0.095306',
+    '1.47x',
+    '0.67x',
+    '0.200397',
+    '0.183567',
+    '-8.40%',
+    '+61909.09%',
+    'self-compile free',
+    'no non-free metric above 10%',
+    'T-W1',
+    'c2_masked_accumulator',
+    'band_retained',
+    'constant_entry_index',
+    'full_width_band_removed',
+    'leak-check=no',
+    'no leak cleanliness is claimed',
+    'no timing threshold',
+    'no CI timing assertion',
+    '2026-12-25',
+    'refuted masked accumulator',
+    'target-independent CLIF',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
+    'k31 workload record preserved',
+)
+K44_DOC_TOKENS = K44_CORE_TOKENS
 
 K21_LIVE_STALE_PATTERNS = (
     (
@@ -3478,6 +3572,7 @@ def main():
             require_tokens(label, text, K41_DOC_TOKENS)
             require_tokens(label, text, K42_DOC_TOKENS)
             require_tokens(label, text, K43_DOC_TOKENS)
+            require_tokens(label, text, K44_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3499,6 +3594,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K41_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K42_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K43_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K44_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -3590,6 +3686,7 @@ def main():
         f"k41_doc_tokens={len(K41_DOC_TOKENS)} "
         f"k42_doc_tokens={len(K42_DOC_TOKENS)} "
         f"k43_doc_tokens={len(K43_DOC_TOKENS)} "
+        f"k44_doc_tokens={len(K44_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

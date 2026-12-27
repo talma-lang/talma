@@ -1,0 +1,75 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(export lexDie mlDiagClear mlDiagSet mlDiagSetMod mlDie)
+(extern "write"   ((fd i32) (buf ptr) (n i64))  i64)
+(extern "exit"    ((code i32))                  noreturn)
+
+
+; Mutable diagnostic module-file label: word 0 = path ptr, word 1 = path len.
+; Written by the module loader before parsing/rewriting a file, cleared for
+; stdin and CLI errors, read by lexDie/mlDie.
+(bytes mlDiagState    "................")
+
+
+; Error reporting. Writes "<file>:<line>:<col>: <message>\n" to stderr
+; and exits 1. file is supplied by the caller (we keep it simple -- a
+; null-terminated cstr passed in). The error helpers feed a small buffer
+; into write(2) directly to avoid pulling in extra libc.
+;
+; For stage B we hardcode fd=2 (stderr); when stage E adds the real `main`
+; we revisit.
+(defn mlDiagClear () i64
+  (let _ (storeI64 0 (addrOf mlDiagState))
+    (storeI64 0 (iadd (addrOf mlDiagState) 8))))
+
+
+(defn mlDiagSet ((p i64) (l i64)) i64
+  (let _ (storeI64 p (addrOf mlDiagState))
+    (storeI64 l (iadd (addrOf mlDiagState) 8))))
+
+
+(defn mlDiagSetMod ((mod i64)) i64
+  (mlDiagSet (loadI64 (iadd mod 104)) (loadI64 (iadd mod 112))))
+
+
+(defn mlDiagAppend ((b i64)) i64
+  (let l (loadI64 (iadd (addrOf mlDiagState) 8))
+    (if (icmpGt l 0)
+        (let p (loadI64 (addrOf mlDiagState))
+          (let b1 (bufPushBytes b p l)
+            (bufPush b1 58)))
+        b)))
+
+
+(defn lexDie ((line i64) (col i64) (msgCstr i64)) noreturn
+  (let b0 (bufNew 128)
+    (let b1 (bufPushCstr b0 (addrOf errPrefix))
+      (let b0a (mlDiagAppend b1)
+        (let b2 (bufPushDec b0a line)
+          (let b3 (bufPush b2 58)                  ; ':'
+            (let b4 (bufPushDec b3 col)
+              (let b5 (bufPush b4 58)
+                (let b6 (bufPush b5 32)            ; ' '
+                  (let b7 (bufPushCstr b6 msgCstr)
+                    (let b8 (bufPush b7 10)        ; '\n'
+                      (let _ (write 2 (bufData b8) (bufLen b8))
+                        (exit 1)))))))))))))
+
+
+(defn mlDie ((line i64) (col i64) (msg i64) (dp i64) (dl i64)) noreturn
+  (let b0 (bufNew 128)
+    (let b1 (bufPushCstr b0 (addrOf errPrefix))
+      (let b0a (mlDiagAppend b1)
+        (let b2 (bufPushDec b0a line)
+          (let b3 (bufPush b2 58)
+            (let b4 (bufPushDec b3 col)
+              (let b5 (bufPush b4 58)
+                (let b6 (bufPush b5 32)
+                  (let b7 (bufPushCstr b6 msg)
+                    (let b8 (if (icmpGt dl 0)
+                                (let c1 (bufPushCstr b7 (addrOf mlDetailSep))
+                                  (bufPushBytes c1 dp dl))
+                                b7)
+                      (let b9 (bufPush b8 10)
+                        (let _ (write 2 (bufData b9) (bufLen b9))
+                          (exit 1))))))))))))))

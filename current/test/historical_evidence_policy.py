@@ -324,10 +324,10 @@ def check_k23(root):
     refs = len(re.findall(r"= %talmaDropT", clif))
     inc = len(re.findall(r"= %talmaIncRc ", clif))
     per = Counter(re.findall(r"= %talmaDropT\$\$cmp_2ftypes\$\$(\w+) ", clif))
-    if defs != 11 or refs != 78 or inc != 153:
-        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/78/153")
-    if sum(per.values()) != 78:
-        fail("static per-type walker reference sum is not 78")
+    if defs != 11 or refs != 82 or inc != 154:
+        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/82/154")
+    if sum(per.values()) != 82:
+        fail("static per-type walker reference sum is not 82")
 
 
 def check_records_hygiene(root):
@@ -833,6 +833,100 @@ K43_CORE_TOKENS = (
     'raw_buf_list', 'raw_tuple_scratch', 'other_raw', 'transmutes', 'ctNameCell',
 )
 
+K44_CORE_TOKENS = (
+    'talma_k44',
+    'L2 byte-induction fill peephole',
+    'byte-induction fill peephole',
+    'tiers/talma_k43/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '97 retained tiers',
+    '89 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/byte_induction_fill.py',
+    'K44 BYTE-INDUCTION OK',
+    'K44a',
+    'B-BYTE-INDUCTION-FILL',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1370177',
+    'a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    '21193',
+    '21211',
+    '4007',
+    '3999',
+    '688',
+    '706',
+    '0.170755',
+    '0.139730',
+    '-18.17%',
+    '0.095306',
+    '1.47x',
+    '0.67x',
+    '0.200397',
+    '0.183567',
+    '-8.40%',
+    '+61909.09%',
+    'self-compile free',
+    'no non-free metric above 10%',
+    'T-W1',
+    'c2_masked_accumulator',
+    'band_retained',
+    'constant_entry_index',
+    'full_width_band_removed',
+    'leak-check=no',
+    'no leak cleanliness is claimed',
+    'no timing threshold',
+    'no CI timing assertion',
+    '2026-12-25',
+    'refuted masked accumulator',
+    'target-independent CLIF',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
+    'k31 workload record preserved',
+)
+
 K43_OWNERSHIP_SECTIONS = (
     '# talma_k43 loader context internal-list release',
     '## k43 scope and rotation',
@@ -1110,6 +1204,40 @@ def check_k43(root):
         fail(f"current/lib/cmp/loader.talma context list free count is {frees} expected 5")
 
 
+K44_HEADING = '## talma_k44 L2 byte-induction fill peephole'
+
+
+def check_k44(root):
+    record = read(root, RECORD)
+    require_tokens("k44 ownership record", record, K44_CORE_TOKENS)
+    check_no_met_claim("k44 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K44_HEADING + "\n") != 1:
+        fail(f"k44 live-heap heading count is {live.count(K44_HEADING + chr(10))} expected 1")
+    live_body = live[live.index(K44_HEADING + "\n"):]
+    require_tokens("k44 live-heap record", live_body, K44_CORE_TOKENS)
+    check_no_met_claim("k44 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K44_HEADING + "\n") != 1:
+        fail(f"k44 multi-compile heading count is {multi.count(K44_HEADING + chr(10))} expected 1")
+    multi_body = multi[multi.index(K44_HEADING + "\n"):]
+    require_tokens("k44 multi-compile record", multi_body, K44_CORE_TOKENS)
+    check_no_met_claim("k44 multi-compile record", multi_body)
+    emit = read(root, "current/lib/cmp/emit.talma")
+    for token in (
+        "(defn k44FillLoopInfo ((body i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64",
+        "(defn k44EmitFillLoop ((cwe i64) (ctx i64) (emitParams i64) (m i64)",
+        "(defn k44RewriteBody ((body i64) (c i64)) i64",
+        "(defn k44EmitAcc0 ((cw i64) (entryIdx i64) (c i64) (k i64)) i64",
+        "(defn k44StoreOk ((t i64) (np i64) (nl i64)) i64",
+        "(if (icmpEq (k44StoreOk store bnp bnl) 0)",
+        "(let (cwL3 acc0) (k44EmitAcc0 cwL2 entryIdx c k)",
+        "(tBuiltin (addrOf biIadd) 4 buf 2)",
+    ):
+        if token not in emit:
+            fail(f"current/lib/cmp/emit.talma missing k44 fill peephole shape: {token}")
+
+
 def validate(root):
     check_k20_record(root)
     check_k20_sources(root)
@@ -1125,7 +1253,8 @@ def validate(root):
     check_k41(root)
     check_k42(root)
     check_k43(root)
-    return 12
+    check_k44(root)
+    return 13
 
 
 def make_base(root):

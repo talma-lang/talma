@@ -596,3 +596,24 @@ k43_ci_pr_platform_arm64_steps=setup 1s, checkout 4s, classify 0s, static_docs 5
 k43_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
+
+## k44 L2 byte-induction fill peephole gate-cost record
+
+The `talma_k44` tier is the L2 byte-induction fill peephole tier. It rotates `talma_k43` into retained `tiers/talma_k43/` (88 files, copy identity 88/88, 88 pinned sha256 rows; 97 retained tiers), keeps 89 files in `current/`, and changes 1 changed compiler-source file `current/lib/cmp/emit.talma` (sha256 `1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc`); `current/frozen.clif` is 1408892 bytes sha256 `6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70` and the immediate-parent fixed point from `tiers/talma_k43/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/byte_induction_fill.py` (emitting `K44 BYTE-INDUCTION OK`) and gate steps `B-BYTE-INDUCTION-FILL` and `K44a`; `literal_search` CLIF bytes are 21193 parent to 21211 child, fillGo 688 to 706, `.text` 4007 to 3999, and the frozen-history manifest grows to 97 tiers and 4,229 tier file rows.
+
+k44_local_full_gate_command=bash current/check-step.sh
+k44_local_wall_seconds=323.03
+k44_local_user_seconds=562.53
+k44_local_sys_seconds=43.05
+k44_new_step_wall_seconds=2.47
+k44_local_conditions=local 32-core x86_64 Linux host (hakim-linux, kernel Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D), full gate code tree with all current checks, same host and session, one run with /usr/bin/time -f
+k44_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k44_expected_increment=one B-BYTE-INDUCTION-FILL runner step measured 2.47 s plus one K44a certification step replacing K43a one-to-one, inherited loader runner current-seed refresh, linear manifest growth for 88 new frozen files, and records/docs refresh; projected check 660-700 s below 960 s and 1200 s; projected platform-arm64 178-190 s below 900 s; no CI job or timeout change
+k44_ci_pr_check_observed_seconds=576
+k44_ci_pr_platform_arm64_observed_seconds=168
+k44_ci_conditions=GitHub Actions PR CI run 52043381115 on head f9c0fa6 (code and record head before final CI-record commit) success; unchanged jobs commands runners and timeouts; check 576 s below 960 s and 1200 s; platform-arm64 168 s below 900 s
+k44_ci_pr_check_steps=setup 1s, checkout 4s, classify 0s, static_docs 43s, cache 1s, toolchain 8s, build_assembler 25s, assembler_gate 78s, tier_gate 413s, post 0s, total 576s
+k44_ci_pr_platform_arm64_steps=setup 1s, checkout 5s, classify 0s, static_docs 57s, cache 1s, toolchain 7s, build_assembler 22s, assembler_gate 71s, platform_gate 1s, post 1s, total 168s
+k44_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

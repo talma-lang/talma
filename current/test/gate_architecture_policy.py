@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k43 gate architecture and growth rule."""
+"""Static policy checker for the talma_k44 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -38,6 +38,7 @@ RETIRED_TEST_FILES = (
     "k41_release.py", "k41_release_policy.py",
     "k42_release.py", "k42_release_policy.py",
     "k43_release.py", "k43_release_policy.py",
+    "k44_release.py", "k44_release_policy.py",
 )
 ARCH_TOKENS = (
     "## Three layers",
@@ -70,12 +71,15 @@ ARCH_TOKENS = (
     "K41a",
     "K42a",
     "K43a",
+    "K44a",
     "B-STORED-RECORDS",
     "B-LOADER-ALLOC-RECORDS",
     "B-LOADER-RETURN-TUPLE",
     "B-LOADER-LOCAL-PAIRS",
     "B-LOADER-ROOT-PAIRS",
     "B-LOADER-CONTEXT-LISTS",
+    "B-BYTE-INDUCTION-FILL",
+    "byte-induction fill peephole",
     "per-module localAll pair and list release",
     "loader root and include-dir pair and list release",
     "loader context internal-list release",
@@ -90,6 +94,7 @@ ARCH_TOKENS = (
     "94 retained tiers",
     "95 retained tiers",
     "96 retained tiers",
+    "97 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -126,12 +131,13 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 43:
+        if number < 44:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K43a)',
+        'step "(K44a)',
+        'step "(B-BYTE-INDUCTION-FILL)',
         'step "(B-STORED-RECORDS)',
         'step "(B-LOADER-ALLOC-RECORDS)',
         'step "(B-LOADER-RETURN-TUPLE)',
@@ -221,7 +227,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:

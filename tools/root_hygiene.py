@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root hygiene checker for the talma_k43 tier.
+"""Root hygiene checker for the talma_k44 tier.
 
 Checks the repository root against an explicit allowlist, checks the README
 layout and front door facts, checks the archive mapping, and rejects stray
@@ -26,7 +26,7 @@ ACTIVE_TIERS = (
     "talma_x4", "talma_x5", "talma_x6", "talma_x7",
     "talma_d1", "talma_h1", "talma_h2", "talma_h3", "talma_k1", "talma_k2",
     "talma_k3", "talma_k4", "talma_k5", "talma_k6", "talma_k7", "talma_k8",
-    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41", "talma_k42",
+    "talma_k9", "talma_k10", "talma_k11", "talma_k12", "talma_k13", "talma_k14", "talma_k16", "talma_k17", "talma_k18", "talma_k19", "talma_k20", "talma_k21", "talma_k22", "talma_k23", "talma_k24", "talma_k25", "talma_k26", "talma_k27", "talma_k28", "talma_k29", "talma_k30", "talma_k31", "talma_k32", "talma_k33", "talma_k34", "talma_k35", "talma_k36", "talma_k37", "talma_k38", "talma_k39", "talma_k40", "talma_k41", "talma_k42", "talma_k43",
     "talma_tier16i", "talma_tier16k", "talma_tier17",
     "talma_tier18", "talma_tier21", "talma_tier22", "talma_tier23",
     "talma_p1a", "talma_p1b",
@@ -1864,6 +1864,100 @@ K43_CORE_TOKENS = (
     'transmutes', 'ctNameCell', '8/416', '8/384',
 )
 
+K44_CORE_TOKENS = (
+    'talma_k44',
+    'L2 byte-induction fill peephole',
+    'byte-induction fill peephole',
+    'tiers/talma_k43/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '97 retained tiers',
+    '89 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/byte_induction_fill.py',
+    'K44 BYTE-INDUCTION OK',
+    'K44a',
+    'B-BYTE-INDUCTION-FILL',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1370177',
+    'a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    '21193',
+    '21211',
+    '4007',
+    '3999',
+    '688',
+    '706',
+    '0.170755',
+    '0.139730',
+    '-18.17%',
+    '0.095306',
+    '1.47x',
+    '0.67x',
+    '0.200397',
+    '0.183567',
+    '-8.40%',
+    '+61909.09%',
+    'self-compile free',
+    'no non-free metric above 10%',
+    'T-W1',
+    'c2_masked_accumulator',
+    'band_retained',
+    'constant_entry_index',
+    'full_width_band_removed',
+    'leak-check=no',
+    'no leak cleanliness is claimed',
+    'no timing threshold',
+    'no CI timing assertion',
+    '2026-12-25',
+    'refuted masked accumulator',
+    'target-independent CLIF',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
+    'k31 workload record preserved',
+)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -1952,6 +2046,9 @@ def main():
         if token not in readme:
             fail(f"README missing required token: {token}")
     for token in K43_CORE_TOKENS:
+        if token not in readme:
+            fail(f"README missing required token: {token}")
+    for token in K44_CORE_TOKENS:
         if token not in readme:
             fail(f"README missing required token: {token}")
 

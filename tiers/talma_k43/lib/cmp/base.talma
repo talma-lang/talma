@@ -1,0 +1,296 @@
+(export applyI64Fn bufData bufLen bufNew bufPush bufPushBytes bufPushCstr bufPushDec cstrLen listData listGet listLen listNew listPush readAll sliceEq sliceEqCstr)
+(extern "malloc"  ((size i64))                  ptr)
+(extern "memcpy"  ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "free"    ((p ptr))                  ptr)
+(extern "memcmp"  ((a ptr) (b ptr) (n i64))     i32)
+(extern "read"    ((fd i32) (buf ptr) (n i64))  i64)
+
+
+
+; Construct an empty buffer with initial capacity `cap`. The three-word
+; header cell is a raw state cell (cap at +0, len at +8, data at +16) held
+; in a Long binding; growth releases the old backing block, while the final
+; backing blocks of surviving buffers and lists stay process-lifetime (F049/F070).
+(defn bufNew ((cap i64)) i64
+  (let data (malloc cap)
+    (let cell (malloc 24)
+      (let _ (storeI64 cap cell)
+        (let _ (storeI64 0 (iadd cell 8))
+          (let _ (storeI64 data (iadd cell 16))
+            cell))))))
+
+
+; Buffer accessors.
+(defn bufCap  ((b i64)) i64 (loadI64 b))
+
+(defn bufLen  ((b i64)) i64 (loadI64 (iadd b 8)))
+
+(defn bufData ((b i64)) i64 (loadI64 (iadd b 16)))
+
+
+; Grow the buffer in place to at least `need` bytes of capacity. Returns the
+; same state cell; releases the old backing block after the copy and state
+; update, while the final backing block remains process-lifetime (F049/F070).
+(defn bufGrow ((b i64) (need i64)) i64
+  (let cap (bufCap b)
+    (if (icmpGe cap need)
+        b
+        (let newCap (bufGrowCap cap need)
+          (let newData (malloc newCap)
+            (let oldData (bufData b)
+              (let _ (memcpy newData oldData (bufLen b))
+                (let _ (storeI64 newCap b)
+                  (let _ (storeI64 newData (iadd b 16))
+                    (let _ (free oldData)
+                      b))))))))))
+
+
+; Compute a new capacity ≥ need by doubling from the current cap. Bottoms
+; out at `need` if doubling overshoots into negative territory (i64
+; overflow), but for compiler-sized buffers that won't happen.
+;
+; T13 P2 implementation note (PROPOSAL §5): bufGrowCap's source
+; signature stays unchanged at T13. T11's dogfood routes every
+; (bufGrowCap ...) call through TCallIndirect; under R1 every
+; indirect call needs a closure-pointer first arg, but the
+; threading lives entirely on the emit side per (P2) — see
+; emitFunction's __closure synthesis when a defn's
+; takesClosure flag is set, and emitCallIndirectValue's
+; uniform closure-pointer-prepend at call sites. User source
+; stays clean; bufGrowCap's source signature looks identical
+; to T11.A's / T12.A's. The (P2) shape was the audit's
+; course-correction on the audit-time framing's implicit
+; commitment to source-level threading.
+(defn bufGrowCap ((cap i64) (need i64)) i64
+  (if (icmpGe cap need)
+      cap
+      (bufGrowCap (imul cap 2) need)))
+
+
+; Append one byte. Updates the length in the state cell and returns it.
+(defn bufPush ((b i64) (byte i64)) i64
+  (let g (bufGrow b (iadd (bufLen b) 1))
+    (let data (bufData g)
+      (let len (bufLen g)
+        (let _ (storeI8 byte (iadd data len))
+          (let _ (storeI64 (iadd len 1) (iadd g 8))
+            g))))))
+
+
+; Append `n` bytes from the source pointer `src`.
+(defn bufPushBytes ((b i64) (src i64) (n i64)) i64
+  (let g (bufGrow b (iadd (bufLen b) n))
+    (let data (bufData g)
+      (let len (bufLen g)
+        (let _ (memcpy (iadd data len) src n)
+          (let _ (storeI64 (iadd len n) (iadd g 8))
+            g))))))
+
+
+; Append a null-terminated `data`-symbol payload. Walks until it sees a
+; zero byte; the trailing zero is NOT pushed.
+(defn bufPushCstr ((b i64) (cstr i64)) i64
+  (bufPushCstrGo b cstr 0))
+
+
+(defn bufPushCstrGo ((b i64) (cstr i64) (i i64)) i64
+  (let byte (loadI8 (iadd cstr i))
+    (if (icmpEq byte 0)
+        b
+        (bufPushCstrGo (bufPush b byte) cstr (iadd i 1)))))
+
+
+; Append the decimal representation of a signed i64. Negative numbers
+; print a leading `-` and walk the negative magnitude directly so -2^63
+; (whose negation overflows i64) still emits all digits. Non-negative
+; inputs use buf-push-dec-go.
+(defn bufPushDec ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (bufPush b 48)                              ; '0'
+      (if (icmpLt n 0)
+          (bufPushDecNeg (bufPush b 45) n)        ; '-' then negative walk
+          (bufPushDecGo b n))))
+
+
+(defn bufPushDecNeg ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      b
+      (let q (idiv n 10)
+        (let r (irem n 10)
+          (let pre (bufPushDecNeg b q)
+            (bufPush pre (iadd (isub 0 r) 48)))))))
+
+
+(defn bufPushDecGo ((b i64) (n i64)) i64
+  (if (icmpEq n 0)
+      b
+      (let q (idiv n 10)
+        (let r (irem n 10)
+          (let pre (bufPushDecGo b q)
+            (bufPush pre (iadd r 48)))))))
+
+
+
+; ---------------------------------------------------------------------------
+; 5. string helpers
+;
+; Talma "strings" are ranges of the input byte buffer, identified by a
+; (ptr, len) pair. We never copy bytes for tokens -- the source buffer
+; outlives every Token, Surface node, and Term.
+;
+; A "cstr" (null-terminated) is what `data` declarations effectively are.
+; Helpers below let us test slice == cstr and slice == slice.
+; ---------------------------------------------------------------------------
+
+; Length of a null-terminated byte buffer (does not count the terminator).
+(defn cstrLen ((cstr i64)) i64
+  (cstrLenGo cstr 0))
+
+
+(defn cstrLenGo ((cstr i64) (i i64)) i64
+  (if (icmpEq (loadI8 (iadd cstr i)) 0)
+      i
+      (cstrLenGo cstr (iadd i 1))))
+
+
+; True iff the slice (ptr, len) is byte-equal to the cstr at `cstr`.
+; The length check comes before reading ptr so speculative callers that pass
+; a non-identifier value never dereference a mismatched length; a first-byte
+; mismatch then skips memcmp, and len 0 matches without a load.
+(defn sliceEqCstr ((ptr i64) (len i64) (cstr i64)) i64
+  (let clen (cstrLen cstr)
+    (if (icmpNe len clen)
+        0
+        (if (icmpEq len 0)
+            1
+            (if (icmpNe (loadI8 ptr) (loadI8 cstr))
+                0
+                (icmpEq (memcmp ptr cstr len) 0))))))
+
+
+; True iff slice (a-ptr, a-len) is byte-equal to slice (b-ptr, b-len).
+; A first-byte mismatch skips the memcmp call; len 0 matches without a load.
+(defn sliceEq ((aPtr i64) (aLen i64) (bPtr i64) (bLen i64)) i64
+  (if (icmpNe aLen bLen)
+      0
+      (if (icmpEq aLen 0)
+          1
+          (if (icmpNe (loadI8 aPtr) (loadI8 bPtr))
+              0
+              (icmpEq (memcmp aPtr bPtr aLen) 0)))))
+
+
+
+; T12 dogfood per PROPOSAL §8 (D1, audit-resolved): a helper
+; declared with an FnType-typed parameter, called from a site
+; that passes a (fn ...) lambda value. Exercises the closures-arc
+; introducer end-to-end: parseType FnType arm, elabLambda surface
+; recognition, lift pre-pass registering the lifted defn,
+; tcExpr's TLambda arm yielding FnType, the typeToEmitTag /
+; cwAnyTy FnType branches at applyI64Fn's signature emit,
+; emit-tEnv (feenv) recovery of the param's (sigIdx, FnSig),
+; paramSigs preamble for the FnType-typed parameter, and the
+; TVar-callee path through emitCallIndirectValue inside the
+; body.
+;
+; The dogfood is structural-existence-proof, not ergonomic
+; improvement (per PROPOSAL §2.4 D1): T11.A had no naturally-
+; arising no-capture lambda site. The ergonomic payoff lands
+; at T13 when capture removes the no-capture restriction.
+;
+; Call site: the parseUnit invocation in main (line ~4885) is
+; once per program execution, so wrapping it through
+; applyI64Fn doesn't multiply runtime cost. The lambda body
+; `(parseUnit t)` is a direct TCall to a known top-level
+; defn — the lifted defn's body type-checks cleanly without
+; needing capture.
+(defn applyI64Fn ((f (FnType (i64) i64)) (x i64)) i64
+  (f x))
+
+
+
+; ---------------------------------------------------------------------------
+; 6. list helpers
+;
+; Lists of i64s (used for Surface SList items, switch cases, call args)
+; are three-word raw state cells (len at +0, cap at +8, data-ptr at +16)
+; paired with a heap-allocated element array. Length updates happen in
+; place via storeI64; growth allocates a new backing block, copies the
+; elements, and releases the old backing block, while final backing blocks
+; remain process-lifetime (F049/F070), matching the byte buffer. The state
+; cell is not a data variant and has no header layout shift.
+; ---------------------------------------------------------------------------
+
+(defn listNew ((cap i64)) i64
+  (let data (malloc (imul cap 8))
+    (let cell (malloc 24)
+      (let _ (storeI64 0 cell)
+        (let _ (storeI64 cap (iadd cell 8))
+          (let _ (storeI64 data (iadd cell 16))
+            cell))))))
+
+
+(defn listLen  ((l i64)) i64 (loadI64 l))
+
+(defn listCap  ((l i64)) i64 (loadI64 (iadd l 8)))
+
+(defn listData ((l i64)) i64 (loadI64 (iadd l 16)))
+
+
+(defn listGrow ((l i64) (need i64)) i64
+  (let cap (listCap l)
+    (if (icmpGe cap need)
+        l
+        (let newCap (bufGrowCap cap need)
+          (let newData (malloc (imul newCap 8))
+            (let oldData (listData l)
+              (let _ (memcpy newData oldData (imul (listLen l) 8))
+                (let _ (storeI64 newCap (iadd l 8))
+                  (let _ (storeI64 newData (iadd l 16))
+                    (let _ (free oldData)
+                      l))))))))))
+
+
+(defn listPush ((l i64) (x i64)) i64
+  (let g (listGrow l (iadd (listLen l) 1))
+    (let data (listData g)
+      (let len (listLen g)
+        (let _ (storeI64 x (iadd data (imul len 8)))
+          (let _ (storeI64 (iadd len 1) g)
+            g))))))
+
+
+(defn listGet ((l i64) (i i64)) i64
+  (loadI64 (iadd (loadI64 (iadd l 16)) (imul i 8))))
+
+
+
+; ---------------------------------------------------------------------------
+; 11. main
+;
+; Reads stdin (the .talma source), runs the pipeline, writes the .clif
+; text to stdout. T0 takes (input.talma, -o output.clif); T1's stage-E
+; main takes stdin and writes stdout. The verification protocol diffs T0's
+; output (via -o /dev/stdout) against T1's output (via < input.talma).
+; ---------------------------------------------------------------------------
+
+; Slurp all of fd into a malloc'd buffer; returns (length, ptr).
+(defn readAll ((fd i32)) i64
+  (let cap 65536
+    (let buf (malloc cap)
+      (readAllGo fd buf cap 0))))
+
+
+(defn readAllGo ((fd i32) (buf i64) (cap i64) (off i64)) i64
+  (let want (isub cap off)
+    (let n (read fd (iadd buf off) want)
+      (if (icmpLe n 0)
+          (tuple off buf)
+          (let newOff (iadd off n)
+            (if (icmpEq newOff cap)
+                (let newCap (imul cap 2)
+                  (let newBuf (malloc newCap)
+                    (let _ (memcpy newBuf buf newOff)
+                      (let _ (free buf)
+                        (readAllGo fd newBuf newCap newOff)))))
+                (readAllGo fd buf cap newOff)))))))
