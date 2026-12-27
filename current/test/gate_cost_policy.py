@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active gate-cost and CI-preservation policy for the talma_k49 tier.
+"""Active gate-cost and CI-preservation policy for the talma_k50 tier.
 
 Replaces the retired k29_gate_cost_policy checks with live checks: the k29
 gate-cost record sections and timing arithmetic, the inherited CI jobs,
@@ -1467,6 +1467,228 @@ def check_k49(root):
         fail(f"k49 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K50_CORE_TOKENS = (
+    'talma_k50',
+    'STOP record and root-cause analysis',
+    'Root-cause experiment and STOP record',
+    'tiers/talma_k49/',
+    'copy identity 92/92',
+    '92 pinned sha256 rows',
+    '103 retained tiers',
+    '92 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K50a',
+    'K49a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'no compiler benchmark rerun',
+    'current/COMPILER_BENCHMARK.md stays unchanged',
+    'no committed workload record rewrite in k50',
+    'no matched parent/child json_filter rerun is recorded in k50',
+    'k31 workload record preserved',
+    'no talma_k50 performance tier landed',
+    '0.096175',
+    '0.083319',
+    '-13.37%',
+    '0.080',
+    '1.68x',
+    '1.18x',
+    '1.50x',
+    '1.25x',
+    '0.232293',
+    '0.209050',
+    '-10.01%',
+    '140180',
+    '133180',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    '0.208568',
+    '0.208361',
+    '-0.10%',
+    '0.207700',
+    '0.208862',
+    '+0.56%',
+    '0.208040',
+    '0.210328',
+    '+1.10%',
+    '0.236475',
+    '0.237635',
+    '+0.49%',
+    '1,535,983',
+    '1,567,553',
+    '1,567,559',
+    '1,599,409',
+    '1,582,591',
+    '+31,570',
+    '+31,576',
+    '+63,426',
+    '+46,608',
+    '+8,504',
+    '+15,432',
+    '+11,696',
+    '0.204296',
+    '0.202712',
+    '-0.78%',
+    '0.201480',
+    '0.203102',
+    '+0.81%',
+    '0.206546',
+    '0.208474',
+    '+0.93%',
+    '0.206850',
+    '0.207563',
+    '+0.34%',
+    '-0.504%',
+    '-0.120%',
+    '+1.146%',
+    '+0.348%',
+    'byte-identical compiler-source CLIF',
+    'jNumGo',
+    'jExpect',
+    'jRec',
+    '31,850',
+    '6,928',
+    'compact emit-time `jRec` control',
+    'differently structured `jRec` implementation',
+    'immediately after this k50 STOP record tier',
+    'separate bounded gate and policy charter',
+    'no quiet-host gating or layout control',
+    'k16 through k43 carry only the k14 comparison',
+    '-0.09%',
+    '+1.24%',
+    '+0.54%',
+    '-0.64%',
+    '-0.95%',
+    '-0.83%',
+    '+0.89%',
+    '+1.55%',
+    '-0.07%',
+    '-0.54%',
+    '-0.28%',
+    'objective 2 paused at `talma_k43`',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.135628',
+    '0.134083',
+    '0.011482',
+    '0.011441',
+    '0.088207',
+    '0.088206',
+    '0.189516',
+    '0.186513',
+    '38,712',
+    '53,486',
+    '7,575',
+    '8,879',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    '-0.61%',
+    '-1.05%',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+K50_HEADING = "## talma_k50 STOP record and root-cause analysis gate-cost record"
+K50_TOKENS = K50_CORE_TOKENS + (
+    "k50_local_full_gate_command=", "k50_local_wall_seconds=",
+    "k50_local_user_seconds=", "k50_local_sys_seconds=",
+    "k50_local_conditions=", "k50_local_instrument_limits=",
+    "k50_new_step_wall_seconds=",
+    "k50_expected_increment=", "k50_ci_pr_check_observed_seconds=",
+    "k50_ci_pr_platform_arm64_observed_seconds=", "k50_ci_conditions=",
+    "k50_ci_pr_check_steps=", "k50_ci_pr_platform_arm64_steps=",
+    "k50_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k50(root):
+    record = read(root, RECORD)
+    count = record.count(K50_HEADING + "\n")
+    if count != 1:
+        fail(f"k50 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K50_HEADING + "\n"):]
+    for token in K50_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k50 missing required token: {token}")
+    for field in ("k50_local_wall_seconds", "k50_local_user_seconds", "k50_local_sys_seconds",
+                  "k50_new_step_wall_seconds",
+                  "k50_ci_pr_check_observed_seconds", "k50_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k50 gate-cost record missing numeric field: {field}")
+    for field in ("k50_local_full_gate_command", "k50_local_conditions",
+                  "k50_local_instrument_limits", "k50_expected_increment", "k50_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k50 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k50 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 K46_HEADING = "## k46 T-W3 append-copy unroll peephole gate-cost record"
 K46_TOKENS = K46_CORE_TOKENS + (
     "k46_local_full_gate_command=", "k46_local_wall_seconds=",
@@ -1523,6 +1745,7 @@ def validate(root):
     check_k47(root)
     check_k48(root)
     check_k49(root)
+    check_k50(root)
     return len(K29_SECTIONS)
 
 
@@ -1601,6 +1824,9 @@ def self_test(root):
         ("k49_missing_token", lambda t: replace_file(
             t / RECORD, "k49_no_timing_threshold", "k49_old"),
          "current/GATE_COST.md k49 missing required token: k49_no_timing_threshold"),
+        ("k50_missing_token", lambda t: replace_file(
+            t / RECORD, "k50_no_timing_threshold", "k50_old"),
+         "current/GATE_COST.md k50 missing required token: k50_no_timing_threshold"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -1633,7 +1859,7 @@ def main():
         print(
             "GATE COST POLICY OK: "
             f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
-            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok k44_record=ok k45_record=ok k46_record=ok k47_record=ok k48_record=ok k49_record=ok rows=79 closure=3 t_c3=not_met"
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok k44_record=ok k45_record=ok k46_record=ok k47_record=ok k48_record=ok k49_record=ok k50_record=ok rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)
