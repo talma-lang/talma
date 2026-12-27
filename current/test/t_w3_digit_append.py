@@ -35,14 +35,14 @@ WORKLOAD_SRC_REL = "benchmarks/workloads/json_filter/json_filter.talma"
 STDLIB_REL = "stdlib/lib"
 PARENT_SEED_SIZE = 1408892
 PARENT_SEED_SHA = "6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70"
-CHILD_SEED_SIZE = 1478585
-CHILD_SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
-EMIT_SHA = "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb"
+CHILD_SEED_SIZE = 1535983
+CHILD_SEED_SHA = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641"
+EMIT_SHA = "bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 29379
-EXPECTED_CHILD_CLIF_BYTES = 33228
+EXPECTED_CHILD_CLIF_BYTES = 38712
 EXPECTED_PARENT_APPSTR_BYTES = 631
-EXPECTED_CHILD_APPSTR_BYTES = 2186
+EXPECTED_CHILD_APPSTR_BYTES = 4087
 PARITY_SIZES = (100000, 400000, 1600000)
 EXPECTED_OUTPUTS = {
     100000: b"9100 8082\n",
@@ -334,8 +334,8 @@ def extract_function(clif_text, func_name):
     return "\n".join(lines[start:end + 1]) + "\n"
 
 
-def check_unrolled_append(clif_text, func_name="copyGo"):
-    """Return diagnostics; empty when the 8-lane unroll shape is present."""
+def check_unrolled_append(clif_text, func_name="copyGo", lanes=16):
+    """Return diagnostics; empty when the 16-lane unroll shape is present."""
     diags = []
     try:
         func = extract_function(clif_text, func_name)
@@ -343,29 +343,30 @@ def check_unrolled_append(clif_text, func_name="copyGo"):
         return [str(exc)]
     loads = re.findall(r"load\.i8 v\d+(\+\d+)?", func)
     offsets = sorted({int(m) if m else 0 for m in loads})
-    if len(loads) != 8:
+    if len(loads) != lanes:
         diags.append(
-            f"{func_name} unroll lane loads={len(loads)} expected 8"
+            f"{func_name} unroll lane loads={len(loads)} expected {lanes}"
         )
-    if offsets != list(range(8)):
+    if offsets != list(range(lanes)):
         diags.append(
-            f"{func_name} load offsets={offsets} expected 0..7"
+            f"{func_name} load offsets={offsets} expected 0..{lanes - 1}"
         )
     if re.search(r"\b(?:load\.i16|load\.i32|load\.i64|uload\d+\.i\d+)\b", func):
         diags.append(f"{func_name} contains word-size load")
     stores = re.findall(r"store\.i8 v\d+, v\d+(\+\d+)?", func)
     store_offsets = sorted({int(m) if m else 0 for m in stores})
-    if len(stores) != 8 or store_offsets != list(range(8)):
+    if len(stores) != lanes or store_offsets != list(range(lanes)):
         diags.append(
-            f"{func_name} store lanes={len(stores)} offsets={store_offsets} expected 8 at 0..7"
+            f"{func_name} store lanes={len(stores)} offsets={store_offsets} expected {lanes} at 0..{lanes - 1}"
         )
     returns = re.findall(r"\breturn v\d+\b", func)
-    if len(returns) != 8:
-        diags.append(f"{func_name} exit returns={len(returns)} expected 8")
-    if len(re.findall(r"^block\d+", func, re.M)) < 17:
-        diags.append(f"{func_name} block count below 17")
-    if "iconst.i64 8" not in func:
-        diags.append(f"{func_name} missing stride constant 8")
+    if len(returns) != lanes:
+        diags.append(f"{func_name} exit returns={len(returns)} expected {lanes}")
+    blocks = len(re.findall(r"^block\d+", func, re.M))
+    if blocks != 2 * lanes + 2:
+        diags.append(f"{func_name} block count={blocks} expected {2 * lanes + 2}")
+    if f"iconst.i64 {lanes}" not in func:
+        diags.append(f"{func_name} missing stride constant {lanes}")
     if not re.search(r"jump block1\(v\d+, v\d+, v\d+\)", func):
         diags.append(f"{func_name} missing three-argument loop back edge")
     return diags
@@ -649,7 +650,7 @@ def build_report(root, scratch):
         f"TEXT json_filter parent_text_bytes={parent_text_bytes} "
         f"child_text_bytes={child_text_bytes} "
         f"delta={child_text_bytes - parent_text_bytes}",
-        "POSITIVE appStr invariant=ok unroll=8 byte_loads=8 word_loads=0 exits=8",
+        "POSITIVE appStr invariant=ok unroll=16 byte_loads=16 word_loads=0 exits=16",
         f"BEFORE parent=old_shape result=failed-as-expected diagnostic={before_diags[0]}",
         *parity_lines,
         "APPEND_PROBE cases=12 cmp=ok expected=ok empty=ok one=ok seven=ok "
@@ -669,8 +670,8 @@ def build_report(root, scratch):
 
 REQUIRED_TOKENS = (
     "K46 T-W3 DIGIT-APPEND OK: tier=talma_k46 experiment=T-W3",
-    "POSITIVE appStr invariant=ok unroll=8 byte_loads=8 word_loads=0 exits=8",
-    "BEFORE parent=old_shape result=failed-as-expected diagnostic=appStr unroll lane loads=1 expected 8",
+    "POSITIVE appStr invariant=ok unroll=16 byte_loads=16 word_loads=0 exits=16",
+    "BEFORE parent=old_shape result=failed-as-expected diagnostic=appStr unroll lane loads=1 expected 16",
     "APPEND_PROBE cases=12 cmp=ok expected=ok empty=ok one=ok seven=ok eight=ok nine=ok sixteen=ok escape=ok long=ok highbyte=ok alias=ok",
     "DIGIT_PROBE cases=14 cmp=ok n0=ok negative=ok int64min=ok int64max=ok single=ok multi=ok maxlen=ok",
     "GUARD fallback_shape=unchanged cmp=ok copyFallback=old_shape",
