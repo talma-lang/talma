@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and report policy checker for the talma_k43 tier.
+"""Static and report policy checker for the talma_k44 tier.
 
 Checks current/MULTI_COMPILE_BASELINE.md sections and required tokens, the
 exact replacement T-C3 target wording in docs/PERFORMANCE_MILESTONE.md, the
@@ -70,6 +70,7 @@ BASELINE_SECTIONS = (
     "## talma_k41 per-module localAll pair and list release multi-compile baseline",
     "## talma_k42 loader root and include-dir pair and list release multi-compile baseline",
     "## talma_k43 loader context internal-list release multi-compile baseline",
+    "## talma_k44 L2 byte-induction fill peephole",
 )
 K40_BASELINE_TOKENS = (
     'talma_k40', 'caller-owned mlLoadProgram return tuple release', 'mlLoadProgram return tuple release',
@@ -265,6 +266,101 @@ K43_CORE_TOKENS = (
     'mlTypeParamEnvGo', 'mlPushCopy', 'raw_buf_list', 'raw_tuple_scratch', 'other_raw',
     'transmutes', 'ctNameCell', '8/416', '8/384',
 )
+
+K44_CORE_TOKENS = (
+    'talma_k44',
+    'L2 byte-induction fill peephole',
+    'byte-induction fill peephole',
+    'tiers/talma_k43/',
+    'copy identity 88/88',
+    '88 pinned sha256 rows',
+    '97 retained tiers',
+    '89 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    '3617223fa3003283ac9234af6003bb706df97076d63e441527d56be40d2b7495',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/test/byte_induction_fill.py',
+    'K44 BYTE-INDUCTION OK',
+    'K44a',
+    'B-BYTE-INDUCTION-FILL',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    '1370177',
+    'a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    '21193',
+    '21211',
+    '4007',
+    '3999',
+    '688',
+    '706',
+    '0.170755',
+    '0.139730',
+    '-18.17%',
+    '0.095306',
+    '1.47x',
+    '0.67x',
+    '0.200397',
+    '0.183567',
+    '-8.40%',
+    '+61909.09%',
+    'self-compile free',
+    'no non-free metric above 10%',
+    'T-W1',
+    'c2_masked_accumulator',
+    'band_retained',
+    'constant_entry_index',
+    'full_width_band_removed',
+    'leak-check=no',
+    'no leak cleanliness is claimed',
+    'no timing threshold',
+    'no CI timing assertion',
+    '2026-12-25',
+    'refuted masked accumulator',
+    'target-independent CLIF',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no workload rerun in k44',
+    'k31 workload record preserved',
+)
+K44_BASELINE_TOKENS = K44_CORE_TOKENS
 K43_BASELINE_TOKENS = K43_CORE_TOKENS
 K38_BASELINE_TOKENS = (
     "talma_k38", "loader allocation record release", "tiers/talma_k37/",
@@ -1164,6 +1260,19 @@ def check_k43_static(root):
             fail(f"k43 multi-compile record missing required token: {token}")
 
 
+def check_k44_static(root):
+    baseline = read(root, BASELINE)
+    frozen = root / "tiers" / "talma_k43" / "MULTI_COMPILE_BASELINE.md"
+    try:
+        if baseline.encode("utf-8") == frozen.read_bytes():
+            fail("k44 multi-compile baseline unchanged from tiers/talma_k43")
+    except OSError as exc:
+        fail(f"cannot compare k44 multi-compile baseline: {exc}")
+    for token in K44_BASELINE_TOKENS:
+        if token not in baseline:
+            fail(f"k44 multi-compile record missing required token: {token}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=None)
@@ -1191,6 +1300,7 @@ def main():
     check_k41_static(root)
     check_k42_static(root)
     check_k43_static(root)
+    check_k44_static(root)
     print(
         "MULTI_COMPILE POLICY OK: "
         f"baseline_sections={len(BASELINE_SECTIONS)} "

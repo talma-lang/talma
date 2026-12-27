@@ -2230,6 +2230,322 @@
                 (cwWritePrologue cw6 params rawBuf widBuf m (iadd i 1)))))))))))))
 
 
+; --- K44: L2 byte-induction fill peephole -------------------------------
+;
+; Recognize the fill loop shape emitted by T22:
+;
+;   (if (icmpGe i n) 0
+;     (let b (iand (iadd (imul i C) K) 255)
+;       (let _ (storeI8 b (iadd buf i))
+;         (self-tail-call buf n (iadd i 1)))))
+;
+; where i is a function parameter (the loop entry index), b has exactly one
+; consumer and that consumer is the value operand of storeI8 (low 8 bits),
+; and the self-tail-call increments i by exactly 1. Eligibility requires
+; the exact conservative shape: TIf cond th el, th = 0, el = nested TLet
+; for the masked byte and the store, self TTailCall over the same params.
+; Any other shape, any other consumer of b, or a different index update
+; leaves the loop untouched on the existing T22 path with its band intact.
+;
+; The transformation derives the accumulator at loop entry from the entry
+; index i0 as acc0 = i0*C + K, carries acc as an extra i64 loop-header
+; parameter, writes the low byte via storeI8's existing ireduce.i8, and
+; advances acc by C per iteration. The carried accumulator is not masked:
+; the refuted c2 variant (band retained on the accumulated value) is not
+; selected. Low-byte equality under i64 wrap: for entry index i0, constant
+; stride C, offset K, and iteration count k,
+;   ((i0*C + K) + k*C) mod 256 == ((i0 + k)*C + K) mod 256
+; because 256 divides 2^64, so the i64 wrap preserves the low 8 bits.
+;
+; Internal synthetic name for the loop-header accumulator binding ($ is not
+; a Talma identifier character, so it cannot collide with source names).
+(bytes k44AccName "$k44acc\0")
+
+(defn k44IsVarNamed ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TVar vnp vnl) (sliceEq vnp vnl np nl))
+    (_ 0)))
+
+(defn k44IsLit ((t i64)) i64
+  (match t
+    ((TLitInt _) 1)
+    (_ 0)))
+
+(defn k44LitValue ((t i64)) i64
+  (match t
+    ((TLitInt v) v)
+    (_ 0)))
+
+(defn k44IsLit255 ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 255))
+    (_ 0)))
+
+(defn k44IsLitOne ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 1))
+    (_ 0)))
+
+; Match (imul i C) with either operand order; returns 0 or (tuple np nl C).
+(defn k44MulInfo ((t i64)) i64
+  (match t
+    ((TBuiltin np nl args n)
+      (if (iand (sliceEqCstr np nl (addrOf biImul)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (icmpEq (k44IsLit a1) 1)
+                  (match a0
+                    ((TVar vnp vnl) (tuple vnp vnl (k44LitValue a1)))
+                    (_ 0))
+                  (if (icmpEq (k44IsLit a0) 1)
+                      (match a1
+                        ((TVar vnp vnl) (tuple vnp vnl (k44LitValue a0)))
+                        (_ 0))
+                      0))))
+          0))
+    (_ 0)))
+
+; Match (iadd (imul i C) K) with either operand order; returns 0 or
+; (tuple np nl C K).
+(defn k44AddInfo ((t i64)) i64
+  (match t
+    ((TBuiltin np nl args n)
+      (if (iand (sliceEqCstr np nl (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (icmpEq (k44IsLit a1) 1)
+                  (let p (k44MulInfo a0)
+                    (if (icmpEq p 0) 0
+                        (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a1))))
+                  (if (icmpEq (k44IsLit a0) 1)
+                      (let p (k44MulInfo a1)
+                        (if (icmpEq p 0) 0
+                            (tuple (getField p 0) (getField p 1) (getField p 2) (k44LitValue a0))))
+                      0))))
+          0))
+    (_ 0)))
+
+; Match (iand <add> 255) with either operand order; returns 0 or
+; (tuple np nl C K).
+(defn k44MaskedInfo ((t i64)) i64
+  (match t
+    ((TBuiltin np nl args n)
+      (if (iand (sliceEqCstr np nl (addrOf biIand)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (icmpEq (k44IsLit255 a1) 1)
+                  (k44AddInfo a0)
+                  (if (icmpEq (k44IsLit255 a0) 1)
+                      (k44AddInfo a1)
+                      0))))
+          0))
+    (_ 0)))
+
+(defn k44ParamIndex ((params i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      -1
+      (if (sliceEq np nl (pNp (listGet params i)) (pNl (listGet params i)))
+          i
+          (k44ParamIndex params (iadd i 1) n np nl))))
+
+; Count occurrences of TVar(np,nl). Unsupported Term shapes return 2 so the
+; exact-one check fails conservatively.
+(defn k44VarCount ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TLitInt _) 0)
+    ((TVar vnp vnl) (if (sliceEq vnp vnl np nl) 1 0))
+    ((TLet _ _ val body)
+      (iadd (k44VarCount val np nl) (k44VarCount body np nl)))
+    ((TIf cond th el)
+      (iadd (k44VarCount cond np nl)
+        (iadd (k44VarCount th np nl) (k44VarCount el np nl))))
+    ((TBuiltin _ _ args n) (k44VarCountArgs args n 0 np nl))
+    ((TCall _ _ args n) (k44VarCountArgs args n 0 np nl))
+    ((TTailCall _ _ args n) (k44VarCountArgs args n 0 np nl))
+    ((TTuple els n) (k44VarCountArgs els n 0 np nl))
+    ((TGetField tup _) (k44VarCount tup np nl))
+    ((TAddrOf _ _) 0)
+    ((TFnRef _ _) 0)
+    ((TCallIndirect callee args n)
+      (iadd (k44VarCount callee np nl) (k44VarCountArgs args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+      (iadd (k44VarCount callee np nl) (k44VarCountArgs args n 0 np nl)))
+    (_ 2)))
+
+(defn k44VarCountArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (iadd (k44VarCount (loadI64 (iadd args (imul i 8))) np nl)
+            (k44VarCountArgs args n (iadd i 1) np nl))))
+
+; The loop condition must be (icmpGe i n) with the index as first operand.
+(defn k44CondOk ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIcmpGe)) (icmpEq n 2))
+          (k44IsVarNamed (loadI64 args) np nl)
+          0))
+    (_ 0)))
+
+; The store must be storeI8 with the masked binding as its value operand.
+(defn k44StoreOk ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI8)) (icmpEq n 2))
+          (k44IsVarNamed (loadI64 args) np nl)
+          0))
+    (_ 0)))
+
+; The self-tail-call must pass nparams arguments, name the enclosing defn,
+; and update the index argument by exactly (iadd i 1).
+(defn k44TailOk ((t i64) (enp i64) (enl i64) (idx i64) (np i64) (nl i64) (nparams i64)) i64
+  (match t
+    ((TTailCall tnp tnl args n)
+      (if (iand (sliceEq tnp tnl enp enl) (icmpEq n nparams))
+          (k44IncArg (loadI64 (iadd args (imul idx 8))) np nl)
+          0))
+    (_ 0)))
+
+(defn k44IncArg ((t i64) (np i64) (nl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k44IsVarNamed a0 np nl) (icmpEq (k44IsLitOne a1) 1)) 1
+                  (if (iand (k44IsVarNamed a1 np nl) (icmpEq (k44IsLitOne a0) 1)) 1 0))))
+          0))
+    (_ 0)))
+
+; Eligibility: returns 0 on no match, else (tuple idxParam C K).
+(defn k44FillLoopInfo ((body i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64
+  (match body
+    ((TIf cond th el)
+      (if (icmpEq (k44IsLitZero th) 1)
+          (k44FillLoopInfoEl cond el body params nparams enp enl)
+          0))
+    (_ 0)))
+
+(defn k44FillLoopInfoEl ((cond i64) (el i64) (body i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64
+  (match el
+    ((TLet bnp bnl masked inner)
+      (let mi (k44MaskedInfo masked)
+        (if (icmpEq mi 0)
+            0
+            (k44FillLoopInfoInner cond inner body bnp bnl mi params nparams enp enl))))
+    (_ 0)))
+
+(defn k44FillLoopInfoInner ((cond i64) (inner i64) (body i64) (bnp i64) (bnl i64)
+                              (mi i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64
+  (let inp (getField mi 0)
+    (let inl (getField mi 1)
+      (let c (getField mi 2)
+        (let k (getField mi 3)
+          (let idx (k44ParamIndex params 0 nparams inp inl)
+            (if (icmpLt idx 0)
+                0
+                (if (icmpEq (k44CondOk cond inp inl) 0)
+                    0
+                    (k44FillLoopInfoStore inner body bnp bnl inp inl idx c k enp enl nparams)))))))))
+
+(defn k44FillLoopInfoStore ((inner i64) (body i64) (bnp i64) (bnl i64) (inp i64) (inl i64)
+                              (idx i64) (c i64) (k i64) (enp i64) (enl i64) (nparams i64)) i64
+  (match inner
+    ((TLet _ _ store tail)
+      (if (icmpEq (k44StoreOk store bnp bnl) 0)
+          0
+          (if (icmpEq (k44VarCount body bnp bnl) 1)
+              (if (icmpEq (k44TailOk tail enp enl idx inp inl nparams) 1)
+                  (tuple idx c k)
+                  0)
+              0)))
+    (_ 0)))
+
+(defn k44IsLitZero ((t i64)) i64
+  (match t
+    ((TLitInt v) (icmpEq v 0))
+    (_ 0)))
+
+; Rewrite the fill body: replace the masked binding's value with the loop
+; accumulator variable and append the accumulator step (iadd acc C) to the
+; self-tail-call argument list. The stored byte still flows through
+; storeI8's ireduce.i8; no band is kept on the carried accumulator.
+(defn k44RewriteBody ((body i64) (c i64)) i64
+  (match body
+    ((TIf cond th el)
+      (match el
+        ((TLet bnp bnl masked inner)
+          (match inner
+            ((TLet unp unl store tail)
+              (tIf cond th
+                (tLet bnp bnl (tVar (addrOf k44AccName) 7)
+                  (tLet unp unl store (k44RewriteTail tail c)))))
+            (_ el)))
+        (_ el)))
+    (_ body)))
+
+(defn k44RewriteTail ((tail i64) (c i64)) i64
+  (match tail
+    ((TTailCall np nl args n)
+      (tTailCall np nl (k44AppendArg args n (k44AccStepTerm c)) (iadd n 1)))
+    (_ tail)))
+
+(defn k44AccStepTerm ((c i64)) i64
+  (let buf (malloc 16)
+    (let _ (storeI64 (tVar (addrOf k44AccName) 7) buf)
+      (let _ (storeI64 (tLitInt c) (iadd buf 8))
+        (tBuiltin (addrOf biIadd) 4 buf 2)))))
+
+(defn k44AppendArg ((args i64) (n i64) (extra i64)) i64
+  (let buf (malloc (imul (iadd n 1) 8))
+    (let _ (k44CopyArgs args n 0 buf)
+      (let _ (storeI64 extra (iadd buf (imul n 8)))
+        buf))))
+
+(defn k44CopyArgs ((args i64) (n i64) (i i64) (buf i64)) i64
+  (if (icmpEq i n)
+      0
+      (let _ (storeI64 (loadI64 (iadd args (imul i 8)))
+                       (iadd buf (imul i 8)))
+        (k44CopyArgs args n (iadd i 1) buf))))
+
+; Evaluate acc0 = entryIndex*C + K once in block0 from the loop entry index.
+(defn k44EmitAcc0 ((cw i64) (entryIdx i64) (c i64) (k i64)) i64
+  (let (cw1 cV) (cwiIconst cw c)
+    (let (cw2 pV) (cwiBinop cw1 (addrOf clImulSp) entryIdx cV)
+      (let (cw3 kV) (cwiIconst cw2 k)
+        (cwiBinop cw3 (addrOf clIaddSp) pV kV)))))
+
+; Initial jump blockL(w0, ..., wm-1, acc0) with the extra accumulator arg.
+(defn k44WriteFillInitialJump ((cw i64) (hdr i64) (rawBuf i64) (widBuf i64) (m i64) (acc i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 hdr)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwWriteInitialJumpArgs cw4 rawBuf widBuf m 0)
+            (let cw6 (if (icmpEq m 0) cw5 (cwCstr cw5 (addrOf clCommaSp)))
+              (let cw7 (cwVid cw6 acc)
+                (let cw8 (cwByte cw7 41)
+                  (cwByte cw8 10))))))))))
+
+(defn k44EmitFillLoop ((cwe i64) (ctx i64) (emitParams i64) (m i64)
+                         (rawBuf i64) (widBuf i64) (body i64) (info i64)) i64
+  (let idx (getField info 0)
+    (let c (getField info 1)
+      (let k (getField info 2)
+        (let (cwL hdr) (cwFreshB cwe)
+          (let (cwL2 pBuf) (allocLoopVids cwL (iadd m 1))
+            (let entryIdx (loopEffVid rawBuf widBuf idx)
+              (let (cwL3 acc0) (k44EmitAcc0 cwL2 entryIdx c k)
+                (let cwL4 (k44WriteFillInitialJump cwL3 hdr rawBuf widBuf m acc0)
+                  (let cwL5 (cwWriteLoopHeader cwL4 hdr pBuf (iadd m 1))
+                    (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                      (let accVid (loadI64 (iadd pBuf (imul m 8)))
+                        (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid)
+                          (let ctxL (ecWithLoop ctx hdr)
+                            (emitTail cwL5 envL ctxL (k44RewriteBody body c))))))))))))))))
+
+
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------
 ;
 ; A loop-converted function emits:
@@ -2482,17 +2798,22 @@
     ; loop-header id so emitTailTailcall's self-jump fires.
     (let loopEligible (iand (iand (icmpEq takesClosure 0) (icmpEq selfNp 0))
                             (icmpEq (bodyHasSelfTailCall body np nl) 1))
+    (let fillInfo (if (icmpEq loopEligible 1)
+                      (k44FillLoopInfo body emitParams m np nl)
+                      0)
     (let cwf (if (icmpEq loopEligible 1)
-                 (let (cwL hdr)   (cwFreshB cwe)
-                   (let (cwL2 pBuf) (allocLoopVids cwL m)
-                     (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
-                       (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
-                         (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
-                           (let ctxL (ecWithLoop ctx hdr)
-                             (emitTail cwL4 envL ctxL body)))))))
+                 (if (icmpNe fillInfo 0)
+                     (k44EmitFillLoop cwe ctx emitParams m rawBuf widBuf body fillInfo)
+                     (let (cwL hdr)   (cwFreshB cwe)
+                       (let (cwL2 pBuf) (allocLoopVids cwL m)
+                         (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
+                           (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
+                             (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                               (let ctxL (ecWithLoop ctx hdr)
+                                 (emitTail cwL4 envL ctxL body))))))))
                  (emitTail cwe env ctx body))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))
 
 
 

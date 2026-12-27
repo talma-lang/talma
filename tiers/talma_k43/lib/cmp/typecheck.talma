@@ -1,0 +1,533 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(export tEnvFromParams typeCheck)
+
+
+
+; --- typeCheck driver ----------------------------------------------------
+
+; Top-level type checker. Walks every defn in the program, building
+; a tEnv from each defn's parameter list, then invoking tcExpr on
+; the body. Returns the program unchanged on success.
+(defn typeCheck ((prog Program) (vt i64)) i64
+  (let defns (programDefns prog)
+    (let _ (typeCheckGo defns 0 (listLen defns) (programFns prog) vt)
+      prog)))
+
+
+(defn typeCheckGo ((defns i64) (i i64) (n i64) (fns i64) (vt i64)) i64
+  (if (icmpEq i n)
+      0
+      (let de (listGet defns i)
+        (let np (defnEntryNp de)
+        (let nl (defnEntryNl de)
+        (let line (defnEntryLine de)
+        (let col (defnEntryCol de)
+        (let body (defnEntryBody de)
+        (let captures (defnEntryCaptures de)
+        (let selfNp (defnEntrySelfNp de)
+        (let selfNl (defnEntrySelfNl de)
+        (let entry (fnFind fns np nl)
+        (let sig (fnEntrySig entry)
+        (let envP (tEnvFromParams (fnSigParams sig) 0 (listLen (fnSigParams sig)) 0)
+        ; T13: lifted defns have non-empty captures; their bodies
+        ; reference captured names via TVar reads that need tEnv
+        ; bindings at the captures' original types. User defns
+        ; have empty captures and tEnvFromParams alone suffices.
+        ; Per PROPOSAL §3 B4: type-check the lifted body in place
+        ; against a tEnv pre-seeded with capture types.
+        (let envC (tEnvFromParams captures 0 (listLen captures) envP)
+        ; T14a (TC-a): when DefnEntry has selfNp != 0 (the lifted
+        ; defn comes from a fn-rec source TLambda), seed tEnv with
+        ; the self-name → ownFnType so TVar reads of the self-name
+        ; in the body resolve to the lambda's own FnType. The
+        ; lambda's FnType is recoverable from the FnSig directly
+        ; via fnSigToFnType — same shape tcExpr's TLambda arm
+        ; computes when the lambda value flows into
+        ; tcCallIndirect. User defns and non-recursive lifted
+        ; lambdas have selfNp=0 and skip the seed.
+        (let env (if (icmpEq selfNp 0)
+                     envC
+                     (tEnvExtend envC selfNp selfNl
+                                   (fnSigToFnType sig)))
+        (let _ (tcExpr body env fns vt (fnSigRet sig) line col)
+          (typeCheckGo defns (iadd i 1) n fns vt))))))))))))))))))
+
+
+; Build a tEnv from a Param list. Each param goes in at its declared
+; type (a Type wrapper from parseType). Per PROPOSAL §7 narrow
+; primitives are still entered as their declared type — the checker's
+; escape hatch handles the widening implicitly because (Prim Long)
+; equals any other Prim under tEq.
+(defn tEnvFromParams ((params i64) (i i64) (n i64) (env i64)) i64
+  (if (icmpEq i n)
+      env
+      (let p (listGet params i)
+        (tEnvFromParams params (iadd i 1) n
+          (tEnvExtend env (pNp p) (pNl p) (pTy p))))))
+
+
+; tcRequire — predicate-or-die helper. cond=1 passes; cond=0 dies
+; with errCstr at (line,col). Per PROPOSAL §11 audit refinement (8),
+; (line,col) carries the enclosing defn's declaration position; a
+; per-Term-position refactor is deferred to a later tier.
+(defn tcRequire ((cond i64) (errCstr i64) (line i64) (col i64)) i64
+  (if cond
+      0
+      (lexDie line col errCstr)))
+
+
+; --- tcExpr: per-Term-variant rules --------------------------------------
+
+; Walk a Term tree. Returns the term's Type, or dies via lexDie on
+; mismatch. Threading: env (name -> Type), fns (call resolution),
+; vt (variant resolution for match lowering — match lowers to
+; tSwitch + tGetField at elab, so vt isn't actually consulted here;
+; kept in scope for future use), retTy (the enclosing defn's
+; declared return type, used for tail-call return checking),
+; (line,col) the enclosing defn's source position for diagnostics.
+;
+; T10b2b: tEq's structural bridge (see tEq's comment block)
+; mediates (Prim Long) ↔ (DataType ...) at heterogeneous-array
+; element-load boundaries — the only live bridge case. Direct
+; calls and bindings between matching variant types pass strict
+; structural comparison.
+(defn tcExpr ((t Term) (env i64) (fns i64) (vt i64) (retTy Type)
+                (line i64) (col i64)) i64
+  (match t
+    ((TLitInt _)              (tLong))
+    ((TVar np nl)
+      (let ty (tEnvFind env np nl)
+        (if (icmpEq ty 0)
+            (lexDie line col (addrOf errTcEnvLookup))
+            ty)))
+    ((TLet np nl val body)
+      (let vty (tcExpr val env fns vt retTy line col)
+        (tcExpr body (tEnvExtend env np nl vty) fns vt retTy line col)))
+    ((TIf cond th el)
+      (let cty (tcExpr cond env fns vt retTy line col)
+        ; Condition must be (Prim Long). Most conds flow through
+        ; (icmp* …) which returns Long, or through (iand …)/(ior …)
+        ; which also return Long. The master tEq Long-as-universal
+        ; clause covers the sites where cond reads a slot from a
+        ; value declared at a path-(a) tuple type; T10b2 reframes
+        ; the clause as a structural bridge.
+        (let _ (tcRequire (tEq cty (tLong))
+                            (addrOf errTcCondType) line col)
+        (let tty (tcExpr th env fns vt retTy line col)
+        (let ety (tcExpr el env fns vt retTy line col)
+        ; T10b1: noreturn-as-bottom-type rule for if-branches.
+        ; Branches agree iff one is noreturn or both have equal
+        ; type. Result type is the non-noreturn branch (or either
+        ; if both agree). Symmetric to tcCall's tail-call return
+        ; rule which already handles noreturn explicitly. T9
+        ; didn't need this rule because the master clause covered
+        ; the Long↔Noreturn case implicitly when every branch
+        ; typed to Long; under T10b2's tightened branch types
+        ; (Type, CoreType, etc.) the rule becomes load-bearing.
+        ; Per [[feedback-decisions-against-current-state]] this
+        ; is not a fix for a T9 bug; it adds a rule for T10b1's
+        ; conditions.
+        (let _ (tcRequire (ior (tIsNoreturn tty)
+                           (ior (tIsNoreturn ety)
+                                (tEq tty ety)))
+                            (addrOf errTcIfBranch) line col)
+        (if (tIsNoreturn tty) ety tty)))))))
+    ((TCall np nl args n)             (tcCall np nl args n env fns vt retTy line col 0))
+    ((TTailCall np nl args n)         (tcCall np nl args n env fns vt retTy line col 1))
+    ((TSwitch scr cases nCases def)   (tcSwitch scr cases nCases def env fns vt retTy line col))
+    ((TTuple els n)                   (tcTuple els n env fns vt retTy line col))
+    ((TGetField tup _)
+      ; Per PROPOSAL §6 path (a) raw tuples are unityped; getField on
+      ; a tuple yields i64. The escape hatch is what permits this — a
+      ; structural-tuple type would refine. T9b/T10 owns that
+      ; refinement once hand-rolled tuples migrate to (data ...).
+      (let _ (tcExpr tup env fns vt retTy line col)
+        (tLong)))
+    ((TAddrOf _ _)                    (prim (ptr)))
+    ((TBuiltin np nl args n)          (tcBuiltin np nl args n env fns vt retTy line col))
+    ; T11: TFnRef yields the named function's FnType, derived
+    ; from its FnSig in the fn-table. TCallIndirect /
+    ; TTailCallIndirect type-check via tcCallIndirect.
+    ((TFnRef np nl)
+      (let entry (fnFind fns np nl)
+        (if (icmpEq entry 0)
+            (lexDie line col (addrOf errTcUnknownFn))
+            (fnSigToFnType (fnEntrySig entry)))))
+    ((TCallIndirect callee args n)
+      (tcCallIndirect callee args n env fns vt retTy line col 0))
+    ((TTailCallIndirect callee args n)
+      (tcCallIndirect callee args n env fns vt retTy line col 1))
+    ; T12 PROPOSAL §3.2 V2 sub-resolution: tcExpr's TLambda arm
+    ; just returns the FnType. The lifted defn's body is type-
+    ; checked through typeCheckGo's iteration over the lifted
+    ; DefnEntry registered by liftLambdas (PROPOSAL §5.1) — the
+    ; lifted defn iterates with the lambda's params as its
+    ; tEnv, against the lambda's declared ret as enclosing-defn
+    ; return type, exactly the same path as user-written defns.
+    ; All existing tcCall / tcCallIndirect / tEq rules apply.
+    ;
+    ; T13: lifted body type-checks via typeCheckGo's per-lifted-
+    ; defn iteration (which seeds tEnv from defnEntryCaptures
+    ; alongside the lifted FnSig's params). tcExpr's TLambda arm
+    ; just yields the lambda value's FnType — captures field
+    ; ignored here, consumed at typeCheck-driver level. The
+    ; FnType reports the user-facing param list (no __closure
+    ; — that's an emit-side detail callers don't see).
+    ((TLambda _ _ _ _ params ret _ _ _ _)
+      (fnSigToFnType (fnSig params ret (ccTail))))
+    (_                                (tLong))))
+   ; mandatory _ per T7 §2b; unreachable
+
+; --- Call-site checking --------------------------------------------------
+
+; Validate a call (TCall or TTailCall). Looks up the callee's
+; signature in fns, checks argument count and per-position types,
+; returns the callee's declared return type. For tail calls, also
+; checks that the callee's return type matches the enclosing defn's
+; return type. Position-threading uses the enclosing-defn fallback
+; per PROPOSAL §11 — per-call-site Surface positions need a Term-
+; level position-threading refactor that's deferred to T9b.
+(defn tcCall ((np i64) (nl i64) (args i64) (n i64) (env i64) (fns i64)
+                (vt i64) (retTy Type) (line i64) (col i64) (isTail i64)) i64
+  (let entry (fnFind fns np nl)
+    (if (icmpEq entry 0)
+        (lexDie line col (addrOf errTcUnknownFn))
+        (let sig (fnEntrySig entry)
+          (let params (fnSigParams sig)
+            (let _ (tcRequire (icmpEq n (listLen params))
+                              (addrOf errTcArityMismatch) line col)
+              (let _ (tcCallArgs args n params 0 env fns vt retTy line col)
+                (let cret (fnSigRet sig)
+                  (if isTail
+                      (let _ (tcRequire (ior (tIsNoreturn cret)
+                                              (tEq cret retTy))
+                                          (addrOf errTcRetType) line col)
+                        cret)
+                      cret)))))))))
+
+
+(defn tcCallArgs ((args i64) (n i64) (params i64) (i i64) (env i64) (fns i64)
+                    (vt i64) (retTy Type) (line i64) (col i64)) i64
+  (if (icmpEq i n)
+      0
+      (let arg (loadI64 (iadd args (imul i 8)))
+        (let aty (tcExpr arg env fns vt retTy line col)
+        (let par (listGet params i)
+        (let pty (pTy par)
+        (let _ (tcRequire (tEq aty pty) (addrOf errTcArgType) line col)
+          (tcCallArgs args n params (iadd i 1) env fns vt retTy line col))))))))
+
+
+; T11: indirect-call type-checker. Same shape as tcCall but the
+; callee is a Term-typed expression that must evaluate to an
+; FnType, and param types come from that FnType (Type array)
+; rather than the fn-table FnSig (Param 3-tuple list).
+(defn tcCallIndirect ((callee Term) (args i64) (n i64) (env i64) (fns i64)
+                        (vt i64) (retTy Type) (line i64) (col i64) (isTail i64)) i64
+  (let cTy (tcExpr callee env fns vt retTy line col)
+    (let _ (tcRequire (icmpEq (tagOf cTy) (tagFnType))
+                        (addrOf errTcNotFnType) line col)
+      (let nParams (fnTypeNParams cTy)
+        (let _ (tcRequire (icmpEq n nParams)
+                            (addrOf errTcArityMismatch) line col)
+          (let _ (tcCallArgsTypes args n (fnTypeParams cTy) 0 env fns vt retTy line col)
+            (let cret (fnTypeRet cTy)
+              (if isTail
+                  (let _ (tcRequire (ior (tIsNoreturn cret)
+                                          (tEq cret retTy))
+                                      (addrOf errTcRetType) line col)
+                    cret)
+                  cret))))))))
+
+
+; T11: variant of tcCallArgs that walks a Type-only array
+; instead of a Param 3-tuple list. Used by tcCallIndirect
+; because FnType's params field stores Type values directly
+; (it has no name info, only types).
+(defn tcCallArgsTypes ((args i64) (n i64) (paramTypes i64) (i i64) (env i64) (fns i64)
+                         (vt i64) (retTy Type) (line i64) (col i64)) i64
+  (if (icmpEq i n)
+      0
+      (let arg (loadI64 (iadd args (imul i 8)))
+        (let aty (tcExpr arg env fns vt retTy line col)
+        (let pty (loadI64 (iadd paramTypes (imul i 8)))
+        (let _ (tcRequire (tEq aty pty) (addrOf errTcArgType) line col)
+          (tcCallArgsTypes args n paramTypes (iadd i 1) env fns vt retTy line col)))))))
+
+
+; --- TSwitch / TTuple ----------------------------------------------------
+
+; Switch scrutinee must be (Prim Long). The lowering reads slot 0 of
+; the scrutinee (a tag value), which only makes sense on i64-shaped
+; values. Match-lowered switches feed (tGetField __sN 0) which
+; returns Long. Direct (switch ...) sites in the source feed a
+; Long-typed expression. The escape hatch covers TVar-bound
+; scrutinees still declared i64.
+(defn tcSwitch ((scr Term) (cases i64) (nCases i64) (def Term)
+                  (env i64) (fns i64) (vt i64) (retTy Type)
+                  (line i64) (col i64)) i64
+  (let scrTy (tcExpr scr env fns vt retTy line col)
+    (let _ (tcRequire (tEq scrTy (tLong))
+                        (addrOf errTcSwitchScr) line col)
+      (let defTy (tcExpr def env fns vt retTy line col)
+        (let _ (tcSwitchArms cases nCases 0 defTy env fns vt retTy line col)
+          defTy)))))
+
+
+; T10b1: switch arms apply the noreturn-as-bottom rule. An arm is
+; acceptable iff it is noreturn or its type matches the default's
+; type. The switch's overall type stays defTy per the existing
+; tcSwitch driver. Same precedent as TIf and tcCall's tail-call
+; return rule.
+;
+; The symmetric rule for noreturn-default-with-non-noreturn-arms
+; is intentionally absent. T10b1's source has no site that
+; exercises the case (none of the four current (switch ...) sites
+; — lexOneGo, emitBuiltinLoad, two in emitBuiltinStore — has a
+; noreturn default with non-noreturn arms). Landing untested
+; checker code is the failure mode being avoided here. A future
+; tier surfacing the case adds the rule together with the site
+; that exercises it.
+(defn tcSwitchArms ((cases i64) (n i64) (i i64) (defTy Type) (env i64) (fns i64)
+                      (vt i64) (retTy Type) (line i64) (col i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+        (let armTy (tcExpr body env fns vt retTy line col)
+        (let _ (tcRequire (ior (tIsNoreturn armTy) (tEq armTy defTy))
+                            (addrOf errTcSwitchArm) line col)
+          (tcSwitchArms cases n (iadd i 1) defTy env fns vt retTy line col)))))))
+
+
+; TTuple produces (Prim Long) — raw tuples are unityped per T9
+; PROPOSAL §6 path (a). The element types are walked for side-
+; effect rejection. Structural-tuple types are a future-arc
+; refinement; the bridge mediates Long against any enclosing
+; variant-typed slot.
+(defn tcTuple ((els i64) (n i64) (env i64) (fns i64) (vt i64) (retTy Type)
+                 (line i64) (col i64)) i64
+  (let _ (tcTupleEls els n 0 env fns vt retTy line col)
+    (tLong)))
+
+
+(defn tcTupleEls ((els i64) (n i64) (i i64) (env i64) (fns i64)
+                    (vt i64) (retTy Type) (line i64) (col i64)) i64
+  (if (icmpEq i n)
+      0
+      (let e (loadI64 (iadd els (imul i 8)))
+        (let _ (tcExpr e env fns vt retTy line col)
+          (tcTupleEls els n (iadd i 1) env fns vt retTy line col)))))
+
+
+; --- TBuiltin: per-builtin signature table -------------------------------
+;
+; Audit-confirmed (PROPOSAL §9, post-Phase-A audit note 2026-05-17):
+; in T8/T9 source, (addrOf X) only ever flows into load/store
+; builtins or extern calls — never into arithmetic builtins. So the
+; load-family signatures (ptr → narrow-or-i64-or-ptr) hold without
+; pushback, and the arith family (i64,i64) → i64 holds without
+; pushback. The escape hatch is invoked only for the narrow-typed
+; value parameter of stores: the source passes an i64 into a
+; storeI8's value slot, which the elaborator coerces via ireduce
+; before emit. The checker accepts this via tEq's Long-as-universal
+; rule and names it explicitly at the site.
+
+; Builtin signature dispatcher. Returns the result type for a builtin
+; named (np, nl); validates arg arity and arg types against the
+; declared signature. The actual signature is encoded by a chain of
+; sliceEqCstr against the static builtin name strings — same shape
+; as isBuiltin in §6 but threaded with type-checking instead of
+; just membership.
+(defn tcBuiltin ((np i64) (nl i64) (args i64) (n i64) (env i64) (fns i64)
+                   (vt i64) (retTy Type) (line i64) (col i64)) i64
+  ; Arithmetic family: (i64, i64) → i64 (binary), (i64) → i64 (unary).
+  (if (sliceEqCstr np nl (addrOf biIneg))
+      (tcBuiltinUnary args n env fns vt retTy line col (tLong) (tLong))
+  (if (ior (sliceEqCstr np nl (addrOf biIadd))
+       (ior (sliceEqCstr np nl (addrOf biIsub))
+       (ior (sliceEqCstr np nl (addrOf biImul))
+       (ior (sliceEqCstr np nl (addrOf biIdiv))
+       (ior (sliceEqCstr np nl (addrOf biIrem))
+       (ior (sliceEqCstr np nl (addrOf biIand))
+       (ior (sliceEqCstr np nl (addrOf biIor))
+       (ior (sliceEqCstr np nl (addrOf biIxor))
+       (ior (sliceEqCstr np nl (addrOf biIshl))
+       (ior (sliceEqCstr np nl (addrOf biIshr))
+            (sliceEqCstr np nl (addrOf biIushr))))))))))))
+      (tcBuiltinBinary args n env fns vt retTy line col (tLong) (tLong) (tLong))
+  ; Compare family: (i64, i64) → i64.
+  (if (ior (sliceEqCstr np nl (addrOf biIcmpEq))
+       (ior (sliceEqCstr np nl (addrOf biIcmpNe))
+       (ior (sliceEqCstr np nl (addrOf biIcmpLt))
+       (ior (sliceEqCstr np nl (addrOf biIcmpLe))
+       (ior (sliceEqCstr np nl (addrOf biIcmpGt))
+            (sliceEqCstr np nl (addrOf biIcmpGe)))))))
+      (tcBuiltinBinary args n env fns vt retTy line col (tLong) (tLong) (tLong))
+  ; Loads: (ptr) → narrow-or-wide. The result type matches the load
+  ; width per the elaborator's lowering. Downstream sites then use
+  ; the narrow result wherever the surrounding context accepts it
+  ; (often via the escape hatch since most slots are still declared
+  ; i64).
+  (if (sliceEqCstr np nl (addrOf biLoadI8))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (ptr)) (prim (byte)))
+  ; R2′: loadI32's EMIT always sign-extends the loaded i32 to i64 (cwiSextend after load.i32),
+  ; so the runtime result is genuinely i64 — type it Long, not Int. This was latent (most loadI32
+  ; uses flow into Long-accepting ops or storeI32-which-ireduces), but A4's tagOf = (loadI32 (isub
+  ; x 4)) makes the tag value's type load-bearing: typing it i32 poisoned the whole tag-comparison
+  ; universe, cascading spurious ireduce.i8/sextend until the CLIF malformed (the S3→S4 divergence).
+  ; Long matches the emit and fixes all three tag-read sites (tagOf + the two inlined emit copies).
+  (if (sliceEqCstr np nl (addrOf biLoadI32))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biLoadI64))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biLoadPtr))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (ptr)) (prim (ptr)))
+  ; Stores: (val, ptr) → i64. The val's declared type matches the
+  ; store width (Byte for storeI8, Int for storeI32, Long/Ptr for
+  ; the wide stores). The source passes i64 literals or i64-typed
+  ; values into narrow store slots; the elaborator/emitter
+  ; ireduces before storing. The structural bridge in tEq accepts
+  ; (Prim Long) values into Byte/Int param positions at the call
+  ; site (the bridge's Long-as-universal arm), which is correct
+  ; given the elaborator's downstream ireduce.
+  (if (sliceEqCstr np nl (addrOf biStoreI8))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (byte)) (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStoreI32))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (int)) (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStoreI64))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (tLong) (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStorePtr))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (ptr)) (prim (ptr)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStringLen))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (string)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStringByte))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (string)) (tLong) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStringCopy))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (ptr)) (tLong) (prim (string)))
+  (if (sliceEqCstr np nl (addrOf biViewLen))
+      (tcBuiltinUnary args n env fns vt retTy line col (prim (stringView)) (tLong))
+  (if (sliceEqCstr np nl (addrOf biViewByte))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                         (prim (stringView)) (tLong) (tLong))
+  (if (sliceEqCstr np nl (addrOf biStringSlice))
+      (tcBuiltinTernary args n env fns vt retTy line col
+                         (prim (string)) (tLong) (tLong) (prim (stringView)))
+  (if (sliceEqCstr np nl (addrOf biViewSlice))
+      (tcBuiltinTernary args n env fns vt retTy line col
+                         (prim (stringView)) (tLong) (tLong) (prim (stringView)))
+(if (sliceEqCstr np nl (addrOf biUtf8Encode))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                             (tLong) (prim (ptr)) (tLong))
+      (if (sliceEqCstr np nl (addrOf biUtf8ScalarLen))
+      (tcBuiltinUnary args n env fns vt retTy line col
+                            (tLong) (tLong))
+      (if (sliceEqCstr np nl (addrOf biViewDecodeAt))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                             (prim (stringView)) (tLong) (tLong))
+      (if (sliceEqCstr np nl (addrOf biUtf8DecodeAt))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                             (prim (string)) (tLong) (tLong))
+      (if (sliceEqCstr np nl (addrOf biStringCopyValid))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                             (prim (ptr)) (tLong) (prim (string)))
+      (if (sliceEqCstr np nl (addrOf biViewValid))
+      (tcBuiltinUnary args n env fns vt retTy line col
+                            (prim (stringView)) (tLong))
+      (if (sliceEqCstr np nl (addrOf biStringValid))
+      (tcBuiltinUnary args n env fns vt retTy line col
+                            (prim (string)) (tLong))
+      (if (sliceEqCstr np nl (addrOf biBytesValid))
+      (tcBuiltinBinary args n env fns vt retTy line col
+                             (prim (ptr)) (tLong) (tLong))
+      (if (sliceEqCstr np nl (addrOf biFormatInt))
+      (tcBuiltinQuad args n env fns vt retTy line col
+                             (tLong) (prim (ptr)) (tLong) (tLong) (tLong))
+      (if (sliceEqCstr np nl (addrOf biFormatScalar))
+      (tcBuiltinQuad args n env fns vt retTy line col
+                             (tLong) (prim (ptr)) (tLong) (tLong) (tLong))
+            ; Unknown builtin name; isBuiltin gated this path so by
+      ; construction we shouldn't reach here. Fail loud if we do.
+      (lexDie line col (addrOf errTcUnknownFn)))))))))))))))))))))))))))))))
+
+
+; tcBuiltinUnary — arity-1 builtin dispatcher. Validates n=1, checks
+; arg[0]'s type against expected param type, returns expected ret.
+(defn tcBuiltinUnary ((args i64) (n i64) (env i64) (fns i64) (vt i64)
+                        (retTy Type) (line i64) (col i64)
+                        (paramTy Type) (resultTy Type)) i64
+  (let _ (tcRequire (icmpEq n 1) (addrOf errTcArityMismatch) line col)
+    (let a0 (loadI64 args)
+      (let a0ty (tcExpr a0 env fns vt retTy line col)
+        (let _ (tcRequire (tEq a0ty paramTy)
+                            (addrOf errTcBuiltinArg) line col)
+          resultTy)))))
+
+
+; tcBuiltinBinary — arity-2 builtin dispatcher. Validates n=2,
+; checks arg[0] and arg[1] against expected param types, returns
+; expected result type.
+(defn tcBuiltinBinary ((args i64) (n i64) (env i64) (fns i64) (vt i64)
+                         (retTy Type) (line i64) (col i64)
+                         (p0Ty Type) (p1Ty Type) (resultTy Type)) i64
+  (let _ (tcRequire (icmpEq n 2) (addrOf errTcArityMismatch) line col)
+    (let a0 (loadI64 args)
+      (let a1 (loadI64 (iadd args 8))
+        (let a0ty (tcExpr a0 env fns vt retTy line col)
+        (let a1ty (tcExpr a1 env fns vt retTy line col)
+        (let _ (tcRequire (tEq a0ty p0Ty)
+                            (addrOf errTcBuiltinArg) line col)
+        (let _ (tcRequire (tEq a1ty p1Ty)
+                            (addrOf errTcBuiltinArg) line col)
+          resultTy))))))))
+
+
+(defn tcBuiltinTernary ((args i64) (n i64) (env i64) (fns i64) (vt i64)
+                          (retTy Type) (line i64) (col i64)
+                          (p0Ty Type) (p1Ty Type) (p2Ty Type) (resultTy Type)) i64
+  (let _ (tcRequire (icmpEq n 3) (addrOf errTcArityMismatch) line col)
+    (let a0 (loadI64 args)
+      (let a1 (loadI64 (iadd args 8))
+        (let a2 (loadI64 (iadd args 16))
+          (let a0ty (tcExpr a0 env fns vt retTy line col)
+            (let a1ty (tcExpr a1 env fns vt retTy line col)
+              (let a2ty (tcExpr a2 env fns vt retTy line col)
+                (let _ (tcRequire (tEq a0ty p0Ty)
+                                    (addrOf errTcBuiltinArg) line col)
+                  (let _ (tcRequire (tEq a1ty p1Ty)
+                                      (addrOf errTcBuiltinArg) line col)
+                    (let _ (tcRequire (tEq a2ty p2Ty)
+                                        (addrOf errTcBuiltinArg) line col)
+                      resultTy)))))))))))
+
+
+(defn tcBuiltinQuad ((args i64) (n i64) (env i64) (fns i64) (vt i64)
+                       (retTy Type) (line i64) (col i64)
+                       (p0Ty Type) (p1Ty Type) (p2Ty Type) (p3Ty Type) (resultTy Type)) i64
+  (let _ (tcRequire (icmpEq n 4) (addrOf errTcArityMismatch) line col)
+    (let a0 (loadI64 args)
+      (let a1 (loadI64 (iadd args 8))
+        (let a2 (loadI64 (iadd args 16))
+          (let a3 (loadI64 (iadd args 24))
+            (let a0ty (tcExpr a0 env fns vt retTy line col)
+              (let a1ty (tcExpr a1 env fns vt retTy line col)
+                (let a2ty (tcExpr a2 env fns vt retTy line col)
+                  (let a3ty (tcExpr a3 env fns vt retTy line col)
+                    (let _ (tcRequire (tEq a0ty p0Ty)
+                                        (addrOf errTcBuiltinArg) line col)
+                      (let _ (tcRequire (tEq a1ty p1Ty)
+                                          (addrOf errTcBuiltinArg) line col)
+                        (let _ (tcRequire (tEq a2ty p2Ty)
+                                            (addrOf errTcBuiltinArg) line col)
+                          (let _ (tcRequire (tEq a3ty p3Ty)
+                                              (addrOf errTcBuiltinArg) line col)
+                            resultTy))))))))))))))

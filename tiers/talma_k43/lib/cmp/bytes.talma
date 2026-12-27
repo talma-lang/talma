@@ -1,0 +1,992 @@
+(export biBytesValid biFormatInt biFormatScalar biIadd biIand biIcmpEq biIcmpGe biIcmpGt biIcmpLe biIcmpLt biIcmpNe biIdiv biImul biIneg biIor biIrem biIshl biIshr biIsub biIushr biIxor biLoadI32 biLoadI64 biLoadI8 biLoadPtr biStoreI32 biStoreI64 biStoreI8 biStorePtr biStringByte biStringCopy biStringCopyValid biStringLen biStringSlice biStringValid biUtf8DecodeAt biUtf8Encode biUtf8ScalarLen biViewByte biViewDecodeAt biViewLen biViewSlice biViewValid clArrowSp clBandSp clBlock0Colon clBlockName clBorSp clBrifSp clBxorSp clCallIndSp clCallSp clCloseBrace clCmpEq clCmpNe clCmpSge clCmpSgt clCmpSle clCmpSlt clCommaSp clDirDataSp clDirExtdataSp clDirExtfuncSp clDirTargetSp clEqSp clFnName clFnPct clFuncAddrSp clGvName clI32Name clI64Name clI8Name clIaddSp clIcmpSp clIconstSp clImulSp clIndent clInegSp clIreduceI32Sp clIreduceI8Sp clIshlSp clIsubSp clJumpSp clLoadI32Sp clLoadI64Sp clLoadI8Sp clMallocName clNoreturnName clOpenBrace clRetCallIndSp clReturnCallSp clReturnSp clSdivSp clSelectSp clSextendSp clSigName clSremSp clSshrSp clStoreI32Sp clStoreI64Sp clStoreI8Sp clSymbolClPct clSymbolPct clSymbolValSp clSystemvName clTailName clTrapLine clUload8Sp clUshrSp clVeeName closureParamName dropPrefix errAddrofAr errArity errBadByte errBadEscape errBadKeyword errBadParam errBadParamType errBareMinus errByteNonInt errByteRange errBytesPos errCaseShape errCaseTagInt errCasesList errDataArity errDataEmpty errDataName errDataPayload errDefaultNotLast errDefnArity errDupBinder errDupData errDupFn errDupParam errDupTag errDupVariantDecl errEdataArity errEmptyForm errEmptyList errEoi errExternArity errFieldShape errFnArity errFnRecArity errFnRecName errFnTypeArity errFnTypeShape errGetfieldAr errGfInt errGfNeg errHexEmpty errIfArity errIllFormedLit errIntThenId errLetArity errLetBinder errLetEmpty errMatchArity errMatchArm errMissingDefault errMonoArity errMonoBareRef errMonoDepth errMonoHkt errMonoTplParam errNameString errNeedIdent errNewlineStr errNonAscii errNotHead errPattern errPrefix errRbForLp errRpForLb errStringPos errSwitchArity errTcArgType errTcArityMismatch errTcBuiltinArg errTcCondType errTcEnvLookup errTcIfBranch errTcNotFnType errTcRetType errTcSwitchArm errTcSwitchScr errTcUnknownFn errUnbound errUnknownData errUnknownFn errUnknownForm errUnknownType errUnknownVariant errUnmatchedRb errUnmatchedRp errUntermLb errUntermLp errUntermStr errVariantArity errVariantCrossType errVariantName errVariantShape fmtPrelude gensymPrefix kwAddrof kwBufGrowCap kwBytes kwData kwDefn kwExtern kwExternD kwFn kwFnRec kwFnType kwGetfield kwIf kwLet kwMain kwMatch kwSwitch kwTuple kwUnderscore lambdaPrefix mlDashI mlDetailSep mlDotTalma mlErrBadBytes mlErrBadData mlErrBadDefn mlErrBadExport mlErrBadExtern mlErrBadIDir mlErrBadPath mlErrBadRoot mlErrBadUse mlErrCollision mlErrCycle mlErrDupExport mlErrDupLocal mlErrDupMain mlErrExternConflict mlErrINoRoot mlErrMainSig mlErrMissingI mlErrMultiRoot mlErrNonRootMain mlErrNotFound mlErrPrivate mlErrPrivateExtern mlErrReservedMain mlErrRootOpen mlErrRootSuffix mlErrSearch mlErrSearched mlErrTargetDup mlErrTargetEmpty mlErrTargetMalformed mlErrTargetMissing mlErrTargetNoRoot mlErrUnknownExport mlErrUnknownOpt mlErrUseStdin mlErrZeroExport mlKwExport mlKwUse mlPreExit mlPreFree mlPreMalloc mlPreMemcpy mlTargetOpt rcPrelude strByteName strCopyName strPrelude strViewName strlitPrefix synthDecRc synthDefn synthDropClosure synthDropString synthDropStringView synthGetField synthI64 synthIcmpGt synthIf synthIncRc synthIsub synthLet synthN synthP synthRcDropTmp synthSwitch synthTalmaFree synthTuple synthUnderscore synthV tagPrefix tyI32Name tyI64Name tyI8Name tyNorName tyPtrName tyStringName tyStringViewName u8BytesValidName u8FormatIntName u8FormatScalarName u8StrCopyValidName u8StrValidName u8Utf8DecodeAtName u8Utf8EncodeName u8Utf8ScalarLenName u8ViewDecodeAtName u8ViewValidName utf8Prelude viewByteName viewPrelude viewSliceName)
+
+
+
+
+; ---------------------------------------------------------------------------
+; 2. static data
+;
+; Error message prefixes and small reusable byte literals. Anything written
+; to a libc text stream (fputs / write) lives here. Each name is referenced
+; by addr-of from elsewhere in the file.
+; ---------------------------------------------------------------------------
+
+; Newline byte, used by stage-B token dumper.
+(bytes lf "\n")
+
+
+; Stage-B token-name literals. Each is null-terminated for fputs and
+; followed by a single space so the dumper can write "<name> <fields>\n".
+(bytes nameLParen   "TLParen \0")
+
+(bytes nameRParen   "TRParen \0")
+
+(bytes nameLBracket "TLBracket \0")
+
+(bytes nameRBracket "TRBracket \0")
+
+(bytes nameInt      "TInt \0")
+
+(bytes nameString   "TString \0")
+
+(bytes nameIdent    "TIdent \0")
+
+(bytes nameEof      "TEof \0")
+
+
+; Error-message prefixes. The lexer concatenates a prefix with a
+; line/column/byte description and writes the result to stderr.
+(bytes errPrefix       "tier11: \0")
+
+(bytes errBadByte     "unexpected byte\0")
+
+(bytes errBadEscape   "unknown escape sequence\0")
+
+(bytes errUntermStr   "unterminated string literal\0")
+
+(bytes errNewlineStr  "newline in string literal (use \\n)\0")
+
+(bytes errNonAscii    "non-ASCII byte in string literal\0")
+
+(bytes errIntThenId  "integer literal followed by identifier character\0")
+
+(bytes errBareMinus   "bare `-` is not a valid token\0")
+
+(bytes errHexEmpty    "expected hex digits after 0x\0")
+
+(bytes errOpenFailed  "could not open input file\0")
+
+(bytes errReadFailed  "read failed\0")
+
+(bytes errWriteFailed "write failed\0")
+
+
+(bytes errByteRange   "byte list entry out of range 0..255\0")
+
+(bytes errByteNonInt "byte list `[ ... ]` only accepts integer literals\0")
+
+(bytes errUnmatchedRp "unexpected `)` with no matching `(`\0")
+
+(bytes errUnmatchedRb "unexpected `]` with no matching `[`\0")
+
+(bytes errUntermLp    "unterminated `(`\0")
+
+(bytes errUntermLb    "unterminated `[`\0")
+
+(bytes errRpForLb    "expected `]` to match `[`, got `)`\0")
+
+(bytes errRbForLp    "expected `)` to match `(`, got `]`\0")
+
+(bytes errEoi          "unexpected end of input\0")
+
+
+(bytes snameInt        "SInt \0")
+
+(bytes snameIdent      "SIdent \0")
+
+(bytes snameString     "SString \0")
+
+(bytes snameByteList   "SByteList \0")
+
+(bytes snameList       "SList \0")
+
+
+; --- Elaboration errors ---------------------------------------------------
+(bytes errEmptyForm   "expected top-level form\0")
+
+(bytes errBadKeyword  "expected top-level keyword\0")
+
+(bytes errUnknownForm "unknown top-level form\0")
+
+(bytes errExternArity "(extern <c-name> (<params>) <ret-type>) -- wrong arity\0")
+
+(bytes errEdataArity  "(externData <c-name> <type>) -- wrong arity\0")
+
+(bytes errDataArity   "(data <name> <bytes>) -- wrong arity\0")
+
+(bytes errDefnArity   "(defn <name> (<params>) <ret-type> <body>) -- wrong arity\0")
+
+(bytes errNameString  "extern name must be a string literal\0")
+
+(bytes errDataPayload "data payload must be a string literal or byte list\0")
+
+(bytes errNeedIdent   "expected identifier\0")
+
+(bytes errBadParam    "parameter must be (name type)\0")
+
+(bytes errBadParamType "noreturn is not a valid parameter type\0")
+
+(bytes errDupParam    "duplicate parameter name\0")
+
+(bytes errUnknownType "unknown type\0")
+
+(bytes errDupFn       "duplicate function\0")
+
+(bytes errDupData     "duplicate data symbol\0")
+
+(bytes errLetArity    "(let <name> <value> <body>) -- wrong arity\0")
+
+(bytes errLetBinder   "let binder must be an identifier or a list of identifiers\0")
+
+(bytes errLetEmpty    "destructuring let requires at least one binder\0")
+
+(bytes gensymPrefix    "__t-\0")
+
+(bytes errIfArity     "(if <cond> <then> <else>) -- wrong arity\0")
+
+(bytes errSwitchArity "(switch <scrutinee> (<cases>) <default>) -- wrong arity\0")
+
+(bytes errCaseShape   "case must be (<tag> <body>)\0")
+
+(bytes errCaseTagInt "case tag must be an integer literal\0")
+
+(bytes errDupTag      "duplicate switch tag\0")
+
+(bytes errGetfieldAr  "(getField <tuple> <index>) -- wrong arity\0")
+
+(bytes errGfInt       "get-field index must be an integer literal\0")
+
+(bytes errGfNeg       "get-field index must be non-negative\0")
+
+(bytes errAddrofAr    "(addrOf <data-name>) -- wrong arity\0")
+
+(bytes errUnknownData "unknown data symbol\0")
+
+(bytes errUnbound      "unbound variable\0")
+
+(bytes errEmptyList   "empty list in expression position\0")
+
+(bytes errStringPos   "string literal not allowed in expression position\0")
+
+(bytes errIllFormedLit "ill-formed UTF-8 in string literal\0")
+
+(bytes errBytesPos    "byte list not allowed in expression position\0")
+
+(bytes errNotHead     "expected function name or keyword in head position\0")
+
+(bytes errUnknownFn   "unknown function\0")
+
+(bytes errArity        "arity mismatch\0")
+
+(bytes errCasesList   "expected case list\0")
+
+(bytes errDataEmpty   "(data ...) with no variants\0")
+
+(bytes errDataName    "(data ...) name must start with an uppercase letter\0")
+
+(bytes errVariantShape "variant must be (Name <field>...)\0")
+
+(bytes errVariantName "variant name must start with an uppercase letter\0")
+
+(bytes errFieldShape  "variant field must be (name type)\0")
+
+(bytes errDupVariantDecl "duplicate variant name across (data ...) declarations\0")
+
+
+; P1a generic-data / monomorphization errors.
+(bytes errMonoBareRef     "reference to a generic type or its constructors requires explicit type arguments (the type takes parameters; write the leading type args)\0")
+
+(bytes errMonoArity       "wrong number of type arguments for generic type\0")
+
+(bytes errMonoTplParam    "generic type parameter must be a single uppercase-start identifier distinct from a known type name\0")
+
+(bytes errMonoDepth       "polymorphic recursion in type parameters not supported -- deferred (type-expr nesting depth exceeded the monomorphization cap; applies to both generic data and generic defn)\0")
+
+(bytes errMonoHkt         "higher-kinded type parameters (a parameter applied to arguments inside the template) are not supported\0")
+
+
+; T7 match-form errors. Surface diagnostics for malformed match
+; expressions and pattern resolution failures.
+(bytes errMatchArity      "(match <scrutinee> <arm>...) -- needs at least scrutinee + one arm\0")
+
+(bytes errMatchArm        "match arm must be (<pattern> <body>)\0")
+
+(bytes errPattern         "match pattern must be (<VName> <binder>...) or _ (default)\0")
+
+(bytes errUnknownVariant  "unknown variant in match pattern\0")
+
+(bytes errVariantArity    "variant arity mismatch in match pattern\0")
+
+(bytes errVariantCrossType "variant is not a variant of the same type as the previous arm patterns\0")
+
+(bytes errDupBinder       "duplicate binder in match arm pattern\0")
+
+(bytes errMissingDefault  "match expression missing default arm (T7 requires every match to terminate with a _ arm; T9+ may relax once exhaustiveness checking arrives)\0")
+
+(bytes errDefaultNotLast  "default _ arm must be last in match\0")
+
+
+; --- T9 type-checker errors. Diagnostic-rendering vocabulary stays on
+; the surface form (i8/i32/i64/ptr/noreturn) per audit fold-in (A);
+; named (data ...) types render with their declared name. ---------------
+(bytes errTcArgType        "argument type mismatch\0")
+
+(bytes errTcRetType        "return type mismatch\0")
+
+(bytes errTcIfBranch       "if branches differ in type\0")
+
+(bytes errTcCondType       "if condition must be i64\0")
+
+(bytes errTcSwitchScr      "switch scrutinee must be i64\0")
+
+(bytes errTcSwitchArm      "switch arms differ in type\0")
+
+(bytes errTcBuiltinArg     "builtin operand type mismatch\0")
+
+(bytes errTcUnknownData    "addrOf references unknown data symbol\0")
+
+(bytes errTcUnknownFn      "call to unknown function in type checker\0")
+
+(bytes errTcArityMismatch  "arity mismatch (typeCheck)\0")
+
+(bytes errTcEnvLookup      "internal: name not in type env\0")
+
+
+; T11 indirect-call diagnostic.
+(bytes errTcNotFnType      "callee expression is not a function type\0")
+
+
+; T12 lambda-introducer / FnType-surface diagnostics.
+(bytes errFnArity        "(fn (<params>) <ret-type> <body>) -- wrong arity\0")
+
+(bytes errFnRecArity     "(fn-rec <name> (<params>) <ret-type> <body>) -- wrong arity\0")
+
+(bytes errFnRecName      "(fn-rec <name> ...) -- name slot must be an identifier\0")
+
+(bytes errFnTypeArity    "(FnType (<paramTypes>) <retType>) -- wrong arity\0")
+
+(bytes errFnTypeShape    "(FnType ...) param-types slot must be a list\0")
+
+
+; --- Builtin and keyword names (used by elab for slice-eq lookups) -------
+(bytes kwExtern    "extern\0")
+
+(bytes kwExternD  "externData\0")
+
+(bytes kwBytes     "bytes\0")
+
+(bytes kwDefn      "defn\0")
+
+(bytes kwLet       "let\0")
+
+(bytes kwIf        "if\0")
+
+(bytes kwSwitch    "switch\0")
+
+(bytes kwTuple     "tuple\0")
+
+(bytes kwGetfield  "getField\0")
+
+(bytes kwAddrof    "addrOf\0")
+
+(bytes kwMain      "main\0")
+
+; T11 dogfood: name of the function whose calls go through the
+; indirect-call IR shape. Every (bufGrowCap cap need) call site
+; in the source elaborates to TFnRef + TCallIndirect (value
+; position) or TFnRef + TTailCallIndirect (tail position),
+; exercising BOTH call_indirect AND return_call_indirect
+; lowerings end-to-end. Choice rationale: bufGrowCap returns
+; i64 (no narrow-coerce path complicates the lowering) and has
+; three call sites — two value-position (in bufGrow at line 512
+; and listGrow at line 622) and one tail-position (recursive
+; self-call at line 523 in bufGrowCap's body). Both sides of the
+; tail/value branch get exercised in a single freeze-gate run.
+; Per audit: lexDie was the original dogfood candidate but it's
+; noreturn, which precludes return_call_indirect (the SIG return
+; type would not match the enclosing defn's return); bufGrowCap
+; is non-noreturn so return_call_indirect is structurally legal
+; for its recursive tail call.
+(bytes kwBufGrowCap "bufGrowCap\0")
+
+(bytes kwData      "data\0")
+
+(bytes kwMatch     "match\0")
+
+(bytes kwUnderscore "_\0")
+
+
+; T12 surface keywords: kwFn for term-level lambda introducer
+; (`(fn (params) ret-type body)`) and kwFnType for the type-
+; level function-type constructor (`(FnType (paramTypes) ret)`).
+; Per PROPOSAL §13 P1: kept distinct from kwFn so the same
+; surface keyword doesn't carry two meanings (term-level vs
+; type-level). PROPOSAL §4.3 verified no name collisions in
+; T11.A's source: `fn` is not a defn name and `FnType` is
+; capitalized so doesn't collide with type or function names
+; at this point in the source.
+(bytes kwFn        "fn\0")
+
+(bytes kwFnType    "FnType\0")
+
+
+; T14a surface keyword: kwFnRec for the recursive lambda
+; introducer (`(fn-rec name (params) ret-type body)`). Per
+; PROPOSAL §3 L1.a (audit-resolved 2026-05-23): a distinct
+; keyword from kwFn so the simple-lambda case stays unchanged.
+; Surface symmetry with `defn`'s declared-name + params + ret
+; + body shape.
+(bytes kwFnRec     "fn-rec\0")
+
+
+; T12 lambda-lifting prefix. Distinct from gensymPrefix
+; ("__t-") so destructuring temporaries (which never reach
+; programFns) and lambda-lifted defn names (which do) can never
+; collide at the fn-table level. The "__lambda-" prefix puts
+; lifted names under the same "names users can't write" umbrella
+; as gensym names; user identifiers can't start with `_` per
+; T1's lexer. Format: __lambda-LINE-COL.
+(bytes lambdaPrefix "__lambda-\0")
+
+
+; T13: name of the synthesized closure-pointer parameter
+; prepended to every lifted lambda's FnSig under R1
+; (uniform representation). The name appears in the lifted
+; defn's tEnv binding so emit can look up its vid via the
+; existing eenv mechanism. Source-level user code never
+; references this name (the "__"-prefix forbids user
+; identifiers starting with `_` per T1 lexer is-ident-start).
+(bytes closureParamName "__closure\0")
+
+
+; T5c synthesizer constants. tagPrefix prepends every synthesized tag
+; accessor name; the synth* keywords name surface forms emitted by the
+; synthesizer in the bodies of generated defns.
+(bytes tagPrefix      "tag\0")
+
+; T15 RC: dropPrefix prepends every synthesized per-type drop helper
+; name. Combined with the parent type's name (e.g. "Token") to form
+; "talmaDropToken" — the per-type drop synthdefn. emitTuple's F-1
+; partition resolves this name at construction time when the
+; enclosing defn returns a DataType.
+(bytes dropPrefix     "talmaDrop\0")
+
+(bytes synthDefn      "defn\0")
+
+(bytes synthTuple     "tuple\0")
+
+(bytes synthGetField  "getField\0")
+
+(bytes synthTagOf     "tagOf\0")
+
+(bytes synthI64       "i64\0")
+
+(bytes synthV         "v\0")
+
+; T15 drop-walker synth: identifier strings referenced in the
+; bodies of synthesized talmaDrop<T> walkers. synthP is the walker
+; parameter name; synthN the decremented-refcount binding; the
+; remaining three name the functions/builtins the walker calls.
+(bytes synthP         "p\0")
+
+(bytes synthN         "n\0")
+
+(bytes synthPtr       "ptr\0")
+
+(bytes synthIf        "if\0")
+
+(bytes synthLet       "let\0")
+
+(bytes synthSwitch    "switch\0")
+
+(bytes synthUnderscore "_\0")
+
+(bytes synthIcmpGt    "icmpGt\0")
+
+(bytes synthIsub      "isub\0")
+
+(bytes synthFree      "free\0")
+
+(bytes synthTalmaFree "talmaFree\0")
+
+(bytes synthDecRc     "talmaDecRc\0")
+
+(bytes synthIncRc     "talmaIncRc\0")
+
+; T16A: generic closure-record drop. buildDropCall names this for an FnType
+; binding (no per-type walker — the static FnType is nameless; see
+; RC_INJECTION_ENUMERATION.md §5 FnType bullet). Length 16. Defined in
+; rcPrelude (program-independent, so a prelude defn, not a synth walker).
+(bytes synthDropClosure "talmaDropClosure\0")
+
+; String drop walker name. buildDropCall names this for a Prim(String) value and
+; synthVariantDropChain builds the same name for a String field via dropPrefix.
+(bytes synthDropString "talmaDropString\0")
+
+; View drop walker name. buildDropCall and StringView field drop chains use it.
+(bytes synthDropStringView "talmaDropStringView\0")
+
+; String prelude helper names (defined in strPrelude).
+(bytes strCopyName "talmaStrCopy\0")
+
+(bytes strByteName "talmaStrByte\0")
+
+; View prelude helper names (defined in viewPrelude).
+(bytes strViewName "talmaStrView\0")
+
+(bytes viewSliceName "talmaViewSlice\0")
+
+(bytes viewByteName "talmaViewByte\0")
+
+; s3 UTF-8 prelude helper names (defined in utf8Prelude). The i64 pointer
+; parameters in utf8Prelude use the inherited pointer/int bridge for iadd /
+; loadI8 / storeI8, as the s1/s2 preludes do.
+(bytes u8BytesValidName "talmaBytesValid\0")
+
+(bytes u8StrValidName "talmaStrValid\0")
+
+(bytes u8ViewValidName "talmaViewValid\0")
+
+(bytes u8StrCopyValidName "talmaStrCopyValid\0")
+
+(bytes u8Utf8DecodeAtName "talmaUtf8DecodeAt\0")
+
+(bytes u8ViewDecodeAtName "talmaViewDecodeAt\0")
+
+(bytes u8Utf8ScalarLenName "talmaUtf8ScalarLen\0")
+
+(bytes u8Utf8EncodeName "talmaUtf8Encode\0")
+
+(bytes u8FormatIntName "talmaFormatInt\0")
+
+(bytes u8FormatScalarName "talmaFormatScalar\0")
+
+; Synthesized literal symbol prefix.
+(bytes strlitPrefix "__strlit\0")
+
+; T15 scope-end-drop temp binder. A CONSTANT name is sound (no gensym/
+; position needed): the temp's scope is only the inner (tVar __rcdrop) that
+; immediately follows it, and eenvLookup resolves inner-to-outer, so a nested
+; __rcdrop shadows correctly and the let-value (body) is evaluated OUTSIDE the
+; binding's scope — no reference to the temp can bind to the wrong one. See
+; RC_INJECTION_ENUMERATION.md CROSS-LINK B.
+(bytes synthRcDropTmp "__rcdrop\0")
+
+
+; CoreType identifier strings.
+(bytes tyI8Name   "i8\0")
+
+(bytes tyI32Name  "i32\0")
+
+(bytes tyI64Name  "i64\0")
+
+(bytes tyPtrName  "ptr\0")
+
+(bytes tyNorName  "noreturn\0")
+
+(bytes tyStringName "String\0")
+
+(bytes tyStringViewName "StringView\0")
+
+
+; Builtins, listed in DESIGN.md §7.2. The order doesn't matter for
+; correctness; it does matter for the byte-identical fixed-point check
+; if we use this ordering anywhere in emit. We don't -- emit looks up
+; the op name directly, not the table -- so this is purely for is-builtin.
+(bytes biIadd    "iadd\0")
+
+(bytes biIsub    "isub\0")
+
+(bytes biImul    "imul\0")
+
+(bytes biIdiv    "idiv\0")
+
+(bytes biIrem    "irem\0")
+
+(bytes biIneg    "ineg\0")
+
+(bytes biIand    "iand\0")
+
+(bytes biIor     "ior\0")
+
+(bytes biIxor    "ixor\0")
+
+(bytes biIshl    "ishl\0")
+
+(bytes biIshr    "ishr\0")
+
+(bytes biIushr   "iushr\0")
+
+(bytes biIcmpEq "icmpEq\0")
+
+(bytes biIcmpNe "icmpNe\0")
+
+(bytes biIcmpLt "icmpLt\0")
+
+(bytes biIcmpLe "icmpLe\0")
+
+(bytes biIcmpGt "icmpGt\0")
+
+(bytes biIcmpGe "icmpGe\0")
+
+(bytes biLoadI8  "loadI8\0")
+
+(bytes biLoadI32 "loadI32\0")
+
+(bytes biLoadI64 "loadI64\0")
+
+(bytes biLoadPtr "loadPtr\0")
+
+(bytes biStoreI8  "storeI8\0")
+
+(bytes biStoreI32 "storeI32\0")
+
+(bytes biStoreI64 "storeI64\0")
+
+(bytes biStorePtr "storePtr\0")
+
+(bytes biStringCopy "stringCopy\0")
+
+(bytes biStringLen  "stringLen\0")
+
+(bytes biStringByte "stringByte\0")
+
+(bytes biStringSlice "stringSlice\0")
+
+(bytes biViewSlice "viewSlice\0")
+
+(bytes biViewLen "viewLen\0")
+
+(bytes biViewByte "viewByte\0")
+
+(bytes biBytesValid "bytesValid\0")
+
+(bytes biStringValid "stringValid\0")
+
+(bytes biViewValid "viewValid\0")
+
+(bytes biStringCopyValid "stringCopyValid\0")
+
+(bytes biUtf8DecodeAt "utf8DecodeAt\0")
+
+(bytes biViewDecodeAt "viewDecodeAt\0")
+
+(bytes biUtf8ScalarLen "utf8ScalarLen\0")
+
+(bytes biUtf8Encode "utf8Encode\0")
+
+(bytes biFormatInt "formatInt\0")
+
+(bytes biFormatScalar "formatScalar\0")
+
+
+
+; ---------------------------------------------------------------------------
+; 4. byte / integer / output-buffer helpers
+;
+; T1 owns one growable output byte buffer (the .clif being emitted). The
+; buffer is represented as a 3-tuple:
+;
+;   (tuple capacity length data-ptr)
+;
+; `data-ptr` is a malloc'd block of `capacity` bytes; `length` is the
+; number of bytes already written. Push appends one byte; if length would
+; exceed capacity, grow doubles the capacity by malloc'ing a new block,
+; memcpy'ing, and leaking the old one (DESIGN.md §7.6 -- T1 leaks).
+;
+; Byte-buffer operations are also used by the stage-B token dumper, so
+; they're written before the lexer.
+; ---------------------------------------------------------------------------
+
+; --- T15 RC primitives -----------------------------------------------------
+;
+; T15's runtime-semantics arc introduces refcounted heap shape under the
+; negative-offset header layout (PROPOSAL §4):
+;
+;   base:  [refcount at base+0] [payload at base+8]
+;          ↑                    ↑
+;          allocation base      returned pointer p
+;
+; Allocation reserves (1 + payload_slots) * 8 bytes, stores the refcount at
+; the malloc base, and returns base + 8 (the payload pointer). Readers walk
+; forward from p (every getField reads p + i*8, unchanged); RC primitives
+; operate at p-8 (refcount). All RC ops are non-atomic — Talma is single-
+; threaded; a future tier promotes to atomic if concurrency arrives.
+;
+; There is no drop_helper slot and no runtime drop dispatch. Every heap-typed
+; field is statically typed (DataType-named) at synthesis time, so the drop
+; walk is pure synthesized source: a per-type talmaDrop<T> walker that decs
+; the refcount, and on reaching zero direct-calls talmaDrop<FieldType> on each
+; heap-typed field by name, then frees (isub p 8). Mutual recursion is by
+; direct name-call; nothing new enters the surface.
+;
+; Per F-1 partition (PROPOSAL §4.2): only DataType-returning constructor
+; bodies and closure records carry headers. Raw tuples (bufNew, listNew,
+; lex-state, parser pp) stay headerless; their bindings are Long-typed
+; and the lifecycle skips them.
+;
+; talmaIncRc bumps the refcount slot at p-8 and returns p (so it can be
+; chained at the binding site). talmaDecRc decrements and returns the
+; new count; the per-type walker branches on count==0 to free.
+; T15: returns i64, not ptr — accessor-inc wraps `(getField v slot)`
+; whose declared return type is the field's DataType; tEq's structural
+; bridge mediates Long↔DataType but not Ptr↔DataType (line 3129). The
+; chain is: accessor declared Term → body (talmaIncRc (getField...)) →
+; talmaIncRc returns Long → bridge mediates Long↔Term. talmaIncRc's
+; body returns `p` which is ptr-typed; the same Long↔Ptr bridge
+; mediates that against the declared i64 return.
+; --- T15 RC adversarial instruments (the triad) ---------------------------
+;
+; Freeze-bar soundness is a static argument (the three closed enumerations);
+; these three dynamic instruments are the BACKSTOP that catches regressions
+; the static argument's assumptions miss, and they substitute for valgrind
+; MT-1 (valgrind is absent in this environment). They are gated by
+; talmaRcDebug so a release build can flip them off in one place; Talma has
+; no dead-code elimination, so a 0-flag still emits the checks but skips
+; them at runtime (cheap).
+;
+; (1) header-presence guard (talmaRcGuard): on every RC op, read the
+;     would-be refcount slot at p-8 and trap if it is IMPLAUSIBLE as a
+;     refcount — rc < 0 or rc > talmaRcMax. PREDICATE IS HEURISTIC, NOT A
+;     PROOF: a non-heap value whose p-8 happens to hold a small non-negative
+;     integer PASSES the guard. Blind spot = small-positive p-8. The static
+;     sweep (clause 1(ii)) is the proof that no RC op fires on a non-heap
+;     value at all; this guard catches the LOUD regressions (pointer- or
+;     negative-magnitude p-8) the sweep's assumptions might later miss. A
+;     green guard is NOT evidence of soundness — only the sweep is; a red
+;     guard is evidence of a bug.
+; (2) dec-below-zero trap (in talmaDecRc): a refcount going negative is a
+;     premature-free / double-free signature, caught AT the dec, independent
+;     of net balance (the clause MT-2 is blind to). Unconditional and exact.
+; (3) poison-on-free (talmaFree): before freeing, overwrite the block's
+;     payload word with a poison sentinel so a later missed-inc use-after-
+;     free reads poison rather than valid-looking data. Removes valgrind's
+;     reuse-dependency. Does NOT remove the use-must-occur dependency: the
+;     freed block must be READ in-run for poison to trip — the sharing test
+;     drives that post-free read.
+;
+; R1 (value-representation arc): tagged-immediate skip. An ADT no-field
+; constructor of a recursive type is the immediate (id<<1)|1 — NOT a heap
+; pointer (§4 of the R1 PROPOSAL). talmaIncRc/talmaDecRc test (p & 1) == 1 at
+; entry and skip: inc returns p unchanged (immediates aren't refcounted), dec
+; returns 1 (a positive "still alive" value, so the per-type walker's
+; (icmpGt n 0) gate and talmaDropClosure's same gate BOTH short-circuit before
+; any p-8 deref or free — the two heap-only paths inherit the skip from
+; talmaDecRc; no separate guard needed on the walker/closure). SOUNDNESS: this
+; runtime LSB test is meaningful ONLY because the STATIC tyIsDropTracked gate
+; upstream (incIfBorrow / drop-walker synth / buildDropCall) guarantees every
+; value reaching these primitives is ADT-typed — so (p & 1) discriminates
+; immediate-vs-pointer WITHIN the ADT representation, never raw-int-vs-pointer.
+; Raw i64 integers are untagged and never reach here (Job 1 / Job 2 split).
+
+; The RC runtime-support functions (talmaIncRc/talmaDecRc/talmaFree/
+; talmaRcGuard + talmaRcDebug/talmaRcMax) and the externs they need (free,
+; exit) are NOT hand-written defns in this compiler's body. They are a
+; RUNTIME PRELUDE that injectRcPrelude (the vt post-pass) parses from the
+; embedded source below and injects into EVERY compiled program's forms —
+; because synthesized drop-walkers and accessor-incs reference these by
+; name, and an arbitrary input program (which never defines them) would
+; otherwise hit `unknown function`. The fixed-point gate hid this: the
+; compiler is the one program that self-supplies them. See injectRcPrelude.
+;
+; Kept as readable source (parsed by the compiler's own front-end, so a
+; malformed prelude is caught by the same lexer/parser as any program)
+; rather than hand-built makeSList AST. Single physical line: raw LF is
+; rejected inside string literals (errNewlineStr), and \" escapes the
+; extern-name quotes.
+(bytes rcPrelude "(extern \"free\" ((p ptr)) ptr) (extern \"exit\" ((code i32)) noreturn) (defn talmaRcDebug () i64 1) (defn talmaRcMax () i64 1099511627776) (defn talmaRcGuard ((p ptr)) ptr (if (icmpEq (talmaRcDebug) 0) p (let rc (loadI32 (isub p 16)) (if (ior (icmpLt rc 0) (icmpGt rc (talmaRcMax))) (exit 134) p)))) (defn talmaPoison ((base ptr) (nbytes i64) (off i64)) i64 (if (icmpGe off nbytes) 0 (let _ (storeI64 -6148914691236517206 (iadd base off)) (talmaPoison base nbytes (iadd off 8))))) (defn talmaFree ((base ptr) (nbytes i64)) ptr (let _ (if (icmpEq (talmaRcDebug) 0) 0 (talmaPoison base nbytes 0)) (free base))) (defn talmaIncRc ((p i64)) i64 (if (icmpEq (iand p 1) 1) p (let _ (talmaRcGuard p) (let _ (storeI32 (iadd (loadI32 (isub p 16)) 1) (isub p 16)) p)))) (defn talmaDecRc ((p ptr)) i64 (if (icmpEq (iand p 1) 1) 1 (let _ (talmaRcGuard p) (let new (isub (loadI32 (isub p 16)) 1) (let _ (if (icmpLt new 0) (exit 135) 0) (let _ (storeI32 new (isub p 16)) new)))))) (defn talmaDropClosure ((p i64)) i64 (let n (talmaDecRc p) (if (icmpGt n 0) p (talmaFree (isub p 16) 16))))\0")
+
+
+; Conditional string prelude (s1). Injected only when the expanded forms use
+; strings (lowerStringLits lowered a literal or an SIdent names String or one of
+; the three string builtins). malloc and memcpy externs are deduped against the
+; program's own declarations by mergePreludeForms; free and exit come from
+; rcPrelude. Single physical line; \" escapes the extern-name quotes.
+(bytes strPrelude "(extern \"malloc\" ((size i64)) ptr) (extern \"memcpy\" ((dst ptr) (src ptr) (n i64)) ptr) (defn talmaStrCopy ((src i64) (len i64)) i64 (if (ior (icmpLt len 0) (icmpGt len 4294967287)) (exit 136) (let base (malloc (iadd 24 len)) (let _ (storeI32 1 base) (let _ (storeI32 0 (iadd base 4)) (let _ (storeI32 (iadd len 8) (iadd base 8)) (let _ (storeI32 0 (iadd base 12)) (let _ (storeI64 len (iadd base 16)) (let _ (memcpy (iadd base 24) src len) (iadd base 16)))))))))) (defn talmaStrByte ((s i64) (i i64)) i64 (if (iand (icmpGe i 0) (icmpLt i (loadI64 s))) (iand (loadI8 (iadd s (iadd 8 i))) 255) (exit 136))) (defn talmaStrPoisonTail ((base i64) (i i64) (end i64)) i64 (if (icmpGe i end) 0 (let _ (storeI8 170 (iadd base i)) (talmaStrPoisonTail base (iadd i 1) end)))) (defn talmaDropString ((p i64)) i64 (let n (talmaDecRc p) (if (icmpGt n 0) p (let len (loadI64 p) (let aligned (iand (iadd 24 len) -8) (let _ (talmaStrPoisonTail (isub p 16) aligned (iadd 24 len)) (talmaFree (isub p 16) aligned)))))))\0")
+
+
+; Conditional view prelude (s2). Injected only when expanded forms use view
+; names; strPrelude is co-injected for malloc and talmaDropString. Single
+; physical line; no raw LF inside the literal.
+(bytes viewPrelude "(defn talmaStrView ((s i64) (off i64) (len i64)) i64 (if (icmpLt off 0) (exit 136) (if (icmpLt len 0) (exit 136) (if (icmpGt off (loadI64 s)) (exit 136) (if (icmpGt len (isub (loadI64 s) off)) (exit 136) (let _ (talmaIncRc s) (let base (malloc 40) (let _ (storeI32 1 base) (let _ (storeI32 0 (iadd base 4)) (let _ (storeI32 24 (iadd base 8)) (let _ (storeI32 0 (iadd base 12)) (let _ (storeI64 s (iadd base 16)) (let _ (storeI64 (iadd s (iadd 8 off)) (iadd base 24)) (let _ (storeI64 len (iadd base 32)) (iadd base 16))))))))))))))) (defn talmaViewSlice ((v i64) (off i64) (len i64)) i64 (if (icmpLt off 0) (exit 136) (if (icmpLt len 0) (exit 136) (if (icmpGt off (loadI64 (iadd v 16))) (exit 136) (if (icmpGt len (isub (loadI64 (iadd v 16)) off)) (exit 136) (let owner (loadI64 v) (let _ (talmaIncRc owner) (let base (malloc 40) (let _ (storeI32 1 base) (let _ (storeI32 0 (iadd base 4)) (let _ (storeI32 24 (iadd base 8)) (let _ (storeI32 0 (iadd base 12)) (let _ (storeI64 owner (iadd base 16)) (let _ (storeI64 (iadd (loadI64 (iadd v 8)) off) (iadd base 24)) (let _ (storeI64 len (iadd base 32)) (iadd base 16)))))))))))))))) (defn talmaViewByte ((v i64) (i i64)) i64 (if (iand (icmpGe i 0) (icmpLt i (loadI64 (iadd v 16)))) (iand (loadI8 (iadd (loadI64 (iadd v 8)) i)) 255) (exit 136))) (defn talmaDropStringView ((p i64)) i64 (let n (talmaDecRc p) (if (icmpGt n 0) p (let owner (loadI64 p) (let _ (talmaDropString owner) (talmaFree (isub p 16) 40))))))\0")
+
+
+; Conditional UTF-8 prelude (s3). Injected only when expanded forms use
+; one of the eight s3 builtin names; strPrelude is co-injected for malloc,
+; memcpy, exit and talmaStrCopy. The eight helpers map one per builtin (§7.1).
+; Helper pointer parameters are i64 and use the inherited pointer/int bridge
+; (iadd/loadI8/storeI8) as the s1/s2 preludes do. Single physical line.
+(bytes utf8Prelude "(defn talmaBytesValid ((p i64) (n i64)) i64 (if (icmpLt n 0) 0 (if (icmpEq n 0) 1 (let b0 (iand (loadI8 p) 255) (if (icmpLt b0 128) (talmaBytesValid (iadd p 1) (isub n 1)) (if (icmpGe b0 194) (if (icmpLe b0 223) (if (icmpLt n 2) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (if (iand (icmpGe b1 128) (icmpLe b1 191)) (talmaBytesValid (iadd p 2) (isub n 2)) 0))) (if (icmpEq b0 224) (if (icmpLt n 3) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 160) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (talmaBytesValid (iadd p 3) (isub n 3)) 0)))) (if (icmpLe b0 236) (if (icmpLt n 3) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (talmaBytesValid (iadd p 3) (isub n 3)) 0)))) (if (icmpEq b0 237) (if (icmpLt n 3) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 159)) (iand (icmpGe b2 128) (icmpLe b2 191))) (talmaBytesValid (iadd p 3) (isub n 3)) 0)))) (if (icmpLe b0 239) (if (icmpLt n 3) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (talmaBytesValid (iadd p 3) (isub n 3)) 0)))) (if (icmpEq b0 240) (if (icmpLt n 4) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 144) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (talmaBytesValid (iadd p 4) (isub n 4)) 0))))) (if (icmpLe b0 243) (if (icmpLt n 4) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (talmaBytesValid (iadd p 4) (isub n 4)) 0))))) (if (icmpEq b0 244) (if (icmpLt n 4) 0 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 143)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (talmaBytesValid (iadd p 4) (isub n 4)) 0))))) 0)))))))) 0)))))) (defn talmaStrValid ((s i64)) i64 (talmaBytesValid (iadd s 8) (loadI64 s))) (defn talmaViewValid ((v i64)) i64 (talmaBytesValid (loadI64 (iadd v 8)) (loadI64 (iadd v 16)))) (defn talmaStrCopyValid ((p i64) (n i64)) i64 (if (ior (icmpLt n 0) (icmpGt n 4294967287)) (exit 136) (if (icmpEq (talmaBytesValid p n) 0) (exit 137) (talmaStrCopy p n)))) (defn talmaUtf8DecodeAt ((s i64) (i i64)) i64 (let len (loadI64 s) (if (iand (icmpGe i 0) (icmpLt i len)) (let rem (isub len i) (let p (iadd (iadd s 8) i) (let b0 (iand (loadI8 p) 255) (if (icmpLt b0 128) (ior (ishl b0 3) 1) (if (icmpGe b0 194) (if (icmpLe b0 223) (if (icmpLt rem 2) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (if (iand (icmpGe b1 128) (icmpLe b1 191)) (ior (ishl (ior (ishl (iand b0 31) 6) (iand b1 63)) 3) 2) -1))) (if (icmpEq b0 224) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 160) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpLe b0 236) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpEq b0 237) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 159)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpLe b0 239) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpEq b0 240) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 144) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) (if (icmpLe b0 243) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) (if (icmpEq b0 244) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 143)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) -1)))))))) -1))))) -1))) (defn talmaViewDecodeAt ((v i64) (i i64)) i64 (let len (loadI64 (iadd v 16)) (if (iand (icmpGe i 0) (icmpLt i len)) (let rem (isub len i) (let p (iadd (loadI64 (iadd v 8)) i) (let b0 (iand (loadI8 p) 255) (if (icmpLt b0 128) (ior (ishl b0 3) 1) (if (icmpGe b0 194) (if (icmpLe b0 223) (if (icmpLt rem 2) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (if (iand (icmpGe b1 128) (icmpLe b1 191)) (ior (ishl (ior (ishl (iand b0 31) 6) (iand b1 63)) 3) 2) -1))) (if (icmpEq b0 224) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 160) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpLe b0 236) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpEq b0 237) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 159)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpLe b0 239) (if (icmpLt rem 3) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (icmpGe b2 128) (icmpLe b2 191))) (ior (ishl (ior (ishl (iand b0 15) 12) (ior (ishl (iand b1 63) 6) (iand b2 63))) 3) 3) -1)))) (if (icmpEq b0 240) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 144) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) (if (icmpLe b0 243) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 191)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) (if (icmpEq b0 244) (if (icmpLt rem 4) -1 (let b1 (iand (loadI8 (iadd p 1)) 255) (let b2 (iand (loadI8 (iadd p 2)) 255) (let b3 (iand (loadI8 (iadd p 3)) 255) (if (iand (iand (icmpGe b1 128) (icmpLe b1 143)) (iand (iand (icmpGe b2 128) (icmpLe b2 191)) (iand (icmpGe b3 128) (icmpLe b3 191)))) (ior (ishl (ior (ishl (iand b0 7) 18) (ior (ishl (iand b1 63) 12) (ior (ishl (iand b2 63) 6) (iand b3 63)))) 3) 4) -1))))) -1)))))))) -1))))) -1))) (defn talmaUtf8ScalarLen ((sc i64)) i64 (if (icmpLt sc 0) 0 (if (icmpGt sc 1114111) 0 (if (iand (icmpGe sc 55296) (icmpLe sc 57343)) 0 (if (icmpLt sc 128) 1 (if (icmpLt sc 2048) 2 (if (icmpLt sc 65536) 3 4))))))) (defn talmaUtf8Encode ((sc i64) (out i64)) i64 (if (icmpLt sc 0) 0 (if (icmpGt sc 1114111) 0 (if (iand (icmpGe sc 55296) (icmpLe sc 57343)) 0 (if (icmpLt sc 128) (let _ (storeI8 sc out) 1) (if (icmpLt sc 2048) (let _ (storeI8 (ior 192 (ishr sc 6)) out) (let _ (storeI8 (ior 128 (iand sc 63)) (iadd out 1)) 2)) (if (icmpLt sc 65536) (let _ (storeI8 (ior 224 (ishr sc 12)) out) (let _ (storeI8 (ior 128 (iand (ishr sc 6) 63)) (iadd out 1)) (let _ (storeI8 (ior 128 (iand sc 63)) (iadd out 2)) 3))) (let _ (storeI8 (ior 240 (ishr sc 18)) out) (let _ (storeI8 (ior 128 (iand (ishr sc 12) 63)) (iadd out 1)) (let _ (storeI8 (ior 128 (iand (ishr sc 6) 63)) (iadd out 2)) (let _ (storeI8 (ior 128 (iand sc 63)) (iadd out 3)) 4)))))))))))\0")
+
+(bytes fmtPrelude "(defn talmaFormatInt ((n i64) (out i64) (at i64) (cap i64)) i64 (if (icmpLt cap 0) (exit 136) (if (icmpLt at 0) (exit 136) (if (icmpGt at cap) (exit 136) (if (icmpEq n (isub (isub 0 9223372036854775807) 1)) (if (icmpLt (isub cap at) 20) (exit 136) (let _ (storeI8 45 (iadd out (iadd at 0))) (let _ (storeI8 57 (iadd out (iadd at 1))) (let _ (storeI8 50 (iadd out (iadd at 2))) (let _ (storeI8 50 (iadd out (iadd at 3))) (let _ (storeI8 51 (iadd out (iadd at 4))) (let _ (storeI8 51 (iadd out (iadd at 5))) (let _ (storeI8 55 (iadd out (iadd at 6))) (let _ (storeI8 50 (iadd out (iadd at 7))) (let _ (storeI8 48 (iadd out (iadd at 8))) (let _ (storeI8 51 (iadd out (iadd at 9))) (let _ (storeI8 54 (iadd out (iadd at 10))) (let _ (storeI8 56 (iadd out (iadd at 11))) (let _ (storeI8 53 (iadd out (iadd at 12))) (let _ (storeI8 52 (iadd out (iadd at 13))) (let _ (storeI8 55 (iadd out (iadd at 14))) (let _ (storeI8 55 (iadd out (iadd at 15))) (let _ (storeI8 53 (iadd out (iadd at 16))) (let _ (storeI8 56 (iadd out (iadd at 17))) (let _ (storeI8 48 (iadd out (iadd at 18))) (let _ (storeI8 56 (iadd out (iadd at 19))) (iadd at 20)))))))))))))))))))))) (let neg (icmpLt n 0) (let m (if neg (isub 0 n) n) (let need (iadd (if neg 1 0) (if (icmpLt m 10) 1 (if (icmpLt m 100) 2 (if (icmpLt m 1000) 3 (if (icmpLt m 10000) 4 (if (icmpLt m 100000) 5 (if (icmpLt m 1000000) 6 (if (icmpLt m 10000000) 7 (if (icmpLt m 100000000) 8 (if (icmpLt m 1000000000) 9 (if (icmpLt m 10000000000) 10 (if (icmpLt m 100000000000) 11 (if (icmpLt m 1000000000000) 12 (if (icmpLt m 10000000000000) 13 (if (icmpLt m 100000000000000) 14 (if (icmpLt m 1000000000000000) 15 (if (icmpLt m 10000000000000000) 16 (if (icmpLt m 100000000000000000) 17 (if (icmpLt m 1000000000000000000) 18 19))))))))))))))))))) (if (icmpLt (isub cap at) need) (exit 136) (let start (if neg (let _ (storeI8 45 (iadd out at)) (iadd at 1)) at) (if (icmpLt m 10) (let _ (storeI8 (iadd 48 m) (iadd out start)) (iadd start 1)) (let newAt (talmaFormatInt (idiv m 10) out start cap) (let _ (storeI8 (iadd 48 (irem m 10)) (iadd out newAt)) (iadd newAt 1)))))))))))))) (defn talmaFormatScalar ((sc i64) (out i64) (at i64) (cap i64)) i64 (if (icmpLt cap 0) (exit 136) (if (icmpLt at 0) (exit 136) (if (icmpGt at cap) (exit 136) (let len (talmaUtf8ScalarLen sc) (if (icmpEq len 0) 0 (if (icmpLt (isub cap at) len) (exit 136) (let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len)))))))))\0")
+
+
+
+; ---------------------------------------------------------------------------
+; 11. emitter
+;
+; Term -> Cranelift IR text. Mirrors talma_tier0/lib/emit.dart byte-for-byte
+; on the smoke inputs (factorial, hello, compiler.talma itself); see
+; ../README.md for the freeze gate.
+;
+; T1 has no mutation, so the CodeWriter is threaded through every step as
+; a pure value:
+;
+;   cw = (next-value-id, next-block-id, current-conv, output-buffer)
+;
+; Each emission helper takes cw and returns either:
+;   * (cw', vid)  -- value-position helpers, allocating a fresh result id
+;   * cw'         -- statement / tail-position helpers (no value out)
+;
+; A Ctx carries the function-scoped state that doesn't change during a
+; single function:
+;
+;   ctx = (sig, prog, fn-refs, data-refs)
+;
+; fn-refs and data-refs are lists of (np, nl) name-slice 2-tuples in
+; first-seen order. Their list index gives the fnN/sigN/gvN number used
+; in the per-function declaration preamble. T0 uses LinkedHashSet which
+; preserves insertion order; we mirror that with explicit lists.
+;
+; A separate emit-Env shadows the lexer's lex-env: cons-list of
+; (parent, np, nl, vid). Lookup returns the SSA value-id bound to a
+; source name in the surrounding scope chain.
+; ---------------------------------------------------------------------------
+
+
+; --- Static literals ------------------------------------------------------
+;
+; Multi-byte fragments used by the emitter. Every cstr that precedes an
+; operand carries its own trailing space, so call sites just push the
+; operand directly afterwards.
+
+(bytes clFnPct        "function %\0")
+
+(bytes clArrowSp      " -> \0")
+
+(bytes clOpenBrace    " {\n\0")
+
+(bytes clCloseBrace   "}\n\0")
+
+(bytes clIndent        "    \0")
+
+(bytes clCommaSp      ", \0")
+
+(bytes clEqSp         " = \0")
+
+(bytes clTailName     "tail\0")
+
+(bytes clSystemvName  "system_v\0")
+
+(bytes clBlockName    "block\0")
+
+(bytes clVeeName      "v\0")
+
+(bytes clFnName       "fn\0")
+
+(bytes clSigName      "sig\0")
+
+(bytes clGvName       "gv\0")
+
+(bytes clIconstSp     "iconst.i64 \0")
+
+(bytes clIcmpSp       "icmp \0")
+
+(bytes clCmpEq        "eq\0")
+
+(bytes clCmpNe        "ne\0")
+
+(bytes clCmpSlt       "slt\0")
+
+(bytes clCmpSle       "sle\0")
+
+(bytes clCmpSgt       "sgt\0")
+
+(bytes clCmpSge       "sge\0")
+
+(bytes clIaddSp       "iadd \0")
+
+(bytes clIsubSp       "isub \0")
+
+(bytes clImulSp       "imul \0")
+
+(bytes clSdivSp       "sdiv \0")
+
+(bytes clSremSp       "srem \0")
+
+(bytes clBandSp       "band \0")
+
+(bytes clBorSp        "bor \0")
+
+(bytes clBxorSp       "bxor \0")
+
+(bytes clIshlSp       "ishl \0")
+
+(bytes clSshrSp       "sshr \0")
+
+(bytes clUshrSp       "ushr \0")
+
+(bytes clInegSp       "ineg \0")
+
+(bytes clLoadI8Sp    "load.i8 \0")
+
+(bytes clUload8Sp    "uload8.i64 \0")
+
+(bytes clLoadI32Sp   "load.i32 \0")
+
+(bytes clLoadI64Sp   "load.i64 \0")
+
+(bytes clStoreI8Sp   "store.i8 \0")
+
+(bytes clStoreI32Sp  "store.i32 \0")
+
+(bytes clStoreI64Sp  "store.i64 \0")
+
+(bytes clSextendSp    "sextend.i64 \0")
+
+(bytes clIreduceI32Sp "ireduce.i32 \0")
+
+(bytes clIreduceI8Sp  "ireduce.i8 \0")
+
+(bytes clSymbolClPct "symbol colocated %\0")
+
+(bytes clSymbolPct    "symbol %\0")
+
+(bytes clSymbolValSp "symbol_value.i64 \0")
+
+(bytes clCallSp       "call \0")
+
+(bytes clReturnCallSp "return_call \0")
+
+; T11: indirect-call lowerings.
+(bytes clCallIndSp    "call_indirect \0")
+
+(bytes clRetCallIndSp "return_call_indirect \0")
+
+(bytes clFuncAddrSp   "func_addr.i64 \0")
+
+(bytes clReturnSp     "return \0")
+
+(bytes clJumpSp       "jump \0")
+
+(bytes clBrifSp       "brif \0")
+
+(bytes clSelectSp     "select \0")
+
+(bytes clTrapLine     "    trap user1\n\0")
+
+(bytes clDirTargetSp ";@target \0")
+
+(bytes clDirDataSp   ";@data \0")
+
+(bytes clDirExtdataSp ";@externdata \0")
+
+(bytes clDirExtfuncSp ";@externfunc \0")
+
+(bytes clBlock0Colon  "block0:\n\0")
+
+(bytes clI8Name       "i8\0")
+
+(bytes clI32Name      "i32\0")
+
+(bytes clI64Name      "i64\0")
+
+(bytes clNoreturnName "noreturn\0")
+
+(bytes clMallocName   "malloc\0")
+
+(bytes clFreeName     "free\0")
+
+
+; ===========================================================================
+; m1 WHOLE-PROGRAM MODULE LOADER AND FILE CLI
+;
+; Runs after source bytes are read and parsed, before monoForms/expandDataDecls.
+; Source stays one file; stdin mode (argc == 1) bypasses all module rewriting
+; and keeps the s4 single-unit behavior byte-identical. File mode reads the
+; root and transitive (use "...") modules, resolves names, and returns one
+; flat form list.
+; ===========================================================================
+(bytes mlKwUse      "use\0")
+
+(bytes mlKwExport   "export\0")
+
+(bytes mlDashI      "-I\0")
+
+(bytes mlTargetOpt  "--target\0")
+
+(bytes mlDetailSep  ": \0")
+
+(bytes mlDotTalma   ".talma\0")
+
+(bytes mlErrUseStdin "use requires a file root\0")
+
+(bytes mlErrUnknownOpt "unknown option\0")
+
+(bytes mlErrMissingI "option -I needs a directory\0")
+
+(bytes mlErrTargetMissing "option --target needs an identifier\0")
+
+(bytes mlErrTargetMalformed "option --target has malformed target id\0")
+
+(bytes mlErrTargetEmpty "option --target has empty target id\0")
+
+(bytes mlErrTargetDup "option --target specified more than once\0")
+
+(bytes mlErrTargetNoRoot "option --target requires a root file\0")
+
+(bytes mlErrBadIDir "invalid -I directory\0")
+
+(bytes mlErrMultiRoot "multiple root files\0")
+
+(bytes mlErrINoRoot "option -I requires a root file\0")
+
+(bytes mlErrRootSuffix "root file must end with .talma\0")
+
+(bytes mlErrBadRoot "invalid root file path\0")
+
+(bytes mlErrRootOpen "cannot open root file\0")
+
+(bytes mlErrBadUse "malformed use form\0")
+
+(bytes mlErrBadExport "malformed export form\0")
+
+(bytes mlErrZeroExport "export form needs at least one name\0")
+
+(bytes mlErrBadPath "invalid module path\0")
+
+(bytes mlErrNotFound "module not found\0")
+
+(bytes mlErrCycle "import cycle\0")
+
+(bytes mlErrBadExtern "malformed extern form\0")
+
+(bytes mlErrBadDefn "malformed defn form\0")
+
+(bytes mlErrBadData "malformed data form\0")
+
+(bytes mlErrBadBytes "malformed bytes form\0")
+
+(bytes mlErrDupLocal "duplicate local name\0")
+
+(bytes mlErrDupMain "duplicate main\0")
+
+(bytes mlErrNonRootMain "non-root module may not define or export main\0")
+
+(bytes mlErrMainSig "invalid root main signature (expected () i32 or (argc i32) (argv ptr) i32)\0")
+
+(bytes mlErrReservedMain "root main name is reserved\0")
+
+(bytes mlErrDupExport "duplicate export name\0")
+
+(bytes mlErrUnknownExport "unknown export name\0")
+
+(bytes mlErrCollision "import name collides with local or earlier import\0")
+
+(bytes mlErrPrivate "private or unimported name\0")
+
+(bytes mlErrPrivateExtern "private extern name\0")
+
+(bytes mlErrExternConflict "conflicting extern signature\0")
+
+(bytes mlErrSearch "module search: \0")
+
+(bytes mlErrSearched " searched:\0")
+
+(bytes mlPreExit "exit\0")
+
+(bytes mlPreFree "free\0")
+
+(bytes mlPreMalloc "malloc\0")
+
+(bytes mlPreMemcpy "memcpy\0")
