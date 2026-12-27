@@ -1,5 +1,8 @@
 # Talma
 
+<img width="1280" height="640" alt="the-talma-programming-language" src="https://github.com/user-attachments/assets/228f8b3b-266e-493a-8b0f-6b53e9595aae" />
+
+
 Talma is a small, self-hosting functional programming language. It combines deterministic compiler-managed reference counting, stack-safe tail calls, inspectable algebraic data types, and direct native code generation through Cranelift into self-contained binaries with no runtime.
 
 Memory management uses compile-time reference-count elision and conservative static in-place reuse under a compile-time gate; the reuse contract is in `arcs/prereqs/OWNERSHIP-MODEL.md` §5 and measured fire/non-fire results are in `tiers/talma_r8/RESULTS.md`. No general reuse or performance claim is made.
