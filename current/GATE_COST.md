@@ -635,12 +635,12 @@ k45_local_sys_seconds=40.90
 k45_new_step_wall_seconds=0.82
 k45_local_conditions=local 32-core x86_64 Linux host (hakim-linux, kernel Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D), full gate tree with all current checks, same host and session, one run with /usr/bin/time -f
 k45_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
-k45_expected_increment=one K45a certification step replacing K44a one-to-one measured 0.82 s standalone, inherited loader runner current-seed refresh, linear manifest growth for 89 new frozen files, and records/docs refresh; no new B-* step; projected check 640-700 s below 960 s and 1200 s; projected platform-arm64 166-190 s below 900 s; no CI job or timeout change
-k45_ci_pr_check_observed_seconds=0
-k45_ci_pr_platform_arm64_observed_seconds=0
-k45_ci_conditions=pending push; unchanged jobs commands runners and timeouts; projected check 640-700 s below 960 s and 1200 s; projected platform-arm64 166-190 s below 900 s
-k45_ci_pr_check_steps=pending
-k45_ci_pr_platform_arm64_steps=pending
+k45_expected_increment=one K45a certification step replacing K44a one-to-one measured 0.82 s standalone, inherited loader runner current-seed refresh, linear manifest growth for 89 new frozen files, and records/docs refresh; no new B-* step; observed check 875 s below 960 s and 1200 s; observed platform-arm64 175 s below 900 s; no CI job or timeout change
+k45_ci_pr_check_observed_seconds=875
+k45_ci_pr_platform_arm64_observed_seconds=175
+k45_ci_conditions=GitHub Actions PR CI run 52053249567 on head 47de8d0802c0ca4d61583916f1c0b2f7fcccdcd5 (code and record head before final CI-record commit) success; unchanged jobs commands runners and timeouts; check 875 s below 960 s and 1200 s; platform-arm64 175 s below 900 s
+k45_ci_pr_check_steps=setup 1s, checkout 5s, classify 0s, static_docs 72s, cache 2s, toolchain 8s, build_assembler 35s, assembler_gate 106s, tier_gate 642s, post 1s, total 875s
+k45_ci_pr_platform_arm64_steps=setup 1s, checkout 4s, classify 0s, static_docs 65s, cache 1s, toolchain 6s, build_assembler 22s, assembler_gate 72s, platform_gate 1s, post 0s, total 175s
 k45_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
