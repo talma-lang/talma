@@ -46864,9 +46864,25 @@ block0(v0: i64):
     v3 = iconst.i64 0
     v4 = call fn0(v1, v3, v2)
     v5 = call fn1(v1)
-    v6 = call fn2(v0)
-    v7 = iconst.i64 0
-    return v7
+    v6 = iconst.i64 8
+    v7 = iadd v0, v6
+    v8 = load.i64 v7
+    v9 = call fn1(v8)
+    v10 = iconst.i64 16
+    v11 = iadd v0, v10
+    v12 = load.i64 v11
+    v13 = call fn1(v12)
+    v14 = iconst.i64 56
+    v15 = iadd v0, v14
+    v16 = load.i64 v15
+    v17 = call fn1(v16)
+    v18 = iconst.i64 72
+    v19 = iadd v0, v18
+    v20 = load.i64 v19
+    v21 = call fn1(v20)
+    v22 = call fn2(v0)
+    v23 = iconst.i64 0
+    return v23
 }
 
 function %D$$cmp_2floader$$mlReleaseAllocRecords(i64) -> i64 tail {

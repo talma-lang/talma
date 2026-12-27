@@ -572,3 +572,27 @@ k42_ci_pr_platform_arm64_steps=setup 1s, checkout 3s, classify 0s, static_docs 5
 k42_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
+
+## k43 loader context internal-list release gate-cost record
+
+The `talma_k43` tier is the loader context internal-list release tier. It rotates `talma_k42` into retained `tiers/talma_k42/` (87 files, copy identity 87/87, 87 pinned sha256 rows; 96 retained tiers), keeps 88 files in `current/`, and changes 1 changed compiler-source file `current/lib/cmp/loader.talma` (sha256 `711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc`); `current/frozen.clif` is 1370177 bytes sha256 `a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef` and the immediate-parent fixed point from `tiers/talma_k42/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/loader_context_lists_release.py` (emitting `K43 RELEASE OK`) and gate steps `B-LOADER-CONTEXT-LISTS` and `K43a`; the release is 8 blocks / 864 bytes (8/864) on self-compile and 8/384 per cycle on fixed input, with `OUTCOME T-C3=not met`; the frozen-history manifest grows to 96 tiers and covers the 87 new `tiers/talma_k42/` files by linear hash audit with no compiler build and no historical release rerun. The bounded gate-cost plan moves the six loader capability runner report generations into two bounded parallel groups of three (`B-LOADER-PAR-1` stored/alloc/return and `B-LOADER-PAR-2` local/root/context) using the existing `run_bounded_parallel_group`, while each step keeps its `--out`/stdout equality and all token, validator, and report-mutation assertions unchanged. No timing pass/fail threshold and no CI timing assertion are added, and CI jobs, commands, runner labels, and timeouts remain unchanged.
+
+k43_local_full_gate_command=bash current/check-step.sh
+k43_local_wall_seconds=314.05
+k43_local_user_seconds=555.31
+k43_local_sys_seconds=41.70
+k43_local_conditions=local 32-core x86_64 Linux host (hakim-linux, kernel Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D), full gate code tree with all current checks, same host and session, one run with /usr/bin/time -f
+k43_local_instrument_limits=/usr/bin/time -f reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
+k43_parallel_group_serial_sum_seconds=119.81
+k43_parallel_group_wall_seconds=42.00
+k43_parallel_group_saved_seconds=77.81
+k43_parallel_group_conditions=TALMA_GATE_TIMING_DIR parallel_jobs.tsv child durations for the six loader runners in two bounded groups on the final local tree: k37 19.25s, k38 19.31s, k40 17.37s, k41 20.53s, k42 22.70s, k43 20.66s; serial sum is the sum of the six child durations, group wall is the sum of the two group wall durations (19.31s + 22.70s), saved seconds is serial sum minus group wall; no timing threshold
+k43_expected_increment=one B-LOADER-CONTEXT-LISTS release runner step, one K43a certification step, inherited loader runner pins with current-tree values, linear manifest growth for 87 new frozen files, and bounded parallel groups replacing six serial loader report generations; no compiler build and no historical release rerun
+k43_ci_pr_check_observed_seconds=0
+k43_ci_pr_platform_arm64_observed_seconds=0
+k43_ci_conditions=GitHub Actions PR CI on final head; unchanged jobs commands runners and timeouts; check below 960 s (80% of 20-minute timeout) and 1200 s; platform-arm64 below 900 s
+k43_ci_pr_check_steps=setup 0s, checkout 0s, classify 0s, static_docs 0s, cache 0s, toolchain 0s, build_assembler 0s, assembler_gate 0s, tier_gate 0s, post 0s, total 0s
+k43_ci_pr_platform_arm64_steps=setup 0s, checkout 0s, classify 0s, static_docs 0s, cache 0s, toolchain 0s, build_assembler 0s, assembler_gate 0s, platform_gate 0s, post 0s, total 0s
+k43_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
+
+`OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.

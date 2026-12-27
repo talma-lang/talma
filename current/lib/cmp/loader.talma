@@ -53,6 +53,20 @@
 ; 40 rootIdP, 48 rootIdL, 56 extTable, 64 mergedExterns, 72 formsOut,
 ; 80 targetP, 88 targetL (0 when --target is absent), 96 srcs (final source
 ; buffer base pointers in load order, one entry per loaded module or stdin).
+; Ownership and alias: mlCtxNew creates four fresh internal lists per context
+; with (listNew 8) at ctx + 8 (loaded modules), (listNew 8) at ctx + 16
+; (module order), (listNew 4) at ctx + 56 (external table), and (listNew 16)
+; at ctx + 72 (formsOut, unused). No list handle is copied to another context,
+; module, entry, or returned structure. ctx + 8 and ctx + 16 hold shared module
+; pointers (never freed through these lists); ctx + 56 element tuple cells are
+; owned and freed once by mlReleaseStoredRecords; ctx + 72 has no elements.
+; ctx + 64 mergedExterns is returned by mlRewriteAllModules as forms2 and
+; ctx + 96 srcs is returned and freed by the caller's mlFreeSourceBuffers;
+; neither is freed by mlFreeContextRecord. The last reads of ctx + 8 and
+; ctx + 56 are in mlReleaseStoredRecords, the last read of ctx + 16 is in
+; mlReleaseAllocRecords, and ctx + 72 is never read. mlFreeContextRecord frees
+; each of the four list state cells and final backing blocks once through
+; mlFreeListStateAndBacking after roots cleanup and before freeing ctx.
 (defn mlCtxNew ((roots i64) (rootPathP i64) (rootPathL i64) (rootIdP i64) (rootIdL i64)) i64
   (let c (mlAlloc 13)
     (let _ (storeI64 roots c)
@@ -2197,24 +2211,39 @@
 ; mlSearchRoots during module loading/search, before mlValidateRootMain and
 ; mlReleaseStoredRecords. Cleanup frees each roots-list pair cell once, then
 ; reads listData and frees the roots final backing block, then frees the roots
-; list state cell, then frees the context record. No pair, roots list, or
-; context field is read after its free. The argc==1 stdin branch holds an empty
-; roots list from (listNew 4), so it frees zero pair cells and releases its
-; backing block and state cell.
+; list state cell. Next it frees the state cell and final backing block of the
+; four internal context lists captured from ctx + 8, ctx + 16, ctx + 56, and
+; ctx + 72 through mlFreeListStateAndBacking; it never reads or frees list
+; elements, so shared module pointers in ctx + 8 and ctx + 16, stored tuple
+; cells already freed by mlReleaseStoredRecords through ctx + 56, and the
+; unused ctx + 72 list stay untouched as elements. ctx + 64 mergedExterns and
+; ctx + 96 srcs are returned to the caller and are not freed here. All four
+; handles are captured before free ctx, and no pair, list, or context field is
+; read after its free. The argc==1 stdin branch holds an empty roots list from
+; (listNew 4), so it frees zero roots pair cells and still releases the four
+; internal context list state/backing cells before the context record.
 (defn mlFreeContextRecord ((ctx i64)) i64
   (let roots (loadI64 ctx)
     (let n (listLen roots)
       (let _ (mlFreeRootPairsGo roots 0 n)
         (let _ (mlFreeListStateAndBacking roots)
-          (let _ (free ctx)
-            0))))))
+          (let _ (mlFreeListStateAndBacking (loadI64 (iadd ctx 8)))
+            (let _ (mlFreeListStateAndBacking (loadI64 (iadd ctx 16)))
+              (let _ (mlFreeListStateAndBacking (loadI64 (iadd ctx 56)))
+                (let _ (mlFreeListStateAndBacking (loadI64 (iadd ctx 72)))
+                  (let _ (free ctx)
+                    0))))))))))
 
 ; Release the loader allocation records at the end of mlLoadProgram. The stored
 ; record cleanup must run first because it reads mod + 48, mod + 80, and ctx + 56;
-; module records are freed once through the order list. Then mlFreeContextRecord
-; frees the roots-list pair cells, the roots list final backing block and state
-; cell, and the context record once after all module reads. No module, entry,
-; pair, list, or context field is read after its cell is freed.
+; module records are freed once through the ctx + 16 order list, and no module
+; pointer is freed through the shared ctx + 8 loaded list. Then
+; mlFreeContextRecord frees the roots-list pair cells, the roots list final
+; backing block and state cell, the loaded/order/extTable/formsOut list state
+; cells and final backing blocks, and the context record once after all module
+; reads. ctx + 64 mergedExterns and ctx + 96 srcs are returned by the caller
+; and are not freed here. No module, entry, pair, list, or context field is
+; read after its cell is freed.
 (defn mlReleaseAllocRecords ((ctx i64)) i64
   (let order (loadI64 (iadd ctx 16))
     (let _ (mlFreeModuleAllocRecordsGo order 0 (listLen order))
