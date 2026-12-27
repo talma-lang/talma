@@ -55,8 +55,8 @@ K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24b
 K11_OUTPUT_BYTES = 28336
 PARENT_SEED_SIZE = 1368403
 PARENT_SEED_SHA = "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df"
-CHILD_SEED_SIZE = 1439400
-CHILD_SEED_SHA = '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35'
+CHILD_SEED_SIZE = 1478585
+CHILD_SEED_SHA = 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46'
 CHILD_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 LOADER_SHA = '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
 IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
@@ -86,7 +86,7 @@ IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c035
  'tiers/talma_k41/frozen.clif': 'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df',
  'tiers/talma_k41/lib/cmp/loader.talma': '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
  'tiers/talma_k41/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
- 'current/frozen.clif': '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+ 'current/frozen.clif': 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
  'current/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
  'current/lib/cmp/loader.talma': '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc',
  'current/test/k14_select_probe.talma': 'c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2',
@@ -121,66 +121,8 @@ PARENT_ROWS = ((0, 0),
  (0, 0),
  (195844, 5810360),
  (7356, 2043520))
-CHILD_ROWS = ((0, 0),
- (0, 0),
- (0, 0),
- (0, 0),
- (0, 0),
- (7109, 113744),
- (0, 0),
- (0, 0),
- (0, 0),
- (0, 0),
- (205686, 6111272),
- (7750, 2073024))
-FAULT_SELF_ROWS = {'removed_all': ((0, 0),
-                 (0, 0),
-                 (0, 0),
-                 (0, 0),
-                 (0, 0),
-                 (7111, 113776),
-                 (0, 0),
-                 (0, 0),
-                 (0, 0),
-                 (0, 0),
-                 (205690, 6111448),
-                 (7750, 2073024)),
- 'removed_idirs_list_free': ((0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (7109, 113744),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (205688, 6111360),
-                             (7750, 2073024)),
- 'removed_pair_frees': ((0, 0),
-                        (0, 0),
-                        (0, 0),
-                        (0, 0),
-                        (0, 0),
-                        (7111, 113776),
-                        (0, 0),
-                        (0, 0),
-                        (0, 0),
-                        (0, 0),
-                        (205686, 6111272),
-                        (7750, 2073024)),
- 'removed_roots_list_free': ((0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (7109, 113744),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (0, 0),
-                             (205688, 6111360),
-                             (7750, 2073024))}
+CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211454, 6292096), (8010, 2095616))
+FAULT_SELF_ROWS = {'removed_all': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7433, 118928), (0, 0), (0, 0), (0, 0), (0, 0), (211458, 6292272), (8010, 2095616)), 'removed_idirs_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211456, 6292184), (8010, 2095616)), 'removed_pair_frees': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7433, 118928), (0, 0), (0, 0), (0, 0), (0, 0), (211454, 6292096), (8010, 2095616)), 'removed_roots_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211456, 6292184), (8010, 2095616))}
 FAULT_SELF_DELTAS = {
     "removed_pair_frees": (2, 32),
     "removed_idirs_list_free": (2, 88),
@@ -305,14 +247,8 @@ K14_FAULT_DELTAS = {'removed_all': (6, 208)}
 K14_FAULT_CHANGED_ROWS = {
     "removed_all": {SYM_PAIR: (2, 32), SYM_LISTNEW: (4, 176)},
 }
-EXPECTED_HEAP_LINES = {'child': 'malloc=2651623 free=34517 live=2617106 requested_bytes=95085944 freed_requested_bytes=9338624 '
-          'live_requested_bytes=85747320',
- 'parent': 'malloc=2521020 free=33577 live=2487443 requested_bytes=90680472 freed_requested_bytes=9043288 '
-           'live_requested_bytes=81637184'}
-FAULT_SELF_TOTALS = {'removed_all': 'malloc=2651623 free=34511 live=2617112',
- 'removed_idirs_list_free': 'malloc=2651623 free=34515 live=2617108',
- 'removed_pair_frees': 'malloc=2651623 free=34515 live=2617108',
- 'removed_roots_list_free': 'malloc=2651623 free=34515 live=2617108'}
+EXPECTED_HEAP_LINES = {'child': 'malloc=2725402 free=35088 live=2690314 requested_bytes=97421840 freed_requested_bytes=9365440 live_requested_bytes=88056400', 'parent': 'malloc=2521020 free=33577 live=2487443 requested_bytes=90680472 freed_requested_bytes=9043288 live_requested_bytes=81637184', 'fault_removed_pair_frees': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365408 live_requested_bytes=88056432', 'fault_removed_idirs_list_free': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365352 live_requested_bytes=88056488', 'fault_removed_roots_list_free': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365352 live_requested_bytes=88056488', 'fault_removed_all': 'malloc=2725402 free=35082 live=2690320 requested_bytes=97421840 freed_requested_bytes=9365232 live_requested_bytes=88056608'}
+FAULT_SELF_TOTALS = {'removed_pair_frees': 'malloc=2725402 free=35086 live=2690316', 'removed_idirs_list_free': 'malloc=2725402 free=35086 live=2690316', 'removed_roots_list_free': 'malloc=2725402 free=35086 live=2690316', 'removed_all': 'malloc=2725402 free=35082 live=2690320'}
 K9_GOOD_TOTALS = ('malloc=56284 free=653 live=55631 requested_bytes=2033864 freed_requested_bytes=245408 '
  'live_requested_bytes=1788456')
 K9_FAULT_TOTALS = ('malloc=56284 free=647 live=55637 requested_bytes=2033864 freed_requested_bytes=245200 '
@@ -958,8 +894,8 @@ def build_report(root, args, scratch):
             raise ReleaseError(f"{tag} unknown bucket nonzero")
     if parent_rows[5] != (6634, 106144):
         raise ReleaseError(f"parent mlPair row is {parent_rows[5]} expected (6634, 106144)")
-    if child_rows[5] != (7109, 113744):
-        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (7109, 113744)")
+    if child_rows[5] != (7431, 118896):
+        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (7431, 118896)")
 
     vg_pool = None
     vg_futs = {}
@@ -1863,11 +1799,11 @@ def validate_report_text(text):
     if src_line is None:
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
-        "parent_mlPair=6634/106144", "child_mlPair=7109/113744",
-        "parent_listNew=195844/5810360", "child_listNew=205686/6111272",
-        "parent_listGrow=7356/2043520", "child_listGrow=7750/2073024",
-        "mlPair_delta=475/7600", "listNew_delta=9842/300912",
-        "listGrow_delta=394/29504",
+        "parent_mlPair=6634/106144", "child_mlPair=7431/118896",
+        "parent_listNew=195844/5810360", "child_listNew=211454/6292096",
+        "parent_listGrow=7356/2043520", "child_listGrow=8010/2095616",
+        "mlPair_delta=797/12752", "listNew_delta=15610/481736",
+        "listGrow_delta=654/52096",
         "source_growth_explained=yes",
         "source_growth_reason=loader_root_pairs_cleanup_adds_loader_forms_and_releases_root_and_idirs_pairs_and_lists",
         "root_pairs_cleanup_isolated_by_faults=yes",

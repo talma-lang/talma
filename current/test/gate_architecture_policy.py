@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k46 gate architecture and growth rule."""
+"""Static policy checker for the talma_k47 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -124,6 +124,145 @@ ARCH_TOKENS = (
     "99 retained tiers",
 )
 
+K47_CORE_TOKENS = (
+    'talma_k47',
+    'T-W3 literal-match lowering',
+    'literal-match loop lowering',
+    'tiers/talma_k46/',
+    'copy identity 90/90',
+    '90 pinned sha256 rows',
+    '100 retained tiers',
+    '91 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1478585',
+    'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_parse_lowering.py',
+    'K47 T-W3 PARSE-LOWERING OK',
+    'B-PARSE-LOWERING',
+    'K47a',
+    'K46a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 paired signed range-check lowering',
+    'candidate 2 literal-match loop lowering',
+    'rejected',
+    'selected',
+    'below 10%',
+    '8 sequential byte lanes',
+    'no word-size read',
+    'no read past the literal terminator',
+    'empty',
+    'one-byte',
+    'seven',
+    'eight',
+    'nine',
+    'sixteen',
+    'long',
+    'NUL terminator',
+    'mismatch at each lane',
+    'overlapping literal/input',
+    'high-bit bytes',
+    '2,943,784,662',
+    '657,411,682',
+    '488 samples',
+    'lost samples 0',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    'parse/filter total',
+    'generation total',
+    'jExpect',
+    'jNumGo',
+    'digGo',
+    '0.123934',
+    '0.104698',
+    '-15.52%',
+    '1.49x',
+    '2.10x',
+    '0.080',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207305',
+    '0.187963',
+    '-9.33%',
+    '0.189011',
+    '0.187436',
+    '-0.83%',
+    '123964',
+    '123704',
+    '2725402',
+    '35088',
+    '2690314',
+    '97421840',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k47',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
 ACTIVE_RETIRED_PATH_RE = re.compile(
     r"(?<!tiers/talma_k35/)current/test/(k\d+_(?:release|release_policy|gate_cost_policy|growth_policy)\.py|k2[12]_valgrind_(?:policy|triage)\.py|k23_heap_classification\.py)"
@@ -153,6 +292,9 @@ def check_arch_text(text):
     for token in K46_CONTROL_SPREAD_TOKENS:
         if token not in text:
             fail(f"GATE_ARCHITECTURE missing k46 control-spread token: {token}")
+    for token in K47_CORE_TOKENS:
+        if token not in text:
+            fail(f"GATE_ARCHITECTURE missing k47 token: {token}")
 
 
 def check_check_step_text(text):
@@ -161,12 +303,13 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 46:
+        if number < 47:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K46a)',
+        'step "(K47a)',
+        'step "(B-PARSE-LOWERING)',
         'step "(B-DIGIT-APPEND-LOWERING)',
         'step "(B-BYTE-INDUCTION-FILL)',
         'step "(B-STORED-RECORDS)',
@@ -258,7 +401,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a", "K46a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:

@@ -1,0 +1,22 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(data Rec (MkRec (raw ptr) (n i64)))
+
+(defn recCheck ((r Rec)) i64
+  (match r
+    ((MkRec p n) (iand (icmpEq n 4) (icmpEq (iand (loadI8 (iadd p 3)) 255) 68)))
+    (_ 0)))
+
+(defn main () i32
+  (let raw (tuple 0 0 0 0)
+    (let _ (storeI8 65 raw)
+      (let _ (storeI8 66 (iadd raw 1))
+        (let _ (storeI8 67 (iadd raw 2))
+          (let _ (storeI8 68 (iadd raw 3))
+            (let r (mkRec raw 4)
+              (let got (recCheck r)
+                (let _ (write 1 raw 4)
+                  (let _ (free raw)
+                    (if (icmpEq got 1) 0 1)))))))))))

@@ -35,12 +35,12 @@ WORKLOAD_SRC_REL = "benchmarks/workloads/json_filter/json_filter.talma"
 STDLIB_REL = "stdlib/lib"
 PARENT_SEED_SIZE = 1408892
 PARENT_SEED_SHA = "6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70"
-CHILD_SEED_SIZE = 1439400
-CHILD_SEED_SHA = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35"
-EMIT_SHA = "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99"
+CHILD_SEED_SIZE = 1478585
+CHILD_SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
+EMIT_SHA = "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 29379
-EXPECTED_CHILD_CLIF_BYTES = 30934
+EXPECTED_CHILD_CLIF_BYTES = 33228
 EXPECTED_PARENT_APPSTR_BYTES = 631
 EXPECTED_CHILD_APPSTR_BYTES = 2186
 PARITY_SIZES = (100000, 400000, 1600000)
@@ -413,8 +413,8 @@ def mutate_emit_text(text, name):
     if name == "wrong_exit":
         return replace_once(
             text,
-            "            (let (cw2 kc) (cwiIconst cw1 i)",
-            "            (let (cw2 kc) (cwiIconst cw1 (isub i 1))",
+            "            (let (cw2 kc) (cwiIconst cw1 i)\n              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) atV kc)",
+            "            (let (cw2 kc) (cwiIconst cw1 (isub i 1))\n              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) atV kc)",
             "wrong_exit",
         )
     if name == "wrong_stride":

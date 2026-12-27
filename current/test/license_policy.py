@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static license policy checker for the talma_k46 tier.
+"""Static license policy checker for the talma_k47 tier.
 
 Checks the root LICENSE file and bytes, the README license and project-intent
 statement plus README layout and supporting-path documentation of LICENSE, the
@@ -48,7 +48,7 @@ PLAN_LICENSE_TOKENS = (
 ASSEMBLER_CARGO = "assembler/Cargo.toml"
 ASSEMBLER_CARGO_SHA256 = "20730ec11f107813a7aec64f7639df09ab77a3c31d1dbed38983db68f87e1ec9"
 FROZEN_TREE_SHA256 = {
-    "tiers": "128ffc8b25ca1ed821b182dcc42a647ce37ddfd6b6a7285f9ff7639dbc1b6dbc",
+    "tiers": "153eda676bc7cefa0a27926140569e8c33053110cfad803558c8a7f50760bbcd",
     "archive/tiers": "440238921dba774f67f683a12218d7d87bcd25858085f915cf092d34fc9b14c5",
     "archive/arcs": "31337766279df1f6a531e330e2e1866544d5ebfc925f88f2ba2d462c9604fbdb",
 }
@@ -346,6 +346,19 @@ def check_frozen_trees(root):
                 fail("tiers/talma_k45 seed size differs")
             if hashlib.sha256(seed45.read_bytes()).hexdigest() != "6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70":
                 fail("tiers/talma_k45 seed sha256 differs")
+            k46 = root / "tiers" / "talma_k46"
+            if not k46.is_dir():
+                fail("frozen tree tiers/ missing talma_k46")
+            files46 = [p for p in k46.rglob("*") if p.is_file()]
+            if len(files46) != 90:
+                fail(f"tiers/talma_k46 file count is {len(files46)} expected 90")
+            seed46 = k46 / "frozen.clif"
+            if not seed46.is_file():
+                fail("tiers/talma_k46 missing frozen.clif")
+            if seed46.stat().st_size != 1439400:
+                fail("tiers/talma_k46 seed size differs")
+            if hashlib.sha256(seed46.read_bytes()).hexdigest() != "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35":
+                fail("tiers/talma_k46 seed sha256 differs")
     return counts
 
 

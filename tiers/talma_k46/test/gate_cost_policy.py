@@ -1,0 +1,1048 @@
+#!/usr/bin/env python3
+"""Active gate-cost and CI-preservation policy for the talma_k46 tier.
+
+Replaces the retired k29_gate_cost_policy checks with live checks: the k29
+gate-cost record sections and timing arithmetic, the inherited CI jobs,
+timeouts, runners, commands and non-timing constraints, and the current k36
+gate-architecture gate-cost record. Reads static files only; --self-test
+executes fire-on-fault arms in a temporary tree.
+"""
+
+import argparse
+import math
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+
+RECORD = "current/GATE_COST.md"
+CI_REL = ".github/workflows/ci.yml"
+K29_SECTIONS = (
+    "## k29 scope and rotation",
+    "## k29 mechanisms",
+    "## k29 local baseline and final timing",
+    "## k29 per-step timing table",
+    "## k29 projection arithmetic",
+    "## k29 CI durations and timeouts",
+    "## k29 mechanism evidence and fire-on-fault arms",
+    "## k29 instrument, conditions, and non-claims",
+)
+K29_TOKENS = (
+    "talma_k29", "tiers/talma_k28/", "copy identity 88/88",
+    "88 pinned sha256 rows", "82 retained tiers", "90 files",
+    "0 changed compiler-source files", "unchanged seed",
+    "current/GATE_COST.md", "current/test/k29_gate_cost_policy.py",
+    "GATE COST POLICY OK", "K29a", "K29b", "K29c", "K29d",
+    "1360245", "fd4a916d80b6fa51bae5625698743f6c737dd699ac81cf5d600ceebe77cc6cf7",
+    "1358847", "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5",
+    "current/lib/cmp/loader.talma",
+    "399d9410b34a5ae97f1ad5f076f7156ab4d5ce22a520b95bf7cb06630826d728",
+    "19 compiler source files", "18 `current/lib/cmp/*.talma` modules",
+    "17 `current/lib/cmp/*.talma` modules",
+    "warm assembler target reuse", "bounded parallel release-runner group",
+    "validated heap and multi-compile cache", "immutable-report Valgrind pin reuse",
+    "no compiler pass or translation rule changed", "timing record only",
+    "no timing threshold", "no CI timing assertion", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved", "T-C3 is not met",
+    "no target is marked met", "instrument=/usr/bin/time -p",
+    "command=bash current/check-step.sh", "before_real=", "after_real=",
+    "reduction_seconds=", "projected_check_seconds=",
+    "baseline_check_seconds=1139", "2.3", "ceil",
+    "projection_below_1020=yes", "projection_below_960=yes",
+    "check_ci_observed_seconds=", "platform_arm64_ci_observed_seconds=",
+    "host=", "session=", "conditions=", "instrument_limits=",
+    "serial", "byte-identical", "child failure propagation",
+    "cache hit", "cache miss", "stale", "poison", "concurrency-safe",
+    "immutable-report", "scratch manifest", "warm target",
+    "no timing pass/fail threshold", "not a pass/fail threshold",
+    "O5b", "K24c", "K25c", "K26c", "K27c", "K28c",
+)
+CHANGED_ARMS = ("O5b", "K21c", "K22c", "K23c", "K24c", "K25c", "K26c", "K27c", "K28c")
+EXPECTED_TIMEOUTS = {"check": "20", "platform-arm64": "15"}
+EXPECTED_RUNNERS = {"check": "ubuntu-latest", "platform-arm64": "ubuntu-24.04-arm"}
+REQUIRED_CI_RUNS = (
+    "bash current/check-docs.sh",
+    "bash assembler/check-step.sh",
+    "bash current/check-step.sh",
+    "bash tiers/talma_o6/check-platform.sh",
+    "cargo build --release --locked --manifest-path assembler/Cargo.toml",
+)
+CI_FORBIDDEN = (
+    "continue-on-error", "qemu", "emulat", "cross-compil", "perf_counter",
+    "date +%s", "wall-clock", "wall clock", "timing", "elapsed", "threshold",
+    "pass/fail", "SECONDS",
+)
+K36_HEADING = "## k36 gate architecture and gate-cost record"
+K36_TOKENS = (
+    "talma_k36", "gate architecture tier", "tiers/talma_k35/",
+    "copy identity 102/102", "102 pinned sha256 rows", "89 retained tiers",
+    "82 files", "0 changed compiler-source files", "19 compiler source files",
+    "current/GATE_ARCHITECTURE.md", "current/frozen_history_manifest.json",
+    "current/test/frozen_history_audit.py", "current/test/gate_policy_suite.py",
+    "current/test/gate_architecture_policy.py", "current/test/current_tier_policy.py",
+    "current/test/historical_evidence_policy.py", "current/test/gate_cost_policy.py",
+    "current/test/build_frozen_history_manifest.py", "K36a", "B-GATE-MECH",
+    "current behavioral regression suite", "no compiler source or seed changed",
+    "no ownership release rung", "no compiler pass or translation rule changed",
+    "no timing threshold", "no CI timing assertion", "F049", "F070", "carried",
+    "F079", "resolved", "rows=79", "closure:3", "OUTCOME T-C3=not met",
+)
+MET_CLAIM_PATTERN = re.compile(
+    r"(?i)\bT-C3\b[^\n]{0,80}\b(?:is|are|was|were)\s+(?:now\s+)?met\b"
+    r"|\bT-C3\s*=\s*met\b|\bT-C3\s+met\b"
+)
+
+
+class PolicyError(Exception):
+    pass
+
+
+def fail(message):
+    raise PolicyError(message)
+
+
+def read(root, rel):
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"cannot read {rel}: {exc}")
+
+
+def normalize(text):
+    return re.sub(r"\s+", " ", text)
+
+
+def require_tokens(label, text, tokens):
+    norm = normalize(text)
+    for token in tokens:
+        if normalize(token) not in norm:
+            fail(f"{label} missing required token: {token}")
+
+
+def check_k29(root):
+    record = read(root, RECORD)
+    positions = []
+    for section in K29_SECTIONS:
+        count = record.count(section + "\n")
+        if count != 1:
+            fail(f"gate-cost record section {section} count is {count} expected 1")
+        positions.append(record.index(section + "\n"))
+    if positions != sorted(positions):
+        fail("gate-cost record sections are not in required order")
+    require_tokens("current/GATE_COST.md k29", record, K29_TOKENS)
+
+    def field(name):
+        match = re.search(rf"(?m)^{re.escape(name)}=(.+)$", record)
+        if not match:
+            fail(f"missing measurement field: {name}")
+        return match.group(1).strip()
+
+    try:
+        before = float(field("before_real"))
+        after = float(field("after_real"))
+        reduction = float(field("reduction_seconds"))
+        projected = int(field("projected_check_seconds"))
+        baseline_check = int(field("baseline_check_seconds"))
+    except ValueError as exc:
+        fail(f"malformed measurement field: {exc}")
+    if baseline_check != 1139:
+        fail(f"baseline_check_seconds is {baseline_check} expected 1139")
+    expected_reduction = before - after
+    if abs(reduction - expected_reduction) > 0.02:
+        fail(f"reduction_seconds {reduction} differs from before_real - after_real {expected_reduction:.2f}")
+    if reduction <= 0:
+        fail("false reduction claim: after_real is not below before_real")
+    expected_projected = baseline_check + math.ceil((after - before) * 2.3)
+    if projected != expected_projected:
+        fail(f"projected_check_seconds {projected} differs from 1139 + ceil(d * 2.3) {expected_projected}")
+    if projected >= 1020:
+        fail(f"projected check {projected} is not strictly below 1020")
+    if "projection_below_1020=yes" not in record:
+        fail("missing projection_below_1020=yes claim")
+    claims_below_960 = "projection_below_960=yes" in record
+    if claims_below_960 != (projected < 960):
+        fail("projection_below_960 claim differs from arithmetic")
+    rows = {}
+    for line in record.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4 or cells[0] in ("step", "---"):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_]+", cells[0]):
+            continue
+        try:
+            b = float(cells[1])
+            a = float(cells[2])
+        except ValueError:
+            continue
+        rows[cells[0]] = (b, a)
+    for tag in CHANGED_ARMS:
+        if tag not in rows:
+            fail(f"per-step timing table missing arm: {tag}")
+        b, a = rows[tag]
+        if b <= 0 or a < 0:
+            fail(f"per-step timing values invalid for {tag}")
+    for tag in ("K21c_K23c_group", "K24c_K26c_group"):
+        if tag not in rows:
+            fail(f"per-step timing table missing group row: {tag}")
+        b, a = rows[tag]
+        if a >= b:
+            fail(f"bounded parallel group {tag} shows no measured reduction")
+    if rows["O5b"][1] >= rows["O5b"][0]:
+        fail("O5b warm target reuse shows no measured reduction")
+    for label in ("host=", "session=", "conditions=", "instrument_limits="):
+        if not re.search(rf"(?m)^{re.escape(label)}\S", record):
+            fail(f"record missing non-empty {label} field")
+    for label in ("check_ci_observed_seconds=", "platform_arm64_ci_observed_seconds="):
+        if not re.search(rf"(?m)^{re.escape(label)}\d+(\.\d+)?\s*$", record):
+            fail(f"record missing CI duration field {label}")
+
+
+def check_ci(root):
+    ci = read(root, CI_REL)
+    for token in CI_FORBIDDEN:
+        if token.lower() in ci.lower():
+            fail(f"CI workflow carries forbidden timing/fault token: {token}")
+    for job, timeout in EXPECTED_TIMEOUTS.items():
+        match = re.search(rf"(?m)^  {re.escape(job)}:\n((?:    .*\n|[^ ].*\n)*)", ci)
+        if not match:
+            fail(f"CI workflow missing required job: {job}")
+        block = match.group(1)
+        tm = re.search(r"(?m)^    timeout-minutes: (\S+)\s*$", block)
+        if not tm:
+            fail(f"CI job {job} missing timeout-minutes")
+        if tm.group(1) != timeout:
+            fail(f"CI job {job} timeout-minutes is {tm.group(1)} expected {timeout}")
+        rm = re.search(r"(?m)^    runs-on: (\S+)\s*$", block)
+        if not rm or rm.group(1) != EXPECTED_RUNNERS[job]:
+            fail(f"CI job {job} runner differs from {EXPECTED_RUNNERS[job]}")
+    for run in REQUIRED_CI_RUNS:
+        if f"run: {run}" not in ci:
+            fail(f"CI workflow missing required run command: {run}")
+    if re.search(r"(?im)^\s*[^#]*\b(?:if|then|while)\b[^\n]*(?:\$SECONDS|date \+%s|perf_counter|elapsed)", ci):
+        fail("CI workflow carries a timing pass/fail threshold expression")
+
+
+K37_HEADING = "## k37 stored loader record tuple cell release gate-cost record"
+K37_TOKENS = (
+    "talma_k37", "stored loader record tuple cell release", "tiers/talma_k36/",
+    "copy identity 82/82", "82 pinned sha256 rows", "90 retained tiers", "83 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "78c9db426dac96b5e68102259ac9e41d80133bdfe29a57618ef8b1f52fe9f02a",
+    "1364180", "1a7ad5c8ffc295a4dd3d0bcce57d4ec42fb953897a243e497d40753a3c9de53e",
+    "current/test/loader_stored_records_release.py", "K37 RELEASE OK", "K37a",
+    "B-STORED-RECORDS", "486/15112", "6/120",
+    "k37_local_full_gate_command=", "k37_local_wall_seconds=",
+    "k37_local_user_seconds=", "k37_local_sys_seconds=",
+    "k37_local_conditions=", "k37_local_instrument_limits=",
+    "k37_expected_increment=", "k37_ci_pr_check_observed_seconds=",
+    "k37_ci_pr_platform_arm64_observed_seconds=", "k37_ci_conditions=",
+    "k37_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k37(root):
+    record = read(root, RECORD)
+    count = record.count(K37_HEADING + "\n")
+    if count != 1:
+        fail(f"k37 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K37_HEADING + "\n"):]
+    for token in K37_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k37 missing required token: {token}")
+    for field in ("k37_local_wall_seconds", "k37_local_user_seconds", "k37_local_sys_seconds",
+                  "k37_ci_pr_check_observed_seconds", "k37_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k37 gate-cost record missing numeric field: {field}")
+    for field in ("k37_local_full_gate_command", "k37_local_conditions",
+                  "k37_local_instrument_limits", "k37_expected_increment", "k37_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k37 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k37 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+def check_k36(root):
+    record = read(root, RECORD)
+    count = record.count(K36_HEADING + "\n")
+    if count != 1:
+        fail(f"k36 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K36_HEADING + "\n"):]
+    require_tokens("current/GATE_COST.md k36", record, K36_TOKENS)
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k36 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+
+K38_HEADING = "## k38 loader allocation record release gate-cost record"
+K38_TOKENS = (
+    "talma_k38", "loader allocation record release", "tiers/talma_k37/",
+    "copy identity 83/83", "83 pinned sha256 rows", "91 retained tiers", "84 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "1a992e944a43b493a71bb2a8e7b74b834c7c95c17cb17c19a9101bc165df6609",
+    "1366982", "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
+    "current/test/loader_alloc_records_release.py", "K38 RELEASE OK", "K38a",
+    "B-LOADER-ALLOC-RECORDS", "12797/1024544", "24/1984",
+    "k38_local_full_gate_command=", "k38_local_wall_seconds=",
+    "k38_local_user_seconds=", "k38_local_sys_seconds=",
+    "k38_local_conditions=", "k38_local_instrument_limits=",
+    "k38_expected_increment=", "k38_ci_pr_check_observed_seconds=",
+    "k38_ci_pr_platform_arm64_observed_seconds=", "k38_ci_conditions=",
+    "k38_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k38(root):
+    record = read(root, RECORD)
+    count = record.count(K38_HEADING + "\n")
+    if count != 1:
+        fail(f"k38 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K38_HEADING + "\n"):]
+    for token in K38_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k38 missing required token: {token}")
+    for field in ("k38_local_wall_seconds", "k38_local_user_seconds", "k38_local_sys_seconds",
+                  "k38_ci_pr_check_observed_seconds", "k38_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k38 gate-cost record missing numeric field: {field}")
+    for field in ("k38_local_full_gate_command", "k38_local_conditions",
+                  "k38_local_instrument_limits", "k38_expected_increment", "k38_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k38 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k38 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+K39_HEADING = "## k39 workload measurement record tier gate-cost record"
+K39_TOKENS = (
+    "talma_k39", "measurement and docs tier", "fresh k31 workload rerun",
+    "tiers/talma_k38/", "copy identity 84/84", "84 pinned sha256 rows",
+    "92 retained tiers", "84 files", "0 changed compiler-source files",
+    "19 compiler source files", "current/frozen.clif", "1366982",
+    "dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae",
+    "no compiler source or seed change", "no ownership release rung",
+    "no workload rerun", "no compiler benchmark rerun", "K39a",
+    "k39_local_full_gate_command=", "k39_local_wall_seconds=",
+    "k39_local_user_seconds=", "k39_local_sys_seconds=",
+    "k39_local_conditions=", "k39_local_instrument_limits=",
+    "k39_expected_increment=", "k39_ci_pr_check_observed_seconds=",
+    "k39_ci_pr_platform_arm64_observed_seconds=", "k39_ci_conditions=",
+    "k39_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no new target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k39(root):
+    record = read(root, RECORD)
+    count = record.count(K39_HEADING + "\n")
+    if count != 1:
+        fail(f"k39 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K39_HEADING + "\n"):]
+    for token in K39_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k39 missing required token: {token}")
+    for field in ("k39_local_wall_seconds", "k39_local_user_seconds", "k39_local_sys_seconds",
+                  "k39_ci_pr_check_observed_seconds", "k39_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k39 gate-cost record missing numeric field: {field}")
+    for field in ("k39_local_full_gate_command", "k39_local_conditions",
+                  "k39_local_instrument_limits", "k39_expected_increment", "k39_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k39 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k39 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+
+K40_HEADING = "## k40 loader return tuple release gate-cost record"
+K40_TOKENS = (
+    "talma_k40", "caller-owned mlLoadProgram return tuple release", "tiers/talma_k39/",
+    "copy identity 84/84", "84 pinned sha256 rows", "93 retained tiers", "85 files",
+    "1 changed compiler-source file", "current/src/compiler.talma",
+    "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f",
+    "1367066", "28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce",
+    "current/test/loader_return_tuple_release.py", "K40 RELEASE OK", "K40a",
+    "B-LOADER-RETURN-TUPLE", "1/32",
+    "k40_local_full_gate_command=", "k40_local_wall_seconds=",
+    "k40_local_user_seconds=", "k40_local_sys_seconds=",
+    "k40_local_conditions=", "k40_local_instrument_limits=",
+    "k40_expected_increment=", "k40_ci_pr_check_observed_seconds=",
+    "k40_ci_pr_platform_arm64_observed_seconds=", "k40_ci_conditions=",
+    "k40_ci_pr_check_steps=", "k40_ci_pr_platform_arm64_steps=",
+    "k40_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k40(root):
+    record = read(root, RECORD)
+    count = record.count(K40_HEADING + "\n")
+    if count != 1:
+        fail(f"k40 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K40_HEADING + "\n"):]
+    for token in K40_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k40 missing required token: {token}")
+    for field in ("k40_local_wall_seconds", "k40_local_user_seconds", "k40_local_sys_seconds",
+                  "k40_ci_pr_check_observed_seconds", "k40_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k40 gate-cost record missing numeric field: {field}")
+    for field in ("k40_local_full_gate_command", "k40_local_conditions",
+                  "k40_local_instrument_limits", "k40_expected_increment", "k40_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k40 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k40 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K41_HEADING = "## k41 per-module localAll pair and list release gate-cost record"
+K41_TOKENS = (
+    "talma_k41", "per-module localAll pair and list release", "tiers/talma_k40/",
+    "copy identity 85/85", "85 pinned sha256 rows", "94 retained tiers", "86 files",
+    "1 changed compiler-source file", "current/lib/cmp/loader.talma",
+    "238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5",
+    "1368403", "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df",
+    "current/test/loader_local_pairs_release.py", "K41 RELEASE OK", "K41a",
+    "B-LOADER-LOCAL-PAIRS", "1683/46200", "24/632",
+    "k41_local_full_gate_command=", "k41_local_wall_seconds=",
+    "k41_local_user_seconds=", "k41_local_sys_seconds=",
+    "k41_local_conditions=", "k41_local_instrument_limits=",
+    "k41_expected_increment=", "k41_ci_pr_check_observed_seconds=",
+    "k41_ci_pr_platform_arm64_observed_seconds=", "k41_ci_conditions=",
+    "k41_ci_pr_check_steps=", "k41_ci_pr_platform_arm64_steps=",
+    "k41_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k41(root):
+    record = read(root, RECORD)
+    count = record.count(K41_HEADING + "\n")
+    if count != 1:
+        fail(f"k41 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K41_HEADING + "\n"):]
+    for token in K41_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k41 missing required token: {token}")
+    for field in ("k41_local_wall_seconds", "k41_local_user_seconds", "k41_local_sys_seconds",
+                  "k41_ci_pr_check_observed_seconds", "k41_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k41 gate-cost record missing numeric field: {field}")
+    for field in ("k41_local_full_gate_command", "k41_local_conditions",
+                  "k41_local_instrument_limits", "k41_expected_increment", "k41_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k41 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k41 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K42_HEADING = "## k42 loader root and include-dir pair and list release gate-cost record"
+K42_TOKENS = (
+    "talma_k42", "loader root and include-dir pair and list release",
+    "tiers/talma_k41/", "copy identity 86/86", "86 pinned sha256 rows",
+    "95 retained tiers", "87 files", "1 changed compiler-source file",
+    "current/lib/cmp/loader.talma",
+    "2c858ebbffbf53e888e41f529f0598950947ffeeb187a248526c6e4e9d08fc9d",
+    "1369806", "cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a",
+    "current/test/loader_root_pairs_release.py", "K42 RELEASE OK", "K42a",
+    "B-LOADER-ROOT-PAIRS", "6/208", "6 blocks / 208 bytes",
+    "k42_local_full_gate_command=", "k42_local_wall_seconds=",
+    "k42_local_user_seconds=", "k42_local_sys_seconds=",
+    "k42_local_conditions=", "k42_local_instrument_limits=",
+    "k42_expected_increment=", "k42_ci_pr_check_observed_seconds=",
+    "k42_ci_pr_platform_arm64_observed_seconds=", "k42_ci_conditions=",
+    "k42_ci_pr_check_steps=", "k42_ci_pr_platform_arm64_steps=",
+    "k42_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k42(root):
+    record = read(root, RECORD)
+    count = record.count(K42_HEADING + "\n")
+    if count != 1:
+        fail(f"k42 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K42_HEADING + "\n"):]
+    for token in K42_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k42 missing required token: {token}")
+    for field in ("k42_local_wall_seconds", "k42_local_user_seconds", "k42_local_sys_seconds",
+                  "k42_ci_pr_check_observed_seconds", "k42_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k42 gate-cost record missing numeric field: {field}")
+    for field in ("k42_local_full_gate_command", "k42_local_conditions",
+                  "k42_local_instrument_limits", "k42_expected_increment", "k42_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k42 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k42 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K43_HEADING = "## k43 loader context internal-list release gate-cost record"
+K43_TOKENS = (
+    "talma_k43", "loader context internal-list release", "context internal-list release",
+    "tiers/talma_k42/", "copy identity 87/87", "87 pinned sha256 rows",
+    "96 retained tiers", "88 files", "1 changed compiler-source file",
+    "current/lib/cmp/loader.talma",
+    "711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc",
+    "1370177", "a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef",
+    "current/test/loader_context_lists_release.py", "K43 RELEASE OK", "K43a",
+    "B-LOADER-CONTEXT-LISTS", "8/864", "8/384", "8 blocks / 864 bytes",
+    "k43_local_full_gate_command=", "k43_local_wall_seconds=",
+    "k43_local_user_seconds=", "k43_local_sys_seconds=",
+    "k43_local_conditions=", "k43_local_instrument_limits=",
+    "k43_parallel_group_serial_sum_seconds=", "k43_parallel_group_wall_seconds=",
+    "k43_parallel_group_saved_seconds=", "k43_parallel_group_conditions=",
+    "k43_expected_increment=", "k43_ci_pr_check_observed_seconds=",
+    "k43_ci_pr_platform_arm64_observed_seconds=", "k43_ci_conditions=",
+    "k43_ci_pr_check_steps=", "k43_ci_pr_platform_arm64_steps=",
+    "k43_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+
+
+def check_k43(root):
+    record = read(root, RECORD)
+    count = record.count(K43_HEADING + "\n")
+    if count != 1:
+        fail(f"k43 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K43_HEADING + "\n"):]
+    for token in K43_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k43 missing required token: {token}")
+    for field in ("k43_local_wall_seconds", "k43_local_user_seconds", "k43_local_sys_seconds",
+                  "k43_parallel_group_serial_sum_seconds", "k43_parallel_group_wall_seconds",
+                  "k43_parallel_group_saved_seconds",
+                  "k43_ci_pr_check_observed_seconds", "k43_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k43 gate-cost record missing numeric field: {field}")
+    for field in ("k43_local_full_gate_command", "k43_local_conditions",
+                  "k43_local_instrument_limits", "k43_parallel_group_conditions",
+                  "k43_expected_increment", "k43_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k43 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k43 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K44_HEADING = "## k44 L2 byte-induction fill peephole gate-cost record"
+K44_TOKENS = (
+    "talma_k44", "L2 byte-induction fill peephole", "byte-induction fill peephole",
+    "tiers/talma_k43/", "copy identity 88/88", "88 pinned sha256 rows",
+    "97 retained tiers", "89 files", "1 changed compiler-source file",
+    "current/lib/cmp/emit.talma",
+    "1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc",
+    "1408892", "6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70",
+    "current/test/byte_induction_fill.py", "K44 BYTE-INDUCTION OK", "K44a",
+    "B-BYTE-INDUCTION-FILL", "21193", "21211", "4007", "3999", "688", "706",
+    "k44_local_full_gate_command=", "k44_local_wall_seconds=",
+    "k44_local_user_seconds=", "k44_local_sys_seconds=",
+    "k44_local_conditions=", "k44_local_instrument_limits=",
+    "k44_new_step_wall_seconds=",
+    "k44_expected_increment=", "k44_ci_pr_check_observed_seconds=",
+    "k44_ci_pr_platform_arm64_observed_seconds=", "k44_ci_conditions=",
+    "k44_ci_pr_check_steps=", "k44_ci_pr_platform_arm64_steps=",
+    "k44_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+    "OUTCOME T-C3=not met", "no target is marked met", "rows=79", "closure:3",
+    "F049", "F070", "carried", "F079", "resolved",
+)
+K45_CORE_TOKENS = (
+    'talma_k45', 'L4 STOP record and json_filter profiling tier', 'json_filter profiling tier',
+    'tiers/talma_k44/', 'copy identity 89/89', '89 pinned sha256 rows',
+    '98 retained tiers', '89 files', '0 changed compiler-source files',
+    '19 unchanged compiler source files', '19 compiler source files', 'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f', 'current/lib/cmp/emit.talma', '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/frozen.clif', '1408892', '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif', 'K45a', 'K44a',
+    'no compiler source or seed change', 'no compiler pass or translation rule changed', 'no new B-* step',
+    'no compiler benchmark rerun', 'current/COMPILER_BENCHMARK.md stays unchanged', 'no committed workload record rewrite in k45',
+    'matched json_filter baseline is recorded in k45 evidence', 'k31 workload record preserved', 'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/frozen_history_manifest.json', 'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py', 'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
+    '65,593', '11,387', '0.011655',
+    '10.591', '0.011534', '16384 40 802777',
+    'vA', 'vB', 'vC',
+    'vH', 'vMax', 'vG',
+    '68,869', '+3,276 B', '11,747',
+    '+360 B', '0.010857', '-6.85%',
+    '10.081', '-4.8%', '0.010926',
+    '-5.27%', 'vA word-8 loops', '+5,894 B',
+    '+152 B', '-6.7%', '+6,369 B',
+    '+568 B', '25,826,253', '25,824,358',
+    '0.010337', '+2,966 B', '+288 B',
+    '10.080', '+2,658 B', '-8 B',
+    '9.840', '10.738', '-8.36%',
+    '+2,074 B', '+144 B', '1.964',
+    '4.47M', '7.16M', '9.68M',
+    '12.3x', '44.7M', '3.63M',
+    '7.7 ms', '-2 to -5 KB', '-150 to -400 B',
+    '2026-12-25', 'falsifier', 'refute',
+    'tested stdlib-only candidates', '10% threshold', 'M6/M7/API constraints',
+    'no talma_k45 performance tier landed', 'not a proof', 'untested legal candidates',
+    'Stat representation/allocation removal', 'compiler-side RC/drop/accessor work', 'new stdlib API',
+    'relaxing M6/M7 declarations', 'separate charter', '0.140644',
+    '0.243268', '0.070222', '0.050229',
+    '0.58x', '2.00x', '2.80x',
+    '0.009036', '0.009274', '4.213e-08',
+    '0.015780', '0.016015', '1.815e-08',
+    '0.004954', '0.005059', '3.099e-08',
+    '0.003805', '0.003915', '1.971e-08',
+    '0.57x', '1.92x', '2.65x',
+    '0.033932', '0.034968', '3.286e-07',
+    '0.060292', '0.061321', '2.157e-07',
+    '0.017804', '0.018250', '4.890e-08',
+    '0.012652', '0.013184', '1.283e-07',
+    '0.137152', '2.902e-06', '0.241427',
+    '1.984e-06', '0.069819', '9.927e-08',
+    '0.049507', '1.023e-07', '107296',
+    '107792', '107556', '108160',
+    '9100 8082', '36400 16383', '145600 39028',
+    '0.000798', '3.77x', '4.02x',
+    '1.83x', '2.37x', 'quiet host',
+    'output equality', 'cmp', '32 GB vmem',
+    '4 GB compile', '60 s watchdog', 'perf version 7.3.9',
+    'perf_event_paranoid=2', 'instructions:u', 'cycles:u',
+    '3,172,584,692', '2,090,897,343', '1,397,727,920',
+    '742,556,370', '360,612,526', '251,576,501',
+    '1.52x', '2.27x', '2.06x',
+    '2.95x', '0.136432', '0.002003',
+    '0.065400', '0.004279', '0.045519',
+    '0.004035', '446', '452',
+    '465', '563 samples', '752,742,585',
+    '21.10%', '17.11%', '16.56%',
+    '16.07%', '8.67%', '5.59%',
+    '3.90%', '3.43%', '3.32%',
+    '3.07%', '0.72%', '48.52%',
+    '51.02%', 'jExpect', 'jNumGo',
+    'digGo', 'appStr', 'appNum',
+    'jRec', 'revRange', 'jStrGo',
+    'genGo', 'jHex4', 'jArrayGo',
+    'scratch phase clock', 'json_filter_phase2.talma', 'not production timing',
+    'instrumentation overhead', '0.139842', '0.138417',
+    '-1.02%', '69.658059', '68.607643',
+    '137.908784', '0.003080', '0.016110',
+    '0.164919', '0.000240', '0.508',
+    'heap interposer', 'HEAPCOUNT', '2 malloc',
+    '2 free', '204,800,128', 'libc',
+    'syscall', 'allocation/RC/drop', 'generation',
+    'parse/filter', 'output', 'cannot see',
+    'kernel time', 'line-level', 'scalar/stack',
+    'overreads', 'T-W3', 'no T-W3 code change in k45',
+    'ranked', 'dominant', 'not separated',
+    'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met',
+    'rows=79', 'closure:3', 'F049',
+    'F070', 'carried', 'F079',
+    'resolved', 'candidate 2 slice 2', 'non-escaping transient builders',
+    'escape analysis', 'explicitly deferred', 'remaining-debt note',
+    'candidate 3 root-drop implementation has not started', 'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion',
+)
+
+
+K46_CORE_TOKENS = (
+    'talma_k46',
+    'T-W3 append-copy unroll peephole',
+    'append-copy unroll peephole',
+    'tiers/talma_k45/',
+    'copy identity 89/89',
+    '89 pinned sha256 rows',
+    '99 retained tiers',
+    '90 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99',
+    '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1439400',
+    '67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35',
+    '1408892',
+    '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_digit_append.py',
+    'K46 T-W3 DIGIT-APPEND OK',
+    'B-DIGIT-APPEND-LOWERING',
+    'K46a',
+    'K45a',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'candidate 1 constant-divisor strength reduction',
+    'candidate 2 shared quotient/remainder',
+    'candidate 3 append-copy unroll',
+    'rejected',
+    'selected',
+    'no measurable gain',
+    'already strength-reduced by Cranelift',
+    'already merged by Cranelift GVN',
+    '8 byte lanes',
+    'no word-size read',
+    'no out-of-bounds read',
+    'empty',
+    'one-byte',
+    'embedded-escape',
+    'long',
+    'non-NUL',
+    'INT64_MIN',
+    'INT64_MAX',
+    '0.140971',
+    '0.124945',
+    '-11.37%',
+    '0.139005',
+    '0.123478',
+    '-11.17%',
+    '3,172,584,692',
+    '2,943,784,665',
+    '742,960,209',
+    '656,172,619',
+    '29,379',
+    '30,934',
+    '+1,555',
+    '631',
+    '2,186',
+    '6,087',
+    '6,287',
+    '+200',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    '1.77x',
+    '2.49x',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.207853',
+    '0.188251',
+    '-9.43%',
+    '126332',
+    '120452',
+    '2663086',
+    '2651623',
+    '55',
+    '34517',
+    'self-compile free',
+    '2663031',
+    '2617106',
+    '95133680',
+    '95085944',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    '0.191173',
+    '0.188135',
+    '-1.59%',
+    '120216',
+    '120100',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    '10% payoff',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k46',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+)
+
+def check_k44(root):
+    record = read(root, RECORD)
+    count = record.count(K44_HEADING + "\n")
+    if count != 1:
+        fail(f"k44 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K44_HEADING + "\n"):]
+    for token in K44_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k44 missing required token: {token}")
+    for field in ("k44_local_wall_seconds", "k44_local_user_seconds", "k44_local_sys_seconds",
+                  "k44_new_step_wall_seconds",
+                  "k44_ci_pr_check_observed_seconds", "k44_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k44 gate-cost record missing numeric field: {field}")
+    for field in ("k44_local_full_gate_command", "k44_local_conditions",
+                  "k44_local_instrument_limits", "k44_expected_increment", "k44_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k44 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k44 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K45_HEADING = "## k45 L4 STOP record and json_filter profiling tier gate-cost record"
+K45_TOKENS = K45_CORE_TOKENS + (
+    "k45_local_full_gate_command=", "k45_local_wall_seconds=",
+    "k45_local_user_seconds=", "k45_local_sys_seconds=",
+    "k45_local_conditions=", "k45_local_instrument_limits=",
+    "k45_new_step_wall_seconds=",
+    "k45_expected_increment=", "k45_ci_pr_check_observed_seconds=",
+    "k45_ci_pr_platform_arm64_observed_seconds=", "k45_ci_conditions=",
+    "k45_ci_pr_check_steps=", "k45_ci_pr_platform_arm64_steps=",
+    "k45_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k45(root):
+    record = read(root, RECORD)
+    count = record.count(K45_HEADING + "\n")
+    if count != 1:
+        fail(f"k45 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K45_HEADING + "\n"):]
+    for token in K45_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k45 missing required token: {token}")
+    for field in ("k45_local_wall_seconds", "k45_local_user_seconds", "k45_local_sys_seconds",
+                  "k45_new_step_wall_seconds",
+                  "k45_ci_pr_check_observed_seconds", "k45_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k45 gate-cost record missing numeric field: {field}")
+    for field in ("k45_local_full_gate_command", "k45_local_conditions",
+                  "k45_local_instrument_limits", "k45_expected_increment", "k45_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k45 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k45 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+K46_CONTROL_SPREAD_TOKENS = (
+    'parent_control_spread_kib=420 child_control_spread_kib=324',
+    'tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324',
+    'same-tree rerun evidence: spread 384 and 164 KiB',
+    'identical deterministic series',
+    'implementer observed samples: 300/452, 272/368, 460, 148, 268',
+    'Exact equality on these two fields is not a deterministic invariant',
+    'correction is independent of the T-W3 lowering candidate',
+    'numeric presence in gate and validator',
+    'FIXED line missing or non-numeric parent_control_spread_kib',
+    'missing_control_spread and nonnumeric_control_spread',
+    'k42faults count 9 -> 11',
+    'peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed',
+    'all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates',
+    'no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts',
+)
+
+K46_HEADING = "## k46 T-W3 append-copy unroll peephole gate-cost record"
+K46_TOKENS = K46_CORE_TOKENS + (
+    "k46_local_full_gate_command=", "k46_local_wall_seconds=",
+    "k46_local_user_seconds=", "k46_local_sys_seconds=",
+    "k46_local_conditions=", "k46_local_instrument_limits=",
+    "k46_new_step_wall_seconds=",
+    "k46_expected_increment=", "k46_ci_pr_check_observed_seconds=",
+    "k46_ci_pr_platform_arm64_observed_seconds=", "k46_ci_conditions=",
+    "k46_ci_pr_check_steps=", "k46_ci_pr_platform_arm64_steps=",
+    "k46_no_timing_threshold=", "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k46(root):
+    record = read(root, RECORD)
+    count = record.count(K46_HEADING + "\n")
+    if count != 1:
+        fail(f"k46 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K46_HEADING + "\n"):]
+    for token in K46_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k46 missing required token: {token}")
+    for token in K46_CONTROL_SPREAD_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k46 missing control-spread token: {token}")
+    for field in ("k46_local_wall_seconds", "k46_local_user_seconds", "k46_local_sys_seconds",
+                  "k46_new_step_wall_seconds",
+                  "k46_ci_pr_check_observed_seconds", "k46_ci_pr_platform_arm64_observed_seconds"):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k46 gate-cost record missing numeric field: {field}")
+    for field in ("k46_local_full_gate_command", "k46_local_conditions",
+                  "k46_local_instrument_limits", "k46_expected_increment", "k46_ci_conditions"):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k46 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k46 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
+def validate(root):
+    check_k29(root)
+    check_ci(root)
+    check_k36(root)
+    check_k37(root)
+    check_k38(root)
+    check_k39(root)
+    check_k40(root)
+    check_k41(root)
+    check_k42(root)
+    check_k43(root)
+    check_k44(root)
+    check_k45(root)
+    check_k46(root)
+    return len(K29_SECTIONS)
+
+
+def make_base(root):
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-gate-cost-policy-"))
+    for entry in root.iterdir():
+        if entry.name == ".git":
+            continue
+        if entry.name == "current":
+            shutil.copytree(entry, tmp / "current", symlinks=True)
+        elif entry.name == ".github":
+            (tmp / ".github" / "workflows").mkdir(parents=True)
+            shutil.copy2(entry / "workflows" / "ci.yml", tmp / ".github" / "workflows" / "ci.yml")
+        else:
+            (tmp / entry.name).symlink_to(entry)
+    return tmp
+
+
+def replace_file(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    if old not in text:
+        fail(f"self-test mutation target missing in {path.name}: {old}")
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def self_test(root):
+    faults = [
+        ("k29_section_missing", lambda t: replace_file(
+            t / RECORD, "## k29 scope and rotation\n", "## k29 scope\n"),
+         "gate-cost record section"),
+        ("k29_false_reduction", lambda t: replace_file(
+            t / RECORD, "reduction_seconds=86.88", "reduction_seconds=99.99"),
+         "reduction_seconds"),
+        ("ci_timeout_changed", lambda t: replace_file(
+            t / ".github" / "workflows" / "ci.yml", "timeout-minutes: 20", "timeout-minutes: 19"),
+         "timeout-minutes is 19 expected 20"),
+        ("k36_missing_token", lambda t: replace_file(
+            t / RECORD, "B-GATE-MECH", "G-OLD"),
+         "current/GATE_COST.md k36 missing required token: B-GATE-MECH"),
+        ("k37_missing_token", lambda t: replace_file(
+            t / RECORD, "k37_no_timing_threshold", "k37_old"),
+         "current/GATE_COST.md k37 missing required token: k37_no_timing_threshold"),
+        ("k38_missing_token", lambda t: replace_file(
+            t / RECORD, "k38_no_timing_threshold", "k38_old"),
+         "current/GATE_COST.md k38 missing required token: k38_no_timing_threshold"),
+        ("k39_missing_token", lambda t: replace_file(
+            t / RECORD, "k39_no_timing_threshold", "k39_old"),
+         "current/GATE_COST.md k39 missing required token: k39_no_timing_threshold"),
+        ("k40_missing_token", lambda t: replace_file(
+            t / RECORD, "k40_no_timing_threshold", "k40_old"),
+         "current/GATE_COST.md k40 missing required token: k40_no_timing_threshold"),
+        ("k41_missing_token", lambda t: replace_file(
+            t / RECORD, "k41_no_timing_threshold", "k41_old"),
+         "current/GATE_COST.md k41 missing required token: k41_no_timing_threshold"),
+        ("k42_missing_token", lambda t: replace_file(
+            t / RECORD, "k42_no_timing_threshold", "k42_old"),
+         "current/GATE_COST.md k42 missing required token: k42_no_timing_threshold"),
+        ("k43_missing_token", lambda t: replace_file(
+            t / RECORD, "k43_no_timing_threshold", "k43_old"),
+         "current/GATE_COST.md k43 missing required token: k43_no_timing_threshold"),
+        ("k44_missing_token", lambda t: replace_file(
+            t / RECORD, "k44_no_timing_threshold", "k44_old"),
+         "current/GATE_COST.md k44 missing required token: k44_no_timing_threshold"),
+        ("k45_missing_token", lambda t: replace_file(
+            t / RECORD, "k45_no_timing_threshold", "k45_old"),
+         "current/GATE_COST.md k45 missing required token: k45_no_timing_threshold"),
+        ("k46_missing_token", lambda t: replace_file(
+            t / RECORD, "k46_no_timing_threshold", "k46_old"),
+         "current/GATE_COST.md k46 missing required token: k46_no_timing_threshold"),
+    ]
+    for name, mutate, expect in faults:
+        tmp = make_base(root)
+        try:
+            mutate(tmp)
+            try:
+                validate(tmp)
+            except PolicyError as exc:
+                if expect not in str(exc):
+                    fail(f"self-test {name} diagnostic differs: {exc}")
+            else:
+                fail(f"self-test {name} passed mutated tree")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return len(faults)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        if args.self_test:
+            faults = self_test(root)
+            print(f"GATE COST POLICY SELFTEST OK: faults={faults}")
+            return
+        sections = validate(root)
+        print(
+            "GATE COST POLICY OK: "
+            f"k29_sections={sections} k29_fields=ok k29_arithmetic=ok "
+            "ci_jobs=2 ci_timeouts=20/15 k36_record=ok k37_record=ok k38_record=ok k39_record=ok k40_record=ok k41_record=ok k42_record=ok k43_record=ok k44_record=ok k45_record=ok k46_record=ok rows=79 closure=3 t_c3=not_met"
+        )
+    except PolicyError as exc:
+        print(f"GATE COST POLICY FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

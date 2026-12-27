@@ -1,0 +1,358 @@
+# Gate architecture
+
+This record defines the active gate architecture for `talma_k46` and later
+tiers. The active gate has three layers over one consolidated policy suite.
+
+## Three layers
+
+1. Current behavioral regression suite. The 269 legacy feature and arc step
+   labels remain active with their assertions and fire-on-fault arms, because
+   they exercise the current compiler, standard library, platform, collections,
+   assembler, driver, and arc invariants. The behavioral assertions formerly
+   carried by per-tier K arms are re-homed here under step labels `B-*`. The
+   stored loader record tuple cell release is carried by `B-STORED-RECORDS`,
+   which runs the capability-named runner
+   `current/test/loader_stored_records_release.py` with its fault compilers and
+   report fire-on-fault arms. The loader allocation record release is carried
+   by `B-LOADER-ALLOC-RECORDS`, which runs the capability-named runner
+   `current/test/loader_alloc_records_release.py` with its fault compilers and
+   report fire-on-fault arms. The caller-owned `mlLoadProgram` return tuple
+   release is carried by `B-LOADER-RETURN-TUPLE`, which runs the
+   capability-named runner `current/test/loader_return_tuple_release.py` with
+   its fault compilers and report fire-on-fault arms. The per-module `localAll`
+   pair and list release is carried by `B-LOADER-LOCAL-PAIRS`, which runs the
+   capability-named runner `current/test/loader_local_pairs_release.py` with
+   its fault compilers and report fire-on-fault arms. The loader root and
+   include-dir pair and list release is carried by `B-LOADER-ROOT-PAIRS`,
+   which runs the capability-named runner
+   `current/test/loader_root_pairs_release.py` with its fault compilers and
+   report fire-on-fault arms. The loader context internal-list release is
+   carried by `B-LOADER-CONTEXT-LISTS`, which runs the capability-named runner
+   `current/test/loader_context_lists_release.py` with its fault compilers and
+   report fire-on-fault arms. The L2 byte-induction fill peephole is carried by
+   `B-BYTE-INDUCTION-FILL`, which runs the capability-named runner
+   `current/test/byte_induction_fill.py` with its positive invariant, probe,
+   parity, fault-compiler, Valgrind, and report fire-on-fault arms. The T-W3
+   append-copy unroll peephole is carried by `B-DIGIT-APPEND-LOWERING`, which
+   runs `current/test/t_w3_digit_append.py` with its positive invariant,
+   before-failing parent evidence, edge-case probes, parity, output guard,
+   fault compilers, Valgrind, and report fire-on-fault arms. The six
+   loader capability runners are generated in two bounded parallel groups of
+   three (`B-LOADER-PAR-1` and `B-LOADER-PAR-2`) with every step assertion
+   unchanged. The suite work is fixed and does not depend on the number of
+   retained tiers.
+2. Current-tier certification. Step `K46a` certifies only `talma_k46`: rotation
+   copy identity for `tiers/talma_k45/` (89 files, copy identity 89/89), exact
+   current file list (90 files), 18 other `current/lib/cmp/*.talma` modules and
+   `current/src/compiler.talma` byte-identical to `tiers/talma_k45/` with only
+   `current/lib/cmp/emit.talma` changed among 19 compiler source files
+   (`9af2da8e...` compiler source, `ee9a73ef...` emit), the seed
+   `current/frozen.clif` (1439400 bytes, sha256 `67b1b573...`), immediate-parent
+   fixed point `clif_A == clif_B == clif_C == current/frozen.clif` from
+   `tiers/talma_k45/frozen.clif`, and eight fire-on-fault arms for changed seed,
+   changed source, extra or missing current files, changed mode, changed copy
+   bytes, immediate-parent mismatch, and retired `K45a` rejection. `K45a`
+   certified the prior `talma_k45` tier over 98 retained tiers and is now
+   retired manifest-verified frozen evidence.
+3. Frozen-history manifest audit. `current/test/frozen_history_audit.py`
+   verifies `current/frozen_history_manifest.json` against `tiers/` by hashing
+   all 99 retained tiers, including the 89 new `tiers/talma_k45/` files,
+   checking every file size and mode, checking the 99 tier seed chain, checking
+   `tier_count`, and checking recorded report tokens. The audit runs no compiler
+   build and re-runs no historical release runner. Its `--self-test` arm checks
+   mutated bytes, missing and additional files, wrong modes, wrong seed hashes,
+   wrong tier counts, manifest drift, and recorded token drift.
+
+The consolidated policy suite `current/test/gate_policy_suite.py` runs one
+positive check and one fire-on-fault set per live policy invariant: docs,
+findings, root, license, compiler benchmark, workload benchmark, CI policy,
+changed-file classifier, closure, bottleneck, milestone, multi-compile,
+instruction cost, buffer release, gate architecture, gate cost, historical
+evidence, current tier record, the deterministic manifest generator, and the
+frozen-history manifest audit. Active policy scripts are
+`current/test/historical_evidence_policy.py` and
+`current/test/gate_cost_policy.py`; the deterministic manifest generator is
+`current/test/build_frozen_history_manifest.py`.
+
+## Retired-arm coverage policy
+
+Every retired historical assertion has a one-to-one replacement named in the
+ledger below. A historical certification assertion is preserved by a manifest
+entry that fixes the file bytes, size, mode, seed hash, report tokens, and
+fixed-record tokens; a behavioral assertion is preserved as an active `B-*`
+test with its fault arms; a policy or document invariant is preserved in the
+consolidated policy suite with a positive and fire-on-fault arm; and gate
+mechanism checks are preserved by `B-GATE-MECH`, which runs the active
+parallel replay, child failure propagation, and policy cache recovery arms. No
+assertion is dropped and no threshold is weakened.
+
+The `K45a` certification arm of the prior L4 STOP record and json_filter profiling tier, which certified `talma_k45` over 98 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k45/` (89 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K44a` certification arm of the prior L2 byte-induction fill peephole tier, which certified `talma_k44` over 97 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k44/` (89 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K42a` certification arm of the prior loader root and include-dir pair and list release tier, which certified `talma_k42` over 95 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k42/` (87 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K43a` certification arm of the prior loader context internal-list release tier, which certified `talma_k43` over 96 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k43/` (88 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K41a` certification arm of the prior per-module localAll pair and list release tier, which certified `talma_k41` over 94 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k41/` (86 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K39a` certification arm of the prior measurement and docs tier, which certified `talma_k39` over 92 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k39/` (84 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K40a` certification arm of the prior caller-owned mlLoadProgram return tuple release tier, which certified `talma_k40` over 93 retained tiers, is retired from the active path and preserved as manifest-verified frozen evidence for `tiers/talma_k40/` (85 file rows plus seed-chain link) with its one-to-one replacement `K46a` and the consolidated policy suite. The `K38a` certification arm of the prior loader allocation record release tier, which
+certified `talma_k38` over 91 retained tiers, is retired from the active path and preserved as
+manifest-verified frozen evidence for `tiers/talma_k38/` (84 file rows plus
+seed-chain link) with its one-to-one replacement `K46a` and the consolidated
+policy suite. The `K37a` certification arm of the prior stored-loader-record tier, which
+certified `talma_k37`, is retired from the active path and preserved as
+manifest-verified frozen evidence for `tiers/talma_k37/` (83 file rows plus
+seed-chain link) with its one-to-one replacement `K46a` and the consolidated
+policy suite. The `K36a` certification arm of the prior gate architecture tier,
+which certified `talma_k36` over 89 retained tiers, is retired from the active
+path and preserved as manifest-verified frozen evidence for `tiers/talma_k36/`
+(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`
+and the consolidated policy suite. Historical release policy assertions that validated a transient rendered
+release report through `--validate-report` are retired historical evidence
+under the approved rotation rule: their frozen runner and policy scripts are
+hashed in the manifest under `tiers/talma_k35/test/` and their record contract
+tokens are fixed in `fixed_records`; no historical report is regenerated or
+re-executed in the active gate. The live semantic checks that do not depend on
+historical reruns are active in `historical_evidence_policy.py` and
+`gate_cost_policy.py`, and every fixed record byte/token is audited by the
+manifest audit with fire-on-fault arms. The inventory classified 269 legacy labels as kept current
+behavioral tests and 156 K labels or groups as retired: 66 policy (P), 35
+rotation or identity (R), 29 current behavioral (C, re-homed), 15 historical
+certification (H, replaced by manifest), and 11 gate mechanism (G).
+
+## Rotation rule
+
+When a tier is frozen, its executable certification arms leave the active gate
+and become a manifest entry in `current/frozen_history_manifest.json` under
+`tiers/<tier>/`; its behavioral assertions join the single current behavioral
+suite; its record policy files move with the frozen tier; and the next tier
+adds only its own certification step and its own record updates. Historical
+per-tier release runners and per-tier policy scripts are never re-executed
+from the active path. The retired scripts remain in the frozen tier that owned
+them, for example `tiers/talma_k35/test/`, and their active copies are removed
+from `current/test/`. Fixed historical records are pinned under
+`fixed_records` in the manifest; the generator rebuilds their sizes, hashes,
+modes, and recorded evidence tokens deterministically.
+
+## Growth invariant
+
+Active gate work is bounded and does not grow with tier count. The active gate
+contains one current-tier certification, the fixed behavioral regression suite,
+one consolidated policy suite with one fire-on-fault set per invariant, and one
+frozen-history manifest audit. A new tier adds one certification arm and one
+manifest update, not a replay of every earlier tier. The `talma_k37` tier adds
+the single behavioral label `B-STORED-RECORDS`, the `talma_k38` tier adds
+the single behavioral label `B-LOADER-ALLOC-RECORDS`, and the `talma_k40` tier
+adds the single behavioral label `B-LOADER-RETURN-TUPLE`, and the `talma_k41` tier
+adds the single behavioral label `B-LOADER-LOCAL-PAIRS` for the per-module localAll pair and list release, and the `talma_k42` tier adds the single behavioral label `B-LOADER-ROOT-PAIRS` for the loader root and include-dir pair and list release, the `talma_k43` tier adds the single behavioral label `B-LOADER-CONTEXT-LISTS` for the loader context internal-list release, and the `talma_k44` tier adds the single behavioral label `B-BYTE-INDUCTION-FILL` for the L2 byte-induction fill peephole, with no per-tier
+replay. The `talma_k39` tier is a measurement and docs tier that adds no new behavioral label and no ownership release rung; it records the fresh k31 workload rerun and the extended `dir_walk` N=21 values with no compiler source or seed change. The `talma_k45` tier is the L4 STOP record and json_filter profiling tier that adds no new behavioral label and no ownership release rung; it records the L4 STOP evidence and fresh `json_filter` baseline and profiling with no compiler source or seed change. The `talma_k46` tier adds the single behavioral label `B-DIGIT-APPEND-LOWERING` for the T-W3 append-copy unroll peephole, with no per-tier replay. The frozen-history
+manifest verification cost is linear in retained bytes with a fixed algorithm
+and performs no compiler build or release run. Active step labels must not
+reintroduce retired `K1a`-`K45d` arms or historical release reruns; the gate
+architecture policy self-test rejects a retired arm that is still executed and
+a manifest-covered file that is not checked. No timing pass/fail threshold and
+no CI timing assertion are introduced.
+
+## Adding a new invariant without duplicating
+
+Add a current behavioral assertion to the single behavioral suite when it
+exercises current compiler or tree behavior, or add one live policy check to
+its existing policy script and one positive and one fire-on-fault case to
+`current/test/gate_policy_suite.py`. Do not add a per-tier copy of an existing
+policy, do not re-run a frozen tier's certification arms, and do not weaken or
+delete an existing assertion without a ledger replacement and fault proof. When
+new frozen evidence is added at rotation, run `current/test/build_frozen_history_manifest.py --root . --write`, then verify `--check` reproduces the committed manifest byte-for-byte and run `--self-test` and the manifest audit self-test.
+
+## Active labels
+
+Active current-tier label: `K46a`. Active re-homed behavioral labels are listed
+in the ledger replacement column as `B-*`. Active policy and mechanism labels
+are the consolidated suite, `B-GATE-MECH`, the manifest audit, and the
+deterministic manifest generator check.
+
+## Coverage ledger
+
+Class codes: C current behavioral regression, H historical certification,
+P policy or document validation, R retained-tier rotation or identity check,
+G gate mechanism self-test. Mixed rows name both classes.
+
+| retired label or group | class | replacement |
+|---|---|---|
+| `K1a` | R/H | manifest + K46a |
+| `K1b` | P | consolidated policy suite (compiler benchmark, CI) |
+| `K1c` | C | B-COMPETCH |
+| `K1c (2)` | P | consolidated policy suite (change_policy) |
+| `K1c (3)` | C | B-CHAMP |
+| `K1d` | P | consolidated policy suite (docs) |
+| `K1d (2)` | P | consolidated policy suite (closure) |
+| `K1e` | P | consolidated policy suite (findings) |
+| `K1b (2)` | P | consolidated policy suite (root) |
+| `K1b (3)` | P | consolidated policy suite (closure) |
+| `K1f` | R/P | manifest + consolidated policy suite (docs/root) + K41a |
+| `K2a` | R/H | manifest + K46a |
+| `K2b` | C | B-F027/F065 |
+| `K2c` | C | B-F020 |
+| `K2d` | C | B-F045 |
+| `K2e` | P | consolidated policy suite (compiler benchmark) |
+| `K2f` | P | consolidated policy suite (findings/docs/root) |
+| `K3a` | R/H | manifest + K46a |
+| `K3b` | C | B-F069 |
+| `K3c` | C | B-F077 |
+| `K3d` | C | B-F013/F061 |
+| `K3e` | P | consolidated policy suite (compiler benchmark) |
+| `K3f` | P | consolidated policy suite (findings/closure/docs/root) |
+| `K4a` | R/H | manifest + K46a |
+| `K4b` | P | consolidated policy suite (workload benchmark) |
+| `K4c` | C | B-WORKLOAD-EQ |
+| `K4d` | P | consolidated policy suite (findings/closure/docs/root) |
+| `K5a` | R/H | manifest + K46a |
+| `K5b` | P | consolidated policy suite (closure/benchmark) + manifest |
+| `K5c` | C/P | B-F078 + consolidated policy suite (findings/docs/root) + manifest |
+| `K6a` | R/H | manifest + K46a |
+| `K6b` | P | consolidated policy suite (bottleneck/closure/findings) |
+| `K6c` | C | B-F078-STAT/DIRWALK |
+| `K6d` | P | consolidated policy suite (findings/docs/root/closure/bottleneck) |
+| `K7a` | R/H | manifest + K46a |
+| `K7b` | P | consolidated policy suite (milestone) |
+| `K7c` | P/G | consolidated policy suite (milestone) + gate architecture policy |
+| `K7d` | P | consolidated policy suite (findings/docs/root/milestone) |
+| `K8a` | R/H | manifest + K46a |
+| `K8b` | P | consolidated policy suite (compiler benchmark) |
+| `K8c` | H | manifest (tiers/talma_k8) + B-K11..B-K16 probe parity |
+| `K8d` | P | consolidated policy suite (docs/findings/root/benchmark) |
+| `K9d` | P | consolidated policy suite (docs/findings/root/benchmark) |
+| `K10d` | P | consolidated policy suite (docs/findings/root/benchmark/workload) |
+| `K8d-K10d` | G | legacy X5c-D1c parallel group retained; replay/failure in B-GATE-MECH |
+| `K9a` | R/H | manifest + K46a |
+| `K9b` | P | consolidated policy suite (compiler benchmark) |
+| `K9c` | C | B-K9-PROBE |
+| `K10a` | R/H | manifest + K46a |
+| `K10b` | C | B-K10-STRUCT |
+| `K10c` | C | B-K10-PROBE |
+| `K11a` | R/H | manifest + K46a |
+| `K11b` | C/P | B-K11-STRUCT + consolidated policy suite (compiler benchmark) |
+| `K11c` | C | B-K11-PROBE |
+| `K11d` | P | consolidated policy suite (all live policies) |
+| `K12d` | P | consolidated policy suite (all live policies) |
+| `K13d` | P | consolidated policy suite (all live policies) |
+| `K14d` | P | consolidated policy suite (all live policies) |
+| `K11d-K14d` | G | consolidated policy suite + B-GATE-MECH replay/failure |
+| `K12a` | R/H | manifest + K46a |
+| `K12b` | C/P | B-K12-STRUCT + consolidated policy suite (compiler benchmark) |
+| `K12c` | C | B-K12-PROBE |
+| `K13a` | R/H | manifest + K46a |
+| `K13b` | C | B-K13-STRUCT |
+| `K13c` | C | B-K13-PROBE |
+| `K14a` | R/H | manifest + K46a |
+| `K14b` | C | B-K14-STRUCT |
+| `K14c` | C | B-K14-PROBE |
+| `K16a` | R/H | manifest + K46a |
+| `K16b` | C | B-F079-STRUCT |
+| `K16c` | C | B-K16-PARITY |
+| `K16d` | P | consolidated policy suite (all live policies) |
+| `K17a` | R/H | manifest + K46a |
+| `K17b` | P | consolidated policy suite (instruction cost) |
+| `K17c` | C | B-PERF-SKIP |
+| `K17d` | P | consolidated policy suite (all live policies) |
+| `K18a` | R/H | manifest + K46a |
+| `K18b` | P | consolidated policy suite (buffer release) |
+| `K18c` | C | B-HEAP-ATTR |
+| `K18d` | P | consolidated policy suite (all live policies) |
+| `K19a` | R/H | manifest + K46a |
+| `K19b` | P | consolidated policy suite (multi-compile, findings) |
+| `K19c` | C | B-MULTI-COMPILE |
+| `K19d` | P | consolidated policy suite (all live policies) |
+| `K16d-K19d` | G | consolidated policy suite + B-GATE-MECH |
+| `K20a` | R/H | manifest + K46a |
+| `K20b` | C/P | B-GROWTH + historical_evidence_policy (k20 record, allowlist, fixture/runner) + manifest fixed_records current/OWNERSHIP_RELEASE.md + manifest tiers/talma_k19,k20 + findings_policy |
+| `K20c` | C | B-HEAP-MC-BASELINE |
+| `K20d` | P | consolidated policy suite (all live policies) |
+| `K21a` | R/H | manifest + K46a |
+| `K22a` | R/H | manifest + K46a |
+| `K23a` | R/H | manifest + K46a |
+| `K21b` | P | historical_evidence_policy (record hygiene) + manifest fixed_records current/OWNERSHIP_RELEASE.md + manifest tiers/talma_k20,k21 (k21_release.py, k21_release_policy.py) + findings_policy |
+| `K22b` | P | historical_evidence_policy (k22 guard shapes, runner tokens, triage record) + manifest fixed_records current/INVALID_READ_TRIAGE.md + manifest tiers/talma_k21,k22 and tiers/talma_k35/test/k22_valgrind_triage.py + findings_policy |
+| `K23b` | P | historical_evidence_policy (k23 walker scan and live-heap tokens) + manifest fixed_records current/LIVE_HEAP_CLASSIFICATION.md + manifest tiers/talma_k22,k23 + findings_policy |
+| `K21c` | H | manifest (tiers/talma_k21 release evidence) |
+| `K22c` | H | manifest (tiers/talma_k22 release evidence) |
+| `K23c` | H | manifest (tiers/talma_k23 release evidence) |
+| `K21c-K23c` | G | manifest + B-GATE-MECH |
+| `K21d` | P | consolidated policy suite (all live policies) |
+| `K22d` | P | consolidated policy suite (all live policies) |
+| `K23d` | P | consolidated policy suite (all live policies) |
+| `K20d-K23d` | G | consolidated policy suite + B-GATE-MECH |
+| `K24a` | R/H | manifest + K46a |
+| `K25a` | R/H | manifest + K46a |
+| `K26a` | R/H | manifest + K46a |
+| `K27a` | R/H | manifest + K46a |
+| `K28a` | R/H | manifest + K46a |
+| `K24b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k23,talma_k24 (k24_release.py, k24_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K25b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k24,talma_k25 (k25_release.py, k25_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K26b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k25,talma_k26 (k26_release.py, k26_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K27b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k26,talma_k27 (k27_release.py, k27_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K28b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k27,talma_k28 (k28_release.py, k28_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K30b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k29,talma_k30 (k30_release.py, k30_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K31b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k30,talma_k31 (k31_release.py, k31_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K32b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k31,talma_k32 (k32_release.py, k32_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K33b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k32,talma_k33 (k33_release.py, k33_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K34b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k33,talma_k34 (k34_release.py, k34_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K35b` | P/H | historical_evidence_policy (record hygiene, candidate 3 markers) + gate_architecture_policy + manifest fixed_records current/OWNERSHIP_RELEASE.md,current/LIVE_HEAP_CLASSIFICATION.md,current/MULTI_COMPILE_BASELINE.md,current/COMPILER_BENCHMARK.md,current/GATE_COST.md + manifest tiers/talma_k34,talma_k35 (k35_release.py, k35_release_policy.py hashes; report validator retired historical evidence) + findings_policy |
+| `K24b-K34b` | G | consolidated policy suite + manifest + B-GATE-MECH |
+| `K30a` | R/H | manifest + K46a |
+| `K31a` | R/H | manifest + K46a |
+| `K32a` | R/H | manifest + K46a |
+| `K33a` | R/H | manifest + K46a |
+| `K34a` | R/H | manifest + K46a |
+| `K35a` | R/H | manifest + K46a |
+| `K36a` | R/H | manifest + K46a |
+| `K37a` | R/H | manifest + K46a |
+| `K38a` | R/H | manifest + K46a |
+| `K39a` | R/H | manifest + K46a |
+| `K40a` | R/H | manifest + K46a |
+| `K42a` | R/H | manifest + K46a |
+| `K43a` | R/H | manifest + K46a |
+| `K44a` | R/H | manifest + K46a |
+| `K45a` | R/H | manifest + K46a |
+| `K41a` | R/H | manifest + K46a |
+| `K24c` | H | manifest (tiers/talma_k24 release evidence; scripts in tiers/talma_k35/test) |
+| `K25c` | H | manifest (tiers/talma_k25 release evidence; scripts in tiers/talma_k35/test) |
+| `K26c` | H | manifest (tiers/talma_k26 release evidence; scripts in tiers/talma_k35/test) |
+| `K24c-K26c` | G | consolidated policy suite + manifest + B-GATE-MECH |
+| `K27c` | H | manifest (tiers/talma_k27 release evidence; scripts in tiers/talma_k35/test) |
+| `K28c` | H | manifest (tiers/talma_k28 release evidence; scripts in tiers/talma_k35/test) |
+| `K30c` | H | manifest (tiers/talma_k30 release evidence; scripts in tiers/talma_k35/test) |
+| `K31c` | H | manifest (tiers/talma_k31 release evidence; scripts in tiers/talma_k35/test) |
+| `K32c` | H | manifest (tiers/talma_k32 release evidence; scripts in tiers/talma_k35/test) |
+| `K33c` | H | manifest (tiers/talma_k33 release evidence; scripts in tiers/talma_k35/test) |
+| `K34c` | H | manifest (tiers/talma_k34 release evidence; scripts in tiers/talma_k35/test) |
+| `K35c` | H | manifest (tiers/talma_k35 release evidence; scripts in tiers/talma_k35/test) |
+| `K27c-K35c` | G | consolidated policy suite + manifest + B-GATE-MECH |
+| `K24d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K25d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K26d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K27d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K28d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K24d-K28d` | G | consolidated policy suite + manifest + B-GATE-MECH |
+| `K29a` | R/H | manifest + K46a |
+| `K29b` | P | gate_cost_policy (k29 record/arithmetic/CI and k36 record, positive and fire-on-fault) + manifest fixed_records current/GATE_COST.md + manifest tiers/talma_k28,k29 + findings_policy |
+| `K29c` | G | B-GATE-MECH mechanism self-test (parallel replay, child failure, cache recovery) + gate_cost_policy + manifest fixed_records current/GATE_COST.md + manifest tiers/talma_k35/test/k29_gate_cost_policy.py (historical warm/cache probes preserved as historical evidence) |
+| `K29d` | P | consolidated policy suite (all live policies) |
+| `K30d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K31d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K32d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K33d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K34d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+| `K29d-K34d` | G | consolidated policy suite + B-GATE-MECH |
+| `K35d` | P/G | consolidated policy suite + gate architecture policy + B-GATE-MECH |
+
+
+## talma_k44 L2 byte-induction fill peephole gate architecture record
+
+The `talma_k44` tier is the L2 byte-induction fill peephole tier. It adds the single behavioral label `B-BYTE-INDUCTION-FILL` and current-tier certification `K45a`, retires `K43a` from the active path with one-to-one replacement `K45a`, and preserves the three layers, the six `B-LOADER-*` steps, `(M1)`, `(P1)`, and `(B-GATE-MECH)` with 97 retained tiers. No per-tier policy script is added, no historical replay is added, no timing pass/fail threshold is added, and no CI timing assertion is added.
+
+## talma_k45 L4 STOP record and json_filter profiling tier gate architecture record
+
+The `talma_k45` tier is the L4 STOP record and json_filter profiling tier. It rotates `talma_k44` into retained `tiers/talma_k44/` (89 files, copy identity 89/89, 89 pinned sha256 rows; the repository holds 98 retained tiers), keeps 89 files in `current/`, and changes 0 changed compiler-source files among 19 compiler source files: `current/src/compiler.talma` (sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`), `current/lib/cmp/emit.talma` (sha256 `1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc`), and `current/frozen.clif` (1408892 bytes, sha256 `6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70`) are byte-identical to `tiers/talma_k44/`, so all 19 unchanged compiler source files and the seed keep their hashes with no compiler source or seed change, no compiler pass or translation rule changed, no new B-* step, no compiler benchmark rerun, and current/COMPILER_BENCHMARK.md stays unchanged from tiers/talma_k44/COMPILER_BENCHMARK.md. The tier adds current-tier certification `K45a`, retires `K44a` with one-to-one replacement `K45a`, and keeps the three-layer gate architecture, `(B-BYTE-INDUCTION-FILL)`, the six `B-LOADER-*` steps, `(M1)`, `(P1)`, and `(B-GATE-MECH)` unchanged. The immediate-parent fixed point from `tiers/talma_k44/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier records `no committed workload record rewrite in k45`; the `matched json_filter baseline is recorded in k45 evidence` and the `k31 workload record preserved` values and conditions stay unchanged. Records and evidence are in `current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, `current/COMPILER_BENCHMARK.md`, `current/GATE_COST.md`, `current/GATE_ARCHITECTURE.md`, `current/frozen_history_manifest.json`, `current/test/frozen_history_audit.py`, `current/test/gate_policy_suite.py`, `current/test/gate_architecture_policy.py`, `current/test/current_tier_policy.py`, `current/test/historical_evidence_policy.py`, `current/test/gate_cost_policy.py`, and `current/test/build_frozen_history_manifest.py`. `OUTCOME T-C3=not met`; `no target is marked met`; `T-C3 is not met`; `rows=79` and `closure:3` remain; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` (`non-escaping transient builders`, `escape analysis`) stays `explicitly deferred` with `remaining-debt note`; `candidate 3 root-drop implementation has not started`; `no process-exit registry or arena`; `no timing threshold`; `no CI timing assertion`.
+
+The L4 STOP Phase 1 evidence on `dir_walk` with output `16384 40 802777` is: baseline `v0` parent k44 CLIF `65,593` B, `.text` `11,387` B, matched N=9 median `0.011655` s, pinned interleaved median `10.591` ms, N=21 median `0.011534` s; `vA word-8 loops` CLIF `68,869` B (`+3,276 B`), `.text` `11,747` B (`+360 B`), matched N=9 median `0.010857` s (`-6.85%`), pinned median `10.081` ms (`-4.8%`), N=21 `0.010926` s (`-5.27%`), exact parity, rejected for missing the 10% payoff and for CLIF and `.text` moving opposite the study estimate; `vB` word loops with NUL scans disabled CLIF `+5,894 B`, `.text` `+152 B`, `-6.7%`, rejected for broken NUL semantics and still below 10%; `vC` 32-byte unrolled copies CLIF `+6,369 B`, `.text` `+568 B`, instruction count `25,826,253` vs `vA` `25,824,358`, unpinned `0.010337` s, rejected for no instruction reduction and no gain; `vH` skip stat copy CLIF `+2,966 B`, `.text` `+288 B`, pinned `10.080` vs `10.591` ms (`-4.8%`), rejected for API overreach and out-of-bounds write; `vMax` maximal broken diagnostic CLIF `+2,658 B`, `.text` `-8 B`, pinned `9.840` vs `10.738` ms (`-8.36%`), rejected as the semantics-breaking upper bound that still misses 10%; `vG` no-libc-stat floor CLIF `+2,074 B`, `.text` `+144 B`, pinned `1.964` ms, cycles `4.47M` vs `vA` `7.16M` and parent `9.68M`, instrument floor only with parity failing by construction. The `2026-12-25` study attribution records that `dir_walk` retires `12.3x` C-O2 user instructions (`44.7M` vs `3.63M`), identical libc call counts, warm-cache stat floor about `7.7 ms`, and the study gap decomposition; the study estimated CLIF `-2 to -5 KB` and `.text` `-150 to -400 B`, which the tested candidates did not reproduce. Falsifier result: matched `-6.85%` and pinned `-4.8%`, with the broken `vMax` upper bound at `-8.36%`, `refute` the pre-stated 10% payoff claim for the `tested stdlib-only candidates`. Conclusion: the tested stdlib-only candidates do not meet the `10% threshold` under the `M6/M7/API constraints` and `no talma_k45 performance tier landed`; this is `not a proof` that no stdlib-only design could ever pass. `untested legal candidates` are `Stat representation/allocation removal` (expected cost: a compiler data-layout/constructor or API change touching all callers and M6/M7 shape checks), `compiler-side RC/drop/accessor work` (expected cost: a compiler-source change with fixed-point and seed rebuild and possible effects on F049/F070 and other workloads), a `new stdlib API` (expected cost: a public export/API change with M6/M7/export guard updates and caller updates), and `relaxing M6/M7 declarations` (expected cost: a policy and structural-guard change with revalidation of the stat/dir fault tests); these require a `separate charter` and decision.
+
+Fresh matched k44-tree `json_filter` baseline: commands `bash benchmarks/workloads/run.sh --seed current/frozen.clif --workload json_filter --out /tmp/k45_json_baseline.md` and `bash benchmarks/workloads/run.sh --check`; conditions host `hakim-linux`, AMD Ryzen 9 9950X3D, 32 cores, gcc 15.2.1, rustc 1.99.1, Python 3.14.11, seed `current/frozen.clif`, N=9 with one warm-up, `quiet host` at start (no process above 5% CPU), caps `32 GB vmem` run and `4 GB compile`, `60 s watchdog`, `output equality` checked with `cmp` before timing, empty-process floor `0.000798` s, peak RSS at 1600000 Talma `107296` KiB, C-O0 `107792` KiB, C-O2 `107556` KiB, Rust `108160` KiB. Largest size 1600000 medians: Talma `0.140644` s, C-O0 `0.243268` s, C-O2 `0.070222` s, Rust `0.050229` s, ratios T/C-O0 `0.58x`, T/C-O2 `2.00x`, T/Rust `2.80x`, output `145600 39028`; min and variance rows: Talma min `0.137152` var `2.902e-06`; C-O0 min `0.241427` var `1.984e-06`; C-O2 min `0.069819` var `9.927e-08`; Rust min `0.049507` var `1.023e-07`. Size 400000 medians: Talma `0.034968`, C-O0 `0.061321`, C-O2 `0.018250`, Rust `0.013184`, ratios `0.57x`, `1.92x`, `2.65x`, output `36400 16383`, mins `0.033932`, `0.060292`, `0.017804`, `0.012652`, variances `3.286e-07`, `2.157e-07`, `4.890e-08`, `1.283e-07`. Size 100000 medians: Talma `0.009274`, C-O0 `0.016015`, C-O2 `0.005059`, Rust `0.003915`, ratios `0.58x`, `1.83x`, `2.37x`, output `9100 8082`, mins `0.009036`, `0.015780`, `0.004954`, `0.003805`, variances `4.213e-08`, `1.815e-08`, `3.099e-08`, `1.971e-08`. Scaling step ratios `3.77x` and `4.02x`.
+
+Profiling with `perf version 7.3.9` and `perf_event_paranoid=2`: `LC_ALL=C perf stat -e instructions:u,cycles:u -- <binary> 1600000` on `/tmp/k45_prof/json_talma`, `/tmp/k45_prof/json_c2`, and `/tmp/k45_prof/json_rs` (five runs each) had no skip and no scaling metadata. Median counts: Talma `instructions:u` `3,172,584,692` and `cycles:u` `742,556,370`; C-O2 `instructions:u` `2,090,897,343` and `cycles:u` `360,612,526`; Rust `instructions:u` `1,397,727,920` and `cycles:u` `251,576,501`; ratios Talma/C-O2 `1.52x` instructions and `2.06x` cycles, Talma/Rust `2.27x` instructions and `2.95x` cycles; user/sys medians Talma `0.136432`/`0.002003` s, C-O2 `0.065400`/`0.004279` s, Rust `0.045519`/`0.004035` s; `page-faults:u` `446`, `452`, `465`. `LC_ALL=C perf record -o /tmp/k45_prof/talma.perf.data -- /tmp/k45_prof/json_talma 1600000` captured `563 samples`, event count approx `752,742,585`, lost samples 0; `perf report --stdio --no-children` shares: `jExpect` `21.10%`, `jNumGo` `17.11%`, `digGo` `16.56%`, `appStr` `16.07%`, `appNum` `8.67%`, `jRec` `5.59%`, `revRange` `3.90%`, `jStrGo` `3.43%`, `genGo` `3.32%`, `jHex4` `3.07%`, `jArrayGo` `0.72%`, giving generation `48.52%` and parse/filter `51.02%`. A scratch phase clock copy `/tmp/k45_prof/json_filter_phase2.talma` is a scratch instrument whose totals are `not production timing`; output parity is exact `145600 39028`, production median `0.139842` s, scratch median `0.138417` s (`-1.02%`), and `instrumentation overhead` is `+3,325` instructions; phase medians over 11 runs: init `0.000240` ms, alloc `0.003080` ms, `generation` `69.658059` ms, `parse/filter` `68.607643` ms, `output` `0.016110` ms, dealloc `0.164919` ms, total inside main `137.908784` ms, process start/loader about `0.508` ms. The `heap interposer` `HEAPCOUNT` run reports Talma `2 malloc` and `2 free`, `204,800,128` malloc bytes, C-O2 malloc=2 free=1, Rust malloc=10 free=11 calloc=1 realloc=2; allocation/drop is about 0.12% and no RC samples appear, so `allocation/RC/drop` is small in the split; `libc` and `syscall` work is bounded by the measured user/sys split and the heap call counts. Instruments `cannot see`: user instruction counts exclude `kernel time`; sampling gives no `line-level` cost without symbols and inlines C-O2/Rust phases; the scratch clock adds clock reads and code-layout change; the heap interposer sees libc malloc/free only and cannot see compiler-generated `scalar/stack` work, RC imbalance, or `overreads`. Ranked `dominant` components are `generation` (about half; digit conversion and string append) and `parse/filter` (about half; literal match and number parse), while start/loader, allocation, drop, and output are small and `not separated` page-touch cost inside generation remains mixed with byte-loop work; a future `T-W3` charter should target those two dominant components, with candidates: digit conversion/append lowering in `T-W3` (expected cost compiler or stdlib helper work, modest CLIF/.text change; falsifier: below 10% json_filter median reduction or instruction-count gain with output mismatch); literal match and number parse optimization in `T-W3` (expected cost parser/codegen work, higher complexity; falsifier: below 10% json_filter median reduction, regression on another workload, or output mismatch); allocation/RC/drop removal is not a ranked T-W3 candidate because the measured share is about 0.12% and its upper bound is far below the dominant gap. `no T-W3 code change in k45`.
+
+## talma_k46 T-W3 append-copy unroll peephole gate architecture record
+
+The `talma_k46` tier is the T-W3 append-copy unroll peephole increment. It rotates `talma_k45` into retained `tiers/talma_k45/` (89 files, copy identity 89/89, 89 pinned sha256 rows; the repository holds 99 retained tiers), keeps 90 files in `current/`, changes 1 changed compiler-source file among 19 compiler source files (`current/lib/cmp/emit.talma`, sha256 `ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99` replacing parent `1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc`), leaves 18 unchanged compiler source files including `current/src/compiler.talma` (sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`), and regenerates `current/frozen.clif` to `1439400` bytes sha256 `67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35` from parent `1408892` bytes sha256 `6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70`; the immediate-parent fixed point from `tiers/talma_k45/frozen.clif` holds `clif_A == clif_B == clif_C == current/frozen.clif`. The tier adds `current/test/t_w3_digit_append.py` (emitting `K46 T-W3 DIGIT-APPEND OK`), adds the `B-DIGIT-APPEND-LOWERING` step, adds `K46a`, retires `K45a` one-to-one, and keeps the three-layer architecture, all inherited `B-*` steps, `(M1)`, `(P1)`, and `(B-GATE-MECH)` unchanged. Phase 1 tested candidate 1 constant-divisor strength reduction (rejected: no measurable gain; multiply-high/shift was already strength-reduced by Cranelift), candidate 2 shared quotient/remainder (rejected: already merged by Cranelift GVN) and selected candidate 3 append-copy unroll (8 byte lanes, no word-size read, no out-of-bounds read); the matched N=9 `json_filter` median moved from `0.140971` s parent to `0.124945` s child (`-11.37%`) with output parity `9100 8082`, `36400 16383`, `145600 39028` at 100000/400000/1600000 records; the interleaved prototype median moved from `0.139005` s to `0.123478` s (`-11.17%`), instructions:u from `3,172,584,692` to `2,943,784,665`, cycles:u from `742,960,209` to `656,172,619`; json_filter CLIF bytes `29,379` to `30,934` (`+1,555`), appStr `631` to `2,186`, host `.text` `6,087` to `6,287` (`+200`). Guards cover empty, one-byte, embedded-escape, long, non-NUL, `INT64_MIN`, and `INT64_MAX` probes; `T-W3` remains `not met` with thresholds unchanged (`1.77x` T/C-O2, `2.49x` T/Rust, median above 0.080 s). Other workload targets remain met (`T-W1`, `T-W2`, `T-W4`, `T-W5`); matched `literal_search`, `dir_walk`, `expr_interp`, and `sort_map` deltas are recorded. The regenerated `current/COMPILER_BENCHMARK.md` records parent k14 to child self-compile median `0.207853` s to `0.188251` s (`-9.43%`), peak RSS `126332` to `120452` KiB, malloc `2663086` to `2651623`, free `55` to `34517` (`self-compile free` exemption), live `2663031` to `2617106`, requested `95133680` to `95085944`, with no non-free metric above 10% and no scaling fixtures regression; the same-session k45 parent self-compile is `0.191173` s to `0.188135` s (`-1.59%`) with peak RSS `120216` to `120100` KiB. Valgrind `--leak-check=no` reports `0 errors from 0 contexts` and no leak cleanliness is claimed. `linux-glibc-x86_64` is assembled on this host; `linux-glibc-aarch64` is not assembled on this host and aarch64 execution is not measured on the x86_64 host; CLIF is target-independent. The falsifier is a matched `json_filter` median reduction below the 10% payoff, output mismatch, semantic edge-case failure, another workload target regression, self-compile strict child-below-parent failure, or fixed-point failure; none occurred. `OUTCOME T-C3=not met`; `no target is marked met`; `T-C3 is not met`; `rows=79` and `closure:3` remain; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` (`non-escaping transient builders`, `escape analysis`) stays `explicitly deferred` with `remaining-debt note`; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena; no timing threshold; no CI timing assertion; no committed workload record rewrite in k46; matched parent/child json_filter rerun is recorded; k31 workload record preserved. Records and evidence are in `current/OWNERSHIP_RELEASE.md`, `current/LIVE_HEAP_CLASSIFICATION.md`, `current/MULTI_COMPILE_BASELINE.md`, `current/COMPILER_BENCHMARK.md`, `current/GATE_COST.md`, `current/GATE_ARCHITECTURE.md`, `current/frozen_history_manifest.json`, `current/test/frozen_history_audit.py`, `current/test/gate_policy_suite.py`, `current/test/gate_architecture_policy.py`, `current/test/current_tier_policy.py`, `current/test/historical_evidence_policy.py`, `current/test/gate_cost_policy.py`, and `current/test/build_frozen_history_manifest.py`.
+
+The k42 control-spread assertion correction is recorded in k46. The before literal was `parent_control_spread_kib=420 child_control_spread_kib=324`; the tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324 uses the fixed parent `tiers/talma_k41/frozen.clif`. The same-tree rerun evidence: spread 384 and 164 KiB with identical deterministic series in `multi_compile.py`; implementer observed samples: 300/452, 272/368, 460, 148, 268. Exact equality on these two fields is not a deterministic invariant; this correction is independent of the T-W3 lowering candidate. The replacement assertion is numeric presence in gate and validator: `parent_control_spread_kib=[0-9]+ child_control_spread_kib=[0-9]+` in `current/check-step.sh`, and validator diagnostic `FIXED line missing or non-numeric parent_control_spread_kib` or `FIXED line missing or non-numeric child_control_spread_kib` in `current/test/loader_root_pairs_release.py`. New fault arms missing_control_spread and nonnumeric_control_spread are added; k42faults count 9 -> 11. The peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed. The FIXED deterministic fields, cycle counts, release deltas, heap/source/isolated tokens, all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates; no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts. Frozen `tiers/talma_k45/check-step.sh` and earlier tiers retain the literal as historical evidence and were not rewritten.
