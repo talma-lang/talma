@@ -1,0 +1,500 @@
+#!/usr/bin/env python3
+"""Consolidated live policy suite for the talma_k44 active gate.
+
+Runs one positive check per live policy invariant and one fire-on-fault set per
+invariant in a temporary tree. No historical per-tier release runner is invoked.
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+POLICY_SCRIPTS = (
+    ("docs", "current/test/docs_policy.py", "DOCS POLICY OK:"),
+    ("compiler_benchmark", "current/test/compiler_benchmark_policy.py", "COMPILER BENCHMARK POLICY OK:"),
+    ("workload_benchmark", "current/test/workload_benchmark_policy.py", "WORKLOAD BENCHMARK POLICY OK:"),
+    ("findings", "current/test/findings_policy.py", "FINDINGS POLICY OK:"),
+    ("closure", "current/test/closure_policy.py", "CLOSURE POLICY OK:"),
+    ("bottleneck", "current/test/bottleneck_policy.py", "BOTTLENECK POLICY OK:"),
+    ("milestone", "current/test/milestone_policy.py", "MILESTONE POLICY OK:"),
+    ("license", "current/test/license_policy.py", "LICENSE POLICY OK:"),
+    ("instruction_cost", "current/test/instruction_cost_policy.py", "INSTRUCTION COST POLICY OK:"),
+    ("buffer_release", "current/test/buffer_release_policy.py", "BUFFER RELEASE POLICY OK:"),
+    ("multi_compile", "current/test/multi_compile_policy.py", "MULTI_COMPILE POLICY OK:"),
+    ("root", "tools/root_hygiene.py", "ROOT HYGIENE OK:"),
+    ("gate_architecture", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY OK:"),
+    ("gate_cost", "current/test/gate_cost_policy.py", "GATE COST POLICY OK:"),
+    ("historical_evidence", "current/test/historical_evidence_policy.py", "HISTORICAL EVIDENCE POLICY OK:"),
+    ("current_tier", "current/test/current_tier_policy.py", "CURRENT TIER POLICY OK:"),
+)
+FAULTS = (
+    ("docs", "DOCS POLICY FAIL:", lambda t: replace_text(t, "README.md", "talma_k37", "talma_kX")),
+    ("compiler_benchmark", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "| record | `current/COMPILER_BENCHMARK.md` |", "| record | `/tmp/k36_compbench.md` |")),
+    ("workload_benchmark", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "### dir_walk\n", "### dir_walkX\n")),
+    ("workload_k31_value", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 0.163000", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "0.163000", "0.163001")),
+    ("workload_k31_seed", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 1360293", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "1360293", "1360294")),
+    ("workload_k31_false_current_seed", "WORKLOAD BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "not on the `talma_k39` or `talma_k38` seed", "measured on the `talma_k39` seed")),
+    ("workload_k31_dirwalk_value", "WORKLOAD BENCHMARK POLICY FAIL: benchmarks/workloads/RESULTS.md fresh k31 record missing required token: 0.011309", lambda t: replace_text(
+        t, "benchmarks/workloads/RESULTS.md", "0.011309", "0.011310")),
+    ("findings", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "K35 RELEASE OK", "K35 RELEASE BAD")),
+    ("closure", "CLOSURE POLICY FAIL:", lambda t: replace_text(
+        t, "arcs/closure/ARC-PROPOSAL.md", "## Objective and authority", "## Objective")),
+    ("bottleneck", "BOTTLENECK POLICY FAIL:", lambda t: replace_text(
+        t, "current/BOTTLENECK_RESULTS.md", "## At a glance", "## Glance")),
+    ("milestone", "MILESTONE POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_BASELINE.md", "0.020448", "0.000000")),
+    ("license", "LICENSE POLICY FAIL:", lambda t: (t / "LICENSE").unlink()),
+    ("instruction_cost", "INSTRUCTION COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/INSTRUCTION_COST.md", "## Protocol", "## Proto")),
+    ("buffer_release", "BUFFER RELEASE POLICY FAIL:", lambda t: replace_text(
+        t, "current/BUFFER_RELEASE_PROPOSAL.md", "## Baseline and conditions", "## Baseline")),
+    ("multi_compile", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "OUTCOME T-C3=not met", "OUTCOME T-C3=met")),
+    ("ci", "CI POLICY FAIL:", lambda t: replace_text(
+        t, ".github/workflows/ci.yml", "timeout-minutes: 20", "timeout-minutes: 15")),
+    ("root", "ROOT HYGIENE FAIL:", lambda t: replace_text(t, "README.md", "talma_k37", "talma_kX")),
+    ("gate_architecture", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "## Rotation rule", "## Rotation")),
+    ("gate_cost", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "## k29 scope and rotation\n", "## k29 scope\n")),
+    ("historical_evidence", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/test/k20_growth_ownership.talma", "K20 GROWTH OK", "K20 GROWTH BAD")),
+    ("current_tier", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "talma_k37", "talma_kX")),
+    ("findings_k37", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "talma_k37", "talma_kX")),
+    ("gate_cost_k37", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "## k37 stored loader record tuple cell release gate-cost record\n",
+        "## k37 stored loader record tuple cell release gate-cost\n")),
+    ("historical_k37", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
+        "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
+    ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "1408892", "1408893")),
+    ("docs_k38", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "loader allocation record release", "loader allocation record X")),
+    ("findings_k38", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "K38 RELEASE OK", "K38 RELEASE BAD")),
+    ("gate_cost_k38", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k38_no_timing_threshold", "k38_old")),
+    ("historical_k38", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlReleaseAllocRecords ((ctx i64)) i64",
+        "(defn mlReleaseAllocRecordX ((ctx i64)) i64")),
+    ("current_tier_k38", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "loader allocation record release", "loader allocation record X")),
+    ("compiler_benchmark_k38", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "current/COMPILER_BENCHMARK.md", "1408892", "1408893")),
+    ("multi_compile_k38", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md",
+        "## talma_k38 loader allocation record release multi-compile baseline",
+        "## talma_k38 loader allocation record release multi-compile")),
+    ("docs_k39", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k39", "talma_kX")),
+    ("findings_k39", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun performed in k39", "no workload X")),
+    ("gate_cost_k39", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k39_no_timing_threshold", "k39_old")),
+    ("historical_k39", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("compiler_benchmark_k39", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("multi_compile_k39", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "per-cycle 1/32", "per-cycle 1/99")),
+    ("root_k39", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k39", "talma_kX")),
+    ("current_tier_k39", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "fresh k31 workload rerun", "fresh k31 workload X")),
+    ("gate_architecture_k39", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K39a", "K39X")),
+    ("docs_k40", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("findings_k40", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k40", "no workload X")),
+    ("gate_cost_k40", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k40_no_timing_threshold", "k40_old")),
+    ("historical_k40", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/src/compiler.talma", "(let _ (free loaded)", "(let _ 0")),
+    ("compiler_benchmark_k40", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "0.190886", "0.190887")),
+    ("multi_compile_k40", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("root_k40", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k40", "talma_kX")),
+    ("current_tier_k40", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "caller-owned mlLoadProgram return tuple release", "caller-owned mlLoadProgram return tuple X")),
+    ("gate_architecture_k40", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K40a", "K40X")),
+    ("docs_k41", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("findings_k41", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k41", "no workload X")),
+    ("gate_cost_k41", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k41_no_timing_threshold", "k41_old")),
+    ("historical_k41", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlFreeLocalPairsList ((lst i64)) i64",
+        "(defn mlFreeLocalPairsListX ((lst i64)) i64")),
+    ("compiler_benchmark_k41", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("multi_compile_k41", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 85/85", "copy identity 85/86")),
+    ("root_k41", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k41", "talma_kX")),
+    ("current_tier_k41", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "per-module localAll pair and list release", "per-module localAll pair and list X")),
+    ("gate_architecture_k41", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K41a", "K41X")),
+    ("docs_k42", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "loader root and include-dir pair and list release", "loader root and include-dir pair and list X")),
+    ("findings_k42", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k42", "no workload X")),
+    ("gate_cost_k42", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k42_no_timing_threshold", "k42_old")),
+    ("historical_k42", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlFreeRootPairsGo ((lst i64) (i i64) (n i64)) i64",
+        "(defn mlFreeRootPairsGoX ((lst i64) (i i64) (n i64)) i64")),
+    ("compiler_benchmark_k42", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "loader root and include-dir pair and list release", "loader root and include-dir pair and list X")),
+    ("multi_compile_k42", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 86/86", "copy identity 86/87")),
+    ("root_k42", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k42", "talma_kX")),
+    ("current_tier_k42", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "loader root and include-dir pair and list release", "loader root and include-dir pair and list X")),
+    ("gate_architecture_k42", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K42a", "K42X")),
+    ("docs_k43", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "loader context internal-list release", "loader context internal-list X")),
+    ("findings_k43", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no workload rerun in k43", "no workload X")),
+    ("gate_cost_k43", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k43_no_timing_threshold", "k43_old")),
+    ("historical_k43", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/loader.talma", "(defn mlFreeContextRecord ((ctx i64)) i64",
+        "(defn mlFreeContextRecordX ((ctx i64)) i64")),
+    ("compiler_benchmark_k43", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "loader context internal-list release", "loader context internal-list X")),
+    ("multi_compile_k43", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 87/87", "copy identity 87/88")),
+    ("root_k43", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k43", "talma_kX")),
+    ("current_tier_k43", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "loader context internal-list release", "loader context internal-list X")),
+    ("gate_architecture_k43", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K43a", "K43X")),
+    ("docs_k44", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "L2 byte-induction fill peephole", "L2 byte-induction fill X")),
+    ("findings_k44", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no committed workload record rewrite in k44", "no committed workload record rewrite in kX")),
+    ("gate_cost_k44", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k44_no_timing_threshold", "k44_old")),
+    ("historical_k44", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/lib/cmp/emit.talma", "(defn k44EmitFillLoop ((cwe i64)", "(defn k44EmitFillLoopX ((cwe i64)")),
+    ("compiler_benchmark_k44", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "L2 byte-induction fill peephole", "L2 byte-induction fill X")),
+    ("multi_compile_k44", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 88/88", "copy identity 88/89")),
+    ("root_k44", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k44", "talma_kX")),
+    ("current_tier_k44", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "L2 byte-induction fill peephole", "L2 byte-induction fill X")),
+    ("gate_architecture_k44", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K44a", "K44X")),
+    ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
+    ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
+)
+
+
+class SuiteError(Exception):
+    pass
+
+
+def fail(message):
+    raise SuiteError(message)
+
+
+def replace_text(root, rel, old, new):
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    if old not in s:
+        fail(f"mutation target missing in {rel}: {old}")
+    p.write_text(s.replace(old, new), encoding="utf-8")
+
+
+def mutate_manifest_count(root):
+    p = root / "current" / "frozen_history_manifest.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["tier_count"] = data["tier_count"] - 1
+    p.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def run(cmd, root, expect_rc=0, expect_text=None, label=None, env=None):
+    run_env = None
+    if env:
+        run_env = dict(os.environ)
+        run_env.update(env)
+    proc = subprocess.run(
+        cmd, cwd=str(root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, check=False, env=run_env,
+    )
+    out = proc.stdout + proc.stderr
+    if proc.returncode != expect_rc:
+        fail(f"{label} rc={proc.returncode} expected {expect_rc}: {out.strip()[:400]}")
+    if expect_text and expect_text not in out:
+        fail(f"{label} output missing {expect_text!r}: {out.strip()[:400]}")
+    return out
+
+
+def change_policy_arms(root):
+    script = root / "current/test/change_policy.py"
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "README.md"], root, label="change_policy docs")
+    if "heavy=false" not in out:
+        fail(f"change_policy docs-only classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "current/src/compiler.talma"], root, label="change_policy code")
+    if "heavy=true" not in out:
+        fail(f"change_policy code classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "README.md,current/src/compiler.talma"], root, label="change_policy mixed")
+    if "heavy=true" not in out:
+        fail(f"change_policy mixed classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "/etc/passwd"], root, label="change_policy absolute")
+    if "heavy=true" not in out:
+        fail(f"change_policy absolute path classification differs: {out.strip()}")
+    out = run([sys.executable, "-B", str(script), "--repo", str(root), "--files", "../README.md"], root, label="change_policy parent")
+    if "heavy=true" not in out:
+        fail(f"change_policy parent path classification differs: {out.strip()}")
+    # Git event classification in a small temporary repository.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-change-policy-"))
+    try:
+        def git(*args):
+            proc = subprocess.run(["git", "-C", str(tmp)] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+            return proc.stdout.strip()
+        git("init", "-q")
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "test")
+        git("checkout", "-q", "-b", "main")
+        (tmp / "README.md").write_text("base\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (tmp / "README.md").write_text("docs\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "docs")
+        head = git("rev-parse", "HEAD")
+        event = tmp / "event_docs.json"
+        event.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}), encoding="utf-8")
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event)], tmp, label="change_policy docs event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=false" not in out:
+            fail(f"change_policy docs event differs: {out.strip()}")
+        (tmp / "src").mkdir()
+        (tmp / "src" / "compiler.talma").write_text("code\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "code")
+        code = git("rev-parse", "HEAD")
+        event2 = tmp / "event_code.json"
+        event2.write_text(json.dumps({"pull_request": {"base": {"sha": base}, "head": {"sha": code}}}), encoding="utf-8")
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event2)], tmp, label="change_policy code event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=true" not in out:
+            fail(f"change_policy code event differs: {out.strip()}")
+        event3 = tmp / "event_missing.json"
+        out = run([sys.executable, "-B", str(script), "--repo", str(tmp), "--event-path", str(event3)], tmp, label="change_policy missing event", env={"GITHUB_EVENT_NAME": "pull_request"})
+        if "heavy=true" not in out:
+            fail(f"change_policy missing event differs: {out.strip()}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 4
+
+
+def copy_or_link(src, dst):
+    if src.name in ("current", "docs", "arcs", "benchmarks"):
+        shutil.copytree(src, dst, symlinks=True)
+    elif src.name in ("README.md", "BENCHMARKS.md", "LICENSE"):
+        shutil.copy2(src, dst)
+    elif src.name == "archive":
+        dst.mkdir()
+        shutil.copy2(src / "README.md", dst / "README.md")
+        os.symlink(src / "tiers", dst / "tiers")
+        os.symlink(src / "arcs", dst / "arcs")
+    elif src.name == "assembler":
+        dst.mkdir()
+        shutil.copy2(src / "Cargo.toml", dst / "Cargo.toml")
+    elif src.name == "tools":
+        dst.mkdir()
+        shutil.copy2(src / "root_hygiene.py", dst / "root_hygiene.py")
+    elif src.name == ".github":
+        (dst / "workflows").mkdir(parents=True)
+        shutil.copy2(src / "workflows" / "ci.yml", dst / "workflows" / "ci.yml")
+    else:
+        os.symlink(src, dst)
+
+
+def make_base(root):
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-policy-suite-"))
+    for entry in sorted(root.iterdir()):
+        if entry.name == ".git":
+            continue
+        copy_or_link(entry, tmp / entry.name)
+    return tmp
+
+
+def positive(root):
+    count = 0
+    for name, script, token in POLICY_SCRIPTS:
+        run([sys.executable, "-B", str(root / script), "--root", str(root)], root, expect_text=token, label=f"positive {name}")
+        count += 1
+    run([sys.executable, "-B", str(root / "current/test/ci_policy.py"), "--root", str(root)], root, expect_text="CI POLICY OK:", label="positive ci")
+    count += 1
+    run([sys.executable, "-B", str(root / "current/test/frozen_history_audit.py"), "--root", str(root)], root, expect_text="FROZEN HISTORY AUDIT OK:", label="positive manifest")
+    count += 1
+    run(
+        [sys.executable, "-B", str(root / "current/test/build_frozen_history_manifest.py"), "--root", str(root), "--check"],
+        root, expect_text="FROZEN HISTORY MANIFEST CHECK OK:", label="positive manifest_generator_check",
+    )
+    count += 1
+    for name, script, token in (
+        ("gate_architecture_selftest", "current/test/gate_architecture_policy.py", "GATE ARCHITECTURE POLICY SELFTEST OK:"),
+        ("current_tier_selftest", "current/test/current_tier_policy.py", "CURRENT TIER POLICY SELFTEST OK:"),
+        ("manifest_selftest", "current/test/frozen_history_audit.py", "FROZEN HISTORY AUDIT SELFTEST OK:"),
+        ("manifest_generator_selftest", "current/test/build_frozen_history_manifest.py", "FROZEN HISTORY MANIFEST SELFTEST OK:"),
+        ("historical_evidence_selftest", "current/test/historical_evidence_policy.py", "HISTORICAL EVIDENCE POLICY SELFTEST OK:"),
+        ("gate_cost_selftest", "current/test/gate_cost_policy.py", "GATE COST POLICY SELFTEST OK:"),
+    ):
+        run([sys.executable, "-B", str(root / script), "--root", str(root), "--self-test"], root, expect_text=token, label=f"positive {name}")
+        count += 1
+    change_policy_arms(root)
+    count += 1
+    return count
+
+
+def faults(root):
+    count = 0
+    for name, expect, mutate in FAULTS:
+        tmp = make_base(root)
+        try:
+            mutate(tmp)
+            policy = {
+                "docs": "current/test/docs_policy.py",
+                "compiler_benchmark": "current/test/compiler_benchmark_policy.py",
+                "workload_benchmark": "current/test/workload_benchmark_policy.py",
+                "workload_k31_value": "current/test/workload_benchmark_policy.py",
+                "workload_k31_seed": "current/test/workload_benchmark_policy.py",
+                "workload_k31_false_current_seed": "current/test/workload_benchmark_policy.py",
+                "workload_k31_dirwalk_value": "current/test/workload_benchmark_policy.py",
+                "findings": "current/test/findings_policy.py",
+                "closure": "current/test/closure_policy.py",
+                "bottleneck": "current/test/bottleneck_policy.py",
+                "milestone": "current/test/milestone_policy.py",
+                "license": "current/test/license_policy.py",
+                "instruction_cost": "current/test/instruction_cost_policy.py",
+                "buffer_release": "current/test/buffer_release_policy.py",
+                "multi_compile": "current/test/multi_compile_policy.py",
+                "ci": "current/test/ci_policy.py",
+                "root": "tools/root_hygiene.py",
+                "gate_architecture": "current/test/gate_architecture_policy.py",
+                "gate_cost": "current/test/gate_cost_policy.py",
+                "historical_evidence": "current/test/historical_evidence_policy.py",
+                "current_tier": "current/test/current_tier_policy.py",
+                "findings_k37": "current/test/findings_policy.py",
+                "gate_cost_k37": "current/test/gate_cost_policy.py",
+                "historical_k37": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k37": "current/test/compiler_benchmark_policy.py",
+                "docs_k38": "current/test/docs_policy.py",
+                "findings_k38": "current/test/findings_policy.py",
+                "gate_cost_k38": "current/test/gate_cost_policy.py",
+                "historical_k38": "current/test/historical_evidence_policy.py",
+                "current_tier_k38": "current/test/current_tier_policy.py",
+                "compiler_benchmark_k38": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k38": "current/test/multi_compile_policy.py",
+                "docs_k39": "current/test/docs_policy.py",
+                "findings_k39": "current/test/findings_policy.py",
+                "gate_cost_k39": "current/test/gate_cost_policy.py",
+                "historical_k39": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k39": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k39": "current/test/multi_compile_policy.py",
+                "root_k39": "tools/root_hygiene.py",
+                "current_tier_k39": "current/test/current_tier_policy.py",
+                "gate_architecture_k39": "current/test/gate_architecture_policy.py",
+                "docs_k40": "current/test/docs_policy.py",
+                "findings_k40": "current/test/findings_policy.py",
+                "gate_cost_k40": "current/test/gate_cost_policy.py",
+                "historical_k40": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k40": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k40": "current/test/multi_compile_policy.py",
+                "root_k40": "tools/root_hygiene.py",
+                "current_tier_k40": "current/test/current_tier_policy.py",
+                "gate_architecture_k40": "current/test/gate_architecture_policy.py",
+                "docs_k41": "current/test/docs_policy.py",
+                "findings_k41": "current/test/findings_policy.py",
+                "gate_cost_k41": "current/test/gate_cost_policy.py",
+                "historical_k41": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k41": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k41": "current/test/multi_compile_policy.py",
+                "root_k41": "tools/root_hygiene.py",
+                "current_tier_k41": "current/test/current_tier_policy.py",
+                "gate_architecture_k41": "current/test/gate_architecture_policy.py",
+                "docs_k42": "current/test/docs_policy.py",
+                "findings_k42": "current/test/findings_policy.py",
+                "gate_cost_k42": "current/test/gate_cost_policy.py",
+                "historical_k42": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k42": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k42": "current/test/multi_compile_policy.py",
+                "root_k42": "tools/root_hygiene.py",
+                "current_tier_k42": "current/test/current_tier_policy.py",
+                "gate_architecture_k42": "current/test/gate_architecture_policy.py",
+                "docs_k43": "current/test/docs_policy.py",
+                "findings_k43": "current/test/findings_policy.py",
+                "gate_cost_k43": "current/test/gate_cost_policy.py",
+                "historical_k43": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k43": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k43": "current/test/multi_compile_policy.py",
+                "root_k43": "tools/root_hygiene.py",
+                "current_tier_k43": "current/test/current_tier_policy.py",
+                "gate_architecture_k43": "current/test/gate_architecture_policy.py",
+                "docs_k44": "current/test/docs_policy.py",
+                "findings_k44": "current/test/findings_policy.py",
+                "gate_cost_k44": "current/test/gate_cost_policy.py",
+                "historical_k44": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k44": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k44": "current/test/multi_compile_policy.py",
+                "root_k44": "tools/root_hygiene.py",
+                "current_tier_k44": "current/test/current_tier_policy.py",
+                "gate_architecture_k44": "current/test/gate_architecture_policy.py",
+                "manifest": "current/test/frozen_history_audit.py",
+                "manifest_generator": "current/test/build_frozen_history_manifest.py",
+            }[name]
+            run([sys.executable, "-B", str(tmp / policy), "--root", str(tmp)], tmp, expect_text=expect, label=f"fault {name}", expect_rc=1)
+            count += 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return count
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    try:
+        inv = positive(root)
+        fault = faults(root)
+        print(
+            "CONSOLIDATED POLICY SUITE OK: "
+            f"invariants={inv} faults={fault} "
+            f"positive_checks={inv} fault_sets={fault} no_historical_reruns=yes"
+        )
+    except SuiteError as exc:
+        print(f"CONSOLIDATED POLICY SUITE FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

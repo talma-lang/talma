@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consolidated live policy suite for the talma_k44 active gate.
+"""Consolidated live policy suite for the talma_k45 active gate.
 
 Runs one positive check per live policy invariant and one fire-on-fault set per
 invariant in a temporary tree. No historical per-tier release runner is invoked.
@@ -210,6 +210,24 @@ FAULTS = (
         t, "current/FREEZE_READINESS.md", "L2 byte-induction fill peephole", "L2 byte-induction fill X")),
     ("gate_architecture_k44", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K44a", "K44X")),
+    ("docs_k45", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "L4 STOP record and json_filter profiling tier", "L4 STOP record and json_filter profiling X")),
+    ("findings_k45", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "no committed workload record rewrite in k45", "no committed workload record rewrite in kX")),
+    ("gate_cost_k45", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k45_no_timing_threshold", "k45_old")),
+    ("historical_k45", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/OWNERSHIP_RELEASE.md", "L4 STOP record and json_filter profiling tier", "L4 STOP record and json_filter profiling X")),
+    ("compiler_benchmark_k45", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "no compiler benchmark rerun", "no compiler benchmark X")),
+    ("multi_compile_k45", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "copy identity 89/89", "copy identity 89/90")),
+    ("root_k45", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k45", "talma_kX")),
+    ("current_tier_k45", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "talma_k45", "talma_kX")),
+    ("gate_architecture_k45", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K45a", "K45X")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -468,6 +486,15 @@ def faults(root):
                 "root_k44": "tools/root_hygiene.py",
                 "current_tier_k44": "current/test/current_tier_policy.py",
                 "gate_architecture_k44": "current/test/gate_architecture_policy.py",
+                "docs_k45": "current/test/docs_policy.py",
+                "findings_k45": "current/test/findings_policy.py",
+                "gate_cost_k45": "current/test/gate_cost_policy.py",
+                "historical_k45": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k45": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k45": "current/test/multi_compile_policy.py",
+                "root_k45": "tools/root_hygiene.py",
+                "current_tier_k45": "current/test/current_tier_policy.py",
+                "gate_architecture_k45": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]
