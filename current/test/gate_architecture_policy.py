@@ -308,6 +308,8 @@ def check_arch_state(text):
         fail("GATE_ARCHITECTURE layer 1 missing B-PARSE-LOWERING active label")
     if "Step `K46a` certifies only" in text:
         fail("GATE_ARCHITECTURE stale active certification Step K46a certifies only")
+    if "one-to-one replacement `K46a`" in text:
+        fail("GATE_ARCHITECTURE active replacement prose uses retired K46a")
     if "Step `K47a` certifies only `talma_k47`" not in text:
         fail("GATE_ARCHITECTURE layer 2 missing K47a talma_k47 certification")
     layer2 = text.split("2. Current-tier certification.", 1)[1].split(
@@ -514,6 +516,10 @@ def self_test(root):
         ("ledger_missing_k46a_row", lambda t: t.replace(
             "| `K46a` | R/H | manifest + K47a |\n", "", 1),
          "missing retired K46a ledger row"),
+        ("prose_replacement_k46a", lambda t: t.replace(
+            "(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`",
+            "(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`", 1),
+         "active replacement prose uses retired K46a"),
     )
     for name, mutate, expect in arch_faults:
         mutated = mutate(arch_text)

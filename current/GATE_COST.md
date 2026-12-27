@@ -714,13 +714,13 @@ The falsifier is a matched `json_filter` median reduction below the `10% payoff`
 
 
 k47_local_full_gate_command=bash current/check-step.sh
-k47_local_wall_seconds=327.63
-k47_local_user_seconds=565.40
-k47_local_sys_seconds=40.99
+k47_local_wall_seconds=327.46
+k47_local_user_seconds=565.57
+k47_local_sys_seconds=41.16
 k47_new_step_wall_seconds=1.90
 k47_local_conditions=local 32-core x86_64 Linux host (hakim-linux, kernel Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D), full gate tree with all current checks, same host and session, one run with /usr/bin/time -p
 k47_local_instrument_limits=/usr/bin/time -p reports wall, user, and sys seconds at hundredth-second precision; local timing is not a pass/fail threshold
-k47_expected_increment=one B-PARSE-LOWERING literal-match lowering runner step and one K47a certification step replacing K46a one-to-one, inherited loader runner current-seed refresh, linear manifest growth for 90 new frozen files, and records/docs refresh; local full gate 327.63 s against k46 327.04 s (+0.59 s), projected CI below 960 s; no timing threshold; no CI job or timeout change
+k47_expected_increment=one B-PARSE-LOWERING literal-match lowering runner step and one K47a certification step replacing K46a one-to-one, inherited loader runner current-seed refresh, linear manifest growth for 90 new frozen files, and records/docs refresh; local full gate 327.46 s against k46 327.04 s (+0.42 s), projected CI below 960 s; no timing threshold; no CI job or timeout change
 k47_ci_pr_check_observed_seconds=734
 k47_ci_pr_platform_arm64_observed_seconds=191
 k47_ci_conditions=GitHub Actions PR CI run 52082870844 on head a813a43ff4e92bc9ef0b133419dbb114bd7ee0ed success; unchanged jobs commands runners and timeouts; check 734 s below 960 s and 1200 s; platform-arm64 191 s below 900 s

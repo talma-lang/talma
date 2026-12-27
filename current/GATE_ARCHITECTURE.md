@@ -99,7 +99,7 @@ seed-chain link) with its one-to-one replacement `K47a` and the consolidated
 policy suite. The `K36a` certification arm of the prior gate architecture tier,
 which certified `talma_k36` over 89 retained tiers, is retired from the active
 path and preserved as manifest-verified frozen evidence for `tiers/talma_k36/`
-(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`
+(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`
 and the consolidated policy suite. Historical release policy assertions that validated a transient rendered
 release report through `--validate-report` are retired historical evidence
 under the approved rotation rule: their frozen runner and policy scripts are
