@@ -324,10 +324,10 @@ def check_k23(root):
     refs = len(re.findall(r"= %talmaDropT", clif))
     inc = len(re.findall(r"= %talmaIncRc ", clif))
     per = Counter(re.findall(r"= %talmaDropT\$\$cmp_2ftypes\$\$(\w+) ", clif))
-    if defs != 11 or refs != 94 or inc != 155:
-        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/94/155")
-    if sum(per.values()) != 94:
-        fail("static per-type walker reference sum is not 94")
+    if defs != 11 or refs != 99 or inc != 158:
+        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/99/158")
+    if sum(per.values()) != 99:
+        fail("static per-type walker reference sum is not 99")
 
 
 def check_records_hygiene(root):
@@ -1645,6 +1645,168 @@ K49_CORE_TOKENS = (
     'BENCHMARKS.md',
     'README.md',
 )
+K50_CORE_TOKENS = (
+    'talma_k50',
+    'T-W3 parse-loop lowering',
+    'tiers/talma_k49/',
+    'copy identity 92/92',
+    '92 pinned sha256 rows',
+    '103 retained tiers',
+    '93 files',
+    '2 changed compiler-source files',
+    '17 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '367b7c89bbbfeb7fde653bdd08165995b1d3af6d7473169e3f9f4e9c3dc4ee28',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/lib/cmp/bytes.talma',
+    'e1ecd451970aedee8b5cafc82a08876793540a81fd9f3ad8c51179cc24b592ac',
+    '468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1599409',
+    '8ee54a4c00caef808a3ab0c74f4e2610a63ef7fe607e3f04ea0a833da5ff7d3b',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'current/test/t_w3_parse_loop_lowering.py',
+    'K50 T-W3 PARSE-LOOP-LOWERING OK',
+    'B-PARSE-LOOP-LOWERING',
+    'K50a',
+    'K49a',
+    'K48a',
+    'K47a',
+    'k50nNumParseLoopInfo',
+    'k50nEmitNumParseLoop',
+    'k50CalleeOk',
+    'k50TrySpecial',
+    'k50RewriteCalls',
+    'k50LitChain',
+    '16 lanes',
+    'jNumGo strength reduction',
+    'jRec local literal-call specialization',
+    '428 samples',
+    'Total Lost Samples: 0',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    'jNumGo',
+    'jExpect',
+    'jRec',
+    'digGo',
+    'appStr',
+    '38,712',
+    '53,486',
+    '14,774',
+    '7,575',
+    '8,879',
+    '1,304',
+    '1,088',
+    '941',
+    '3,058',
+    '5,848',
+    '4,671',
+    '16,735',
+    '0.096175',
+    '0.083319',
+    '-13.37%',
+    '6%',
+    '0.0904045',
+    '0.080',
+    '1.18x',
+    '1.68x',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    '2,672,328,321',
+    '2,225,510,094',
+    '499,302,465',
+    '429,264,987',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    'literal_search',
+    'dir_walk',
+    'expr_interp',
+    'sort_map',
+    '0.135628',
+    '0.134083',
+    '0.011482',
+    '0.011441',
+    '0.088207',
+    '0.088206',
+    '0.189516',
+    '0.186513',
+    '0.232293',
+    '0.209050',
+    '-10.01%',
+    '0.208568',
+    '0.208361',
+    '-0.10%',
+    '140180',
+    '133180',
+    'no non-free metric above 10%',
+    'scaling fixtures',
+    'Valgrind',
+    '--leak-check=no',
+    '0 errors from 0 contexts',
+    'no leak cleanliness is claimed',
+    'linux-glibc-x86_64',
+    'linux-glibc-aarch64',
+    'aarch64 execution is not measured on the x86_64 host',
+    'falsifier',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'no committed workload record rewrite in k50',
+    'matched parent/child json_filter rerun is recorded',
+    'k31 workload record preserved',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
 
 K43_OWNERSHIP_SECTIONS = (
     '# talma_k43 loader context internal-list release',
@@ -2026,12 +2188,13 @@ def check_k46(root):
         if token not in emit:
             fail(f"current/lib/cmp/emit.talma missing k46 append unroll shape: {token}")
     parent = root / "tiers" / "talma_k45"
+    frozen = root / "tiers" / "talma_k46"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((frozen / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (frozen / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k46 compiler source identity for {rel}: {exc}")
@@ -2041,12 +2204,12 @@ def check_k46(root):
         elif cur != par:
             fail(f"k46 compiler source differs from tiers/talma_k45/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
-            fail("k46 current/frozen.clif is unchanged from tiers/talma_k45/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
-            fail("k46 current/COMPILER_BENCHMARK.md is unchanged from tiers/talma_k45")
+        if (frozen / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
+            fail("k46 frozen.clif is unchanged from tiers/talma_k45/frozen.clif")
+        if (frozen / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k46 frozen COMPILER_BENCHMARK.md is unchanged from tiers/talma_k45")
     except OSError as exc:
-        fail(f"cannot compare k46 current record identity: {exc}")
+        fail(f"cannot compare k46 frozen record identity: {exc}")
 
 
 K47_HEADING = '## talma_k47 T-W3 literal-match lowering'
@@ -2080,12 +2243,13 @@ def check_k47(root):
         if token not in emit:
             fail(f"current/lib/cmp/emit.talma missing k47 literal match lowering shape: {token}")
     parent = root / "tiers" / "talma_k46"
+    frozen = root / "tiers" / "talma_k47"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((frozen / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (frozen / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k47 compiler source identity for {rel}: {exc}")
@@ -2095,12 +2259,12 @@ def check_k47(root):
         elif cur != par:
             fail(f"k47 compiler source differs from tiers/talma_k46/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
-            fail("k47 current/frozen.clif is unchanged from tiers/talma_k46/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
-            fail("k47 current/COMPILER_BENCHMARK.md is unchanged from tiers/talma_k46")
+        if (frozen / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
+            fail("k47 frozen.clif is unchanged from tiers/talma_k46/frozen.clif")
+        if (frozen / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k47 frozen COMPILER_BENCHMARK.md is unchanged from tiers/talma_k46")
     except OSError as exc:
-        fail(f"cannot compare k47 current record identity: {exc}")
+        fail(f"cannot compare k47 frozen record identity: {exc}")
 
 
 K48_HEADING = '## talma_k48 STOP record and latency-bound analysis'
@@ -2175,12 +2339,13 @@ def check_k49(root):
         if token not in emit:
             fail(f"current/lib/cmp/emit.talma missing k49 lowering shape: {token}")
     parent = root / "tiers" / "talma_k48"
+    frozen = root / "tiers" / "talma_k49"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((frozen / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (frozen / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k49 compiler source identity for {rel}: {exc}")
@@ -2190,12 +2355,68 @@ def check_k49(root):
         elif cur != par:
             fail(f"k49 compiler source differs from tiers/talma_k48/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
-            fail("k49 current/frozen.clif is unchanged from tiers/talma_k48/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
-            fail("k49 current/COMPILER_BENCHMARK.md is unchanged from tiers/talma_k48")
+        if (frozen / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
+            fail("k49 frozen.clif is unchanged from tiers/talma_k48/frozen.clif")
+        if (frozen / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k49 frozen COMPILER_BENCHMARK.md is unchanged from tiers/talma_k48")
     except OSError as exc:
-        fail(f"cannot compare k49 current record identity: {exc}")
+        fail(f"cannot compare k49 frozen record identity: {exc}")
+
+
+
+K50_HEADING = '## talma_k50 T-W3 parse-loop lowering'
+
+
+def check_k50(root):
+    record = read(root, RECORD)
+    require_tokens("k50 ownership record", record, K50_CORE_TOKENS)
+    check_no_met_claim("k50 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K50_HEADING + "\n") != 1:
+        fail(f"k50 live-heap heading count is {live.count(K50_HEADING + chr(10))} expected 1")
+    live_body = live[live.index(K50_HEADING + "\n"):]
+    require_tokens("k50 live-heap record", live_body, K50_CORE_TOKENS)
+    check_no_met_claim("k50 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K50_HEADING + "\n") != 1:
+        fail(f"k50 multi-compile heading count is {multi.count(K50_HEADING + chr(10))} expected 1")
+    multi_body = multi[multi.index(K50_HEADING + "\n"):]
+    require_tokens("k50 multi-compile record", multi_body, K50_CORE_TOKENS)
+    check_no_met_claim("k50 multi-compile record", multi_body)
+    emit = read(root, "current/lib/cmp/emit.talma")
+    for token in (
+        "(defn k50nNumParseLoopInfo ((body Term) (params i64) (nparams i64)",
+        "(defn k50nEmitNumParseLoop ((cwe i64) (ctx i64)",
+        "(defn k50CalleeOk ((np i64) (nl i64) (unit i64)) i64",
+        "(defn k50TrySpecial ((np i64) (nl i64) (args i64) (n i64)",
+        "(defn k50RewriteCalls ((t i64) (unit i64)) i64",
+        "(defn k50LitChain ((pBase i64) (base i64) (bp i64) (n i64) (idx i64)) i64",
+        "(if (icmpNe numInfo 0)",
+    ):
+        if token not in emit:
+            fail(f"current/lib/cmp/emit.talma missing k50 lowering shape: {token}")
+    parent = root / "tiers" / "talma_k49"
+    rels = ["src/compiler.talma"] + [
+        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+    ]
+    for rel in rels:
+        try:
+            cur = (root / "current" / rel).read_bytes()
+            par = (parent / rel).read_bytes()
+        except OSError as exc:
+            fail(f"cannot compare k50 compiler source identity for {rel}: {exc}")
+        if rel in ("lib/cmp/emit.talma", "lib/cmp/bytes.talma"):
+            if cur == par:
+                fail(f"k50 {rel} is unchanged from tiers/talma_k49")
+        elif cur != par:
+            fail(f"k50 compiler source differs from tiers/talma_k49/{rel}")
+    try:
+        if (root / "current" / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
+            fail("k50 current/frozen.clif is unchanged from tiers/talma_k49/frozen.clif")
+        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() == (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k50 current/COMPILER_BENCHMARK.md is unchanged from tiers/talma_k49")
+    except OSError as exc:
+        fail(f"cannot compare k50 current record identity: {exc}")
 
 
 def validate(root):
@@ -2219,7 +2440,8 @@ def validate(root):
     check_k47(root)
     check_k48(root)
     check_k49(root)
-    return 15
+    check_k50(root)
+    return 16
 
 
 def make_base(root):
@@ -2362,6 +2584,9 @@ def self_test(root):
         ("k49_ownership_missing_token", lambda t: replace_file(
             t / RECORD, "T-W3 combined lowering", "T-W3 combined X"),
          "k49 ownership record missing required token: T-W3 combined lowering"),
+        ("k50_ownership_missing_token", lambda t: replace_file(
+            t / RECORD, "T-W3 parse-loop lowering", "T-W3 parse-loop X"),
+         "k50 ownership record missing required token: T-W3 parse-loop lowering"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
@@ -2394,7 +2619,7 @@ def main():
         print(
             "HISTORICAL EVIDENCE POLICY OK: "
             f"k20_sections={len(K20_SECTIONS)} k20_allowlist=ok k22_guards=ok "
-            f"k23_walkers=11/78/153 fixed_records={count} rows=79 closure=3 t_c3=not_met"
+            f"k23_walkers=11/99/158 fixed_records={count} rows=79 closure=3 t_c3=not_met"
         )
     except PolicyError as exc:
         print(f"HISTORICAL EVIDENCE POLICY FAIL: {exc}", file=sys.stderr)

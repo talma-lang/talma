@@ -3169,8 +3169,8 @@
 (defn k47mEmitBackBlock ((cw i64) (pV i64) (iV i64) (litV i64) (kV i64)
                           (backB i64) (hdr i64)) i64
   (let cw1 (cwcBlockHeader cw backB)
-    (let (cw2 c8) (cwiIconst cw1 8)
-      (let (cw3 k2) (cwiBinop cw2 (addrOf clIaddSp) kV c8)
+    (let (cw2 c16) (cwiIconst cw1 16)
+      (let (cw3 k2) (cwiBinop cw2 (addrOf clIaddSp) kV c16)
         (k47mWriteBackJump cw3 hdr pV iV litV k2)))))
 
 (defn k47mEmitLaneGo ((cw i64) (j i64) (K i64)
@@ -3205,9 +3205,9 @@
 (defn k47mEmitExpectLoop ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
   (let (cwL hdr) (cwFreshB cwe)
     (let (cwL2 pBuf) (allocLoopVids cwL m)
-      (let (cwL3 inB) (allocBlocks cwL2 8)
-        (let (cwL4 litB) (allocBlocks cwL3 7)
-          (let (cwL5 exitB) (allocBlocks cwL4 8)
+      (let (cwL3 inB) (allocBlocks cwL2 16)
+        (let (cwL4 litB) (allocBlocks cwL3 15)
+          (let (cwL5 exitB) (allocBlocks cwL4 16)
             (let (cwL6 backB) (cwFreshB cwL5)
               (let (cwL7 failB) (cwFreshB cwL6)
                 (let cwL8 (cwWriteInitialJump cwL7 hdr rawBuf widBuf m)
@@ -3221,10 +3221,10 @@
                                 (let (cwH3 baseInV) (cwiBinop cwH2 (addrOf clIaddSp) pV ikV)
                                   (let (cwH4 raw0) (k47mEmitLitCheck cwH3 baseLitV 0
                                                       (listGet exitB 0) (listGet inB 0))
-                                    (let cwLanes (k47mEmitLaneGo cwH4 0 8 baseLitV baseInV
+                                    (let cwLanes (k47mEmitLaneGo cwH4 0 16 baseLitV baseInV
                                                     raw0 pV iV litP kV
                                                     inB litB exitB failB backB hdr)
-                                      (let cwEx (k47mEmitExitsGo cwLanes ikV exitB 0 8)
+                                      (let cwEx (k47mEmitExitsGo cwLanes ikV exitB 0 16)
                                         (let cwF0 (cwcBlockHeader cwEx failB)
                                           (let (cwF1 mn) (cwiIconst cwF0 -1)
                                             (cwcReturn cwF1 mn)))))))))))))))))))))))
@@ -3748,6 +3748,578 @@
                                   (cwcReturn cwR c0))))))))))))))))))
 
 
+
+; --- K50: number-parse loop lowering -------------------------------------
+;
+; Recognize the jNumGo-shaped base-10 integer scan loop emitted by T22 after
+; leaf-call inlining:
+;
+;   (defn <self> ((p ptr) (i i64) (acc i64) (digits i64)) i64
+;     (let b (iand (loadI8 (iadd p i)) 255)
+;       (if (iand (icmpGe b 48) (icmpLe b 57))
+;           (<self> p (iadd i 1)
+;                    (iadd (imul acc 10) (isub b 48))
+;                    (iadd digits 1))
+;           (if (icmpEq digits 0)
+;               -1
+;               (let _ (storeI64 acc (addrOf <sym>))
+;                 i)))))
+;
+; Preconditions (all required; any other shape leaves the existing T22
+; emission unchanged):
+;   - exactly four parameters in order (p, i, acc, digits);
+;   - body is TLet b (iand (loadI8 (iadd p i)) 255) (TIf cond th el), with b
+;     distinct from all four parameter names, the masked byte load address
+;     (iadd p i) in either operand order, and the iand mask 255 in either
+;     operand order;
+;   - cond is (iand (icmpGe b 48) (icmpLe b 57)) in either iand operand order,
+;     with b as the first operand of each comparison and the literal bounds
+;     second;
+;   - th is the self tail call (<self> p (iadd i 1)
+;     (iadd (imul acc 10) (isub b 48)) (iadd digits 1)), with the iadd/imul
+;     variable-and-literal operand orders accepted in either order and the
+;     subtraction (isub b 48) exact;
+;   - el is TIf (icmpEq digits 0) -1 (TLet u (storeI64 acc (addrOf <sym>)) i),
+;     with the icmpEq operand order either way, u distinct from p, i, acc,
+;     digits, and b, and any data symbol address <sym>.
+;
+; Transformation: carry the load pointer q = p + i and the digit accumulator
+; acc as the four loop-header parameters (p, q, acc, digits). The first
+; header block computes d = b - 48 once and tests (icmp ult d 10); because b
+; is a zero-extended byte in 0..255, 48 <= b <= 57 is exactly equivalent to
+; 0 <= d <= 9, which is exactly (b - 48) unsigned < 10 in i64 two's
+; complement. The digit branch advances q by 1, computes acc*10 + d with the
+; same i64 wrap as the original, advances digits by 1, and jumps back. No
+; address addition p+i is repeated per iteration. On the non-digit exit the
+; zero-digit test returns -1 without a store; otherwise acc is stored to the
+; original symbol address and q - p is returned, which equals the original
+; index modulo 2^64. Non-digit termination still performs exactly the one
+; byte load at p+i, maximum-length scans wrap the same way, and negative or
+; high-bit byte values are zero-extended by the byte load and fail the range
+; test. Any shape outside the preconditions uses the existing T22 emission
+; unchanged.
+
+(defn k50nNameNot4 ((np i64) (nl i64)
+                     (pnp i64) (pnl i64)
+                     (inp i64) (inl i64)
+                     (anp i64) (anl i64)
+                     (dnp i64) (dnl i64)) i64
+  (if (sliceEq np nl pnp pnl) 0
+    (if (sliceEq np nl inp inl) 0
+      (if (sliceEq np nl anp anl) 0
+        (if (sliceEq np nl dnp dnl) 0 1)))))
+
+(defn k50nNameNot5 ((np i64) (nl i64)
+                     (pnp i64) (pnl i64)
+                     (inp i64) (inl i64)
+                     (anp i64) (anl i64)
+                     (dnp i64) (dnl i64)
+                     (bnp i64) (bnl i64)) i64
+  (if (sliceEq np nl pnp pnl) 0
+    (if (sliceEq np nl inp inl) 0
+      (if (sliceEq np nl anp anl) 0
+        (if (sliceEq np nl dnp dnl) 0
+          (if (sliceEq np nl bnp bnl) 0 1))))))
+
+(defn k50nByteLoadAtPair ((t i64)
+                           (pnp i64) (pnl i64)
+                           (inp i64) (inl i64)) i64
+  (let addr (k47mMaskedLoadAddr t)
+    (if (icmpEq addr 0)
+        0
+        (k47mPairVarsOk addr pnp pnl inp inl))))
+
+(defn k50nCmpVarLit ((t i64) (predCstr i64)
+                      (vnp i64) (vnl i64) (val i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl predCstr) (icmpEq n 2))
+          (if (iand (k49dIsVarNamed (loadI64 args) vnp vnl)
+                    (icmpEq (k49dIsLitVal (loadI64 (iadd args 8)) val) 1))
+              1 0)
+          0))
+    (_ 0)))
+
+(defn k50nCondRange ((t i64) (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin bnp0 bnl0 args n)
+      (if (iand (sliceEqCstr bnp0 bnl0 (addrOf biIand)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k50nCmpVarLit a0 (addrOf biIcmpGe) bnp bnl 48)
+                        (k50nCmpVarLit a1 (addrOf biIcmpLe) bnp bnl 57))
+                  1
+                  (if (iand (k50nCmpVarLit a1 (addrOf biIcmpGe) bnp bnl 48)
+                            (k50nCmpVarLit a0 (addrOf biIcmpLe) bnp bnl 57))
+                      1 0))))
+          0))
+    (_ 0)))
+
+(defn k50nMul10 ((t i64) (anp i64) (anl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biImul)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k49dIsVarNamed a0 anp anl) (icmpEq (k49dIsLitVal a1 10) 1)) 1
+                (if (iand (k49dIsVarNamed a1 anp anl) (icmpEq (k49dIsLitVal a0 10) 1)) 1 0))))
+          0))
+    (_ 0)))
+
+(defn k50nDigitVal ((t i64) (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin bnp0 bnl0 args n)
+      (if (iand (sliceEqCstr bnp0 bnl0 (addrOf biIsub)) (icmpEq n 2))
+          (if (iand (k49dIsVarNamed (loadI64 args) bnp bnl)
+                    (icmpEq (k49dIsLitVal (loadI64 (iadd args 8)) 48) 1))
+              1 0)
+          0))
+    (_ 0)))
+
+(defn k50nAccArgOk ((t i64)
+                     (anp i64) (anl i64)
+                     (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin bnp0 bnl0 args n)
+      (if (iand (sliceEqCstr bnp0 bnl0 (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (k50nMul10 a0 anp anl) (k50nDigitVal a1 bnp bnl)) 1
+                (if (iand (k50nMul10 a1 anp anl) (k50nDigitVal a0 bnp bnl)) 1 0))))
+          0))
+    (_ 0)))
+
+(defn k50nTailOk ((t i64) (enp i64) (enl i64)
+                   (pnp i64) (pnl i64)
+                   (inp i64) (inl i64)
+                   (anp i64) (anl i64)
+                   (dnp i64) (dnl i64)
+                   (bnp i64) (bnl i64)) i64
+  (match t
+    ((TTailCall tnp tnl args n)
+      (if (iand (sliceEq tnp tnl enp enl) (icmpEq n 4))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (let a2 (loadI64 (iadd args 16))
+                (let a3 (loadI64 (iadd args 24))
+                  (if (iand (k49dIsVarNamed a0 pnp pnl)
+                        (iand (k49dIncVar a1 inp inl)
+                          (iand (k50nAccArgOk a2 anp anl bnp bnl)
+                            (k49dIncVar a3 dnp dnl))))
+                      1 0)))))
+          0))
+    (_ 0)))
+
+(defn k50nStoreOk ((t i64) (anp i64) (anl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI64)) (icmpEq n 2))
+          (if (icmpEq (k49dIsVarNamed (loadI64 args) anp anl) 1)
+              (let a1 (loadI64 (iadd args 8))
+                (match a1
+                  ((TAddrOf _ _) a1)
+                  (_ 0)))
+              0)
+          0))
+    (_ 0)))
+
+(defn k50nExitIfOk ((t i64)
+                     (pnp i64) (pnl i64)
+                     (inp i64) (inl i64)
+                     (anp i64) (anl i64)
+                     (dnp i64) (dnl i64)
+                     (bnp i64) (bnl i64)) i64
+  (match t
+    ((TIf cond th el)
+      (if (icmpEq (k49dCondVarZero cond dnp dnl) 1)
+          (if (icmpEq (k49dIsLitVal th -1) 1)
+              (match el
+                ((TLet unp unl store body)
+                  (if (icmpEq (k50nNameNot5 unp unl pnp pnl inp inl anp anl dnp dnl bnp bnl) 1)
+                      (if (icmpEq (k49dIsVarNamed body inp inl) 1)
+                          (k50nStoreOk store anp anl)
+                          0)
+                      0))
+                (_ 0))
+              0)
+          0))
+    (_ 0)))
+
+(defn k50nBodyCheck ((body i64)
+                      (pnp i64) (pnl i64)
+                      (inp i64) (inl i64)
+                      (anp i64) (anl i64)
+                      (dnp i64) (dnl i64)
+                      (enp i64) (enl i64)) i64
+  (match body
+    ((TLet bnp bnl loadT ifT)
+      (if (icmpEq (k50nNameNot4 bnp bnl pnp pnl inp inl anp anl dnp dnl) 1)
+          (if (icmpEq (k50nByteLoadAtPair loadT pnp pnl inp inl) 1)
+              (match ifT
+                ((TIf cond th el)
+                  (if (icmpEq (k50nCondRange cond bnp bnl) 1)
+                      (if (icmpEq (k50nTailOk th enp enl pnp pnl inp inl anp anl dnp dnl bnp bnl) 1)
+                          (k50nExitIfOk el pnp pnl inp inl anp anl dnp dnl bnp bnl)
+                          0)
+                      0))
+                (_ 0))
+              0)
+          0))
+    (_ 0)))
+
+(defn k50nNumParseLoopInfo ((body Term) (params i64) (nparams i64)
+                             (enp i64) (enl i64)) i64
+  (if (icmpEq nparams 4)
+      (let p0 (listGet params 0)
+        (let p1 (listGet params 1)
+          (let p2 (listGet params 2)
+            (let p3 (listGet params 3)
+              (k50nBodyCheck body
+                (pNp p0) (pNl p0)
+                (pNp p1) (pNl p1)
+                (pNp p2) (pNl p2)
+                (pNp p3) (pNl p3)
+                enp enl)))))
+      0))
+
+(defn k50nEmitHot ((cw i64) (hdr i64)
+                    (pV i64) (qV i64) (accV i64) (digV i64)
+                    (d i64) (c1 i64) (c10 i64) (hotB i64)) i64
+  (let cw0 (cwcBlockHeader cw hotB)
+    (let (cw1 qN) (cwiBinop cw0 (addrOf clIaddSp) qV c1)
+      (let (cw2 mul) (cwiBinop cw1 (addrOf clImulSp) accV c10)
+        (let (cw3 accN) (cwiBinop cw2 (addrOf clIaddSp) mul d)
+          (let (cw4 digN) (cwiBinop cw3 (addrOf clIaddSp) digV c1)
+            (k47mWriteBackJump cw4 hdr pV qN accN digN)))))))
+
+(defn k50nEmitExits ((cw i64) (ctx i64)
+                      (pV i64) (qV i64) (accV i64) (digV i64)
+                      (c0 i64) (addrTerm i64)
+                      (exitB i64) (negB i64) (storeB i64)) i64
+  (let cw0 (cwcBlockHeader cw exitB)
+    (let (cw1 cmp0) (cwiIcmp cw0 (addrOf clCmpEq) digV c0)
+      (let (cw2 cond0) (cwiSextend cw1 cmp0)
+        (let cw3 (cwcBrif cw2 cond0 negB storeB)
+          (let cw4 (cwcBlockHeader cw3 negB)
+            (let (cw5 mn) (cwiIconst cw4 -1)
+              (let cw6 (cwcReturn cw5 mn)
+                (let cw7 (cwcBlockHeader cw6 storeB)
+                  (let (cw8 symV) (emitAddrof cw7 ctx addrTerm)
+                    (let cw9 (cwiStoreOff cw8 (addrOf clStoreI64Sp) accV symV 0)
+                      (let (cwa idxV) (cwiBinop cw9 (addrOf clIsubSp) qV pV)
+                        (cwcReturn cwa idxV)))))))))))))
+
+(defn k50nEmitNumParseLoop ((cwe i64) (ctx i64)
+                             (rawBuf i64) (widBuf i64) (addrTerm i64)) i64
+  (let (cwL hdr) (cwFreshB cwe)
+    (let (cwL2 pBuf) (allocLoopVids cwL 4)
+      (let (cwL3 q0V) (cwiBinop cwL2 (addrOf clIaddSp)
+                         (loopEffVid rawBuf widBuf 0)
+                         (loopEffVid rawBuf widBuf 1))
+        (let cwL4 (k47mWriteBackJump cwL3 hdr
+                    (loopEffVid rawBuf widBuf 0) q0V
+                    (loopEffVid rawBuf widBuf 2)
+                    (loopEffVid rawBuf widBuf 3))
+          (let cwL5 (cwWriteLoopHeader cwL4 hdr pBuf 4)
+            (let (cwL6 blk) (allocBlocks cwL5 4)
+              (let hotB (listGet blk 0)
+                (let exitB (listGet blk 1)
+                  (let negB (listGet blk 2)
+                    (let storeB (listGet blk 3)
+                      (let pV (loadI64 pBuf)
+                        (let qV (loadI64 (iadd pBuf 8))
+                          (let accV (loadI64 (iadd pBuf 16))
+                            (let digV (loadI64 (iadd pBuf 24))
+                              (let (cwH0 c48) (cwiIconst cwL6 48)
+                                (let (cwH1 c10) (cwiIconst cwH0 10)
+                                  (let (cwH2 c1) (cwiIconst cwH1 1)
+                                    (let (cwH3 c0) (cwiIconst cwH2 0)
+                                      (let (cwH4 raw) (cwiLoadOff cwH3 (addrOf clUload8Sp) qV 0)
+                                        (let (cwH5 d) (cwiBinop cwH4 (addrOf clIsubSp) raw c48)
+                                          (let (cwH6 cmp) (cwiIcmp cwH5 (addrOf clCmpUlt) d c10)
+                                            (let (cwH7 cond) (cwiSextend cwH6 cmp)
+                                              (let cwH8 (cwcBrif cwH7 cond hotB exitB)
+                                                (let cwHot (k50nEmitHot cwH8 hdr pV qV accV digV d c1 c10 hotB)
+                                                  (k50nEmitExits cwHot ctx pV qV accV digV c0 addrTerm exitB negB storeB))))))))))))))))))))))))))
+
+
+
+; --- K50: literal-match call-site specialization -------------------------
+;
+; Recognize a direct call whose callee is a local defn whose body matches the
+; exact literal-match loop shape (the k47mExpectLoopInfo preconditions), with
+; four word-typed parameters and word return, and whose call arguments are:
+;
+;   <callee>(p, base, (addrOf <local-data>), 0)
+;
+; where p and base are simple TVar or TLitInt terms (no side effects), and
+; <local-data> is a non-extern data entry with a NUL terminator within its
+; declared byte length. When all preconditions hold, the call is replaced at
+; emit time by sequential zero-extended byte loads of p + base + j compared
+; with the known literal byte j for j = 0..L-1, short-circuiting to -1 on the
+; first mismatch and returning base + L when all L bytes match (or base when
+; L == 0). The pointer p + base is computed once. The original literal loads,
+; NUL tests, and the call/return are not emitted; no input byte is loaded
+; after the first mismatch and no byte at or after the literal terminator is
+; read. Any call outside the preconditions (non-matching callee shape,
+; non-local/extern data, missing terminator, non-simple arguments, non-zero
+; k, different arity) is left as the original TCall unchanged.
+
+(defn k50DefnFind ((defns i64) (np i64) (nl i64)) i64
+  (k50DefnFindGo defns np nl 0 (listLen defns)))
+
+(defn k50DefnFindGo ((defns i64) (np i64) (nl i64)
+                      (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let de (listGet defns i)
+        (if (sliceEq np nl (defnEntryNp de) (defnEntryNl de))
+            de
+            (k50DefnFindGo defns np nl (iadd i 1) n)))))
+
+(defn k50WordTag ((ty i64)) i64
+  (let tt (typeToEmitTag ty)
+    (ior (icmpEq tt (tagLong)) (icmpEq tt (tagPtr)))))
+
+(defn k50ParamsWord ((params i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      1
+      (if (icmpEq (k50WordTag (pTy (listGet params i))) 0)
+          0
+          (k50ParamsWord params n (iadd i 1)))))
+
+(defn k50CalleeOk ((np i64) (nl i64) (unit i64)) i64
+  (let entry (fnFind (programFns unit) np nl)
+    (if (icmpEq entry 0)
+        0
+        (if (icmpEq (fnEntryIsExtern entry) 1)
+            0
+            (let sig (fnEntrySig entry)
+              (let params (fnSigParams sig)
+                (if (icmpEq (listLen params) 4)
+                    (if (icmpEq (k50ParamsWord params 4 0) 1)
+                        (if (icmpEq (k50WordTag (fnSigRet sig)) 1)
+                            (let de (k50DefnFind (programDefns unit) np nl)
+                              (if (icmpEq de 0)
+                                  0
+                                  (if (icmpEq (defnEntryTakesClosure de) 0)
+                                      (if (icmpEq (defnEntrySelfNp de) 0)
+                                          (k47mExpectLoopInfo (defnEntryBody de)
+                                            params 4 np nl)
+                                          0)
+                                      0)))
+                            0)
+                        0)
+                    0)))))))
+
+(defn k50CstrLen ((bp i64) (bl i64) (i i64)) i64
+  (if (icmpEq i bl)
+      -1
+      (if (icmpEq (iand (loadI8 (iadd bp i)) 255) 0)
+          i
+          (k50CstrLen bp bl (iadd i 1)))))
+
+(defn k50Simple ((t i64)) i64
+  (match t
+    ((TVar _ _) 1)
+    ((TLitInt _) 1)
+    (_ 0)))
+
+(defn k50UnTerm ((op i64) (a i64)) i64
+  (let buf (malloc 8)
+    (let _ (storeI64 a buf)
+      (tBuiltin op (cstrLen op) buf 1))))
+
+(defn k50BinTerm ((op i64) (a i64) (b i64)) i64
+  (let buf (malloc 16)
+    (let _ (storeI64 a buf)
+      (let _ (storeI64 b (iadd buf 8))
+        (tBuiltin op (cstrLen op) buf 2)))))
+
+(defn k50ByteCond ((pBase i64) (off i64) (byteVal i64)) i64
+  (let addr (k50BinTerm (addrOf biIadd) pBase (tLitInt off))
+    (let raw (k50UnTerm (addrOf biLoadI8) addr)
+      (let masked (k50BinTerm (addrOf biIand) raw (tLitInt 255))
+        (k50BinTerm (addrOf biIcmpEq) masked (tLitInt byteVal))))))
+
+(defn k50LitChain ((pBase i64) (base i64) (bp i64) (n i64) (idx i64)) i64
+  (if (icmpEq idx n)
+      (if (icmpEq n 0)
+          base
+          (k50BinTerm (addrOf biIadd) base (tLitInt n)))
+      (let byte (iand (loadI8 (iadd bp idx)) 255)
+        (let condEq (k50ByteCond pBase idx byte)
+          (let condNe (match condEq
+                        ((TBuiltin _ _ cargs _)
+                          (let buf (malloc 16)
+                            (let _ (storeI64 (loadI64 cargs) buf)
+                              (let _ (storeI64 (loadI64 (iadd cargs 8)) (iadd buf 8))
+                                (tBuiltin (addrOf biIcmpNe) (cstrLen (addrOf biIcmpNe)) buf 2)))))
+                        (_ condEq))
+            (tIf condNe (tLitInt -1)
+                 (k50LitChain pBase base bp n (iadd idx 1))))))))
+
+(defn k50TrySpecial ((np i64) (nl i64) (args i64) (n i64)
+                      (unit i64)) i64
+  (if (icmpEq n 4)
+      (if (icmpEq (k50CalleeOk np nl unit) 1)
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (let a2 (loadI64 (iadd args 16))
+                (let a3 (loadI64 (iadd args 24))
+                  (if (iand (k50Simple a0) (k50Simple a1))
+                      (if (icmpEq (k49dIsLitVal a3 0) 1)
+                          (match a2
+                            ((TAddrOf dnp dnl)
+                              (let de (dataFind (programData unit) dnp dnl)
+                                (if (icmpEq de 0)
+                                    0
+                                    (if (icmpEq (dataEntryIsExtern de) 1)
+                                        0
+                                        (let bp (dataEntryBp de)
+                                          (let bl (dataEntryBl de)
+                                            (let ln (k50CstrLen bp bl 0)
+                                              (if (icmpLt ln 0)
+                                                  0
+                                                  (let pBase (tVar (addrOf k50PtrName) 6)
+                                                    (tLet (addrOf k50PtrName) 6
+                                                      (k50BinTerm (addrOf biIadd) a0 a1)
+                                                      (k50LitChain pBase a1 bp ln 0)))))))))))
+                            (_ 0))
+                          0)
+                      0)))))
+          0)
+      0))
+
+(defn k50RewriteCalls ((t i64) (unit i64)) i64
+  (match t
+    ((TLitInt _) t)
+    ((TVar _ _) t)
+    ((TLet np nl v b)
+      (let nv (k50RewriteCalls v unit)
+        (let nb (k50RewriteCalls b unit)
+          (if (iand (icmpEq nv v) (icmpEq nb b))
+              t
+              (tLet np nl nv nb)))))
+    ((TIf c th el)
+      (let nc (k50RewriteCalls c unit)
+        (let nth (k50RewriteCalls th unit)
+          (let nel (k50RewriteCalls el unit)
+            (if (iand (icmpEq nc c)
+                      (iand (icmpEq nth th) (icmpEq nel el)))
+                t
+                (tIf nc nth nel))))))
+    ((TCall np nl args cn)
+      (let nargs (k50RewriteArgs args cn unit)
+        (let sp (k50TrySpecial np nl nargs cn unit)
+          (if (icmpNe sp 0)
+              sp
+              (if (icmpEq nargs args)
+                  t
+                  (tCall np nl nargs cn))))))
+    ((TTailCall np nl args cn)
+      (let nargs (k50RewriteArgs args cn unit)
+        (if (icmpEq nargs args) t (tTailCall np nl nargs cn))))
+    ((TSwitch scr cases n def)
+      (let ns (k50RewriteCalls scr unit)
+        (let ncs (k50RewriteCases cases n unit)
+          (let nd (k50RewriteCalls def unit)
+            (if (iand (icmpEq ns scr)
+                      (iand (icmpEq ncs cases) (icmpEq nd def)))
+                t
+                (tSwitch ns ncs n nd))))))
+    ((TTuple els n)
+      (let nels (k50RewriteArgs els n unit)
+        (if (icmpEq nels els) t (tTuple nels n))))
+    ((TGetField tup idx)
+      (let nt (k50RewriteCalls tup unit)
+        (if (icmpEq nt tup) t (tGetField nt idx))))
+    ((TAddrOf _ _) t)
+    ((TBuiltin bnp bnl args bn)
+      (let nargs (k50RewriteArgs args bn unit)
+        (if (icmpEq nargs args) t (tBuiltin bnp bnl nargs bn))))
+    ((TFnRef _ _) t)
+    ((TCallIndirect callee args n)
+      (let nc (k50RewriteCalls callee unit)
+        (let nargs (k50RewriteArgs args n unit)
+          (if (iand (icmpEq nc callee) (icmpEq nargs args))
+              t
+              (tCallIndirect nc nargs n)))))
+    ((TTailCallIndirect callee args n)
+      (let nc (k50RewriteCalls callee unit)
+        (let nargs (k50RewriteArgs args n unit)
+          (if (iand (icmpEq nc callee) (icmpEq nargs args))
+              t
+              (tTailCallIndirect nc nargs n)))))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      (let nb (k50RewriteCalls body unit)
+        (if (icmpEq nb body)
+            t
+            (tLambda lnp lnl line col params ret nb captures selfNp selfNl))))
+    (_ t)))
+
+(defn k50RewriteArgs ((args i64) (n i64) (unit i64)) i64
+  (k50RewriteArgsScan args n 0 unit))
+
+(defn k50RewriteArgsScan ((args i64) (n i64) (i i64) (unit i64)) i64
+  (if (icmpEq i n)
+      args
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (k50RewriteCalls a unit)
+          (if (icmpEq na a)
+              (k50RewriteArgsScan args n (iadd i 1) unit)
+              (let buf (malloc (imul n 8))
+                (let _ (k50CopyPrefix args buf 0 i)
+                  (let _ (storeI64 na (iadd buf (imul i 8)))
+                    (let _ (k50RewriteArgsInto args n (iadd i 1) buf unit)
+                      buf)))))))))
+
+(defn k50CopyPrefix ((src i64) (dst i64) (i i64) (end i64)) i64
+  (if (icmpEq i end)
+      0
+      (let _ (storeI64 (loadI64 (iadd src (imul i 8)))
+                       (iadd dst (imul i 8)))
+        (k50CopyPrefix src dst (iadd i 1) end))))
+
+(defn k50RewriteArgsInto ((args i64) (n i64) (i i64) (buf i64)
+                           (unit i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (k50RewriteCalls a unit)
+          (let _ (storeI64 na (iadd buf (imul i 8)))
+            (k50RewriteArgsInto args n (iadd i 1) buf unit))))))
+
+(defn k50RewriteCases ((cases i64) (n i64) (unit i64)) i64
+  (k50RewriteCasesScan cases n 0 unit))
+
+(defn k50RewriteCasesScan ((cases i64) (n i64) (i i64) (unit i64)) i64
+  (if (icmpEq i n)
+      cases
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (k50RewriteCalls body unit)
+            (if (icmpEq nb body)
+                (k50RewriteCasesScan cases n (iadd i 1) unit)
+                (let buf (malloc (imul n 8))
+                  (let _ (k50CopyPrefix cases buf 0 i)
+                    (let _ (storeI64 (caseCell (caseTag c) nb)
+                                     (iadd buf (imul i 8)))
+                      (let _ (k50RewriteCasesInto cases n (iadd i 1) buf unit)
+                        buf))))))))))
+
+(defn k50RewriteCasesInto ((cases i64) (n i64) (i i64) (buf i64)
+                            (unit i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (k50RewriteCalls body unit)
+            (let nc (if (icmpEq nb body) c (caseCell (caseTag c) nb))
+              (let _ (storeI64 nc (iadd buf (imul i 8)))
+                (k50RewriteCasesInto cases n (iadd i 1) buf unit))))))))
+
+
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------
 ;
 ; A loop-converted function emits:
@@ -3856,7 +4428,7 @@
 (defn emitFunction ((cw i64) (defnE i64) (unit i64) (vt i64)) i64
   (let np (defnEntryNp defnE)
     (let nl (defnEntryNl defnE)
-    (let body (defnEntryBody defnE)
+    (let body (k50RewriteCalls (defnEntryBody defnE) unit)
     (let captures (defnEntryCaptures defnE)
     (let takesClosure (defnEntryTakesClosure defnE)
     (let selfNp (defnEntrySelfNp defnE)
@@ -4021,6 +4593,13 @@
                                (iand (icmpEq litInfo 0) (icmpEq digitInfo 0)))))
                      (k49rRevLoopInfo body emitParams m np nl)
                      0)
+    (let numInfo (if (iand (icmpEq loopEligible 1)
+                           (iand (icmpEq fillInfo 0)
+                             (iand (icmpEq appendInfo 0)
+                               (iand (icmpEq litInfo 0)
+                                 (iand (icmpEq digitInfo 0) (icmpEq revInfo 0))))))
+                     (k50nNumParseLoopInfo body emitParams m np nl)
+                     0)
     (let cwf (if (icmpEq loopEligible 1)
                  (if (icmpNe fillInfo 0)
                      (k44EmitFillLoop cwe ctx emitParams m rawBuf widBuf body fillInfo)
@@ -4032,16 +4611,18 @@
                                  (k49dEmitDigitLoop cwe m rawBuf widBuf)
                                  (if (icmpNe revInfo 0)
                                      (k49rEmitRevLoop cwe m rawBuf widBuf)
-                                     (let (cwL hdr)   (cwFreshB cwe)
-                                       (let (cwL2 pBuf) (allocLoopVids cwL m)
-                                         (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
-                                           (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
-                                             (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
-                                               (let ctxL (ecWithLoop ctx hdr)
-                                                 (emitTail cwL4 envL ctxL body))))))))))))
+                                     (if (icmpNe numInfo 0)
+                                         (k50nEmitNumParseLoop cwe ctx rawBuf widBuf numInfo)
+                                         (let (cwL hdr)   (cwFreshB cwe)
+                                           (let (cwL2 pBuf) (allocLoopVids cwL m)
+                                             (let cwL3 (cwWriteInitialJump cwL2 hdr rawBuf widBuf m)
+                                               (let cwL4 (cwWriteLoopHeader cwL3 hdr pBuf m)
+                                                 (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                                                   (let ctxL (ecWithLoop ctx hdr)
+                                                     (emitTail cwL4 envL ctxL body)))))))))))))
                  (emitTail cwe env ctx body))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))))))
 
 
 

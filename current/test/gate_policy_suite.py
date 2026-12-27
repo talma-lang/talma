@@ -81,7 +81,7 @@ FAULTS = (
         t, "current/lib/cmp/loader.talma", "(defn mlReleaseStoredRecords ((ctx i64)) i64",
         "(defn mlReleaseStoredRecordX ((ctx i64)) i64")),
     ("compiler_benchmark_k37", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1535983", "1535984")),
+        t, "current/COMPILER_BENCHMARK.md", "1599409", "1599410")),
     ("docs_k38", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "loader allocation record release", "loader allocation record X")),
     ("findings_k38", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -94,7 +94,7 @@ FAULTS = (
     ("current_tier_k38", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
         t, "current/FREEZE_READINESS.md", "loader allocation record release", "loader allocation record X")),
     ("compiler_benchmark_k38", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
-        t, "current/COMPILER_BENCHMARK.md", "1535983", "1535984")),
+        t, "current/COMPILER_BENCHMARK.md", "1599409", "1599410")),
     ("multi_compile_k38", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
         t, "current/MULTI_COMPILE_BASELINE.md",
         "## talma_k38 loader allocation record release multi-compile baseline",
@@ -265,7 +265,7 @@ FAULTS = (
     ("gate_architecture_k47", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K47a", "K47X")),
     ("architecture_ledger_missing", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K49a |\n", "")),
+        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K50a |\n", "")),
     ("docs_k48", "DOCS POLICY FAIL:", lambda t: replace_text(
         t, "README.md", "no talma_k48 performance tier landed", "no talma_k48 performance X")),
     ("findings_k48", "FINDINGS POLICY FAIL:", lambda t: replace_text(
@@ -285,40 +285,40 @@ FAULTS = (
     ("gate_architecture_k48", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K48a", "K48X")),
     ("architecture_active_label", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "Active current-tier label: `K49a`",
-        "Active current-tier label: `K48a`")),
+        t, "current/GATE_ARCHITECTURE.md", "Active current-tier label: `K50a`",
+        "Active current-tier label: `K49a`")),
     ("architecture_layer2_stale", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "Step `K49a` certifies only `talma_k49`",
-        "Step `K48a` certifies only `talma_k48`")),
+        t, "current/GATE_ARCHITECTURE.md", "Step `K50a` certifies only `talma_k50`",
+        "Step `K49a` certifies only `talma_k49`")),
     ("architecture_ledger_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K49a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K47a` | R/H | manifest + K50a |",
         "| `K47a` | R/H | manifest + K47a |")),
     ("architecture_ledger_other_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K49a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
         "| `K1a` | R/H | manifest + K47a |")),
     ("architecture_prose_k47a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(82 file rows plus seed-chain link) with its one-to-one replacement `K49a`",
+        "(82 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
         "(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`")),
     ("architecture_ledger_k1a_k46a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K49a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
         "| `K1a` | R/H | manifest + K46a |")),
     ("architecture_prose_k46a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(82 file rows plus seed-chain link) with its one-to-one replacement `K49a`",
+        "(82 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
         "(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`")),
     ("architecture_ledger_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K49a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K50a |",
         "| `K48a` | R/H | manifest + K48a |")),
     ("architecture_ledger_other_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K49a |",
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
         "| `K1a` | R/H | manifest + K48a |")),
     ("architecture_prose_k48a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md",
-        "(91 file rows plus seed-chain link) with its one-to-one replacement `K49a`",
+        "(91 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
         "(91 file rows plus seed-chain link) with its one-to-one replacement `K48a`")),
     ("architecture_missing_k48a_row", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
-        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K49a |\n", "")),
+        t, "current/GATE_ARCHITECTURE.md", "| `K48a` | R/H | manifest + K50a |\n", "")),
     ("architecture_layer1_combined", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "`B-COMBINED-LOWERING`", "`B-OTHER`")),
     ("docs_k49", "DOCS POLICY FAIL:", lambda t: replace_text(
@@ -339,6 +339,38 @@ FAULTS = (
         t, "current/FREEZE_READINESS.md", "talma_k49", "talma_kX")),
     ("gate_architecture_k49", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
         t, "current/GATE_ARCHITECTURE.md", "K49a", "K49X")),
+    ("architecture_ledger_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K50a |",
+        "| `K49a` | R/H | manifest + K49a |")),
+    ("architecture_ledger_other_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K1a` | R/H | manifest + K50a |",
+        "| `K1a` | R/H | manifest + K49a |")),
+    ("architecture_prose_k49a", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md",
+        "(92 file rows plus seed-chain link) with its one-to-one replacement `K50a`",
+        "(92 file rows plus seed-chain link) with its one-to-one replacement `K49a`")),
+    ("architecture_missing_k49a_row", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "| `K49a` | R/H | manifest + K50a |\n", "")),
+    ("architecture_layer1_parse_loop", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "`B-PARSE-LOOP-LOWERING`", "`B-OTHER`")),
+    ("docs_k50", "DOCS POLICY FAIL:", lambda t: replace_text(
+        t, "README.md", "T-W3 parse-loop lowering", "T-W3 parse-loop X")),
+    ("findings_k50", "FINDINGS POLICY FAIL:", lambda t: replace_text(
+        t, "docs/FINDINGS.md", "jRec local literal-call specialization", "jRec local literal-call X")),
+    ("gate_cost_k50", "GATE COST POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_COST.md", "k50_no_timing_threshold", "k50_old")),
+    ("historical_k50", "HISTORICAL EVIDENCE POLICY FAIL:", lambda t: replace_text(
+        t, "current/OWNERSHIP_RELEASE.md", "T-W3 parse-loop lowering", "T-W3 parse-loop X")),
+    ("compiler_benchmark_k50", "COMPILER BENCHMARK POLICY FAIL:", lambda t: replace_text(
+        t, "docs/PERFORMANCE_PROGRESS.md", "T-W3 parse-loop lowering", "T-W3 parse-loop X")),
+    ("multi_compile_k50", "MULTI_COMPILE POLICY FAIL:", lambda t: replace_text(
+        t, "current/MULTI_COMPILE_BASELINE.md", "jNumGo strength reduction", "jNumGo strength X")),
+    ("root_k50", "ROOT HYGIENE FAIL:", lambda t: replace_text(
+        t, "README.md", "talma_k50", "talma_kX")),
+    ("current_tier_k50", "CURRENT TIER POLICY FAIL:", lambda t: replace_text(
+        t, "current/FREEZE_READINESS.md", "talma_k50", "talma_kX")),
+    ("gate_architecture_k50", "GATE ARCHITECTURE POLICY FAIL:", lambda t: replace_text(
+        t, "current/GATE_ARCHITECTURE.md", "K50a", "K50X")),
     ("manifest", "FROZEN HISTORY AUDIT FAIL: tier_count", lambda t: mutate_manifest_count(t)),
     ("manifest_generator", "FROZEN HISTORY MANIFEST FAIL:", lambda t: mutate_manifest_count(t)),
 )
@@ -655,6 +687,20 @@ def faults(root):
                 "root_k49": "tools/root_hygiene.py",
                 "current_tier_k49": "current/test/current_tier_policy.py",
                 "gate_architecture_k49": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_k49a": "current/test/gate_architecture_policy.py",
+                "architecture_ledger_other_k49a": "current/test/gate_architecture_policy.py",
+                "architecture_prose_k49a": "current/test/gate_architecture_policy.py",
+                "architecture_missing_k49a_row": "current/test/gate_architecture_policy.py",
+                "architecture_layer1_parse_loop": "current/test/gate_architecture_policy.py",
+                "docs_k50": "current/test/docs_policy.py",
+                "findings_k50": "current/test/findings_policy.py",
+                "gate_cost_k50": "current/test/gate_cost_policy.py",
+                "historical_k50": "current/test/historical_evidence_policy.py",
+                "compiler_benchmark_k50": "current/test/compiler_benchmark_policy.py",
+                "multi_compile_k50": "current/test/multi_compile_policy.py",
+                "root_k50": "tools/root_hygiene.py",
+                "current_tier_k50": "current/test/current_tier_policy.py",
+                "gate_architecture_k50": "current/test/gate_architecture_policy.py",
                 "manifest": "current/test/frozen_history_audit.py",
                 "manifest_generator": "current/test/build_frozen_history_manifest.py",
             }[name]

@@ -35,15 +35,15 @@ WORKLOAD_SRC_REL = "benchmarks/workloads/json_filter/json_filter.talma"
 STDLIB_REL = "stdlib/lib"
 PARENT_SEED_SIZE = 1439400
 PARENT_SEED_SHA = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35"
-CHILD_SEED_SIZE = 1535983
-CHILD_SEED_SHA = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641"
-EMIT_SHA = "bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991"
+CHILD_SEED_SIZE = 1599409
+CHILD_SEED_SHA = "8ee54a4c00caef808a3ab0c74f4e2610a63ef7fe607e3f04ea0a833da5ff7d3b"
+EMIT_SHA = "367b7c89bbbfeb7fde653bdd08165995b1d3af6d7473169e3f9f4e9c3dc4ee28"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 30934
-EXPECTED_CHILD_CLIF_BYTES = 38712
+EXPECTED_CHILD_CLIF_BYTES = 53486
 EXPECTED_PARENT_JEXPECT_BYTES = 764
-EXPECTED_CHILD_JEXPECT_BYTES = 3058
-EXPECTED_TEXT_DELTA = 1288
+EXPECTED_CHILD_JEXPECT_BYTES = 5848
+EXPECTED_TEXT_DELTA = 2592
 PARITY_SIZES = (100000, 400000, 1600000)
 EXPECTED_OUTPUTS = {
     100000: b"9100 8082\n",
@@ -295,7 +295,7 @@ def extract_function(clif_text, func_name):
 
 
 def check_unrolled_match(clif_text, func_name="jExpect"):
-    """Return diagnostics; empty when the 8-lane literal-match shape is present."""
+    """Return diagnostics; empty when the 16-lane literal-match shape is present."""
     diags = []
     try:
         func = extract_function(clif_text, func_name)
@@ -303,24 +303,25 @@ def check_unrolled_match(clif_text, func_name="jExpect"):
         return [str(exc)]
     loads = re.findall(r"(?:u?load\.i8|uload8\.i64) v\d+(\+\d+)?", func)
     offsets = sorted(int(m) if m else 0 for m in loads)
-    if len(loads) != 16:
+    if len(loads) != 32:
         diags.append(
-            f"{func_name} unroll byte loads={len(loads)} expected 16"
+            f"{func_name} unroll byte loads={len(loads)} expected 32"
         )
-    if offsets != [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]:
+    expected_offsets = [v for v in range(16) for _ in range(2)]
+    if offsets != expected_offsets:
         diags.append(
-            f"{func_name} byte load offsets={offsets} expected 0..7 twice"
+            f"{func_name} byte load offsets={offsets} expected 0..15 twice"
         )
     if re.search(r"\b(?:load\.i16|load\.i32|load\.i64|load\.ptr|loadI8|loadI32|loadI64)\b", func):
         diags.append(f"{func_name} contains word-size load")
     returns = re.findall(r"\breturn v\d+\b", func)
-    if len(returns) != 9:
-        diags.append(f"{func_name} returns={len(returns)} expected 9")
+    if len(returns) != 17:
+        diags.append(f"{func_name} returns={len(returns)} expected 17")
     blocks = len(re.findall(r"^block\d+\b", func, re.M))
-    if blocks != 27:
-        diags.append(f"{func_name} block count={blocks} expected 27")
-    if "iconst.i64 8" not in func:
-        diags.append(f"{func_name} missing stride constant 8")
+    if blocks != 51:
+        diags.append(f"{func_name} block count={blocks} expected 51")
+    if "iconst.i64 16" not in func:
+        diags.append(f"{func_name} missing stride constant 16")
     if not re.search(r"jump block1\(v\d+, v\d+, v\d+, v\d+\)", func):
         diags.append(f"{func_name} missing four-argument loop back edge")
     if "store." in func:
@@ -356,8 +357,8 @@ def mutate_emit_text(text, name):
     if name == "wrong_stride":
         return replace_once(
             text,
-            "    (let (cw2 c8) (cwiIconst cw1 8)",
-            "    (let (cw2 c8) (cwiIconst cw1 9)",
+            "    (let (cw2 c16) (cwiIconst cw1 16)",
+            "    (let (cw2 c16) (cwiIconst cw1 17)",
             "wrong_stride",
         )
     raise ParseLoweringError(f"unknown fault mutation {name}")
@@ -570,7 +571,7 @@ def build_report(root, scratch):
         f"TEXT json_filter parent_text_bytes={parent_text_bytes} "
         f"child_text_bytes={child_text_bytes} "
         f"delta={child_text_bytes - parent_text_bytes}",
-        "POSITIVE jExpect invariant=ok unroll=8 byte_loads=16 word_loads=0 exits=8",
+        "POSITIVE jExpect invariant=ok unroll=16 byte_loads=32 word_loads=0 exits=16",
         f"BEFORE parent=old_shape result=failed-as-expected diagnostic={before_diags[0]}",
         *parity_lines,
         "MATCH_PROBE cases=21 cmp=ok expected=ok empty=ok one=ok seven=ok "
@@ -589,8 +590,8 @@ def build_report(root, scratch):
 
 REQUIRED_TOKENS = (
     "K47 T-W3 PARSE-LOWERING OK: tier=talma_k47 experiment=T-W3",
-    "POSITIVE jExpect invariant=ok unroll=8 byte_loads=16 word_loads=0 exits=8",
-    "BEFORE parent=old_shape result=failed-as-expected diagnostic=jExpect unroll byte loads=2 expected 16",
+    "POSITIVE jExpect invariant=ok unroll=16 byte_loads=32 word_loads=0 exits=16",
+    "BEFORE parent=old_shape result=failed-as-expected diagnostic=jExpect unroll byte loads=2 expected 32",
     "MATCH_PROBE cases=21 cmp=ok expected=ok empty=ok one=ok seven=ok eight=ok nine=ok sixteen=ok long=ok mismatch_lanes=8 alias=3 highbit=2 terminator=ok",
     "GUARD fallback_shape=unchanged cmp=ok matchFallback=old_shape",
     "FAULT_COMPILER name=disabled result=failed-as-expected",
