@@ -1367,6 +1367,15 @@ K50_CORE_TOKENS = (
     'docs/TOOL_LANGUAGE_PLAN.md',
     'BENCHMARKS.md',
     'README.md',
+    'Root-cause experiment and STOP record',
+    'byte-identical compiler-source CLIF',
+    '1,567,553',
+    '332,055',
+    '1,599,409',
+    '338,983',
+    '+1.146%',
+    '+0.348%',
+    'STOP: no bounded precondition or emission change',
 )
 
 K48_RECORD_TOKENS = K48_CORE_TOKENS
