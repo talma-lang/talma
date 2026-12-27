@@ -1,0 +1,1034 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(use "cmp/names")
+(use "cmp/data")
+(export elaborate)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+; Parse a type-annotation Surface form, or die. Returns a Type
+; value: (Prim <CoreType>) for primitives, (DataType np nl) for
+; named (data ...) types, or (FnType params nParams ret conv)
+; for function types declared via the (FnType ...) surface form.
+;
+; T9 surface extension per PROPOSAL §10: any identifier matching
+; a parent-type name in vt is a valid type. The DataType return
+; path was unexercised by T8's source — T8 declares everything
+; as primitives — and became load-bearing at T10b2b's parameter
+; migrations.
+;
+; T12 surface extension per PROPOSAL §13 P1: an SList whose head
+; is `FnType` declares a function type. Form:
+;   (FnType (<paramType>...) <retType>)
+; The conv is hardcoded to (ccTail) — extern-conv FnType is a
+; future-tier extension. tEqFnType already compares conv tags
+; structurally (line 2480), so future ccSysv FnType values
+; type-check correctly the moment the parser produces them.
+;
+; Dispatch: SIdent input → primitive or DataType lookup; SList
+; input → FnType form (or die on malformed).
+(defn parseType ((s Surface) (vt i64)) i64
+  (if (icmpEq (sTag s) (tagSList))
+      (parseFnTypeForm s vt)
+      (parseTypeIdent s vt)))
+
+
+(defn parseTypeIdent ((s Surface) (vt i64)) i64
+  (if (icmpNe (sTag s) (tagSIdent))
+      (lexDie (sLine s) (sCol s) (addrOf errUnknownType))
+  (if (sidentEqCstr s (addrOf tyI8Name))   (prim (byte))
+  (if (sidentEqCstr s (addrOf tyI32Name))  (prim (int))
+  (if (sidentEqCstr s (addrOf tyI64Name))  (prim (long))
+  (if (sidentEqCstr s (addrOf tyPtrName))  (prim (ptr))
+  (if (sidentEqCstr s (addrOf tyNorName))  (prim (noreturn))
+  (if (sidentEqCstr s (addrOf tyStringName)) (prim (string))
+  (if (sidentEqCstr s (addrOf tyStringViewName)) (prim (stringView))
+      (let entry (vtFindParent vt (sIdentPtr s) (sIdentLen s))
+        (if (icmpNe entry 0)
+            (dataType (sIdentPtr s) (sIdentLen s))
+            (lexDie (sLine s) (sCol s) (addrOf errUnknownType)))))))))))))
+
+
+; T12 PROPOSAL §13: FnType surface form parser.
+; (FnType (<paramType>...) <retType>) — head must be the kwFnType
+; identifier; arity is 3; param-types slot is an SList whose
+; items each parseType recursively; ret is parsed recursively.
+(defn parseFnTypeForm ((s Surface) (vt i64)) i64
+  (if (icmpEq (sListCount s) 0)
+      (lexDie (sLine s) (sCol s) (addrOf errUnknownType))
+      (let head (loadI64 (sListItems s))
+        (if (icmpEq (sidentEqCstr head (addrOf kwFnType)) 0)
+            (lexDie (sLine s) (sCol s) (addrOf errUnknownType))
+            (if (icmpNe (sListCount s) 3)
+                (lexDie (sLine s) (sCol s) (addrOf errFnTypeArity))
+                (let paramSlot (formItem s 1)
+                  (if (icmpNe (sTag paramSlot) (tagSList))
+                      (lexDie (sLine paramSlot) (sCol paramSlot)
+                                (addrOf errFnTypeShape))
+                      (let nParams (sListCount paramSlot)
+                        (let buf (malloc (imul nParams 8))
+                          (let _ (parseFnTypeParamsGo
+                                    (sListItems paramSlot) nParams 0 buf vt)
+                            (let ret (parseType (formItem s 2) vt)
+                              (fnType buf nParams ret (ccTail)))))))))))))
+
+
+(defn parseFnTypeParamsGo ((items i64) (n i64) (i i64) (buf i64) (vt i64)) i64
+  (if (icmpEq i n)
+      0
+      (let item (loadI64 (iadd items (imul i 8)))
+        (let ty (parseType item vt)
+          (let _ (storeI64 ty (iadd buf (imul i 8)))
+            (parseFnTypeParamsGo items n (iadd i 1) buf vt))))))
+
+
+; --- Scope (cons-list of names; T1 only tracks names, not values) --------
+;
+; A scope cell is (next-or-0, name-ptr, name-len). The empty scope is 0.
+; Branches of an if can extend the same parent independently -- pure data,
+; no shared mutation.
+
+(defn scopeEmpty () i64 0)
+
+
+(defn scopeExtend ((parent i64) (np i64) (nl i64)) i64
+  (tuple parent np nl))
+
+
+(defn scopeContains ((s i64) (np i64) (nl i64)) i64
+  (if (icmpEq s 0)
+      0
+      (if (sliceEq np nl (getField s 1) (getField s 2))
+          1
+          (scopeContains (getField s 0) np nl))))
+
+
+; --- Pass 1: header collection -------------------------------------------
+
+; Parse a (param-list) Surface form into a list of Param 3-tuples.
+; Rejects duplicate param names. Returns the list.
+(defn parseParams ((sl Surface) (vt i64)) i64
+  (if (icmpNe (sTag sl) (tagSList))
+      (lexDie (sLine sl) (sCol sl) (addrOf errBadParam))
+      (parseParamsGo (sListItems sl) (sListCount sl) 0 (listNew 4) vt)))
+
+
+(defn parseParamsGo ((items i64) (n i64) (i i64) (acc i64) (vt i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let item (loadI64 (iadd items (imul i 8)))
+        (parseParamsGo items n (iadd i 1)
+                         (listPush acc (parseOneParam item acc vt))
+                         vt))))
+
+
+(defn parseOneParam ((item Surface) (seen i64) (vt i64)) i64
+  (if (icmpNe (sTag item) (tagSList))
+      (lexDie (sLine item) (sCol item) (addrOf errBadParam))
+      (if (icmpNe (sListCount item) 2)
+          (lexDie (sLine item) (sCol item) (addrOf errBadParam))
+          (let it (sListItems item)
+            (let nameE (expectIdent (loadI64 it))
+              ; T12: typeE is no longer expectIdent'd — parseType now
+              ; dispatches on tag (SIdent → primitive/DataType, SList →
+              ; FnType form per PROPOSAL §13).
+              (let typeE (loadI64 (iadd it 8))
+                (let _ (checkNoDupParam seen nameE)
+                  (let ty (parseType typeE vt)
+                    ; T9 noreturn-as-param check on Type-wrapped value.
+                    ; ty is (Prim ...) for primitives, (DataType ...) for
+                    ; named types, or (FnType ...) for function types
+                    ; (T12); only Prim with noreturn is rejected (DataType
+                    ; and FnType params are legal).
+                    ;
+                    ; T15 short-circuit form: nested if instead of (iand A B)
+                    ; so primKind isn't called on a non-Prim ty (DataType /
+                    ; FnType have different layouts at slot 1). Same hazard
+                    ; pattern as tIsLong / tIsNoreturn (line 3073/3078) —
+                    ; pre-existing latent bug; RC made it live.
+                    (if (icmpEq (tagOf ty) (tagPrim))
+                        (if (icmpEq (tagOf (primKind ty)) (tagNoreturn))
+                            (lexDie (sLine typeE) (sCol typeE)
+                                    (addrOf errBadParamType))
+                            (param (sIdentPtr nameE) (sIdentLen nameE) ty))
+                        (param (sIdentPtr nameE) (sIdentLen nameE) ty))))))))))
+
+
+(defn checkNoDupParam ((seen i64) (nameE Surface)) i64
+  (checkNoDupParamGo seen nameE 0 (listLen seen)))
+
+
+(defn checkNoDupParamGo ((seen i64) (nameE Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let p (listGet seen i)
+        (if (sliceEq (sIdentPtr nameE) (sIdentLen nameE)
+                      (pNp p) (pNl p))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errDupParam))
+            (checkNoDupParamGo seen nameE (iadd i 1) n)))))
+
+
+(defn collectExtern ((form Surface) (fnTbl i64) (vt i64)) i64
+  (if (icmpNe (sListCount form) 4)
+      (lexDie (sLine form) (sCol form) (addrOf errExternArity))
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSString))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errNameString))
+            (let np (sStringPtr nameE)
+              (let nl (sStringLen nameE)
+                (if (fnKnown fnTbl np nl)
+                    (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
+                    (let params (parseParams (formItem form 2) vt)
+                      (let ret (parseType (formItem form 3) vt)
+                        (listPush fnTbl (fnEntry np nl
+                                            (fnSig params ret (ccSysv))
+                                            1)))))))))))
+
+
+(defn collectExternData ((form Surface) (dataTbl i64) (vt i64)) i64
+  (if (icmpNe (sListCount form) 3)
+      (lexDie (sLine form) (sCol form) (addrOf errEdataArity))
+      (let nameE (formItem form 1)
+        (if (icmpNe (sTag nameE) (tagSString))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errNameString))
+            (let np (sStringPtr nameE)
+              (let nl (sStringLen nameE)
+                (let _ (parseType (formItem form 2) vt)
+                  (if (dataKnown dataTbl np nl)
+                      (lexDie (sLine nameE) (sCol nameE) (addrOf errDupData))
+                      (listPush dataTbl (dataEntry np nl 0 0 1))))))))))
+
+
+(defn collectData ((form Surface) (dataTbl i64)) i64
+  (if (icmpNe (sListCount form) 3)
+      (lexDie (sLine form) (sCol form) (addrOf errDataArity))
+      (let nameE (expectIdent (formItem form 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (dataKnown dataTbl np nl)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errDupData))
+                (let payload (formItem form 2)
+                  (collectDataWithPayload np nl payload dataTbl))))))))
+
+
+(defn collectDataWithPayload ((np i64) (nl i64) (payload Surface) (dataTbl i64)) i64
+  (if (icmpEq (sTag payload) (tagSString))
+      (listPush dataTbl
+        (dataEntry np nl (sStringPtr payload) (sStringLen payload) 0))
+      (if (icmpEq (sTag payload) (tagSByteList))
+          (listPush dataTbl
+            (dataEntry np nl (sByteListPtr payload) (sByteListLen payload) 0))
+          (lexDie (sLine payload) (sCol payload)
+                   (addrOf errDataPayload)))))
+
+
+(defn collectDefnSig ((form Surface) (fnTbl i64) (vt i64)) i64
+  (if (icmpNe (sListCount form) 5)
+      (lexDie (sLine form) (sCol form) (addrOf errDefnArity))
+      (let nameE (expectIdent (formItem form 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (fnKnown fnTbl np nl)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
+                (let params (parseParams (formItem form 2) vt)
+                  (let ret (parseType (formItem form 3) vt)
+                    (listPush fnTbl (fnEntry np nl
+                                        (fnSig params ret (defnConv np nl))
+                                        0))))))))))
+
+
+; Walk the top-level form, dispatch on the head keyword. Returns updated
+; (fn-tbl, data-tbl) as a 2-tuple. T9: vt threaded for the parseType
+; surface extension.
+(defn collectHeader ((form Surface) (fnTbl i64) (dataTbl i64) (vt i64)) i64
+  (if (icmpNe (sTag form) (tagSList))
+      (lexDie (sLine form) (sCol form) (addrOf errEmptyForm))
+      (if (icmpEq (sListCount form) 0)
+          (lexDie (sLine form) (sCol form) (addrOf errEmptyForm))
+          (collectHeaderGo form fnTbl dataTbl vt))))
+
+
+(defn collectHeaderGo ((form Surface) (fnTbl i64) (dataTbl i64) (vt i64)) i64
+  (let head (formItem form 0)
+    (if (icmpNe (sTag head) (tagSIdent))
+        (lexDie (sLine head) (sCol head) (addrOf errBadKeyword))
+        (if (sidentEqCstr head (addrOf kwExtern))
+            (tuple (collectExtern form fnTbl vt) dataTbl)
+            (if (sidentEqCstr head (addrOf kwExternD))
+                (tuple fnTbl (collectExternData form dataTbl vt))
+                (if (sidentEqCstr head (addrOf kwBytes))
+                    (tuple fnTbl (collectData form dataTbl))
+                    (if (sidentEqCstr head (addrOf kwDefn))
+                        (tuple (collectDefnSig form fnTbl vt) dataTbl)
+                        (lexDie (sLine head) (sCol head)
+                                 (addrOf errUnknownForm)))))))))
+
+
+; --- Pass 2: body elaboration --------------------------------------------
+
+; Make a scope from a Param list -- chains scope cells together.
+(defn scopeFromParams ((params i64)) i64
+  (scopeFromParamsGo params 0 (listLen params) (scopeEmpty)))
+
+
+(defn scopeFromParamsGo ((params i64) (i i64) (n i64) (sc i64)) i64
+  (if (icmpEq i n)
+      sc
+      (let p (listGet params i)
+        (scopeFromParamsGo params (iadd i 1) n
+                              (scopeExtend sc (pNp p) (pNl p))))))
+
+
+; The expression elaborator. `cur-conv` is the calling convention of the
+; defn currently being elaborated; `tail` is whether this expression
+; sits in tail position. Returns a Term tuple.
+; Default branch is SList: must classify by its head identifier.
+(defn elabExpr ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (match s
+    ((SInt _ _ value)         (tLitInt value))
+    ((SIdent _ _ _ _)         (elabVar s sc))
+    ((SString line col _ _)   (lexDie line col (addrOf errStringPos)))
+    ((SByteList line col _ _) (lexDie line col (addrOf errBytesPos)))
+    ((SList _ _ _ _)          (elabForm s sc fns data vt curConv tail))
+    ; Mandatory _ per T7 §2b; structurally unreachable because every
+    ; Surface variant is enumerated above. Forwards to elabForm, which
+    ; would die with its own diagnostic on a malformed Surface node.
+    (_                        (elabForm s sc fns data vt curConv tail))))
+
+
+(defn elabVar ((s Surface) (sc i64)) i64
+  (if (icmpEq (scopeContains sc (sIdentPtr s) (sIdentLen s)) 0)
+      (lexDie (sLine s) (sCol s) (addrOf errUnbound))
+      (tVar (sIdentPtr s) (sIdentLen s))))
+
+
+(defn elabForm ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (icmpEq (sListCount s) 0)
+      (lexDie (sLine s) (sCol s) (addrOf errEmptyList))
+      (let head (formItem s 0)
+        (if (icmpNe (sTag head) (tagSIdent))
+            (lexDie (sLine head) (sCol head) (addrOf errNotHead))
+            (elabFormGo s head sc fns data vt curConv tail)))))
+
+
+(defn elabFormGo ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (sidentEqCstr head (addrOf kwLet))
+      (elabLet s sc fns data vt curConv tail)
+  (if (sidentEqCstr head (addrOf kwIf))
+      (elabIf s sc fns data vt curConv tail)
+  (if (sidentEqCstr head (addrOf kwSwitch))
+      (elabSwitch s sc fns data vt curConv tail)
+  (if (sidentEqCstr head (addrOf kwMatch))
+      (elabMatch s sc fns data vt curConv tail)
+  (if (sidentEqCstr head (addrOf kwTuple))
+      (elabTuple s sc fns data vt curConv)
+  (if (sidentEqCstr head (addrOf kwGetfield))
+      (elabGetfield s sc fns data vt curConv)
+  (if (sidentEqCstr head (addrOf kwAddrof))
+      (elabAddrof s data)
+  (if (sidentEqCstr head (addrOf kwFn))
+      (elabLambda s sc fns data vt)
+  (if (sidentEqCstr head (addrOf kwFnRec))
+      (elabLambdaRec s sc fns data vt)
+  (if (isBuiltin (sIdentPtr head) (sIdentLen head))
+      (elabBuiltin s head sc fns data vt curConv)
+      (elabCall s head sc fns data vt curConv tail))))))))))))
+
+
+; Mint a position-derived temporary name "__t-<line>-<col>" as a (ptr,len)
+; slice. Two destructuring lets cannot share a position, so the names are
+; collision-free with each other; the "__"-prefix avoids collision with
+; user identifiers (T1 forbids leading underscores in is-ident-start).
+(defn gensymName ((line i64) (col i64)) i64
+  (let b0 (bufNew 16)
+    (let b1 (bufPushCstr b0 (addrOf gensymPrefix))
+      (let b2 (bufPushDec b1 line)
+        (let b3 (bufPush b2 45)              ; '-'
+          (let b4 (bufPushDec b3 col)
+            (tuple (bufData b4) (bufLen b4))))))))
+
+
+; T12: mint a lambda-lifted name "__lambda-<line>-<col>" as
+; (ptr,len). Distinct prefix from gensymName so destructuring
+; temporaries (which never reach programFns) and lambda-lifted
+; defn names (which do) cannot collide at the fn-table level.
+; Two lambdas at the same source position is structurally
+; impossible; the (line,col) is the lambda's surface position
+; in the source file.
+(defn lambdaName ((line i64) (col i64)) i64
+  (let b0 (bufNew 24)
+    (let b1 (bufPushCstr b0 (addrOf lambdaPrefix))
+      (let b2 (bufPushDec b1 line)
+        (let b3 (bufPush b2 45)              ; '-'
+          (let b4 (bufPushDec b3 col)
+            (tuple (bufData b4) (bufLen b4))))))))
+
+
+; T12 PROPOSAL §1, §3, §5: elaborate `(fn (params) ret-type body)`
+; into a TLambda Term carrying the gensym'd lifted name, the
+; param list, the declared return type, and the body Term.
+;
+; Per N1 (no-capture): the body elaborates against ONLY the
+; lambda's parameters as scope — the enclosing scope `sc` is
+; deliberately discarded. T13 will remove the discard once
+; capture lands.
+;
+; The body's tail flag is 1 (the body's tail-position calls
+; lower to TTailCall in the lifted defn, just like any other
+; defn body). curConv is (ccTail) — every lambda is internal-
+; only; never extern, never main.
+;
+; The lifted defn isn't registered into programFns / programDefns
+; here — the lift pre-pass `liftLambdas` between elaborate and
+; typeCheck handles that. elabLambda is pure (returns a Term).
+;
+; T13: bodySc layers the lambda's params on top of the
+; enclosing sc (rather than discarding sc as T12 did under
+; N1). Free-variable references in the body resolve against
+; the enclosing scope; capture analysis happens in
+; captureRewriteDefns between elab and lift, populating the
+; TLambda's captures field with each captured name's
+; (np, nl, type) 3-tuple. The captures field is initialized
+; empty here; captureRewriteDefns rewrites it.
+;
+; Arity gate: (fn (params) ret-type body) has 4 items including
+; the head. Three operand slots: param-list (SList), ret-type
+; (Surface — primitive, named, or FnType form), body (Surface).
+(defn elabLambda ((s Surface) (sc i64) (fns i64) (data i64) (vt i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errFnArity))
+      (let params (parseParams (formItem s 1) vt)
+        (let ret (parseType (formItem s 2) vt)
+          ; T13: extend sc with params via scopeFromParamsGo's
+          ; initial-sc accumulator. Was T12's (scopeFromParams
+          ; params) which discarded sc.
+          (let bodySc (scopeFromParamsGo params 0 (listLen params) sc)
+            (let body (elabExpr (formItem s 3) bodySc fns data vt (ccTail) 1)
+              (let (lnp lnl) (lambdaName (sLine s) (sCol s))
+                ; T13: captures field initialized to an empty list;
+                ; captureRewriteDefns populates it before liftLambdas.
+                ; T14a: selfNp/selfNl = 0/0 for the simple-lambda
+                ; case (no self-name binding).
+                (tLambda lnp lnl (sLine s) (sCol s) params ret body
+                          (listNew 4) 0 0))))))))
+
+
+; T14a PROPOSAL §3 L1.a + §4: elaborate `(fn-rec name (params)
+; ret-type body)` into a TLambda Term carrying selfNp/selfNl
+; from the SIdent at item 1. Otherwise structurally identical
+; to elabLambda (same params/ret/body slots, same lifted-name
+; gensym). bodySc layers the lambda's params PLUS the self-name
+; on top of the enclosing sc — the body's free-variable
+; analysis (in captureRewriteDefns) treats the self-name as
+; bound (not captured) because crwTerm's TLambda arm seeds
+; tEnv with the self-name → ownFnType before walking the body.
+;
+; Arity gate: (fn-rec name (params) ret-type body) has 5 items
+; including the head — one more than (fn ...). Item 1 is the
+; self-name SIdent.
+(defn elabLambdaRec ((s Surface) (sc i64) (fns i64) (data i64) (vt i64)) i64
+  (if (icmpNe (sListCount s) 5)
+      (lexDie (sLine s) (sCol s) (addrOf errFnRecArity))
+      (let nameE (formItem s 1)
+        (if (icmpNe (sTag nameE) (tagSIdent))
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errFnRecName))
+            (let snp (sIdentPtr nameE)
+              (let snl (sIdentLen nameE)
+                (let params (parseParams (formItem s 2) vt)
+                  (let ret (parseType (formItem s 3) vt)
+                    ; bodySc extends with both params and the self-name
+                    ; so TVar reads in the body resolve at elab time.
+                    ; capture analysis (crwTerm's TLambda arm) seeds
+                    ; tEnv with the self-name → ownFnType so the body
+                    ; walker doesn't record it as a capture.
+                    (let scWithParams (scopeFromParamsGo params 0 (listLen params) sc)
+                      (let bodySc (scopeExtend scWithParams snp snl)
+                        (let body (elabExpr (formItem s 4) bodySc fns data vt (ccTail) 1)
+                          (let (lnp lnl) (lambdaName (sLine s) (sCol s))
+                            ; captures empty here; selfNp/selfNl carry
+                            ; the source-level self-binding name.
+                            (tLambda lnp lnl (sLine s) (sCol s) params ret body
+                                      (listNew 4) snp snl)))))))))))))
+
+
+; Desugar `(let (b0 b1 ... bN-1) value body)` into a TLet chain:
+;   TLet __t value
+;     TLet b0 (TGetField __t 0)
+;       TLet b1 (TGetField __t 1)
+;         ...
+;           TLet bN-1 (TGetField __t N-1) <elab body in extended scope>
+;
+; binders is the SList of binder SIdents; n is its count.
+(defn elabDestructureLet ((s Surface) (binders Surface) (n i64) (valTerm Term)
+                            (sc i64) (fns i64) (data i64) (vt i64)
+                            (curConv CallConv) (tail i64)) i64
+  (let (tnp tnl) (gensymName (sLine s) (sCol s))
+    (let sc1 (scopeExtend sc tnp tnl)
+      ; Validate every binder is an SIdent and add to scope.
+      (let sc2 (destructScopeExtend binders n 0 sc1)
+        (let body (elabExpr (formItem s 3) sc2 fns data vt curConv tail)
+          (tLet tnp tnl valTerm
+            (buildDestructBinds binders n 0 tnp tnl body)))))))
+
+
+; Walk binders; check each is an SIdent; extend scope. Returns extended scope.
+(defn destructScopeExtend ((binders Surface) (n i64) (i i64) (sc i64)) i64
+  (if (icmpEq i n)
+      sc
+      (let it (loadI64 (iadd (sListItems binders) (imul i 8)))
+        (if (icmpNe (sTag it) (tagSIdent))
+            (lexDie (sLine it) (sCol it) (addrOf errLetBinder))
+            (destructScopeExtend binders n (iadd i 1)
+                                   (scopeExtend sc (sIdentPtr it) (sIdentLen it)))))))
+
+
+; Fold from the right: innermost expression is `body`, wrap each binder
+; outward as (TLet bi (TGetField __t i) <inner>).
+(defn buildDestructBinds ((binders Surface) (n i64) (i i64) (tnp i64) (tnl i64) (inner Term)) i64
+  (if (icmpEq i n)
+      inner
+      ; Build the rest first (right-to-left fold, but recursion is left-to-
+      ; right with body composed from the inside out -- equivalent).
+      (let rest (buildDestructBinds binders n (iadd i 1) tnp tnl inner)
+        (let it (loadI64 (iadd (sListItems binders) (imul i 8)))
+          (tLet (sIdentPtr it) (sIdentLen it)
+                 (tGetField (tVar tnp tnl) i)
+                 rest)))))
+
+
+(defn elabLet ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errLetArity))
+      (let binderE (formItem s 1)
+        (let val (elabExpr (formItem s 2) sc fns data vt curConv 0)
+          (if (icmpEq (sTag binderE) (tagSIdent))
+              ; Single-name path (unchanged from T2).
+              (let np (sIdentPtr binderE)
+                (let nl (sIdentLen binderE)
+                  (let body (elabExpr (formItem s 3)
+                                       (scopeExtend sc np nl)
+                                       fns data vt curConv tail)
+                    (tLet np nl val body))))
+              ; Destructuring path.
+              (if (icmpNe (sTag binderE) (tagSList))
+                  (lexDie (sLine binderE) (sCol binderE) (addrOf errLetBinder))
+                  (let n (sListCount binderE)
+                    (if (icmpEq n 0)
+                        (lexDie (sLine binderE) (sCol binderE) (addrOf errLetEmpty))
+                        (elabDestructureLet s binderE n val sc fns data vt curConv tail)))))))))
+
+
+(defn elabIf ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errIfArity))
+      (let cond  (elabExpr (formItem s 1) sc fns data vt curConv 0)
+        (let thenB (elabExpr (formItem s 2) sc fns data vt curConv tail)
+          (let elseB (elabExpr (formItem s 3) sc fns data vt curConv tail)
+            (tIf cond thenB elseB))))))
+
+
+(defn elabSwitch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (icmpNe (sListCount s) 4)
+      (lexDie (sLine s) (sCol s) (addrOf errSwitchArity))
+      (let scr (elabExpr (formItem s 1) sc fns data vt curConv 0)
+        (let casesE (formItem s 2)
+          (if (icmpNe (sTag casesE) (tagSList))
+              (lexDie (sLine casesE) (sCol casesE) (addrOf errCasesList))
+              (let cases (elabCases (sListItems casesE) (sListCount casesE)
+                                     sc fns data vt curConv tail
+                                     (listNew 4))
+                (let def (elabExpr (formItem s 3) sc fns data vt curConv tail)
+                  (tSwitch scr (listData cases) (listLen cases) def))))))))
+
+
+(defn elabCases ((items i64) (n i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64)) i64
+  (elabCasesGo items n 0 sc fns data vt curConv tail acc))
+
+
+(defn elabCasesGo ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let caseE (loadI64 (iadd items (imul i 8)))
+        (let cell (elabOneCase caseE sc fns data vt curConv tail acc)
+          (elabCasesGo items n (iadd i 1) sc fns data vt curConv tail
+                         (listPush acc cell))))))
+
+
+(defn elabOneCase ((caseE Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64) (seen i64)) i64
+  (if (icmpNe (sTag caseE) (tagSList))
+      (lexDie (sLine caseE) (sCol caseE) (addrOf errCaseShape))
+      (if (icmpNe (sListCount caseE) 2)
+          (lexDie (sLine caseE) (sCol caseE) (addrOf errCaseShape))
+          (let tagE (loadI64 (sListItems caseE))
+            (if (icmpNe (sTag tagE) (tagSInt))
+                (lexDie (sLine tagE) (sCol tagE) (addrOf errCaseTagInt))
+                (let v (sIntValue tagE)
+                  (let _ (checkNoDupTag seen v tagE)
+                    (let body (elabExpr (loadI64 (iadd (sListItems caseE) 8))
+                                         sc fns data vt curConv tail)
+                      (caseCell v body)))))))))
+
+
+(defn checkNoDupTag ((seen i64) (v i64) (tagE Surface)) i64
+  (checkNoDupTagGo seen v tagE 0 (listLen seen)))
+
+
+(defn checkNoDupTagGo ((seen i64) (v i64) (tagE Surface) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      0
+      (let c (listGet seen i)
+        (if (icmpEq (caseTag c) v)
+            (lexDie (sLine tagE) (sCol tagE) (addrOf errDupTag))
+            (checkNoDupTagGo seen v tagE (iadd i 1) n)))))
+
+
+; ------------------------- T7: match expression --------------------------
+;
+; (match <scrutinee> <arm>...) where each arm is (<pattern> <body>).
+; Patterns:
+;   (<VName> <binder>...)  -- match the named variant; bind fields by position
+;   (<VName>)              -- nullary variant (no fields)
+;   _                      -- default arm (catches any unmatched variant)
+;
+; The default arm is mandatory at T7 (PROPOSAL §2b) and must be the last
+; arm. Non-default arm patterns must all name variants of the same
+; (data ...) type (the elaborator records the parent type from the first
+; non-default arm and checks subsequent arms against it).
+;
+; Lowering: gensym a temp t, bind scrutinee to t once, build a tSwitch
+; on (getField t 0) -- the tag -- with each arm body wrapped in a chain
+; of (tLet b_i (tGetField t (i+1)) ...) for the binders, and the default
+; body as the switch's default. Mirrors elabDestructureLet's gensym-
+; and-thread-fields shape (lines 1570-1602) applied per-arm.
+
+
+; Walk an arm pattern's binder list to check for duplicate names.
+; `_` binders may repeat (they don't enter scope). Non-_ binders are
+; unique within the pattern.
+(defn checkPatternBinders ((items i64) (n i64) (i i64)) i64
+  (if (icmpEq i n)
+      0
+      (let bI (loadI64 (iadd items (imul i 8)))
+        (if (isUnderscore bI)
+            (checkPatternBinders items n (iadd i 1))
+            (let _ (checkPatternBindersAfter items n (iadd i 1) bI)
+              (checkPatternBinders items n (iadd i 1)))))))
+
+
+(defn checkPatternBindersAfter ((items i64) (n i64) (j i64) (bI i64)) i64
+  (if (icmpEq j n)
+      0
+      (let bJ (loadI64 (iadd items (imul j 8)))
+        (if (isUnderscore bJ)
+            (checkPatternBindersAfter items n (iadd j 1) bI)
+            (if (sliceEq (sIdentPtr bI) (sIdentLen bI)
+                          (sIdentPtr bJ) (sIdentLen bJ))
+                (lexDie (sLine bJ) (sCol bJ) (addrOf errDupBinder))
+                (checkPatternBindersAfter items n (iadd j 1) bI))))))
+
+
+; Extend `sc` with each non-_ binder from a pattern's binder slice.
+(defn matchScopeExtend ((items i64) (n i64) (i i64) (sc i64)) i64
+  (if (icmpEq i n)
+      sc
+      (let bI (loadI64 (iadd items (imul i 8)))
+        (if (icmpNe (sTag bI) (tagSIdent))
+            (lexDie (sLine bI) (sCol bI) (addrOf errPattern))
+            (if (isUnderscore bI)
+                (matchScopeExtend items n (iadd i 1) sc)
+                (matchScopeExtend items n (iadd i 1)
+                                    (scopeExtend sc (sIdentPtr bI) (sIdentLen bI))))))))
+
+
+; Build the binder-let chain for one arm: wraps `inner` outward as
+; (tLet b0 (tCall <synthAccessorName V fieldName_at_slot_0> __sN) ...
+;   inner). Underscore binders are skipped. `slot` is 1-based
+; (slot 0 holds the tag, not a binder slot).
+;
+; T10a lowering update: pre-T10a (T7's lowering frozen at T9) the
+; binder bound via (tGetField __sN slot) which read the raw slot as
+; (Prim Long). Post-T10a the binder binds via a tCall to the
+; synthesized variant-field accessor whose declared signature
+; ((v <ParentType>)) <FieldType> flows through tcCall's return-type
+; rule. The binder picks up its variant-field-declared type without
+; any change to typeCheck.
+;
+; `entry` is the vEntry for the variant being matched; `entry`'s
+; veFields carries the alternating (nameSI typeSI) field list. For
+; binder `slot` (1-based), the field-name SIdent is at fieldList
+; index 2*(slot-1); we pass it through synthAccessorName along with
+; (vNp, vNl) to derive the accessor name.
+(defn buildMatchBinds ((items i64) (n i64) (i i64) (slot i64)
+                         (tnp i64) (tnl i64) (entry i64) (inner Term)) i64
+  (if (icmpEq i n)
+      inner
+      (let bI (loadI64 (iadd items (imul i 8)))
+        (let rest (buildMatchBinds items n (iadd i 1) (iadd slot 1)
+                                      tnp tnl entry inner)
+          (if (isUnderscore bI)
+              rest
+              (let fieldNameSI (listGet (veFields entry) (imul (isub slot 1) 2))
+                (let (accNp accNl) (synthAccessorName
+                                       (veVnp entry) (veVnl entry)
+                                       (sIdentPtr fieldNameSI) (sIdentLen fieldNameSI))
+                  (let argBuf (let bf (malloc 8)
+                                 (let _ (storeI64 (tVar tnp tnl) bf)
+                                   bf))
+                    (tLet (sIdentPtr bI) (sIdentLen bI)
+                           (tCall accNp accNl argBuf 1)
+                           rest)))))))))
+
+
+; True iff `armForm` is a default arm: (_ <body>).
+(defn isDefaultArm ((armForm Surface)) i64
+  (if (icmpNe (sTag armForm) (tagSList))
+      0
+      (if (icmpNe (sListCount armForm) 2)
+          0
+          (isUnderscore (loadI64 (sListItems armForm))))))
+
+
+; Elaborate one non-default arm, producing a caseCell (tag, body-term).
+; Validates the variant name against vt, checks arity, checks parent-type
+; consistency against `expectedTnp/Tnl`. Returns the caseCell.
+(defn elabMatchArm ((armForm Surface) (sc i64) (fns i64) (data i64) (vt i64)
+                      (curConv CallConv) (tail i64) (tnp i64) (tnl i64)
+                      (expectedTnp i64) (expectedTnl i64)) i64
+  (if (icmpNe (sTag armForm) (tagSList))
+      (lexDie (sLine armForm) (sCol armForm) (addrOf errMatchArm))
+      (if (icmpNe (sListCount armForm) 2)
+          (lexDie (sLine armForm) (sCol armForm) (addrOf errMatchArm))
+          (let pat (loadI64 (sListItems armForm))
+            (if (icmpNe (sTag pat) (tagSList))
+                (lexDie (sLine pat) (sCol pat) (addrOf errPattern))
+                (if (icmpEq (sListCount pat) 0)
+                    (lexDie (sLine pat) (sCol pat) (addrOf errPattern))
+                    (let vNameE (loadI64 (sListItems pat))
+                      (if (icmpNe (sTag vNameE) (tagSIdent))
+                          (lexDie (sLine vNameE) (sCol vNameE) (addrOf errPattern))
+                          (let entry (vtFind vt (sIdentPtr vNameE) (sIdentLen vNameE))
+                            (if (icmpEq entry 0)
+                                (lexDie (sLine vNameE) (sCol vNameE)
+                                          (addrOf errUnknownVariant))
+                                (let arity (veArity entry)
+                                  (let nBinders (isub (sListCount pat) 1)
+                                    (if (icmpNe nBinders arity)
+                                        (lexDie (sLine vNameE) (sCol vNameE)
+                                                  (addrOf errVariantArity))
+                                        (if (iand (icmpNe expectedTnp 0)
+                                                   (icmpEq (sliceEq (veTnp entry) (veTnl entry)
+                                                                     expectedTnp expectedTnl) 0))
+                                            (lexDie (sLine vNameE) (sCol vNameE)
+                                                      (addrOf errVariantCrossType))
+                                            (let binders (iadd (sListItems pat) 8)
+                                              (let _ (checkPatternBinders binders nBinders 0)
+                                                (let scExt (matchScopeExtend binders nBinders 0 sc)
+                                                  (let body (elabExpr (loadI64 (iadd (sListItems armForm) 8))
+                                                                       scExt fns data vt curConv tail)
+                                                    (let wrapped (buildMatchBinds binders nBinders 0 1
+                                                                                    tnp tnl entry body)
+                                                      (caseCell (veTag entry) wrapped))))))))))))))))))))
+
+
+; Iterate the arm list. Validates: only the last arm may be default;
+; default arm is mandatory; all non-default arms share parent type.
+; Returns (cases-list, defaultBody).
+(defn elabMatchArms ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64)
+                       (curConv CallConv) (tail i64) (tnp i64) (tnl i64)
+                       (expectedTnp i64) (expectedTnl i64) (cases i64)) i64
+  (if (icmpEq i n)
+      ; Reached end without finding a default arm.
+      (lexDie 0 0 (addrOf errMissingDefault))
+      (let armForm (loadI64 (iadd items (imul i 8)))
+        (if (isDefaultArm armForm)
+            ; Default arm: must be last.
+            (if (icmpNe (iadd i 1) n)
+                (lexDie (sLine armForm) (sCol armForm) (addrOf errDefaultNotLast))
+                (let defBody (elabExpr (loadI64 (iadd (sListItems armForm) 8))
+                                        sc fns data vt curConv tail)
+                  (tuple cases defBody)))
+            ; Non-default arm: elaborate, record parent type from first arm.
+            (let cell (elabMatchArm armForm sc fns data vt curConv tail
+                                       tnp tnl expectedTnp expectedTnl)
+              ; If this is the first non-default arm, capture its parent
+              ; type to validate subsequent arms.
+              (let entry (vtFind vt
+                                  (sIdentPtr (loadI64 (sListItems
+                                                        (loadI64 (sListItems armForm)))))
+                                  (sIdentLen (loadI64 (sListItems
+                                                        (loadI64 (sListItems armForm))))))
+                (let newTnp (if (icmpEq expectedTnp 0) (veTnp entry) expectedTnp)
+                  (let newTnl (if (icmpEq expectedTnp 0) (veTnl entry) expectedTnl)
+                    (elabMatchArms items n (iadd i 1) sc fns data vt
+                                     curConv tail tnp tnl newTnp newTnl
+                                     (listPush cases cell))))))))))
+
+
+; (match <scr> <arm>...) lowering. Required arity: at least 3 (match,
+; scrutinee, at least one arm). The bridge accepts any arm count >= 1
+; because the missing-default check inside elabMatchArms catches the
+; "no arms" case via errMissingDefault (scanning to end without finding
+; a default fires that error).
+(defn elabMatch ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (if (icmpLt (sListCount s) 3)
+      (lexDie (sLine s) (sCol s) (addrOf errMatchArity))
+      (let scrTerm (elabExpr (formItem s 1) sc fns data vt curConv 0)
+        (let (tnp tnl) (gensymName (sLine s) (sCol s))
+          (let armsItems (iadd (sListItems s) 16)        ; skip 'match' + scrutinee
+            (let nArms (isub (sListCount s) 2)
+              (let (casesList defBody) (elabMatchArms armsItems nArms 0
+                                                         sc fns data vt curConv tail
+                                                         tnp tnl 0 0
+                                                         (listNew 4))
+                ; R1: choose the tag expression. If the matched type carries an
+                ; immediate variant (B-i, via typeHasImmediateVariant on the first
+                ; case's parent type) the scrutinee may be (id<<1)|1 — use the
+                ; immediate-aware tag-expr. Otherwise (and for self-compile, where
+                ; no type is eligible) keep today's bare (getField t 0), so the
+                ; lowering is byte-identical and carries no dead LSB branch.
+                ; Default-only matches (empty casesList) give no type signal yet
+                ; the scrutinee could be immediate-typed → emit the immediate-aware
+                ; tag-expr unconditionally there (always sound; a wild (getField
+                ; immediate 0) would otherwise deref address (id<<1)|1).
+                (let tagE (if (matchScrutineeMaybeImmediate casesList vt)
+                              (immediateTagExpr tnp tnl)
+                              (emitTagReadTerm tnp tnl))   ; EMIT-side ctor_id read (A4: p−4)
+                (tLet tnp tnl scrTerm
+                  (tSwitch tagE
+                            (listData casesList) (listLen casesList)
+                            defBody))))))))))
+
+
+; R1: should this match's scrutinee be treated as possibly-immediate? Yes iff
+; the matched type carries an immediate variant. The type is read from the first
+; case's tag (vtFindByTag → parent type). Empty casesList (default-only match) →
+; type unknown → conservatively yes (the immediate-aware tag-expr is always sound).
+(defn matchScrutineeMaybeImmediate ((casesList i64) (vt i64)) i64
+  (if (icmpEq (listLen casesList) 0)
+      1
+      (let c0 (listGet casesList 0)
+        (let e (vtFindByTag vt (caseTag c0))
+          (if (icmpEq e 0)
+              1                                       ; unknown tag → be safe
+              (typeHasImmediateVariant vt (veTnp e) (veTnl e)))))))
+
+
+(defn elabTuple ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+  (let items (sListItems s)
+    (let n (isub (sListCount s) 1)         ; skip 'tuple' head
+      (let els (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4))
+        (tTuple (listData els) n)))))
+
+
+(defn elabArgs ((items i64) (i i64) (end i64) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (acc i64)) i64
+  (if (icmpEq i end)
+      acc
+      (let arg (elabExpr (loadI64 (iadd items (imul i 8)))
+                          sc fns data vt curConv 0)
+        (elabArgs items (iadd i 1) end sc fns data vt curConv
+                   (listPush acc arg)))))
+
+
+(defn elabGetfield ((s Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+  (if (icmpNe (sListCount s) 3)
+      (lexDie (sLine s) (sCol s) (addrOf errGetfieldAr))
+      (let tup (elabExpr (formItem s 1) sc fns data vt curConv 0)
+        (let idxE (formItem s 2)
+          (if (icmpNe (sTag idxE) (tagSInt))
+              (lexDie (sLine idxE) (sCol idxE) (addrOf errGfInt))
+              (let idx (sIntValue idxE)
+                (if (icmpLt idx 0)
+                    (lexDie (sLine idxE) (sCol idxE) (addrOf errGfNeg))
+                    (tGetField tup idx))))))))
+
+
+(defn elabAddrof ((s Surface) (data i64)) i64
+  (if (icmpNe (sListCount s) 2)
+      (lexDie (sLine s) (sCol s) (addrOf errAddrofAr))
+      (let nameE (expectIdent (formItem s 1))
+        (let np (sIdentPtr nameE)
+          (let nl (sIdentLen nameE)
+            (if (icmpEq (dataKnown data np nl) 0)
+                (lexDie (sLine nameE) (sCol nameE) (addrOf errUnknownData))
+                (tAddrOf np nl)))))))
+
+
+(defn elabBuiltin ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+  (let items (sListItems s)
+    (let n (isub (sListCount s) 1)
+      (let args (elabArgs items 1 (sListCount s) sc fns data vt curConv (listNew 4))
+        (tBuiltin (sIdentPtr head) (sIdentLen head)
+                   (listData args) n)))))
+
+
+; T12 PROPOSAL §14: elabCall now dispatches in three ways.
+;
+;   (1) Variable-bound callee. If `head` names a binding in the
+;       lexical scope (a parameter or let-bound name), the call
+;       routes through TCallIndirect with a TVar callee.
+;       Per audit-resolved C1 (PROPOSAL §14): variable callees
+;       always emit TCallIndirect at T12 — TTailCallIndirect-
+;       from-variable-callee earns its own future tier (the
+;       FnSig isn't statically recoverable from elab's scope, so
+;       the tail-vs-non-tail decision can't be made cleanly here
+;       without a type-check-time IR rewrite). C1 is correct;
+;       TTailCallIndirect is an optimization; deferred.
+;
+;   (2) bufGrowCap (T11 dogfood). Routes through the by-name
+;       indirect-call path (callOrTailcallIndirect). This is a
+;       T11 dogfood artifact and stays distinct from T12's
+;       scope-fallback path — by-name and by-binding paths
+;       cohabit.
+;
+;   (3) Otherwise. The head names a top-level function in the
+;       fn-table; resolve via fnFind and route through
+;       callOrTailcall (TCall / TTailCall).
+;
+; The signature behavior change from T11.A: T11.A's elabCall
+; always produced TCall / TTailCall (or TCallIndirect via the
+; bufGrowCap special case). T12's elabCall produces
+; TCallIndirect with a TVar callee whenever the head is in
+; scope. Future-tier readers should consult this comment for
+; the dispatch.
+(defn elabCall ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv) (tail i64)) i64
+  (let np (sIdentPtr head)
+    (let nl (sIdentLen head)
+      (if (icmpNe (scopeContains sc np nl) 0)
+          ; (1) Variable-bound callee: route through TCallIndirect
+          ;     with a TVar callee. Type-checking validates
+          ;     argument types via tcCallIndirect against the
+          ;     callee variable's FnType.
+          (elabCallIndirectVar s head sc fns data vt curConv)
+          (let entry (fnFind fns np nl)
+            (if (icmpEq entry 0)
+                (lexDie (sLine head) (sCol head) (addrOf errUnknownFn))
+                (let sig (fnEntrySig entry)
+                  (let n (isub (sListCount s) 1)
+                    (if (icmpNe n (listLen (fnSigParams sig)))
+                        (lexDie (sLine head) (sCol head) (addrOf errArity))
+                        (let args (elabArgs (sListItems s) 1 (sListCount s)
+                                             sc fns data vt curConv (listNew 4))
+                          (if (sliceEqCstr np nl (addrOf kwBufGrowCap))
+                              ; (2) T11 dogfood: by-name indirect
+                              ;     call. Distinct path from T12's
+                              ;     by-binding (1).
+                              (callOrTailcallIndirect sig np nl args n curConv tail)
+                              ; (3) Otherwise: by-name direct call.
+                              (callOrTailcall sig np nl args n curConv tail))))))))))))
+
+
+; T12 PROPOSAL §14: variable-bound callee path. The head names
+; a binding in scope (a parameter or let-bound name). Build
+; TCallIndirect with TVar callee; arity is validated at
+; type-check time against the callee's FnType (the FnSig isn't
+; available here at elab time). Per C1: always TCallIndirect,
+; never TTailCallIndirect.
+(defn elabCallIndirectVar ((s Surface) (head Surface) (sc i64) (fns i64) (data i64) (vt i64) (curConv CallConv)) i64
+  (let np (sIdentPtr head)
+    (let nl (sIdentLen head)
+      (let n (isub (sListCount s) 1)
+        (let args (elabArgs (sListItems s) 1 (sListCount s)
+                             sc fns data vt curConv (listNew 4))
+          (tCallIndirect (tVar np nl) (listData args) n))))))
+
+
+; T11: indirect-call sibling of callOrTailcall. Builds a TFnRef
+; for the named callee and wraps it in TCallIndirect or
+; TTailCallIndirect per the existing tail / curConv / fnSigConv /
+; noreturn rules — same conditions as callOrTailcall. For
+; bufGrowCap (non-noreturn, conv tail), the recursive self-call
+; satisfies all four conditions and emits TTailCallIndirect; the
+; outer callers from bufGrow / listGrow are in let-binding
+; positions (not tail) and emit TCallIndirect.
+(defn callOrTailcallIndirect ((sig FnSig) (np i64) (nl i64) (args i64) (n i64) (curConv CallConv) (tail i64)) i64
+  (let callee (tFnRef np nl)
+    (if (iand tail
+         (iand (icmpEq (tagOf curConv) (tagCcTail))
+          (iand (icmpEq (tagOf (fnSigConv sig)) (tagCcTail))
+                (icmpNe (typeToEmitTag (fnSigRet sig)) (tagNoreturn)))))
+        (tTailCallIndirect callee (listData args) n)
+        (tCallIndirect callee (listData args) n))))
+
+
+; Decide TCall vs TTailCall per the §7.5 + noreturn rules.
+;
+; T10b2b: tag-comparison sites use Path A — (icmpEq (getField <X> 0)
+; (tagCcTail)) — to extract and compare the synthesized CallConv
+; value's tag. Mirrors the existing pattern at tEq (lines 2204,
+; 2206) where Type tag dispatch reads slot 0 and compares against
+; the synthesized tag-defn's i64 result.
+;
+; T10b2a: callee-return noreturn check goes through typeToEmitTag
+; so a DataType-returning callee (post-T10b2b synthesizer change)
+; is treated as Long-equivalent and the noreturn comparison
+; correctly returns false.
+(defn callOrTailcall ((sig FnSig) (np i64) (nl i64) (args i64) (n i64) (curConv CallConv) (tail i64)) i64
+  (if (iand tail
+       (iand (icmpEq (tagOf curConv) (tagCcTail))
+        (iand (icmpEq (tagOf (fnSigConv sig)) (tagCcTail))
+              (icmpNe (typeToEmitTag (fnSigRet sig)) (tagNoreturn)))))
+      (tTailCall np nl (listData args) n)
+      (tCall np nl (listData args) n)))
+
+
+; Body elaboration for one defn. Returns a defn-entry.
+;
+; Pass 1 already validated and parsed the params, but we don't store the
+; pass-1 result (the fn-table records the FnSig including params, not
+; bound to the source name we're elaborating). Re-parsing the param
+; list here to build the lexical scope is fine: it's O(params) per defn,
+; trivial in practice.
+(defn elabDefnBody ((form Surface) (fns i64) (data i64) (vt i64)) i64
+  (let nameE (expectIdent (formItem form 1))
+    (let np (sIdentPtr nameE)
+      (let nl (sIdentLen nameE)
+        (let sc (scopeFromParams (parseParams (formItem form 2) vt))
+          (let curConv (defnConv np nl)
+            (let body (elabExpr (formItem form 4) sc fns data vt curConv 1)
+              ; T13: user defns have empty captures and takesClosure=0
+              ; at elab time. The lift pre-pass walks the program and
+              ; sets takesClosure=1 for any defn (user or lifted)
+              ; whose name appears in any TFnRef node. Lifted defns
+              ; have their captures populated at liftLambdas time
+              ; from the source TLambda's captures field, and their
+              ; takesClosure is always 1 (every TLambda lowers to a
+              ; lifted defn reachable via TFnRef).
+              ;
+              ; T14a: user defns have selfNp/selfNl = 0/0 (sentinel
+              ; — not a recursive-lambda lift). The lifted-lambda
+              ; case is handled in collectLambdas where the source
+              ; TLambda's selfNp/selfNl flow into the lifted
+              ; DefnEntry.
+              (defnEntry np nl (sLine form) (sCol form) body
+                          (listNew 4) 0 0 0))))))))
+
+
+; Top-level driver. Walks all top-level forms twice. T7 widens to take
+; the variant table built during expandDataDecls so elabMatch can resolve
+; pattern variant names. T9 widens further: pass-1 also threads vt
+; because parseType (the rebadged parseCoretype) now consults vt to
+; recognize named-type annotations.
+(defn elaborate ((forms i64) (vt i64)) i64
+  (let (fns data) (elaboratePass1 forms 0 (listLen forms) (listNew 16) (listNew 16) vt)
+    (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16))
+      (program fns data defns))))
+
+
+(defn elaboratePass1 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64)) i64
+  (if (icmpEq i n)
+      (tuple fns data)
+      (let (fns2 data2) (collectHeader (listGet forms i) fns data vt)
+        (elaboratePass1 forms (iadd i 1) n fns2 data2 vt))))
+
+
+(defn elaboratePass2 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (listGet forms i)
+        (if (isFormNamed f (addrOf kwDefn))
+            (elaboratePass2 forms (iadd i 1) n fns data vt
+                             (listPush acc (elabDefnBody f fns data vt)))
+            (elaboratePass2 forms (iadd i 1) n fns data vt acc)))))

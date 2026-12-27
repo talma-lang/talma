@@ -1,0 +1,101 @@
+; K20 buffer/list growth ownership fixture. Exercises cmp/base raw buffer and
+; list growth over empty, single-element, repeated-growth, and byte-append
+; cases; checks content preservation and post-growth reads through the same
+; state-cell handle. All initial capacities are >= 1 (cap-0 growth excluded).
+; Prints "K20 GROWTH OK\n" and exits 0 when every check holds.
+(use "cmp/base")
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes payload "ABC")
+(bytes okMsg "K20 GROWTH OK\n")
+
+(defn pushPattern ((b i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      b
+      (pushPattern (bufPush b (iadd 65 i)) (iadd i 1) n)))
+
+(defn checkBufPattern ((b i64) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let got (loadI8 (iadd (bufData b) i))
+        (if (icmpEq got (iadd 65 i))
+            (checkBufPattern b (iadd i 1) n)
+            1))))
+
+(defn pushListPattern ((l i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      l
+      (pushListPattern (listPush l (iadd 1000 i)) (iadd i 1) n)))
+
+(defn checkListPattern ((l i64) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (if (icmpEq (listGet l i) (iadd 1000 i))
+          (checkListPattern l (iadd i 1) n)
+          1)))
+
+(defn checkEmptyBuf () i32
+  (let b0 (bufNew 4)
+    (if (icmpEq (bufLen b0) 0) 0 1)))
+
+(defn checkSingleBuf () i32
+  (let b0 (bufNew 1)
+    (let b1 (bufPush b0 90)
+      (if (iand (icmpEq b0 b1)
+                (iand (icmpEq (bufLen b1) 1)
+                      (icmpEq (loadI8 (bufData b1)) 90)))
+          0 1))))
+
+(defn checkRepeatedBuf () i32
+  (let b0 (bufNew 1)
+    (let b1 (pushPattern b0 0 20)
+      (if (iand (icmpEq b0 b1)
+                (icmpEq (bufLen b1) 20))
+          (checkBufPattern b1 0 20)
+          1))))
+
+(defn checkPatt3 ((b i64) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let want (iadd 65 (irem i 3))
+        (if (icmpEq (loadI8 (iadd (bufData b) i)) want)
+            (checkPatt3 b (iadd i 1) n)
+            1))))
+
+(defn checkBufPushBytes () i32
+  (let b0 (bufNew 4)
+    (let b1 (bufPushBytes b0 (addrOf payload) 3)
+      (let b2 (bufPushBytes b1 (addrOf payload) 3)
+        (let b3 (bufPushBytes b2 (addrOf payload) 3)
+          (if (iand (icmpEq b0 b3)
+                    (icmpEq (bufLen b3) 9))
+              (checkPatt3 b3 0 9)
+              1))))))
+
+(defn checkEmptyList () i32
+  (let l0 (listNew 4)
+    (if (icmpEq (listLen l0) 0) 0 1)))
+
+(defn checkSingleList () i32
+  (let l0 (listNew 1)
+    (let l1 (listPush l0 77)
+      (if (iand (icmpEq l0 l1)
+                (iand (icmpEq (listLen l1) 1)
+                      (icmpEq (listGet l1 0) 77)))
+          0 1))))
+
+(defn checkRepeatedList () i32
+  (let l0 (listNew 1)
+    (let l1 (pushListPattern l0 0 20)
+      (if (iand (icmpEq l0 l1)
+                (icmpEq (listLen l1) 20))
+          (checkListPattern l1 0 20)
+          1))))
+
+(defn main () i32
+  (let total (iadd (iadd (iadd (checkEmptyBuf) (checkSingleBuf))
+                         (iadd (checkRepeatedBuf) (checkBufPushBytes)))
+                   (iadd (iadd (checkEmptyList) (checkSingleList))
+                         (checkRepeatedList)))
+    (if (icmpEq total 0)
+        (let _ (write 1 (addrOf okMsg) 14) 0)
+        1)))

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k50 tier.
+"""Static compiler benchmark record policy checker for the talma_k51 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
 seed/source provenance is verified against retained tiers/talma_k1 baseline
 files (not mutable current/); the current parent k8 and child k9 seed facts;
 the k9 changed compiler source allowlist and unchanged compiler sources against
-retained tiers/talma_k8; and current/COMPILER_BENCHMARK.md parent seed, child
+retained tiers/talma_k8; current/COMPILER_BENCHMARK.md parent seed, child
 seed/source facts, self-compile and six scaling delta rows, 10% margin, and no
-numeric timing threshold.
+numeric timing threshold; and the talma_k51 immediate-parent compiler benchmark
+policy in copy-identity mode (this tier) or numeric mode (future
+compiler-changing tiers) across current/COMPILER_BENCHMARK_PARENT.md and
+current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md.
 """
 
 import argparse
@@ -16,8 +19,10 @@ import ast
 import hashlib
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 RUN_REQUIRED_TOKENS = (
     "--seed", "--src", "--lib", "--out", "--parent-seed", "--check",
@@ -967,6 +972,451 @@ THRESHOLD_PATTERNS = (
     re.compile(r"(?i)\b(?:timing|wall-clock)\s+(?:threshold|pass/fail)\s*(?:is|:)\s*\d"),
 )
 
+EXPECTED_PARENT_TIER = "talma_k50"
+EXPECTED_PARENT_FILE_COUNT = 92
+EXPECTED_CURRENT_FILE_COUNT = 94
+PARENT_RECORD_REL = "current/COMPILER_BENCHMARK_PARENT.md"
+PARENT_EVIDENCE_REL = "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"
+NUMERIC_DELTA_LABELS = (
+    "self-compile median wall time (s)",
+    "self-compile peak RSS (KiB)",
+    "self-compile malloc",
+    "self-compile free",
+    "self-compile live",
+    "self-compile requested_bytes",
+    "single M=250 median (s)",
+    "single M=500 median (s)",
+    "single M=1000 median (s)",
+    "modules K=10 per=25 median (s)",
+    "modules K=20 per=25 median (s)",
+    "modules K=40 per=25 median (s)",
+)
+SCALING_DELTA_LABELS = (
+    "single M=250 median (s)",
+    "single M=500 median (s)",
+    "single M=1000 median (s)",
+    "modules K=10 per=25 median (s)",
+    "modules K=20 per=25 median (s)",
+    "modules K=40 per=25 median (s)",
+)
+
+
+class ImmediateParentError(Exception):
+    pass
+
+
+def ip_fail(message):
+    raise ImmediateParentError(message)
+
+
+def parse_key_values(text):
+    values = {}
+    for line in text.splitlines():
+        match = re.match(r"^([A-Za-z0-9_]+)=(.*)$", line.strip())
+        if match:
+            values[match.group(1)] = match.group(2).strip()
+    return values
+
+
+def require_kv(label, values, key, expected):
+    if key not in values:
+        ip_fail(f"{label} missing required token: {key}={expected}")
+    if values[key] != expected:
+        ip_fail(f"{label} {key} differs: {values[key]!r} expected {expected!r}")
+
+
+def require_numeric_field(label, values, key):
+    if key not in values or not re.fullmatch(
+            r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", values[key]):
+        ip_fail(f"{label} missing or non-numeric field: {key}")
+    return float(values[key])
+
+
+def require_nonempty_field(label, values, key):
+    if key not in values or not values[key]:
+        ip_fail(f"{label} missing non-empty field: {key}")
+    return values[key]
+
+
+def parse_delta_rows(record_text):
+    delta_section = record_text.split("## Parent-versus-child delta\n", 1)
+    if len(delta_section) != 2:
+        ip_fail("immediate-parent parent record missing Parent-versus-child delta section")
+    delta_text = delta_section[1].split("## Instrument limits\n", 1)[0]
+    rows = {}
+    for line in delta_text.splitlines():
+        match = re.match(
+            r"^\| (.+?) \| ([0-9]+(?:\.[0-9]+)?) \| ([0-9]+(?:\.[0-9]+)?) \| "
+            r"(-?[0-9]+(?:\.[0-9]+)?) \| ([+-][0-9]+\.[0-9]+)% \|$",
+            line,
+        )
+        if match:
+            rows[match.group(1)] = (
+                float(match.group(2)),
+                float(match.group(3)),
+                float(match.group(5)),
+            )
+    return rows
+
+
+def validate_numeric_parent_record(record_text, expected_parent_tier,
+                                   parent_seed_size, parent_seed_sha,
+                                   child_seed_size, child_seed_sha,
+                                   child_src_sha):
+    for section in CURRENT_RECORD_SECTIONS:
+        count = record_text.count(section + "\n")
+        if count != 1:
+            ip_fail(
+                "immediate-parent parent record section "
+                f"{section} count is {count} expected 1"
+            )
+    record_rows = [
+        line.strip() for line in record_text.splitlines()
+        if line.startswith("| record |")
+    ]
+    if record_rows != ["| record | `current/COMPILER_BENCHMARK_PARENT.md` |"]:
+        ip_fail(
+            "immediate-parent parent record path differs from "
+            f"current/COMPILER_BENCHMARK_PARENT.md: {record_rows!r}"
+        )
+    if "immediate_parent_delta=0 (derived by copy identity)" in record_text:
+        ip_fail("numeric mode parent record carries copy-identity derivation")
+    required = (
+        f"tiers/{expected_parent_tier}/frozen.clif",
+        str(parent_seed_size),
+        parent_seed_sha,
+        "current/frozen.clif",
+        str(child_seed_size),
+        child_seed_sha,
+        "current/src/compiler.talma",
+        child_src_sha,
+        "current/lib",
+        "same host and session",
+        "10%",
+        "no timing pass/fail threshold",
+        "Parent-versus-child delta",
+        "Instrument limits",
+    )
+    for token in required:
+        if token not in record_text:
+            ip_fail(f"immediate-parent parent record missing required token: {token}")
+    for row in FIXTURE_ROWS:
+        if row not in record_text:
+            ip_fail(f"immediate-parent parent record missing scaling fixture row: {row}")
+    rows = parse_delta_rows(record_text)
+    for label in NUMERIC_DELTA_LABELS:
+        if label not in rows:
+            ip_fail(f"immediate-parent parent record delta row missing or unparsed: {label}")
+    parent_median, child_median, _ = rows["self-compile median wall time (s)"]
+    if child_median >= parent_median:
+        ip_fail(
+            "immediate-parent parent record child self-compile median is not below parent: "
+            f"parent={parent_median} child={child_median}"
+        )
+    for label in NUMERIC_DELTA_LABELS:
+        if label in ("self-compile median wall time (s)", "self-compile free"):
+            continue
+        _pval, _cval, rel = rows[label]
+        if rel > 10.0:
+            if label in SCALING_DELTA_LABELS:
+                ip_fail(
+                    f"immediate-parent parent record scaling row {label} relative "
+                    f"increase {rel:+.2f}% exceeds the 10% margin"
+                )
+            ip_fail(
+                f"immediate-parent parent record non-free metric {label} relative "
+                f"increase {rel:+.2f}% exceeds the 10% margin"
+            )
+    for pattern in THRESHOLD_PATTERNS:
+        if pattern.search(record_text):
+            ip_fail("immediate-parent parent record carries a numeric timing threshold")
+
+
+def validate_numeric_evidence_record(evidence_text, expected_parent_tier,
+                                     parent_seed_size, parent_seed_sha,
+                                     child_seed_size, child_seed_sha):
+    values = parse_key_values(evidence_text)
+    require_kv("immediate-parent evidence", values, "record_mode", "numeric")
+    for key, expected in (
+        ("immediate_parent_tier", expected_parent_tier),
+        ("parent_seed_path", f"tiers/{expected_parent_tier}/frozen.clif"),
+        ("child_seed_path", "current/frozen.clif"),
+        ("parent_seed_size", str(parent_seed_size)),
+        ("parent_seed_sha256", parent_seed_sha),
+        ("child_seed_size", str(child_seed_size)),
+        ("child_seed_sha256", child_seed_sha),
+        (
+            "parent_record_command",
+            "bash benchmarks/compiler/run.sh "
+            f"--parent-seed tiers/{expected_parent_tier}/frozen.clif "
+            "--out current/COMPILER_BENCHMARK_PARENT.md --lib current/lib",
+        ),
+        ("unmodified_runner", "yes"),
+        ("all_runs_reported", "yes"),
+        ("same_session", "yes"),
+        ("quiet_host", "yes"),
+        ("sub_noise_or_positive_is_stop", "yes"),
+        ("no_timing_threshold", "yes"),
+        ("no_ci_timing_assertion", "yes"),
+    ):
+        require_kv("immediate-parent evidence", values, key, expected)
+    require_nonempty_field("immediate-parent evidence", values, "run_order")
+    for token in (
+        "benchmarks/compiler/run.sh", "--parent-seed", "--out", "--lib",
+        "same-session", "quiet-host", "all runs reported including failures",
+        "## Repeated runs", "## Interleaved pairs",
+        "## Variance and layout note",
+    ):
+        if token not in evidence_text:
+            ip_fail(f"immediate-parent evidence missing required token: {token}")
+
+    runs_part = evidence_text.split("## Repeated runs", 1)
+    if len(runs_part) != 2:
+        ip_fail("immediate-parent evidence missing Repeated runs section")
+    runs_body = runs_part[1].split("## Interleaved pairs", 1)[0]
+    run_rows = []
+    for line in runs_body.splitlines():
+        match = re.match(
+            r"^\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([^|]+?)\s*\|\s*"
+            r"([0-9]+(?:\.[0-9]+)?)\s*\|\s*([0-9]+(?:\.[0-9]+)?)\s*\|\s*"
+            r"(yes|no)\s*\|\s*([0-9]+(?:\.[0-9]+)?)\s*\|\s*"
+            r"([0-9]+(?:\.[0-9]+)?)\s*\|\s*(pass|fail)\s*\|$",
+            line.strip(),
+        )
+        if match:
+            run_rows.append(match.groups())
+    if len(run_rows) < 3:
+        ip_fail(
+            "immediate-parent evidence has fewer than 3 repeated runs: "
+            f"{len(run_rows)}"
+        )
+    for row in run_rows:
+        run_no, order, conditions, pval, cval, below, non_free, scaling, result = row
+        p = float(pval)
+        c = float(cval)
+        if c >= p or below != "yes":
+            ip_fail(
+                "immediate-parent evidence repeat run child median is not below parent: "
+                f"run={run_no} parent={p} child={c} child_below_parent={below}"
+            )
+        if float(non_free) > 10.0:
+            ip_fail(
+                "immediate-parent evidence repeat run non-free margin exceeds 10%: "
+                f"run={run_no} margin={non_free}"
+            )
+        if float(scaling) > 10.0:
+            ip_fail(
+                "immediate-parent evidence repeat run scaling margin exceeds 10%: "
+                f"run={run_no} margin={scaling}"
+            )
+        if result != "pass":
+            ip_fail(
+                "immediate-parent evidence reports a failed repeat run: "
+                f"run={run_no} result={result}"
+            )
+        if not conditions.strip():
+            ip_fail(f"immediate-parent evidence repeat run missing conditions: run={run_no}")
+
+    inter_part = evidence_text.split("## Interleaved pairs", 1)
+    if len(inter_part) != 2:
+        ip_fail("immediate-parent evidence missing Interleaved pairs section")
+    inter_body = inter_part[1].split("## Variance and layout note", 1)[0]
+    inter = parse_key_values(inter_body)
+    if "pairs" not in inter or not re.fullmatch(r"[0-9]+", inter["pairs"]):
+        ip_fail("immediate-parent evidence missing or non-numeric pairs field")
+    pairs = int(inter["pairs"])
+    if pairs < 21:
+        ip_fail(f"immediate-parent evidence has fewer than 21 interleaved pairs: {pairs}")
+    require_kv("immediate-parent interleaved pairs", inter, "alternating_order", "parent-child")
+    require_kv("immediate-parent interleaved pairs", inter, "negative_median_pair_delta", "yes")
+    require_kv("immediate-parent interleaved pairs", inter, "child_median_below_parent", "yes")
+    p_median = require_numeric_field("immediate-parent interleaved pairs", inter, "parent_median_s")
+    c_median = require_numeric_field("immediate-parent interleaved pairs", inter, "child_median_s")
+    p_mean = require_numeric_field("immediate-parent interleaved pairs", inter, "parent_mean_s")
+    c_mean = require_numeric_field("immediate-parent interleaved pairs", inter, "child_mean_s")
+    p_var = require_numeric_field("immediate-parent interleaved pairs", inter, "parent_variance_s2")
+    c_var = require_numeric_field("immediate-parent interleaved pairs", inter, "child_variance_s2")
+    require_numeric_field("immediate-parent interleaved pairs", inter, "parent_interval_s")
+    require_numeric_field("immediate-parent interleaved pairs", inter, "child_interval_s")
+    delta = require_numeric_field("immediate-parent interleaved pairs", inter, "median_pair_delta_s")
+    require_nonempty_field("immediate-parent interleaved pairs", inter, "conditions")
+    if c_median >= p_median:
+        ip_fail(
+            "immediate-parent evidence interleaved median child is not below parent: "
+            f"parent={p_median} child={c_median}"
+        )
+    if delta >= 0:
+        ip_fail(
+            "immediate-parent evidence interleaved median pair delta is not negative: "
+            f"delta={delta}"
+        )
+    if p_var < 0 or c_var < 0:
+        ip_fail("immediate-parent evidence interleaved variance is negative")
+    if p_mean <= 0 or c_mean <= 0:
+        ip_fail("immediate-parent evidence interleaved mean is not positive")
+
+    layout_part = evidence_text.split("## Variance and layout note", 1)
+    if len(layout_part) != 2:
+        ip_fail("immediate-parent evidence missing variance/layout note")
+    layout_body = layout_part[1]
+    layout = parse_key_values(layout_body)
+    for key in ("seed_size_delta_bytes", "compiler_text_size_delta_bytes"):
+        require_numeric_field("immediate-parent variance/layout note", layout, key)
+    for key in ("layout_sensitivity", "instrument_limits"):
+        require_nonempty_field("immediate-parent variance/layout note", layout, key)
+    for token in ("layout sensitivity", "instrument limits", "variance"):
+        if token not in layout_body:
+            ip_fail(f"immediate-parent variance/layout note missing token: {token}")
+
+
+def validate_immediate_parent_records(*, record_text, evidence_text,
+                                     expected_parent_tier, parent_seed_size,
+                                     parent_seed_sha, child_seed_size,
+                                     child_seed_sha, child_src_sha,
+                                     copy_identical, k14_record_identical):
+    evidence_values = parse_key_values(evidence_text)
+    mode = evidence_values.get("record_mode")
+    if mode not in ("copy-identity", "numeric"):
+        ip_fail(
+            "immediate-parent evidence record_mode is "
+            f"{mode!r} expected copy-identity or numeric"
+        )
+    record_values = parse_key_values(record_text)
+    if mode == "copy-identity":
+        if not copy_identical:
+            ip_fail(
+                "copy-identity mode claimed when compiler source or seed differs "
+                f"from tiers/{expected_parent_tier}/"
+            )
+        if not k14_record_identical:
+            ip_fail(
+                "current/COMPILER_BENCHMARK.md is not byte-identical to "
+                f"tiers/{expected_parent_tier}/COMPILER_BENCHMARK.md"
+            )
+        required = (
+            ("record_mode", "copy-identity"),
+            ("immediate_parent_tier", expected_parent_tier),
+            ("parent_seed_path", f"tiers/{expected_parent_tier}/frozen.clif"),
+            ("child_seed_path", "current/frozen.clif"),
+            ("parent_seed_size", str(parent_seed_size)),
+            ("parent_seed_sha256", parent_seed_sha),
+            ("child_seed_size", str(child_seed_size)),
+            ("child_seed_sha256", child_seed_sha),
+            ("compiler_sources_identical", "19/19"),
+            ("changed_compiler_sources", "0"),
+            ("immediate_parent_delta", "0 (derived by copy identity)"),
+            ("no_timing_run_required", "yes"),
+            ("k14_record_byte_identical", "yes"),
+            ("no_compiler_source_or_seed_change", "yes"),
+        )
+        for label, values in (
+            ("immediate-parent parent record", record_values),
+            ("immediate-parent evidence", evidence_values),
+        ):
+            for key, expected in required:
+                require_kv(label, values, key, expected)
+        for token in (
+            "benchmarks/compiler/run.sh", "--parent-seed", "--out", "--lib",
+            "strict child self-compile median below parent",
+        ):
+            if token not in record_text:
+                ip_fail(f"immediate-parent parent record missing required token: {token}")
+        for token in (
+            "compiler_benchmark_parent_byte_identical=yes",
+            "no_timing_threshold=yes",
+            "no_ci_timing_assertion=yes",
+            "repeated_runs_minimum=3",
+            "interleaved_pairs_minimum=21",
+        ):
+            if token not in evidence_text:
+                ip_fail(f"immediate-parent evidence missing required token: {token}")
+        return
+    if copy_identical:
+        ip_fail(
+            "numeric mode claimed when compiler sources and seed are byte-identical "
+            f"to tiers/{expected_parent_tier}/; copy-identity mode required"
+        )
+    if record_values.get("record_mode") not in (None, "numeric"):
+        ip_fail(
+            "immediate-parent parent record record_mode differs from numeric: "
+            f"{record_values.get('record_mode')!r}"
+        )
+    validate_numeric_parent_record(
+        record_text, expected_parent_tier, parent_seed_size, parent_seed_sha,
+        child_seed_size, child_seed_sha, child_src_sha,
+    )
+    validate_numeric_evidence_record(
+        evidence_text, expected_parent_tier, parent_seed_size, parent_seed_sha,
+        child_seed_size, child_seed_sha,
+    )
+
+
+def check_immediate_parent(root):
+    parent = root / "tiers" / EXPECTED_PARENT_TIER
+    if not parent.is_dir():
+        ip_fail(f"missing retained immediate-parent tier: tiers/{EXPECTED_PARENT_TIER}")
+    parent_files = sorted(p for p in parent.rglob("*") if p.is_file())
+    if len(parent_files) != EXPECTED_PARENT_FILE_COUNT:
+        ip_fail(
+            f"immediate-parent tier tiers/{EXPECTED_PARENT_TIER} file count is "
+            f"{len(parent_files)} expected {EXPECTED_PARENT_FILE_COUNT}"
+        )
+    record_path = root / PARENT_RECORD_REL
+    evidence_path = root / PARENT_EVIDENCE_REL
+    if not record_path.is_file():
+        ip_fail(f"missing immediate-parent record: {PARENT_RECORD_REL}")
+    if not evidence_path.is_file():
+        ip_fail(f"missing immediate-parent evidence record: {PARENT_EVIDENCE_REL}")
+    try:
+        record_text = record_path.read_text(encoding="utf-8")
+        evidence_text = evidence_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        ip_fail(f"cannot read immediate-parent record: {exc}")
+    compiler_rels = ["src/compiler.talma"] + sorted(
+        f"lib/cmp/{p.name}"
+        for p in (root / "current" / "lib" / "cmp").glob("*.talma")
+    )
+    if len(compiler_rels) != 19:
+        ip_fail(f"immediate-parent compiler source count is {len(compiler_rels)} expected 19")
+    identical = 0
+    changed = 0
+    for rel in compiler_rels:
+        cur = root / "current" / rel
+        par = parent / rel
+        try:
+            if cur.read_bytes() == par.read_bytes():
+                identical += 1
+            else:
+                changed += 1
+        except OSError as exc:
+            ip_fail(f"cannot compare immediate-parent compiler source {rel}: {exc}")
+    try:
+        cur_seed = (root / "current" / "frozen.clif").read_bytes()
+        par_seed = (parent / "frozen.clif").read_bytes()
+        cur_src = (root / "current" / "src" / "compiler.talma").read_bytes()
+        cur_record = (root / "current" / "COMPILER_BENCHMARK.md").read_bytes()
+        par_record = (parent / "COMPILER_BENCHMARK.md").read_bytes()
+    except OSError as exc:
+        ip_fail(f"cannot read immediate-parent identity files: {exc}")
+    copy_identical = identical == 19 and changed == 0 and cur_seed == par_seed
+    validate_immediate_parent_records(
+        record_text=record_text,
+        evidence_text=evidence_text,
+        expected_parent_tier=EXPECTED_PARENT_TIER,
+        parent_seed_size=len(par_seed),
+        parent_seed_sha=hashlib.sha256(par_seed).hexdigest(),
+        child_seed_size=len(cur_seed),
+        child_seed_sha=hashlib.sha256(cur_seed).hexdigest(),
+        child_src_sha=hashlib.sha256(cur_src).hexdigest(),
+        copy_identical=copy_identical,
+        k14_record_identical=cur_record == par_record,
+    )
+    return {
+        "mode": parse_key_values(evidence_text)["record_mode"],
+        "identical": identical,
+        "changed": changed,
+    }
+
 
 def fail(message):
     print(f"COMPILER BENCHMARK POLICY FAIL: {message}")
@@ -1131,11 +1581,509 @@ def guard_polling_instrument(label, py_source):
         fail(f"{label} polling-timeout guard failed: timed_once missing time.perf_counter")
 
 
+K51_CORE_TOKENS = (
+    'talma_k51',
+    'immediate-parent compiler benchmark policy tier',
+    'record-only gate/policy tier',
+    'tiers/talma_k50/',
+    'copy identity 92/92',
+    '92 pinned sha256 rows',
+    '104 retained tiers',
+    '94 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1535983',
+    'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K51a',
+    'K50a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'current/COMPILER_BENCHMARK.md byte-identical to tiers/talma_k50/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k50',
+    'copy-identity mode',
+    'numeric mode',
+    'compiler_sources_identical=19/19',
+    'changed_compiler_sources=0',
+    'immediate_parent_delta=0 (derived by copy identity)',
+    'no_timing_run_required=yes',
+    'current/test/compiler_benchmark_policy.py',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'historical audit of k44-k49 and k50',
+    'k16 through k43 carry only the k14 comparison',
+    'k44 +0.40% versus k43',
+    '-0.09% median delta',
+    '+1.24% mean pair',
+    '+0.54% median pair',
+    'noise-level, unproven',
+    'k45 and k48 record-only derived 0 by copy identity',
+    'k46 report -1.59%',
+    '-0.64% median',
+    '-0.95% mean',
+    'k47 report -0.83%',
+    '+0.89% median',
+    '+1.55% mean pair',
+    'k49 report -0.07%',
+    '-0.54% median',
+    '-0.28% mean',
+    'k50 failed strict',
+    'current host/session',
+    'both compilers compiling the child source/lib',
+    '21 alternating pairs',
+    'no quiet-host gating or layout control',
+    'rule applies to all future compiler-changing tiers',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
+
+def build_numeric_parent_text(parent_tier, parent_size, parent_sha,
+                              child_size, child_sha, child_src_sha, *,
+                              child_median=0.197631, parent_median=0.198000,
+                              nonfree_rel=1.0, scaling_rel=1.0):
+    def row(label, pval, cval, rel):
+        return (
+            f"| {label} | {pval:.6f} | {cval:.6f} | "
+            f"{cval - pval:.6f} | {rel:+.2f}% |"
+        )
+    lines = [
+        "# Compiler-performance baseline",
+        "",
+        "## Summary",
+        "",
+        "Measured on `test-host` with the compiler built from "
+        f"`current/frozen.clif` ({child_size} bytes, sha256 `{child_sha}`) "
+        f"compiling `current/src/compiler.talma` with `-I current/lib` "
+        f"(source sha256 `{child_src_sha}`). No timing pass/fail threshold is asserted.",
+        "",
+        "## Conditions",
+        "",
+        f"| parent seed | `tiers/{parent_tier}/frozen.clif` |",
+        f"| parent seed size | {parent_size} |",
+        f"| parent seed sha256 | `{parent_sha}` |",
+        f"| seed path | `current/frozen.clif` |",
+        f"| seed size | {child_size} bytes |",
+        f"| seed sha256 | `{child_sha}` |",
+        "| source path | `current/src/compiler.talma` |",
+        f"| source sha256 | `{child_src_sha}` |",
+        "| lib path | `current/lib` |",
+        "| record | `current/COMPILER_BENCHMARK_PARENT.md` |",
+        "",
+        "## Self-compile",
+        "",
+        "| workload | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | seed equality |",
+        "|---|---:|---:|---:|---:|---:|---|---|",
+        f"| self-compile | 0.190000 | {child_median:.6f} | 0.200000 | 1.000e-06 | 1 | `{child_sha}` | equal (`cmp` exit 0) |",
+        "",
+        "## Scaling: single-file",
+        "",
+        "| fixture | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |",
+        "|---|---:|---:|---:|---:|---:|---:|---|---:|",
+        "| single M=250 | 250 | 0.005000 | 0.005500 | 0.006000 | 1.0e-08 | 1 | `x` | base |",
+        "| single M=500 | 500 | 0.011000 | 0.012000 | 0.013000 | 1.0e-08 | 1 | `x` | 2.18x |",
+        "| single M=1000 | 1000 | 0.032000 | 0.034000 | 0.035000 | 1.0e-08 | 1 | `x` | 2.83x |",
+        "",
+        "## Scaling: modules",
+        "",
+        "| fixture | modules | per module | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+        "| modules K=10 per=25 | 10 | 25 | 250 | 0.005000 | 0.005200 | 0.005500 | 1.0e-08 | 1 | `x` | base |",
+        "| modules K=20 per=25 | 20 | 25 | 500 | 0.010000 | 0.010500 | 0.011000 | 1.0e-08 | 1 | `x` | 2.02x |",
+        "| modules K=40 per=25 | 40 | 25 | 1000 | 0.024000 | 0.025500 | 0.026000 | 1.0e-08 | 1 | `x` | 2.43x |",
+        "",
+        "## Output equality",
+        "",
+        "Self-compile output equals the seed byte-for-byte and fixtures are byte-identical.",
+        "",
+        "## Parent-versus-child delta",
+        "",
+        f"Parent seed `tiers/{parent_tier}/frozen.clif` ({parent_size} bytes, sha256 "
+        f"`{parent_sha}`) and child seed `current/frozen.clif` ({child_size} bytes, "
+        f"sha256 `{child_sha}`) were built and measured on the same host and session. "
+        "Delta is child minus parent; relative is delta divided by parent times 100%. "
+        "The pre-stated regression margin is 10% and this record asserts no timing pass/fail threshold.",
+        "",
+        "| metric | parent | child | delta (child-parent) | relative |",
+        "|---|---:|---:|---:|---:|",
+        row("self-compile median wall time (s)", parent_median, child_median,
+            (child_median - parent_median) / parent_median * 100.0),
+    ]
+    def metric_row(label, pval, rel):
+        lines.append(row(label, float(pval), float(pval) * (1.0 + rel / 100.0), rel))
+    metric_row("self-compile peak RSS (KiB)", 127872, nonfree_rel)
+    metric_row("self-compile malloc", 2828227, nonfree_rel)
+    lines.append(row("self-compile free", 55.0, 35881.0, 65138.18))
+    metric_row("self-compile live", 2792346, nonfree_rel)
+    metric_row("self-compile requested_bytes", 100658856, nonfree_rel)
+    for label, pval in (
+        ("single M=250 median (s)", 0.005538),
+        ("single M=500 median (s)", 0.012295),
+        ("single M=1000 median (s)", 0.034171),
+        ("modules K=10 per=25 median (s)", 0.005187),
+        ("modules K=20 per=25 median (s)", 0.010463),
+        ("modules K=40 per=25 median (s)", 0.025582),
+    ):
+        metric_row(label, pval, scaling_rel)
+    lines += [
+        "",
+        "## Instrument limits",
+        "",
+        "Timing includes process start; peak RSS includes the loader and runtime.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_numeric_evidence_text(parent_tier, parent_size, parent_sha,
+                                child_size, child_sha, *, repeats=3,
+                                repeat_bad_child=False, pairs=21,
+                                interleaved_bad=False, layout_missing=False):
+    lines = [
+        "# Compiler benchmark immediate-parent evidence",
+        "",
+        "record_mode=numeric",
+        f"immediate_parent_tier={parent_tier}",
+        f"parent_seed_path=tiers/{parent_tier}/frozen.clif",
+        "child_seed_path=current/frozen.clif",
+        f"parent_seed_size={parent_size}",
+        f"parent_seed_sha256={parent_sha}",
+        f"child_seed_size={child_size}",
+        f"child_seed_sha256={child_sha}",
+        "parent_record_command=bash benchmarks/compiler/run.sh "
+        f"--parent-seed tiers/{parent_tier}/frozen.clif "
+        "--out current/COMPILER_BENCHMARK_PARENT.md --lib current/lib",
+        "unmodified_runner=yes",
+        "all_runs_reported=yes",
+        "same_session=yes",
+        "quiet_host=yes",
+        "run_order=blocking repeated runs followed by alternating interleaved pairs",
+        "sub_noise_or_positive_is_stop=yes",
+        "no_timing_threshold=yes",
+        "no_ci_timing_assertion=yes",
+        "",
+        "same-session quiet-host runs; all runs reported including failures.",
+        "",
+        "## Repeated runs",
+        "",
+        "| run | order | conditions | parent_median_s | child_median_s | child_below_parent | max_non_free_margin_pct | max_scaling_margin_pct | result |",
+        "|---|---:|---|---:|---:|---|---:|---:|---|",
+    ]
+    for idx in range(1, repeats + 1):
+        p = 0.200000
+        c = 0.199000
+        below = "yes"
+        result = "pass"
+        if repeat_bad_child and idx == 2:
+            c = 0.201000
+            below = "no"
+            result = "fail"
+        lines.append(
+            f"| {idx} | {idx} | quiet-host same-session | {p:.6f} | {c:.6f} | "
+            f"{below} | 2.00 | 3.00 | {result} |"
+        )
+    lines += [
+        "",
+        "## Interleaved pairs",
+        "",
+        f"pairs={pairs}",
+        "alternating_order=parent-child",
+        "conditions=quiet-host same-session alternating parent/child",
+        "parent_median_s=0.200000",
+        "child_median_s=0.199000" if not interleaved_bad else "child_median_s=0.201000",
+        "parent_mean_s=0.200100",
+        "child_mean_s=0.199100",
+        "parent_variance_s2=1.0e-07",
+        "child_variance_s2=1.0e-07",
+        "parent_interval_s=0.000500",
+        "child_interval_s=0.000500",
+        "median_pair_delta_s=-0.001000",
+        "negative_median_pair_delta=yes",
+        "child_median_below_parent=yes",
+        "",
+    ]
+    if not layout_missing:
+        lines += [
+            "## Variance and layout note",
+            "",
+            "seed_size_delta_bytes=31772",
+            "compiler_text_size_delta_bytes=0",
+            "layout_sensitivity=layout sensitivity is recorded with seed and .text deltas",
+            "instrument_limits=time.perf_counter process lifecycle, one warm-up; variance is recorded and instrument limits exclude kernel time",
+            "",
+        ]
+    else:
+        lines += [
+            "## Variance and layout note",
+            "",
+            "seed_size_delta_bytes=31772",
+            "",
+        ]
+    return "\n".join(lines)
+
+
+def self_test(root):
+    faults = 0
+    # Positive copy-identity arm on the committed tree.
+    try:
+        result = check_immediate_parent(root)
+    except ImmediateParentError as exc:
+        fail(f"self-test immediate_parent copy-identity positive failed: {exc}")
+    if result["mode"] != "copy-identity" or result["identical"] != 19 or result["changed"] != 0:
+        fail(f"self-test immediate_parent copy-identity result differs: {result}")
+    faults += 1
+    parent = root / "tiers" / EXPECTED_PARENT_TIER
+    cur_seed = (root / "current" / "frozen.clif").read_bytes()
+    par_seed = (parent / "frozen.clif").read_bytes()
+    cur_src = (root / "current" / "src" / "compiler.talma").read_bytes()
+    record_text = (root / PARENT_RECORD_REL).read_text(encoding="utf-8")
+    evidence_text = (root / PARENT_EVIDENCE_REL).read_text(encoding="utf-8")
+    parent_sha = hashlib.sha256(par_seed).hexdigest()
+    child_sha = hashlib.sha256(cur_seed).hexdigest()
+    child_src_sha = hashlib.sha256(cur_src).hexdigest()
+    common = dict(
+        expected_parent_tier=EXPECTED_PARENT_TIER,
+        parent_seed_size=len(par_seed),
+        parent_seed_sha=parent_sha,
+        child_seed_size=len(cur_seed),
+        child_seed_sha=child_sha,
+        child_src_sha=child_src_sha,
+    )
+
+    def expect_ip(name, record, evidence, copy_identical, k14_identical, substring):
+        nonlocal faults
+        try:
+            validate_immediate_parent_records(
+                record_text=record, evidence_text=evidence, copy_identical=copy_identical,
+                k14_record_identical=k14_identical, **common,
+            )
+        except ImmediateParentError as exc:
+            if substring not in str(exc):
+                fail(f"self-test immediate_parent {name} diagnostic differs: {exc}")
+        else:
+            fail(f"self-test immediate_parent {name} accepted mutated record")
+        faults += 1
+
+    expect_ip(
+        "copy_identity_wrong_parent_tier", record_text,
+        evidence_text.replace("immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49"),
+        True, True, "immediate_parent_tier differs",
+    )
+    expect_ip(
+        "copy_identity_source_differs", record_text, evidence_text,
+        False, True, "copy-identity mode claimed when compiler source or seed differs",
+    )
+    expect_ip(
+        "copy_identity_k14_record_differs", record_text, evidence_text,
+        True, False, "current/COMPILER_BENCHMARK.md is not byte-identical",
+    )
+    numeric_parent = build_numeric_parent_text(
+        EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+        child_sha, child_src_sha,
+    )
+    numeric_evidence = build_numeric_evidence_text(
+        EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed), child_sha,
+    )
+    try:
+        validate_immediate_parent_records(
+            record_text=numeric_parent, evidence_text=numeric_evidence,
+            copy_identical=False, k14_record_identical=False, **common,
+        )
+    except ImmediateParentError as exc:
+        fail(f"self-test immediate_parent numeric positive failed: {exc}")
+    faults += 1
+    expect_ip(
+        "numeric_child_median_ge_parent",
+        build_numeric_parent_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, child_src_sha, child_median=0.200000, parent_median=0.199000,
+        ),
+        numeric_evidence, False, False,
+        "child self-compile median is not below parent",
+    )
+    expect_ip(
+        "numeric_wrong_parent_tier", numeric_parent,
+        numeric_evidence.replace("immediate_parent_tier=talma_k50", "immediate_parent_tier=talma_k49"),
+        False, False, "immediate_parent_tier differs",
+    )
+    expect_ip(
+        "numeric_nonfree_gt_10",
+        build_numeric_parent_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, child_src_sha, nonfree_rel=11.0,
+        ),
+        numeric_evidence, False, False,
+        "exceeds the 10% margin",
+    )
+    expect_ip(
+        "numeric_scaling_gt_10",
+        build_numeric_parent_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, child_src_sha, scaling_rel=11.0,
+        ),
+        numeric_evidence, False, False, "exceeds the 10% margin",
+    )
+    expect_ip(
+        "numeric_fewer_than_3_repeats", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, repeats=2,
+        ),
+        False, False, "fewer than 3 repeated runs",
+    )
+    expect_ip(
+        "numeric_repeat_child_ge_parent", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, repeat_bad_child=True,
+        ),
+        False, False, "repeat run child median is not below parent",
+    )
+    expect_ip(
+        "numeric_fewer_than_21_pairs", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, pairs=20,
+        ),
+        False, False, "fewer than 21 interleaved pairs",
+    )
+    expect_ip(
+        "numeric_interleaved_median_ge_parent", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, interleaved_bad=True,
+        ),
+        False, False, "interleaved median child is not below parent",
+    )
+    expect_ip(
+        "numeric_missing_variance_layout_note", numeric_parent,
+        build_numeric_evidence_text(
+            EXPECTED_PARENT_TIER, len(par_seed), parent_sha, len(cur_seed),
+            child_sha, layout_missing=True,
+        ),
+        False, False, "variance/layout note",
+    )
+    # Missing evidence record arm in a temporary tree.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-compbench-selftest-"))
+    try:
+        shutil.copytree(root / "current", tmp / "current", symlinks=True)
+        (tmp / "tiers").symlink_to(root / "tiers")
+        (tmp / PARENT_EVIDENCE_REL).unlink()
+        try:
+            check_immediate_parent(tmp)
+        except ImmediateParentError as exc:
+            if "missing immediate-parent evidence record" not in str(exc):
+                fail(f"self-test immediate_parent missing_evidence_record diagnostic differs: {exc}")
+        else:
+            fail("self-test immediate_parent missing_evidence_record accepted missing evidence")
+        faults += 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    # Retained k14 strict-ordering arm through a mutated temporary tree.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="talma-compbench-k14-"))
+    try:
+        for entry in root.iterdir():
+            if entry.name == ".git":
+                continue
+            if entry.name == "current":
+                shutil.copytree(entry, tmp / "current", symlinks=True)
+            else:
+                (tmp / entry.name).symlink_to(entry)
+        record_path = tmp / "current" / "COMPILER_BENCHMARK.md"
+        text = record_path.read_text(encoding="utf-8")
+        old = "| self-compile median wall time (s) | 0.217934 | 0.197631 | -0.020303 | -9.32% |"
+        new = "| self-compile median wall time (s) | 0.217934 | 0.220000 | 0.002066 | +0.95% |"
+        if old not in text:
+            fail("self-test immediate_parent retained_k14_strict_ordering target row missing")
+        record_path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, "-B", __file__, "--root", str(tmp)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
+        )
+        output = proc.stdout + proc.stderr
+        if proc.returncode == 0:
+            fail("self-test immediate_parent retained_k14_strict_ordering accepted child >= parent")
+        if "child self-compile median is not below the same-session parent" not in output:
+            fail(
+                "self-test immediate_parent retained_k14_strict_ordering diagnostic differs: "
+                f"{output.strip()[:300]}"
+            )
+        faults += 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return faults
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
+    ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
     root = pathlib.Path(args.root).resolve()
+    if args.self_test:
+        faults = self_test(root)
+        print(f"COMPILER BENCHMARK POLICY SELFTEST OK: faults={faults}")
+        return
 
     runner = root / "benchmarks" / "compiler" / "run.sh"
     if not runner.is_file():
@@ -1698,6 +2646,14 @@ def main():
     for token in K50_CORE_TOKENS:
         if token not in cur_record_text and token not in progress:
             fail(f"k50 compiler benchmark record missing token: {token}")
+    for token in K51_CORE_TOKENS:
+        if token not in cur_record_text and token not in progress:
+            fail(f"k51 compiler benchmark record missing token: {token}")
+
+    try:
+        immediate = check_immediate_parent(root)
+    except ImmediateParentError as exc:
+        fail(str(exc))
 
     print(
         "COMPILER BENCHMARK POLICY OK: "
@@ -1711,7 +2667,10 @@ def main():
         f"current_seed={len(current_seed_bytes)}/{current_seed_sha[:12]} "
         f"changed_sources={len(CHANGED_SOURCES)} "
         f"record_tokens={len(CURRENT_RECORD_REQUIRED_TOKENS)} "
-        f"fixture_rows={len(FIXTURE_ROWS)}"
+        f"fixture_rows={len(FIXTURE_ROWS)} k51_tokens={len(K51_CORE_TOKENS)} "
+        f"immediate_parent_mode={immediate['mode']} "
+        f"immediate_parent_sources_identical={immediate['identical']}/19 "
+        f"immediate_parent_changed_sources={immediate['changed']}"
     )
 
 
