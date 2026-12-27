@@ -217,8 +217,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "8d4e198073fe1780e008e5933b488e71be2a24a68ad084c313f35df49ec9226b",
-   "size": 120888,
+   "sha256": "1673c893873a53d7525e901d04987a054085fdf58599c176974743049411ed9c",
+   "size": 132025,
    "tokens": [
     "# talma_k29 gate-cost reduction",
     "## k29 CI durations and timeouts",
@@ -249,6 +249,7 @@
     "## k45 L4 STOP record and json_filter profiling tier gate-cost record",
     "## k46 T-W3 append-copy unroll peephole gate-cost record",
     "## k47 T-W3 literal-match lowering gate-cost record",
+    "## talma_k48 STOP record and latency-bound analysis",
     "+28832.73%",
     "--check",
     "--leak-check=no",
@@ -634,10 +635,12 @@
     "copy identity 98/98",
     "current/",
     "current/COMPILER_BENCHMARK.md",
+    "current/FREEZE_READINESS.md",
     "current/GATE_COST.md",
     "current/LIVE_HEAP_CLASSIFICATION.md",
     "current/MULTI_COMPILE_BASELINE.md",
     "current/OWNERSHIP_RELEASE.md",
+    "current/PROPOSAL.md",
     "current/check-step.sh",
     "current/frozen.clif",
     "current/lib",
@@ -662,6 +665,17 @@
     "dd5cc615b592edc0e826b20eaf88806ed5b957daf7ce08a9df2929fbf59dd6a1",
     "diagnostic",
     "dir_walk",
+    "docs/ARCHITECTURE.md",
+    "docs/BACKEND_ASSEMBLER_NOTE.md",
+    "docs/FINDINGS.md",
+    "docs/INDEX.md",
+    "docs/PERFORMANCE_BASELINE.md",
+    "docs/PERFORMANCE_DISCIPLINE.md",
+    "docs/PERFORMANCE_MILESTONE.md",
+    "docs/PERFORMANCE_PROGRESS.md",
+    "docs/START_HERE.md",
+    "docs/TIERS.md",
+    "docs/TOOL_LANGUAGE_PLAN.md",
     "empty-process",
     "empty-process floor",
     "escape analysis",
@@ -750,6 +764,7 @@
     "peak RSS",
     "perf",
     "perf stat -e instructions:u",
+    "perf_counter",
     "perf_event_paranoid=2",
     "performance",
     "platform-arm64 15 minutes",
@@ -761,6 +776,7 @@
     "projection_below_1020=yes",
     "projection_below_960=yes",
     "quiet",
+    "quiet-host",
     "raw_buf_list",
     "record-only",
     "reduction_seconds=",
@@ -783,6 +799,7 @@
     "stdin",
     "stdin control",
     "sys_s",
+    "talma_assembler",
     "talma_k1",
     "talma_k14",
     "talma_k2",
@@ -808,6 +825,7 @@
     "tiers/talma_k33/",
     "tiers/talma_k34/",
     "tiers/talma_o6/check-platform.sh",
+    "time.perf_counter",
     "timing record only",
     "trigger",
     "unchanged",
@@ -1015,8 +1033,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/LIVE_HEAP_CLASSIFICATION.md",
-   "sha256": "2020cf497b24faae18970507098cf453157abc14b45a4c6038b17469e0069836",
-   "size": 200627,
+   "sha256": "817adb3adeb1a8dfbb1aeed8c8665f46fe3546fd415d115aa02d21c8378d3f0b",
+   "size": 210071,
    "tokens": [
     "# talma_k23 live-heap classification and root-drop readiness ledger",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -1056,6 +1074,7 @@
     "## talma_k45 L4 STOP record and json_filter profiling tier",
     "## talma_k46 T-W3 append-copy unroll peephole",
     "## talma_k47 T-W3 literal-match lowering",
+    "## talma_k48 STOP record and latency-bound analysis",
     "### Data-type walker table",
     "### Family dispositions",
     "### Main root bindings",
@@ -1603,6 +1622,7 @@
     "diagnostic",
     "dir_walk",
     "docs/ARCHITECTURE.md",
+    "docs/BACKEND_ASSEMBLER_NOTE.md",
     "docs/FINDINGS.md",
     "docs/INDEX.md",
     "docs/PERFORMANCE_BASELINE.md",
@@ -1714,6 +1734,7 @@
     "peak RSS",
     "perf",
     "perf stat -e instructions:u",
+    "perf_counter",
     "perf_event_paranoid=2",
     "performance",
     "placeDeadDrop",
@@ -1723,8 +1744,10 @@
     "python",
     "python3",
     "quiet",
+    "quiet-host",
     "raw_buf_list",
     "readAllGo",
+    "record-only",
     "remaining-debt note",
     "requested bytes",
     "resolved",
@@ -1745,6 +1768,7 @@
     "stdin",
     "stdin control",
     "sumAcc",
+    "talma_assembler",
     "talma_k1",
     "talma_k14",
     "talma_k2",
@@ -1779,6 +1803,7 @@
     "tiers/talma_k32/",
     "tiers/talma_k33/",
     "tiers/talma_k34/",
+    "time.perf_counter",
     "tools/",
     "tools/root_hygiene.py",
     "trigger",
@@ -1798,8 +1823,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/MULTI_COMPILE_BASELINE.md",
-   "sha256": "2eaa9de280d3bc174bbe5a8bce06ede2055e77faac43acff29e188ef708ba977",
-   "size": 141684,
+   "sha256": "d1f3d98d130e236f2434f58060785be03ce64dda17f5a02cc56d10483873efb7",
+   "size": 151128,
    "tokens": [
     "# Multi-compile steady-state baseline",
     "# talma_k30 mlLoadModule label-tuple release",
@@ -1842,6 +1867,7 @@
     "## talma_k45 L4 STOP record and json_filter profiling tier",
     "## talma_k46 T-W3 append-copy unroll peephole",
     "## talma_k47 T-W3 literal-match lowering",
+    "## talma_k48 STOP record and latency-bound analysis",
     "(measured)",
     "+16765.45%",
     "+28832.73%",
@@ -2423,11 +2449,13 @@
     "copy identity 98/98",
     "current/",
     "current/COMPILER_BENCHMARK.md",
+    "current/FREEZE_READINESS.md",
     "current/GATE_COST.md",
     "current/INVALID_READ_TRIAGE.md",
     "current/LIVE_HEAP_CLASSIFICATION.md",
     "current/MULTI_COMPILE_BASELINE.md",
     "current/OWNERSHIP_RELEASE.md",
+    "current/PROPOSAL.md",
     "current/frozen.clif",
     "current/lib",
     "current/lib/cmp/",
@@ -2472,7 +2500,17 @@
     "dead self-test",
     "diagnostic",
     "dir_walk",
+    "docs/ARCHITECTURE.md",
+    "docs/BACKEND_ASSEMBLER_NOTE.md",
+    "docs/FINDINGS.md",
+    "docs/INDEX.md",
+    "docs/PERFORMANCE_BASELINE.md",
+    "docs/PERFORMANCE_DISCIPLINE.md",
+    "docs/PERFORMANCE_MILESTONE.md",
     "docs/PERFORMANCE_PROGRESS.md",
+    "docs/START_HERE.md",
+    "docs/TIERS.md",
+    "docs/TOOL_LANGUAGE_PLAN.md",
     "documented",
     "e22caa171cd708c1643c7117445a5e94f73ded8fabc42738b29d523c00781bfd",
     "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed",
@@ -2591,6 +2629,7 @@
     "peak_rss_kib",
     "perf",
     "perf stat -e instructions:u",
+    "perf_counter",
     "perf_event_paranoid=2",
     "performance",
     "population variance",
@@ -2599,10 +2638,12 @@
     "python",
     "python3",
     "quiet",
+    "quiet-host",
     "raw_buf_list",
     "readAllGo",
     "reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread",
     "reason=valgrind_not_installed",
+    "record-only",
     "relative",
     "remaining-debt note",
     "requested bytes",
@@ -2627,6 +2668,7 @@
     "stdin",
     "stdin control",
     "sumAcc",
+    "talma_assembler",
     "talma_k1",
     "talma_k14",
     "talma_k18",
@@ -2671,6 +2713,7 @@
     "tiers/talma_k32/",
     "tiers/talma_k33/",
     "tiers/talma_k34/",
+    "time.perf_counter",
     "trigger",
     "two independent driver runs",
     "typeCheck",
@@ -2692,8 +2735,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/OWNERSHIP_RELEASE.md",
-   "sha256": "5afefb588b20a244c888180ef4024ca0e10e46a7e988113eb20a248dc1e293a3",
-   "size": 319792,
+   "sha256": "ac4582b7e07875774efa136416136bd4f277955ac1b66c71d3a2464275a8946a",
+   "size": 329236,
    "tokens": [
     "# talma_k20 candidate 1 ownership release record",
     "# talma_k21 output and source-buffer release record",
@@ -2855,6 +2898,7 @@
     "## talma_k45 L4 STOP record and json_filter profiling tier",
     "## talma_k46 T-W3 append-copy unroll peephole",
     "## talma_k47 T-W3 literal-match lowering",
+    "## talma_k48 STOP record and latency-bound analysis",
     "### Compiler benchmark regeneration and policy deviation",
     "### Conclusion",
     "### K44 Phase 1 experiment table",
@@ -3574,6 +3618,7 @@
     "current/LIVE_HEAP_CLASSIFICATION.md",
     "current/MULTI_COMPILE_BASELINE.md",
     "current/OWNERSHIP_RELEASE.md",
+    "current/PROPOSAL.md",
     "current/check-step.sh",
     "current/frozen.clif",
     "current/lib",
@@ -3624,6 +3669,17 @@
     "decision request",
     "diagnostic",
     "dir_walk",
+    "docs/ARCHITECTURE.md",
+    "docs/BACKEND_ASSEMBLER_NOTE.md",
+    "docs/FINDINGS.md",
+    "docs/INDEX.md",
+    "docs/PERFORMANCE_BASELINE.md",
+    "docs/PERFORMANCE_DISCIPLINE.md",
+    "docs/PERFORMANCE_MILESTONE.md",
+    "docs/PERFORMANCE_PROGRESS.md",
+    "docs/START_HERE.md",
+    "docs/TIERS.md",
+    "docs/TOOL_LANGUAGE_PLAN.md",
     "documented",
     "e22caa171cd708c1643c7117445a5e94f73ded8fabc42738b29d523c00781bfd",
     "eb39e50159712b304eb1eaddb7dac7554f21609618f7668c7877d413a16a21ed",
@@ -3745,6 +3801,7 @@
     "peak_rss_kib",
     "perf",
     "perf stat -e instructions:u",
+    "perf_counter",
     "perf_event_paranoid=2",
     "performance",
     "placeDeadDrop",
@@ -3755,10 +3812,12 @@
     "python3",
     "quiet",
     "quiet check",
+    "quiet-host",
     "raw_buf_list",
     "readAllGo",
     "reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread",
     "reason=valgrind_not_installed",
+    "record-only",
     "reference-count imbalance",
     "relative",
     "remaining-debt note",
@@ -3786,6 +3845,7 @@
     "stdin",
     "stdin control",
     "tail-called",
+    "talma_assembler",
     "talma_k1",
     "talma_k14",
     "talma_k19",
@@ -3823,6 +3883,7 @@
     "tiers/talma_k32/",
     "tiers/talma_k33/",
     "tiers/talma_k34/",
+    "time.perf_counter",
     "trigger",
     "unchanged",
     "unknown_blocks=0 unknown_bytes=0",
@@ -4542,9 +4603,16 @@
    "seed_sha256": "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35",
    "seed_size": 1439400,
    "tier": "talma_k46"
+  },
+  {
+   "parent": "talma_k46",
+   "parent_seed_sha256": "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35",
+   "seed_sha256": "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+   "seed_size": 1478585,
+   "tier": "talma_k47"
   }
  ],
- "tier_count": 100,
+ "tier_count": 101,
  "tiers": [
   {
    "file_count": 13,
@@ -29639,6 +29707,718 @@
     "size": 1439400
    },
    "tier": "talma_k46"
+  },
+  {
+   "file_count": 91,
+   "files": [
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "BOTTLENECK_RESULTS.md",
+     "sha256": "89c905759889ee5ae598318a56404255c38ed57c83e9eb9e6f396a7ed478d032",
+     "size": 40223
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "BUFFER_RELEASE_PROPOSAL.md",
+     "sha256": "0d6e358a6f1131944ec27c3f3e66c6fb053c6b520d5d7d82a293911ceedb79f1",
+     "size": 28087
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "COMPILER_BENCHMARK.md",
+     "sha256": "82b5e73999985c49955d649441fe2da278c4eedac984803cf13ac41a4ff0cbbe",
+     "size": 9041
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "FREEZE_READINESS.md",
+     "sha256": "22e4b4cfd7ea8417a8831b232fcc6bcabfc2f58a27c9d9b4e13561cd3524cc94",
+     "size": 463320
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "GATE_ARCHITECTURE.md",
+     "sha256": "6a1abb18c5d72fe3403412b1a7e5f83838ae86f99c5330a18655e93ca592dc44",
+     "size": 57187
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "GATE_COST.md",
+     "sha256": "8d4e198073fe1780e008e5933b488e71be2a24a68ad084c313f35df49ec9226b",
+     "size": 120888
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "INSTRUCTION_COST.md",
+     "sha256": "a358519f987a8d7dd9443dda9fdccd7b5ff69f107231cc5edf8e0640d524f848",
+     "size": 25202
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "INVALID_READ_TRIAGE.md",
+     "sha256": "9e733a462e4c2e6a7fe88c306d8d931edd1bd477f108b3b6ced096665d77c743",
+     "size": 18832
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "LIVE_HEAP_CLASSIFICATION.md",
+     "sha256": "2020cf497b24faae18970507098cf453157abc14b45a4c6038b17469e0069836",
+     "size": 200627
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "MULTI_COMPILE_BASELINE.md",
+     "sha256": "2eaa9de280d3bc174bbe5a8bce06ede2055e77faac43acff29e188ef708ba977",
+     "size": 141684
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "OWNERSHIP_RELEASE.md",
+     "sha256": "5afefb588b20a244c888180ef4024ca0e10e46a7e988113eb20a248dc1e293a3",
+     "size": 319792
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "PROPOSAL.md",
+     "sha256": "7fd519e91db9d0328c890e7a10a82106e71f8d268ba2cf8c6d11f139c9ef8fac",
+     "size": 329064
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "check-docs.sh",
+     "sha256": "d057aba3c5993807fc705c166cebdd17300315879c1d578fbf7e895dd3dd369b",
+     "size": 1430
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "check-step.sh",
+     "sha256": "b7efd1818f3e938f2cd3fbb015108952abedd64d5e8b992f9bcdefeb49704495",
+     "size": 1947017
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "frozen.clif",
+     "sha256": "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+     "size": 1478585
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "frozen_history_manifest.json",
+     "sha256": "22e4a6c43fddb270b1e6554d96e522f6fc128ad8d59e48a39d60276587bea98f",
+     "size": 1113797
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/base.talma",
+     "sha256": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
+     "size": 10797
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/borrow.talma",
+     "sha256": "1ab86cdebce85c2578152bbb37eb36727027a282df23255cab4a0c96bcd19f77",
+     "size": 28308
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/bytes.talma",
+     "sha256": "468b19bdf960f231f0b3e78e866fa771a9d420f68e8c31ce87e6323969a3a79d",
+     "size": 51465
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/data.talma",
+     "sha256": "a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2",
+     "size": 32356
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/diag.talma",
+     "sha256": "b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f",
+     "size": 2802
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/elab.talma",
+     "sha256": "87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb",
+     "size": 50243
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/emit.talma",
+     "sha256": "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb",
+     "size": 158140
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/lexer.talma",
+     "sha256": "df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1",
+     "size": 10706
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/loader.talma",
+     "sha256": "711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc",
+     "size": 103154
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/mono.talma",
+     "sha256": "3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072",
+     "size": 47154
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/names.talma",
+     "sha256": "67cbd44726e18bf6cb5e5ad8dda58b8f13713c72901f1f328cf82f04531b74d6",
+     "size": 9573
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/parser.talma",
+     "sha256": "e82828668de3de69e453e57e8621380763816326d4279a863da69d2cb97d788a",
+     "size": 7219
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/prelude.talma",
+     "sha256": "ecac8bdfea8f130a1f75d654e4fdbe7bcfc5b760de55d3d62b263cf88e5c9160",
+     "size": 20443
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/rc.talma",
+     "sha256": "ac5155f03c006c57d6b93f5abef24ec7099fb3221c11a0992209594672b199b0",
+     "size": 86962
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/reuse.talma",
+     "sha256": "4c12e60900233c938610f3a33ba58bb59954a4dba221887b68ddc63786235f56",
+     "size": 25560
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/typecheck.talma",
+     "sha256": "255bbd337edd1e207f447077fa3b15dccfcca102d4e0c3763398f88e065ddb39",
+     "size": 27287
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/types.talma",
+     "sha256": "1056bc17f8cf2500d7be0072ffb3344acbddd1c1f4b757d9309ecad628ccae16",
+     "size": 45734
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "lib/cmp/unroll.talma",
+     "sha256": "ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5",
+     "size": 31569
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "src/compiler.talma",
+     "sha256": "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f",
+     "size": 5963
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/bottleneck_policy.py",
+     "sha256": "16dcdbdfedcc3d82f0570b063f053226c3ccb5c51ab62e0ec68e0fc07edfa678",
+     "size": 13926
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/buffer_release_policy.py",
+     "sha256": "2e3f74864334c8de8914000a9d02de0ec3c99e243402ec3cd9c6ca24caa47483",
+     "size": 17953
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/build_frozen_history_manifest.py",
+     "sha256": "9f8056e4b6661044bae5d5fdc2f093940898f9a25a53d9970d0c25ed76812bea",
+     "size": 11012
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/byte_induction_fill.py",
+     "sha256": "298114cfa7db64e23a24df7f7f26713742bb849c17226e171726889d82ea2020",
+     "size": 32504
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/change_policy.py",
+     "sha256": "24ecd9edb3e0f7166452d7e894a578274fcb5cf71a2ab75f7d28d732191e51f4",
+     "size": 4771
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/ci_policy.py",
+     "sha256": "31ef129d1dc6dfe5c6b2ec72362e2454b6bd832b5e0829585cb89396f50a68cf",
+     "size": 15300
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/closure_policy.py",
+     "sha256": "1c28e38b3a6c56bacf3090b6c7ff178b9301a4aa95bb0e11c2070cf2adf68bb7",
+     "size": 22196
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/compiler_benchmark_policy.py",
+     "sha256": "3779bf33e7aa9831cc64d9cead29428decf7c9b699fc074a05795e1c0f2aa59a",
+     "size": 48917
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/current_tier_policy.py",
+     "sha256": "0c37284a5f87abf6f1f03e040e8575b4df096c14615017e83baec70768e1b830",
+     "size": 58118
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/dir_walk_extended.py",
+     "sha256": "14821207c3d7d4e7c67abbf24e721c03d9744f9065ff3c98d225903284bd7c0c",
+     "size": 15841
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/docs_policy.py",
+     "sha256": "a8978b1bdb10d59582700698e7e59252c1f13bcef9a14560643d14ebdd3004f5",
+     "size": 148619
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f013_data_no_malloc.talma",
+     "sha256": "4262dc8f40ec063ca57a161891a6384a23035735b0c1d8566ea1eeddc1c2294b",
+     "size": 341
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f020_literal_temp.talma",
+     "sha256": "95343d36053adadc3495cf310b846873ad1b1d3e47544d81cda75d247fafd233",
+     "size": 142
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f027_errcode_min.talma",
+     "sha256": "b3a02f44389cf9c064b1da9ef29430fda448ca24d3f980f80772f87324246fca",
+     "size": 259
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f045_tail_builder.talma",
+     "sha256": "b689fc6d5cc070b325d664c5d944540694f02414fef7be82c42dbc6b760d15f6",
+     "size": 335
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f061_raw_ptr_field.talma",
+     "sha256": "8e5b075dee0edb5f556f915637a143ef04f7d98e45e056f1ffbcabcf5e99fb45",
+     "size": 685
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f069_i64min.talma",
+     "sha256": "cd1036eb307b7f32814fb2a00bc956b1e8d16c68b7cb76a47192c5192a70f4e5",
+     "size": 861
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f077_tuple_no_malloc.talma",
+     "sha256": "adda038e39e06643a5c50b05a1612bcedd439e1cb548fc4d07b8d0725f494ffb",
+     "size": 462
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f078_nested_let_control.talma",
+     "sha256": "1eb4d1579b5f53ef2eb6b20289078c7ca96a498780e35c121c2b315f4e5b400f",
+     "size": 553
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f078_stat_binding_drop.talma",
+     "sha256": "f33770776bcd14a75c81aa0a5f3b0327828526b17e53fd89d5b86da17f852da5",
+     "size": 490
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f079_buffer_rebuild_control.talma",
+     "sha256": "db9215b9ae0c6c445a22b8d90fe46609b64f58dfbea9f8c7d91fadf0a739cc39",
+     "size": 634
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/f079_buffer_rebuild_drop.talma",
+     "sha256": "26c47fbd7dc27faea69afb2fddc5cb51c5ad7fd4278af2c68ada749481286c1d",
+     "size": 618
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/findings_policy.py",
+     "sha256": "06a12204304bb41b6d37070dec3db97777d82d46c69cea604726d06bc792fa23",
+     "size": 81183
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/frozen_history_audit.py",
+     "sha256": "6d97dc6670cf2775edc1daad6fa767b429e3bbf9ea736566bae2983fe141b049",
+     "size": 17575
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/gate_architecture_policy.py",
+     "sha256": "43afb365e568d682d27bdcc1ad81083084d39209565c282c41afdac5b19d7a40",
+     "size": 20615
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/gate_cost_policy.py",
+     "sha256": "615345f933175865b1524ae8becfa077ab9b750394ef2bc7ff6103e42466d8e8",
+     "size": 54655
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/gate_policy_suite.py",
+     "sha256": "195729f2fdf2cb8bc2a2e5b96fc442e025f041175d6576bfbdaaf05c0859876a",
+     "size": 39610
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/heap_attribution.py",
+     "sha256": "6108de4eefe4aa2598a9af227aa9648e30ab62e6d4a91b866cadde4176018ba7",
+     "size": 40616
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/historical_evidence_policy.py",
+     "sha256": "157ba2f54c2af87e119fefd9dc9e2cb4a9e51e4207d3ad975acb9cda814b1cec",
+     "size": 96537
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/instruction_cost_policy.py",
+     "sha256": "8738e64ad493676691bb534f4b42da51fa750e81442770997448cba064bd1691",
+     "size": 12478
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k10_dir_walk_probe.talma",
+     "sha256": "9a608d6c45d4c6309b299af760d1ab14b6dade60f9945a165a97080f29c3eb82",
+     "size": 15638
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k11_inline_probe.talma",
+     "sha256": "6bcf5391a9a900040504bc102ccd0358bf80b40ff7c2c8dd5ea3a6eb82dde382",
+     "size": 3188
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k12_inline_probe.talma",
+     "sha256": "cb2939fdc8670217c7c5fb26de176ce1b063e078e984c3337e2027727afda542",
+     "size": 3857
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k13_byte_mask_probe.talma",
+     "sha256": "5e1da1510666ed9890383ee86a36ae296d360b6f6e380d46b91bcbe95dd24d6b",
+     "size": 1670
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k14_select_probe.talma",
+     "sha256": "c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2",
+     "size": 3973
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k20_growth_ownership.talma",
+     "sha256": "a236266eaefe1858c2be224ee4a4bc87cb069ff24a93063416084f5e04587b27",
+     "size": 3167
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k20_growth_release.py",
+     "sha256": "d2d818f26e01c3324a1f53cd42209c91a6b27872042503e8b50feb2466df9480",
+     "size": 20019
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k8_compiler_probe.talma",
+     "sha256": "c9d0117d35fab18e22b32d44e8b66dbbf772dd2782d0cb9654759fbb11fb4109",
+     "size": 908
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/k9_compiler_probe.talma",
+     "sha256": "175a8f7da75c3519d5b77d202b1f9dc3358ead7fb3ebd653b1393ebf621330f0",
+     "size": 1743
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/license_policy.py",
+     "sha256": "ac015c57349d3a5ac6df6e4640561ddf89b41332d33afa9a1df8482ed9d31157",
+     "size": 17376
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/loader_alloc_records_release.py",
+     "sha256": "f55d70617f741845b6546c97944309a12678741b70f9e346da1a3e1b3fac2dbb",
+     "size": 102463
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/loader_context_lists_release.py",
+     "sha256": "fb5785c3542994bac5a7b9705c0f234ecfeb8bf7a1843e31ecb0087a65752537",
+     "size": 98263
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/loader_local_pairs_release.py",
+     "sha256": "a0e4e9dc068bd01700ac92dc1000e60aee370dac65b3ea044c880c01f5d185f1",
+     "size": 92434
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/loader_return_tuple_release.py",
+     "sha256": "3f0b8d074498ce32b92864ab70b442c9a008e6729cca5e6983b48fc46b126796",
+     "size": 88542
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/loader_root_pairs_release.py",
+     "sha256": "1769553540c36a4bbcc981f883887c3d303847bbfc776e18f510207277abd042",
+     "size": 99009
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/loader_stored_records_release.py",
+     "sha256": "0c7e7cb3a8fa98c028e959f2d3ff5b7d0a8d91dcb9f01c0cd57d01922d1cd7a7",
+     "size": 97561
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/milestone_policy.py",
+     "sha256": "2e5be1cbaa73bd87b2b907e0cdcaf420b8e7268566870bd9d5cd92cd6b8e8b42",
+     "size": 131993
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/multi_compile.py",
+     "sha256": "9a3295a54dd13d29187db20a2c2808c5c939e7b75343e3b46cf681d2869716b0",
+     "size": 47730
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/multi_compile_driver.talma",
+     "sha256": "5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec",
+     "size": 3950
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/multi_compile_mark.c",
+     "sha256": "865de7a286208693f4357158f1bc9b8b7564edcf8ab36aaf1cf65ab762358f5f",
+     "size": 3957
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/multi_compile_policy.py",
+     "sha256": "f5645506cb15c074cb647171792433e9c0a6799cc81cd12880e7f8c77c13da6d",
+     "size": 80483
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/owned_diag_helper_param.talma",
+     "sha256": "62bba88316dc60c3f845a211d5efda7d70e00b94840ba1a1a38601bdf16ba24f",
+     "size": 1002
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/perf_instructions.py",
+     "sha256": "d99e7dec8300091d3e31f8b50628093043430e2558c4007c182711ede4d4185f",
+     "size": 31862
+    },
+    {
+     "executable": false,
+     "mode": "0644",
+     "path": "test/t_w3_digit_append.py",
+     "sha256": "0d2cdcc725da8e5ba27e4f24f3b3e2f3949fc12a383f03032268c40f273d727b",
+     "size": 32555
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/t_w3_parse_lowering.py",
+     "sha256": "218ef526f14d4a42b3d54f5a3b086543b5d00afb5f0751227591ba6fb628d8fd",
+     "size": 29733
+    },
+    {
+     "executable": true,
+     "mode": "0755",
+     "path": "test/workload_benchmark_policy.py",
+     "sha256": "ab1346481af69c35c9ae58db146125fd7b46327ab79e0ea81baf972db1c6ef61",
+     "size": 20174
+    }
+   ],
+   "reports": [
+    {
+     "path": "COMPILER_BENCHMARK.md",
+     "tokens": [
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "FREEZE_READINESS.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "GATE_ARCHITECTURE.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "GATE_COST.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "LIVE_HEAP_CLASSIFICATION.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "MULTI_COMPILE_BASELINE.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "OWNERSHIP_RELEASE.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    },
+    {
+     "path": "PROPOSAL.md",
+     "tokens": [
+      "talma_k47",
+      "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+      "1478585"
+     ]
+    }
+   ],
+   "seed": {
+    "sha256": "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
+    "size": 1478585
+   },
+   "tier": "talma_k47"
   },
   {
    "file_count": 42,

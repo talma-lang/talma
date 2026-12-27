@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k47 gate architecture and growth rule."""
+"""Static policy checker for the talma_k48 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -122,6 +122,11 @@ ARCH_TOKENS = (
     "97 retained tiers",
     "98 retained tiers",
     "99 retained tiers",
+    "100 retained tiers",
+    "101 retained tiers",
+    "K47a",
+    "K48a",
+    "STOP record and latency-bound analysis",
 )
 
 K47_CORE_TOKENS = (
@@ -262,7 +267,191 @@ K47_CORE_TOKENS = (
     'matched parent/child json_filter rerun is recorded',
     'k31 workload record preserved',
 )
-
+K48_CORE_TOKENS = (
+    'talma_k48',
+    'STOP record and latency-bound analysis',
+    'tiers/talma_k47/',
+    'copy identity 91/91',
+    '91 pinned sha256 rows',
+    '101 retained tiers',
+    '91 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1478585',
+    'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K48a',
+    'K47a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'no compiler benchmark rerun',
+    'current/COMPILER_BENCHMARK.md stays unchanged',
+    'no committed workload record rewrite in k48',
+    'k31 workload record preserved',
+    'no talma_k48 performance tier landed',
+    'no /tmp evidence remains',
+    'no PR or branch from the k48 attempt exists',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    '2,759,784,624',
+    '548,819,557',
+    '2759784614, 2759784620, 2759784624, 2759784626, 2759784638',
+    '548466507, 548676009, 548819557, 552208950, 556215627',
+    '422 samples',
+    '551,152,856',
+    'Total Lost Samples: 0',
+    'digGo',
+    'appStr',
+    'jNumGo',
+    'jExpect',
+    'jRec',
+    'appNum',
+    'revRange',
+    'jStrGo',
+    'jHex4',
+    'genGo',
+    'jArrayGo',
+    'unknown',
+    '21.07%',
+    '17.40%',
+    '16.57%',
+    '12.46%',
+    '9.54%',
+    '7.44%',
+    '6.74%',
+    '3.18%',
+    '2.69%',
+    '2.36%',
+    '0.49%',
+    '0.06%',
+    '55.01%',
+    '44.93%',
+    '20.32%',
+    '14.77%',
+    '16.70%',
+    '12.99%',
+    '6.17%',
+    '11.08%',
+    '5.43%',
+    '3.93%',
+    '4.91%',
+    '3.69%',
+    '55.3%',
+    '44.7%',
+    'Sampling-noise caveat',
+    '~55/45',
+    '0.106065',
+    '0.105395',
+    '8.392e-07',
+    '1.48x',
+    '2.06x',
+    '0.0954585',
+    '0.095459',
+    '0.107000',
+    '+0.88%',
+    '0.101238',
+    '-4.55%',
+    '0.103923',
+    '-2.02%',
+    'k48nNumParseLoopInfo',
+    'k48nEmitNumParseLoop',
+    '36,588',
+    '+3,360',
+    '1,088',
+    '4,448',
+    '7,695',
+    '+1,128',
+    '2,818,161,791',
+    '553,338,347',
+    'k48dDigitLoopInfo',
+    'k48dEmitDigitLoop',
+    '35,159',
+    '+1,931',
+    '615',
+    '2,546',
+    '7,063',
+    '+496',
+    '2,686,757,175',
+    '523,334,891',
+    '35,129',
+    '+1,901',
+    '2,122',
+    '4,023',
+    '6,807',
+    '+240',
+    '2,745,384,618',
+    '541,101,587',
+    '8->16 lane extension',
+    '8-lane unroll',
+    'pointer carry',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    '/tmp/talma-k48/',
+    'assembler/target/release/talma_assembler',
+    '32 GB run / 4 GB compile / 60 s watchdog',
+    'prototype scratch trees were discarded',
+    'could not re-derive the discarded prototype CLIF/instruction claims',
+    'internal consistency and arithmetic',
+    'all three tested candidates missed the 10% threshold',
+    'best was candidate 2 at `-4.55%`',
+    'differently structured emission or a combined increment was not tested',
+    'latency-bound hypothesis',
+    '`jNumGo` accumulator multiply chain',
+    '`digGo` divide-by-10 chain',
+    '4-6 cycles per digit',
+    '1.1 cycles per byte',
+    '<= 0.0954585',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'current/test/t_w3_parse_lowering.py',
+    'B-PARSE-LOWERING',
+)
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
 ACTIVE_RETIRED_PATH_RE = re.compile(
     r"(?<!tiers/talma_k35/)current/test/(k\d+_(?:release|release_policy|gate_cost_policy|growth_policy)\.py|k2[12]_valgrind_(?:policy|triage)\.py|k23_heap_classification\.py)"
@@ -295,54 +484,73 @@ def check_arch_text(text):
     for token in K47_CORE_TOKENS:
         if token not in text:
             fail(f"GATE_ARCHITECTURE missing k47 token: {token}")
+    for token in K48_CORE_TOKENS:
+        if token not in text:
+            fail(f"GATE_ARCHITECTURE missing k48 token: {token}")
     check_arch_state(text)
 
 
 def check_arch_state(text):
-    if "Active current-tier label: `K47a`" not in text:
-        fail("GATE_ARCHITECTURE active current-tier label differs from K47a")
+    if "Active current-tier label: `K48a`" not in text:
+        fail("GATE_ARCHITECTURE active current-tier label differs from K48a")
     layers = text.split("## Three layers", 1)[1].split(
         "## Retired-arm coverage policy", 1)[0]
+    layer1_norm = re.sub(r"\s+", " ", layers)
     if "`B-PARSE-LOWERING`" not in layers or (
             "current/test/t_w3_parse_lowering.py" not in layers):
         fail("GATE_ARCHITECTURE layer 1 missing B-PARSE-LOWERING active label")
-    if "Step `K46a` certifies only" in text:
-        fail("GATE_ARCHITECTURE stale active certification Step K46a certifies only")
-    if "one-to-one replacement `K46a`" in text:
-        fail("GATE_ARCHITECTURE active replacement prose uses retired K46a")
-    if "Step `K47a` certifies only `talma_k47`" not in text:
-        fail("GATE_ARCHITECTURE layer 2 missing K47a talma_k47 certification")
+    if "record-only tier that adds no new behavioral label and no compiler source or seed change" not in layer1_norm:
+        fail("GATE_ARCHITECTURE layer 1 missing k48 record-only statement")
+    for stale in (
+        "Step `K46a` certifies only",
+        "Step `K47a` certifies only",
+    ):
+        if stale in text:
+            label = stale.split("`")[1]
+            fail(f"GATE_ARCHITECTURE stale active certification Step {label} certifies only")
+    for stale in (
+        "one-to-one replacement `K46a`",
+        "one-to-one replacement `K47a`",
+    ):
+        if stale in text:
+            label = stale.split("`")[1]
+            fail(f"GATE_ARCHITECTURE active replacement prose uses retired {label}")
+    if "Step `K48a` certifies only `talma_k48`" not in text:
+        fail("GATE_ARCHITECTURE layer 2 missing K48a talma_k48 certification")
     layer2 = text.split("2. Current-tier certification.", 1)[1].split(
         "3. Frozen-history manifest audit.", 1)[0]
     layer2_norm = re.sub(r"\s+", " ", layer2)
     for token in (
-        "`tiers/talma_k46/`", "copy identity 90/90",
-        "90 pinned sha256 rows", "100 retained tiers", "91 files",
-        "18 other `current/lib/cmp/*.talma` modules",
-        "current/lib/cmp/emit.talma",
+        "`tiers/talma_k47/`", "copy identity 91/91",
+        "91 pinned sha256 rows", "101 retained tiers", "91 files",
+        "all 19 compiler source files", "0 changed compiler-source files",
+        "current/src/compiler.talma", "current/lib/cmp/emit.talma",
         "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb",
+        "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f",
         "1478585", "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46",
-        "tiers/talma_k46/frozen.clif", "retired `K46a` rejection",
+        "tiers/talma_k47/frozen.clif", "retired `K47a` rejection",
     ):
         if token not in layer2_norm:
-            fail(f"GATE_ARCHITECTURE layer 2 missing K47a certification token: {token}")
-    if "certifies only `talma_k46`" in layer2_norm:
-        fail("GATE_ARCHITECTURE layer 2 stale talma_k46 certification")
+            fail(f"GATE_ARCHITECTURE layer 2 missing K48a certification token: {token}")
+    if "certifies only `talma_k47`" in layer2_norm:
+        fail("GATE_ARCHITECTURE layer 2 stale talma_k47 certification")
     ledger = text.split("## Coverage ledger", 1)[1]
     rows = {}
     for match in re.finditer(
             r"^\|\s*`([^`]+)`\s*\|\s*([^|]+)\|\s*([^|]*)\|\s*$", ledger, re.M):
         rows[match.group(1)] = (match.group(2).strip(), match.group(3).strip())
-    if "K46a" not in rows:
-        fail("GATE_ARCHITECTURE missing retired K46a ledger row")
-    if "manifest + K47a" not in rows["K46a"][1]:
-        fail("GATE_ARCHITECTURE K46a ledger row lacks manifest + K47a replacement")
-    if not any("manifest + K47a" in rep for _cls, rep in rows.values()):
-        fail("GATE_ARCHITECTURE ledger missing manifest + K47a replacement row")
+    for retired in ("K46a", "K47a"):
+        if retired not in rows:
+            fail(f"GATE_ARCHITECTURE missing retired {retired} ledger row")
+        if "manifest + K48a" not in rows[retired][1]:
+            fail(f"GATE_ARCHITECTURE {retired} ledger row lacks manifest + K48a replacement")
+    if not any("manifest + K48a" in rep for _cls, rep in rows.values()):
+        fail("GATE_ARCHITECTURE ledger missing manifest + K48a replacement row")
     for label, (_cls, rep) in rows.items():
         if "manifest + K46a" in rep:
             fail(f"GATE_ARCHITECTURE ledger replacement uses retired K46a: {label}")
-
+        if "manifest + K47a" in rep:
+            fail(f"GATE_ARCHITECTURE ledger replacement uses retired K47a: {label}")
 
 def check_check_step_text(text):
     stripped = "\n".join(
@@ -350,12 +558,12 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 47:
+        if number < 48:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K47a)',
+        'step "(K48a)',
         'step "(B-PARSE-LOWERING)',
         'step "(B-DIGIT-APPEND-LOWERING)',
         'step "(B-BYTE-INDUCTION-FILL)',
@@ -368,7 +576,7 @@ def check_check_step_text(text):
         'step "(M1)',
         'step "(P1)',
         'step "(B-GATE-MECH)',
-        "retired_k46a",
+        "retired_k47a",
         "frozen_history_audit.py",
         "gate_policy_suite.py",
     ):
@@ -449,7 +657,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a", "K46a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a", "K45a", "K46a", "K47a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:
@@ -494,30 +702,43 @@ def self_test(root):
         end = text.index("## Retired-arm coverage policy")
         layer = text[start:end].replace("`B-PARSE-LOWERING`", "`B-OTHER`")
         return text[:start] + layer + text[end:]
+
+    def change_k47_to_k46(text):
+        return text.replace("| `K47a` | R/H | manifest + K48a |",
+                            "| `K47a` | R/H | manifest + K46a |", 1)
+
     arch_faults = (
         ("active_label", lambda t: t.replace(
-            "Active current-tier label: `K47a`",
-            "Active current-tier label: `K46a`", 1),
-         "active current-tier label differs from K47a"),
+            "Active current-tier label: `K48a`",
+            "Active current-tier label: `K47a`", 1),
+         "active current-tier label differs from K48a"),
         ("layer2_stale_step", lambda t: t.replace(
-            "Step `K47a` certifies only `talma_k47`",
-            "Step `K46a` certifies only `talma_k46`", 1),
-         "stale active certification Step K46a certifies only"),
+            "Step `K48a` certifies only `talma_k48`",
+            "Step `K47a` certifies only `talma_k47`", 1),
+         "stale active certification Step K47a certifies only"),
         ("layer1_missing_parse", layer1_without_parse,
          "layer 1 missing B-PARSE-LOWERING active label"),
-        ("ledger_retired_k46a", lambda t: t.replace(
-            "| `K46a` | R/H | manifest + K47a |",
-            "| `K46a` | R/H | manifest + K46a |", 1),
-         "K46a ledger row lacks manifest + K47a replacement"),
+        ("ledger_retired_k47a", lambda t: t.replace(
+            "| `K47a` | R/H | manifest + K48a |",
+            "| `K47a` | R/H | manifest + K47a |", 1),
+         "K47a ledger row lacks manifest + K48a replacement"),
+        ("ledger_other_k47a", lambda t: t.replace(
+            "| `K1a` | R/H | manifest + K48a |",
+            "| `K1a` | R/H | manifest + K47a |", 1),
+         "ledger replacement uses retired K47a: K1a"),
+        ("ledger_missing_k47a_row", lambda t: t.replace(
+            "| `K47a` | R/H | manifest + K48a |\n", "", 1),
+         "missing retired K47a ledger row"),
+        ("prose_replacement_k47a", lambda t: t.replace(
+            "(82 file rows plus seed-chain link) with its one-to-one replacement `K48a`",
+            "(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`", 1),
+         "active replacement prose uses retired K47a"),
         ("ledger_other_k46a", lambda t: t.replace(
-            "| `K1a` | R/H | manifest + K47a |",
+            "| `K1a` | R/H | manifest + K48a |",
             "| `K1a` | R/H | manifest + K46a |", 1),
          "ledger replacement uses retired K46a: K1a"),
-        ("ledger_missing_k46a_row", lambda t: t.replace(
-            "| `K46a` | R/H | manifest + K47a |\n", "", 1),
-         "missing retired K46a ledger row"),
         ("prose_replacement_k46a", lambda t: t.replace(
-            "(82 file rows plus seed-chain link) with its one-to-one replacement `K47a`",
+            "(82 file rows plus seed-chain link) with its one-to-one replacement `K48a`",
             "(82 file rows plus seed-chain link) with its one-to-one replacement `K46a`", 1),
          "active replacement prose uses retired K46a"),
     )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static documentation policy checker for the talma_k46 tier.
+"""Static documentation policy checker for the talma_k48 tier.
 
 Reads only the project-facing documentation files and never reads or asserts
 the merge-maintained ledger contents.
@@ -19,8 +19,8 @@ README_SECTIONS = (
     "## Update rule",
 )
 
-README_CURRENT_TIER = "talma_k47"
-README_RETAINED_TIER_COUNT = 100
+README_CURRENT_TIER = "talma_k48"
+README_RETAINED_TIER_COUNT = 101
 
 README_X7_FRAGMENT = (
     "`tiers/talma_x7/PROPOSAL.md`, `tiers/talma_x7/FREEZE_READINESS.md`, and\n"
@@ -3627,6 +3627,193 @@ K47_CORE_TOKENS = (
 )
 K47_DOC_TOKENS = K47_CORE_TOKENS
 
+K48_CORE_TOKENS = (
+    'talma_k48',
+    'STOP record and latency-bound analysis',
+    'tiers/talma_k47/',
+    'copy identity 91/91',
+    '91 pinned sha256 rows',
+    '101 retained tiers',
+    '91 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1478585',
+    'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K48a',
+    'K47a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'no compiler benchmark rerun',
+    'current/COMPILER_BENCHMARK.md stays unchanged',
+    'no committed workload record rewrite in k48',
+    'k31 workload record preserved',
+    'no talma_k48 performance tier landed',
+    'no /tmp evidence remains',
+    'no PR or branch from the k48 attempt exists',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    '2,759,784,624',
+    '548,819,557',
+    '2759784614, 2759784620, 2759784624, 2759784626, 2759784638',
+    '548466507, 548676009, 548819557, 552208950, 556215627',
+    '422 samples',
+    '551,152,856',
+    'Total Lost Samples: 0',
+    'digGo',
+    'appStr',
+    'jNumGo',
+    'jExpect',
+    'jRec',
+    'appNum',
+    'revRange',
+    'jStrGo',
+    'jHex4',
+    'genGo',
+    'jArrayGo',
+    'unknown',
+    '21.07%',
+    '17.40%',
+    '16.57%',
+    '12.46%',
+    '9.54%',
+    '7.44%',
+    '6.74%',
+    '3.18%',
+    '2.69%',
+    '2.36%',
+    '0.49%',
+    '0.06%',
+    '55.01%',
+    '44.93%',
+    '20.32%',
+    '14.77%',
+    '16.70%',
+    '12.99%',
+    '6.17%',
+    '11.08%',
+    '5.43%',
+    '3.93%',
+    '4.91%',
+    '3.69%',
+    '55.3%',
+    '44.7%',
+    'Sampling-noise caveat',
+    '~55/45',
+    '0.106065',
+    '0.105395',
+    '8.392e-07',
+    '1.48x',
+    '2.06x',
+    '0.0954585',
+    '0.095459',
+    '0.107000',
+    '+0.88%',
+    '0.101238',
+    '-4.55%',
+    '0.103923',
+    '-2.02%',
+    'k48nNumParseLoopInfo',
+    'k48nEmitNumParseLoop',
+    '36,588',
+    '+3,360',
+    '1,088',
+    '4,448',
+    '7,695',
+    '+1,128',
+    '2,818,161,791',
+    '553,338,347',
+    'k48dDigitLoopInfo',
+    'k48dEmitDigitLoop',
+    '35,159',
+    '+1,931',
+    '615',
+    '2,546',
+    '7,063',
+    '+496',
+    '2,686,757,175',
+    '523,334,891',
+    '35,129',
+    '+1,901',
+    '2,122',
+    '4,023',
+    '6,807',
+    '+240',
+    '2,745,384,618',
+    '541,101,587',
+    '8->16 lane extension',
+    '8-lane unroll',
+    'pointer carry',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    '/tmp/talma-k48/',
+    'assembler/target/release/talma_assembler',
+    '32 GB run / 4 GB compile / 60 s watchdog',
+    'prototype scratch trees were discarded',
+    'could not re-derive the discarded prototype CLIF/instruction claims',
+    'internal consistency and arithmetic',
+    'all three tested candidates missed the 10% threshold',
+    'best was candidate 2 at `-4.55%`',
+    'differently structured emission or a combined increment was not tested',
+    'latency-bound hypothesis',
+    '`jNumGo` accumulator multiply chain',
+    '`digGo` divide-by-10 chain',
+    '4-6 cycles per digit',
+    '1.1 cycles per byte',
+    '<= 0.0954585',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'current/test/t_w3_parse_lowering.py',
+    'B-PARSE-LOWERING',
+)
+K48_DOC_TOKENS = K48_CORE_TOKENS
+
 
 K21_LIVE_STALE_PATTERNS = (
     (
@@ -3959,6 +4146,7 @@ def main():
             require_tokens(label, text, K45_DOC_TOKENS)
             require_tokens(label, text, K46_DOC_TOKENS)
             require_tokens(label, text, K47_DOC_TOKENS)
+            require_tokens(label, text, K48_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K23_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K24_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K25_DOC_TOKENS)
@@ -3984,6 +4172,7 @@ def main():
     require_tokens("docs/FINDINGS.md", findings, K45_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K46_DOC_TOKENS)
     require_tokens("docs/FINDINGS.md", findings, K47_DOC_TOKENS)
+    require_tokens("docs/FINDINGS.md", findings, K48_DOC_TOKENS)
     live_docs = [
         ("README.md", read(root, "README.md")),
         ("BENCHMARKS.md", benchmarks),
@@ -4079,6 +4268,7 @@ def main():
         f"k45_doc_tokens={len(K45_DOC_TOKENS)} "
         f"k46_doc_tokens={len(K46_DOC_TOKENS)} "
         f"k47_doc_tokens={len(K47_DOC_TOKENS)} "
+        f"k48_doc_tokens={len(K48_DOC_TOKENS)} "
         f"readme_current_tier={README_CURRENT_TIER} "
         f"readme_retained_tiers={README_RETAINED_TIER_COUNT} "
         "readme_duplicate_tiers=0"

@@ -1,0 +1,26 @@
+; K8 compiler probe: exercises parsing, elaboration, match/data lowering,
+; recursive call emission, string literal lowering, and the compiler buffer
+; and list helper paths. Expected stdout is "K8 PROBE\n" (9 bytes) and exit 0.
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(bytes probeMsg "K8 PROBE\n")
+(data Box (MkBox (v i64)))
+(defn boxVal ((b Box)) i64
+  (match b
+    ((MkBox v) v)
+    (_ -1)))
+(defn sumTo ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (sumTo (isub n 1) (iadd acc n))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let b (mkBox 13)
+    (let v (boxVal b)
+      (let s (sumTo 10 0)
+        (let slen (stringLen "probe")
+          (if (iand (icmpEq v 13)
+                (iand (icmpEq s 55) (icmpEq slen 5)))
+              (let _ (write 1 (addrOf probeMsg) 9)
+                0)
+              1))))))
