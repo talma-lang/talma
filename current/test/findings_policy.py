@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings register policy checker for the talma_k44 tier.
+"""Findings register policy checker for the talma_k45 tier.
 
 Parses the two frozen closure records read-only and the tracked register
 docs/FINDINGS.md, then requires every carried closure row to be mapped exactly
@@ -455,6 +455,99 @@ K44_CORE_TOKENS = (
     'no process-exit registry or arena',
     'no committed workload record rewrite in k44', 'matched parent/child literal_search rerun is recorded',
     'k31 workload record preserved',
+)
+K45_CORE_TOKENS = (
+    'talma_k45', 'L4 STOP record and json_filter profiling tier', 'json_filter profiling tier',
+    'tiers/talma_k44/', 'copy identity 89/89', '89 pinned sha256 rows',
+    '98 retained tiers', '89 files', '0 changed compiler-source files',
+    '19 unchanged compiler source files', '19 compiler source files', 'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f', 'current/lib/cmp/emit.talma', '1c95d0aed805ce453e1fd4afad7626af6f920cdcb9de6808945a360bda5a43bc',
+    'current/frozen.clif', '1408892', '6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70',
+    'clif_A == clif_B == clif_C == current/frozen.clif', 'K45a', 'K44a',
+    'no compiler source or seed change', 'no compiler pass or translation rule changed', 'no new B-* step',
+    'no compiler benchmark rerun', 'current/COMPILER_BENCHMARK.md stays unchanged', 'no committed workload record rewrite in k45',
+    'matched json_filter baseline is recorded in k45 evidence', 'k31 workload record preserved', 'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md', 'current/OWNERSHIP_RELEASE.md', 'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md', 'current/frozen_history_manifest.json', 'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py', 'current/test/gate_architecture_policy.py', 'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py', 'current/test/gate_cost_policy.py', 'current/test/build_frozen_history_manifest.py',
+    '65,593', '11,387', '0.011655',
+    '10.591', '0.011534', '16384 40 802777',
+    'vA', 'vB', 'vC',
+    'vH', 'vMax', 'vG',
+    '68,869', '+3,276 B', '11,747',
+    '+360 B', '0.010857', '-6.85%',
+    '10.081', '-4.8%', '0.010926',
+    '-5.27%', 'vA word-8 loops', '+5,894 B',
+    '+152 B', '-6.7%', '+6,369 B',
+    '+568 B', '25,826,253', '25,824,358',
+    '0.010337', '+2,966 B', '+288 B',
+    '10.080', '+2,658 B', '-8 B',
+    '9.840', '10.738', '-8.36%',
+    '+2,074 B', '+144 B', '1.964',
+    '4.47M', '7.16M', '9.68M',
+    '12.3x', '44.7M', '3.63M',
+    '7.7 ms', '-2 to -5 KB', '-150 to -400 B',
+    '2026-12-25', 'falsifier', 'refute',
+    'tested stdlib-only candidates', '10% threshold', 'M6/M7/API constraints',
+    'no talma_k45 performance tier landed', 'not a proof', 'untested legal candidates',
+    'Stat representation/allocation removal', 'compiler-side RC/drop/accessor work', 'new stdlib API',
+    'relaxing M6/M7 declarations', 'separate charter', '0.140644',
+    '0.243268', '0.070222', '0.050229',
+    '0.58x', '2.00x', '2.80x',
+    '0.009036', '0.009274', '4.213e-08',
+    '0.015780', '0.016015', '1.815e-08',
+    '0.004954', '0.005059', '3.099e-08',
+    '0.003805', '0.003915', '1.971e-08',
+    '0.57x', '1.92x', '2.65x',
+    '0.033932', '0.034968', '3.286e-07',
+    '0.060292', '0.061321', '2.157e-07',
+    '0.017804', '0.018250', '4.890e-08',
+    '0.012652', '0.013184', '1.283e-07',
+    '0.137152', '2.902e-06', '0.241427',
+    '1.984e-06', '0.069819', '9.927e-08',
+    '0.049507', '1.023e-07', '107296',
+    '107792', '107556', '108160',
+    '9100 8082', '36400 16383', '145600 39028',
+    '0.000798', '3.77x', '4.02x',
+    '1.83x', '2.37x', 'quiet host',
+    'output equality', 'cmp', '32 GB vmem',
+    '4 GB compile', '60 s watchdog', 'perf version 7.3.9',
+    'perf_event_paranoid=2', 'instructions:u', 'cycles:u',
+    '3,172,584,692', '2,090,897,343', '1,397,727,920',
+    '742,556,370', '360,612,526', '251,576,501',
+    '1.52x', '2.27x', '2.06x',
+    '2.95x', '0.136432', '0.002003',
+    '0.065400', '0.004279', '0.045519',
+    '0.004035', '446', '452',
+    '465', '563 samples', '752,742,585',
+    '21.10%', '17.11%', '16.56%',
+    '16.07%', '8.67%', '5.59%',
+    '3.90%', '3.43%', '3.32%',
+    '3.07%', '0.72%', '48.52%',
+    '51.02%', 'jExpect', 'jNumGo',
+    'digGo', 'appStr', 'appNum',
+    'jRec', 'revRange', 'jStrGo',
+    'genGo', 'jHex4', 'jArrayGo',
+    'scratch phase clock', 'json_filter_phase2.talma', 'not production timing',
+    'instrumentation overhead', '0.139842', '0.138417',
+    '-1.02%', '69.658059', '68.607643',
+    '137.908784', '0.003080', '0.016110',
+    '0.164919', '0.000240', '0.508',
+    'heap interposer', 'HEAPCOUNT', '2 malloc',
+    '2 free', '204,800,128', 'libc',
+    'syscall', 'allocation/RC/drop', 'generation',
+    'parse/filter', 'output', 'cannot see',
+    'kernel time', 'line-level', 'scalar/stack',
+    'overreads', 'T-W3', 'no T-W3 code change in k45',
+    'ranked', 'dominant', 'not separated',
+    'OUTCOME T-C3=not met', 'no target is marked met', 'T-C3 is not met',
+    'rows=79', 'closure:3', 'F049',
+    'F070', 'carried', 'F079',
+    'resolved', 'candidate 2 slice 2', 'non-escaping transient builders',
+    'escape analysis', 'explicitly deferred', 'remaining-debt note',
+    'candidate 3 root-drop implementation has not started', 'no process-exit registry or arena', 'no timing threshold',
+    'no CI timing assertion',
 )
 
 def fail(message):
@@ -1008,6 +1101,9 @@ def main():
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         for token in K44_CORE_TOKENS:
+            if token not in row["closure criterion"]:
+                fail(f"{rid} closure criterion missing token: {token}")
+        for token in K45_CORE_TOKENS:
             if token not in row["closure criterion"]:
                 fail(f"{rid} closure criterion missing token: {token}")
         match = met_claim_re.search(row["closure criterion"])

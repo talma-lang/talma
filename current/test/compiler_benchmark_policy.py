@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static compiler benchmark record policy checker for the talma_k44 tier.
+"""Static compiler benchmark record policy checker for the talma_k45 tier.
 
 Checks the benchmark runner presence, executable bit, and bash syntax; the
 benchmark README protocol tokens; the unchanged baseline RESULTS record whose
@@ -408,7 +408,7 @@ def main():
     if current_seed_sha == parent_seed_sha:
         fail("current/frozen.clif equals the retained parent k14 seed; new child seed expected")
     if len(current_seed_bytes) != CURRENT_SEED_SIZE or current_seed_sha != CURRENT_SEED_SHA:
-        fail(f"current/frozen.clif differs from recorded k44 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
+        fail(f"current/frozen.clif differs from recorded k45 seed: size={len(current_seed_bytes)} sha256={current_seed_sha}")
     compiler_rels = ["src/compiler.talma"] + sorted(
         str(p.relative_to(root / "current"))
         for p in (root / "current" / "lib" / "cmp").glob("*.talma")
@@ -607,6 +607,21 @@ def main():
         fail(f"k44 source allowlist changed files: {sorted(k44_changed)}")
     if (root / "current" / "frozen.clif").read_bytes() == (k43 / "frozen.clif").read_bytes():
         fail("current/frozen.clif unchanged from k43 seed")
+    k45_parent = root / "tiers" / "talma_k44"
+    k45_changed = set()
+    for rel in compiler_rels:
+        try:
+            if (root / "current" / rel).read_bytes() != (k45_parent / rel).read_bytes():
+                k45_changed.add(rel)
+        except OSError as exc:
+            fail(f"cannot compare k45 source identity for {rel}: {exc}")
+    if k45_changed:
+        fail(f"k45 source changed files: {sorted(k45_changed)}")
+    try:
+        if (root / "current" / "frozen.clif").read_bytes() != (k45_parent / "frozen.clif").read_bytes():
+            fail("k45 frozen seed differs from tiers/talma_k44/frozen.clif")
+    except OSError as exc:
+        fail(f"cannot compare k45 seed identity: {exc}")
     record = read(root, "current/COMPILER_BENCHMARK.md")
     for section in CURRENT_RECORD_SECTIONS:
         count = record.count(section + "\n")
@@ -781,6 +796,23 @@ def main():
     ):
         if token not in cur_record_text and token not in progress:
             fail(f"k44 compiler benchmark record missing token: {token}")
+    k44_record = root / "tiers" / "talma_k44" / "COMPILER_BENCHMARK.md"
+    try:
+        if cur_record.read_bytes() != k44_record.read_bytes():
+            fail("k45 compiler benchmark record differs from tiers/talma_k44")
+    except OSError as exc:
+        fail(f"cannot compare k45 compiler benchmark record: {exc}")
+    for token in (
+        "talma_k45", "L4 STOP record and json_filter profiling tier",
+        "no compiler source or seed change", "no compiler pass or translation rule changed",
+        "no compiler benchmark rerun", "current/COMPILER_BENCHMARK.md stays unchanged",
+        "no committed workload record rewrite in k45", "0 changed compiler-source files",
+        "19 unchanged compiler source files",
+        "matched json_filter baseline is recorded in k45 evidence",
+        "k31 workload record preserved",
+    ):
+        if token not in cur_record_text and token not in progress:
+            fail(f"k45 compiler benchmark record missing token: {token}")
 
     print(
         "COMPILER BENCHMARK POLICY OK: "

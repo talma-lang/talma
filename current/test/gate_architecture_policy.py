@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static policy checker for the talma_k44 gate architecture and growth rule."""
+"""Static policy checker for the talma_k45 gate architecture and growth rule."""
 
 import argparse
 import hashlib
@@ -39,6 +39,7 @@ RETIRED_TEST_FILES = (
     "k42_release.py", "k42_release_policy.py",
     "k43_release.py", "k43_release_policy.py",
     "k44_release.py", "k44_release_policy.py",
+    "k45_release.py", "k45_release_policy.py",
 )
 ARCH_TOKENS = (
     "## Three layers",
@@ -72,6 +73,10 @@ ARCH_TOKENS = (
     "K42a",
     "K43a",
     "K44a",
+    "K45a",
+    "L4 STOP record and json_filter profiling tier",
+    "json_filter profiling tier",
+    "no new B-* step",
     "B-STORED-RECORDS",
     "B-LOADER-ALLOC-RECORDS",
     "B-LOADER-RETURN-TUPLE",
@@ -95,6 +100,7 @@ ARCH_TOKENS = (
     "95 retained tiers",
     "96 retained tiers",
     "97 retained tiers",
+    "98 retained tiers",
 )
 
 RETIRED_STEP_RE = re.compile(r'^\s*step\s+"\(K(\d+)([a-d])\)', re.M)
@@ -131,12 +137,12 @@ def check_check_step_text(text):
     )
     for match in RETIRED_STEP_RE.finditer(stripped):
         number = int(match.group(1))
-        if number < 44:
+        if number < 45:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     for match in ACTIVE_RETIRED_PATH_RE.finditer(stripped):
         fail(f"retired per-tier script is still referenced: current/test/{match.group(1)}")
     for token in (
-        'step "(K44a)',
+        'step "(K45a)',
         'step "(B-BYTE-INDUCTION-FILL)',
         'step "(B-STORED-RECORDS)',
         'step "(B-LOADER-ALLOC-RECORDS)',
@@ -227,7 +233,7 @@ def self_test(root):
             fail(f"self-test retired arm diagnostic differs: {exc}")
     else:
         fail("self-test retired arm still executed was accepted")
-    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a"):
+    for retired_label in ("K36a", "K37a", "K38a", "K39a", "K40a", "K41a", "K42a", "K43a", "K44a"):
         try:
             check_check_step_text(text + f'\nstep "({retired_label}) retired arm"\n')
         except PolicyError as exc:
