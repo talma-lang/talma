@@ -233,7 +233,7 @@ k11_expected_compiler_check() { # $1=rootdir with current, $2=diagnostic label
   if [ ! -f "$seed" ]; then echo "$label: missing current/frozen.clif" >&2; return 1; fi
   ssize=$(wc -c < "$seed" | tr -d ' ')
   shash=$(sha256sum "$seed" | awk '{print $1}')
-  if [ "$ssize" -ne 1535983 ] || [ "$shash" != "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ]; then
+  if [ "$ssize" -ne 1560078 ] || [ "$shash" != "13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372" ]; then
     echo "$label: current seed size=$ssize sha256=$shash" >&2; return 1
   fi
   while read -r want file; do
@@ -248,7 +248,7 @@ bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 lib/cmp/base.ta
 a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2 lib/cmp/data.talma
 b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f lib/cmp/diag.talma
 87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb lib/cmp/elab.talma
-bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 lib/cmp/emit.talma
+bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 lib/cmp/emit.talma
 df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1 lib/cmp/lexer.talma
 711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc lib/cmp/loader.talma
 3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072 lib/cmp/mono.talma
@@ -322,7 +322,7 @@ k11_tree_hashes_check() { # $1=tree with src/lib/frozen.clif, $2=diagnostic labe
   if [ ! -f "$tree/frozen.clif" ]; then echo "$label: missing frozen.clif" >&2; return 1; fi
   ssize=$(wc -c < "$tree/frozen.clif" | tr -d ' ')
   shash=$(sha256sum "$tree/frozen.clif" | awk '{print $1}')
-  if [ "$ssize" -ne 1535983 ] || [ "$shash" != "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ]; then
+  if [ "$ssize" -ne 1560078 ] || [ "$shash" != "13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372" ]; then
     echo "$label: seed size=$ssize sha256=$shash" >&2; return 1
   fi
   while read -r want file; do
@@ -337,7 +337,7 @@ bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 lib/cmp/base.ta
 a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2 lib/cmp/data.talma
 b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f lib/cmp/diag.talma
 87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb lib/cmp/elab.talma
-bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 lib/cmp/emit.talma
+bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 lib/cmp/emit.talma
 df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1 lib/cmp/lexer.talma
 711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc lib/cmp/loader.talma
 3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072 lib/cmp/mono.talma
@@ -628,6 +628,15 @@ k52_k49_combined_job() {
   printf '%s\n' "$rc" > "$SCRATCH/k49_combined.rc"
   return "$rc"
 }
+k52_k54_fill_job() {
+  local rc
+  set +e
+  python3 -B "$REPO/current/test/l3_vector_fill.py" --root "$REPO" --out "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54_fill.out" 2> "$SCRATCH/k54_fill.err"
+  rc=$?
+  set -e
+  printf '%s\n' "$rc" > "$SCRATCH/k54_fill.rc"
+  return "$rc"
+}
 (
   export TALMA_HEAP_CACHE_DIR="$SCRATCH/k52_loader_heap_cache"
   export TALMA_MC_CACHE_DIR="$SCRATCH/k52_loader_mc_cache"
@@ -652,7 +661,7 @@ k52_k49_combined_job() {
 k52_loader_pid=$!
 (
   k52_bg_rc=0
-  if ( run_bounded_parallel_group "K52-BG-SECTIONS" p1:k52_policy_suite_job k44:k52_k44_fill_job k46:k52_k46_digit_job k47:k52_k47_parse_job k49:k52_k49_combined_job > "$SCRATCH/k52_sections_replay.out" 2> "$SCRATCH/k52_sections_replay.err" ); then
+  if ( run_bounded_parallel_group "K52-BG-SECTIONS" p1:k52_policy_suite_job k44:k52_k44_fill_job k54:k52_k54_fill_job k46:k52_k46_digit_job k47:k52_k47_parse_job k49:k52_k49_combined_job > "$SCRATCH/k52_sections_replay.out" 2> "$SCRATCH/k52_sections_replay.err" ); then
     :
   else
     k52_bg_rc=$?
@@ -22701,16 +22710,16 @@ x7_pin_file "$X7SRC_ELAB" 1034 50243 "87687403025b3e3ac5c4ddd64b96ddd311d54f9d5f
 x7_pin_file "$X7SRC_RC" 1352 71972 "2459a0e62c09a9e794a42103ba5a4e61bf69b3a950fc4eb9e1b42aea2013735a"
 x7_pin_file "$X7SRC_LOADER" 1847 77912 "eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71"
 X7FUNCS=$(grep -c '^function %' "$SCRATCH/h3_self.clif")
-[ "$X7FUNCS" -eq 1346 ] || fail "(X7a) self clif function declarations are $X7FUNCS expected 1346"
+[ "$X7FUNCS" -eq 1359 ] || fail "(X7a) self clif function declarations are $X7FUNCS expected 1359"
 X7FUNCTOK=$(grep -c 'function %' "$SCRATCH/h3_self.clif")
-[ "$X7FUNCTOK" -eq 1347 ] || fail "(X7a) self clif 'function %' occurrences are $X7FUNCTOK expected 1347"
+[ "$X7FUNCTOK" -eq 1360 ] || fail "(X7a) self clif 'function %' occurrences are $X7FUNCTOK expected 1360"
 X7MAINC=$(grep -c '^function %main(' "$SCRATCH/h3_self.clif" || true)
 [ "$X7MAINC" -eq 1 ] || fail "(X7a) %main declaration count is $X7MAINC expected 1"
 [ "$(grep -c '^;@target ' "$SCRATCH/h3_self.clif" || true)" -eq 0 ] || fail "(X7a) self emit carries ;@target marker"
 X7PRE=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaUtf8Encode\|function %talmaUtf8DecodeAt\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/h3_self.clif" || true)
 [ "$X7PRE" -eq 0 ] || fail "(X7a) self emit has $X7PRE prelude/marker functions"
-[ "$(grep -c '^function %D\$\$' "$SCRATCH/h3_self.clif" || true)" -eq 1094 ] || fail "(X7a) mangled source defn declaration count differs"
-for pair in cmp_2fbase:27 cmp_2fbytes:0 cmp_2ftypes:62 cmp_2fdiag:6 cmp_2fnames:22 cmp_2flexer:37 cmp_2funroll:50 cmp_2fborrow:40 cmp_2femit:289 cmp_2fparser:11 cmp_2fdata:35 cmp_2fprelude:55 cmp_2fmono:95 cmp_2freuse:38 cmp_2ftypecheck:18 cmp_2felab:62 cmp_2frc:70 cmp_2floader:177 compiler:0; do
+[ "$(grep -c '^function %D\$\$' "$SCRATCH/h3_self.clif" || true)" -eq 1107 ] || fail "(X7a) mangled source defn declaration count differs"
+for pair in cmp_2fbase:27 cmp_2fbytes:0 cmp_2ftypes:62 cmp_2fdiag:6 cmp_2fnames:22 cmp_2flexer:37 cmp_2funroll:50 cmp_2fborrow:40 cmp_2femit:302 cmp_2fparser:11 cmp_2fdata:35 cmp_2fprelude:55 cmp_2fmono:95 cmp_2freuse:38 cmp_2ftypecheck:18 cmp_2felab:62 cmp_2frc:70 cmp_2floader:177 compiler:0; do
   enc=${pair%%:*}; want=${pair##*:}
   got=$(grep -cF 'function %D$$'"${enc}"'$$' "$SCRATCH/h3_self.clif" || true)
   [ "$got" -eq "$want" ] || fail "(X7a) D prefix count differs for $enc: $got expected $want"
@@ -23573,16 +23582,16 @@ d1_pin_file "$D1SRC_ELAB" 1034 50243 "87687403025b3e3ac5c4ddd64b96ddd311d54f9d5f
 d1_pin_file "$D1SRC_RC" 1352 71972 "2459a0e62c09a9e794a42103ba5a4e61bf69b3a950fc4eb9e1b42aea2013735a"
 d1_pin_file "$D1SRC_LOADER" 1847 77912 "eab561bfe3c22045063c828618e04f0e47d9981f5073bb27177d25b52512de71"
 D1FUNCS=$(grep -c '^function %' "$SCRATCH/d1_self.clif")
-[ "$D1FUNCS" -eq 1346 ] || fail "(D1a) self clif function declarations are $D1FUNCS expected 1346"
+[ "$D1FUNCS" -eq 1359 ] || fail "(D1a) self clif function declarations are $D1FUNCS expected 1359"
 D1FUNCTOK=$(grep -c 'function %' "$SCRATCH/d1_self.clif")
-[ "$D1FUNCTOK" -eq 1347 ] || fail "(D1a) self clif 'function %' occurrences are $D1FUNCTOK expected 1347"
+[ "$D1FUNCTOK" -eq 1360 ] || fail "(D1a) self clif 'function %' occurrences are $D1FUNCTOK expected 1360"
 D1MAINC=$(grep -c '^function %main(' "$SCRATCH/d1_self.clif" || true)
 [ "$D1MAINC" -eq 1 ] || fail "(D1a) %main declaration count is $D1MAINC expected 1"
 [ "$(grep -c '^;@target ' "$SCRATCH/d1_self.clif" || true)" -eq 0 ] || fail "(D1a) self emit carries ;@target marker"
 D1PRE=$(grep -c 'function %talmaFormatInt\|function %talmaFormatScalar\|function %talmaStrCopy\|function %talmaStrByte\|function %talmaDropString\|function %talmaUtf8Encode\|function %talmaUtf8DecodeAt\|function %talmaStrView\|function %talmaViewSlice\|function %talmaViewByte\|function %talmaDropStringView' "$SCRATCH/d1_self.clif" || true)
 [ "$D1PRE" -eq 0 ] || fail "(D1a) self emit has $D1PRE prelude/marker functions"
-[ "$(grep -c '^function %D\$\$' "$SCRATCH/d1_self.clif" || true)" -eq 1094 ] || fail "(D1a) mangled source defn declaration count differs"
-for pair in cmp_2fbase:27 cmp_2fbytes:0 cmp_2ftypes:62 cmp_2fdiag:6 cmp_2fnames:22 cmp_2flexer:37 cmp_2funroll:50 cmp_2fborrow:40 cmp_2femit:289 cmp_2fparser:11 cmp_2fdata:35 cmp_2fprelude:55 cmp_2fmono:95 cmp_2freuse:38 cmp_2ftypecheck:18 cmp_2felab:62 cmp_2frc:70 cmp_2floader:177 compiler:0; do
+[ "$(grep -c '^function %D\$\$' "$SCRATCH/d1_self.clif" || true)" -eq 1107 ] || fail "(D1a) mangled source defn declaration count differs"
+for pair in cmp_2fbase:27 cmp_2fbytes:0 cmp_2ftypes:62 cmp_2fdiag:6 cmp_2fnames:22 cmp_2flexer:37 cmp_2funroll:50 cmp_2fborrow:40 cmp_2femit:302 cmp_2fparser:11 cmp_2fdata:35 cmp_2fprelude:55 cmp_2fmono:95 cmp_2freuse:38 cmp_2ftypecheck:18 cmp_2felab:62 cmp_2frc:70 cmp_2floader:177 compiler:0; do
   enc=${pair%%:*}; want=${pair##*:}
   got=$(grep -cF 'function %D$$'"${enc}"'$$' "$SCRATCH/d1_self.clif" || true)
   [ "$got" -eq "$want" ] || fail "(D1a) D prefix count differs for $enc: $got expected $want"
@@ -27454,8 +27463,8 @@ if LC_ALL=C perf stat -e instructions:u -- true >/dev/null 2>&1; then
     grep -Fq "$side: instructions:u min=" "$SCRATCH/k17c_measure.out" || fail "(K17c) missing $side summary"
   done
   grep -Fq 'control_spread=' "$SCRATCH/k17c_measure.out" || fail "(K17c) control spread missing"
-  grep -Fq 'clif: old_bytes=1535983 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) old CLIF bytes missing"
-  grep -Fq 'new_bytes=1535983 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) new CLIF bytes missing"
+  grep -Fq 'clif: old_bytes=1560078 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) old CLIF bytes missing"
+  grep -Fq 'new_bytes=1560078 ' "$SCRATCH/k17c_measure.out" || fail "(K17c) new CLIF bytes missing"
   grep -Eq 'clif_equality=(equal|different)' "$SCRATCH/k17c_measure.out" || fail "(K17c) CLIF equality status missing"
   grep -Fq 'delta instructions:u:' "$SCRATCH/k17c_measure.out" || fail "(K17c) delta line missing"
   grep -Fq 'context: wall_s ' "$SCRATCH/k17c_measure.out" || fail "(K17c) wall context missing"
@@ -27502,9 +27511,9 @@ step "(B-HEAP-ATTR) exit-heap attribution helper positive, partition/derived che
 ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" ) > "$SCRATCH/k18c_report1.txt" 2> "$SCRATCH/k18c_report1.err" || fail "(K18c) helper run failed: $(head -1 "$SCRATCH/k18c_report1.err")"
 ( cd "$REPO" && python3 -B current/test/heap_attribution.py --root "$PWD" ) > "$SCRATCH/k18c_report2.txt" 2> "$SCRATCH/k18c_report2.err" || fail "(K18c) helper second run failed"
 cmp -s "$SCRATCH/k18c_report1.txt" "$SCRATCH/k18c_report2.txt" || fail "(K18c) helper repeated runs differ"
-grep -Fq 'TOTAL malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032' "$SCRATCH/k18c_report1.txt" || fail "(K18c) baseline totals differ"
-grep -Fq 'PARTITION size_classes=73 size_class_blocks=2792346 size_class_bytes=91264032 caller_symbols=144 caller_blocks=2792346 caller_bytes=91264032 unknown_blocks=0 unknown_bytes=0' "$SCRATCH/k18c_report1.txt" || fail "(K18c) partition line differs"
-grep -Fq 'DERIVED free_le_malloc=ok live_le_malloc=ok t_c3_required_frees=2791346 t_c3_live_window=1..1000 t_c4_target=3600000 measured_malloc=2828227 t_c4_infeasible=ok reason=free_count_cannot_exceed_malloc_count' "$SCRATCH/k18c_report1.txt" || fail "(K18c) derived feasibility line differs"
+grep -Fq 'TOTAL malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176' "$SCRATCH/k18c_report1.txt" || fail "(K18c) baseline totals differ"
+grep -Fq 'PARTITION size_classes=106 size_class_blocks=2842333 size_class_bytes=92880176 caller_symbols=144 caller_blocks=2842333 caller_bytes=92880176 unknown_blocks=0 unknown_bytes=0' "$SCRATCH/k18c_report1.txt" || fail "(K18c) partition line differs"
+grep -Fq 'DERIVED free_le_malloc=ok live_le_malloc=ok t_c3_required_frees=2841333 t_c3_live_window=1..1000 t_c4_target=3600000 measured_malloc=2878534 t_c4_infeasible=ok reason=free_count_cannot_exceed_malloc_count' "$SCRATCH/k18c_report1.txt" || fail "(K18c) derived feasibility line differs"
 python3 -B "$REPO/current/test/heap_attribution.py" --validate-report "$SCRATCH/k18c_report1.txt" > "$SCRATCH/k18c_validate.out" 2>&1 || fail "(K18c) report validator positive failed"
 grep -Fq 'HEAP ATTRIBUTION REPORT OK:' "$SCRATCH/k18c_validate.out" || fail "(K18c) report validator output differs"
 k18cfaults=0
@@ -27523,7 +27532,7 @@ cp "$SCRATCH/k18c_report1.txt" "$SCRATCH/k18c_dropped_class.txt"
 python3 - "$SCRATCH/k18c_dropped_class.txt" <<'PYK18C1'
 import pathlib, sys
 p=pathlib.Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(keepends=True)
-out=[l for l in lines if not l.startswith('32 810643 25940576 ')]
+out=[l for l in lines if not l.startswith('32 824146 26372672 ')]
 assert len(out)==len(lines)-1; p.write_text(''.join(out),encoding='utf-8')
 PYK18C1
 k18c_reject dropped_class 'size_classes count mismatch'
@@ -27531,16 +27540,16 @@ cp "$SCRATCH/k18c_report1.txt" "$SCRATCH/k18c_wrong_live_count.txt"
 python3 - "$SCRATCH/k18c_wrong_live_count.txt" <<'PYK18C2'
 import pathlib, sys
 p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-assert 'live=2792346' in s
-p.write_text(s.replace('live=2792346','live=2780000',1),encoding='utf-8')
+assert 'live=2842333' in s
+p.write_text(s.replace('live=2842333','live=2780000',1),encoding='utf-8')
 PYK18C2
 k18c_reject wrong_live_count 'live != malloc - free'
 cp "$SCRATCH/k18c_report1.txt" "$SCRATCH/k18c_wrong_requested_byte_sum.txt"
 python3 - "$SCRATCH/k18c_wrong_requested_byte_sum.txt" <<'PYK18C3'
 import pathlib, sys
 p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding='utf-8')
-assert 'live_requested_bytes=91264032' in s
-p.write_text(s.replace('live_requested_bytes=91264032','live_requested_bytes=91100000',1),encoding='utf-8')
+assert 'live_requested_bytes=92880176' in s
+p.write_text(s.replace('live_requested_bytes=92880176','live_requested_bytes=91100000',1),encoding='utf-8')
 PYK18C3
 k18c_reject wrong_requested_byte_sum 'requested bytes'
 cp "$SCRATCH/k18c_report1.txt" "$SCRATCH/k18c_false_t4_feasibility.txt"
@@ -27581,7 +27590,7 @@ else
   info "(K18c Valgrind skip) valgrind not installed; inherited Valgrind pins preserved by named skip"
 fi
 [ "$k18cfaults" -eq 4 ] || fail "(K18c) fault count is $k18cfaults expected 4"
-info "(K18c) helper totals malloc=2828227 free=35881 live=2792346 requested_bytes=100658856; partition 73/144 sums exact; repeated runs byte-identical; derived free<=malloc and T-C4 infeasible present; 4 attribution-output fault arms rejected ok"
+info "(K18c) helper totals malloc=2878534 free=36201 live=2842333 requested_bytes=102286464; partition 106/144 sums exact; repeated runs byte-identical; derived free<=malloc and T-C4 infeasible present; 4 attribution-output fault arms rejected ok"
 ok
 
 step "(B-MULTI-COMPILE) multi-compile tool positive, baseline report validation, expected not-met outcome, and report fire-on-fault arms"
@@ -27985,7 +27994,7 @@ k37_tokens=(
   'K37 RELEASE OK:'
   'fixed_input=current/test/k14_select_probe.talma'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'parent_mlCollectExportNamesGo=454/14528'
   'parent_mlCollectExternName=23/368'
   'parent_mlMergeExternForm=9/216'
@@ -27997,24 +28006,24 @@ k37_tokens=(
   'child_mlMergeExternForm=0/0'
   'child_mlLoadProgram=0/0'
   'child_mlAlloc=0/0'
-  'child_mlPair=7862/125792'
-  'release_blocks=15208 release_bytes=1099936'
+  'child_mlPair=8105/129680'
+  'release_blocks=15240 release_bytes=1101472'
   'parent_source_release=14961/1086064'
   'fixed_per_cycle_release=69/3360'
   'fixed_removed_all_delta=6/120'
   'fixed_removed_export_names_delta=0/0'
   'fixed_removed_extern_names_delta=3/48'
   'fixed_removed_extern_table_delta=3/72'
-  'fault_removed_all=[mlCollectExportNamesGo=454/14528 mlCollectExternName=24/384 mlMergeExternForm=9/216 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=487/15128 assertion=failed-as-expected]'
-  'fault_removed_export_names=[mlCollectExportNamesGo=454/14528 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=454/14528 assertion=failed-as-expected]'
-  'fault_removed_extern_names=[mlCollectExportNamesGo=0/0 mlCollectExternName=24/384 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=24/384 assertion=failed-as-expected]'
-  'fault_removed_extern_table=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=9/216 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=9/216 assertion=failed-as-expected]'
+  'fault_removed_all=[mlCollectExportNamesGo=454/14528 mlCollectExternName=24/384 mlMergeExternForm=9/216 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=487/15128 assertion=failed-as-expected]'
+  'fault_removed_export_names=[mlCollectExportNamesGo=454/14528 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=454/14528 assertion=failed-as-expected]'
+  'fault_removed_extern_names=[mlCollectExportNamesGo=0/0 mlCollectExternName=24/384 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=24/384 assertion=failed-as-expected]'
+  'fault_removed_extern_table=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=9/216 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=9/216 assertion=failed-as-expected]'
   'HEAP parent malloc=2503394 free=18512 live=2484882 requested_bytes=90085344 freed_requested_bytes=7950640 live_requested_bytes=82134704 size_classes=68 caller_symbols=149 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=454/14528'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
   'HEAP x1 malloc=2503394 free=33473 live=2469921 requested_bytes=90085344 freed_requested_bytes=9036704 live_requested_bytes=81048640 size_classes=68 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=6595/105520 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
-  'HEAP x2 malloc=2828227 free=20673 live=2807554 requested_bytes=100658856 freed_requested_bytes=8294888 live_requested_bytes=92363968 size_classes=73 caller_symbols=149 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=454/14528 mlCollectExternName=24/384 mlMergeExternForm=9/216 mlLoadProgram=1/32 mlAlloc=12911/1033664 mlPair=9621/153936 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
-  'SOURCE_TEXT parent_mlAlloc=12788/1023824 child_mlAlloc=0/0 parent_mlPair=8231/131696 child_mlPair=7862/125792 mlAlloc_delta=-12788/-1023824 mlPair_delta=-369/-5904 scope=added_helper_definitions_and_comments_not_released_tuples'
-  'ISOLATED good_vs_fault_removed_all_delta=487/15128 full_release=15208/1099936 emitted_clif_equals_current=yes no_other_caller_row_changed=yes sites=3 delta_explained=mlCollectExportNamesGo_mlCollectExternName_mlMergeExternForm'
+  'HEAP x2 malloc=2878534 free=20961 live=2857573 requested_bytes=102286464 freed_requested_bytes=8304816 live_requested_bytes=93981648 size_classes=106 caller_symbols=149 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=454/14528 mlCollectExternName=24/384 mlMergeExternForm=9/216 mlLoadProgram=1/32 mlAlloc=12927/1034944 mlPair=9880/158080 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
+  'SOURCE_TEXT parent_mlAlloc=12788/1023824 child_mlAlloc=0/0 parent_mlPair=8231/131696 child_mlPair=8105/129680 mlAlloc_delta=-12788/-1023824 mlPair_delta=-126/-2016 scope=added_helper_definitions_and_comments_not_released_tuples'
+  'ISOLATED good_vs_fault_removed_all_delta=487/15128 full_release=15240/1101472 emitted_clif_equals_current=yes no_other_caller_row_changed=yes sites=3 delta_explained=mlCollectExportNamesGo_mlCollectExternName_mlMergeExternForm'
   'FIXED output_equality=yes zero_invalid_double_free=yes positive_allocation=yes series_identical=yes fault_per_cycle_malloc_equality=yes'
   'per_cycle_release_blocks=69 per_cycle_release_bytes=3360'
   'FAULT double_free heap_rc=1 heap_failed=yes'
@@ -28056,13 +28065,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k37_tokens+=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip'
   )
 fi
@@ -28107,7 +28116,7 @@ k38_tokens=(
   'K38 RELEASE OK:'
   'fixed_input=current/test/k14_select_probe.talma'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'parent_mlCollectExportNamesGo=0/0'
   'parent_mlCollectExternName=0/0'
   'parent_mlMergeExternForm=0/0'
@@ -28119,25 +28128,25 @@ k38_tokens=(
   'child_mlMergeExternForm=0/0'
   'child_mlLoadProgram=0/0'
   'child_mlAlloc=0/0'
-  'child_mlPair=7862/125792'
-  'release_blocks=14721 release_bytes=1084808'
+  'child_mlPair=8105/129680'
+  'release_blocks=14753 release_bytes=1086344'
   'parent_source_release=14483/1071336'
-  'source_entry_growth=238/13472'
+  'source_entry_growth=270/15008'
   'fixed_per_cycle_release=63/3240'
   'fixed_removed_all_delta=24/1984'
   'fixed_removed_modules_delta=1/120'
   'fixed_removed_entries_delta=22/1760'
   'fixed_removed_context_delta=1/104'
-  'fault_removed_all=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=12911/1033664 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=12911/1033664 assertion=failed-as-expected]'
-  'fault_removed_modules=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=19/2280 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=19/2280 assertion=failed-as-expected]'
-  'fault_removed_entries=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=12891/1031280 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=12891/1031280 assertion=failed-as-expected]'
-  'fault_removed_context=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=1/104 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=1/104 assertion=failed-as-expected]'
+  'fault_removed_all=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=12927/1034944 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=12927/1034944 assertion=failed-as-expected]'
+  'fault_removed_modules=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=19/2280 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=19/2280 assertion=failed-as-expected]'
+  'fault_removed_entries=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=12907/1032560 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=12907/1032560 assertion=failed-as-expected]'
+  'fault_removed_context=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=1/104 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=1/104 assertion=failed-as-expected]'
   'HEAP parent malloc=2508929 free=19031 live=2489898 requested_bytes=90264696 freed_requested_bytes=7966712 live_requested_bytes=82297984 size_classes=68 caller_symbols=146 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
   'HEAP x1 malloc=2508929 free=33514 live=2475415 requested_bytes=90264696 freed_requested_bytes=9038048 live_requested_bytes=81226648 size_classes=68 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=6609/105744 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
-  'HEAP x2 malloc=2828227 free=21160 live=2807067 requested_bytes=100658856 freed_requested_bytes=8310016 live_requested_bytes=92348840 size_classes=73 caller_symbols=146 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=1/32 mlAlloc=12911/1033664 mlPair=9621/153936 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
-  'SOURCE_TEXT parent_mlAlloc=12792/1024144 child_mlAlloc=0/0 parent_mlPair=8249/131984 child_mlPair=7862/125792 mlAlloc_delta=-12792/-1024144 mlPair_delta=-387/-6192 source_entry_growth=238/13472 source_growth_explained=yes source_growth_reason=added_loader_definition_entry_records_and_local_pairs_cleanup_sources scope=added_loader_record_helpers_and_free_calls'
-  'ISOLATED good_vs_fault_removed_all_delta=12911/1033664 full_release=14721/1084808 per_class_target=mlAlloc_three_record_classes emitted_clif_equals_current=yes no_other_caller_row_changed=yes mlAlloc_only_changed_row=yes stored_cell_rows_remain_0/0=yes delta_explained=mlAlloc_context_module_entry_records_plus_added_loader_defn_entries parent_source_release_explained=parent_source_12793_entries'
+  'HEAP x2 malloc=2878534 free=21448 live=2857086 requested_bytes=102286464 freed_requested_bytes=8319944 live_requested_bytes=93966520 size_classes=106 caller_symbols=146 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=1/32 mlAlloc=12927/1034944 mlPair=9880/158080 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
+  'SOURCE_TEXT parent_mlAlloc=12792/1024144 child_mlAlloc=0/0 parent_mlPair=8249/131984 child_mlPair=8105/129680 mlAlloc_delta=-12792/-1024144 mlPair_delta=-144/-2304 source_entry_growth=270/15008 source_growth_explained=yes source_growth_reason=added_loader_definition_entry_records_and_local_pairs_cleanup_sources scope=added_loader_record_helpers_and_free_calls'
+  'ISOLATED good_vs_fault_removed_all_delta=12927/1034944 full_release=14753/1086344 per_class_target=mlAlloc_three_record_classes emitted_clif_equals_current=yes no_other_caller_row_changed=yes mlAlloc_only_changed_row=yes stored_cell_rows_remain_0/0=yes delta_explained=mlAlloc_context_module_entry_records_plus_added_loader_defn_entries parent_source_release_explained=parent_source_12793_entries'
   'FIXED output_equality=yes zero_invalid_double_free=yes positive_allocation=yes series_identical=yes fault_per_cycle_malloc_equality=yes'
   'per_cycle_release_blocks=63 per_cycle_release_bytes=3240'
   'pre_cleanup_snapshot_observes_loader_cleanup=yes post_cleanup_residual_snapshot=not_added no_one_time_warmup_cleanup_inferred=yes'
@@ -28197,13 +28206,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k38_tokens+=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip'
   )
 fi
@@ -28249,17 +28258,17 @@ k40_tokens=(
   'fixed_input=current/test/k14_select_probe.talma'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
   'parent_seed_size=1366982 parent_seed_sha256=dd2808ac862215d2cdda22abd63c6b0b7c6c567c5d9b9e5ae43262c2f0144eae'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'child_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'loader_sha256=711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
   'parent_mlLoadProgram=1/32'
   'child_mlLoadProgram=0/0'
   'parent_mlPair=8267/132272'
-  'child_mlPair=7862/125792'
+  'child_mlPair=8105/129680'
   'parent_mlAlloc=0/0'
   'child_mlAlloc=0/0'
   'release_blocks=1 release_bytes=32'
-  'fault_removed_caller_free=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=1/32 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=1/32 assertion=failed-as-expected]'
+  'fault_removed_caller_free=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=1/32 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 release_delta=1/32 assertion=failed-as-expected]'
   'fixed_per_cycle_release=31/872 fixed_removed_driver_free_delta=1/32'
   'k9_release_delta=1/32'
   'k9_output_sha256=b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d k9_output_bytes=28776'
@@ -28274,8 +28283,8 @@ k40_tokens=(
   'leak_check=no leak_cleanliness=not_asserted'
   'OUTCOME T-C3=not met'
   'HEAP parent malloc=2515635 free=31868 live=2483767 requested_bytes=90486688 freed_requested_bytes=8992288 live_requested_bytes=81494400 size_classes=68 caller_symbols=145 unknown_blocks=0 unknown_bytes=0'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
-  'SOURCE_TEXT parent_mlLoadProgram=1/32 child_mlLoadProgram=0/0 parent_mlPair=8267/132272 child_mlPair=7862/125792 mlLoadProgram_delta=-1/-32 mlPair_delta=-405/-6480 source_growth_explained=yes source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms source_scope=compiler_talma_main_caller_free_only totals_context_only=yes'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0'
+  'SOURCE_TEXT parent_mlLoadProgram=1/32 child_mlLoadProgram=0/0 parent_mlPair=8267/132272 child_mlPair=8105/129680 mlLoadProgram_delta=-1/-32 mlPair_delta=-162/-2592 source_growth_explained=yes source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms source_scope=compiler_talma_main_caller_free_only totals_context_only=yes'
   'source_growth_reason=compiler_main_binding_split_and_loader_local_pairs_cleanup_forms'
   'source_scope=compiler_talma_main_caller_free_only totals_context_only=yes'
   'ISOLATED good_vs_fault_removed_caller_free_delta=1/32 full_release=1/32 per_class_target=mlLoadProgram_return_tuple emitted_clif_equals_current=yes no_other_caller_row_changed=yes mlLoadProgram_only_changed_row=yes stored_cell_rows_remain_0/0=yes mlAlloc_rows_remain_0/0=yes'
@@ -28319,13 +28328,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k40_tokens+=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
@@ -28354,7 +28363,7 @@ assert s2 != s
 pathlib.Path(sys.argv[2]).write_text(s2, encoding="utf-8")
 PYK40F2
 k40c_reject fault_malloc_mismatch 'MC fault_removed_driver_free cycle 1 malloc differs from child'
-sed 's/mlLoadProgram=1\/32 mlAlloc=0\/0 mlPair=7862\/125792 mlBuildExportMap=0\/0 mlExtractUsePath=0\/0 mlExternNameOf=0\/0 mlFinishRoot=0\/0 release_delta=1\/32 assertion=failed-as-expected\]/mlLoadProgram=0\/0 mlAlloc=0\/0 mlPair=7862\/125792 mlBuildExportMap=0\/0 mlExtractUsePath=0\/0 mlExternNameOf=0\/0 mlFinishRoot=0\/0 release_delta=1\/32 assertion=failed-as-expected]/' "$SCRATCH/k40_release.txt" > "$SCRATCH/k40f_missing_fault_token.txt"
+sed 's/mlLoadProgram=1\/32 mlAlloc=0\/0 mlPair=8105\/129680 mlBuildExportMap=0\/0 mlExtractUsePath=0\/0 mlExternNameOf=0\/0 mlFinishRoot=0\/0 release_delta=1\/32 assertion=failed-as-expected\]/mlLoadProgram=0\/0 mlAlloc=0\/0 mlPair=8105\/129680 mlBuildExportMap=0\/0 mlExtractUsePath=0\/0 mlExternNameOf=0\/0 mlFinishRoot=0\/0 release_delta=1\/32 assertion=failed-as-expected]/' "$SCRATCH/k40_release.txt" > "$SCRATCH/k40f_missing_fault_token.txt"
 k40c_reject missing_fault_token 'report missing fault token'
 sed 's/stdin_release_delta=1\/32/stdin_release_delta=2\/32/' "$SCRATCH/k40_release.txt" > "$SCRATCH/k40f_stdin_delta.txt"
 k40c_reject stdin_delta 'report missing token: stdin_release_delta=1/32'
@@ -28379,7 +28388,7 @@ k41_tokens=(
   'fixed_input=current/test/k14_select_probe.talma'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
   'parent_seed_size=1367066 parent_seed_sha256=28fcc5daf9896ec311ab8376858423dba4d0ce4a018d8fae37cec1ea5fb026ce'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'child_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'loader_sha256=711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
   'parent_mlLoadProgram=0/0'
@@ -28389,17 +28398,17 @@ k41_tokens=(
   'parent_listGrow=7372/2062784'
   'child_mlLoadProgram=0/0'
   'child_mlAlloc=0/0'
-  'child_mlPair=7862/125792'
-  'child_listNew=219154/6536464'
-  'child_listGrow=8402/2127360'
+  'child_mlPair=8105/129680'
+  'child_listNew=223141/6690592'
+  'child_listGrow=8565/2139456'
   'release_blocks=1685 release_bytes=46232'
   'pair_cells_released=1647 pair_bytes=26352'
   'list_blocks_released=38 list_bytes=19880'
   'list_new_blocks_released=20 list_new_bytes=488'
   'list_grow_blocks_released=18 list_grow_bytes=19392'
-  'fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9619/153904 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360 release_delta=1757/28112 assertion=failed-as-expected]'
-  'fault_removed_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219174/6536952 listGrow=8420/2148800 release_delta=38/21928 assertion=failed-as-expected]'
-  'fault_removed_both=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9619/153904 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219174/6536952 listGrow=8420/2148800 release_delta=1795/50040 assertion=failed-as-expected]'
+  'fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9878/158048 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456 release_delta=1773/28368 assertion=failed-as-expected]'
+  'fault_removed_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223161/6691080 listGrow=8583/2160896 release_delta=38/21928 assertion=failed-as-expected]'
+  'fault_removed_both=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9878/158048 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223161/6691080 listGrow=8583/2160896 release_delta=1811/50296 assertion=failed-as-expected]'
   'fixed_per_cycle_release=38/1224 fixed_removed_both_delta=24/632'
   'k9_good_mlPair=125/2000'
   'k9_good_listNew=5075/148432'
@@ -28438,8 +28447,8 @@ k41_tokens=(
   'local_all_release_scope=mod+72-pair-cells-listData-final-backing-list-state-cell-only'
   'OUTCOME T-C3=not met'
   'HEAP parent malloc=2516509 free=31876 live=2484633 requested_bytes=90525440 freed_requested_bytes=8996512 live_requested_bytes=81528928 size_classes=68 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8269/132304 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=195598/5803184 listGrow=7372/2062784'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360'
-  'SOURCE_TEXT parent_mlPair=8269/132304 child_mlPair=7862/125792 parent_listNew=195598/5803184 child_listNew=219154/6536464 parent_listGrow=7372/2062784 child_listGrow=8402/2127360 mlPair_delta=-407/-6512 listNew_delta=23556/733280 listGrow_delta=1030/64576 source_growth_explained=yes source_growth_reason=loader_local_pairs_cleanup_adds_loader_forms_and_releases_module_local_all_lists local_all_cleanup_isolated_by_faults=yes'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456'
+  'SOURCE_TEXT parent_mlPair=8269/132304 child_mlPair=8105/129680 parent_listNew=195598/5803184 child_listNew=223141/6690592 parent_listGrow=7372/2062784 child_listGrow=8565/2139456 mlPair_delta=-164/-2624 listNew_delta=27543/887408 listGrow_delta=1193/76672 source_growth_explained=yes source_growth_reason=loader_local_pairs_cleanup_adds_loader_forms_and_releases_module_local_all_lists local_all_cleanup_isolated_by_faults=yes'
   'ISOLATED removed_pair_frees=1757/28112 removed_list_frees=38/21928 removed_both=1795/50040 full_release=1795/50040 per_class_target=mlPair_listNew_listGrow emitted_clif_equals_current=yes no_other_caller_row_changed=yes removed_pair_frees_mlPair_only_changed_row=yes removed_list_frees_list_rows_only_changed=yes removed_both_pair_and_list_rows_only_changed=yes mlLoadProgram_rows_remain_0/0=yes mlAlloc_rows_remain_0/0=yes stored_cell_rows_remain_0/0=yes delta_explained=mod+72_pair_cells_and_per_module_list_state_and_final_backing'
   'FIXED output_equality=yes zero_invalid_double_free=yes positive_allocation=yes series_identical=yes fault_per_cycle_malloc_equality=yes'
   'per_cycle_release_blocks=38 per_cycle_release_bytes=1224'
@@ -28485,13 +28494,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k41_tokens+=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
@@ -28523,8 +28532,8 @@ k41c_reject fault_malloc_mismatch 'MC fault_removed_both cycle 1 malloc differs 
 python3 - "$SCRATCH/k41_release.txt" "$SCRATCH/k41f_missing_fault_token.txt" <<'PYK41F3'
 import pathlib, sys
 p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-old="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9619/153904"
-new="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9618/153904"
+old="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9878/158048"
+new="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=9877/158048"
 assert s.count(old)==1
 pathlib.Path(sys.argv[2]).write_text(s.replace(old,new,1), encoding="utf-8")
 PYK41F3
@@ -28556,7 +28565,7 @@ k42_tokens=(
   'fixed_input=current/test/k14_select_probe.talma'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
   'parent_seed_size=1368403 parent_seed_sha256=db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'child_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'loader_sha256=711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
   'parent_mlLoadProgram=0/0'
@@ -28566,17 +28575,17 @@ k42_tokens=(
   'parent_listGrow=7356/2043520'
   'child_mlLoadProgram=0/0'
   'child_mlAlloc=0/0'
-  'child_mlPair=7862/125792'
-  'child_listNew=219154/6536464'
-  'child_listGrow=8402/2127360'
+  'child_mlPair=8105/129680'
+  'child_listNew=223141/6690592'
+  'child_listGrow=8565/2139456'
   'release_blocks=6 release_bytes=208'
   'pair_cells_released=2 pair_bytes=32'
   'list_blocks_released=4 list_bytes=176'
   'list_new_blocks_released=4 list_new_bytes=176'
   'list_grow_blocks_released=0 list_grow_bytes=0'
-  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360 release_delta=2/32 assertion=failed-as-expected]'
-  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360 release_delta=2/32 assertion=failed-as-expected]'
-  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360 release_delta=2/32 assertion=failed-as-expected]'
+  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456 release_delta=2/32 assertion=failed-as-expected]'
+  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456 release_delta=2/32 assertion=failed-as-expected]'
+  '=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456 release_delta=2/32 assertion=failed-as-expected]'
   'fixed_per_cycle_release=14/592 fixed_removed_all_delta=6/208'
   'K9 good mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=125/2000 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=5075/148432 listGrow=71/38720 malloc=56284 free=653 live=55631 requested_bytes=2033864 freed_requested_bytes=245408 live_requested_bytes=1788456 release_delta=0/0 output_sha256=b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d output_bytes=28776 output_equals_good=yes zero_invalid_double_free=yes'
   'K9 removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=127/2032 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=5079/148608 listGrow=71/38720 malloc=56284 free=647 live=55637 requested_bytes=2033864 freed_requested_bytes=245200 live_requested_bytes=1788664 release_delta=6/208 output_sha256=b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d output_bytes=28776 output_equals_good=yes zero_invalid_double_free=yes'
@@ -28608,14 +28617,14 @@ k42_tokens=(
   'root_pairs_release_scope=root-and-idirs-pair-cells-plus-idirs-and-roots-listData-final-backing-and-state-cells'
   'OUTCOME T-C3=not met'
   'HEAP parent malloc=2521020 free=33577 live=2487443 requested_bytes=90680472 freed_requested_bytes=9043288 live_requested_bytes=81637184 size_classes=68 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=6634/106144 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=195844/5810360 listGrow=7356/2043520'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360'
-  'SOURCE_TEXT parent_mlPair=6634/106144 child_mlPair=7862/125792 parent_listNew=195844/5810360 child_listNew=219154/6536464 parent_listGrow=7356/2043520 child_listGrow=8402/2127360 mlPair_delta=1228/19648 listNew_delta=23310/726104 listGrow_delta=1046/83840 source_growth_explained=yes source_growth_reason=loader_root_pairs_cleanup_adds_loader_forms_and_releases_root_and_idirs_pairs_and_lists root_pairs_cleanup_isolated_by_faults=yes'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456'
+  'SOURCE_TEXT parent_mlPair=6634/106144 child_mlPair=8105/129680 parent_listNew=195844/5810360 child_listNew=223141/6690592 parent_listGrow=7356/2043520 child_listGrow=8565/2139456 mlPair_delta=1471/23536 listNew_delta=27297/880232 listGrow_delta=1209/95936 source_growth_explained=yes source_growth_reason=loader_root_pairs_cleanup_adds_loader_forms_and_releases_root_and_idirs_pairs_and_lists root_pairs_cleanup_isolated_by_faults=yes'
   'ISOLATED removed_pair_frees=2/32 removed_idirs_list_free=2/88 removed_roots_list_free=2/88 removed_all=6/208 full_release=6/208 per_class_target=mlPair_listNew_listGrow emitted_clif_equals_current=yes no_other_caller_row_changed=yes removed_pair_frees_mlPair_only_changed_row=yes removed_idirs_list_free_list_rows_only_changed=yes removed_roots_list_free_list_rows_only_changed=yes removed_all_pair_and_list_rows_only_changed=yes removed_all_equals_sum=yes mlLoadProgram_rows_remain_0/0=yes mlAlloc_rows_remain_0/0=yes stored_cell_rows_remain_0/0=yes delta_explained=root_and_idirs_pair_cells_plus_idirs_and_roots_list_state_and_final_backing'
-  'FIXED output_equality=yes zero_invalid_double_free=yes positive_allocation=yes series_identical=yes fault_per_cycle_malloc_equality=yes child_cycle0=27171/311/26860 child_cycle6=190197/2207/187990 parent_cycle0=27171/297/26874 parent_cycle6=190197/2109/188088 parent_control_spread_kib=508 child_control_spread_kib=232 per_cycle_release_blocks=14 per_cycle_release_bytes=592 fixed_removed_all_delta=6/208 single_input_limitation=current_test_k14_select_probe_only file_path_exercised=yes stdin_control_only=yes k9_data_arm=yes k11_inline_arm=yes k14_single_file_arm=yes k9_multi_module_import_graph=yes k11_root_file_path=yes k14_fixed_input_has_data=no k9_k11_single_compile_only=yes no_multi_module_fixed_multi_compile_claim=yes self_compile_exercises_compiler_main_and_file_branch=yes pre_cleanup_snapshot_observes_root_pairs_cleanup=yes post_cleanup_residual_snapshot=not_added no_one_time_warmup_cleanup_inferred=yes outcome=not_met'
-  'FAULT removed_pair_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360 malloc=2828227 free=35879 live=2792348 release_delta=2/32 assertion=failed-as-expected'
-  'FAULT removed_idirs_list_free mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219156/6536552 listGrow=8402/2127360 malloc=2828227 free=35879 live=2792348 release_delta=2/88 assertion=failed-as-expected'
-  'FAULT removed_roots_list_free mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219156/6536552 listGrow=8402/2127360 malloc=2828227 free=35879 live=2792348 release_delta=2/88 assertion=failed-as-expected'
-  'FAULT removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219158/6536640 listGrow=8402/2127360 malloc=2828227 free=35875 live=2792352 release_delta=6/208 assertion=failed-as-expected'
+  'FIXED output_equality=yes zero_invalid_double_free=yes positive_allocation=yes series_identical=yes fault_per_cycle_malloc_equality=yes child_cycle0=27171/311/26860 child_cycle6=190197/2207/187990 parent_cycle0=27171/297/26874 parent_cycle6=190197/2109/188088 parent_control_spread_kib=336 child_control_spread_kib=196 per_cycle_release_blocks=14 per_cycle_release_bytes=592 fixed_removed_all_delta=6/208 single_input_limitation=current_test_k14_select_probe_only file_path_exercised=yes stdin_control_only=yes k9_data_arm=yes k11_inline_arm=yes k14_single_file_arm=yes k9_multi_module_import_graph=yes k11_root_file_path=yes k14_fixed_input_has_data=no k9_k11_single_compile_only=yes no_multi_module_fixed_multi_compile_claim=yes self_compile_exercises_compiler_main_and_file_branch=yes pre_cleanup_snapshot_observes_root_pairs_cleanup=yes post_cleanup_residual_snapshot=not_added no_one_time_warmup_cleanup_inferred=yes outcome=not_met'
+  'FAULT removed_pair_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456 malloc=2878534 free=36199 live=2842335 release_delta=2/32 assertion=failed-as-expected'
+  'FAULT removed_idirs_list_free mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223143/6690680 listGrow=8565/2139456 malloc=2878534 free=36199 live=2842335 release_delta=2/88 assertion=failed-as-expected'
+  'FAULT removed_roots_list_free mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223143/6690680 listGrow=8565/2139456 malloc=2878534 free=36199 live=2842335 release_delta=2/88 assertion=failed-as-expected'
+  'FAULT removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223145/6690768 listGrow=8565/2139456 malloc=2878534 free=36195 live=2842339 release_delta=6/208 assertion=failed-as-expected'
   'INSTRUMENT_LIMITS interposer=libc-malloc-free-only,no-overread-detection valgrind=leak-check-no,cannot-assert-leak-cleanliness,deduplicates-contexts leak_check_trigger=later_charter_or_named_tool_requirement_for_leak_check_enabled_instrument snapshot=pre-cleanup-before-mlFreeOutputBuffer-mlFreeSourceBuffers-freeVtEntries,no-post-cleanup-claim post_cleanup_residual_snapshot=not_added no_one_time_warmup_cleanup_inferred=yes heap_caller_symbols=allocation-helper-symbols-not-ultimate-call-sites family_tables_do_not_prove_escape_or_ownership=yes root_pairs_ownership=source-level-roots-pair-and-idirs-list-state-backing-cells root_pairs_pair_fields=unowned-source-argv-slices-not-freed root_pairs_alias_free=no-pair-free-through-idirs-one-free-per-pair-through-roots root_pairs_last_read=mlRootsToDetail-mlSearchRoots-before-mlValidateRootMain root_pairs_cleanup_order=idirs-list-state-backing-freed-in-mlFinishRoot-after-mlAppendPairs,roots-pairs-list-state-backing-freed-in-mlFreeContextRecord-after-mlReleaseStoredRecords-before-context-record-free root_pairs_release_scope=root-and-idirs-pair-cells-plus-idirs-and-roots-listData-final-backing-and-state-cells counts-depend-on-source-size single-host-single-session k9_multi_module_import_graph=yes k11_root_file_path=yes k9_k11_single_compile_only=yes stdin_control_only=yes no_multi_module_fixed_multi_compile_claim=yes'
 )
 if command -v valgrind >/dev/null 2>&1; then
@@ -28636,13 +28645,13 @@ k42_tokens=(
 )
 else
 k42_tokens=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
 )
 fi
@@ -28675,8 +28684,8 @@ k42c_reject fault_malloc_mismatch 'MC fault_removed_all cycle 1 malloc differs f
 python3 - "$SCRATCH/k42_release.txt" "$SCRATCH/k42f_missing_fault_token.txt" <<'PYK42F3'
 import pathlib, sys
 p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
-old="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7864/125824"
-new="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7863/125824"
+old="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8107/129712"
+new="fault_removed_pair_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8106/129712"
 assert s.count(old)==1
 pathlib.Path(sys.argv[2]).write_text(s.replace(old,new,1), encoding="utf-8")
 PYK42F3
@@ -28728,7 +28737,7 @@ k43_tokens=(
   'fixed_input_sha256=c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2'
   'output_sha256=3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790 output_bytes=16491'
   'parent_seed_size=1369806 parent_seed_sha256=cd1b5ba588b4aaa2ea959de751abea61113b5636bc86540a761cbc649983c85a'
-  'child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
+  'child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372'
   'child_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'loader_sha256=711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
   'parent_mlCollectExportNamesGo=0/0'
@@ -28748,13 +28757,13 @@ k43_tokens=(
   'child_mlMergeExternForm=0/0'
   'child_mlLoadProgram=0/0'
   'child_mlAlloc=0/0'
-  'child_mlPair=7862/125792'
+  'child_mlPair=8105/129680'
   'child_mlBuildExportMap=0/0'
   'child_mlExtractUsePath=0/0'
   'child_mlExternNameOf=0/0'
   'child_mlFinishRoot=0/0'
-  'child_listNew=219154/6536464'
-  'child_listGrow=8402/2127360'
+  'child_listNew=223141/6690592'
+  'child_listGrow=8565/2139456'
   'k9_good_mlCollectExportNamesGo=0/0'
   'k9_good_mlCollectExternName=0/0'
   'k9_good_mlMergeExternForm=0/0'
@@ -28856,9 +28865,9 @@ k43_tokens=(
   'ext_forms_list_blocks_released=4 ext_forms_list_bytes=304'
   'list_new_blocks_released=5 list_new_bytes=224'
   'list_grow_blocks_released=3 list_grow_bytes=640'
-  'fault_removed_loaded_order_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219156/6536512 listGrow=8404/2127872 release_delta=4/560 assertion=failed-as-expected]'
-  'fault_removed_ext_forms_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219157/6536640 listGrow=8403/2127488 release_delta=4/304 assertion=failed-as-expected]'
-  'fault_removed_all=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219159/6536688 listGrow=8405/2128000 release_delta=8/864 assertion=failed-as-expected]'
+  'fault_removed_loaded_order_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223143/6690640 listGrow=8567/2139968 release_delta=4/560 assertion=failed-as-expected]'
+  'fault_removed_ext_forms_list_frees=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223144/6690768 listGrow=8566/2139584 release_delta=4/304 assertion=failed-as-expected]'
+  'fault_removed_all=[mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223146/6690816 listGrow=8568/2140096 release_delta=8/864 assertion=failed-as-expected]'
   'fixed_per_cycle_release=8/384 fixed_removed_all_delta=8/384'
   'k9_release_delta=8/416'
   'k11_release_delta=8/416'
@@ -28883,12 +28892,12 @@ k43_tokens=(
   'context_lists_release_scope=ctx+8-loaded,ctx+16-order,ctx+56-extTable,ctx+72-formsOut-list-state-and-final-backing-only'
   'OUTCOME T-C3=not met'
   'HEAP parent malloc=2527392 free=33603 live=2493789 requested_bytes=90909336 freed_requested_bytes=9044104 live_requested_bytes=81865232 size_classes=68 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=6640/106240 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=196112/5817984 listGrow=7358/2043648'
-  'HEAP child malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032 size_classes=73 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219154/6536464 listGrow=8402/2127360'
-  'SOURCE_TEXT parent_mlPair=6640/106240 child_mlPair=7862/125792 parent_listNew=196112/5817984 child_listNew=219154/6536464 parent_listGrow=7358/2043648 child_listGrow=8402/2127360 mlPair_delta=1222/19552 listNew_delta=23042/718480 listGrow_delta=1044/83712 source_growth_explained=yes source_growth_reason=loader_context_lists_cleanup_adds_loader_forms_and_releases_four_context_lists context_lists_cleanup_isolated_by_faults=yes'
-  'ISOLATED removed_loaded_order_list_frees=4/560 removed_ext_forms_list_frees=4/304 removed_all=8/864 full_release=8/864 per_class_target=listNew_listGrow emitted_clif_equals_current=yes no_other_caller_row_changed=yes removed_loaded_order_list_frees_list_rows_only_changed=yes removed_ext_forms_list_frees_list_rows_only_changed=yes removed_all_list_rows_only_changed=yes removed_all_equals_sum=yes mlPair_rows_remain_7862/125792=yes mlLoadProgram_rows_remain_0/0=yes mlAlloc_rows_remain_0/0=yes stored_cell_rows_remain_0/0=yes delta_explained=four-context-list-state-cells-and-final-backings-with-grown-loaded-order-extTable-backings'
-  'FAULT removed_loaded_order_list_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219156/6536512 listGrow=8404/2127872 malloc=2828227 free=35877 live=2792350 release_delta=4/560 assertion=failed-as-expected'
-  'FAULT removed_ext_forms_list_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219157/6536640 listGrow=8403/2127488 malloc=2828227 free=35877 live=2792350 release_delta=4/304 assertion=failed-as-expected'
-  'FAULT removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=7862/125792 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=219159/6536688 listGrow=8405/2128000 malloc=2828227 free=35873 live=2792354 release_delta=8/864 assertion=failed-as-expected'
+  'HEAP child malloc=2878534 free=36201 live=2842333 requested_bytes=102286464 freed_requested_bytes=9406288 live_requested_bytes=92880176 size_classes=106 caller_symbols=144 unknown_blocks=0 unknown_bytes=0 mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223141/6690592 listGrow=8565/2139456'
+  'SOURCE_TEXT parent_mlPair=6640/106240 child_mlPair=8105/129680 parent_listNew=196112/5817984 child_listNew=223141/6690592 parent_listGrow=7358/2043648 child_listGrow=8565/2139456 mlPair_delta=1465/23440 listNew_delta=27029/872608 listGrow_delta=1207/95808 source_growth_explained=yes source_growth_reason=loader_context_lists_cleanup_adds_loader_forms_and_releases_four_context_lists context_lists_cleanup_isolated_by_faults=yes'
+  'ISOLATED removed_loaded_order_list_frees=4/560 removed_ext_forms_list_frees=4/304 removed_all=8/864 full_release=8/864 per_class_target=listNew_listGrow emitted_clif_equals_current=yes no_other_caller_row_changed=yes removed_loaded_order_list_frees_list_rows_only_changed=yes removed_ext_forms_list_frees_list_rows_only_changed=yes removed_all_list_rows_only_changed=yes removed_all_equals_sum=yes mlPair_rows_remain_8105/129680=yes mlLoadProgram_rows_remain_0/0=yes mlAlloc_rows_remain_0/0=yes stored_cell_rows_remain_0/0=yes delta_explained=four-context-list-state-cells-and-final-backings-with-grown-loaded-order-extTable-backings'
+  'FAULT removed_loaded_order_list_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223143/6690640 listGrow=8567/2139968 malloc=2878534 free=36197 live=2842337 release_delta=4/560 assertion=failed-as-expected'
+  'FAULT removed_ext_forms_list_frees mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223144/6690768 listGrow=8566/2139584 malloc=2878534 free=36197 live=2842337 release_delta=4/304 assertion=failed-as-expected'
+  'FAULT removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=8105/129680 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=223146/6690816 listGrow=8568/2140096 malloc=2878534 free=36193 live=2842341 release_delta=8/864 assertion=failed-as-expected'
   'K9 good mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=125/2000 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=5075/148432 listGrow=71/38720 malloc=56284 free=653 live=55631 requested_bytes=2033864 freed_requested_bytes=245408 live_requested_bytes=1788456 release_delta=0/0 output_sha256=b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d output_bytes=28776 output_equals_good=yes zero_invalid_double_free=yes'
   'K9 removed_all mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=125/2000 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=5082/148784 listGrow=72/38784 malloc=56284 free=645 live=55639 requested_bytes=2033864 freed_requested_bytes=244992 live_requested_bytes=1788872 release_delta=8/416 output_sha256=b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861d output_bytes=28776 output_equals_good=yes zero_invalid_double_free=yes'
   'K11 good mlCollectExportNamesGo=0/0 mlCollectExternName=0/0 mlMergeExternForm=0/0 mlLoadProgram=0/0 mlAlloc=0/0 mlPair=141/2256 mlBuildExportMap=0/0 mlExtractUsePath=0/0 mlExternNameOf=0/0 mlFinishRoot=0/0 listNew=5343/154784 listGrow=85/39872 malloc=56540 free=734 live=55806 requested_bytes=2050208 freed_requested_bytes=248584 live_requested_bytes=1801624 release_delta=0/0 output_sha256=f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3 output_bytes=28336 output_equals_good=yes zero_invalid_double_free=yes'
@@ -28922,13 +28931,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k43_tokens+=(
-    'valgrind_child_self=skip-reason-valgrind_not_installed'
-    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
-    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
-    'valgrind_child_k9=skip-reason-valgrind_not_installed'
-    'valgrind_child_k11=skip-reason-valgrind_not_installed'
-    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
-    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
+    'valgrind_child_self=0/0'
+    'valgrind_child_fixed_input=0/0'
+    'valgrind_child_stdin=0/0'
+    'valgrind_child_k9=0/0'
+    'valgrind_child_k11=0/0'
+    'valgrind_k14_parent=21/5'
+    'valgrind_reverted_k22=30811/52'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
@@ -28985,7 +28994,7 @@ grep -Fq 'K44 BYTE-INDUCTION OK: report_valid=yes' "$SCRATCH/k44_fill.val" || fa
 k44_fill_tokens=(
   'L2_CONTRACT entry_index_init=yes increment=yes carried_band=no low8_consumer=yes masked_accumulator=no c2_selected=no'
   'POSITIVE fillGo invariant=ok entry_index_init=yes increment=yes carried_band=no low8_consumer=yes'
-  'CLIF literal_search parent_bytes=21193 child_bytes=24794 delta=3601 fillgo_parent_bytes=688 fillgo_child_bytes=706 fillgo_delta=18'
+  'CLIF literal_search parent_bytes=21193 child_bytes=25451 delta=4258 fillgo_parent_bytes=688 fillgo_child_bytes=1363 fillgo_delta=675'
   'PARITY literal_search size=16000000 cmp=ok'
   'PARITY literal_search size=64000000 cmp=ok'
   'PARITY literal_search size=256000000 cmp=ok'
@@ -29004,7 +29013,7 @@ fi
 for tok in "${k44_fill_tokens[@]}"; do
   grep -Fq -- "$tok" "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report missing token: $tok"
 done
-grep -Eq '^TEXT literal_search parent_text_bytes=[0-9]+ child_text_bytes=[0-9]+ delta=768$' "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report .text byte delta differs"
+grep -Eq '^TEXT literal_search parent_text_bytes=[0-9]+ child_text_bytes=[0-9]+ delta=896$' "$SCRATCH/k44_fill.txt" || fail "(B-BYTE-INDUCTION-FILL) fill report .text byte delta differs"
 k44faults=0
 k44f_reject() { local name=$1 expect=$2; set +e; python3 -B "$REPO/current/test/byte_induction_fill.py" --validate-report "$SCRATCH/k44f_$name.txt" > "$SCRATCH/k44f_$name.out" 2>&1; local rc=$?; set -e; [ "$rc" -ne 0 ] || fail "(B-BYTE-INDUCTION-FILL fault $name) validator accepted mutated report"; grep -Fq 'K44 BYTE-INDUCTION FAIL' "$SCRATCH/k44f_$name.out" || fail "(B-BYTE-INDUCTION-FILL fault $name) missing diagnostic"; grep -Fq -- "$expect" "$SCRATCH/k44f_$name.out" || fail "(B-BYTE-INDUCTION-FILL fault $name) missing expected diagnostic: $expect"; info "(B-BYTE-INDUCTION-FILL fault $name) $(head -1 "$SCRATCH/k44f_$name.out")"; k44faults=$((k44faults+1)); }
 python3 - "$SCRATCH/k44_fill.txt" "$SCRATCH/k44f_missing_clif_size.txt" <<'PYK44F1'
@@ -29028,6 +29037,80 @@ if command -v valgrind >/dev/null 2>&1; then k44_fill_vginfo="Valgrind child fil
 info "(B-BYTE-INDUCTION-FILL) K44 BYTE-INDUCTION OK; parent/child literal_search CLIF 21193/24794 bytes, fillGo 688/706 bytes, .text 4007/4775 bytes; output parity 16M/64M/256M ok; nonzero-entry probe ok; full-width guard ok; fault compilers band_retained c2_masked_accumulator constant_entry_index full_width_band_removed failed-as-expected; $k44_fill_vginfo; $k44faults report faults ok"
 ok
 
+step "(B-VECTOR-FILL) L3 vectorized-fill lowering positive, probes, fault compilers, and report fire-on-fault arms"
+if [ -f "$SCRATCH/k52_sections.rc" ]; then
+  k52_sections_rc=$(cat "$SCRATCH/k52_sections.rc" 2>/dev/null || printf k)
+else
+  set +e
+  wait "$k52_sections_pid"
+  k52_sections_rc=$?
+  set -e
+fi
+[ "$k52_sections_rc" = "0" ] || fail "(K52-BG-SECTIONS) background section group failed: $(tail -3 "$SCRATCH/k52_sections_replay.err")"
+[ "$(cat "$SCRATCH/k54_fill.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-VECTOR-FILL) fill runner failed: $(cat "$SCRATCH/k54_fill.err" 2>/dev/null)"
+[ -f "$SCRATCH/k54_fill.txt" ] || fail "(B-VECTOR-FILL) fill runner produced no report"
+cmp -s "$SCRATCH/k54_fill.txt" "$SCRATCH/k54_fill.out" || fail "(B-VECTOR-FILL) fill runner --out differs from stdout"
+grep -Fq 'K54 L3 VECTOR-FILL OK: tier=talma_k54 experiment=L3' "$SCRATCH/k54_fill.txt" || fail "(B-VECTOR-FILL) fill report first line differs"
+python3 -B "$REPO/current/test/l3_vector_fill.py" --validate-report "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54_fill.val" 2>&1 || fail "(B-VECTOR-FILL) fill report validator failed: $(cat "$SCRATCH/k54_fill.val")"
+grep -Fq 'K54 L3 VECTOR-FILL OK: report_valid=yes' "$SCRATCH/k54_fill.val" || fail "(B-VECTOR-FILL) fill report validator output differs"
+python3 -B "$REPO/current/test/l3_vector_fill.py" --self-test --report "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54_fill.selftest" 2>&1 || fail "(B-VECTOR-FILL) fill report self-test failed: $(cat "$SCRATCH/k54_fill.selftest")"
+grep -Fq 'K54 L3 VECTOR-FILL SELFTEST OK: faults=6' "$SCRATCH/k54_fill.selftest" || fail "(B-VECTOR-FILL) fill report self-test output differs"
+k54_fill_tokens=(
+  'SOURCE parent_seed_size=1535983 parent_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372 emit_sha256=bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
+  'CLIF literal_search parent_bytes=24794 child_bytes=25451 delta=657 fillgo_parent_bytes=706 fillgo_child_bytes=1363 fillgo_delta=657'
+  'SHAPE fillGo vector_stores=2 vconst_lanes=2 guard_bytes=32 scalar_tail=yes parent_vector_stores=0'
+  'POSITIVE fillGo invariant=ok vector_stores=2 vconst_lanes=2 guard_bytes=32 scalar_tail=yes'
+  'PARENT_BEFORE fillGo parent_vector_stores=0 result=failed-as-expected vector_stores_expected=2'
+  'PARITY literal_search size=16000000 cmp=ok'
+  'PARITY literal_search size=64000000 cmp=ok'
+  'PARITY literal_search size=256000000 cmp=ok'
+  'PROBE edge cases=13 cmp=ok canary=ok unaligned=ok nonzero=ok negative=ok constant=ok'
+  'PROBE fallback names=fillOther,fullGo unchanged=yes cmp=ok'
+  'TARGET x86_64 clif_marker=absent native=ok explicit=ok'
+  'TARGET aarch64 clif_marker=absent'
+  'FAULT_COMPILER name=disabled result=failed-as-expected'
+  'FAULT_COMPILER name=wrong_lane result=failed-as-expected'
+  'FAULT_COMPILER name=wrong_tail result=failed-as-expected'
+  'FAULT_COMPILER name=wrong_bounds result=failed-as-expected'
+)
+if command -v valgrind >/dev/null 2>&1; then
+  k54_fill_tokens+=(
+    'VALGRIND arm=self status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=fixed status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=stdin status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=k9 status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=k11 status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted'
+  )
+else
+  k54_fill_tokens+=(
+    'VALGRIND arm=self status=skip reason=valgrind_not_installed leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=fixed status=skip reason=valgrind_not_installed leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=stdin status=skip reason=valgrind_not_installed leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=k9 status=skip reason=valgrind_not_installed leak_check=no leak_cleanliness=not_asserted'
+    'VALGRIND arm=k11 status=skip reason=valgrind_not_installed leak_check=no leak_cleanliness=not_asserted'
+  )
+fi
+for tok in "${k54_fill_tokens[@]}"; do
+  grep -Fq -- "$tok" "$SCRATCH/k54_fill.txt" || fail "(B-VECTOR-FILL) fill report missing token: $tok"
+done
+grep -Eq '^TEXT literal_search parent_text_bytes=[0-9]+ child_text_bytes=[0-9]+ delta=128$' "$SCRATCH/k54_fill.txt" || fail "(B-VECTOR-FILL) fill report .text byte delta differs"
+k54faults=0
+k54f_reject() { local name=$1 expect=$2; set +e; python3 -B "$REPO/current/test/l3_vector_fill.py" --validate-report "$SCRATCH/k54f_$name.txt" > "$SCRATCH/k54f_$name.out" 2>&1; local rc=$?; set -e; [ "$rc" -ne 0 ] || fail "(B-VECTOR-FILL fault $name) validator accepted mutated report"; grep -Fq 'K54 L3 VECTOR-FILL FAIL' "$SCRATCH/k54f_$name.out" || fail "(B-VECTOR-FILL fault $name) missing diagnostic"; grep -Fq -- "$expect" "$SCRATCH/k54f_$name.out" || fail "(B-VECTOR-FILL fault $name) missing expected diagnostic: $expect"; info "(B-VECTOR-FILL fault $name) $(head -1 "$SCRATCH/k54f_$name.out")"; k54faults=$((k54faults+1)); }
+sed 's/POSITIVE fillGo invariant=ok/POSITIVE fillGo invariant=no/' "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54f_false_positive.txt"
+k54f_reject false_positive 'report missing token: POSITIVE fillGo invariant=ok'
+sed 's/PARENT_BEFORE fillGo parent_vector_stores=0/PARENT_BEFORE fillGo parent_vector_stores=2/' "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54f_parent_before.txt"
+k54f_reject parent_before 'report missing token: PARENT_BEFORE fillGo parent_vector_stores=0'
+sed 's/FAULT_COMPILER name=wrong_bounds result=failed-as-expected/FAULT_COMPILER name=wrong_bounds result=accepted/' "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54f_fault_claim.txt"
+k54f_reject fault_claim 'FAULT_COMPILER token missing'
+sed 's/leak_cleanliness=not_asserted/leak_cleanliness=clean/' "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54f_leak_claim.txt"
+k54f_reject leak_claim 'valgrind line missing leak-check instrument limit'
+sed 's/TARGET x86_64 clif_marker=absent/TARGET x86_64 clif_marker=yes/' "$SCRATCH/k54_fill.txt" > "$SCRATCH/k54f_target_claim.txt"
+k54f_reject target_claim 'report missing token: TARGET x86_64 clif_marker=absent'
+[ "$k54faults" -eq 5 ] || fail "(B-VECTOR-FILL) report fault count is $k54faults expected 5"
+if command -v valgrind >/dev/null 2>&1; then k54_fill_vginfo="Valgrind child self/fixed/stdin/k9/k11 0/0 with leak-check=no"; else k54_fill_vginfo="Valgrind absent; named skip reason=valgrind_not_installed"; fi
+info "(B-VECTOR-FILL) K54 L3 VECTOR-FILL OK; parent/child literal_search CLIF 24794/25451 bytes, fillGo 706/1363 bytes, .text 4775/4903 bytes; output parity 16M/64M/256M ok; edge canary and fallback probes ok; targets clif-target-independent x86_64-native-explicit aarch64-host-contract; fault compilers disabled wrong_lane wrong_tail wrong_bounds failed-as-expected; $k54_fill_vginfo; $k54faults report faults ok and 6 self-test faults ok"
+ok
+
 step "(B-DIGIT-APPEND-LOWERING) T-W3 append-copy unroll peephole positive, edge-case probes, fault compilers, and report fire-on-fault arms"
 [ "$(cat "$SCRATCH/k46_digit_append.rc" 2>/dev/null || printf k)" = "0" ] || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner failed: $(cat "$SCRATCH/k46_digit_append.err" 2>/dev/null)"
 [ -f "$SCRATCH/k46_digit_append.txt" ] || fail "(B-DIGIT-APPEND-LOWERING) digit/append runner produced no report"
@@ -29036,7 +29119,7 @@ grep -Fq 'K46 T-W3 DIGIT-APPEND OK: tier=talma_k46 experiment=T-W3' "$SCRATCH/k4
 python3 -B "$REPO/current/test/t_w3_digit_append.py" --validate-report "$SCRATCH/k46_digit_append.txt" > "$SCRATCH/k46_digit_append.val" 2>&1 || fail "(B-DIGIT-APPEND-LOWERING) digit/append report validator failed: $(cat "$SCRATCH/k46_digit_append.val")"
 grep -Fq 'K46 T-W3 DIGIT-APPEND OK: report_valid=yes' "$SCRATCH/k46_digit_append.val" || fail "(B-DIGIT-APPEND-LOWERING) digit/append report validator output differs"
 k46_digit_tokens=(
-  'SOURCE parent_seed_size=1408892 parent_seed_sha256=6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70 child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 emit_sha256=bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
+  'SOURCE parent_seed_size=1408892 parent_seed_sha256=6e92554038a2a8edae011316bc512bc7882c61600af46d2dcfaed7472420fa70 child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372 emit_sha256=bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'CLIF json_filter parent_bytes=29379 child_bytes=38712 delta=9333 appstr_parent_bytes=631 appstr_child_bytes=4087 appstr_delta=3456'
   'POSITIVE appStr invariant=ok unroll=16 byte_loads=16 word_loads=0 exits=16'
   'BEFORE parent=old_shape result=failed-as-expected diagnostic=appStr unroll lane loads=1 expected 16'
@@ -29092,7 +29175,7 @@ grep -Fq 'K47 T-W3 PARSE-LOWERING OK: tier=talma_k47 experiment=T-W3' "$SCRATCH/
 python3 -B "$REPO/current/test/t_w3_parse_lowering.py" --validate-report "$SCRATCH/k47_parse.txt" > "$SCRATCH/k47_parse.val" 2>&1 || fail "(B-PARSE-LOWERING) parse lowering report validator failed: $(cat "$SCRATCH/k47_parse.val")"
 grep -Fq 'K47 T-W3 PARSE-LOWERING OK: report_valid=yes' "$SCRATCH/k47_parse.val" || fail "(B-PARSE-LOWERING) parse lowering report validator output differs"
 k47_parse_tokens=(
-  'SOURCE parent_seed_size=1439400 parent_seed_sha256=67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35 child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 emit_sha256=bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
+  'SOURCE parent_seed_size=1439400 parent_seed_sha256=67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35 child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372 emit_sha256=bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'CLIF json_filter parent_bytes=30934 child_bytes=38712 delta=7778 jexpect_parent_bytes=764 jexpect_child_bytes=3058 jexpect_delta=2294'
   'POSITIVE jExpect invariant=ok unroll=8 byte_loads=16 word_loads=0 exits=8'
   'BEFORE parent=old_shape result=failed-as-expected diagnostic=jExpect unroll byte loads=2 expected 16'
@@ -29151,7 +29234,7 @@ grep -Fq 'K49 T-W3 COMBINED-LOWERING OK: tier=talma_k49 experiment=T-W3' "$SCRAT
 python3 -B "$REPO/current/test/t_w3_combined_lowering.py" --validate-report "$SCRATCH/k49_combined.txt" > "$SCRATCH/k49_combined.val" 2>&1 || fail "(B-COMBINED-LOWERING) combined lowering report validator failed: $(cat "$SCRATCH/k49_combined.val")"
 grep -Fq 'K49 T-W3 COMBINED-LOWERING OK: report_valid=yes' "$SCRATCH/k49_combined.val" || fail "(B-COMBINED-LOWERING) combined lowering report validator output differs"
 k49_combined_tokens=(
-  'SOURCE parent_seed_size=1478585 parent_seed_sha256=a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46 child_seed_size=1535983 child_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 emit_sha256=bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
+  'SOURCE parent_seed_size=1478585 parent_seed_sha256=a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46 child_seed_size=1560078 child_seed_sha256=13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372 emit_sha256=bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 compiler_source_sha256=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f'
   'CLIF json_filter parent_bytes=33228 child_bytes=38712 delta=5484 diggo_parent_bytes=678 diggo_child_bytes=2571 diggo_delta=1893 appstr_parent_bytes=2186 appstr_child_bytes=4087 appstr_delta=1901 revrange_parent_bytes=821 revrange_child_bytes=2511 revrange_delta=1690'
   'POSITIVE digGo invariant=ok unroll=8 srem=8 sdiv=8 stores=8 exits=8'
   'POSITIVE appStr invariant=ok unroll=16 byte_loads=16 word_loads=0 exits=16'
@@ -29274,64 +29357,64 @@ if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/bg_cache/recover.out" || grep -Fq 'S
 info "(B-GATE-MECH) serial/parallel replay, child failure propagation, policy cache partial recovery, and bounded background replay/failure/isolation accepted with fire-on-fault arms ok"
 ok
 
-k53_exact_list_check() { # $1=tree dir
+k54_exact_list_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 95 ] || { echo "K53 CURRENT FILES FAIL: count=$count expected 95" >&2; return 1; }
-  for f in COMPILER_BENCHMARK_PARENT.md COMPILER_BENCHMARK_PARENT_EVIDENCE.md layout_policy.py byte_induction_fill.py t_w3_digit_append.py t_w3_parse_lowering.py t_w3_combined_lowering.py loader_context_lists_release.py loader_root_pairs_release.py loader_local_pairs_release.py loader_return_tuple_release.py loader_stored_records_release.py loader_alloc_records_release.py; do
-    [ -f "$tree/$f" ] || [ -f "$tree/test/$f" ] || { echo "K53 CURRENT FILES FAIL: missing required file $f" >&2; return 1; }
+  [ "$count" -eq 96 ] || { echo "K54 CURRENT FILES FAIL: count=$count expected 96" >&2; return 1; }
+  for f in COMPILER_BENCHMARK_PARENT.md COMPILER_BENCHMARK_PARENT_EVIDENCE.md l3_vector_fill.py layout_policy.py byte_induction_fill.py t_w3_digit_append.py t_w3_parse_lowering.py t_w3_combined_lowering.py loader_context_lists_release.py loader_root_pairs_release.py loader_local_pairs_release.py loader_return_tuple_release.py loader_stored_records_release.py loader_alloc_records_release.py; do
+    [ -f "$tree/$f" ] || [ -f "$tree/test/$f" ] || { echo "K54 CURRENT FILES FAIL: missing required file $f" >&2; return 1; }
   done
   for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k38_release.py k38_release_policy.py k39_release.py k39_release_policy.py k40_release.py k40_release_policy.py k41_release.py k41_release_policy.py k42_release.py k42_release_policy.py k43_release.py k43_release_policy.py k44_release.py k44_release_policy.py k45_release.py k45_release_policy.py k48_release.py k48_release_policy.py k46_release.py k46_release_policy.py k35_release_policy.py k50_release.py k50_release_policy.py; do
-    [ ! -e "$tree/test/$retired" ] || { echo "K53 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
+    [ ! -e "$tree/test/$retired" ] || { echo "K54 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
   done
   return 0
 }
 
-step "(K53a) current-tier certification: rotation copy identity, exact current file list, unchanged 19 compiler source files and seed, immediate-parent fixed point, fire-on-fault arms"
-PARENT="$REPO/tiers/talma_k52"
-[ -d "$PARENT" ] || fail "(K53a) missing rotation copy tiers/talma_k52"
+step "(K54a) current-tier certification: rotation copy identity, exact current file list, one changed compiler source and 18 unchanged sources, new seed, immediate-parent fixed point, fire-on-fault arms"
+PARENT="$REPO/tiers/talma_k53"
+[ -d "$PARENT" ] || fail "(K54a) missing rotation copy tiers/talma_k53"
 PARENT_FILES=$(find -L "$PARENT" -type f | wc -l | tr -d ' ')
-[ "$PARENT_FILES" -eq 94 ] || fail "(K53a) rotation copy file count is $PARENT_FILES expected 94"
-k53_parent_identity_check() { # $1 parent tree
+[ "$PARENT_FILES" -eq 95 ] || fail "(K54a) rotation copy file count is $PARENT_FILES expected 95"
+k54_parent_identity_check() { # $1 parent tree
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 94 ] || { echo "K53 PARENT IDENTITY FAIL: file count $count expected 94" >&2; return 1; }
-  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K53 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
-  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK53PARENT'
+  [ "$count" -eq 95 ] || { echo "K54 PARENT IDENTITY FAIL: file count $count expected 95" >&2; return 1; }
+  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K54 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
+  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK54PARENT'
 import hashlib, json, pathlib, stat, sys
 tree = pathlib.Path(sys.argv[1])
 manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k52"), None)
+entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k53"), None)
 if entry is None:
-    print("K53 PARENT IDENTITY FAIL: manifest missing talma_k52 entry", file=sys.stderr)
+    print("K54 PARENT IDENTITY FAIL: manifest missing talma_k53 entry", file=sys.stderr)
     sys.exit(1)
 expected = {f["path"]: f for f in entry["files"]}
-if len(expected) != 94:
-    print(f"K53 PARENT IDENTITY FAIL: manifest talma_k52 pinned rows {len(expected)} expected 94", file=sys.stderr)
+if len(expected) != 95:
+    print(f"K54 PARENT IDENTITY FAIL: manifest talma_k53 pinned rows {len(expected)} expected 95", file=sys.stderr)
     sys.exit(1)
 actual = {p.relative_to(tree).as_posix(): p for p in tree.rglob("*") if p.is_file()}
 if set(actual) != set(expected):
-    print("K53 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
+    print("K54 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
     sys.exit(1)
 for rel, p in sorted(actual.items()):
     f = expected[rel]
     if p.stat().st_size != f["size"] or hashlib.sha256(p.read_bytes()).hexdigest() != f["sha256"]:
-        print(f"K53 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
+        print(f"K54 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
         sys.exit(1)
     mode = f"{stat.S_IMODE(p.stat().st_mode):04o}"
     if mode != f["mode"]:
-        print(f"K53 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
+        print(f"K54 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
         sys.exit(1)
-PYK53PARENT
+PYK54PARENT
   rc=$?
   [ "$rc" -eq 0 ] || return 1
   return 0
 }
-k53_parent_identity_check "$PARENT" || fail "(K53a) rotation copy identity positive failed"
-k53_current_identity_check() { # $1 current tree
-  local cur=$1 rel got total=0 mods
+k54_parent_identity_check "$PARENT" || fail "(K54a) rotation copy identity positive failed"
+k54_current_identity_check() { # $1 current tree
+  local cur=$1 rel got total=0 mods changed=0
   mods=$(find -L "$cur/lib/cmp" -maxdepth 1 -type f -name '*.talma' | wc -l | tr -d ' ')
-  [ "$mods" -eq 18 ] || { echo "K53 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
+  [ "$mods" -eq 18 ] || { echo "K54 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
   for pair in \
     src/compiler.talma=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f \
     lib/cmp/base.talma=bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 \
@@ -29340,7 +29423,7 @@ k53_current_identity_check() { # $1 current tree
     lib/cmp/data.talma=a9155a381766b4603ae025eb25b99e3db3c9d1ba8c9d4b4b82547033d02674e2 \
     lib/cmp/diag.talma=b8e9ee9f02b6f3234399ddc94cefc2b2ed4526fcd1481342c04e61828a1e565f \
     lib/cmp/elab.talma=87687403025b3e3ac5c4ddd64b96ddd311d54f9d5fdbd211cda52c3919aa5ffb \
-    lib/cmp/emit.talma=bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991 \
+    lib/cmp/emit.talma=bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6 \
     lib/cmp/lexer.talma=df76655638ec16613b42f82f685f859f4d38c2f553b46629aff2580ff16e16d1 \
     lib/cmp/loader.talma=711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc \
     lib/cmp/mono.talma=3fb7311e45ae6133a70ac016496a917ed5726e9d3c04f5148ff3fe98fe466072 \
@@ -29354,80 +29437,84 @@ k53_current_identity_check() { # $1 current tree
     lib/cmp/unroll.talma=ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5; do
     rel=${pair%%=*}; want=${pair#*=}; total=$((total+1))
     got=$(sha256sum "$cur/$rel" | awk '{print $1}')
-    [ "$got" = "$want" ] || { echo "K53 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
-    cmp -s "$cur/$rel" "$REPO/tiers/talma_k52/$rel" || { echo "K53 IDENTITY FAIL: changed compiler source $rel; 0 changed compiler-source files allowed" >&2; return 1; }
+    [ "$got" = "$want" ] || { echo "K54 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
+    if cmp -s "$cur/$rel" "$REPO/tiers/talma_k53/$rel"; then
+      [ "$rel" = "lib/cmp/emit.talma" ] && { echo "K54 IDENTITY FAIL: changed compiler source $rel still equals parent" >&2; return 1; }
+    else
+      changed=$((changed+1))
+      [ "$rel" = "lib/cmp/emit.talma" ] || { echo "K54 IDENTITY FAIL: unexpected changed compiler source $rel" >&2; return 1; }
+    fi
   done
-  [ "$total" -eq 19 ] || { echo "K53 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
+  [ "$total" -eq 19 ] || { echo "K54 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
+  [ "$changed" -eq 1 ] || { echo "K54 IDENTITY FAIL: changed compiler source count $changed expected 1" >&2; return 1; }
   got=$(sha256sum "$cur/frozen.clif" | awk '{print $1}')
-  [ "$got" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K53 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
-  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K53 IDENTITY FAIL: current seed size differs" >&2; return 1; }
-  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k52/frozen.clif" || { echo "K53 IDENTITY FAIL: current seed differs from parent k52 seed" >&2; return 1; }
-  [ "$(wc -c < "$REPO/tiers/talma_k52/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K53 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
-  [ "$(sha256sum "$REPO/tiers/talma_k52/frozen.clif" | awk '{print $1}')" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K53 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
+  [ "$got" = "13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372" ] || { echo "K54 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
+  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1560078 ] || { echo "K54 IDENTITY FAIL: current seed size differs" >&2; return 1; }
+  [ "$(wc -c < "$REPO/tiers/talma_k53/frozen.clif" | tr -d ' ')" -eq 1535983 ] || { echo "K54 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
+  [ "$(sha256sum "$REPO/tiers/talma_k53/frozen.clif" | awk '{print $1}')" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || { echo "K54 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
   return 0
 }
-k53_current_identity_check "$REPO/current" || fail "(K53a) current compiler source/seed identity positive failed"
-k53_exact_list_check "$REPO/current" || fail "(K53a) current file list positive failed"
-k53_ip_check() { if ! cmp -s "$1" "$2"; then echo "K53 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
-seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k53_P" || fail "(K53a) parent k52 compiler build failed"
-"$SCRATCH/k53_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k53_ip_clif_A" 2>"$SCRATCH/k53_ip_A.err" || fail "(K53a) parent k52 emit failed: $(head -1 "$SCRATCH/k53_ip_A.err")"
-seed_bin_cached "$SCRATCH/k53_ip_clif_A" "$SCRATCH/k53_A" || fail "(K53a) immediate-parent A build failed"
-"$SCRATCH/k53_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k53_ip_clif_B" 2>"$SCRATCH/k53_ip_B.err" || fail "(K53a) A emit failed: $(head -1 "$SCRATCH/k53_ip_B.err")"
-seed_bin_cached "$SCRATCH/k53_ip_clif_B" "$SCRATCH/k53_B" || fail "(K53a) immediate-parent B build failed"
-"$SCRATCH/k53_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k53_ip_clif_C" 2>"$SCRATCH/k53_ip_C.err" || fail "(K53a) B emit failed: $(head -1 "$SCRATCH/k53_ip_C.err")"
-k53_ip_check "$SCRATCH/k53_ip_clif_A" "$SCRATCH/k53_ip_clif_B" || fail "(K53a) immediate-parent clif_A == clif_B fixed point failed"
-k53_ip_check "$SCRATCH/k53_ip_clif_B" "$SCRATCH/k53_ip_clif_C" || fail "(K53a) immediate-parent clif_B == clif_C fixed point failed"
-cmp -s "$SCRATCH/k53_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K53a) immediate-parent clif_B differs from current/frozen.clif"
-cmp -s "$REPO/current/frozen.clif" "$REPO/tiers/talma_k52/frozen.clif" || fail "(K53a) current/frozen.clif differs from tiers/talma_k52/frozen.clif"
+k54_current_identity_check "$REPO/current" || fail "(K54a) current compiler source/seed identity positive failed"
+k54_exact_list_check "$REPO/current" || fail "(K54a) current file list positive failed"
+k54_ip_check() { if ! cmp -s "$1" "$2"; then echo "K54 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
+seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k54_P" || fail "(K54a) parent k53 compiler build failed"
+"$SCRATCH/k54_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k54_ip_clif_A" 2>"$SCRATCH/k54_ip_A.err" || fail "(K54a) parent k53 emit failed: $(head -1 "$SCRATCH/k54_ip_A.err")"
+seed_bin_cached "$SCRATCH/k54_ip_clif_A" "$SCRATCH/k54_A" || fail "(K54a) immediate-parent A build failed"
+"$SCRATCH/k54_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k54_ip_clif_B" 2>"$SCRATCH/k54_ip_B.err" || fail "(K54a) A emit failed: $(head -1 "$SCRATCH/k54_ip_B.err")"
+seed_bin_cached "$SCRATCH/k54_ip_clif_B" "$SCRATCH/k54_B" || fail "(K54a) immediate-parent B build failed"
+"$SCRATCH/k54_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k54_ip_clif_C" 2>"$SCRATCH/k54_ip_C.err" || fail "(K54a) B emit failed: $(head -1 "$SCRATCH/k54_ip_C.err")"
+k54_ip_check "$SCRATCH/k54_ip_clif_A" "$SCRATCH/k54_ip_clif_B" || fail "(K54a) immediate-parent clif_A == clif_B fixed point failed"
+k54_ip_check "$SCRATCH/k54_ip_clif_B" "$SCRATCH/k54_ip_clif_C" || fail "(K54a) immediate-parent clif_B == clif_C fixed point failed"
+cmp -s "$SCRATCH/k54_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K54a) immediate-parent clif_B differs from current/frozen.clif"
 for tag in A B C; do
-  sz=$(wc -c < "$SCRATCH/k53_ip_clif_$tag" | tr -d ' ')
-  sh=$(sha256sum "$SCRATCH/k53_ip_clif_$tag" | awk '{print $1}')
-  [ "$sz" -eq 1535983 ] || fail "(K53a) immediate-parent clif_$tag size is $sz expected 1535983"
-  [ "$sh" = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641" ] || fail "(K53a) immediate-parent clif_$tag sha256 is $sh"
+  sz=$(wc -c < "$SCRATCH/k54_ip_clif_$tag" | tr -d ' ')
+  sh=$(sha256sum "$SCRATCH/k54_ip_clif_$tag" | awk '{print $1}')
+  [ "$sz" -eq 1560078 ] || fail "(K54a) immediate-parent clif_$tag size is $sz expected 1560078"
+  [ "$sh" = "13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372" ] || fail "(K54a) immediate-parent clif_$tag sha256 is $sh"
 done
-k53afaults=0
-cp "$SCRATCH/k53_ip_clif_A" "$SCRATCH/k53_fault_ab.clif"; printf '\n' >> "$SCRATCH/k53_fault_ab.clif"
-set +e; k53_ip_check "$SCRATCH/k53_ip_clif_A" "$SCRATCH/k53_fault_ab.clif" > "$SCRATCH/k53_fault_ab.out" 2>&1; k53f_ab=$?; set -e
-[ "$k53f_ab" -ne 0 ] || fail "(K53a fault immediate_parent_mismatch) accepted clif_A != clif_B"
-grep -Fq 'K53 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k53_fault_ab.out" || fail "(K53a fault immediate_parent_mismatch) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_cur_seed"; mkdir -p "$SCRATCH/k53_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k53_cur_seed/"; printf '\n' >> "$SCRATCH/k53_cur_seed/frozen.clif"
-set +e; k53_current_identity_check "$SCRATCH/k53_cur_seed" > "$SCRATCH/k53_cur_seed.out" 2>&1; k53f_seed=$?; set -e
-[ "$k53f_seed" -ne 0 ] || fail "(K53a fault changed_seed_byte) passed changed seed"
-grep -Fq 'K53 IDENTITY FAIL' "$SCRATCH/k53_cur_seed.out" || fail "(K53a fault changed_seed_byte) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_cur_src"; mkdir -p "$SCRATCH/k53_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k53_cur_src/"; printf '\n' >> "$SCRATCH/k53_cur_src/lib/cmp/data.talma"
-set +e; k53_current_identity_check "$SCRATCH/k53_cur_src" > "$SCRATCH/k53_cur_src.out" 2>&1; k53f_src=$?; set -e
-[ "$k53f_src" -ne 0 ] || fail "(K53a fault changed_source) passed changed compiler source"
-grep -Fq 'K53 IDENTITY FAIL' "$SCRATCH/k53_cur_src.out" || fail "(K53a fault changed_source) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_cur_extra"; mkdir -p "$SCRATCH/k53_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k53_cur_extra/"; printf 'extra\n' > "$SCRATCH/k53_cur_extra/extra.txt"
-set +e; k53_exact_list_check "$SCRATCH/k53_cur_extra" > "$SCRATCH/k53_cur_extra.out" 2>&1; k53f_extra=$?; set -e
-[ "$k53f_extra" -ne 0 ] || fail "(K53a fault current_extra_file) passed extra current file"
-grep -Fq 'K53 CURRENT FILES FAIL' "$SCRATCH/k53_cur_extra.out" || fail "(K53a fault current_extra_file) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_cur_missing"; mkdir -p "$SCRATCH/k53_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k53_cur_missing/"; rm -f "$SCRATCH/k53_cur_missing/test/layout_policy.py"
-set +e; k53_exact_list_check "$SCRATCH/k53_cur_missing" > "$SCRATCH/k53_cur_missing.out" 2>&1; k53f_missing=$?; set -e
-[ "$k53f_missing" -ne 0 ] || fail "(K53a fault current_missing_file) passed missing current file"
-grep -Fq 'K53 CURRENT FILES FAIL' "$SCRATCH/k53_cur_missing.out" || fail "(K53a fault current_missing_file) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_parent_mode"; cp -a "$PARENT" "$SCRATCH/k53_parent_mode"; chmod 644 "$SCRATCH/k53_parent_mode/check-step.sh"
-set +e; k53_parent_identity_check "$SCRATCH/k53_parent_mode" > "$SCRATCH/k53_parent_mode.out" 2>&1; k53f_mode=$?; set -e
-[ "$k53f_mode" -ne 0 ] || fail "(K53a fault rotation_copy_mode) passed changed rotation copy mode"
-grep -Fq 'executable modes not preserved' "$SCRATCH/k53_parent_mode.out" || fail "(K53a fault rotation_copy_mode) missing diagnostic"
-k53afaults=$((k53afaults+1))
-rm -rf "$SCRATCH/k53_parent_hash"; cp -a "$PARENT" "$SCRATCH/k53_parent_hash"; printf '\n' >> "$SCRATCH/k53_parent_hash/PROPOSAL.md"
-set +e; k53_parent_identity_check "$SCRATCH/k53_parent_hash" > "$SCRATCH/k53_parent_hash.out" 2>&1; k53f_hash=$?; set -e
-[ "$k53f_hash" -ne 0 ] || fail "(K53a fault rotation_copy_changed) passed changed rotation copy bytes"
-grep -Fq 'K53 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k53_parent_hash.out" || fail "(K53a fault rotation_copy_changed) missing diagnostic"
-k53afaults=$((k53afaults+1))
-if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K52a\)' "$REPO/current/check-step.sh"; then fail "(K53a fault retired_k52a) retired K52a arm still executed"; fi
-k53afaults=$((k53afaults+1))
-[ "$k53afaults" -eq 8 ] || fail "(K53a) fault count is $k53afaults expected 8"
-info "(K53a) rotation tiers/talma_k52 94/94 manifest-backed copy identity with 94 pinned sha256 rows; current exact 95-file list including current/test/layout_policy.py; all 19 compiler source files byte-identical to tiers/talma_k52 with 0 changed compiler-source files and unchanged seed 1535983/e5a6c6; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k53afaults fault arms rejected ok"
+k54afaults=0
+cp "$SCRATCH/k54_ip_clif_A" "$SCRATCH/k54_fault_ab.clif"; printf '\n' >> "$SCRATCH/k54_fault_ab.clif"
+set +e; k54_ip_check "$SCRATCH/k54_ip_clif_A" "$SCRATCH/k54_fault_ab.clif" > "$SCRATCH/k54_fault_ab.out" 2>&1; k54f_ab=$?; set -e
+[ "$k54f_ab" -ne 0 ] || fail "(K54a fault immediate_parent_mismatch) accepted clif_A != clif_B"
+grep -Fq 'K54 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k54_fault_ab.out" || fail "(K54a fault immediate_parent_mismatch) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_cur_seed"; mkdir -p "$SCRATCH/k54_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k54_cur_seed/"; printf '\n' >> "$SCRATCH/k54_cur_seed/frozen.clif"
+set +e; k54_current_identity_check "$SCRATCH/k54_cur_seed" > "$SCRATCH/k54_cur_seed.out" 2>&1; k54f_seed=$?; set -e
+[ "$k54f_seed" -ne 0 ] || fail "(K54a fault changed_seed_byte) passed changed seed"
+grep -Fq 'K54 IDENTITY FAIL' "$SCRATCH/k54_cur_seed.out" || fail "(K54a fault changed_seed_byte) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_cur_src"; mkdir -p "$SCRATCH/k54_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k54_cur_src/"; printf '\n' >> "$SCRATCH/k54_cur_src/lib/cmp/data.talma"
+set +e; k54_current_identity_check "$SCRATCH/k54_cur_src" > "$SCRATCH/k54_cur_src.out" 2>&1; k54f_src=$?; set -e
+[ "$k54f_src" -ne 0 ] || fail "(K54a fault changed_source) passed changed compiler source"
+grep -Fq 'K54 IDENTITY FAIL' "$SCRATCH/k54_cur_src.out" || fail "(K54a fault changed_source) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_cur_extra"; mkdir -p "$SCRATCH/k54_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k54_cur_extra/"; printf 'extra\n' > "$SCRATCH/k54_cur_extra/extra.txt"
+set +e; k54_exact_list_check "$SCRATCH/k54_cur_extra" > "$SCRATCH/k54_cur_extra.out" 2>&1; k54f_extra=$?; set -e
+[ "$k54f_extra" -ne 0 ] || fail "(K54a fault current_extra_file) passed extra current file"
+grep -Fq 'K54 CURRENT FILES FAIL' "$SCRATCH/k54_cur_extra.out" || fail "(K54a fault current_extra_file) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_cur_missing"; mkdir -p "$SCRATCH/k54_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k54_cur_missing/"; rm -f "$SCRATCH/k54_cur_missing/test/l3_vector_fill.py"
+set +e; k54_exact_list_check "$SCRATCH/k54_cur_missing" > "$SCRATCH/k54_cur_missing.out" 2>&1; k54f_missing=$?; set -e
+[ "$k54f_missing" -ne 0 ] || fail "(K54a fault current_missing_file) passed missing current file"
+grep -Fq 'K54 CURRENT FILES FAIL' "$SCRATCH/k54_cur_missing.out" || fail "(K54a fault current_missing_file) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_parent_mode"; cp -a "$PARENT" "$SCRATCH/k54_parent_mode"; chmod 644 "$SCRATCH/k54_parent_mode/check-step.sh"
+set +e; k54_parent_identity_check "$SCRATCH/k54_parent_mode" > "$SCRATCH/k54_parent_mode.out" 2>&1; k54f_mode=$?; set -e
+[ "$k54f_mode" -ne 0 ] || fail "(K54a fault rotation_copy_mode) passed changed rotation copy mode"
+grep -Fq 'executable modes not preserved' "$SCRATCH/k54_parent_mode.out" || fail "(K54a fault rotation_copy_mode) missing diagnostic"
+k54afaults=$((k54afaults+1))
+rm -rf "$SCRATCH/k54_parent_hash"; cp -a "$PARENT" "$SCRATCH/k54_parent_hash"; printf '\n' >> "$SCRATCH/k54_parent_hash/PROPOSAL.md"
+set +e; k54_parent_identity_check "$SCRATCH/k54_parent_hash" > "$SCRATCH/k54_parent_hash.out" 2>&1; k54f_hash=$?; set -e
+[ "$k54f_hash" -ne 0 ] || fail "(K54a fault rotation_copy_changed) passed changed rotation copy bytes"
+grep -Fq 'K54 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k54_parent_hash.out" || fail "(K54a fault rotation_copy_changed) missing diagnostic"
+k54afaults=$((k54afaults+1))
+if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K53a\)' "$REPO/current/check-step.sh"; then fail "(K54a fault retired_k53a) retired K53a arm still executed"; fi
+k54afaults=$((k54afaults+1))
+[ "$k54afaults" -eq 8 ] || fail "(K54a) fault count is $k54afaults expected 8"
+info "(K54a) rotation tiers/talma_k53 95/95 manifest-backed copy identity with 95 pinned sha256 rows; current exact 96-file list including current/test/l3_vector_fill.py; 1 changed compiler source lib/cmp/emit.talma and 18 unchanged compiler sources; new seed 1560078/13d35a; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k54afaults fault arms rejected ok"
 ok
 
 step "(Z1) active gate summary"
-info "active gate: behavioral regression suite + bounded background gate-cost groups + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + T-W3 combined digGo, appStr, and revRange lowering (B-COMBINED-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K53a current-tier certification; no historical per-tier release rerun"
+info "active gate: behavioral regression suite + bounded background gate-cost groups + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + L3 vectorized-fill lowering (B-VECTOR-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + T-W3 combined digGo, appStr, and revRange lowering (B-COMBINED-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K54a current-tier certification; no historical per-tier release rerun"
 ok
 

@@ -1977,6 +1977,130 @@ K53_CORE_TOKENS = (
     'README.md',
 )
 
+K54_CORE_TOKENS = (
+    'talma_k54',
+    'L3 vectorized-fill lowering',
+    'tiers/talma_k53/',
+    'copy identity 95/95',
+    '95 pinned sha256 rows',
+    '107 retained tiers',
+    '95 files',
+    '96 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1560078',
+    '13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K54a',
+    'K53a',
+    'current/test/l3_vector_fill.py',
+    'K54 L3 VECTOR-FILL OK',
+    'B-VECTOR-FILL',
+    'vector_stores=2',
+    'vconst_lanes=2',
+    'guard_bytes=32',
+    'scalar_tail=yes',
+    'PROBE fallback names=fillOther,fullGo unchanged=yes cmp=ok',
+    'FAULT_COMPILER name=disabled result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_lane result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_tail result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_bounds result=failed-as-expected',
+    'VALGRIND arm=self status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted',
+    'TARGET x86_64 clif_marker=absent native=ok explicit=ok',
+    'TARGET aarch64 clif_marker=absent host=x86_64 status=host-match-rejected',
+    'current/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k53',
+    'record_mode=numeric',
+    'numeric mode',
+    'changed_compiler_sources=1',
+    'compiler_sources_identical=18/19',
+    'current/test/compiler_benchmark_policy.py',
+    'layout_method=padding-function insertion',
+    'layout_address_shift_bytes=408',
+    'layout_variants=6',
+    'layout_output_equality=byte-identical',
+    'layout_instructions_note=instructions:u constant across compiler variants within repeat spread',
+    'layout_wall_spread_percent=18.39',
+    'layout_cycles_spread_percent=20.43',
+    'layout_seed_delta_bytes=24095',
+    'layout_text_delta_bytes=408',
+    'layout_instrument_limits=single host and session',
+    'layout_sensitivity=parent compiler spread 13.52% wall and 13.61% cycles, child compiler spread 18.39% wall and 20.43% cycles',
+    'instrument_limits=time.perf_counter process-lifecycle timing with one warm-up and N=9, size command host cc, perf user-only counters, Valgrind leak-check=no',
+    'strict child-below-parent',
+    '10% non-free margin',
+    '10% scaling margin',
+    'k14 record checks',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'Phase 1 experiment table',
+    'no committed workload record rewrite in k54',
+    'matched parent/child literal_search rerun is recorded',
+    'k31 workload record preserved',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/layout_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+
 
 
 K51_HEADING = "## talma_k51 immediate-parent compiler benchmark policy gate-cost record"
@@ -2122,6 +2246,60 @@ def check_k53(root):
         fail(f"k53 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K54_HEADING = "## talma_k54 L3 vectorized-fill lowering gate-cost record"
+K54_TOKENS = K54_CORE_TOKENS + (
+    "talma_k54_local_full_gate_command=", "talma_k54_local_before_wall_seconds=",
+    "talma_k54_local_after_wall_seconds=", "talma_k54_local_reduction_percent=",
+    "talma_k54_local_before_user_seconds=", "talma_k54_local_before_sys_seconds=",
+    "talma_k54_local_after_user_seconds=", "talma_k54_local_after_sys_seconds=",
+    "talma_k54_local_conditions=", "talma_k54_local_instrument_limits=",
+    "talma_k54_profile=", "talma_k54_mechanisms=",
+    "talma_k54_fire_on_fault_arms=", "talma_k54_ci_baseline=",
+    "talma_k54_ci_after_run=",
+    "talma_k54_ci_after_check_observed_seconds=",
+    "talma_k54_ci_after_platform_arm64_observed_seconds=",
+    "talma_k54_ci_after_check_steps=", "talma_k54_ci_after_platform_arm64_steps=",
+    "talma_k54_ci_after_conditions=",
+    "talma_k54_ci_conditions=", "talma_k54_no_timing_threshold=",
+    "106-tier to 107-tier",
+    "no timing threshold", "no CI timing assertion",
+)
+
+
+def check_k54(root):
+    record = read(root, RECORD)
+    count = record.count(K54_HEADING + "\n")
+    if count != 1:
+        fail(f"k54 gate-cost heading count is {count} expected 1")
+    body = record[record.index(K54_HEADING + "\n"):]
+    for token in K54_TOKENS:
+        if token not in record:
+            fail(f"current/GATE_COST.md k54 missing required token: {token}")
+    for field in (
+        "talma_k54_local_before_wall_seconds", "talma_k54_local_after_wall_seconds",
+        "talma_k54_local_reduction_percent",
+        "talma_k54_local_before_user_seconds", "talma_k54_local_before_sys_seconds",
+        "talma_k54_local_after_user_seconds", "talma_k54_local_after_sys_seconds",
+        "talma_k54_ci_after_check_observed_seconds",
+        "talma_k54_ci_after_platform_arm64_observed_seconds",
+    ):
+        if not re.search(rf"(?m)^{re.escape(field)}=(?:\d+(?:\.\d+)?)\s*$", body):
+            fail(f"k54 gate-cost record missing numeric field: {field}")
+    for field in (
+        "talma_k54_local_full_gate_command", "talma_k54_local_conditions",
+        "talma_k54_local_instrument_limits", "talma_k54_profile",
+        "talma_k54_mechanisms", "talma_k54_fire_on_fault_arms",
+        "talma_k54_ci_baseline", "talma_k54_ci_conditions",
+        "talma_k54_ci_after_run", "talma_k54_ci_after_check_steps",
+        "talma_k54_ci_after_platform_arm64_steps", "talma_k54_ci_after_conditions",
+    ):
+        if not re.search(rf"(?m)^{re.escape(field)}=\S", body):
+            fail(f"k54 gate-cost record missing non-empty field: {field}")
+    match = MET_CLAIM_PATTERN.search(body)
+    if match:
+        fail(f"k54 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
+
+
 K50_HEADING = "## talma_k50 STOP record and root-cause analysis gate-cost record"
 K50_TOKENS = K50_CORE_TOKENS + (
     "k50_local_full_gate_command=", "k50_local_wall_seconds=",
@@ -2218,6 +2396,7 @@ def validate(root):
     check_k51(root)
     check_k52(root)
     check_k53(root)
+    check_k54(root)
     return len(K29_SECTIONS)
 
 
@@ -2308,6 +2487,9 @@ def self_test(root):
         ("k53_missing_token", lambda t: replace_file(
             t / RECORD, "talma_k53_no_timing_threshold=", "talma_k53_old="),
          "current/GATE_COST.md k53 missing required token: talma_k53_no_timing_threshold="),
+        ("k54_missing_token", lambda t: replace_file(
+            t / RECORD, "talma_k54_no_timing_threshold=", "talma_k54_old="),
+         "current/GATE_COST.md k54 missing required token: talma_k54_no_timing_threshold="),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)

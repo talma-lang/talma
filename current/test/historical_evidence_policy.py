@@ -324,10 +324,10 @@ def check_k23(root):
     refs = len(re.findall(r"= %talmaDropT", clif))
     inc = len(re.findall(r"= %talmaIncRc ", clif))
     per = Counter(re.findall(r"= %talmaDropT\$\$cmp_2ftypes\$\$(\w+) ", clif))
-    if defs != 11 or refs != 94 or inc != 155:
-        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/94/155")
-    if sum(per.values()) != 94:
-        fail("static per-type walker reference sum is not 94")
+    if defs != 11 or refs != 96 or inc != 156:
+        fail(f"static scan counts are defs={defs} refs={refs} inc={inc} expected 11/96/156")
+    if sum(per.values()) != 96:
+        fail("static per-type walker reference sum is not 96")
 
 
 def check_records_hygiene(root):
@@ -2735,20 +2735,20 @@ def check_k50(root):
     check_no_met_claim("k50 multi-compile record", multi_body)
     parent = root / "tiers" / "talma_k49"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((root / "tiers" / "talma_k50" / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (root / "tiers" / "talma_k50" / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k50 compiler source identity for {rel}: {exc}")
         if cur != par:
             fail(f"k50 compiler source differs from tiers/talma_k49/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
+        if (root / "tiers" / "talma_k50" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
             fail("k50 current/frozen.clif differs from tiers/talma_k49/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
+        if (root / "tiers" / "talma_k50" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
             fail("k50 current/COMPILER_BENCHMARK.md differs from tiers/talma_k49")
     except OSError as exc:
         fail(f"cannot compare k50 current record identity: {exc}")
@@ -2772,20 +2772,20 @@ def check_k51(root):
     check_no_met_claim("k51 multi-compile record", multi_body)
     parent = root / "tiers" / "talma_k50"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((root / "tiers" / "talma_k51" / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (root / "tiers" / "talma_k51" / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k51 compiler source identity for {rel}: {exc}")
         if cur != par:
             fail(f"k51 compiler source differs from tiers/talma_k50/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
+        if (root / "tiers" / "talma_k51" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
             fail("k51 current/frozen.clif differs from tiers/talma_k50/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
+        if (root / "tiers" / "talma_k51" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
             fail("k51 current/COMPILER_BENCHMARK.md differs from tiers/talma_k50")
         for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"):
             if not (root / rel).is_file():
@@ -2812,20 +2812,20 @@ def check_k52(root):
     check_no_met_claim("k52 multi-compile record", multi_body)
     parent = root / "tiers" / "talma_k51"
     rels = ["src/compiler.talma"] + [
-        f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
+        f"lib/cmp/{p.name}" for p in sorted((root / "tiers" / "talma_k52" / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
         try:
-            cur = (root / "current" / rel).read_bytes()
+            cur = (root / "tiers" / "talma_k52" / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
             fail(f"cannot compare k52 compiler source identity for {rel}: {exc}")
         if cur != par:
             fail(f"k52 compiler source differs from tiers/talma_k51/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
+        if (root / "tiers" / "talma_k52" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
             fail("k52 current/frozen.clif differs from tiers/talma_k51/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
+        if (root / "tiers" / "talma_k52" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
             fail("k52 current/COMPILER_BENCHMARK.md differs from tiers/talma_k51")
         for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md"):
             if not (root / rel).is_file():
@@ -2852,6 +2852,173 @@ def check_k53(root):
     check_no_met_claim("k53 multi-compile record", multi_body)
     parent = root / "tiers" / "talma_k52"
     rels = ["src/compiler.talma"] + [
+        f"lib/cmp/{p.name}" for p in sorted((root / "tiers" / "talma_k53" / "lib" / "cmp").glob("*.talma"))
+    ]
+    for rel in rels:
+        try:
+            cur = (root / "tiers" / "talma_k53" / rel).read_bytes()
+            par = (parent / rel).read_bytes()
+        except OSError as exc:
+            fail(f"cannot compare k53 compiler source identity for {rel}: {exc}")
+        if cur != par:
+            fail(f"k53 compiler source differs from tiers/talma_k52/{rel}")
+    try:
+        if (root / "tiers" / "talma_k53" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
+            fail("k53 current/frozen.clif differs from tiers/talma_k52/frozen.clif")
+        if (root / "tiers" / "talma_k53" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
+            fail("k53 current/COMPILER_BENCHMARK.md differs from tiers/talma_k52")
+        for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md", "current/test/layout_policy.py"):
+            if not (root / rel).is_file():
+                fail(f"k53 missing required record: {rel}")
+    except OSError as exc:
+        fail(f"cannot compare k53 current record identity: {exc}")
+
+
+
+K54_CORE_TOKENS = (
+    'talma_k54',
+    'L3 vectorized-fill lowering',
+    'tiers/talma_k53/',
+    'copy identity 95/95',
+    '95 pinned sha256 rows',
+    '107 retained tiers',
+    '95 files',
+    '96 files',
+    '1 changed compiler-source file',
+    '18 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    'bb8c142d321eb94141341a03b7cd043d0153870d3aa4aa5850f2f4dbb0fe6ed6',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1560078',
+    '13d35ae31ef8d825c044f9e90c9df486d28fa473f77198cbee9948629a833372',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K54a',
+    'K53a',
+    'current/test/l3_vector_fill.py',
+    'K54 L3 VECTOR-FILL OK',
+    'B-VECTOR-FILL',
+    'vector_stores=2',
+    'vconst_lanes=2',
+    'guard_bytes=32',
+    'scalar_tail=yes',
+    'PROBE fallback names=fillOther,fullGo unchanged=yes cmp=ok',
+    'FAULT_COMPILER name=disabled result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_lane result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_tail result=failed-as-expected',
+    'FAULT_COMPILER name=wrong_bounds result=failed-as-expected',
+    'VALGRIND arm=self status=ok errors=0 contexts=0 leak_check=no leak_cleanliness=not_asserted',
+    'TARGET x86_64 clif_marker=absent native=ok explicit=ok',
+    'TARGET aarch64 clif_marker=absent host=x86_64 status=host-match-rejected',
+    'current/COMPILER_BENCHMARK.md',
+    'current/COMPILER_BENCHMARK_PARENT.md',
+    'current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md',
+    'immediate_parent_tier=talma_k53',
+    'record_mode=numeric',
+    'numeric mode',
+    'changed_compiler_sources=1',
+    'compiler_sources_identical=18/19',
+    'current/test/compiler_benchmark_policy.py',
+    'layout_method=padding-function insertion',
+    'layout_address_shift_bytes=408',
+    'layout_variants=6',
+    'layout_output_equality=byte-identical',
+    'layout_instructions_note=instructions:u constant across compiler variants within repeat spread',
+    'layout_wall_spread_percent=18.39',
+    'layout_cycles_spread_percent=20.43',
+    'layout_seed_delta_bytes=24095',
+    'layout_text_delta_bytes=408',
+    'layout_instrument_limits=single host and session',
+    'layout_sensitivity=parent compiler spread 13.52% wall and 13.61% cycles, child compiler spread 18.39% wall and 20.43% cycles',
+    'instrument_limits=time.perf_counter process-lifecycle timing with one warm-up and N=9, size command host cc, perf user-only counters, Valgrind leak-check=no',
+    'strict child-below-parent',
+    '10% non-free margin',
+    '10% scaling margin',
+    'k14 record checks',
+    'no live timing in CI',
+    'no timing threshold',
+    'no CI timing assertion',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'objective 2 paused at `talma_k43`',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'Phase 1 experiment table',
+    'no committed workload record rewrite in k54',
+    'matched parent/child literal_search rerun is recorded',
+    'k31 workload record preserved',
+    'current/PROPOSAL.md',
+    'current/FREEZE_READINESS.md',
+    'current/GATE_COST.md',
+    'current/GATE_ARCHITECTURE.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/layout_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'docs/PERFORMANCE_PROGRESS.md',
+    'docs/PERFORMANCE_MILESTONE.md',
+    'docs/PERFORMANCE_BASELINE.md',
+    'docs/FINDINGS.md',
+    'docs/TIERS.md',
+    'docs/INDEX.md',
+    'docs/START_HERE.md',
+    'docs/ARCHITECTURE.md',
+    'docs/BACKEND_ASSEMBLER_NOTE.md',
+    'docs/PERFORMANCE_DISCIPLINE.md',
+    'docs/TOOL_LANGUAGE_PLAN.md',
+    'BENCHMARKS.md',
+    'README.md',
+)
+K54_HEADING = '## talma_k54 L3 vectorized-fill lowering'
+
+
+def check_k54(root):
+    record = read(root, RECORD)
+    require_tokens("k54 ownership record", record, K54_CORE_TOKENS)
+    check_no_met_claim("k54 ownership record", record)
+    live = read(root, LIVE)
+    if live.count(K54_HEADING + "\n") != 1:
+        fail(f"k54 live-heap heading count is {live.count(K54_HEADING + chr(10))} expected 1")
+    live_body = live[live.index(K54_HEADING + "\n"):]
+    require_tokens("k54 live-heap record", live_body, K54_CORE_TOKENS)
+    check_no_met_claim("k54 live-heap record", live_body)
+    multi = read(root, "current/MULTI_COMPILE_BASELINE.md")
+    if multi.count(K54_HEADING + "\n") != 1:
+        fail(f"k54 multi-compile heading count is {multi.count(K54_HEADING + chr(10))} expected 1")
+    multi_body = multi[multi.index(K54_HEADING + "\n"):]
+    require_tokens("k54 multi-compile record", multi_body, K54_CORE_TOKENS)
+    check_no_met_claim("k54 multi-compile record", multi_body)
+    parent = root / "tiers" / "talma_k53"
+    rels = ["src/compiler.talma"] + [
         f"lib/cmp/{p.name}" for p in sorted((root / "current" / "lib" / "cmp").glob("*.talma"))
     ]
     for rel in rels:
@@ -2859,19 +3026,20 @@ def check_k53(root):
             cur = (root / "current" / rel).read_bytes()
             par = (parent / rel).read_bytes()
         except OSError as exc:
-            fail(f"cannot compare k53 compiler source identity for {rel}: {exc}")
-        if cur != par:
-            fail(f"k53 compiler source differs from tiers/talma_k52/{rel}")
+            fail(f"cannot compare k54 compiler source identity for {rel}: {exc}")
+        if rel == "lib/cmp/emit.talma":
+            if cur == par:
+                fail("k54 emit.talma is unchanged from tiers/talma_k53")
+        elif cur != par:
+            fail(f"k54 compiler source differs from tiers/talma_k53/{rel}")
     try:
-        if (root / "current" / "frozen.clif").read_bytes() != (parent / "frozen.clif").read_bytes():
-            fail("k53 current/frozen.clif differs from tiers/talma_k52/frozen.clif")
-        if (root / "current" / "COMPILER_BENCHMARK.md").read_bytes() != (parent / "COMPILER_BENCHMARK.md").read_bytes():
-            fail("k53 current/COMPILER_BENCHMARK.md differs from tiers/talma_k52")
-        for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md", "current/test/layout_policy.py"):
+        if (root / "current" / "frozen.clif").read_bytes() == (parent / "frozen.clif").read_bytes():
+            fail("k54 current/frozen.clif is unchanged from tiers/talma_k53/frozen.clif")
+        for rel in ("current/COMPILER_BENCHMARK_PARENT.md", "current/COMPILER_BENCHMARK_PARENT_EVIDENCE.md", "current/test/l3_vector_fill.py"):
             if not (root / rel).is_file():
-                fail(f"k53 missing required record: {rel}")
+                fail(f"k54 missing required record: {rel}")
     except OSError as exc:
-        fail(f"cannot compare k53 current record identity: {exc}")
+        fail(f"cannot compare k54 current record identity: {exc}")
 
 
 def validate(root):
@@ -2899,7 +3067,8 @@ def validate(root):
     check_k51(root)
     check_k52(root)
     check_k53(root)
-    return 15
+    check_k54(root)
+    return 16
 
 
 def make_base(root):
@@ -3054,6 +3223,9 @@ def self_test(root):
         ("k53_ownership_missing_token", lambda t: replace_file(
             t / RECORD, "record-only layout-policy tier", "record-only layout-policy X"),
          "k53 ownership record missing required token: record-only layout-policy tier"),
+        ("k54_ownership_missing_token", lambda t: replace_file(
+            t / RECORD, "L3 vectorized-fill lowering", "L3 vectorized fill X"),
+         "k54 ownership record missing required token: L3 vectorized-fill lowering"),
     ]
     for name, mutate, expect in faults:
         tmp = make_base(root)
