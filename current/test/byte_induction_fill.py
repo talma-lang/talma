@@ -33,13 +33,13 @@ WORKLOAD_SEED_ARG = "benchmarks/workloads/literal_search/literal_search.talma"
 STDLIB_REL = "stdlib/lib"
 PARENT_SEED_SIZE = 1370177
 PARENT_SEED_SHA = "a206f2eafd46e035a04da2f643a78425acbc9b8673e54a53eeb98f5f549cf9ef"
-CHILD_SEED_SIZE = 1478585
-CHILD_SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
-EMIT_SHA = "875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb"
+CHILD_SEED_SIZE = 1535983
+CHILD_SEED_SHA = "e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641"
+EMIT_SHA = "bf6389913b9898062d912cedf2acc785f2e0275a2c0f9ab58403e639167a9991"
 COMPILER_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 EXPECTED_PARENT_CLIF_BYTES = 21193
-EXPECTED_CHILD_CLIF_BYTES = 21211
-EXPECTED_TEXT_DELTA = -8
+EXPECTED_CHILD_CLIF_BYTES = 24794
+EXPECTED_TEXT_DELTA = 768
 PARITY_SIZES = (16000000, 64000000, 256000000)
 CAP_COMPILE_AS = 4_000_000_000
 CAP_RUN_AS = 32_000_000_000
@@ -428,9 +428,11 @@ def mutate_emit_text(text, name):
     if name == "full_width_band_removed":
         return replace_once(
             text,
-            "      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI8)) (icmpEq n 2))",
+            "      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI8)) (icmpEq n 2))\n"
+            "          (k44IsVarNamed (loadI64 args) np nl)",
             "      (if (iand (ior (sliceEqCstr bnp bnl (addrOf biStoreI8)) "
-            "(sliceEqCstr bnp bnl (addrOf biStoreI64))) (icmpEq n 2))",
+            "(sliceEqCstr bnp bnl (addrOf biStoreI64))) (icmpEq n 2))\n"
+            "          (k44IsVarNamed (loadI64 args) np nl)",
             "full_width_band_removed",
         )
     raise FillError(f"unknown fault mutation {name}")
@@ -564,7 +566,7 @@ def validate_report_text(text):
     for token in (
         "parent_seed_size=1370177",
         "parent_seed_sha256=" + PARENT_SEED_SHA,
-        "child_seed_size=1478585",
+        "child_seed_size=1535983",
         "child_seed_sha256=" + CHILD_SEED_SHA,
         "emit_sha256=" + EMIT_SHA,
         f"parent_bytes={EXPECTED_PARENT_CLIF_BYTES}",
@@ -578,8 +580,8 @@ def validate_report_text(text):
         raise FillError(f"TEXT line count is {len(text_lines)} expected 1")
     if not re.fullmatch(
             r"TEXT literal_search parent_text_bytes=[0-9]+ "
-            r"child_text_bytes=[0-9]+ delta=-8", text_lines[0]):
-        raise FillError(f"TEXT line missing measured .text bytes or delta=-8: {text_lines[0]}")
+            r"child_text_bytes=[0-9]+ delta=768", text_lines[0]):
+        raise FillError(f"TEXT line missing measured .text bytes or delta=768: {text_lines[0]}")
     vg_lines = [line for line in lines if line.startswith("VALGRIND ")]
     if len(vg_lines) != 1:
         raise FillError("VALGRIND line count differs")

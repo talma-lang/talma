@@ -56,8 +56,8 @@ K9_OUTPUT_SHA = "b03d3c759dc7d4ae50a3aeaf334255311fb8f3ed5f1eebc6b49a1f7da6fa861
 K9_OUTPUT_BYTES = 28776
 K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24bd3"
 K11_OUTPUT_BYTES = 28336
-CHILD_SEED_SIZE = 1478585
-CHILD_SEED_SHA = 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46'
+CHILD_SEED_SIZE = 1535983
+CHILD_SEED_SHA = 'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
 IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
  'tiers/talma_k21/frozen.clif': '46bb9c9e3afca28518aabe55370bd8fc77760d659fd7ef3b14dfc9f2bd1d04d3',
  'tiers/talma_k22/frozen.clif': 'c0b3f578a6202ee106b91fcdeb2d6ff678107c10c85b5afc41d5d8c269bea1b0',
@@ -80,7 +80,7 @@ IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c035
  'tiers/talma_k41/frozen.clif': 'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df',
  'tiers/talma_k41/lib/cmp/loader.talma': '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
  'tiers/talma_k41/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
- 'current/frozen.clif': 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+ 'current/frozen.clif': 'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
  'current/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
  'current/lib/cmp/loader.talma': '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'}
 
@@ -99,12 +99,12 @@ SELF_SYMS = (
     SYM_BUILD, SYM_USE, SYM_EXT, SYM_ROOT,
 )
 PARENT_ROWS = ((0, 0), (0, 0), (0, 0), (1, 32), (12792, 1024144), (8249, 131984), (0, 0), (0, 0), (0, 0), (0, 0))
-CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0))
+CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0))
 X1_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (6609, 105744), (0, 0), (0, 0), (0, 0), (0, 0))
-X2_ROWS = ((0, 0), (0, 0), (0, 0), (1, 32), (12878, 1031024), (9157, 146512), (0, 0), (0, 0), (0, 0), (0, 0))
+X2_ROWS = ((0, 0), (0, 0), (0, 0), (1, 32), (12911, 1033664), (9621, 153936), (0, 0), (0, 0), (0, 0), (0, 0))
 PARENT_RELEASE = (14483, 1071336)
-CHILD_RELEASE = (14655, 1081640)
-SOURCE_ENTRY_GROWTH = (172, 10304)
+CHILD_RELEASE = (14721, 1084808)
+SOURCE_ENTRY_GROWTH = (238, 13472)
 FAULT_NAMES = (
     "removed_all",
     "removed_modules",
@@ -116,9 +116,9 @@ FAULT_SITE_NAMES = (
     "removed_entries",
     "removed_context",
 )
-FAULT_SELF_ROWS = {'removed_all': ((0, 0), (0, 0), (0, 0), (0, 0), (12878, 1031024), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_modules': ((0, 0), (0, 0), (0, 0), (0, 0), (19, 2280), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_entries': ((0, 0), (0, 0), (0, 0), (0, 0), (12858, 1028640), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_context': ((0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0))}
-FAULT_SELF_DELTAS = {'removed_all': (12878, 1031024), 'removed_modules': (19, 2280), 'removed_entries': (12858, 1028640), 'removed_context': (1, 104)}
-FAULT_CHANGED_ROWS = {'removed_all': {'D$$cmp_2floader$$mlAlloc': (12878, 1031024)}, 'removed_modules': {'D$$cmp_2floader$$mlAlloc': (19, 2280)}, 'removed_entries': {'D$$cmp_2floader$$mlAlloc': (12858, 1028640)}, 'removed_context': {'D$$cmp_2floader$$mlAlloc': (1, 104)}}
+FAULT_SELF_ROWS = {'removed_all': ((0, 0), (0, 0), (0, 0), (0, 0), (12911, 1033664), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_modules': ((0, 0), (0, 0), (0, 0), (0, 0), (19, 2280), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_entries': ((0, 0), (0, 0), (0, 0), (0, 0), (12891, 1031280), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0)), 'removed_context': ((0, 0), (0, 0), (0, 0), (0, 0), (1, 104), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0))}
+FAULT_SELF_DELTAS = {'removed_all': (12911, 1033664), 'removed_modules': (19, 2280), 'removed_entries': (12891, 1031280), 'removed_context': (1, 104)}
+FAULT_CHANGED_ROWS = {'removed_all': {'D$$cmp_2floader$$mlAlloc': (12911, 1033664)}, 'removed_modules': {'D$$cmp_2floader$$mlAlloc': (19, 2280)}, 'removed_entries': {'D$$cmp_2floader$$mlAlloc': (12891, 1031280)}, 'removed_context': {'D$$cmp_2floader$$mlAlloc': (1, 104)}}
 PROBE_PER_CYCLE = (63, 3240)
 PROBE_FAULT_DELTAS = {'removed_all': (24, 1984),
  'removed_modules': (1, 120),
@@ -273,8 +273,8 @@ K11_FAULT_CHANGED_ROWS = {
     "removed_entries": {SYM_ALLOC: (84, 6720)},
     "removed_context": {SYM_ALLOC: (1, 104)},
 }
-EXPECTED_HEAP_LINES = {'parent': 'malloc=2508929 free=19031 live=2489898 requested_bytes=90264696 freed_requested_bytes=7966712 live_requested_bytes=82297984', 'x1': 'malloc=2508929 free=33514 live=2475415 requested_bytes=90264696 freed_requested_bytes=9038048 live_requested_bytes=81226648', 'child': 'malloc=2725402 free=35088 live=2690314 requested_bytes=97421840 freed_requested_bytes=9365440 live_requested_bytes=88056400', 'fault_removed_all': 'malloc=2725402 free=22210 live=2703192 requested_bytes=97421840 freed_requested_bytes=8334416 live_requested_bytes=89087424', 'fault_removed_modules': 'malloc=2725402 free=35069 live=2690333 requested_bytes=97421840 freed_requested_bytes=9363160 live_requested_bytes=88058680', 'fault_removed_entries': 'malloc=2725402 free=22230 live=2703172 requested_bytes=97421840 freed_requested_bytes=8336800 live_requested_bytes=89085040', 'fault_removed_context': 'malloc=2725402 free=35087 live=2690315 requested_bytes=97421840 freed_requested_bytes=9365336 live_requested_bytes=88056504', 'x2': 'malloc=2725402 free=20433 live=2704969 requested_bytes=97421840 freed_requested_bytes=8283800 live_requested_bytes=89138040'}
-FAULT_SELF_TOTALS = {'removed_all': 'malloc=2725402 free=22210 live=2703192', 'removed_modules': 'malloc=2725402 free=35069 live=2690333', 'removed_entries': 'malloc=2725402 free=22230 live=2703172', 'removed_context': 'malloc=2725402 free=35087 live=2690315'}
+EXPECTED_HEAP_LINES = {'parent': 'malloc=2508929 free=19031 live=2489898 requested_bytes=90264696 freed_requested_bytes=7966712 live_requested_bytes=82297984', 'x1': 'malloc=2508929 free=33514 live=2475415 requested_bytes=90264696 freed_requested_bytes=9038048 live_requested_bytes=81226648', 'child': 'malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032', 'fault_removed_all': 'malloc=2828227 free=22970 live=2805257 requested_bytes=100658856 freed_requested_bytes=8361160 live_requested_bytes=92297696', 'fault_removed_modules': 'malloc=2828227 free=35862 live=2792365 requested_bytes=100658856 freed_requested_bytes=9392544 live_requested_bytes=91266312', 'fault_removed_entries': 'malloc=2828227 free=22990 live=2805237 requested_bytes=100658856 freed_requested_bytes=8363544 live_requested_bytes=92295312', 'fault_removed_context': 'malloc=2828227 free=35880 live=2792347 requested_bytes=100658856 freed_requested_bytes=9394720 live_requested_bytes=91264136', 'x2': 'malloc=2828227 free=21160 live=2807067 requested_bytes=100658856 freed_requested_bytes=8310016 live_requested_bytes=92348840'}
+FAULT_SELF_TOTALS = {'removed_all': 'malloc=2828227 free=22970 live=2805257', 'removed_modules': 'malloc=2828227 free=35862 live=2792365', 'removed_entries': 'malloc=2828227 free=22990 live=2805237', 'removed_context': 'malloc=2828227 free=35880 live=2792347'}
 FAULT_DOUBLE_FREE_PIN = (1, 1)
 FAULT_BEFORE_READ_PIN = (1, 1)
 K14_PARENT_PIN = (21, 5)
@@ -1122,7 +1122,7 @@ def build_report(root, args, scratch):
             f"per-site fault sum {site_blocks}/{site_bytes} differs from removed_all"
         )
     if (FAULT_SELF_DELTAS["removed_modules"], FAULT_SELF_DELTAS["removed_entries"],
-            FAULT_SELF_DELTAS["removed_context"]) != ((19, 2280), (12858, 1028640), (1, 104)):
+            FAULT_SELF_DELTAS["removed_context"]) != ((19, 2280), (12891, 1031280), (1, 104)):
         raise ReleaseError("loader alloc record site deltas differ from recorded rows")
     if CHILD_RELEASE != (PARENT_RELEASE[0] + SOURCE_ENTRY_GROWTH[0],
                          PARENT_RELEASE[1] + SOURCE_ENTRY_GROWTH[1]):
@@ -1789,9 +1789,9 @@ def validate_report_text(text):
         f"output_bytes={EXPECTED_OUTPUT_BYTES}",
         f"stdin_output_sha256={STDIN_OUTPUT_SHA}",
         f"stdin_output_bytes={STDIN_OUTPUT_BYTES}",
-        "release_blocks=14655 release_bytes=1081640",
+        "release_blocks=14721 release_bytes=1084808",
         "parent_source_release=14483/1071336",
-        "source_entry_growth=172/10304",
+        "source_entry_growth=238/13472",
         "fixed_per_cycle_release=63/3240",
         f"k9_output_sha256={K9_OUTPUT_SHA}",
         f"k9_output_bytes={K9_OUTPUT_BYTES}",
@@ -1913,9 +1913,9 @@ def validate_report_text(text):
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
         "parent_mlAlloc=12792/1024144", "child_mlAlloc=0/0",
-        "parent_mlPair=8249/131984", "child_mlPair=7431/118896",
-        "mlAlloc_delta=-12792/-1024144", "mlPair_delta=-818/-13088",
-        "source_entry_growth=172/10304", "source_growth_explained=yes",
+        "parent_mlPair=8249/131984", "child_mlPair=7862/125792",
+        "mlAlloc_delta=-12792/-1024144", "mlPair_delta=-387/-6192",
+        "source_entry_growth=238/13472", "source_growth_explained=yes",
         "scope=added_loader_record_helpers_and_free_calls",
     ):
         if token not in src_line:
@@ -1942,7 +1942,7 @@ def validate_report_text(text):
     if (site_blocks, site_bytes) != FAULT_SELF_DELTAS["removed_all"]:
         raise ReleaseError("per-site fault delta sum differs from removed_all")
     if (FAULT_SELF_DELTAS["removed_modules"], FAULT_SELF_DELTAS["removed_entries"],
-            FAULT_SELF_DELTAS["removed_context"]) != ((19, 2280), (12858, 1028640), (1, 104)):
+            FAULT_SELF_DELTAS["removed_context"]) != ((19, 2280), (12891, 1031280), (1, 104)):
         raise ReleaseError("loader alloc record site delta rows differ from recorded pins")
     if (PARENT_RELEASE[0] + SOURCE_ENTRY_GROWTH[0],
             PARENT_RELEASE[1] + SOURCE_ENTRY_GROWTH[1]) != CHILD_RELEASE:

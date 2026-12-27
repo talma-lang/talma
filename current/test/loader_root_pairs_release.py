@@ -55,8 +55,8 @@ K11_OUTPUT_SHA = "f9a8b82b4f8e954007864a0b66751f6869218f950783b7c83eb02ddd24d24b
 K11_OUTPUT_BYTES = 28336
 PARENT_SEED_SIZE = 1368403
 PARENT_SEED_SHA = "db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df"
-CHILD_SEED_SIZE = 1478585
-CHILD_SEED_SHA = 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46'
+CHILD_SEED_SIZE = 1535983
+CHILD_SEED_SHA = 'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641'
 CHILD_SRC_SHA = "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f"
 LOADER_SHA = '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc'
 IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c03522811efccd86041337d063914a3496106c4639a',
@@ -86,7 +86,7 @@ IMMUTABLE_FILE_PINS = {'tiers/talma_k13/frozen.clif': 'ec894457bc163fe4ddce2c035
  'tiers/talma_k41/frozen.clif': 'db4fc5ff1e08b9d5ae7218c4ea2ed6ee80bfd26b9f5b96962a68faae08ac68df',
  'tiers/talma_k41/lib/cmp/loader.talma': '238c6a5e49ddfa5fe14e20e62581792271af91814d10d1b53d8fc6baed9005c5',
  'tiers/talma_k41/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
- 'current/frozen.clif': 'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+ 'current/frozen.clif': 'e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641',
  'current/src/compiler.talma': '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
  'current/lib/cmp/loader.talma': '711b6d81df2ce9ebd786568af35bde800068de8d30a29b2d1be02aafb8183bcc',
  'current/test/k14_select_probe.talma': 'c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2',
@@ -121,14 +121,9 @@ PARENT_ROWS = ((0, 0),
  (0, 0),
  (195844, 5810360),
  (7356, 2043520))
-CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211454, 6292096), (8010, 2095616))
-FAULT_SELF_ROWS = {'removed_all': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7433, 118928), (0, 0), (0, 0), (0, 0), (0, 0), (211458, 6292272), (8010, 2095616)), 'removed_idirs_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211456, 6292184), (8010, 2095616)), 'removed_pair_frees': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7433, 118928), (0, 0), (0, 0), (0, 0), (0, 0), (211454, 6292096), (8010, 2095616)), 'removed_roots_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7431, 118896), (0, 0), (0, 0), (0, 0), (0, 0), (211456, 6292184), (8010, 2095616))}
-FAULT_SELF_DELTAS = {
-    "removed_pair_frees": (2, 32),
-    "removed_idirs_list_free": (2, 88),
-    "removed_roots_list_free": (2, 88),
-    "removed_all": (6, 208),
-}
+CHILD_ROWS = ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0), (219154, 6536464), (8402, 2127360))
+FAULT_SELF_ROWS = {'removed_all': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7864, 125824), (0, 0), (0, 0), (0, 0), (0, 0), (219158, 6536640), (8402, 2127360)), 'removed_idirs_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0), (219156, 6536552), (8402, 2127360)), 'removed_pair_frees': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7864, 125824), (0, 0), (0, 0), (0, 0), (0, 0), (219154, 6536464), (8402, 2127360)), 'removed_roots_list_free': ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (7862, 125792), (0, 0), (0, 0), (0, 0), (0, 0), (219156, 6536552), (8402, 2127360))}
+FAULT_SELF_DELTAS = {'removed_pair_frees': (2, 32), 'removed_idirs_list_free': (2, 88), 'removed_roots_list_free': (2, 88), 'removed_all': (6, 208)}
 FAULT_CHANGED_ROWS = {
     "removed_pair_frees": {SYM_PAIR: (2, 32)},
     "removed_idirs_list_free": {SYM_LISTNEW: (2, 88)},
@@ -247,8 +242,8 @@ K14_FAULT_DELTAS = {'removed_all': (6, 208)}
 K14_FAULT_CHANGED_ROWS = {
     "removed_all": {SYM_PAIR: (2, 32), SYM_LISTNEW: (4, 176)},
 }
-EXPECTED_HEAP_LINES = {'child': 'malloc=2725402 free=35088 live=2690314 requested_bytes=97421840 freed_requested_bytes=9365440 live_requested_bytes=88056400', 'parent': 'malloc=2521020 free=33577 live=2487443 requested_bytes=90680472 freed_requested_bytes=9043288 live_requested_bytes=81637184', 'fault_removed_pair_frees': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365408 live_requested_bytes=88056432', 'fault_removed_idirs_list_free': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365352 live_requested_bytes=88056488', 'fault_removed_roots_list_free': 'malloc=2725402 free=35086 live=2690316 requested_bytes=97421840 freed_requested_bytes=9365352 live_requested_bytes=88056488', 'fault_removed_all': 'malloc=2725402 free=35082 live=2690320 requested_bytes=97421840 freed_requested_bytes=9365232 live_requested_bytes=88056608'}
-FAULT_SELF_TOTALS = {'removed_pair_frees': 'malloc=2725402 free=35086 live=2690316', 'removed_idirs_list_free': 'malloc=2725402 free=35086 live=2690316', 'removed_roots_list_free': 'malloc=2725402 free=35086 live=2690316', 'removed_all': 'malloc=2725402 free=35082 live=2690320'}
+EXPECTED_HEAP_LINES = {'child': 'malloc=2828227 free=35881 live=2792346 requested_bytes=100658856 freed_requested_bytes=9394824 live_requested_bytes=91264032', 'parent': 'malloc=2521020 free=33577 live=2487443 requested_bytes=90680472 freed_requested_bytes=9043288 live_requested_bytes=81637184', 'fault_removed_pair_frees': 'malloc=2828227 free=35879 live=2792348 requested_bytes=100658856 freed_requested_bytes=9394792 live_requested_bytes=91264064', 'fault_removed_idirs_list_free': 'malloc=2828227 free=35879 live=2792348 requested_bytes=100658856 freed_requested_bytes=9394736 live_requested_bytes=91264120', 'fault_removed_roots_list_free': 'malloc=2828227 free=35879 live=2792348 requested_bytes=100658856 freed_requested_bytes=9394736 live_requested_bytes=91264120', 'fault_removed_all': 'malloc=2828227 free=35875 live=2792352 requested_bytes=100658856 freed_requested_bytes=9394616 live_requested_bytes=91264240'}
+FAULT_SELF_TOTALS = {'removed_pair_frees': 'malloc=2828227 free=35879 live=2792348', 'removed_idirs_list_free': 'malloc=2828227 free=35879 live=2792348', 'removed_roots_list_free': 'malloc=2828227 free=35879 live=2792348', 'removed_all': 'malloc=2828227 free=35875 live=2792352'}
 K9_GOOD_TOTALS = ('malloc=56284 free=653 live=55631 requested_bytes=2033864 freed_requested_bytes=245408 '
  'live_requested_bytes=1788456')
 K9_FAULT_TOTALS = ('malloc=56284 free=647 live=55637 requested_bytes=2033864 freed_requested_bytes=245200 '
@@ -894,8 +889,8 @@ def build_report(root, args, scratch):
             raise ReleaseError(f"{tag} unknown bucket nonzero")
     if parent_rows[5] != (6634, 106144):
         raise ReleaseError(f"parent mlPair row is {parent_rows[5]} expected (6634, 106144)")
-    if child_rows[5] != (7431, 118896):
-        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (7431, 118896)")
+    if child_rows[5] != (7862, 125792):
+        raise ReleaseError(f"child mlPair row is {child_rows[5]} expected (7862, 125792)")
 
     vg_pool = None
     vg_futs = {}
@@ -1799,11 +1794,11 @@ def validate_report_text(text):
     if src_line is None:
         raise ReleaseError("report missing SOURCE_TEXT line")
     for token in (
-        "parent_mlPair=6634/106144", "child_mlPair=7431/118896",
-        "parent_listNew=195844/5810360", "child_listNew=211454/6292096",
-        "parent_listGrow=7356/2043520", "child_listGrow=8010/2095616",
-        "mlPair_delta=797/12752", "listNew_delta=15610/481736",
-        "listGrow_delta=654/52096",
+        "parent_mlPair=6634/106144", "child_mlPair=7862/125792",
+        "parent_listNew=195844/5810360", "child_listNew=219154/6536464",
+        "parent_listGrow=7356/2043520", "child_listGrow=8402/2127360",
+        "mlPair_delta=1228/19648", "listNew_delta=23310/726104",
+        "listGrow_delta=1046/83840",
         "source_growth_explained=yes",
         "source_growth_reason=loader_root_pairs_cleanup_adds_loader_forms_and_releases_root_and_idirs_pairs_and_lists",
         "root_pairs_cleanup_isolated_by_faults=yes",
