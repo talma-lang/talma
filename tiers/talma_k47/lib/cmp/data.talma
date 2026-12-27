@@ -1,0 +1,633 @@
+(use "cmp/base")
+(use "cmp/bytes")
+(use "cmp/types")
+(use "cmp/diag")
+(use "cmp/names")
+(export appendDropWalkers emitTagReadTerm expandDataDecls immediateTagExpr)
+(extern "malloc"  ((size i64))                  ptr)
+
+
+
+; R1 (value-representation arc) — the B-i recursive-type discriminator.
+; A (data ...) type is IMMEDIATE-ELIGIBLE for its no-field variants iff it is
+; DIRECTLY RECURSIVE: some variant has a field whose declared type-name equals
+; the parent type name. Direct (not transitive) is the sound-conservative choice:
+; under-detection (a transitively-recursive type missed) leaves its nullary ctors
+; headered = a missed optimization (always sound); over-detection cannot happen
+; for the non-recursive nullary types (CoreType/CallConv have no self-referential
+; field), so the 13 hand-written (getField v 0) tag-reads stay correct unchanged.
+; Walks the (data Name (V0 ...) (V1 ...) ...) dataForm directly — usable at
+; expandDataDecl time before vt is complete. (tNp,tNl) is the parent type name.
+(defn dataDeclIsRecursive ((dataForm Surface) (tNp i64) (tNl i64)) i64
+  (ddirVariants (sListItems dataForm) (sListCount dataForm) 2 tNp tNl))
+
+(defn ddirVariants ((items i64) (n i64) (i i64) (tNp i64) (tNl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let v (loadI64 (iadd items (imul i 8)))
+        (if (iand (icmpEq (sTag v) (tagSList))
+                  (ddirFields (sListItems v) (sListCount v) 1 tNp tNl))
+            1
+            (ddirVariants items n (iadd i 1) tNp tNl)))))
+
+; A variant's fields are (fname ftype) 2-item SLists from slot 1 on. Return 1 iff
+; any field's TYPE ident (slot 1 of the pair) slice-equals the parent type name.
+(defn ddirFields ((items i64) (n i64) (i i64) (tNp i64) (tNl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let f (loadI64 (iadd items (imul i 8)))
+        (if (iand (icmpEq (sTag f) (tagSList))
+                  (icmpEq (sListCount f) 2))
+            (let typeE (loadI64 (iadd (sListItems f) 8))
+              (if (iand (icmpEq (sTag typeE) (tagSIdent))
+                        (sliceEq tNp tNl (sIdentPtr typeE) (sIdentLen typeE)))
+                  1
+                  (ddirFields items n (iadd i 1) tNp tNl)))
+            (ddirFields items n (iadd i 1) tNp tNl)))))
+
+
+; R1: the tagged-immediate constructor body for a no-field variant of a recursive
+; type: (ior (ishl (tagV) 1) 1) — id = the declaration-order tag, immediate =
+; (id<<1)|1. Reuses the (tagV) 0-arg tag accessor (same int the headered tag
+; slot would hold) so immediate-id == stored-tag by construction (the §3b
+; lowering invariant). Pure arithmetic over existing builtins — no new self-called
+; builtin (the bridge-door stays shut).
+(defn synthImmediateBody ((line i64) (col i64) (tagNp i64) (tagNl i64)) i64
+  ; (tagV)
+  (let tagCall (makeSList line col
+                 (listPush (listNew 1) (synthIdent line col tagNp tagNl)))
+  ; (ishl (tagV) 1)
+  (let shl (makeSList line col
+             (listPush (listPush (listPush (listNew 3)
+               (synthCstrIdent line col (addrOf biIshl))) tagCall)
+               (sInt line col 1)))
+  ; (ior (ishl (tagV) 1) 1)
+  (makeSList line col
+    (listPush (listPush (listPush (listNew 3)
+      (synthCstrIdent line col (addrOf biIor))) shl)
+      (sInt line col 1))))))
+
+
+; Build the constructor body. R1: a no-field variant (empty fieldList) of a
+; recursive type (typeRec=1) becomes the tagged immediate (synthImmediateBody);
+; every other case keeps the headered (tuple (tag<V>) f1 ...) form. The tag
+; accessor is called as a 0-arg function, so it appears as (tagV) i.e. an SList
+; of one ident.
+(defn synthCtorBody ((line i64) (col i64) (tagNp i64) (tagNl i64) (fieldList i64) (typeRec i64)) i64
+  (if (iand typeRec (icmpEq (listLen fieldList) 0))
+      (synthImmediateBody line col tagNp tagNl)
+      (let acc0 (listNew 8)
+        (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthTuple)))
+          (let tagCall (listNew 1)
+            (let tagCall1 (listPush tagCall (synthIdent line col tagNp tagNl))
+              (let acc2 (listPush acc1 (makeSList line col tagCall1))
+                (synthCtorBodyGo line col fieldList 0 (listLen fieldList) acc2))))))))
+
+
+(defn synthCtorBodyGo ((line i64) (col i64) (fl i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (makeSList line col acc)
+      ; field-list pairs are (nameSI, typeSI); we want the name only here.
+      (synthCtorBodyGo line col fl (iadd i 2) n
+                         (listPush acc (listGet fl i)))))
+
+
+; Build a single (defn name params i64 body) Surface form.
+(defn synthDefnForm ((line i64) (col i64) (nameNp i64) (nameNl i64)
+                       (paramList i64) (retNp i64) (retNl i64) (body i64)) i64
+  (let acc0 (listNew 5)
+    (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthDefn)))
+      (let acc2 (listPush acc1 (synthIdent line col nameNp nameNl))
+        (let acc3 (listPush acc2 paramList)
+          (let acc4 (listPush acc3 (synthIdent line col retNp retNl))
+            (let acc5 (listPush acc4 body)
+              (makeSList line col acc5))))))))
+
+
+; Build a (defn tagV () i64 <i>) form.
+(defn synthTagDefn ((line i64) (col i64) (vp i64) (vl i64) (i i64)) i64
+  (let (tagNp tagNl) (synthTagName vp vl)
+    (let emptyParams (makeSList line col (listNew 0))
+      (synthDefnForm line col tagNp tagNl emptyParams
+                       (addrOf synthI64) 3
+                       (sInt line col i)))))
+
+
+; Build a constructor (defn <v> ((f1 t1) ...) <ParentType>
+; (tuple (tagV) f1 ...)) form.
+;
+; T10b2b: the constructor's return-type slot now carries the
+; parent variant type (tNp, tNl) instead of literal i64. Under
+; the type checker this declares "the constructor returns a
+; value of the parent (data ...) type." The constructor body's
+; (tuple ...) form still type-checks to (Prim Long) per path-(a)
+; tuple typing; typeCheckGo discards the body's overall return
+; type, so the body-vs-declared-return mismatch is not actually
+; checked (per PROPOSAL §1.7 narrowing).
+; R1: `typeRec` (1 iff the parent type is directly recursive) threads down to
+; synthCtorBody so a no-field variant of a recursive type emits the immediate.
+(defn synthCtorDefn ((line i64) (col i64) (vp i64) (vl i64)
+                       (tNp i64) (tNl i64) (fieldList i64) (typeRec i64)) i64
+  (let (ctorNp ctorNl) (synthCtorName vp vl)
+    (let (tagNp tagNl) (synthTagName vp vl)
+      (let params (synthParamList line col fieldList)
+        (let body (synthCtorBody line col tagNp tagNl fieldList typeRec)
+          (synthDefnForm line col ctorNp ctorNl params
+                           tNp tNl body))))))
+
+
+; Build a single per-field accessor (defn <v><Fname> ((v <ParentType>))
+; <ftype> (getField v <slot>)) form. slot is 1-indexed because
+; slot 0 is the tag.
+;
+; T10b2b: the accessor's parameter-type slot now carries the
+; parent variant type (tNp, tNl) instead of literal i64. The
+; body (getField v <slot>) still type-checks to (Prim Long); the
+; structural bridge mediates Long against the declared field
+; type at the accessor's return.
+(defn synthFieldAccessor ((line i64) (col i64) (vp i64) (vl i64)
+                            (fp i64) (fl i64)
+                            (typeNp i64) (typeNl i64)
+                            (tNp i64) (tNl i64) (slot i64)) i64
+  (let (accNp accNl) (synthAccessorName vp vl fp fl)
+    ; Parameter list: ((v <ParentType>))
+    (let pInner0 (listNew 2)
+      (let pInner1 (listPush pInner0
+                       (synthCstrIdent line col (addrOf synthV)))
+        (let pInner2 (listPush pInner1
+                         (synthIdent line col tNp tNl))
+          (let pOuter0 (listNew 1)
+            (let pOuter1 (listPush pOuter0 (makeSList line col pInner2))
+              ; Body: (getField v slot), wrapped with (talmaIncRc ...)
+              ; if the field is heap-typed (T15).
+              (let body0 (listNew 3)
+                (let body1 (listPush body0
+                               (synthCstrIdent line col (addrOf synthGetField)))
+                  (let body2 (listPush body1
+                                 (synthCstrIdent line col (addrOf synthV)))
+                    (let body3 (listPush body2 (sInt line col slot))
+                      ; T15: if the field is heap-typed, wrap the
+                      ; getField result with (talmaIncRc <getField>).
+                      ; Pre-step-3 the inc was speculative on every
+                      ; accessor and called primKind on potentially
+                      ; non-Prim Type values whose layout at slot 1
+                      ; isn't CoreType — the headerless-value bug.
+                      ; Fix landed via the 3 short-circuit rewrites
+                      ; in tIsLong/tIsNoreturn/parseOneParam (lines
+                      ; 3073/3078/2186). With the rewrites in place
+                      ; the inc is safe to re-enable: every field
+                      ; whose type-name is heap-typed (per
+                      ; isHeapTypeName) carries a header, and inc
+                      ; on a non-heap accessor is gated out at synth
+                      ; time.
+                      (let getFE (makeSList line col body3)
+                        (let bodyE (if (icmpEq (isHeapTypeName typeNp typeNl) 0)
+                                       getFE
+                                       (synthCall1 line col
+                                         (addrOf synthIncRc) 10 getFE))
+                          (synthDefnForm line col accNp accNl
+                                           (makeSList line col pOuter1)
+                                           typeNp typeNl
+                                           bodyE))))))))))))))
+
+
+; Walk a variant's field children, collecting (nameSI, typeSI) pairs into
+; fieldList. Validates field shape: each must be a 2-item SList of idents.
+(defn collectVariantFields ((items i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpEq i n)
+      acc
+      (let f (loadI64 (iadd items (imul i 8)))
+        (if (icmpNe (sTag f) (tagSList))
+            (lexDie (sLine f) (sCol f) (addrOf errFieldShape))
+            (if (icmpNe (sListCount f) 2)
+                (lexDie (sLine f) (sCol f) (addrOf errFieldShape))
+                (let fits (sListItems f)
+                  (let nameE (expectIdent (loadI64 fits))
+                    (let typeE (expectIdent (loadI64 (iadd fits 8)))
+                      (let acc1 (listPush acc nameE)
+                        (let acc2 (listPush acc1 typeE)
+                          (collectVariantFields items n (iadd i 1)
+                                                 acc2)))))))))))
+
+
+; Expand a single variant: produces tag-accessor + constructor + per-field
+; accessors, pushed into `out`; pushes one variant-table entry into `vt`.
+; Returns (out', vt'). Cross-declaration uniqueness check: if a variant
+; with this name already exists in `vt`, dies at the variant identifier
+; (positioned per PROPOSAL §3b).
+(defn expandVariant ((variantForm Surface) (vIdx i64) (out i64) (vt i64)
+                       (tNp i64) (tNl i64) (typeRec i64)) i64
+  (if (icmpNe (sTag variantForm) (tagSList))
+      (lexDie (sLine variantForm) (sCol variantForm) (addrOf errVariantShape))
+      (if (icmpEq (sListCount variantForm) 0)
+          (lexDie (sLine variantForm) (sCol variantForm) (addrOf errVariantShape))
+          (let vNameE (expectIdent (formItem variantForm 0))
+            (let vp (sIdentPtr vNameE)
+              (let vl (sIdentLen vNameE)
+                (if (icmpEq (isPascal vp vl) 0)
+                    (lexDie (sLine vNameE) (sCol vNameE)
+                              (addrOf errVariantName))
+                    (if (icmpNe (vtFind vt vp vl) 0)
+                        (lexDie (sLine vNameE) (sCol vNameE)
+                                  (addrOf errDupVariantDecl))
+                        (let line (sLine variantForm)
+                          (let col (sCol variantForm)
+                            ; Collect fields (skip slot 0 = the variant name).
+                            (let fieldList (collectVariantFields
+                                                (iadd (sListItems variantForm) 8)
+                                                (isub (sListCount variantForm) 1)
+                                                0 (listNew 4))
+                              (let arity (idiv (listLen fieldList) 2)
+                                (let out1 (listPush out
+                                               (synthTagDefn line col vp vl vIdx))
+                                  (let out2 (listPush out1
+                                                 (synthCtorDefn line col vp vl tNp tNl fieldList typeRec))
+                                    ; R2′ (A4-done-right): ctor_id is in the header now, so payload
+                                    ; field j sits at slot j — field accessors start at slot 0
+                                    ; (shifted down 1 from A5's slot-1 start).
+                                    (let out3 (expandVariantFields line col vp vl
+                                                                     tNp tNl
+                                                                     fieldList 0
+                                                                     (listLen fieldList)
+                                                                     ; EMIT-side: the synthesized
+                                                                     ; accessors travel with the
+                                                                     ; cells this compiler emits.
+                                                                     (emitFieldBase) out2)
+                                      (let vt1 (listPush vt
+                                                    (vEntry vp vl vIdx arity tNp tNl fieldList))
+                                        (tuple out3 vt1)))))))))))))))))
+
+
+(defn expandVariantFields ((line i64) (col i64) (vp i64) (vl i64)
+                              (tNp i64) (tNl i64)
+                              (fl i64) (i i64) (n i64) (slot i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let nameSI (listGet fl i)
+        (let typeSI (listGet fl (iadd i 1))
+          (expandVariantFields line col vp vl tNp tNl fl (iadd i 2) n
+                                 (iadd slot 1)
+                                 (listPush out
+                                     (synthFieldAccessor line col vp vl
+                                       (sIdentPtr nameSI) (sIdentLen nameSI)
+                                       (sIdentPtr typeSI) (sIdentLen typeSI)
+                                       tNp tNl slot)))))))
+
+
+; Expand a (data Name (V0 ...) (V1 ...) ...) form. Appends synthesized
+; defns into `out` and variant-table entries into `vt`. Returns
+; (out', vt').
+(defn expandDataDecl ((dataForm Surface) (out i64) (vt i64)) i64
+  (if (icmpLt (sListCount dataForm) 2)
+      (lexDie (sLine dataForm) (sCol dataForm) (addrOf errDataEmpty))
+      (let nameE (expectIdent (formItem dataForm 1))
+        (if (icmpEq (isPascal (sIdentPtr nameE) (sIdentLen nameE)) 0)
+            (lexDie (sLine nameE) (sCol nameE) (addrOf errDataName))
+            (if (icmpEq (sListCount dataForm) 2)
+                (lexDie (sLine dataForm) (sCol dataForm) (addrOf errDataEmpty))
+                ; R1: compute the recursive-type flag ONCE from the dataForm
+                ; (all variants present here) and thread it through the variants.
+                (let typeRec (dataDeclIsRecursive dataForm
+                                (sIdentPtr nameE) (sIdentLen nameE))
+                  (expandDataVariants (sListItems dataForm)
+                                        (sListCount dataForm) 2 0 out vt
+                                        (sIdentPtr nameE) (sIdentLen nameE) typeRec)))))))
+
+
+(defn expandDataVariants ((items i64) (n i64) (i i64) (vIdx i64)
+                            (out i64) (vt i64) (tNp i64) (tNl i64) (typeRec i64)) i64
+  (if (icmpEq i n)
+      (tuple out vt)
+      (let v (loadI64 (iadd items (imul i 8)))
+        (let (out1 vt1) (expandVariant v vIdx out vt tNp tNl typeRec)
+          (expandDataVariants items n (iadd i 1) (iadd vIdx 1) out1 vt1 tNp tNl typeRec)))))
+
+
+; Top-level pre-pass: walk forms, replace each (data ...) form with its
+; expansion. Returns (forms', vTable) -- the new form list with no
+; (data ...) entries, plus the variant table built during expansion.
+(defn expandDataDecls ((forms i64)) i64
+  (expandDataDeclsGo forms 0 (listLen forms) (listNew 16) (listNew 16)))
+
+
+(defn expandDataDeclsGo ((forms i64) (i i64) (n i64) (out i64) (vt i64)) i64
+  (if (icmpEq i n)
+      (tuple out vt)
+      (let f (listGet forms i)
+        (if (isFormNamed f (addrOf kwData))
+            (let (out1 vt1) (expandDataDecl f out vt)
+              (expandDataDeclsGo forms (iadd i 1) n out1 vt1))
+            (expandDataDeclsGo forms (iadd i 1) n
+                                 (listPush out f) vt)))))
+
+
+
+; ---------------------------------------------------------------------------
+; T15 drop-walker synthesis (vt post-pass)
+;
+; After expandDataDecls returns the completed vt, synthesize one
+; per-type talmaDrop<T> walker for each (data ...) type. The single-
+; pass-vt wall only blocks doing this *inside* expandVariant (a later
+; variant's type name isn't yet in vt while expanding an earlier one);
+; the full type-name set exists once expandDataDecls returns, so the
+; recursive field-drop calls can resolve every DataType field's walker
+; by name.
+;
+; Each walker, for a type T with variants V_0..V_k:
+;
+;   (defn talmaDropT ((p ptr)) ptr
+;     (let n (talmaDecRc p)
+;       (if (icmpGt n 0)
+;           p
+;           (let _ (switch (getField p 0)
+;                     ((tag_0 <drop V_0's heap fields>)
+;                      ...
+;                      (tag_k <drop V_k's heap fields>))
+;                     0)
+;             (free (isub p 8))))))
+;
+; "drop a variant's heap fields" is a nested (let _ (talmaDrop<FT>
+; (getField p slot)) ...) chain over the variant's DataType-typed
+; fields, ending in 0; a variant with no heap fields is just 0.
+;
+; Typing (verified against the parent's checker): getField returns
+; Long regardless of p's type, so reading fields via raw (getField p
+; slot) — not the DataType-typed accessors — keeps the walker's p:ptr
+; param clean. Long bridges to talmaDrop<FT>'s ptr param via tEq's
+; structural bridge. Every (let _ ...) discards its value's type and
+; yields the body's, so each switch arm types to Long (its trailing
+; 0), matching the default 0; the walker body's tail is (free (isub
+; p 8)):ptr, matching the declared ptr return.
+
+; (ident "p"), (ident "n"), etc. — single-ident leaf nodes.
+(defn synthNameIdent ((line i64) (col i64) (cstr i64)) i64
+  (synthCstrIdent line col cstr))
+
+
+; (f a) — a one-arg call: SList of [ (ident f) , arg ].
+(defn synthCall1 ((line i64) (col i64) (fNp i64) (fNl i64) (arg i64)) i64
+  (let acc0 (listNew 2)
+    (let acc1 (listPush acc0 (synthIdent line col fNp fNl))
+      (let acc2 (listPush acc1 arg)
+        (makeSList line col acc2)))))
+
+
+; (getField p <slot>) reading the raw payload slot. slot 0 is the tag;
+; fields live at 1..arity.
+(defn synthGetFieldP ((line i64) (col i64) (slot i64)) i64
+  (let acc0 (listNew 3)
+    (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthGetField)))
+      (let acc2 (listPush acc1 (synthCstrIdent line col (addrOf synthP)))
+        (let acc3 (listPush acc2 (sInt line col slot))
+          (makeSList line col acc3))))))
+
+
+; (let _ <val> <body>) — sequence val then body, discarding val.
+(defn synthLetDiscard ((line i64) (col i64) (val i64) (body i64)) i64
+  (let acc0 (listNew 4)
+    (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthLet)))
+      (let acc2 (listPush acc1 (synthCstrIdent line col (addrOf synthUnderscore)))
+        (let acc3 (listPush acc2 val)
+          (let acc4 (listPush acc3 body)
+            (makeSList line col acc4)))))))
+
+
+; Build the field-drop chain for one variant: walk its (nameSI,typeSI)
+; pairs; for each heap-typed field (isHeapTypeName), emit
+; (let _ (talmaDrop<FType> (getField p slot)) <rest>). Non-heap fields
+; are skipped. slot is 1-indexed (slot 0 = tag). The chain ends in
+; (sInt 0). Uses the same vt-free classifier as the accessor-inc path
+; (single source of truth for heap-vs-primitive).
+(defn synthVariantDropChain ((line i64) (col i64) (fl i64) (i i64) (n i64)
+                               (slot i64) (vt i64)) i64
+  (if (icmpEq i n)
+      (sInt line col 0)
+      (let typeSI (listGet fl (iadd i 1))
+        (let tp (sIdentPtr typeSI)
+        (let tl (sIdentLen typeSI)
+          (if (icmpEq (isHeapTypeName tp tl) 0)
+              ; primitive (Long etc.) field — skip, advance slot
+              (synthVariantDropChain line col fl (iadd i 2) n (iadd slot 1) vt)
+              ; DataType field — drop it, then continue
+              (let (dNp dNl) (synthDropName tp tl)
+                (let dropCall (synthCall1 line col dNp dNl
+                                  (synthGetFieldP line col slot))
+                  (synthLetDiscard line col dropCall
+                    (synthVariantDropChain line col fl (iadd i 2) n
+                                             (iadd slot 1) vt))))))))))
+
+
+; Build the switch-cases SList: one (tag <drop-chain>) per variant of
+; this type, in vt order. Each case is a 2-item SList [ (sInt tag) ,
+; chain ].
+; R2′: the drop walker is SYNTHESIZED-FOR-CHILD — it's compiled into the child and reads the child's
+; cells (= THIS compiler's emit). So its field-chain start and tag-read are EMIT-side (emitFieldBase /
+; emitLayout), NOT read-side. The synthesized walker calls the child's `tagOf` for the tag, which the
+; child resolves via its own readLayout (== this emit, by the invariant) — so emitting (tagOf p) is
+; correct and self-resolving regardless of stage.
+(defn synthDropCases ((line i64) (col i64) (tNp i64) (tNl i64)
+                        (vt i64) (i i64) (vn i64) (acc i64)) i64
+  (if (icmpEq i vn)
+      (makeSList line col acc)
+      (let e (listGet vt i)
+        (if (sliceEq tNp tNl (veTnp e) (veTnl e))
+            (let chain (synthVariantDropChain line col (veFields e) 0
+                          (listLen (veFields e)) (emitFieldBase) vt)
+              (let caseAcc0 (listNew 2)
+                (let caseAcc1 (listPush caseAcc0 (sInt line col (veTag e)))
+                  (let caseAcc2 (listPush caseAcc1 chain)
+                    (synthDropCases line col tNp tNl vt (iadd i 1) vn
+                      (listPush acc (makeSList line col caseAcc2)))))))
+            (synthDropCases line col tNp tNl vt (iadd i 1) vn acc)))))
+
+
+; Build (switch <tag-read> (<cases>) 0). EMIT-side tag-read, INLINED (the walker is injected into
+; every target program, which has no `tagOf` defn — calling tagOf there = "unknown function", the
+; bridge-door lesson). A5 → (getField p 0); A4 → (loadI32 (isub p 4)) inlined. Gated on emitLayout.
+(defn synthDropSwitch ((line i64) (col i64) (tNp i64) (tNl i64) (vt i64)) i64
+  (let cases (synthDropCases line col tNp tNl vt 0 (listLen vt) (listNew 4))
+    (let acc0 (listNew 4)
+      (let acc1 (listPush acc0 (synthCstrIdent line col (addrOf synthSwitch)))
+        (let acc2 (listPush acc1
+                    (if (icmpEq (emitLayout) (layoutA4))
+                        (synthCtorIdReadP line col)
+                        (synthGetFieldP line col 0)))
+          (let acc3 (listPush acc2 cases)
+            (let acc4 (listPush acc3 (sInt line col 0))
+              (makeSList line col acc4))))))))
+
+
+; R2′: (loadI32 (isub p 4)) — the A4 header ctor_id read, INLINED as source for the synthesized
+; drop walker (injected into target programs; must not reference the compiler-internal tagOf).
+(defn synthCtorIdReadP ((line i64) (col i64)) i64
+  (let isubE (makeSList line col
+               (listPush (listPush (listPush (listNew 3)
+                 (synthCstrIdent line col (addrOf synthIsub)))
+                 (synthCstrIdent line col (addrOf synthP)))
+                 (sInt line col 4)))
+    (makeSList line col
+      (listPush (listPush (listNew 2)
+        (synthCstrIdent line col (addrOf biLoadI32)))
+        isubE))))
+
+
+; Minimum field-arity across all variants of type (tNp,tNl). Used to bound
+; poison-on-free to an allocation size in-bounds for every variant (the free
+; site runs after the tag switch, size-agnostic). Returns the smallest
+; veArity among the type's variants (0 if none, defensively).
+(defn minArityOf ((vt i64) (tNp i64) (tNl i64)) i64
+  (minArityOfGo vt tNp tNl 0 (listLen vt) -1))
+
+
+(defn minArityOfGo ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpEq i n)
+      (if (icmpLt acc 0) 0 acc)
+      (let e (listGet vt i)
+        (if (sliceEq tNp tNl (veTnp e) (veTnl e))
+            (let a (veArity e)
+              (minArityOfGo vt tNp tNl (iadd i 1) n
+                (if (ior (icmpLt acc 0) (icmpLt a acc)) a acc)))
+            (minArityOfGo vt tNp tNl (iadd i 1) n acc)))))
+
+
+; Build the full walker body:
+;   (let n (talmaDecRc p)
+;     (if (icmpGt n 0)
+;         p
+;         (let _ <switch> (talmaFree (isub p 8) <minAlloc>))))
+(defn synthDropBody ((line i64) (col i64) (tNp i64) (tNl i64) (vt i64)) i64
+  ; (talmaDecRc p)
+  (let decCall (synthCall1 line col (addrOf synthDecRc) 10
+                  (synthCstrIdent line col (addrOf synthP)))
+  ; (icmpGt n 0)
+  (let cond (let c0 (listNew 3)
+              (let c1 (listPush c0 (synthCstrIdent line col (addrOf synthIcmpGt)))
+                (let c2 (listPush c1 (synthCstrIdent line col (addrOf synthN)))
+                  (let c3 (listPush c2 (sInt line col 0))
+                    (makeSList line col c3)))))
+  ; R2 (A5): (isub p 16) — the allocation base is 16 bytes (widened ObjectHeader) behind the
+  ; payload, uniform for all headered types.
+  (let isubE (let s0 (listNew 3)
+               (let s1 (listPush s0 (synthCstrIdent line col (addrOf synthIsub)))
+                 (let s2 (listPush s1 (synthCstrIdent line col (addrOf synthP)))
+                   (let s3 (listPush s2 (sInt line col 16))
+                     (makeSList line col s3)))))
+  ; (talmaFree (isub p 16) <minAlloc>) — poison-on-free wraps the free. minAlloc = MIN block size
+  ; = 16 (header) + payload. EMIT-side payload-slot count: A5 = 1+arity (ctor_id at slot 0 + fields);
+  ; A4 = arity (ctor_id in header, fields only) → (emitFieldBase + minArity) slots. The walker frees
+  ; cells this binary's ctors made (= emitLayout), so minAlloc tracks emitFieldBase. Poison stays
+  ; in-bounds for every variant (MIN arity, single size-agnostic free site). [A4 fix: was 1+minArity
+  ; hardcoded = A5; on a Box(1 field) that over-freed by 8B → "corrupted top size" — fired gate 13a.]
+  (let minAlloc (iadd 16 (imul (iadd (emitFieldBase) (minArityOf vt tNp tNl)) 8))
+  (let freeCall (let fc0 (listNew 3)
+                  (let fc1 (listPush fc0 (synthCstrIdent line col (addrOf synthTalmaFree)))
+                    (let fc2 (listPush fc1 isubE)
+                      (let fc3 (listPush fc2 (sInt line col minAlloc))
+                        (makeSList line col fc3)))))
+  ; (let _ <switch> (free ...))
+  (let elseB (synthLetDiscard line col
+                (synthDropSwitch line col tNp tNl vt) freeCall)
+  ; (if (icmpGt n 0) p <elseB>)
+  (let ifE (let f0 (listNew 4)
+             (let f1 (listPush f0 (synthCstrIdent line col (addrOf synthIf)))
+               (let f2 (listPush f1 cond)
+                 (let f3 (listPush f2 (synthCstrIdent line col (addrOf synthP)))
+                   (let f4 (listPush f3 elseB)
+                     (makeSList line col f4))))))
+  ; (let n (talmaDecRc p) <ifE>)
+  (let b0 (listNew 4)
+    (let b1 (listPush b0 (synthCstrIdent line col (addrOf synthLet)))
+      (let b2 (listPush b1 (synthCstrIdent line col (addrOf synthN)))
+        (let b3 (listPush b2 decCall)
+          (let b4 (listPush b3 ifE)
+            (makeSList line col b4))))))))))))))
+
+
+; Build the full walker (defn talmaDrop<T> ((p ptr)) ptr <body>).
+(defn synthDropWalker ((line i64) (col i64) (tNp i64) (tNl i64) (vt i64)) i64
+  (let (dNp dNl) (synthDropName tNp tNl)
+    ; param list ((p i64)) — i64 (Long), NOT ptr, so the injected drop call
+    ; (talmaDrop<T> (tVar x)) with x:DataType bridges to the param (DataType
+    ; does NOT bridge to ptr; Long bridges both ways). Inside, p:Long bridges
+    ; to talmaDecRc/talmaFree's ptr params and getField reads it directly.
+    (let pInner0 (listNew 2)
+      (let pInner1 (listPush pInner0 (synthCstrIdent line col (addrOf synthP)))
+        (let pInner2 (listPush pInner1 (synthCstrIdent line col (addrOf synthI64)))
+          (let pOuter0 (listNew 1)
+            (let pOuter1 (listPush pOuter0 (makeSList line col pInner2))
+              (synthDefnForm line col dNp dNl
+                (makeSList line col pOuter1)
+                (addrOf synthI64) 3
+                (synthDropBody line col tNp tNl vt)))))))))
+
+
+; Post-pass: append one walker per distinct (data ...) type to forms.
+; Walk vt; for each entry that is the *first* occurrence of its parent
+; type name (declaration-order dedup), synthesize the type's walker.
+(defn appendDropWalkers ((forms i64) (vt i64)) i64
+  (appendDropWalkersGo forms vt 0 (listLen vt)))
+
+
+(defn appendDropWalkersGo ((forms i64) (vt i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      forms
+      (let e (listGet vt i)
+        (if (icmpEq (firstVariantOfType vt (veTnp e) (veTnl e)) i)
+            ; i is the first variant of its type — synth the walker now
+            (let w (synthDropWalker 0 0 (veTnp e) (veTnl e) vt)
+              (appendDropWalkersGo (listPush forms w) vt (iadd i 1) n))
+            (appendDropWalkersGo forms vt (iadd i 1) n)))))
+
+
+; Return the index of the first vt entry whose parent type matches
+; (tNp,tNl). Used to emit exactly one walker per type.
+(defn firstVariantOfType ((vt i64) (tNp i64) (tNl i64)) i64
+  (firstVariantOfTypeGo vt tNp tNl 0 (listLen vt)))
+
+
+(defn firstVariantOfTypeGo ((vt i64) (tNp i64) (tNl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      -1
+      (let e (listGet vt i)
+        (if (sliceEq tNp tNl (veTnp e) (veTnl e))
+            i
+            (firstVariantOfTypeGo vt tNp tNl (iadd i 1) n)))))
+
+
+; R1: build the immediate-aware tag expression for a match scrutinee `t`:
+;   (if (iand t 1) (ishr t 1) (getField t 0))
+; — LSB set ⟹ immediate, id = t>>1; else POINTER, ctor_id at payload slot 0. Under A5 the
+; ctor_id stays at payload slot 0 for all headered types (no A4 header relocation), so the
+; pointer branch is the unchanged (getField t 0) — R1's form, untouched by R2. The two reps
+; agree on the id (immediate-id == stored-tag), so one switch serves both. The SAME tVar is
+; referenced in all branches; pure value reads, no re-evaluation.
+(defn immediateTagExpr ((tnp i64) (tnl i64)) i64
+  ; (iand t 1)
+  (let andBuf (let b (malloc 16)
+                (let _ (storeI64 (tVar tnp tnl) b)
+                  (let _ (storeI64 (tLitInt 1) (iadd b 8)) b)))
+  (let condE (tBuiltin (addrOf biIand) (cstrLen (addrOf biIand)) andBuf 2)
+  ; (ishr t 1)
+  (let shrBuf (let b (malloc 16)
+                (let _ (storeI64 (tVar tnp tnl) b)
+                  (let _ (storeI64 (tLitInt 1) (iadd b 8)) b)))
+  (let immE (tBuiltin (addrOf biIshr) (cstrLen (addrOf biIshr)) shrBuf 2)
+  ; pointer-branch ctor_id read — EMIT-side (this tag-read is compiled into the program and reads
+  ; THAT program's cells = the compiler's emit). A5 → (getField t 0); A4 → (loadI32 (isub t 4)).
+  (let ptrE (emitTagReadTerm tnp tnl)
+    (tIf condE immE ptrE)))))))
+
+
+; R2′: the EMIT-side ctor_id read as a Term, for code compiled INTO a program (match-lowering tag
+; scrutinee + immediateTagExpr pointer branch). Gated on emitLayout (reads the compiler's emitted
+; cells). A5 → (getField (tVar t) 0); A4 → (loadI32 (isub (tVar t) 4)). Inlined (no fn reference —
+; this Term is emitted into arbitrary programs).
+(defn emitTagReadTerm ((tnp i64) (tnl i64)) i64
+  (if (icmpEq (emitLayout) (layoutA4))
+      (let subBuf (let b (malloc 16)
+                    (let _ (storeI64 (tVar tnp tnl) b)
+                      (let _ (storeI64 (tLitInt 4) (iadd b 8)) b)))
+        (let subE (tBuiltin (addrOf biIsub) (cstrLen (addrOf biIsub)) subBuf 2)
+          (let ldBuf (let b (malloc 8) (let _ (storeI64 subE b) b))
+            (tBuiltin (addrOf biLoadI32) (cstrLen (addrOf biLoadI32)) ldBuf 1))))
+      (tGetField (tVar tnp tnl) 0)))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# talma_k47 active gate: current behavioral regression suite, current-tier certification,
+# talma_k48 active gate: current behavioral regression suite, current-tier certification,
 # frozen-history manifest audit, and consolidated live policy suite.
 # Historical per-tier K1a-K38d arms are retired; their replacements are recorded in
 # current/GATE_ARCHITECTURE.md and their frozen scripts remain in the retained tiers.
@@ -29091,61 +29091,61 @@ if grep -Fq 'STALE PARTIAL CACHE' "$SCRATCH/g1_cache/g1_recover.out" || grep -Fq
 info "(B-GATE-MECH) serial/parallel replay, child failure propagation, and policy cache partial recovery accepted with fire-on-fault arms ok"
 ok
 
-k47_exact_list_check() { # $1=tree dir
+k48_exact_list_check() { # $1=tree dir
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 91 ] || { echo "K47 CURRENT FILES FAIL: count=$count expected 91" >&2; return 1; }
+  [ "$count" -eq 91 ] || { echo "K48 CURRENT FILES FAIL: count=$count expected 91" >&2; return 1; }
   for f in byte_induction_fill.py t_w3_digit_append.py t_w3_parse_lowering.py loader_context_lists_release.py loader_root_pairs_release.py loader_local_pairs_release.py loader_return_tuple_release.py loader_stored_records_release.py loader_alloc_records_release.py; do
-    [ -f "$tree/test/$f" ] || { echo "K47 CURRENT FILES FAIL: missing capability test $f" >&2; return 1; }
+    [ -f "$tree/test/$f" ] || { echo "K48 CURRENT FILES FAIL: missing capability test $f" >&2; return 1; }
   done
-  for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k38_release.py k38_release_policy.py k39_release.py k39_release_policy.py k40_release.py k40_release_policy.py k41_release.py k41_release_policy.py k42_release.py k42_release_policy.py k43_release.py k43_release_policy.py k44_release.py k44_release_policy.py k45_release.py k45_release_policy.py k47_release.py k47_release_policy.py k46_release.py k46_release_policy.py k35_release_policy.py; do
-    [ ! -e "$tree/test/$retired" ] || { echo "K47 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
+  for retired in k36_release.py k36_release_policy.py k37_release.py k37_release_policy.py k38_release.py k38_release_policy.py k39_release.py k39_release_policy.py k40_release.py k40_release_policy.py k41_release.py k41_release_policy.py k42_release.py k42_release_policy.py k43_release.py k43_release_policy.py k44_release.py k44_release_policy.py k45_release.py k45_release_policy.py k48_release.py k48_release_policy.py k46_release.py k46_release_policy.py k35_release_policy.py; do
+    [ ! -e "$tree/test/$retired" ] || { echo "K48 CURRENT FILES FAIL: retired per-tier script present $retired" >&2; return 1; }
   done
   return 0
 }
 
-step "(K47a) current-tier certification: rotation copy identity, exact current file list, one changed compiler source and new seed, immediate-parent fixed point, fire-on-fault arms"
-PARENT="$REPO/tiers/talma_k46"
-[ -d "$PARENT" ] || fail "(K47a) missing rotation copy tiers/talma_k46"
+step "(K48a) current-tier certification: rotation copy identity, exact current file list, unchanged 19 compiler source files and seed, immediate-parent fixed point, fire-on-fault arms"
+PARENT="$REPO/tiers/talma_k47"
+[ -d "$PARENT" ] || fail "(K48a) missing rotation copy tiers/talma_k47"
 PARENT_FILES=$(find -L "$PARENT" -type f | wc -l | tr -d ' ')
-[ "$PARENT_FILES" -eq 90 ] || fail "(K47a) rotation copy file count is $PARENT_FILES expected 90"
-k47_parent_identity_check() { # $1 parent tree
+[ "$PARENT_FILES" -eq 91 ] || fail "(K48a) rotation copy file count is $PARENT_FILES expected 91"
+k48_parent_identity_check() { # $1 parent tree
   local tree=$1 count
   count=$(find -L "$tree" -type f | wc -l | tr -d ' ')
-  [ "$count" -eq 90 ] || { echo "K47 PARENT IDENTITY FAIL: file count $count expected 90" >&2; return 1; }
-  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K47 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
-  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK47PARENT'
+  [ "$count" -eq 91 ] || { echo "K48 PARENT IDENTITY FAIL: file count $count expected 91" >&2; return 1; }
+  [ -x "$tree/check-step.sh" ] && [ -x "$tree/check-docs.sh" ] || { echo "K48 PARENT IDENTITY FAIL: executable modes not preserved" >&2; return 1; }
+  python3 - "$tree" "$REPO/current/frozen_history_manifest.json" <<'PYK48PARENT'
 import hashlib, json, pathlib, stat, sys
 tree = pathlib.Path(sys.argv[1])
 manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k46"), None)
+entry = next((e for e in manifest.get("tiers", []) if e.get("tier") == "talma_k47"), None)
 if entry is None:
-    print("K47 PARENT IDENTITY FAIL: manifest missing talma_k46 entry", file=sys.stderr)
+    print("K48 PARENT IDENTITY FAIL: manifest missing talma_k47 entry", file=sys.stderr)
     sys.exit(1)
 expected = {f["path"]: f for f in entry["files"]}
 actual = {p.relative_to(tree).as_posix(): p for p in tree.rglob("*") if p.is_file()}
 if set(actual) != set(expected):
-    print("K47 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
+    print("K48 PARENT IDENTITY FAIL: rotation copy file list differs from manifest", file=sys.stderr)
     sys.exit(1)
 for rel, p in sorted(actual.items()):
     f = expected[rel]
     if p.stat().st_size != f["size"] or hashlib.sha256(p.read_bytes()).hexdigest() != f["sha256"]:
-        print(f"K47 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
+        print(f"K48 PARENT IDENTITY FAIL: rotation copy bytes changed: {rel}", file=sys.stderr)
         sys.exit(1)
     mode = f"{stat.S_IMODE(p.stat().st_mode):04o}"
     if mode != f["mode"]:
-        print(f"K47 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
+        print(f"K48 PARENT IDENTITY FAIL: rotation copy mode differs: {rel}", file=sys.stderr)
         sys.exit(1)
-PYK47PARENT
+PYK48PARENT
   rc=$?
   [ "$rc" -eq 0 ] || return 1
   return 0
 }
-k47_parent_identity_check "$PARENT" || fail "(K47a) rotation copy identity positive failed"
-k47_current_identity_check() { # $1 current tree
+k48_parent_identity_check "$PARENT" || fail "(K48a) rotation copy identity positive failed"
+k48_current_identity_check() { # $1 current tree
   local cur=$1 rel got total=0 mods
   mods=$(find -L "$cur/lib/cmp" -maxdepth 1 -type f -name '*.talma' | wc -l | tr -d ' ')
-  [ "$mods" -eq 18 ] || { echo "K47 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
+  [ "$mods" -eq 18 ] || { echo "K48 IDENTITY FAIL: current/lib/cmp module count $mods expected 18" >&2; return 1; }
   for pair in \
     src/compiler.talma=9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f \
     lib/cmp/base.talma=bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54 \
@@ -29168,86 +29168,80 @@ k47_current_identity_check() { # $1 current tree
     lib/cmp/unroll.talma=ab562bf6fe13344ab83a760e2d19402d31aba74cb5f2f6c58e13f302a3b184c5; do
     rel=${pair%%=*}; want=${pair#*=}; total=$((total+1))
     got=$(sha256sum "$cur/$rel" | awk '{print $1}')
-    [ "$got" = "$want" ] || { echo "K47 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
-    if [ "$rel" = "lib/cmp/emit.talma" ]; then
-      [ "$got" != "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99" ] || { echo "K47 IDENTITY FAIL: expected changed compiler source lib/cmp/emit.talma" >&2; return 1; }
-      [ "$(sha256sum "$REPO/tiers/talma_k46/$rel" | awk '{print $1}')" = "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99" ] || { echo "K47 IDENTITY FAIL: parent k45 emit source pin differs" >&2; return 1; }
-      [ "$got" != "$(sha256sum "$REPO/tiers/talma_k46/$rel" | awk '{print $1}')" ] || { echo "K47 IDENTITY FAIL: lib/cmp/emit.talma is unchanged" >&2; return 1; }
-    else
-      cmp -s "$cur/$rel" "$REPO/tiers/talma_k46/$rel" || { echo "K47 IDENTITY FAIL: changed compiler source $rel; only lib/cmp/emit.talma may change" >&2; return 1; }
-    fi
+    [ "$got" = "$want" ] || { echo "K48 IDENTITY FAIL: compiler source hash differs: $rel $got" >&2; return 1; }
+    cmp -s "$cur/$rel" "$REPO/tiers/talma_k47/$rel" || { echo "K48 IDENTITY FAIL: changed compiler source $rel; 0 changed compiler-source files allowed" >&2; return 1; }
   done
-  [ "$total" -eq 19 ] || { echo "K47 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
+  [ "$total" -eq 19 ] || { echo "K48 IDENTITY FAIL: compiler source total $total expected 19" >&2; return 1; }
   got=$(sha256sum "$cur/frozen.clif" | awk '{print $1}')
-  [ "$got" = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46" ] || { echo "K47 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
-  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1478585 ] || { echo "K47 IDENTITY FAIL: current seed size differs" >&2; return 1; }
-  ! cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k46/frozen.clif" || { echo "K47 IDENTITY FAIL: current seed is unchanged" >&2; return 1; }
-  [ "$(wc -c < "$REPO/tiers/talma_k46/frozen.clif" | tr -d ' ')" -eq 1439400 ] || { echo "K47 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
-  [ "$(sha256sum "$REPO/tiers/talma_k46/frozen.clif" | awk '{print $1}')" = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35" ] || { echo "K47 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
+  [ "$got" = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46" ] || { echo "K48 IDENTITY FAIL: current seed hash is $got" >&2; return 1; }
+  [ "$(wc -c < "$cur/frozen.clif" | tr -d ' ')" -eq 1478585 ] || { echo "K48 IDENTITY FAIL: current seed size differs" >&2; return 1; }
+  cmp -s "$cur/frozen.clif" "$REPO/tiers/talma_k47/frozen.clif" || { echo "K48 IDENTITY FAIL: current seed differs from parent k47 seed" >&2; return 1; }
+  [ "$(wc -c < "$REPO/tiers/talma_k47/frozen.clif" | tr -d ' ')" -eq 1478585 ] || { echo "K48 IDENTITY FAIL: parent seed size differs" >&2; return 1; }
+  [ "$(sha256sum "$REPO/tiers/talma_k47/frozen.clif" | awk '{print $1}')" = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46" ] || { echo "K48 IDENTITY FAIL: parent seed pin differs" >&2; return 1; }
   return 0
 }
-k47_current_identity_check "$REPO/current" || fail "(K47a) current compiler source/seed identity positive failed"
-k47_exact_list_check "$REPO/current" || fail "(K47a) current file list positive failed"
-k47_ip_check() { if ! cmp -s "$1" "$2"; then echo "K47 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
-seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k47_P" || fail "(K47a) parent k45 compiler build failed"
-"$SCRATCH/k47_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k47_ip_clif_A" 2>"$SCRATCH/k47_ip_A.err" || fail "(K47a) parent k45 emit failed: $(head -1 "$SCRATCH/k47_ip_A.err")"
-seed_bin_cached "$SCRATCH/k47_ip_clif_A" "$SCRATCH/k47_A" || fail "(K47a) immediate-parent A build failed"
-"$SCRATCH/k47_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k47_ip_clif_B" 2>"$SCRATCH/k47_ip_B.err" || fail "(K47a) A emit failed: $(head -1 "$SCRATCH/k47_ip_B.err")"
-seed_bin_cached "$SCRATCH/k47_ip_clif_B" "$SCRATCH/k47_B" || fail "(K47a) immediate-parent B build failed"
-"$SCRATCH/k47_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k47_ip_clif_C" 2>"$SCRATCH/k47_ip_C.err" || fail "(K47a) B emit failed: $(head -1 "$SCRATCH/k47_ip_C.err")"
-k47_ip_check "$SCRATCH/k47_ip_clif_A" "$SCRATCH/k47_ip_clif_B" || fail "(K47a) immediate-parent clif_A == clif_B fixed point failed"
-k47_ip_check "$SCRATCH/k47_ip_clif_B" "$SCRATCH/k47_ip_clif_C" || fail "(K47a) immediate-parent clif_B == clif_C fixed point failed"
-cmp -s "$SCRATCH/k47_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K47a) immediate-parent clif_B differs from current/frozen.clif"
-! cmp -s "$REPO/current/frozen.clif" "$REPO/tiers/talma_k46/frozen.clif" || fail "(K47a) current/frozen.clif is unchanged from tiers/talma_k46/frozen.clif"
+k48_current_identity_check "$REPO/current" || fail "(K48a) current compiler source/seed identity positive failed"
+k48_exact_list_check "$REPO/current" || fail "(K48a) current file list positive failed"
+k48_ip_check() { if ! cmp -s "$1" "$2"; then echo "K48 IMMEDIATE PARENT FAIL: clif_A != clif_B" >&2; return 1; fi; return 0; }
+seed_bin_cached "$PARENT/frozen.clif" "$SCRATCH/k48_P" || fail "(K48a) parent k47 compiler build failed"
+"$SCRATCH/k48_P" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k48_ip_clif_A" 2>"$SCRATCH/k48_ip_A.err" || fail "(K48a) parent k47 emit failed: $(head -1 "$SCRATCH/k48_ip_A.err")"
+seed_bin_cached "$SCRATCH/k48_ip_clif_A" "$SCRATCH/k48_A" || fail "(K48a) immediate-parent A build failed"
+"$SCRATCH/k48_A" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k48_ip_clif_B" 2>"$SCRATCH/k48_ip_B.err" || fail "(K48a) A emit failed: $(head -1 "$SCRATCH/k48_ip_B.err")"
+seed_bin_cached "$SCRATCH/k48_ip_clif_B" "$SCRATCH/k48_B" || fail "(K48a) immediate-parent B build failed"
+"$SCRATCH/k48_B" -I "$REPO/current/lib" "$REPO/current/src/compiler.talma" > "$SCRATCH/k48_ip_clif_C" 2>"$SCRATCH/k48_ip_C.err" || fail "(K48a) B emit failed: $(head -1 "$SCRATCH/k48_ip_C.err")"
+k48_ip_check "$SCRATCH/k48_ip_clif_A" "$SCRATCH/k48_ip_clif_B" || fail "(K48a) immediate-parent clif_A == clif_B fixed point failed"
+k48_ip_check "$SCRATCH/k48_ip_clif_B" "$SCRATCH/k48_ip_clif_C" || fail "(K48a) immediate-parent clif_B == clif_C fixed point failed"
+cmp -s "$SCRATCH/k48_ip_clif_B" "$REPO/current/frozen.clif" || fail "(K48a) immediate-parent clif_B differs from current/frozen.clif"
+cmp -s "$REPO/current/frozen.clif" "$REPO/tiers/talma_k47/frozen.clif" || fail "(K48a) current/frozen.clif differs from tiers/talma_k47/frozen.clif"
 for tag in A B C; do
-  sz=$(wc -c < "$SCRATCH/k47_ip_clif_$tag" | tr -d ' ')
-  sh=$(sha256sum "$SCRATCH/k47_ip_clif_$tag" | awk '{print $1}')
-  [ "$sz" -eq 1478585 ] || fail "(K47a) immediate-parent clif_$tag size is $sz expected 1478585"
-  [ "$sh" = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46" ] || fail "(K47a) immediate-parent clif_$tag sha256 is $sh"
+  sz=$(wc -c < "$SCRATCH/k48_ip_clif_$tag" | tr -d ' ')
+  sh=$(sha256sum "$SCRATCH/k48_ip_clif_$tag" | awk '{print $1}')
+  [ "$sz" -eq 1478585 ] || fail "(K48a) immediate-parent clif_$tag size is $sz expected 1478585"
+  [ "$sh" = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46" ] || fail "(K48a) immediate-parent clif_$tag sha256 is $sh"
 done
-k47afaults=0
-cp "$SCRATCH/k47_ip_clif_A" "$SCRATCH/k47_fault_ab.clif"; printf '\n' >> "$SCRATCH/k47_fault_ab.clif"
-set +e; k47_ip_check "$SCRATCH/k47_ip_clif_A" "$SCRATCH/k47_fault_ab.clif" > "$SCRATCH/k47_fault_ab.out" 2>&1; k47f_ab=$?; set -e
-[ "$k47f_ab" -ne 0 ] || fail "(K47a fault immediate_parent_mismatch) accepted clif_A != clif_B"
-grep -Fq 'K47 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k47_fault_ab.out" || fail "(K47a fault immediate_parent_mismatch) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_cur_seed"; mkdir -p "$SCRATCH/k47_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k47_cur_seed/"; printf '\n' >> "$SCRATCH/k47_cur_seed/frozen.clif"
-set +e; k47_current_identity_check "$SCRATCH/k47_cur_seed" > "$SCRATCH/k47_cur_seed.out" 2>&1; k47f_seed=$?; set -e
-[ "$k47f_seed" -ne 0 ] || fail "(K47a fault changed_seed_byte) passed changed seed"
-grep -Fq 'K47 IDENTITY FAIL' "$SCRATCH/k47_cur_seed.out" || fail "(K47a fault changed_seed_byte) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_cur_src"; mkdir -p "$SCRATCH/k47_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k47_cur_src/"; printf '\n' >> "$SCRATCH/k47_cur_src/lib/cmp/data.talma"
-set +e; k47_current_identity_check "$SCRATCH/k47_cur_src" > "$SCRATCH/k47_cur_src.out" 2>&1; k47f_src=$?; set -e
-[ "$k47f_src" -ne 0 ] || fail "(K47a fault changed_source) passed changed compiler source"
-grep -Fq 'K47 IDENTITY FAIL' "$SCRATCH/k47_cur_src.out" || fail "(K47a fault changed_source) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_cur_extra"; mkdir -p "$SCRATCH/k47_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k47_cur_extra/"; printf 'extra\n' > "$SCRATCH/k47_cur_extra/extra.txt"
-set +e; k47_exact_list_check "$SCRATCH/k47_cur_extra" > "$SCRATCH/k47_cur_extra.out" 2>&1; k47f_extra=$?; set -e
-[ "$k47f_extra" -ne 0 ] || fail "(K47a fault current_extra_file) passed extra current file"
-grep -Fq 'K47 CURRENT FILES FAIL' "$SCRATCH/k47_cur_extra.out" || fail "(K47a fault current_extra_file) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_cur_missing"; mkdir -p "$SCRATCH/k47_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k47_cur_missing/"; rm -f "$SCRATCH/k47_cur_missing/test/t_w3_parse_lowering.py"
-set +e; k47_exact_list_check "$SCRATCH/k47_cur_missing" > "$SCRATCH/k47_cur_missing.out" 2>&1; k47f_missing=$?; set -e
-[ "$k47f_missing" -ne 0 ] || fail "(K47a fault current_missing_file) passed missing current file"
-grep -Fq 'K47 CURRENT FILES FAIL' "$SCRATCH/k47_cur_missing.out" || fail "(K47a fault current_missing_file) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_parent_mode"; cp -a "$PARENT" "$SCRATCH/k47_parent_mode"; chmod 644 "$SCRATCH/k47_parent_mode/check-step.sh"
-set +e; k47_parent_identity_check "$SCRATCH/k47_parent_mode" > "$SCRATCH/k47_parent_mode.out" 2>&1; k47f_mode=$?; set -e
-[ "$k47f_mode" -ne 0 ] || fail "(K47a fault rotation_copy_mode) passed changed rotation copy mode"
-grep -Fq 'executable modes not preserved' "$SCRATCH/k47_parent_mode.out" || fail "(K47a fault rotation_copy_mode) missing diagnostic"
-k47afaults=$((k47afaults+1))
-rm -rf "$SCRATCH/k47_parent_hash"; cp -a "$PARENT" "$SCRATCH/k47_parent_hash"; printf '\n' >> "$SCRATCH/k47_parent_hash/PROPOSAL.md"
-set +e; k47_parent_identity_check "$SCRATCH/k47_parent_hash" > "$SCRATCH/k47_parent_hash.out" 2>&1; k47f_hash=$?; set -e
-[ "$k47f_hash" -ne 0 ] || fail "(K47a fault rotation_copy_changed) passed changed rotation copy bytes"
-grep -Fq 'K47 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k47_parent_hash.out" || fail "(K47a fault rotation_copy_changed) missing diagnostic"
-k47afaults=$((k47afaults+1))
-if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K46a\)' "$REPO/current/check-step.sh"; then fail "(K47a fault retired_k46a) retired K46a arm still executed"; fi
-k47afaults=$((k47afaults+1))
-[ "$k47afaults" -eq 8 ] || fail "(K47a) fault count is $k47afaults expected 8"
-info "(K47a) rotation tiers/talma_k46 90/90 manifest-backed copy identity; current exact 91-file list; 18 current/lib/cmp modules byte-identical to talma_k46 except changed current/lib/cmp/emit.talma with src/compiler.talma unchanged and new seed 1478585/a0ec7c; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k47afaults fault arms rejected ok"
+k48afaults=0
+cp "$SCRATCH/k48_ip_clif_A" "$SCRATCH/k48_fault_ab.clif"; printf '\n' >> "$SCRATCH/k48_fault_ab.clif"
+set +e; k48_ip_check "$SCRATCH/k48_ip_clif_A" "$SCRATCH/k48_fault_ab.clif" > "$SCRATCH/k48_fault_ab.out" 2>&1; k48f_ab=$?; set -e
+[ "$k48f_ab" -ne 0 ] || fail "(K48a fault immediate_parent_mismatch) accepted clif_A != clif_B"
+grep -Fq 'K48 IMMEDIATE PARENT FAIL: clif_A != clif_B' "$SCRATCH/k48_fault_ab.out" || fail "(K48a fault immediate_parent_mismatch) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_cur_seed"; mkdir -p "$SCRATCH/k48_cur_seed"; cp -a "$REPO/current/." "$SCRATCH/k48_cur_seed/"; printf '\n' >> "$SCRATCH/k48_cur_seed/frozen.clif"
+set +e; k48_current_identity_check "$SCRATCH/k48_cur_seed" > "$SCRATCH/k48_cur_seed.out" 2>&1; k48f_seed=$?; set -e
+[ "$k48f_seed" -ne 0 ] || fail "(K48a fault changed_seed_byte) passed changed seed"
+grep -Fq 'K48 IDENTITY FAIL' "$SCRATCH/k48_cur_seed.out" || fail "(K48a fault changed_seed_byte) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_cur_src"; mkdir -p "$SCRATCH/k48_cur_src"; cp -a "$REPO/current/." "$SCRATCH/k48_cur_src/"; printf '\n' >> "$SCRATCH/k48_cur_src/lib/cmp/data.talma"
+set +e; k48_current_identity_check "$SCRATCH/k48_cur_src" > "$SCRATCH/k48_cur_src.out" 2>&1; k48f_src=$?; set -e
+[ "$k48f_src" -ne 0 ] || fail "(K48a fault changed_source) passed changed compiler source"
+grep -Fq 'K48 IDENTITY FAIL' "$SCRATCH/k48_cur_src.out" || fail "(K48a fault changed_source) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_cur_extra"; mkdir -p "$SCRATCH/k48_cur_extra"; cp -a "$REPO/current/." "$SCRATCH/k48_cur_extra/"; printf 'extra\n' > "$SCRATCH/k48_cur_extra/extra.txt"
+set +e; k48_exact_list_check "$SCRATCH/k48_cur_extra" > "$SCRATCH/k48_cur_extra.out" 2>&1; k48f_extra=$?; set -e
+[ "$k48f_extra" -ne 0 ] || fail "(K48a fault current_extra_file) passed extra current file"
+grep -Fq 'K48 CURRENT FILES FAIL' "$SCRATCH/k48_cur_extra.out" || fail "(K48a fault current_extra_file) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_cur_missing"; mkdir -p "$SCRATCH/k48_cur_missing"; cp -a "$REPO/current/." "$SCRATCH/k48_cur_missing/"; rm -f "$SCRATCH/k48_cur_missing/test/t_w3_parse_lowering.py"
+set +e; k48_exact_list_check "$SCRATCH/k48_cur_missing" > "$SCRATCH/k48_cur_missing.out" 2>&1; k48f_missing=$?; set -e
+[ "$k48f_missing" -ne 0 ] || fail "(K48a fault current_missing_file) passed missing current file"
+grep -Fq 'K48 CURRENT FILES FAIL' "$SCRATCH/k48_cur_missing.out" || fail "(K48a fault current_missing_file) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_parent_mode"; cp -a "$PARENT" "$SCRATCH/k48_parent_mode"; chmod 644 "$SCRATCH/k48_parent_mode/check-step.sh"
+set +e; k48_parent_identity_check "$SCRATCH/k48_parent_mode" > "$SCRATCH/k48_parent_mode.out" 2>&1; k48f_mode=$?; set -e
+[ "$k48f_mode" -ne 0 ] || fail "(K48a fault rotation_copy_mode) passed changed rotation copy mode"
+grep -Fq 'executable modes not preserved' "$SCRATCH/k48_parent_mode.out" || fail "(K48a fault rotation_copy_mode) missing diagnostic"
+k48afaults=$((k48afaults+1))
+rm -rf "$SCRATCH/k48_parent_hash"; cp -a "$PARENT" "$SCRATCH/k48_parent_hash"; printf '\n' >> "$SCRATCH/k48_parent_hash/PROPOSAL.md"
+set +e; k48_parent_identity_check "$SCRATCH/k48_parent_hash" > "$SCRATCH/k48_parent_hash.out" 2>&1; k48f_hash=$?; set -e
+[ "$k48f_hash" -ne 0 ] || fail "(K48a fault rotation_copy_changed) passed changed rotation copy bytes"
+grep -Fq 'K48 PARENT IDENTITY FAIL: rotation copy bytes changed' "$SCRATCH/k48_parent_hash.out" || fail "(K48a fault rotation_copy_changed) missing diagnostic"
+k48afaults=$((k48afaults+1))
+if grep -Eq '^[[:space:]]*step[[:space:]]+"\(K47a\)' "$REPO/current/check-step.sh"; then fail "(K48a fault retired_k47a) retired K47a arm still executed"; fi
+k48afaults=$((k48afaults+1))
+[ "$k48afaults" -eq 8 ] || fail "(K48a) fault count is $k48afaults expected 8"
+info "(K48a) rotation tiers/talma_k47 91/91 manifest-backed copy identity; current exact 91-file list; all 19 compiler source files byte-identical to talma_k47 with 0 changed compiler-source files and unchanged seed 1478585/a0ec7c; immediate-parent clif_A == clif_B == clif_C == current/frozen.clif; $k48afaults fault arms rejected ok"
 ok
 
 step "(Z1) active gate summary"
-info "active gate: behavioral regression suite + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K47a current-tier certification; no historical per-tier release rerun"
+info "active gate: behavioral regression suite + stored loader record release (B-STORED-RECORDS) + loader allocation record release (B-LOADER-ALLOC-RECORDS) + loader return tuple release (B-LOADER-RETURN-TUPLE) + localAll pair and list release (B-LOADER-LOCAL-PAIRS) + loader root and include-dir pair and list release (B-LOADER-ROOT-PAIRS) + loader context internal-list release (B-LOADER-CONTEXT-LISTS) + L2 byte-induction fill peephole (B-BYTE-INDUCTION-FILL) + T-W3 append-copy unroll peephole (B-DIGIT-APPEND-LOWERING) + T-W3 literal-match loop lowering (B-PARSE-LOWERING) + manifest audit + consolidated policy suite + B-GATE-MECH mechanism self-test + K48a current-tier certification; no historical per-tier release rerun"
 ok
 

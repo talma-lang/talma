@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Current-tier record and identity policy for the talma_k47 T-W3 literal-match lowering tier."""
+"""Current-tier record and identity policy for the talma_k48 STOP record and latency-bound analysis tier."""
 
 import argparse
 import hashlib
@@ -12,15 +12,15 @@ import stat
 import sys
 import tempfile
 
-CURRENT_TIER = "talma_k47"
-PARENT_TIER = "talma_k46"
-PARENT_FILE_COUNT = 90
+CURRENT_TIER = "talma_k48"
+PARENT_TIER = "talma_k47"
+PARENT_FILE_COUNT = 91
 CURRENT_FILE_COUNT = 91
-RETAINED_TIER_COUNT = 100
+RETAINED_TIER_COUNT = 101
 SEED_SIZE = 1478585
 SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
-PARENT_SEED_SIZE = 1439400
-PARENT_SEED_SHA = "67b1b573544f33221cf65ecf5a87fa1d2b7bc7855223b4fc012cb08a2744dd35"
+PARENT_SEED_SIZE = 1478585
+PARENT_SEED_SHA = "a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46"
 COMPILER_SOURCES = {
     "src/compiler.talma": "9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f",
     "lib/cmp/base.talma": "bc1f77bd3c0d79129d5f5181b628f7679ca9d4c516a9d7bd92b01679a635ea54",
@@ -867,8 +867,194 @@ K47_CORE_TOKENS = (
     'k31 workload record preserved',
 )
 K47_RECORD_TOKENS = K47_CORE_TOKENS
+K48_CORE_TOKENS = (
+    'talma_k48',
+    'STOP record and latency-bound analysis',
+    'tiers/talma_k47/',
+    'copy identity 91/91',
+    '91 pinned sha256 rows',
+    '101 retained tiers',
+    '91 files',
+    '0 changed compiler-source files',
+    '19 unchanged compiler source files',
+    '19 compiler source files',
+    'current/lib/cmp/emit.talma',
+    '875f142e4e3e323f64839bba5a5125ccb637af466a0305d1c01c8710988342fb',
+    'current/src/compiler.talma',
+    '9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f',
+    'current/frozen.clif',
+    '1478585',
+    'a0ec7c5e39023f10553c4539c12e0a69327ce71f83d342851edfff93052aba46',
+    'clif_A == clif_B == clif_C == current/frozen.clif',
+    'K48a',
+    'K47a',
+    'no compiler source or seed change',
+    'no compiler pass or translation rule changed',
+    'no new B-* step',
+    'no compiler benchmark rerun',
+    'current/COMPILER_BENCHMARK.md stays unchanged',
+    'no committed workload record rewrite in k48',
+    'k31 workload record preserved',
+    'no talma_k48 performance tier landed',
+    'no /tmp evidence remains',
+    'no PR or branch from the k48 attempt exists',
+    'perf version 7.3.9',
+    'perf_event_paranoid=2',
+    '2,759,784,624',
+    '548,819,557',
+    '2759784614, 2759784620, 2759784624, 2759784626, 2759784638',
+    '548466507, 548676009, 548819557, 552208950, 556215627',
+    '422 samples',
+    '551,152,856',
+    'Total Lost Samples: 0',
+    'digGo',
+    'appStr',
+    'jNumGo',
+    'jExpect',
+    'jRec',
+    'appNum',
+    'revRange',
+    'jStrGo',
+    'jHex4',
+    'genGo',
+    'jArrayGo',
+    'unknown',
+    '21.07%',
+    '17.40%',
+    '16.57%',
+    '12.46%',
+    '9.54%',
+    '7.44%',
+    '6.74%',
+    '3.18%',
+    '2.69%',
+    '2.36%',
+    '0.49%',
+    '0.06%',
+    '55.01%',
+    '44.93%',
+    '20.32%',
+    '14.77%',
+    '16.70%',
+    '12.99%',
+    '6.17%',
+    '11.08%',
+    '5.43%',
+    '3.93%',
+    '4.91%',
+    '3.69%',
+    '55.3%',
+    '44.7%',
+    'Sampling-noise caveat',
+    '~55/45',
+    '0.106065',
+    '0.105395',
+    '8.392e-07',
+    '1.48x',
+    '2.06x',
+    '0.0954585',
+    '0.095459',
+    '0.107000',
+    '+0.88%',
+    '0.101238',
+    '-4.55%',
+    '0.103923',
+    '-2.02%',
+    'k48nNumParseLoopInfo',
+    'k48nEmitNumParseLoop',
+    '36,588',
+    '+3,360',
+    '1,088',
+    '4,448',
+    '7,695',
+    '+1,128',
+    '2,818,161,791',
+    '553,338,347',
+    'k48dDigitLoopInfo',
+    'k48dEmitDigitLoop',
+    '35,159',
+    '+1,931',
+    '615',
+    '2,546',
+    '7,063',
+    '+496',
+    '2,686,757,175',
+    '523,334,891',
+    '35,129',
+    '+1,901',
+    '2,122',
+    '4,023',
+    '6,807',
+    '+240',
+    '2,745,384,618',
+    '541,101,587',
+    '8->16 lane extension',
+    '8-lane unroll',
+    'pointer carry',
+    '9100 8082',
+    '36400 16383',
+    '145600 39028',
+    '/tmp/talma-k48/',
+    'assembler/target/release/talma_assembler',
+    '32 GB run / 4 GB compile / 60 s watchdog',
+    'prototype scratch trees were discarded',
+    'could not re-derive the discarded prototype CLIF/instruction claims',
+    'internal consistency and arithmetic',
+    'all three tested candidates missed the 10% threshold',
+    'best was candidate 2 at `-4.55%`',
+    'differently structured emission or a combined increment was not tested',
+    'latency-bound hypothesis',
+    '`jNumGo` accumulator multiply chain',
+    '`digGo` divide-by-10 chain',
+    '4-6 cycles per digit',
+    '1.1 cycles per byte',
+    '<= 0.0954585',
+    'T-W3',
+    'not met',
+    'thresholds unchanged',
+    'T-W1',
+    'T-W2',
+    'T-W4',
+    'T-W5',
+    'OUTCOME T-C3=not met',
+    'no target is marked met',
+    'T-C3 is not met',
+    'rows=79',
+    'closure:3',
+    'F049',
+    'F070',
+    'carried',
+    'F079',
+    'resolved',
+    'candidate 2 slice 2',
+    'non-escaping transient builders',
+    'escape analysis',
+    'explicitly deferred',
+    'remaining-debt note',
+    'candidate 3 root-drop implementation has not started',
+    'no process-exit registry or arena',
+    'no timing threshold',
+    'no CI timing assertion',
+    'current/GATE_ARCHITECTURE.md',
+    'current/GATE_COST.md',
+    'current/OWNERSHIP_RELEASE.md',
+    'current/LIVE_HEAP_CLASSIFICATION.md',
+    'current/MULTI_COMPILE_BASELINE.md',
+    'current/COMPILER_BENCHMARK.md',
+    'current/frozen_history_manifest.json',
+    'current/test/frozen_history_audit.py',
+    'current/test/gate_policy_suite.py',
+    'current/test/gate_architecture_policy.py',
+    'current/test/current_tier_policy.py',
+    'current/test/historical_evidence_policy.py',
+    'current/test/gate_cost_policy.py',
+    'current/test/build_frozen_history_manifest.py',
+    'current/test/t_w3_parse_lowering.py',
+    'B-PARSE-LOWERING',
+)
+K48_RECORD_TOKENS = K48_CORE_TOKENS
 
-RECORD_TOKENS = K38_RECORD_TOKENS + K39_RECORD_TOKENS + K40_RECORD_TOKENS + K41_RECORD_TOKENS + K42_RECORD_TOKENS + K43_RECORD_TOKENS + K44_RECORD_TOKENS + K45_RECORD_TOKENS + K46_RECORD_TOKENS + K47_RECORD_TOKENS
+RECORD_TOKENS = K38_RECORD_TOKENS + K39_RECORD_TOKENS + K40_RECORD_TOKENS + K41_RECORD_TOKENS + K42_RECORD_TOKENS + K43_RECORD_TOKENS + K44_RECORD_TOKENS + K45_RECORD_TOKENS + K46_RECORD_TOKENS + K47_RECORD_TOKENS + K48_RECORD_TOKENS
 ARCH_TOKENS = (
     "# Gate architecture",
     "## Three layers",
@@ -889,6 +1075,8 @@ ARCH_TOKENS = (
     "K45a",
     "K46a",
     "K47a",
+    "K48a",
+    "STOP record and latency-bound analysis",
     "T-W3 literal-match lowering",
     "B-PARSE-LOWERING",
     "L4 STOP record and json_filter profiling tier",
@@ -913,6 +1101,7 @@ ARCH_TOKENS = (
     "98 retained tiers",
     "99 retained tiers",
     "100 retained tiers",
+    "101 retained tiers",
 )
 RETIRED_TEST_FILES = (
     "k20_growth_policy.py",
@@ -1046,16 +1235,8 @@ def check_identity(root):
         q = parent / rel
         if not q.is_file():
             fail(f"missing parent compiler source: tiers/{PARENT_TIER}/{rel}")
-        if rel == "lib/cmp/emit.talma":
-            if got == "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99":
-                fail("k47 compiler source is unchanged from k46")
-            if sha256_file(q) != "ee9a73efcfa1f7614064b87705b44081312e47ef3de7c955654e839c1486cd99":
-                fail("parent k46 emit source pin differs")
-            if p.read_bytes() == q.read_bytes():
-                fail("compiler source lib/cmp/emit.talma is unchanged from parent")
-        else:
-            if p.read_bytes() != q.read_bytes():
-                fail(f"compiler source differs from parent k46: {rel}")
+        if p.read_bytes() != q.read_bytes():
+            fail(f"compiler source differs from parent k47: {rel}")
     seed = cur / "frozen.clif"
     if not seed.is_file():
         fail("missing current/frozen.clif")
@@ -1069,9 +1250,9 @@ def check_identity(root):
     if not pseed.is_file():
         fail(f"missing tiers/{PARENT_TIER}/frozen.clif")
     if pseed.stat().st_size != PARENT_SEED_SIZE or sha256_file(pseed) != PARENT_SEED_SHA:
-        fail("parent seed does not match k46 pin")
-    if seed.read_bytes() == pseed.read_bytes():
-        fail("current seed is unchanged from parent k46 seed")
+        fail("parent seed does not match k47 pin")
+    if seed.read_bytes() != pseed.read_bytes():
+        fail("current seed differs from parent k47 seed")
     if not (cur / "test" / "byte_induction_fill.py").is_file():
         fail("missing capability test current/test/byte_induction_fill.py")
     if not (cur / "test" / "t_w3_digit_append.py").is_file():
@@ -1090,11 +1271,10 @@ def check_identity(root):
         fail("missing capability release test current/test/loader_stored_records_release.py")
     if not (cur / "test" / "loader_alloc_records_release.py").is_file():
         fail("missing capability release test current/test/loader_alloc_records_release.py")
-    for bad in ("k46_release.py", "k46_release_policy.py", "k45_release.py", "k45_release_policy.py", "k44_release.py", "k44_release_policy.py", "k43_release.py", "k43_release_policy.py", "k42_release.py", "k42_release_policy.py", "k41_release.py", "k41_release_policy.py", "k40_release.py", "k40_release_policy.py", "k39_release.py", "k39_release_policy.py", "k38_release.py", "k38_release_policy.py", "k37_release.py", "k37_release_policy.py"):
+    for bad in ("k47_release.py", "k47_release_policy.py", "k46_release.py", "k46_release_policy.py", "k45_release.py", "k45_release_policy.py", "k44_release.py", "k44_release_policy.py", "k43_release.py", "k43_release_policy.py", "k42_release.py", "k42_release_policy.py", "k41_release.py", "k41_release_policy.py", "k40_release.py", "k40_release_policy.py", "k39_release.py", "k39_release_policy.py", "k38_release.py", "k38_release_policy.py", "k37_release.py", "k37_release_policy.py"):
         if (cur / "test" / bad).exists():
             fail(f"per-tier script not allowed: {bad}")
     return cur
-
 
 def check_static(root):
     for rel in ("current/PROPOSAL.md", "current/FREEZE_READINESS.md"):
@@ -1102,11 +1282,11 @@ def check_static(root):
     arch = read(root, "current/GATE_ARCHITECTURE.md")
     require_tokens("current/GATE_ARCHITECTURE.md", arch, ARCH_TOKENS)
     check_step = read(root, "current/check-step.sh")
-    for token in ('(K47a)', '(B-PARSE-LOWERING)', '(B-DIGIT-APPEND-LOWERING)', '(B-BYTE-INDUCTION-FILL)', '(B-STORED-RECORDS)', '(B-LOADER-ALLOC-RECORDS)', '(B-LOADER-RETURN-TUPLE)', '(B-LOADER-LOCAL-PAIRS)', '(B-LOADER-ROOT-PAIRS)', '(B-LOADER-CONTEXT-LISTS)', '(M1)', '(P1)', '(B-GATE-MECH)', "frozen_history_audit.py", "gate_policy_suite.py", "historical_evidence_policy.py", "gate_cost_policy.py", "build_frozen_history_manifest.py"):
+    for token in ('(K48a)', '(B-PARSE-LOWERING)', '(B-DIGIT-APPEND-LOWERING)', '(B-BYTE-INDUCTION-FILL)', '(B-STORED-RECORDS)', '(B-LOADER-ALLOC-RECORDS)', '(B-LOADER-RETURN-TUPLE)', '(B-LOADER-LOCAL-PAIRS)', '(B-LOADER-ROOT-PAIRS)', '(B-LOADER-CONTEXT-LISTS)', '(M1)', '(P1)', '(B-GATE-MECH)', "frozen_history_audit.py", "gate_policy_suite.py", "historical_evidence_policy.py", "gate_cost_policy.py", "build_frozen_history_manifest.py"):
         if token not in check_step:
             fail(f"current/check-step.sh missing required certification token: {token}")
     for match in re.finditer(r'^\s*step\s+"\(K(\d+)([a-d])\)', check_step, re.M):
-        if int(match.group(1)) < 47:
+        if int(match.group(1)) < 48:
             fail(f"retired arm is still executed: K{match.group(1)}{match.group(2)}")
     tiers = sorted(
         p.name for p in (root / "tiers").iterdir() if p.is_dir()
@@ -1183,7 +1363,7 @@ def self_test(root):
             (t / "current" / "lib" / "cmp" / "emit.talma").read_bytes() + b"\n"), "compiler source hash differs"),
         ("changed_seed", lambda t: flip(t / "current" / "frozen.clif"), "seed"),
         ("missing_record_token", lambda t: (t / "current" / "FREEZE_READINESS.md").write_text(
-            (t / "current" / "FREEZE_READINESS.md").read_text(encoding="utf-8").replace("talma_k47", "talma_kX"),
+            (t / "current" / "FREEZE_READINESS.md").read_text(encoding="utf-8").replace("talma_k48", "talma_kX"),
             encoding="utf-8"), "missing required token"),
         ("current_extra_file", lambda t: (t / "current" / "extra.txt").write_text("x\n", encoding="utf-8"), "extra file"),
         ("current_missing_file", lambda t: (t / "current" / "test" / "gate_policy_suite.py").unlink(), "missing file"),
@@ -1217,6 +1397,9 @@ def self_test(root):
         ("retired_arm_k46", lambda t: (t / "current" / "check-step.sh").write_text(
             (t / "current" / "check-step.sh").read_text(encoding="utf-8") + '\nstep "(K46a) retired"\n',
             encoding="utf-8"), "retired"),
+        ("retired_arm_k47", lambda t: (t / "current" / "check-step.sh").write_text(
+            (t / "current" / "check-step.sh").read_text(encoding="utf-8") + '\nstep "(K47a) retired"\n',
+            encoding="utf-8"), "retired"),
         ("retired_script", lambda t: (t / "current" / "test" / "k24_release.py").write_text(
             "#!/usr/bin/env python3\n", encoding="utf-8"), "retired"),
         ("rotation_copy_changed", lambda t: (t / "tiers" / PARENT_TIER / "PROPOSAL.md").write_bytes(
@@ -1244,7 +1427,7 @@ def main():
             "CURRENT TIER POLICY OK: "
             f"tier={CURRENT_TIER} parent={PARENT_TIER} "
             f"current_files={CURRENT_FILE_COUNT} parent_files={PARENT_FILE_COUNT} "
-            f"retained_tiers={RETAINED_TIER_COUNT} changed_compiler_sources=1 "
+            f"retained_tiers={RETAINED_TIER_COUNT} changed_compiler_sources=0 "
             f"seed={SEED_SIZE}/{SEED_SHA[:12]} tokens={tokens}"
         )
     except PolicyError as exc:
