@@ -833,11 +833,11 @@ k50_new_step_wall_seconds=1.95
 k50_local_conditions=local 32-core x86_64 Linux host (hakim-linux, Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D), full gate code-and-record head, same host and session, one run with /usr/bin/time -p
 k50_local_instrument_limits=/usr/bin/time -p reports wall, user, and sys seconds at hundredth-second precision; standalone runner /usr/bin/time -p; single host session; no timing threshold
 k50_expected_increment=one B-PARSE-LOOP-LOWERING runner step standalone 1.95 s wall plus one K50a certification step replacing K49a one-to-one, inherited loader runner current-seed refresh, linear manifest growth for 92 new frozen files, and records/docs refresh; observed local full gate 362.15 s wall against k49 340.78 s (+21.37 s), below 960 s and 1200 s; no timing threshold; no CI job or timeout change
-k50_ci_pr_check_observed_seconds=0
-k50_ci_pr_platform_arm64_observed_seconds=0
-k50_ci_conditions=pending PR CI run and head; no timing threshold
-k50_ci_pr_check_steps=pending
-k50_ci_pr_platform_arm64_steps=pending
+k50_ci_pr_check_observed_seconds=813
+k50_ci_pr_platform_arm64_observed_seconds=213
+k50_ci_conditions=GitHub Actions PR CI run 52126255067 on head dfa9cab9d2439f7cfaf31567907b0e9ff3fdb3a5 success; unchanged jobs commands runners and timeouts; check 813 s below 960 s and 1200 s; platform-arm64 213 s below 900 s
+k50_ci_pr_check_steps=setup 1s, checkout 5s, classify 0s, static_docs 90s, cache 1s, toolchain 8s, build_assembler 29s, assembler_gate 90s, tier_gate 586s, post 1s, total 813s
+k50_ci_pr_platform_arm64_steps=setup 1s, checkout 5s, classify 0s, static_docs 99s, cache 1s, toolchain 6s, build_assembler 23s, assembler_gate 73s, platform_gate 1s, post 1s, total 213s
 k50_no_timing_threshold=no timing threshold; no CI timing assertion; unchanged jobs, commands, runners, and timeouts
 
 `OUTCOME T-C3=not met`; no target is marked met; `rows=79`; `closure:3`; `F049` and `F070` remain `carried`; `F079` remains `resolved`; `candidate 2 slice 2` stays explicitly deferred; `candidate 3 root-drop implementation has not started`; no process-exit registry or arena is introduced.
