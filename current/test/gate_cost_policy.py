@@ -866,6 +866,23 @@ def check_k45(root):
         fail(f"k45 gate-cost record carries positive T-C3 met claim: {match.group(0)}")
 
 
+K46_CONTROL_SPREAD_TOKENS = (
+    'parent_control_spread_kib=420 child_control_spread_kib=324',
+    'tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324',
+    'same-tree rerun evidence: spread 384 and 164 KiB',
+    'identical deterministic series',
+    'implementer observed samples: 300/452, 272/368, 460, 148, 268',
+    'Exact equality on these two fields is not a deterministic invariant',
+    'correction is independent of the T-W3 lowering candidate',
+    'numeric presence in gate and validator',
+    'FIXED line missing or non-numeric parent_control_spread_kib',
+    'missing_control_spread and nonnumeric_control_spread',
+    'k42faults count 9 -> 11',
+    'peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed',
+    'all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates',
+    'no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts',
+)
+
 K46_HEADING = "## k46 T-W3 append-copy unroll peephole gate-cost record"
 K46_TOKENS = K46_CORE_TOKENS + (
     "k46_local_full_gate_command=", "k46_local_wall_seconds=",
@@ -888,6 +905,9 @@ def check_k46(root):
     for token in K46_TOKENS:
         if token not in body:
             fail(f"current/GATE_COST.md k46 missing required token: {token}")
+    for token in K46_CONTROL_SPREAD_TOKENS:
+        if token not in body:
+            fail(f"current/GATE_COST.md k46 missing control-spread token: {token}")
     for field in ("k46_local_wall_seconds", "k46_local_user_seconds", "k46_local_sys_seconds",
                   "k46_new_step_wall_seconds",
                   "k46_ci_pr_check_observed_seconds", "k46_ci_pr_platform_arm64_observed_seconds"):

@@ -41,6 +41,23 @@ RETIRED_TEST_FILES = (
     "k44_release.py", "k44_release_policy.py",
     "k45_release.py", "k45_release_policy.py",
 )
+K46_CONTROL_SPREAD_TOKENS = (
+    'parent_control_spread_kib=420 child_control_spread_kib=324',
+    'tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324',
+    'same-tree rerun evidence: spread 384 and 164 KiB',
+    'identical deterministic series',
+    'implementer observed samples: 300/452, 272/368, 460, 148, 268',
+    'Exact equality on these two fields is not a deterministic invariant',
+    'correction is independent of the T-W3 lowering candidate',
+    'numeric presence in gate and validator',
+    'FIXED line missing or non-numeric parent_control_spread_kib',
+    'missing_control_spread and nonnumeric_control_spread',
+    'k42faults count 9 -> 11',
+    'peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed',
+    'all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates',
+    'no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts',
+)
+
 ARCH_TOKENS = (
     "## Three layers",
     "## Retired-arm coverage policy",
@@ -133,6 +150,9 @@ def check_arch_text(text):
     for token in ARCH_TOKENS:
         if token.lower() not in lowered:
             fail(f"GATE_ARCHITECTURE missing required token: {token}")
+    for token in K46_CONTROL_SPREAD_TOKENS:
+        if token not in text:
+            fail(f"GATE_ARCHITECTURE missing k46 control-spread token: {token}")
 
 
 def check_check_step_text(text):

@@ -1991,6 +1991,10 @@ def validate_report_text(text):
     ):
         if token not in fixed_line:
             raise ReleaseError(f"FIXED line missing token: {token}")
+    for field in ("parent_control_spread_kib", "child_control_spread_kib"):
+        match = re.search(rf"(?:^| ){field}=([^ ]*)(?= |$)", fixed_line)
+        if match is None or re.fullmatch(r"[0-9]+", match.group(1)) is None:
+            raise ReleaseError(f"FIXED line missing or non-numeric {field}")
 
     def parse_fields(lines_, prefix, tags):
         out = {}

@@ -683,6 +683,22 @@ K46_CORE_TOKENS = (
     'matched parent/child json_filter rerun is recorded',
     'k31 workload record preserved',
 )
+K46_CONTROL_SPREAD_TOKENS = (
+    'parent_control_spread_kib=420 child_control_spread_kib=324',
+    'tier history: k42 428/552, k43 156/584, k44 420/324, k45 420/324',
+    'same-tree rerun evidence: spread 384 and 164 KiB',
+    'identical deterministic series',
+    'implementer observed samples: 300/452, 272/368, 460, 148, 268',
+    'Exact equality on these two fields is not a deterministic invariant',
+    'correction is independent of the T-W3 lowering candidate',
+    'numeric presence in gate and validator',
+    'FIXED line missing or non-numeric parent_control_spread_kib',
+    'missing_control_spread and nonnumeric_control_spread',
+    'k42faults count 9 -> 11',
+    'peak_rss_growth_above_control_spread and series_identical remain unchanged and are still executed',
+    'all other K42 tokens and fault arms remain byte-identical except the two new fault arms and count updates',
+    'no other inherited assertion, pin, or fault arm was changed except the two new arms and their counts',
+)
 K46_RECORD_TOKENS = K46_CORE_TOKENS + (
     '0.140149',
     '0.141159',
@@ -961,6 +977,7 @@ def check_static(root):
 def validate(root):
     require_tokens("current/PROPOSAL.md", read(root, "current/PROPOSAL.md"), RECORD_TOKENS)
     require_tokens("current/FREEZE_READINESS.md", read(root, "current/FREEZE_READINESS.md"), RECORD_TOKENS)
+    require_tokens("current/FREEZE_READINESS.md", read(root, "current/FREEZE_READINESS.md"), K46_CONTROL_SPREAD_TOKENS)
     require_tokens("current/GATE_ARCHITECTURE.md", read(root, "current/GATE_ARCHITECTURE.md"), ARCH_TOKENS)
     check_current_list(root)
     check_rotation_copy(root)

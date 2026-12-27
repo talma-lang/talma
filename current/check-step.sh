@@ -28599,13 +28599,31 @@ sed 's/pre_cleanup_snapshot_observes_root_pairs_cleanup=yes/pre_cleanup_snapshot
 k42c_reject snapshot_claim 'pre-cleanup snapshot marker missing'
 sed 's/removed_pair_frees=2\/32/removed_pair_frees=3\/32/' "$SCRATCH/k42_release.txt" > "$SCRATCH/k42f_fault_delta.txt"
 k42c_reject fault_delta 'ISOLATED line missing token: removed_pair_frees=2/32'
-[ "$k42faults" -eq 9 ] || fail "(B-LOADER-ROOT-PAIRS) report fault count is $k42faults expected 9"
+python3 - "$SCRATCH/k42_release.txt" "$SCRATCH/k42f_missing_control_spread.txt" <<'PYK42F10'
+import pathlib, re, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+s2=re.sub(r" parent_control_spread_kib=[0-9]+ child_control_spread_kib=[0-9]+", "", s, count=1)
+assert s2 != s
+assert "parent_control_spread_kib=" not in s2
+assert "child_control_spread_kib=" not in s2
+pathlib.Path(sys.argv[2]).write_text(s2, encoding="utf-8")
+PYK42F10
+k42c_reject missing_control_spread 'FIXED line missing or non-numeric parent_control_spread_kib'
+python3 - "$SCRATCH/k42_release.txt" "$SCRATCH/k42f_nonnumeric_control_spread.txt" <<'PYK42F11'
+import pathlib, re, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text(encoding="utf-8")
+s2=re.sub(r"parent_control_spread_kib=[0-9]+", "parent_control_spread_kib=abc", s, count=1)
+assert s2 != s
+pathlib.Path(sys.argv[2]).write_text(s2, encoding="utf-8")
+PYK42F11
+k42c_reject nonnumeric_control_spread 'FIXED line missing or non-numeric parent_control_spread_kib'
+[ "$k42faults" -eq 11 ] || fail "(B-LOADER-ROOT-PAIRS) report fault count is $k42faults expected 11"
 if command -v valgrind >/dev/null 2>&1; then
   k42_vginfo="child self/fixed/stdin/k9/k11 Valgrind 0/0, k14 parent 21/5, reverted k22 30811/52, double-free 2/1, before-read 1/1"
 else
   k42_vginfo="Valgrind not installed; pins preserved by named skip"
 fi
-info "(B-LOADER-ROOT-PAIRS) K42 RELEASE OK; parent k41 mlPair 6634/106144 listNew 195844/5810360 listGrow 7356/2043520 before, child k42 mlPair 6640/106240 listNew 196112/5817984 listGrow 7358/2043648 after; isolated good-versus-fault release pair 2/32 idirs 2/88 roots 2/88 all 6/208; fixed-input per-cycle 6/208; k9 6/208; k11 6/208; k14 6/208; stdin 2/56 control; double-free and before-read rejected; pre-cleanup snapshot limitation recorded; $k42_vginfo; $k42faults report faults ok"
+info "(B-LOADER-ROOT-PAIRS) K42 RELEASE OK; parent k41 mlPair 6634/106144 listNew 195844/5810360 listGrow 7356/2043520 before, child k42 mlPair 6640/106240 listNew 196112/5817984 listGrow 7358/2043648 after; isolated good-versus-fault release pair 2/32 idirs 2/88 roots 2/88 all 6/208; fixed-input per-cycle 6/208; k9 6/208; k11 6/208; k14 6/208; stdin 2/56 control; double-free and before-read rejected; pre-cleanup snapshot limitation recorded; control-spread missing/non-numeric rejected; $k42_vginfo; $k42faults report faults ok"
 ok
 
 step "(B-LOADER-CONTEXT-LISTS) loader context internal-list release positive, fault compilers, and report fire-on-fault arms"
