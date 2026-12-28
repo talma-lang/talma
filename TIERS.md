@@ -14,4 +14,4 @@ After each squash merge, the implementer owns a follow-up PR that replaces the n
 | tier | commit | parent | seed bytes | seed sha256 | changed source files | benchmark | outcome |
 |---|---|---|---:|---|---|---|---|
 | reset | af41b8ecbe5cc029ede1509795c95617266804ef | c5f915c81126188a84303373c5c797fa6c8ef648 | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | source and seed identical to parent; no benchmark run | reset |
-| json-filter-profile | HEAD | fa655d084f58f4421fdac6bfc1a391a75c9bb8eb | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | identity; no benchmark run; ad hoc profile record | profile recorded |
+| json-filter-profile | ff7f8ce5719573da752bb973a042bdd7eee5dc79 | fa655d084f58f4421fdac6bfc1a391a75c9bb8eb | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | identity; no benchmark run; ad hoc profile record | profile recorded |
