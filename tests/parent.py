@@ -761,6 +761,21 @@ def markdown_table(body: str, header: list[str], *, required: bool = True) -> li
     return rows
 
 
+def without_maintenance_section(text: str) -> str:
+    """Remove an unrelated maintenance record from a synthetic template."""
+    start = "<!-- benchmark-section:maintenance -->"
+    end = "<!-- endbenchmark-section:maintenance -->"
+    if start not in text and end not in text:
+        return text
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ParentError("maintenance benchmark section markers must occur once")
+    if text.find(start) > text.find(end):
+        raise ParentError("maintenance benchmark section markers are reversed")
+    before, rest = text.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + after
+
+
 def compiler_record_body(text: str) -> str:
     start = "<!-- benchmark-section:compiler -->"
     end = "<!-- endbenchmark-section:compiler -->"
@@ -1713,7 +1728,9 @@ def make_synthetic_benchmark_text(
         "",
     ]
     body = "\n".join(lines)
-    template = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    template = without_maintenance_section(
+        (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    )
     start = "<!-- benchmark-section:compiler -->"
     end = "<!-- endbenchmark-section:compiler -->"
     before, rest = template.split(start, 1)
@@ -1866,7 +1883,9 @@ def make_synthetic_workload_text(
         lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 104 |")
     lines.append("")
     body = "\n".join(lines)
-    template = template or (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    template = without_maintenance_section(
+        template or (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    )
     start = "<!-- benchmark-section:workloads -->"
     end = "<!-- endbenchmark-section:workloads -->"
     if template.count(start) != 1 or template.count(end) != 1:
@@ -1881,7 +1900,9 @@ def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str, *
     if root.exists():
         shutil.rmtree(root)
     parent_current = copy_tier_tree(parent, root / "parent")
-    child_current = copy_tier_tree(child, root)
+    # Synthetic records start from the materialized parent baseline.  The real
+    # child may contain unrelated tier changes that are not synthetic mutations.
+    child_current = copy_tier_tree(parent, root)
     if assembler_only:
         for relative, mutation in (
             ("Cargo.toml", b"\n# scratch assembler manifest change\n"),
@@ -1925,7 +1946,8 @@ def make_scratch_runtime_case(
     if root.exists():
         shutil.rmtree(root)
     parent_current = copy_tier_tree(parent, root / "parent")
-    child_current = copy_tier_tree(child, root)
+    # Keep the scratch child on the same baseline as its scratch parent.
+    child_current = copy_tier_tree(parent, root)
     child_root = tier_root(child_current)
     if kind == "stdlib":
         path = child_root / "stdlib" / "lib" / "std" / "args.talma"
@@ -2143,7 +2165,15 @@ def check_assembler_benchmark_fault(parent: Path, child: Path, parent_commit: st
 
 
 def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
-    if benchmark_path(parent, child) != "identity" or change_classes(parent, child) != (False, False):
+    baseline_root = SCRATCH / "runtime-baseline"
+    if baseline_root.exists():
+        shutil.rmtree(baseline_root)
+    baseline_parent = copy_tier_tree(parent, baseline_root / "parent")
+    baseline_child = copy_tier_tree(parent, baseline_root / "child")
+    if (
+        benchmark_path(baseline_parent, baseline_child) != "identity"
+        or change_classes(baseline_parent, baseline_child) != (False, False)
+    ):
         raise ParentError("unchanged baseline did not remain identity")
     positive()
     faults = 0
@@ -2401,6 +2431,167 @@ def make_scratch_maintenance_case(parent: Path, child: Path, parent_commit: str)
     return root, parent_current, child_current, valid
 
 
+def add_scratch_real_differences(child: Path, *, runtime: bool = True) -> None:
+    """Add unrelated child-tier changes for scratch validation arms."""
+    root = tier_root(child)
+    mutations = [
+        ("assembler/Cargo.toml", b"\n# unrelated scratch assembler manifest change\n"),
+        ("assembler/Cargo.lock", b"\n# unrelated scratch assembler lock change\n"),
+    ]
+    if runtime:
+        mutations.extend(
+            [
+                ("stdlib/lib/std/args.talma", b"\n; unrelated scratch stdlib change\n"),
+                (
+                    "benchmarks/workloads/literal_search/literal_search.c",
+                    b"\n/* unrelated scratch workload peer change */\n",
+                ),
+            ]
+        )
+    for relative, mutation in mutations:
+        path = root / relative
+        path.write_bytes(path.read_bytes() + mutation)
+
+
+def make_scratch_divergent_pair(parent: Path) -> tuple[Path, Path]:
+    """Make a parent baseline and a child with unrelated real-style changes."""
+    root = SCRATCH / "scratch-divergent-input"
+    if root.exists():
+        shutil.rmtree(root)
+    parent_current = copy_tier_tree(parent, root / "parent")
+    child_current = copy_tier_tree(parent, root / "child")
+    add_scratch_real_differences(child_current)
+    expected = {
+        "assembler/Cargo.toml",
+        "assembler/Cargo.lock",
+        "stdlib/lib/std/args.talma",
+        "benchmarks/workloads/literal_search/literal_search.c",
+    }
+    actual = changed_source_set(parent_current, child_current)
+    if actual != expected:
+        raise ParentError(f"scratch divergent input mismatch: actual={sorted(actual)}")
+    return parent_current, child_current
+
+
+def require_scratch_ledger_fault(
+    parent: Path,
+    child: Path,
+    root: Path,
+    *,
+    listed: set[str],
+    actual: set[str],
+) -> None:
+    """Require both ledger entry points to report the exact mismatch."""
+    rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    listed_actual = ledger_changed_files(rows[-1][4])
+    actual_sources = changed_source_set(parent, child)
+    if listed_actual != listed or actual_sources != actual:
+        raise ParentError(
+            "scratch ledger fault setup mismatch: "
+            f"listed={sorted(listed_actual)} actual={sorted(actual_sources)}"
+        )
+    expected = (
+        "ledger changed source files differ from the parent comparison: "
+        f"listed={sorted(listed)} actual={sorted(actual)}"
+    )
+    checks = (
+        ("validate_ledger_changes", lambda: validate_ledger_changes(parent, child, root)),
+        ("check_benchmark", lambda: check_benchmark(parent, child, root=root)),
+    )
+    for label, check in checks:
+        try:
+            check()
+        except ParentError as exc:
+            if str(exc) != expected:
+                raise ParentError(f"{label} returned a different mismatch: {exc}") from exc
+        else:
+            raise ParentError(f"{label} accepted an incomplete scratch ledger")
+    print(f"scratch ledger fault: {expected}")
+
+
+def check_scratch_independence(parent: Path, parent_commit: str) -> int:
+    """Check synthetic cases against divergent real-style child inputs."""
+    divergent_parent, divergent_child = make_scratch_divergent_pair(parent)
+    expected_cases = {
+        "compiler": {"current/src/compiler.talma"},
+        "assembler-only": {"assembler/Cargo.toml", "assembler/src/main.rs"},
+        "stdlib": {"stdlib/lib/std/args.talma"},
+        "workload-talma": {"benchmarks/workloads/dir_walk/dir_walk.talma"},
+        "workload-peer": {"benchmarks/workloads/literal_search/literal_search.c"},
+        "combined": {"current/src/compiler.talma", "stdlib/lib/std/args.talma"},
+        "maintenance": {"assembler/Cargo.toml", "assembler/src/main.rs"},
+    }
+    for label, expected in expected_cases.items():
+        if label == "compiler":
+            root, scratch_parent, scratch_child, *_ = make_scratch_benchmark_case(
+                divergent_parent, divergent_child, parent_commit
+            )
+        elif label == "assembler-only":
+            root, scratch_parent, scratch_child, *_ = make_scratch_benchmark_case(
+                divergent_parent, divergent_child, parent_commit, assembler_only=True
+            )
+        elif label == "maintenance":
+            root, scratch_parent, scratch_child, *_ = make_scratch_maintenance_case(
+                divergent_parent, divergent_child, parent_commit
+            )
+        else:
+            root, scratch_parent, scratch_child, *_ = make_scratch_runtime_case(
+                divergent_parent, divergent_child, parent_commit, kind=label
+            )
+        rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+        listed = ledger_changed_files(rows[-1][4])
+        actual = changed_source_set(scratch_parent, scratch_child)
+        if listed != expected or actual != expected:
+            raise ParentError(
+                f"scratch independence {label}: listed={sorted(listed)} "
+                f"actual={sorted(actual)} expected={sorted(expected)}"
+            )
+        check_benchmark(scratch_parent, scratch_child, root=root)
+        print(f"scratch independence positive: {label} ignored divergent real child sources")
+
+    # Reproduce the unrelated-assembler mismatch with a synthetic ledger.
+    root, scratch_parent, scratch_child, *_ = make_scratch_benchmark_case(
+        divergent_parent, divergent_child, parent_commit
+    )
+    add_scratch_real_differences(scratch_child, runtime=False)
+    require_scratch_ledger_fault(
+        scratch_parent,
+        scratch_child,
+        root,
+        listed={"current/src/compiler.talma"},
+        actual={
+            "assembler/Cargo.lock",
+            "assembler/Cargo.toml",
+            "current/src/compiler.talma",
+        },
+    )
+    faults = 1
+
+    # An assembler-only case must also reject an omitted intended mutation when
+    # unrelated stdlib and workload changes are present in the same comparison.
+    root, scratch_parent, scratch_child, *_ = make_scratch_benchmark_case(
+        divergent_parent, divergent_child, parent_commit, assembler_only=True
+    )
+    add_scratch_real_differences(scratch_child)
+    rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    rows[-1][4] = "assembler/Cargo.toml"
+    (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+    require_scratch_ledger_fault(
+        scratch_parent,
+        scratch_child,
+        root,
+        listed={"assembler/Cargo.toml"},
+        actual={
+            "assembler/Cargo.lock",
+            "assembler/Cargo.toml",
+            "assembler/src/main.rs",
+            "stdlib/lib/std/args.talma",
+            "benchmarks/workloads/literal_search/literal_search.c",
+        },
+    )
+    return faults + 1
+
+
 def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int:
     root, parent_current, child_current, valid = make_scratch_maintenance_case(
         parent, child, parent_commit
@@ -2422,7 +2613,7 @@ def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int
         else:
             raise ParentError(f"maintenance fault was accepted: {label}")
 
-    baseline = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    baseline = without_maintenance_section(valid)
     fault("missing maintenance section", baseline, "maintenance benchmark section")
     start = "<!-- benchmark-section:maintenance -->"
     end = "<!-- endbenchmark-section:maintenance -->"
@@ -2627,6 +2818,7 @@ def main() -> int:
     faults += check_assembler_benchmark_fault(parent, child, parent_commit)
     faults += check_runtime_arms(parent, child, parent_commit)
     faults += check_maintenance_arms(parent, child, parent_commit)
+    faults += check_scratch_independence(parent, parent_commit)
     check_benchmark(parent, child)
     faults += check_output_parity(
         parent, parent_compiler, COMPILER, child=child, parent_asm=parent_asm, child_asm=ASM
