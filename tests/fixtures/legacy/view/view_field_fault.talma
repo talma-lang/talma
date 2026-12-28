@@ -1,0 +1,9 @@
+; V9 fault observable fixture: reads n only, drops outer W.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data W (Mk (n i64) (v StringView)))
+(defn main () i32
+  (let s "abc"
+    (let w (mk 7 (stringSlice s 1 2))
+      (let n (mkN w)
+        (if (icmpEq n 7) (exit 0) (exit 1))))))

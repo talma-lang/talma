@@ -1,0 +1,16 @@
+; V9 StringView in a user data type field.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data W (Mk (n i64) (v StringView)))
+(defn main () i32
+  (let s "abc"
+    (let w (mk 7 (stringSlice s 1 2))
+      (let sv (mkV w)
+        (let n (mkN w)
+          (let l (viewLen sv)
+            (let b (viewByte sv 0)
+              (let ok1 (icmpEq n 7)
+                (let ok2 (icmpEq l 2)
+                  (let ok3 (icmpEq b 98)
+                    (let ok (iand ok1 (iand ok2 ok3))
+                      (if ok (exit 0) (exit 1)))))))))))))

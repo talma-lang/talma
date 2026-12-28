@@ -14,10 +14,17 @@ import tarfile
 import tempfile
 
 from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
-from structural import StructuralError, check_ledger_text, ledger_rows
+from structural import StructuralError, check_benchmark_text, check_ledger_text, ledger_rows
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-parent-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
+positive_count = 0
+
+
+def positive() -> None:
+    global positive_count
+    positive_count += 1
+
 
 WORKLOAD_SIZES = {
     "literal_search": (16_000_000, 64_000_000, 256_000_000),
@@ -120,6 +127,11 @@ def fixed_point_matches(a: bytes, b: bytes, c: bytes, seed: bytes) -> bool:
     return a == b == c == seed
 
 
+def require_fixed_point(a: bytes, b: bytes, c: bytes, seed: bytes) -> None:
+    if not fixed_point_matches(a, b, c, seed):
+        raise ParentError("fixed point does not satisfy clif_A == clif_B == clif_C == current/frozen.clif")
+
+
 def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_compiler: Path) -> int:
     a = SCRATCH / "clif_A.clif"
     b = SCRATCH / "clif_B.clif"
@@ -128,9 +140,9 @@ def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_co
     self_emit(child_compiler, child / "src" / "compiler.talma", child / "lib", b)
     self_emit(child_compiler, child / "src" / "compiler.talma", child / "lib", c)
     seed = (child / "frozen.clif").read_bytes()
-    if not fixed_point_matches(a.read_bytes(), b.read_bytes(), c.read_bytes(), seed):
-        raise ParentError("fixed point does not satisfy clif_A == clif_B == clif_C == current/frozen.clif")
+    require_fixed_point(a.read_bytes(), b.read_bytes(), c.read_bytes(), seed)
     print(f"parent fixed point: clif_A == clif_B == clif_C == current/frozen.clif; sha256={digest(seed)}")
+    positive()
 
     # Execute a compiler built from a mutated scratch seed. A build failure or a
     # non-fixed-point result rejects the mutation; an accepted fixed point fails.
@@ -195,8 +207,10 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
     child_run = run_binary(child_bin)
     require_same_output(parent_run, child_run, "fixed probe")
     print(f"parent output parity: fixed probe sha256={digest(parent_run.stdout)}")
+    positive()
 
     literal_reference = None
+    literal_reference_run = None
     for name, sizes in WORKLOAD_SIZES.items():
         source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
         tree_paths = {}
@@ -213,8 +227,10 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
             child_run = run_binary(child_bin, args)
             require_same_output(parent_run, child_run, f"{name} size {size}")
             print(f"parent output parity: {name} size={size} sha256={digest(parent_run.stdout)}")
+            positive()
             if name == "literal_search" and size == sizes[0]:
                 literal_reference = child_run.stdout
+                literal_reference_run = child_run
 
     # The mutation must compile, link, and execute with a different stdout. A
     # compile failure is not counted as proof of an output-mutation fault arm.
@@ -230,7 +246,13 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
     size = WORKLOAD_SIZES["literal_search"][0]
     fault_run = run_binary(fault_bin, [str(size)])
     require_ok(fault_run, "run mutated workload")
-    if literal_reference is None or fault_run.stdout == literal_reference:
+    if literal_reference_run is None or literal_reference is None:
+        raise ParentError("literal_search reference run was not retained")
+    try:
+        require_same_output(literal_reference_run, fault_run, "literal_search output mutation")
+    except ParentError:
+        pass
+    else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
     return 1
@@ -308,11 +330,13 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, runner:
         same = benchmark_path(parent, child) == "identity"
     if same and runner is None:
         print("compiler benchmark: source and seed are identical to the parent; no benchmark run")
+        positive()
         return None
     output = SCRATCH / "compiler-benchmark.md" if runner is not None else ROOT / "BENCHMARKS.md"
     proc = run_command(benchmark_command(parent, child, output, runner))
     require_ok(proc, "immediate-parent compiler benchmark")
     text = output.read_text(encoding="utf-8")
+    check_benchmark_text(text)
     matches = re.findall(r"^\| self-compile median wall time \(s\) \| ([0-9.]+) \| ([0-9.]+) \|", text, re.M)
     if not matches:
         raise ParentError("benchmark result has no parent/child self-compile median row")
@@ -324,12 +348,21 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, runner:
 
 
 def make_fake_benchmark_runner(path: Path, log: Path, parent_time: float, child_time: float) -> None:
+    root_text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    start = "<!-- benchmark-section:compiler -->"
+    end = "<!-- endbenchmark-section:compiler -->"
+    before, rest = root_text.split(start, 1)
+    _, after = rest.split(end, 1)
     record = (
-        "# Talma benchmarks\n\n## Compiler\n\n"
+        start + "\n## Compiler\n\n"
+        "| item | value |\n|---|---|\n"
+        "| seed | current/frozen.clif (sha256 e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641) |\n\n"
         "| metric | parent | child | delta | relative |\n"
         "|---|---:|---:|---:|---:|\n"
         f"| self-compile median wall time (s) | {parent_time:.6f} | {child_time:.6f} | 0.000000 | +0.00% |\n"
+        + end
     )
+    complete = before + record + after
     script = """#!/usr/bin/env python3
 import pathlib
 import sys
@@ -337,7 +370,7 @@ args = sys.argv[1:]
 pathlib.Path(%r).write_text(" ".join(args) + "\\n", encoding="utf-8")
 out = pathlib.Path(args[args.index("--out") + 1])
 out.write_text(%r, encoding="utf-8")
-""" % (str(log), record)
+""" % (str(log), complete)
     path.write_text(script, encoding="utf-8")
     path.chmod(0o755)
 
@@ -356,6 +389,7 @@ def check_benchmark_fault(parent: Path, child: Path) -> int:
     runner = SCRATCH / "fake-benchmark-runner"
     make_fake_benchmark_runner(runner, log, 2.0, 1.0)
     check_benchmark(parent_copy, child_copy, same=False, runner=runner)
+    positive()
     args = log.read_text(encoding="utf-8")
     expected = {
         "--parent-src": parent_copy / "src" / "compiler.talma",
@@ -383,17 +417,76 @@ def check_benchmark_fault(parent: Path, child: Path) -> int:
     return 1
 
 
+def assertion_probe(module_name: str, kind: str) -> subprocess.CompletedProcess[bytes]:
+    if kind == "fixed-point":
+        call = "module.require_fixed_point(b'a', b'b', b'c', b'seed')"
+    else:
+        call = (
+            "a = module.subprocess.CompletedProcess(['x'], 0, b'a', b'')\n"
+            "b = module.subprocess.CompletedProcess(['x'], 0, b'b', b'')\n"
+            "module.require_same_output(a, b, 'assertion probe')"
+        )
+    code = f"""import importlib
+import sys
+sys.path.insert(0, {str(SCRATCH)!r})
+sys.path.insert(0, {str(ROOT / 'tests')!r})
+module = importlib.import_module({module_name!r})
+try:
+{chr(10).join('    ' + line for line in call.splitlines())}
+except module.ParentError:
+    print('ASSERTION_REJECTED')
+    raise SystemExit(0)
+print('ASSERTION_ACCEPTED')
+raise SystemExit(1)
+"""
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return run_command(["python3", "-c", code], env=env)
+
+
+def check_assertion_faults() -> int:
+    source = Path(__file__).read_text(encoding="utf-8")
+    mutations = {
+        "fixed-point": (
+            "return a == b == c == seed",
+            "return True",
+            "require_fixed_point",
+        ),
+        "output-parity": (
+            "if (parent_run.returncode, parent_run.stdout, parent_run.stderr) != (child_run.returncode, child_run.stdout, child_run.stderr):",
+            "if False:",
+            "require_same_output",
+        ),
+    }
+    for kind, (old, new, _) in mutations.items():
+        if source.count(old) < 1:
+            raise ParentError(f"could not construct {kind} assertion mutation")
+        module_name = f"parent_{kind.replace('-', '_')}_mutation"
+        (SCRATCH / f"{module_name}.py").write_text(source.replace(old, new, 1), encoding="utf-8")
+        control = assertion_probe("parent", kind)
+        if control.returncode != 0 or b"ASSERTION_REJECTED" not in control.stdout:
+            raise ParentError(f"unmutated {kind} assertion did not reject the probe")
+        positive()
+        mutated = assertion_probe(module_name, kind)
+        if mutated.returncode == 0 or b"ASSERTION_ACCEPTED" not in mutated.stdout:
+            raise ParentError(f"mutated {kind} assertion did not produce a failing gate probe")
+        print(f"parent assertion fault: mutated {kind} assertion was rejected by the gate probe")
+    return len(mutations)
+
+
 def main() -> int:
     check_ledger_text((ROOT / "TIERS.md").read_text(encoding="utf-8"))
     parent_commit = parent_from_ledger()
     ref = main_ref()
     check_parent_commit(parent_commit, ref)
+    positive()
     parent = materialize_parent(parent_commit)
     child = ROOT / "current"
     parent_compiler = build_compiler(parent / "frozen.clif", "parent-compiler")
     if not COMPILER.is_file():
         raise ParentError(f"child compiler is missing: {COMPILER}")
     faults = check_fixed_point(parent, child, parent_compiler, COMPILER)
+    faults += check_assertion_faults()
     faults += check_identity_fault(parent, child)
     faults += check_parent_fault(ref)
     faults += check_benchmark_fault(parent, child)
@@ -401,7 +494,9 @@ def main() -> int:
     faults += check_output_parity(parent, parent_compiler, COMPILER)
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
         handle.write(f"parent {faults}\n")
-    print(f"parent fault arms run: {faults}")
+    with (SCRATCH / "positive-counts").open("a", encoding="utf-8") as handle:
+        handle.write(f"parent {positive_count}\n")
+    print(f"parent arms run: {positive_count} positive, {faults} fault")
     return 0
 
 

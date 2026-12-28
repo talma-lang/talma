@@ -1,0 +1,20 @@
+; V5 view-of-view: child matches direct slice, nested empty, overlap,
+; parent dropped while child live.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abcde"
+    (let w (let v (stringSlice s 1 3) (viewSlice v 1 1))
+      (let d (stringSlice s 2 1)
+        (let v1 (stringSlice s 1 3)
+          (let o (viewSlice v1 0 2)
+            (let e (viewSlice v1 3 0)
+              (let ok1 (icmpEq (viewLen w) 1)
+                (let ok2 (icmpEq (viewLen d) 1)
+                  (let ok3 (icmpEq (viewByte w 0) 99)
+                    (let ok4 (icmpEq (viewByte d 0) 99)
+                      (let ok5 (icmpEq (viewLen o) 2)
+                        (let ok6 (icmpEq (viewLen e) 0)
+                          (let ok7 (icmpEq (viewByte o 0) 98)
+                            (let ok8 (icmpEq (viewByte o 1) 99)
+                              (let ok (iand ok1 (iand ok2 (iand ok3 (iand ok4 (iand ok5 (iand ok6 (iand ok7 ok8)))))))
+                                (if ok (exit 0) (exit 1))))))))))))))))))

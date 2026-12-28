@@ -1,0 +1,6 @@
+; U11 pure validation/scalarLen/encode fixture: zero allocations (static out buffer).
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "é")
+(bytes out "XXXXXXXX")
+(defn main () i32
+  (if (iand (icmpEq (bytesValid (addrOf raw) 2) 1) (iand (icmpEq (utf8ScalarLen 233) 2) (iand (icmpEq (utf8Encode 233 (addrOf out)) 2) (iand (icmpEq (iand (loadI8 (addrOf out)) 255) 195) (icmpEq (iand (loadI8 (iadd (addrOf out) 1)) 255) 169))))) (exit 0) (exit 1)))

@@ -1,0 +1,16 @@
+; V6 no-copy: view construction allocates 40 bytes independent of n.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn fillGo ((p ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let _ (storeI8 (iand (iadd (imul i 37) 11) 255) (iadd p i))
+      (fillGo p n (iadd i 1)))))
+(defn main () i32
+  (let n 16
+    (let base (malloc n)
+      (let _ (fillGo base n 0)
+        (let s (stringCopy base n)
+          (let v (stringSlice s 1 (isub n 2))
+            (let w (viewSlice v 1 (isub (isub n 2) 2))
+              (let b (viewByte w 0)
+                (if (icmpGe b 0) (exit 0) (exit 1))))))))))

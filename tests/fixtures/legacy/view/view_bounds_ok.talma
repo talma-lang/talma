@@ -1,0 +1,15 @@
+; V3 valid full, empty-start, empty-end views.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abc"
+    (let v0 (stringSlice s 0 3)
+      (let v1 (stringSlice s 0 0)
+        (let v2 (stringSlice s 3 0)
+          (let a (viewLen v0)
+            (let b (viewLen v1)
+              (let c (viewLen v2)
+                (let ok1 (icmpEq a 3)
+                  (let ok2 (icmpEq b 0)
+                    (let ok3 (icmpEq c 0)
+                      (let ok (iand ok1 (iand ok2 ok3))
+                        (if ok (exit 0) (exit 1))))))))))))))

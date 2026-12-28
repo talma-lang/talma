@@ -19,6 +19,7 @@ HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export TALMA_WORKLOAD_ROOT="$ROOT"
 export TALMA_WORKLOAD_SCRIPT="$HERE"
+export PYTHONDONTWRITEBYTECODE=1
 exec python3 - "$@" <<'PY'
 import argparse
 import hashlib

@@ -5,6 +5,7 @@
 # hosts and never falls back to another target.
 
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 ASM="$ROOT/assembler/target/release/talma_assembler"

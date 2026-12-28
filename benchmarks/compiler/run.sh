@@ -17,6 +17,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export TALMA_REPO_ROOT="$ROOT"
+export PYTHONDONTWRITEBYTECODE=1
 exec python3 - "$@" <<'PY'
 import argparse
 import hashlib
@@ -617,7 +618,7 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
 
     lines = []
     add = lines.append
-    add("# Compiler-performance baseline")
+    add("## Compiler")
     add("")
     add("## Summary")
     add("")

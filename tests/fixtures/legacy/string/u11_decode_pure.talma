@@ -1,0 +1,6 @@
+; U11 decode fixture: only the String literal cell allocates (24+3), decode adds none.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "Aé"
+  (let ok (iand (icmpEq (stringValid s) 1) (iand (icmpEq (utf8DecodeAt s 0) 521) (icmpEq (utf8DecodeAt s 1) 1866)))
+  (if ok (exit 0) (exit 1)))))

@@ -1,0 +1,17 @@
+; V8 overlapping views read-only; both valid in any drop order.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let ok (let s "abcde"
+            (let v1 (stringSlice s 0 4)
+              (let v2 (stringSlice s 2 2)
+                (let a (viewByte v1 2)
+                  (let b (viewByte v2 0)
+                    (let c (viewLen v1)
+                      (let d (viewLen v2)
+                        (let ok1 (icmpEq a 99)
+                          (let ok2 (icmpEq b 99)
+                            (let ok3 (icmpEq c 4)
+                              (let ok4 (icmpEq d 2)
+                                (iand ok1 (iand ok2 (iand ok3 ok4))))))))))))))
+    (if ok (exit 0) (exit 1))))

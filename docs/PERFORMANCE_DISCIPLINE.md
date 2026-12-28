@@ -27,7 +27,23 @@ child-below-parent self-compile median assertion when source or seed changes;
 there is no regression margin or waiver. No unproven performance, memory-safety,
 bounded-memory, ownership, or reusable-process cleanup claim is made. Every
 retained behavioral check has a positive arm and a fire-on-fault arm. The gate
-reports the number of fault arms and fails if one is accepted.
+reports positive and fault arms separately and fails if one is accepted.
+
+## Layout policy
+
+`tests/layout_policy.json` records the reset mechanism and its validation
+schema. The mechanism order is padding-function insertion, function-order
+permutation, then link or alignment variation. A later mechanism is considered
+only after the previous one fails in scratch. Official files are not modified,
+and output and instruction byte identity are required. The minimum controlled
+address shift is 64 bytes; it is a controlled-address-shift falsifier, not a
+timing target.
+
+The reset uses `copy-identity` and needs no live evidence file. A future
+`numeric` record requires `tests/layout_evidence.json` with exactly the ten
+fields in the validator. Waiver, normalization, a timing threshold, and a CI
+timing assertion are disabled. The validator checks structured data only; it
+does not parse documentation phrases.
 
 The four required properties are memory safety, bounded memory, clean public
 ownership, and reusable-process cleanup. Process exit cannot hide retained

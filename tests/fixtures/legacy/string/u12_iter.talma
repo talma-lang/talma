@@ -1,0 +1,13 @@
+; U12 clean iteration fixture for valgrind: literal dropped before exit.
+(extern "exit" ((code i32)) noreturn)
+(defn iterGo ((s String) (i i64) (len i64) (cnt i64) (sum i64)) i64
+  (if (icmpGe i len)
+      (iadd (imul cnt 1000000) sum)
+      (let packed (utf8DecodeAt s i)
+        (if (icmpLt packed 0)
+            -1
+            (iterGo s (iadd i (iand packed 7)) len
+                    (iadd cnt 1) (iadd sum (ishr packed 3)))))))
+(defn main () i32
+  (let r (let s "Aé€😀" (iterGo s 0 (stringLen s) 0 0))
+    (if (icmpEq r 4137174) (exit 0) (exit 1))))

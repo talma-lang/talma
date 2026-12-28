@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "record_mode": "copy-identity",
+  "selected_method": "padding-function insertion",
+  "mechanisms_in_order": [
+    "padding-function insertion",
+    "function-order permutation",
+    "link or alignment variation"
+  ],
+  "mechanisms_only_after_previous_fails": true,
+  "scratch_only": true,
+  "may_modify_official_files": false,
+  "require_output_byte_identity": true,
+  "require_instruction_byte_identity": true,
+  "min_controlled_address_shift_bytes": 64,
+  "waiver": false,
+  "normalization": false,
+  "timing_threshold": null,
+  "ci_timing_assertion": false
+}

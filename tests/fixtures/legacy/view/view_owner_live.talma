@@ -1,0 +1,12 @@
+; V7 string binding dropped while view live; view reads unpoisoned bytes.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let v (let s "abc" (stringSlice s 1 2))
+    (let l (viewLen v)
+      (let b0 (viewByte v 0)
+        (let b1 (viewByte v 1)
+          (let ok1 (icmpEq l 2)
+            (let ok2 (icmpEq b0 98)
+              (let ok3 (icmpEq b1 99)
+                (let ok (iand ok1 (iand ok2 ok3))
+                  (if ok (exit 0) (exit 1)))))))))))

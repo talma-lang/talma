@@ -1,0 +1,8 @@
+; U3 stringCopyValid invalid UTF-8 traps exit 137 before allocating/copying String.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn main () i32
+  (let buf (malloc 2)
+    (let _ (storeI8 192 (iadd buf 0))
+      (let _ (storeI8 175 (iadd buf 1))
+        (stringCopyValid buf 2)))))

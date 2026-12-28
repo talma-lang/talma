@@ -1,0 +1,6 @@
+; U3 stringCopyValid empty: one String cell 24 bytes, len 0.
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "A")
+(defn main () i32
+  (let n (let s (stringCopyValid (addrOf raw) 0) (stringLen s))
+    (if (icmpEq n 0) (exit 0) (exit 1))))

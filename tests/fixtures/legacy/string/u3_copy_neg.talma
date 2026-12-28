@@ -1,0 +1,3 @@
+; U3 stringCopyValid negative length traps exit 136 before validation/allocation.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32 (stringCopyValid 1 -1))

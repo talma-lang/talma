@@ -1,0 +1,41 @@
+; U5 caller-driven scalar iteration over String and StringView.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(defn iterGo ((s String) (i i64) (len i64) (cnt i64) (sum i64)) i64
+  (if (icmpGe i len)
+      (iadd (imul cnt 1000000) sum)
+      (let packed (utf8DecodeAt s i)
+        (if (icmpLt packed 0)
+            -1
+            (iterGo s (iadd i (iand packed 7)) len
+                    (iadd cnt 1) (iadd sum (ishr packed 3)))))))
+(defn iterViewGo ((v StringView) (i i64) (len i64) (cnt i64) (sum i64)) i64
+  (if (icmpGe i len)
+      (iadd (imul cnt 1000000) sum)
+      (let packed (viewDecodeAt v i)
+        (if (icmpLt packed 0)
+            -1
+            (iterViewGo v (iadd i (iand packed 7)) len
+                        (iadd cnt 1) (iadd sum (ishr packed 3)))))))
+(defn main () i32
+  (let s "Aé€😀"
+    (let r (iterGo s 0 (stringLen s) 0 0)
+      (let v (stringSlice "Aé" 0 3)
+        (let rv (iterViewGo v 0 (viewLen v) 0 0)
+          (let sv (stringSlice "éA" 1 2)
+            (let rs (iterViewGo sv 0 (viewLen sv) 0 0)
+              (let tv (stringSlice "Aé" 0 2)
+                (let rt (iterViewGo tv 0 (viewLen tv) 0 0)
+                  (let bb (malloc 2)
+                    (let _ (storeI8 192 (iadd bb 0))
+                      (let _ (storeI8 175 (iadd bb 1))
+                        (let bs (stringCopy bb 2)
+                          (let _ (free bb)
+                            (let ri (iterGo bs 0 2 0 0)
+                              (let ok (iand (icmpEq r 4137174)
+                                        (iand (icmpEq rv 2000298)
+                                        (iand (icmpEq rs -1)
+                                        (iand (icmpEq rt -1)
+                                              (icmpEq ri -1)))))
+                                (if ok (exit 0) (exit 1))))))))))))))))))

@@ -3,6 +3,7 @@
 # pin, opt-level override, verifier error format, and rejection fault arms.
 
 set -u
+export PYTHONDONTWRITEBYTECODE=1
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ASM="$ROOT/assembler/target/release/talma_assembler"

@@ -1,0 +1,3 @@
+; V11 view-only program: uses View names with no String/builtin identifier.
+(defn f ((v StringView)) i64 (iadd (viewLen v) (viewByte v 0)))
+(defn main () i32 (exit 0))

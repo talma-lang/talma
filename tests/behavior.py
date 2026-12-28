@@ -47,6 +47,14 @@ class BehaviorError(RuntimeError):
     pass
 
 
+positive_count = 0
+
+
+def positive() -> None:
+    global positive_count
+    positive_count += 1
+
+
 def include_args(lib: Path | None = None) -> list[str]:
     roots = [lib or ROOT / "current" / "lib", ROOT / "stdlib" / "lib", ROOT / "collections" / "lib", ROOT / "arcs" / "prereqs" / "lib"]
     return [part for root in roots for part in ("-I", str(root))]
@@ -110,6 +118,7 @@ def check_current_fixtures() -> int:
         proc = run_binary(binary)
         if proc.returncode != 0 or digest(proc.stdout) != expected:
             raise BehaviorError(f"positive fixture {name}: rc={proc.returncode} stdout={digest(proc.stdout)} expected={expected}")
+        positive()
         mutated = fault_source(source, name)
         try:
             _, fault_binary = compile_source(mutated, f"fault-{name}")
@@ -208,6 +217,7 @@ def check_modules() -> int:
         proc = run_binary(binary)
         if proc.returncode != 0 or digest(proc.stdout) != expected:
             raise BehaviorError(f"module positive {name}: rc={proc.returncode} stdout={digest(proc.stdout)}")
+        positive()
         fault_path = fault_modules / relative
         data = fault_path.read_bytes()
         changed = data.replace(b"(defn main", b"(defn main_fault", 1)
@@ -229,10 +239,11 @@ def check_modules() -> int:
     for relative, needle in sorted(module_negative().items()):
         source = MODULES / relative
         expect_compile_error(source, needle)
+        faults += 1
         try:
             expect_compile_error(MODULES / "basic_root.talma", needle)
         except BehaviorError:
-            faults += 1
+            pass
         else:
             raise BehaviorError(f"negative control was accepted for {relative}")
 
@@ -240,6 +251,7 @@ def check_modules() -> int:
     clif, _ = compile_source(root_no_main, "module-root-no-main", link=False)
     if b"function %main(" in clif.read_bytes():
         raise BehaviorError("root without main emitted a main symbol")
+    positive()
     fault_root = SCRATCH / "root-no-main-fault.talma"
     fault_root.write_bytes(root_no_main.read_bytes() + b"\n(defn main () i32 0)\n")
     fault_clif, _ = compile_source(fault_root, "module-root-no-main-fault", link=False)
@@ -250,10 +262,11 @@ def check_modules() -> int:
     good_stdin = run_command([str(COMPILER)], input_data=(MODULES / "stdin_repr.talma").read_bytes())
     if good_stdin.returncode != 0 or not good_stdin.stdout:
         raise BehaviorError("stdin positive fixture failed")
+    positive()
     bad_stdin = run_command([str(COMPILER)], input_data=(MODULES / "err_stdin_use.talma").read_bytes())
     if bad_stdin.returncode == 0 or b"use requires a file root" not in bad_stdin.stderr:
         raise BehaviorError("stdin use rejection failed")
-    faults += 2
+    faults += 1
     for args in (["--bad"], ["--"], ["-I"], [str(MODULES / "basic_root.talma"), str(MODULES / "basic_root.talma")]):
         proc = run_command([str(COMPILER), *args], input_data=b"")
         if proc.returncode == 0:
@@ -290,6 +303,7 @@ def check_multi_compile() -> int:
     produced = [cycles / "cycle_0.clif", cycles / "cycle_1.clif"]
     if any(not path.is_file() or path.read_bytes() != direct for path in produced):
         raise BehaviorError("multi-compile cycle output differs from the production compiler")
+    positive()
 
     fault_mark = SCRATCH / "multi-mark-fault.c"
     mark_bytes = mark_source.read_bytes()
@@ -312,12 +326,13 @@ def check_benchmark_policy() -> int:
     require_ok(proc, "compiler benchmark check-only arm")
     if output.exists():
         raise BehaviorError("check-only benchmark wrote a result record")
+    positive()
     missing = SCRATCH / "missing-benchmark-seed.clif"
     fault = run_command([*command[:-2], "--seed", str(missing), "--out", str(output)])
     if fault.returncode == 0 or b"missing seed" not in fault.stderr:
         raise BehaviorError("benchmark missing-input fault was accepted")
     print("benchmark check: no-timing/no-record positive and missing-input fault arms ok")
-    return 2
+    return 1
 
 
 def check_build_driver() -> int:
@@ -330,7 +345,8 @@ def check_build_driver() -> int:
     run = run_binary(output)
     if run.returncode != 0 or digest(run.stdout) != EXPECTED[source.name]:
         raise BehaviorError("talma_build positive output differs")
-    faults = 1
+    positive()
+    faults = 0
     bad_args = [
         ["--bad", str(source)],
         [str(source), str(source)],
@@ -351,6 +367,7 @@ def check_workloads() -> int:
     proc = run_command(["bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"), "--check", "--out", str(positive_out)])
     require_ok(proc, "workload output parity")
     print(proc.stdout.decode("utf-8", "replace"), end="")
+    positive()
 
     fault_root = SCRATCH / "workloads-fault"
     shutil.copytree(ROOT / "benchmarks" / "workloads", fault_root)
@@ -382,7 +399,9 @@ def main() -> int:
     count_file = SCRATCH / "fault-counts"
     with count_file.open("a", encoding="utf-8") as handle:
         handle.write(f"behavior {faults}\n")
-    print(f"behavior fault arms run: {faults}")
+    with (SCRATCH / "positive-counts").open("a", encoding="utf-8") as handle:
+        handle.write(f"behavior {positive_count}\n")
+    print(f"behavior arms run: {positive_count} positive, {faults} fault")
     return 0
 
 

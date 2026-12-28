@@ -1,0 +1,14 @@
+; V10 let-bound views dropped; returned view moves once.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn makeV ((s String)) StringView (stringSlice s 1 2))
+(defn main () i32
+  (let ok (let s "abc"
+            (let v (makeV s)
+              (let w (viewSlice v 0 1)
+                (let l1 (viewLen w)
+                  (let b1 (viewByte w 0)
+                    (let ok1 (icmpEq l1 1)
+                      (let ok2 (icmpEq b1 98)
+                        (iand ok1 ok2))))))))
+    (if ok (exit 0) (exit 1))))

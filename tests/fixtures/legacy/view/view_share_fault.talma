@@ -1,0 +1,9 @@
+; V7 fault arm: missing share inc, two decs drive view rc to -1 -> exit 135.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn rawV ((v StringView)) i64 v)
+(defn main () i32
+  (let p (rawV (stringSlice "abc" 0 1))
+    (let _ (talmaDecRc p)
+      (let _ (talmaDecRc p)
+        (exit 0)))))

@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import json
+import math
 import os
 from pathlib import Path
 import re
@@ -11,15 +14,137 @@ import subprocess
 import sys
 import tempfile
 
+from benchmark_summary import validate_section
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-structural-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^(?:HEAD|[0-9a-f]{40})$")
+FULL_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+MECHANISMS = [
+    "padding-function insertion",
+    "function-order permutation",
+    "link or alignment variation",
+]
+EVIDENCE_KEYS = [
+    "layout_method",
+    "layout_address_shift_bytes",
+    "layout_variants",
+    "layout_output_equality",
+    "layout_instructions_note",
+    "layout_wall_spread_percent",
+    "layout_cycles_spread_percent",
+    "layout_seed_delta_bytes",
+    "layout_text_delta_bytes",
+    "layout_instrument_limits",
+]
+POLICY_KEYS = {
+    "schema", "record_mode", "selected_method", "mechanisms_in_order",
+    "mechanisms_only_after_previous_fails", "scratch_only",
+    "may_modify_official_files", "require_output_byte_identity",
+    "require_instruction_byte_identity", "min_controlled_address_shift_bytes",
+    "waiver", "normalization", "timing_threshold", "ci_timing_assertion",
+}
 
 
 class StructuralError(RuntimeError):
     pass
+
+
+positive_count = 0
+
+
+def positive() -> None:
+    global positive_count
+    positive_count += 1
+
+
+def _boolean(value, label: str) -> bool:
+    if type(value) is not bool:
+        raise StructuralError(f"layout policy {label} must be boolean")
+    return value
+
+
+def _integer(value, label: str) -> int:
+    if type(value) is not int:
+        raise StructuralError(f"layout policy {label} must be an integer")
+    return value
+
+
+def _number(value, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise StructuralError(f"layout evidence {label} must be a finite number")
+    return float(value)
+
+
+def validate_layout_policy(policy: dict, evidence: dict | None = None) -> None:
+    if not isinstance(policy, dict) or set(policy) != POLICY_KEYS:
+        raise StructuralError("layout policy keys do not match schema 1")
+    if _integer(policy["schema"], "schema") != 1:
+        raise StructuralError("layout policy schema must be 1")
+    if policy["record_mode"] not in ("copy-identity", "numeric"):
+        raise StructuralError("layout policy record_mode is invalid")
+    if policy["mechanisms_in_order"] != MECHANISMS:
+        raise StructuralError("layout mechanisms are missing, reordered, or duplicated")
+    if policy["selected_method"] not in MECHANISMS:
+        raise StructuralError("layout selected method is not in the mechanism order")
+    if policy["record_mode"] == "copy-identity" and policy["selected_method"] != MECHANISMS[0]:
+        raise StructuralError("copy-identity reset must select padding-function insertion")
+    for key in (
+        "mechanisms_only_after_previous_fails", "scratch_only",
+        "require_output_byte_identity", "require_instruction_byte_identity",
+    ):
+        if not _boolean(policy[key], key):
+            raise StructuralError(f"layout policy {key} must be true")
+    if _boolean(policy["may_modify_official_files"], "may_modify_official_files"):
+        raise StructuralError("layout policy may modify official files")
+    if _integer(policy["min_controlled_address_shift_bytes"], "minimum address shift") < 64:
+        raise StructuralError("controlled address shift is below 64 bytes")
+    for key in ("waiver", "normalization", "ci_timing_assertion"):
+        if _boolean(policy[key], key):
+            raise StructuralError(f"layout policy {key} must be false")
+    if policy["timing_threshold"] is not None:
+        raise StructuralError("layout policy must not contain a timing threshold")
+    if policy["record_mode"] == "numeric" and evidence is None:
+        raise StructuralError("numeric layout record mode requires evidence")
+    if evidence is not None:
+        validate_layout_evidence(evidence, policy)
+
+
+def validate_layout_evidence(evidence: dict, policy: dict) -> None:
+    if not isinstance(evidence, dict) or list(evidence) != EVIDENCE_KEYS:
+        raise StructuralError("layout evidence must contain exactly the ten schema fields in order")
+    variants = _integer(evidence["layout_variants"], "layout_variants")
+    mechanisms = policy["mechanisms_in_order"]
+    if not 1 <= variants <= len(mechanisms):
+        raise StructuralError("layout_variants is outside the mechanism range")
+    if evidence["layout_method"] != mechanisms[variants - 1]:
+        raise StructuralError("layout method is inconsistent with layout_variants")
+    if _integer(evidence["layout_address_shift_bytes"], "layout_address_shift_bytes") < 64:
+        raise StructuralError("evidence address shift is below 64 bytes")
+    if evidence["layout_output_equality"] is not True:
+        raise StructuralError("layout output equality must be true")
+    for key in ("layout_wall_spread_percent", "layout_cycles_spread_percent"):
+        if _number(evidence[key], key) < 0:
+            raise StructuralError(f"{key} cannot be negative")
+    for key in ("layout_seed_delta_bytes", "layout_text_delta_bytes"):
+        _integer(evidence[key], key)
+    for key in ("layout_instructions_note", "layout_instrument_limits"):
+        if not isinstance(evidence[key], str) or not evidence[key].strip():
+            raise StructuralError(f"{key} must be a nonempty string")
+
+
+def check_layout_policy(root: Path = ROOT, policy: dict | None = None, evidence: dict | None = None) -> dict:
+    if policy is None:
+        policy = json.loads((root / "tests" / "layout_policy.json").read_text(encoding="utf-8"))
+    if evidence is None and isinstance(policy, dict) and policy.get("record_mode") == "numeric":
+        evidence_path = root / "tests" / "layout_evidence.json"
+        if not evidence_path.is_file():
+            raise StructuralError("numeric layout record requires tests/layout_evidence.json")
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    validate_layout_policy(policy, evidence)
+    return policy
 
 
 def current_files(root: Path = ROOT) -> set[str]:
@@ -90,6 +215,13 @@ def check_ledger_text(text: str, root: Path = ROOT) -> list[str]:
             raise StructuralError("ledger seed size or hash is malformed")
         if any(not field for field in row):
             raise StructuralError("ledger row has an empty required field")
+    # A later row names the immediately preceding full commit as its parent.
+    # The first row is the reset boundary and is checked for ancestry by parent.py.
+    for previous, row in zip(rows, rows[1:]):
+        if not FULL_COMMIT.fullmatch(previous[1]):
+            raise StructuralError("a row after an open HEAD row cannot have a full parent")
+        if row[2] != previous[1]:
+            raise StructuralError("ledger parent does not equal the previous row's full commit")
     # The outcome field describes the tier; commit state selects the row.
     open_rows = [row for row in rows if row[1] == "HEAD"]
     if open_rows:
@@ -116,6 +248,16 @@ def check_benchmark_text(text: str) -> None:
     for heading in ("# Talma benchmarks", "## Compiler", "## Workloads"):
         if heading not in lines:
             raise StructuralError(f"benchmark record missing heading: {heading}")
+    for section in ("compiler", "workloads"):
+        start = f"<!-- benchmark-section:{section} -->"
+        end = f"<!-- endbenchmark-section:{section} -->"
+        if start not in text or end not in text:
+            raise StructuralError(f"benchmark record missing marked {section} section")
+        body = text.split(start, 1)[1].split(end, 1)[0]
+        try:
+            validate_section(section, body)
+        except ValueError as exc:
+            raise StructuralError(str(exc)) from exc
     rows = [line for line in lines if line.startswith("|")]
     if not any("seed" in row and "sha256" in row for row in rows):
         raise StructuralError("benchmark seed row is missing")
@@ -208,83 +350,183 @@ def expect_fault(label: str, function, *args) -> int:
     raise StructuralError(f"fault arm accepted: {label}")
 
 
+def render_ledger(rows: list[list[str]]) -> str:
+    text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
+    prefix = text.split("| reset | HEAD |", 1)[0]
+    return prefix + "".join("| " + " | ".join(row) + " |\n" for row in rows)
+
+
+def ledger_row(template: list[str], tier: str, commit: str, parent: str) -> list[str]:
+    row = template.copy()
+    row[0], row[1], row[2] = tier, commit, parent
+    return row
+
+
+def valid_layout_evidence(policy: dict) -> dict:
+    return {
+        "layout_method": policy["selected_method"],
+        "layout_address_shift_bytes": policy["min_controlled_address_shift_bytes"],
+        "layout_variants": 1,
+        "layout_output_equality": True,
+        "layout_instructions_note": "synthetic schema arm; no live measurement is claimed",
+        "layout_wall_spread_percent": 0.0,
+        "layout_cycles_spread_percent": 0.0,
+        "layout_seed_delta_bytes": 0,
+        "layout_text_delta_bytes": 0,
+        "layout_instrument_limits": "synthetic validator input only",
+    }
+
+
+def check_benchmark_summary_arms() -> int:
+    from benchmark_summary import write_section
+
+    positive_path = SCRATCH / "benchmark-summary-positive.md"
+    body = "## Compiler\n\n| metric | value |\n|---|---|\n| median | 1.0 |\n"
+    write_section(positive_path, "compiler", body)
+    if "## Compiler" not in positive_path.read_text(encoding="utf-8"):
+        raise StructuralError("benchmark summary positive arm did not write Compiler")
+    positive()
+    faults = 0
+    faults += expect_fault(
+        "benchmark summary heading",
+        write_section,
+        SCRATCH / "benchmark-summary-heading.md",
+        "compiler",
+        "## Wrong heading\n\n| metric | value |\n|---|---|\n| median | 1.0 |\n",
+    )
+    faults += expect_fault(
+        "benchmark summary row",
+        write_section,
+        SCRATCH / "benchmark-summary-row.md",
+        "compiler",
+        "## Compiler\n\n| metric | value |\n|---|---|\n| broken |\n",
+    )
+    return faults
+
+
 def main() -> int:
     check_layout()
+    positive()
+    check_layout_policy()
+    positive()
     row = check_ledger()
+    positive()
     check_benchmark()
+    positive()
     check_ci()
+    positive()
     check_license()
+    positive()
     check_documents()
+    positive()
 
-    # Outcome is a tier outcome. Selection uses commit state only.
     ledger_text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
-    prior = row.copy()
-    prior[0] = "prior"
-    prior[1] = "1" * 40
-    prior[2] = "2" * 40
-    prior[3] = "1"
-    prior[4] = "0" * 64
-    prior[5] = "historical source record"
-    prior[6] = "historical benchmark record"
-    prior[7] = "prior"
     current_line = "| " + " | ".join(row) + " |"
-    prior_line = "| " + " | ".join(prior) + " |"
+    if current_line not in ledger_text:
+        raise StructuralError("could not locate the reset ledger row")
+    parent = row[2]
+    commit_c, commit_d, commit_e = "1" * 40, "2" * 40, "3" * 40
 
-    future = row.copy()
-    future[0] = "next"
-    future[2] = "3" * 40
-    future[5] = "future source record"
-    future[6] = "future benchmark record"
-    future[7] = "next"
-    future_line = "| " + " | ".join(future) + " |"
-    future_open = ledger_text.replace(current_line, prior_line + "\n" + future_line, 1)
-    if future_open == ledger_text:
-        raise StructuralError("could not construct the future-open ledger positive arm")
-    selected = check_ledger_text(future_open)
-    if selected != future or len(ledger_rows(future_open)) != 2:
-        raise StructuralError("ledger future-open positive arm did not select the HEAD row")
+    # Promoted-only reset, an open child, and three full rows exercise both
+    # selection and the parent-chain rule without changing the live ledger.
+    promoted = ledger_row(row, "reset", commit_c, parent)
+    selected = check_ledger_text(render_ledger([promoted]))
+    if selected != promoted:
+        raise StructuralError("promoted-only reset row was not selected")
+    positive()
+    reset_full = ledger_row(row, "reset", commit_c, parent)
+    next_open = ledger_row(row, "next", "HEAD", commit_c)
+    selected = check_ledger_text(render_ledger([reset_full, next_open]))
+    if selected != next_open:
+        raise StructuralError("open child row was not selected")
+    positive()
+    full_rows = [
+        ledger_row(row, "reset", commit_c, parent),
+        ledger_row(row, "next", commit_d, commit_c),
+        ledger_row(row, "last", commit_e, commit_d),
+    ]
+    selected = check_ledger_text(render_ledger(full_rows))
+    if selected != full_rows[-1]:
+        raise StructuralError("latest full-commit row was not selected")
+    positive()
+    print(f"ledger selection: promoted reset {commit_c}; open child and three-row chain passed")
 
-    merged = future.copy()
-    merged[1] = "4" * 40
-    merged[2] = "5" * 40
-    merged_line = "| " + " | ".join(merged) + " |"
-    post_merge = ledger_text.replace(current_line, prior_line + "\n" + merged_line, 1)
-    if post_merge == ledger_text:
-        raise StructuralError("could not construct the post-merge ledger positive arm")
-    selected = check_ledger_text(post_merge)
-    if selected != merged or len(ledger_rows(post_merge)) != 2:
-        raise StructuralError("ledger post-merge positive arm did not select the latest full-commit row")
-    print(f"ledger selection: future open row {future[0]} commit=HEAD outcome={future[7]} selected")
-    print(f"ledger selection: no-HEAD latest full-commit row {merged[0]} commit={merged[1]} selected")
+    # A synthetic numeric record validates the evidence schema without creating
+    # a live layout_evidence.json for this copy-identity reset.
+    policy = check_layout_policy()
+    numeric_policy = copy.deepcopy(policy)
+    numeric_policy["record_mode"] = "numeric"
+    evidence = valid_layout_evidence(policy)
+    check_layout_policy(ROOT, numeric_policy, evidence)
+    positive()
 
     faults = 0
     faults += expect_fault("current file set", check_layout, ROOT, expected_current_files() | {"current/test/injected.talma"})
     bad_parent = row.copy()
     bad_parent[2] = "HEAD"
-    bad_parent_line = "| " + " | ".join(bad_parent) + " |"
-    bad_ledger = SCRATCH / "TIERS.bad-parent.md"
-    bad_ledger.write_text(ledger_text.replace(current_line, bad_parent_line, 1), encoding="utf-8")
-    faults += expect_fault("ledger parent", check_ledger_text, bad_ledger.read_text(encoding="utf-8"))
-    bad_schema = SCRATCH / "TIERS.bad-schema.md"
-    bad_schema.write_text(ledger_text.replace(current_line, "| reset | HEAD | malformed |", 1), encoding="utf-8")
-    faults += expect_fault("ledger schema", check_ledger_text, bad_schema.read_text(encoding="utf-8"))
-    duplicate_open = SCRATCH / "TIERS.duplicate-open.md"
-    duplicate_open.write_text(ledger_text + "\n" + current_line + "\n", encoding="utf-8")
-    faults += expect_fault("ledger open selection", check_ledger_text, duplicate_open.read_text(encoding="utf-8"))
-    bad_prior = prior.copy()
-    bad_prior[1] = "malformed"
-    bad_prior_line = "| " + " | ".join(bad_prior) + " |"
-    malformed_prior = ledger_text.replace(current_line, bad_prior_line + "\n" + current_line, 1)
-    bad_prior_path = SCRATCH / "TIERS.bad-prior.md"
-    bad_prior_path.write_text(malformed_prior, encoding="utf-8")
-    faults += expect_fault("ledger malformed prior row", check_ledger_text, bad_prior_path.read_text(encoding="utf-8"))
-    empty_prior = prior.copy()
-    empty_prior[0] = ""
-    empty_prior_line = "| " + " | ".join(empty_prior) + " |"
-    empty_prior_text = ledger_text.replace(current_line, empty_prior_line + "\n" + current_line, 1)
-    empty_prior_path = SCRATCH / "TIERS.empty-prior-tier.md"
-    empty_prior_path.write_text(empty_prior_text, encoding="utf-8")
-    faults += expect_fault("ledger empty prior tier", check_ledger_text, empty_prior_path.read_text(encoding="utf-8"))
+    faults += expect_fault("ledger parent", check_ledger_text, render_ledger([bad_parent]))
+    bad_schema = render_ledger([row]).replace(current_line, "| reset | HEAD | malformed |", 1)
+    faults += expect_fault("ledger schema", check_ledger_text, bad_schema)
+    duplicate_open = render_ledger([row, ledger_row(row, "duplicate", "HEAD", parent)])
+    faults += expect_fault("ledger duplicate open", check_ledger_text, duplicate_open)
+    malformed_reset = ledger_row(row, "reset", "malformed", parent)
+    faults += expect_fault("ledger malformed reset commit", check_ledger_text, render_ledger([malformed_reset]))
+    malformed_prior = ledger_row(row, "prior", "malformed", parent)
+    faults += expect_fault("ledger malformed prior row", check_ledger_text, render_ledger([malformed_prior, reset_full]))
+    wrong_next_parent = ledger_row(row, "next", "HEAD", commit_d)
+    faults += expect_fault(
+        "ledger wrong next parent",
+        check_ledger_text,
+        render_ledger([reset_full, wrong_next_parent]),
+    )
+    empty_prior = ledger_row(row, "", commit_c, parent)
+    faults += expect_fault("ledger empty prior tier", check_ledger_text, render_ledger([empty_prior, reset_full]))
+
+    # Policy mutations are synthetic dictionaries; no protected source or live
+    # evidence file is changed.
+    policy_faults = []
+    def policy_fault(label: str, mutate) -> None:
+        candidate = copy.deepcopy(policy)
+        mutate(candidate)
+        policy_faults.append((label, candidate))
+
+    policy_fault("selected method", lambda p: p.__setitem__("selected_method", MECHANISMS[1]))
+    policy_fault("mechanism order", lambda p: p.__setitem__("mechanisms_in_order", list(reversed(MECHANISMS))))
+    for key in ("mechanisms_only_after_previous_fails", "scratch_only", "require_output_byte_identity", "require_instruction_byte_identity"):
+        policy_fault(key, lambda p, key=key: p.__setitem__(key, False))
+    policy_fault("official files", lambda p: p.__setitem__("may_modify_official_files", True))
+    policy_fault("record mode", lambda p: p.__setitem__("record_mode", "invalid"))
+    policy_fault("schema", lambda p: p.__setitem__("schema", 2))
+    policy_fault("waiver", lambda p: p.__setitem__("waiver", True))
+    policy_fault("normalization", lambda p: p.__setitem__("normalization", True))
+    policy_fault("timing threshold", lambda p: p.__setitem__("timing_threshold", 1.0))
+    policy_fault("CI timing", lambda p: p.__setitem__("ci_timing_assertion", True))
+    policy_fault("minimum shift", lambda p: p.__setitem__("min_controlled_address_shift_bytes", 63))
+    for label, candidate in policy_faults:
+        faults += expect_fault(f"layout policy {label}", check_layout_policy, ROOT, candidate)
+
+    evidence_faults = []
+    def evidence_fault(label: str, mutate) -> None:
+        candidate = copy.deepcopy(evidence)
+        mutate(candidate)
+        evidence_faults.append((label, candidate))
+
+    missing = copy.deepcopy(evidence)
+    del missing["layout_seed_delta_bytes"]
+    evidence_faults.append(("missing evidence field", missing))
+    evidence_fault("prefix method", lambda e: e.__setitem__("layout_method", MECHANISMS[0]))
+    evidence_fault("output equality", lambda e: e.__setitem__("layout_output_equality", False))
+    evidence_fault("address shift", lambda e: e.__setitem__("layout_address_shift_bytes", 63))
+    for key, value in (("waiver", False), ("normalization", False), ("timing_threshold", None), ("ci_timing_assertion", False)):
+        evidence_fault(key, lambda e, key=key, value=value: e.__setitem__(key, value))
+    # Make the prefix case actually inconsistent: two variants require the
+    # second mechanism, while the method remains the first.
+    for label, candidate in evidence_faults:
+        if label == "prefix method":
+            candidate["layout_variants"] = 2
+        faults += expect_fault(f"layout evidence {label}", check_layout_policy, ROOT, numeric_policy, candidate)
+
+    faults += check_benchmark_summary_arms()
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
@@ -301,6 +543,9 @@ def main() -> int:
     count_file = SCRATCH / "fault-counts"
     with count_file.open("a", encoding="utf-8") as handle:
         handle.write(f"structural {faults}\n")
+    positive_file = SCRATCH / "positive-counts"
+    with positive_file.open("a", encoding="utf-8") as handle:
+        handle.write(f"structural {positive_count}\n")
     print(f"structural checks: positive arms and {faults} fault arms ok")
     return 0
 
