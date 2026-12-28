@@ -4,6 +4,7 @@
 - `docs/ARCHITECTURE.md`: compiler modules and live include roots.
 - `docs/TOOL_LANGUAGE_PLAN.md`: direction and phase order.
 - `docs/PERFORMANCE_DISCIPLINE.md`: measurement and claim rules.
+- `docs/PROFILE_JSON_FILTER.md`: ad hoc json_filter profile record.
 - `docs/FINDINGS.md`: current open debt.
 - `docs/PROVENANCE.md`: public snapshot and history pointers.
 - `TIERS.md`: immediate-parent ledger.
