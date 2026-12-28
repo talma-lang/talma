@@ -540,13 +540,16 @@ def suite_m2() -> None:
     for name in ("arity1", "arity3", "argc_i64", "argv_i64", "swapped", "ret_i64", "ret_noreturn", "generic"):
         expect_compile_error(f"m2/err_main_sig/{name}.talma", f"m2-sig-{name}", "invalid root main signature")
     expect_compile_error("m2/err_main_nondefn.talma", "m2-nondefn", "root main name is reserved")
-    expect_mc("m2/args_api.talma", "m2-args-api", (0, 0, 0, None))
+    args_api_bin = expect_mc("m2/args_api.talma", "m2-args-api", (0, 0, 0, None))
+    valgrind_clean(args_api_bin, "m2-args-api")
     long_arg = "x" * 1024
     _, aw_bin = compile_fixture("m2/args_width/main.talma", "m2-args-width")
     assert aw_bin is not None
-    proc = run_command([str(aw_bin), "A", "", long_arg, "\udcff"])
+    aw_args = ["A", "", long_arg, "\udcff"]
+    proc = run_command([str(aw_bin), *aw_args])
     require(proc.returncode == 0, f"m2 args_width rc={proc.returncode}")
     positive("m2-args-width")
+    valgrind_clean(aw_bin, "m2-args-width", args=aw_args)
 
     expect_lib_fault("m2/args_api.talma", "m2-args-bounds", STDLIB, "std/args.talma",
                      "(if (ior (icmpLt index 0) (icmpGe index argc))", "(if 1")
