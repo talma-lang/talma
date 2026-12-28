@@ -1,0 +1,313 @@
+(1) build P (k9) from talma_k9/frozen.clif
+(2) P (k9) emits k10 modular root -> clif_A
+(3) build A (k10) from clif_A
+(4) A (k10) emits k10 modular root -> clif_B
+(5) clif_A == clif_B (signal, not a gate)
+(6) build B (k10) from clif_B
+(7) B (k10) emits k10 modular root -> clif_C
+(8) clif_B == clif_C (fixed-point — hard gate)
+(F0) assembler \$-extension: tier23 frozen self-emit byte-identical
+(F1) two-instantiation: (Lst i64)+(Lst Box) coexist, run -> exit 0
+(F1') i64-instantiation churn flat: LIVE 0 under interposer
+(F2) Nil\$i64 immediate coherence: nil\$i64 zero-alloc + run -> exit 42
+(F3) minted-type tag ordinals: Box=100 Lst\$i64=101 Lst\$Box=102 -> exit 42
+(F4) hand-mono equivalence: generic vs hand CLIF byte-identical (normalized)
+(F5) fixpoint mint: (Pair i64) forces Lst\$i64 (nowhere in source) -> exit 0
+(F6) termination guard CAGED: poly-recursive data -> errMonoDepth, no OOM
+(F-fp) fixed-point blindness named: monoForms no-op on self-compile (carried by F1-F7)
+(F1b) two-instantiation generic defn: lenL\$i64 + lenL\$Box -> exit 0
+(F2b) transitive fixpoint: process i64 mints helper\$i64+mkList\$i64+Lst\$i64 -> exit 0
+(F3b) defn-mint determinism: transitive fixture clif identical across A and B
+(F4b) hand-mono equivalence (defn, per-function): mapId\$Box == mapIdB
+(F6b) defn poly-recursion guard CAGED: (loop A) -> errMonoDepth, no OOM
+(F8) mono-meets-GATE-A: mapId\$i64 reconstruct transmutes, churn LIVE=0
+(F-fp-b) P1b fixed-point blindness: monoForms defn-arm no-op on self-compile
+(s1-model) talma_strings/model/run.sh: exit 0, six PASS, three rule-drops caught
+(G1) literal validation: raw C3 A9 accepted; 0x80/C0 AF/ED A0 80/E2 82 rejected
+(G2) layout: rc=1 type_tag=0 size=11 ctor_id=0 len=3 bytes=195,169,65
+(G3) checked indexing: in-bounds values 195,169,65; OOB exits 136
+(G4) copy: empty len 0 drops flat; -1 and 4294967288 exit 136
+(G5) drop: flat MFL 1 1 0; valgrind clean; native poison read 0xAA
+(G6) sharing: balanced exits 0, fault exits 135 from talmaDecRc
+(G7) interposer flat MFL 25 25 0; M3-borrow fault leaks (LIVE > 0)
+(G8) external drop fixture: dropW calls talmaDropString; prelude supplies externs
+(G9) transmute exclusion: %f has no store.i64; string intact; flat; fault fires
+(G10) String field: dropW calls talmaDropString; MFL 2 2 0; fault LIVE 1
+(V1) fixed point, prelude scan, inherited byte-identity
+(V2) view layout: rc=1 type_tag=0 size=24 ctor_id=0 owner/bytes/view_len
+(V3) construction bounds: valid/empty; negative/over/overflow trap 136; no alloc on trap
+(V4) viewLength/viewByte: C3 A9 41 slice; OOB traps 136; mask 0..255
+(V5) view-of-view composition: direct slice, nested empty, overlap, parent drop; bounds
+(V6) no-copy: view construction mallocs 40 bytes independent of n
+(V7) ownership/drop: owner live, poison, sharing; fault arms
+(V8) view-of-view ownership independence and overlap; owner-inc fault
+(V9) StringView field drop/accessor, parameter borrow; StringView->0 fault
+(V10) view RC result typing (M2): let-bound/returned view flat; result-type fault
+(V11) conditional prelude/scan: view-only, no-supply, non-view identity; injection fault
+(V12) transmute and unroll exclusion; tagDataType fault
+(V13) poison extent and valgrind memcheck; view extent 40->24 fault
+(V14) view benchmark instrumentation: output equality, view allocations 40; fault
+(s3-model) spliced JSON \\u c6-equivalent fixture: exit 0
+(U1) validator matrix: model cases, gaps, F4 90 rejected; F4-bound fault fails
+(U2) wrappers/boundaries/no-overread; negative-index bounds fault fires
+(U3) stringCopyValid: valid 24+2 flat, invalid exit137 no alloc, bounds 136; fault
+(U4) decode packed values/advance/boundaries/split views; F4 decode fault fires
+(U5) iteration String/View count/sum/invalid; ASCII advance fault fails
+(U6) scalarLen/utf8Encode matrix, invalid no-write; scalar-range fault fails
+(U7) JSON \\u c6/bounds matrix; no-alloc parse; jsonU4 remaining-bound fault fails
+(U8) inherited model corpus preserved; library lone-low rule-drop fault fails
+(U9) s3-only prelude/8 helpers; view/non-view s2-parent identity; injection fault
+(U10) gate5 same/gate8 green, token scan 0, own .clif 0 prelude, sed targets; usesS3 fault
+(U11) zero allocations validation/JSON parse, copyValid 24+2 flat; result-type fault leaks
+(U12) valgrind clean accept/reject/JSON/truncation; rem-bound fault fails
+(U13) utf8/json benchmark output equality, raw control, interposer; decode fault differs
+(W1) scalar formatting matrix; scalar-validity fault fails
+(W2) integer formatting matrix including runtime i64 min; sign-branch fault fails
+(W3) cursor/capacity traps and non-trapping sentinels; capacity-guard fault fails
+(W4) bjq-shaped handoff; lone-high library fault fails
+(W5) build_fmt_s4/format_ops equality, raw control, interposer; i64-min branch fault fails
+(W6) prelude/scan/conditional injection, identity; injection-disabled fault fails
+(W7) fixed point/token scan/inherited targets/no min literal; usesFmt fault
+(W8) allocation/drop/RC and valgrind; malloc-injection fault fails
+(W9) benchmark instrumentation/A6-A7; raw-control output fault fails
+(M1a) file root, stdin byte-identity, stdin use rejection, %main
+(M1b) modules: chain, duplicate import, re-export, search order, -I, encoding
+(M1c) data/bytes export units: data, re-export, generic, bytes
+(M1d) private rejection, import collisions, duplicate local names
+(M1e) extern dedup, conflicting signature, private extern
+(M1f) main rules: root export, root no main, non-root, duplicate
+(M1g) cycles and malformed use/export forms
+(M1h) bad paths, missing module/root, CLI errors, parse error
+(M1i) fixed point, frozen seed, own-clif zero prelude, source top-level scan
+(M1j) builtin/core/prelude precedence and private-name exemption
+(M1k) later-pass diagnostic does not carry a stale module file label
+(M2a) root main contract: valid forms, wrong signatures, m1 rules, faults
+(M2b) std/args: width, boundaries, sentinel, zero alloc, valgrind, faults
+(M2c) fixed point, m8 seed, 24c/d/e, own-clif prelude, self-compile
+(M3a) std/bytes: matrix, P/B emit identity, MFL, valgrind, parent, faults
+(M3b) std/path: matrix, long path, P/B emit identity, MFL, valgrind, faults
+(M3c) fixed point, source/seed identity vs m2, 24c/d/e, byte-check fault
+(M4a) std/sys constants, std/io streams, MFL, valgrind, parent, faults
+(M4b) std/io files, modes, errors, width, MFL, valgrind, faults
+(M4c) writeAll partial/EINTR/zero-progress modes, MFL, valgrind, faults
+(M4d) fd interposer loop: FDL 300 300 0; close_skip LIVE > 0
+(M4e) fixed point, m4/m3 source/seed identity, library policy
+(M5a) std/env positive matrix, P/B identity, before-failing, MFL, valgrind
+(M5b) std/env match-nonempty faults
+(M5c) fixed point, m5/m4 source/seed identity, library policy
+(M6a) std/stat matrix, P/B identity, before-failing, ABI, MFL, valgrind
+(M6b) std/stat match-nonempty faults
+(M6c) fixed point, m6/m5 source/seed identity, library policy
+(M7a) std/dir matrix, P/B identity, before-failing, ABI, instruments
+(M7b) std/dir match-nonempty faults
+(M7c) fixed point, m7/m6 source/seed identity, library policy
+(M8a) talma_build.sh positive, acceptance, boundary, failure matrix
+(M8b) talma_build.sh match-nonempty fire-on-fault arms
+(M8c) fixed point, m8/m7 identity, library/closure/driver policy
+(C1a) c1 modules: set, malloc, standalone, positive, before-failing
+(C1b) String-payload drop: interposer, Valgrind, fire-on-fault
+(C1c) boundary and failure diagnostics
+(C1d) fixed point, c1/m8 source/seed identity, policies
+(C2a) c2 module: set, exports, externs, standalone, positive, before-failing
+(C2b) interposer, Valgrind, fire-on-fault arms
+(C2c) boundary, traps, UTF-8 diagnostics, no raw bufData
+(C2d) fixed point, c2/c1 source/seed identity, policies
+(C3a) c3 module: set, exports, externs, standalone, positive, before-failing
+(C3b) interposer, Valgrind, fire-on-fault arms
+(C3c) boundary, traps, no raw arrData, unchanged hashes
+(C3d) fixed point, c3/c2 source/seed identity, policies
+(C4a) c4 modules: set, contracts, standalone, hashes, fixtures, before-failing
+(C4b) interposer, no-allocation structure, Valgrind, fire-on-fault arms
+(C4c) boundary, traps, comparator matrix, no raw backing, no min literal
+(C4d) fixed point, c4/c3 source/seed identity, policies
+(C5a) c5 modules: set, contracts, standalone, hashes, fixtures, before-failing
+(C5b) interposer, Valgrind, comparator/rotation/drop fire-on-fault arms
+(C5c) boundary/AVL, absent-remove no-allocation, ownership, diagnostics
+(C5d) fixed point, c5/c4 source/seed identity, policies
+(C6a) c6 modules: set, contracts, standalone, hashes, fixtures, before-failing
+(C6b) interposer, Valgrind, comparator/rotation/anchor/drop fire-on-fault arms
+(C6c) boundary/AVL, no-allocation, coexistence, ownership, diagnostics
+(C6d) fixed point, c6/c5 source/seed identity, policies
+(C7a) c7 modules: fallible, contracts, standalone, hashes, fixtures, before-failing
+(C7b) interposer, Valgrind, forced libc errors, fire-on-fault arms
+(C7c) matrix normal/interposer, Valgrind, diagnostics
+(C7d) fixed point, c7/c6 source/seed identity, policies
+(O1a) o1 platform: new root, contracts, standalone, fixtures, before-failing
+(O1b) ABI probe: header vs std/os compare, mismatch/host/target/module arms
+(O1c) boundary wrappers: normal, interposers, Valgrind, fire-on-fault arms
+(O1d) identity, fixed point, seed, new-root hashes, policies
+(O2a) o2 portable io/env: root, contracts, standalone, fixtures, before-failing
+(O2b) interposers, write modes, heap/Valgrind, fire-on-fault arms
+(O2c) matrix runs, old/new equivalence, diagnostics
+(O2d) identity, fixed point, hashes, policies
+(O3a) o3 portable stat/dir: root, contracts, standalone, fixtures, before-failing
+(O3b) ABI stat/dirent mismatches, interposers, heap, Valgrind, fire-on-fault arms
+(O3c) matrix runs, old/new equivalence, diagnostics
+(O3d) identity, fixed point, hashes, policies
+(O4a) o4 portable fallible: root, contracts, standalone, fixtures, before-failing
+(O4b) matrices, forced dir errors, heap, Stat drop, Valgrind, fire-on-fault arms
+(O4c) matrix runs, old/new equivalence, diagnostics
+(O4d) identity, fixed point, hashes, policies
+(O5a) platform root, aarch64 static contract, compiler CLI/marker
+(O5b) assembler target selection, parent before-failing, default preservation, fault
+(O5c) driver --target, host probe, root order, failure matrix, faults
+(O5d) fixed point, seed, identity, hashes, docs, CI
+(O6a) source/seed identity, fixed points, self-reproduction, mutation
+(O6b) platform gate invocation
+(O6c) closure record tokens, hash, mutation
+(O6d) CI matrix policy, faults, pinned artifacts
+(R1a) source/seed identity, fixed points, self-reproduction, mutation
+(R1b) policy/registry/coverage/root/proposal validation
+(R1c) before-failing parent tree and validator
+(R1d) policy/registry/root/manifest boundary and failure arms
+(R1e) pins, docs, CI, executable checks, no-claim evidence
+(R2a) source/seed identity, fixed points, self-reproduction, mutation
+(R2b) decision-record validation, mutations
+(R2c) comparator property and boundary fixtures
+(R2d) before-failing parent tree and presence check
+(R2e) comparator fire-on-fault arms
+(R2f) pins, docs, CI, executable checks, non-claims
+(R3a) source/seed identity, fixed points, self-reproduction, mutation
+(R3b) decision-record validation, mutations
+(R3c) owned storage probes, interposer, Valgrind, symbols, diagnostic
+(R3d) before-failing parent tree and presence check
+(R3e) owned storage fire-on-fault arms
+(R3f) pins, docs, CI, executable checks, non-claims
+(R4a) source/seed identity, fixed points, self-reproduction, mutation
+(R4b) decision-record validation, mutations
+(R4c) failure-channel probes, traps, interposer, Valgrind, symbols
+(R4d) before-failing parent tree and presence check
+(R4e) failure-channel fire-on-fault arms
+(R4f) pins, docs, CI, executable checks, non-claims
+(R5a) source/seed identity, fixed points, self-reproduction, mutation
+(R5b) decision-record validation, mutations
+(R5c) prototypes, preflight, proxy equality, interposer/Valgrind, T18 control
+(R5d) before-failing parent tree and presence check
+(R5e) fire-on-fault prototype, proxy, validator, CI arms
+(R5f) pins, docs, CI, executable checks, non-claims
+(R6a) source/seed identity, fixed points, self-reproduction, mutation
+(R6b) decision-record validation, mutations
+(R6c) view/boundary fixtures, traps, interposer, Valgrind, pre_root
+(R6d) before-failing parent tree and presence check
+(R6e) fire-on-fault arms
+(R6f) pins, docs, CI, executable checks, non-claims
+(R7a) source/seed identity, fixed points, self-reproduction, mutation
+(R7b) decision-record validation, mutations
+(R7c) caged deep-stack matrix, instruments, Valgrind, nested ADT observation
+(R7d) before-failing parent tree and presence check
+(R7e) fire-on-fault arms
+(R7f) pins, docs, CI, executable checks, non-claims
+(R8a) source/seed identity, fixed points, self-reproduction, mutation
+(R8b) decision-record validation, mutations
+(R8c) compiler inventory validation, mutations
+(R8d) ownership/generic/JSON/mixed fixtures, instruments, root separation
+(R8e) T18 reuse re-probe, conservative gate, soundness
+(R8f) before-failing parent tree and presence check
+(R8g) fire-on-fault arms
+(R8h) pins, docs, CI, ledger rule, executable checks, non-claims
+(R10a) source/seed identity, fixed point, self-reproduction, r9 skip
+(R10b) closure record positive and fire-on-fault arms
+(R10c) before-failing parent, boundary, and failure arms
+(R10d) final policy/registry and findings consistency
+(R10e) docs, CI, pins, frozen records, old-root, gate facts
+(R10f) ledger rule
+(R10g) closure validator output and pin counts
+(R10h) report, correctness-only, non-claims
+(X1a) identity, file list, fixed point, self-reproduction
+(X1b) parent-support compile/link/run, fault diagnostics, cycle mutation
+(X1c) manifest/DAG validator positive and fire-on-fault arms
+(X1d) gate-adaptation baseline counts and ledger rule
+(X1e) before-failing parent and boundary arms
+(X1f) docs, CI, pins, frozen records, old-root, gate facts
+(L1a) identity, bounded loader diff, fixed point, new seed
+(L1b) positive file-root loader arms and compiler self-file-root check
+(L1c) genuine-duplicate rejection arms and inherited M1d fixtures
+(L1d) fire-on-fault loader-bound arms
+(L1e) before-failing parent x1 arms
+(L1f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X2a) identity, file list, fixed point, self-reproduction, hashes, symbols, helper arms
+(X2b) parent file-root compile, resulting binary behavior, x2 loader positives, stdin identity
+(X2c) validator positive and manifest/tree fire-on-fault mutation arms
+(X2d) fire-on-fault: extracted-module compiler fault and module-boundary loader arms
+(X2e) before-failing parent and boundary arms
+(X2f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X3a) identity, file list, fixed point, self-reproduction, hashes, symbols, helper arms
+(X3b) parent file-root compile, resulting binary behavior, x3 loader positives, stdin identity
+(X3c) validator positive and manifest/tree fire-on-fault mutation arms
+(X3d) fire-on-fault: extracted-module compiler fault and module-boundary loader arms
+(X3e) before-failing parent and boundary arms
+(X3f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X4a) identity, file list, fixed point, self-reproduction, hashes, symbols, helper arms
+(X4b) parent file-root compile, resulting binary behavior, x4 loader positives, stdin identity
+(X4c) validator positive and manifest/tree fire-on-fault mutation arms
+(X4d) fire-on-fault: extracted-module compiler fault and module-boundary loader arms
+(X4e) before-failing parent and boundary arms
+(X4f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X5a) identity, file list, fixed point, self-reproduction, hashes, symbols, helper arms
+(X5b) parent file-root compile, resulting binary behavior, x5 loader positives, stdin identity
+(X5c) validator positive and manifest/tree fire-on-fault mutation arms
+(X5d) fire-on-fault: extracted-module compiler fault and module-boundary loader arms
+(X5e) before-failing parent and boundary arms
+(X5f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X6a) identity, file list, fixed point, self-reproduction, hashes, symbols, copy identity, helper arms
+(X6b) parent file-root compile, resulting binary behavior, x6 loader positives, stdin identity
+(X6c) validator positive and manifest/tree/copy fire-on-fault mutation arms
+(X6d) loader-discriminating self-host fixed-point arms with positive controls
+(X6e) before-failing parent x5 arms
+(X6f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(X7a) identity, file list, fixed point, self-reproduction, hashes, symbols, copy identity, helper arms
+(X7b) parent file-root compile, resulting binary behavior, x7 loader positives, stdin identity
+(X7c) validator positive and manifest/tree/copy fire-on-fault mutation arms
+(X7d) closure-record validator positive and fire-on-fault mutation arms
+(X7e) before-failing x6 arms
+(X7f) docs, CI, pins, frozen records, old-root, gate facts, non-claims
+(D1a) identity, file list, fixed point, self-reproduction, hashes, symbols, copy identity, helper arms
+(D1b) parent file-root compile, resulting binary behavior, d1 loader positives, stdin identity, shape fixtures
+(D1c) validator positive and manifest/tree/copy fire-on-fault mutation arms
+(D1d) decision-record validator positive and fire-on-fault mutation arms
+(D1e) before-failing x7 arms
+(D1f) docs, CI, pins, frozen records, old-root, gate facts, decision non-claims, header checks
+(B-COMPETCH) compiler benchmark check positive and fire-on-fault arms
+(B-CHAMP) CHAMP trap evidence positive and fire-on-fault arm
+(B-F027/F065) F027/F065 before/after interposer, Valgrind, fire-on-fault
+(B-F020) F020 before/after interposer, Valgrind, fire-on-fault
+(B-F045) F045 before/after interposer, Valgrind, fire-on-fault
+(B-F069) F069 i64-min before/after, Valgrind, fire-on-fault
+(B-F077) F077 tuple no-malloc before/after, positive control, Valgrind, fire-on-fault
+(B-F013/F061) F013/F061 before/after, interposer, Valgrind, shared fire-on-fault
+(B-WORKLOAD-EQ) output equality check positive and fire-on-fault arms
+(B-F078) F078 fixtures before/after, nested control, dir_walk 1024, interposer/Valgrind, fire-on-fault
+(B-F078-STAT/DIRWALK) bounded functional measurements: f078 48-byte Stat, dir_walk 1024, Array/Buffer non-fire, control, Valgrind skip naming, fire-on-fault
+(B-K9-PROBE) K9 probe CLIF/output, interposer counts, Valgrind, before-failing, and fault compilers
+(B-K10-STRUCT) structural performance guard for direct-load/store stdlib loops, before-failing, and fire-on-fault
+(B-K10-PROBE) k10 probe compile/output/exit, Valgrind, interposer, dir_walk outputs, two fault stdlibs
+(B-K11-STRUCT) structural inlining guard positive, before-failing, disabled-inlining fault compiler
+(B-K11-PROBE) probe compile/run parent/child parity, Valgrind, interposer, compiler host skip, fault compilers
+(B-K12-STRUCT) structural inlining guard positive, parent before-failing, three fault compilers
+(B-K12-PROBE) probe parent/child parity, probe/workload parity, Valgrind, interposer, host skip pins, parity guards, fault compilers
+(B-K13-STRUCT) structural uload8 guard positive, parent k12 before-failing, three fault compilers
+(B-K13-PROBE) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers
+(B-K14-STRUCT) structural select guard positive, parent k13 before-failing, three fault compilers
+(B-K14-PROBE) probe parent/child parity, inherited probes/workloads parity, Valgrind, interposer, host skip pins, parity guards, fault compilers
+(B-F079-STRUCT) F079 structural guard positive, parent k14 before-failing, child k16 after-passing, three fault compilers
+(B-K16-PARITY) inherited probe/workload parity, Valgrind, interposer, host skip and parity guards, arr_rebuild MFL, benchmark delta
+(B-PERF-SKIP) perf-unavailable skip path, local k16 parent/child measurement, preserved Valgrind pins
+(B-HEAP-ATTR) exit-heap attribution helper positive, partition/derived checks, determinism, Valgrind pins, output faults
+(B-MULTI-COMPILE) multi-compile tool positive, baseline report validation, expected not-met outcome, and report fire-on-fault arms
+(B-HEAP-MC-BASELINE) fresh before/after multi-compile and heap-attribution runs, deterministic counts, Valgrind, report fault arms
+(B-GROWTH) growth release fixture before/after, fault compiler, Valgrind
+(B-STORED-RECORDS) stored loader record tuple cell release positive, fault compilers, and report fire-on-fault arms
+(B-LOADER-ALLOC-RECORDS) loader allocation record release positive, fault compilers, and report fire-on-fault arms
+(B-LOADER-RETURN-TUPLE) caller-owned mlLoadProgram return tuple release positive, fault compilers, and report fire-on-fault arms
+(B-LOADER-LOCAL-PAIRS) per-module localAll pair and list release positive, fault compilers, and report fire-on-fault arms
+(B-LOADER-ROOT-PAIRS) loader root and include-dir pair and list release positive, fault compilers, and report fire-on-fault arms
+(B-LOADER-CONTEXT-LISTS) loader context internal-list release positive, fault compilers, and report fire-on-fault arms
+(B-BYTE-INDUCTION-FILL) L2 byte-induction fill peephole positive, fault compilers, and report fire-on-fault arms
+(B-DIGIT-APPEND-LOWERING) T-W3 append-copy unroll peephole positive, edge-case probes, fault compilers, and report fire-on-fault arms
+(B-PARSE-LOWERING) T-W3 literal-match loop lowering positive, edge-case probes, fault compilers, and report fire-on-fault arms
+(B-COMBINED-LOWERING) T-W3 combined digGo, appStr, and revRange lowering positive, edge-case probes, fault compilers, and report fire-on-fault arms
+(M1) frozen-history manifest audit and fire-on-fault arms
+(P1) consolidated live policy suite positive and fire-on-fault arms
+(B-GATE-MECH) active gate mechanism self-test: parallel replay, child failure, policy cache recovery
+(K53a) current-tier certification: rotation copy identity, exact current file list, unchanged 19 compiler source files and seed, immediate-parent fixed point, fire-on-fault arms
+(Z1) active gate summary

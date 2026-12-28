@@ -521,7 +521,7 @@ def run_full(args, seed, wroot, names, out, scratch):
 
     lines = []
     add = lines.append
-    add("# Tool-shaped benchmark workloads (talma_k4 pre-tool baseline)")
+    add("# Tool-shaped benchmark workloads")
     add("")
     add("## At a glance")
     add("")
@@ -708,14 +708,11 @@ def run_full(args, seed, wroot, names, out, scratch):
     add("| Directory walk with size sum | New `benchmarks/workloads/dir_walk/`. |")
     add("| JSON parse and filter | New `benchmarks/workloads/json_filter/`; `benchmarks/strings/json_escape_ops/` covers escape parsing/joining and is not duplicated. |")
     add("| Expression interpreter loop | New `benchmarks/workloads/expr_interp/`. |")
-    add("| Sort and map churn | New `benchmarks/workloads/sort_map/`; raw-array sort workload, not the `F004` map/set comparison (`F004` remains `talma_k5` scope). |")
+    add("| Sort and map churn | Covered by `benchmarks/workloads/sort_map/` with deterministic raw-array input. |")
     add("")
     add(
-        "The five historical workloads named in `docs/PERFORMANCE_DISCIPLINE.md` "
-        "(`list churn`, `fib`, `scalar loop`, `build+fold`, `large live set`) are not "
-        "recreated in this tier; their measurements and sources remain in retained "
-        "tier records (`tiers/talma_tier17`, `tiers/talma_tier21`, `tiers/talma_tier22`, "
-        "`tiers/talma_tier23`, and `archive/arcs/talma_probe_churn/`)."
+        "The current corpus contains the five workloads in `benchmarks/workloads/`; "
+        "earlier measurements are available in git history."
     )
     add("")
     add(
@@ -725,12 +722,8 @@ def run_full(args, seed, wroot, names, out, scratch):
     )
     add("")
     add(
-        "`F037` and `F051` closure evidence: this corpus, `benchmarks/workloads/README.md`, "
-        "`benchmarks/workloads/RESULTS.md`, `benchmarks/workloads/run.sh`, the five "
-        "workload source directories, the gate "
-        "arms `K4b` and `K4c`, and `current/FREEZE_READINESS.md`. `F004`, `F008`, "
-        "`F011`, `F029`, `F035`, `F072`, and `F074` remain `talma_k5` scope and are "
-        "not closed here."
+        "The corpus, protocol, runner, and five workload source directories are the "
+        "current benchmark record inputs. No finding closure is asserted by this runner."
     )
     add("")
     add("## Instrument limits")
@@ -781,10 +774,7 @@ def run_full(args, seed, wroot, names, out, scratch):
         "- No phase-2 tool, general JSON library, or new language/library feature is "
         "implemented or claimed."
     )
-    add(
-        "- No closure is claimed for `F004`, `F008`, `F011`, `F029`, `F035`, `F072`, "
-        "or `F074`; those remain `talma_k5` scope."
-    )
+    add("- No finding closure is claimed by the workload benchmark.")
     add(
         "- This is a pre-tool candidate corpus under the named-tool-need rule, not a "
         "phase-2 tool comparison result."

@@ -1,21 +1,15 @@
 #!/usr/bin/env bash
 # Model corpus for the strings arc.
 #
-# Decides nothing by itself: this script compiles each fixture in cases/
-# against the current (P1b) compiler, splices it behind model/utf8.talma,
-# and reports the verdict the fixture's exit code carries. It is the test
-# corpus the strings tier that implements this model must keep green, so it
-# is written to run before that tier exists.
-#
-# Why a splice and not a module: Talma has no module form until phase 1 item
-# 2 (docs/TOOL_LANGUAGE_PLAN.md), so there is no import to write. The splice
-# is mechanical and the fixtures never declare a name utf8.talma declares.
+# Compiles each fixture in cases/ against the current compiler, splices it
+# behind model/utf8.talma, and reports the verdict the fixture's exit code
+# carries. The splice keeps the model corpus independent of module search;
+# the fixtures do not declare a name utf8.talma declares.
 #
 # Stage 2 is a fire-on-fault arm. A case that passes is not evidence that the
 # case discriminates; a case that FAILS under a decoder with the rule removed
 # is. Three rule-drops are applied with sed to a copy of utf8.talma and each
-# must be caught by a named case, with a match-nonempty assertion on the sed
-# (the pattern used at tiers/talma_p1b/check-step.sh:492 and :545).
+# must be caught by a named case, with a match-nonempty assertion on the sed.
 #
 # Usage: bash arcs/strings/model/run.sh
 # Exit: 0 iff every case passes and every mutation is caught.
@@ -25,8 +19,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
 ASM="$ROOT/assembler/target/release/talma_assembler"
-SEED="$ROOT/tiers/talma_p1b/frozen.clif"
-SRC="$ROOT/tiers/talma_p1b/src/compiler.talma"
+SEED="$ROOT/current/frozen.clif"
+SRC="$ROOT/current/src/compiler.talma"
 LIB="$HERE/utf8.talma"
 
 for f in "$ASM" "$SEED" "$SRC" "$LIB"; do
@@ -39,19 +33,25 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # Compile caps: the charter fixes 4 GB vmem for compiler and fixture compiles.
 COMPILE_CAP=4000000
 
-echo "strings model corpus (decoder: utf8.talma; compiler: P1b)"
+echo "strings model corpus (decoder: utf8.talma; compiler: current)"
 
-# The seed assembles to the P1b compiler. Compiling the compiler needs the
-# assembler and cc; the result is the reference compiler for the fixtures.
-( ulimit -v $COMPILE_CAP; "$ASM" "$SEED" "$SCRATCH/P1B.o" ) >/dev/null 2>&1 \
-  || { echo "assembler on tiers/talma_p1b/frozen.clif failed" >&2; exit 2; }
-cc -o "$SCRATCH/P1B" "$SCRATCH/P1B.o" >/dev/null 2>&1 \
-  || { echo "cc P1B failed" >&2; exit 2; }
+# Use the compiler built by the consolidated gate when supplied. Standalone
+# runs fall back to assembling and linking the current seed.
+if [ -n "${TALMA_COMPILER:-}" ]; then
+  [ -x "$TALMA_COMPILER" ] || { echo "TALMA_COMPILER is not executable" >&2; exit 2; }
+  COMPILER=$TALMA_COMPILER
+else
+  ( ulimit -v $COMPILE_CAP; "$ASM" "$SEED" "$SCRATCH/P1B.o" ) >/dev/null 2>&1 \
+    || { echo "assembler on current/frozen.clif failed" >&2; exit 2; }
+  cc -o "$SCRATCH/P1B" "$SCRATCH/P1B.o" >/dev/null 2>&1 \
+    || { echo "cc current compiler failed" >&2; exit 2; }
+  COMPILER=$SCRATCH/P1B
+fi
 
-# Compile one source through the P1b compiler and link it.
+# Compile one source through the current compiler and link it.
 # $1 = source, $2 = output binary. Returns nonzero on a compile failure.
 build() {
-  ( ulimit -v $COMPILE_CAP; "$SCRATCH/P1B" < "$1" > "$SCRATCH/p.clif" 2>"$SCRATCH/p.err" )
+  ( ulimit -v $COMPILE_CAP; "$COMPILER" < "$1" > "$SCRATCH/p.clif" 2>"$SCRATCH/p.err" )
   [ -s "$SCRATCH/p.clif" ] || return 1
   ( ulimit -v $COMPILE_CAP; "$ASM" "$SCRATCH/p.clif" "$SCRATCH/p.o" ) >/dev/null 2>&1 || return 1
   cc -o "$2" "$SCRATCH/p.o" >/dev/null 2>&1 || return 1

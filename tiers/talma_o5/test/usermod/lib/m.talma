@@ -1,2 +1,0 @@
-(export v)
-(defn v () i64 33)

@@ -1,11 +1,9 @@
-# Reserved prerequisite namespace
+# Prerequisite prelude
 
-`talma_r1` reserves the prerequisite module root `talma_prereqs/lib/` with
-module namespace `std/pre/`.
+The retained modules are:
 
-The root is outside the three pinned old roots (`talma_stdlib/lib/std/`,
-`talma_collections/lib/std/`, and `talma_platform/`). It holds no `.talma`
-module in this tier and no public type. Future prerequisite prototype modules
-use explicit `-I talma_prereqs/lib` roots, avoid module-name collisions with
-existing `std/*` modules, and require a registry row in
-`talma_prereqs/STRUCTURE-REGISTRY.md` before implementation.
+- `hash.talma`: hash support.
+- `champ_map.talma` and `champ_set.talma`: hash-array mapped collections.
+- `btree_map.talma` and `btree_set.talma`: ordered map and set representations.
+
+These sources are live inputs to the current library tree. The reset gate checks their paths and does not change their bytes.

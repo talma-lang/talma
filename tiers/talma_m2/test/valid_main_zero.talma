@@ -1,2 +1,0 @@
-(extern "exit" ((code i32)) noreturn)
-(defn main () i32 (exit 0))

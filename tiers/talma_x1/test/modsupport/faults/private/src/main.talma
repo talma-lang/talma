@@ -1,2 +1,0 @@
-(use "cmp/hidden")
-(defn main () i32 (if (icmpEq (secret) 2) 0 1))

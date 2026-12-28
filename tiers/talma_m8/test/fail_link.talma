@@ -1,4 +1,0 @@
-(extern "m8_link_missing_symbol" ((x i64)) i64)
-(defn main () i32
-  (let x (m8_link_missing_symbol 1)
-    (if (icmpEq x 0) 0 1)))

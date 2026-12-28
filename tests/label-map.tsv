@@ -1,0 +1,314 @@
+label	disposition	replacement_or_reason
+1	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+2	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+3	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+4	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+5	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+6	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+7	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+8	test	parent-fixed-point — duplicate of the current three-emission fixed-point check; old intermediate seeds are git history
+F0	test	assembler-gate — duplicate of the retained assembler target and frozen-seed checks
+F1	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F1'	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F2	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F3	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F4	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F5	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F6	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F-fp	test	parent-fixed-point — duplicate of the current fixed-point blindness fault arm
+F1b	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F2b	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F3b	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F4b	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F6b	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F8	drop	historical generic-instantiation or mono-tier arm; DESIGN.md excludes general-purpose polymorphism, so this old generic behavior is not a current feature
+F-fp-b	test	parent-fixed-point — duplicate of the current fixed-point blindness fault arm
+s1-model	test	strings-model — duplicate of the retained strings model runner
+G1	test	strings-model — duplicate of the retained UTF-8 model cases and rule-drop arms
+G2	test	strings-model — duplicate of the retained UTF-8 model cases and rule-drop arms
+G3	test	strings-model — duplicate of the retained UTF-8 model cases and rule-drop arms
+G4	test	strings-model — duplicate of the retained UTF-8 model cases and rule-drop arms
+G5	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+G6	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+G7	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+G8	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+G9	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+G10	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+V1	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V2	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V3	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V4	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V5	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V6	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V7	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V8	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V9	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V10	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V11	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V12	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V13	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+V14	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+s3-model	drop	historical StringView/JSON tier-specific behavior and instrumentation; no current view or JSON model runner remains
+U1	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U2	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U3	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U4	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U5	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U6	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U7	test	behavior-workloads — duplicate of current JSON workload output parity; old allocation and instrument pins are stale helpers
+U8	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U9	drop	prose-token, prelude-scan, and old gate-token checks are removed; no prose-token assertion is permitted
+U10	drop	prose-token, prelude-scan, and old gate-token checks are removed; no prose-token assertion is permitted
+U11	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U12	test	strings-model — duplicate of the retained UTF-8 validator/model behavior; old allocation and instrument pins are stale helpers
+U13	test	behavior-workloads — duplicate of current JSON workload output parity; old allocation and instrument pins are stale helpers
+W1	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+W2	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+W3	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+W4	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+W5	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+W6	drop	prose-token and conditional-prelude injection check; no prose-token assertion is permitted
+W7	test	parent-fixed-point — duplicate of the current fixed-point check; old token-scan arm is a prose check
+W8	test	behavior-current-fixtures — duplicate of the consolidated ownership/drop fixtures; old Valgrind pins are stale helpers
+W9	test	behavior-workloads — duplicate of current formatting/workload output parity; old instrumentation is a stale helper
+M1a	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1b	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1c	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1d	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1e	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1f	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1g	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1h	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1i	test	parent-fixed-point — duplicate of the current source/seed fixed-point and identity checks
+M1j	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M1k	test	module-fixtures — duplicate of the retained byte-identical module fixtures and their positive/negative/fault arms
+M2a	test	module-fixtures — duplicate of the retained root-main and module contract cases
+M2b	test	behavior-current-fixtures — duplicate of the consolidated current library behavior fixtures; old per-tier matrix and instrument pins are stale helpers
+M2c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M3a	test	behavior-current-fixtures — duplicate of the consolidated current library behavior fixtures; old per-tier matrix and instrument pins are stale helpers
+M3b	test	behavior-current-fixtures — duplicate of the consolidated current library behavior fixtures; old per-tier matrix and instrument pins are stale helpers
+M3c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M4a	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M4b	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M4c	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M4d	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M4e	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M5a	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M5b	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M5c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M6a	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M6b	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M6c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M7a	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M7b	test	platform-gate — duplicate of the retained platform/library behavior and fail-closed checks; old per-tier instruments are stale helpers
+M7c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+M8a	test	talma-build — duplicate of the retained driver positive and failure matrix
+M8b	test	talma-build — duplicate of the retained driver positive and failure matrix
+M8c	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C1a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C1b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C1c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C1d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C2a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C2b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C2c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C2d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C3a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C3b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C3c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C3d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C4a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C4b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C4c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C4d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C5a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C5b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C5c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C5d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C6a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C6b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C6c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C6d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+C7a	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C7b	test	behavior-current-fixtures — duplicate of the consolidated current ownership/drop fixtures; old interposer and Valgrind pins are stale helpers
+C7c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old per-tier module setup and before-failing comparisons are historical
+C7d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+O1a	test	platform-gate — duplicate of the retained platform root, ABI, and fail-closed platform checks
+O1b	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O1c	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O1d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+O2a	test	platform-gate — duplicate of the retained platform root, ABI, and fail-closed platform checks
+O2b	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O2c	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O2d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+O3a	test	platform-gate — duplicate of the retained platform root, ABI, and fail-closed platform checks
+O3b	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O3c	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O3d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+O4a	test	platform-gate — duplicate of the retained platform root, ABI, and fail-closed platform checks
+O4b	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O4c	test	platform-gate — duplicate of the retained platform/library and fail-closed checks; old per-tier instruments are stale helpers
+O4d	test	parent-fixed-point — duplicate of the current immediate-parent fixed-point and source/seed identity checks
+O5a	test	platform-gate — duplicate of the retained platform target, driver, assembler, and fail-closed checks
+O5b	test	platform-gate — duplicate of the retained platform target, driver, assembler, and fail-closed checks
+O5c	test	platform-gate — duplicate of the retained platform target, driver, assembler, and fail-closed checks
+O5d	test	structural — duplicate of the current seed, identity, documentation, and CI checks
+O6a	test	parent-fixed-point — duplicate of the current fixed-point and mutation checks
+O6b	test	platform-gate — duplicate of the retained platform gate invocation
+O6c	test	structural — duplicate of the current closure documentation and CI schema checks
+O6d	test	structural — duplicate of the current closure documentation and CI schema checks
+R1a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R1b	test	structural — duplicate of the small current structural documentation and CI checks
+R1c	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R1d	test	structural — duplicate of the small current structural documentation and CI checks
+R1e	test	structural — duplicate of the small current structural documentation and CI checks
+R2a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R2b	test	structural — duplicate of the small current structural documentation and CI checks
+R2c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R2d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R2e	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R2f	test	structural — duplicate of the small current structural documentation and CI checks
+R3a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R3b	test	structural — duplicate of the small current structural documentation and CI checks
+R3c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R3d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R3e	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R3f	test	structural — duplicate of the small current structural documentation and CI checks
+R4a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R4b	test	structural — duplicate of the small current structural documentation and CI checks
+R4c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R4d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R4e	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R4f	test	structural — duplicate of the small current structural documentation and CI checks
+R5a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R5b	test	structural — duplicate of the small current structural documentation and CI checks
+R5c	drop	historical prototype/view behavior and instrumentation; no current prototype or view runner remains
+R5d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R5e	test	structural — duplicate of the small current structural documentation and CI checks
+R5f	test	structural — duplicate of the small current structural documentation and CI checks
+R6a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R6b	test	structural — duplicate of the small current structural documentation and CI checks
+R6c	drop	historical prototype/view behavior and instrumentation; no current prototype or view runner remains
+R6d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R6e	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R6f	test	structural — duplicate of the small current structural documentation and CI checks
+R7a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R7b	test	structural — duplicate of the small current structural documentation and CI checks
+R7c	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R7d	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R7e	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R7f	test	structural — duplicate of the small current structural documentation and CI checks
+R8a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R8b	test	structural — duplicate of the small current structural documentation and CI checks
+R8c	test	structural — duplicate of the current compiler file-list and layout checks
+R8d	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R8e	test	behavior-current-fixtures — duplicate of the consolidated current behavior fixtures; old tier-specific instruments are stale
+R8f	test	parent-output-parity — duplicate of the materialized-parent output-parity checks
+R8g	test	behavior-current-fixtures — duplicate of the consolidated positive and fire-on-fault fixtures; old instrument pins are stale helpers
+R8h	test	structural — duplicate of the small current structural documentation and CI checks
+R10a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+R10b	test	structural — duplicate of the current closure-document and fault-arm schema checks
+R10c	test	parent-output-parity — duplicate of the materialized-parent boundary and failure checks
+R10d	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+R10e	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+R10f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+R10g	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+R10h	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X1a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X1b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X1c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X1d	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X1e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X1f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+L1a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+L1b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+L1c	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+L1d	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+L1e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+L1f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X2a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X2b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X2c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X2d	test	module-fixtures — duplicate of the retained loader-boundary positive and fire-on-fault arms
+X2e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X2f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X3a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X3b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X3c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X3d	test	module-fixtures — duplicate of the retained loader-boundary positive and fire-on-fault arms
+X3e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X3f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X4a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X4b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X4c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X4d	test	module-fixtures — duplicate of the retained loader-boundary positive and fire-on-fault arms
+X4e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X4f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X5a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X5b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X5c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X5d	test	module-fixtures — duplicate of the retained loader-boundary positive and fire-on-fault arms
+X5e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X5f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X6a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X6b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X6c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X6d	test	parent-fixed-point — duplicate of the current loader-discriminating fixed-point and positive-control checks
+X6e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+X6f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+X7a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+X7b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+X7c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+X7d	drop	stale closure/decision-record validator helper; current documents are checked by the small structural suite
+X7e	test	parent-output-parity — duplicate of the materialized-parent before-failing and boundary checks
+X7f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+D1a	test	parent-fixed-point — duplicate of the current immediate-parent identity and fixed-point checks; old tier self-reproduction is git history
+D1b	test	module-fixtures — duplicate of the retained file-root, stdin, loader, and module-boundary behavior
+D1c	drop	historical per-tier manifest/tree/copy validator; git history replaces the manifest and anchor layer
+D1d	drop	stale closure/decision-record validator helper; current documents are checked by the small structural suite
+D1e	test	parent-output-parity — duplicate of the materialized-parent output-parity and before-failing checks
+D1f	test	structural — duplicate of the current documentation, CI, ledger, provenance, and non-claim checks
+B-COMPETCH	test	benchmark-check — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-CHAMP	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F027/F065	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F020	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F045	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F069	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F077	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F013/F061	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-WORKLOAD-EQ	test	behavior-workloads — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F078	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F078-STAT/DIRWALK	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K9-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K10-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K10-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K11-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K11-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K12-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K12-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K13-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K13-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K14-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K14-PROBE	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-F079-STRUCT	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-K16-PARITY	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-PERF-SKIP	drop	historical performance/instrumentation/helper arm; no current perf-instructions or heap-attribution helper remains
+B-HEAP-ATTR	drop	historical performance/instrumentation/helper arm; no current perf-instructions or heap-attribution helper remains
+B-MULTI-COMPILE	test	behavior-multi-compile — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-HEAP-MC-BASELINE	test	behavior-multi-compile — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-GROWTH	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-STORED-RECORDS	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-LOADER-ALLOC-RECORDS	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-LOADER-RETURN-TUPLE	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-LOADER-LOCAL-PAIRS	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-LOADER-ROOT-PAIRS	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-LOADER-CONTEXT-LISTS	test	module-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-BYTE-INDUCTION-FILL	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-DIGIT-APPEND-LOWERING	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-PARSE-LOWERING	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+B-COMBINED-LOWERING	test	behavior-current-fixtures — duplicate of the named consolidated test; old tier-specific instrumentation or structural guards are stale helpers
+M1	drop	historical per-tier frozen-history manifest audit; git history replaces the manifest
+P1	test	structural — duplicate of the consolidated live layout, ledger, documentation, CI, license, and mapping checks
+B-GATE-MECH	drop	stale parallel-replay and policy-cache helper; the consolidated gate has no such cache or replay mechanism
+K53a	test	structural — duplicate of the current file-list, source-identity, ledger, and fixed-point checks
+Z1	drop	stale historical gate-summary prose; the new gate prints its own section and fault totals

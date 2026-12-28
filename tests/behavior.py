@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Compile, run, and fault-check the retained current behavior fixtures."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
+COMPILER = Path(os.environ.get("TALMA_COMPILER", ROOT / "assembler" / "target" / "release" / "talma_compiler"))
+FIXTURES = ROOT / "tests" / "fixtures" / "current"
+SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-behavior-")))
+SCRATCH.mkdir(parents=True, exist_ok=True)
+
+# The expected streams were measured with the compiler built from current/frozen.clif.
+EXPECTED = {
+    "f013_data_no_malloc.talma": "231f646df5be21ea6893a826608079e272860d5331f90ab27843c4dff27881cc",
+    "f020_literal_temp.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f027_errcode_min.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f045_tail_builder.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f061_raw_ptr_field.talma": "e12e115acf4552b2568b55e93cbd39394c4ef81c82447fafc997882a02d23677",
+    "f069_i64min.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f077_tuple_no_malloc.talma": "8af4872ca556d3d4923dd823596208e82a985ce6b73bc9a8366ef30722733fc8",
+    "f078_nested_let_control.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f078_stat_binding_drop.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f079_buffer_rebuild_control.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f079_buffer_rebuild_drop.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "k10_dir_walk_probe.talma": "481b6ded5e66e1f6f5a694ee66267204ea9de6d168a7e9bc7970cf9065078382",
+    "k11_inline_probe.talma": "62fb3598631daa91ab6008418cb7822858aa61a7940556cafe64f4b1c2dc062e",
+    "k12_inline_probe.talma": "794af62d8455ab9909341d5352448f8d3460358f0b399bd984230dfe5ddb9419",
+    "k13_byte_mask_probe.talma": "bd6ca7c65a8820141d1df8b8348049a992d92556f1fc4849edd316f9dc4b7158",
+    "k14_select_probe.talma": "350b5452bffb60224fb8ae2850a4ccb373be0bde8f8a995b634de0affb94b0f1",
+    "k20_growth_ownership.talma": "c13f902ab71c4664284efa8de7ae8e334355ea8b08530d09e1093d2037a9aa91",
+    "k8_compiler_probe.talma": "425ef27117d49e6f0920b81a7ef2c2d2fbe653efb98a887c66713cba6c324cde",
+    "k9_compiler_probe.talma": "718c75156df614e566ad539a0c102ec269500dcefa42f2bac2ea9cbca7726a72",
+    "owned_diag_helper_param.talma": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+}
+
+
+class BehaviorError(RuntimeError):
+    pass
+
+
+def include_args(lib: Path | None = None) -> list[str]:
+    roots = [lib or ROOT / "current" / "lib", ROOT / "stdlib" / "lib", ROOT / "collections" / "lib", ROOT / "arcs" / "prereqs" / "lib"]
+    return [part for root in roots for part in ("-I", str(root))]
+
+
+def run_command(args: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None, input_data: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+    try:
+        return subprocess.run(args, cwd=cwd, env=env, input=input_data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BehaviorError(f"cannot run {args[0]}: {exc}") from exc
+
+
+def require_ok(proc: subprocess.CompletedProcess[bytes], label: str) -> None:
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").splitlines()
+        raise BehaviorError(f"{label} failed rc={proc.returncode}: {detail[:2]}")
+
+
+def compile_source(source: Path, tag: str, *, compiler: Path = COMPILER, lib: Path | None = None, link: bool = True, extra: list[str] | None = None) -> tuple[Path, Path | None]:
+    clif = SCRATCH / f"{tag}.clif"
+    obj = SCRATCH / f"{tag}.o"
+    proc = run_command([str(compiler), *include_args(lib), *(extra or []), str(source)])
+    require_ok(proc, f"compile {source.name}")
+    if not proc.stdout:
+        raise BehaviorError(f"compile {source.name} produced empty CLIF")
+    clif.write_bytes(proc.stdout)
+    require_ok(run_command([str(ASM), str(clif), str(obj)]), f"assemble {tag}")
+    binary = None
+    if link:
+        binary = SCRATCH / tag
+        require_ok(run_command(["cc", "-o", str(binary), str(obj)]), f"link {tag}")
+    return clif, binary if link else obj
+
+
+def run_binary(binary: Path, args: list[str] | None = None, *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[bytes]:
+    return run_command([str(binary), *(args or [])], env=env)
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def fault_source(source: Path, tag: str) -> Path:
+    data = source.read_bytes()
+    changed = data.replace(b"(defn main", b"(defn main_fault", 1)
+    if changed == data:
+        raise BehaviorError(f"fault mutation matched no root main in {source.name}")
+    path = SCRATCH / f"{tag}.fault.talma"
+    path.write_bytes(changed)
+    return path
+
+
+def check_current_fixtures() -> int:
+    faults = 0
+    for name, expected in sorted(EXPECTED.items()):
+        source = FIXTURES / name
+        if not source.is_file():
+            raise BehaviorError(f"missing fixture {source}")
+        _, binary = compile_source(source, f"positive-{name}")
+        assert binary is not None
+        proc = run_binary(binary)
+        if proc.returncode != 0 or digest(proc.stdout) != expected:
+            raise BehaviorError(f"positive fixture {name}: rc={proc.returncode} stdout={digest(proc.stdout)} expected={expected}")
+        mutated = fault_source(source, name)
+        try:
+            _, fault_binary = compile_source(mutated, f"fault-{name}")
+            assert fault_binary is not None
+            fault = run_binary(fault_binary)
+            accepted = fault.returncode == 0 and digest(fault.stdout) == expected
+        except BehaviorError:
+            accepted = False
+        if accepted:
+            raise BehaviorError(f"fault fixture {name} was accepted")
+        faults += 1
+        print(f"behavior {name}: positive and fault arms ok")
+    return faults
+
+
+MODULES = ROOT / "tests" / "fixtures" / "modules"
+EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+MODULE_POSITIVE = {
+    "basic_root": ("basic_root.talma", (), "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"),
+    "mod_chain": ("mod_chain/main.talma", (), EMPTY),
+    "mod_diamond": ("mod_diamond/main.talma", (), EMPTY),
+    "mod_shadow": ("mod_shadow/main.talma", (), EMPTY),
+    "mod_reexport": ("mod_reexport/main.talma", (), EMPTY),
+    "mod_prio": ("mod_prio/r/main.talma", ("mod_prio/i",), EMPTY),
+    "mod_search": ("mod_search/r/main.talma", ("mod_search/d1", "mod_search/d2"), EMPTY),
+    "mod_after": ("mod_after/r/main.talma", ("mod_after/i",), EMPTY),
+    "mod_enc": ("mod_enc/main.talma", (), EMPTY),
+    "mod_extdedup": ("mod_extdedup/main.talma", (), EMPTY),
+    "mod_empty": ("mod_empty/main.talma", (), EMPTY),
+    "mod_data": ("mod_data/main.talma", (), EMPTY),
+    "mod_redata": ("mod_redata/main.talma", (), EMPTY),
+    "mod_gen": ("mod_gen/main.talma", (), EMPTY),
+    "mod_bytes": ("mod_bytes/main.talma", (), "2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df"),
+    "root_export": ("root_export_main.talma", (), EMPTY),
+    "prec_exit": ("mod_prec_exit/main.talma", (), EMPTY),
+    "prec_builtin": ("mod_prec_builtin/main.talma", (), EMPTY),
+    "prec_export": ("mod_prec_export/main.talma", (), EMPTY),
+    "prec_type": ("mod_prec_type/main.talma", (), EMPTY),
+    "prec_local": ("mod_prec_local/main.talma", (), EMPTY),
+    "prec_single_exit": ("prec_single_exit.talma", (), EMPTY),
+    "prec_single_builtin": ("prec_single_builtin.talma", (), EMPTY),
+}
+
+
+def module_negative() -> dict[str, str]:
+    cases = {
+        "err_collision/main.talma": "import name collides",
+        "err_two/main.talma": "import name collides",
+        "err_dup_defn.talma": "duplicate local name",
+        "err_dup_data.talma": "duplicate local name",
+        "err_dup_bytes.talma": "duplicate local name",
+        "err_priv_defn/main.talma": "private or unimported name",
+        "err_priv_bytes/main.talma": "private or unimported name",
+        "err_priv_data/main.talma": "private or unimported name",
+        "mod_extconf/main.talma": "conflicting extern signature",
+        "mod_extprivate/main.talma": "private extern name",
+        "err_main_nonroot/main.talma": "non-root module may not define or export main",
+        "err_main_export/main.talma": "non-root module may not define or export main",
+        "err_main_dup.talma": "duplicate main",
+        "mod_self/selfroot.talma": "import cycle",
+        "err_cycle_direct/main.talma": "import cycle",
+        "err_cycle_indirect/main.talma": "import cycle",
+        "err_baduse/use_arity.talma": "malformed use form",
+        "err_baduse/use_ident.talma": "malformed use form",
+        "err_baduse/export_zero.talma": "export form needs at least one name",
+        "err_baduse/export_dup.talma": "duplicate export name",
+        "err_baduse/export_unknown.talma": "unknown export name",
+        "err_baduse/export_str.talma": "malformed export form",
+        "mod_missing/main.talma": "module not found",
+        "mod_parse/main.talma": "unterminated",
+        "err_late_arity/main.talma": "arity mismatch",
+    }
+    for path in (MODULES / "err_paths").glob("*.talma"):
+        cases[path.relative_to(MODULES).as_posix()] = "invalid module path"
+    return cases
+
+
+def expect_compile_error(source: Path, needle: str) -> None:
+    proc = run_command([str(COMPILER), *include_args(), str(source)])
+    if proc.returncode == 0:
+        raise BehaviorError(f"negative fixture compiled: {source}")
+    error = proc.stderr.decode("utf-8", "replace")
+    if needle not in error:
+        raise BehaviorError(f"negative fixture {source.name} lacks diagnostic {needle!r}: {error[:200]}")
+
+
+def check_modules() -> int:
+    faults = 0
+    fault_modules = SCRATCH / "modules-fault"
+    shutil.copytree(MODULES, fault_modules)
+    for name, (relative, include_dirs, expected) in sorted(MODULE_POSITIVE.items()):
+        source = MODULES / relative
+        extra = [part for directory in include_dirs for part in ("-I", str(MODULES / directory))]
+        _, binary = compile_source(source, f"module-{name}", extra=extra)
+        assert binary is not None
+        proc = run_binary(binary)
+        if proc.returncode != 0 or digest(proc.stdout) != expected:
+            raise BehaviorError(f"module positive {name}: rc={proc.returncode} stdout={digest(proc.stdout)}")
+        fault_path = fault_modules / relative
+        data = fault_path.read_bytes()
+        changed = data.replace(b"(defn main", b"(defn main_fault", 1)
+        if changed == data:
+            raise BehaviorError(f"module fault mutation matched no main: {name}")
+        fault_path.write_bytes(changed)
+        fault_extra = [part for directory in include_dirs for part in ("-I", str(fault_modules / directory))]
+        try:
+            _, fault_binary = compile_source(fault_path, f"module-fault-{name}", extra=fault_extra)
+            assert fault_binary is not None
+            fault = run_binary(fault_binary)
+            accepted = fault.returncode == 0 and digest(fault.stdout) == expected
+        except BehaviorError:
+            accepted = False
+        if accepted:
+            raise BehaviorError(f"module fault was accepted: {name}")
+        faults += 1
+
+    for relative, needle in sorted(module_negative().items()):
+        source = MODULES / relative
+        expect_compile_error(source, needle)
+        try:
+            expect_compile_error(MODULES / "basic_root.talma", needle)
+        except BehaviorError:
+            faults += 1
+        else:
+            raise BehaviorError(f"negative control was accepted for {relative}")
+
+    root_no_main = MODULES / "root_no_main.talma"
+    clif, _ = compile_source(root_no_main, "module-root-no-main", link=False)
+    if b"function %main(" in clif.read_bytes():
+        raise BehaviorError("root without main emitted a main symbol")
+    fault_root = SCRATCH / "root-no-main-fault.talma"
+    fault_root.write_bytes(root_no_main.read_bytes() + b"\n(defn main () i32 0)\n")
+    fault_clif, _ = compile_source(fault_root, "module-root-no-main-fault", link=False)
+    if b"function %main(" not in fault_clif.read_bytes():
+        raise BehaviorError("root-main fault was accepted")
+    faults += 1
+
+    good_stdin = run_command([str(COMPILER)], input_data=(MODULES / "stdin_repr.talma").read_bytes())
+    if good_stdin.returncode != 0 or not good_stdin.stdout:
+        raise BehaviorError("stdin positive fixture failed")
+    bad_stdin = run_command([str(COMPILER)], input_data=(MODULES / "err_stdin_use.talma").read_bytes())
+    if bad_stdin.returncode == 0 or b"use requires a file root" not in bad_stdin.stderr:
+        raise BehaviorError("stdin use rejection failed")
+    faults += 2
+    for args in (["--bad"], ["--"], ["-I"], [str(MODULES / "basic_root.talma"), str(MODULES / "basic_root.talma")]):
+        proc = run_command([str(COMPILER), *args], input_data=b"")
+        if proc.returncode == 0:
+            raise BehaviorError(f"compiler CLI fault was accepted: {args}")
+        faults += 1
+    print(f"module fixtures: {len(MODULE_POSITIVE)} positive, {len(module_negative())} negative, CLI, stdin and root-main arms ok")
+    return faults
+
+
+def check_multi_compile() -> int:
+    driver_source = FIXTURES / "multi_compile_driver.talma"
+    mark_source = FIXTURES / "multi_compile_mark.c"
+    input_source = FIXTURES / "k14_select_probe.talma"
+    driver_clif, driver_obj = compile_source(driver_source, "multi-driver", link=False)
+    assert driver_obj is not None
+    driver = SCRATCH / "multi-driver"
+    require_ok(run_command(["cc", "-o", str(driver), str(driver_obj), str(mark_source), "-ldl"]), "link multi-compile driver")
+    direct_clif, _ = compile_source(input_source, "multi-direct", link=False)
+    direct = direct_clif.read_bytes()
+
+    def run_cycles(tag: str, mark: Path) -> tuple[subprocess.CompletedProcess[bytes], Path]:
+        binary = SCRATCH / tag
+        require_ok(run_command(["cc", "-o", str(binary), str(driver_obj), str(mark), "-ldl"]), f"link {tag}")
+        out_dir = SCRATCH / f"{tag}-cycles"
+        out_dir.mkdir()
+        env = os.environ.copy()
+        env["TALMA_MC_MAX_CYCLE"] = "1"
+        env["TALMA_MC_DIR"] = str(out_dir)
+        proc = run_binary(binary, [*include_args(), str(input_source)], env=env)
+        return proc, out_dir
+
+    proc, cycles = run_cycles("multi-positive", mark_source)
+    require_ok(proc, "run multi-compile driver")
+    produced = [cycles / "cycle_0.clif", cycles / "cycle_1.clif"]
+    if any(not path.is_file() or path.read_bytes() != direct for path in produced):
+        raise BehaviorError("multi-compile cycle output differs from the production compiler")
+
+    fault_mark = SCRATCH / "multi-mark-fault.c"
+    mark_bytes = mark_source.read_bytes()
+    changed = mark_bytes.replace(b"return cycle_limit;", b"return -1;", 1)
+    if changed == mark_bytes:
+        raise BehaviorError("multi-compile fault mutation matched nothing")
+    fault_mark.write_bytes(changed)
+    fault_proc, fault_cycles = run_cycles("multi-fault", fault_mark)
+    fault_files = list(fault_cycles.glob("cycle_*.clif"))
+    if fault_proc.returncode == 0 and fault_files and all(path.read_bytes() == direct for path in fault_files):
+        raise BehaviorError("multi-compile fault was accepted")
+    print("behavior multi-compile: positive cycle parity and fault arm ok")
+    return 1
+
+
+def check_benchmark_policy() -> int:
+    output = SCRATCH / "benchmark-check-result.md"
+    command = ["bash", str(ROOT / "benchmarks" / "compiler" / "run.sh"), "--check", "--out", str(output)]
+    proc = run_command(command)
+    require_ok(proc, "compiler benchmark check-only arm")
+    if output.exists():
+        raise BehaviorError("check-only benchmark wrote a result record")
+    missing = SCRATCH / "missing-benchmark-seed.clif"
+    fault = run_command([*command[:-2], "--seed", str(missing), "--out", str(output)])
+    if fault.returncode == 0 or b"missing seed" not in fault.stderr:
+        raise BehaviorError("benchmark missing-input fault was accepted")
+    print("benchmark check: no-timing/no-record positive and missing-input fault arms ok")
+    return 2
+
+
+def check_build_driver() -> int:
+    env = os.environ.copy()
+    env["TALMA_COMPILER"] = str(COMPILER)
+    output = SCRATCH / "driver-program"
+    source = FIXTURES / "f013_data_no_malloc.talma"
+    proc = run_command(["bash", str(ROOT / "talma_build.sh"), str(source), "-o", str(output)], env=env)
+    require_ok(proc, "talma_build positive arm")
+    run = run_binary(output)
+    if run.returncode != 0 or digest(run.stdout) != EXPECTED[source.name]:
+        raise BehaviorError("talma_build positive output differs")
+    faults = 1
+    bad_args = [
+        ["--bad", str(source)],
+        [str(source), str(source)],
+        ["-I"],
+        ["--target", "bad", str(source)],
+    ]
+    for args in bad_args:
+        fault = run_command(["bash", str(ROOT / "talma_build.sh"), *args], env=env)
+        if fault.returncode == 0:
+            raise BehaviorError(f"talma_build fault was accepted: {args}")
+        faults += 1
+    print("talma_build: positive and four failure arms ok")
+    return faults
+
+
+def check_workloads() -> int:
+    positive_out = SCRATCH / "workloads-positive.md"
+    proc = run_command(["bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"), "--check", "--out", str(positive_out)])
+    require_ok(proc, "workload output parity")
+    print(proc.stdout.decode("utf-8", "replace"), end="")
+
+    fault_root = SCRATCH / "workloads-fault"
+    shutil.copytree(ROOT / "benchmarks" / "workloads", fault_root)
+    source = fault_root / "literal_search" / "literal_search.talma"
+    data = source.read_bytes()
+    changed = data.replace(b"(storeI8 110 (iadd buf p))", b"(storeI8 111 (iadd buf p))", 1)
+    if changed == data:
+        raise BehaviorError("workload fault mutation matched nothing")
+    source.write_bytes(changed)
+    fault_out = SCRATCH / "workloads-fault.md"
+    fault = run_command(["bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"), "--check", "--workloads-root", str(fault_root), "--workload", "literal_search", "--out", str(fault_out)])
+    if fault.returncode == 0:
+        raise BehaviorError("workload output fault was accepted")
+    print("behavior workloads: positive parity and output fault arm ok")
+    return 1
+
+
+def main() -> int:
+    if not COMPILER.is_file() or not os.access(COMPILER, os.X_OK):
+        raise BehaviorError(f"compiler missing or not executable: {COMPILER}")
+    if not ASM.is_file() or not os.access(ASM, os.X_OK):
+        raise BehaviorError(f"assembler missing or not executable: {ASM}")
+    faults = check_current_fixtures()
+    faults += check_modules()
+    faults += check_multi_compile()
+    faults += check_build_driver()
+    faults += check_benchmark_policy()
+    faults += check_workloads()
+    count_file = SCRATCH / "fault-counts"
+    with count_file.open("a", encoding="utf-8") as handle:
+        handle.write(f"behavior {faults}\n")
+    print(f"behavior fault arms run: {faults}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except BehaviorError as exc:
+        print(f"behavior: FAIL: {exc}", file=sys.stderr)
+        raise SystemExit(1)
