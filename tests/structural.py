@@ -350,10 +350,34 @@ def expect_fault(label: str, function, *args) -> int:
     raise StructuralError(f"fault arm accepted: {label}")
 
 
-def render_ledger(rows: list[list[str]]) -> str:
-    text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
-    prefix = text.split("| reset | HEAD |", 1)[0]
-    return prefix + "".join("| " + " | ".join(row) + " |\n" for row in rows)
+def render_ledger(rows: list[list[str]], root: Path = ROOT) -> str:
+    """Replace the ledger table rows while preserving its header and prose."""
+    text = (root / "TIERS.md").read_text(encoding="utf-8")
+    lines = text.splitlines(keepends=True)
+    header_index = None
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 8 and cells[:3] == ["tier", "commit", "parent"]:
+            header_index = index
+            break
+    if header_index is None:
+        raise StructuralError("ledger table header is missing")
+
+    row_start = header_index + 1
+    if row_start < len(lines) and lines[row_start].startswith("|"):
+        separator = [cell.strip() for cell in lines[row_start].strip().strip("|").split("|")]
+        if separator and set(separator[0]) <= set("-: "):
+            row_start += 1
+    row_end = row_start
+    while row_end < len(lines) and lines[row_end].startswith("|"):
+        row_end += 1
+    prefix = "".join(lines[:row_start])
+    suffix = "".join(lines[row_end:])
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    return prefix + "".join("| " + " | ".join(row) + " |\n" for row in rows) + suffix
 
 
 def ledger_row(template: list[str], tier: str, commit: str, parent: str) -> list[str]:
@@ -430,22 +454,34 @@ def main() -> int:
     # Promoted-only reset, an open child, and three full rows exercise both
     # selection and the parent-chain rule without changing the live ledger.
     promoted = ledger_row(row, "reset", commit_c, parent)
-    selected = check_ledger_text(render_ledger([promoted]))
-    if selected != promoted:
-        raise StructuralError("promoted-only reset row was not selected")
+    promoted_root = SCRATCH / "promoted-ledger-root"
+    (promoted_root / "current").mkdir(parents=True, exist_ok=True)
+    (promoted_root / "current" / "frozen.clif").write_bytes(
+        (ROOT / "current" / "frozen.clif").read_bytes()
+    )
+    promoted_text = render_ledger([promoted])
+    (promoted_root / "TIERS.md").write_text(promoted_text, encoding="utf-8")
+    selected = check_ledger(promoted_root)
+    if selected != promoted or len(ledger_rows(promoted_text)) != 1:
+        raise StructuralError("promoted-only reset row was not selected exactly once")
     positive()
+    print("ledger promoted-root: promoted-only schema validation passed; rows=1")
+
     reset_full = ledger_row(row, "reset", commit_c, parent)
     next_open = ledger_row(row, "next", "HEAD", commit_c)
-    selected = check_ledger_text(render_ledger([reset_full, next_open]))
-    if selected != next_open:
-        raise StructuralError("open child row was not selected")
+    promoted_plus_next = render_ledger([reset_full, next_open], promoted_root)
+    selected = check_ledger_text(promoted_plus_next, promoted_root)
+    if selected != next_open or len(ledger_rows(promoted_plus_next)) != 2:
+        raise StructuralError("promoted-plus-next-open row was not rendered exactly once")
     positive()
+    print("ledger promoted-root: promoted-plus-next-open rendering passed; rows=2")
+
     full_rows = [
         ledger_row(row, "reset", commit_c, parent),
         ledger_row(row, "next", commit_d, commit_c),
         ledger_row(row, "last", commit_e, commit_d),
     ]
-    selected = check_ledger_text(render_ledger(full_rows))
+    selected = check_ledger_text(render_ledger(full_rows, promoted_root), promoted_root)
     if selected != full_rows[-1]:
         raise StructuralError("latest full-commit row was not selected")
     positive()
@@ -469,15 +505,33 @@ def main() -> int:
     faults += expect_fault("ledger schema", check_ledger_text, bad_schema)
     duplicate_open = render_ledger([row, ledger_row(row, "duplicate", "HEAD", parent)])
     faults += expect_fault("ledger duplicate open", check_ledger_text, duplicate_open)
-    malformed_reset = ledger_row(row, "reset", "malformed", parent)
-    faults += expect_fault("ledger malformed reset commit", check_ledger_text, render_ledger([malformed_reset]))
+    malformed_promotion = ledger_row(row, "reset", "promoted", parent)
+    faults += expect_fault(
+        "ledger malformed promotion",
+        check_ledger_text,
+        render_ledger([malformed_promotion], promoted_root),
+        promoted_root,
+    )
     malformed_prior = ledger_row(row, "prior", "malformed", parent)
     faults += expect_fault("ledger malformed prior row", check_ledger_text, render_ledger([malformed_prior, reset_full]))
     wrong_next_parent = ledger_row(row, "next", "HEAD", commit_d)
     faults += expect_fault(
         "ledger wrong next parent",
         check_ledger_text,
-        render_ledger([reset_full, wrong_next_parent]),
+        render_ledger([reset_full, wrong_next_parent], promoted_root),
+        promoted_root,
+    )
+    wrong_full_parent = ledger_row(row, "next", commit_d, commit_e)
+    bad_full_rows = [
+        reset_full,
+        wrong_full_parent,
+        ledger_row(row, "last", commit_e, commit_d),
+    ]
+    faults += expect_fault(
+        "ledger multi-full-row parent",
+        check_ledger_text,
+        render_ledger(bad_full_rows, promoted_root),
+        promoted_root,
     )
     empty_prior = ledger_row(row, "", commit_c, parent)
     faults += expect_fault("ledger empty prior tier", check_ledger_text, render_ledger([empty_prior, reset_full]))
