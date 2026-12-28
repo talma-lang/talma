@@ -17,14 +17,15 @@ does not establish a timing result.
 |---|---|---|
 | source and seed identical | state the byte identity | run the gate; no benchmark is required |
 | source changes, seed parent unchanged | record the changed modules and parent | run the affected correctness and memory gates; run benchmarks when a performance claim is made |
-| seed or parent changes | name the immediate parent and seed tags | run the fixed-point, output-parity, correctness, and memory gates before the benchmark claim |
+| seed or parent changes | name the immediate parent and seed path, size, and sha256 | run the fixed-point, output-parity, correctness, and memory gates before the benchmark claim |
 | interface, data layout, or algorithm change | state the contract and asymptotic effect | run the boundary and failure arms; run benchmarks with the recorded peer and input |
 | documentation-only change | state the documentation scope | run the relevant documentation and gate checks; no new measurement |
 
 No source-and-seed-identical change may claim a performance effect. If the
 compiler source and `current/frozen.clif` are byte-identical to the immediate
 parent, the benchmark outcome is recorded as identity and no benchmark is run.
-The ledger in `TIERS.md` records that outcome.
+A tier that adds a ledger row records that outcome in `TIERS.md`. A
+documentation-only increment records identity without a new row or tag.
 
 The strict self-compile rule is: when the source or seed changes, the parent
 compiler is built from the parent seed and the child compiler is built from the
@@ -162,8 +163,9 @@ empty C process built with `gcc -O2` under the same instrument and conditions.
 The current protocol uses the runners in `benchmarks/workloads/run.sh` and
 `benchmarks/compiler/run.sh`. Both accept `--seed` and `--out`. The compiler
 runner also accepts `--src`, `--lib`, `--parent-seed`, `--parent-src`, and
-`--parent-lib`. Materialize the seed and immediate parent through their
-`tier/<seed>` and `tier/<parent>` tags before supplying those paths.
+`--parent-lib`. Resolve the immediate parent through its `tier/<parent>` tag.
+Use the child seed at `current/frozen.clif`, recorded by size and sha256; when
+materializing a tier, use that tag commit's `current/frozen.clif`.
 
 Workload example:
 
@@ -199,7 +201,8 @@ bash benchmarks/compiler/run.sh --check
 
 A benchmark run records:
 
-- the compiler source and seed tags, or the explicit source-and-seed identity;
+- the compiler source and seed path, size, and sha256, or the explicit
+  source-and-seed identity;
 - the workload source, input corpus, command line, peer executable, and flags;
 - the host architecture, kernel, CPU, and compiler versions;
 - output equality before timing;

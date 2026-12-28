@@ -36,8 +36,10 @@ A is the parent compiler built from the parent seed and emitting the parent
 source; B is the child compiler built from the child seed and emitting the
 child source; C repeats the child emission. `tests/parent.py` performs these
 three emissions and requires all three outputs to equal `current/frozen.clif`.
-The immediate parent and seed are named by `tier/<parent>` and `tier/<seed>`
-tags at the merge commit. The ledger is `TIERS.md`.
+The immediate parent is resolved through `tier/<parent>` at the merge commit.
+The seed is `current/frozen.clif`, recorded by size and sha256 in `TIERS.md`;
+when materializing a tier, use that tag commit's `current/frozen.clif`. The
+ledger is `TIERS.md`.
 
 When the compiler source or `current/frozen.clif` changes, a new ledger row is
 required. A documentation-only change does not require a tier row or tag.

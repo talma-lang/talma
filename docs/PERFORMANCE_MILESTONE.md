@@ -169,7 +169,13 @@ The instruments are `python3 time.perf_counter`, process lifecycle and
 `os.fork`/`os.wait4` with `ru_maxrss`, and the `LD_PRELOAD` malloc/free
 interposer. `perf` and Valgrind are not used for timing in this milestone.
 
-## Workload target definitions
+## Workload target definitions (historical)
+
+The reframed end state supersedes the earlier per-target thresholds below:
+Talma must beat both C-O2 and Rust on all five workloads. No target counts as
+met while it trails either peer. The table retains the earlier threshold
+definitions for provenance; they are not current pass conditions or CI
+assertions.
 
 Common conditions for T-W1 through T-W5 are a single host and session under the
 workload protocol, the largest size, one warm-up, the recorded N, the quiet-host

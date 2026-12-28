@@ -51,8 +51,9 @@ setting `PARENT`. The flags are:
   mismatch.
 
 The current compiler source is `current/src/compiler.talma`; the current seed
-is `current/frozen.clif`. The immediate parent and seed are named by
-`tier/<parent>` and `tier/<seed>` tags in `TIERS.md`.
+is `current/frozen.clif`. The immediate parent is resolved through
+`tier/<parent>` in `TIERS.md`. The seed is recorded by size and sha256; when
+materializing a tier, use that tag commit's `current/frozen.clif`.
 
 ## Measurement protocol
 

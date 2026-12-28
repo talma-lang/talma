@@ -37,8 +37,10 @@ bash benchmarks/workloads/run.sh \
   --out /tmp/talma-workloads.md
 ```
 
-Materialize the selected seed through its `tier/<seed>` tag before setting
-`SEED`. The flags are:
+Materialize the selected seed from `current/frozen.clif`, recorded by size and
+sha256, or from a tier tag commit's `current/frozen.clif`. The immediate parent,
+when needed by a parent/child protocol, is resolved through `tier/<parent>`.
+The flags are:
 
 - `--seed <path>`: seed CLIF; default `current/frozen.clif`.
 - `--out <path>`: record path; default root `BENCHMARKS.md`. Use `/tmp/...` for
