@@ -1,0 +1,38 @@
+(use "std/set")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+      (let k1 "alpha"
+      (let k2 "beta"
+      (let k3 "gamma"
+      (let k9 "zeta"
+      (let s0 (setEmpty String)
+      (let ca (setContains String s0 k1 cmp)
+      (let _ (mustEq ca 0)
+      (let s1 (setInsert String s0 k1 cmp)
+      (let s2 (setInsert String s1 k2 cmp)
+      (let s3 (setInsert String s2 k3 cmp)
+      (let _ (mustEq (setContains String s3 k2 cmp) 1)
+      (let _ (mustEq (setContains String s1 k1 cmp) 1)
+      (let _ (mustEq (setContains String s1 k2 cmp) 0)
+      (let s4 (setInsert String s3 k2 cmp)
+      (let _ (mustEq (setContains String s4 k2 cmp) 1)
+      (let _ (mustEq (setContains String s3 k2 cmp) 1)
+      (let s5 (setRemove String s4 k2 cmp)
+      (let _ (mustEq (setContains String s5 k2 cmp) 0)
+      (let _ (mustEq (setContains String s5 k1 cmp) 1)
+      (let _ (mustEq (setContains String s5 k3 cmp) 1)
+      (let _ (mustEq (setContains String s4 k2 cmp) 1)
+      (let s6 (setRemove String s5 k9 cmp)
+      (let _ (mustEq (setContains String s6 k1 cmp) 1)
+      (let s7 (setRemove String s1 k1 cmp)
+      (let _ (match s7 ((SetEmpty String) 0) (_ (exit 12)))
+      0))))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

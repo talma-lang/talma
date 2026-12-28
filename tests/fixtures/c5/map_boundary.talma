@@ -1,0 +1,159 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn optI64 ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) -1)
+    (_ -2)))
+
+(defn heightOf ((m (Map i64 i64))) i64
+  (match m
+    ((MapEmpty i64 i64) 0)
+    ((MapNode i64 i64 k v l r h)
+      (let hl (heightOf l)
+        (let hr (heightOf r)
+          (iadd 1 (if (icmpGt hl hr) hl hr)))))
+    (_ 0)))
+
+(defn checkAvl ((m (Map i64 i64))) i64
+  (match m
+    ((MapEmpty i64 i64) 0)
+    ((MapNode i64 i64 k v l r h)
+      (let hl (heightOf l)
+        (let hr (heightOf r)
+          (let d (isub hl hr)
+            (if (ior (icmpGt d 1) (icmpLt d -1))
+                (exit 2)
+                (if (icmpNe h (iadd 1 (if (icmpGt hl hr) hl hr)))
+                    (exit 3)
+                    (let _ (checkAvl l)
+                      (checkAvl r))))))))
+    (_ 0)))
+
+(defn inorderGo ((m (Map i64 i64)) (last i64) (firstFlag i64)) i64
+  (match m
+    ((MapEmpty i64 i64) last)
+    ((MapNode i64 i64 k v l r h)
+      (let l2 (inorderGo l last firstFlag)
+        (let _ (if (icmpEq firstFlag 1)
+                   0
+                   (if (icmpLt last k) 0 (exit 4)))
+          (inorderGo r k 0))))
+    (_ (exit 5))))
+
+(defn countGo ((m (Map i64 i64)) (acc i64)) i64
+  (match m
+    ((MapEmpty i64 i64) acc)
+    ((MapNode i64 i64 k v l r h)
+      (let a1 (countGo l acc)
+        (countGo r (iadd a1 1))))
+    (_ (exit 6))))
+
+(defn buildAsc ((m (Map i64 i64)) (i i64) (n i64) (cmp (FnType (i64 i64) i64))) (Map i64 i64)
+  (if (icmpGt i n)
+      m
+      (let m2 (mapInsert i64 i64 m i (imul i 10) cmp)
+        (buildAsc m2 (iadd i 1) n cmp))))
+
+(defn buildDesc ((m (Map i64 i64)) (i i64) (n i64) (cmp (FnType (i64 i64) i64))) (Map i64 i64)
+  (if (icmpLt i n)
+      m
+      (let m2 (mapInsert i64 i64 m i (imul i 10) cmp)
+        (buildDesc m2 (isub i 1) n cmp))))
+
+(defn buildAlt ((m (Map i64 i64)) (i i64) (n i64) (cmp (FnType (i64 i64) i64))) (Map i64 i64)
+  (if (icmpGt i n)
+      m
+      (let key (if (icmpEq (iand i 1) 1)
+                   (idiv (iadd i 1) 2)
+                   (isub (iadd n 1) (idiv i 2)))
+        (let m2 (mapInsert i64 i64 m key (imul key 10) cmp)
+          (buildAlt m2 (iadd i 1) n cmp)))))
+
+(defn removeRange ((m (Map i64 i64)) (i i64) (n i64) (cmp (FnType (i64 i64) i64))) (Map i64 i64)
+  (if (icmpGt i n)
+      m
+      (let m2 (mapRemove i64 i64 m i cmp)
+        (removeRange m2 (iadd i 1) n cmp))))
+
+(defn removeEveryOther ((m (Map i64 i64)) (i i64) (n i64) (cmp (FnType (i64 i64) i64))) (Map i64 i64)
+  (if (icmpGt i n)
+      m
+      (if (icmpEq (iand i 1) 1)
+          (let m2 (mapRemove i64 i64 m i cmp)
+            (removeEveryOther m2 (iadd i 1) n cmp))
+          (removeEveryOther m (iadd i 1) n cmp))))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+      (let e0 (mapEmpty i64 i64)
+      (let _ (mustEq (heightOf e0) 0)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 e0 1 cmp)) -1)
+      (let e1 (mapRemove i64 i64 e0 1 cmp)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 e1 1 cmp)) -1)
+      (let _ (mustEq (heightOf e1) 0)
+      (let e1m (match e1 ((MapEmpty i64 i64) 0) (_ 1))
+      (let _ (mustEq e1m 0)
+      (let a0 (mapEmpty i64 i64)
+      (let a1 (buildAsc a0 1 8 cmp)
+      (let _ (mustEq (heightOf a1) 4)
+      (let _ (mustEq (countGo a1 0) 8)
+      (let _ (checkAvl a1)
+      (let _ (inorderGo a1 0 1)
+      (let d0 (mapEmpty i64 i64)
+      (let d1 (buildDesc d0 16 1 cmp)
+      (let _ (mustEq (heightOf d1) 5)
+      (let _ (mustEq (countGo d1 0) 16)
+      (let _ (checkAvl d1)
+      (let _ (inorderGo d1 0 1)
+      (let x0 (mapEmpty i64 i64)
+      (let x1 (buildAlt x0 1 32 cmp)
+      (let _ (mustEq (heightOf x1) 6)
+      (let _ (mustEq (countGo x1 0) 32)
+      (let _ (checkAvl x1)
+      (let _ (inorderGo x1 0 1)
+      (let dup1 (mapInsert i64 i64 e0 5 11 cmp)
+      (let dup2 (mapInsert i64 i64 dup1 5 22 cmp)
+      (let _ (mustEq (countGo dup2 0) 1)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 dup2 5 cmp)) 22)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 dup1 5 cmp)) 11)
+      (let _ (checkAvl dup2)
+      (let _ (inorderGo dup2 0 1)
+      (let r0 (mapEmpty i64 i64)
+      (let r1 (mapInsert i64 i64 r0 2 20 cmp)
+      (let r2 (mapInsert i64 i64 r1 1 10 cmp)
+      (let r3 (mapInsert i64 i64 r2 3 30 cmp)
+      (let r4 (mapRemove i64 i64 r3 2 cmp)
+      (let _ (mustEq (countGo r4 0) 2)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 r4 2 cmp)) -1)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 r4 1 cmp)) 10)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 r4 3 cmp)) 30)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 r3 2 cmp)) 20)
+      (let _ (checkAvl r4)
+      (let _ (inorderGo r4 0 1)
+      (let z0 (buildAsc (mapEmpty i64 i64) 1 8 cmp)
+      (let z1 (removeRange z0 1 8 cmp)
+      (let _ (mustEq (countGo z1 0) 0)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 z1 1 cmp)) -1)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 z1 8 cmp)) -1)
+      (let z1m (match z1 ((MapEmpty i64 i64) 0) (_ 1))
+      (let _ (mustEq z1m 0)
+      (let _ (mustEq (heightOf z1) 0)
+      (let w0 (buildAsc (mapEmpty i64 i64) 1 16 cmp)
+      (let w1 (removeEveryOther w0 1 16 cmp)
+      (let _ (mustEq (countGo w1 0) 8)
+      (let _ (checkAvl w1)
+      (let _ (inorderGo w1 0 1)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 w0 2 cmp)) 20)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 w1 2 cmp)) 20)
+      (let _ (mustEq (optI64 (mapLookup i64 i64 w1 3 cmp)) -1)
+      0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

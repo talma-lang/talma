@@ -1,0 +1,1463 @@
+#!/usr/bin/env python3
+"""Restored behavioural suites ported from the pre-cleanup tier fixtures.
+
+Fixtures live under tests/fixtures/<suite>/ and are byte-identical to their
+pre-cleanup tier paths. Positive fixtures are compiled and run with an
+expectation; traps assert exit 136; negative fixtures assert their diagnostic;
+library and compiler-source mutations provide fire-on-fault arms; suites that
+had heap or Valgrind instruments retain representative arms. Omitted pre-cleanup
+interposer sub-arms are named in tests/README.md.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from behavior import (
+    ASM, COMPILER, ROOT, BehaviorError, compile_source, digest,
+    include_args, require_ok, run_binary, run_command,
+)
+
+SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-restored-")))
+SCRATCH.mkdir(parents=True, exist_ok=True)
+FIX = ROOT / "tests" / "fixtures"
+STDLIB = ROOT / "stdlib" / "lib"
+COLLECTIONS = ROOT / "collections" / "lib"
+PLATFORM = ROOT / "platform" / "lib"
+JSON_LIB = FIX / "legacy" / "json_escape.talma"
+STRINGS_BENCH = ROOT / "benchmarks" / "strings"
+
+
+class RestoredError(RuntimeError):
+    pass
+
+
+def host_target() -> str:
+    machine = platform.machine()
+    if machine in ("x86_64", "amd64"):
+        return "linux-glibc-x86_64"
+    if machine in ("aarch64", "arm64"):
+        return "linux-glibc-aarch64"
+    raise RestoredError(f"unsupported host architecture: {machine}")
+
+
+TARGET = PLATFORM / "targets" / host_target()
+PLATFORM_EXTRA = ["-I", str(PLATFORM), "-I", str(TARGET)]
+O1_EXTRA = ["-I", str(TARGET)]
+
+positive_count = 0
+fault_count = 0
+_fault_compilers: dict[tuple, Path] = {}
+_mc_library: Path | None = None
+
+
+def require(condition: bool, label: str) -> None:
+    if not condition:
+        raise RestoredError(label)
+
+
+def positive(label: str | None = None) -> None:
+    global positive_count
+    positive_count += 1
+    if label:
+        print(f"restored {label}: positive arm ok")
+
+
+def fault(label: str) -> None:
+    global fault_count
+    fault_count += 1
+    print(f"restored {label}: fire-on-fault arm ok")
+
+
+def fixture(relative: str) -> Path:
+    path = FIX / relative
+    if not path.is_file():
+        raise RestoredError(f"missing fixture: {relative}")
+    return path
+
+
+def compile_fixture(relative: str, tag: str, *, compiler: Path | None = None,
+                    extra: list[str] | None = None, lib: Path | None = None,
+                    link: bool = True) -> tuple[Path, Path | None]:
+    return compile_source(
+        fixture(relative), tag, compiler=compiler or COMPILER, lib=lib,
+        extra=extra, link=link,
+    )
+
+
+def compile_proc(relative: str, *, compiler: Path | None = None,
+                 extra: list[str] | None = None, lib: Path | None = None) -> subprocess.CompletedProcess[bytes]:
+    return run_command([
+        str(compiler or COMPILER), *include_args(lib), *(extra or []), str(fixture(relative)),
+    ])
+
+
+def expect_compile_error(relative: str, tag: str, needle: str, *,
+                         extra: list[str] | None = None, lib: Path | None = None,
+                         compiler: Path | None = None) -> None:
+    proc = compile_proc(relative, extra=extra, lib=lib, compiler=compiler)
+    require(proc.returncode != 0, f"{tag}: fixture compiled: {relative}")
+    require(needle.encode() in proc.stderr, f"{tag}: missing diagnostic {needle!r}: {proc.stderr[:200]!r}")
+    require(not proc.stdout, f"{tag}: rejected fixture emitted CLIF")
+    positive(tag)
+
+
+def expect_run(relative: str, tag: str, *, rc: int = 0, stdout: bytes | None = None,
+               args: list[str] | None = None, env: dict | None = None,
+               cwd: Path | None = None, extra: list[str] | None = None,
+               lib: Path | None = None, compiler: Path | None = None,
+               input_data: bytes | None = None, count: bool = True) -> tuple[Path, Path, subprocess.CompletedProcess[bytes]]:
+    clif, binary = compile_fixture(relative, tag, compiler=compiler, extra=extra, lib=lib)
+    assert binary is not None
+    proc = run_command([str(binary), *(args or [])], cwd=cwd, env=env, input_data=input_data)
+    require(proc.returncode == rc, f"{tag}: rc={proc.returncode}, expected {rc}: {proc.stderr[:120]!r}")
+    if stdout is not None:
+        require(proc.stdout == stdout, f"{tag}: stdout {proc.stdout!r}, expected {stdout!r}")
+    if count:
+        positive(tag)
+    return clif, binary, proc
+
+
+def build_mc() -> Path:
+    global _mc_library
+    if _mc_library is not None:
+        return _mc_library
+    source = SCRATCH / "mfl.c"
+    source.write_text(r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+static long n=0,f=0,b=0; static void*(*rm)(size_t); static void(*rf)(void*);
+void* malloc(size_t s){ if(!rm) rm=dlsym(RTLD_NEXT,"malloc"); n++; b+=(long)s; return rm(s); }
+void free(void*p){ if(!rf) rf=dlsym(RTLD_NEXT,"free"); if(p)f++; rf(p); }
+__attribute__((destructor)) static void rep(){ fprintf(stderr,"MFB %ld %ld %ld %ld\n",n,f,n-f,b); }
+''', encoding="utf-8")
+    library = SCRATCH / "mfl.so"
+    require_ok(run_command(["cc", "-shared", "-fPIC", "-o", str(library), str(source), "-ldl"]), "build heap interposer")
+    _mc_library = library
+    return library
+
+
+def build_rerr() -> Path:
+    shared = SCRATCH / "rerr.so"
+    if shared.is_file():
+        return shared
+    source = SCRATCH / "rerr.c"
+    source.write_text(r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <dlfcn.h>
+#include <dirent.h>
+static long calls = 0;
+static struct dirent *(*r_read)(DIR *);
+struct dirent *readdir(DIR *d) {
+  if (!r_read) r_read = dlsym(RTLD_NEXT, "readdir");
+  calls++;
+  if (getenv("TALMA_RERR")) { errno = EACCES; return NULL; }
+  return r_read(d);
+}
+__attribute__((destructor)) static void rep(void) {
+  fprintf(stderr, "RERR %ld\n", calls);
+}
+''', encoding="utf-8")
+    require_ok(run_command(["cc", "-shared", "-fPIC", "-o", str(shared), str(source), "-ldl"]), "build readdir error interposer")
+    return shared
+
+
+def run_mc(binary: Path, args: list[str] | None = None, env: dict | None = None,
+           cwd: Path | None = None, input_data: bytes | None = None):
+    base: dict = {} if env is None else dict(env)
+    if any(isinstance(key, bytes) for key in base):
+        base[b"LD_PRELOAD"] = str(build_mc()).encode()
+    else:
+        base["LD_PRELOAD"] = str(build_mc())
+    proc = run_command([str(binary), *(args or [])], cwd=cwd, env=base, input_data=input_data)
+    match = re.search(rb"MFB (\d+) (\d+) (\d+) (\d+)", proc.stderr)
+    require(match is not None, f"interposer output missing for {binary.name}")
+    counts = tuple(int(value) for value in match.groups())
+    return proc, counts
+
+
+def expect_mc(relative: str, tag: str, counts: tuple[int, int, int, int], *,
+              rc: int = 0, args: list[str] | None = None, env: dict | None = None,
+              cwd: Path | None = None, extra: list[str] | None = None,
+              lib: Path | None = None, input_data: bytes | None = None,
+              count: bool = True) -> Path:
+    _, binary = compile_fixture(relative, tag, extra=extra, lib=lib)
+    assert binary is not None
+    proc, actual = run_mc(binary, args, env, cwd, input_data)
+    require(proc.returncode == rc, f"{tag}: rc={proc.returncode}, expected {rc}")
+    if counts is not None:
+        for index, expected in enumerate(counts):
+            if expected is not None:
+                require(actual[index] == expected, f"{tag}: MFLB={actual}, expected {counts}")
+    if count:
+        positive(tag)
+    return binary
+
+
+def valgrind_clean(binary: Path, label: str, *, args: list[str] | None = None,
+                   env: dict | None = None, cwd: Path | None = None,
+                   input_data: bytes | None = None) -> None:
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, f"{label}: valgrind is required")
+    log = SCRATCH / ("vg-" + re.sub(r"[^A-Za-z0-9_.-]", "_", label) + ".log")
+    proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={log}",
+        str(binary), *(args or []),
+    ], cwd=cwd, env=env, input_data=input_data)
+    require(proc.returncode == 0, f"{label}: valgrind rc={proc.returncode}")
+    text = log.read_bytes() if log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in text, f"{label}: valgrind summary not zero")
+    require(not re.search(rb"Invalid (read|write)", text), f"{label}: valgrind invalid access")
+    require(not re.search(rb"definitely lost: [1-9]", text), f"{label}: valgrind definite leak")
+
+
+def fault_compiler(relative: str, old: str, new: str, tag: str) -> Path:
+    key = (relative, old, new)
+    if key in _fault_compilers:
+        return _fault_compilers[key]
+    tree = SCRATCH / f"fault-tree-{tag}"
+    if tree.exists():
+        shutil.rmtree(tree)
+    shutil.copytree(ROOT / "current", tree)
+    target = tree / relative
+    data = target.read_bytes()
+    changed = data.replace(old.encode(), new.encode(), 1)
+    require(changed != data, f"{tag}: fault mutation matched no source text")
+    target.write_bytes(changed)
+    _, binary = compile_source(tree / "src" / "compiler.talma", f"fault-compiler-{tag}", lib=tree / "lib", link=True)
+    assert binary is not None
+    _fault_compilers[key] = binary
+    return binary
+
+
+def mutated_lib_root(source_root: Path, module_rel: str, old: str, new: str, tag: str,
+                     *, occurrence: int = 0) -> Path:
+    root = SCRATCH / f"mutlib-{tag}"
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(source_root, root)
+    target = root / module_rel
+    data = target.read_bytes()
+    needle = old.encode()
+    index = -1
+    for _ in range(occurrence + 1):
+        index = data.find(needle, index + 1)
+        require(index >= 0, f"{tag}: library mutation matched no source text")
+    changed = data[:index] + new.encode() + data[index + len(needle):]
+    target.write_bytes(changed)
+    return root
+
+
+def expect_lib_guard_fault(relative: str, tag: str, source_root: Path, module_rel: str,
+                           old: str, new: str, *, trap_rc: int, extra: list[str] | None = None,
+                           occurrence: int = 0,
+                           args: list[str] | None = None, env: dict | None = None,
+                           cwd: Path | None = None) -> None:
+    root = mutated_lib_root(source_root, module_rel, old, new, tag, occurrence=occurrence)
+    try:
+        _, binary = compile_fixture(relative, f"fault-{tag}", lib=root, extra=extra)
+        assert binary is not None
+        rc = run_command([str(binary), *(args or [])], cwd=cwd, env=env).returncode
+        rejected = rc != trap_rc
+    except BehaviorError:
+        rejected = True
+    require(rejected, f"{tag}: guard fault still exited {trap_rc}")
+    fault(tag)
+
+
+def expect_lib_fault(relative: str, tag: str, source_root: Path, module_rel: str,
+                     old: str, new: str, *, extra: list[str] | None = None,
+                     occurrence: int = 0,
+                     args: list[str] | None = None, env: dict | None = None,
+                     cwd: Path | None = None, check_mc: bool = False) -> None:
+    root = mutated_lib_root(source_root, module_rel, old, new, tag, occurrence=occurrence)
+    try:
+        _, binary = compile_fixture(relative, f"fault-{tag}", lib=root, extra=extra)
+        assert binary is not None
+        if check_mc:
+            proc, counts = run_mc(binary, args, env, cwd)
+        else:
+            proc = run_command([str(binary), *(args or [])], cwd=cwd, env=env)
+            counts = None
+        rejected = proc.returncode != 0 or (counts is not None and counts[2] != 0)
+    except BehaviorError:
+        rejected = True
+    require(rejected, f"{tag}: fault was accepted")
+    fault(tag)
+
+
+def clean_env(**values: str) -> dict[str, str]:
+    return dict(values)
+
+
+def bytes_env(values: dict[bytes, bytes]) -> dict[bytes, bytes]:
+    return dict(values)
+
+
+# ---------------------------------------------------------------------------
+# s1: strings base semantics (G1-G10)
+# ---------------------------------------------------------------------------
+
+
+def suite_s1() -> None:
+    for name in ("lit_bad_80", "lit_bad_overlong", "lit_bad_surrogate", "lit_bad_trunc"):
+        expect_compile_error(f"s1/{name}.talma", f"s1-{name}", "ill-formed UTF-8")
+    expect_run("s1/lit_utf8.talma", "s1-lit-utf8", stdout=b"2 195 169 \n")
+    expect_run("s1/layout.talma", "s1-layout", stdout=b"1 0 11 0 3 195 169 65 \n")
+    expect_run("s1/idx_ok.talma", "s1-idx-ok")
+    for name in ("oob_len", "oob_len5", "oob_neg1", "oob_neg100"):
+        expect_run(f"s1/{name}.talma", f"s1-{name}", rc=136)
+    expect_mc("s1/copy_empty.talma", "s1-copy-empty", (1, 1, 0, None))
+    expect_run("s1/copy_valid.talma", "s1-copy-valid")
+    expect_run("s1/copy_neg.talma", "s1-copy-neg", rc=136)
+    expect_run("s1/copy_big.talma", "s1-copy-big", rc=136)
+    _, drop3 = compile_fixture("s1/drop3.talma", "s1-drop3")
+    assert drop3 is not None
+    proc, counts = run_mc(drop3)
+    require(proc.returncode == 0 and counts[:3] == (1, 1, 0), f"s1-drop3: {proc.returncode} {counts}")
+    valgrind_clean(drop3, "s1-drop3")
+    positive("s1-drop3")
+    expect_run("s1/poison.talma", "s1-poison")
+    expect_run("s1/share_balanced.talma", "s1-share-balanced")
+    expect_run("s1/share_fault.talma", "s1-share-fault", rc=135)
+    fault("s1-sharing-dec-below-zero")
+    expect_mc("s1/flat_25.talma", "s1-flat-25", (25, 25, 0, None))
+    expect_run("s1/wc_field.talma", "s1-wc-field")
+    expect_run("s1/wc_field_nosupply.talma", "s1-wc-field-nosupply")
+    g9_ref = expect_mc("s1/g9_transmute.talma", "s1-g9-transmute", (2, 2, 0, None))
+    expect_mc("s1/w_field.talma", "s1-w-field", (2, 2, 0, None))
+    expect_mc("s1/w_field_fault.talma", "s1-w-field-fault", (2, 2, 0, None))
+
+    # Compiler-source fault arms: mutate a current source copy, rebuild the
+    # fault compiler, and require the induced fault to change the checked behavior.
+    def mutant(tag: str, relative: str, old: str, new: str) -> Path:
+        return fault_compiler(relative, old, new, tag)
+
+    # G1 literal validation: removing utf8Valid accepts an ill-formed literal.
+    g1 = mutant("g1", "lib/cmp/prelude.talma", "(icmpEq (utf8Valid p len) 0)", "(icmpEq 0 1)")
+    proc = compile_proc("s1/lit_bad_80.talma", compiler=g1)
+    require(proc.returncode == 0 and proc.stdout, "s1-g1 fault did not accept 0x80 literal")
+    fault("s1-G1-literal-validation")
+
+    # G2 layout: size bias changes the observed layout output.
+    g2 = mutant("g2", "lib/cmp/bytes.talma", "(iadd len 8) (iadd base 8)", "(iadd len 7) (iadd base 8)")
+    _, g2bin = compile_fixture("s1/layout.talma", "s1-g2-fault", compiler=g2)
+    assert g2bin is not None
+    proc = run_command([str(g2bin)])
+    require(not (proc.returncode == 0 and proc.stdout == b"1 0 11 0 3 195 169 65 \n"), "s1-g2 fault output unchanged")
+    fault("s1-G2-layout-size")
+
+    # G3 checked indexing: removing the bounds compare accepts an OOB read.
+    g3 = mutant("g3", "lib/cmp/bytes.talma", "(iand (icmpGe i 0) (icmpLt i (loadI64 s)))", "1")
+    _, g3bin = compile_fixture("s1/oob_len.talma", "s1-g3-fault", compiler=g3)
+    assert g3bin is not None
+    require(run_command([str(g3bin)]).returncode != 136, "s1-g3 fault still trapped 136")
+    fault("s1-G3-bounds")
+
+    # G4 copy length bounds: dropping the negative-length arm accepts -1.
+    g4 = mutant("g4", "lib/cmp/bytes.talma", "(ior (icmpLt len 0) (icmpGt len 4294967287))", "(icmpGt len 4294967287)")
+    _, g4bin = compile_fixture("s1/copy_neg.talma", "s1-g4-fault", compiler=g4)
+    assert g4bin is not None
+    require(run_command([str(g4bin)]).returncode != 136, "s1-g4 fault still trapped 136")
+    fault("s1-G4-copy-bounds")
+
+    # G5 drop poison: removing the tail poison makes the native poison read fail.
+    g5 = mutant("g5", "lib/cmp/bytes.talma", "(talmaStrPoisonTail (isub p 16) aligned (iadd 24 len))", "0")
+    _, g5bin = compile_fixture("s1/poison.talma", "s1-g5-fault", compiler=g5)
+    assert g5bin is not None
+    require(run_command([str(g5bin)]).returncode != 0, "s1-g5 fault still read 0xAA")
+    fault("s1-G5-drop-poison")
+
+    # G7 allocation flatness: weakening borrow analysis leaks live allocations.
+    g7 = mutant("g7", "lib/cmp/borrow.talma",
+                "(paramEscapesFixArgsBorrow args n 0 np nl sigs)",
+                "(paramEscapesFixArgsAny args n 0 np nl sigs)")
+    _, g7bin = compile_fixture("s1/flat_25.talma", "s1-g7-fault", compiler=g7)
+    assert g7bin is not None
+    proc, counts = run_mc(g7bin)
+    require(counts[2] > 0, f"s1-g7 fault stayed flat: {counts}")
+    fault("s1-G7-borrow-leak")
+
+    # G8 prelude injection: disabling injection makes wc_field fail to compile.
+    g8 = mutant("g8", "src/compiler.talma", "(injectStrPrelude formsP0)", "formsP0")
+    proc = compile_proc("s1/wc_field.talma", compiler=g8)
+    require(proc.returncode != 0 and b"unknown function" in proc.stderr,
+            "s1-g8 fault did not fail with unknown function")
+    fault("s1-G8-prelude-injection")
+
+    # G9 transmute exclusion: dropping the tagDataType guard changes g9 output.
+    g9 = mutant("g9", "lib/cmp/reuse.talma", "(icmpEq (tagOf pty) (tagDataType))", "1")
+    _, g9bin = compile_fixture("s1/g9_transmute.talma", "s1-g9-fault", compiler=g9)
+    assert g9bin is not None
+    proc = run_command([str(g9bin)])
+    ref = run_command([str(g9_ref)])
+    require(proc.returncode != 0 or proc.stdout != ref.stdout, "s1-g9 fault output unchanged")
+    fault("s1-G9-transmute")
+
+    # G10 String field drop: weakening isHeapTypeName leaks the string cell.
+    g10 = mutant("g10", "lib/cmp/names.talma",
+                 "(sliceEqCstr tp tl (addrOf tyI8Name))",
+                 "(ior (sliceEqCstr tp tl (addrOf tyStringName)) (sliceEqCstr tp tl (addrOf tyI8Name)))")
+    _, g10bin = compile_fixture("s1/w_field_fault.talma", "s1-g10-fault", compiler=g10)
+    assert g10bin is not None
+    proc, counts = run_mc(g10bin)
+    require(counts[2] == 1, f"s1-g10 fault counts={counts}, expected LIVE 1")
+    fault("s1-G10-string-field")
+
+
+# ---------------------------------------------------------------------------
+# s4: strings formatting (W1-W9)
+# ---------------------------------------------------------------------------
+
+
+def suite_s4() -> None:
+    expect_run("s4/w1_scalar.talma", "s4-w1")
+    expect_run("s4/w2_int.talma", "s4-w2")
+    expect_run("s4/w3_nontrap.talma", "s4-w3-nontrap")
+    for name in ("w3_trap_capneg", "w3_trap_atneg", "w3_trap_atgtcap", "w3_trap_intcap",
+                 "w3_trap_s_capneg", "w3_trap_s_atneg", "w3_trap_s_atgtcap", "w3_trap_scalarcap"):
+        expect_run(f"s4/{name}.talma", f"s4-{name}", rc=136)
+    # w4_bjq splices the shared JSON escape library (pre-cleanup S3LIB), which
+    # is already the legacy fixture tests/fixtures/legacy/json_escape.talma.
+    spliced = SCRATCH / "s4-w4-bjq.talma"
+    spliced.write_bytes(JSON_LIB.read_bytes() + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
+    _, w4bin = compile_source(spliced, "s4-w4-bjq", link=True)
+    assert w4bin is not None
+    require(run_command([str(w4bin)]).returncode == 0, "s4-w4-bjq failed")
+    positive("s4-w4-bjq")
+    for name in ("w6_format_only", "w6_int_only", "w6_both"):
+        expect_run(f"s4/{name}.talma", f"s4-{name}")
+    expect_mc("s4/w8_format_pure.talma", "s4-w8-pure", (0, 0, 0, 0))
+    conv = expect_mc("s4/w8_conv.talma", "s4-w8-conv", (1, 1, 0, None))
+    for name in ("w1_scalar", "w2_int", "w3_nontrap", "w8_conv"):
+        _, binary = compile_fixture(f"s4/{name}.talma", f"s4-vg-{name}")
+        assert binary is not None
+        valgrind_clean(binary, f"s4-{name}")
+
+    # W5 format/build equality against the C peer and raw control (bounded size).
+    format_ops = STRINGS_BENCH / "format_ops" / "format_ops.talma"
+    format_raw = STRINGS_BENCH / "format_ops_raw.talma"
+    build_fmt = STRINGS_BENCH / "build_fmt" / "build_fmt_s4.talma"
+    format_ops_c = STRINGS_BENCH / "format_ops" / "format_ops.c"
+    build_fmt_c = STRINGS_BENCH / "build_fmt" / "build_fmt.c"
+    _, fo_bin = compile_source(format_ops, "s4-w5-format-ops", link=True)
+    _, for_bin = compile_source(format_raw, "s4-w5-format-raw", link=True)
+    _, bf_bin = compile_source(build_fmt, "s4-w5-build-fmt", link=True)
+    assert fo_bin is not None and for_bin is not None and bf_bin is not None
+    fo_c = SCRATCH / "s4-w5-format-ops-c"
+    bf_c = SCRATCH / "s4-w5-build-fmt-c"
+    require_ok(run_command(["gcc", "-O2", "-o", str(fo_c), str(format_ops_c)]), "gcc format_ops")
+    require_ok(run_command(["gcc", "-O2", "-o", str(bf_c), str(build_fmt_c)]), "gcc build_fmt")
+    fo_out = run_command([str(fo_bin)])
+    for_out = run_command([str(for_bin)])
+    fo_c_out = run_command([str(fo_c), "200000"])
+    require(fo_out.returncode == 0 and for_out.returncode == 0 and fo_c_out.returncode == 0, "s4-w5 format run failed")
+    require(fo_out.stdout == for_out.stdout == fo_c_out.stdout, "s4-w5 format_ops output mismatch")
+    bf_out = run_command([str(bf_bin)])
+    bf_c_out = run_command([str(bf_c), "200000"])
+    require(bf_out.returncode == 0 and bf_c_out.returncode == 0, "s4-w5 build_fmt run failed")
+    require(bf_out.stdout == bf_c_out.stdout, "s4-w5 build_fmt output mismatch")
+    positive("s4-w5-output-equality")
+    proc, counts = run_mc(fo_bin)
+    require(proc.returncode == 0 and counts == (2, 2, 0, 14400128), f"s4-w5 format_ops MFLB={counts}")
+    proc, counts = run_mc(bf_bin)
+    require(proc.returncode == 0 and counts == (2, 2, 0, 9600128), f"s4-w5 build_fmt MFLB={counts}")
+    positive("s4-w5-interposer")
+
+    # W1 scalar-validity fault.
+    w1 = fault_compiler("lib/cmp/bytes.talma",
+                        "(let len (talmaUtf8ScalarLen sc) (if (icmpEq len 0) 0",
+                        "(let len (talmaUtf8ScalarLen sc) (if (icmpEq len 1) 0", "w1")
+    _, w1bin = compile_fixture("s4/w1_scalar.talma", "s4-w1-fault", compiler=w1)
+    assert w1bin is not None
+    require(run_command([str(w1bin)]).returncode != 0, "s4-W1 fault still passed")
+    fault("s4-W1-scalar-validity")
+
+    # W3 capacity-guard fault.
+    w3 = fault_compiler("lib/cmp/bytes.talma",
+                        "(icmpLt (isub cap at) need) (exit 136)",
+                        "(icmpLt 100 need) (exit 136)", "w3")
+    _, w3bin = compile_fixture("s4/w3_trap_intcap.talma", "s4-w3-fault", compiler=w3)
+    assert w3bin is not None
+    require(run_command([str(w3bin)]).returncode != 136, "s4-W3 fault still trapped 136")
+    fault("s4-W3-capacity-guard")
+
+    # W4 lone-high library fault spliced with the shared JSON library.
+    json_mut = SCRATCH / "s4-w4-json-fault.talma"
+    data = JSON_LIB.read_bytes()
+    changed = data.replace(b"(if (iand (icmpGe hi 55296) (icmpLe hi 56319))", b"(if 0", 1)
+    require(changed != data, "s4-W4 mutation matched no source text")
+    json_mut.write_bytes(changed + b"\n" + fixture("s4/w4_bjq.talma").read_bytes())
+    _, w4fbin = compile_source(json_mut, "s4-w4-fault", link=True)
+    assert w4fbin is not None
+    require(run_command([str(w4fbin)]).returncode != 0, "s4-W4 fault still passed")
+    fault("s4-W4-lone-high")
+
+    # W6 injection-disabled compiler fault.
+    w6 = fault_compiler("src/compiler.talma",
+                        "(if (icmpEq usesFmt 1) (injectFmtPrelude formsUF) formsUF)",
+                        "(if (icmpEq usesFmt 1) formsUF formsUF)", "w6")
+    proc = compile_proc("s4/w6_format_only.talma", compiler=w6)
+    if proc.returncode == 0:
+        require(proc.stdout != compile_proc("s4/w6_format_only.talma").stdout, "s4-W6 fault output unchanged")
+    fault("s4-W6-prelude-injection")
+
+    # W8 allocation injection fault.
+    w8 = fault_compiler("lib/cmp/bytes.talma",
+                        "(let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len))",
+                        "(let _ (malloc 8) (let _ (talmaUtf8Encode sc (iadd out at)) (iadd at len)))", "w8")
+    _, w8bin = compile_fixture("s4/w8_format_pure.talma", "s4-w8-fault", compiler=w8)
+    assert w8bin is not None
+    proc, counts = run_mc(w8bin)
+    require(counts[0] > 0 or counts[2] > 0, f"s4-W8 fault ran flat: {counts}")
+    fault("s4-W8-malloc-injection")
+
+
+# ---------------------------------------------------------------------------
+# m2: root main contract and std/args
+# ---------------------------------------------------------------------------
+
+
+def suite_m2() -> None:
+    for name in ("valid_main_twoarg", "valid_main_names"):
+        expect_run(f"m2/{name}.talma", f"m2-{name}")
+    # valid_main_zero has the same sha256 as tests/fixtures/modules/prec_single_exit.talma.
+    expect_run("modules/prec_single_exit.talma", "m2-valid-main-zero")
+    no_main_clif, _ = compile_fixture("m2/valid_main_no_main.talma", "m2-no-main", link=False)
+    require(b"function %main(" not in no_main_clif.read_bytes(), "m2 no-main emitted %main")
+    positive("m2-valid-main-no-main")
+    for name in ("arity1", "arity3", "argc_i64", "argv_i64", "swapped", "ret_i64", "ret_noreturn", "generic"):
+        expect_compile_error(f"m2/err_main_sig/{name}.talma", f"m2-sig-{name}", "invalid root main signature")
+    expect_compile_error("m2/err_main_nondefn.talma", "m2-nondefn", "root main name is reserved")
+    args_api_bin = expect_mc("m2/args_api.talma", "m2-args-api", (0, 0, 0, None))
+    valgrind_clean(args_api_bin, "m2-args-api")
+    long_arg = "x" * 1024
+    _, aw_bin = compile_fixture("m2/args_width/main.talma", "m2-args-width")
+    assert aw_bin is not None
+    aw_args = ["A", "", long_arg, "\udcff"]
+    proc = run_command([str(aw_bin), *aw_args])
+    require(proc.returncode == 0, f"m2 args_width rc={proc.returncode}")
+    positive("m2-args-width")
+    valgrind_clean(aw_bin, "m2-args-width", args=aw_args)
+
+    expect_lib_fault("m2/args_api.talma", "m2-args-bounds", STDLIB, "std/args.talma",
+                     "(if (ior (icmpLt index 0) (icmpGe index argc))", "(if 1")
+    expect_lib_fault("m2/args_api.talma", "m2-args-capacity", STDLIB, "std/args.talma",
+                     "(if (icmpGt len cap)", "(if 0)")
+    # Wrong-signature rejection fire-on-fault: accept-all validator.
+    accept = fault_compiler("lib/cmp/loader.talma",
+                            "(iand (mlMainParamsOk (formItem form 2))",
+                            "(iand 1", "m2-acceptall")
+    proc = compile_proc("m2/err_main_sig/arity1.talma", compiler=accept)
+    require(proc.returncode == 0, "m2 main-validator fault did not accept arity1")
+    fault("m2-main-validator-accept-all")
+
+
+# ---------------------------------------------------------------------------
+# m3: std/bytes and std/path
+# ---------------------------------------------------------------------------
+
+
+def suite_m3() -> None:
+    bytes_bin = expect_mc("m3/bytes_api.talma", "m3-bytes", (15, 15, 0, None))
+    valgrind_clean(bytes_bin, "m3-bytes")
+    path_bin = expect_mc("m3/path_api.talma", "m3-path", (0, 0, 0, None))
+    valgrind_clean(path_bin, "m3-path")
+    expect_lib_fault("m3/bytes_api.talma", "m3-bytes-copy", STDLIB, "std/bytes.talma",
+                     "(storeI8 (iand (stringByte s i) 255) (iadd out i))",
+                     "(storeI8 0 (iadd out i))")
+    expect_lib_fault("m3/path_api.talma", "m3-path-nul", STDLIB, "std/path.talma",
+                     "(if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)", "(if 0)")
+
+
+# ---------------------------------------------------------------------------
+# m4: std/sys and std/io
+# ---------------------------------------------------------------------------
+
+
+def suite_m4() -> None:
+    sys_bin = expect_mc("m4/sys_constants.talma", "m4-sys", (0, 0, 0, None))
+    valgrind_clean(sys_bin, "m4-sys")
+    streams_bin = expect_mc("m4/io_streams.talma", "m4-streams", (0, 0, 0, None),
+                            input_data=b"abcdef")
+    _, binary = compile_fixture("m4/io_streams.talma", "m4-streams-exact")
+    assert binary is not None
+    proc = run_command([str(binary)], input_data=b"abcdef")
+    require(proc.returncode == 0 and proc.stdout == b"out-ok-2" and proc.stderr == b"err-ok",
+            f"m4 io_streams streams differ: {proc.returncode} {proc.stdout!r} {proc.stderr!r}")
+    positive("m4-io-streams-exact")
+    valgrind_clean(binary, "m4-streams", input_data=b"abcdef")
+
+    work = SCRATCH / "m4-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    _, files_bin = compile_fixture("m4/io_files.talma", "m4-files")
+    assert files_bin is not None
+    target = work / "m4_target"
+    missing = work / "m4_missing"
+    nu = work / "m4_nu_\udcff"
+    nu.write_bytes(b"NU")
+    proc = run_command([str(files_bin), str(target), str(missing), str(nu)], cwd=work)
+    require(proc.returncode == 0, f"m4 io_files rc={proc.returncode}")
+    require(oct(target.stat().st_mode & 0o777) == "0o644", "m4 io_files mode not 644")
+    positive("m4-io-files")
+    valgrind_clean(files_bin, "m4-files", args=[str(target), str(missing), str(nu)], cwd=work)
+
+    perm_file = work / "m4_perm"
+    perm_file.write_bytes(b"x")
+    perm_file.chmod(0o444)
+    _, perm_bin = compile_fixture("m4/io_perm.talma", "m4-perm")
+    assert perm_bin is not None
+    if os.geteuid() != 0:
+        proc = run_command([str(perm_bin), str(perm_file)])
+        require(proc.returncode == 0, f"m4 io_perm rc={proc.returncode}")
+        positive("m4-io-perm")
+        valgrind_clean(perm_bin, "m4-io-perm", args=[str(perm_file)])
+    else:
+        positive("m4-io-perm-root-skip")
+
+    _, modes_bin = compile_fixture("m4/io_write_modes.talma", "m4-write-modes")
+    assert modes_bin is not None
+    proc = run_command([str(modes_bin), str(work / "m4_wm"), "ok"], cwd=work)
+    require(proc.returncode == 0, f"m4 io_write_modes rc={proc.returncode}")
+    positive("m4-io-write-modes")
+    valgrind_clean(modes_bin, "m4-io-write-modes", args=[str(work / "m4_wm_vg"), "ok"], cwd=work)
+
+    loop_file = work / "m4_loop"
+    loop_miss = work / "m4_loop_miss"
+    loop_bin = expect_mc("m4/io_fdloop.talma", "m4-io-fdloop", (0, 0, 0, None),
+                         args=[str(loop_file), str(loop_miss)], cwd=work)
+    valgrind_clean(loop_bin, "m4-io-fdloop", args=[str(loop_file), str(loop_miss)], cwd=work)
+
+    expect_lib_fault("m4/sys_constants.talma", "m4-sys-errno", STDLIB, "std/sys.talma",
+                     "(defn errnoIntr () i64 4)", "(defn errnoIntr () i64 5)")
+    expect_lib_fault("m4/io_files.talma", "m4-io-open-nul", STDLIB, "std/io.talma",
+                     "(if (icmpEq (ioPathScanNul path len 0) 1)", "(if 0)",
+                     args=[str(work / "m4_f_target"), str(work / "m4_f_missing"), str(nu)], cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# m5: std/env
+# ---------------------------------------------------------------------------
+
+
+def suite_m5() -> None:
+    env = bytes_env({
+        b"TALMA_M5_VAL": b"value",
+        b"TALMA_M5_EMPTY": b"",
+        b"TALMA_M5_LONG": b"x" * 2048,
+        b"TALMA_M5_NU": b"\xff\x80A",
+    })
+    env_bin = expect_mc("m5/env_api.talma", "m5-env", (0, 0, 0, None), env=env)
+    valgrind_clean(env_bin, "m5-env", env=env)
+    expect_lib_fault("m5/env_api.talma", "m5-env-capacity", STDLIB, "std/env.talma",
+                     "(if (icmpGt vlen cap)", "(if (icmpGe vlen cap)", env=env)
+    expect_lib_fault("m5/env_api.talma", "m5-env-nul", STDLIB, "std/env.talma",
+                     "(if (icmpEq (envHasNul name nameLen 0) 1)", "(if 0)", env=env)
+
+
+# ---------------------------------------------------------------------------
+# m6: std/stat
+# ---------------------------------------------------------------------------
+
+
+def suite_m6() -> None:
+    work = SCRATCH / "m6-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    (work / "file.txt").write_bytes(b"A" * 100)
+    (work / "empty.txt").write_bytes(b"")
+    (work / "large.bin").write_bytes(b"B" * 1048576)
+    (work / "dir").mkdir()
+    (work / "link").symlink_to("file.txt")
+    (work / "dirlink").symlink_to("dir")
+    (work / "dangling").symlink_to("no_such_target")
+    nu = work / "m6_nu_\udcff"
+    nu.write_bytes(b"NONUTF8")
+    paths = [
+        work / "file.txt", work / "empty.txt", work / "large.bin", work / "dir",
+        work / "link", work / "dirlink", work / "dangling", work / "missing",
+        work / "file.txt" / "child", nu,
+    ]
+    args = [str(p) for p in paths]
+    stat_bin = expect_mc("m6/stat_api.talma", "m6-stat", (30, 30, 0, None), args=args, cwd=work)
+    valgrind_clean(stat_bin, "m6-stat", args=args, cwd=work)
+
+    closed = work / "closed"
+    closed.mkdir()
+    (closed / "inner").write_bytes(b"x")
+    closed.chmod(0o000)
+    _, perm_bin = compile_fixture("m6/stat_perm.talma", "m6-stat-perm")
+    assert perm_bin is not None
+    try:
+        if os.geteuid() != 0:
+            proc = run_command([str(perm_bin), str(closed / "inner")], cwd=work)
+            require(proc.returncode == 0, f"m6 stat_perm rc={proc.returncode}")
+            positive("m6-stat-perm")
+            valgrind_clean(perm_bin, "m6-stat-perm", args=[str(closed / "inner")], cwd=work)
+        else:
+            positive("m6-stat-perm-root-skip")
+    finally:
+        closed.chmod(0o700)
+
+    expect_lib_fault("m6/stat_api.talma", "m6-stat-size", STDLIB, "std/stat.talma",
+                     "(loadI64 (iadd (addrOf statStructScratch) 48))",
+                     "(loadI64 (iadd (addrOf statStructScratch) 56))", args=args, cwd=work)
+    expect_lib_fault("m6/stat_api.talma", "m6-stat-nul", STDLIB, "std/stat.talma",
+                     "(if (icmpEq (statHasNul path len 0) 1)", "(if 0)", args=args, cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# m7: std/dir
+# ---------------------------------------------------------------------------
+
+
+def suite_m7() -> None:
+    work = SCRATCH / "m7-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    (work / "empty").mkdir()
+    (work / "main" / "sub").mkdir(parents=True)
+    (work / "main" / "alpha").write_bytes(b"a")
+    (work / "main" / "beta").write_bytes(b"b")
+    (work / "main" / "link").symlink_to("alpha")
+    (work / "main" / ("m7_nu_\udcff")).write_bytes(b"n")
+    (work / "sub").mkdir()
+    (work / "sub" / "nested.txt").write_bytes(b"nested")
+    (work / "longdir").mkdir()
+    (work / "longdir" / ("a" * 255)).write_bytes(b"L")
+    (work / "closed").mkdir()
+    (work / "closed" / "inner").write_bytes(b"x")
+    (work / "file.txt").write_bytes(b"f")
+    api_args = [str(work / p) for p in ("main", "empty", "sub", "longdir", "file.txt", "missing")]
+    loop_args = [str(work / p) for p in ("main", "missing", "file.txt")]
+
+    api_bin = expect_mc("m7/dir_api.talma", "m7-dir-api", (10, 10, 0, None), args=api_args, cwd=work)
+    valgrind_clean(api_bin, "m7-dir-api", args=api_args, cwd=work)
+    val_bin = expect_mc("m7/dir_validate.talma", "m7-dir-validate", (0, 0, 0, None), cwd=work)
+    valgrind_clean(val_bin, "m7-dir-validate", cwd=work)
+    loop_bin = expect_mc("m7/dir_fdloop.talma", "m7-dir-fdloop", (100, 100, 0, None), args=loop_args, cwd=work)
+    valgrind_clean(loop_bin, "m7-dir-fdloop", args=loop_args, cwd=work)
+    expect_run("m7/dir_err.talma", "m7-dir-err-plain", args=[str(work / "main"), "plain"], cwd=work)
+    _, err_bin = compile_fixture("m7/dir_err.talma", "m7-dir-err-err")
+    assert err_bin is not None
+    err_env = os.environ.copy()
+    err_env["LD_PRELOAD"] = str(build_rerr())
+    err_env["TALMA_RERR"] = "1"
+    proc = run_command([str(err_bin), str(work / "main"), "err"], cwd=work, env=err_env)
+    match = re.search(rb"RERR (\d+)", proc.stderr)
+    require(proc.returncode == 0 and match is not None and int(match.group(1)) > 0,
+            f"m7 dir_err err mode failed: rc={proc.returncode} stderr={proc.stderr[-80:]!r}")
+    positive("m7-dir-err-err")
+
+    closed = work / "closed"
+    closed.chmod(0o000)
+    _, perm_bin = compile_fixture("m7/dir_perm.talma", "m7-dir-perm")
+    assert perm_bin is not None
+    try:
+        if os.geteuid() != 0:
+            proc, counts = run_mc(perm_bin, [str(closed)], cwd=work)
+            require(proc.returncode == 0 and counts == (0, 0, 0, 0), f"m7 dir_perm {proc.returncode} {counts}")
+            positive("m7-dir-perm")
+            valgrind_clean(perm_bin, "m7-dir-perm", args=[str(closed)], cwd=work)
+        else:
+            positive("m7-dir-perm-root-skip")
+    finally:
+        closed.chmod(0o700)
+
+    # dir.talma fault: treat the directory end sentinel as an error.
+    expect_lib_fault("m7/dir_api.talma", "m7-dir-api-fault", STDLIB, "std/dir.talma",
+                     "(if (icmpEq (loadI32 (__errno_location)) 0)", "(if 0",
+                     args=api_args, cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# m8: talma_build.sh driver
+# ---------------------------------------------------------------------------
+
+
+def suite_m8() -> None:
+    app = fixture("m8/app/main.talma")
+    lib = FIX / "m8" / "lib"
+    work = SCRATCH / "m8-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    env = os.environ.copy()
+    env["TALMA_COMPILER"] = str(COMPILER)
+    out = work / "app"
+    proc = run_command(["bash", str(ROOT / "talma_build.sh"), str(app), "-I", str(lib), "-o", str(out)], env=env)
+    require(proc.returncode == 0 and not proc.stdout and not proc.stderr,
+            f"m8 app build failed rc={proc.returncode}: {proc.stderr[:160]!r}")
+    app_run = work / "app_run"
+    app_run.mkdir()
+    run = run_command([str(out)], cwd=app_run)
+    require(run.returncode == 0 and run.stdout == b"m8 app ok\n",
+            f"m8 app program failed: rc={run.returncode} stdout={run.stdout!r}")
+    positive("m8-app-driver")
+
+    order = fixture("m8/order_app/main.talma")
+    order_run = work / "order_run"
+    order_run.mkdir()
+    first = work / "order_a"
+    proc = run_command(["bash", str(ROOT / "talma_build.sh"), str(order),
+                        "-I", str(FIX / "m8" / "inc_a"), "-I", str(FIX / "m8" / "inc_b"), "-o", str(first)], env=env)
+    require(proc.returncode == 0, f"m8 order_app build failed: {proc.stderr[:160]!r}")
+    require(run_command([str(first)], cwd=order_run).returncode == 0, "m8 order_app inc_a-first program failed")
+    second = work / "order_b"
+    proc = run_command(["bash", str(ROOT / "talma_build.sh"), str(order),
+                        "-I", str(FIX / "m8" / "inc_b"), "-I", str(FIX / "m8" / "inc_a"), "-o", str(second)], env=env)
+    require(proc.returncode == 0, f"m8 order_app reverse build failed: {proc.stderr[:160]!r}")
+    require(run_command([str(second)], cwd=order_run).returncode != 0, "m8 order_app inc_b-first program unexpectedly exited 0")
+    positive("m8-order-app-include-order")
+
+    for name in ("fail_missing", "fail_syntax", "fail_undefined", "fail_link"):
+        proc = run_command(["bash", str(ROOT / "talma_build.sh"), str(fixture(f"m8/{name}.talma")),
+                            "-o", str(work / f"fail_{name}")], env=env)
+        require(proc.returncode == 1 and not proc.stdout, f"m8 {name} driver rc={proc.returncode}")
+        positive(f"m8-{name}")
+
+    # Driver fault: ignore compile failure.
+    driver_fault = SCRATCH / "m8-fault-build.sh"
+    data = (ROOT / "talma_build.sh").read_text(encoding="utf-8")
+    changed = data.replace('if [ "$COMPILE_RC" -ne 0 ]; then', 'if [ "$COMPILE_RC" -eq 0 ]; then', 1)
+    require(changed != data, "m8 driver mutation matched no source text")
+    driver_fault.write_text(changed, encoding="utf-8")
+    driver_fault.chmod(0o755)
+    proc = run_command(["bash", str(driver_fault), str(fixture("m8/fail_missing.talma")),
+                        "-o", str(work / "fault_missing")], env=env)
+    require(not (proc.returncode == 1 and b"compile stage failed" in proc.stderr),
+            "m8 driver fault still produced the compile-failure contract")
+    fault("m8-driver-ignore-compile")
+
+
+def expect_platform_fault(relative: str, tag: str, module_rel: str, old: str, new: str, *,
+                          args: list[str] | None = None, env: dict | None = None,
+                          cwd: Path | None = None, check_mc: bool = False) -> None:
+    root = mutated_lib_root(PLATFORM, module_rel, old, new, tag)
+    try:
+        _, binary = compile_fixture(relative, f"fault-{tag}",
+                                    extra=["-I", str(root), "-I", str(TARGET)])
+        assert binary is not None
+        if check_mc:
+            proc, counts = run_mc(binary, args, env, cwd)
+            rejected = proc.returncode != 0 or counts[2] != 0
+        else:
+            proc = run_command([str(binary), *(args or [])], cwd=cwd, env=env)
+            rejected = proc.returncode != 0
+    except BehaviorError:
+        rejected = True
+    require(rejected, f"{tag}: fault was accepted")
+    fault(tag)
+
+
+# ---------------------------------------------------------------------------
+# c1: collections option/result/error
+# ---------------------------------------------------------------------------
+
+
+def suite_c1() -> None:
+    for name in ("use_option", "use_result", "use_error", "option_result_error", "boundary_nested"):
+        expect_run(f"c1/{name}.talma", f"c1-{name}")
+    str_bin = expect_mc("c1/string_payload.talma", "c1-string-payload", (None, None, 0, None))
+    proc, counts = run_mc(str_bin)
+    require(counts[0] == counts[1] and counts[0] > 0, f"c1 string_payload counts={counts}")
+    positive("c1-string-payload-alloc")
+    valgrind_clean(str_bin, "c1-string-payload")
+    expect_compile_error("c1/fail_collision.talma", "c1-fail-collision",
+                         "import name collides with local or earlier import: Option")
+    expect_compile_error("c1/fail_missing.talma", "c1-fail-missing", "module not found")
+    proc = compile_proc("c1/fail_missing.talma")
+    require(b"std/noSuchModule" in proc.stderr, "c1 fail_missing lacks module name")
+    expect_lib_fault("c1/option_result_error.talma", "c1-option-ctor", COLLECTIONS, "std/option.talma",
+                     "(Some (v A))", "(Sum (v A))")
+    expect_lib_fault("c1/option_result_error.talma", "c1-result-ctor", COLLECTIONS, "std/result.talma",
+                     "(Ok (v A))", "(Good (v A))")
+
+
+# ---------------------------------------------------------------------------
+# c2: collections buffer / UTF-8
+# ---------------------------------------------------------------------------
+
+
+def suite_c2() -> None:
+    traps = [
+        "trap_append_neg", "trap_append_nullsrc", "trap_append_overflow", "trap_append_overflow2",
+        "trap_byte_hi", "trap_byte_neg", "trap_cap_big", "trap_cap_neg", "trap_push_maxlen",
+        "trap_push_val_hi", "trap_push_val_neg", "trap_set_idx_hi", "trap_set_idx_neg",
+        "trap_set_val_hi", "trap_set_val_neg",
+    ]
+    for name in ("use_buffer", "positive", "boundary", "loop", "utf8_invalid", "utf8_noalloc", "utf8_valid_big"):
+        expect_run(f"c2/{name}.talma", f"c2-{name}")
+    for name in traps:
+        expect_run(f"c2/{name}.talma", f"c2-{name}", rc=136)
+    for name in ("positive", "boundary"):
+        _, binary = compile_fixture(f"c2/{name}.talma", f"c2-mc-{name}")
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"c2 {name} MFLB={counts}")
+        positive(f"c2-{name}-interposer")
+        valgrind_clean(binary, f"c2-{name}")
+
+    # Guard removal: trap_byte_hi no longer traps 136.
+    guard = mutated_lib_root(COLLECTIONS, "std/buffer.talma",
+                             "(icmpGe i (mkBufferLen b))", "(icmpGt i (mkBufferLen b))", "c2-guard")
+    try:
+        _, gbin = compile_fixture("c2/trap_byte_hi.talma", "c2-guard-fault", lib=guard)
+        assert gbin is not None
+        rejected = run_command([str(gbin)]).returncode != 136
+    except BehaviorError:
+        rejected = True
+    require(rejected, "c2-guard fault still trapped 136")
+    fault("c2-buffer-guard")
+
+    # Free removal: loop leaks live allocations.
+    free_root = mutated_lib_root(COLLECTIONS, "std/buffer.talma",
+                                 "(bufFreeData (mkBufferData b))",
+                                 "(let _ (mkBufferData b) 0)", "c2-free")
+    try:
+        _, fbin = compile_fixture("c2/loop.talma", "c2-free-fault", lib=free_root)
+        assert fbin is not None
+        proc, counts = run_mc(fbin)
+        rejected = proc.returncode != 0 or counts[2] > 0
+    except BehaviorError:
+        rejected = True
+    require(rejected, "c2-free fault stayed flat")
+    fault("c2-buffer-free")
+
+
+# ---------------------------------------------------------------------------
+# c3: collections array
+# ---------------------------------------------------------------------------
+
+
+def suite_c3() -> None:
+    for name in ("use_array", "positive", "boundary", "loop", "arr_rebuild"):
+        expect_run(f"c3/{name}.talma", f"c3-{name}")
+    for name in ("trap_cap_big", "trap_cap_neg", "trap_get_idx_hi", "trap_get_idx_neg",
+                 "trap_push_maxlen", "trap_set_idx_hi", "trap_set_idx_neg"):
+        expect_run(f"c3/{name}.talma", f"c3-{name}", rc=136)
+    _, binary = compile_fixture("c3/positive.talma", "c3-mc")
+    assert binary is not None
+    proc, counts = run_mc(binary)
+    require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+            f"c3 positive MFLB={counts}")
+    positive("c3-positive-interposer")
+    valgrind_clean(binary, "c3-positive")
+    guard = mutated_lib_root(COLLECTIONS, "std/array.talma",
+                             "(icmpGe i (mkArrayLen a))", "(icmpGt i (mkArrayLen a))", "c3-guard")
+    try:
+        _, gbin = compile_fixture("c3/trap_get_idx_hi.talma", "c3-guard-fault", lib=guard)
+        assert gbin is not None
+        rejected = run_command([str(gbin)]).returncode != 136
+    except BehaviorError:
+        rejected = True
+    require(rejected, "c3-guard fault still trapped 136")
+    fault("c3-array-guard")
+    expect_lib_fault("c3/loop.talma", "c3-array-free", COLLECTIONS, "std/array.talma",
+                     "(arrFreeData (mkArrayData a))", "(let _ (mkArrayData a) 0)",
+                     check_mc=True)
+
+
+# ---------------------------------------------------------------------------
+# c4: collections compare / sort
+# ---------------------------------------------------------------------------
+
+
+def suite_c4() -> None:
+    for name in ("use_compare", "use_sort", "cmp_null_zero", "compare_positive",
+                 "sort_boundary", "sort_empty_one", "sort_empty_one_control", "sort_positive"):
+        expect_run(f"c4/{name}.talma", f"c4-{name}")
+    for name in ("trap_cmpbytes_neg_a", "trap_cmpbytes_neg_b", "trap_cmpbytes_null_a", "trap_cmpbytes_null_b"):
+        expect_run(f"c4/{name}.talma", f"c4-{name}", rc=136)
+    for name in ("sort_positive", "sort_boundary", "sort_empty_one"):
+        _, binary = compile_fixture(f"c4/{name}.talma", f"c4-mc-{name}")
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"c4 {name} MFLB={counts}")
+        positive(f"c4-{name}-interposer")
+        valgrind_clean(binary, f"c4-{name}")
+    expect_lib_fault("c4/compare_positive.talma", "c4-compare-order", COLLECTIONS, "std/compare.talma",
+                     "(if (icmpLt a b)", "(if (icmpGt a b)")
+    expect_lib_fault("c4/sort_positive.talma", "c4-sort-swap", COLLECTIONS, "std/sort.talma",
+                     "(if (icmpGt vb vr)", "(if (icmpLt vb vr)")
+    expect_lib_guard_fault("c4/trap_cmpbytes_neg_a.talma", "c4-compare-guard", COLLECTIONS, "std/compare.talma",
+                           "(icmpLt aLen 0)", "(icmpLt aLen -1)", trap_rc=136)
+
+# ---------------------------------------------------------------------------
+# c5: collections map (CHAMP/AVL)
+# ---------------------------------------------------------------------------
+
+
+def suite_c5() -> None:
+    for name in ("use_map", "map_absent_control", "map_absent_remove", "map_alloc_shapes",
+                 "map_boundary", "map_positive", "map_string_drop"):
+        expect_run(f"c5/{name}.talma", f"c5-{name}")
+    drop_bin = expect_mc("c5/map_string_drop.talma", "c5-map-string-drop", (None, None, 0, None))
+    proc, counts = run_mc(drop_bin)
+    require(counts[0] == counts[1] and counts[0] > 0, f"c5 map_string_drop MFLB={counts}")
+    positive("c5-map-string-drop-alloc")
+    valgrind_clean(drop_bin, "c5-map-string-drop")
+    expect_lib_fault("c5/map_boundary.talma", "c5-map-rotation", COLLECTIONS, "std/map.talma",
+                     "(if (icmpGt (isub hl hr) 1)", "(if (icmpGt (isub hl hr) 5)")
+    expect_lib_fault("c5/map_string_drop.talma", "c5-map-drop-field", COLLECTIONS, "std/map.talma",
+                     "(key K)", "(key i64)", check_mc=True)
+
+
+# ---------------------------------------------------------------------------
+# c6: collections set (CHAMP/AVL) and map/set coexistence
+# ---------------------------------------------------------------------------
+
+
+def suite_c6() -> None:
+    for name in ("use_set", "map_set_coexist", "set_absent_control", "set_absent_remove",
+                 "set_alloc_shapes", "set_boundary", "set_duplicate_control", "set_duplicate_insert",
+                 "set_option_only", "set_positive", "set_string_drop"):
+        expect_run(f"c6/{name}.talma", f"c6-{name}")
+    drop_bin = expect_mc("c6/set_string_drop.talma", "c6-set-string-drop", (None, None, 0, None))
+    proc, counts = run_mc(drop_bin)
+    require(counts[0] == counts[1] and counts[0] > 0, f"c6 set_string_drop MFLB={counts}")
+    positive("c6-set-string-drop-alloc")
+    valgrind_clean(drop_bin, "c6-set-string-drop")
+    expect_lib_fault("c6/set_boundary.talma", "c6-set-rotation", COLLECTIONS, "std/set.talma",
+                     "(if (icmpGt (isub hl hr) 1)", "(if (icmpGt (isub hl hr) 5)")
+    expect_lib_fault("c6/set_string_drop.talma", "c6-set-drop-key", COLLECTIONS, "std/set.talma",
+                     "(key K)", "(key i64)", check_mc=True)
+
+
+# ---------------------------------------------------------------------------
+# c7: collections fallible wrappers
+# ---------------------------------------------------------------------------
+
+
+def fallible_run_env(prefix: str, work: Path, dir_work: Path) -> None:
+    work.mkdir(parents=True, exist_ok=True)
+    dir_work.mkdir(parents=True, exist_ok=True)
+    (dir_work / "alpha").write_bytes(b"")
+    (dir_work / "beta").write_bytes(b"")
+    env = bytes_env({(prefix + "VAL").encode(): b"v", (prefix + "EMPTY").encode(): b""})
+    for name in ("fallible_args_bytes", "fallible_io", "fallible_env", "fallible_path",
+                 "fallible_stat", "fallible_dir"):
+        relative = f"c7/{name}.talma"
+        tag = f"c7-{name}"
+        _, binary = compile_fixture(relative, tag)
+        assert binary is not None
+        args = ["alpha", "beta"] if name == "fallible_args_bytes" else None
+        cwd = dir_work if name == "fallible_dir" else work
+        proc = run_command([str(binary), *(args or [])], cwd=cwd, env=env if name == "fallible_env" else None)
+        require(proc.returncode == 0, f"{tag}: rc={proc.returncode}")
+        positive(tag)
+        if name in ("fallible_args_bytes", "fallible_io", "fallible_path"):
+            proc, counts = run_mc(binary, args, env if name == "fallible_env" else None, cwd)
+            require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                    f"{tag} MFLB={counts}")
+            positive(f"{tag}-interposer")
+        if name in ("fallible_io", "fallible_path"):
+            valgrind_clean(binary, tag, args=args, env=env if name == "fallible_env" else None, cwd=cwd)
+    expect_run("c7/use_fallible.talma", "c7-use-fallible")
+
+
+def suite_c7() -> None:
+    work = SCRATCH / "c7-work"
+    dir_work = SCRATCH / "c7-dir"
+    fallible_run_env("C7", work, dir_work)
+    expect_lib_fault("c7/fallible_args_bytes.talma", "c7-argcount-sentinel", COLLECTIONS,
+                     "std/fallible.talma", "(if (icmpEq r -2)", "(if (icmpEq r -3)",
+                     args=["alpha", "beta"], cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# o1: platform std/os boundary
+# ---------------------------------------------------------------------------
+
+
+def suite_o1() -> None:
+    work = SCRATCH / "o1-work"
+    if work.exists():
+        shutil.rmtree(work)
+    (work / "o1dir").mkdir(parents=True)
+    (work / "o1file").write_bytes(b"known")
+    env = clean_env(O1VAL="v")
+    expect_run("o1/use_os.talma", "o1-use-os", extra=O1_EXTRA)
+    _, binary = compile_fixture("o1/os_boundary.talma", "o1-os-boundary", extra=O1_EXTRA)
+    assert binary is not None
+    proc, counts = run_mc(binary, cwd=work, env=env)
+    require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+            f"o1 os_boundary rc={proc.returncode} MFLB={counts}")
+    positive("o1-os-boundary-interposer")
+    valgrind_clean(binary, "o1-os-boundary", cwd=work, env=env)
+    target_rel = f"targets/{host_target()}/std/os.talma"
+    root = mutated_lib_root(PLATFORM, target_rel, "(free p)", "p", "o1-free-skip")
+    mut_target = root / "targets" / host_target()
+    try:
+        _, fbin = compile_fixture("o1/os_boundary.talma", "o1-free-fault", extra=["-I", str(mut_target)])
+        assert fbin is not None
+        proc, counts = run_mc(fbin, cwd=work, env=env)
+        rejected = proc.returncode != 0 or counts[2] > 0
+    except BehaviorError:
+        rejected = True
+    require(rejected, "o1-free-skip fault stayed flat")
+    fault("o1-os-free")
+
+
+# ---------------------------------------------------------------------------
+# o2: platform std/plat/io and std/plat/env
+# ---------------------------------------------------------------------------
+
+
+def suite_o2() -> None:
+    env = bytes_env({b"O2EMPTY": b"", b"O2VAL": b"v", b"O2LONG": b"x" * 300})
+    expect_run("o2/use_io.talma", "o2-use-io", extra=PLATFORM_EXTRA)
+    expect_run("o2/use_env.talma", "o2-use-env", extra=PLATFORM_EXTRA)
+    work = SCRATCH / "o2-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    _, io_matrix = compile_fixture("o2/io_matrix.talma", "o2-io-matrix", extra=PLATFORM_EXTRA)
+    assert io_matrix is not None
+    iowork = work / "io_matrix"
+    iowork.mkdir()
+    proc, counts = run_mc(io_matrix, cwd=iowork)
+    require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+            f"o2 io_matrix rc={proc.returncode} MFLB={counts}")
+    positive("o2-io-matrix")
+    valgrind_clean(io_matrix, "o2-io-matrix", cwd=iowork)
+
+    _, env_matrix = compile_fixture("o2/env_matrix.talma", "o2-env-matrix", extra=PLATFORM_EXTRA)
+    assert env_matrix is not None
+    envwork = work / "env_matrix"
+    envwork.mkdir()
+    proc, counts = run_mc(env_matrix, cwd=envwork, env=env)
+    require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0,
+            f"o2 env_matrix rc={proc.returncode} MFLB={counts}")
+    positive("o2-env-matrix")
+    valgrind_clean(env_matrix, "o2-env-matrix", cwd=envwork, env=env)
+
+    for name, env2 in (("io_equiv", None), ("env_equiv", env)):
+        _, binary = compile_fixture(f"o2/{name}.talma", f"o2-{name}", extra=PLATFORM_EXTRA)
+        assert binary is not None
+        sub = work / name
+        sub.mkdir()
+        proc = run_command([str(binary)], cwd=sub, env=env2)
+        require(proc.returncode == 0, f"o2 {name} rc={proc.returncode}")
+        positive(f"o2-{name}")
+        valgrind_clean(binary, f"o2-{name}", cwd=sub, env=env2)
+    expect_run("o2/io_fdloop.talma", "o2-io-fdloop", extra=PLATFORM_EXTRA,
+               args=[str(work / "o2_fdloop_file"), str(work / "o2_fdloop_miss")], cwd=work)
+    expect_run("o2/io_modes.talma", "o2-io-modes", extra=PLATFORM_EXTRA,
+               args=[str(work / "o2_wfile"), "ok"], cwd=work)
+
+    expect_platform_fault("o2/io_matrix.talma", "o2-io-open-flags", "std/plat/io.talma",
+                          "(ior (ior (osOWrOnly) (osOCreat)) (osOTrunc))",
+                          "(ior (ior (osOWrOnly) (osOCreat)) (osOCreat))", cwd=iowork)
+    expect_platform_fault("o2/env_matrix.talma", "o2-env-cap-bound", "std/plat/env.talma",
+                          "(if (icmpGt vlen cap)", "(if (icmpGe vlen cap)", cwd=envwork, env=env)
+
+
+# ---------------------------------------------------------------------------
+# o3: platform std/plat/stat and std/plat/dir
+# ---------------------------------------------------------------------------
+
+
+def prep_platform_tree(work: Path, prefix: str) -> None:
+    if work.exists():
+        shutil.rmtree(work)
+    (work / f"{prefix}_dir" / f"{prefix}_sub").mkdir(parents=True)
+    (work / f"{prefix}_capdir").mkdir()
+    (work / f"{prefix}_locked").mkdir()
+    (work / f"{prefix}_file").write_bytes(b"abc")
+    (work / f"{prefix}_empty").write_bytes(b"")
+    (work / f"{prefix}_large").write_bytes(b"x" * 1048576)
+    (work / f"{prefix}_dir" / f"{prefix}_a").write_bytes(b"x")
+    (work / f"{prefix}_capdir" / "longentry").write_bytes(b"longentry")
+    (work / f"{prefix}_locked" / "inside").write_bytes(b"inside")
+    if prefix == "o3":
+        (work / "o3_slink").symlink_to("o3_file")
+
+
+def suite_o3() -> None:
+    work = SCRATCH / "o3-work"
+    prep_platform_tree(work, "o3")
+    names = ["use_stat", "use_dir", "stat_matrix", "stat_equiv", "stat_alloc",
+             "dir_matrix", "dir_equiv", "dir_fdloop"]
+    binaries = {}
+    for name in names:
+        _, binary = compile_fixture(f"o3/{name}.talma", f"o3-{name}", extra=PLATFORM_EXTRA)
+        assert binary is not None
+        proc = run_command([str(binary)], cwd=work)
+        require(proc.returncode == 0, f"o3 {name} rc={proc.returncode}")
+        positive(f"o3-{name}")
+        binaries[name] = binary
+    valgrind_clean(binaries["stat_matrix"], "o3-stat-matrix", cwd=work)
+    valgrind_clean(binaries["dir_matrix"], "o3-dir-matrix", cwd=work)
+    locked = work / "o3_locked"
+    for name in ("stat_perm", "dir_perm"):
+        _, binary = compile_fixture(f"o3/{name}.talma", f"o3-{name}", extra=PLATFORM_EXTRA)
+        assert binary is not None
+        locked.chmod(0o000)
+        try:
+            if os.geteuid() != 0:
+                proc = run_command([str(binary)], cwd=work)
+                require(proc.returncode == 0, f"o3 {name} rc={proc.returncode}")
+                positive(f"o3-{name}")
+            else:
+                positive(f"o3-{name}-root-skip")
+        finally:
+            locked.chmod(0o755)
+
+    expect_platform_fault("o3/stat_matrix.talma", "o3-stat-offset", "std/plat/stat.talma",
+                          "(osStatReadSize p)", "(osStatReadBlocks p)", cwd=work)
+    expect_platform_fault("o3/dir_matrix.talma", "o3-dir-type", "std/plat/dir.talma",
+                          "(osDirentType e)", "0", cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# o4: platform std/plat/fallible
+# ---------------------------------------------------------------------------
+
+
+def suite_o4() -> None:
+    work = SCRATCH / "o4-work"
+    prep_platform_tree(work, "o4")
+    (work / "o4_missing").unlink(missing_ok=True)
+    (work / "o4_iofile").unlink(missing_ok=True)
+    shutil.rmtree(work / "nodir", ignore_errors=True)
+    env = bytes_env({b"O4EMPTY": b"", b"O4VAL": b"v", b"O4LONG": b"x" * 300})
+    for name in ("use_fallible", "fplat_args_bytes", "fplat_io", "fplat_env", "fplat_path",
+                 "fplat_stat", "fplat_dir", "fplat_equiv_ioenv", "fplat_equiv_fs"):
+        _, binary = compile_fixture(f"o4/{name}.talma", f"o4-{name}", extra=PLATFORM_EXTRA)
+        assert binary is not None
+        if name == "use_fallible":
+            sub = SCRATCH / "o4-use"
+            sub.mkdir(parents=True, exist_ok=True)
+            args = None
+            run_env = None
+        else:
+            sub = SCRATCH / f"o4run-{name}"
+            prep_platform_tree(sub, "o4")
+            (sub / "o4_missing").unlink(missing_ok=True)
+            (sub / "o4_iofile").unlink(missing_ok=True)
+            shutil.rmtree(sub / "nodir", ignore_errors=True)
+            args = ["alpha", "beta"] if name in ("fplat_args_bytes", "fplat_equiv_ioenv") else None
+            run_env = env if name in ("fplat_env", "fplat_equiv_ioenv") else None
+        proc = run_command([str(binary), *(args or [])], cwd=sub, env=run_env)
+        require(proc.returncode == 0, f"o4 {name} rc={proc.returncode}")
+        positive(f"o4-{name}")
+        if name in ("fplat_args_bytes", "fplat_io"):
+            proc, counts = run_mc(binary, args, run_env, sub)
+            require(proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                    f"o4 {name} MFLB={counts}")
+            positive(f"o4-{name}-interposer")
+        if name in ("fplat_io", "fplat_stat"):
+            valgrind_clean(binary, f"o4-{name}", cwd=sub, env=run_env)
+    expect_platform_fault("o4/fplat_stat.talma", "o4-stat-status", "std/plat/fallible.talma",
+                          "(if (icmpEq st 0)", "(if (icmpEq st -1)", cwd=work)
+    expect_platform_fault("o4/fplat_io.talma", "o4-io-open", "std/plat/io.talma",
+                          "(ior (ior (osOWrOnly) (osOCreat)) (osOTrunc))",
+                          "(ior (ior (osOWrOnly) (osOCreat)) (osOCreat))", cwd=work)
+
+
+# ---------------------------------------------------------------------------
+# o5: platform root and user module
+# ---------------------------------------------------------------------------
+
+
+def suite_o5() -> None:
+    work = SCRATCH / "o5-work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    env = clean_env()
+    expect_run("o5/platform.talma", "o5-platform", extra=PLATFORM_EXTRA, cwd=work, env=env)
+    mod_extra = ["-I", str(TARGET), "-I", str(FIX / "modules" / "mod_prio" / "r")]
+    expect_run("o5/usermod/main.talma", "o5-usermod", extra=mod_extra, cwd=work, env=env)
+    expect_platform_fault("o5/platform.talma", "o5-platform-stat", "std/plat/fallible.talma",
+                          "(if (icmpEq st 0)", "(if (icmpEq st -1)", cwd=work, env=env)
+
+
+# ---------------------------------------------------------------------------
+# o6: platform fixtures and host probe (existing fixtures/platform tree)
+# ---------------------------------------------------------------------------
+
+
+def suite_o6() -> None:
+    target_name = host_target()
+    probe = ROOT / "tests" / "fixtures" / "platform" / f"os_abi_probe_{target_name}.talma"
+    clif, binary = compile_source(probe, "o6-abi-probe", extra=O1_EXTRA, link=True)
+    assert binary is not None
+    proc = run_command([str(binary)])
+    require(proc.returncode == 0, f"o6 os_abi_probe rc={proc.returncode}")
+    require(f"target={target_name}".encode() in proc.stdout or proc.stdout, "o6 os_abi_probe empty output")
+    positive("o6-abi-probe")
+    expect_run("platform/platform.talma", "o6-platform", extra=PLATFORM_EXTRA)
+    expect_run("platform/tailcall.talma", "o6-tailcall")
+
+    # Host probe fire-on-fault: disabling both host branches fails with UNSUPPORTED_HOST.
+    probe_c = (ROOT / "platform" / "probe" / "host_id.c").read_text(encoding="utf-8")
+    changed = probe_c.replace("#if defined(__linux__) && defined(__GLIBC__) && defined(__x86_64__)", "#if 0", 1)
+    changed = changed.replace("#elif defined(__linux__) && defined(__GLIBC__) && defined(__aarch64__)", "#elif 0", 1)
+    require(changed != probe_c, "o6 host probe mutation matched no source text")
+    mut_c = SCRATCH / "o6-host_id_fault.c"
+    mut_c.write_text(changed, encoding="utf-8")
+    mut_bin = SCRATCH / "o6-host_id_fault"
+    require_ok(run_command(["cc", "-o", str(mut_bin), str(mut_c)]), "build o6 host probe fault")
+    proc = run_command([str(mut_bin)])
+    require(proc.returncode != 0 and b"UNSUPPORTED_HOST" in proc.stderr, "o6 host probe fault was accepted")
+    fault("o6-host-probe-unsupported")
+
+
+# ---------------------------------------------------------------------------
+# r2: numeric comparator and comparator property fixtures
+# ---------------------------------------------------------------------------
+
+
+def suite_r2() -> None:
+    for name in ("cmp_i64_props", "cmp_bytes_props", "cmp_string_props", "sort_props",
+                 "map_props", "set_props", "malformed_cmp_props"):
+        expect_run(f"r2/{name}.talma", f"r2-{name}")
+    for name in ("cmp_bytes_trap_neg_a", "cmp_bytes_trap_neg_b",
+                 "cmp_bytes_trap_null_a", "cmp_bytes_trap_null_b"):
+        expect_run(f"r2/{name}.talma", f"r2-{name}", rc=136)
+    expect_lib_fault("r2/cmp_i64_props.talma", "r2-compare-order", COLLECTIONS, "std/compare.talma",
+                     "(if (icmpLt a b)", "(if (icmpGt a b)")
+    expect_lib_fault("r2/sort_props.talma", "r2-sort-swap", COLLECTIONS, "std/sort.talma",
+                     "(if (icmpGt vb vr)", "(if (icmpLt vb vr)")
+    expect_lib_fault("r2/map_props.talma", "r2-map-order", COLLECTIONS, "std/map.talma",
+                     "(if (icmpGt c 0)", "(if (icmpGe c 0)")
+    expect_lib_fault("r2/set_props.talma", "r2-set-order", COLLECTIONS, "std/set.talma",
+                     "(if (icmpGt c 0)", "(if (icmpGe c 0)", occurrence=1)
+
+
+# ---------------------------------------------------------------------------
+# r3: owned storage probes
+# ---------------------------------------------------------------------------
+
+
+def suite_r3() -> None:
+    names = ["owned_map_keys", "owned_map_values", "owned_set_string", "owned_map_adt",
+             "owned_wrapper_adt", "owned_node_list", "owned_alias_move",
+             "raw_array_buffer", "transient_builder_probe"]
+    for name in names:
+        _, binary = compile_fixture(f"r3/{name}.talma", f"r3-{name}")
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0, f"r3 {name}: rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0, f"r3 {name}: MFLB={counts}")
+        require(counts[0] > 0, f"r3 {name}: expected allocations, got {counts}")
+        positive(f"r3-{name}")
+        valgrind_clean(binary, f"r3-{name}")
+    expect_mc("current/owned_diag_helper_param.talma", "r3-owned-diag-helper-param", (5, 5, 0, None))
+    expect_lib_fault("r3/owned_map_keys.talma", "r3-map-order", COLLECTIONS, "std/map.talma",
+                     "(if (icmpGt c 0)", "(if (icmpGe c 0)", check_mc=True)
+    expect_lib_fault("r3/owned_set_string.talma", "r3-set-order", COLLECTIONS, "std/set.talma",
+                     "(if (icmpGt c 0)", "(if (icmpGe c 0)", occurrence=1, check_mc=True)
+
+    # Fixture mutation: changing the shared-subtree expectation makes the probe fail.
+    mutated = SCRATCH / "r3-node-list-fault.talma"
+    data = fixture("r3/owned_node_list.talma").read_bytes()
+    changed = data.replace(b"(mustEq v1 11)", b"(mustEq v1 12)", 1)
+    require(changed != data, "r3 fixture mutation matched no source text")
+    mutated.write_bytes(changed)
+    _, binary = compile_source(mutated, "r3-node-list-fault", link=True)
+    assert binary is not None
+    require(run_command([str(binary)]).returncode != 0, "r3 node-list fault still exited 0")
+    fault("r3-shared-subtree")
+
+
+# ---------------------------------------------------------------------------
+# r4: failure channel
+# ---------------------------------------------------------------------------
+
+
+def suite_r4() -> None:
+    positives = ["option_result_accessors", "map_channels", "set_channels", "error_variants",
+                 "fallible_args_bytes", "fallible_io", "fallible_env", "fallible_path",
+                 "fallible_stat", "fallible_dir", "no_partial_write"]
+    traps = ["trap_arr_get_oob", "trap_arr_set_oob", "trap_arr_new_neg", "trap_arr_new_cap_big",
+             "trap_buf_byte_oob", "trap_buf_set_byte_oob", "trap_buf_new_neg",
+             "trap_buf_push_maxlen", "trap_buf_append_neg", "trap_buf_append_nullsrc",
+             "trap_buf_append_overflow"]
+    work = SCRATCH / "r4-work"
+    dir_work = SCRATCH / "r4-dir"
+    work.mkdir(parents=True, exist_ok=True)
+    dir_work.mkdir(parents=True, exist_ok=True)
+    (dir_work / "alpha").write_bytes(b"")
+    (dir_work / "beta").write_bytes(b"")
+    env = bytes_env({b"C7VAL": b"v", b"C7EMPTY": b""})
+    for name in positives:
+        _, binary = compile_fixture(f"r4/{name}.talma", f"r4-{name}")
+        assert binary is not None
+        args = ["alpha", "beta"] if name == "fallible_args_bytes" else None
+        cwd = dir_work if name == "fallible_dir" else work
+        run_env = env if name == "fallible_env" else None
+        proc = run_command([str(binary), *(args or [])], cwd=cwd, env=run_env)
+        require(proc.returncode == 0, f"r4 {name}: rc={proc.returncode}")
+        proc, counts = run_mc(binary, args, run_env, cwd)
+        require(proc.returncode == 0, f"r4 {name}: interposer rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"r4 {name}: MFLB={counts}")
+        positive(f"r4-{name}")
+        if name in ("fallible_io", "fallible_path"):
+            valgrind_clean(binary, f"r4-{name}", args=args, cwd=cwd, env=run_env)
+    for name in traps:
+        expect_run(f"r4/{name}.talma", f"r4-{name}", rc=136)
+    expect_lib_fault("r4/option_result_accessors.talma", "r4-argcount-sentinel", COLLECTIONS,
+                     "std/fallible.talma", "(if (icmpEq r -2)", "(if (icmpEq r -3)", cwd=work)
+    expect_lib_fault("r4/fallible_io.talma", "r4-readonce-fd", COLLECTIONS,
+                     "std/fallible.talma", "(if (icmpEq (fdInRange fd) 0)", "(if 0)", cwd=work)
+
+
+SUITES = (
+    ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
+    ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
+    ("m8", suite_m8), ("c1", suite_c1), ("c2", suite_c2), ("c3", suite_c3),
+    ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
+    ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
+    ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
+    ("r4", suite_r4),
+)
+
+
+def main() -> int:
+    for name, function in SUITES:
+        before_positive = positive_count
+        before_fault = fault_count
+        function()
+        print(f"restored suite {name}: positive={positive_count - before_positive} fault={fault_count - before_fault}")
+    write_counts()
+    print(f"restored arms: {positive_count} positive, {fault_count} fault")
+    return 0
+
+
+def write_counts() -> None:
+    with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
+        handle.write(f"restored {fault_count}\n")
+    with (SCRATCH / "positive-counts").open("a", encoding="utf-8") as handle:
+        handle.write(f"restored {positive_count}\n")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RestoredError, BehaviorError, OSError, subprocess.SubprocessError) as exc:
+        print(f"restored: FAIL: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+

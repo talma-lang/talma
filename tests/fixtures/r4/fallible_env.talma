@@ -1,0 +1,172 @@
+(use "std/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn allByte ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) v)
+          (allByte p (iadd i 1) n v)
+          0)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptPtrCode ((r (Result (Option ptr) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option ptr) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some ptr p) (if (icmpEq p 0) -2 (iadd 256 (b8 p 0))))
+            ((None ptr) -1)
+            (_ -197))))
+      ((Err (Option ptr) Error e) (errCode e))
+      (_ -198))))
+
+(defn envGetIntoC ((name ptr) (nameLen i64) (out ptr) (cap i64)) i64
+  (let r (envGetIntoR name nameLen out cap) (resOptI64 r)))
+
+(defn envGetC ((name ptr) (nameLen i64)) i64
+  (let r (envGetR name nameLen) (resOptPtrCode r)))
+
+(defn setNameVal ((p ptr)) i32
+  (let _ (storeI8 67 (iadd p 0))
+    (let _ (storeI8 55 (iadd p 1))
+      (let _ (storeI8 86 (iadd p 2))
+        (let _ (storeI8 65 (iadd p 3))
+          (storeI8 76 (iadd p 4)))))))
+
+(defn setNameEmpty ((p ptr)) i32
+  (let _ (storeI8 67 (iadd p 0))
+    (let _ (storeI8 55 (iadd p 1))
+      (let _ (storeI8 69 (iadd p 2))
+        (let _ (storeI8 77 (iadd p 3))
+          (let _ (storeI8 80 (iadd p 4))
+            (let _ (storeI8 84 (iadd p 5))
+              (storeI8 89 (iadd p 6)))))))))
+
+(defn setNameUnset ((p ptr)) i32
+  (let _ (storeI8 67 (iadd p 0))
+    (let _ (storeI8 55 (iadd p 1))
+      (let _ (storeI8 85 (iadd p 2))
+        (let _ (storeI8 78 (iadd p 3))
+          (let _ (storeI8 83 (iadd p 4))
+            (let _ (storeI8 69 (iadd p 5))
+              (storeI8 84 (iadd p 6)))))))))
+
+(defn checkInto ((name ptr) (out ptr) (big ptr)) i32
+  (let _ (setNameUnset name)
+    (let _ (fill out 0 16 90)
+      (let _ (mustEq (envGetIntoC name 7 out 8) -1)
+        (let _ (mustEq (allByte out 0 16 90) 1)
+          (let _ (setNameEmpty name)
+            (let _ (fill out 0 16 90)
+              (let _ (mustEq (envGetIntoC name 7 out 8) 1000)
+                (let _ (mustEq (b8 out 0) 90)
+                  (let _ (setNameVal name)
+                    (let _ (fill out 0 16 90)
+                      (let _ (mustEq (envGetIntoC name 5 out 8) 1001)
+                        (let _ (mustEq (b8 out 0) 118)
+                          (let _ (mustEq (b8 out 1) 90)
+                            (let _ (fill out 0 16 90)
+                              (let _ (mustEq (envGetIntoC name 5 out 0) -105)
+                                (let _ (mustEq (allByte out 0 16 90) 1)
+                                  (let _ (mustEq (envGetIntoC 0 5 out 8) -101)
+                                    (let _ (mustEq (envGetIntoC name -1 out 8) -101)
+                                      (let _ (mustEq (envGetIntoC name 5 0 8) -101)
+                                        (let _ (mustEq (envGetIntoC name 5 out -1) -101)
+                                          (let _ (mustEq (envGetIntoC name 0 out 8) -101)
+                                            (let _ (fill big 0 4096 97)
+                                              (let _ (storeI8 0 (iadd big 5))
+                                                (let _ (mustEq (envGetIntoC big 6 out 8) -102)
+                                                  (let _ (storeI8 97 (iadd big 5))
+                                                    (let _ (mustEq (envGetIntoC big 4096 out 8) -105)
+                                                      (let _ (storeI8 0 (iadd big 100))
+                                                        (let _ (mustEq (envGetIntoC big 4096 out 8) -102)
+                                                          (let _ (storeI8 97 (iadd big 100))
+                                                            0))))))))))))))))))))))))))))))
+
+(defn checkGet ((name ptr) (big ptr)) i32
+  (let _ (setNameUnset name)
+    (let _ (mustEq (envGetC name 7) -1)
+      (let _ (setNameEmpty name)
+        (let _ (mustEq (envGetC name 7) 256)
+          (let _ (setNameVal name)
+            (let _ (mustEq (envGetC name 5) 374)
+              (let _ (mustEq (envGetC 0 5) -101)
+                (let _ (mustEq (envGetC name 0) -101)
+                  (let _ (mustEq (envGetC name -1) -101)
+                    (let _ (fill big 0 4096 97)
+                      (let _ (storeI8 0 (iadd big 5))
+                        (let _ (mustEq (envGetC big 6) -102)
+                          (let _ (storeI8 97 (iadd big 5))
+                            (let _ (mustEq (envGetC big 4096) -105)
+                              (let _ (storeI8 0 (iadd big 100))
+                                (let _ (mustEq (envGetC big 4096) -102)
+                                  (let _ (storeI8 97 (iadd big 100))
+                                    0))))))))))))))))))
+
+(defn main () i32
+  (let name (malloc 16)
+    (let out (malloc 16)
+      (let big (malloc 4096)
+        (let _ (checkInto name out big)
+          (let _ (checkGet name big)
+            (let _ (free big)
+              (let _ (free out)
+                (let _ (free name)
+                  0)))))))))

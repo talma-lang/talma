@@ -1,0 +1,16 @@
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "A")
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let p (addrOf raw)
+      (let _ (mustEq (cmpBytes 0 0 0 0) 0)
+        (let _ (mustEq (cmpBytes 0 0 p 1) -1)
+          (let _ (mustEq (cmpBytes p 1 0 0) 1)
+            (let _ (mustEq (cmpBytes 0 0 p 0) 0)
+              0)))))
+    r))

@@ -1,0 +1,10 @@
+; G6 balanced sharing: rc 1 -> 2 (inc) -> 1 -> 0 (two decs). Exit 0.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(defn rawS ((s String)) i64 s)
+(defn main () i32
+  (let p (rawS "abc")
+    (let _ (talmaIncRc p)
+      (let _ (talmaDecRc p)
+        (let _ (talmaDecRc p)
+          (exit 0))))))

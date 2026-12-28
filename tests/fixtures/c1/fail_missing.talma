@@ -1,0 +1,2 @@
+(use "std/noSuchModule")
+(defn main () i32 0)

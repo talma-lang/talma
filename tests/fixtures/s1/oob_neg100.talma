@@ -1,0 +1,6 @@
+; G3 negative: index -100 must trap with exit 136.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "abc"
+    (let b (stringByte s -100)
+      (exit 0))))

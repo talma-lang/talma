@@ -1,0 +1,31 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn main () i32
+  (let r
+    (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+      (let m0 (mapEmpty i64 i64)
+      (let m1 (mapInsert i64 i64 m0 2 20 cmp)
+      (let m2 (mapInsert i64 i64 m1 1 10 cmp)
+      (let m3 (mapInsert i64 i64 m2 3 30 cmp)
+      (let m4 (mapRemove i64 i64 m3 99 cmp)
+      (let oa0 (mapLookup i64 i64 m4 1 cmp)
+      (let _ (match oa0 ((Some i64 x) (mustEq x 10)) ((None i64) (mustEq -1 10)) (_ (mustEq -2 10)))
+      (let oa1 (mapLookup i64 i64 m4 2 cmp)
+      (let _ (match oa1 ((Some i64 x) (mustEq x 20)) ((None i64) (mustEq -1 20)) (_ (mustEq -2 20)))
+      (let oa2 (mapLookup i64 i64 m4 3 cmp)
+      (let _ (match oa2 ((Some i64 x) (mustEq x 30)) ((None i64) (mustEq -1 30)) (_ (mustEq -2 30)))
+      (let ob0 (mapLookup i64 i64 m3 1 cmp)
+      (let _ (match ob0 ((Some i64 x) (mustEq x 10)) ((None i64) (mustEq -1 10)) (_ (mustEq -2 10)))
+      (let ob1 (mapLookup i64 i64 m3 2 cmp)
+      (let _ (match ob1 ((Some i64 x) (mustEq x 20)) ((None i64) (mustEq -1 20)) (_ (mustEq -2 20)))
+      (let ob2 (mapLookup i64 i64 m3 3 cmp)
+      (let _ (match ob2 ((Some i64 x) (mustEq x 30)) ((None i64) (mustEq -1 30)) (_ (mustEq -2 30)))
+      0))))))))))))))))))
+    (if (icmpEq r 0) 0 1)))

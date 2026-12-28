@@ -20,6 +20,8 @@ jobs:
           fetch-depth: 0
       - name: Fetch main for the ledger parent
         run: git fetch origin main
+      - name: Fetch tier tags for the ledger parent
+        run: git fetch origin 'refs/tags/*:refs/tags/*'
       - uses: actions/cache@v4
         with:
           path: |
@@ -47,6 +49,8 @@ jobs:
           fetch-depth: 0
       - name: Fetch main for the ledger parent
         run: git fetch origin main
+      - name: Fetch tier tags for the ledger parent
+        run: git fetch origin 'refs/tags/*:refs/tags/*'
       - uses: actions/cache@v4
         with:
           path: |

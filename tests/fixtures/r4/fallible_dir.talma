@@ -1,0 +1,204 @@
+(use "std/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn mustGt ((a i64) (b i64)) i32
+  (if (icmpGt a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn dirOpenC ((p ptr) (n i64)) i64
+  (let r (dirOpenR p n) (resI64 r)))
+
+(defn dirNextC ((d i64) (out ptr) (cap i64)) i64
+  (let r (dirNextIntoR d out cap) (resOptI64 r)))
+
+(defn dirCloseC ((d i64)) i64
+  (let r (dirCloseR d) (resI64 r)))
+
+(defn nameFlag ((out ptr) (nlen i64)) i64
+  (if (iand (icmpEq nlen 1) (icmpEq (b8 out 0) 46))
+      1
+      (if (iand (icmpEq nlen 2) (iand (icmpEq (b8 out 0) 46) (icmpEq (b8 out 1) 46)))
+          2
+          (if (iand (icmpEq nlen 5)
+                    (iand (icmpEq (b8 out 0) 97)
+                          (iand (icmpEq (b8 out 1) 108)
+                                (iand (icmpEq (b8 out 2) 112)
+                                      (iand (icmpEq (b8 out 3) 104)
+                                            (icmpEq (b8 out 4) 97))))))
+              4
+              (if (iand (icmpEq nlen 4)
+                        (iand (icmpEq (b8 out 0) 98)
+                              (iand (icmpEq (b8 out 1) 101)
+                                    (iand (icmpEq (b8 out 2) 116)
+                                          (icmpEq (b8 out 3) 97)))))
+                  8
+                  0)))))
+
+(defn drain ((h i64) (out ptr) (count i64) (mask i64)) i32
+  (let v (dirNextC h out 255)
+    (if (icmpEq v -1)
+        (if (iand (icmpGe count 4) (icmpEq (iand mask 15) 15))
+            0
+            (exit 2))
+        (if (icmpLt v 0)
+            (exit 3)
+            (let packed (isub v 1000)
+              (let nlen (ishr packed 8)
+                (let dt (iand packed 255)
+                  (let _ (if (iand (icmpGe nlen 1) (icmpLe nlen 255)) 0 (exit 4))
+                    (let _ (if (iand (icmpGe dt 0) (icmpLe dt 15)) 0 (exit 5))
+                      (let flag (nameFlag out nlen)
+                        (drain h out (iadd count 1) (ior mask flag))))))))))))
+
+(defn checkHandlePre ((dot ptr) (out ptr)) i32
+  (let _ (mustEq (dirNextC 0 0 0) -103)
+    (let _ (mustEq (dirNextC -1 out 8) -103)
+      (let _ (mustEq (dirNextC 0 out 8) -103)
+        (let h (dirOpenC dot 1)
+          (let _ (mustGt h 0)
+            (let _ (mustEq (dirNextC h 0 8) -101)
+              (let _ (mustEq (dirNextC h out -1) -101)
+                (let _ (mustEq (dirCloseC h) 0)
+                  (let h2 (dirOpenC dot 1)
+                    (let _ (mustGt h2 0)
+                      (let _ (mustEq (dirNextC h2 out 0) -105)
+                        (let _ (mustEq (dirCloseC h2) 0)
+                          0)))))))))))))
+
+(defn checkOpenPre ((dot ptr) (big ptr) (small ptr) (missing ptr)) i32
+  (let _ (mustEq (dirOpenC 0 1) -101)
+    (let _ (mustEq (dirOpenC dot -1) -101)
+      (let _ (storeI8 97 (iadd small 0))
+        (let _ (storeI8 0 (iadd small 1))
+          (let _ (storeI8 98 (iadd small 2))
+            (let _ (mustEq (dirOpenC small 3) -102)
+              (let _ (fill big 0 4096 97)
+                (let _ (mustEq (dirOpenC big 4096) -105)
+                  (let _ (storeI8 0 (iadd big 100))
+                    (let _ (mustEq (dirOpenC big 4096) -102)
+                      (let _ (storeI8 97 (iadd big 100))
+                        (let _ (mustEq (dirOpenC missing 11) -1002)
+                          0)))))))))))))
+
+(defn checkClose () i32
+  (let _ (mustEq (dirCloseC 0) -103)
+    (mustEq (dirCloseC -1) -103)))
+
+(defn normal ((dot ptr) (big ptr) (small ptr) (missing ptr) (out ptr)) i32
+  (let _ (checkOpenPre dot big small missing)
+    (let _ (checkHandlePre dot out)
+      (let _ (checkClose)
+        (let h (dirOpenC dot 1)
+          (let _ (mustGt h 0)
+            (let _ (drain h out 0 0)
+              (mustEq (dirCloseC h) 0))))))))
+
+(defn modeR ((dot ptr) (out ptr)) i32
+  (let h (dirOpenC dot 1)
+    (let _ (mustGt h 0)
+      (let _ (mustEq (dirNextC h out 255) -1013)
+        (mustEq (dirCloseC h) 0)))))
+
+(defn modeC ((dot ptr)) i32
+  (let h (dirOpenC dot 1)
+    (let _ (mustGt h 0)
+      (mustEq (dirCloseC h) -1005))))
+
+(defn badMode () i32
+  (exit 1))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let out (malloc 300)
+    (let dot (malloc 4)
+      (let big (malloc 4096)
+      (let small (malloc 16)
+        (let missing (malloc 16)
+          (let _ (storeI8 46 (iadd dot 0))
+            (let _ (storeI8 109 (iadd missing 0))
+              (let _ (storeI8 105 (iadd missing 1))
+                (let _ (storeI8 115 (iadd missing 2))
+                  (let _ (storeI8 115 (iadd missing 3))
+                    (let _ (storeI8 105 (iadd missing 4))
+                      (let _ (storeI8 110 (iadd missing 5))
+                        (let _ (storeI8 103 (iadd missing 6))
+                          (let _ (storeI8 95 (iadd missing 7))
+                            (let _ (storeI8 100 (iadd missing 8))
+                              (let _ (storeI8 105 (iadd missing 9))
+                                (let _ (storeI8 114 (iadd missing 10))
+                                  (let rc (if (icmpEq argc 1)
+                                             0
+                                             (if (icmpEq argc 2)
+                                                 (let mp (loadPtr (iadd argv 8))
+                                                   (b8 mp 0))
+                                                 -1))
+                                    (let res (if (icmpEq rc 0)
+                                                 (normal dot big small missing out)
+                                                 (if (icmpEq rc 114)
+                                                     (modeR dot out)
+                                                     (if (icmpEq rc 99)
+                                                         (modeC dot)
+                                                         (badMode))))
+                                      (let _ (mustEq res 0)
+                                        (let _ (free missing)
+                                          (let _ (free small)
+                                            (let _ (free big)
+                                              (let _ (free dot)
+                                              (let _ (free out)
+                                                0))))))))))))))))))))))))))
+

@@ -1,0 +1,72 @@
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(bytes uraw "........")
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn put2 ((p ptr) (a i64) (b i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1)) 0)))
+
+(defn put3 ((p ptr) (a i64) (b i64) (c i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2)) 0))))
+
+(defn put4 ((p ptr) (a i64) (b i64) (c i64) (d i64)) i64
+  (let _ (storeI8 a p)
+    (let _ (storeI8 b (iadd p 1))
+      (let _ (storeI8 c (iadd p 2))
+        (let _ (storeI8 d (iadd p 3)) 0)))))
+
+(defn checkCase ((a String) (b String) (want i64)) i64
+  (let c (cmpString a b)
+    (let _ (mustEq c want)
+      (let _ (mustEq (cmpString b a) (isub 0 want))
+        (let _ (mustEq (cmpString a b) c)
+          0)))))
+
+(defn main () i32
+  (let s0 ""
+  (let s1 "abc"
+  (let s2 "abc"
+  (let s3 "ab"
+  (let s4 "abd"
+  (let sa "a"
+  (let sB "B"
+  (let sz "z"
+  (let p (addrOf uraw)
+  (let _ (checkCase s0 s0 0)
+  (let _ (checkCase s0 s1 -1)
+  (let _ (checkCase s1 s0 1)
+  (let _ (checkCase s3 s1 -1)
+  (let _ (checkCase s1 s3 1)
+  (let _ (checkCase s1 s2 0)
+  (let _ (checkCase s1 s4 -1)
+  (let _ (checkCase s4 s1 1)
+  (let _ (checkCase sa sB 1)
+  (let _ (checkCase sB sa -1)
+  (let _ (checkCase sa sz -1)
+  (let _ (put2 p 195 169)
+  (let se (stringCopy p 2)
+  (let _ (put2 p 195 170)
+  (let see (stringCopy p 2)
+  (let _ (put3 p 226 130 172)
+  (let seuro (stringCopy p 3)
+  (let _ (put4 p 240 159 152 128)
+  (let semo (stringCopy p 4)
+  (let _ (put3 p 101 204 129)
+  (let sdecomp (stringCopy p 3)
+  (let _ (checkCase sa se -1)
+  (let _ (checkCase se sa 1)
+  (let _ (checkCase se sz 1)
+  (let _ (checkCase se see -1)
+  (let _ (checkCase se seuro -1)
+  (let _ (checkCase seuro semo -1)
+  (let _ (checkCase sdecomp se -1)
+  (let _ (checkCase se sdecomp 1)
+  (let _ (checkCase sdecomp sdecomp 0)
+  0))))))))))))))))))))))))))))))))))))))))

@@ -1,0 +1,5 @@
+(use "std/array")
+(defn main () i32
+  (let r (let a (arrNew 1)
+           (let x (arrGet a -1) 0))
+    r))

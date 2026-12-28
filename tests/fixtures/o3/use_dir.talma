@@ -1,0 +1,4 @@
+(use "std/plat/dir")
+
+(defn main () i32
+  (if (icmpEq (dirOpen 0 0) -2) 0 1))

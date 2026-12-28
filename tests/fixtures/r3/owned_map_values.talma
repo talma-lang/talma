@@ -1,0 +1,104 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn emptyMapI64String () (Map i64 String)
+  (mapEmpty i64 String))
+
+(defn emptyMapStringString () (Map String String)
+  (mapEmpty String String))
+
+(defn checkI64String () i64
+  (let r
+    (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+    (let s1 "one"
+    (let s2 "two"
+    (let s2b "second"
+    (let sdup1 "same"
+    (let sdup2 "same"
+    (let ssh "shared"
+    (let m0 (mapEmpty i64 String)
+    (let o0 (mapLookup i64 String m0 1 cmp)
+    (let _ (match o0 ((Some String x) (let n (stringLen x) (mustEq n -1))) ((None String) 0) (_ 9))
+    (let m1 (mapInsert i64 String m0 1 s1 cmp)
+    (let m2 (mapInsert i64 String m1 2 s2 cmp)
+    (let o1 (mapLookup i64 String m2 1 cmp)
+    (let _ (match o1 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 2)) (_ 9))
+    (let o2 (mapLookup i64 String m2 2 cmp)
+    (let _ (match o2 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 2)) (_ 9))
+    (let m3 (mapInsert i64 String m2 2 s2b cmp)
+    (let o3 (mapLookup i64 String m2 2 cmp)
+    (let _ (match o3 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 3)) (_ 9))
+    (let o4 (mapLookup i64 String m3 2 cmp)
+    (let _ (match o4 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 3)) (_ 9))
+    (let m4 (mapInsert i64 String m3 5 sdup1 cmp)
+    (let m5 (mapInsert i64 String m4 6 sdup2 cmp)
+    (let m6 (mapInsert i64 String m5 7 ssh cmp)
+    (let m7 (mapInsert i64 String m6 8 ssh cmp)
+    (let o5 (mapLookup i64 String m7 5 cmp)
+    (let _ (match o5 ((Some String x) (let n (stringLen x) (mustEq n 4))) ((None String) (exit 4)) (_ 9))
+    (let o6 (mapLookup i64 String m7 6 cmp)
+    (let _ (match o6 ((Some String x) (let n (stringLen x) (mustEq n 4))) ((None String) (exit 4)) (_ 9))
+    (let o7 (mapLookup i64 String m7 7 cmp)
+    (let _ (match o7 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 4)) (_ 9))
+    (let o8 (mapLookup i64 String m7 8 cmp)
+    (let _ (match o8 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 4)) (_ 9))
+    (let m8 (mapRemove i64 String m7 2 cmp)
+    (let o9 (mapLookup i64 String m8 2 cmp)
+    (let _ (match o9 ((Some String x) (mustEq (stringLen x) -1)) ((None String) 0) (_ 9))
+    (let o10 (mapLookup i64 String m7 2 cmp)
+    (let _ (match o10 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 5)) (_ 9))
+    (let m9 (mapRemove i64 String m8 7 cmp)
+    (let o11 (mapLookup i64 String m9 8 cmp)
+    (let _ (match o11 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 6)) (_ 9))
+    (let m10 (mapRemove i64 String m9 99 cmp)
+    (let o12 (mapLookup i64 String m10 1 cmp)
+    (let _ (match o12 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 7)) (_ 9))
+    0))))))))))))))))))))))))))))))))))))))))))))
+  (if (icmpEq r 0) 0 1)))
+
+(defn checkStringString () i64
+  (let r
+    (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+    (let k1 "alpha"
+    (let k2 "beta"
+    (let k3 "gamma"
+    (let k9 "zeta"
+    (let v1 "one"
+    (let v2 "two"
+    (let v2b "second"
+    (let m0 (mapEmpty String String)
+    (let o0 (mapLookup String String m0 k1 cmp)
+    (let _ (match o0 ((Some String x) (mustEq (stringLen x) -1)) ((None String) 0) (_ 9))
+    (let m1 (mapInsert String String m0 k1 v1 cmp)
+    (let m2 (mapInsert String String m1 k2 v2 cmp)
+    (let m3 (mapInsert String String m2 k3 v2 cmp)
+    (let o1 (mapLookup String String m3 k1 cmp)
+    (let _ (match o1 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 2)) (_ 9))
+    (let m4 (mapInsert String String m3 k2 v2b cmp)
+    (let o2 (mapLookup String String m3 k2 cmp)
+    (let _ (match o2 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 3)) (_ 9))
+    (let o3 (mapLookup String String m4 k2 cmp)
+    (let _ (match o3 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 3)) (_ 9))
+    (let m5 (mapRemove String String m4 k2 cmp)
+    (let o4 (mapLookup String String m5 k2 cmp)
+    (let _ (match o4 ((Some String x) (mustEq (stringLen x) -1)) ((None String) 0) (_ 9))
+    (let o5 (mapLookup String String m5 k1 cmp)
+    (let _ (match o5 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 4)) (_ 9))
+    (let o6 (mapLookup String String m4 k2 cmp)
+    (let _ (match o6 ((Some String x) (let n (stringLen x) (mustEq n 6))) ((None String) (exit 5)) (_ 9))
+    (let m6 (mapRemove String String m5 k9 cmp)
+    (let o7 (mapLookup String String m6 k3 cmp)
+    (let _ (match o7 ((Some String x) (let n (stringLen x) (mustEq n 3))) ((None String) (exit 6)) (_ 9))
+    0)))))))))))))))))))))))))))))))
+  (if (icmpEq r 0) 0 1)))
+
+(defn main () i32
+  (let a (checkI64String)
+    (let b (checkStringString)
+      (if (icmpEq (iadd a b) 0) 0 1))))

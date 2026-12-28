@@ -1,0 +1,5 @@
+(use "std/buffer")
+(defn main () i32
+  (let r (let fb (mkBuffer 4294967287 4294967288 0)
+           (let v (bufPushByte fb 65) 0))
+    r))

@@ -1,0 +1,8 @@
+(extern "exit" ((code i32)) noreturn)
+(bytes out "XXXXXXXXXXXXXXXX")
+(defn main () i32
+  (let p (addrOf out)
+    (if (iand (icmpEq (formatInt 42 p 0 16) 2)
+          (iand (icmpEq (formatScalar 233 p 2 16) 4)
+                (icmpEq (iand (loadI8 (iadd p 2)) 255) 195)))
+      (exit 0) (exit 500))))

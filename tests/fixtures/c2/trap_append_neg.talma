@@ -1,0 +1,6 @@
+(use "std/buffer")
+(bytes raw "A")
+(defn main () i32
+  (let r (let b (bufEmpty)
+           (let v (bufAppendBytes b (addrOf raw) -1) 0))
+    r))

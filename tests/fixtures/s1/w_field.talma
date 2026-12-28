@@ -1,0 +1,17 @@
+; G10 positive: a String field in a user data type. Construct, read the field
+; through the synthesized accessor, and drop the outer value. %talmaDropW must
+; call talmaDropString; MFL 2 2 0; the field's len and bytes are intact.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data W (Mk (n i64) (s String)))
+(defn main () i32
+  (let w (mk 7 "abc")
+    (let s (mkS w)
+      (let n (mkN w)
+        (let l (stringLen s)
+          (let b (stringByte s 1)
+            (let ok1 (icmpEq n 7)
+              (let ok2 (icmpEq l 3)
+                (let ok3 (icmpEq b 98)
+                  (let ok (iand ok1 (iand ok2 ok3))
+                    (if ok (exit 0) (exit 1))))))))))))

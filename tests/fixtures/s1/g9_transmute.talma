@@ -1,0 +1,21 @@
+; G9 transmute exclusion: a one-String-param defn in the consume-transfer body
+; shape must not enter the transmute set. %f must contain no store.i64; the
+; string's len and bytes stay intact after the call; the interposer is flat.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data Lst (Nil) (Cons (h i64) (t Lst)))
+(defn f ((s String)) Lst
+  (let g s
+    (switch (getField g 0)
+      ((1 (cons 7 (nil))))
+      0)))
+(defn h ((s String)) Lst (f s))
+(defn useCheck ((s String)) i64
+  (let r (h s)
+    (let l (stringLen s)
+      (let b (stringByte s 0)
+        (iand (icmpEq l 1) (icmpEq b 97))))))
+(defn main () i32
+  (let s "a"
+    (let ok (useCheck s)
+      (if ok (exit 0) (exit 1)))))

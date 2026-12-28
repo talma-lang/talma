@@ -1,0 +1,20 @@
+(use "std/plat/dir")
+(extern "exit" ((code i32)) noreturn)
+(bytes pDot ".")
+(bytes pMissing "o3_missing")
+(bytes out "................................................................................................................................")
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn mustPos ((a i64)) i64 (if (icmpGt a 0) a (exit 1)))
+(defn mustGt ((a i64) (b i64)) i32 (if (icmpGt a b) 0 (exit 1)))
+(defn loop ((i i64) (n i64)) i32
+  (if (icmpGe i n) 0
+      (let h (dirOpen (addrOf pDot) 1)
+        (let _ (mustPos h)
+          (let r (dirNextInto h (addrOf out) 63)
+            (let _ (mustGt r 0)
+              (let _ (mustEq (dirClose h) 0)
+                (let _ (mustEq (dirOpen (addrOf pMissing) 10) -1)
+                  (loop (iadd i 1) n)))))))))
+(defn main () i32
+  (let r (loop 0 16)
+    (if (icmpEq r 0) (exit 0) (exit 1))))

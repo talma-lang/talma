@@ -1,0 +1,5 @@
+(extern "exit" ((code i32)) noreturn)
+(defn main ((argc i32) (argv ptr)) i32
+  (if (iand (icmpEq argc 1)
+            (icmpGt (iand (loadI8 (loadPtr argv)) 255) 0))
+      (exit 0) (exit 1)))

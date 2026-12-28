@@ -33,6 +33,7 @@ export TALMA_COMPILER="$ROOT/assembler/target/release/talma_compiler"
 section parent python3 tests/parent.py
 section legacy python3 tests/legacy.py
 section behavior python3 tests/behavior.py
+section restored python3 tests/restored.py
 section strings-model bash -c '
   set -e
   out="$1/strings-model.out"

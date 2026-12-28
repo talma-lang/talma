@@ -1,0 +1,72 @@
+(use "std/map")
+(use "std/set")
+(use "std/option")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn optI64 ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) -1)
+    (_ -2)))
+
+(defn optStrLen ((o (Option String))) i64
+  (match o
+    ((Some String s) (stringLen s))
+    ((None String) -1)
+    (_ -2)))
+
+(defn checkI64 () i64
+  (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+    (let m0 (mapEmpty i64 i64)
+      (let m1 (mapInsert i64 i64 m0 2 20 cmp)
+        (let m2 (mapInsert i64 i64 m1 1 10 cmp)
+          (let m3 (mapInsert i64 i64 m2 3 30 cmp)
+            (let _ (mustEq (optI64 (mapLookup i64 i64 m3 2 cmp)) 20)
+              (let m4 (mapRemove i64 i64 m3 2 cmp)
+                (let _ (mustEq (optI64 (mapLookup i64 i64 m4 2 cmp)) -1)
+                  (let _ (mustEq (optI64 (mapLookup i64 i64 m3 2 cmp)) 20)
+                    (let s0 (setEmpty i64)
+                      (let s1 (setInsert i64 s0 2 cmp)
+                        (let s2 (setInsert i64 s1 1 cmp)
+                          (let s3 (setInsert i64 s2 3 cmp)
+                            (let _ (mustEq (setContains i64 s3 2 cmp) 1)
+                              (let s4 (setRemove i64 s3 2 cmp)
+                                (let _ (mustEq (setContains i64 s4 2 cmp) 0)
+                                  (let _ (mustEq (setContains i64 s3 2 cmp) 1)
+                                    (mustEq (setContains i64 s4 1 cmp) 1)))))))))))))))))))
+
+(defn checkString () i64
+  (let cmp (fn ((a String) (b String)) i64 (let aa (if (icmpEq 1 1) a a) (let bb (if (icmpEq 1 1) b b) (cmpString a b))))
+    (let k1 "alpha"
+      (let k2 "beta"
+        (let k3 "gamma"
+          (let v1 "one"
+            (let v2 "two"
+              (let v3 "three"
+                (let m0 (mapEmpty String String)
+                  (let m1 (mapInsert String String m0 k2 v2 cmp)
+                    (let m2 (mapInsert String String m1 k1 v1 cmp)
+                      (let m3 (mapInsert String String m2 k3 v3 cmp)
+                        (let _ (mustEq (optStrLen (mapLookup String String m3 k2 cmp)) 3)
+                          (let m4 (mapRemove String String m3 k2 cmp)
+                            (let _ (mustEq (optStrLen (mapLookup String String m4 k2 cmp)) -1)
+                              (let _ (mustEq (optStrLen (mapLookup String String m3 k2 cmp)) 3)
+                                (let s0 (setEmpty String)
+                                  (let s1 (setInsert String s0 k2 cmp)
+                                    (let s2 (setInsert String s1 k1 cmp)
+                                      (let s3 (setInsert String s2 k3 cmp)
+                                        (let _ (mustEq (setContains String s3 k2 cmp) 1)
+                                          (let s4 (setRemove String s3 k2 cmp)
+                                            (let _ (mustEq (setContains String s4 k2 cmp) 0)
+                                              (let _ (mustEq (setContains String s3 k2 cmp) 1)
+                                                (mustEq (setContains String s4 k1 cmp) 1)))))))))))))))))))))))))
+
+(defn main () i32
+  (let a (checkI64)
+    (let b (checkString)
+      (if (icmpEq (iadd a b) 0) 0 1))))

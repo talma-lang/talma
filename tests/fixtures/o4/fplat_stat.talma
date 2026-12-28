@@ -1,0 +1,127 @@
+(use "std/plat/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+(use "std/plat/stat")
+(use "std/os")
+
+(extern "exit" ((code i32)) noreturn)
+
+(bytes pFile "o4_file")
+(bytes pMiss "o4_missing")
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn mustGt ((a i64) (b i64)) i32
+  (if (icmpGt a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn copyAt ((src ptr) (dst ptr) (i i64) (n i64) (d0 i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (b8 src i) (iadd dst (iadd d0 i)))
+        (copyAt src dst (iadd i 1) n d0))))
+
+(defn fillDotSlash ((p ptr) (i i64) (pairs i64)) i32
+  (if (icmpGe i pairs)
+      0
+      (let off (imul i 2)
+        (let _ (storeI8 46 (iadd p off))
+          (let _ (storeI8 47 (iadd p (iadd off 1)))
+            (fillDotSlash p (iadd i 1) pairs))))))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resStatCode ((r (Result Stat Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok Stat Error st)
+        (let so (if (icmpEq 1 1) st st)
+          (match st
+            ((MkStat status size mode blocks)
+              (if (iand (icmpEq status 0)
+                        (iand (icmpEq size 3)
+                              (iand (icmpEq (statIsReg mode) 1)
+                                    (iand (icmpEq (statIsDir mode) 0)
+                                          (icmpGe blocks 0)))))
+                  1 0))
+            (_ -196))))
+      ((Err Stat Error e) (errCode e))
+      (_ -198))))
+
+(defn statPathC ((p ptr) (n i64)) i64
+  (let r (statPathR p n) (resStatCode r)))
+
+(defn lstatPathC ((p ptr) (n i64)) i64
+  (let r (lstatPathR p n) (resStatCode r)))
+
+(defn checkPre ((big ptr)) i32
+  (let _ (mustEq (statPathC 0 1) -101)
+    (let _ (mustEq (lstatPathC 0 1) -101)
+      (let _ (mustEq (statPathC big -1) -101)
+        (let _ (mustEq (lstatPathC big -1) -101)
+          (let _ (fill big 0 4096 97)
+            (let _ (storeI8 0 (iadd big 1))
+              (let _ (mustEq (statPathC big 2) -102)
+                (let _ (mustEq (lstatPathC big 2) -102)
+                  (let _ (storeI8 97 (iadd big 1))
+                    (let _ (mustEq (statPathC big 4096) -105)
+                      (let _ (mustEq (lstatPathC big 4096) -105)
+                        (let _ (storeI8 0 (iadd big 100))
+                          (let _ (mustEq (statPathC big 4096) -102)
+                            (let _ (mustEq (lstatPathC big 4096) -102)
+                              (let _ (storeI8 97 (iadd big 100))
+                                0))))))))))))))))
+
+(defn checkLong ((longBuf ptr)) i32
+  (let _ (fillDotSlash longBuf 0 2044)
+    (let _ (copyAt (addrOf pFile) longBuf 0 7 4088)
+      (let _ (mustEq (statPathC longBuf 4095) 1)
+        (mustEq (lstatPathC longBuf 4095) 1)))))
+
+(defn main () i32
+  (let big (osMalloc 4096)
+    (let longBuf (osMalloc 4096)
+      (let _ (checkPre big)
+        (let _ (checkLong longBuf)
+          (let _ (mustEq (statPathC (addrOf pFile) 7) 1)
+            (let _ (mustEq (lstatPathC (addrOf pFile) 7) 1)
+              (let _ (mustEq (statPathC (addrOf pMiss) 10) -1002)
+                (let _ (mustEq (lstatPathC (addrOf pMiss) 10) -1002)
+                  (let _ (osFree longBuf)
+                    (let _ (osFree big)
+                      0)))))))))))

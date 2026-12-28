@@ -1,0 +1,9 @@
+; dir_perm: inaccessible directory path passed as argv[1].
+(use "std/dir")
+(use "std/args")
+(use "std/sys")
+(extern "exit" ((code i32)) noreturn)
+(bytes permPath "................................................................................................................................................................................................................................................................")
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn main ((argc i32) (argv ptr)) i32
+  (let n (argInto argc argv 1 (addrOf permPath) 255) (if (iand (icmpGt n 0) (icmpLt n 256)) (let _ (mustEq (dirOpen (addrOf permPath) n) -1) (let _ (mustEq (lastError) (errnoAcces)) (let _ (mustEq (dirClose -1) -1) (exit 0)))) (exit 1))))

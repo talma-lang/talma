@@ -1,0 +1,5 @@
+(use "std/os")
+(use "m")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (if (iand (icmpEq (v) 33) (icmpGt (osPathMax) 0)) (exit 0) (exit 1)))

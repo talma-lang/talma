@@ -1,0 +1,426 @@
+(use "std/plat/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+(use "std/plat/stat")
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(bytes pFile "o4_file")
+(bytes pMiss "o4_missing")
+(bytes pDir "o4_dir")
+(bytes pDot ".")
+(bytes pDotDot "..")
+(bytes pA "o4_a")
+(bytes pSub "o4_sub")
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn allByte ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) v)
+          (allByte p (iadd i 1) n v)
+          0)))
+
+(defn copyAt ((src ptr) (dst ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (b8 src i) (iadd dst i))
+        (copyAt src dst (iadd i 1) n))))
+
+(defn resetOut ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 90 (iadd p i))
+        (resetOut p (iadd i 1) n))))
+
+(defn sentinelFrom ((p ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) 90)
+          (sentinelFrom p (iadd i 1) n)
+          0)))
+
+(defn allSentinel ((p ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) 90)
+          (allSentinel p (iadd i 1) n)
+          0)))
+
+(defn eqBytes ((a ptr) (b ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 a i) (b8 b i))
+          (eqBytes a b (iadd i 1) n)
+          0)))
+
+(defn eqName ((p ptr) (n i64) (lit ptr) (ln i64)) i64
+  (if (icmpEq n ln) (eqBytes p lit 0 n) 0))
+
+(defn clearSeen ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 0 (iadd p i))
+        (clearSeen p (iadd i 1) n))))
+
+(defn allSeen ((p ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) 1)
+          (allSeen p (iadd i 1) n)
+          0)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn pJoinC ((a ptr) (aLen i64) (b ptr) (bLen i64) (out ptr) (cap i64)) i64
+  (let r (pathJoinR a aLen b bLen out cap) (resI64 r)))
+(defn pNormC ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let r (pathNormalizeR p pLen out cap) (resI64 r)))
+(defn pBaseC ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let r (pathBaseR p pLen out cap) (resI64 r)))
+(defn pDirC ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let r (pathDirR p pLen out cap) (resI64 r)))
+(defn pToCC ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
+  (let r (pathToCStringR p pLen out cap) (resI64 r)))
+
+(defn resStatCode ((r (Result Stat Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok Stat Error st)
+        (let so (if (icmpEq 1 1) st st)
+          (match st
+            ((MkStat status size mode blocks)
+              (if (iand (icmpEq status 0)
+                        (iand (icmpEq size 3) (icmpGe blocks 0)))
+                  1 0))
+            (_ -196))))
+      ((Err Stat Error e) (errCode e))
+      (_ -198))))
+
+(defn statPathC ((p ptr) (n i64)) i64 (let r (statPathR p n) (resStatCode r)))
+(defn lstatPathC ((p ptr) (n i64)) i64 (let r (lstatPathR p n) (resStatCode r)))
+
+(defn dirOpenC ((p ptr) (n i64)) i64 (let r (dirOpenR p n) (resI64 r)))
+(defn dirNextC ((d i64) (out ptr) (cap i64)) i64 (let r (dirNextIntoR d out cap) (resOptI64 r)))
+(defn dirCloseC ((d i64)) i64 (let r (dirCloseR d) (resI64 r)))
+
+(defn outZ ((out ptr)) i32
+  (mustEq (allByte out 0 64 90) 1))
+
+(defn setAB ((p ptr)) i32
+  (let _ (storeI8 97 (iadd p 0))
+    (storeI8 98 (iadd p 1))))
+
+(defn setANulB ((p ptr)) i32
+  (let _ (storeI8 97 (iadd p 0))
+    (let _ (storeI8 0 (iadd p 1))
+      (storeI8 98 (iadd p 2)))))
+
+(defn setABDotTxt ((p ptr)) i32
+  (let _ (storeI8 97 (iadd p 0))
+    (let _ (storeI8 47 (iadd p 1))
+      (let _ (storeI8 98 (iadd p 2))
+        (let _ (storeI8 46 (iadd p 3))
+          (let _ (storeI8 116 (iadd p 4))
+            (let _ (storeI8 120 (iadd p 5))
+              (storeI8 116 (iadd p 6)))))))))
+
+(defn checkJoin ((in1 ptr) (in2 ptr) (out ptr)) i32
+  (let _ (setAB in1)
+    (let _ (storeI8 98 (iadd in2 0))
+      (let _ (resetOut out 0 64)
+        (let _ (mustEq (pJoinC in1 1 in2 1 out 4) 3)
+          (let _ (mustEq (b8 out 0) 97)
+            (let _ (mustEq (b8 out 1) 47)
+              (let _ (mustEq (b8 out 2) 98)
+                (let _ (mustEq (b8 out 3) 90)
+                  (let _ (resetOut out 0 64)
+                    (let _ (mustEq (pJoinC 0 1 in2 1 out 4) -101)
+                      (let _ (outZ out)
+                        (let _ (mustEq (pJoinC in1 -1 in2 1 out 4) -101)
+                          (let _ (outZ out)
+                            (let _ (mustEq (pJoinC in1 1 in2 1 out -1) -101)
+                              (let _ (outZ out)
+                                (let _ (mustEq (pJoinC in1 1 in2 1 0 4) -101)
+                                  (let _ (setANulB in1)
+                                    (let _ (resetOut out 0 64)
+                                      (let _ (mustEq (pJoinC in1 3 in2 1 out 8) -102)
+                                        (let _ (outZ out)
+                                          (let _ (setAB in1)
+                                            (let _ (resetOut out 0 64)
+                                              (let _ (mustEq (pJoinC in1 1 in2 1 out 2) -105)
+                                                (outZ out)))))))))))))))))))))))))
+
+(defn checkNorm ((in1 ptr) (out ptr)) i32
+  (let _ (storeI8 97 (iadd in1 0))
+    (let _ (storeI8 47 (iadd in1 1))
+      (let _ (storeI8 98 (iadd in1 2))
+        (let _ (resetOut out 0 64)
+          (let _ (mustEq (pNormC in1 3 out 4) 3)
+            (let _ (mustEq (b8 out 0) 97)
+              (let _ (mustEq (b8 out 1) 47)
+                (let _ (mustEq (b8 out 2) 98)
+                  (let _ (mustEq (b8 out 3) 90)
+                    (let _ (resetOut out 0 64)
+                      (let _ (mustEq (pNormC 0 3 out 4) -101)
+                        (let _ (outZ out)
+                          (let _ (mustEq (pNormC in1 -1 out 4) -101)
+                            (let _ (outZ out)
+                              (let _ (mustEq (pNormC in1 3 out -1) -101)
+                                (let _ (setANulB in1)
+                                  (let _ (resetOut out 0 64)
+                                    (let _ (mustEq (pNormC in1 3 out 8) -102)
+                                      (let _ (outZ out)
+                                        (let _ (storeI8 97 (iadd in1 0))
+                                          (let _ (storeI8 47 (iadd in1 1))
+                                            (let _ (storeI8 98 (iadd in1 2))
+                                              (let _ (resetOut out 0 64)
+                                                (let _ (mustEq (pNormC in1 3 out 2) -105)
+                                                  (outZ out))))))))))))))))))))))))))
+
+(defn checkBase ((in1 ptr) (out ptr)) i32
+  (let _ (setABDotTxt in1)
+    (let _ (resetOut out 0 64)
+      (let _ (mustEq (pBaseC in1 7 out 8) 5)
+        (let _ (mustEq (b8 out 0) 98)
+          (let _ (mustEq (b8 out 1) 46)
+            (let _ (mustEq (b8 out 2) 116)
+              (let _ (mustEq (b8 out 3) 120)
+                (let _ (mustEq (b8 out 4) 116)
+                  (let _ (mustEq (b8 out 5) 90)
+                    (let _ (resetOut out 0 64)
+                      (let _ (mustEq (pBaseC 0 7 out 8) -101)
+                        (let _ (outZ out)
+                          (let _ (mustEq (pBaseC in1 -1 out 8) -101)
+                            (let _ (outZ out)
+                              (let _ (mustEq (pBaseC in1 7 0 8) -101)
+                                (let _ (setANulB in1)
+                                  (let _ (resetOut out 0 64)
+                                    (let _ (mustEq (pBaseC in1 3 out 8) -102)
+                                      (let _ (outZ out)
+                                        (let _ (setABDotTxt in1)
+                                          (let _ (resetOut out 0 64)
+                                            (let _ (mustEq (pBaseC in1 7 out 2) -105)
+                                              (outZ out))))))))))))))))))))))))
+
+(defn checkDirPath ((in1 ptr) (out ptr)) i32
+  (let _ (storeI8 97 (iadd in1 0))
+    (let _ (storeI8 47 (iadd in1 1))
+      (let _ (storeI8 98 (iadd in1 2))
+        (let _ (resetOut out 0 64)
+          (let _ (mustEq (pDirC in1 3 out 4) 1)
+            (let _ (mustEq (b8 out 0) 97)
+              (let _ (mustEq (b8 out 1) 90)
+                (let _ (resetOut out 0 64)
+                  (let _ (mustEq (pDirC 0 3 out 4) -101)
+                    (let _ (outZ out)
+                      (let _ (mustEq (pDirC in1 -1 out 4) -101)
+                        (let _ (outZ out)
+                          (let _ (mustEq (pDirC in1 3 0 4) -101)
+                            (let _ (setANulB in1)
+                              (let _ (resetOut out 0 64)
+                                (let _ (mustEq (pDirC in1 3 out 8) -102)
+                                  (let _ (outZ out)
+                                    (let _ (storeI8 97 (iadd in1 0))
+                                      (let _ (storeI8 47 (iadd in1 1))
+                                        (let _ (storeI8 98 (iadd in1 2))
+                                          (let _ (resetOut out 0 64)
+                                            (let _ (mustEq (pDirC in1 3 out 0) -105)
+                                              (outZ out))))))))))))))))))))))))
+
+(defn checkToC ((in1 ptr) (out ptr)) i32
+  (let _ (storeI8 97 (iadd in1 0))
+    (let _ (storeI8 98 (iadd in1 1))
+      (let _ (storeI8 99 (iadd in1 2))
+        (let _ (resetOut out 0 64)
+          (let _ (mustEq (pToCC in1 3 out 4) 3)
+            (let _ (mustEq (b8 out 0) 97)
+              (let _ (mustEq (b8 out 1) 98)
+                (let _ (mustEq (b8 out 2) 99)
+                  (let _ (mustEq (b8 out 3) 0)
+                    (let _ (mustEq (b8 out 4) 90)
+                      (let _ (resetOut out 0 64)
+                        (let _ (mustEq (pToCC 0 3 out 4) -101)
+                          (let _ (outZ out)
+                            (let _ (mustEq (pToCC in1 -1 out 4) -101)
+                              (let _ (outZ out)
+                                (let _ (mustEq (pToCC in1 3 out -1) -101)
+                                  (let _ (outZ out)
+                                    (let _ (mustEq (pToCC in1 3 0 4) -101)
+                                      (let _ (setANulB in1)
+                                        (let _ (resetOut out 0 64)
+                                          (let _ (mustEq (pToCC in1 3 out 8) -102)
+                                            (let _ (outZ out)
+                                              (let _ (storeI8 97 (iadd in1 0))
+                                                (let _ (storeI8 98 (iadd in1 1))
+                                                  (let _ (storeI8 99 (iadd in1 2))
+                                                    (let _ (resetOut out 0 64)
+                                                      (let _ (mustEq (pToCC in1 3 out 3) -105)
+                                                        (let _ (outZ out)
+                                                          (let _ (resetOut out 0 64)
+                                                            (let _ (mustEq (pToCC in1 3 out 2) -105)
+                                                              (outZ out))))))))))))))))))))))))))))))))
+
+(defn checkStat ((big ptr)) i32
+  (let _ (mustEq (statPathC 0 1) -101)
+    (let _ (mustEq (lstatPathC 0 1) -101)
+      (let _ (mustEq (statPathC big -1) -101)
+        (let _ (mustEq (lstatPathC big -1) -101)
+          (let _ (fill big 0 4096 97)
+            (let _ (storeI8 0 (iadd big 1))
+              (let _ (mustEq (statPathC big 2) -102)
+                (let _ (mustEq (lstatPathC big 2) -102)
+                  (let _ (storeI8 97 (iadd big 1))
+                    (let _ (mustEq (statPathC big 4096) -105)
+                      (let _ (mustEq (lstatPathC big 4096) -105)
+                        (let _ (storeI8 0 (iadd big 100))
+                          (let _ (mustEq (statPathC big 4096) -102)
+                            (let _ (mustEq (lstatPathC big 4096) -102)
+                              (let _ (storeI8 97 (iadd big 100))
+                                (let _ (mustEq (statPathC (addrOf pFile) 7) 1)
+                                  (let _ (mustEq (lstatPathC (addrOf pFile) 7) 1)
+                                    (let _ (mustEq (statPathC (addrOf pMiss) 10) -1002)
+                                      (mustEq (lstatPathC (addrOf pMiss) 10) -1002))))))))))))))))))))
+
+(defn classifyDir ((p ptr) (n i64)) i64
+  (if (icmpEq (eqName p n (addrOf pDot) 1) 1)
+      0
+      (if (icmpEq (eqName p n (addrOf pDotDot) 2) 1)
+          1
+          (if (icmpEq (eqName p n (addrOf pA) 4) 1)
+              2
+              (if (icmpEq (eqName p n (addrOf pSub) 6) 1)
+                  3
+                  -1)))))
+
+(defn checkDirType ((cls i64) (dt i64)) i32
+  (if (icmpEq cls 2)
+      (if (ior (icmpEq dt 8) (icmpEq dt 0)) 0 (exit 1))
+      (if (icmpEq cls 3)
+          (if (ior (icmpEq dt 4) (icmpEq dt 0)) 0 (exit 1))
+          (if (iand (icmpGe cls 0) (icmpLe cls 1))
+              (if (ior (icmpEq dt 4) (icmpEq dt 0)) 0 (exit 1))
+              (exit 1)))))
+
+(defn loopDir ((h i64) (out ptr) (count i64) (seenp ptr)) i32
+  (let _ (resetOut out 0 512)
+    (let r (dirNextC h out 255)
+      (if (icmpEq r -1)
+          (if (iand (icmpEq count 4) (icmpEq (allSeen seenp 0 4) 1)) 0 (exit 1))
+          (if (icmpLt r 0)
+              (exit 1)
+              (let packed (isub r 1000)
+                (let nlen (ishr packed 8)
+                  (let dt (iand packed 255)
+                    (let _ (if (iand (icmpGe nlen 1) (icmpLe nlen 255)) 0 (exit 4))
+                      (let _ (if (iand (icmpGe dt 0) (icmpLe dt 15)) 0 (exit 5))
+                        (let _ (mustEq (b8 out nlen) 90)
+                          (let _ (mustEq (sentinelFrom out nlen 512) 1)
+                            (let cls (classifyDir out nlen)
+                              (if (icmpLt cls 0)
+                                  (exit 1)
+                                  (let _ (mustEq (b8 seenp cls) 0)
+                                    (let _ (storeI8 1 (iadd seenp cls))
+                                      (let _ (checkDirType cls dt)
+                                        (loopDir h out (iadd count 1) seenp))))))))))))))))))
+
+(defn checkDirApi ((out ptr) (big ptr) (seen ptr)) i32
+  (let _ (mustEq (dirNextC 0 0 0) -103)
+    (let _ (mustEq (dirNextC -1 out 8) -103)
+      (let _ (mustEq (dirCloseC 0) -103)
+        (let _ (mustEq (dirCloseC -1) -103)
+          (let _ (mustEq (dirOpenC 0 1) -101)
+            (let _ (mustEq (dirOpenC (addrOf pDir) -1) -101)
+              (let _ (fill big 0 4096 97)
+                (let _ (copyAt (addrOf pDir) big 0 6)
+                  (let _ (storeI8 0 (iadd big 6))
+                    (let _ (mustEq (dirOpenC big 10) -102)
+                      (let _ (fill big 0 4096 97)
+                        (let _ (mustEq (dirOpenC big 4096) -105)
+                          (let _ (storeI8 0 (iadd big 100))
+                            (let _ (mustEq (dirOpenC big 4096) -102)
+                              (let _ (mustEq (dirOpenC (addrOf pMiss) 10) -1002)
+                                (let h (dirOpenC (addrOf pDir) 6)
+                                  (let _ (mustEq (icmpGt h 0) 1)
+                                    (let _ (clearSeen seen 0 4)
+                                      (let _ (loopDir h out 0 seen)
+                                        (let _ (mustEq (dirNextC h out 255) -1)
+                                          (let _ (mustEq (dirNextC h out 255) -1)
+                                            (let _ (resetOut out 0 512)
+                                              (let _ (mustEq (dirNextC h 0 8) -101)
+                                                (let _ (mustEq (dirNextC h out -1) -101)
+                                                  (let _ (mustEq (allSentinel out 0 512) 1)
+                                                    (mustEq (dirCloseC h) 0)))))))))))))))))))))))))))
+
+(defn main () i32
+  (let in1 (malloc 32)
+    (let in2 (malloc 32)
+      (let pout (malloc 64)
+        (let big (malloc 4096)
+          (let out (malloc 512)
+            (let seen (malloc 8)
+              (let _ (checkJoin in1 in2 pout)
+                (let _ (checkNorm in1 pout)
+                  (let _ (checkBase in1 pout)
+                    (let _ (checkDirPath in1 pout)
+                      (let _ (checkToC in1 pout)
+                        (let _ (checkStat big)
+                          (let _ (checkDirApi out big seen)
+                            (let _ (free seen)
+                              (let _ (free out)
+                                (let _ (free big)
+                                  (let _ (free pout)
+                                    (let _ (free in2)
+                                      (let _ (free in1)
+                                        0))))))))))))))))))))

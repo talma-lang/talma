@@ -1,0 +1,11 @@
+; G10 fire-on-fault observable: same data shape, reads the synthesized field
+; accessor for n, drops the outer value. Positive compiler: MFL 2 2 0.
+; Compiler with String -> 0 in isHeapTypeName: %talmaDropW loses the String
+; field drop and the string cell leaks (MFL 2 1 1, LIVE 1).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data W (Mk (n i64) (s String)))
+(defn main () i32
+  (let w (mk 7 "abc")
+    (let n (mkN w)
+      (if (icmpEq n 7) (exit 0) (exit 1)))))
