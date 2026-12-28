@@ -301,6 +301,247 @@ def check_ledger(root: Path = ROOT) -> list[str]:
     return check_ledger_text((root / "TIERS.md").read_text(encoding="utf-8"), root)
 
 
+MAINTENANCE_PREFIX = "maintenance;"
+MAINTENANCE_OUTCOME = "maintenance; no performance claim; measured effects recorded"
+MAINTENANCE_OUTPUT_PARITY = (
+    "raw stdout of Talma-parent, Talma, C-O0, C-O2, and Rust compared with cmp before timing"
+)
+MAINTENANCE_OUTPUT_PARITY_ALTERNATIVES = {
+    MAINTENANCE_OUTPUT_PARITY,
+    "parent Talma, child Talma, C-O0, C-O2, and Rust stdout are byte-equal",
+    "Talma-parent, Talma, C-O0, C-O2, and Rust stdout are byte-equal",
+    "five-way byte-equal: parent Talma, child Talma, C-O0, C-O2, and Rust",
+}
+MAINTENANCE_CONDITION_NAMES = {
+    "tier",
+    "parent",
+    "outcome",
+    "seed",
+    "assembler",
+    "parent assembler",
+    "fixed point",
+    "output parity",
+    "wall time",
+    "host limitation",
+    "sort_map/sift regression",
+}
+MAINTENANCE_TOTAL_HEADER = [
+    "workload", "size", "parent total Ir", "child total Ir", "delta Ir",
+    "child/parent", "parent output sha256", "child output sha256",
+]
+MAINTENANCE_SIFT_HEADER = [
+    "size", "parent sift Ir", "child sift Ir", "delta sift Ir",
+]
+MAINTENANCE_LARGEST_SIZES = {
+    "literal_search": 256_000_000,
+    "dir_walk": 16_384,
+    "json_filter": 1_600_000,
+    "expr_interp": 8_000_000,
+    "sort_map": 3_200_000,
+}
+MAINTENANCE_TOTAL_KEYS = {
+    (name, str(size)) for name, size in MAINTENANCE_LARGEST_SIZES.items()
+} | {("sort_map", "800000")}
+MAINTENANCE_SIFT_KEYS = {"800000", "3200000"}
+MAINTENANCE_FIXED_POINT = "clif_A == clif_B == clif_C == current/frozen.clif"
+
+
+def _maintenance_record_section(body: str, heading: str) -> str:
+    marker = f"## {heading}\n"
+    if body.count(marker) != 1:
+        raise StructuralError(f"maintenance section is missing or repeated: {heading}")
+    rest = body.split(marker, 1)[1]
+    next_heading = re.search(r"^## ", rest, re.M)
+    return rest[:next_heading.start()] if next_heading else rest
+
+
+def _maintenance_table(body: str, header: list[str]) -> list[list[str]]:
+    lines = body.splitlines()
+    matches = [
+        index for index, line in enumerate(lines)
+        if line.startswith("|") and ledger_cells(line) == header
+    ]
+    if len(matches) != 1:
+        raise StructuralError(f"maintenance table is missing or repeated: {' | '.join(header)}")
+    rows = []
+    for line in lines[matches[0] + 1:]:
+        if not line.startswith("|"):
+            break
+        cells = ledger_cells(line)
+        if len(cells) != len(header) or any(cell == "" for cell in cells):
+            raise StructuralError(f"malformed maintenance table row: {line}")
+        if all(set(cell) <= set("-: ") for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def _maintenance_integer(value: str, label: str, *, signed: bool = False) -> int:
+    raw = value.strip().strip("`").strip()
+    sign = r"[+-]?" if signed else r""
+    if not re.fullmatch(rf"{sign}(?:\d+|\d{{1,3}}(?:,\d{{3}})+)", raw):
+        raise StructuralError(f"{label} is not an integer: {value}")
+    return int(raw.replace(",", ""))
+
+
+def _maintenance_positive_ir(value: str, label: str) -> int:
+    number = _maintenance_integer(value, label)
+    if number <= 0:
+        raise StructuralError(f"{label} must be positive: {value}")
+    return number
+
+
+def _maintenance_sha(value: str, label: str) -> str:
+    match = re.fullmatch(r"`?([0-9a-f]{64})`?", value.strip())
+    if not match:
+        raise StructuralError(f"{label} is not a 64-hex sha256: {value}")
+    return match.group(1)
+
+
+def _maintenance_seed(value: str) -> tuple[str, int, str]:
+    match = re.fullmatch(
+        r"`?([^`\s]+)`?\s+\((\d+) bytes,\s+sha256\s+`([0-9a-f]{64})`\)",
+        value.strip(),
+    )
+    if not match:
+        raise StructuralError(f"maintenance seed is malformed: {value}")
+    return match.group(1), int(match.group(2)), match.group(3)
+
+
+def _maintenance_fixed_point_sha(value: str) -> str:
+    raw = value.strip()
+    if not raw.startswith(MAINTENANCE_FIXED_POINT):
+        raise StructuralError("maintenance fixed-point statement is malformed")
+    suffix = raw[len(MAINTENANCE_FIXED_POINT):]
+    patterns = (
+        r"\s*;\s*sha256=([0-9a-f]{64})",
+        r"\s*;\s*sha256\s+`?([0-9a-f]{64})`?",
+        r"\s*\(sha256\s+`([0-9a-f]{64})`\)",
+        r"\s*\(sha256\s+([0-9a-f]{64})\)",
+    )
+    for pattern in patterns:
+        match = re.fullmatch(pattern, suffix)
+        if match:
+            return match.group(1)
+    raise StructuralError("maintenance fixed-point statement must include the seed sha256")
+
+
+def _maintenance_ratio(value: str, parent: int, child: int, label: str) -> None:
+    raw = value.strip().strip("`").strip()
+    match = re.fullmatch(r"((?:\d+(?:\.\d*)?|\.\d+))(?:x)?", raw)
+    if not match:
+        raise StructuralError(f"{label} is not a numeric ratio: {value}")
+    recorded = float(match.group(1))
+    if not math.isfinite(recorded) or not math.isclose(
+        recorded, child / parent, rel_tol=0.0, abs_tol=1e-6
+    ):
+        raise StructuralError(f"{label} is inconsistent with parent/child Ir")
+
+
+def _maintenance_output_parity(value: str) -> bool:
+    if value in MAINTENANCE_OUTPUT_PARITY_ALTERNATIVES:
+        return True
+    required = ("Talma-parent", "C-O0", "C-O2", "Rust")
+    child_talma = re.search(r"(?<!-)\bTalma\b(?!-)", value)
+    byte_equality = re.search(r"byte-(?:equal|for-byte)|byte-identical", value, re.I)
+    return all(label in value for label in required) and bool(child_talma and byte_equality)
+
+
+def validate_maintenance_schema(body: str) -> None:
+    """Validate the maintenance record schema without binding it to a tree."""
+    lines = body.strip("\n").splitlines()
+    if not lines or lines[0] != "## Maintenance":
+        raise StructuralError("maintenance section must start with ## Maintenance")
+    if sum(bool(re.fullmatch(r"## Maintenance\s*", line)) for line in lines) != 1:
+        raise StructuralError("maintenance heading must occur exactly once")
+
+    condition_rows = _maintenance_table(
+        _maintenance_record_section(body, "Conditions"), ["item", "value"]
+    )
+    conditions: dict[str, str] = {}
+    for name, value in condition_rows:
+        if name in conditions:
+            raise StructuralError(f"duplicate maintenance condition: {name}")
+        conditions[name] = value
+    missing = MAINTENANCE_CONDITION_NAMES - set(conditions)
+    if missing:
+        raise StructuralError(f"maintenance conditions are incomplete: {sorted(missing)}")
+    if conditions["outcome"] != MAINTENANCE_OUTCOME:
+        raise StructuralError("maintenance outcome text is malformed")
+    _, _, seed_sha = _maintenance_seed(conditions["seed"])
+    if _maintenance_fixed_point_sha(conditions["fixed point"]) != seed_sha:
+        raise StructuralError("maintenance fixed-point sha256 does not match the seed")
+    for name in ("assembler", "parent assembler"):
+        path = conditions[name].strip().strip("`").strip()
+        if not path.endswith("assembler/target/release/talma_assembler"):
+            raise StructuralError(f"maintenance {name} path is malformed: {path}")
+    if not _maintenance_output_parity(conditions["output parity"]):
+        raise StructuralError("maintenance output parity must state five-way byte equality")
+    wall_time = conditions["wall time"]
+    host_limitation = conditions["host limitation"].strip()
+    if wall_time == "not measured; host limitation stated":
+        if not host_limitation:
+            raise StructuralError("maintenance host limitation is required when wall time is not measured")
+    elif wall_time == "measured in Workloads section":
+        if not host_limitation or not re.search(r"\bquiet\b", host_limitation, re.I) \
+                or not re.search(r"\b(?:host|machine)\b", host_limitation, re.I):
+            raise StructuralError("measured maintenance wall time requires an explicit quiet-host statement")
+    else:
+        raise StructuralError("maintenance wall time has an invalid value")
+
+    total_rows = _maintenance_table(body, MAINTENANCE_TOTAL_HEADER)
+    seen_total: set[tuple[str, str]] = set()
+    for cells in total_rows:
+        key = (cells[0], cells[1])
+        if key not in MAINTENANCE_TOTAL_KEYS:
+            raise StructuralError(f"unexpected maintenance Callgrind row: {key}")
+        if key in seen_total:
+            raise StructuralError(f"duplicate maintenance Callgrind row: {key}")
+        seen_total.add(key)
+        parent = _maintenance_positive_ir(cells[2], f"parent total Ir {key}")
+        child = _maintenance_positive_ir(cells[3], f"child total Ir {key}")
+        delta = _maintenance_integer(cells[4], f"delta Ir {key}", signed=True)
+        if delta != child - parent:
+            raise StructuralError(f"maintenance Callgrind delta arithmetic mismatch: {key}")
+        _maintenance_ratio(cells[5], parent, child, f"child/parent {key}")
+        parent_hash = _maintenance_sha(cells[6], f"parent output sha256 {key}")
+        child_hash = _maintenance_sha(cells[7], f"child output sha256 {key}")
+        if parent_hash != child_hash:
+            raise StructuralError(f"maintenance output sha256 mismatch: {key}")
+    if seen_total != MAINTENANCE_TOTAL_KEYS:
+        raise StructuralError(
+            f"maintenance Callgrind rows are incomplete: {sorted(MAINTENANCE_TOTAL_KEYS - seen_total)}"
+        )
+
+    sift_rows = _maintenance_table(body, MAINTENANCE_SIFT_HEADER)
+    seen_sift: set[str] = set()
+    sift_values: dict[str, tuple[int, int]] = {}
+    for cells in sift_rows:
+        size = cells[0]
+        if size not in MAINTENANCE_SIFT_KEYS:
+            raise StructuralError(f"unexpected maintenance sift row: {size}")
+        if size in seen_sift:
+            raise StructuralError(f"duplicate maintenance sift row: {size}")
+        seen_sift.add(size)
+        parent = _maintenance_positive_ir(cells[1], f"parent sift Ir {size}")
+        child = _maintenance_positive_ir(cells[2], f"child sift Ir {size}")
+        delta = _maintenance_integer(cells[3], f"delta sift Ir {size}", signed=True)
+        if delta != child - parent:
+            raise StructuralError(f"maintenance sift delta arithmetic mismatch: {size}")
+        sift_values[size] = (parent, child)
+    if seen_sift != MAINTENANCE_SIFT_KEYS:
+        raise StructuralError(
+            f"maintenance sift rows are incomplete: {sorted(MAINTENANCE_SIFT_KEYS - seen_sift)}"
+        )
+    regression = (
+        "absent"
+        if all(child <= parent for parent, child in sift_values.values())
+        else "present"
+    )
+    if conditions["sort_map/sift regression"] != regression:
+        raise StructuralError("maintenance sort_map/sift regression state is inconsistent")
+
+
 def check_benchmark_text(text: str) -> None:
     lines = text.splitlines()
     for heading in ("# Talma benchmarks", "## Compiler", "## Workloads"):
@@ -316,6 +557,25 @@ def check_benchmark_text(text: str) -> None:
             validate_section(section, body)
         except ValueError as exc:
             raise StructuralError(str(exc)) from exc
+    maintenance_start = "<!-- benchmark-section:maintenance -->"
+    maintenance_end = "<!-- endbenchmark-section:maintenance -->"
+    start_count = text.count(maintenance_start)
+    end_count = text.count(maintenance_end)
+    if start_count or end_count:
+        if start_count != 1 or end_count != 1:
+            raise StructuralError("maintenance benchmark section markers must occur once")
+        if text.find(maintenance_start) > text.find(maintenance_end):
+            raise StructuralError("maintenance benchmark section markers are reversed")
+        if sum(line.strip() == "## Maintenance" for line in lines) != 1:
+            raise StructuralError("maintenance heading must occur exactly once in the root record")
+        body = text.split(maintenance_start, 1)[1].split(maintenance_end, 1)[0]
+        try:
+            validate_section("maintenance", body)
+        except ValueError as exc:
+            raise StructuralError(str(exc)) from exc
+        validate_maintenance_schema(body)
+    elif "## Maintenance" in lines:
+        raise StructuralError("benchmark record has an unmarked Maintenance section")
     rows = [line for line in lines if line.startswith("|")]
     if not any("seed" in row and "sha256" in row for row in rows):
         raise StructuralError("benchmark seed row is missing")
@@ -447,6 +707,95 @@ def check_benchmark_summary_arms() -> int:
         "compiler",
         "## Compiler\n\n| metric | value |\n|---|---|\n| broken |\n",
     )
+    return faults
+
+
+def synthetic_maintenance_body() -> str:
+    seed_sha = "a" * 64
+    output_sha = "b" * 64
+    lines = [
+        "## Maintenance",
+        "",
+        "## Conditions",
+        "",
+        "| item | value |",
+        "|---|---|",
+        "| tier | child |",
+        "| parent | parent |",
+        f"| outcome | {MAINTENANCE_OUTCOME} |",
+        f"| seed | `current/frozen.clif` (1 bytes, sha256 `{seed_sha}`) |",
+        "| assembler | `assembler/target/release/talma_assembler` |",
+        "| parent assembler | `parent/assembler/target/release/talma_assembler` |",
+        f"| fixed point | {MAINTENANCE_FIXED_POINT}; sha256={seed_sha} |",
+        f"| output parity | {MAINTENANCE_OUTPUT_PARITY} |",
+        "| wall time | not measured; host limitation stated |",
+        "| host limitation | synthetic host limitation |",
+        "| sort_map/sift regression | absent |",
+        "",
+        "## Callgrind",
+        "",
+        "| " + " | ".join(MAINTENANCE_TOTAL_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---:|---|---|",
+    ]
+    rows = list(MAINTENANCE_LARGEST_SIZES.items()) + [("sort_map", 800_000)]
+    for name, size in rows:
+        lines.append(
+            f"| {name} | {size} | 100 | 120 | 20 | 1.200000x | "
+            f"`{output_sha}` | `{output_sha}` |"
+        )
+    lines += [
+        "",
+        "## sort_map sift",
+        "",
+        "| " + " | ".join(MAINTENANCE_SIFT_HEADER) + " |",
+        "|---:|---:|---:|---:|",
+        "| 800000 | 100 | 100 | 0 |",
+        "| 3200000 | 100 | 100 | 0 |",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def check_maintenance_schema_arms() -> int:
+    body = synthetic_maintenance_body()
+    validate_maintenance_schema(body)
+    positive()
+    output_sha = "b" * 64
+    total_row = "| literal_search | 256000000 | 100 | 120 | 20 | 1.200000x |"
+    cases = [
+        ("missing condition", body.replace("| tier | child |\n", "", 1)),
+        ("duplicate condition", body.replace("| tier | child |\n", "| tier | child |\n| tier | child |\n", 1)),
+        ("bad Ir delta", body.replace(total_row, total_row.replace("| 20 |", "| 21 |", 1), 1)),
+        ("bad ratio", body.replace("1.200000x", "1.100000x", 1)),
+        ("output hash mismatch", body.replace(
+            f"`{output_sha}` | `{output_sha}` |",
+            f"`{output_sha}` | `{'c' * 64}` |",
+            1,
+        )),
+        ("missing Callgrind row", body.replace(
+            "| literal_search | 256000000 | 100 | 120 | 20 | 1.200000x | "
+            f"`{output_sha}` | `{output_sha}` |\n", "", 1
+        )),
+        ("missing sift row", body.replace("| 800000 | 100 | 100 | 0 |\n", "", 1)),
+        ("wrong sift regression", body.replace(
+            "| sort_map/sift regression | absent |",
+            "| sort_map/sift regression | present |",
+            1,
+        )),
+        ("missing host limitation", body.replace(
+            "| host limitation | synthetic host limitation |",
+            "| host limitation |  |",
+            1,
+        )),
+        ("vague output parity", body.replace(
+            MAINTENANCE_OUTPUT_PARITY, "byte-equal",
+            1,
+        )),
+        ("duplicate table", body + "\n| " + " | ".join(MAINTENANCE_SIFT_HEADER) + " |\n"),
+    ]
+    faults = 0
+    for label, candidate in cases:
+        faults += expect_fault(f"maintenance {label}", validate_maintenance_schema, candidate)
     return faults
 
 
@@ -677,6 +1026,7 @@ def main() -> int:
         faults += expect_fault(f"layout evidence {label}", check_layout_policy, ROOT, numeric_policy, candidate)
 
     faults += check_benchmark_summary_arms()
+    faults += check_maintenance_schema_arms()
     faults += check_parent_workload_table_arms()
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")

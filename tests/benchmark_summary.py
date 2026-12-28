@@ -5,8 +5,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-SECTIONS = {"compiler", "workloads"}
-HEADINGS = {"compiler": "## Compiler", "workloads": "## Workloads"}
+SECTIONS = {"compiler", "workloads", "maintenance"}
+HEADINGS = {
+    "compiler": "## Compiler",
+    "workloads": "## Workloads",
+    "maintenance": "## Maintenance",
+}
 
 
 def section_block(section: str, body: str) -> str:
