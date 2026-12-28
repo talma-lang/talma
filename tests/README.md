@@ -7,7 +7,9 @@ Run `bash tests/check.sh` from the repository root. The entrypoint builds the cu
 - `tests/behavior.py`: current fixtures, module fixtures, multi-compile, driver failures, benchmark check mode, and workload parity.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
-The root ledger retains prior rows and selects the unique row with outcome `reset`.
+The root ledger retains prior rows and selects the unique `HEAD` row while one
+is open, or the latest full-commit row when no `HEAD` row exists. The outcome
+field records the tier outcome and does not select the row.
 The gate executes positive and fire-on-fault arms, prints each section's wall time,
 and prints the total gate wall time and fault-arm count. Reset acceptance evidence
 is retained in the pull request and git history.

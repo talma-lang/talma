@@ -88,12 +88,17 @@ def check_ledger_text(text: str, root: Path = ROOT) -> list[str]:
             raise StructuralError("ledger seed size or hash is malformed")
         if any(not field for field in row):
             raise StructuralError("ledger row has an empty required field")
-    current_rows = [row for row in rows if row[7] == "reset"]
-    if len(current_rows) != 1:
-        raise StructuralError("ledger must have exactly one current reset row")
-    row = current_rows[0]
-    if row[0] != "reset":
-        raise StructuralError("current reset row must have tier reset")
+    # The outcome field describes the tier; commit state selects the row.
+    open_rows = [row for row in rows if row[1] == "HEAD"]
+    if open_rows:
+        if len(open_rows) != 1:
+            raise StructuralError("ledger must have exactly one open HEAD row")
+        row = open_rows[0]
+    else:
+        full_rows = [row for row in rows if re.fullmatch(r"[0-9a-f]{40}", row[1])]
+        if not full_rows:
+            raise StructuralError("ledger has no full-commit row")
+        row = full_rows[-1]
     seed = (root / "current" / "frozen.clif").read_bytes()
     if int(row[3]) != len(seed) or row[4] != hashlib.sha256(seed).hexdigest():
         raise StructuralError("ledger seed does not match current/frozen.clif")
@@ -209,7 +214,7 @@ def main() -> int:
     check_license()
     check_documents()
 
-    # A prior row is retained, while the unique HEAD row remains the selected row.
+    # Outcome is a tier outcome. Selection uses commit state only.
     ledger_text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
     prior = row.copy()
     prior[0] = "prior"
@@ -219,20 +224,44 @@ def main() -> int:
     prior[4] = "0" * 64
     prior[5] = "historical source record"
     prior[6] = "historical benchmark record"
-    prior[7] = "merged"
+    prior[7] = "prior"
     current_line = "| " + " | ".join(row) + " |"
     prior_line = "| " + " | ".join(prior) + " |"
-    with_prior = ledger_text.replace(current_line, prior_line + "\n" + current_line, 1)
-    if with_prior == ledger_text:
-        raise StructuralError("could not construct the ledger prior-row positive arm")
-    selected = check_ledger_text(with_prior)
-    if selected != row or len(ledger_rows(with_prior)) != 2:
-        raise StructuralError("ledger prior-row positive arm did not retain and select correctly")
+
+    future = row.copy()
+    future[0] = "next"
+    future[2] = "3" * 40
+    future[5] = "future source record"
+    future[6] = "future benchmark record"
+    future[7] = "next"
+    future_line = "| " + " | ".join(future) + " |"
+    future_open = ledger_text.replace(current_line, prior_line + "\n" + future_line, 1)
+    if future_open == ledger_text:
+        raise StructuralError("could not construct the future-open ledger positive arm")
+    selected = check_ledger_text(future_open)
+    if selected != future or len(ledger_rows(future_open)) != 2:
+        raise StructuralError("ledger future-open positive arm did not select the HEAD row")
+
+    merged = future.copy()
+    merged[1] = "4" * 40
+    merged[2] = "5" * 40
+    merged_line = "| " + " | ".join(merged) + " |"
+    post_merge = ledger_text.replace(current_line, prior_line + "\n" + merged_line, 1)
+    if post_merge == ledger_text:
+        raise StructuralError("could not construct the post-merge ledger positive arm")
+    selected = check_ledger_text(post_merge)
+    if selected != merged or len(ledger_rows(post_merge)) != 2:
+        raise StructuralError("ledger post-merge positive arm did not select the latest full-commit row")
+    print(f"ledger selection: future open row {future[0]} commit=HEAD outcome={future[7]} selected")
+    print(f"ledger selection: no-HEAD latest full-commit row {merged[0]} commit={merged[1]} selected")
 
     faults = 0
     faults += expect_fault("current file set", check_layout, ROOT, expected_current_files() | {"current/test/injected.talma"})
+    bad_parent = row.copy()
+    bad_parent[2] = "HEAD"
+    bad_parent_line = "| " + " | ".join(bad_parent) + " |"
     bad_ledger = SCRATCH / "TIERS.bad-parent.md"
-    bad_ledger.write_text(ledger_text.replace(row[2], "HEAD", 1), encoding="utf-8")
+    bad_ledger.write_text(ledger_text.replace(current_line, bad_parent_line, 1), encoding="utf-8")
     faults += expect_fault("ledger parent", check_ledger_text, bad_ledger.read_text(encoding="utf-8"))
     bad_schema = SCRATCH / "TIERS.bad-schema.md"
     bad_schema.write_text(ledger_text.replace(current_line, "| reset | HEAD | malformed |", 1), encoding="utf-8")
@@ -240,11 +269,13 @@ def main() -> int:
     duplicate_open = SCRATCH / "TIERS.duplicate-open.md"
     duplicate_open.write_text(ledger_text + "\n" + current_line + "\n", encoding="utf-8")
     faults += expect_fault("ledger open selection", check_ledger_text, duplicate_open.read_text(encoding="utf-8"))
-    bad_outcome_row = row.copy()
-    bad_outcome_row[7] = "merged"
-    bad_outcome = SCRATCH / "TIERS.bad-outcome.md"
-    bad_outcome.write_text(ledger_text.replace(current_line, "| " + " | ".join(bad_outcome_row) + " |", 1), encoding="utf-8")
-    faults += expect_fault("ledger outcome", check_ledger_text, bad_outcome.read_text(encoding="utf-8"))
+    bad_prior = prior.copy()
+    bad_prior[1] = "malformed"
+    bad_prior_line = "| " + " | ".join(bad_prior) + " |"
+    malformed_prior = ledger_text.replace(current_line, bad_prior_line + "\n" + current_line, 1)
+    bad_prior_path = SCRATCH / "TIERS.bad-prior.md"
+    bad_prior_path.write_text(malformed_prior, encoding="utf-8")
+    faults += expect_fault("ledger malformed prior row", check_ledger_text, bad_prior_path.read_text(encoding="utf-8"))
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))

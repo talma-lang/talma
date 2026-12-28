@@ -28,13 +28,12 @@ calls and requested bytes. No timing threshold or CI timing assertion is added.
 <!-- benchmark-section:workloads -->
 ## Workloads
 
-The latest recorded workload outcomes below are from the k39 record. The
-measurements are the preserved fresh `talma_k31` tree rerun with seed
-`tiers/talma_k31/frozen.clif` (1360293 bytes, sha256
-`7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa`), not a
-reset rerun and not a measurement of the k39 seed. No later workload timing
-rerun through k39 exists; k38 and k39 changed loader cleanup only. The reset
-runs output checks but adds no timing rows.
+The workload outcomes below are preserved measurements from the pre-reset
+record available at `pre-cleanup`. They predate the reset and are not a reset
+rerun. The preserved record identifies the source tree and seed (1360293
+bytes, sha256 `7d249b2a21ae4c45983e02cf227a768ca78c172f48ba3ea78f13d0b32a5bcdaa`)
+used for these measurements. No later workload timing rerun is claimed. The
+reset runs output checks but adds no timing rows.
 
 These are single-host, single-session historical measurements with one warm-up
 and nine timed runs per workload, size, and implementation. Ratios use medians;
@@ -61,9 +60,10 @@ performance result.
 
 ## Measurement provenance and instrument limits
 
-The reset parent is named by `TIERS.md` and materialized from git. Earlier
-records and the complete reset acceptance tables remain in git history and the
-pull-request evidence; earlier working-tree snapshots are not gate inputs.
+The reset parent is named by `TIERS.md` and materialized from git. The preserved
+pre-reset working tree is available at `pre-cleanup`. Label and fixture tables
+in the pull-request evidence are historical acceptance records; earlier
+working-tree snapshots are not gate inputs.
 Timing includes process start and cannot separate generation,
 parsing, scanning, transformation, user time, or system time. Peak RSS includes
 the loader and runtime and has no phase attribution. The interposer cannot

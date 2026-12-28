@@ -34,8 +34,8 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(os.environ["TALMA_REPO_ROOT"]).resolve()
-sys.path.insert(0, str(ROOT / "benchmarks"))
-from summary import write_section
+sys.path.insert(0, str(ROOT / "tests"))
+from benchmark_summary import write_section
 
 ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
 CAP_BYTES = 4_000_000_000
