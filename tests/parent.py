@@ -588,6 +588,29 @@ def require_recorded_dir(value: str, expected: Path, root: Path, current: Path, 
         raise ParentError(f"{label} path {value} does not name {expected}")
 
 
+def require_recorded_parent_path(value: str, suffix: str, label: str) -> None:
+    raw = value.strip().strip("`").strip()
+    if not raw:
+        raise ParentError(f"{label} path is empty")
+    parts = Path(raw).parts
+    suffix_parts = Path(suffix).parts
+    if len(parts) >= len(suffix_parts) and parts[-len(suffix_parts):] == suffix_parts:
+        return
+    if any(part in {"tiers", "archive"} or part.startswith("pre-cleanup") for part in parts):
+        return
+    raise ParentError(f"{label} path {value} has no expected parent shape or historical prefix")
+
+
+CANONICAL_SCALING_LABELS = (
+    "single M=250",
+    "single M=500",
+    "single M=1000",
+    "modules K=10 per=25",
+    "modules K=20 per=25",
+    "modules K=40 per=25",
+)
+
+
 def compiler_source_map(current: Path) -> dict[str, bytes]:
     paths = [current / "src" / "compiler.talma", *sorted((current / "lib" / "cmp").glob("*.talma"))]
     return {
@@ -655,12 +678,14 @@ def parse_trial_rows(body: str) -> dict[tuple[str, str], dict[str, float]]:
     for key in (("empty-process floor", "control"), ("self-compile", "child"), ("self-compile", "parent")):
         if key not in parsed:
             raise ParentError(f"timed trials missing required row: {key[0]}/{key[1]}")
+    for measurement in CANONICAL_SCALING_LABELS:
+        for side in ("child", "parent"):
+            if (measurement, side) not in parsed:
+                raise ParentError(f"timed trials missing canonical scaling row: {measurement}/{side}")
     scaling = {
         measurement for measurement, _ in parsed
         if measurement not in {"empty-process floor", "self-compile"}
     }
-    if not scaling:
-        raise ParentError("timed trials missing child/parent scaling rows")
     for measurement in scaling:
         for side in ("child", "parent"):
             if (measurement, side) not in parsed:
@@ -772,29 +797,25 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
             f"listed={sorted(listed_changed)} actual={sorted(actual_changed)}"
         )
 
-    require_recorded_file(conditions["parent seed"], parent / "frozen.clif", root, parent, "parent seed")
-    require_recorded_file(conditions["parent source"], parent / "src" / "compiler.talma", root, parent, "parent source")
-    require_recorded_dir(conditions["parent lib"], parent / "lib", root, parent, "parent lib")
+    require_recorded_parent_path(conditions["parent seed"], "current/frozen.clif", "parent seed")
+    require_recorded_parent_path(conditions["parent source"], "current/src/compiler.talma", "parent source")
+    require_recorded_parent_path(conditions["parent lib"], "current/lib", "parent lib")
     delta_body = record_section(body, "Parent-versus-child delta")
     parent_match = re.search(
         r"Parent seed\s+`([^`]+)`\s+\((\d+) bytes,\s+sha256\s+`([0-9a-f]{64})`\)",
         delta_body,
     )
+    if not parent_match:
+        raise ParentError("parent seed size/sha256 data is missing")
+    require_recorded_parent_path(parent_match.group(1), "current/frozen.clif", "delta parent seed")
     parent_size_value = conditions.get("parent seed size")
     parent_sha_value = conditions.get("parent seed sha256")
-    if parent_match:
-        require_recorded_file(parent_match.group(1), parent / "frozen.clif", root, parent, "delta parent seed")
-        parent_size = int(parent_match.group(2))
-        parent_sha = parent_match.group(3)
-        if parent_size_value is not None and record_size(parent_size_value, "parent seed size") != parent_size:
-            raise ParentError("parent seed size conditions disagree with the delta record")
-        if parent_sha_value is not None and record_sha(parent_sha_value, "parent seed sha256") != parent_sha:
-            raise ParentError("parent seed sha256 conditions disagree with the delta record")
-    else:
-        if parent_size_value is None or parent_sha_value is None:
-            raise ParentError("parent seed size/sha256 data is missing")
-        parent_size = record_size(parent_size_value, "parent seed size")
-        parent_sha = record_sha(parent_sha_value, "parent seed sha256")
+    parent_size = int(parent_match.group(2))
+    parent_sha = parent_match.group(3)
+    if parent_size_value is not None and record_size(parent_size_value, "parent seed size") != parent_size:
+        raise ParentError("parent seed size conditions disagree with the delta record")
+    if parent_sha_value is not None and record_sha(parent_sha_value, "parent seed sha256") != parent_sha:
+        raise ParentError("parent seed sha256 conditions disagree with the delta record")
     if parent_size != int(parent_row[2]) or parent_sha != parent_row[3]:
         raise ParentError("recorded parent seed size or sha256 does not match the parent ledger row")
     if parent_size != len(parent_seed) or parent_sha != digest(parent_seed):
@@ -818,6 +839,22 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
     if not child_recorded < parent_recorded or not child_trial < parent_trial:
         raise ParentError(
             f"strict child-below-parent failed: parent={parent_recorded} child={child_recorded}"
+        )
+    for measurement in CANONICAL_SCALING_LABELS:
+        delta_label = f"{measurement} median (s)"
+        rows = [row for row in delta_rows if row[0] == delta_label]
+        if len(rows) != 1:
+            raise ParentError(f"parent/child delta missing canonical scaling row: {delta_label}")
+        row = rows[0]
+        parent_value = record_number(row[1], f"delta {measurement} parent median")
+        child_value = record_number(row[2], f"delta {measurement} child median")
+        require_rounded(
+            trials[(measurement, "parent")]["median"], parent_value,
+            f"delta {measurement} parent median",
+        )
+        require_rounded(
+            trials[(measurement, "child")]["median"], child_value,
+            f"delta {measurement} child median",
         )
     return parent_recorded, child_recorded
 
@@ -845,11 +882,15 @@ def synthetic_trial(label: str, side: str, value: float) -> str:
     )
 
 
-def synthetic_delta_row(parent_time: float, child_time: float) -> str:
+def synthetic_delta_row(
+    parent_time: float,
+    child_time: float,
+    metric: str = "self-compile median wall time (s)",
+) -> str:
     difference = child_time - parent_time
     relative = difference / parent_time * 100.0
     return (
-        f"| self-compile median wall time (s) | {parent_time:.6f} | {child_time:.6f} | "
+        f"| {metric} | {parent_time:.6f} | {child_time:.6f} | "
         f"{difference:.6f} | {relative:+.2f}% |"
     )
 
@@ -860,6 +901,7 @@ def make_synthetic_benchmark_text(
     child: Path,
     child_time: float = 1.0,
     parent_time: float = 2.0,
+    parent_path_prefix: str | None = None,
 ) -> str:
     child_seed = (child / "frozen.clif").read_bytes()
     child_source = (child / "src" / "compiler.talma").read_bytes()
@@ -867,12 +909,26 @@ def make_synthetic_benchmark_text(
     child_seed_path = (child / "frozen.clif").relative_to(root).as_posix()
     child_source_path = (child / "src" / "compiler.talma").relative_to(root).as_posix()
     child_lib_path = (child / "lib").relative_to(root).as_posix()
-    parent_seed_path = (parent / "frozen.clif").relative_to(root).as_posix()
-    parent_source_path = (parent / "src" / "compiler.talma").relative_to(root).as_posix()
-    parent_lib_path = (parent / "lib").relative_to(root).as_posix()
+    if parent_path_prefix is None:
+        parent_seed_path = (parent / "frozen.clif").relative_to(root).as_posix()
+        parent_source_path = (parent / "src" / "compiler.talma").relative_to(root).as_posix()
+        parent_lib_path = (parent / "lib").relative_to(root).as_posix()
+    else:
+        prefix = parent_path_prefix.rstrip("/")
+        parent_seed_path = f"{prefix}/current/frozen.clif"
+        parent_source_path = f"{prefix}/current/src/compiler.talma"
+        parent_lib_path = f"{prefix}/current/lib"
     child_seed_sha = digest(child_seed)
     child_source_sha = digest(child_source)
     parent_seed_sha = digest(parent_seed)
+    scaling = (
+        ("single M=250", 0.5, 0.6),
+        ("single M=500", 1.0, 1.2),
+        ("single M=1000", 2.0, 2.4),
+        ("modules K=10 per=25", 0.4, 0.5),
+        ("modules K=20 per=25", 0.8, 1.0),
+        ("modules K=40 per=25", 1.6, 2.0),
+    )
     lines = [
         "## Compiler",
         "",
@@ -929,8 +985,9 @@ def make_synthetic_benchmark_text(
         synthetic_trial("empty-process floor", "control", 0.001),
         synthetic_trial("self-compile", "child", child_time),
         synthetic_trial("self-compile", "parent", parent_time),
-        synthetic_trial("single M=250", "child", 0.5),
-        synthetic_trial("single M=250", "parent", 0.6),
+        *(synthetic_trial(label, side, value)
+          for label, child_value, parent_value in scaling
+          for side, value in (("child", child_value), ("parent", parent_value))),
         "",
         "## Parent-versus-child delta",
         "",
@@ -940,6 +997,8 @@ def make_synthetic_benchmark_text(
         "| metric | parent | child | delta (child-parent) | relative |",
         "|---|---:|---:|---:|---:|",
         synthetic_delta_row(parent_time, child_time),
+        *(synthetic_delta_row(parent_value, child_value, f"{label} median (s)")
+          for label, child_value, parent_value in scaling),
         "",
     ]
     body = "\n".join(lines)
@@ -989,6 +1048,12 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     root, parent_current, child_current, valid = make_scratch_benchmark_case(parent, child, parent_commit)
     check_benchmark(parent_current, child_current, same=False, root=root)
+    alternate_parent = make_synthetic_benchmark_text(
+        root, parent_current, child_current, parent_path_prefix="/tmp/other-run/parent"
+    )
+    (root / "BENCHMARKS.md").write_text(alternate_parent, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: alternate parent materialization path accepted")
     child_seed_sha = digest((child_current / "frozen.clif").read_bytes())
     child_source_sha = digest((child_current / "src" / "compiler.talma").read_bytes())
     child_trial = synthetic_trial("self-compile", "child", 1.0)
@@ -998,6 +1063,8 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     parent_source_row = next(line for line in valid.splitlines() if line.startswith("| parent source |"))
     delta_row = synthetic_delta_row(2.0, 1.0)
     parent_prose = next(line for line in valid.splitlines() if line.startswith("Parent seed `"))
+    parent_seed_size = len((parent_current / "frozen.clif").read_bytes())
+    missing_scaling_trial = synthetic_trial("single M=500", "child", 1.0)
     cases = [
         (
             "equal child and parent medians",
@@ -1053,6 +1120,21 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
             "missing parent data",
             replace_once(valid, parent_prose, "Parent seed data omitted.", "parent data"),
             "parent seed size/sha256 data is missing",
+        ),
+        (
+            "stale parent seed size",
+            replace_once(
+                valid,
+                f"({parent_seed_size} bytes, sha256",
+                f"({parent_seed_size + 1} bytes, sha256",
+                "parent seed size",
+            ),
+            "recorded parent seed size or sha256 does not match the parent ledger row",
+        ),
+        (
+            "missing canonical scaling row",
+            replace_once(valid, missing_scaling_trial + "\n", "", "canonical scaling trial"),
+            "timed trials missing canonical scaling row: single M=500/child",
         ),
     ]
     faults = 0
