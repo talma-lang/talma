@@ -18,5 +18,5 @@ cargo build --release --locked --manifest-path assembler/Cargo.toml
 bash assembler/check-step.sh
 ```
 
-The crate uses Cranelift 0.137.1 and Rust 1.99.1. The assembler source and
+The crate uses Cranelift 0.138.2 and Rust 1.99.1. The assembler source and
 golden tests are under `assembler/src/` and `assembler/tests/golden/`.

@@ -12,3 +12,4 @@ After a squash merge the architect creates and pushes the annotated tag
 |---|---|---:|---|---|---|---|
 | reset | c5f915c81126188a84303373c5c797fa6c8ef648 | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | source and seed identical to parent; no benchmark run | reset |
 | json-filter-profile | reset | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | identity; no benchmark run; ad hoc profile record | profile recorded |
+| cranelift-0.138.2 | json-filter-profile | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | assembler/Cargo.toml, assembler/Cargo.lock | maintenance record in BENCHMARKS.md; fixed point and parity gates | maintenance; no performance claim; measured effects recorded in BENCHMARKS.md |
