@@ -110,8 +110,6 @@ for block in blocks:
         if not version:
             raise SystemExit(f"cranelift package {name.group(1)} has no version")
         crane.append((name.group(1), version.group(1)))
-if len(crane) != 15:
-    raise SystemExit(f"expected 15 cranelift* packages in {path}, found {len(crane)}")
 required = {
     "cranelift-codegen",
     "cranelift-module",

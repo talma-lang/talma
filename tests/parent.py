@@ -136,7 +136,7 @@ def build_compiler(seed: Path, tag: str, *, asm: Path | None = None) -> Path:
             if candidate.is_file():
                 asm = candidate
             elif assembler_root(seed.parent).is_dir():
-                asm = build_parent_assembler(seed.parent)
+                asm = select_parent_assembler(seed.parent, ROOT / "current")
     obj = SCRATCH / f"{tag}.o"
     binary = SCRATCH / tag
     require_ok(run_command([str(asm), str(seed), str(obj)]), f"assemble {tag}")
@@ -161,7 +161,7 @@ def build_parent_assembler(parent: Path) -> Path:
     try:
         proc = subprocess.run(
             [
-                "cargo", "build", "--release", "--locked", "--offline",
+                "cargo", "build", "--release", "--locked",
                 "--manifest-path", str(root / "Cargo.toml"),
             ],
             cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
