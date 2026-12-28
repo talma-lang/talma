@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -73,7 +74,18 @@ def require_ok(proc: subprocess.CompletedProcess[bytes], label: str) -> None:
         raise BehaviorError(f"{label} failed rc={proc.returncode}: {detail[:2]}")
 
 
-def compile_source(source: Path, tag: str, *, compiler: Path = COMPILER, lib: Path | None = None, link: bool = True, extra: list[str] | None = None) -> tuple[Path, Path | None]:
+def compiler_assembler(compiler: Path) -> Path:
+    marker = compiler.with_name(f"{compiler.name}.assembler")
+    if not marker.is_file():
+        return ASM
+    value = marker.read_text(encoding="utf-8").strip()
+    if not value:
+        raise BehaviorError(f"compiler assembler marker is empty: {marker}")
+    return Path(value)
+
+
+def compile_source(source: Path, tag: str, *, compiler: Path = COMPILER, lib: Path | None = None, link: bool = True, extra: list[str] | None = None, asm: Path | None = None) -> tuple[Path, Path | None]:
+    asm = asm or compiler_assembler(compiler)
     clif = SCRATCH / f"{tag}.clif"
     obj = SCRATCH / f"{tag}.o"
     proc = run_command([str(compiler), *include_args(lib), *(extra or []), str(source)])
@@ -81,7 +93,7 @@ def compile_source(source: Path, tag: str, *, compiler: Path = COMPILER, lib: Pa
     if not proc.stdout:
         raise BehaviorError(f"compile {source.name} produced empty CLIF")
     clif.write_bytes(proc.stdout)
-    require_ok(run_command([str(ASM), str(clif), str(obj)]), f"assemble {tag}")
+    require_ok(run_command([str(asm), str(clif), str(obj)]), f"assemble {tag}")
     binary = None
     if link:
         binary = SCRATCH / tag
@@ -105,6 +117,19 @@ def fault_source(source: Path, tag: str) -> Path:
     path = SCRATCH / f"{tag}.fault.talma"
     path.write_bytes(changed)
     return path
+
+
+def assembler_wrapper(label: str) -> tuple[Path, Path]:
+    log = SCRATCH / f"{label}.assembler.log"
+    wrapper = SCRATCH / f"{label}-assembler.sh"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f"printf '%s\\n' \"$0\" >> {shlex.quote(str(log))}\n"
+        f"exec {shlex.quote(str(ASM))} \"$@\"\n",
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    return wrapper, log
 
 
 def check_current_fixtures() -> int:
@@ -321,18 +346,56 @@ def check_multi_compile() -> int:
 
 def check_benchmark_policy() -> int:
     output = SCRATCH / "benchmark-check-result.md"
-    command = ["bash", str(ROOT / "benchmarks" / "compiler" / "run.sh"), "--check", "--out", str(output)]
+    runner = str(ROOT / "benchmarks" / "compiler" / "run.sh")
+    seed = str(ROOT / "current" / "frozen.clif")
+    command = ["bash", runner, "--check", "--out", str(output)]
     proc = run_command(command)
     require_ok(proc, "compiler benchmark check-only arm")
     if output.exists():
         raise BehaviorError("check-only benchmark wrote a result record")
     positive()
-    missing = SCRATCH / "missing-benchmark-seed.clif"
-    fault = run_command([*command[:-2], "--seed", str(missing), "--out", str(output)])
+
+    child_asm, child_log = assembler_wrapper("compiler-child")
+    parent_asm, parent_log = assembler_wrapper("compiler-parent")
+    split_command = [
+        "bash", runner, "--check",
+        "--asm", str(child_asm),
+        "--parent-asm", str(parent_asm),
+        "--parent-seed", seed,
+        "--out", str(output),
+    ]
+    proc = run_command(split_command)
+    require_ok(proc, "compiler benchmark split-assembler check-only arm")
+    for wrapper, log in ((child_asm, child_log), (parent_asm, parent_log)):
+        if not log.is_file() or str(wrapper) not in log.read_text(encoding="utf-8"):
+            raise BehaviorError(f"compiler benchmark did not use selected assembler: {wrapper}")
+    positive()
+
+    faults = 0
+    missing_seed = SCRATCH / "missing-benchmark-seed.clif"
+    fault = run_command([*command[:-2], "--seed", str(missing_seed), "--out", str(output)])
     if fault.returncode == 0 or b"missing seed" not in fault.stderr:
         raise BehaviorError("benchmark missing-input fault was accepted")
-    print("benchmark check: no-timing/no-record positive and missing-input fault arms ok")
-    return 1
+    faults += 1
+
+    missing_asm = SCRATCH / "missing-benchmark-assembler"
+    fault = run_command([
+        "bash", runner, "--check", "--asm", str(missing_asm), "--out", str(output),
+    ])
+    if fault.returncode == 0 or b"missing assembler" not in fault.stderr:
+        raise BehaviorError("benchmark missing child assembler fault was accepted")
+    faults += 1
+
+    fault = run_command([
+        "bash", runner, "--check",
+        "--asm", str(child_asm), "--parent-asm", str(missing_asm),
+        "--parent-seed", seed, "--out", str(output),
+    ])
+    if fault.returncode == 0 or b"missing parent assembler" not in fault.stderr:
+        raise BehaviorError("benchmark missing parent assembler fault was accepted")
+    faults += 1
+    print("benchmark check: no-timing/no-record positive and selected-assembler/missing-input fault arms ok")
+    return faults
 
 
 def check_build_driver() -> int:
@@ -364,10 +427,27 @@ def check_build_driver() -> int:
 
 def check_workloads() -> int:
     positive_out = SCRATCH / "workloads-positive.md"
-    proc = run_command(["bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"), "--check", "--out", str(positive_out)])
+    asm, asm_log = assembler_wrapper("workload")
+    proc = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--asm", str(asm), "--out", str(positive_out),
+    ])
     require_ok(proc, "workload output parity")
+    if not asm_log.is_file() or str(asm) not in asm_log.read_text(encoding="utf-8"):
+        raise BehaviorError("workload benchmark did not use selected assembler")
     print(proc.stdout.decode("utf-8", "replace"), end="")
     positive()
+
+    faults = 0
+    missing_asm = SCRATCH / "missing-workload-assembler"
+    fault = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search", "--asm", str(missing_asm),
+        "--out", str(positive_out),
+    ])
+    if fault.returncode == 0 or b"missing assembler" not in fault.stderr:
+        raise BehaviorError("workload missing assembler fault was accepted")
+    faults += 1
 
     fault_root = SCRATCH / "workloads-fault"
     shutil.copytree(ROOT / "benchmarks" / "workloads", fault_root)
@@ -381,8 +461,9 @@ def check_workloads() -> int:
     fault = run_command(["bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"), "--check", "--workloads-root", str(fault_root), "--workload", "literal_search", "--out", str(fault_out)])
     if fault.returncode == 0:
         raise BehaviorError("workload output fault was accepted")
-    print("behavior workloads: positive parity and output fault arm ok")
-    return 1
+    faults += 1
+    print("behavior workloads: positive parity, selected-assembler, and fault arms ok")
+    return faults
 
 
 def main() -> int:

@@ -44,11 +44,17 @@ setting `PARENT`. The flags are:
   `--src` path.
 - `--parent-lib <path>`: parent module root; default is the child `--lib`
   path.
-- `--check`: build the compiler from the seed, compile the selected source,
+- `--asm <path>`: child assembler used for the child compiler build; default
+  `assembler/target/release/talma_assembler`.
+- `--parent-asm <path>`: parent assembler used for the parent compiler build;
+  default is the child `--asm` path for ordinary tiers.
+- `--check`: build the compiler from the seed with the selected child
+  assembler, compile the selected source,
   compare emitted CLIF byte-for-byte with the seed, and compile the smallest
-  generated fixture (single M=250) twice. It performs no timing, has no
-  quiet-machine requirement, writes no record, and exits nonzero on a
-  mismatch.
+  generated fixture (single M=250) twice. When `--parent-seed` is supplied,
+  check mode also builds the parent compiler with `--parent-asm`. It performs
+  no timing, has no quiet-machine requirement, writes no record, and exits
+  nonzero on a mismatch or a missing selected assembler.
 
 The current compiler source is `current/src/compiler.talma`; the current seed
 is `current/frozen.clif`. The immediate parent is resolved through
@@ -74,9 +80,10 @@ with `gcc -O2` supplies the empty-process floor under the same instrument.
 A separate `os.fork`/`os.wait4` pass records `ru_maxrss` in KiB. A separate
 `LD_PRELOAD` malloc/free interposer pass records malloc count, free count,
 live count, and requested bytes. The record includes host, kernel, CPU, cores,
-distro, Python, compiler toolchain, assembler path, seed path/size/sha256,
-source path/hash, library path, flags, caps, N, warm-up, quiet-check result,
-host load average, CPU frequency, empty-process floor, and instrument limits.
+distro, Python, compiler toolchain, seed path/size/sha256,
+source path/hash, library path, child and parent assembler paths, flags, caps,
+N, warm-up, quiet-check result, host load average, CPU frequency, empty-process
+floor, and instrument limits.
 The runner writes host load and frequency rows from the run that writes the
 record; it does not require a manual post-edit.
 
@@ -84,14 +91,17 @@ Scaling fixtures are single-file M=250, 500, and 1000 chained definitions and
 module roots K=10, 20, and 40 modules with `per=25` definitions each. Each
 fixture is compiled twice and the two CLIF outputs are compared before timing.
 The record includes per-fixture wall statistics, CLIF bytes and sha256, and
-per-step median ratios. When source or seed changes, the immediate-parent gate
-requires strict child-below-parent self-compile median wall time; there is no
+per-step median ratios. Fixture CLIF is assembled with the selected child or
+parent assembler before timing. When measured tier inputs change, the
+immediate-parent gate requires strict child-below-parent self-compile median
+wall time; there is no
 regression margin, waiver, timing threshold, or CI timing assertion.
 
-If compiler source and `current/frozen.clif` are byte-identical to the
-immediate parent, record that identity and run no benchmark. A
-documentation-only change records the same identity and requires no new ledger
-row or tag.
+If measured tier inputs are byte-identical to the immediate parent, record
+that identity and run no benchmark. A documentation-only change records the
+same identity and requires
+no new ledger row or tag. An assembler-only change selects the immediate-parent
+benchmark path and requires a record naming both assembler paths.
 
 The measurement rules and instrument limits are in
 `docs/PERFORMANCE_DISCIPLINE.md`; the preserved milestone record is in

@@ -11,7 +11,7 @@
 # the compiler, compiles each selected workload for Talma, C -O0, C -O2, and
 # Rust -O, and compares outputs byte-for-byte with cmp at all three sizes.
 #
-# Flags: --seed <path>, --out <path>, --workloads-root <path>,
+# Flags: --seed <path>, --asm <path>, --out <path>, --workloads-root <path>,
 # --workload <name> (repeatable or comma-separated), --check.
 
 set -euo pipefail
@@ -219,10 +219,10 @@ def host_metadata():
     }
 
 
-def build_compiler(seed, scratch, label):
+def build_compiler(seed, scratch, label, asm=ASM):
     obj = scratch / f"{label}.o"
     binary = scratch / label
-    proc = run_capped([ASM, seed, obj])
+    proc = run_capped([asm, seed, obj])
     if proc.returncode != 0:
         raise BenchError(f"assembler on {display(seed)} failed rc={proc.returncode}")
     proc = run_capped(["cc", "-o", binary, obj])
@@ -231,7 +231,7 @@ def build_compiler(seed, scratch, label):
     return binary
 
 
-def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib"):
+def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib", asm=ASM):
     clif = scratch / f"{name}.clif"
     obj = scratch / f"{name}.o"
     binary = scratch / name
@@ -247,7 +247,7 @@ def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib"):
     if not proc.stdout:
         raise BenchError(f"talma compile produced empty CLIF: {display(src)}")
     clif.write_bytes(proc.stdout)
-    proc = run_capped([ASM, clif, obj])
+    proc = run_capped([asm, clif, obj])
     if proc.returncode != 0:
         raise BenchError(f"assembler on {display(clif)} failed rc={proc.returncode}")
     proc = run_capped(["cc", "-o", binary, obj])
@@ -362,6 +362,7 @@ def parse_args(argv):
         description="Talma tool-shaped pre-tool benchmark runner",
     )
     parser.add_argument("--seed", default=str(ROOT / "current" / "frozen.clif"))
+    parser.add_argument("--asm", default=str(ASM))
     parser.add_argument("--out", default=str(ROOT / "BENCHMARKS.md"))
     parser.add_argument("--workloads-root", default=str(ROOT / "benchmarks" / "workloads"))
     parser.add_argument("--workload", action="append", default=None)
@@ -396,11 +397,11 @@ def prepare_sources(wroot, names):
                 fail(f"missing source: {display(path)}")
 
 
-def build_all(compiler, wroot, scratch, names):
+def build_all(compiler, wroot, scratch, names, asm=ASM):
     built = {}
     for name in names:
         bins = build_peers(wroot, scratch, name)
-        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma")
+        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma", asm=asm)
         built[name] = bins
     return built
 
@@ -418,9 +419,9 @@ def make_trees(scratch, names, only_for_check):
     return trees
 
 
-def run_check(args, seed, wroot, names, scratch):
-    if not ASM.is_file():
-        check_fail(f"missing assembler: {display(ASM)}")
+def run_check(args, seed, wroot, names, scratch, asm):
+    if not asm.is_file():
+        check_fail(f"missing assembler: {display(asm)}")
     if not shutil.which("gcc"):
         check_fail("missing gcc")
     if not shutil.which("rustc"):
@@ -428,8 +429,8 @@ def run_check(args, seed, wroot, names, scratch):
     if not shutil.which("cmp"):
         check_fail("missing cmp")
     try:
-        compiler = build_compiler(seed, scratch, "check_compiler")
-        built = build_all(compiler, wroot, scratch, names)
+        compiler = build_compiler(seed, scratch, "check_compiler", asm)
+        built = build_all(compiler, wroot, scratch, names, asm)
         trees = make_trees(scratch, names, True)
     except BenchError as exc:
         check_fail(str(exc))
@@ -457,13 +458,13 @@ def run_check(args, seed, wroot, names, scratch):
           f"sizes=3 output=byte-equal no timing performed no record written")
 
 
-def run_full(args, seed, wroot, names, out, scratch):
+def run_full(args, seed, wroot, names, out, scratch, asm):
     quiet = quiet_check()
     meta = host_metadata()
     seed_bytes = seed.read_bytes()
     seed_sha = sha256_bytes(seed_bytes)
-    if not ASM.is_file():
-        fail(f"missing assembler: {display(ASM)}")
+    if not asm.is_file():
+        fail(f"missing assembler: {display(asm)}")
     for tool in ("gcc", "rustc", "cmp"):
         if not shutil.which(tool):
             fail(f"missing {tool}")
@@ -478,8 +479,8 @@ def run_full(args, seed, wroot, names, out, scratch):
     floor = floor_stats["min"]
 
     try:
-        compiler = build_compiler(seed, scratch, "child_compiler")
-        built = build_all(compiler, wroot, scratch, names)
+        compiler = build_compiler(seed, scratch, "child_compiler", asm)
+        built = build_all(compiler, wroot, scratch, names, asm)
         trees = make_trees(scratch, names, False)
     except BenchError as exc:
         fail(str(exc))
@@ -562,7 +563,8 @@ def run_full(args, seed, wroot, names, out, scratch):
     add(f"| rustc | {meta['rustc']} |")
     add(f"| python | {meta['python']} |")
     add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
-    add("| compiler build | `talma_assembler <seed> child.o; cc -o child_compiler child.o` |")
+    add(f"| assembler | `{display(asm)}` |")
+    add(f"| compiler build | `{display(asm)} <seed> child.o; cc -o child_compiler child.o` |")
     add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
     add("| C flags | `-O0`, `-O2` |")
@@ -816,18 +818,21 @@ def main():
     seed = pathlib.Path(args.seed).resolve()
     wroot = pathlib.Path(args.workloads_root).resolve()
     out = pathlib.Path(args.out).resolve()
+    asm = pathlib.Path(args.asm).resolve()
     names = selected_workloads(args.workload)
     if not seed.is_file():
         fail(f"missing seed: {display(seed)}")
+    if not asm.is_file():
+        fail(f"missing assembler: {display(asm)}")
     if not wroot.is_dir():
         fail(f"missing workloads root: {display(wroot)}")
     prepare_sources(wroot, names)
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-workloads-"))
     try:
         if args.check:
-            run_check(args, seed, wroot, names, scratch)
+            run_check(args, seed, wroot, names, scratch, asm)
         else:
-            run_full(args, seed, wroot, names, out, scratch)
+            run_full(args, seed, wroot, names, out, scratch, asm)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

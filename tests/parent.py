@@ -120,7 +120,7 @@ def materialize_parent(parent: str) -> Path:
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir()
-    proc = git(["archive", parent, "current"])
+    proc = git(["archive", parent, "current", "assembler"])
     if proc.returncode != 0:
         raise ParentError(f"git archive failed for {parent}: {proc.stderr.decode('utf-8', 'replace')[:200]}")
     with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
@@ -128,12 +128,59 @@ def materialize_parent(parent: str) -> Path:
     return destination / "current"
 
 
-def build_compiler(seed: Path, tag: str) -> Path:
+def build_compiler(seed: Path, tag: str, *, asm: Path | None = None) -> Path:
+    if asm is None:
+        asm = ASM
+        if seed.parent.name == "current":
+            candidate = assembler_binary(seed.parent)
+            if candidate.is_file():
+                asm = candidate
+            elif assembler_root(seed.parent).is_dir():
+                asm = select_parent_assembler(seed.parent, ROOT / "current")
     obj = SCRATCH / f"{tag}.o"
     binary = SCRATCH / tag
-    require_ok(run_command([str(ASM), str(seed), str(obj)]), f"assemble {tag}")
+    require_ok(run_command([str(asm), str(seed), str(obj)]), f"assemble {tag}")
     require_ok(run_command(["cc", "-o", str(binary), str(obj)]), f"link {tag}")
+    binary.with_name(f"{binary.name}.assembler").write_text(str(asm.resolve()) + "\n", encoding="utf-8")
     return binary
+
+
+def assembler_root(current: Path) -> Path:
+    return current.parent / "assembler"
+
+
+def assembler_binary(current: Path) -> Path:
+    return assembler_root(current) / "target" / "release" / "talma_assembler"
+
+
+def build_parent_assembler(parent: Path) -> Path:
+    root = assembler_root(parent)
+    binary = assembler_binary(parent)
+    env = os.environ.copy()
+    env["CARGO_TARGET_DIR"] = str(root / "target")
+    try:
+        proc = subprocess.run(
+            [
+                "cargo", "build", "--release", "--locked",
+                "--manifest-path", str(root / "Cargo.toml"),
+            ],
+            cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=False, timeout=300,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ParentError(f"cannot build parent assembler: {exc}") from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").splitlines()[-3:]
+        raise ParentError(f"parent assembler build failed: {detail}")
+    if not binary.is_file():
+        raise ParentError(f"parent assembler build did not produce {binary}")
+    return binary
+
+
+def select_parent_assembler(parent: Path, child: Path) -> Path:
+    if assembler_source_map(parent) == assembler_source_map(child):
+        return ASM
+    return build_parent_assembler(parent)
 
 
 def self_emit(compiler: Path, source: Path, lib: Path, output: Path) -> None:
@@ -144,16 +191,10 @@ def self_emit(compiler: Path, source: Path, lib: Path, output: Path) -> None:
     output.write_bytes(proc.stdout)
 
 
-def source_files(current: Path) -> list[Path]:
-    return [current / "frozen.clif", current / "src" / "compiler.talma", *sorted((current / "lib" / "cmp").glob("*.talma"))]
-
-
 def identity(parent: Path, child: Path) -> bool:
-    parent_files = source_files(parent)
-    child_files = source_files(child)
-    if [p.relative_to(parent) for p in parent_files] != [p.relative_to(child) for p in child_files]:
+    if (parent / "frozen.clif").read_bytes() != (child / "frozen.clif").read_bytes():
         return False
-    return all(a.read_bytes() == (child / a.relative_to(parent)).read_bytes() for a in parent_files)
+    return compiler_source_map(parent) == compiler_source_map(child)
 
 
 def benchmark_path(parent: Path, child: Path) -> str:
@@ -193,7 +234,7 @@ def emit_fixed_point(
     return a.read_bytes(), b.read_bytes(), c.read_bytes()
 
 
-def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_compiler: Path) -> int:
+def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_compiler: Path, *, child_asm: Path = ASM) -> int:
     a, b, c = emit_fixed_point(child, parent_compiler, child_compiler, "fixed-point")
     seed = (child / "frozen.clif").read_bytes()
     require_fixed_point(a, b, c, seed)
@@ -207,7 +248,7 @@ def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_co
     fault_output = SCRATCH / "fixed-point-fault-output.clif"
     detail = ""
     try:
-        fault_compiler = build_compiler(changed, "fixed-point-fault-compiler")
+        fault_compiler = build_compiler(changed, "fixed-point-fault-compiler", asm=child_asm)
         self_emit(fault_compiler, child / "src" / "compiler.talma", child / "lib", fault_output)
     except (BehaviorError, ParentError, OSError, subprocess.SubprocessError) as exc:
         rejected = True
@@ -224,7 +265,7 @@ def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_co
     return 1
 
 
-def check_nonidentity_fixed_point(parent: Path, child: Path) -> int:
+def check_nonidentity_fixed_point(parent: Path, child: Path, *, parent_asm: Path = ASM, child_asm: Path = ASM) -> int:
     """Exercise the old A-source bug with a scratch bootstrap and its fault."""
     parent_copy = SCRATCH / "nonidentity-fixed-point-parent"
     child_copy = SCRATCH / "nonidentity-fixed-point-child"
@@ -236,7 +277,7 @@ def check_nonidentity_fixed_point(parent: Path, child: Path) -> int:
         + b"\n(defn gateUnused ((x i64)) i64 (iadd x 1))\n"
     )
     scratch_parent_compiler = build_compiler(
-        parent_copy / "frozen.clif", "nonidentity-parent-compiler"
+        parent_copy / "frozen.clif", "nonidentity-parent-compiler", asm=parent_asm
     )
     bootstrap_a = SCRATCH / "nonidentity-bootstrap-A.clif"
     self_emit(scratch_parent_compiler, source, child_copy / "lib", bootstrap_a)
@@ -244,7 +285,7 @@ def check_nonidentity_fixed_point(parent: Path, child: Path) -> int:
     if new_seed == (parent_copy / "frozen.clif").read_bytes():
         raise ParentError("scratch source change did not change emitted CLIF")
     (child_copy / "frozen.clif").write_bytes(new_seed)
-    new_child_compiler = build_compiler(bootstrap_a, "nonidentity-child-compiler")
+    new_child_compiler = build_compiler(bootstrap_a, "nonidentity-child-compiler", asm=child_asm)
 
     a, b, c = emit_fixed_point(
         child_copy, scratch_parent_compiler, new_child_compiler, "nonidentity-fixed-point"
@@ -272,10 +313,10 @@ def check_nonidentity_fixed_point(parent: Path, child: Path) -> int:
     return 1
 
 
-def compile_pair(source: Path, tag: str, parent_compiler: Path, child_compiler: Path, parent_lib: Path, child_lib: Path | None = None) -> tuple[Path, Path, Path, Path]:
+def compile_pair(source: Path, tag: str, parent_compiler: Path, child_compiler: Path, parent_lib: Path, child_lib: Path | None = None, *, parent_asm: Path = ASM, child_asm: Path = ASM) -> tuple[Path, Path, Path, Path]:
     child_lib = child_lib or ROOT / "current" / "lib"
-    parent_clif, parent_bin = compile_source(source, f"{tag}-parent", compiler=parent_compiler, lib=parent_lib, link=True)
-    child_clif, child_bin = compile_source(source, f"{tag}-child", compiler=child_compiler, lib=child_lib, link=True)
+    parent_clif, parent_bin = compile_source(source, f"{tag}-parent", compiler=parent_compiler, lib=parent_lib, link=True, asm=parent_asm)
+    child_clif, child_bin = compile_source(source, f"{tag}-child", compiler=child_compiler, lib=child_lib, link=True, asm=child_asm)
     assert parent_bin is not None and child_bin is not None
     if parent_clif.read_bytes() != child_clif.read_bytes():
         raise ParentError(f"parent/child CLIF parity failed for {source.name}")
@@ -304,9 +345,9 @@ def workload_args(name: str, size: int, tree_paths: dict[int, Path]) -> list[str
     return [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
 
 
-def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Path) -> int:
+def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Path, *, parent_asm: Path = ASM, child_asm: Path = ASM) -> int:
     probe = FIXTURES / "k14_select_probe.talma"
-    _, parent_bin, _, child_bin = compile_pair(probe, "parity-select", parent_compiler, child_compiler, parent / "lib")
+    _, parent_bin, _, child_bin = compile_pair(probe, "parity-select", parent_compiler, child_compiler, parent / "lib", parent_asm=parent_asm, child_asm=child_asm)
     parent_run = run_binary(parent_bin)
     child_run = run_binary(child_bin)
     require_same_output(parent_run, child_run, "fixed probe")
@@ -325,7 +366,7 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
                 tree_paths[size] = tree
         for size in sizes:
             tag = f"parity-{name}-{size}"
-            _, parent_bin, _, child_bin = compile_pair(source, tag, parent_compiler, child_compiler, parent / "lib")
+            _, parent_bin, _, child_bin = compile_pair(source, tag, parent_compiler, child_compiler, parent / "lib", parent_asm=parent_asm, child_asm=child_asm)
             args = workload_args(name, size, tree_paths)
             parent_run = run_binary(parent_bin, args)
             child_run = run_binary(child_bin, args)
@@ -345,7 +386,7 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
     if changed == data:
         raise ParentError("parity fault mutation matched nothing")
     fault_source.write_bytes(changed)
-    _, fault_bin = compile_source(fault_source, "parity-workload-fault", compiler=child_compiler, link=True)
+    _, fault_bin = compile_source(fault_source, "parity-workload-fault", compiler=child_compiler, link=True, asm=child_asm)
     assert fault_bin is not None
     size = WORKLOAD_SIZES["literal_search"][0]
     fault_run = run_binary(fault_bin, [str(size)])
@@ -362,18 +403,34 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
     return 1
 
 
+def copy_tier_tree(current: Path, root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(current, root / "current")
+    for name in assembler_source_map(current):
+        relative = name.removeprefix("assembler/")
+        destination = root / "assembler" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(assembler_root(current) / relative, destination)
+    return root / "current"
+
+
 def check_identity_fault(parent: Path, child: Path) -> int:
     faults = 0
-    for kind in ("source", "seed"):
-        parent_copy = SCRATCH / f"identity-{kind}-parent"
-        child_copy = SCRATCH / f"identity-{kind}-child"
-        shutil.copytree(parent, parent_copy)
-        shutil.copytree(child, child_copy)
+    for kind in ("source", "seed", "assembler"):
+        parent_root = SCRATCH / f"identity-{kind}-parent-root"
+        child_root = SCRATCH / f"identity-{kind}-child-root"
+        parent_copy = copy_tier_tree(parent, parent_root)
+        child_copy = copy_tier_tree(child, child_root)
         if kind == "source":
             path = child_copy / "src" / "compiler.talma"
-        else:
+            mutation = b"\n"
+        elif kind == "seed":
             path = child_copy / "frozen.clif"
-        path.write_bytes(path.read_bytes() + b"\n")
+            mutation = b"\n"
+        else:
+            path = child_root / "assembler" / "src" / "main.rs"
+            mutation = b"\n// scratch assembler identity change\n"
+        path.write_bytes(path.read_bytes() + mutation)
         if identity(parent_copy, child_copy):
             raise ParentError(f"identity fault arm accepted for mutated {kind}")
         if benchmark_path(parent_copy, child_copy) != "immediate-parent":
@@ -601,6 +658,10 @@ def require_recorded_parent_path(value: str, suffix: str, label: str) -> None:
     raise ParentError(f"{label} path {value} has no expected parent shape or historical prefix")
 
 
+def require_recorded_assembler_path(value: str, label: str) -> None:
+    require_recorded_parent_path(value, "assembler/target/release/talma_assembler", label)
+
+
 CANONICAL_SCALING_LABELS = (
     "single M=250",
     "single M=500",
@@ -611,22 +672,49 @@ CANONICAL_SCALING_LABELS = (
 )
 
 
+def assembler_source_map(current: Path) -> dict[str, bytes]:
+    root = assembler_root(current)
+    if not root.is_dir():
+        raise ParentError(f"assembler source tree is missing: {root}")
+    paths = [root / "Cargo.toml", root / "Cargo.lock", *sorted((root / "src").rglob("*.rs"))]
+    return {
+        "assembler/" + path.relative_to(root).as_posix(): path.read_bytes()
+        for path in paths
+    }
+
+
 def compiler_source_map(current: Path) -> dict[str, bytes]:
     paths = [current / "src" / "compiler.talma", *sorted((current / "lib" / "cmp").glob("*.talma"))]
-    return {
+    sources = {
         "current/" + str(path.relative_to(current)): path.read_bytes()
         for path in paths
     }
+    sources.update(assembler_source_map(current))
+    return sources
 
 
 def ledger_changed_files(value: str) -> set[str]:
     if value.strip() == "none":
         return set()
-    matches = re.findall(r"(?:current/)?(?:src|lib/cmp)/[A-Za-z0-9_./-]+?\.talma", value)
+    matches = re.findall(
+        r"(?<![A-Za-z0-9_./-])(?:"
+        r"(?:current/)?(?:src|lib/cmp)/[A-Za-z0-9_./-]+?\.talma"
+        r"|assembler/(?:Cargo\.toml|Cargo\.lock|src/[A-Za-z0-9_./-]+?\.rs)"
+        r")(?![A-Za-z0-9_./-])",
+        value,
+    )
     if not matches:
         raise ParentError(f"ledger changed source files has no source names: {value}")
+    assembler_paths = re.findall(
+        r"(?<![A-Za-z0-9_./-])(?:current/)?assembler/[A-Za-z0-9_./-]+",
+        value,
+    )
+    for name in assembler_paths:
+        canonical = name if name.startswith("assembler/") else "current/" + name
+        if canonical not in matches:
+            raise ParentError(f"ledger changed source files has unsupported assembler path: {name}")
     return {
-        name if name.startswith("current/") else "current/" + name
+        name if name.startswith(("current/", "assembler/")) else "current/" + name
         for name in matches
     }
 
@@ -733,7 +821,7 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
             raise ParentError(f"duplicate benchmark condition: {name}")
         conditions[name] = value
     required_conditions = (
-        "host", "kernel", "cpu", "cores", "distro", "python", "assembler",
+        "host", "kernel", "cpu", "cores", "distro", "python", "assembler", "parent assembler",
         "seed path", "seed size", "seed sha256", "source path", "source sha256",
         "lib path", "caps", "timed trials", "warm-up", "timing instrument",
         "quiet check", "host loadavg", "cpu frequency", "empty-process floor",
@@ -744,6 +832,8 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
             raise ParentError(f"missing condition: {name}")
     if "toolchain" not in conditions and "compiler toolchain" not in conditions:
         raise ParentError("missing condition: toolchain")
+    require_recorded_assembler_path(conditions["assembler"], "child assembler")
+    require_recorded_assembler_path(conditions["parent assembler"], "parent assembler")
     if not re.search(r"\bN=9\b", conditions["timed trials"]) or "one warm-up" not in conditions["timed trials"]:
         raise ParentError("timed trials condition must record N=9 after one warm-up")
     if conditions["warm-up"].strip() != "1":
@@ -863,7 +953,7 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root
     if same is None:
         same = benchmark_path(parent, child) == "identity"
     if same:
-        print("compiler benchmark: source and seed are identical to the parent; no benchmark run")
+        print("compiler benchmark: measured tier inputs are identical to the parent; no benchmark run")
         positive()
         return None
     parent_time, child_time = validate_benchmark_record(parent, child, root)
@@ -955,6 +1045,7 @@ def make_synthetic_benchmark_text(
         ("python", "3"),
         ("compiler toolchain", "scratch-toolchain"),
         ("assembler", "`assembler/target/release/talma_assembler`"),
+        ("parent assembler", "`parent/assembler/target/release/talma_assembler`"),
         ("seed path", f"`{child_seed_path}`"),
         ("seed size", f"{len(child_seed)} bytes"),
         ("seed sha256", f"`{child_seed_sha}`"),
@@ -1010,19 +1101,27 @@ def make_synthetic_benchmark_text(
     return before + start + "\n" + body + end + after
 
 
-def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str):
+def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str, *, assembler_only: bool = False):
     root = SCRATCH / "benchmark-record-root"
     if root.exists():
         shutil.rmtree(root)
-    parent_current = root / "parent" / "current"
-    child_current = root / "current"
-    parent_current.parent.mkdir(parents=True)
-    shutil.copytree(parent, parent_current)
-    shutil.copytree(child, child_current)
-    source = child_current / "src" / "compiler.talma"
-    source.write_bytes(source.read_bytes() + b"\n; scratch benchmark record source change\n")
+    parent_current = copy_tier_tree(parent, root / "parent")
+    child_current = copy_tier_tree(child, root)
+    if assembler_only:
+        for relative, mutation in (
+            ("Cargo.toml", b"\n# scratch assembler manifest change\n"),
+            ("src/main.rs", b"\n// scratch assembler source change\n"),
+        ):
+            path = root / "assembler" / relative
+            path.write_bytes(path.read_bytes() + mutation)
+        changed_sources = "assembler/Cargo.toml, assembler/src/main.rs"
+    else:
+        source = child_current / "src" / "compiler.talma"
+        source.write_bytes(source.read_bytes() + b"\n; scratch benchmark record source change\n")
+        seed = child_current / "frozen.clif"
+        seed.write_bytes(seed.read_bytes() + b"\n")
+        changed_sources = "current/src/compiler.talma"
     seed = child_current / "frozen.clif"
-    seed.write_bytes(seed.read_bytes() + b"\n")
     parent_seed = (parent_current / "frozen.clif").read_bytes()
     child_seed = seed.read_bytes()
     parent_row = ledger_row_values(
@@ -1031,7 +1130,7 @@ def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str):
     child_row = ledger_row_values(
         "child", "parent", len(child_seed), digest(child_seed)
     )
-    child_row[4] = "current/src/compiler.talma"
+    child_row[4] = changed_sources
     child_row[5] = "immediate-parent record; no timing run"
     (root / "TIERS.md").write_text(ledger_text([parent_row, child_row]), encoding="utf-8")
     valid = make_synthetic_benchmark_text(root, parent_current, child_current)
@@ -1048,6 +1147,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     root, parent_current, child_current, valid = make_scratch_benchmark_case(parent, child, parent_commit)
     check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: distinct child/parent assembler paths accepted")
     alternate_parent = make_synthetic_benchmark_text(
         root, parent_current, child_current, parent_path_prefix="/tmp/other-run/parent"
     )
@@ -1061,6 +1161,8 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     if short_trial == child_trial:
         raise ParentError("could not construct benchmark fault mutation: missing trial")
     parent_source_row = next(line for line in valid.splitlines() if line.startswith("| parent source |"))
+    child_assembler_row = next(line for line in valid.splitlines() if line.startswith("| assembler |"))
+    parent_assembler_row = next(line for line in valid.splitlines() if line.startswith("| parent assembler |"))
     delta_row = synthetic_delta_row(2.0, 1.0)
     parent_prose = next(line for line in valid.splitlines() if line.startswith("Parent seed `"))
     parent_seed_size = len((parent_current / "frozen.clif").read_bytes())
@@ -1112,6 +1214,21 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
             "missing condition: parent source",
         ),
         (
+            "missing parent assembler condition",
+            replace_once(valid, parent_assembler_row + "\n", "", "parent assembler condition"),
+            "missing condition: parent assembler",
+        ),
+        (
+            "empty child assembler path",
+            replace_once(valid, child_assembler_row, "| assembler | `` |", "empty child assembler"),
+            "child assembler path is empty",
+        ),
+        (
+            "malformed parent assembler path",
+            replace_once(valid, parent_assembler_row, "| parent assembler | not-an-assembler |", "malformed parent assembler"),
+            "parent assembler path",
+        ),
+        (
             "missing delta row",
             replace_once(valid, delta_row + "\n", "", "delta row"),
             "self-compile median wall time row",
@@ -1149,6 +1266,36 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
             faults += 1
         else:
             raise ParentError(f"benchmark record fault was accepted: {label}")
+    return faults
+
+
+def check_assembler_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
+    root, parent_current, child_current, _ = make_scratch_benchmark_case(
+        parent, child, parent_commit, assembler_only=True
+    )
+    check_benchmark(parent_current, child_current, root=root)
+    print("compiler benchmark record positive: assembler-only change with listed record accepted")
+    original_rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    cases = (
+        ("missing assembler paths in ledger", "none", "differ from the parent comparison"),
+        ("listed unchanged assembler file", "assembler/Cargo.lock", "lists unchanged source files as changed"),
+        ("changed assembler file omitted", "assembler/Cargo.toml", "differ from the parent comparison"),
+        ("unsupported assembler check-step path", "assembler/Cargo.toml, assembler/check-step.sh", "unsupported assembler path"),
+    )
+    faults = 0
+    for label, changed_sources, needle in cases:
+        rows = [row.copy() for row in original_rows]
+        rows[-1][4] = changed_sources
+        (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+        try:
+            check_benchmark(parent_current, child_current, root=root)
+        except (ParentError, StructuralError) as exc:
+            if needle not in str(exc):
+                raise ParentError(f"assembler benchmark fault {label} failed for the wrong reason: {exc}") from exc
+            print(f"compiler benchmark record fault: {label} rejected: {exc}")
+            faults += 1
+        else:
+            raise ParentError(f"assembler benchmark fault was accepted: {label}")
     return faults
 
 
@@ -1217,19 +1364,23 @@ def main() -> int:
     positive()
     parent = materialize_parent(parent_commit)
     child = ROOT / "current"
-    parent_compiler = build_compiler(parent / "frozen.clif", "parent-compiler")
+    parent_asm = select_parent_assembler(parent, child)
+    parent_compiler = build_compiler(parent / "frozen.clif", "parent-compiler", asm=parent_asm)
     if not COMPILER.is_file():
         raise ParentError(f"child compiler is missing: {COMPILER}")
-    faults = check_fixed_point(parent, child, parent_compiler, COMPILER)
-    faults += check_nonidentity_fixed_point(parent, child)
+    faults = check_fixed_point(parent, child, parent_compiler, COMPILER, child_asm=ASM)
+    faults += check_nonidentity_fixed_point(parent, child, parent_asm=parent_asm, child_asm=ASM)
     faults += check_assertion_faults()
     faults += check_identity_fault(parent, child)
     _, resolution_faults = check_parent_resolution_faults()
     faults += resolution_faults
     faults += check_parent_fault(ref)
     faults += check_benchmark_fault(parent, child, parent_commit)
+    faults += check_assembler_benchmark_fault(parent, child, parent_commit)
     check_benchmark(parent, child)
-    faults += check_output_parity(parent, parent_compiler, COMPILER)
+    faults += check_output_parity(
+        parent, parent_compiler, COMPILER, parent_asm=parent_asm, child_asm=ASM
+    )
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
         handle.write(f"parent {faults}\n")
     with (SCRATCH / "positive-counts").open("a", encoding="utf-8") as handle:
