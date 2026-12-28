@@ -3,7 +3,7 @@
 #
 # Defaults: seed current/frozen.clif, source current/src/compiler.talma with
 # -I current/lib, output BENCHMARKS.md. Supports --seed, --src, --lib, --out,
-# --parent-seed, --parent-src, --parent-lib, and --check.
+# --asm, --parent-seed, --parent-src, --parent-lib, --parent-asm, and --check.
 #
 # Run rules: quiet check before timing or writing; one warm-up and N=9 timed
 # trials with every trial and min/median/max/population variance reported;
@@ -164,10 +164,10 @@ def quiet_check():
     return "machine quiet at start (no process above 5% CPU)"
 
 
-def build_compiler(seed, scratch, label):
+def build_compiler(seed, scratch, label, asm=ASM):
     obj = scratch / f"{label}.o"
     binary = scratch / label
-    proc = run_capped([ASM, seed, obj], timeout=TIME_CAP)
+    proc = run_capped([asm, seed, obj], timeout=TIME_CAP)
     if proc.returncode != 0:
         raise BenchError(f"assembler on {display(seed)} failed rc={proc.returncode}")
     proc = run_capped(["cc", "-o", binary, obj], timeout=TIME_CAP)
@@ -188,6 +188,15 @@ def compile_capture(compiler, src, lib=None):
     if not proc.stdout:
         raise BenchError(f"compile produced empty CLIF: {display(src)}")
     return proc.stdout
+
+
+def assemble_fixture(asm, data, scratch, label):
+    clif = scratch / f"{label}.clif"
+    obj = scratch / f"{label}.o"
+    clif.write_bytes(data)
+    proc = run_capped([asm, clif, obj], timeout=TIME_CAP)
+    if proc.returncode != 0:
+        raise BenchError(f"assembler on {display(clif)} failed rc={proc.returncode}")
 
 
 def cmp_bytes_through_files(data_a, path_a, data_b, path_b):
@@ -424,6 +433,8 @@ def parse_args(argv):
     parser.add_argument("--parent-seed", default=None)
     parser.add_argument("--parent-src", default=None)
     parser.add_argument("--parent-lib", default=None)
+    parser.add_argument("--asm", default=str(ASM))
+    parser.add_argument("--parent-asm", default=None)
     parser.add_argument("--check", action="store_true")
     return parser.parse_args(argv)
 
@@ -437,8 +448,11 @@ def main():
     parent_seed = pathlib.Path(args.parent_seed).resolve() if args.parent_seed else None
     parent_src = pathlib.Path(args.parent_src).resolve() if args.parent_src else src
     parent_lib = pathlib.Path(args.parent_lib).resolve() if args.parent_lib else lib
+    asm = pathlib.Path(args.asm).resolve()
+    parent_asm = pathlib.Path(args.parent_asm).resolve() if args.parent_asm else asm
 
-    for label, path in (("assembler", ASM), ("seed", seed), ("source", src),
+    for label, path in (("assembler", asm), ("parent assembler", parent_asm),
+                        ("seed", seed), ("source", src),
                         ("parent seed", parent_seed), ("parent source", parent_src)):
         if path is None:
             continue
@@ -456,15 +470,18 @@ def main():
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-compiler-bench-"))
     try:
         if args.check:
-            run_check(seed, src, lib, scratch)
+            run_check(seed, src, lib, scratch, asm, parent_seed, parent_asm)
             return
-        run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch)
+        run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, asm, parent_asm)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def run_check(seed, src, lib, scratch):
-    compiler = build_compiler(seed, scratch, "check_compiler")
+def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None):
+    compiler = build_compiler(seed, scratch, "check_compiler", asm)
+    parent_compiler = None
+    if parent_seed is not None:
+        parent_compiler = build_compiler(parent_seed, scratch, "check_parent_compiler", parent_asm or asm)
     seed_bytes = seed.read_bytes()
     emitted = compile_capture(compiler, src, lib)
     if not cmp_bytes_through_files(
@@ -483,6 +500,10 @@ def run_check(seed, src, lib, scratch):
         c1, scratch / "check_fix1.clif", c2, scratch / "check_fix2.clif"
     ):
         check_fail("fixture two-run CLIF inequality (single M=250)")
+    assemble_fixture(asm, c1, scratch, "check_fixture_child")
+    if parent_compiler is not None:
+        parent_clif = compile_capture(parent_compiler, fixture)
+        assemble_fixture(parent_asm or asm, parent_clif, scratch, "check_fixture_parent")
     print(
         f"COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed "
         f"({len(seed_bytes)} bytes, sha256 {sha256_bytes(seed_bytes)})"
@@ -494,7 +515,7 @@ def run_check(seed, src, lib, scratch):
     print("COMPILER BENCHMARK CHECK OK: no timing performed and no output written")
 
 
-def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
+def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, asm, parent_asm):
     quiet = quiet_check()
     meta = host_metadata()
     loadavg = host_loadavg()
@@ -504,11 +525,11 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
     src_bytes = src.read_bytes()
     src_sha = sha256_bytes(src_bytes)
 
-    child = build_compiler(seed, scratch, "child_compiler")
+    child = build_compiler(seed, scratch, "child_compiler", asm)
     parent = None
     parent_meta = None
     if parent_seed is not None:
-        parent = build_compiler(parent_seed, scratch, "parent_compiler")
+        parent = build_compiler(parent_seed, scratch, "parent_compiler", parent_asm)
         parent_bytes = parent_seed.read_bytes()
         parent_meta = {
             "path": display(parent_seed),
@@ -590,12 +611,13 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
             c1, scratch / f"fix_{idx}_a.clif", c2, scratch / f"fix_{idx}_b.clif"
         ):
             fail(f"fixture two-run CLIF inequality before timing: {fixture['label']}")
+        assemble_fixture(asm, c1, scratch, f"fix_{idx}_child")
         fixture["clif_bytes"] = len(c1)
         fixture["clif_sha"] = sha256_bytes(c1)
         fixture["stats"] = measure_times([child, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP)
         if parent is not None:
-            if not compile_capture(parent, fixture["path"], parent_lib):
-                raise BenchError(f"parent compile produced empty CLIF: {fixture['label']}")
+            parent_clif = compile_capture(parent, fixture["path"], parent_lib)
+            assemble_fixture(parent_asm, parent_clif, scratch, f"fix_{idx}_parent")
             fixture["parent_stats"] = measure_times(
                 [parent, "-I", parent_lib, fixture["path"]], runs=N, warmup=WARMUP
             )
@@ -642,7 +664,7 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
         "measurements with one warm-up and N=9 timed trials; every timed measurement "
         "reports its trials, minimum, median, maximum, and population variance. No CI "
         "timing assertion is added; the immediate-parent gate separately requires strict "
-        "child-below-parent self-compile median when source or seed changes."
+        "child-below-parent self-compile median when measured tier inputs change."
     )
     add("")
     add("| metric | value |")
@@ -671,7 +693,8 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
     add(f"| distro | {meta['distro']} |")
     add(f"| python | {meta['python']} |")
     add(f"| compiler toolchain | {meta['toolchain']} |")
-    add(f"| assembler | `{display(ASM)}` |")
+    add(f"| assembler | `{display(asm)}` |")
+    add(f"| parent assembler | `{display(parent_asm)}` |")
     add(f"| seed path | `{display(seed)}` |")
     add(f"| seed size | {len(seed_bytes)} bytes |")
     add(f"| seed sha256 | `{seed_sha}` |")
@@ -822,13 +845,14 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
     if parent is not None:
         add(
             f"Parent seed `{parent_meta['path']}` ({parent_meta['size']} bytes, sha256 "
-            f"`{parent_meta['sha256']}`), parent source `{display(parent_src)}`, and parent "
-            f"lib `{display(parent_lib)}` were used for the parent compiler; child source "
-            f"`{display(src)}` and child lib `{display(lib)}` were used for the child. "
+            f"`{parent_meta['sha256']}`), parent source `{display(parent_src)}`, parent "
+            f"lib `{display(parent_lib)}`, and parent assembler `{display(parent_asm)}` "
+            f"were used for the parent compiler; child source `{display(src)}`, child lib "
+            f"`{display(lib)}`, and child assembler `{display(asm)}` were used for the child. "
             f"Both were measured on the same host and session with one warm-up and N={N}. "
             "Delta is child minus parent; relative is delta divided by parent times 100%. "
             "The immediate-parent gate requires strict child-below-parent self-compile "
-            "median when source or seed changes; no regression margin or waiver is applied."
+            "median when measured tier inputs change; no regression margin or waiver is applied."
         )
         add("")
         add("| metric | parent | child | delta (child-parent) | relative |")
@@ -851,8 +875,8 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
             "Parent seed not supplied (`--parent-seed` absent); no parent compiler was "
             "built and no parent-versus-child measurement was run for this record. Parent "
             "and child runs must use the same host and session. For a tier whose compiler "
-            "source and seed are byte-identical to its parent, the parent-versus-child delta "
-            "is 0 (derived) by byte identity; falsifier: any source or seed byte difference "
+            "measured tier inputs are byte-identical to its parent, the parent-versus-child delta "
+            "is 0 (derived) by byte identity; falsifier: any measured tier input byte difference "
             "or any parent-versus-child emitted CLIF sha difference. Measured run variance "
             "is recorded in the timed-trial tables and is not a byte-identity falsifier."
         )

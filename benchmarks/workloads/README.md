@@ -43,6 +43,9 @@ when needed by a parent/child protocol, is resolved through `tier/<parent>`.
 The flags are:
 
 - `--seed <path>`: seed CLIF; default `current/frozen.clif`.
+- `--asm <path>`: assembler used for the compiler-from-seed build and for
+  assembling each workload CLIF; default
+  `assembler/target/release/talma_assembler`.
 - `--out <path>`: record path; default root `BENCHMARKS.md`. Use `/tmp/...` for
   a scratch record instead of overwriting the preserved summary.
 - `--workloads-root <path>`: workload source root; default
@@ -50,8 +53,9 @@ The flags are:
   modifying the working tree.
 - `--workload <name>`: select one or more workloads, repeated or
   comma-separated; the default is all five.
-- `--check`: build the compiler from the seed, compile each selected workload
-  for Talma, C `-O0`, C `-O2`, and Rust `-O`, and compare raw stdout with
+- `--check`: build the compiler from the seed with the selected assembler,
+  compile each selected workload for Talma, C `-O0`, C `-O2`, and Rust `-O`,
+  and compare raw stdout with
   `cmp` at all three sizes. It performs no timing, has no quiet-machine
   requirement, and writes no record.
 
@@ -81,8 +85,10 @@ for compiles (`RLIMIT_AS` 4000000000 bytes), and a 60 s per-process cap
 (`RLIMIT_CPU` and a one-shot wall watchdog). The timed path uses a blocking
 `Popen.wait` or `Popen.communicate` with no timeout polling.
 
-Talma is compiled from the selected seed with `-I stdlib/lib`. Peers use C
-`gcc -O0` and `gcc -O2`, and Rust `rustc -O`; record any different flag. Raw
+Talma is compiled from the selected seed with `-I stdlib/lib`. The selected
+`--asm` path is used for both the compiler-from-seed build and workload CLIF
+assembly, and is recorded in Conditions. Peers use C `gcc -O0` and `gcc -O2`,
+and Rust `rustc -O`; record any different flag. Raw
 stdout from Talma, C-O0, C-O2, and Rust is compared byte-for-byte with `cmp`
 for every workload and size before timing. A mismatch aborts the run.
 

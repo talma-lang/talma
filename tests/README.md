@@ -7,16 +7,19 @@ current compiler and runs these sections:
   seven-column tier ledger, root benchmark summary, CI, license, and
   documentation checks.
 - `tests/parent.py`: immediate-parent materialization through the ledger
-  parent commit or `tier/<parent>` tag, source/seed identity, fixed point,
-  assertion-mutation probes, bounded benchmark-path fault arms, and executed
-  parent/child output parity for the fixed probe and all five workloads at all
-  three sizes.
+  parent commit or `tier/<parent>` tag, measured tier-input identity, fixed
+  point, assertion-mutation probes, bounded benchmark-path fault arms,
+  split child/parent assembler record validation, and executed parent/child
+  output parity for the fixed probe and all five workloads at all three sizes.
+  Assembler-only changes require an immediate-parent benchmark record whose
+  changed-source list names the actual assembler files.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
   `tests/fixtures/legacy/string/` and `tests/fixtures/legacy/`.
 - `tests/behavior.py`: current fixtures, module fixtures, multi-compile,
-  driver failures, benchmark check mode, and workload parity.
+  driver failures, benchmark check mode with selected child/parent assembler
+  path checks, and workload parity with a selected assembler path.
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`

@@ -48,12 +48,55 @@ run_check() { # $1=name $2=function
   fi
 }
 
-deps_check() { # $1=Cargo.lock path
+cranelift_version() { # $1=Cargo.toml path
   python3 - "$1" <<'PY'
 import re
 import sys
 
 path = sys.argv[1]
+try:
+    text = open(path, encoding="utf-8").read()
+except OSError as exc:
+    raise SystemExit(f"cannot read {path}: {exc}")
+parts = text.split("[dependencies]", 1)
+if len(parts) != 2:
+    raise SystemExit(f"{path}: missing [dependencies] table")
+dependencies = parts[1].split("\n[", 1)[0]
+required = (
+    "cranelift-codegen",
+    "cranelift-module",
+    "cranelift-native",
+    "cranelift-object",
+    "cranelift-reader",
+)
+versions = []
+for crate in required:
+    match = re.search(
+        rf'(?m)^[ \t]*{re.escape(crate)}[ \t]*=[ \t]*"([^"]+)"',
+        dependencies,
+    )
+    if not match:
+        raise SystemExit(f"{path}: missing direct dependency {crate}")
+    version = match.group(1)
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version):
+        raise SystemExit(f"{path}: {crate} has malformed version {version!r}")
+    versions.append(version)
+if len(set(versions)) != 1:
+    raise SystemExit(f"{path}: direct cranelift versions disagree: {versions}")
+print(versions[0])
+PY
+}
+
+deps_check() { # $1=Cargo.toml path $2=Cargo.lock path
+  local expected
+  if ! expected=$(cranelift_version "$1"); then
+    return 1
+  fi
+  python3 - "$2" "$expected" <<'PY'
+import re
+import sys
+
+path, expected = sys.argv[1:3]
 try:
     text = open(path, encoding="utf-8").read()
 except OSError as exc:
@@ -79,12 +122,39 @@ required = {
 missing = sorted(required - {name for name, _ in crane})
 if missing:
     raise SystemExit("missing direct cranelift packages: " + ", ".join(missing))
-bad = [(name, version) for name, version in crane if version != "0.137.1"]
+bad = [(name, version) for name, version in crane if version != expected]
 if bad:
     raise SystemExit(
-        "cranelift packages not at 0.137.1: "
+        f"cranelift packages not at {expected}: "
         + ", ".join(f"{name} {version}" for name, version in bad)
     )
+PY
+}
+
+mutate_dependency_manifest() { # $1=source $2=destination $3=mismatch|malformed
+  python3 - "$1" "$2" "$3" <<'PY'
+import re
+import sys
+
+src, dst, mode = sys.argv[1:4]
+text = open(src, encoding="utf-8").read()
+required = (
+    "cranelift-codegen",
+    "cranelift-module",
+    "cranelift-native",
+    "cranelift-object",
+    "cranelift-reader",
+)
+crates = required if mode == "mismatch" else ("cranelift-codegen",)
+replacement = "0.0.0" if mode == "mismatch" else "not-a-version"
+if mode not in {"mismatch", "malformed"}:
+    raise SystemExit(f"unknown manifest mutation mode: {mode}")
+for crate in crates:
+    pattern = rf'(?m)^([ \t]*{re.escape(crate)}[ \t]*=[ \t]*")[^"]+(")'
+    text, count = re.subn(pattern, rf'\g<1>{replacement}\g<2>', text, count=1)
+    if count != 1:
+        raise SystemExit(f"manifest fault mutation matched nothing for {crate}")
+open(dst, "w", encoding="utf-8").write(text)
 PY
 }
 
@@ -182,16 +252,34 @@ PY
 
 check_dependencies() {
   local rc=0
-  if ! deps_check "$ROOT/assembler/Cargo.lock"; then
+  local manifest="$ROOT/assembler/Cargo.toml"
+  local lock="$ROOT/assembler/Cargo.lock"
+  if ! deps_check "$manifest" "$lock"; then
     bad "assembler/Cargo.lock dependency resolution check failed"
     rc=1
   fi
   if [ "$rc" -eq 0 ]; then
-    if ! corrupt_lock "$ROOT/assembler/Cargo.lock" "$TMP/Cargo.lock.bad"; then
+    if ! corrupt_lock "$lock" "$TMP/Cargo.lock.bad"; then
       bad "could not build corrupted Cargo.lock copy"
       rc=1
-    elif deps_check "$TMP/Cargo.lock.bad" >/dev/null 2>&1; then
+    elif deps_check "$manifest" "$TMP/Cargo.lock.bad" >/dev/null 2>&1; then
       bad "dependency check did not reject corrupted Cargo.lock copy"
+      rc=1
+    fi
+  fi
+  if [ "$rc" -eq 0 ]; then
+    if ! mutate_dependency_manifest "$manifest" "$TMP/Cargo.toml.mismatch" mismatch; then
+      bad "could not build Cargo.toml/lock mismatch copy"
+      rc=1
+    elif deps_check "$TMP/Cargo.toml.mismatch" "$lock" >/dev/null 2>&1; then
+      bad "dependency check did not reject Cargo.toml/lock version mismatch"
+      rc=1
+    fi
+    if ! mutate_dependency_manifest "$manifest" "$TMP/Cargo.toml.malformed" malformed; then
+      bad "could not build malformed Cargo.toml copy"
+      rc=1
+    elif deps_check "$TMP/Cargo.toml.malformed" "$lock" >/dev/null 2>&1; then
+      bad "dependency check did not reject malformed expected version"
       rc=1
     fi
   fi
@@ -606,7 +694,8 @@ check_table_fault() {
 }
 
 echo "talma_assembler step check"
-run_check "(1) dependency resolution at 0.137.1" check_dependencies
+EXPECTED_CRANE=$(cranelift_version "$ROOT/assembler/Cargo.toml" 2>/dev/null) || EXPECTED_CRANE="invalid"
+run_check "(1) dependency resolution at $EXPECTED_CRANE" check_dependencies
 run_check "(2) Rust 1.99.1 toolchain and CI pin" check_toolchain
 run_check "(3) TALMA_ASM_OPT_LEVEL positive arm" check_opt_positive
 run_check "(4) TALMA_ASM_OPT_LEVEL failure arm" check_opt_failure
