@@ -28,12 +28,12 @@ A tier that adds a ledger row records that outcome in `TIERS.md`. A
 documentation-only increment records identity without a new row or tag.
 
 The strict self-compile rule is: when the source or seed changes, the parent
-compiler is built from the parent seed and the child compiler is built from the
-child seed. The comparison is `clif_A == clif_B == clif_C == current/frozen.clif`.
-A emits the parent source with the parent compiler, B emits the child source
-with the child compiler, and C repeats the child emission. `tests/parent.py`
-performs these emissions and requires all three outputs to equal the new frozen
-seed.
+compiler is built from the parent seed and the child compiler is built from
+`clif_A`. The comparison is `clif_A == clif_B == clif_C == current/frozen.clif`.
+A emits the child source with the parent compiler and child include roots, B
+emits the child source with the child compiler and child include roots, and C
+repeats B. `tests/parent.py` performs these emissions and requires all three
+outputs to equal the new frozen seed.
 The parent is named by `tier/<parent>` at the merge commit. Earlier design
 records are at `pre-cleanup:tiers/` and `pre-cleanup:archive/`.
 

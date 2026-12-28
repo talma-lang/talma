@@ -154,10 +154,11 @@ The fixed-point comparison is:
 clif_A == clif_B == clif_C == current/frozen.clif
 ```
 
-A is the parent compiler built from the parent seed and emitting the parent
-source; B is the child compiler built from the child seed and emitting the
-child source; C repeats the child emission. `tests/parent.py` performs these
-three emissions and requires all three outputs to equal `current/frozen.clif`.
+A is the parent compiler built from the parent seed and emitting the child
+source with child include roots; B is the child compiler built from `clif_A`
+and emitting the child source with child include roots; C repeats B. All three
+outputs equal `current/frozen.clif`. `tests/parent.py` performs these emissions
+and requires that equality.
 The comparison is required when the compiler source or `current/frozen.clif`
 changes.
 
