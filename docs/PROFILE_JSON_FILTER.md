@@ -11,15 +11,19 @@
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
   driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
   generation cost driver. H1 is closed as refuted as tested for the bounded
-  K47 literal-matching attempt. H2 remains open/unproven.
+  K47 literal-matching attempt. H2 remains open/unproven; the bounded K49
+  reverse-range base-offset attempt refuted only that mechanism.
 - Falsifier: a parity mismatch, non-quiet host, missing required instrument
   output, unreadable Callgrind annotation, unreproducible repeated counts, or an
   inconsistent measurement falsifies the affected claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
   parity, or fails the immediate-parent self-compile check.
 - Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
-  H2 is the next bounded candidate under a separate approved charter. This
-  record authorizes no implementation and marks no target met.
+  H2 remains open/unproven because the bounded K49 reverse-range base-offset
+  attempt refuted only that mechanism. The next T-W3 candidate is AST-level
+  static-bytes call-site specialization (starting with `appStr` literal copies),
+  under a separate approved charter using the updated goal. This record
+  authorizes no implementation and marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -476,8 +480,10 @@ At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed
 H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a strict child-below-parent self-compile failure.
 H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or the immediate-parent self-compile assertion fails.
 H1 status: closed as refuted as tested for the bounded K47 literal-matching
-attempt; the result is recorded below. H2 remains open/unproven. The
-measurements above do not assign wall time to those phases.
+attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
+reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
+and falsifier remain unchanged. The measurements above do not assign wall time to
+those phases.
 
 ## H1 bounded attempt result
 
@@ -594,14 +600,164 @@ every possible H1 mechanism is impossible. AST-level static-literal
 specialization is a separate optimization-layer item and is not authorized by
 this record.
 
+## H2 bounded attempt result
+
+### Scratch evidence and conditions
+
+The bounded H2 attempt used retained scratch evidence at
+`/tmp/tw3-h2.FDw5Bq`, indexed by `EVIDENCE-INDEX.md`: `h2-candidate.patch`,
+`clif_A_candidate2.clif`, `clif_B_candidate2.clif`, `clif_C_candidate2.clif`,
+`tw3-h2-compiler.md`, `tw3-h2-workloads-parent.md`,
+`tw3-h2-workloads-child.md`, Callgrind files/annotations/JSON, and candidate gate
+logs. This is ephemeral scratch. The record below uses the retained numbers,
+conditions, commands, and instrument limits; no new measurement is added by this
+record.
+
+The chosen mechanism was K49 reverse-range base-offset emission using signed
+constant memory offsets `aI+k`/`aJ-k` while preserving the index recurrence,
+comparisons, load/store order, and fallback dispatch. The digit path was
+untouched because parent CLIF already uses `qV=p+i` with constant store offsets.
+At size 1600000, `revRange` is 4.74% of total `Ir`, `appStr` is 16.88%, and
+`digGo` is 13.41%. The retained parent and child assembly records have identical
+instruction counts. `appStr` and `digGo` were not tested.
+Scope was `current/lib/cmp/emit.talma` K49 reverse-range only plus the candidate
+seed; `h2-candidate.patch` is the exact source diff.
+
+The compiler and workload records use hakim-linux, AMD Ryzen 9 9950X3D
+16-Core Processor, 32 cores, Linux 7.3.8-378.current, Solus 4.9 Serenity,
+gcc 15.2.1, rustc 1.99.1, and Python 3.14.11. Both require a quiet-host check
+(no process above 5% CPU), one warm-up, and N=9 timed trials. The compiler record
+uses 4 GB compiler `RLIMIT_AS` (`4000000000` bytes; `ulimit -v 4000000`) and
+60 s per-process CPU and wall caps. The workload records use 32 GB `RLIMIT_AS`
+(`32000000000` bytes) for benchmark runs and 4 GB `RLIMIT_AS`
+(`4000000000` bytes) for compilation, with 60 s per-process CPU and wall caps.
+Wall timing uses
+`python3 time.perf_counter` around a blocking `Popen` wait with a 60 s watchdog
+kill and no timeout polling. The compiler record's host load average is
+`1.60 1.62 1.54 2/4707 625`, CPU frequency is `5368.621 MHz`, and its
+empty-process floor is `0.000870 s` (best of 9). The workload records' corresponding
+floors are `0.000550 s` (parent) and `0.000542 s` (child), best of 9.
+
+Peak RSS used a separate `os.fork`/`os.wait4` pass with `ru_maxrss`; the compiler
+allocation pass used an `LD_PRELOAD` malloc/free interposer. Workload peers used
+C `-O0`/`-O2` and Rust `-O`, with raw stdout compared using `cmp` before timing.
+
+### Candidate fixed point and parity
+
+The candidate fixed point was
+`clif_A_candidate2.clif == clif_B_candidate2.clif == clif_C_candidate2.clif`,
+byte-identical to the candidate seed at 1,539,281 bytes, sha256
+`1c401b721921498e5ffe9d5ea841bf294ed7fa81b79c45862b88e7c0c4b67ee1`. The candidate
+source change is in `current/lib/cmp/emit.talma`. The candidate `json_filter` CLIF
+changed from parent 38,712 bytes, sha256
+`5e6aa03b805c7884882969ca710857b8b62ba6421bfe7c06a51236189570f7d5`, to candidate
+38,446 bytes, sha256
+`946d82d052469bbe18a057c90c6d4b9e6767dd2eaebbf2132ada74104e87efb2`.
+
+The retained `bash benchmarks/workloads/run.sh --check` passed with
+Talma/C-O0/C-O2/Rust output byte-equal for all five workloads at all three sizes.
+Callgrind
+stdout matched normal stdout for `json_filter` at 100000, 400000, and 1600000;
+`callgrind-run.log` records `stdout_equal: true` for parent and child at each size.
+
+### Immediate-parent compiler record
+
+| metric | parent | child |
+|---|---:|---:|
+| self-compile median wall time (s) | 0.212439 | 0.212465 |
+| self-compile peak RSS (KiB) | 128236 | 128288 |
+| malloc/free/live/requested bytes | 2828225/35879/2792346/100658600 | 2834276/35912/2798364/100848816 |
+
+Delta (child-parent) is +0.000026 s (+0.01%), so the strict child-below-parent
+precondition fails.
+
+The six scaling-summary rows from `tw3-h2-compiler.md` are:
+
+| fixture | parent median (s) | child median (s) | delta (s) | relative |
+|---|---:|---:|---:|---:|
+| single M=250 | 0.005214 | 0.005336 | +0.000122 | +2.34% |
+| single M=500 | 0.012636 | 0.012320 | -0.000315 | -2.50% |
+| single M=1000 | 0.034508 | 0.033807 | -0.000701 | -2.03% |
+| modules K=10 per=25 | 0.005135 | 0.005116 | -0.000019 | -0.37% |
+| modules K=20 per=25 | 0.010577 | 0.010399 | -0.000178 | -1.68% |
+| modules K=40 per=25 | 0.025961 | 0.025876 | -0.000085 | -0.33% |
+
+### Callgrind generation counts
+
+Parent and child `Ir` are identical at all three required sizes. The
+threshold-100 annotations give the following rows; one set applies to both
+implementations. The generation group is `genGo`, `appStr`, `appNum`, `digGo`,
+and `revRange`, matching the existing profile grouping.
+
+| row | 100000 `Ir` | 400000 `Ir` | 1600000 `Ir` |
+|---|---:|---:|---:|
+| PROGRAM TOTALS | 162,483,777 | 661,220,811 | 2,672,368,813 |
+| generation group | 81,379,792 | 332,912,339 | 1,347,442,369 |
+| `genGo` | 10,900,034 | 43,600,034 | 174,400,034 |
+| `appStr` | 28,200,000 | 112,800,000 | 451,200,000 |
+| `appNum` | 14,786,985 | 59,147,769 | 236,590,905 |
+| `digGo` | 20,421,934 | 86,354,040 | 358,482,324 |
+| `revRange` | 7,070,839 | 31,010,496 | 126,769,106 |
+
+These are dynamic `Ir` counts under Valgrind Callgrind, including process
+startup, not production hardware cycles. Callgrind used 32 GB `RLIMIT_AS`
+(`32000000000` bytes), a 120 s wall cap, no CPU cap, and annotation threshold
+100; threshold 99 annotations were retained. Callgrind wall time is
+instrumentation overhead and cannot support production wall-time claims.
+Function attribution uses binary symbols, and inlining or compiler-generated
+function boundaries can merge or shift attribution. Callgrind does not model
+full cache hierarchy or branch prediction by default.
+
+### Explanation and wall-time limitation
+
+The candidate did change emitted `json_filter` CLIF (size and hash above), and
+the `revRange` address form changed from explicit `iadd` address values to
+constant-offset loads/stores. The retained `parent-revRange.asm` and
+`child2-revRange.asm` show that Cranelift had already folded the parent address
+computations into x86 addressing/`lea`/`sub` instructions. The retained assembly
+and Callgrind records show that, for the tested `revRange` mechanism, the
+machine-code instruction count and dynamic `Ir` did not decrease.
+
+The parent and child workload runs were separate invocations with substantial
+peer-median drift. For `json_filter` at size 1600000, the recorded peer medians
+were:
+
+| peer | parent invocation (s) | child invocation (s) |
+|---|---:|---:|
+| C-O2 | 0.088444 | 0.071567 |
+| Rust | 0.067757 | 0.051832 |
+
+These medians support no performance claim. The lower child-invocation peer
+medians are not an H2 win. For the tested K49 mechanism, the unchanged `Ir` and
+failed strict self-compile decide the mechanism-level refutation. They do not
+settle H2 as a whole.
+
+### Falsifier result
+
+Falsifier result: The chosen K49 reverse-range base-offset mechanism is refuted
+as tested: generation `Ir` did not decrease at any required size
+(100000, 400000, and 1600000), output parity held, and strict child-below-parent
+self-compile failed. This refutes only that mechanism; H2 remains open/unproven.
+The digit path was untouched, `revRange` is 4.74% of total `Ir` at 1600000,
+parent and child assembly have identical instruction counts, and `appStr`
+(16.88%) and `digGo` (13.41%) were not tested. The refutation does not establish
+that every possible H2 mechanism is impossible.
+
 ## Falsifier
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own bounded increment.
 
 ## Concrete next decision
 Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
-literal-matching attempt. H2 remains the next bounded candidate, only under a
-separate approved charter. This record authorizes no implementation and marks
-no target met. No timing threshold or CI timing assertion is added.
+literal-matching attempt. H2 remains open/unproven; the bounded K49
+reverse-range base-offset attempt refuted only that mechanism. The next T-W3
+candidate is AST-level static-bytes call-site specialization (starting with
+`appStr` literal copies), only under a separate approved charter under the
+updated goal. The refuted H1 attempt and the refuted K49 reverse-range mechanism
+do not authorize a T-W3 implementation. This record authorizes no implementation
+and marks no target met. No timing threshold or CI timing assertion is added.
+
+The original H2 candidate test and falsifier wording below is retained as the
+open H2 hypothesis/test; it does not itself authorize an implementation.
 
 1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
 If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
