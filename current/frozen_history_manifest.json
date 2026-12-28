@@ -218,8 +218,8 @@
    "executable": false,
    "mode": "0644",
    "path": "current/GATE_COST.md",
-   "sha256": "ef074318cd9b01195fc08eaa2b617e3a931cc9fba067f934f4e0c4523094e676",
-   "size": 193536,
+   "sha256": "f447455bcceb5c7873d264c9aaed1965d12d74270300e4cd64536b5105cc46be",
+   "size": 194096,
    "tokens": [
     "# talma_k29 gate-cost reduction",
     "## k29 CI durations and timeouts",
@@ -590,7 +590,6 @@
     "b326d3314b609ed8c531a207f955470da1b2216227f8cd2aba67d3141f672e8c",
     "b5742dddee6f0b4306549d1ff7815770286654c8e09fd275f1a0b7bc05779dd5",
     "baff08bb00dbdd5234fdf723279d479ecc1a631412ef935c1d69a2beabfca171",
-    "baseline value",
     "baseline_check_seconds=1139",
     "bash current/check-step.sh",
     "bash tiers/talma_o6/check-platform.sh",
