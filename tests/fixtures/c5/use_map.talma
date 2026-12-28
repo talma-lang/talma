@@ -1,0 +1,14 @@
+(use "std/map")
+(use "std/option")
+(use "std/compare")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn main () i32
+  (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+    (let m0 (mapEmpty i64 i64)
+      (let m1 (mapInsert i64 i64 m0 7 70 cmp)
+        (match (mapLookup i64 i64 m1 7 cmp)
+          ((Some i64 v) (if (icmpEq v 70) 0 1))
+          ((None i64) 2)
+          (_ 3))))))

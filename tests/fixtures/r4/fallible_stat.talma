@@ -1,0 +1,128 @@
+(use "std/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+(use "std/stat")
+
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn mustGt ((a i64) (b i64)) i32
+  (if (icmpGt a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resStatCode ((r (Result Stat Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok Stat Error st)
+        (let so (if (icmpEq 1 1) st st)
+          (match st
+            ((MkStat status size mode blocks)
+              (if (iand (icmpEq status 0)
+                        (iand (icmpEq size 3)
+                              (iand (icmpEq (statIsReg mode) 1)
+                                    (iand (icmpEq (statIsDir mode) 0)
+                                          (icmpGe blocks 0)))))
+                  1 0))
+            (_ -196))))
+      ((Err Stat Error e) (errCode e))
+      (_ -198))))
+
+(defn statPathC ((p ptr) (n i64)) i64
+  (let r (statPathR p n) (resStatCode r)))
+
+(defn lstatPathC ((p ptr) (n i64)) i64
+  (let r (lstatPathR p n) (resStatCode r)))
+
+(defn checkPre ((big ptr)) i32
+  (let _ (mustEq (statPathC 0 1) -101)
+    (let _ (mustEq (lstatPathC 0 1) -101)
+      (let _ (mustEq (statPathC big -1) -101)
+        (let _ (mustEq (lstatPathC big -1) -101)
+          (let _ (fill big 0 4096 97)
+            (let _ (storeI8 0 (iadd big 1))
+              (let _ (mustEq (statPathC big 2) -102)
+                (let _ (mustEq (lstatPathC big 2) -102)
+                  (let _ (storeI8 97 (iadd big 1))
+                    (let _ (mustEq (statPathC big 4096) -105)
+                      (let _ (mustEq (lstatPathC big 4096) -105)
+                        (let _ (storeI8 0 (iadd big 100))
+                          (let _ (mustEq (statPathC big 4096) -102)
+                            (let _ (mustEq (lstatPathC big 4096) -102)
+                              (let _ (storeI8 97 (iadd big 100))
+                                0))))))))))))))))
+
+(defn main () i32
+  (let path (malloc 16)
+    (let missing (malloc 16)
+      (let data (malloc 16)
+        (let big (malloc 4096)
+          (let _ (storeI8 99 (iadd path 0))
+            (let _ (storeI8 55 (iadd path 1))
+              (let _ (storeI8 102 (iadd path 2))
+                (let _ (storeI8 105 (iadd path 3))
+                  (let _ (storeI8 108 (iadd path 4))
+                    (let _ (storeI8 101 (iadd path 5))
+                      (let _ (storeI8 109 (iadd missing 0))
+                        (let _ (storeI8 105 (iadd missing 1))
+                          (let _ (storeI8 115 (iadd missing 2))
+                            (let _ (storeI8 115 (iadd missing 3))
+                              (let _ (storeI8 105 (iadd missing 4))
+                                (let _ (storeI8 110 (iadd missing 5))
+                                  (let _ (storeI8 103 (iadd missing 6))
+                                    (let _ (storeI8 95 (iadd missing 7))
+                                      (let _ (storeI8 99 (iadd missing 8))
+                                        (let _ (storeI8 55 (iadd missing 9))
+                                          (let _ (storeI8 97 (iadd data 0))
+                                            (let _ (storeI8 98 (iadd data 1))
+                                              (let _ (storeI8 99 (iadd data 2))
+                                                (let _ (checkPre big)
+                                                  (let fd (let r (openCreateR path 6) (resI64 r))
+                                                    (let _ (mustGt fd 2)
+                                                      (let _ (let r (writeAllR fd data 3) (resI64 r))
+                                                        (let _ (mustEq (let r (closeFdR fd) (resI64 r)) 0)
+                                                          (let _ (mustEq (statPathC path 6) 1)
+                                                            (let _ (mustEq (lstatPathC path 6) 1)
+                                                              (let _ (mustEq (statPathC missing 10) -1002)
+                                                                (let _ (mustEq (lstatPathC missing 10) -1002)
+                                                                  (let _ (free big)
+                                                                    (let _ (free data)
+                                                                      (let _ (free missing)
+                                                                        (let _ (free path)
+                                                                          0)))))))))))))))))))))))))))))))))))))

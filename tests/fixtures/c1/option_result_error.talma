@@ -1,0 +1,59 @@
+(use "std/option")
+(use "std/result")
+(use "std/error")
+
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn optI64 ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) 0)
+    (_ 99)))
+
+(defn resI64 ((r (Result i64 i64))) i64
+  (match r
+    ((Ok i64 i64 v) v)
+    ((Err i64 i64 e) e)
+    (_ 99)))
+
+(defn errCode ((e Error)) i64
+  (match e
+    ((IoError n) n)
+    ((InvalidArgument) 1)
+    ((EmbeddedNul) 2)
+    ((InvalidHandle) 3)
+    ((OutOfRange) 4)
+    ((InsufficientCapacity) 5)
+    ((InvalidUtf8) 6)
+    ((SizeLimit) 7)
+    (_ 99)))
+
+(defn stringLenOf ((o (Option String))) i64
+  (match o
+    ((Some String s) (stringLen s))
+    ((None String) 0)
+    (_ 99)))
+
+(defn main () i32
+  (let _ (mustEq (optI64 (some i64 42)) 42)
+    (let _ (mustEq (optI64 (none i64)) 0)
+      (let _ (mustEq (resI64 (ok i64 i64 7)) 7)
+        (let _ (mustEq (resI64 (err i64 i64 9)) 9)
+          (let _ (mustEq (errCode (ioError 2)) 2)
+            (let _ (mustEq (ioErrorErrnoValue (ioError 2)) 2)
+              (let _ (mustEq (errCode (invalidArgument)) 1)
+                (let _ (mustEq (errCode (embeddedNul)) 2)
+                  (let _ (mustEq (errCode (invalidHandle)) 3)
+                    (let _ (mustEq (errCode (outOfRange)) 4)
+                      (let _ (mustEq (errCode (insufficientCapacity)) 5)
+                        (let _ (mustEq (errCode (invalidUtf8)) 6)
+                          (let _ (mustEq (errCode (sizeLimit)) 7)
+                            (let _ (mustEq (match (some i64 5) ((Some i64 v) v) (_ 0)) 5)
+                              (let strOk (let s "hi"
+                                (let o (some String s)
+                                  (stringLenOf o)))
+                                (let _ (mustEq strOk 2)
+                                  0)))))))))))))))))

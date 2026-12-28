@@ -1,0 +1,4 @@
+(use "std/buffer")
+(defn main () i32
+  (let r (let b (bufNew -1) 0)
+    r))

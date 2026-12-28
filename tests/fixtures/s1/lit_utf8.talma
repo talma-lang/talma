@@ -1,0 +1,43 @@
+; G1 positive: a literal holding the raw UTF-8 bytes C3 A9 (U+00E9).
+; Prints len then the two byte values as decimal on stdout.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1))
+          e))))
+
+(defn putNum ((ob ptr) (at i64) (v i64)) i64
+  (let e (appNum ob at v)
+    (let _ (storeI8 32 (iadd ob e))
+      (iadd e 1))))
+
+(defn main () i32
+  (let s "é"
+    (let n (stringLen s)
+      (let b0 (stringByte s 0)
+        (let b1 (stringByte s 1)
+          (let ob (malloc 64)
+            (let a1 (putNum ob 0 n)
+              (let a2 (putNum ob a1 b0)
+                (let a3 (putNum ob a2 b1)
+                  (let _ (storeI8 10 (iadd ob a3))
+                    (let _ (write 1 ob (iadd a3 1))
+                      (exit 0))))))))))))

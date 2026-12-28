@@ -1,0 +1,2 @@
+(export shadowValue)
+(defn shadowValue () i64 17)

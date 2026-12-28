@@ -1,0 +1,186 @@
+(use "std/plat/fallible")
+(use "std/result")
+(use "std/option")
+(use "std/error")
+(use "std/os")
+
+(extern "exit" ((code i32)) noreturn)
+
+(bytes pVal "O4VAL")
+(bytes pEmpty "O4EMPTY")
+(bytes pUnset "O4UNSET")
+(bytes pLong "O4LONG")
+
+(defn b8 ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn fill ((p ptr) (i i64) (n i64) (v i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 v (iadd p i))
+        (fill p (iadd i 1) n v))))
+
+(defn allByte ((p ptr) (i i64) (n i64) (v i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) v)
+          (allByte p (iadd i 1) n v)
+          0)))
+
+(defn copyAt ((src ptr) (dst ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      n
+      (let _ (storeI8 (b8 src i) (iadd dst i))
+        (copyAt src dst (iadd i 1) n))))
+
+(defn sentinelFrom ((p ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (icmpEq (b8 p i) 90)
+          (sentinelFrom p (iadd i 1) n)
+          0)))
+
+(defn errCode ((e Error)) i64
+  (let eo (if (icmpEq 1 1) e e)
+    (match e
+      ((IoError n) (isub 0 (iadd 1000 n)))
+      ((InvalidArgument) -101)
+      ((EmbeddedNul) -102)
+      ((InvalidHandle) -103)
+      ((OutOfRange) -104)
+      ((InsufficientCapacity) -105)
+      ((InvalidUtf8) -106)
+      ((SizeLimit) -107)
+      (_ -199))))
+
+(defn optI64 ((o (Option i64))) i64
+  (let oo (if (icmpEq 1 1) o o)
+    (match o
+      ((Some i64 v) (iadd 1000 v))
+      ((None i64) -1)
+      (_ -197))))
+
+(defn resI64 ((r (Result i64 Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok i64 Error v) v)
+      ((Err i64 Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptI64 ((r (Result (Option i64) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option i64) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some i64 v) (iadd 1000 v))
+            ((None i64) -1)
+            (_ -197))))
+      ((Err (Option i64) Error e) (errCode e))
+      (_ -198))))
+
+(defn resOptPtrCode ((r (Result (Option ptr) Error))) i64
+  (let ro (if (icmpEq 1 1) r r)
+    (match r
+      ((Ok (Option ptr) Error o)
+        (let oo (if (icmpEq 1 1) o o)
+          (match o
+            ((Some ptr p) (if (icmpEq p 0) -2 (iadd 256 (b8 p 0))))
+            ((None ptr) -1)
+            (_ -197))))
+      ((Err (Option ptr) Error e) (errCode e))
+      (_ -198))))
+
+(defn envGetIntoC ((name ptr) (nameLen i64) (out ptr) (cap i64)) i64
+  (let r (envGetIntoR name nameLen out cap) (resOptI64 r)))
+
+(defn envGetC ((name ptr) (nameLen i64)) i64
+  (let r (envGetR name nameLen) (resOptPtrCode r)))
+
+(defn outReset ((p ptr) (i i64) (n i64)) i32
+  (if (icmpGe i n)
+      0
+      (let _ (storeI8 90 (iadd p i))
+        (outReset p (iadd i 1) n))))
+
+(defn expectOut ((name ptr) (n i64) (out ptr) (cap i64) (want i64)) i32
+  (let _ (outReset out 0 512)
+    (let r (envGetIntoC name n out cap)
+      (let _ (mustEq r want)
+        (mustEq (sentinelFrom out 0 512) 1)))))
+
+(defn checkGet ((big ptr)) i32
+  (let _ (mustEq (envGetC (addrOf pUnset) 7) -1)
+    (let _ (mustEq (envGetC (addrOf pEmpty) 7) 256)
+      (let _ (mustEq (envGetC (addrOf pVal) 5) 374)
+        (let _ (mustEq (envGetC (addrOf pLong) 6) 376)
+          (let _ (mustEq (envGetC 0 5) -101)
+            (let _ (mustEq (envGetC (addrOf pVal) 0) -101)
+              (let _ (mustEq (envGetC (addrOf pVal) -1) -101)
+                (let _ (fill big 0 4096 97)
+                  (let _ (copyAt (addrOf pVal) big 0 5)
+                    (let _ (storeI8 0 (iadd big 5))
+                      (let _ (mustEq (envGetC big 6) -102)
+                        (let _ (storeI8 97 (iadd big 5))
+                          (let _ (mustEq (envGetC big 4096) -105)
+                            (let _ (storeI8 0 (iadd big 100))
+                              (let _ (mustEq (envGetC big 4096) -102)
+                                (let _ (fill big 0 4096 97)
+                                  (mustEq (envGetC big 4095) -1))))))))))))))))))
+
+(defn checkInto ((big ptr) (out ptr)) i32
+  (let _ (expectOut 0 5 out 8 -101)
+    (let _ (expectOut (addrOf pVal) -1 out 8 -101)
+      (let _ (mustEq (envGetIntoC (addrOf pVal) 5 0 8) -101)
+        (let _ (expectOut (addrOf pVal) 5 out -1 -101)
+          (let _ (expectOut (addrOf pVal) 0 out 8 -101)
+            (let _ (mustEq (envGetIntoC 0 0 0 -1) -101)
+              (let _ (mustEq (envGetIntoC (addrOf pVal) 0 0 8) -101)
+                (let _ (mustEq (envGetIntoC (addrOf pVal) 5 0 -1) -101)
+                  (let _ (fill big 0 4096 97)
+                    (let _ (copyAt (addrOf pVal) big 0 5)
+                      (let _ (storeI8 0 (iadd big 5))
+                        (let _ (expectOut big 6 out 8 -102)
+                          (let _ (fill big 0 4096 97)
+                            (let _ (expectOut big 4096 out 8 -105)
+                              (let _ (storeI8 0 (iadd big 100))
+                                (let _ (expectOut big 4096 out 8 -102)
+                                  (let _ (fill big 0 4096 97)
+                                    (let _ (expectOut big 4095 out 8 -1)
+                                      (let _ (expectOut (addrOf pUnset) 7 out 8 -1)
+                                        (let _ (expectOut (addrOf pUnset) 7 out 0 -1)
+                                          (let _ (expectOut (addrOf pEmpty) 7 out 8 1000)
+                                            (let _ (expectOut (addrOf pEmpty) 7 out 0 1000)
+                                              (let _ (outReset out 0 512)
+                                                (let rv (envGetIntoC (addrOf pVal) 5 out 8)
+                                                  (let _ (mustEq rv 1001)
+                                                    (let _ (mustEq (b8 out 0) 118)
+                                                      (let _ (mustEq (b8 out 1) 90)
+                                                        (let _ (mustEq (sentinelFrom out 1 512) 1)
+                                                          (let _ (expectOut (addrOf pVal) 5 out 0 -105)
+                                                            (let _ (outReset out 0 512)
+                                                              (let r1 (envGetIntoC (addrOf pVal) 5 out 1)
+                                                                (let _ (mustEq r1 1001)
+                                                                  (let _ (mustEq (b8 out 0) 118)
+                                                                    (let _ (mustEq (b8 out 1) 90)
+                                                                      (let _ (mustEq (sentinelFrom out 1 512) 1)
+                                                                        (let _ (expectOut (addrOf pLong) 6 out 255 -105)
+                                                                          (let _ (expectOut (addrOf pLong) 6 out 299 -105)
+                                                                            (let _ (outReset out 0 512)
+                                                                              (let rl (envGetIntoC (addrOf pLong) 6 out 300)
+                                                                                (let _ (mustEq rl 1300)
+                                                                                  (let _ (mustEq (allByte out 0 300 120) 1)
+                                                                                    (let _ (mustEq (b8 out 300) 90)
+                                                                                      (mustEq (sentinelFrom out 300 512) 1))))))))))))))))))))))))))))))))))))))))))))
+
+(defn main () i32
+  (let big (osMalloc 4096)
+    (let out (osMalloc 512)
+      (let _ (checkGet big)
+        (let _ (checkInto big out)
+          (let _ (osFree out)
+            (let _ (osFree big)
+              0)))))))

@@ -1,0 +1,12 @@
+; G8 non-self-supplied runtime drop: declares malloc, has a String and a data
+; type with a String field. %talmaDropW must call talmaDropString. Exit 0.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(data W (Mk (n i64) (s String)))
+(defn main () i32
+  (let w (mk 7 "abc")
+    (let s (mkS w)
+      (let n (mkN w)
+        (let l (stringLen s)
+          (let ok (iand (icmpEq n 7) (icmpEq l 3))
+            (if ok (exit 0) (exit 1))))))))

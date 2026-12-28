@@ -1,0 +1,6 @@
+; G5 valgrind/interposer fixture: construct and drop a 3-byte string
+; (len % 8 != 0). The inner let is in value position so the scope-end drop fires.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let x (let s "abc" (stringLen s))
+    (if (icmpEq x 3) (exit 0) (exit 1))))

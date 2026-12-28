@@ -1,0 +1,2 @@
+(export m8HelperValue)
+(defn m8HelperValue () i64 42)

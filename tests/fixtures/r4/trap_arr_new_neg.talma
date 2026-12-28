@@ -1,0 +1,5 @@
+(use "std/array")
+
+(defn main () i32
+  (let r (let a (arrNew (isub 0 1)) 0)
+    (if (icmpEq r 0) 0 1)))

@@ -1,0 +1,54 @@
+; K=15 bound String constructions; each is bound with let and used in a let-valued stringToBytes call.
+(use "std/bytes")
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "....")
+(bytes out "ZZZZZZZZZZZZZZZZ")
+(defn b8 ((p ptr) (i i64)) i64 (iand (loadI8 (iadd p i)) 255))
+(defn mustEq ((got i64) (want i64)) i32 (if (icmpEq got want) 0 (exit 1)))
+(defn resetOutGo ((i i64)) i32
+  (if (icmpGe i 16) 0
+      (let _ (storeI8 90 (iadd (addrOf out) i)) (resetOutGo (iadd i 1)))))
+(defn resetOut () i32 (resetOutGo 0))
+(defn outUntouched () i32
+  (if (icmpEq (b8 (addrOf out) 0) 90)
+      (if (icmpEq (b8 (addrOf out) 7) 90)
+          (if (icmpEq (b8 (addrOf out) 15) 90) 0 (exit 1))
+          (exit 1))
+      (exit 1)))
+(bytes zero "........")
+(defn case000 () i32
+  (let _ (resetOut) (let ok (let s "" (let rr (stringToBytes s (addrOf out) 0) (let _ (mustEq rr 0) (let _ (mustEq (b8 (addrOf out) 0) 90) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case001 () i32
+  (let _ (resetOut) (let ok (let s "" (let rr (stringToBytes s (addrOf out) 8) (let _ (mustEq rr 0) (let _ (mustEq (b8 (addrOf out) 0) 90) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case002 () i32
+  (let _ (resetOut) (let ok (let s "" (let rr (stringToBytes s (loadPtr (addrOf zero)) 0) (let _ (mustEq rr -1) 1))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case003 () i32
+  (let _ (resetOut) (let ok (let s "abc" (let rr (stringToBytes s (addrOf out) 8) (let _ (mustEq rr 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 99) (let _ (mustEq (b8 (addrOf out) 3) 90) 1))))))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case004 () i32
+  (let _ (resetOut) (let ok (let s "abc" (let rr (stringToBytes s (addrOf out) 3) (let _ (mustEq rr 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 99) (let _ (mustEq (b8 (addrOf out) 3) 90) 1))))))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case005 () i32
+  (let _ (resetOut) (let ok (let s "abc" (let rr (stringToBytes s (addrOf out) 2) (let _ (mustEq rr -2) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case006 () i32
+  (let _ (resetOut) (let ok (let s "abc" (let rr (stringToBytes s (addrOf out) 0) (let _ (mustEq rr -2) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case007 () i32
+  (let _ (resetOut) (let ok (let s "abc" (let rr (stringToBytes s (addrOf out) -1) (let _ (mustEq rr -1) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case008 () i32
+  (let _ (resetOut) (let ok (let s "é" (let rr (stringToBytes s (addrOf out) 8) (let _ (mustEq rr 2) (let _ (mustEq (b8 (addrOf out) 0) 195) (let _ (mustEq (b8 (addrOf out) 1) 169) (let _ (mustEq (b8 (addrOf out) 2) 90) 1)))))) (if (icmpEq ok 1) 0 (exit 1)))))
+(defn case009 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (addrOf out) 8) (let _ (mustEq rr 4) (let _ (mustEq (b8 (addrOf out) 0) 255) (let _ (mustEq (b8 (addrOf out) 1) 0) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 65) (let _ (mustEq (b8 (addrOf out) 4) 90) 1)))))))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn case010 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (addrOf out) 4) (let _ (mustEq rr 4) (let _ (mustEq (b8 (addrOf out) 0) 255) (let _ (mustEq (b8 (addrOf out) 1) 0) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 65) (let _ (mustEq (b8 (addrOf out) 4) 90) 1)))))))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn case011 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (addrOf out) 3) (let _ (mustEq rr -2) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn case012 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (addrOf out) 0) (let _ (mustEq rr -2) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn case013 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (addrOf out) -1) (let _ (mustEq rr -1) (let _ (outUntouched) 1)))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn case014 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf raw) 0)) (let _ (storeI8 0 (iadd (addrOf raw) 1)) (let _ (storeI8 47 (iadd (addrOf raw) 2)) (let _ (storeI8 65 (iadd (addrOf raw) 3)) (let ok (let s (stringCopy (addrOf raw) 4) (let rr (stringToBytes s (loadPtr (addrOf zero)) 8) (let _ (mustEq rr -1) 1))) (if (icmpEq ok 1) 0 (exit 1)))))))))
+(defn run_00 () i32
+  (let _ (case000) (let _ (case001) (let _ (case002) (let _ (case003) (let _ (case004) (let _ (case005) (let _ (case006) (let _ (case007) 0)))))))))
+(defn run_01 () i32
+  (let _ (case008) (let _ (case009) (let _ (case010) (let _ (case011) (let _ (case012) (let _ (case013) (let _ (case014) 0))))))))
+(defn main () i32
+  (let _ (storeI64 0 (addrOf zero)) (let _ (run_00) (let _ (run_01) (exit 0)))))

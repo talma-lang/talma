@@ -1,0 +1,4 @@
+(use "std/plat/io")
+
+(defn main () i32
+  (if (iand (icmpEq (fdStdin) 0) (icmpEq (readOnce 0 0 0) -2)) 0 1))

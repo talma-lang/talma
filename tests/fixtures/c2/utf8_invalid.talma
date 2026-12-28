@@ -1,0 +1,34 @@
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(bytes raw "........")
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn runCase ((len i64)) i64
+  (let r
+    (let b (bufEmpty)
+      (let b1 (bufAppendBytes b (addrOf raw) len)
+        (let tag (match (bufToString b1)
+                   ((Ok String Error s) 10)
+                   ((Err String Error e) (match e ((InvalidUtf8) 1) (_ 11)))
+                   (_ 12))
+          (let f (bufFree b1)
+            (if (icmpEq f 0) tag (exit 13))))))
+    r))
+
+(defn main () i32
+  (let _ (storeI8 192 (addrOf raw))
+    (let _ (storeI8 175 (iadd (addrOf raw) 1))
+      (let _ (mustEq (runCase 2) 1)
+        (let _ (storeI8 195 (addrOf raw))
+          (let _ (mustEq (runCase 1) 1)
+            (let _ (storeI8 237 (addrOf raw))
+              (let _ (storeI8 160 (iadd (addrOf raw) 1))
+                (let _ (storeI8 128 (iadd (addrOf raw) 2))
+                  (let _ (mustEq (runCase 3) 1)
+                    (let _ (storeI8 255 (addrOf raw))
+                      (let _ (mustEq (runCase 1) 1)
+                        0))))))))))))

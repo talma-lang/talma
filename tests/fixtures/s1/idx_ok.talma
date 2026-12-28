@@ -1,0 +1,12 @@
+; G3 positive: every byte index of the multi-byte string C3 A9 41.
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let s "éA"
+    (let b0 (stringByte s 0)
+      (let b1 (stringByte s 1)
+        (let b2 (stringByte s 2)
+          (let ok1 (icmpEq b0 195)
+            (let ok2 (icmpEq b1 169)
+              (let ok3 (icmpEq b2 65)
+                (let ok (iand ok1 (iand ok2 ok3))
+                  (if ok (exit 0) (exit 1)))))))))))

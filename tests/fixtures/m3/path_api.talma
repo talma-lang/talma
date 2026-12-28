@@ -1,0 +1,357 @@
+(use "std/path")
+(extern "exit" ((code i32)) noreturn)
+(bytes src1 "................................................................................................................................")
+(bytes src2 "................................................................................................................................")
+(bytes out "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(bytes longp "d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/leaf")
+(bytes zero "........")
+(defn b8 ((p ptr) (i i64)) i64 (iand (loadI8 (iadd p i)) 255))
+(defn mustEq ((got i64) (want i64)) i32 (if (icmpEq got want) 0 (exit 1)))
+(defn resetOutGo ((i i64)) i32
+  (if (icmpGe i 2304) 0
+      (let _ (storeI8 90 (iadd (addrOf out) i)) (resetOutGo (iadd i 1)))))
+(defn resetOut () i32 (resetOutGo 0))
+(defn outUntouchedGo ((i i64)) i32
+  (if (icmpGe i 2304) 0
+      (if (icmpEq (b8 (addrOf out) i) 90) (outUntouchedGo (iadd i 1)) (exit 1))))
+(defn outUntouched () i32 (outUntouchedGo 0))
+(defn case000 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))
+(defn case001 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 2 (addrOf src2) 1 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))
+(defn case002 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 1 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))))))
+(defn case003 () i32
+  (let _ (resetOut) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 0 (addrOf src2) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case004 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 0 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case005 () i32
+  (let _ (resetOut) (let r (pathJoin (addrOf src1) 0 (addrOf src2) 0 (addrOf out) 0) (let _ (mustEq r 0) (let _ (mustEq (b8 (addrOf out) 0) 90) (let _ 1 1))))))
+(defn case006 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))
+(defn case007 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 2 (addrOf src2) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))))
+(defn case008 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))
+(defn case009 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case010 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let _ (storeI8 99 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 6 (addrOf src2) 1 (addrOf out) 8) (let _ (mustEq r 8) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 46) (let _ (mustEq (b8 (addrOf out) 3) 46) (let _ (mustEq (b8 (addrOf out) 4) 47) (let _ (mustEq (b8 (addrOf out) 5) 98) (let _ (mustEq (b8 (addrOf out) 6) 47) (let _ (mustEq (b8 (addrOf out) 7) 99) (let _ (mustEq (b8 (addrOf out) 8) 90) (let _ 1 1)))))))))))))))))))))
+(defn case011 () i32
+  (let _ (resetOut) (let r (pathJoin (addrOf src1) 0 (addrOf src2) 0 (addrOf out) 0) (let _ (mustEq r 0) (let _ (mustEq (b8 (addrOf out) 0) 90) (let _ 1 1))))))
+(defn case012 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))
+(defn case013 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 4) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))
+(defn case014 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))
+(defn case015 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))))
+(defn case016 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 1 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))))))
+(defn case017 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 2 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 47) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))
+(defn case018 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf src1) 0)) (let _ (storeI8 254 (iadd (addrOf src1) 1)) (let _ (storeI8 253 (iadd (addrOf src2) 0)) (let _ (storeI8 252 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 2 (addrOf src2) 2 (addrOf out) 5) (let _ (mustEq r 5) (let _ (mustEq (b8 (addrOf out) 0) 255) (let _ (mustEq (b8 (addrOf out) 1) 254) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 253) (let _ (mustEq (b8 (addrOf out) 4) 252) (let _ (mustEq (b8 (addrOf out) 5) 90) (let _ 1 1)))))))))))))))
+(defn case019 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 255 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 254 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 2 (addrOf src2) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 254) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))))
+(defn case020 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) -1 (addrOf src2) 1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))))
+(defn case021 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) -1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))))
+(defn case022 () i32
+  (let _ (resetOut) (let r (pathJoin (addrOf src1) 0 (addrOf src2) 0 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case023 () i32
+  (let _ (resetOut) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (loadPtr (addrOf zero)) 1 (addrOf src2) 1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case024 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathJoin (addrOf src1) 1 (loadPtr (addrOf zero)) 1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case025 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1)))))))
+(defn case026 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 99 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 1 (addrOf out) 64) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1))))))))))
+(defn case027 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let _ (storeI8 0 (iadd (addrOf src2) 1)) (let _ (storeI8 99 (iadd (addrOf src2) 2)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 3 (addrOf out) 64) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1))))))))))
+(defn case028 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 120 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 2 (addrOf out) 64) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))))
+(defn case029 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 120 (iadd (addrOf src2) 1)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 2 (addrOf out) 0) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))))
+(defn case030 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 2) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))))
+(defn case031 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let _ (storeI8 97 (iadd (addrOf src2) 1)) (let _ (storeI8 98 (iadd (addrOf src2) 2)) (let _ (storeI8 115 (iadd (addrOf src2) 3)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 4 (addrOf out) 3) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))))
+(defn case032 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 0) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))))
+(defn case033 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 99 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 1 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))))))
+(defn case034 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 99 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 3 (addrOf src2) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1)))))))))
+(defn case035 () i32
+  (let _ (resetOut) (let r (pathJoin (addrOf src1) 0 (addrOf src2) 0 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case036 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf src1) 1 (addrOf src2) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case037 () i32
+  (let _ (resetOut) (let r (pathNormalize (addrOf src1) 0 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))
+(defn case038 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case039 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathNormalize (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case040 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case041 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathNormalize (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case042 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathNormalize (addrOf src1) 4 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))))
+(defn case043 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 98 (iadd (addrOf src1) 4)) (let r (pathNormalize (addrOf src1) 5 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))))
+(defn case044 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let r (pathNormalize (addrOf src1) 6 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))))
+(defn case045 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let r (pathNormalize (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case046 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 46 (iadd (addrOf src1) 5)) (let _ (storeI8 46 (iadd (addrOf src1) 6)) (let _ (storeI8 47 (iadd (addrOf src1) 7)) (let _ (storeI8 98 (iadd (addrOf src1) 8)) (let r (pathNormalize (addrOf src1) 9 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))))))))
+(defn case047 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 97 (iadd (addrOf src1) 3)) (let r (pathNormalize (addrOf src1) 4 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 97) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))))))
+(defn case048 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))
+(defn case049 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let r (pathNormalize (addrOf src1) 5 (addrOf out) 5) (let _ (mustEq r 5) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 46) (let _ (mustEq (b8 (addrOf out) 4) 46) (let _ (mustEq (b8 (addrOf out) 5) 90) (let _ 1 1))))))))))))))))
+(defn case050 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let r (pathNormalize (addrOf src1) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))
+(defn case051 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case052 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathNormalize (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case053 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 98 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let r (pathNormalize (addrOf src1) 6 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))))))))
+(defn case054 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let _ (storeI8 46 (iadd (addrOf src1) 6)) (let _ (storeI8 46 (iadd (addrOf src1) 7)) (let r (pathNormalize (addrOf src1) 8 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))))))
+(defn case055 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 97 (iadd (addrOf src1) 4)) (let r (pathNormalize (addrOf src1) 5 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))))
+(defn case056 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 97 (iadd (addrOf src1) 3)) (let r (pathNormalize (addrOf src1) 4 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))))
+(defn case057 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 46 (iadd (addrOf src1) 5)) (let _ (storeI8 46 (iadd (addrOf src1) 6)) (let _ (storeI8 47 (iadd (addrOf src1) 7)) (let _ (storeI8 99 (iadd (addrOf src1) 8)) (let _ (storeI8 47 (iadd (addrOf src1) 9)) (let r (pathNormalize (addrOf src1) 10 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 99) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))))))))))
+(defn case058 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let _ (storeI8 46 (iadd (addrOf src1) 5)) (let _ (storeI8 47 (iadd (addrOf src1) 6)) (let _ (storeI8 46 (iadd (addrOf src1) 7)) (let _ (storeI8 46 (iadd (addrOf src1) 8)) (let _ (storeI8 47 (iadd (addrOf src1) 9)) (let _ (storeI8 99 (iadd (addrOf src1) 10)) (let r (pathNormalize (addrOf src1) 11 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 99) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))))))))))
+(defn case059 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let r (pathNormalize (addrOf src1) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))
+(defn case060 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case061 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 254 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 255) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 254) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))
+(defn case062 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 195 (iadd (addrOf src1) 2)) (let _ (storeI8 40 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let r (pathNormalize (addrOf src1) 6 (addrOf out) 6) (let _ (mustEq r 6) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 195) (let _ (mustEq (b8 (addrOf out) 3) 40) (let _ (mustEq (b8 (addrOf out) 4) 47) (let _ (mustEq (b8 (addrOf out) 5) 98) (let _ (mustEq (b8 (addrOf out) 6) 90) (let _ 1 1))))))))))))))))))
+(defn case063 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let r (pathNormalize (addrOf src1) 6 (addrOf out) 0) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))))))))
+(defn case064 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) 0) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case065 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) 64) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case066 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case067 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))))
+(defn case068 () i32
+  (let _ (resetOut) (let r (pathNormalize (addrOf src1) -1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case069 () i32
+  (let _ (resetOut) (let r (pathNormalize (loadPtr (addrOf zero)) 0 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case070 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case071 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathNormalize (addrOf src1) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))
+(defn case072 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathNormalize (addrOf src1) 3 (addrOf out) 2) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case073 () i32
+  (let _ (resetOut) (let r (pathBase (addrOf src1) 0 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))
+(defn case074 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case075 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathBase (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case076 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case077 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathBase (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case078 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))
+(defn case079 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))
+(defn case080 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let r (pathBase (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case081 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let r (pathBase (addrOf src1) 6 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))))
+(defn case082 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathBase (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case083 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case084 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let r (pathBase (addrOf src1) 2 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))
+(defn case085 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let r (pathBase (addrOf src1) 5 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))))
+(defn case086 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let r (pathBase (addrOf src1) 6 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 98) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))))
+(defn case087 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let r (pathBase (addrOf src1) 5 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))))))
+(defn case088 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 254 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 254) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))
+(defn case089 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case090 () i32
+  (let _ (resetOut) (let r (pathBase (addrOf src1) 0 (addrOf out) 0) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn case091 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src1) 1)) (let _ (storeI8 99 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) 2) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case092 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) 0) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case093 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case094 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathBase (addrOf src1) 3 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))))
+(defn case095 () i32
+  (let _ (resetOut) (let r (pathBase (addrOf src1) -1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case096 () i32
+  (let _ (resetOut) (let r (pathBase (loadPtr (addrOf zero)) 0 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case097 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case098 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathBase (addrOf src1) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))
+(defn case099 () i32
+  (let _ (resetOut) (let r (pathDir (addrOf src1) 0 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))
+(defn case100 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathDir (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case101 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let r (pathDir (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case102 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let r (pathDir (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case103 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let r (pathDir (addrOf src1) 1 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))
+(defn case104 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let r (pathDir (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case105 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let r (pathDir (addrOf src1) 2 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))
+(defn case106 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))
+(defn case107 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))))
+(defn case108 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 99 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))))
+(defn case109 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case110 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))))
+(defn case111 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))))
+(defn case112 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let _ (storeI8 98 (iadd (addrOf src1) 6)) (let r (pathDir (addrOf src1) 7 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))))))
+(defn case113 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 98 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))))
+(defn case114 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 97 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))
+(defn case115 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case116 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 46 (iadd (addrOf src1) 5)) (let _ (storeI8 46 (iadd (addrOf src1) 6)) (let r (pathDir (addrOf src1) 7 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))))))
+(defn case117 () i32
+  (let _ (resetOut) (let _ (storeI8 46 (iadd (addrOf src1) 0)) (let _ (storeI8 46 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 97 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 2) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 46) (let _ (mustEq (b8 (addrOf out) 1) 46) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1))))))))))))
+(defn case118 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 97 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let _ (storeI8 47 (iadd (addrOf src1) 6)) (let _ (storeI8 47 (iadd (addrOf src1) 7)) (let r (pathDir (addrOf src1) 8 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))))))))))
+(defn case119 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))))))
+(defn case120 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 97) (let _ (mustEq (b8 (addrOf out) 2) 47) (let _ (mustEq (b8 (addrOf out) 3) 98) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))))
+(defn case121 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 46 (iadd (addrOf src1) 4)) (let _ (storeI8 47 (iadd (addrOf src1) 5)) (let _ (storeI8 98 (iadd (addrOf src1) 6)) (let r (pathDir (addrOf src1) 7 (addrOf out) 1) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 47) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1))))))))))))))
+(defn case122 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 255 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 98 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 255) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))))
+(defn case123 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let _ (storeI8 47 (iadd (addrOf src1) 3)) (let _ (storeI8 99 (iadd (addrOf src1) 4)) (let r (pathDir (addrOf src1) 5 (addrOf out) 3) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1))))))))))))))
+(defn case124 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (addrOf out) 0) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case125 () i32
+  (let _ (resetOut) (let _ (storeI8 47 (iadd (addrOf src1) 0)) (let _ (storeI8 97 (iadd (addrOf src1) 1)) (let _ (storeI8 47 (iadd (addrOf src1) 2)) (let _ (storeI8 98 (iadd (addrOf src1) 3)) (let r (pathDir (addrOf src1) 4 (addrOf out) 1) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))))))
+(defn case126 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (addrOf out) 0) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case127 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case128 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathDir (addrOf src1) 3 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))))
+(defn case129 () i32
+  (let _ (resetOut) (let r (pathDir (addrOf src1) -1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case130 () i32
+  (let _ (resetOut) (let r (pathDir (loadPtr (addrOf zero)) 0 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case131 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathDir (addrOf src1) 1 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case132 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathDir (addrOf src1) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))
+(defn case133 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf src1) 0 (addrOf out) 1) (let _ (mustEq r 0) (let _ (mustEq (b8 (addrOf out) 0) 0) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))
+(defn case134 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathToCString (addrOf src1) 1 (addrOf out) 2) (let _ (mustEq r 1) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 0) (let _ (mustEq (b8 (addrOf out) 2) 90) (let _ 1 1)))))))))
+(defn case135 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src1) 1)) (let _ (storeI8 99 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 4) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 99) (let _ (mustEq (b8 (addrOf out) 3) 0) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))
+(defn case136 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 47 (iadd (addrOf src1) 1)) (let _ (storeI8 46 (iadd (addrOf src1) 2)) (let _ (storeI8 46 (iadd (addrOf src1) 3)) (let _ (storeI8 47 (iadd (addrOf src1) 4)) (let _ (storeI8 98 (iadd (addrOf src1) 5)) (let r (pathToCString (addrOf src1) 6 (addrOf out) 7) (let _ (mustEq r 6) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2) 46) (let _ (mustEq (b8 (addrOf out) 3) 46) (let _ (mustEq (b8 (addrOf out) 4) 47) (let _ (mustEq (b8 (addrOf out) 5) 98) (let _ (mustEq (b8 (addrOf out) 6) 0) (let _ (mustEq (b8 (addrOf out) 7) 90) (let _ 1 1)))))))))))))))))))
+(defn case137 () i32
+  (let _ (resetOut) (let _ (storeI8 255 (iadd (addrOf src1) 0)) (let _ (storeI8 254 (iadd (addrOf src1) 1)) (let r (pathToCString (addrOf src1) 2 (addrOf out) 3) (let _ (mustEq r 2) (let _ (mustEq (b8 (addrOf out) 0) 255) (let _ (mustEq (b8 (addrOf out) 1) 254) (let _ (mustEq (b8 (addrOf out) 2) 0) (let _ (mustEq (b8 (addrOf out) 3) 90) (let _ 1 1)))))))))))
+(defn case138 () i32
+  (let _ (resetOut) (let _ (storeI8 120 (iadd (addrOf src1) 0)) (let _ (storeI8 120 (iadd (addrOf src1) 1)) (let _ (storeI8 120 (iadd (addrOf src1) 2)) (let _ (storeI8 120 (iadd (addrOf src1) 3)) (let _ (storeI8 120 (iadd (addrOf src1) 4)) (let _ (storeI8 120 (iadd (addrOf src1) 5)) (let _ (storeI8 120 (iadd (addrOf src1) 6)) (let _ (storeI8 120 (iadd (addrOf src1) 7)) (let _ (storeI8 120 (iadd (addrOf src1) 8)) (let _ (storeI8 120 (iadd (addrOf src1) 9)) (let _ (storeI8 120 (iadd (addrOf src1) 10)) (let _ (storeI8 120 (iadd (addrOf src1) 11)) (let _ (storeI8 120 (iadd (addrOf src1) 12)) (let _ (storeI8 120 (iadd (addrOf src1) 13)) (let _ (storeI8 120 (iadd (addrOf src1) 14)) (let _ (storeI8 120 (iadd (addrOf src1) 15)) (let _ (storeI8 120 (iadd (addrOf src1) 16)) (let _ (storeI8 120 (iadd (addrOf src1) 17)) (let _ (storeI8 120 (iadd (addrOf src1) 18)) (let _ (storeI8 120 (iadd (addrOf src1) 19)) (let _ (storeI8 120 (iadd (addrOf src1) 20)) (let _ (storeI8 120 (iadd (addrOf src1) 21)) (let _ (storeI8 120 (iadd (addrOf src1) 22)) (let _ (storeI8 120 (iadd (addrOf src1) 23)) (let _ (storeI8 120 (iadd (addrOf src1) 24)) (let _ (storeI8 120 (iadd (addrOf src1) 25)) (let _ (storeI8 120 (iadd (addrOf src1) 26)) (let _ (storeI8 120 (iadd (addrOf src1) 27)) (let _ (storeI8 120 (iadd (addrOf src1) 28)) (let _ (storeI8 120 (iadd (addrOf src1) 29)) (let r (pathToCString (addrOf src1) 30 (addrOf out) 31) (let _ (mustEq r 30) (let _ (mustEq (b8 (addrOf out) 0) 120) (let _ (mustEq (b8 (addrOf out) 1) 120) (let _ (mustEq (b8 (addrOf out) 2) 120) (let _ (mustEq (b8 (addrOf out) 3) 120) (let _ (mustEq (b8 (addrOf out) 4) 120) (let _ (mustEq (b8 (addrOf out) 5) 120) (let _ (mustEq (b8 (addrOf out) 6) 120) (let _ (mustEq (b8 (addrOf out) 7) 120) (let _ (mustEq (b8 (addrOf out) 8) 120) (let _ (mustEq (b8 (addrOf out) 9) 120) (let _ (mustEq (b8 (addrOf out) 10) 120) (let _ (mustEq (b8 (addrOf out) 11) 120) (let _ (mustEq (b8 (addrOf out) 12) 120) (let _ (mustEq (b8 (addrOf out) 13) 120) (let _ (mustEq (b8 (addrOf out) 14) 120) (let _ (mustEq (b8 (addrOf out) 15) 120) (let _ (mustEq (b8 (addrOf out) 16) 120) (let _ (mustEq (b8 (addrOf out) 17) 120) (let _ (mustEq (b8 (addrOf out) 18) 120) (let _ (mustEq (b8 (addrOf out) 19) 120) (let _ (mustEq (b8 (addrOf out) 20) 120) (let _ (mustEq (b8 (addrOf out) 21) 120) (let _ (mustEq (b8 (addrOf out) 22) 120) (let _ (mustEq (b8 (addrOf out) 23) 120) (let _ (mustEq (b8 (addrOf out) 24) 120) (let _ (mustEq (b8 (addrOf out) 25) 120) (let _ (mustEq (b8 (addrOf out) 26) 120) (let _ (mustEq (b8 (addrOf out) 27) 120) (let _ (mustEq (b8 (addrOf out) 28) 120) (let _ (mustEq (b8 (addrOf out) 29) 120) (let _ (mustEq (b8 (addrOf out) 30) 0) (let _ (mustEq (b8 (addrOf out) 31) 90) (let _ 1 1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(defn case139 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 255 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 4) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 255) (let _ (mustEq (b8 (addrOf out) 2) 98) (let _ (mustEq (b8 (addrOf out) 3) 0) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))
+(defn case140 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src1) 1)) (let _ (storeI8 99 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 10) (let _ (mustEq r 3) (let _ (mustEq (b8 (addrOf out) 0) 97) (let _ (mustEq (b8 (addrOf out) 1) 98) (let _ (mustEq (b8 (addrOf out) 2) 99) (let _ (mustEq (b8 (addrOf out) 3) 0) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1)))))))))))))
+(defn case141 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf src1) 0 (addrOf out) 1) (let _ (mustEq r 0) (let _ (mustEq (b8 (addrOf out) 0) 0) (let _ (mustEq (b8 (addrOf out) 1) 90) (let _ 1 1)))))))
+(defn case142 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf src1) 0 (addrOf out) 0) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn case143 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src1) 1)) (let _ (storeI8 99 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 3) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case144 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 98 (iadd (addrOf src1) 1)) (let _ (storeI8 99 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 2) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case145 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 0) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case146 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) 8) (let _ (mustEq r -2) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case147 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))))
+(defn case148 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let _ (storeI8 0 (iadd (addrOf src1) 1)) (let _ (storeI8 98 (iadd (addrOf src1) 2)) (let r (pathToCString (addrOf src1) 3 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))))
+(defn case149 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf src1) -1 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case150 () i32
+  (let _ (resetOut) (let r (pathToCString (loadPtr (addrOf zero)) 0 (addrOf out) 64) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1))))))
+(defn case151 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathToCString (addrOf src1) 1 (addrOf out) -1) (let _ (mustEq r -1) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case152 () i32
+  (let _ (resetOut) (let _ (storeI8 97 (iadd (addrOf src1) 0)) (let r (pathToCString (addrOf src1) 1 (loadPtr (addrOf zero)) 64) (let _ (mustEq r -1) (let _ 1 1))))))
+(defn case153 () i32
+  (let _ (resetOut) (let r (pathNormalize (addrOf longp) 2052 (addrOf out) 2052) (let _ (mustEq r 2052) (let _ (mustEq (b8 (addrOf out) 0) 100) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2050) 97) (let _ (mustEq (b8 (addrOf out) 2051) 102) (let _ (mustEq (b8 (addrOf out) 2052) 90) (let _ 1 1))))))))))
+(defn case154 () i32
+  (let _ (resetOut) (let r (pathNormalize (addrOf longp) 2052 (addrOf out) 2051) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn case155 () i32
+  (let _ (resetOut) (let _ (storeI8 122 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf longp) 2052 (addrOf src2) 1 (addrOf out) 2054) (let _ (mustEq r 2054) (let _ (mustEq (b8 (addrOf out) 0) 100) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2052) 47) (let _ (mustEq (b8 (addrOf out) 2053) 122) (let _ (mustEq (b8 (addrOf out) 2054) 90) (let _ 1 1)))))))))))
+(defn case156 () i32
+  (let _ (resetOut) (let _ (storeI8 122 (iadd (addrOf src2) 0)) (let r (pathJoin (addrOf longp) 2052 (addrOf src2) 1 (addrOf out) 2053) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1)))))))
+(defn case157 () i32
+  (let _ (resetOut) (let r (pathBase (addrOf longp) 2052 (addrOf out) 4) (let _ (mustEq r 4) (let _ (mustEq (b8 (addrOf out) 0) 108) (let _ (mustEq (b8 (addrOf out) 1) 101) (let _ (mustEq (b8 (addrOf out) 2) 97) (let _ (mustEq (b8 (addrOf out) 3) 102) (let _ (mustEq (b8 (addrOf out) 4) 90) (let _ 1 1))))))))))
+(defn case158 () i32
+  (let _ (resetOut) (let r (pathBase (addrOf longp) 2052 (addrOf out) 3) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn case159 () i32
+  (let _ (resetOut) (let r (pathDir (addrOf longp) 2052 (addrOf out) 2047) (let _ (mustEq r 2047) (let _ (mustEq (b8 (addrOf out) 0) 100) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2045) 47) (let _ (mustEq (b8 (addrOf out) 2046) 100) (let _ (mustEq (b8 (addrOf out) 2047) 90) (let _ 1 1))))))))))
+(defn case160 () i32
+  (let _ (resetOut) (let r (pathDir (addrOf longp) 2052 (addrOf out) 2046) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn case161 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf longp) 2052 (addrOf out) 2053) (let _ (mustEq r 2052) (let _ (mustEq (b8 (addrOf out) 0) 100) (let _ (mustEq (b8 (addrOf out) 1) 47) (let _ (mustEq (b8 (addrOf out) 2050) 97) (let _ (mustEq (b8 (addrOf out) 2051) 102) (let _ (mustEq (b8 (addrOf out) 2052) 0) (let _ (mustEq (b8 (addrOf out) 2053) 90) (let _ 1 1)))))))))))
+(defn case162 () i32
+  (let _ (resetOut) (let r (pathToCString (addrOf longp) 2052 (addrOf out) 2052) (let _ (mustEq r -3) (let _ (outUntouched) (let _ 1 1))))))
+(defn run_join () i32
+  (let _ (case000) (let _ (case001) (let _ (case002) (let _ (case003) (let _ (case004) (let _ (case005) (let _ (case006) (let _ (case007) (let _ (case008) (let _ (case009) (let _ (case010) (let _ (case011) (let _ (case012) (let _ (case013) (let _ (case014) (let _ (case015) (let _ (case016) (let _ (case017) (let _ (case018) (let _ (case019) (let _ (case020) (let _ (case021) (let _ (case022) (let _ (case023) (let _ (case024) (let _ (case025) (let _ (case026) (let _ (case027) (let _ (case028) (let _ (case029) (let _ (case030) (let _ (case031) (let _ (case032) (let _ (case033) (let _ (case034) (let _ (case035) (let _ (case036) 0))))))))))))))))))))))))))))))))))))))
+(defn run_norm () i32
+  (let _ (case037) (let _ (case038) (let _ (case039) (let _ (case040) (let _ (case041) (let _ (case042) (let _ (case043) (let _ (case044) (let _ (case045) (let _ (case046) (let _ (case047) (let _ (case048) (let _ (case049) (let _ (case050) (let _ (case051) (let _ (case052) (let _ (case053) (let _ (case054) (let _ (case055) (let _ (case056) (let _ (case057) (let _ (case058) (let _ (case059) (let _ (case060) (let _ (case061) (let _ (case062) (let _ (case063) (let _ (case064) (let _ (case065) (let _ (case066) (let _ (case067) (let _ (case068) (let _ (case069) (let _ (case070) (let _ (case071) (let _ (case072) 0)))))))))))))))))))))))))))))))))))))
+(defn run_base () i32
+  (let _ (case073) (let _ (case074) (let _ (case075) (let _ (case076) (let _ (case077) (let _ (case078) (let _ (case079) (let _ (case080) (let _ (case081) (let _ (case082) (let _ (case083) (let _ (case084) (let _ (case085) (let _ (case086) (let _ (case087) (let _ (case088) (let _ (case089) (let _ (case090) (let _ (case091) (let _ (case092) (let _ (case093) (let _ (case094) (let _ (case095) (let _ (case096) (let _ (case097) (let _ (case098) 0)))))))))))))))))))))))))))
+(defn run_dir () i32
+  (let _ (case099) (let _ (case100) (let _ (case101) (let _ (case102) (let _ (case103) (let _ (case104) (let _ (case105) (let _ (case106) (let _ (case107) (let _ (case108) (let _ (case109) (let _ (case110) (let _ (case111) (let _ (case112) (let _ (case113) (let _ (case114) (let _ (case115) (let _ (case116) (let _ (case117) (let _ (case118) (let _ (case119) (let _ (case120) (let _ (case121) (let _ (case122) (let _ (case123) (let _ (case124) (let _ (case125) (let _ (case126) (let _ (case127) (let _ (case128) (let _ (case129) (let _ (case130) (let _ (case131) (let _ (case132) 0)))))))))))))))))))))))))))))))))))
+(defn run_cstr () i32
+  (let _ (case133) (let _ (case134) (let _ (case135) (let _ (case136) (let _ (case137) (let _ (case138) (let _ (case139) (let _ (case140) (let _ (case141) (let _ (case142) (let _ (case143) (let _ (case144) (let _ (case145) (let _ (case146) (let _ (case147) (let _ (case148) (let _ (case149) (let _ (case150) (let _ (case151) (let _ (case152) 0)))))))))))))))))))))
+(defn run_long () i32
+  (let _ (case153) (let _ (case154) (let _ (case155) (let _ (case156) (let _ (case157) (let _ (case158) (let _ (case159) (let _ (case160) (let _ (case161) (let _ (case162) 0)))))))))))
+(defn main () i32
+  (let _ (storeI64 0 (addrOf zero)) (let _ (run_join) (let _ (run_norm) (let _ (run_base) (let _ (run_dir) (let _ (run_cstr) (let _ (run_long) (exit 0)))))))))

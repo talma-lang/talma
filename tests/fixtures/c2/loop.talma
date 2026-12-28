@@ -1,0 +1,26 @@
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(bytes chunk "....................")
+
+(defn loop ((i i64) (n i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let b (bufEmpty)
+        (let b1 (bufAppendBytes b (addrOf chunk) 20)
+          (let l (bufLen b1)
+            (let c (bufCap b1)
+              (let byte (bufByte b1 19)
+                (let f (bufFree b1)
+                  (if (icmpEq l 20)
+                      (if (icmpEq c 32)
+                          (if (icmpEq byte 46)
+                              (if (icmpEq f 0)
+                                  (loop (iadd i 1) n (iadd acc l))
+                                  (exit 3))
+                              (exit 4))
+                          (exit 5))
+                      (exit 6))))))))))
+
+(defn main () i32
+  (let s (loop 0 8 0)
+    (if (icmpEq s 160) 0 (exit 7))))

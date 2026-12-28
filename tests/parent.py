@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ import tarfile
 import tempfile
 
 from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
-from structural import StructuralError, check_benchmark_text, check_ledger_text, ledger_rows
+from structural import StructuralError, check_benchmark_text, check_ledger_text, ledger_rows, ledger_text, ledger_row_values
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-parent-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -58,13 +59,48 @@ def main_ref() -> str:
     raise ParentError("neither main nor origin/main is available")
 
 
-def parent_from_ledger() -> str:
-    text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
+def resolve_parent(root: Path, rows: list[list[str]]) -> tuple[str, list[str]]:
+    row = rows[-1]
+    if len(rows) == 1:
+        commit = row[1]
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ParentError("base parent is not a full commit id")
+        parent_row = row
+    else:
+        name = row[1]
+        matches = [entry for entry in rows[:-1] if entry[0] == name]
+        if not matches:
+            raise ParentError(f"ledger parent tier {name} is not an earlier row")
+        parent_row = matches[-1]
+        proc = git(["rev-parse", "--verify", f"tier/{name}^{{commit}}"], cwd=root)
+        if proc.returncode != 0:
+            detail = proc.stderr.decode("utf-8", "replace").strip()
+            raise ParentError(f"parent tag tier/{name} does not resolve: {detail}")
+        commit = proc.stdout.decode("utf-8", "replace").strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ParentError(f"parent tag tier/{name} resolved to a non-commit id")
+    return commit, parent_row
+
+
+def parent_seed_sha256(root: Path, commit: str) -> str:
+    proc = git(["show", f"{commit}:current/frozen.clif"], cwd=root)
+    if proc.returncode != 0:
+        raise ParentError(f"parent commit {commit} has no current/frozen.clif")
+    return hashlib.sha256(proc.stdout).hexdigest()
+
+
+def parent_from_ledger(root: Path = ROOT) -> str:
+    text = (root / "TIERS.md").read_text(encoding="utf-8")
     rows = ledger_rows(text)
-    row = check_ledger_text(text)
+    row = check_ledger_text(text, root)
     if row not in rows:
         raise ParentError("ledger current row was not retained by the parser")
-    return row[2]
+    commit, parent_row = resolve_parent(root, rows)
+    expected = parent_row[3]
+    actual = parent_seed_sha256(root, commit)
+    if actual != expected:
+        raise ParentError(f"parent commit seed sha256 {actual} != ledger row seed {expected}")
+    return commit
 
 
 def check_parent_commit(parent: str, ref: str) -> None:
@@ -279,6 +315,66 @@ def check_identity_fault(parent: Path, child: Path) -> int:
     return faults
 
 
+def git_ok(args: list[str], **kwargs) -> str:
+    proc = git(args, **kwargs)
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()
+        raise ParentError(f"scratch git {' '.join(args)} failed: {detail}")
+    return proc.stdout.decode("utf-8", "replace").strip()
+
+
+def check_parent_resolution_faults() -> tuple[int, int]:
+    repo = SCRATCH / "parent-ledger-repo"
+    if repo.exists():
+        shutil.rmtree(repo)
+    repo.mkdir(parents=True)
+    git_ok(["init", "-q"], cwd=repo)
+    git_ok(["checkout", "-q", "-b", "main"], cwd=repo)
+    git_ok(["config", "user.name", "Talma gate"], cwd=repo)
+    git_ok(["config", "user.email", "talma-gate@example.invalid"], cwd=repo)
+    seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    (repo / "current").mkdir()
+    (repo / "current" / "frozen.clif").write_bytes(seed)
+    git_ok(["add", "-A"], cwd=repo)
+    git_ok(["commit", "-q", "-m", "base"], cwd=repo)
+    base = git_ok(["rev-parse", "HEAD"], cwd=repo)
+    git_ok(["tag", "-a", "tier/reset", base, "-m", "tier reset"], cwd=repo)
+    git_ok(["commit", "-q", "--allow-empty", "-m", "main"], cwd=repo)
+    size = len(seed)
+    sha = hashlib.sha256(seed).hexdigest()
+    reset = ledger_row_values("reset", base, size, sha)
+    next_row = ledger_row_values("next", "reset", size, sha)
+
+    (repo / "TIERS.md").write_text(ledger_text([reset]), encoding="utf-8")
+    if parent_from_ledger(repo) != base:
+        raise ParentError("scratch parent resolution did not select the base commit")
+    positive()
+
+    other = ledger_row_values("other", base, size, sha)
+    child_other = ledger_row_values("next", "other", size, sha)
+    (repo / "TIERS.md").write_text(ledger_text([other, child_other]), encoding="utf-8")
+    try:
+        parent_from_ledger(repo)
+    except (ParentError, StructuralError) as exc:
+        print(f"parent resolution fault: unknown tier tag rejected: {exc}")
+    else:
+        raise ParentError("unknown tier tag fault was accepted")
+    faults = 1
+
+    wrong = ledger_row_values("reset", base, size, "0" * 64)
+    (repo / "TIERS.md").write_text(ledger_text([wrong, next_row]), encoding="utf-8")
+    try:
+        parent_from_ledger(repo)
+    except ParentError as exc:
+        if "seed sha256" not in str(exc):
+            raise
+        print(f"parent resolution fault: parent seed mismatch rejected: {exc}")
+    else:
+        raise ParentError("parent seed mismatch fault was accepted")
+    faults += 1
+    return 1, faults
+
+
 def check_parent_fault(ref: str) -> int:
     # An empty tree and fixed commit metadata make this object independent of
     # HEAD on both the PR branch and post-merge main. It has no parents and is
@@ -488,6 +584,8 @@ def main() -> int:
     faults = check_fixed_point(parent, child, parent_compiler, COMPILER)
     faults += check_assertion_faults()
     faults += check_identity_fault(parent, child)
+    _, resolution_faults = check_parent_resolution_faults()
+    faults += resolution_faults
     faults += check_parent_fault(ref)
     faults += check_benchmark_fault(parent, child)
     check_benchmark(parent, child)

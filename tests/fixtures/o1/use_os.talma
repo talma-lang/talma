@@ -1,0 +1,4 @@
+(use "std/os")
+
+(defn main () i32
+  (if (iand (icmpEq (osWordSize) 64) (icmpEq (osPathMax) 4096)) 0 1))

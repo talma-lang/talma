@@ -1,0 +1,8 @@
+(use "std/plat/dir")
+(extern "exit" ((code i32)) noreturn)
+(bytes pLocked "o3_locked")
+(defn mustEq ((a i64) (b i64)) i32 (if (icmpEq a b) 0 (exit 1)))
+(defn main () i32
+  (let _ (mustEq (dirOpen (addrOf pLocked) 9) -1)
+    (let _ (mustEq (dirClose -1) -1)
+      (exit 0))))

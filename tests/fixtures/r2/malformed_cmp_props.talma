@@ -1,0 +1,101 @@
+(use "std/compare")
+(use "std/map")
+(use "std/set")
+(use "std/option")
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+
+(defn mustEq ((a i64) (b i64)) i64
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn signCmp ((a i64) (b i64)) i64
+  (let c (cmpI64 a b)
+    (if (icmpLt c 0) -2 (if (icmpGt c 0) 2 0))))
+
+(defn optI64 ((o (Option i64))) i64
+  (match o
+    ((Some i64 v) v)
+    ((None i64) -1)
+    (_ -2)))
+
+(defn countMap ((m (Map i64 i64)) (acc i64)) i64
+  (match m
+    ((MapEmpty i64 i64) acc)
+    ((MapNode i64 i64 k v l r h)
+      (let a1 (countMap l acc)
+        (countMap r (iadd a1 1))))
+    (_ (exit 6))))
+
+(defn countSet ((s (Set i64)) (acc i64)) i64
+  (match s
+    ((SetEmpty i64) acc)
+    ((SetNode i64 k l r h)
+      (let a1 (countSet l acc)
+        (countSet r (iadd a1 1))))
+    (_ (exit 6))))
+
+(defn checkMapSignOnly () i64
+  (let cmp (fn ((a i64) (b i64)) i64 (signCmp a b))
+  (let m0 (mapEmpty i64 i64)
+  (let m1 (mapInsert i64 i64 m0 5 50 cmp)
+  (let m2 (mapInsert i64 i64 m1 3 30 cmp)
+  (let m3 (mapInsert i64 i64 m2 7 70 cmp)
+  (let m4 (mapInsert i64 i64 m3 5 500 cmp)
+  (let m5 (mapRemove i64 i64 m4 3 cmp)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m0 5 cmp)) -1)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m3 5 cmp)) 50)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m3 3 cmp)) 30)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m3 7 cmp)) 70)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m3 4 cmp)) -1)
+  (let _ (mustEq (countMap m3 0) 3)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m4 5 cmp)) 500)
+  (let _ (mustEq (countMap m4 0) 3)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m5 3 cmp)) -1)
+  (let _ (mustEq (countMap m5 0) 2)
+  (let _ (mustEq (countMap (mapRemove i64 i64 m5 99 cmp) 0) 2)
+  0)))))))))))))))))))
+
+(defn checkSetSignOnly () i64
+  (let cmp (fn ((a i64) (b i64)) i64 (signCmp a b))
+  (let s0 (setEmpty i64)
+  (let s1 (setInsert i64 s0 5 cmp)
+  (let s2 (setInsert i64 s1 3 cmp)
+  (let s3 (setInsert i64 s2 7 cmp)
+  (let _ (mustEq (setContains i64 s0 5 cmp) 0)
+  (let _ (mustEq (setContains i64 s1 5 cmp) 1)
+  (let _ (mustEq (countSet s1 0) 1)
+  (let _ (mustEq (setContains i64 s3 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 3 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 7 cmp) 1)
+  (let _ (mustEq (setContains i64 s3 4 cmp) 0)
+  (let _ (mustEq (countSet s3 0) 3)
+  (let _ (mustEq (countSet (setInsert i64 s3 5 cmp) 0) 3)
+  (let _ (mustEq (countSet (setRemove i64 s3 3 cmp) 0) 2)
+  (let _ (mustEq (countSet (setRemove i64 s3 99 cmp) 0) 3)
+  0)))))))))))))))))
+
+(defn checkEqualKeyBoundary () i64
+  (let _ (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+  (let m0 (mapEmpty i64 i64)
+  (let m1 (mapInsert i64 i64 m0 5 50 cmp)
+  (let m2 (mapInsert i64 i64 m1 5 500 cmp)
+  (let _ (mustEq (countMap m2 0) 1)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m2 5 cmp)) 500)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m2 4 cmp)) -1)
+  (let _ (mustEq (optI64 (mapLookup i64 i64 m1 5 cmp)) 50)
+  0))))))))
+  (let _ (let cmp (fn ((a i64) (b i64)) i64 (cmpI64 a b))
+  (let s0 (setEmpty i64)
+  (let s1 (setInsert i64 s0 5 cmp)
+  (let s2 (setInsert i64 s1 5 cmp)
+  (let _ (mustEq (countSet s2 0) 1)
+  (let _ (mustEq (setContains i64 s2 5 cmp) 1)
+  (let _ (mustEq (setContains i64 s2 4 cmp) 0)
+  0)))))))
+  0)))
+
+(defn main () i32
+  (let _ (checkMapSignOnly)
+  (let _ (checkSetSignOnly)
+  (let _ (checkEqualKeyBoundary)
+  0))))

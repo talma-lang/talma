@@ -1,0 +1,7 @@
+; G4 positive: (stringCopy p 0) has len 0 and drops flat (one malloc, one free).
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(bytes src "abc")
+(defn main () i32
+  (let x (let s (stringCopy (addrOf src) 0) (stringLen s))
+    (if (icmpEq x 0) (exit 0) (exit 1))))

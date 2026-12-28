@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,8 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-structural-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
 SHA = re.compile(r"^[0-9a-f]{64}$")
-COMMIT = re.compile(r"^(?:HEAD|[0-9a-f]{40})$")
 FULL_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+LEDGER_COLUMNS = [
+    "tier", "parent", "seed bytes", "seed sha256",
+    "changed source files", "benchmark", "outcome",
+]
 MECHANISMS = [
     "padding-function insertion",
     "function-order permutation",
@@ -50,9 +54,6 @@ POLICY_KEYS = {
 
 class StructuralError(RuntimeError):
     pass
-
-
-BOOKKEEPING_PATHS = {"STATE.md", "TIERS.md"}
 
 
 positive_count = 0
@@ -188,24 +189,39 @@ def subprocess_git_files(root: Path) -> list[str]:
     return proc.stdout.decode().splitlines()
 
 
+def ledger_table_lines(text: str) -> list[str]:
+    lines = [line for line in text.splitlines() if line.startswith("|")]
+    if len(lines) < 3:
+        raise StructuralError("ledger table is missing or has no rows")
+    return lines
+
+
+def ledger_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def ledger_header(text: str) -> list[str]:
+    header = ledger_cells(ledger_table_lines(text)[0])
+    if header != LEDGER_COLUMNS:
+        raise StructuralError(f"ledger header must be exactly: {' | '.join(LEDGER_COLUMNS)}")
+    return header
+
+
 def ledger_rows(text: str) -> list[list[str]]:
     """Parse every ledger row, rejecting malformed rows rather than dropping them."""
+    lines = ledger_table_lines(text)
+    ledger_header(text)
+    separator = ledger_cells(lines[1])
+    if len(separator) != len(LEDGER_COLUMNS) or not all(
+        cell and set(cell) <= set("-:") for cell in separator
+    ):
+        raise StructuralError("ledger separator row is malformed")
     rows = []
-    for line in text.splitlines():
-        if not line.startswith("|"):
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not cells or cells[0] == "tier":
-            continue
-        if not cells[0]:
-            raise StructuralError("ledger row has an empty tier")
-        if set(cells[0]) <= set("-: "):
-            continue
-        if len(cells) != 8:
-            raise StructuralError(f"ledger row must have eight fields: {line}")
+    for line in lines[2:]:
+        cells = ledger_cells(line)
+        if len(cells) != len(LEDGER_COLUMNS):
+            raise StructuralError(f"ledger row must have seven fields: {line}")
         rows.append(cells)
-    if not rows:
-        raise StructuralError("ledger has no rows")
     return rows
 
 
@@ -217,80 +233,66 @@ def _git_result(root: Path, args: list[str], *, input_data: bytes | None = None,
     )
 
 
-def _git_output(root: Path, args: list[str]) -> str:
-    proc = _git_result(root, args)
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", "replace").strip()
-        raise StructuralError(f"git {' '.join(args)} failed: {detail}")
-    return proc.stdout.decode("utf-8", "replace").strip()
-
-
-def _resolve_ledger_commit(root: Path, commit: str) -> None:
-    if not FULL_COMMIT.fullmatch(commit):
-        raise StructuralError(f"ledger chain commit is not a full id: {commit}")
-    proc = _git_result(root, ["rev-parse", "--verify", f"{commit}^{{commit}}"])
+def resolve_ledger_parent(root: Path, row: list[str], rows: list[list[str]], index: int) -> str:
+    parent = row[1]
+    if index == 0:
+        if not FULL_COMMIT.fullmatch(parent):
+            raise StructuralError("first ledger row parent must be a 40-hex commit")
+        proc = _git_result(root, ["rev-parse", "--verify", f"{parent}^{{commit}}"])
+        resolved = proc.stdout.decode("utf-8", "replace").strip()
+        if proc.returncode != 0 or resolved != parent:
+            detail = proc.stderr.decode("utf-8", "replace").strip()
+            raise StructuralError(f"ledger base commit does not resolve: {parent}: {detail}")
+        return parent
+    if FULL_COMMIT.fullmatch(parent):
+        raise StructuralError("non-first ledger row parent must be a tier name, not a commit")
+    earlier = {entry[0]: entry for entry in rows[:index]}
+    if parent not in earlier:
+        raise StructuralError(f"ledger parent {parent} is not an earlier tier name")
+    proc = _git_result(root, ["rev-parse", "--verify", f"tier/{parent}^{{commit}}"])
     resolved = proc.stdout.decode("utf-8", "replace").strip()
-    if proc.returncode != 0 or resolved != commit:
+    if proc.returncode != 0 or not FULL_COMMIT.fullmatch(resolved):
         detail = proc.stderr.decode("utf-8", "replace").strip()
-        raise StructuralError(f"ledger chain commit does not resolve: {commit}: {detail}")
+        raise StructuralError(f"ledger parent tag tier/{parent} is missing: {detail}")
+    return resolved
 
 
-def check_bookkeeping_parent(previous: str, selected: str, root: Path = ROOT) -> None:
-    """Accept only a descendant whose two-commit diff is bookkeeping-only."""
-    _resolve_ledger_commit(root, previous)
-    _resolve_ledger_commit(root, selected)
-    ancestry = _git_result(root, ["merge-base", "--is-ancestor", previous, selected])
-    if ancestry.returncode != 0:
-        detail = ancestry.stderr.decode("utf-8", "replace").strip()
-        raise StructuralError(
-            f"ledger parent {selected} is not a descendant of {previous}: {detail}"
-        )
-    changed = _git_output(root, ["diff", "--name-only", previous, selected])
-    paths = changed.splitlines() if changed else []
-    if not paths:
-        raise StructuralError("ledger parent has an empty bookkeeping diff")
-    disallowed = [path for path in paths if path not in BOOKKEEPING_PATHS]
-    if disallowed:
-        raise StructuralError(f"ledger parent changes non-bookkeeping paths: {disallowed}")
-    previous_tree = _git_output(root, ["rev-parse", f"{previous}:current"])
-    selected_tree = _git_output(root, ["rev-parse", f"{selected}:current"])
-    if previous_tree != selected_tree:
-        raise StructuralError(
-            f"ledger parent changes current tree: {previous_tree} -> {selected_tree}"
-        )
+def check_ledger_ancestry(root: Path, commit: str) -> None:
+    refs = []
+    for ref in ("main", "origin/main"):
+        proc = _git_result(root, ["rev-parse", "--verify", ref])
+        if proc.returncode == 0:
+            refs.append(proc.stdout.decode("utf-8", "replace").strip())
+    if not refs:
+        raise StructuralError("neither main nor origin/main resolves for ledger ancestry")
+    for ref in refs:
+        if _git_result(root, ["merge-base", "--is-ancestor", commit, ref]).returncode == 0:
+            return
+    raise StructuralError(f"ledger parent {commit} is not an ancestor of main/origin/main")
 
 
 def check_ledger_text(text: str, root: Path = ROOT) -> list[str]:
     rows = ledger_rows(text)
-    for row in rows:
-        if not COMMIT.fullmatch(row[1]) or not re.fullmatch(r"[0-9a-f]{40}", row[2]):
-            raise StructuralError("ledger commit or parent is malformed")
-        if not row[3].isdigit() or not SHA.fullmatch(row[4]):
-            raise StructuralError("ledger seed size or hash is malformed")
+    if not rows:
+        raise StructuralError("ledger has no rows")
+    seen = set()
+    for index, row in enumerate(rows):
         if any(not field for field in row):
             raise StructuralError("ledger row has an empty required field")
-    # Direct parent links need no git read. A differing parent is accepted only
-    # for the bounded bookkeeping transition described by the two commit trees.
-    # The first row is the reset boundary and is checked for ancestry by parent.py.
-    for previous, row in zip(rows, rows[1:]):
-        if not FULL_COMMIT.fullmatch(previous[1]):
-            raise StructuralError("a row after an open HEAD row cannot have a full parent")
-        if row[2] != previous[1]:
-            check_bookkeeping_parent(previous[1], row[2], root)
-    # The outcome field describes the tier; commit state selects the row.
-    open_rows = [row for row in rows if row[1] == "HEAD"]
-    if open_rows:
-        if len(open_rows) != 1:
-            raise StructuralError("ledger must have exactly one open HEAD row")
-        row = open_rows[0]
-    else:
-        full_rows = [row for row in rows if re.fullmatch(r"[0-9a-f]{40}", row[1])]
-        if not full_rows:
-            raise StructuralError("ledger has no full-commit row")
-        row = full_rows[-1]
+        if row[0] in seen:
+            raise StructuralError(f"duplicate ledger tier: {row[0]}")
+        seen.add(row[0])
+        if not row[2].isdigit():
+            raise StructuralError(f"ledger seed size is not an integer: {row[2]}")
+        if not SHA.fullmatch(row[3]):
+            raise StructuralError(f"ledger seed sha256 is malformed: {row[3]}")
+        resolve_ledger_parent(root, row, rows, index)
+    row = rows[-1]
     seed = (root / "current" / "frozen.clif").read_bytes()
-    if int(row[3]) != len(seed) or row[4] != hashlib.sha256(seed).hexdigest():
-        raise StructuralError("ledger seed does not match current/frozen.clif")
+    if int(row[2]) != len(seed) or row[3] != hashlib.sha256(seed).hexdigest():
+        raise StructuralError("ledger current row seed does not match current/frozen.clif")
+    parent_commit = resolve_ledger_parent(root, row, rows, len(rows) - 1)
+    check_ledger_ancestry(root, parent_commit)
     return row
 
 
@@ -405,179 +407,6 @@ def expect_fault(label: str, function, *args) -> int:
     raise StructuralError(f"fault arm accepted: {label}")
 
 
-def render_ledger(rows: list[list[str]], root: Path = ROOT) -> str:
-    """Replace the ledger table rows while preserving its header and prose."""
-    text = (root / "TIERS.md").read_text(encoding="utf-8")
-    lines = text.splitlines(keepends=True)
-    header_index = None
-    for index, line in enumerate(lines):
-        if not line.startswith("|"):
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) == 8 and cells[:3] == ["tier", "commit", "parent"]:
-            header_index = index
-            break
-    if header_index is None:
-        raise StructuralError("ledger table header is missing")
-
-    row_start = header_index + 1
-    if row_start < len(lines) and lines[row_start].startswith("|"):
-        separator = [cell.strip() for cell in lines[row_start].strip().strip("|").split("|")]
-        if separator and set(separator[0]) <= set("-: "):
-            row_start += 1
-    row_end = row_start
-    while row_end < len(lines) and lines[row_end].startswith("|"):
-        row_end += 1
-    prefix = "".join(lines[:row_start])
-    suffix = "".join(lines[row_end:])
-    if prefix and not prefix.endswith("\n"):
-        prefix += "\n"
-    return prefix + "".join("| " + " | ".join(row) + " |\n" for row in rows) + suffix
-
-
-def ledger_row(template: list[str], tier: str, commit: str, parent: str) -> list[str]:
-    row = template.copy()
-    row[0], row[1], row[2] = tier, commit, parent
-    return row
-
-
-def _scratch_git(root: Path, args: list[str], *, input_data: bytes | None = None,
-                 env: dict[str, str] | None = None) -> str:
-    proc = _git_result(root, args, input_data=input_data, env=env)
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", "replace").strip()
-        raise StructuralError(f"scratch git {' '.join(args)} failed: {detail}")
-    return proc.stdout.decode("utf-8", "replace").strip()
-
-
-def _scratch_commit(root: Path, label: str, changes: dict[str, bytes], parent: str) -> str:
-    _scratch_git(root, ["checkout", "-q", "-b", label, parent])
-    for name, data in changes.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    _scratch_git(root, ["add", "-A"])
-    _scratch_git(root, ["commit", "-q", "--allow-empty", "-m", label])
-    return _scratch_git(root, ["rev-parse", "HEAD"])
-
-
-def _scratch_commit_tree(root: Path, tree: str, message: str, parent: str | None = None) -> str:
-    env = os.environ.copy()
-    env.update({
-        "GIT_AUTHOR_NAME": "Talma gate",
-        "GIT_AUTHOR_EMAIL": "talma-gate@example.invalid",
-        "GIT_COMMITTER_NAME": "Talma gate",
-        "GIT_COMMITTER_EMAIL": "talma-gate@example.invalid",
-        "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
-        "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
-    })
-    args = ["commit-tree", tree]
-    if parent is not None:
-        args.extend(["-p", parent])
-    return _scratch_git(root, args, input_data=message.encode(), env=env)
-
-
-def expect_current_tree_fault_with_allowed_diff(previous: str, selected: str, root: Path) -> int:
-    """Isolate tree equality from path validation with a synthetic git result."""
-    global _git_result
-    real_git_result = _git_result
-
-    def synthetic_git_result(root_arg: Path, args: list[str], **kwargs):
-        if args == ["rev-parse", f"{previous}:current"]:
-            return subprocess.CompletedProcess(args, 0, b"previous-current-tree\n", b"")
-        if args == ["rev-parse", f"{selected}:current"]:
-            return subprocess.CompletedProcess(args, 0, b"selected-current-tree\n", b"")
-        if args == ["diff", "--name-only", previous, selected]:
-            return subprocess.CompletedProcess(args, 0, b"TIERS.md\n", b"")
-        return real_git_result(root_arg, args, **kwargs)
-
-    _git_result = synthetic_git_result
-    try:
-        # A real current/ change also appears in git diff. This synthetic result
-        # gives the path guard an allowed diff to prove the tree guard is independent.
-        return expect_fault(
-            "ledger chain current tree with allowed diff",
-            check_bookkeeping_parent, previous, selected, root,
-        )
-    finally:
-        _git_result = real_git_result
-
-
-def check_ledger_chain_arms(row: list[str], ledger_text: str) -> int:
-    """Exercise the bounded parent transition in a fixed-size scratch repo."""
-    chain_root = SCRATCH / "ledger-chain-repo"
-    chain_root.mkdir(parents=True)
-    _scratch_git(chain_root, ["init", "-q"])
-    _scratch_git(chain_root, ["config", "user.name", "Talma gate"])
-    _scratch_git(chain_root, ["config", "user.email", "talma-gate@example.invalid"])
-    seed = (ROOT / "current" / "frozen.clif").read_bytes()
-    (chain_root / "current").mkdir()
-    (chain_root / "current" / "frozen.clif").write_bytes(seed)
-    (chain_root / "TIERS.md").write_text("base\n", encoding="utf-8")
-    (chain_root / "STATE.md").write_text("base\n", encoding="utf-8")
-    (chain_root / "README.md").write_text("base\n", encoding="utf-8")
-    _scratch_git(chain_root, ["add", "-A"])
-    _scratch_git(chain_root, ["commit", "-q", "-m", "previous tier"])
-    previous = _scratch_git(chain_root, ["rev-parse", "HEAD"])
-    reset_parent = ledger_rows(ledger_text)[0][2]
-
-    def chain_text(selected: str, selected_seed: bytes = seed) -> str:
-        prior = ledger_row(row, "previous", previous, reset_parent)
-        selected_row = ledger_row(row, "chain-test", "HEAD", selected)
-        selected_row[3] = str(len(selected_seed))
-        selected_row[4] = hashlib.sha256(selected_seed).hexdigest()
-        return render_ledger([prior, selected_row])
-
-    tiers_commit = _scratch_commit(
-        chain_root, "tiers-positive", {"TIERS.md": b"tiers positive\n"}, previous
-    )
-    state_commit = _scratch_commit(
-        chain_root, "state-positive", {"STATE.md": b"state positive\n"}, previous
-    )
-    for label, selected in (("TIERS.md", tiers_commit), ("STATE.md", state_commit)):
-        selected_row = check_ledger_text(chain_text(selected), chain_root)
-        if selected_row[2] != selected:
-            raise StructuralError(f"scratch {label} parent was not selected")
-        positive()
-        print(f"ledger chain: scratch {label}-only bookkeeping parent passed")
-
-    faults = 0
-
-    def fault(label: str, selected: str, selected_seed: bytes = seed) -> None:
-        nonlocal faults
-        faults += expect_fault(label, check_ledger_text, chain_text(selected, selected_seed), chain_root)
-
-    tree = _scratch_git(chain_root, ["rev-parse", f"{previous}^{{tree}}"])
-    unrelated = _scratch_commit_tree(chain_root, tree, "unrelated parent")
-    fault("ledger chain non-descendant", unrelated)
-    empty = _scratch_commit_tree(chain_root, tree, "empty bookkeeping commit", previous)
-    fault("ledger chain empty bookkeeping diff", empty)
-    faults += expect_current_tree_fault_with_allowed_diff(previous, empty, chain_root)
-    readme = _scratch_commit(
-        chain_root, "readme-fault", {"README.md": b"changed\n"}, previous
-    )
-    fault("ledger chain README fault", readme)
-    structural = _scratch_commit(
-        chain_root, "structural-fault", {"tests/structural.py": b"changed\n"}, previous
-    )
-    fault("ledger chain structural fault", structural)
-    mixed = _scratch_commit(
-        chain_root, "mixed-fault",
-        {"TIERS.md": b"changed\n", "README.md": b"changed\n"}, previous,
-    )
-    fault("ledger chain mixed bookkeeping fault", mixed)
-    fault("ledger chain malformed parent", "g" * 40)
-    fault("ledger chain unresolved parent", "0" * 40)
-
-    changed_seed = seed + b"\n"
-    current_commit = _scratch_commit(
-        chain_root, "current-fault", {"current/frozen.clif": changed_seed}, previous
-    )
-    (chain_root / "current" / "frozen.clif").write_bytes(changed_seed)
-    fault("ledger chain current tree fault", current_commit, changed_seed)
-    return faults
-
-
 def valid_layout_evidence(policy: dict) -> dict:
     return {
         "layout_method": policy["selected_method"],
@@ -620,6 +449,112 @@ def check_benchmark_summary_arms() -> int:
     return faults
 
 
+def _scratch_git(root: Path, args: list[str], *, input_data: bytes | None = None,
+                 env: dict[str, str] | None = None) -> str:
+    proc = _git_result(root, args, input_data=input_data, env=env)
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()
+        raise StructuralError(f"scratch git {' '.join(args)} failed: {detail}")
+    return proc.stdout.decode("utf-8", "replace").strip()
+
+
+def ledger_text(rows: list[list[str]]) -> str:
+    lines = [
+        "# Tier ledger",
+        "",
+        "| " + " | ".join(LEDGER_COLUMNS) + " |",
+        "|---|---|---:|---|---|---|---|",
+    ]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return "\n".join(lines) + "\n"
+
+
+def ledger_row_values(tier: str, parent: str, size: int, sha: str) -> list[str]:
+    return [tier, parent, str(size), sha, "none", "identity; no benchmark run", "reset"]
+
+
+def make_ledger_scratch_repo() -> tuple[Path, str, bytes, str]:
+    repo = SCRATCH / "ledger-repo"
+    if repo.exists():
+        shutil.rmtree(repo)
+    repo.mkdir(parents=True)
+    _scratch_git(repo, ["init", "-q"])
+    _scratch_git(repo, ["checkout", "-q", "-b", "main"])
+    _scratch_git(repo, ["config", "user.name", "Talma gate"])
+    _scratch_git(repo, ["config", "user.email", "talma-gate@example.invalid"])
+    seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    (repo / "current").mkdir()
+    (repo / "current" / "frozen.clif").write_bytes(seed)
+    _scratch_git(repo, ["add", "-A"])
+    _scratch_git(repo, ["commit", "-q", "-m", "base"])
+    base = _scratch_git(repo, ["rev-parse", "HEAD"])
+    _scratch_git(repo, ["tag", "-a", "tier/reset", base, "-m", "tier reset"])
+    _scratch_git(repo, ["commit", "-q", "--allow-empty", "-m", "main"])
+    tree = _scratch_git(repo, ["rev-parse", "HEAD^{tree}"])
+    env = os.environ.copy()
+    env.update({
+        "GIT_AUTHOR_NAME": "Talma gate",
+        "GIT_AUTHOR_EMAIL": "talma-gate@example.invalid",
+        "GIT_COMMITTER_NAME": "Talma gate",
+        "GIT_COMMITTER_EMAIL": "talma-gate@example.invalid",
+        "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
+        "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
+    })
+    unrelated = _scratch_git(repo, ["commit-tree", tree], input_data=b"unrelated\n", env=env)
+    _scratch_git(repo, ["tag", "-a", "tier/badtier", unrelated, "-m", "non-ancestor tier"])
+    return repo, base, seed, hashlib.sha256(seed).hexdigest()
+
+
+def check_ledger_arms() -> int:
+    repo, base, seed, sha = make_ledger_scratch_repo()
+    size = len(seed)
+    faults = 0
+
+    reset = ledger_row_values("reset", base, size, sha)
+    child = ledger_row_values("next", "reset", size, sha)
+    check_ledger_text(ledger_text([reset]), repo)
+    positive()
+    check_ledger_text(ledger_text([reset, child]), repo)
+    positive()
+    print("ledger resolution: base commit and tier tag positive arms ok")
+
+    def fault(label: str, text: str) -> None:
+        nonlocal faults
+        faults += expect_fault(label, check_ledger_text, text, repo)
+
+    bad = reset.copy()
+    bad[5] = ""
+    fault("ledger empty field", ledger_text([bad]))
+    bad = reset.copy()
+    bad[2] = "not-a-number"
+    fault("ledger seed size", ledger_text([bad]))
+    bad = reset.copy()
+    bad[3] = "zz" * 32
+    fault("ledger seed sha256", ledger_text([bad]))
+    row_line = "| " + " | ".join(reset) + " |"
+    fault("ledger column count", ledger_text([reset]).replace(row_line, "| " + " | ".join(reset[:-1]) + " |", 1))
+    fault("ledger header", ledger_text([reset]).replace("| tier | parent |", "| tier | commit |", 1))
+    dup = ledger_row_values("reset", "reset", size, sha)
+    fault("ledger duplicate tier", ledger_text([reset, dup]))
+    unknown = ledger_row_values("next", "missing", size, sha)
+    fault("ledger unknown parent", ledger_text([reset, unknown]))
+    other = ledger_row_values("other", base, size, sha)
+    child_other = ledger_row_values("child", "other", size, sha)
+    fault("ledger missing tag", ledger_text([other, child_other]))
+    bad = ledger_row_values("reset", "reset", size, sha)
+    fault("ledger first parent format", ledger_text([bad]))
+    bad = ledger_row_values("next", base, size, sha)
+    fault("ledger non-first parent format", ledger_text([reset, bad]))
+    bad = ledger_row_values("reset", base, size + 1, sha)
+    fault("ledger current seed", ledger_text([bad]))
+    badtier = ledger_row_values("badtier", base, size, sha)
+    badchild = ledger_row_values("next", "badtier", size, sha)
+    fault("ledger non-ancestor parent", ledger_text([badtier, badchild]))
+    bad = ledger_row_values("reset", "0" * 40, size, sha)
+    fault("ledger base commit missing", ledger_text([bad]))
+    return faults
+
+
 def main() -> int:
     check_layout()
     positive()
@@ -636,56 +571,7 @@ def main() -> int:
     check_documents()
     positive()
 
-    ledger_text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
-    live_rows = ledger_rows(ledger_text)
-    if len(live_rows) > 1 and live_rows[-1][2] != live_rows[-2][1]:
-        print(
-            f"ledger chain: live bookkeeping parent {live_rows[-2][1]} -> "
-            f"{live_rows[-1][2]} passed"
-        )
-    current_line = "| " + " | ".join(row) + " |"
-    if current_line not in ledger_text:
-        raise StructuralError("could not locate the reset ledger row")
-    parent = row[2]
-    commit_c, commit_d, commit_e = "1" * 40, "2" * 40, "3" * 40
-
-    # Promoted-only reset, an open child, and three full rows exercise both
-    # selection and the parent-chain rule without changing the live ledger.
-    promoted = ledger_row(row, "reset", commit_c, parent)
-    promoted_root = SCRATCH / "promoted-ledger-root"
-    (promoted_root / "current").mkdir(parents=True, exist_ok=True)
-    (promoted_root / "current" / "frozen.clif").write_bytes(
-        (ROOT / "current" / "frozen.clif").read_bytes()
-    )
-    promoted_text = render_ledger([promoted])
-    (promoted_root / "TIERS.md").write_text(promoted_text, encoding="utf-8")
-    selected = check_ledger(promoted_root)
-    if selected != promoted or len(ledger_rows(promoted_text)) != 1:
-        raise StructuralError("promoted-only reset row was not selected exactly once")
-    positive()
-    print("ledger promoted-root: promoted-only schema validation passed; rows=1")
-
-    reset_full = ledger_row(row, "reset", commit_c, parent)
-    next_open = ledger_row(row, "next", "HEAD", commit_c)
-    promoted_plus_next = render_ledger([reset_full, next_open], promoted_root)
-    selected = check_ledger_text(promoted_plus_next, promoted_root)
-    if selected != next_open or len(ledger_rows(promoted_plus_next)) != 2:
-        raise StructuralError("promoted-plus-next-open row was not rendered exactly once")
-    positive()
-    print("ledger promoted-root: promoted-plus-next-open rendering passed; rows=2")
-
-    full_rows = [
-        ledger_row(row, "reset", commit_c, parent),
-        ledger_row(row, "next", commit_d, commit_c),
-        ledger_row(row, "last", commit_e, commit_d),
-    ]
-    selected = check_ledger_text(render_ledger(full_rows, promoted_root), promoted_root)
-    if selected != full_rows[-1]:
-        raise StructuralError("latest full-commit row was not selected")
-    positive()
-    print(f"ledger selection: promoted reset {commit_c}; open child and three-row chain passed")
-
-    chain_faults = check_ledger_chain_arms(row, ledger_text)
+    ledger_faults = check_ledger_arms()
 
     # A synthetic numeric record validates the evidence schema without creating
     # a live layout_evidence.json for this copy-identity reset.
@@ -696,45 +582,8 @@ def main() -> int:
     check_layout_policy(ROOT, numeric_policy, evidence)
     positive()
 
-    faults = chain_faults
+    faults = ledger_faults
     faults += expect_fault("current file set", check_layout, ROOT, expected_current_files() | {"current/test/injected.talma"})
-    bad_parent = row.copy()
-    bad_parent[2] = "HEAD"
-    faults += expect_fault("ledger parent", check_ledger_text, render_ledger([bad_parent]))
-    bad_schema = render_ledger([row]).replace(current_line, "| reset | HEAD | malformed |", 1)
-    faults += expect_fault("ledger schema", check_ledger_text, bad_schema)
-    duplicate_open = render_ledger([row, ledger_row(row, "duplicate", "HEAD", parent)])
-    faults += expect_fault("ledger duplicate open", check_ledger_text, duplicate_open)
-    malformed_promotion = ledger_row(row, "reset", "promoted", parent)
-    faults += expect_fault(
-        "ledger malformed promotion",
-        check_ledger_text,
-        render_ledger([malformed_promotion], promoted_root),
-        promoted_root,
-    )
-    malformed_prior = ledger_row(row, "prior", "malformed", parent)
-    faults += expect_fault("ledger malformed prior row", check_ledger_text, render_ledger([malformed_prior, reset_full]))
-    wrong_next_parent = ledger_row(row, "next", "HEAD", commit_d)
-    faults += expect_fault(
-        "ledger wrong next parent",
-        check_ledger_text,
-        render_ledger([reset_full, wrong_next_parent], promoted_root),
-        promoted_root,
-    )
-    wrong_full_parent = ledger_row(row, "next", commit_d, commit_e)
-    bad_full_rows = [
-        reset_full,
-        wrong_full_parent,
-        ledger_row(row, "last", commit_e, commit_d),
-    ]
-    faults += expect_fault(
-        "ledger multi-full-row parent",
-        check_ledger_text,
-        render_ledger(bad_full_rows, promoted_root),
-        promoted_root,
-    )
-    empty_prior = ledger_row(row, "", commit_c, parent)
-    faults += expect_fault("ledger empty prior tier", check_ledger_text, render_ledger([empty_prior, reset_full]))
 
     # Policy mutations are synthetic dictionaries; no protected source or live
     # evidence file is changed.
