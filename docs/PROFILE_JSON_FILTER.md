@@ -10,14 +10,16 @@
   50/50 instruction split, not a wall-clock phase attribution.
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
   driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
-  generation cost driver. Both remain unproven causes.
+  generation cost driver. H1 is closed as refuted as tested for the bounded
+  K47 literal-matching attempt. H2 remains open/unproven.
 - Falsifier: a parity mismatch, non-quiet host, missing required instrument
   output, unreadable Callgrind annotation, unreproducible repeated counts, or an
   inconsistent measurement falsifies the affected claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
   parity, or fails the immediate-parent self-compile check.
-- Next decision: keep T-W3 `not met`. Evaluate at most the two bounded candidates
-  below only under a separate approved charter; this record implements neither.
+- Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
+  H2 is the next bounded candidate under a separate approved charter. This
+  record authorizes no implementation and marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -473,13 +475,133 @@ At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed
 ## Hypotheses
 H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a strict child-below-parent self-compile failure.
 H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or the immediate-parent self-compile assertion fails.
-Both hypotheses remain unproven causes. The measurements above do not assign wall time to those phases.
+H1 status: closed as refuted as tested for the bounded K47 literal-matching
+attempt; the result is recorded below. H2 remains open/unproven. The
+measurements above do not assign wall time to those phases.
+
+## H1 bounded attempt result
+
+### Scratch evidence and conditions
+
+The bounded attempt used the retained scratch evidence at
+`/tmp/tw3-h1-evidence.Zq7Kj2`: `COMMANDS.md`, `results.tsv`, raw
+`parent.md` / `v16.md` / `vstate.md` / `v4.md` / `vfallback.md` / `vi32.md`,
+logs, `parity.log`, Callgrind files/annotations/`callgrind.log`,
+`interleaved-parent-v16.md`, and `interleaved-conditions.log`. This is an
+ephemeral scratch path. The record uses the numbers, commands, conditions, and
+instrument limits recorded here; the scratch path does not need to remain live.
+
+Each variant used a scratch copy of `current/` with K47-only source changes and
+the parent-seed compiler per `COMMANDS.md`.
+
+| variant | K47-only change |
+|---|---|
+| `v16` | 16-lane K47 unroll; block counts and back-edge stride are 16. |
+| `vstate` | Carried derived pointers `i+k`, `lit+k`, and `p+(i+k)` through the loop and updated them on the back edge. |
+| `v4` | 4-lane K47 unroll; block counts and back-edge stride are 4. |
+| `vfallback` | Generic-emission fallback with the K47 recognizer result replaced by `0`. |
+| `vi32` | K47 literal/input loads used `uload8.i32`; literal zero used `iconst.i32`. |
+
+With `EVIDENCE=/tmp/tw3-h1-evidence.Zq7Kj2`, `VARIANT` set to each tested name,
+and `ASM` set to the release assembler, the command pattern was:
+
+```sh
+"$EVIDENCE/parent-compiler" -I "$EVIDENCE/VARIANT/lib" -I stdlib/lib -I collections/lib -I arcs/prereqs/lib current/src/compiler.talma > "$EVIDENCE/VARIANT-compiler.clif"
+"$ASM" "$EVIDENCE/VARIANT-compiler.clif" "$EVIDENCE/VARIANT-compiler.o"
+cc -o "$EVIDENCE/VARIANT-compiler" "$EVIDENCE/VARIANT-compiler.o"
+bash benchmarks/workloads/run.sh --seed "$EVIDENCE/VARIANT-compiler.clif" --workload json_filter --out "$EVIDENCE/VARIANT.md"
+```
+
+Runner conditions were hakim-linux, AMD Ryzen 9 9950X3D 16-Core Processor,
+32 cores, Linux 7.3.8-378.current, Solus 4.9 Serenity, gcc 15.2.1, rustc 1.99.1,
+and Python 3.14.11. Each runner used one warm-up and N=9 timed trials, a quiet
+check at start, and `time.perf_counter` around the process lifecycle with a
+blocking wait. Run `RLIMIT_AS` was 32 GB (`32000000000` bytes); compile
+`RLIMIT_AS` was 4 GB (`4000000000` bytes); process caps were 60 s CPU and wall.
+
+Before timing, raw stdout was captured and compared with `cmp`. Talma versus
+C-O0, C-O2, and Rust returned `cmp=0` at 100000, 400000, and 1600000; parent
+versus each variant also returned `cmp=0` at all three sizes. `parity.log`
+ends with `PARITY_ALL parent-and-variants cmp=0`.
+
+`interleaved-conditions.log` is the raw source for the interleaved diagnostic
+control's post-run load, CPU scaling, and frequency conditions. The recorded
+numbers and conditions are used in this document.
+
+### Runner wall medians
+
+Times are seconds. Median and population variance use the nine timed trials
+after one warm-up. Values and parity are from `results.tsv`, derived from the
+raw runner records. These are runner measurements with C/Rust peers, not final
+tier acceptance records. For variant rows, parity includes parent-vs-variant
+stdout; for parent rows, parity is Talma versus the C/Rust peers.
+
+| size | variant | median (s) | population variance (s^2) | parity |
+|---:|---|---:|---:|---|
+| 100000 | parent | 0.006362 | 9.129e-08 | `cmp=0` |
+| 100000 | `v16` | 0.006456 | 2.658e-08 | `cmp=0` |
+| 100000 | `vstate` | 0.006819 | 3.664e-08 | `cmp=0` |
+| 100000 | `v4` | 0.006831 | 2.444e-08 | `cmp=0` |
+| 100000 | `vfallback` | 0.007775 | 1.632e-07 | `cmp=0` |
+| 100000 | `vi32` | 0.006702 | 2.252e-08 | `cmp=0` |
+| 400000 | parent | 0.024751 | 6.411e-08 | `cmp=0` |
+| 400000 | `v16` | 0.024764 | 6.958e-08 | `cmp=0` |
+| 400000 | `vstate` | 0.024585 | 5.060e-08 | `cmp=0` |
+| 400000 | `v4` | 0.026348 | 2.536e-07 | `cmp=0` |
+| 400000 | `vfallback` | 0.029929 | 8.028e-07 | `cmp=0` |
+| 400000 | `vi32` | 0.024492 | 2.383e-07 | `cmp=0` |
+| 1600000 | parent | 0.097703 | 2.942e-07 | `cmp=0` |
+| 1600000 | `v16` | 0.096978 | 1.217e-06 | `cmp=0` |
+| 1600000 | `vstate` | 0.098392 | 5.197e-07 | `cmp=0` |
+| 1600000 | `v4` | 0.102791 | 1.121e-06 | `cmp=0` |
+| 1600000 | `vfallback` | 0.116083 | 9.733e-07 | `cmp=0` |
+| 1600000 | `vi32` | 0.097756 | 1.087e-06 | `cmp=0` |
+
+### Callgrind parent and v16
+
+Parent and `v16` each ran once under Valgrind at 100000, 400000, and 1600000
+with a 120 s wall cap and `RLIMIT_AS=32000000000` bytes, matching the profile
+record's Callgrind cap. The table copies `PROGRAM TOTALS`, `jExpect`, and `jRec`
+from the retained annotations and `callgrind.log`.
+
+| size | implementation | total `Ir` | `jExpect` `Ir` | `jRec` `Ir` | parity |
+|---:|---|---:|---:|---:|---|
+| 100000 | parent | 162,483,763 | 32,600,016 | 12,509,200 | `cmp=0` |
+| 100000 | `v16` | 161,683,759 | 31,800,016 | 12,509,200 | `cmp=0` |
+| 400000 | parent | 661,220,797 | 130,400,016 | 50,036,800 | `cmp=0` |
+| 400000 | `v16` | 658,020,793 | 127,200,016 | 50,036,800 | `cmp=0` |
+| 1600000 | parent | 2,672,368,799 | 521,600,016 | 200,147,200 | `cmp=0` |
+| 1600000 | `v16` | 2,659,568,809 | 508,800,016 | 200,147,200 | `cmp=0` |
+
+Relative to parent, `v16` decreases `jExpect` by 800,000 / 3,200,000 /
+12,800,000 `Ir` at 100000 / 400000 / 1600000; `jRec` is unchanged at each size.
+Callgrind stdout parity is `cmp=0` at each size. Dynamic `Ir` under Valgrind
+instrumentation includes process startup and is not production hardware cycles;
+Callgrind wall time is instrumentation overhead, not a production performance
+trial.
+
+### Falsifier result
+
+Falsifier result: `v16` lowers `jExpect` `Ir` at every size but shows no
+consistent three-size wall-median improvement: 1.48% higher at 100000, 0.05%
+higher at 400000, and 0.74% lower at 1600000 within trial spread. The
+interleaved diagnostic control did not use the runner's quiet-check acceptance
+path and was mixed across sizes. Its post-run raw `interleaved-conditions.log`
+recorded load average 1.55/1.57/1.56, CPU scaling 43%, and
+`cpu0 scaling_cur_freq: 4324770` (4.324770 GHz). H1 is **closed as refuted as
+tested for the bounded K47 literal-matching attempt**; this is not a claim that
+every possible H1 mechanism is impossible. AST-level static-literal
+specialization is a separate optimization-layer item and is not authorized by
+this record.
 
 ## Falsifier
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own bounded increment.
 
 ## Concrete next decision
-Keep T-W3 not met. For the later T-W3 attempt, evaluate at most the following two bounded candidates, only under a separate approved charter; this record implements neither.
-1. Parse/filter literal cursor: reduce the `jExpect`/`jRec` literal-matching path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the size of the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and Callgrind/perf counts against the immediate parent. Falsifier: no matched median reduction, parity failure, or self-compile assertion failure.
-2. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: the same output-parity and immediate-parent self-compile requirements. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
-If neither candidate receives a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
+Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
+literal-matching attempt. H2 remains the next bounded candidate, only under a
+separate approved charter. This record authorizes no implementation and marks
+no target met. No timing threshold or CI timing assertion is added.
+
+1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
+If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
