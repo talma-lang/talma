@@ -7,7 +7,8 @@
 - This is an ad hoc profile outside `tests/check.sh`, CI, and the tier compiler benchmark row. The tier remains source-and-seed identical to its parent and runs no compiler benchmark.
 - T-W3 remains not met. The preserved old record (`0.140291 s`, `1.98x` C-O2, `2.81x` Rust) is not a current-main measurement and is not used as a baseline or comparison.
 - Successful scratch directory: `/tmp/talma-json-filter-profile-89taz5ah`. It was removed after the run. Profile wall time: 18.666380673 s; Callgrind run wall total: 9.055163450 s; Callgrind annotation wall total: 0.150191195 s.
-- Two bounded setup retries were rejected by the record runner before a complete profile. Attempt 1 stopped at perf-count parsing because this host prints dot thousands separators; attempt 2 stopped because `callgrind_annotate --threshold=0` emits no function rows. Their partial outputs are not used below. Each setup attempt ran its own denied `perf record` probe once; the successful attempt ran its probe once. No `sysctl`, `sudo`, or host-permission change was made.
+- Probe history: exactly two rejected setup attempts plus one successful attempt, three denied `perf record` executions total. Setup attempt 1 ran one denied execution and was rejected for dot-formatted perf-count parsing. Setup attempt 2 ran one denied execution and was rejected because `callgrind_annotate --threshold=0` emitted no function rows. The successful attempt ran one denied execution. All three executions were denied; no fourth execution or further probe is permitted, and no further probe will be run.
+- Implementer disclosure: no partial probe output was used as profile data, and no `sysctl`, `sudo`, or host-permission change was made. Raw logs for rejected setup attempts 1 and 2 are not retained. The no-effect claim for those two probes rests on this implementer disclosure and is not independently verified from retained raw logs. This missing-log case is not a passed arm or an independently verified check. Falsifier: any successful probe or any use of probe output rejects the PR.
 
 ## Host conditions and caps
 
@@ -30,7 +31,7 @@
 | CPU max MHz (lscpu) | `5756,4521` |
 | CPU min MHz (lscpu) | `624,1940` |
 | /proc/cpuinfo cpu MHz | 5399.335, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 5387.569, 624.194, 5452.228, 5298.538, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 624.194, 5388.443, 624.194, 624.194, 5402.632, 5379.749, 5402.705, 5391.443, 5516.948, 5302.962, 5399.215, 624.194 |
-| quiet-host check | Passed on attempt 1: `busy=[]`, 4 process rows; own ancestry skipped; no unrelated process above 5% CPU. |
+| quiet-host check | Quiet-check loop iteration 1 inside the successful runner: `passed: true`, `busy: []`, 4 process rows; own ancestry skipped; no unrelated process above 5% CPU. This is not setup attempt 1. |
 | compile cap | `RLIMIT_AS=4000000000` bytes; 60 s CPU and wall watchdog for build processes. |
 | normal run cap | `RLIMIT_AS=32000000000` bytes; `RLIMIT_CPU=60` and 60 s wall watchdog. |
 | Callgrind cap | `RLIMIT_AS=32000000000` bytes and 120 s wall cap per run; no 60 s CPU cap on Callgrind. |
@@ -38,6 +39,8 @@
 | perf protocol | One warm-up followed by N=5 measured `perf stat` runs per implementation at size 1600000. |
 | RSS protocol | One separate `os.fork`/`os.wait4` pass per implementation at size 1600000. |
 | interposer protocol | One `LD_PRELOAD` libc malloc/free pass on Talma at size 1600000. |
+
+The retained quiet-check result is `passed: true`, `busy: []`, four process rows, and own ancestry skipped. Here, "attempt: 1" in the quiet-check result means "quiet-check loop iteration 1", the first iteration of the quiet-check loop inside the successful runner; it is distinct from "setup attempt 1." No raw `ps` stdout, timestamp, or separate session id was retained.
 
 ## Build and output parity
 
@@ -151,7 +154,7 @@ The host formats integer counts with dot thousands separators; the runner remove
 
 Command: `perf record -g -o /tmp/talma-json-filter-profile-89taz5ah/perf.data -- /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000`
 
-Return code: `255`; `perf_event_paranoid=2`; output file exists: `true`; output size: `0` bytes; wall: 0.024289233 s. This is a host constraint, not a passed arm. No further `perf record` variant was attempted in the successful profile.
+Return code: `255`; `perf_event_paranoid=2`; output file exists: `true`; output size: `0` bytes; wall: 0.024289233 s. This is the successful attempt's denied result and a host constraint, not a passed arm. The exact stderr text is retained in this Markdown record. No separate raw probe log or `perf.data` output file is retained after scratch cleanup; no independent raw-log verification is claimed. No further `perf record` variant was attempted in the successful profile, and no further probe will be run.
 
 Exact stderr:
 
