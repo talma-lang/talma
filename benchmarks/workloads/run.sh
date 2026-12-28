@@ -4,8 +4,8 @@
 # Default: build the current compiler from the seed, build C -O0/-O2 and
 # Rust -O peers, generate deterministic inputs, check output equality with
 # cmp, run one warm-up and N=9 timed runs with python3 time.perf_counter,
-# run a separate peak-RSS pass with os.fork/os.wait4 ru_maxrss, and write
-# benchmarks/workloads/RESULTS.md (or --out <path>).
+# run a separate peak-RSS pass with os.fork/os.wait4 ru_maxrss, and write the
+# workloads section of BENCHMARKS.md (or --out <path>).
 #
 # --check: no timing, no quiet-machine requirement, no record write. Builds
 # the compiler, compiles each selected workload for Talma, C -O0, C -O2, and
@@ -35,6 +35,9 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(os.environ["TALMA_WORKLOAD_ROOT"]).resolve()
+sys.path.insert(0, str(ROOT / "benchmarks"))
+from summary import write_section
+
 ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
 RUN_CAP = 32_000_000_000
 COMPILE_CAP = 4_000_000_000
@@ -326,8 +329,10 @@ def measure_times(cmd):
         timed_once(cmd)
     times = [timed_once(cmd) for _ in range(N)]
     return {
+        "times": times,
         "min": min(times),
         "median": statistics.median(times),
+        "max": max(times),
         "variance": statistics.pvariance(times),
     }
 
@@ -356,7 +361,7 @@ def parse_args(argv):
         description="Talma tool-shaped pre-tool benchmark runner",
     )
     parser.add_argument("--seed", default=str(ROOT / "current" / "frozen.clif"))
-    parser.add_argument("--out", default=str(ROOT / "benchmarks" / "workloads" / "RESULTS.md"))
+    parser.add_argument("--out", default=str(ROOT / "BENCHMARKS.md"))
     parser.add_argument("--workloads-root", default=str(ROOT / "benchmarks" / "workloads"))
     parser.add_argument("--workload", action="append", default=None)
     parser.add_argument("--check", action="store_true")
@@ -468,12 +473,8 @@ def run_full(args, seed, wroot, names, out, scratch):
     proc = run_capped(["gcc", "-O2", "-o", noop, noop_c])
     if proc.returncode != 0:
         raise BenchError("gcc empty-process fixture build failed")
-    floor_times = []
-    for _ in range(WARMUP):
-        timed_once([noop])
-    for _ in range(N):
-        floor_times.append(timed_once([noop]))
-    floor = min(floor_times)
+    floor_stats = measure_times([noop])
+    floor = floor_stats["min"]
 
     try:
         compiler = build_compiler(seed, scratch, "child_compiler")
@@ -521,7 +522,7 @@ def run_full(args, seed, wroot, names, out, scratch):
 
     lines = []
     add = lines.append
-    add("# Tool-shaped benchmark workloads")
+    add("## Workloads")
     add("")
     add("## At a glance")
     add("")
@@ -561,7 +562,7 @@ def run_full(args, seed, wroot, names, out, scratch):
     add(f"| python | {meta['python']} |")
     add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
     add("| compiler build | `talma_assembler <seed> child.o; cc -o child_compiler child.o` |")
-    add(f"| best-of | N={N} |")
+    add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
     add("| C flags | `-O0`, `-O2` |")
     add("| Rust flags | `-O` |")
@@ -593,16 +594,16 @@ def run_full(args, seed, wroot, names, out, scratch):
     add("## Results per workload")
     add("")
     add(
-        "Times are in seconds. Each cell reports the minimum, median, and population "
-        "variance (`statistics.pvariance`, dividing by 9) over the N=9 timed runs for "
-        "that workload, size, and implementation. Ratio columns use medians."
+        "Times are in seconds. Each cell reports the minimum, median, maximum, and "
+        "population variance (`statistics.pvariance`, dividing by 9) over the N=9 timed "
+        "runs for that workload, size, and implementation. Ratio columns use medians."
     )
     add("")
     for name in names:
         add(f"### {name}")
         add("")
-        add("| size | Talma min | Talma med | Talma var | C-O0 min | C-O0 med | C-O0 var | C-O2 min | C-O2 med | C-O2 var | Rust min | Rust med | Rust var | T/C-O0 | T/C-O2 | T/Rust |")
-        add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
+        add("| size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 min | C-O2 med | C-O2 max | C-O2 var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 | T/Rust |")
+        add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
         for size in SIZES[name]:
             r = results[name][size]
             t = r["talma"]
@@ -610,10 +611,10 @@ def run_full(args, seed, wroot, names, out, scratch):
             c2 = r["c2"]
             rs = r["rust"]
             add(
-                f"| {size} | {t['min']:.6f} | {t['median']:.6f} | {t['variance']:.3e} | "
-                f"{c0['min']:.6f} | {c0['median']:.6f} | {c0['variance']:.3e} | "
-                f"{c2['min']:.6f} | {c2['median']:.6f} | {c2['variance']:.3e} | "
-                f"{rs['min']:.6f} | {rs['median']:.6f} | {rs['variance']:.3e} | "
+                f"| {size} | {t['min']:.6f} | {t['median']:.6f} | {t['max']:.6f} | {t['variance']:.3e} | "
+                f"{c0['min']:.6f} | {c0['median']:.6f} | {c0['max']:.6f} | {c0['variance']:.3e} | "
+                f"{c2['min']:.6f} | {c2['median']:.6f} | {c2['max']:.6f} | {c2['variance']:.3e} | "
+                f"{rs['min']:.6f} | {rs['median']:.6f} | {rs['max']:.6f} | {rs['variance']:.3e} | "
                 f"{t['median']/c0['median']:.2f}x | {t['median']/c2['median']:.2f}x | "
                 f"{t['median']/rs['median']:.2f}x |"
             )
@@ -622,6 +623,30 @@ def run_full(args, seed, wroot, names, out, scratch):
             f"{size}: `{equality[name][size]}`" for size in SIZES[name]
         ))
         add("")
+    add("## Timed trials")
+    add("")
+    add(
+        "Each row lists the nine timed process-lifecycle trials after one warm-up, "
+        "followed by minimum, median, maximum, and population variance. The control "
+        "row is the empty C process used for the instrument floor."
+    )
+    add("")
+    add("| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |")
+    add("|---|---:|---|---|---:|---:|---:|---:|")
+
+    def add_trial(label, size, implementation, stats):
+        trials = ", ".join(f"{value:.6f}" for value in stats["times"])
+        add(
+            f"| {label} | {size} | {implementation} | {trials} | {stats['min']:.6f} | "
+            f"{stats['median']:.6f} | {stats['max']:.6f} | {stats['variance']:.3e} |"
+        )
+
+    add_trial("empty-process floor", "control", "control", floor_stats)
+    for name in names:
+        for size in SIZES[name]:
+            for implementation in ("talma", "c0", "c2", "rust"):
+                add_trial(name, size, implementation, results[name][size][implementation])
+    add("")
     add("## Scaling")
     add("")
     add(
@@ -781,10 +806,7 @@ def run_full(args, seed, wroot, names, out, scratch):
     )
     add("")
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(tmp, out)
+    write_section(out, "workloads", "\n".join(lines) + "\n")
     print(f"wrote {display(out)}")
 
 

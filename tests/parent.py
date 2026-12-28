@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Immediate-parent fixed point, identity, and output-parity checks."""
+"""Immediate-parent fixed point, identity, benchmarking, and output-parity checks."""
 
 from __future__ import annotations
 
-import hashlib
 import io
 import os
 from pathlib import Path
@@ -15,18 +14,33 @@ import tarfile
 import tempfile
 
 from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
-from structural import StructuralError, check_ledger, ledger_rows
+from structural import StructuralError, check_ledger_text, ledger_rows
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-parent-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
+
+WORKLOAD_SIZES = {
+    "literal_search": (16_000_000, 64_000_000, 256_000_000),
+    "dir_walk": (1024, 4096, 16384),
+    "json_filter": (100_000, 400_000, 1_600_000),
+    "expr_interp": (500_000, 2_000_000, 8_000_000),
+    "sort_map": (200_000, 800_000, 3_200_000),
+}
 
 
 class ParentError(RuntimeError):
     pass
 
 
-def git(args: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["git", *args], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+class NonAncestorError(ParentError):
+    pass
+
+
+def git(args: list[str], *, cwd: Path = ROOT, input_data: bytes | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, input=input_data, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=90,
+    )
 
 
 def main_ref() -> str:
@@ -38,22 +52,29 @@ def main_ref() -> str:
 
 
 def parent_from_ledger() -> str:
-    rows = ledger_rows((ROOT / "TIERS.md").read_text(encoding="utf-8"))
-    if len(rows) != 1 or len(rows[0]) != 8:
-        raise ParentError("ledger reset row is missing")
-    return rows[0][2]
+    text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
+    rows = ledger_rows(text)
+    row = check_ledger_text(text)
+    if row not in rows:
+        raise ParentError("ledger current row was not retained by the parser")
+    return row[2]
 
 
 def check_parent_commit(parent: str, ref: str) -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", parent):
         raise ParentError("parent is not a full commit id")
     proc = git(["merge-base", "--is-ancestor", parent, ref])
-    if proc.returncode != 0:
-        raise ParentError(f"parent {parent} is not an ancestor of {ref}")
+    if proc.returncode == 0:
+        return
+    if proc.returncode == 1:
+        raise NonAncestorError(f"parent {parent} is not an ancestor of {ref}")
+    raise ParentError(f"git merge-base failed for {parent} and {ref}: {proc.stderr.decode('utf-8', 'replace')[:200]}")
 
 
 def materialize_parent(parent: str) -> Path:
     destination = SCRATCH / "parent-current"
+    if destination.exists():
+        shutil.rmtree(destination)
     destination.mkdir()
     proc = git(["archive", parent, "current"])
     if proc.returncode != 0:
@@ -91,6 +112,10 @@ def identity(parent: Path, child: Path) -> bool:
     return all(a.read_bytes() == (child / a.relative_to(parent)).read_bytes() for a in parent_files)
 
 
+def benchmark_path(parent: Path, child: Path) -> str:
+    return "identity" if identity(parent, child) else "immediate-parent"
+
+
 def fixed_point_matches(a: bytes, b: bytes, c: bytes, seed: bytes) -> bool:
     return a == b == c == seed
 
@@ -105,108 +130,261 @@ def check_fixed_point(parent: Path, child: Path, parent_compiler: Path, child_co
     seed = (child / "frozen.clif").read_bytes()
     if not fixed_point_matches(a.read_bytes(), b.read_bytes(), c.read_bytes(), seed):
         raise ParentError("fixed point does not satisfy clif_A == clif_B == clif_C == current/frozen.clif")
+    print(f"parent fixed point: clif_A == clif_B == clif_C == current/frozen.clif; sha256={digest(seed)}")
+
+    # Execute a compiler built from a mutated scratch seed. A build failure or a
+    # non-fixed-point result rejects the mutation; an accepted fixed point fails.
     changed = SCRATCH / "fixed-point-fault.clif"
     changed.write_bytes(seed + b"\n")
-    if fixed_point_matches(a.read_bytes(), b.read_bytes(), changed.read_bytes(), seed):
-        raise ParentError("fixed-point fault arm was accepted")
-    print("parent fixed point: clif_A == clif_B == clif_C == current/frozen.clif; fault arm ok")
+    fault_output = SCRATCH / "fixed-point-fault-output.clif"
+    detail = ""
+    try:
+        fault_compiler = build_compiler(changed, "fixed-point-fault-compiler")
+        self_emit(fault_compiler, child / "src" / "compiler.talma", child / "lib", fault_output)
+    except (BehaviorError, ParentError, OSError, subprocess.SubprocessError) as exc:
+        rejected = True
+        detail = f" during build/run: {exc}"
+    else:
+        rejected = fault_output.read_bytes() != changed.read_bytes()
+        detail = (
+            f" output sha256={digest(fault_output.read_bytes())}"
+            f" seed sha256={digest(changed.read_bytes())}"
+        )
+    if not rejected:
+        raise ParentError("mutated scratch fixed-point seed was accepted")
+    print("parent fixed-point fault: mutated scratch seed rejected" + detail)
     return 1
 
 
-def compile_pair(source: Path, tag: str, parent_compiler: Path, child_compiler: Path, parent_lib: Path) -> tuple[Path, Path]:
-    parent_clif, _ = compile_source(source, f"{tag}-parent", compiler=parent_compiler, lib=parent_lib, link=False)
-    child_clif, _ = compile_source(source, f"{tag}-child", compiler=child_compiler, lib=ROOT / "current" / "lib", link=False)
+def compile_pair(source: Path, tag: str, parent_compiler: Path, child_compiler: Path, parent_lib: Path, child_lib: Path | None = None) -> tuple[Path, Path, Path, Path]:
+    child_lib = child_lib or ROOT / "current" / "lib"
+    parent_clif, parent_bin = compile_source(source, f"{tag}-parent", compiler=parent_compiler, lib=parent_lib, link=True)
+    child_clif, child_bin = compile_source(source, f"{tag}-child", compiler=child_compiler, lib=child_lib, link=True)
+    assert parent_bin is not None and child_bin is not None
     if parent_clif.read_bytes() != child_clif.read_bytes():
         raise ParentError(f"parent/child CLIF parity failed for {source.name}")
-    return parent_clif, child_clif
+    return parent_clif, parent_bin, child_clif, child_bin
+
+
+def require_same_output(parent_run: subprocess.CompletedProcess[bytes], child_run: subprocess.CompletedProcess[bytes], label: str) -> None:
+    require_ok(parent_run, f"run parent {label}")
+    require_ok(child_run, f"run child {label}")
+    if (parent_run.returncode, parent_run.stdout, parent_run.stderr) != (child_run.returncode, child_run.stdout, child_run.stderr):
+        raise ParentError(f"parent/child output parity failed for {label}")
+
+
+def write_tree(root_dir: Path, nfiles: int) -> None:
+    """Generate the same deterministic directory-walk input as the runner."""
+    root_dir.mkdir(parents=True, exist_ok=True)
+    for i in range(nfiles):
+        p = root_dir / f"a{i % 3}" / f"b{(i // 3) % 4}" / f"c{(i // 12) % 2}"
+        p.mkdir(parents=True, exist_ok=True)
+        size = 1 + ((i * 37 + 11) % 97)
+        data = bytes((((j * 37) + 11) & 255) for j in range(size))
+        (p / f"f{i:05d}.bin").write_bytes(data)
+
+
+def workload_args(name: str, size: int, tree_paths: dict[int, Path]) -> list[str]:
+    return [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
 
 
 def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Path) -> int:
-    faults = 0
-    compile_pair(FIXTURES / "k14_select_probe.talma", "parity-select", parent_compiler, child_compiler, parent / "lib")
-    faults += 1
+    probe = FIXTURES / "k14_select_probe.talma"
+    _, parent_bin, _, child_bin = compile_pair(probe, "parity-select", parent_compiler, child_compiler, parent / "lib")
+    parent_run = run_binary(parent_bin)
+    child_run = run_binary(child_bin)
+    require_same_output(parent_run, child_run, "fixed probe")
+    print(f"parent output parity: fixed probe sha256={digest(parent_run.stdout)}")
 
+    literal_reference = None
+    for name, sizes in WORKLOAD_SIZES.items():
+        source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
+        tree_paths = {}
+        if name == "dir_walk":
+            for size in sizes:
+                tree = SCRATCH / f"parity-tree-{size}"
+                write_tree(tree, size)
+                tree_paths[size] = tree
+        for size in sizes:
+            tag = f"parity-{name}-{size}"
+            _, parent_bin, _, child_bin = compile_pair(source, tag, parent_compiler, child_compiler, parent / "lib")
+            args = workload_args(name, size, tree_paths)
+            parent_run = run_binary(parent_bin, args)
+            child_run = run_binary(child_bin, args)
+            require_same_output(parent_run, child_run, f"{name} size {size}")
+            print(f"parent output parity: {name} size={size} sha256={digest(parent_run.stdout)}")
+            if name == "literal_search" and size == sizes[0]:
+                literal_reference = child_run.stdout
+
+    # The mutation must compile, link, and execute with a different stdout. A
+    # compile failure is not counted as proof of an output-mutation fault arm.
     workload = ROOT / "benchmarks" / "workloads" / "literal_search" / "literal_search.talma"
-    parent_clif, child_clif = compile_pair(workload, "parity-workload", parent_compiler, child_compiler, parent / "lib")
-    parent_obj = SCRATCH / "parity-workload-parent.o"
-    child_obj = SCRATCH / "parity-workload-child.o"
-    require_ok(run_command([str(ASM), str(parent_clif), str(parent_obj)]), "assemble parent workload")
-    require_ok(run_command([str(ASM), str(child_clif), str(child_obj)]), "assemble child workload")
-    parent_bin = SCRATCH / "parity-workload-parent"
-    child_bin = SCRATCH / "parity-workload-child"
-    require_ok(run_command(["cc", "-o", str(parent_bin), str(parent_obj)]), "link parent workload")
-    require_ok(run_command(["cc", "-o", str(child_bin), str(child_obj)]), "link child workload")
-    parent_run = run_binary(parent_bin, ["1024"])
-    child_run = run_binary(child_bin, ["1024"])
-    require_ok(parent_run, "run parent workload")
-    require_ok(child_run, "run child workload")
-    if parent_run.stdout != child_run.stdout or parent_run.returncode != child_run.returncode:
-        raise ParentError("parent/child workload output parity failed")
-    faults += 1
-
     fault_source = SCRATCH / "literal_search.fault.talma"
     data = workload.read_bytes()
     changed = data.replace(b"(storeI8 110 (iadd buf p))", b"(storeI8 111 (iadd buf p))", 1)
     if changed == data:
         raise ParentError("parity fault mutation matched nothing")
     fault_source.write_bytes(changed)
-    fault_clif, fault_bin = compile_source(fault_source, "parity-workload-fault", compiler=child_compiler, link=True)
+    _, fault_bin = compile_source(fault_source, "parity-workload-fault", compiler=child_compiler, link=True)
     assert fault_bin is not None
-    fault_run = run_binary(fault_bin, ["1024"])
-    if fault_run.returncode == 0 and fault_run.stdout == child_run.stdout:
-        raise ParentError("workload parity fault was accepted")
-    faults += 1
-    print("parent output parity: fixed probe and workload positive/fault arms ok")
-    return faults
-
-
-def check_identity_fault(parent: Path, child: Path) -> int:
-    parent_copy = SCRATCH / "identity-parent"
-    child_copy = SCRATCH / "identity-child"
-    shutil.copytree(parent, parent_copy)
-    shutil.copytree(child, child_copy)
-    source = child_copy / "src" / "compiler.talma"
-    source.write_bytes(source.read_bytes() + b"\n")
-    if identity(parent_copy, child_copy):
-        raise ParentError("identity fault arm was accepted")
+    size = WORKLOAD_SIZES["literal_search"][0]
+    fault_run = run_binary(fault_bin, [str(size)])
+    require_ok(fault_run, "run mutated workload")
+    if literal_reference is None or fault_run.stdout == literal_reference:
+        raise ParentError("workload output mutation did not change stdout")
+    print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
     return 1
 
 
+def check_identity_fault(parent: Path, child: Path) -> int:
+    faults = 0
+    for kind in ("source", "seed"):
+        parent_copy = SCRATCH / f"identity-{kind}-parent"
+        child_copy = SCRATCH / f"identity-{kind}-child"
+        shutil.copytree(parent, parent_copy)
+        shutil.copytree(child, child_copy)
+        if kind == "source":
+            path = child_copy / "src" / "compiler.talma"
+        else:
+            path = child_copy / "frozen.clif"
+        path.write_bytes(path.read_bytes() + b"\n")
+        if identity(parent_copy, child_copy):
+            raise ParentError(f"identity fault arm accepted for mutated {kind}")
+        if benchmark_path(parent_copy, child_copy) != "immediate-parent":
+            raise ParentError(f"mutated {kind} did not select the immediate-parent benchmark path")
+        print(f"parent identity fault: mutated {kind} selects immediate-parent benchmark path")
+        faults += 1
+    return faults
+
+
 def check_parent_fault(ref: str) -> int:
+    # An empty tree and fixed commit metadata make this object independent of
+    # HEAD on both the PR branch and post-merge main. It has no parents and is
+    # therefore a real non-ancestor, not a malformed object or a HEAD alias.
+    tree_proc = git(["mktree"], input_data=b"")
+    if tree_proc.returncode != 0:
+        raise ParentError("could not create the scratch empty tree")
+    env = os.environ.copy()
+    env.update({
+        "GIT_AUTHOR_NAME": "Talma gate",
+        "GIT_AUTHOR_EMAIL": "talma-gate@example.invalid",
+        "GIT_COMMITTER_NAME": "Talma gate",
+        "GIT_COMMITTER_EMAIL": "talma-gate@example.invalid",
+        "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
+        "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
+    })
+    commit_proc = git(
+        ["commit-tree", tree_proc.stdout.decode().strip()],
+        input_data=b"talma gate deterministic non-ancestor fault\n", env=env,
+    )
+    if commit_proc.returncode != 0:
+        raise ParentError("could not create the scratch non-ancestor commit")
+    nonancestor = commit_proc.stdout.decode().strip()
+    scratch_ref = SCRATCH / "non-ancestor.ref"
+    scratch_ref.write_text(nonancestor + "\n", encoding="utf-8")
     try:
-        check_parent_commit("HEAD", ref)
-    except ParentError:
+        check_parent_commit(nonancestor, ref)
+    except NonAncestorError:
+        print(f"parent ancestry fault: git merge-base --is-ancestor {nonancestor} {ref}; scratch ref={scratch_ref}")
         return 1
     raise ParentError("parent commit fault arm was accepted")
 
 
-def check_benchmark(parent: Path, child: Path, same: bool) -> None:
-    if same:
-        print("compiler benchmark: source and seed are identical to the parent; no benchmark run")
-        return
-    output = SCRATCH / "compiler-benchmark.md"
-    proc = run_command([
-        "bash", str(ROOT / "benchmarks" / "compiler" / "run.sh"),
+def benchmark_command(parent: Path, child: Path, output: Path, runner: Path | None = None) -> list[str]:
+    command = [str(runner)] if runner is not None else ["bash", str(ROOT / "benchmarks" / "compiler" / "run.sh")]
+    return command + [
         "--seed", str(child / "frozen.clif"),
         "--src", str(child / "src" / "compiler.talma"),
         "--lib", str(child / "lib"),
         "--parent-seed", str(parent / "frozen.clif"),
+        "--parent-src", str(parent / "src" / "compiler.talma"),
+        "--parent-lib", str(parent / "lib"),
         "--out", str(output),
-    ])
+    ]
+
+
+def check_benchmark(parent: Path, child: Path, same: bool | None = None, runner: Path | None = None) -> tuple[float, float] | None:
+    if same is None:
+        same = benchmark_path(parent, child) == "identity"
+    if same and runner is None:
+        print("compiler benchmark: source and seed are identical to the parent; no benchmark run")
+        return None
+    output = SCRATCH / "compiler-benchmark.md" if runner is not None else ROOT / "BENCHMARKS.md"
+    proc = run_command(benchmark_command(parent, child, output, runner))
     require_ok(proc, "immediate-parent compiler benchmark")
     text = output.read_text(encoding="utf-8")
-    match = re.search(r"^\| self-compile median wall time \(s\) \| ([0-9.]+) \| ([0-9.]+) \|", text, re.M)
-    if not match:
-        raise ParentError("benchmark result has no self-compile median row")
-    parent_time, child_time = (float(value) for value in match.groups())
+    matches = re.findall(r"^\| self-compile median wall time \(s\) \| ([0-9.]+) \| ([0-9.]+) \|", text, re.M)
+    if not matches:
+        raise ParentError("benchmark result has no parent/child self-compile median row")
+    parent_time, child_time = (float(value) for value in matches[-1])
     if not child_time < parent_time:
         raise ParentError(f"strict child-below-parent failed: parent={parent_time} child={child_time}")
-    shutil.copyfile(output, ROOT / "benchmarks" / "compiler" / "RESULTS.md")
     print(f"compiler benchmark: strict child-below-parent ok ({parent_time} -> {child_time})")
+    return parent_time, child_time
+
+
+def make_fake_benchmark_runner(path: Path, log: Path, parent_time: float, child_time: float) -> None:
+    record = (
+        "# Talma benchmarks\n\n## Compiler\n\n"
+        "| metric | parent | child | delta | relative |\n"
+        "|---|---:|---:|---:|---:|\n"
+        f"| self-compile median wall time (s) | {parent_time:.6f} | {child_time:.6f} | 0.000000 | +0.00% |\n"
+    )
+    script = """#!/usr/bin/env python3
+import pathlib
+import sys
+args = sys.argv[1:]
+pathlib.Path(%r).write_text(" ".join(args) + "\\n", encoding="utf-8")
+out = pathlib.Path(args[args.index("--out") + 1])
+out.write_text(%r, encoding="utf-8")
+""" % (str(log), record)
+    path.write_text(script, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def check_benchmark_fault(parent: Path, child: Path) -> int:
+    parent_copy = SCRATCH / "benchmark-parent"
+    child_copy = SCRATCH / "benchmark-child"
+    shutil.copytree(parent, parent_copy)
+    shutil.copytree(child, child_copy)
+    for path in (child_copy / "src" / "compiler.talma", child_copy / "frozen.clif"):
+        path.write_bytes(path.read_bytes() + b"\n")
+    if benchmark_path(parent_copy, child_copy) != "immediate-parent":
+        raise ParentError("non-identity scratch did not select the benchmark path")
+
+    log = SCRATCH / "benchmark-stub-args.log"
+    runner = SCRATCH / "fake-benchmark-runner"
+    make_fake_benchmark_runner(runner, log, 2.0, 1.0)
+    check_benchmark(parent_copy, child_copy, same=False, runner=runner)
+    args = log.read_text(encoding="utf-8")
+    expected = {
+        "--parent-src": parent_copy / "src" / "compiler.talma",
+        "--parent-lib": parent_copy / "lib",
+        "--parent-seed": parent_copy / "frozen.clif",
+        "--src": child_copy / "src" / "compiler.talma",
+        "--lib": child_copy / "lib",
+        "--seed": child_copy / "frozen.clif",
+    }
+    for flag, value in expected.items():
+        if f"{flag} {value}" not in args:
+            raise ParentError(f"benchmark stub did not receive {flag} {value}")
+
+    equal_log = SCRATCH / "benchmark-equal-stub-args.log"
+    equal_runner = SCRATCH / "fake-benchmark-equal-runner"
+    make_fake_benchmark_runner(equal_runner, equal_log, 1.0, 1.0)
+    try:
+        check_benchmark(parent_copy, child_copy, same=False, runner=equal_runner)
+    except ParentError as exc:
+        if "strict child-below-parent" not in str(exc):
+            raise
+    else:
+        raise ParentError("equal parent/child benchmark times were accepted")
+    print("compiler benchmark fault: bounded stub selected parent/child inputs and rejected equal times")
+    return 1
 
 
 def main() -> int:
-    check_ledger()
+    check_ledger_text((ROOT / "TIERS.md").read_text(encoding="utf-8"))
     parent_commit = parent_from_ledger()
     ref = main_ref()
     check_parent_commit(parent_commit, ref)
@@ -216,10 +394,10 @@ def main() -> int:
     if not COMPILER.is_file():
         raise ParentError(f"child compiler is missing: {COMPILER}")
     faults = check_fixed_point(parent, child, parent_compiler, COMPILER)
-    same = identity(parent, child)
     faults += check_identity_fault(parent, child)
     faults += check_parent_fault(ref)
-    check_benchmark(parent, child, same)
+    faults += check_benchmark_fault(parent, child)
+    check_benchmark(parent, child)
     faults += check_output_parity(parent, parent_compiler, COMPILER)
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
         handle.write(f"parent {faults}\n")

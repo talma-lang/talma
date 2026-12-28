@@ -30,7 +30,7 @@ Run the platform gate on a supported Linux/glibc host with
 - `TIERS.md`: the root tier ledger; earlier evolution is in git history.
 - `assembler/`: the Cranelift assembler and its tests.
 - `stdlib/`, `collections/`, `platform/`: live library roots.
-- `benchmarks/`: workload sources and current benchmark records.
+- `benchmarks/`: workload sources and the generated root `BENCHMARKS.md` summary.
 - `arcs/`: current arc design records and the strings model corpus.
 - `tools/check.py`: a small source-balance checker.
 
@@ -39,8 +39,7 @@ Run the platform gate on a supported Linux/glibc host with
 The current seed is 1,535,983 bytes with sha256
 `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`.
 `docs/FINDINGS.md` records the open debt. No performance claim is made beyond
-the conditions in `benchmarks/compiler/RESULTS.md` and
-`docs/PERFORMANCE_DISCIPLINE.md`.
+the conditions in `BENCHMARKS.md` and `docs/PERFORMANCE_DISCIPLINE.md`.
 
 Talma is released under the GNU Affero General Public License v3.0 only
 (`AGPL-3.0-only`). See `LICENSE`.

@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 cd "$ROOT"
 SCRATCH=$(mktemp -d -t talma-gate-XXXXXX)
+total_start=$SECONDS
 trap 'rm -rf "$SCRATCH"' EXIT HUP INT TERM
 export TALMA_GATE_SCRATCH="$SCRATCH"
 : > "$SCRATCH/fault-counts"
@@ -34,4 +35,5 @@ printf 'strings-model 3\n' >> "$SCRATCH/fault-counts"
 
 total=$(awk '{sum += $2} END {print sum + 0}' "$SCRATCH/fault-counts")
 printf 'fault arms run: %s\n' "$total"
+printf 'gate total wall time: %s s\n' "$((SECONDS - total_start))"
 printf 'gate: PASS\n'

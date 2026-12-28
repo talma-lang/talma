@@ -16,15 +16,18 @@ uses a separate `os.fork`/`os.wait4` pass with `ru_maxrss`; it has no phase
 attribution. Malloc/free interposition and Valgrind report their own limits and
 do not imply leak cleanliness when the instrument is not leak-check enabled.
 
-Output parity is checked byte-for-byte on fixed probes and workloads before any
-timing. A mismatch is a failure, not a variance result.
+Output parity is checked byte-for-byte on the fixed probe and all five workloads
+at all three sizes before any timing. A mismatch is a failure, not a variance
+result. The parent gate also executes an output-mutation fault arm.
 
 ## Claims and gates
 
-No timing threshold or CI timing assertion is added. No unproven performance,
-memory-safety, bounded-memory, ownership, or reusable-process cleanup claim is
-made. Every retained behavioral check has a positive arm and a fire-on-fault
-arm. The gate reports the number of fault arms and fails if one is accepted.
+No CI timing assertion is added. The immediate-parent gate retains its strict
+child-below-parent self-compile median assertion when source or seed changes;
+there is no regression margin or waiver. No unproven performance, memory-safety,
+bounded-memory, ownership, or reusable-process cleanup claim is made. Every
+retained behavioral check has a positive arm and a fire-on-fault arm. The gate
+reports the number of fault arms and fails if one is accepted.
 
 The four required properties are memory safety, bounded memory, clean public
 ownership, and reusable-process cleanup. Process exit cannot hide retained

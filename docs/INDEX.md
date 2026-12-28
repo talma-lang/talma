@@ -7,5 +7,7 @@
 - `docs/FINDINGS.md`: current open debt.
 - `docs/PROVENANCE.md`: public snapshot and history pointers.
 - `TIERS.md`: immediate-parent ledger.
-- `benchmarks/compiler/RESULTS.md`: current compiler benchmark record.
+- `BENCHMARKS.md`: generated current compiler and workload benchmark summary.
+- `benchmarks/compiler/README.md`: immediate-parent compiler measurement protocol.
+- `benchmarks/workloads/README.md`: workload output and measurement protocol.
 - `arcs/`: current arc design records and the strings model corpus.

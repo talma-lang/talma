@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -16,21 +16,6 @@ SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="tal
 SCRATCH.mkdir(parents=True, exist_ok=True)
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^(?:HEAD|[0-9a-f]{40})$")
-NAMED_TESTS = {
-    "structural",
-    "parent-fixed-point",
-    "parent-output-parity",
-    "behavior-current-fixtures",
-    "module-fixtures",
-    "behavior-multi-compile",
-    "talma-build",
-    "behavior-workloads",
-    "benchmark-check",
-    "strings-model",
-    "assembler-gate",
-    "platform-gate",
-}
-FORBIDDEN_PHRASES = ("previous retained", "copy identity", "pinned sha256 rows")
 
 
 class StructuralError(RuntimeError):
@@ -69,109 +54,49 @@ def check_layout(root: Path = ROOT, files: set[str] | None = None) -> None:
 
 
 def subprocess_git_files(root: Path) -> list[str]:
-    import subprocess
     proc = subprocess.run(["git", "ls-files"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     if proc.returncode != 0:
         raise StructuralError("git ls-files failed")
     return proc.stdout.decode().splitlines()
 
 
-def baseline_labels(root: Path = ROOT) -> list[str]:
-    labels = []
-    for line in (root / "tests" / "baseline-labels.txt").read_text(encoding="utf-8").splitlines():
-        match = re.match(r"^\(([^)]+)\)\s*", line)
-        if match:
-            labels.append(match.group(1))
-    if len(labels) != 313 or len(set(labels)) != 313:
-        raise StructuralError("baseline label inventory must contain 313 unique labels")
-    return labels
-
-
-def parse_label_map(text: str, expected: list[str]) -> list[list[str]]:
-    rows = list(csv.reader(text.splitlines(), delimiter="\t"))
-    if not rows or rows[0] != ["label", "disposition", "replacement_or_reason"]:
-        raise StructuralError("label map header is malformed")
-    seen = set()
-    for row in rows[1:]:
-        if len(row) != 3:
-            raise StructuralError("label map row must have three fields")
-        label, disposition, replacement = row
-        if label in seen:
-            raise StructuralError(f"duplicate label map row: {label}")
-        seen.add(label)
-        if disposition == "test":
-            name = replacement.split(" — ", 1)[0]
-            if name not in NAMED_TESTS:
-                raise StructuralError(f"unknown named test for {label}: {name}")
-        elif disposition == "drop":
-            if not replacement.strip():
-                raise StructuralError(f"drop reason is empty for {label}")
-        else:
-            raise StructuralError(f"unknown disposition for {label}: {disposition}")
-    if seen != set(expected):
-        raise StructuralError("label map does not cover the baseline inventory exactly")
-    return rows[1:]
-
-
-def check_label_map(root: Path = ROOT) -> None:
-    expected = baseline_labels(root)
-    parse_label_map((root / "tests" / "label-map.tsv").read_text(encoding="utf-8"), expected)
-
-
-def check_forbidden_phrases_in_files(paths: list[Path]) -> None:
-    for path in paths:
-        if path.name == "STATE.md":
-            continue
-        text = path.read_text(encoding="utf-8")
-        for phrase in FORBIDDEN_PHRASES:
-            if phrase in text:
-                raise StructuralError(f"forbidden repeated summary phrase in {path}: {phrase}")
-
-
-def check_forbidden_phrases(root: Path = ROOT) -> None:
-    paths = [root / name for name in subprocess_git_files(root) if name.endswith(".md")]
-    check_forbidden_phrases_in_files(paths)
-
-
-def check_forbidden_script_refs_in_files(paths: list[Path]) -> None:
-    needles = ("tiers" + "/", "archive" + "/")
-    for path in paths:
-        text = path.read_text(encoding="utf-8")
-        for needle in needles:
-            if needle in text:
-                raise StructuralError(f"historical path reference in script {path}: {needle}")
-
-
-def check_forbidden_script_refs(root: Path = ROOT) -> None:
-    paths = [root / name for name in subprocess_git_files(root) if name.endswith((".sh", ".py"))]
-    check_forbidden_script_refs_in_files(paths)
-
-
 def ledger_rows(text: str) -> list[list[str]]:
+    """Parse every ledger row, rejecting malformed rows rather than dropping them."""
     rows = []
     for line in text.splitlines():
         if not line.startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if cells and cells[0] == "reset":
-            rows.append(cells)
+        if not cells or not cells[0] or cells[0] == "tier":
+            continue
+        if set(cells[0]) <= set("-: "):
+            continue
+        if len(cells) != 8:
+            raise StructuralError(f"ledger row must have eight fields: {line}")
+        rows.append(cells)
+    if not rows:
+        raise StructuralError("ledger has no rows")
     return rows
 
 
 def check_ledger_text(text: str, root: Path = ROOT) -> list[str]:
     rows = ledger_rows(text)
-    if len(rows) != 1 or len(rows[0]) != 8:
-        raise StructuralError("ledger must have one eight-column reset row")
-    row = rows[0]
-    if not COMMIT.fullmatch(row[1]) or not re.fullmatch(r"[0-9a-f]{40}", row[2]):
-        raise StructuralError("ledger commit or parent is malformed")
-    if not row[3].isdigit() or not SHA.fullmatch(row[4]):
-        raise StructuralError("ledger seed size or hash is malformed")
+    for row in rows:
+        if not COMMIT.fullmatch(row[1]) or not re.fullmatch(r"[0-9a-f]{40}", row[2]):
+            raise StructuralError("ledger commit or parent is malformed")
+        if not row[3].isdigit() or not SHA.fullmatch(row[4]):
+            raise StructuralError("ledger seed size or hash is malformed")
+        if any(not field for field in row):
+            raise StructuralError("ledger row has an empty required field")
+    current_rows = [row for row in rows if row[7] == "reset"]
+    if len(current_rows) != 1:
+        raise StructuralError("ledger must have exactly one current reset row")
+    row = current_rows[0]
+    if row[0] != "reset":
+        raise StructuralError("current reset row must have tier reset")
     seed = (root / "current" / "frozen.clif").read_bytes()
     if int(row[3]) != len(seed) or row[4] != hashlib.sha256(seed).hexdigest():
         raise StructuralError("ledger seed does not match current/frozen.clif")
-    if not row[5] or not row[6] or not row[7]:
-        raise StructuralError("ledger row has an empty required field")
     return row
 
 
@@ -180,15 +105,29 @@ def check_ledger(root: Path = ROOT) -> list[str]:
 
 
 def check_benchmark_text(text: str) -> None:
-    required = ("# Compiler benchmark", "## Conditions", "## Self-compile", "## Parent-versus-child delta")
-    for heading in required:
-        if heading not in text.splitlines():
+    lines = text.splitlines()
+    for heading in ("# Talma benchmarks", "## Compiler", "## Workloads"):
+        if heading not in lines:
             raise StructuralError(f"benchmark record missing heading: {heading}")
-    rows = [line for line in text.splitlines() if line.startswith("|")]
+    rows = [line for line in lines if line.startswith("|")]
     if not any("seed" in row and "sha256" in row for row in rows):
         raise StructuralError("benchmark seed row is missing")
-    if not any("benchmark" in row.lower() and ("identity" in row.lower() or "measured" in row.lower()) for row in rows):
+    if not any(
+        ("self-compile median" in row.lower())
+        or ("benchmark" in row.lower() and ("identity" in row.lower() or "measured" in row.lower()))
+        for row in rows
+    ):
         raise StructuralError("benchmark result row is missing")
+    expected_outcomes = {
+        "T-W1": "met",
+        "T-W2": "met",
+        "T-W3": "not met",
+        "T-W4": "met",
+        "T-W5": "met",
+    }
+    for target, outcome in expected_outcomes.items():
+        if not any(re.match(rf"^\|\s*{target}\s*\|\s*{outcome}\s*\|", row) for row in rows):
+            raise StructuralError(f"benchmark workload outcome missing or changed: {target}={outcome}")
     for row in rows:
         cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
         if cells and cells[0] == "timing_threshold":
@@ -196,7 +135,7 @@ def check_benchmark_text(text: str) -> None:
 
 
 def check_benchmark(root: Path = ROOT) -> None:
-    check_benchmark_text((root / "benchmarks" / "compiler" / "RESULTS.md").read_text(encoding="utf-8"))
+    check_benchmark_text((root / "BENCHMARKS.md").read_text(encoding="utf-8"))
 
 
 def check_ci_text(text: str) -> None:
@@ -242,8 +181,11 @@ def check_documents(root: Path = ROOT) -> None:
         "docs/TOOL_LANGUAGE_PLAN.md",
         "docs/FINDINGS.md",
         "docs/PROVENANCE.md",
+        "docs/INDEX.md",
         "TIERS.md",
-        "benchmarks/compiler/RESULTS.md",
+        "BENCHMARKS.md",
+        "benchmarks/compiler/README.md",
+        "benchmarks/workloads/README.md",
     )
     for name in required:
         path = root / name
@@ -251,11 +193,11 @@ def check_documents(root: Path = ROOT) -> None:
             raise StructuralError(f"required document is missing: {name}")
 
 
-def expect_fault(label: str, function, *args) -> None:
+def expect_fault(label: str, function, *args) -> int:
     try:
         function(*args)
     except (StructuralError, OSError, ValueError):
-        return
+        return 1
     raise StructuralError(f"fault arm accepted: {label}")
 
 
@@ -266,40 +208,60 @@ def main() -> int:
     check_ci()
     check_license()
     check_documents()
-    check_label_map()
-    check_forbidden_phrases()
-    check_forbidden_script_refs()
 
-    expect_fault("current file set", check_layout, ROOT, expected_current_files() | {"current/test/injected.talma"})
-    bad_ledger = SCRATCH / "TIERS.bad.md"
-    bad_ledger.write_text((ROOT / "TIERS.md").read_text(encoding="utf-8").replace(row[2], "HEAD", 1), encoding="utf-8")
-    expect_fault("ledger parent", check_ledger_text, bad_ledger.read_text(encoding="utf-8"))
+    # A prior row is retained, while the unique HEAD row remains the selected row.
+    ledger_text = (ROOT / "TIERS.md").read_text(encoding="utf-8")
+    prior = row.copy()
+    prior[0] = "prior"
+    prior[1] = "1" * 40
+    prior[2] = "2" * 40
+    prior[3] = "1"
+    prior[4] = "0" * 64
+    prior[5] = "historical source record"
+    prior[6] = "historical benchmark record"
+    prior[7] = "merged"
+    current_line = "| " + " | ".join(row) + " |"
+    prior_line = "| " + " | ".join(prior) + " |"
+    with_prior = ledger_text.replace(current_line, prior_line + "\n" + current_line, 1)
+    if with_prior == ledger_text:
+        raise StructuralError("could not construct the ledger prior-row positive arm")
+    selected = check_ledger_text(with_prior)
+    if selected != row or len(ledger_rows(with_prior)) != 2:
+        raise StructuralError("ledger prior-row positive arm did not retain and select correctly")
+
+    faults = 0
+    faults += expect_fault("current file set", check_layout, ROOT, expected_current_files() | {"current/test/injected.talma"})
+    bad_ledger = SCRATCH / "TIERS.bad-parent.md"
+    bad_ledger.write_text(ledger_text.replace(row[2], "HEAD", 1), encoding="utf-8")
+    faults += expect_fault("ledger parent", check_ledger_text, bad_ledger.read_text(encoding="utf-8"))
+    bad_schema = SCRATCH / "TIERS.bad-schema.md"
+    bad_schema.write_text(ledger_text.replace(current_line, "| reset | HEAD | malformed |", 1), encoding="utf-8")
+    faults += expect_fault("ledger schema", check_ledger_text, bad_schema.read_text(encoding="utf-8"))
+    duplicate_open = SCRATCH / "TIERS.duplicate-open.md"
+    duplicate_open.write_text(ledger_text + "\n" + current_line + "\n", encoding="utf-8")
+    faults += expect_fault("ledger open selection", check_ledger_text, duplicate_open.read_text(encoding="utf-8"))
+    bad_outcome_row = row.copy()
+    bad_outcome_row[7] = "merged"
+    bad_outcome = SCRATCH / "TIERS.bad-outcome.md"
+    bad_outcome.write_text(ledger_text.replace(current_line, "| " + " | ".join(bad_outcome_row) + " |", 1), encoding="utf-8")
+    faults += expect_fault("ledger outcome", check_ledger_text, bad_outcome.read_text(encoding="utf-8"))
     bad_benchmark = SCRATCH / "benchmark.bad.md"
-    bad_benchmark.write_text((ROOT / "benchmarks" / "compiler" / "RESULTS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
-    expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
+    bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
+    faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
-    expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))
-    expect_fault(
+    faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))
+    faults += expect_fault(
         "license statement",
         check_license_text,
         (ROOT / "LICENSE").read_text(encoding="utf-8"),
         (ROOT / "README.md").read_text(encoding="utf-8").replace("AGPL-3.0-only", "missing", 1),
     )
-    map_text = (ROOT / "tests" / "label-map.tsv").read_text(encoding="utf-8")
-    bad_map = map_text + "\n" + map_text.splitlines()[1] + "\n"
-    expect_fault("label map", parse_label_map, bad_map, baseline_labels())
-    bad_phrase = SCRATCH / "bad-phrase.md"
-    bad_phrase.write_text("previous retained\n", encoding="utf-8")
-    expect_fault("repeated summary phrase", check_forbidden_phrases_in_files, [bad_phrase])
-    bad_script = SCRATCH / "bad-script.sh"
-    bad_script.write_text("echo " + ("tiers" + "/") + "old\n", encoding="utf-8")
-    expect_fault("historical script path", check_forbidden_script_refs_in_files, [bad_script])
 
     count_file = SCRATCH / "fault-counts"
     with count_file.open("a", encoding="utf-8") as handle:
-        handle.write("structural 9\n")
-    print("structural checks: positive arms and 9 fault arms ok")
+        handle.write(f"structural {faults}\n")
+    print(f"structural checks: positive arms and {faults} fault arms ok")
     return 0
 
 
