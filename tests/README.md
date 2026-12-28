@@ -4,22 +4,27 @@ Run `bash tests/check.sh` from the repository root. The entrypoint builds the
 current compiler and runs these sections:
 
 - `tests/structural.py`: layout, layout-policy and evidence schemas, the
-  seven-column tier ledger, root benchmark summary, CI, license, and
-  documentation checks.
+  seven-column tier ledger, root benchmark summary, CI, license, documentation
+  checks, and generated benchmark-table validation. The workload schema arms
+  cover source identity, timed trials, and parent-versus-child tables.
 - `tests/parent.py`: immediate-parent materialization through the ledger
-  parent commit or `tier/<parent>` tag, measured tier-input identity, fixed
-  point, assertion-mutation probes, bounded benchmark-path fault arms,
-  split child/parent assembler record validation, and executed parent/child
-  output parity for the fixed probe and all five workloads at all three sizes.
-  Assembler-only changes require an immediate-parent benchmark record whose
-  changed-source list names the actual assembler files.
+  parent commit or `tier/<parent>` tag, compiler and runtime change classes,
+  global changed-source ledger checks, fixed point, assertion-mutation probes,
+  and bounded benchmark-path fault arms. Compiler records retain the strict
+  child-below-parent self-compile rule. Runtime records validate parent/child
+  seeds, stdlib trees, workload sources, nine-trial statistics, output hashes,
+  and changed-workload ordering. Output parity covers the fixed probe and all
+  five workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
   `tests/fixtures/legacy/string/` and `tests/fixtures/legacy/`.
 - `tests/behavior.py`: current fixtures, module fixtures, multi-compile,
   driver failures, benchmark check mode with selected child/parent assembler
-  path checks, and workload parity with a selected assembler path.
+  path checks, workload parity with a selected assembler path, and parent/child
+  workload compilation with separate stdlib roots. The old-API arms use
+  parent-only and child-only symbols and reject cross-root compilation,
+  output mismatches, and missing parent inputs.
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`

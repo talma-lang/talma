@@ -92,16 +92,19 @@ module roots K=10, 20, and 40 modules with `per=25` definitions each. Each
 fixture is compiled twice and the two CLIF outputs are compared before timing.
 The record includes per-fixture wall statistics, CLIF bytes and sha256, and
 per-step median ratios. Fixture CLIF is assembled with the selected child or
-parent assembler before timing. When measured tier inputs change, the
-immediate-parent gate requires strict child-below-parent self-compile median
-wall time; there is no
-regression margin, waiver, timing threshold, or CI timing assertion.
+parent assembler before timing. When the compiler sources, assembler sources,
+or seed change, the immediate-parent gate requires strict child-below-parent
+self-compile median wall time; there is no regression margin, waiver, timing
+threshold, or CI timing assertion.
 
-If measured tier inputs are byte-identical to the immediate parent, record
-that identity and run no benchmark. A documentation-only change records the
-same identity and requires
-no new ledger row or tag. An assembler-only change selects the immediate-parent
-benchmark path and requires a record naming both assembler paths.
+If compiler sources, assembler sources, and the seed are byte-identical to the
+immediate parent, the existing compiler section is historical and no new
+compiler run or self-compile validation is required. Stdlib or workload source
+changes select a workload record even when compiler identity holds. Combined
+changes require both records. A documentation-only change records the same
+identity and requires no new ledger row or tag. An assembler-only change
+selects the immediate-parent benchmark path and requires a record naming both
+assembler paths.
 
 The measurement rules and instrument limits are in
 `docs/PERFORMANCE_DISCIPLINE.md`; the preserved milestone record is in

@@ -450,6 +450,50 @@ def check_benchmark_summary_arms() -> int:
     return faults
 
 
+def check_parent_workload_table_arms() -> int:
+    body = """## Workloads
+
+## Conditions
+
+| item | value |
+|---|---|
+| parent seed | `parent/current/frozen.clif` |
+
+## Source identity
+
+| workload | side | source | sha256 |
+|---|---|---|---|
+| literal_search | parent | `parent/benchmarks/workloads/literal_search/literal_search.talma` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` |
+
+## Timed trials
+
+| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
+|---|---:|---|---|---:|---:|---:|---:|
+| literal_search | 16000000 | talma-parent | 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 | 1.0 | 1.0 | 1.0 | 0.0 |
+
+## Parent-versus-child
+
+| workload | size | parent median (s) | child median (s) | delta (s) | relative | parent output sha256 | child output sha256 |
+|---|---:|---:|---:|---:|---:|---|---|
+| literal_search | 16000000 | 2.0 | 1.0 | -1.0 | -50.00% | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` |
+"""
+    validate_section("workloads", body)
+    positive()
+    faults = expect_fault(
+        "workload source empty cell",
+        validate_section,
+        "workloads",
+        body.replace("| literal_search | parent |", "| literal_search |  |", 1),
+    )
+    faults += expect_fault(
+        "workload parent table width",
+        validate_section,
+        "workloads",
+        body.replace(" | -50.00% | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` |", " | -50.00% |", 1),
+    )
+    return faults
+
+
 def _scratch_git(root: Path, args: list[str], *, input_data: bytes | None = None,
                  env: dict[str, str] | None = None) -> str:
     proc = _git_result(root, args, input_data=input_data, env=env)
@@ -633,6 +677,7 @@ def main() -> int:
         faults += expect_fault(f"layout evidence {label}", check_layout_policy, ROOT, numeric_policy, candidate)
 
     faults += check_benchmark_summary_arms()
+    faults += check_parent_workload_table_arms()
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))

@@ -8,10 +8,13 @@
 # workloads section of BENCHMARKS.md (or --out <path>).
 #
 # --check: no timing, no quiet-machine requirement, no record write. Builds
-# the compiler, compiles each selected workload for Talma, C -O0, C -O2, and
-# Rust -O, and compares outputs byte-for-byte with cmp at all three sizes.
+# the selected compilers, compiles each selected workload for Talma, C -O0,
+# C -O2, and Rust -O, and compares outputs byte-for-byte with cmp at all three
+# sizes. Parent mode adds parent Talma and uses separate parent input roots.
 #
-# Flags: --seed <path>, --asm <path>, --out <path>, --workloads-root <path>,
+# Flags: --seed <path>, --asm <path>, --stdlib-root <path>, --out <path>,
+# --workloads-root <path>, --parent-seed <path>, --parent-asm <path>,
+# --parent-stdlib-root <path>, --parent-workloads-root <path>,
 # --workload <name> (repeatable or comma-separated), --check.
 
 set -euo pipefail
@@ -77,6 +80,17 @@ def display(path):
 
 def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def stdlib_tree_sha256(stdlib_root):
+    stdlib_root = pathlib.Path(stdlib_root)
+    lines = []
+    for path in sorted(stdlib_root.rglob("*.talma")):
+        if not path.is_file():
+            continue
+        relative = "stdlib/lib/" + path.relative_to(stdlib_root).as_posix()
+        lines.append(f"{relative}\0{sha256_bytes(path.read_bytes())}\n")
+    return sha256_bytes("".join(lines).encode("utf-8"))
 
 
 def fail(message):
@@ -356,6 +370,16 @@ def peak_rss_kib(cmd):
     return rusage.ru_maxrss
 
 
+def empty_process_floor(scratch):
+    noop_c = scratch / "noop.c"
+    noop = scratch / "noop"
+    noop_c.write_text("int main(void){ return 0; }\n", encoding="utf-8")
+    proc = run_capped(["gcc", "-O2", "-o", noop, noop_c])
+    if proc.returncode != 0:
+        raise BenchError("gcc empty-process fixture build failed")
+    return measure_times([noop])
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="benchmarks/workloads/run.sh",
@@ -365,6 +389,11 @@ def parse_args(argv):
     parser.add_argument("--asm", default=str(ASM))
     parser.add_argument("--out", default=str(ROOT / "BENCHMARKS.md"))
     parser.add_argument("--workloads-root", default=str(ROOT / "benchmarks" / "workloads"))
+    parser.add_argument("--stdlib-root", default=str(ROOT / "stdlib" / "lib"))
+    parser.add_argument("--parent-seed", default=None)
+    parser.add_argument("--parent-asm", default=None)
+    parser.add_argument("--parent-stdlib-root", default=None)
+    parser.add_argument("--parent-workloads-root", default=None)
     parser.add_argument("--workload", action="append", default=None)
     parser.add_argument("--check", action="store_true")
     return parser.parse_args(argv)
@@ -397,13 +426,36 @@ def prepare_sources(wroot, names):
                 fail(f"missing source: {display(path)}")
 
 
-def build_all(compiler, wroot, scratch, names, asm=ASM):
+def prepare_parent_sources(wroot, names):
+    for name in names:
+        path = wroot / name / f"{name}.talma"
+        if not path.is_file():
+            fail(f"missing parent Talma source: {display(path)}")
+
+
+def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None):
+    lib = lib or ROOT / "stdlib" / "lib"
     built = {}
     for name in names:
         bins = build_peers(wroot, scratch, name)
-        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma", asm=asm)
+        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma", lib=lib, asm=asm)
         built[name] = bins
     return built
+
+
+def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built):
+    for name in names:
+        source = wroot / name / f"{name}.talma"
+        if not source.is_file():
+            raise BenchError(f"missing parent Talma source: {display(source)}")
+        built[name]["talma-parent"] = build_talma(
+            compiler,
+            source,
+            scratch,
+            f"{name}_talma_parent",
+            lib=lib,
+            asm=asm,
+        )
 
 
 def make_trees(scratch, names, only_for_check):
@@ -428,9 +480,27 @@ def run_check(args, seed, wroot, names, scratch, asm):
         check_fail("missing rustc")
     if not shutil.which("cmp"):
         check_fail("missing cmp")
+    parent_mode = args.parent_seed is not None
+    implementations = (
+        ("talma", "talma-parent", "c0", "c2", "rust")
+        if parent_mode else ("talma", "c0", "c2", "rust")
+    )
     try:
         compiler = build_compiler(seed, scratch, "check_compiler", asm)
-        built = build_all(compiler, wroot, scratch, names, asm)
+        built = build_all(compiler, wroot, scratch, names, asm, args.stdlib_root)
+        if parent_mode:
+            parent_compiler = build_compiler(
+                args.parent_seed, scratch, "check_parent_compiler", args.parent_asm
+            )
+            build_parent_talma(
+                parent_compiler,
+                args.parent_workloads_root,
+                scratch,
+                names,
+                args.parent_asm,
+                args.parent_stdlib_root,
+                built,
+            )
         trees = make_trees(scratch, names, True)
     except BenchError as exc:
         check_fail(str(exc))
@@ -439,12 +509,14 @@ def run_check(args, seed, wroot, names, scratch, asm):
         for size in SIZES[name]:
             argv = args_for(name, size, trees.get(name, {}))
             outs = {}
-            for impl in ("talma", "c0", "c2", "rust"):
+            for impl in implementations:
                 data = run_capture([bins[impl]] + argv)
                 path = scratch / f"check_{name}_{size}_{impl}.out"
                 path.write_bytes(data)
                 outs[impl] = path
-            for impl in ("c0", "c2", "rust"):
+            for impl in implementations:
+                if impl == "talma":
+                    continue
                 if not cmp_files(outs["talma"], outs[impl]):
                     check_fail(
                         f"output mismatch workload={name} size={size} "
@@ -452,75 +524,115 @@ def run_check(args, seed, wroot, names, scratch, asm):
                         f"(talma={outs['talma'].read_bytes()[:80]!r}, "
                         f"{impl}={outs[impl].read_bytes()[:80]!r})"
                     )
+            label = "/".join(implementations)
             print(f"WORKLOAD BENCHMARK CHECK OK: workload={name} size={size} "
-                  "talma/c0/c2/rust byte-equal")
+                  f"{label} byte-equal")
     print(f"WORKLOAD BENCHMARK CHECK OK: workloads={len(names)} "
           f"sizes=3 output=byte-equal no timing performed no record written")
 
 
 def run_full(args, seed, wroot, names, out, scratch, asm):
-    quiet = quiet_check()
+    parent_mode = args.parent_seed is not None
+    quiet = None if parent_mode else quiet_check()
     meta = host_metadata()
     seed_bytes = seed.read_bytes()
     seed_sha = sha256_bytes(seed_bytes)
+    parent_seed_bytes = args.parent_seed.read_bytes() if parent_mode else None
+    parent_seed_sha = sha256_bytes(parent_seed_bytes) if parent_mode else None
     if not asm.is_file():
         fail(f"missing assembler: {display(asm)}")
     for tool in ("gcc", "rustc", "cmp"):
         if not shutil.which(tool):
             fail(f"missing {tool}")
 
-    noop_c = scratch / "noop.c"
-    noop = scratch / "noop"
-    noop_c.write_text("int main(void){ return 0; }\n", encoding="utf-8")
-    proc = run_capped(["gcc", "-O2", "-o", noop, noop_c])
-    if proc.returncode != 0:
-        raise BenchError("gcc empty-process fixture build failed")
-    floor_stats = measure_times([noop])
-    floor = floor_stats["min"]
+    floor_stats = None if parent_mode else empty_process_floor(scratch)
+    floor = floor_stats["min"] if floor_stats is not None else None
 
     try:
         compiler = build_compiler(seed, scratch, "child_compiler", asm)
-        built = build_all(compiler, wroot, scratch, names, asm)
+        built = build_all(compiler, wroot, scratch, names, asm, args.stdlib_root)
+        if parent_mode:
+            parent_compiler = build_compiler(
+                args.parent_seed, scratch, "parent_compiler", args.parent_asm
+            )
+            build_parent_talma(
+                parent_compiler,
+                args.parent_workloads_root,
+                scratch,
+                names,
+                args.parent_asm,
+                args.parent_stdlib_root,
+                built,
+            )
         trees = make_trees(scratch, names, False)
     except BenchError as exc:
         fail(str(exc))
 
+    implementations = (
+        ("talma", "talma-parent", "c0", "c2", "rust")
+        if parent_mode else ("talma", "c0", "c2", "rust")
+    )
     results = {}
     rss = {}
     equality = {}
+    output_hashes = {}
     for name in names:
         bins = built[name]
         results[name] = {}
         rss[name] = {}
         equality[name] = {}
+        output_hashes[name] = {}
         for size in SIZES[name]:
             argv = args_for(name, size, trees.get(name, {}))
             outs = {}
             try:
-                for impl in ("talma", "c0", "c2", "rust"):
+                for impl in implementations:
                     data = run_capture([bins[impl]] + argv)
                     path = scratch / f"eq_{name}_{size}_{impl}.out"
                     path.write_bytes(data)
                     outs[impl] = path
             except BenchError as exc:
                 fail(str(exc))
-            for impl in ("c0", "c2", "rust"):
+            for impl in implementations:
+                if impl == "talma":
+                    continue
                 if not cmp_files(outs["talma"], outs[impl]):
                     fail(f"output mismatch before timing: workload={name} "
                          f"size={size} talma vs {impl}")
             equality[name][size] = outs["talma"].read_text(encoding="utf-8").strip()
+            if parent_mode:
+                output_hashes[name][size] = {
+                    "parent": sha256_bytes(outs["talma-parent"].read_bytes()),
+                    "child": sha256_bytes(outs["talma"].read_bytes()),
+                }
             results[name][size] = {}
             rss[name][size] = {}
-            for impl in ("talma", "c0", "c2", "rust"):
-                try:
-                    results[name][size][impl] = measure_times([bins[impl]] + argv)
-                except BenchError as exc:
-                    fail(str(exc))
-            for impl in ("talma", "c0", "c2", "rust"):
-                try:
-                    rss[name][size][impl] = peak_rss_kib([bins[impl]] + argv)
-                except BenchError as exc:
-                    fail(str(exc))
+            if not parent_mode:
+                for impl in implementations:
+                    try:
+                        results[name][size][impl] = measure_times([bins[impl]] + argv)
+                    except BenchError as exc:
+                        fail(str(exc))
+                for impl in implementations:
+                    try:
+                        rss[name][size][impl] = peak_rss_kib([bins[impl]] + argv)
+                    except BenchError as exc:
+                        fail(str(exc))
+
+    if parent_mode:
+        quiet = quiet_check()
+        floor_stats = empty_process_floor(scratch)
+        floor = floor_stats["min"]
+        for name in names:
+            for size in SIZES[name]:
+                argv = args_for(name, size, trees.get(name, {}))
+                for impl in implementations:
+                    try:
+                        binary = built[name][impl]
+                        results[name][size][impl] = measure_times([binary] + argv)
+                        rss[name][size][impl] = peak_rss_kib([binary] + argv)
+                    except BenchError as exc:
+                        fail(str(exc))
 
     lines = []
     add = lines.append
@@ -564,6 +676,8 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(f"| python | {meta['python']} |")
     add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
     add(f"| assembler | `{display(asm)}` |")
+    add(f"| stdlib root | `{display(args.stdlib_root)}` |")
+    add(f"| stdlib tree sha256 | `{stdlib_tree_sha256(args.stdlib_root)}` |")
     add(f"| compiler build | `{display(asm)} <seed> child.o; cc -o child_compiler child.o` |")
     add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
@@ -576,8 +690,19 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(f"| quiet check | {quiet} |")
     add(f"| instrument floor | {floor:.6f} s (empty C process, best of {N}) |")
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
-    add("| output equality | raw stdout of Talma, C-O0, C-O2, and Rust compared with `cmp` before timing |")
+    equality_condition = (
+        "raw stdout of Talma-parent, Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"
+        if parent_mode else
+        "raw stdout of Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"
+    )
+    add(f"| output equality | {equality_condition} |")
     add("| workload root | `" + display(wroot) + "` |")
+    if parent_mode:
+        add(f"| parent seed | `{display(args.parent_seed)}` ({len(parent_seed_bytes)} bytes, sha256 `{parent_seed_sha}`) |")
+        add(f"| parent assembler | `{display(args.parent_asm)}` |")
+        add(f"| parent stdlib root | `{display(args.parent_stdlib_root)}` |")
+        add(f"| parent stdlib tree sha256 | `{stdlib_tree_sha256(args.parent_stdlib_root)}` |")
+        add(f"| parent workload root | `{display(args.parent_workloads_root)}` |")
     add("")
     add("Workload sizes:")
     add("")
@@ -594,6 +719,18 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         bins = built[name]
         add(f"| {name} | `{display(bins['src_talma'])}` | `{display(bins['src_c'])}` | `{display(bins['src_rs'])}` |")
     add("")
+    if parent_mode:
+        add("## Source identity")
+        add("")
+        add("| workload | side | source | sha256 |")
+        add("|---|---|---|---|")
+        for name in names:
+            for side, source in (
+                ("parent", args.parent_workloads_root / name / f"{name}.talma"),
+                ("child", built[name]["src_talma"]),
+            ):
+                add(f"| {name} | {side} | `{display(source)}` | `{sha256_bytes(source.read_bytes())}` |")
+        add("")
     add("## Results per workload")
     add("")
     add(
@@ -647,9 +784,28 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add_trial("empty-process floor", "control", "control", floor_stats)
     for name in names:
         for size in SIZES[name]:
-            for implementation in ("talma", "c0", "c2", "rust"):
+            for implementation in implementations:
                 add_trial(name, size, implementation, results[name][size][implementation])
     add("")
+    if parent_mode:
+        add("## Parent-versus-child")
+        add("")
+        add("| workload | size | parent median (s) | child median (s) | delta (s) | relative | parent output sha256 | child output sha256 |")
+        add("|---|---:|---:|---:|---:|---:|---|---|")
+        for name in names:
+            for size in SIZES[name]:
+                # Derived rows use the same six-decimal medians written above.
+                parent_time = float(f"{results[name][size]['talma-parent']['median']:.6f}")
+                child_time = float(f"{results[name][size]['talma']['median']:.6f}")
+                difference = child_time - parent_time
+                relative = difference / parent_time * 100.0 if parent_time else 0.0
+                hashes = output_hashes[name][size]
+                add(
+                    f"| {name} | {size} | {parent_time:.6f} | {child_time:.6f} | "
+                    f"{difference:.6f} | {relative:+.2f}% | "
+                    f"`{hashes['parent']}` | `{hashes['child']}` |"
+                )
+        add("")
     add("## Scaling")
     add("")
     add(
@@ -707,24 +863,42 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         "runtime and has no phase attribution."
     )
     add("")
-    add("| workload | size | Talma (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
-    add("|---|---:|---:|---:|---:|---:|")
+    if parent_mode:
+        add("| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
+        add("|---|---:|---:|---:|---:|---:|---:|")
+    else:
+        add("| workload | size | Talma (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
+        add("|---|---:|---:|---:|---:|---:|")
     for name in names:
         size = SIZES[name][-1]
         r = rss[name][size]
-        add(
-            f"| {name} | {size} | {r['talma']} | {r['c0']} | {r['c2']} | {r['rust']} |"
-        )
+        if parent_mode:
+            add(
+                f"| {name} | {size} | {r['talma']} | {r['talma-parent']} | {r['c0']} | {r['c2']} | {r['rust']} |"
+            )
+        else:
+            add(
+                f"| {name} | {size} | {r['talma']} | {r['c0']} | {r['c2']} | {r['rust']} |"
+            )
     add("")
     add("## Output equality")
     add("")
-    add(
-        "Every workload and size was checked before timing: raw stdout of Talma, "
-        "C-O0, C-O2, and Rust was captured into files and compared byte-for-byte with "
-        "`cmp` (Talma vs each of the three peers). A mismatch fails the run before any "
-        "timing. Directory-walk output is independent of the temporary tree path; "
-        "the deterministic tree is generated by `benchmarks/workloads/run.sh`."
-    )
+    if parent_mode:
+        add(
+            "Every workload and size was checked before timing: raw stdout of Talma-parent, "
+            "Talma, C-O0, C-O2, and Rust was captured into files and compared byte-for-byte "
+            "with `cmp`. A mismatch fails the run before any timing. Directory-walk output "
+            "is independent of the temporary tree path; the deterministic tree is generated "
+            "by `benchmarks/workloads/run.sh`."
+        )
+    else:
+        add(
+            "Every workload and size was checked before timing: raw stdout of Talma, "
+            "C-O0, C-O2, and Rust was captured into files and compared byte-for-byte with "
+            "`cmp` (Talma vs each of the three peers). A mismatch fails the run before any "
+            "timing. Directory-walk output is independent of the temporary tree path; "
+            "the deterministic tree is generated by `benchmarks/workloads/run.sh`."
+        )
     add("")
     add("## Coverage and no-trigger decisions")
     add("")
@@ -819,14 +993,46 @@ def main():
     wroot = pathlib.Path(args.workloads_root).resolve()
     out = pathlib.Path(args.out).resolve()
     asm = pathlib.Path(args.asm).resolve()
+    stdlib_root = pathlib.Path(args.stdlib_root).resolve()
+    parent_seed = pathlib.Path(args.parent_seed).resolve() if args.parent_seed else None
+    parent_asm = pathlib.Path(args.parent_asm).resolve() if args.parent_asm else asm
+    parent_stdlib_root = (
+        pathlib.Path(args.parent_stdlib_root).resolve()
+        if args.parent_stdlib_root else stdlib_root
+    )
+    parent_wroot = (
+        pathlib.Path(args.parent_workloads_root).resolve()
+        if args.parent_workloads_root else wroot
+    )
     names = selected_workloads(args.workload)
     if not seed.is_file():
         fail(f"missing seed: {display(seed)}")
     if not asm.is_file():
         fail(f"missing assembler: {display(asm)}")
+    if not stdlib_root.is_dir():
+        fail(f"missing stdlib root: {display(stdlib_root)}")
     if not wroot.is_dir():
         fail(f"missing workloads root: {display(wroot)}")
     prepare_sources(wroot, names)
+    if parent_seed is not None:
+        if not parent_seed.is_file():
+            fail(f"missing parent seed: {display(parent_seed)}")
+        if not parent_asm.is_file():
+            fail(f"missing parent assembler: {display(parent_asm)}")
+        if not parent_stdlib_root.is_dir():
+            fail(f"missing parent stdlib root: {display(parent_stdlib_root)}")
+        if not parent_wroot.is_dir():
+            fail(f"missing parent workloads root: {display(parent_wroot)}")
+        prepare_parent_sources(parent_wroot, names)
+        if not args.check and (len(names) != len(WORKLOADS) or set(names) != set(WORKLOADS)):
+            fail("parent/child record requires all five workloads")
+    args.seed = seed
+    args.asm = asm
+    args.stdlib_root = stdlib_root
+    args.parent_seed = parent_seed
+    args.parent_asm = parent_asm
+    args.parent_stdlib_root = parent_stdlib_root
+    args.parent_workloads_root = parent_wroot
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-workloads-"))
     try:
         if args.check:

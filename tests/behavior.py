@@ -84,11 +84,26 @@ def compiler_assembler(compiler: Path) -> Path:
     return Path(value)
 
 
-def compile_source(source: Path, tag: str, *, compiler: Path = COMPILER, lib: Path | None = None, link: bool = True, extra: list[str] | None = None, asm: Path | None = None) -> tuple[Path, Path | None]:
+def compile_source(
+    source: Path,
+    tag: str,
+    *,
+    compiler: Path = COMPILER,
+    lib: Path | None = None,
+    link: bool = True,
+    extra: list[str] | None = None,
+    asm: Path | None = None,
+    include_roots: list[Path] | None = None,
+) -> tuple[Path, Path | None]:
     asm = asm or compiler_assembler(compiler)
     clif = SCRATCH / f"{tag}.clif"
     obj = SCRATCH / f"{tag}.o"
-    proc = run_command([str(compiler), *include_args(lib), *(extra or []), str(source)])
+    includes = (
+        include_args(lib)
+        if include_roots is None
+        else [part for root in include_roots for part in ("-I", str(root))]
+    )
+    proc = run_command([str(compiler), *includes, *(extra or []), str(source)])
     require_ok(proc, f"compile {source.name}")
     if not proc.stdout:
         raise BehaviorError(f"compile {source.name} produced empty CLIF")
@@ -463,6 +478,137 @@ def check_workloads() -> int:
         raise BehaviorError("workload output fault was accepted")
     faults += 1
     print("behavior workloads: positive parity, selected-assembler, and fault arms ok")
+    faults += check_parent_workload_roots()
+    return faults
+
+
+def check_parent_workload_roots() -> int:
+    scratch = SCRATCH / "parent-workload-roots"
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    parent_stdlib = scratch / "parent-stdlib"
+    child_stdlib = scratch / "child-stdlib"
+    parent_workloads = scratch / "parent-workloads"
+    child_workloads = scratch / "child-workloads"
+    for root, module, function in (
+        (parent_stdlib, "parent_only", "parentOnly"),
+        (child_stdlib, "child_only", "childOnly"),
+    ):
+        directory = root / "std"
+        directory.mkdir(parents=True)
+        (directory / f"{module}.talma").write_text(
+            f"(export {function})\n(defn {function} () i64 42)\n", encoding="utf-8"
+        )
+    for root, module, function in (
+        (parent_workloads, "parent_only", "parentOnly"),
+        (child_workloads, "child_only", "childOnly"),
+    ):
+        directory = root / "literal_search"
+        directory.mkdir(parents=True)
+        (directory / "literal_search.talma").write_text(
+            f'(use "std/{module}")\n'
+            '(extern "write" ((fd i32) (buf ptr) (n i64)) i64)\n'
+            '(bytes out "ok")\n'
+            '(defn main ((argc i32) (argv ptr)) i32\n'
+            f'  (let _ ({function})\n'
+            '    (let _ (write 1 (addrOf out) 2)\n'
+            '      0)))\n',
+            encoding="utf-8",
+        )
+    (child_workloads / "literal_search" / "literal_search.c").write_text(
+        '#include <stdio.h>\nint main(void) { fputs("ok", stdout); return 0; }\n',
+        encoding="utf-8",
+    )
+    (child_workloads / "literal_search" / "literal_search.rs").write_text(
+        'fn main() { print!("ok"); }\n', encoding="utf-8"
+    )
+    child_asm, child_log = assembler_wrapper("workload-parent-child")
+    parent_asm, parent_log = assembler_wrapper("workload-parent-parent")
+    output = scratch / "old-api-output.md"
+    command = [
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--seed", str(ROOT / "current" / "frozen.clif"),
+        "--asm", str(child_asm),
+        "--stdlib-root", str(child_stdlib),
+        "--workloads-root", str(child_workloads),
+        "--parent-seed", str(ROOT / "current" / "frozen.clif"),
+        "--parent-asm", str(parent_asm),
+        "--parent-stdlib-root", str(parent_stdlib),
+        "--parent-workloads-root", str(parent_workloads),
+        "--out", str(output),
+    ]
+    proc = run_command(command)
+    require_ok(proc, "parent/child old-API workload parity")
+    if output.exists():
+        raise BehaviorError("parent/child check mode wrote a record")
+    for wrapper, log in ((child_asm, child_log), (parent_asm, parent_log)):
+        if not log.is_file() or str(wrapper) not in log.read_text(encoding="utf-8"):
+            raise BehaviorError(f"parent/child workload did not use selected assembler: {wrapper}")
+    text = proc.stdout.decode("utf-8", "replace")
+    if "talma/talma-parent/c0/c2/rust" not in text or "no timing performed no record written" not in text:
+        raise BehaviorError("parent/child check mode did not report five-way parity without timing")
+    positive()
+    print("behavior parent workloads: parent-only and child-only stdlib symbols accepted")
+
+    faults = 0
+
+    def with_option(args: list[str], option: str, value: Path) -> list[str]:
+        changed = args.copy()
+        changed[changed.index(option) + 1] = str(value)
+        return changed
+
+    def reject(label: str, args: list[str], needle: str) -> None:
+        nonlocal faults
+        fault = run_command(args)
+        if fault.returncode == 0 or needle not in fault.stderr.decode("utf-8", "replace"):
+            raise BehaviorError(f"parent/child fault {label} was accepted: {fault.stderr.decode('utf-8', 'replace')[:200]}")
+        faults += 1
+        print(f"behavior parent workload fault: {label} rejected")
+
+    reject(
+        "cross-root stdlib mix",
+        with_option(command, "--parent-stdlib-root", child_stdlib),
+        "module not found",
+    )
+    bad_workloads = scratch / "bad-workloads"
+    shutil.copytree(child_workloads, bad_workloads)
+    (bad_workloads / "literal_search" / "literal_search.c").write_text(
+        '#include <stdio.h>\nint main(void) { fputs("bad", stdout); return 0; }\n',
+        encoding="utf-8",
+    )
+    reject(
+        "peer output mismatch",
+        with_option(command, "--workloads-root", bad_workloads),
+        "output mismatch",
+    )
+    reject(
+        "missing parent seed",
+        with_option(command, "--parent-seed", scratch / "missing-parent-seed.clif"),
+        "missing parent seed",
+    )
+    reject(
+        "missing parent assembler",
+        with_option(command, "--parent-asm", scratch / "missing-parent-assembler"),
+        "missing parent assembler",
+    )
+    reject(
+        "missing parent stdlib",
+        with_option(command, "--parent-stdlib-root", scratch / "missing-parent-stdlib"),
+        "missing parent stdlib root",
+    )
+    reject(
+        "missing parent workloads",
+        with_option(command, "--parent-workloads-root", scratch / "missing-parent-workloads"),
+        "missing parent workloads root",
+    )
+    missing_source_root = scratch / "missing-parent-source"
+    (missing_source_root / "literal_search").mkdir(parents=True)
+    reject(
+        "missing parent Talma source",
+        with_option(command, "--parent-workloads-root", missing_source_root),
+        "missing parent Talma source",
+    )
     return faults
 
 

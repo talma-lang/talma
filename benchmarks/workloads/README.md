@@ -43,21 +43,37 @@ when needed by a parent/child protocol, is resolved through `tier/<parent>`.
 The flags are:
 
 - `--seed <path>`: seed CLIF; default `current/frozen.clif`.
-- `--asm <path>`: assembler used for the compiler-from-seed build and for
-  assembling each workload CLIF; default
+- `--asm <path>`: child assembler used for the child compiler-from-seed build
+  and child workload CLIF assembly; default
   `assembler/target/release/talma_assembler`.
+- `--stdlib-root <path>`: child stdlib root passed as the only Talma `-I`
+  root; default `stdlib/lib`.
 - `--out <path>`: record path; default root `BENCHMARKS.md`. Use `/tmp/...` for
   a scratch record instead of overwriting the preserved summary.
-- `--workloads-root <path>`: workload source root; default
+- `--workloads-root <path>`: child workload source root; default
   `benchmarks/workloads`. A scratch copy supports bounded fault checks without
   modifying the working tree.
+- `--parent-seed <path>`: enable parent/child mode and build the parent
+  compiler from this seed.
+- `--parent-asm <path>`: parent assembler; default is the child `--asm` path.
+- `--parent-stdlib-root <path>`: parent stdlib root; default is the child
+  `--stdlib-root` path.
+- `--parent-workloads-root <path>`: parent workload source root; default is
+  the child `--workloads-root` path.
 - `--workload <name>`: select one or more workloads, repeated or
-  comma-separated; the default is all five.
-- `--check`: build the compiler from the seed with the selected assembler,
-  compile each selected workload for Talma, C `-O0`, C `-O2`, and Rust `-O`,
-  and compare raw stdout with
-  `cmp` at all three sizes. It performs no timing, has no quiet-machine
-  requirement, and writes no record.
+  comma-separated; the default is all five. A full parent/child record requires
+  all five.
+- `--check`: build the selected compilers, compile each selected workload for
+  Talma, C `-O0`, C `-O2`, and Rust `-O`, and compare raw stdout with `cmp` at
+  all three sizes. Parent mode compares parent Talma, child Talma, C-O0, C-O2,
+  and Rust. It performs no timing, has no quiet-machine requirement, and writes
+  no record.
+
+Parent mode compiles the parent Talma source with the parent compiler and only
+the parent stdlib root. It compiles the child source with the child compiler
+and only the child stdlib root. C and Rust peers come from the child workload
+root. Missing parent seeds, assemblers, stdlib roots, workload roots, or
+Talma sources fail closed.
 
 ## Deterministic inputs
 
@@ -85,12 +101,15 @@ for compiles (`RLIMIT_AS` 4000000000 bytes), and a 60 s per-process cap
 (`RLIMIT_CPU` and a one-shot wall watchdog). The timed path uses a blocking
 `Popen.wait` or `Popen.communicate` with no timeout polling.
 
-Talma is compiled from the selected seed with `-I stdlib/lib`. The selected
-`--asm` path is used for both the compiler-from-seed build and workload CLIF
-assembly, and is recorded in Conditions. Peers use C `gcc -O0` and `gcc -O2`,
-and Rust `rustc -O`; record any different flag. Raw
-stdout from Talma, C-O0, C-O2, and Rust is compared byte-for-byte with `cmp`
-for every workload and size before timing. A mismatch aborts the run.
+In child-only mode, Talma is compiled from the selected seed with `-I
+stdlib/lib`. In parent mode, each Talma compilation uses only its selected
+stdlib root. The selected child and parent `--asm` paths are used for their
+respective compiler-from-seed builds and workload CLIF assemblies, and are
+recorded in Conditions. Peers use C `gcc -O0` and `gcc -O2`, and Rust `rustc
+-O`; record any different flag. Raw stdout from Talma, C-O0, C-O2, and Rust is
+compared byte-for-byte with `cmp` for every workload and size before timing.
+Parent mode also requires parent Talma stdout to equal child Talma stdout. A
+mismatch aborts the run before timing.
 
 Use one warm-up and N=9 timed runs with `python3 time.perf_counter` around one
 process lifecycle and a 60 s `SIGALRM` watchdog. Report every trial, minimum,
@@ -99,6 +118,15 @@ medians. A separate `os.fork`/`os.wait4` pass records `ru_maxrss` in KiB at the
 largest size. The record also includes the empty-process floor from an empty C
 process built with `gcc -O2`, host and toolchain metadata, seed and source
 identity, flags, caps, quiet-check result, and output-equality result.
+
+A parent/child full record adds child and parent stdlib roots and tree
+sha256 values, parent seed and assembler identities, and parent workload root
+to Conditions. `Source identity` records both Talma source paths and hashes for
+all five workloads. `Parent-versus-child` records medians, delta, relative
+change, and equal output hashes for every workload and size. Timed trials
+include `talma-parent` alongside `talma`, `c0`, `c2`, and `rust`, with nine
+trials and recomputed statistics for every row. Peak RSS includes a parent
+Talma column. The gate validates these records without running timing in CI.
 
 The preserved k39 measurements are in `BENCHMARKS.md`. The measurement rules
 and instrument limits are in `docs/PERFORMANCE_DISCIPLINE.md`; target
