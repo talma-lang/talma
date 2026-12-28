@@ -120,7 +120,7 @@ def materialize_parent(parent: str) -> Path:
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir()
-    proc = git(["archive", parent, "current", "assembler"])
+    proc = git(["archive", parent, "current", "assembler", "stdlib", "benchmarks/workloads"])
     if proc.returncode != 0:
         raise ParentError(f"git archive failed for {parent}: {proc.stderr.decode('utf-8', 'replace')[:200]}")
     with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
@@ -191,14 +191,87 @@ def self_emit(compiler: Path, source: Path, lib: Path, output: Path) -> None:
     output.write_bytes(proc.stdout)
 
 
+def tier_root(current: Path) -> Path:
+    return current.parent
+
+
+def runtime_source_map(current: Path) -> dict[str, bytes]:
+    root = tier_root(current)
+    stdlib_root = root / "stdlib" / "lib"
+    workload_root = root / "benchmarks" / "workloads"
+    for label, path in (("stdlib", stdlib_root), ("workloads", workload_root)):
+        if not path.is_dir():
+            raise ParentError(f"runtime {label} root is missing: {path}")
+    paths = sorted(stdlib_root.rglob("*.talma"))
+    paths.extend(
+        path
+        for path in sorted(workload_root.rglob("*"))
+        if path.is_file() and path.suffix in {".talma", ".c", ".rs"}
+    )
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in paths
+        if path.is_file()
+    }
+
+
+def tier_source_map(current: Path) -> dict[str, bytes]:
+    return compiler_source_map(current) | runtime_source_map(current)
+
+
 def identity(parent: Path, child: Path) -> bool:
     if (parent / "frozen.clif").read_bytes() != (child / "frozen.clif").read_bytes():
         return False
-    return compiler_source_map(parent) == compiler_source_map(child)
+    return tier_source_map(parent) == tier_source_map(child)
+
+
+def change_classes(parent: Path, child: Path) -> tuple[bool, bool]:
+    compiler_changed = (
+        (parent / "frozen.clif").read_bytes() != (child / "frozen.clif").read_bytes()
+        or compiler_source_map(parent) != compiler_source_map(child)
+    )
+    runtime_changed = runtime_source_map(parent) != runtime_source_map(child)
+    return compiler_changed, runtime_changed
 
 
 def benchmark_path(parent: Path, child: Path) -> str:
     return "identity" if identity(parent, child) else "immediate-parent"
+
+
+def changed_source_set(parent: Path, child: Path) -> set[str]:
+    parent_sources = tier_source_map(parent)
+    child_sources = tier_source_map(child)
+    return {
+        name
+        for name in set(parent_sources) | set(child_sources)
+        if parent_sources.get(name) != child_sources.get(name)
+    }
+
+
+def validate_ledger_changes(parent: Path, child: Path, root: Path) -> set[str]:
+    rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    if len(rows) < 2:
+        raise ParentError("non-identity benchmark requires current and parent ledger rows")
+    child_row = rows[-1]
+    listed = ledger_changed_files(child_row[4])
+    actual = changed_source_set(parent, child)
+    child_sources = tier_source_map(child)
+    parent_sources = tier_source_map(parent)
+    missing = listed - set(child_sources)
+    if missing:
+        raise ParentError(f"ledger changed source names are absent from child: {sorted(missing)}")
+    unchanged = {
+        name for name in listed
+        if name in child_sources and child_sources[name] == parent_sources.get(name)
+    }
+    if unchanged:
+        raise ParentError(f"ledger lists unchanged source files as changed: {sorted(unchanged)}")
+    if listed != actual:
+        raise ParentError(
+            "ledger changed source files differ from the parent comparison: "
+            f"listed={sorted(listed)} actual={sorted(actual)}"
+        )
+    return listed
 
 
 def fixed_point_matches(a: bytes, b: bytes, c: bytes, seed: bytes) -> bool:
@@ -345,7 +418,86 @@ def workload_args(name: str, size: int, tree_paths: dict[int, Path]) -> list[str
     return [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
 
 
-def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Path, *, parent_asm: Path = ASM, child_asm: Path = ASM) -> int:
+def build_parity_peers(name: str, child_root: Path, tag: str) -> dict[str, Path]:
+    base = child_root / "benchmarks" / "workloads" / name / name
+    sources = {
+        "c0": base.with_suffix(".c"),
+        "c2": base.with_suffix(".c"),
+        "rust": base.with_suffix(".rs"),
+    }
+    for source in sources.values():
+        if not source.is_file():
+            raise ParentError(f"missing workload peer source: {source}")
+    binaries = {
+        "c0": SCRATCH / f"{tag}-c0",
+        "c2": SCRATCH / f"{tag}-c2",
+        "rust": SCRATCH / f"{tag}-rust",
+    }
+    commands = {
+        "c0": ["gcc", "-O0", "-o", str(binaries["c0"]), str(sources["c0"])],
+        "c2": ["gcc", "-O2", "-o", str(binaries["c2"]), str(sources["c2"])],
+        "rust": ["rustc", "-O", "-o", str(binaries["rust"]), str(sources["rust"])],
+    }
+    for implementation, command in commands.items():
+        require_ok(run_command(command), f"build {implementation} peer for {name}")
+    return binaries
+
+
+def compile_workload_pair(
+    name: str,
+    parent: Path,
+    child: Path,
+    parent_compiler: Path,
+    child_compiler: Path,
+    *,
+    parent_asm: Path,
+    child_asm: Path,
+) -> dict[str, Path]:
+    parent_root = tier_root(parent)
+    child_root = tier_root(child)
+    parent_source = parent_root / "benchmarks" / "workloads" / name / f"{name}.talma"
+    child_source = child_root / "benchmarks" / "workloads" / name / f"{name}.talma"
+    parent_stdlib = parent_root / "stdlib" / "lib"
+    child_stdlib = child_root / "stdlib" / "lib"
+    for label, path in (
+        ("parent workload source", parent_source),
+        ("child workload source", child_source),
+    ):
+        if not path.is_file():
+            raise ParentError(f"missing {label}: {path}")
+    for label, path in (("parent stdlib root", parent_stdlib), ("child stdlib root", child_stdlib)):
+        if not path.is_dir():
+            raise ParentError(f"missing {label}: {path}")
+    _, parent_bin = compile_source(
+        parent_source,
+        f"parity-{name}-parent",
+        compiler=parent_compiler,
+        include_roots=[parent_stdlib],
+        asm=parent_asm,
+    )
+    _, child_bin = compile_source(
+        child_source,
+        f"parity-{name}-child",
+        compiler=child_compiler,
+        include_roots=[child_stdlib],
+        asm=child_asm,
+    )
+    assert parent_bin is not None and child_bin is not None
+    binaries = {"talma-parent": parent_bin, "talma": child_bin}
+    binaries.update(build_parity_peers(name, child_root, f"parity-{name}"))
+    return binaries
+
+
+def check_output_parity(
+    parent: Path,
+    parent_compiler: Path,
+    child_compiler: Path,
+    *,
+    child: Path | None = None,
+    parent_asm: Path = ASM,
+    child_asm: Path = ASM,
+) -> int:
+    child = child or ROOT / "current"
     probe = FIXTURES / "k14_select_probe.talma"
     _, parent_bin, _, child_bin = compile_pair(probe, "parity-select", parent_compiler, child_compiler, parent / "lib", parent_asm=parent_asm, child_asm=child_asm)
     parent_run = run_binary(parent_bin)
@@ -354,10 +506,12 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
     print(f"parent output parity: fixed probe sha256={digest(parent_run.stdout)}")
     positive()
 
-    literal_reference = None
     literal_reference_run = None
     for name, sizes in WORKLOAD_SIZES.items():
-        source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
+        binaries = compile_workload_pair(
+            name, parent, child, parent_compiler, child_compiler,
+            parent_asm=parent_asm, child_asm=child_asm,
+        )
         tree_paths = {}
         if name == "dir_walk":
             for size in sizes:
@@ -365,33 +519,45 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
                 write_tree(tree, size)
                 tree_paths[size] = tree
         for size in sizes:
-            tag = f"parity-{name}-{size}"
-            _, parent_bin, _, child_bin = compile_pair(source, tag, parent_compiler, child_compiler, parent / "lib", parent_asm=parent_asm, child_asm=child_asm)
             args = workload_args(name, size, tree_paths)
-            parent_run = run_binary(parent_bin, args)
-            child_run = run_binary(child_bin, args)
-            require_same_output(parent_run, child_run, f"{name} size {size}")
-            print(f"parent output parity: {name} size={size} sha256={digest(parent_run.stdout)}")
+            runs = {
+                implementation: run_binary(binary, args)
+                for implementation, binary in binaries.items()
+            }
+            for implementation, run in runs.items():
+                require_ok(run, f"run {implementation} {name} size {size}")
+            reference = runs["talma-parent"].stdout
+            for implementation, run in runs.items():
+                if run.stdout != reference:
+                    raise ParentError(
+                        f"parent/child/peer output parity failed for {name} size {size}: {implementation}"
+                    )
+            print(f"parent output parity: {name} size={size} sha256={digest(reference)}")
             positive()
             if name == "literal_search" and size == sizes[0]:
-                literal_reference = child_run.stdout
-                literal_reference_run = child_run
+                literal_reference_run = runs["talma"]
 
     # The mutation must compile, link, and execute with a different stdout. A
     # compile failure is not counted as proof of an output-mutation fault arm.
-    workload = ROOT / "benchmarks" / "workloads" / "literal_search" / "literal_search.talma"
+    workload = tier_root(child) / "benchmarks" / "workloads" / "literal_search" / "literal_search.talma"
     fault_source = SCRATCH / "literal_search.fault.talma"
     data = workload.read_bytes()
     changed = data.replace(b"(storeI8 110 (iadd buf p))", b"(storeI8 111 (iadd buf p))", 1)
     if changed == data:
         raise ParentError("parity fault mutation matched nothing")
     fault_source.write_bytes(changed)
-    _, fault_bin = compile_source(fault_source, "parity-workload-fault", compiler=child_compiler, link=True, asm=child_asm)
+    _, fault_bin = compile_source(
+        fault_source,
+        "parity-workload-fault",
+        compiler=child_compiler,
+        include_roots=[tier_root(child) / "stdlib" / "lib"],
+        asm=child_asm,
+    )
     assert fault_bin is not None
     size = WORKLOAD_SIZES["literal_search"][0]
     fault_run = run_binary(fault_bin, [str(size)])
     require_ok(fault_run, "run mutated workload")
-    if literal_reference_run is None or literal_reference is None:
+    if literal_reference_run is None:
         raise ParentError("literal_search reference run was not retained")
     try:
         require_same_output(literal_reference_run, fault_run, "literal_search output mutation")
@@ -406,11 +572,19 @@ def check_output_parity(parent: Path, parent_compiler: Path, child_compiler: Pat
 def copy_tier_tree(current: Path, root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     shutil.copytree(current, root / "current")
-    for name in assembler_source_map(current):
-        relative = name.removeprefix("assembler/")
-        destination = root / "assembler" / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(assembler_root(current) / relative, destination)
+    assembler = assembler_root(current)
+    if not assembler.is_dir():
+        raise ParentError(f"assembler source tree is missing: {assembler}")
+    shutil.copytree(
+        assembler,
+        root / "assembler",
+        ignore=shutil.ignore_patterns("target"),
+    )
+    for relative in ("stdlib", "benchmarks/workloads"):
+        source = tier_root(current) / relative
+        if not source.is_dir():
+            raise ParentError(f"tier tree is missing: {source}")
+        shutil.copytree(source, root / relative)
     return root / "current"
 
 
@@ -696,27 +870,46 @@ def compiler_source_map(current: Path) -> dict[str, bytes]:
 def ledger_changed_files(value: str) -> set[str]:
     if value.strip() == "none":
         return set()
-    matches = re.findall(
-        r"(?<![A-Za-z0-9_./-])(?:"
-        r"(?:current/)?(?:src|lib/cmp)/[A-Za-z0-9_./-]+?\.talma"
-        r"|assembler/(?:Cargo\.toml|Cargo\.lock|src/[A-Za-z0-9_./-]+?\.rs)"
-        r")(?![A-Za-z0-9_./-])",
-        value,
-    )
-    if not matches:
+    tokens = re.findall(r"[A-Za-z0-9_./-]+", value)
+    names: set[str] = set()
+    for token in tokens:
+        if token.endswith(".") and token.count(".") > 1:
+            token = token[:-1]
+        if token.startswith("current/"):
+            relative = token.removeprefix("current/")
+            if relative.startswith(("src/", "lib/cmp/")):
+                token = "current/" + relative
+            elif relative.startswith("assembler/"):
+                token = relative
+            else:
+                raise ParentError(f"ledger changed source files has unsupported path: {token}")
+        elif token.startswith(("src/", "lib/cmp/")):
+            token = "current/" + token
+        elif not token.startswith(("stdlib/", "benchmarks/workloads/", "assembler/")):
+            raise ParentError(f"ledger changed source files has unsupported path: {token}")
+        parts = Path(token).parts
+        if any(part in {"", ".", ".."} for part in parts):
+            raise ParentError(f"ledger changed source files has unsafe path: {token}")
+        compiler_path = re.fullmatch(
+            r"current/(?:src/[A-Za-z0-9_./-]+\.talma|lib/cmp/[A-Za-z0-9_./-]+\.talma)",
+            token,
+        )
+        assembler_path = re.fullmatch(
+            r"assembler/(?:Cargo\.toml|Cargo\.lock|src/[A-Za-z0-9_./-]+\.rs)",
+            token,
+        )
+        stdlib_path = re.fullmatch(r"stdlib/lib/[A-Za-z0-9_./-]+\.talma", token)
+        workload_path = re.fullmatch(
+            r"benchmarks/workloads/[A-Za-z0-9_./-]+\.(?:talma|c|rs)", token
+        )
+        if not any((compiler_path, assembler_path, stdlib_path, workload_path)):
+            if token.startswith("assembler/"):
+                raise ParentError(f"ledger changed source files has unsupported assembler path: {token}")
+            raise ParentError(f"ledger changed source files has unsupported path: {token}")
+        names.add(token)
+    if not names:
         raise ParentError(f"ledger changed source files has no source names: {value}")
-    assembler_paths = re.findall(
-        r"(?<![A-Za-z0-9_./-])(?:current/)?assembler/[A-Za-z0-9_./-]+",
-        value,
-    )
-    for name in assembler_paths:
-        canonical = name if name.startswith("assembler/") else "current/" + name
-        if canonical not in matches:
-            raise ParentError(f"ledger changed source files has unsupported assembler path: {name}")
-    return {
-        name if name.startswith(("current/", "assembler/")) else "current/" + name
-        for name in matches
-    }
+    return names
 
 
 def require_rounded(actual: float, recorded: float, label: str, *, variance: bool = False) -> None:
@@ -872,19 +1065,21 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         if parent_sources.get(name) != child_sources.get(name)
     }
     listed_changed = ledger_changed_files(child_row[4])
-    missing_names = listed_changed - set(child_sources)
+    all_child_sources = tier_source_map(child)
+    missing_names = listed_changed - set(all_child_sources)
     if missing_names:
         raise ParentError(f"ledger changed source names are absent from child: {sorted(missing_names)}")
+    compiler_listed = listed_changed & set(child_sources)
     unchanged_names = {
-        name for name in listed_changed
-        if name in child_sources and child_sources[name] == parent_sources.get(name)
+        name for name in compiler_listed
+        if child_sources[name] == parent_sources.get(name)
     }
     if unchanged_names:
         raise ParentError(f"ledger lists unchanged source files as changed: {sorted(unchanged_names)}")
-    if listed_changed != actual_changed:
+    if not compiler_listed <= actual_changed:
         raise ParentError(
-            f"ledger changed source files differ from the parent comparison: "
-            f"listed={sorted(listed_changed)} actual={sorted(actual_changed)}"
+            "ledger compiler/assembler changed-file assertion is not a subset "
+            f"of the parent comparison: listed={sorted(compiler_listed)} actual={sorted(actual_changed)}"
         )
 
     require_recorded_parent_path(conditions["parent seed"], "current/frozen.clif", "parent seed")
@@ -949,17 +1144,310 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
     return parent_recorded, child_recorded
 
 
+def stdlib_tree_sha256(current: Path) -> str:
+    stdlib = tier_root(current) / "stdlib" / "lib"
+    if not stdlib.is_dir():
+        raise ParentError(f"stdlib root is missing: {stdlib}")
+    lines = []
+    for path in sorted(stdlib.rglob("*.talma")):
+        if not path.is_file():
+            continue
+        relative = "stdlib/lib/" + path.relative_to(stdlib).as_posix()
+        lines.append(f"{relative}\0{digest(path.read_bytes())}\n")
+    return digest("".join(lines).encode("utf-8"))
+
+
+def workload_record_body(text: str) -> str:
+    start = "<!-- benchmark-section:workloads -->"
+    end = "<!-- endbenchmark-section:workloads -->"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ParentError("workload benchmark section markers must occur once")
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+def require_recorded_parent_tree_path(
+    value: str,
+    expected: Path,
+    root: Path,
+    current: Path,
+    label: str,
+    *,
+    directory: bool = False,
+) -> None:
+    exists = expected.is_dir() if directory else expected.is_file()
+    if not exists:
+        raise ParentError(f"{label} is missing from the materialized tree: {expected}")
+    raw = value.strip().strip("`").strip()
+    if not raw:
+        raise ParentError(f"{label} path is empty")
+    path = Path(raw)
+    tier = tier_root(current)
+    candidates = [root / path, tier / path, current / path]
+    if path.is_absolute():
+        candidates.insert(0, path)
+    if expected.resolve() in [candidate.resolve() for candidate in candidates]:
+        return
+    relative = expected.relative_to(tier).as_posix()
+    parts = path.parts
+    relative_parts = Path(relative).parts
+    suffix_match = len(parts) >= len(relative_parts) and parts[-len(relative_parts):] == relative_parts
+    historical = any(part in {"tiers", "archive", "parent"} or part.startswith("pre-cleanup") for part in parts)
+    if suffix_match and (path.is_absolute() or historical or raw == relative):
+        return
+    raise ParentError(f"{label} path {value} does not name {expected}")
+
+
+def parse_seed_condition(value: str, label: str) -> tuple[str, int, str]:
+    match = re.fullmatch(
+        r"`?([^`\s]+)`?\s+\((\d+) bytes,\s+sha256\s+`([0-9a-f]{64})`\)",
+        value.strip(),
+    )
+    if not match:
+        raise ParentError(f"{label} is malformed: {value}")
+    return match.group(1), int(match.group(2)), match.group(3)
+
+
+def parse_workload_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str, float]]:
+    header = [
+        "workload", "size", "implementation", "trials (s)", "min (s)",
+        "median (s)", "max (s)", "population variance (s^2)",
+    ]
+    rows = markdown_table(body, header)
+    if not rows:
+        raise ParentError("workload timed trials table has no rows")
+    parsed: dict[tuple[str, str, str], dict[str, float]] = {}
+    for cells in rows:
+        label, size, implementation = cells[:3]
+        key = (label, size, implementation)
+        if label == "empty-process floor":
+            if (size, implementation) != ("control", "control"):
+                raise ParentError(f"workload floor row has invalid identity: {key}")
+        elif label not in WORKLOAD_SIZES:
+            raise ParentError(f"unexpected workload timed trial row: {key}")
+        if key in parsed:
+            raise ParentError(f"duplicate workload timed trial row: {key}")
+        if implementation not in {"control", "talma", "talma-parent", "c0", "c2", "rust"}:
+            raise ParentError(f"workload timed trial has invalid implementation: {key}")
+        raw_trials = cells[3].split(",")
+        if len(raw_trials) != 9:
+            raise ParentError(f"workload timed trial {key} must have exactly nine numeric trials")
+        values = [record_number(value, f"workload timed trial {key}") for value in raw_trials]
+        expected = (
+            min(values),
+            statistics.median(values),
+            max(values),
+            statistics.pvariance(values),
+        )
+        for index, (actual, is_variance) in enumerate(
+            ((expected[0], False), (expected[1], False), (expected[2], False), (expected[3], True)),
+            start=4,
+        ):
+            require_rounded(
+                actual,
+                record_number(cells[index], f"workload trial statistic {key}"),
+                f"workload/{label}/{size}/{implementation} statistic",
+                variance=is_variance,
+            )
+        parsed[key] = {"median": expected[1]}
+    floor_key = ("empty-process floor", "control", "control")
+    if floor_key not in parsed:
+        raise ParentError("workload timed trials missing empty-process floor")
+    expected_keys = {
+        (name, str(size), implementation)
+        for name, sizes in WORKLOAD_SIZES.items()
+        for size in sizes
+        for implementation in ("talma", "talma-parent", "c0", "c2", "rust")
+    }
+    actual_keys = {key for key in parsed if key[0] in WORKLOAD_SIZES}
+    if actual_keys != expected_keys:
+        raise ParentError(
+            "workload timed trials must contain five workloads x three sizes x five implementations: "
+            f"missing={sorted(expected_keys - actual_keys)} extra={sorted(actual_keys - expected_keys)}"
+        )
+    return parsed
+
+
+def validate_workload_record(parent: Path, child: Path, root: Path) -> None:
+    text = (root / "BENCHMARKS.md").read_text(encoding="utf-8")
+    check_benchmark_text(text)
+    body = workload_record_body(text)
+    condition_rows = markdown_table(record_section(body, "Conditions"), ["item", "value"])
+    conditions: dict[str, str] = {}
+    for name, value in condition_rows:
+        if name in conditions:
+            raise ParentError(f"duplicate workload benchmark condition: {name}")
+        conditions[name] = value
+    required_conditions = (
+        "seed", "assembler", "workload root", "stdlib root", "stdlib tree sha256",
+        "parent seed", "parent assembler", "parent stdlib root",
+        "parent stdlib tree sha256", "parent workload root", "timed trials",
+        "warm-up", "output equality",
+    )
+    for name in required_conditions:
+        if name not in conditions:
+            raise ParentError(f"missing workload condition: {name}")
+    require_recorded_assembler_path(conditions["assembler"], "child workload assembler")
+    require_recorded_assembler_path(conditions["parent assembler"], "parent workload assembler")
+    if not re.search(r"\bN=9\b", conditions["timed trials"]) or "one warm-up" not in conditions["timed trials"]:
+        raise ParentError("workload timed trials condition must record N=9 after one warm-up")
+    if conditions["warm-up"].strip() != "1":
+        raise ParentError("workload warm-up condition must be 1")
+
+    child_seed = (child / "frozen.clif").read_bytes()
+    parent_seed = (parent / "frozen.clif").read_bytes()
+    child_seed_path, child_seed_size, child_seed_sha = parse_seed_condition(
+        conditions["seed"], "child workload seed"
+    )
+    parent_seed_path, parent_seed_size, parent_seed_sha = parse_seed_condition(
+        conditions["parent seed"], "parent workload seed"
+    )
+    require_recorded_file(child_seed_path, child / "frozen.clif", root, child, "child workload seed")
+    require_recorded_parent_tree_path(
+        parent_seed_path, parent / "frozen.clif", root, parent, "parent workload seed"
+    )
+    if child_seed_size != len(child_seed) or child_seed_sha != digest(child_seed):
+        raise ParentError("recorded child workload seed size or sha256 is stale")
+    if parent_seed_size != len(parent_seed) or parent_seed_sha != digest(parent_seed):
+        raise ParentError("recorded parent workload seed size or sha256 is stale")
+
+    child_stdlib = tier_root(child) / "stdlib" / "lib"
+    parent_stdlib = tier_root(parent) / "stdlib" / "lib"
+    require_recorded_dir(conditions["stdlib root"], child_stdlib, root, child, "child workload stdlib root")
+    require_recorded_parent_tree_path(
+        conditions["parent stdlib root"], parent_stdlib, root, parent,
+        "parent workload stdlib root", directory=True,
+    )
+    if record_sha(conditions["stdlib tree sha256"], "child stdlib tree sha256") != stdlib_tree_sha256(child):
+        raise ParentError("recorded child stdlib tree sha256 is stale")
+    if record_sha(conditions["parent stdlib tree sha256"], "parent stdlib tree sha256") != stdlib_tree_sha256(parent):
+        raise ParentError("recorded parent stdlib tree sha256 is stale")
+
+    child_workloads = tier_root(child) / "benchmarks" / "workloads"
+    parent_workloads = tier_root(parent) / "benchmarks" / "workloads"
+    require_recorded_dir(conditions["workload root"], child_workloads, root, child, "child workload root")
+    require_recorded_parent_tree_path(
+        conditions["parent workload root"], parent_workloads, root, parent,
+        "parent workload root", directory=True,
+    )
+
+    ledger = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    if len(ledger) < 2:
+        raise ParentError("non-identity workload benchmark requires current and parent ledger rows")
+    child_row, parent_row = ledger[-1], ledger[-2]
+    if not child_row[2].isdigit() or int(child_row[2]) != len(child_seed) or child_row[3] != digest(child_seed):
+        raise ParentError("current ledger row seed does not match the workload child")
+    if not parent_row[2].isdigit() or int(parent_row[2]) != len(parent_seed) or parent_row[3] != digest(parent_seed):
+        raise ParentError("parent ledger row seed does not match the workload parent")
+
+    source_rows = markdown_table(
+        record_section(body, "Source identity"),
+        ["workload", "side", "source", "sha256"],
+    )
+    expected_source_keys = {
+        (name, side) for name in WORKLOAD_SIZES for side in ("parent", "child")
+    }
+    seen_source_keys: set[tuple[str, str]] = set()
+    for name, side, source_value, sha_value in source_rows:
+        key = (name, side)
+        if key not in expected_source_keys:
+            raise ParentError(f"unexpected workload source identity row: {key}")
+        if key in seen_source_keys:
+            raise ParentError(f"duplicate workload source identity row: {key}")
+        seen_source_keys.add(key)
+        tier = parent if side == "parent" else child
+        expected = tier_root(tier) / "benchmarks" / "workloads" / name / f"{name}.talma"
+        if side == "parent":
+            require_recorded_parent_tree_path(
+                source_value, expected, root, parent, f"parent {name} source"
+            )
+        else:
+            require_recorded_file(source_value, expected, root, child, f"child {name} source")
+        if record_sha(sha_value, f"{side} {name} source sha256") != digest(expected.read_bytes()):
+            raise ParentError(f"recorded {side} {name} workload source sha256 is stale")
+    if seen_source_keys != expected_source_keys:
+        raise ParentError(
+            f"workload source identity rows are incomplete: {sorted(expected_source_keys - seen_source_keys)}"
+        )
+
+    trials = parse_workload_trial_rows(record_section(body, "Timed trials"))
+    delta_rows = markdown_table(
+        record_section(body, "Parent-versus-child"),
+        [
+            "workload", "size", "parent median (s)", "child median (s)",
+            "delta (s)", "relative", "parent output sha256", "child output sha256",
+        ],
+    )
+    expected_delta_keys = {
+        (name, str(size)) for name, sizes in WORKLOAD_SIZES.items() for size in sizes
+    }
+    seen_delta_keys: set[tuple[str, str]] = set()
+    for cells in delta_rows:
+        name, size = cells[:2]
+        key = (name, size)
+        if key not in expected_delta_keys:
+            raise ParentError(f"unexpected parent/child workload row: {key}")
+        if key in seen_delta_keys:
+            raise ParentError(f"duplicate parent/child workload row: {key}")
+        seen_delta_keys.add(key)
+        parent_value = record_number(cells[2], f"parent median {key}")
+        child_value = record_number(cells[3], f"child median {key}")
+        difference = record_number(cells[4], f"delta {key}")
+        relative_match = re.fullmatch(r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))%", cells[5])
+        if not relative_match:
+            raise ParentError(f"parent/child relative value is malformed: {key}")
+        relative = record_number(relative_match.group(1), f"relative {key}")
+        parent_hash = record_sha(cells[6], f"parent output sha256 {key}")
+        child_hash = record_sha(cells[7], f"child output sha256 {key}")
+        if parent_hash != child_hash:
+            raise ParentError(f"parent/child output sha256 mismatch: {key}")
+        parent_trial = trials[(name, size, "talma-parent")]["median"]
+        child_trial = trials[(name, size, "talma")]["median"]
+        require_rounded(parent_trial, parent_value, f"parent median {key}")
+        require_rounded(child_trial, child_value, f"child median {key}")
+        if not math.isclose(difference, child_value - parent_value, rel_tol=0.0, abs_tol=1.1e-6):
+            raise ParentError(f"parent/child delta arithmetic mismatch: {key}")
+        expected_relative = (
+            (child_value - parent_value) / parent_value * 100.0 if parent_value else 0.0
+        )
+        if not math.isclose(relative, expected_relative, rel_tol=0.0, abs_tol=0.011):
+            raise ParentError(f"parent/child relative arithmetic mismatch: {key}")
+    if seen_delta_keys != expected_delta_keys:
+        raise ParentError(
+            f"parent/child workload rows are incomplete: {sorted(expected_delta_keys - seen_delta_keys)}"
+        )
+
+    listed_changed = ledger_changed_files(child_row[4])
+    for name, sizes in WORKLOAD_SIZES.items():
+        source_name = f"benchmarks/workloads/{name}/{name}.talma"
+        if source_name not in listed_changed:
+            continue
+        largest = str(sizes[-1])
+        parent_trial = trials[(name, largest, "talma-parent")]["median"]
+        child_trial = trials[(name, largest, "talma")]["median"]
+        if not child_trial < parent_trial:
+            raise ParentError(f"strict child-below-parent failed for changed workload {name}")
+
+
 def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root: Path = ROOT) -> tuple[float, float] | None:
-    if same is None:
-        same = benchmark_path(parent, child) == "identity"
+    validate_ledger_changes(parent, child, root)
+    compiler_changed, runtime_changed = change_classes(parent, child)
+    if same is None or (same and (compiler_changed or runtime_changed)):
+        same = not compiler_changed and not runtime_changed
     if same:
         print("compiler benchmark: measured tier inputs are identical to the parent; no benchmark run")
         positive()
         return None
-    parent_time, child_time = validate_benchmark_record(parent, child, root)
-    print(f"compiler benchmark record: strict child-below-parent ok ({parent_time} -> {child_time})")
+    if same is False and not compiler_changed and not runtime_changed:
+        compiler_changed = True
+    compiler_times = None
+    if compiler_changed:
+        compiler_times = validate_benchmark_record(parent, child, root)
+        print(f"compiler benchmark record: strict child-below-parent ok ({compiler_times[0]} -> {compiler_times[1]})")
+    if runtime_changed:
+        validate_workload_record(parent, child, root)
+        print("workload benchmark record: parent/child identity, parity, and trials ok")
     positive()
-    return parent_time, child_time
+    return compiler_times
 
 
 def synthetic_trial(label: str, side: str, value: float) -> str:
@@ -1101,6 +1589,161 @@ def make_synthetic_benchmark_text(
     return before + start + "\n" + body + end + after
 
 
+def synthetic_record_path(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def synthetic_workload_trial(
+    name: str, size: str, implementation: str, value: float
+) -> str:
+    values = [value] * 9
+    trials = ", ".join(f"{item:.6f}" for item in values)
+    return (
+        f"| {name} | {size} | {implementation} | {trials} | {min(values):.6f} | "
+        f"{statistics.median(values):.6f} | {max(values):.6f} | "
+        f"{statistics.pvariance(values):.3e} |"
+    )
+
+
+def synthetic_workload_delta_row(
+    name: str, size: int, parent_time: float, child_time: float
+) -> str:
+    parent_time = float(f"{parent_time:.6f}")
+    child_time = float(f"{child_time:.6f}")
+    difference = child_time - parent_time
+    relative = difference / parent_time * 100.0 if parent_time else 0.0
+    output_sha = digest(f"{name}/{size}/parent-child".encode("utf-8"))
+    return (
+        f"| {name} | {size} | {parent_time:.6f} | {child_time:.6f} | "
+        f"{difference:.6f} | {relative:+.2f}% | `{output_sha}` | `{output_sha}` |"
+    )
+
+
+def make_synthetic_workload_text(
+    root: Path,
+    parent: Path,
+    child: Path,
+    *,
+    times: dict[str, tuple[float, float]] | None = None,
+    template: str | None = None,
+) -> str:
+    times = times or {}
+    child_seed = (child / "frozen.clif").read_bytes()
+    parent_seed = (parent / "frozen.clif").read_bytes()
+    child_seed_path = synthetic_record_path(child / "frozen.clif", root)
+    parent_seed_path = synthetic_record_path(parent / "frozen.clif", root)
+    child_stdlib_path = synthetic_record_path(tier_root(child) / "stdlib" / "lib", root)
+    parent_stdlib_path = synthetic_record_path(tier_root(parent) / "stdlib" / "lib", root)
+    child_workloads_path = synthetic_record_path(tier_root(child) / "benchmarks" / "workloads", root)
+    parent_workloads_path = synthetic_record_path(tier_root(parent) / "benchmarks" / "workloads", root)
+    lines = [
+        "## Workloads",
+        "",
+        "## Conditions",
+        "",
+        "| item | value |",
+        "|---|---|",
+    ]
+    conditions = [
+        ("host", "scratch-host"),
+        ("cpu", "scratch-cpu"),
+        ("cores", "1"),
+        ("kernel", "scratch-kernel"),
+        ("distro", "scratch-distro"),
+        ("gcc", "scratch-gcc"),
+        ("rustc", "scratch-rustc"),
+        ("python", "3"),
+        ("seed", f"`{child_seed_path}` ({len(child_seed)} bytes, sha256 `{digest(child_seed)}`)"),
+        ("assembler", "`assembler/target/release/talma_assembler`"),
+        ("stdlib root", f"`{child_stdlib_path}`"),
+        ("stdlib tree sha256", f"`{stdlib_tree_sha256(child)}`"),
+        ("compiler build", "`assembler/target/release/talma_assembler <seed> child.o; cc -o child_compiler child.o`"),
+        ("timed trials", "N=9, after one warm-up; every trial and min/median/max/population variance are reported"),
+        ("warm-up", "1"),
+        ("C flags", "`-O0`, `-O2`"),
+        ("Rust flags", "`-O`"),
+        ("benchmark run cap", "32 GB vmem"),
+        ("compile cap", "4 GB vmem"),
+        ("benchmark time cap", "60 s per process"),
+        ("timing instrument", "`python3 time.perf_counter` with a 60 s watchdog"),
+        ("quiet check", "machine quiet at start"),
+        ("instrument floor", "0.001000 s (empty C process, best of 9)"),
+        ("peak RSS instrument", "separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB)"),
+        ("output equality", "raw stdout of Talma-parent, Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"),
+        ("workload root", f"`{child_workloads_path}`"),
+        ("parent seed", f"`{parent_seed_path}` ({len(parent_seed)} bytes, sha256 `{digest(parent_seed)}`)"),
+        ("parent assembler", "`parent/assembler/target/release/talma_assembler`"),
+        ("parent stdlib root", f"`{parent_stdlib_path}`"),
+        ("parent stdlib tree sha256", f"`{stdlib_tree_sha256(parent)}`"),
+        ("parent workload root", f"`{parent_workloads_path}`"),
+    ]
+    lines += [f"| {name} | {value} |" for name, value in conditions]
+    lines += [
+        "",
+        "## Source identity",
+        "",
+        "| workload | side | source | sha256 |",
+        "|---|---|---|---|",
+    ]
+    for name in WORKLOAD_SIZES:
+        for side, tier in (("parent", parent), ("child", child)):
+            source = tier_root(tier) / "benchmarks" / "workloads" / name / f"{name}.talma"
+            lines.append(
+                f"| {name} | {side} | `{synthetic_record_path(source, root)}` | `{digest(source.read_bytes())}` |"
+            )
+    lines += [
+        "",
+        "## Timed trials",
+        "",
+        "| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |",
+        "|---|---:|---|---|---:|---:|---:|---:|",
+        synthetic_workload_trial("empty-process floor", "control", "control", 0.001),
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        parent_time, child_time = times.get(name, (2.0, 1.0))
+        for size in sizes:
+            for implementation in ("talma", "talma-parent", "c0", "c2", "rust"):
+                value = (
+                    child_time if implementation == "talma"
+                    else parent_time if implementation == "talma-parent"
+                    else 0.75
+                )
+                lines.append(synthetic_workload_trial(name, str(size), implementation, value))
+    lines += [
+        "",
+        "## Parent-versus-child",
+        "",
+        "| workload | size | parent median (s) | child median (s) | delta (s) | relative | parent output sha256 | child output sha256 |",
+        "|---|---:|---:|---:|---:|---:|---|---|",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        parent_time, child_time = times.get(name, (2.0, 1.0))
+        for size in sizes:
+            lines.append(synthetic_workload_delta_row(name, size, parent_time, child_time))
+    lines += [
+        "",
+        "## Peak RSS",
+        "",
+        "| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 104 |")
+    lines.append("")
+    body = "\n".join(lines)
+    template = template or (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    start = "<!-- benchmark-section:workloads -->"
+    end = "<!-- endbenchmark-section:workloads -->"
+    if template.count(start) != 1 or template.count(end) != 1:
+        raise ParentError("synthetic workload template markers must occur once")
+    before, rest = template.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + start + "\n" + body + "\n" + end + after
+
+
 def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str, *, assembler_only: bool = False):
     root = SCRATCH / "benchmark-record-root"
     if root.exists():
@@ -1138,10 +1781,78 @@ def make_scratch_benchmark_case(parent: Path, child: Path, parent_commit: str, *
     return root, parent_current, child_current, valid
 
 
+def make_scratch_runtime_case(
+    parent: Path,
+    child: Path,
+    parent_commit: str,
+    *,
+    kind: str = "stdlib",
+    times: dict[str, tuple[float, float]] | None = None,
+):
+    root = SCRATCH / f"runtime-{kind}-record-root"
+    if root.exists():
+        shutil.rmtree(root)
+    parent_current = copy_tier_tree(parent, root / "parent")
+    child_current = copy_tier_tree(child, root)
+    child_root = tier_root(child_current)
+    if kind == "stdlib":
+        path = child_root / "stdlib" / "lib" / "std" / "args.talma"
+        path.write_bytes(path.read_bytes() + b"\n; scratch runtime identity change\n")
+        changed_sources = "stdlib/lib/std/args.talma"
+    elif kind == "workload-talma":
+        path = child_root / "benchmarks" / "workloads" / "dir_walk" / "dir_walk.talma"
+        path.write_bytes(path.read_bytes() + b"\n; scratch workload identity change\n")
+        changed_sources = "benchmarks/workloads/dir_walk/dir_walk.talma"
+    elif kind == "workload-peer":
+        path = child_root / "benchmarks" / "workloads" / "literal_search" / "literal_search.c"
+        path.write_bytes(path.read_bytes() + b"\n/* scratch workload peer identity change */\n")
+        changed_sources = "benchmarks/workloads/literal_search/literal_search.c"
+    elif kind == "combined":
+        source = child_current / "src" / "compiler.talma"
+        source.write_bytes(source.read_bytes() + b"\n; scratch combined compiler change\n")
+        path = child_root / "stdlib" / "lib" / "std" / "args.talma"
+        path.write_bytes(path.read_bytes() + b"\n; scratch combined runtime change\n")
+        changed_sources = "current/src/compiler.talma, stdlib/lib/std/args.talma"
+    else:
+        raise ParentError(f"unknown runtime scratch case: {kind}")
+
+    parent_seed = (parent_current / "frozen.clif").read_bytes()
+    child_seed = (child_current / "frozen.clif").read_bytes()
+    parent_row = ledger_row_values(
+        "parent", parent_commit, len(parent_seed), digest(parent_seed)
+    )
+    child_row = ledger_row_values(
+        "child", "parent", len(child_seed), digest(child_seed)
+    )
+    child_row[4] = changed_sources
+    child_row[5] = "immediate-parent record; no timing run"
+    (root / "TIERS.md").write_text(ledger_text([parent_row, child_row]), encoding="utf-8")
+    template = (
+        make_synthetic_benchmark_text(root, parent_current, child_current)
+        if kind == "combined"
+        else (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    )
+    valid = make_synthetic_workload_text(
+        root, parent_current, child_current, times=times, template=template
+    )
+    (root / "BENCHMARKS.md").write_text(valid, encoding="utf-8")
+    return root, parent_current, child_current, valid, changed_sources
+
+
 def replace_once(text: str, old: str, new: str, label: str) -> str:
     if text.count(old) != 1:
         raise ParentError(f"could not construct benchmark fault mutation: {label}")
     return text.replace(old, new, 1)
+
+
+def replace_workload_once(text: str, old: str, new: str, label: str) -> str:
+    body = workload_record_body(text)
+    changed = replace_once(body, old, new, label)
+    start = "<!-- benchmark-section:workloads -->"
+    end = "<!-- endbenchmark-section:workloads -->"
+    before, rest = text.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + start + changed + end + after
 
 
 def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
@@ -1299,6 +2010,169 @@ def check_assembler_benchmark_fault(parent: Path, child: Path, parent_commit: st
     return faults
 
 
+def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
+    if benchmark_path(parent, child) != "identity" or change_classes(parent, child) != (False, False):
+        raise ParentError("unchanged baseline did not remain identity")
+    positive()
+    faults = 0
+    expected_classes = {
+        "stdlib": (False, True),
+        "workload-talma": (False, True),
+        "workload-peer": (False, True),
+        "combined": (True, True),
+    }
+    for kind, expected in expected_classes.items():
+        root, parent_current, child_current, _, _ = make_scratch_runtime_case(
+            parent, child, parent_commit, kind=kind
+        )
+        if benchmark_path(parent_current, child_current) != "immediate-parent":
+            raise ParentError(f"runtime mutation {kind} did not select immediate-parent")
+        if change_classes(parent_current, child_current) != expected:
+            raise ParentError(f"runtime mutation {kind} selected the wrong change classes")
+        positive()
+        check_benchmark(parent_current, child_current, root=root)
+        print(f"runtime change class positive: {kind} accepted")
+
+    root, parent_current, child_current, _, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="stdlib",
+        times={"dir_walk": (2.0, 3.0)},
+    )
+    check_benchmark(parent_current, child_current, root=root)
+    print("workload record positive: unchanged workload may be slower")
+
+    root, parent_current, child_current, _, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="workload-talma",
+        times={"dir_walk": (2.0, 3.0)},
+    )
+    try:
+        check_benchmark(parent_current, child_current, root=root)
+    except ParentError as exc:
+        if "strict child-below-parent" not in str(exc):
+            raise
+        faults += 1
+        print(f"workload record fault: changed workload not faster rejected: {exc}")
+    else:
+        raise ParentError("changed workload without a faster child was accepted")
+
+    root, parent_current, child_current, valid, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="combined"
+    )
+    identity_text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    missing_compiler = replace_once(
+        valid,
+        compiler_record_body(valid),
+        compiler_record_body(identity_text),
+        "combined compiler record",
+    )
+    (root / "BENCHMARKS.md").write_text(missing_compiler, encoding="utf-8")
+    try:
+        check_benchmark(parent_current, child_current, root=root)
+    except (ParentError, StructuralError) as exc:
+        if "Conditions" not in str(exc):
+            raise
+        faults += 1
+        print(f"combined record fault: missing compiler record rejected: {exc}")
+    else:
+        raise ParentError("combined change accepted without a compiler record")
+
+    root, parent_current, child_current, valid, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="stdlib"
+    )
+    child_seed_sha = digest((child_current / "frozen.clif").read_bytes())
+    parent_seed_sha = digest((parent_current / "frozen.clif").read_bytes())
+    child_stdlib_sha = stdlib_tree_sha256(child_current)
+    parent_stdlib_sha = stdlib_tree_sha256(parent_current)
+    child_source_sha = digest(
+        (tier_root(child_current) / "benchmarks" / "workloads" / "dir_walk" / "dir_walk.talma").read_bytes()
+    )
+    workload_lines = workload_record_body(valid).splitlines()
+    parent_seed_row = next(line for line in workload_lines if line.startswith("| parent seed |"))
+    child_seed_row = next(line for line in workload_lines if line.startswith("| seed |"))
+    parent_source_row = next(line for line in workload_lines if line.startswith("| dir_walk | parent |"))
+    child_source_row = next(line for line in workload_lines if line.startswith("| dir_walk | child |"))
+    child_stdlib_row = next(line for line in workload_lines if line.startswith("| stdlib tree sha256 |"))
+    parent_stdlib_row = next(line for line in workload_lines if line.startswith("| parent stdlib tree sha256 |"))
+    trial_row = synthetic_workload_trial("dir_walk", "1024", "talma-parent", 2.0)
+    short_trial = trial_row.replace(", 2.000000", "", 1)
+    wrong_stat = trial_row.replace("0.000e+00", "1.000e+00", 1)
+    unknown_trial = trial_row.replace("dir_walk", "unknown", 1)
+    delta_row = synthetic_workload_delta_row("literal_search", 16_000_000, 2.0, 1.0)
+    output_sha = digest(b"literal_search/16000000/parent-child")
+    old_hashes = f"`{output_sha}` | `{output_sha}` |"
+    new_hashes = f"`{output_sha}` | `{'0' * 64}` |"
+    cases = [
+        ("missing parent section", replace_workload_once(valid, "## Source identity", "## Missing source identity", "parent section"), "Source identity"),
+        ("missing parent condition", replace_workload_once(valid, parent_seed_row + "\n", "", "parent seed condition"), "missing workload condition: parent seed"),
+        ("missing source row", replace_workload_once(valid, parent_source_row + "\n", "", "parent source row"), "workload source identity rows are incomplete"),
+        ("output hash mismatch", replace_workload_once(valid, delta_row, delta_row.replace(old_hashes, new_hashes), "output hashes"), "output sha256 mismatch"),
+        ("parent median mismatch", replace_workload_once(valid, delta_row, delta_row.replace("| 2.000000 | 1.000000 |", "| 3.000000 | 1.000000 |", 1), "parent median"), "parent median"),
+        ("delta arithmetic mismatch", replace_workload_once(valid, delta_row, delta_row.replace("| -1.000000 |", "| 0.000000 |", 1), "delta"), "delta arithmetic"),
+        ("relative arithmetic mismatch", replace_workload_once(valid, delta_row, delta_row.replace("-50.00%", "-49.00%", 1), "relative"), "relative arithmetic"),
+        ("missing trial row", replace_workload_once(valid, trial_row + "\n", "", "trial row"), "workload timed trials must contain five workloads"),
+        ("unexpected trial row", replace_workload_once(valid, trial_row, trial_row + "\n" + unknown_trial, "unknown trial"), "unexpected workload timed trial"),
+        ("wrong trial count", replace_workload_once(valid, trial_row, short_trial, "trial count"), "exactly nine numeric trials"),
+        ("trial statistic mismatch", replace_workload_once(valid, trial_row, wrong_stat, "trial statistic"), "statistic"),
+        ("stale child seed sha", replace_workload_once(valid, child_seed_row, child_seed_row.replace(child_seed_sha, "0" * 64), "child seed"), "child workload seed size or sha256 is stale"),
+        ("stale parent seed sha", replace_workload_once(valid, parent_seed_row, parent_seed_row.replace(parent_seed_sha, "0" * 64), "parent seed"), "parent workload seed size or sha256 is stale"),
+        ("stale workload source sha", replace_workload_once(valid, child_source_row, child_source_row.replace(child_source_sha, "0" * 64), "workload source"), "child dir_walk workload source sha256 is stale"),
+        ("stale child stdlib sha", replace_workload_once(valid, child_stdlib_row, child_stdlib_row.replace(child_stdlib_sha, "0" * 64), "child stdlib"), "child stdlib tree sha256 is stale"),
+        ("stale parent stdlib sha", replace_workload_once(valid, parent_stdlib_row, parent_stdlib_row.replace(parent_stdlib_sha, "0" * 64), "parent stdlib"), "parent stdlib tree sha256 is stale"),
+    ]
+    for label, text, needle in cases:
+        (root / "BENCHMARKS.md").write_text(text, encoding="utf-8")
+        try:
+            check_benchmark(parent_current, child_current, root=root)
+        except (ParentError, StructuralError) as exc:
+            if needle not in str(exc):
+                raise ParentError(f"workload fault {label} failed for the wrong reason: {exc}") from exc
+            faults += 1
+            print(f"workload record fault: {label} rejected: {exc}")
+        else:
+            raise ParentError(f"workload record fault was accepted: {label}")
+
+    ledger_cases = [
+        ("missing changed path", "none", "differ from the parent comparison"),
+        ("listed unchanged path", "stdlib/lib/std/args.talma, stdlib/lib/std/bytes.talma", "lists unchanged source files as changed"),
+        ("unsupported stdlib path", "stdlib/lib/std/args.c", "unsupported path"),
+        ("unsupported workload runner", "benchmarks/workloads/run.sh", "unsupported path"),
+        ("unsupported workload documentation", "benchmarks/workloads/README.md", "unsupported path"),
+        ("unsupported workload non-source", "benchmarks/workloads/dir_walk/dir_walk.txt", "unsupported path"),
+        ("unsupported arbitrary path", "stdlib/lib/std/args.talma, README.md", "unsupported path"),
+    ]
+    original_ledger = (root / "TIERS.md").read_text(encoding="utf-8")
+    for label, changed, needle in ledger_cases:
+        rows = ledger_rows(original_ledger)
+        rows[-1][4] = changed
+        (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+        try:
+            check_benchmark(parent_current, child_current, root=root)
+        except (ParentError, StructuralError) as exc:
+            if needle not in str(exc):
+                raise ParentError(f"ledger fault {label} failed for the wrong reason: {exc}") from exc
+            faults += 1
+            print(f"runtime ledger fault: {label} rejected: {exc}")
+        else:
+            raise ParentError(f"runtime ledger fault was accepted: {label}")
+    (root / "TIERS.md").write_text(original_ledger, encoding="utf-8")
+
+    combined_root, combined_parent, combined_child, _, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="combined"
+    )
+    rows = ledger_rows((combined_root / "TIERS.md").read_text(encoding="utf-8"))
+    rows[-1][4] = "current/src/compiler.talma"
+    (combined_root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+    try:
+        check_benchmark(combined_parent, combined_child, root=combined_root)
+    except ParentError as exc:
+        if "differ from the parent comparison" not in str(exc):
+            raise
+        faults += 1
+        print(f"runtime ledger fault: omitted combined path rejected: {exc}")
+    else:
+        raise ParentError("combined ledger omission was accepted")
+    return faults
+
+
 def assertion_probe(module_name: str, kind: str) -> subprocess.CompletedProcess[bytes]:
     if kind == "fixed-point":
         call = "module.require_fixed_point(b'a', b'b', b'c', b'seed')"
@@ -1377,9 +2251,10 @@ def main() -> int:
     faults += check_parent_fault(ref)
     faults += check_benchmark_fault(parent, child, parent_commit)
     faults += check_assembler_benchmark_fault(parent, child, parent_commit)
+    faults += check_runtime_arms(parent, child, parent_commit)
     check_benchmark(parent, child)
     faults += check_output_parity(
-        parent, parent_compiler, COMPILER, parent_asm=parent_asm, child_asm=ASM
+        parent, parent_compiler, COMPILER, child=child, parent_asm=parent_asm, child_asm=ASM
     )
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
         handle.write(f"parent {faults}\n")
