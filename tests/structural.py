@@ -67,8 +67,10 @@ def ledger_rows(text: str) -> list[list[str]]:
         if not line.startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not cells or not cells[0] or cells[0] == "tier":
+        if not cells or cells[0] == "tier":
             continue
+        if not cells[0]:
+            raise StructuralError("ledger row has an empty tier")
         if set(cells[0]) <= set("-: "):
             continue
         if len(cells) != 8:
@@ -276,6 +278,13 @@ def main() -> int:
     bad_prior_path = SCRATCH / "TIERS.bad-prior.md"
     bad_prior_path.write_text(malformed_prior, encoding="utf-8")
     faults += expect_fault("ledger malformed prior row", check_ledger_text, bad_prior_path.read_text(encoding="utf-8"))
+    empty_prior = prior.copy()
+    empty_prior[0] = ""
+    empty_prior_line = "| " + " | ".join(empty_prior) + " |"
+    empty_prior_text = ledger_text.replace(current_line, empty_prior_line + "\n" + current_line, 1)
+    empty_prior_path = SCRATCH / "TIERS.empty-prior-tier.md"
+    empty_prior_path.write_text(empty_prior_text, encoding="utf-8")
+    faults += expect_fault("ledger empty prior tier", check_ledger_text, empty_prior_path.read_text(encoding="utf-8"))
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
