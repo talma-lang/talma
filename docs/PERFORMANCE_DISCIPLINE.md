@@ -37,9 +37,33 @@ outputs to equal the new frozen seed.
 The parent is named by `tier/<parent>` at the merge commit. Earlier design
 records are at `pre-cleanup:tiers/` and `pre-cleanup:archive/`.
 
-There is no timing threshold, performance-gate waiver, CI timing assertion, or
-waiver of a failing correctness or memory arm. A benchmark may be used as
-evidence for a recorded goal, but its result does not change a gate into a
+## Maintenance record class
+
+An approved toolchain update can use the maintenance record class only when the
+last `TIERS.md` outcome cell starts with the exact prefix `maintenance;`. The
+prefix is the only selector. A maintenance section or a performance outcome
+without that prefix does not select the maintenance path.
+
+For a maintenance row, `tests/parent.py` still runs the ledger changed-source
+validation, the fixed-point check, and the output-parity gates. It requires one
+marked `BENCHMARKS.md` section with the `maintenance` schema, bound to the last
+ledger row. The schema records the seed and assembler identities, five-way
+output parity, Callgrind total `Ir`, and the two `sort_map` sift measurements.
+It does not require strict child-below-parent compiler or workload ordering.
+The recorded `Ir` values are measurements, not acceptance thresholds; child
+`Ir` may exceed parent `Ir`.
+
+A performance row without the prefix continues through the existing strict
+compiler and workload validation even when a maintenance section is present.
+All ledger, schema, seed, chain, fixed-point, and parity checks remain in force.
+The bounded runner is `benchmarks/maintenance/run.sh`; its protocol and flags
+are in `benchmarks/maintenance/README.md`. It is not invoked by CI and adds no
+timing threshold or quiet-host requirement.
+
+There is no timing threshold, CI timing assertion, or waiver of a failing
+correctness or memory arm. The maintenance record class records measurements
+without making them performance acceptance criteria. A benchmark may be used
+as evidence for a recorded goal, but its result does not change a gate into a
 timing gate.
 
 ## Layout policy

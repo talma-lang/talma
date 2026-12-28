@@ -17,7 +17,21 @@ import tarfile
 import tempfile
 
 from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
-from structural import StructuralError, check_benchmark_text, check_ledger_text, ledger_rows, ledger_text, ledger_row_values
+from benchmark_summary import write_section
+from structural import (
+    MAINTENANCE_FIXED_POINT,
+    MAINTENANCE_OUTCOME,
+    MAINTENANCE_OUTPUT_PARITY,
+    MAINTENANCE_PREFIX,
+    MAINTENANCE_SIFT_HEADER,
+    MAINTENANCE_TOTAL_HEADER,
+    StructuralError,
+    check_benchmark_text,
+    check_ledger_text,
+    ledger_rows,
+    ledger_text,
+    ledger_row_values,
+)
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-parent-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -755,6 +769,16 @@ def compiler_record_body(text: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0]
 
 
+def maintenance_record_body(text: str) -> str:
+    start = "<!-- benchmark-section:maintenance -->"
+    end = "<!-- endbenchmark-section:maintenance -->"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ParentError("maintenance benchmark section markers must occur once")
+    if text.find(start) > text.find(end):
+        raise ParentError("maintenance benchmark section markers are reversed")
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
 def record_section(body: str, heading: str) -> str:
     marker = f"## {heading}\n"
     if body.count(marker) != 1:
@@ -834,6 +858,34 @@ def require_recorded_parent_path(value: str, suffix: str, label: str) -> None:
 
 def require_recorded_assembler_path(value: str, label: str) -> None:
     require_recorded_parent_path(value, "assembler/target/release/talma_assembler", label)
+
+
+def require_maintenance_assembler_path(
+    value: str,
+    expected: Path,
+    root: Path,
+    current: Path,
+    label: str,
+    *,
+    parent: bool = False,
+) -> None:
+    """Bind a recorded assembler to the selected tree or an existing absolute path."""
+    require_recorded_assembler_path(value, label)
+    raw = value.strip().strip("`").strip()
+    path = Path(raw)
+    if path.is_absolute():
+        if not path.is_file():
+            raise ParentError(f"{label} path is stale or missing: {raw}")
+        return
+    candidates = [root / path, current / path]
+    if expected.resolve() in [candidate.resolve() for candidate in candidates]:
+        return
+    if parent:
+        require_recorded_parent_path(
+            value, "assembler/target/release/talma_assembler", label
+        )
+        return
+    raise ParentError(f"{label} path {raw} does not name {expected}")
 
 
 CANONICAL_SCALING_LABELS = (
@@ -1267,7 +1319,9 @@ def parse_workload_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str,
     return parsed
 
 
-def validate_workload_record(parent: Path, child: Path, root: Path) -> None:
+def validate_workload_record(
+    parent: Path, child: Path, root: Path, *, enforce_strict_ordering: bool = True
+) -> None:
     text = (root / "BENCHMARKS.md").read_text(encoding="utf-8")
     check_benchmark_text(text)
     body = workload_record_body(text)
@@ -1416,20 +1470,98 @@ def validate_workload_record(parent: Path, child: Path, root: Path) -> None:
             f"parent/child workload rows are incomplete: {sorted(expected_delta_keys - seen_delta_keys)}"
         )
 
-    listed_changed = ledger_changed_files(child_row[4])
-    for name, sizes in WORKLOAD_SIZES.items():
-        source_name = f"benchmarks/workloads/{name}/{name}.talma"
-        if source_name not in listed_changed:
-            continue
-        largest = str(sizes[-1])
-        parent_trial = trials[(name, largest, "talma-parent")]["median"]
-        child_trial = trials[(name, largest, "talma")]["median"]
-        if not child_trial < parent_trial:
-            raise ParentError(f"strict child-below-parent failed for changed workload {name}")
+    if enforce_strict_ordering:
+        listed_changed = ledger_changed_files(child_row[4])
+        for name, sizes in WORKLOAD_SIZES.items():
+            source_name = f"benchmarks/workloads/{name}/{name}.talma"
+            if source_name not in listed_changed:
+                continue
+            largest = str(sizes[-1])
+            parent_trial = trials[(name, largest, "talma-parent")]["median"]
+            child_trial = trials[(name, largest, "talma")]["median"]
+            if not child_trial < parent_trial:
+                raise ParentError(f"strict child-below-parent failed for changed workload {name}")
+
+
+def validate_maintenance_record(parent: Path, child: Path, root: Path) -> None:
+    """Validate a maintenance record and bind it to the current ledger row."""
+    text = (root / "BENCHMARKS.md").read_text(encoding="utf-8")
+    check_benchmark_text(text)
+    body = maintenance_record_body(text)
+    condition_rows = markdown_table(record_section(body, "Conditions"), ["item", "value"])
+    conditions: dict[str, str] = {}
+    for name, value in condition_rows:
+        if name in conditions:
+            raise ParentError(f"duplicate maintenance condition: {name}")
+        conditions[name] = value
+    required_conditions = (
+        "tier", "parent", "outcome", "seed", "assembler", "parent assembler",
+        "fixed point", "output parity", "wall time", "host limitation",
+        "sort_map/sift regression",
+    )
+    for name in required_conditions:
+        if name not in conditions:
+            raise ParentError(f"missing maintenance condition: {name}")
+
+    ledger = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    if len(ledger) < 2:
+        raise ParentError("maintenance benchmark requires current and parent ledger rows")
+    child_row, parent_row = ledger[-1], ledger[-2]
+    if not child_row[6].startswith(MAINTENANCE_PREFIX):
+        raise ParentError("maintenance record requires the maintenance ledger outcome prefix")
+    if child_row[1] != parent_row[0]:
+        raise ParentError("maintenance ledger parent is not the previous tier")
+    if conditions["tier"] != child_row[0]:
+        raise ParentError("maintenance tier does not match the last ledger row")
+    if conditions["parent"] != child_row[1]:
+        raise ParentError("maintenance parent does not match the ledger parent")
+    if conditions["outcome"] != MAINTENANCE_OUTCOME:
+        raise ParentError("maintenance outcome text does not match the record schema")
+
+    child_seed = (child / "frozen.clif").read_bytes()
+    seed_path, seed_size, seed_sha = parse_seed_condition(conditions["seed"], "maintenance seed")
+    require_recorded_file(seed_path, child / "frozen.clif", root, child, "maintenance child seed")
+    if seed_size != len(child_seed) or seed_sha != digest(child_seed):
+        raise ParentError("recorded maintenance seed size or sha256 is stale")
+    if not child_row[2].isdigit() or int(child_row[2]) != len(child_seed) or child_row[3] != seed_sha:
+        raise ParentError("current ledger row seed does not match the maintenance child")
+    parent_seed = (parent / "frozen.clif").read_bytes()
+    if not parent_row[2].isdigit() or int(parent_row[2]) != len(parent_seed) or parent_row[3] != digest(parent_seed):
+        raise ParentError("parent ledger row seed does not match the maintenance parent")
+
+    require_maintenance_assembler_path(
+        conditions["assembler"],
+        tier_root(child) / "assembler" / "target" / "release" / "talma_assembler",
+        root,
+        child,
+        "maintenance child assembler",
+    )
+    require_maintenance_assembler_path(
+        conditions["parent assembler"],
+        tier_root(parent) / "assembler" / "target" / "release" / "talma_assembler",
+        root,
+        parent,
+        "maintenance parent assembler",
+        parent=True,
+    )
+    fixed_match = re.search(r"sha256(?:=|\s+)`?([0-9a-f]{64})`?", conditions["fixed point"])
+    if not fixed_match or fixed_match.group(1) != seed_sha:
+        raise ParentError("maintenance fixed-point sha256 is stale")
+
+    if conditions["wall time"] == "measured in Workloads section":
+        validate_workload_record(parent, child, root, enforce_strict_ordering=False)
+    elif conditions["wall time"] != "not measured; host limitation stated":
+        raise ParentError("maintenance wall time has an invalid value")
 
 
 def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root: Path = ROOT) -> tuple[float, float] | None:
     validate_ledger_changes(parent, child, root)
+    ledger = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    if ledger[-1][6].startswith(MAINTENANCE_PREFIX):
+        validate_maintenance_record(parent, child, root)
+        print("maintenance benchmark record: schema, ledger binding, and recorded measurements ok")
+        positive()
+        return None
     compiler_changed, runtime_changed = change_classes(parent, child)
     if same is None or (same and (compiler_changed or runtime_changed)):
         same = not compiler_changed and not runtime_changed
@@ -2173,6 +2305,248 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     return faults
 
 
+def make_synthetic_maintenance_body(
+    root: Path,
+    parent: Path,
+    child: Path,
+    *,
+    wall_time: str = "not measured; host limitation stated",
+    host_limitation: str | None = None,
+    sift_child: int = 1000,
+) -> str:
+    ledger = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    child_row = ledger[-1]
+    seed = (child / "frozen.clif").read_bytes()
+    seed_sha = digest(seed)
+    if host_limitation is None:
+        host_limitation = (
+            "machine quiet at start (no process above 5% CPU)"
+            if wall_time == "measured in Workloads section"
+            else "Callgrind instrumentation overhead; no production wall-time measurement"
+        )
+    regression = "absent" if sift_child <= 1000 else "present"
+    lines = [
+        "## Maintenance",
+        "",
+        "## Conditions",
+        "",
+        "| item | value |",
+        "|---|---|",
+        f"| tier | {child_row[0]} |",
+        f"| parent | {child_row[1]} |",
+        f"| outcome | {MAINTENANCE_OUTCOME} |",
+        f"| seed | `{synthetic_record_path(child / 'frozen.clif', root)}` ({len(seed)} bytes, sha256 `{seed_sha}`) |",
+        "| assembler | `assembler/target/release/talma_assembler` |",
+        "| parent assembler | `parent/assembler/target/release/talma_assembler` |",
+        f"| fixed point | {MAINTENANCE_FIXED_POINT}; sha256={seed_sha} |",
+        f"| output parity | {MAINTENANCE_OUTPUT_PARITY} |",
+        f"| wall time | {wall_time} |",
+        f"| host limitation | {host_limitation} |",
+        f"| sort_map/sift regression | {regression} |",
+        "",
+        "## Callgrind",
+        "",
+        "| " + " | ".join(MAINTENANCE_TOTAL_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---:|---|---|",
+    ]
+    rows = [(name, sizes[-1]) for name, sizes in WORKLOAD_SIZES.items()]
+    rows.append(("sort_map", 800_000))
+    for name, size in rows:
+        output_sha = digest(f"{name}/{size}/maintenance".encode("utf-8"))
+        lines.append(
+            f"| {name} | {size} | 1000 | 1200 | 200 | 1.200000x | "
+            f"`{output_sha}` | `{output_sha}` |"
+        )
+    lines += [
+        "",
+        "## sort_map sift",
+        "",
+        "| " + " | ".join(MAINTENANCE_SIFT_HEADER) + " |",
+        "|---:|---:|---:|---:|",
+    ]
+    for size in (800_000, 3_200_000):
+        lines.append(f"| {size} | 1000 | {sift_child} | {sift_child - 1000} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def make_synthetic_maintenance_text(
+    root: Path,
+    parent: Path,
+    child: Path,
+    *,
+    template: str | None = None,
+    wall_time: str = "not measured; host limitation stated",
+    host_limitation: str | None = None,
+    sift_child: int = 1000,
+) -> str:
+    text = template or (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    (root / "BENCHMARKS.md").write_text(text, encoding="utf-8")
+    body = make_synthetic_maintenance_body(
+        root, parent, child, wall_time=wall_time,
+        host_limitation=host_limitation, sift_child=sift_child,
+    )
+    write_section(root / "BENCHMARKS.md", "maintenance", body)
+    return (root / "BENCHMARKS.md").read_text(encoding="utf-8")
+
+
+def make_scratch_maintenance_case(parent: Path, child: Path, parent_commit: str):
+    root, parent_current, child_current, _ = make_scratch_benchmark_case(
+        parent, child, parent_commit, assembler_only=True
+    )
+    rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    rows[-1][6] = "maintenance; no performance claim; measured effects recorded in BENCHMARKS.md"
+    (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+    valid = make_synthetic_maintenance_text(root, parent_current, child_current)
+    return root, parent_current, child_current, valid
+
+
+def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int:
+    root, parent_current, child_current, valid = make_scratch_maintenance_case(
+        parent, child, parent_commit
+    )
+    check_benchmark(parent_current, child_current, root=root)
+    print("maintenance record positive: child Ir above parent and wall-not-measured accepted")
+    faults = 0
+
+    def fault(label: str, text: str, needle: str | None = None) -> None:
+        nonlocal faults
+        (root / "BENCHMARKS.md").write_text(text, encoding="utf-8")
+        try:
+            check_benchmark(parent_current, child_current, root=root)
+        except (ParentError, StructuralError) as exc:
+            if needle is not None and needle not in str(exc):
+                raise ParentError(f"maintenance fault {label} failed for the wrong reason: {exc}") from exc
+            faults += 1
+            print(f"maintenance record fault: {label} rejected: {exc}")
+        else:
+            raise ParentError(f"maintenance fault was accepted: {label}")
+
+    baseline = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    fault("missing maintenance section", baseline, "maintenance benchmark section")
+    start = "<!-- benchmark-section:maintenance -->"
+    end = "<!-- endbenchmark-section:maintenance -->"
+    block = valid[valid.index(start):valid.index(end) + len(end)]
+    fault("duplicate maintenance section", valid + "\n" + block + "\n", "markers must occur once")
+
+    def without_line(text: str, prefix: str) -> str:
+        lines = text.splitlines(keepends=True)
+        matches = [line for line in lines if line.startswith(prefix)]
+        if len(matches) != 1:
+            raise ParentError(f"could not construct maintenance fault mutation: {prefix}")
+        return "".join(line for line in lines if line != matches[0])
+
+    def maintenance_replace(text: str, old: str, new: str) -> str:
+        before, rest = text.split(start, 1)
+        body, after = rest.split(end, 1)
+        if body.count(old) != 1:
+            raise ParentError(f"could not construct maintenance-only mutation: {old}")
+        return before + start + body.replace(old, new, 1) + end + after
+
+    fault(
+        "missing Callgrind row",
+        without_line(valid, "| literal_search | 256000000 |"),
+        "Callgrind rows are incomplete",
+    )
+    fault(
+        "bad Ir arithmetic",
+        valid.replace("| 1000 | 1200 | 200 | 1.200000x |", "| 1000 | 1200 | 201 | 1.200000x |", 1),
+        "delta arithmetic",
+    )
+    first_hash = digest(b"literal_search/256000000/maintenance")
+    fault(
+        "output hash mismatch",
+        valid.replace(
+            f"`{first_hash}` | `{first_hash}` |",
+            f"`{first_hash}` | `{'0' * 64}` |",
+            1,
+        ),
+        "output sha256 mismatch",
+    )
+    fault("missing sort_map sift row", without_line(valid, "| 800000 | 1000 | 1000 | 0 |"), "sift rows are incomplete")
+    fault(
+        "wrong sift regression",
+        valid.replace("| sort_map/sift regression | absent |", "| sort_map/sift regression | present |", 1),
+        "regression state",
+    )
+    fault(
+        "missing host limitation",
+        valid.replace(
+            "| host limitation | Callgrind instrumentation overhead; no production wall-time measurement |",
+            "| host limitation |  |",
+            1,
+        ),
+    )
+    fault(
+        "stale seed path",
+        maintenance_replace(valid, "| seed | `current/frozen.clif`", "| seed | `/tmp/stale/frozen.clif`"),
+        "maintenance child seed",
+    )
+    fault(
+        "stale assembler path",
+        valid.replace(
+            "| assembler | `assembler/target/release/talma_assembler` |",
+            "| assembler | `not-an-assembler` |",
+            1,
+        ),
+    )
+    fault(
+        "timing threshold",
+        valid.replace(
+            "| tier | child |",
+            "| timing_threshold | 1 |\n| tier | child |",
+            1,
+        ),
+        "timing threshold",
+    )
+
+    rows = ledger_rows((root / "TIERS.md").read_text(encoding="utf-8"))
+    rows[-1][4] = "none"
+    (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+    fault("ledger changes skipped", valid, "differ from the parent comparison")
+    rows[-1][4] = "assembler/Cargo.toml, assembler/src/main.rs"
+    (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+
+    performance_rows = [row.copy() for row in rows]
+    performance_rows[-1][6] = "immediate-parent record; no timing run"
+    (root / "TIERS.md").write_text(ledger_text(performance_rows), encoding="utf-8")
+    fault("performance outcome bypass", valid, "Conditions")
+    (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+
+    measured_template = make_synthetic_workload_text(
+        root, parent_current, child_current, template=valid
+    )
+    measured = make_synthetic_maintenance_text(
+        root,
+        parent_current,
+        child_current,
+        template=measured_template,
+        wall_time="measured in Workloads section",
+    )
+    (root / "BENCHMARKS.md").write_text(measured, encoding="utf-8")
+    check_benchmark(parent_current, child_current, root=root)
+    print("maintenance record positive: measured wall time with valid Workloads record accepted")
+
+    runtime_root, runtime_parent, runtime_child, runtime_workload, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="workload-talma",
+        times={"dir_walk": (2.0, 3.0)},
+    )
+    runtime_rows = ledger_rows((runtime_root / "TIERS.md").read_text(encoding="utf-8"))
+    runtime_rows[-1][6] = "maintenance; no performance claim; measured effects recorded in BENCHMARKS.md"
+    (runtime_root / "TIERS.md").write_text(ledger_text(runtime_rows), encoding="utf-8")
+    runtime_maintenance = make_synthetic_maintenance_text(
+        runtime_root,
+        runtime_parent,
+        runtime_child,
+        template=runtime_workload,
+        wall_time="measured in Workloads section",
+    )
+    (runtime_root / "BENCHMARKS.md").write_text(runtime_maintenance, encoding="utf-8")
+    check_benchmark(runtime_parent, runtime_child, root=runtime_root)
+    print("maintenance record positive: changed workload ordering is not reapplied")
+    return faults
+
+
 def assertion_probe(module_name: str, kind: str) -> subprocess.CompletedProcess[bytes]:
     if kind == "fixed-point":
         call = "module.require_fixed_point(b'a', b'b', b'c', b'seed')"
@@ -2252,6 +2626,7 @@ def main() -> int:
     faults += check_benchmark_fault(parent, child, parent_commit)
     faults += check_assembler_benchmark_fault(parent, child, parent_commit)
     faults += check_runtime_arms(parent, child, parent_commit)
+    faults += check_maintenance_arms(parent, child, parent_commit)
     check_benchmark(parent, child)
     faults += check_output_parity(
         parent, parent_compiler, COMPILER, child=child, parent_asm=parent_asm, child_asm=ASM

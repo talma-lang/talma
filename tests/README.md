@@ -6,7 +6,9 @@ current compiler and runs these sections:
 - `tests/structural.py`: layout, layout-policy and evidence schemas, the
   seven-column tier ledger, root benchmark summary, CI, license, documentation
   checks, and generated benchmark-table validation. The workload schema arms
-  cover source identity, timed trials, and parent-versus-child tables.
+  cover source identity, timed trials, and parent-versus-child tables. The
+  maintenance schema arms cover marked sections, Conditions rows, Callgrind
+  and sift tables, arithmetic, hashes, and regression-state consistency.
 - `tests/parent.py`: immediate-parent materialization through the ledger
   parent commit or `tier/<parent>` tag, compiler and runtime change classes,
   global changed-source ledger checks, fixed point, assertion-mutation probes,
@@ -15,6 +17,10 @@ current compiler and runs these sections:
   seeds, stdlib trees, workload sources, nine-trial statistics, output hashes,
   and changed-workload ordering. Output parity covers the fixed probe and all
   five workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers.
+  A ledger outcome beginning with `maintenance;` selects the maintenance
+  record validator while retaining ledger, fixed-point, and parity checks.
+  Performance outcomes without that prefix retain strict ordering even when
+  a maintenance section exists.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
