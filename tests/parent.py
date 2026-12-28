@@ -68,10 +68,9 @@ def resolve_parent(root: Path, rows: list[list[str]]) -> tuple[str, list[str]]:
         parent_row = row
     else:
         name = row[1]
-        matches = [entry for entry in rows[:-1] if entry[0] == name]
-        if not matches:
-            raise ParentError(f"ledger parent tier {name} is not an earlier row")
-        parent_row = matches[-1]
+        if name != rows[-2][0]:
+            raise ParentError(f"ledger parent tier {name} is not the previous tier {rows[-2][0]}")
+        parent_row = rows[-2]
         proc = git(["rev-parse", "--verify", f"tier/{name}^{{commit}}"], cwd=root)
         if proc.returncode != 0:
             detail = proc.stderr.decode("utf-8", "replace").strip()
@@ -371,6 +370,17 @@ def check_parent_resolution_faults() -> tuple[int, int]:
         print(f"parent resolution fault: parent seed mismatch rejected: {exc}")
     else:
         raise ParentError("parent seed mismatch fault was accepted")
+    faults += 1
+
+    skipped = ledger_row_values("third", "reset", size, sha)
+    try:
+        resolve_parent(repo, [reset, next_row, skipped])
+    except ParentError as exc:
+        if "previous tier" not in str(exc):
+            raise
+        print(f"parent resolution fault: skipped parent rejected: {exc}")
+    else:
+        raise ParentError("skipped parent fault was accepted")
     faults += 1
     return 1, faults
 

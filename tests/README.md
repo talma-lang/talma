@@ -25,14 +25,18 @@ current compiler and runs these sections:
   channel). Fixtures live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,
-  trap and negative-diagnostic arms, a fire-on-fault arm, and the heap,
-  fd, or Valgrind instruments the old suite used.
+  trap and negative-diagnostic arms, a fire-on-fault arm, and the cheap
+  heap-interposer or Valgrind arms checked by the old suite (including the m7
+  readdir-error interposer and the o6 host-probe fault). Omitted pre-cleanup
+  interposer arms: the M4c write-mode interposer modes, the M4d fd open/close
+  interposer, and the O1/O2/O3 fd/dir interposer arms; their sources remain at
+  tag `pre-cleanup`.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the
 current tier. The first row's `parent` is the base commit
-`c5f915c81126188a84303373c5c797fa6c8ef648`; every later row's `parent` names an
-earlier tier, resolved through tag `tier/<parent>`. The gate validates the
+`c5f915c81126188a84303373c5c797fa6c8ef648`; every later row's `parent` is the
+previous row's tier name, resolved through tag `tier/<parent>`. The gate validates the
 exact header, non-empty required fields, unique tier names, integer seed size,
 64-hex seed sha256, parent format, the current row seed against
 `current/frozen.clif`, and tag or commit resolution for the current row's

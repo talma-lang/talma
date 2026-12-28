@@ -246,9 +246,10 @@ def resolve_ledger_parent(root: Path, row: list[str], rows: list[list[str]], ind
         return parent
     if FULL_COMMIT.fullmatch(parent):
         raise StructuralError("non-first ledger row parent must be a tier name, not a commit")
-    earlier = {entry[0]: entry for entry in rows[:index]}
-    if parent not in earlier:
-        raise StructuralError(f"ledger parent {parent} is not an earlier tier name")
+    if parent != rows[index - 1][0]:
+        raise StructuralError(
+            f"ledger parent {parent} is not the previous tier {rows[index - 1][0]}"
+        )
     proc = _git_result(root, ["rev-parse", "--verify", f"tier/{parent}^{{commit}}"])
     resolved = proc.stdout.decode("utf-8", "replace").strip()
     if proc.returncode != 0 or not FULL_COMMIT.fullmatch(resolved):
@@ -538,6 +539,8 @@ def check_ledger_arms() -> int:
     fault("ledger duplicate tier", ledger_text([reset, dup]))
     unknown = ledger_row_values("next", "missing", size, sha)
     fault("ledger unknown parent", ledger_text([reset, unknown]))
+    third = ledger_row_values("third", "reset", size, sha)
+    fault("ledger skipped parent", ledger_text([reset, child, third]))
     other = ledger_row_values("other", base, size, sha)
     child_other = ledger_row_values("child", "other", size, sha)
     fault("ledger missing tag", ledger_text([other, child_other]))

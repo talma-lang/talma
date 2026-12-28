@@ -5,7 +5,8 @@ Fixtures live under tests/fixtures/<suite>/ and are byte-identical to their
 pre-cleanup tier paths. Positive fixtures are compiled and run with an
 expectation; traps assert exit 136; negative fixtures assert their diagnostic;
 library and compiler-source mutations provide fire-on-fault arms; suites that
-had heap, fd, or Valgrind instruments retain them.
+had heap or Valgrind instruments retain representative arms. Omitted pre-cleanup
+interposer sub-arms are named in tests/README.md.
 """
 
 from __future__ import annotations
@@ -18,13 +19,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from behavior import (
     ASM, COMPILER, ROOT, BehaviorError, compile_source, digest,
     include_args, require_ok, run_binary, run_command,
 )
 
-SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", "/tmp/talma-restored-gate"))
+SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-restored-")))
 SCRATCH.mkdir(parents=True, exist_ok=True)
 FIX = ROOT / "tests" / "fixtures"
 STDLIB = ROOT / "stdlib" / "lib"
