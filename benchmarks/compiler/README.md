@@ -1,29 +1,114 @@
-# Compiler benchmark protocol
+# Compiler benchmarks
 
-The compiler benchmark builds the current compiler from its seed and measures
-the same compiler on a quiet machine. A full run writes the compiler section of
-the root `BENCHMARKS.md`; a check-only run does not write a timing record.
+The compiler benchmark corpus measures self-compilation and generated scaling
+fixtures. The runner is `benchmarks/compiler/run.sh`; it is not a downstream
+tool benchmark and makes no performance claim beyond its recorded conditions.
 
-For the clean-break reset, the compiler source and seed are byte-identical to the
-ledger parent. The reset therefore records identity and runs the behavioral
-fixed-point gate, not a new timing benchmark. Use the parent ledger row and the
-measured reset evidence for provenance.
+## Commands and flags
 
-For a non-identity child, pass the materialized parent's source and library as
-well as its seed:
+Check self-compile equality and fixture determinism without timing or writing
+a record:
 
 ```sh
-bash benchmarks/compiler/run.sh \
-  --seed current/frozen.clif \
-  --src current/src/compiler.talma --lib current/lib \
-  --parent-seed <parent>/current/frozen.clif \
-  --parent-src <parent>/current/src/compiler.talma \
-  --parent-lib <parent>/current/lib
+bash benchmarks/compiler/run.sh --check
 ```
 
-The parent compiler uses `--parent-src` and `--parent-lib`; the child compiler
-uses `--src` and `--lib`. The immediate-parent gate requires the child
-self-compile median to be strictly below the parent when source or seed changes;
-there is no regression margin or waiver. Each timed measurement records every
-trial after one warm-up, with minimum, median, maximum, and population variance.
-The root summary preserves the workload section when a compiler run completes.
+Run the full protocol with a materialized immediate parent and a scratch
+output path:
+
+```sh
+PARENT=/path/to/materialized/parent
+bash benchmarks/compiler/run.sh \
+  --seed current/frozen.clif \
+  --src current/src/compiler.talma \
+  --lib current/lib \
+  --parent-seed "$PARENT/current/frozen.clif" \
+  --parent-src "$PARENT/current/src/compiler.talma" \
+  --parent-lib "$PARENT/current/lib" \
+  --out /tmp/talma-compiler.md
+```
+
+Materialize the immediate parent through its `tier/<parent>` tag before
+setting `PARENT`. The flags are:
+
+- `--seed <path>`: child seed CLIF; default `current/frozen.clif`.
+- `--src <path>`: child compiler root source; default
+  `current/src/compiler.talma`.
+- `--lib <path>`: child module root passed with `-I`; default `current/lib`.
+- `--out <path>`: record path; default root `BENCHMARKS.md`. Use `/tmp/...` for
+  a scratch record.
+- `--parent-seed <path>`: build a parent compiler from the parent seed and run
+  the same self-compile and scaling measurements. Parent and child runs use
+  the same host and session.
+- `--parent-src <path>`: parent compiler root source; default is the child
+  `--src` path.
+- `--parent-lib <path>`: parent module root; default is the child `--lib`
+  path.
+- `--check`: build the compiler from the seed, compile the selected source,
+  compare emitted CLIF byte-for-byte with the seed, and compile the smallest
+  generated fixture (single M=250) twice. It performs no timing, has no
+  quiet-machine requirement, writes no record, and exits nonzero on a
+  mismatch.
+
+The current compiler source is `current/src/compiler.talma`; the current seed
+is `current/frozen.clif`. The immediate parent is resolved through
+`tier/<parent>` in `TIERS.md`. The seed is recorded by size and sha256; when
+materializing a tier, use that tag commit's `current/frozen.clif`.
+
+## Measurement protocol
+
+A full run checks for any process above 5% CPU and exits nonzero before timing
+or writing when the machine is busy. The compiler is built from the seed with
+the locked assembler and `cc` under a 4 GB virtual-memory cap (`RLIMIT_AS`
+4000000000 bytes) and a 60 s per-process cap (`RLIMIT_CPU` and a one-shot wall
+watchdog). The timed path uses a blocking `Popen.wait` or
+`Popen.communicate` with no timeout polling.
+
+Self-compile compiles the selected source with `-I` the selected library root.
+Before timing, emitted CLIF is compared byte-for-byte with the seed using
+`cmp`. Use one warm-up and N=9 timed runs with `python3 time.perf_counter`
+around one process lifecycle and a 60 s `SIGALRM` watchdog. Report every trial,
+minimum, median, maximum, and population variance. An empty C process built
+with `gcc -O2` supplies the empty-process floor under the same instrument.
+
+A separate `os.fork`/`os.wait4` pass records `ru_maxrss` in KiB. A separate
+`LD_PRELOAD` malloc/free interposer pass records malloc count, free count,
+live count, and requested bytes. The record includes host, kernel, CPU, cores,
+distro, Python, compiler toolchain, assembler path, seed path/size/sha256,
+source path/hash, library path, flags, caps, N, warm-up, quiet-check result,
+host load average, CPU frequency, empty-process floor, and instrument limits.
+The runner writes host load and frequency rows from the run that writes the
+record; it does not require a manual post-edit.
+
+Scaling fixtures are single-file M=250, 500, and 1000 chained definitions and
+module roots K=10, 20, and 40 modules with `per=25` definitions each. Each
+fixture is compiled twice and the two CLIF outputs are compared before timing.
+The record includes per-fixture wall statistics, CLIF bytes and sha256, and
+per-step median ratios. When source or seed changes, the immediate-parent gate
+requires strict child-below-parent self-compile median wall time; there is no
+regression margin, waiver, timing threshold, or CI timing assertion.
+
+If compiler source and `current/frozen.clif` are byte-identical to the
+immediate parent, record that identity and run no benchmark. A
+documentation-only change records the same identity and requires no new ledger
+row or tag.
+
+The measurement rules and instrument limits are in
+`docs/PERFORMANCE_DISCIPLINE.md`; the preserved milestone record is in
+`docs/PERFORMANCE_MILESTONE.md`.
+
+## Instrument limits
+
+- Timing includes process start and cannot separate read, load, parse,
+  typecheck, or emit phases, nor user from system time.
+- Peak RSS includes the loader and runtime and has no phase attribution.
+- The interposer sees libc `malloc`/`free` calls and requested bytes; it cannot
+  attribute allocation sites, see non-libc storage or overreads, or detect
+  every reference-count imbalance.
+- CLIF equality checks determinism and self-reproduction only, not runtime
+  correctness. Three sizes per shape support a scaling observation, not an
+  isolated loader bound.
+
+Older compiler result records and earlier design paths are historical and are
+referenced only with the `pre-cleanup:` prefix. They are not current benchmark
+inputs.

@@ -1,14 +1,40 @@
 # Documentation index
 
-- `README.md`: build, run, layout, and status.
-- `docs/ARCHITECTURE.md`: compiler modules and live include roots.
-- `docs/TOOL_LANGUAGE_PLAN.md`: direction and phase order.
-- `docs/PERFORMANCE_DISCIPLINE.md`: measurement and claim rules.
-- `docs/PROFILE_JSON_FILTER.md`: ad hoc json_filter profile record.
-- `docs/FINDINGS.md`: current open debt.
-- `docs/PROVENANCE.md`: public snapshot and history pointers.
-- `TIERS.md`: immediate-parent ledger.
-- `BENCHMARKS.md`: generated current compiler and workload benchmark summary.
-- `benchmarks/compiler/README.md`: immediate-parent compiler measurement protocol.
-- `benchmarks/workloads/README.md`: workload output and measurement protocol.
-- `arcs/`: current arc design records and the strings model corpus.
+## Start here
+
+- `README.md`: current build, layout, license, and status.
+- `DESIGN.md`: language and compiler design decisions.
+- `TIERS.md`: immediate-parent ledger and fixed-point metadata.
+- `BENCHMARKS.md`: preserved current benchmark summary.
+
+## Design and language
+
+- `docs/TOOL_LANGUAGE_PLAN.md`: phase order, named-tool-need rule, and open items.
+- `docs/ARCHITECTURE.md`: current source map, build gate, and runtime model.
+- `arcs/surface/SURFACE-DECISION.md`: first-tool surface decision.
+- `arcs/prereqs/`: current prerequisite rule documents.
+- `arcs/compiler/ARC-CLOSURE.md`: current compiler closure summary.
+- `arcs/strings/README.md`: strings model corpus.
+
+Full historical compiler and prerequisite proposal and closure records remain at
+`pre-cleanup:arcs/compiler/` and `pre-cleanup:arcs/prereqs/`.
+
+## Performance and findings
+
+- `docs/PERFORMANCE_DISCIPLINE.md`: measurement rules and parent protocol.
+- `docs/PERFORMANCE_MILESTONE.md`: targets, preserved k39 outcomes, and limits.
+- `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
+- `docs/FINDINGS.md`: restored register and current carried-state summary.
+- `benchmarks/workloads/README.md`: workload inputs and peer definitions.
+- `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.
+
+## Provenance and maintenance
+
+- `docs/PROVENANCE.md`: restoration sources and live-versus-historical paths.
+- `docs/PERFORMANCE_DISCIPLINE.md`: authoritative measurement policy.
+- `tests/check.sh`: consolidated correctness and fixed-point gate.
+- `assembler/check-step.sh`: assembler check.
+- `platform/check-platform.sh`: platform check.
+
+Historical records are referenced with the `pre-cleanup:` prefix. A
+`pre-cleanup:` path is a git-history pointer, not a working-tree input.
