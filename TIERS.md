@@ -16,4 +16,4 @@ local, follow-up, and main CI must be green before the follow-up is merged.
 
 | tier | commit | parent | seed bytes | seed sha256 | changed source files | benchmark | outcome |
 |---|---|---|---:|---|---|---|---|
-| reset | HEAD | c5f915c81126188a84303373c5c797fa6c8ef648 | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | source and seed identical to parent; no benchmark run | reset |
+| reset | af41b8ecbe5cc029ede1509795c95617266804ef | c5f915c81126188a84303373c5c797fa6c8ef648 | 1535983 | e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641 | none | source and seed identical to parent; no benchmark run | reset |
