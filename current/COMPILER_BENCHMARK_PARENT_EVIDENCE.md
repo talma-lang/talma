@@ -1,8 +1,8 @@
 # Compiler benchmark immediate-parent evidence
 
 record_mode=copy-identity
-immediate_parent_tier=talma_k52
-parent_seed_path=tiers/talma_k52/frozen.clif
+immediate_parent_tier=talma_k53
+parent_seed_path=tiers/talma_k53/frozen.clif
 child_seed_path=current/frozen.clif
 parent_seed_size=1535983
 parent_seed_sha256=e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641
@@ -22,10 +22,10 @@ no_ci_timing_assertion=yes
 no_live_timing_run=yes
 
 Copy-identity evidence: `current/COMPILER_BENCHMARK.md` is byte-identical to
-`tiers/talma_k52/COMPILER_BENCHMARK.md`, all 19 compiler source files and
-`current/frozen.clif` are byte-identical to `tiers/talma_k52/`, and the
+`tiers/talma_k53/COMPILER_BENCHMARK.md`, all 19 compiler source files and
+`current/frozen.clif` are byte-identical to `tiers/talma_k53/`, and the
 immediate-parent delta is `0 (derived by copy identity)`. No timing run is
-required or recorded for this layout-policy tier.
+required or recorded for this record-only STOP tier.
 
 The numeric mode evidence requirements for future compiler-changing tiers are
 at least three independent same-session `run.sh` parent-vs-child runs with all
@@ -35,7 +35,12 @@ quiet-host condition, and run order; at least 21 alternating parent/child
 interleaved pairs with parent and child medians, means, variances or intervals,
 a negative median pair delta, median child below median parent, and conditions;
 and a variance/layout note naming seed size delta, compiler `.text` size delta,
-layout sensitivity, and instrument limits. A sub-noise or positive result is
+layout sensitivity, and instrument limits, with the required layout fields
+`layout_method=`, `layout_address_shift_bytes=`, `layout_variants=`,
+`layout_output_equality=`, `layout_instructions_note=`,
+`layout_wall_spread_percent=`, `layout_cycles_spread_percent=`,
+`layout_seed_delta_bytes=`, `layout_text_delta_bytes=`, and
+`layout_instrument_limits=`. A sub-noise or positive result is
 STOP, not waived.
 
 ## Historical audit of k44-k49 and k50
@@ -51,7 +56,7 @@ not robust); k49 report `-0.07%` with retrospective median `-0.54%` and mean
 `-0.28%` negative; k50 failed strict. Retrospective measurement limits are the
 current host/session, both compilers compiling the child source/lib, 21
 alternating pairs, one warm-up, and no quiet-host gating or layout control.
-This layout-policy tier's own immediate-parent delta is derived `0` by copy
+This record-only STOP tier's own immediate-parent delta is derived `0` by copy
 identity, and the immediate-parent rule applies to all future compiler-changing
 tiers. The historical audit is recorded here without rewriting historical tiers
 or claiming a tradeoff.
