@@ -28065,13 +28065,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k37_tokens+=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip'
   )
 fi
@@ -28206,13 +28206,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k38_tokens+=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip'
   )
 fi
@@ -28328,13 +28328,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k40_tokens+=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
@@ -28494,13 +28494,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k41_tokens+=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
@@ -28645,13 +28645,13 @@ k42_tokens=(
 )
 else
 k42_tokens=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
 )
 fi
@@ -28931,13 +28931,13 @@ if command -v valgrind >/dev/null 2>&1; then
   )
 else
   k43_tokens+=(
-    'valgrind_child_self=0/0'
-    'valgrind_child_fixed_input=0/0'
-    'valgrind_child_stdin=0/0'
-    'valgrind_child_k9=0/0'
-    'valgrind_child_k11=0/0'
-    'valgrind_k14_parent=21/5'
-    'valgrind_reverted_k22=30811/52'
+    'valgrind_child_self=skip-reason-valgrind_not_installed'
+    'valgrind_child_fixed_input=skip-reason-valgrind_not_installed'
+    'valgrind_child_stdin=skip-reason-valgrind_not_installed'
+    'valgrind_child_k9=skip-reason-valgrind_not_installed'
+    'valgrind_child_k11=skip-reason-valgrind_not_installed'
+    'valgrind_k14_parent=skip-reason-valgrind_not_installed'
+    'valgrind_reverted_k22=skip-reason-valgrind_not_installed'
     'VALGRIND status=skip reason=valgrind_not_installed pins=preserved-by-named-skip leak_check=no leak_cleanliness=not_asserted pin_text=0 errors from 0 contexts'
   )
 fi
