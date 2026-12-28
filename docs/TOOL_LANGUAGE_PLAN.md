@@ -149,7 +149,7 @@ These arcs are separate from the phase-1 feature order.
   `pre-cleanup:arcs/compiler/ARC-CLOSURE.md`; they are not current gate inputs.
 - Backend and assembler maintenance: `assembler/` contains the Cranelift
   assembler. `rust-toolchain.toml` pins Rust 1.99.1, and
-  `assembler/Cargo.toml` pins the Cranelift 0.137.1 modules and
+  `assembler/Cargo.toml` pins the Cranelift 0.138.2 modules and
   `target-lexicon` 0.13. Builds use `assembler/check-step.sh`. A later
   Cranelift or toolchain upgrade requires a new toolchain decision, a CLIF
   drift check, a fixed-point check, and the behavioral suites; no upgrade is
