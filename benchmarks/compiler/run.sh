@@ -449,7 +449,7 @@ def main():
     parent_src = pathlib.Path(args.parent_src).resolve() if args.parent_src else src
     parent_lib = pathlib.Path(args.parent_lib).resolve() if args.parent_lib else lib
     asm = pathlib.Path(args.asm).resolve()
-    parent_asm = pathlib.Path(args.parent_asm).resolve() if args.parent_asm else asm
+    parent_asm = pathlib.Path(args.parent_asm).resolve() if args.parent_asm is not None else asm
 
     for label, path in (("assembler", asm), ("parent assembler", parent_asm),
                         ("seed", seed), ("source", src),
@@ -470,14 +470,16 @@ def main():
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-compiler-bench-"))
     try:
         if args.check:
-            run_check(seed, src, lib, scratch, asm, parent_seed, parent_asm)
+            run_check(seed, src, lib, scratch, asm, parent_seed, parent_asm, parent_src, parent_lib)
             return
         run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, asm, parent_asm)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None):
+def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, parent_src=None, parent_lib=None):
+    parent_src = parent_src or src
+    parent_lib = parent_lib or lib
     compiler = build_compiler(seed, scratch, "check_compiler", asm)
     parent_compiler = None
     if parent_seed is not None:
@@ -502,7 +504,7 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None):
         check_fail("fixture two-run CLIF inequality (single M=250)")
     assemble_fixture(asm, c1, scratch, "check_fixture_child")
     if parent_compiler is not None:
-        parent_clif = compile_capture(parent_compiler, fixture)
+        parent_clif = compile_capture(parent_compiler, parent_src, parent_lib)
         assemble_fixture(parent_asm or asm, parent_clif, scratch, "check_fixture_parent")
     print(
         f"COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed "
