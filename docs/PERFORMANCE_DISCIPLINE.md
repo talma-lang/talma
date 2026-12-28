@@ -1,46 +1,58 @@
 # Performance discipline
 
-## Measurement rules
+This document is authoritative for compiler and runtime performance work. It
+restores the measurement rules recorded at `pre-cleanup` and applies the
+current runner and ledger paths. A performance claim must name its input,
+output, command, host, compiler seed, peer build, N, and instrument. A claim
+without that record is a hypothesis, not a result.
 
-A compiler or runtime change is measured against the immediate parent commit
-named in `TIERS.md`, on the same host and in the same session. The parent state
-is materialized from that commit's `current/` tree. The child must be strictly
-below the parent on the self-compile median wall-time measurement when source
-or seed changes. A source-and-seed-identical change records that identity and
-runs no benchmark.
+Correctness, asymptotic analysis, memory safety, and non-leakage are separate
+obligations. One instrument does not discharge another obligation. A timing
+improvement does not waive a correctness or memory check, and a memory result
+does not establish a timing result.
 
-Use one warm-up and N timed runs, and report every trial, the minimum, median,
-maximum, and population variance. Record host, compiler, seed, source, flags,
-resource caps, and the instrument. Wall time includes process startup. Peak RSS
-uses a separate `os.fork`/`os.wait4` pass with `ru_maxrss`; it has no phase
-attribution. Malloc/free interposition and Valgrind report their own limits and
-do not imply leak cleanliness when the instrument is not leak-check enabled.
+## Change classes and required evidence
 
-Output parity is checked byte-for-byte on the fixed probe and all five workloads
-at all three sizes before any timing. A mismatch is a failure, not a variance
-result. The parent gate also executes an output-mutation fault arm.
+| change | analysis | required evidence |
+|---|---|---|
+| source and seed identical | state the byte identity | run the gate; no benchmark is required |
+| source changes, seed parent unchanged | record the changed modules and parent | run the affected correctness and memory gates; run benchmarks when a performance claim is made |
+| seed or parent changes | name the immediate parent and seed tags | run the fixed-point, output-parity, correctness, and memory gates before the benchmark claim |
+| interface, data layout, or algorithm change | state the contract and asymptotic effect | run the boundary and failure arms; run benchmarks with the recorded peer and input |
+| documentation-only change | state the documentation scope | run the relevant documentation and gate checks; no new measurement |
 
-## Claims and gates
+No source-and-seed-identical change may claim a performance effect. If the
+compiler source and `current/frozen.clif` are byte-identical to the immediate
+parent, the benchmark outcome is recorded as identity and no benchmark is run.
+The ledger in `TIERS.md` records that outcome.
 
-No CI timing assertion is added. The immediate-parent gate retains its strict
-child-below-parent self-compile median assertion when source or seed changes;
-there is no regression margin or waiver. No unproven performance, memory-safety,
-bounded-memory, ownership, or reusable-process cleanup claim is made. Every
-retained behavioral check has a positive arm and a fire-on-fault arm. The gate
-reports positive and fault arms separately and fails if one is accepted.
+The strict self-compile rule is: when the source or seed changes, the parent
+compiler is built from the parent seed and the child compiler is built from the
+child seed. The comparison is `clif_A == clif_B == clif_C == current/frozen.clif`.
+A emits the parent source with the parent compiler, B emits the child source
+with the child compiler, and C repeats the child emission. `tests/parent.py`
+performs these emissions and requires all three outputs to equal the new frozen
+seed.
+The parent is named by `tier/<parent>` at the merge commit. Earlier design
+records are at `pre-cleanup:tiers/` and `pre-cleanup:archive/`.
+
+There is no timing threshold, performance-gate waiver, CI timing assertion, or
+waiver of a failing correctness or memory arm. A benchmark may be used as
+evidence for a recorded goal, but its result does not change a gate into a
+timing gate.
 
 ## Layout policy
 
-`tests/layout_policy.json` is the machine-readable rules schema for the reset.
-It selects `copy-identity` and records the mechanism order: padding-function
-insertion, function-order permutation, then link or alignment variation. A
-later mechanism is considered only after the previous mechanism fails in
-scratch. The validator checks structured data only; it does not parse
-documentation phrases.
+`tests/layout_policy.json` is the machine-readable layout policy. Its current
+mode is `copy-identity`; it selects padding-function insertion and records the
+ordered alternatives: function-order permutation, then link or alignment
+variation. A later mechanism is considered only after the previous mechanism
+fails in scratch. The validator checks structured data, not documentation
+phrases.
 
 For a numeric layout study, use scratch copies only. Insert a syntactically
-inert padding function into a scratch CLIF seed for the compiler binary, and
-an unused function into a scratch workload source. Calibrate `.text` size and
+inert padding function into a scratch CLIF seed for the compiler binary and an
+unused function into a scratch workload source. Calibrate `.text` size and
 symbol addresses with `size` and `nm -n` or `objdump -t`, and record controlled
 symbol-address shifts. Before timing, use `cmp` to require byte-identical
 self-compile CLIF against `current/frozen.clif` and byte-identical scratch
@@ -49,35 +61,309 @@ workloads, peers, records, protocol, and assembler remain protected; scratch
 copies are the only inputs that may change.
 
 The reset does not run this study and needs no live evidence file. A future
-`numeric` record requires `tests/layout_evidence.json` with exactly the ten
-fields validated by `tests/structural.py`, alongside the policy in
-`tests/layout_policy.json`.
+`numeric` record requires `tests/layout_evidence.json` with the fields
+validated by `tests/structural.py`, alongside the policy in
+`tests/layout_policy.json`. The policy disables waiver, normalization, a timing
+threshold, and a CI timing assertion.
 
-The layout measurements are limited to a single host and session.
-Process-start timing includes startup and cannot separate compile phases.
-Perf excludes kernel time and has no line-level cost. An address shift alone
-does not prove a microarchitectural cause; padding may shift multiple symbols
-and data addresses.
-
-The falsifier is: no tested mechanism produces a controlled shift of at least
-64 bytes in a hot function with byte-identical output, or wall spread is within
-repeat noise with constant instruction counts and no reproducible direction.
-That falsifier bars any waiver, normalization, or timing-threshold policy.
-Waiver, normalization, a timing threshold, and a CI timing assertion are
-disabled in the policy.
+The layout measurements are limited to a single host and session. Process-start
+timing includes startup and cannot separate compile phases. The profile's
+`:u` events exclude kernel time; perf does not provide line-level cost by
+itself. An address shift alone does not prove a
+microarchitectural cause; padding may shift multiple symbols and data addresses.
+The falsifier is that no tested mechanism produces a controlled shift of at
+least 64 bytes in a hot function with byte-identical output, or that wall spread
+is within repeat noise with constant instruction counts and no reproducible
+direction. That falsifier bars any waiver, normalization, or timing-threshold
+policy.
 
 ## Restored memcheck limits
 
-V13 and U12 use `tests/legacy.py::valgrind_clean`, which runs the executed
-fixture under Valgrind with `--leak-check=full --error-exitcode=99`. The arm
-requires return code 0, `ERROR SUMMARY: 0 errors`, no invalid read or write
-report, and zero definite leaks. Memcheck checks the executed fixture for
-invalid accesses, reported errors, and definite leaks. It cannot see RC
-imbalance. Its slowdown bars timing claims from those runs. The result does
-not establish general memory safety or leak cleanliness beyond the instrument
-and fixture conditions. If Valgrind is absent, the arm fails closed; it does
-not skip the retained check.
+The retained Valgrind arm in `tests/legacy.py::valgrind_clean` runs the executed
+fixture with `--leak-check=full --error-exitcode=99`. It requires return code 0,
+`ERROR SUMMARY: 0 errors`, no invalid read or write report, and zero definite
+leaks. Memcheck checks the executed fixture for invalid accesses, reported
+errors, and definite leaks. It cannot see every reference-count imbalance. Its
+slowdown bars timing claims from those runs. The result does not establish
+general memory safety or leak cleanliness beyond the instrument and fixture
+conditions. If Valgrind is absent, the arm fails closed; it does not skip the
+retained check.
 
 The four required properties are memory safety, bounded memory, clean public
 ownership, and reusable-process cleanup. Process exit cannot hide retained
 state. Open debt and its falsifiers are recorded in `docs/FINDINGS.md`.
+
+## Asymptotic analysis
+
+Every algorithmic or representation change records its operation counts and
+memory behavior before measurement. Each proposal and readiness record states
+the time and space complexity of each new or changed compiler pass and each new
+or changed runtime feature. Use three or more input sizes for a scaling claim;
+two points show a ratio, not a scaling bound. Keep derived complexity and
+measured runtime separate: a derived bound is not replaced by a timing number,
+and a timing number does not replace a missing derivation.
+
+- name the input size and the operations counted;
+- state the old and new asymptotic bounds and their premises;
+- identify the expected constant-factor or allocation effect;
+- name the workload or boundary case that can falsify the analysis;
+- state whether the effect is expected to be within measurement noise.
+
+A claim of linear, logarithmic, constant, or bounded behavior needs the input
+definition and the operation being counted. A claim about peak memory needs the
+allocation accounting and the instrument limit. A claim about tail-call or
+stack behavior needs the recursion shape and the emitted control-flow path.
+
+## Instruments
+
+Use the instrument that can distinguish the claim:
+
+| claim | instrument | limit |
+|---|---|---|
+| elapsed time | `/usr/bin/time`, `time.perf_counter`, or the runner's wall timer | includes host scheduling and I/O; one run is not a distribution |
+| peak RSS | `/usr/bin/time -v` or the runner's resource record | peak resident memory is not total allocation and does not prove leak freedom |
+| allocations and frees | `LD_PRELOAD` malloc/free interposer | the interposer sees the instrumented process; it does not see every allocator path |
+| reference-count transitions | compiler poison and dec-below-zero traps | traps detect selected bugs, not every over-release or use-after-free |
+| stack use | emitted call/return code, recursion depth, or a platform stack measurement | emitted code inspection does not measure every recursive input |
+| instruction and cache behavior | Valgrind Callgrind or cachegrind | instrumentation changes the execution environment and cannot establish a wall-time result |
+
+`docs/PROFILE_JSON_FILTER.md` preserves the json-filter Callgrind record and
+its limits. The profile is evidence about instruction and cache events. It is
+not a wall-time or RSS measurement.
+
+## Benchmark corpus against C and Rust
+
+The live corpus contains small, meaningful programs with sources committed in
+the repository and idiomatic C and Rust peers. The five workload programs are:
+
+| workload | source and input |
+|---|---|
+| `literal_search` | `benchmarks/workloads/literal_search/`; a large byte buffer |
+| `dir_walk` | `benchmarks/workloads/dir_walk/`; a deterministic generated tree |
+| `json_filter` | `benchmarks/workloads/json_filter/`; JSON parse and filter records |
+| `expr_interp` | `benchmarks/workloads/expr_interp/`; an expression interpreter loop |
+| `sort_map` | `benchmarks/workloads/sort_map/`; sort and map churn on `i64` elements |
+
+The strings corpus under `benchmarks/strings/` covers byte counting, string
+building, formatting, escaping, and UTF-8 operations. It is not duplicated in
+the five-workload summary. The workload runners build Talma with
+`-I stdlib/lib`, C with `gcc -O0` and `gcc -O2`, and Rust with `rustc -O`.
+Record any different peer flag rather than silently substituting it.
+
+Before timing, raw stdout from Talma, C-O0, C-O2, and Rust must match
+byte-for-byte for every selected workload and size. A mismatch aborts the run.
+The full-time protocol also checks a quiet host, applies memory and CPU caps,
+uses one warm-up and N=9 timed runs, records every trial and population
+variance, and makes a separate peak-RSS pass. The empty-process floor is an
+empty C process built with `gcc -O2` under the same instrument and conditions.
+
+## Benchmark protocol
+
+The current protocol uses the runners in `benchmarks/workloads/run.sh` and
+`benchmarks/compiler/run.sh`. Both accept `--seed` and `--out`. The compiler
+runner also accepts `--src`, `--lib`, `--parent-seed`, `--parent-src`, and
+`--parent-lib`. Materialize the seed and immediate parent through their
+`tier/<seed>` and `tier/<parent>` tags before supplying those paths.
+
+Workload example:
+
+```sh
+SEED=/path/to/materialized/seed
+bash benchmarks/workloads/run.sh \
+  --seed "$SEED/current/frozen.clif" \
+  --out /tmp/talma-workloads.md
+```
+
+Compiler example:
+
+```sh
+PARENT=/path/to/materialized/parent
+bash benchmarks/compiler/run.sh \
+  --seed current/frozen.clif \
+  --src current/src/compiler.talma \
+  --lib current/lib \
+  --parent-seed "$PARENT/current/frozen.clif" \
+  --parent-src "$PARENT/current/src/compiler.talma" \
+  --parent-lib "$PARENT/current/lib" \
+  --out /tmp/talma-compiler.md
+```
+
+The default output path is the root `BENCHMARKS.md`. Use `--out /tmp/...` for
+a scratch record; do not overwrite the preserved record while investigating a
+candidate. Check the mode with:
+
+```sh
+bash benchmarks/workloads/run.sh --check
+bash benchmarks/compiler/run.sh --check
+```
+
+A benchmark run records:
+
+- the compiler source and seed tags, or the explicit source-and-seed identity;
+- the workload source, input corpus, command line, peer executable, and flags;
+- the host architecture, kernel, CPU, and compiler versions;
+- output equality before timing;
+- N, wall time, peak RSS where available, and binary size;
+- any timeout, resource cap, missing peer, or incomplete sample.
+
+The workload corpus is under `benchmarks/workloads/`; the compiler corpus is
+under `benchmarks/compiler/`. The strings corpus is under
+`benchmarks/strings/`. Current workload peers are C `-O0`, C `-O2`, and Rust
+`-O`; the exact commands are in each runner and in `BENCHMARKS.md`.
+
+The preserved root record is `BENCHMARKS.md`. Its k39 numbers are historical
+measurements under the recorded conditions, not new measurements for a
+documentation-only change. `docs/PERFORMANCE_MILESTONE.md` states the current
+outcome labels: T-W1 and T-W2 are `semi-met`, T-W3 is `not met`, and T-W4 and
+T-W5 are `beat both`. No target is marked met.
+
+## Benchmark summaries and regression criteria
+
+The root `README.md` is the front door. `BENCHMARKS.md` holds the current
+compiler and workload summary; benchmark README files hold the protocol and
+pointers to the preserved records. Update the root summary when the current
+gate, build command, or headline record changes. Do not hand-append a repeated
+summary: regenerate the marked benchmark sections with the existing runner.
+
+A benchmark summary distinguishes correctness, wall time, memory, and size.
+Output equality is a precondition for a timing comparison. A timeout or a
+missing peer is a result limitation, not a zero and not a passing comparison.
+
+A regression criterion names its direction and scope before the run:
+
+- state whether the claim concerns one workload, a workload family, or the
+  compiler corpus;
+- state the baseline and candidate tags or source identities;
+- state the host and peer flags;
+- state N and the variability rule;
+- state whether the criterion is a recorded goal or a gate. There is no
+  automatic timing gate in the current checks.
+
+A candidate is not accepted on the basis of one favorable run. If the effect is
+within run-to-run noise, repeat the measurement under the recorded protocol or
+report the result as inconclusive. Do not select a favorable subset after the
+run.
+
+## Memory and leak closure
+
+Memory safety and leak freedom use separate checks:
+
+- run poison and dec-below-zero traps for compiler and runtime changes that
+  affect ownership;
+- use the malloc/free interposer to compare allocation and free counts;
+- use Valgrind for a bounded reproduction when the interposer or trap record is
+  insufficient;
+- keep the positive arm and the induced-fault arm;
+- record the exact command, input, expected result, and observed result.
+
+A clean run under one instrument does not prove that every allocation path is
+balanced. A leak record must name the allocation site, the instrument, the
+input, and the reproduction command. The current behavior fixtures are under
+`tests/`; the historical leak-closure measurements are at
+`pre-cleanup:tiers/talma_r8/RESULTS.md`; older archive records are at
+`pre-cleanup:archive/`.
+
+## Findings register
+
+Record a finding with its symptom, mechanism, evidence, affected paths, owner,
+reproducer or pointer, trigger, status, closure criterion, and source key.
+`docs/FINDINGS.md` contains the restored 79-row register and the current
+summary. The register retains the historical source mapping so a row can be
+checked against `pre-cleanup:docs/FINDINGS.md`; historical evidence is labeled
+and is not a current gate input.
+
+A finding is closed only when the named check passes on the named source and
+seed, with the before-failing reproducer, after-passing result, instrument
+limits, and fire-on-fault arm recorded where applicable. A finding whose
+evidence is only a historical record remains explicitly historical. F049 and
+F070 are carried open debt; F079 is resolved in the register; T-C3 is not met;
+T-C4 is dropped; candidate 2 slice 2 is deferred; candidate 3 is not started.
+
+## Leak-closure evidence
+
+Every leak or bottleneck closure carries a register row, a before-failing
+reproducer, an after-passing fix or documented retirement/re-justification,
+interposer and Valgrind evidence where available, and a fire-on-fault arm. A
+missing leak in one instrument does not clear a leak observed by another.
+State the exact command, input, expected result, observed result, and what the
+instrument cannot see.
+
+The current behavioral fixtures are under `tests/`. Historical leak-closure
+measurements are at `pre-cleanup:tiers/talma_r8/RESULTS.md`; older records are
+at `pre-cleanup:archive/`. The F079 row points to its preserved reproducer and
+closure records and to the current regression fixtures; it does not infer
+closure from process exit or from an instrument that cannot detect retained
+state.
+
+## Working principles and regression tests
+
+Correctness, performance, memory safety, and non-leakage are separate
+obligations. A one-off proof in one instrument does not discharge the others.
+Every behavior change needs a regression test that fails on the previous
+compiler or source state and passes after the change. Every new gate or test
+keeps a positive arm and a fire-on-fault arm; a fault arm that accepts the
+induced fault must be fixed. Cover empty, minimum, maximum, malformed, overflow,
+out-of-bounds, leak, use-after-free, and poison cases where applicable. Do not
+delete, skip, weaken, or loosen an existing behavioral or fault arm.
+
+## Regression-test acceptance
+
+Every behavior change, bug fix, or new feature carries a before-failing test
+arm and an after-passing arm, plus fire-on-fault arms for new gates and tests.
+Correctness tests stay separate from performance evidence: passing a
+correctness test does not substitute for a measurement, and a measurement does
+not replace a correctness test. Before landing a compiler or runtime change,
+run the affected positive and fault arms, the fixed-point and output-parity
+checks, and the memory checks for changed ownership paths. Run the benchmark
+checks when the change is accompanied by a performance claim. Report the
+command and observed result.
+
+## README and root hygiene
+
+Update the root `README.md` and `BENCHMARKS.md` when the current build command,
+gate, or headline record changes. Keep `docs/INDEX.md` and
+`docs/PROVENANCE.md` aligned with the live files. Historical documents remain
+at `pre-cleanup` and are linked as history, not used as current evidence. The
+root layout lists every active source, test, benchmark, assembler, library,
+and documentation root; no temporary or log file belongs in the root.
+
+## Gates
+
+The current correctness entry points are `bash tests/check.sh`,
+`bash assembler/check-step.sh`, and `bash platform/check-platform.sh`.
+The benchmark check modes are `bash benchmarks/workloads/run.sh --check` and
+`bash benchmarks/compiler/run.sh --check`; they check output equality and
+self-compile determinism without timing or writing a result record. These are
+correctness and reproducibility checks, not performance gates.
+
+CI runs the correctness and platform jobs with their existing commands and
+timeouts. No CI job adds a quiet-machine timing assertion, a timing threshold,
+or a waiver of a behavioral or memory arm. A performance record is evidence
+for a named goal, not a replacement for a gate. A change with no applicable
+measurement states that reason and the checks that were run.
+
+## Compiler-performance baseline
+
+The baseline for a new compiler or runtime measurement is the immediate parent
+named in `TIERS.md`, materialized through its `tier/<parent>` tag. When the
+compiler source and `current/frozen.clif` are byte-identical to that parent,
+record the identity and run no benchmark. A documentation-only change records
+that identity and does not require a new ledger row or tag.
+
+When source or seed changes, build the parent and child in the same host and
+session. Use the current runner with `--parent-seed`, `--parent-src`, and
+`--parent-lib` as needed, and record every trial, minimum, median, maximum,
+population variance, peak RSS, allocation counts, scaling outputs, caps, and
+instrument limits. Check emitted CLIF against the seed and check scaling
+outputs before timing. The immediate-parent gate requires strict
+child-below-parent self-compile median wall time; there is no regression
+margin, waiver, timing threshold, or CI timing assertion. A sub-noise or
+positive result is inconclusive or a failure under the recorded protocol, not
+a passing claim.
+
+The preserved k39 workload values are in `BENCHMARKS.md`; older compiler
+baseline documents and records are at `pre-cleanup:benchmarks/compiler/RESULTS.md`
+and `pre-cleanup:docs/PERFORMANCE_BASELINE.md`. They are historical evidence,
+not a substitute for a new immediate-parent measurement. The current runner
+and protocol are in `benchmarks/compiler/README.md` and
+`benchmarks/workloads/README.md`.

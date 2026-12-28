@@ -52,11 +52,11 @@ performance result.
 
 | target | outcome | workload and largest size | Talma median (s) | T/C-O2 | T/Rust |
 |---|---|---|---:|---:|---:|
-| T-W1 | met | literal_search, 256000000 buffer bytes | 0.163000 | 1.77x | 0.82x |
-| T-W2 | met | dir_walk, 16384 generated files | 0.011635 | 1.22x | 1.04x |
+| T-W1 | semi-met | literal_search, 256000000 buffer bytes | 0.163000 | 1.77x | 0.82x |
+| T-W2 | semi-met | dir_walk, 16384 generated files | 0.011635 | 1.22x | 1.04x |
 | T-W3 | not met | json_filter, 1600000 JSON records | 0.140291 | 1.98x | 2.81x |
-| T-W4 | met | expr_interp, 8000000 8-instruction groups | 0.087715 | 0.96x | 0.89x |
-| T-W5 | met | sort_map, 3200000 i64 elements | 0.192703 | 0.75x | 0.74x |
+| T-W4 | beat both | expr_interp, 8000000 8-instruction groups | 0.087715 | 0.96x | 0.89x |
+| T-W5 | beat both | sort_map, 3200000 i64 elements | 0.192703 | 0.75x | 0.74x |
 
 ## Measurement provenance and instrument limits
 

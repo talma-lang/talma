@@ -1,10 +1,33 @@
 # json_filter profile record
 
-## Scope and run history
+## Summary
 
-- Input revision: `origin/main` `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb`; `current/` tree `034b6d7af28bc1ceba1772830a2d30c7be7bac89`.
-- Seed: 1535983 bytes, sha256 `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`. The workload and peer sources are the protected files under `benchmarks/workloads/json_filter/`.
-- This is an ad hoc profile outside `tests/check.sh`, CI, and the tier compiler benchmark row. The tier remains source-and-seed identical to its parent and runs no compiler benchmark.
+- The preserved wall medians give Talma/C-O2 ratios of 1.313942x, 1.354085x,
+  and 1.374476x at sizes 100000, 400000, and 1600000 (approximately 1.31-1.37x).
+  These are wall-time ratios under the recorded host and protocol.
+- At size 1600000, Callgrind attributes 50.421266% of `Ir` to generation and
+  49.573224% to parse/filter, with 0.005510% other. This is an approximately
+  50/50 instruction split, not a wall-clock phase attribution.
+- H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
+  driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
+  generation cost driver. Both remain unproven causes.
+- Falsifier: a parity mismatch, non-quiet host, missing required instrument
+  output, unreadable Callgrind annotation, unreproducible repeated counts, or an
+  inconsistent measurement falsifies the affected claim. A later hotspot claim
+  also fails if a bounded change does not reduce matched medians, fails output
+  parity, or fails the immediate-parent self-compile check.
+- Next decision: keep T-W3 `not met`. Evaluate at most the two bounded candidates
+  below only under a separate approved charter; this record implements neither.
+- `perf record` disclosure: exactly three executions were denied (two rejected
+  setup attempts and one successful attempt). No sampling data was obtained and
+  no fourth execution or further probe is permitted. Raw logs for the rejected
+  attempts were not retained; the no-effect statement rests on the recorded
+  implementer disclosure and is not independently verified.
+
+## Scope and run history
+- Input revision: `origin/main` `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb`; `pre-cleanup:current/` tree `034b6d7af28bc1ceba1772830a2d30c7be7bac89`.
+- Seed: 1535983 bytes, sha256 `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`. The workload and peer sources are the protected files under `pre-cleanup:benchmarks/workloads/json_filter/`.
+- This was an ad hoc profile outside `tests/check.sh` and CI. It does not create a compiler benchmark row or a new ledger row.
 - T-W3 remains not met. The preserved old record (`0.140291 s`, `1.98x` C-O2, `2.81x` Rust) is not a current-main measurement and is not used as a baseline or comparison.
 - Successful scratch directory: `/tmp/talma-json-filter-profile-89taz5ah`. It was removed after the run. Profile wall time: 18.666380673 s; Callgrind run wall total: 9.055163450 s; Callgrind annotation wall total: 0.150191195 s.
 - Probe history: exactly two rejected setup attempts plus one successful attempt, three denied `perf record` executions total. Setup attempt 1 ran one denied execution and was rejected for dot-formatted perf-count parsing. Setup attempt 2 ran one denied execution and was rejected because `callgrind_annotate --threshold=0` emitted no function rows. The successful attempt ran one denied execution. All three executions were denied; no fourth execution or further probe is permitted, and no further probe will be run.
@@ -43,7 +66,6 @@
 The retained quiet-check result is `passed: true`, `busy: []`, four process rows, and own ancestry skipped. Here, "attempt: 1" in the quiet-check result means "quiet-check loop iteration 1", the first iteration of the quiet-check loop inside the successful runner; it is distinct from "setup attempt 1." No raw `ps` stdout, timestamp, or separate session id was retained.
 
 ## Build and output parity
-
 The following commands ran with the successful scratch directory for generated artifacts; repository commands ran from `/home/hakim/Projects/talma-public`. The compiler include roots were `current/lib`, `stdlib/lib`, `collections/lib`, and `arcs/prereqs/lib`.
 
 ```sh
@@ -82,7 +104,6 @@ Raw stdout was captured before timing. `cmp -s` compared Talma with C-O0, C-O2, 
 | 1600000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
 
 ## Wall timing
-
 Times are seconds. Each row lists the warm-up and all nine timed trials; minimum, median, maximum, and population variance use the nine timed trials only. Displayed times are rounded to nine decimal places; variance is computed before rounding. No timing threshold or pass/fail timing rule is asserted.
 
 | size | implementation | warm-up | timed trials (s) | min | median | max | population variance (s^2) |
@@ -109,13 +130,13 @@ Ratios below are arithmetic over the measured medians.
 | 1600000 | 0.098520238 | 0.398362x | 1.374476x | 1.917785x |
 
 ## perf stat
-
 The exact commands at size 1600000, each run once as a warm-up and five times for measurements, are:
 
 ```sh
 perf stat -e instructions:u,cycles:u /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 1600000
 perf stat -e instructions:u,cycles:u /tmp/talma-json-filter-profile-89taz5ah/json_filter_c2 1600000
 perf stat -e instructions:u,cycles:u /tmp/talma-json-filter-profile-89taz5ah/json_filter_rust 1600000
+
 ```
 
 The host formats integer counts with dot thousands separators; the runner removed grouping separators before arithmetic. `:u` counts user instructions and cycles and excludes kernel time; the counts include process startup and loader work.
@@ -151,11 +172,8 @@ The host formats integer counts with dot thousands separators; the runner remove
 | rust | cycles:u | 249613132 | 250274965 | 254055701 | 2880770426207.760 |
 
 ### Denied perf record probe
-
 Command: `perf record -g -o /tmp/talma-json-filter-profile-89taz5ah/perf.data -- /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000`
-
 Return code: `255`; `perf_event_paranoid=2`; output file exists: `true`; output size: `0` bytes; wall: 0.024289233 s. This is the successful attempt's denied result and a host constraint, not a passed arm. The exact stderr text is retained in this Markdown record. No separate raw probe log or `perf.data` output file is retained after scratch cleanup; no independent raw-log verification is claimed. No further `perf record` variant was attempted in the successful profile, and no further probe will be run.
-
 Exact stderr:
 
 ```text
@@ -177,10 +195,10 @@ To make the adjusted perf_event_paranoid setting permanent preserve it
 in /etc/sysctl.conf (e.g. kernel.perf_event_paranoid = <setting>)
 Error:
 Failure to open any events for recording.
+
 ```
 
 ## Callgrind positive control
-
 The control was compiled with `cc -O2 -g` in the scratch directory. Its named function is `profile_control_loop`. Normal and Callgrind runs had the same exit code and byte-identical stdout (`cmp` rc=0).
 
 | run | exit code | wall (s) | stdout sha256 | output file |
@@ -189,7 +207,6 @@ The control was compiled with `cc -O2 -g` in the scratch directory. Its named fu
 | Callgrind | 0 | 1.014669087 | `1633715e5907ba95a1e67918b4489b361fa5fb7b106b988731b5e06deec248ce` | `/tmp/talma-json-filter-profile-89taz5ah/control.callgrind` (81880 bytes) |
 
 Callgrind/normal wall overhead: 17.399616x. `profile_control_loop` Ir: 1500000011; annotation row: `1,500,000,011 (99.99%)  /tmp/talma-json-filter-profile-89taz5ah/control.c:profile_control_loop [/tmp/talma-json-filter-profile-89taz5ah/control]`.
-
 Exact control commands:
 
 ```sh
@@ -198,43 +215,23 @@ cc -O2 -g -o /tmp/talma-json-filter-profile-89taz5ah/control /tmp/talma-json-fil
 valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/control.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/control
 cmp -s /tmp/talma-json-filter-profile-89taz5ah/control.normal.out /tmp/talma-json-filter-profile-89taz5ah/control.callgrind.out
 callgrind_annotate --threshold=99 /tmp/talma-json-filter-profile-89taz5ah/control.callgrind
+
 ```
 
 `callgrind_annotate --threshold=99` output:
 
 ```text
---------------------------------------------------------------------------------
 Profile data file '/tmp/talma-json-filter-profile-89taz5ah/control.callgrind' (creator: callgrind-3.28.1)
---------------------------------------------------------------------------------
 I1 cache:
 D1 cache:
-LL cache:
 Timerange: Basic block 0 - 100032294
 Trigger: Program termination
 Profiled target:  /tmp/talma-json-filter-profile-89taz5ah/control (PID 3593, part 1)
-Events recorded:  Ir
-Events shown:     Ir
-Event sort order: Ir
 Thresholds:       99
-Include dirs:
-User annotated:
-Auto-annotation:  on
-
---------------------------------------------------------------------------------
-Ir
---------------------------------------------------------------------------------
 1,500,145,306 (100.0%)  PROGRAM TOTALS
-
---------------------------------------------------------------------------------
 Ir                      file:function
---------------------------------------------------------------------------------
 1,500,000,011 (99.99%)  /tmp/talma-json-filter-profile-89taz5ah/control.c:profile_control_loop [/tmp/talma-json-filter-profile-89taz5ah/control]
-
---------------------------------------------------------------------------------
 -- Auto-annotated source: /tmp/talma-json-filter-profile-89taz5ah/control.c
---------------------------------------------------------------------------------
-Ir
-
             .           #include <stdio.h>
             .           __attribute__((noinline)) unsigned long profile_control_loop(unsigned long n) {
             1 ( 0.00%)      volatile unsigned long acc = 0;
@@ -245,24 +242,20 @@ Ir
 1,500,000,011 (99.99%)  => /tmp/talma-json-filter-profile-89taz5ah/control.c:profile_control_loop (1x)
         1,226 ( 0.00%)  => /home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdio-common/printf.c:printf (1x)
           626 ( 0.00%)  => /home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-trampoline.h:_dl_runtime_resolve_xsave (1x)
-
---------------------------------------------------------------------------------
-Ir
---------------------------------------------------------------------------------
 1,500,000,026 (99.99%)  events annotated
+
 ```
 
 ## Callgrind json_filter profile
-
 Each size ran once under Valgrind with a 120 s wall cap. Overhead ratios use the successful attempt's normal Talma median wall time for the same size. Callgrind wall time is an instrumentation-overhead measurement, not a production performance trial. Annotation code blocks preserve counts and rows; trailing padding whitespace is removed for Markdown.
 
 ### Size 100000
-
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_100000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000`
 
 ```sh
 callgrind_annotate --threshold=99 /tmp/talma-json-filter-profile-89taz5ah/json_filter_100000.callgrind
 callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_filter_100000.callgrind
+
 ```
 
 - Exit code: `0`; Callgrind wall: 0.457342547 s; overhead versus normal median: 66.178472x.
@@ -271,31 +264,14 @@ callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_
 - Required `callgrind_annotate --threshold=99` output:
 
 ```text
---------------------------------------------------------------------------------
 Profile data file '/tmp/talma-json-filter-profile-89taz5ah/json_filter_100000.callgrind' (creator: callgrind-3.28.1)
---------------------------------------------------------------------------------
 I1 cache:
 D1 cache:
-LL cache:
 Timerange: Basic block 0 - 33446508
 Trigger: Program termination
 Profiled target:  /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000 (PID 3597, part 1)
-Events recorded:  Ir
-Events shown:     Ir
-Event sort order: Ir
 Thresholds:       99
-Include dirs:
-User annotated:
-Auto-annotation:  on
-
---------------------------------------------------------------------------------
-Ir
---------------------------------------------------------------------------------
 162,484,122 (100.0%)  PROGRAM TOTALS
-
---------------------------------------------------------------------------------
-Ir                   file:function
---------------------------------------------------------------------------------
 32,600,016 (20.06%)  ???:D$$json_5ffilter$$jExpect [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
 28,200,000 (17.36%)  ???:D$$json_5ffilter$$appStr [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
 20,421,934 (12.57%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
@@ -307,6 +283,7 @@ Ir                   file:function
  7,070,839 ( 4.35%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  5,600,000 ( 3.45%)  ???:D$$json_5ffilter$$jHex4 [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  1,800,011 ( 1.11%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
+
 ```
 
 Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99% table above is the required coverage view):
@@ -332,12 +309,12 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 | `write (write.c)` | 6 | 0.00% |
 
 ### Size 400000
-
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_400000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 400000`
 
 ```sh
 callgrind_annotate --threshold=99 /tmp/talma-json-filter-profile-89taz5ah/json_filter_400000.callgrind
 callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_filter_400000.callgrind
+
 ```
 
 - Exit code: `0`; Callgrind wall: 1.544106237 s; overhead versus normal median: 61.422519x.
@@ -346,31 +323,14 @@ callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_
 - Required `callgrind_annotate --threshold=99` output:
 
 ```text
---------------------------------------------------------------------------------
 Profile data file '/tmp/talma-json-filter-profile-89taz5ah/json_filter_400000.callgrind' (creator: callgrind-3.28.1)
---------------------------------------------------------------------------------
 I1 cache:
 D1 cache:
-LL cache:
 Timerange: Basic block 0 - 134991085
 Trigger: Program termination
 Profiled target:  /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 400000 (PID 3603, part 1)
-Events recorded:  Ir
-Events shown:     Ir
-Event sort order: Ir
 Thresholds:       99
-Include dirs:
-User annotated:
-Auto-annotation:  on
-
---------------------------------------------------------------------------------
-Ir
---------------------------------------------------------------------------------
 661,221,156 (100.0%)  PROGRAM TOTALS
-
---------------------------------------------------------------------------------
-Ir                    file:function
---------------------------------------------------------------------------------
 130,400,016 (19.72%)  ???:D$$json_5ffilter$$jExpect [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
 112,800,000 (17.06%)  ???:D$$json_5ffilter$$appStr [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  86,354,040 (13.06%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
@@ -382,6 +342,7 @@ Ir                    file:function
  31,010,496 ( 4.69%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  22,400,000 ( 3.39%)  ???:D$$json_5ffilter$$jHex4 [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
   7,200,011 ( 1.09%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
+
 ```
 
 Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99% table above is the required coverage view):
@@ -407,12 +368,12 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 | `write (write.c)` | 6 | 0.00% |
 
 ### Size 1600000
-
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_1600000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 1600000`
 
 ```sh
 callgrind_annotate --threshold=99 /tmp/talma-json-filter-profile-89taz5ah/json_filter_1600000.callgrind
 callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_filter_1600000.callgrind
+
 ```
 
 - Exit code: `0`; Callgrind wall: 6.039045579 s; overhead versus normal median: 61.297513x.
@@ -421,31 +382,14 @@ callgrind_annotate --threshold=100 /tmp/talma-json-filter-profile-89taz5ah/json_
 - Required `callgrind_annotate --threshold=99` output:
 
 ```text
---------------------------------------------------------------------------------
 Profile data file '/tmp/talma-json-filter-profile-89taz5ah/json_filter_1600000.callgrind' (creator: callgrind-3.28.1)
---------------------------------------------------------------------------------
 I1 cache:
 D1 cache:
-LL cache:
 Timerange: Basic block 0 - 542969388
 Trigger: Program termination
 Profiled target:  /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 1600000 (PID 3609, part 1)
-Events recorded:  Ir
-Events shown:     Ir
-Event sort order: Ir
 Thresholds:       99
-Include dirs:
-User annotated:
-Auto-annotation:  on
-
---------------------------------------------------------------------------------
-Ir
---------------------------------------------------------------------------------
 2,672,369,158 (100.0%)  PROGRAM TOTALS
-
---------------------------------------------------------------------------------
-Ir                    file:function
---------------------------------------------------------------------------------
 521,600,016 (19.52%)  ???:D$$json_5ffilter$$jExpect [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
 451,200,000 (16.88%)  ???:D$$json_5ffilter$$appStr [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
 358,482,324 (13.41%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
@@ -457,6 +401,7 @@ Ir                    file:function
 126,769,106 ( 4.74%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  89,600,000 ( 3.35%)  ???:D$$json_5ffilter$$jHex4 [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
  28,800,011 ( 1.08%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-89taz5ah/json_filter_talma]
+
 ```
 
 Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99% table above is the required coverage view):
@@ -484,7 +429,6 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 The Talma symbol rows have `???` source locations because this generated binary has no debug line mapping for those symbols. The C control has debug source lines. Function attribution therefore uses binary symbols; source-line attribution exists only where debug line information maps to generated code.
 
 ## Peak RSS and allocation interposer
-
 Peak RSS uses a separate `os.fork`/`os.wait4` pass and reports `ru_maxrss` in KiB at size 1600000. It includes loader and runtime and has no phase attribution.
 
 | implementation | peak RSS (KiB) |
@@ -503,13 +447,11 @@ Interposer command: `env LD_PRELOAD=/tmp/talma-json-filter-profile-89taz5ah/mall
 The interposer sees only libc malloc/free. It cannot attribute allocation sites, see overreads, or detect RC imbalance. The zero live count in this pass is not a general leak-cleanliness or memory-safety claim.
 
 ## Instrument limits
-
 - Callgrind reports dynamic instruction counts (`Ir`) under Valgrind instrumentation, not production hardware instructions or cycles. Function-level attribution uses binary symbols; source-line attribution exists only where debug line information maps to generated code. Inlining and compiler-generated function boundaries can merge or shift attribution. Valgrind slowdown is large and bars wall-time performance claims from Callgrind runs. Callgrind does not model full cache hierarchy or branch prediction by default and cannot see RC imbalance.
 - Wall time includes process startup and cannot separate generation, parsing, and output phases. `perf stat :u` excludes kernel time and includes loader startup. RSS has no phase attribution. The interposer is libc-only and cannot see overreads or RC imbalance.
 - The denied `perf record` probe leaves no sampling data. Callgrind provides symbol attribution within the limits above. No general memory-safety or leak-cleanliness claim is made.
 
 ## Derived findings
-
 These findings are arithmetic over the measured tables above; they are not causal phase measurements.
 
 | size | Talma/C-O2 median ratio | Talma/Rust median ratio | Talma/C-O0 median ratio |
@@ -529,23 +471,15 @@ For source-symbol grouping, generation contains `genGo`, `appStr`, `appNum`, `di
 At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed by `appStr` (16.88%), `digGo` (13.41%), and `jNumGo` (13.29%). These are measured `Ir` shares under Callgrind, not production cycle shares.
 
 ## Hypotheses
-
-H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded tier, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a strict child-below-parent self-compile failure.
-
-H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded tier, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or the immediate-parent self-compile assertion fails.
-
+H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a strict child-below-parent self-compile failure.
+H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or the immediate-parent self-compile assertion fails.
 Both hypotheses remain unproven causes. The measurements above do not assign wall time to those phases.
 
 ## Falsifier
-
-A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own tier.
+A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own bounded increment.
 
 ## Concrete next decision
-
 Keep T-W3 not met. For the later T-W3 attempt, evaluate at most the following two bounded candidates, only under a separate approved charter; this record implements neither.
-
-1. Parse/filter literal cursor: reduce the `jExpect`/`jRec` literal-matching path. Expected cost is one bounded function-level change plus one immediate-parent tier measurement, with the size of the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and Callgrind/perf counts against the immediate parent. Falsifier: no matched median reduction, parity failure, or self-compile assertion failure.
-
-2. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent tier measurement, with the wall effect unknown until measured. Precondition: the same output-parity and immediate-parent self-compile requirements. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
-
+1. Parse/filter literal cursor: reduce the `jExpect`/`jRec` literal-matching path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the size of the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and Callgrind/perf counts against the immediate parent. Falsifier: no matched median reduction, parity failure, or self-compile assertion failure.
+2. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: the same output-parity and immediate-parent self-compile requirements. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
 If neither candidate receives a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
