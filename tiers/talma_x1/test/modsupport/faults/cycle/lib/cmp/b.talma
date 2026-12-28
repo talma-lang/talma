@@ -1,3 +1,0 @@
-(use "cmp/a")
-(export fb)
-(defn fb () i64 2)

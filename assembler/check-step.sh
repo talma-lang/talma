@@ -3,10 +3,11 @@
 # pin, opt-level override, verifier error format, and rejection fault arms.
 
 set -u
+export PYTHONDONTWRITEBYTECODE=1
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ASM="$ROOT/assembler/target/release/talma_assembler"
-FROZEN="$ROOT/tiers/talma_m8/frozen.clif"
+FROZEN="$ROOT/current/frozen.clif"
 VERIFY_FIXTURE="$ROOT/assembler/tests/verify_error.clif"
 
 for f in "$ROOT" "$ASM" "$FROZEN" "$VERIFY_FIXTURE"; do
@@ -533,7 +534,7 @@ check_target_failures() {
 }
 
 check_parent_and_default() {
-  local snap="$ROOT/tiers/talma_o5/test/parent/assembler_main.rs"
+  local snap="$ROOT/tests/fixtures/assembler_parent/assembler_main.rs"
   [ -f "$snap" ] || { bad "parent snapshot missing: $snap"; return 1; }
   if command -v sha256sum >/dev/null 2>&1; then
     local got

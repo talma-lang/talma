@@ -1,3 +1,0 @@
-(use "std/error")
-(defn main () i32
-  (match (invalidArgument) ((InvalidArgument) 0) (_ 1)))

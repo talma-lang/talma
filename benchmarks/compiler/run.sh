@@ -2,11 +2,12 @@
 # Compiler-performance baseline runner for Talma.
 #
 # Defaults: seed current/frozen.clif, source current/src/compiler.talma with
-# -I current/lib, output benchmarks/compiler/RESULTS.md. Supports --seed,
-# --src, --lib, --out, --parent-seed, and --check.
+# -I current/lib, output BENCHMARKS.md. Supports --seed, --src, --lib, --out,
+# --parent-seed, --parent-src, --parent-lib, and --check.
 #
-# Run rules: quiet check before timing or writing; best-of-9 with one warm-up;
-# min/median/max/population variance; 4 GB vmem and 60 s per-process caps;
+# Run rules: quiet check before timing or writing; one warm-up and N=9 timed
+# trials with every trial and min/median/max/population variance reported;
+# 4 GB vmem and 60 s per-process caps;
 # self-compile output equality with the seed checked with cmp before timing;
 # separate peak-RSS pass with os.fork/os.wait4 ru_maxrss; separate
 # LD_PRELOAD malloc/free interposer pass; scaling fixtures at 250/500/1000
@@ -16,6 +17,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export TALMA_REPO_ROOT="$ROOT"
+export PYTHONDONTWRITEBYTECODE=1
 exec python3 - "$@" <<'PY'
 import argparse
 import hashlib
@@ -33,6 +35,9 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(os.environ["TALMA_REPO_ROOT"]).resolve()
+sys.path.insert(0, str(ROOT / "tests"))
+from benchmark_summary import write_section
+
 ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
 CAP_BYTES = 4_000_000_000
 TIME_CAP = 60
@@ -206,6 +211,7 @@ def measure_times(cmd, runs=N, warmup=WARMUP):
         timed_once(cmd)
     times = [timed_once(cmd) for _ in range(runs)]
     return {
+        "times": times,
         "min": min(times),
         "median": statistics.median(times),
         "max": max(times),
@@ -414,8 +420,10 @@ def parse_args(argv):
     parser.add_argument("--seed", default=str(ROOT / "current" / "frozen.clif"))
     parser.add_argument("--src", default=str(ROOT / "current" / "src" / "compiler.talma"))
     parser.add_argument("--lib", default=str(ROOT / "current" / "lib"))
-    parser.add_argument("--out", default=str(ROOT / "benchmarks" / "compiler" / "RESULTS.md"))
+    parser.add_argument("--out", default=str(ROOT / "BENCHMARKS.md"))
     parser.add_argument("--parent-seed", default=None)
+    parser.add_argument("--parent-src", default=None)
+    parser.add_argument("--parent-lib", default=None)
     parser.add_argument("--check", action="store_true")
     return parser.parse_args(argv)
 
@@ -427,15 +435,19 @@ def main():
     lib = pathlib.Path(args.lib).resolve()
     out = pathlib.Path(args.out).resolve()
     parent_seed = pathlib.Path(args.parent_seed).resolve() if args.parent_seed else None
+    parent_src = pathlib.Path(args.parent_src).resolve() if args.parent_src else src
+    parent_lib = pathlib.Path(args.parent_lib).resolve() if args.parent_lib else lib
 
     for label, path in (("assembler", ASM), ("seed", seed), ("source", src),
-                        ("parent seed", parent_seed)):
+                        ("parent seed", parent_seed), ("parent source", parent_src)):
         if path is None:
             continue
         if not path.is_file():
             fail(f"missing {label}: {path}")
     if not lib.is_dir():
         fail(f"missing lib directory: {lib}")
+    if not parent_lib.is_dir():
+        fail(f"missing parent lib directory: {parent_lib}")
     if not shutil.which("cc"):
         fail("missing cc toolchain")
     if not shutil.which("cmp"):
@@ -446,7 +458,7 @@ def main():
         if args.check:
             run_check(seed, src, lib, scratch)
             return
-        run_full(seed, src, lib, out, parent_seed, scratch)
+        run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -482,7 +494,7 @@ def run_check(seed, src, lib, scratch):
     print("COMPILER BENCHMARK CHECK OK: no timing performed and no output written")
 
 
-def run_full(seed, src, lib, out, parent_seed, scratch):
+def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch):
     quiet = quiet_check()
     meta = host_metadata()
     loadavg = host_loadavg()
@@ -536,12 +548,12 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     parent_self_rss = None
     parent_self_alloc = None
     if parent is not None:
-        parent_self_cmd = [parent, "-I", lib, src]
-        if not compile_capture(parent, src, lib):
+        parent_self_cmd = [parent, "-I", parent_lib, parent_src]
+        if not compile_capture(parent, parent_src, parent_lib):
             raise BenchError("parent self-compile produced empty CLIF")
         parent_self_stats = measure_times(parent_self_cmd, runs=N, warmup=WARMUP)
         parent_self_rss = peak_rss_kib(parent_self_cmd)
-        parent_self_alloc = interposer_counts(parent, src, lib, interposer)
+        parent_self_alloc = interposer_counts(parent, parent_src, parent_lib, interposer)
 
     # Scaling fixtures.
     fixtures = []
@@ -572,20 +584,20 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
         })
 
     for idx, fixture in enumerate(fixtures, 1):
-        c1 = compile_capture(child, fixture["path"])
-        c2 = compile_capture(child, fixture["path"])
+        c1 = compile_capture(child, fixture["path"], lib)
+        c2 = compile_capture(child, fixture["path"], lib)
         if not cmp_bytes_through_files(
             c1, scratch / f"fix_{idx}_a.clif", c2, scratch / f"fix_{idx}_b.clif"
         ):
             fail(f"fixture two-run CLIF inequality before timing: {fixture['label']}")
         fixture["clif_bytes"] = len(c1)
         fixture["clif_sha"] = sha256_bytes(c1)
-        fixture["stats"] = measure_times([child, fixture["path"]], runs=N, warmup=WARMUP)
+        fixture["stats"] = measure_times([child, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP)
         if parent is not None:
-            if not compile_capture(parent, fixture["path"]):
+            if not compile_capture(parent, fixture["path"], parent_lib):
                 raise BenchError(f"parent compile produced empty CLIF: {fixture['label']}")
             fixture["parent_stats"] = measure_times(
-                [parent, fixture["path"]], runs=N, warmup=WARMUP
+                [parent, "-I", parent_lib, fixture["path"]], runs=N, warmup=WARMUP
             )
 
     # Per-step median ratios.
@@ -606,7 +618,7 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
 
     lines = []
     add = lines.append
-    add("# Compiler-performance baseline")
+    add("## Compiler")
     add("")
     add("## Summary")
     add("")
@@ -627,8 +639,10 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
         + ", ".join(f"{f['label']}={fmt_s(f['stats']['median'])} s" for f in module_fixtures)
         + ". Self-compile CLIF equals the seed byte-for-byte and every fixture emits "
         "byte-identical CLIF across two compiles. These are single-host single-session "
-        "best-of-9 measurements; no timing pass/fail threshold is asserted and no "
-        "performance claim is made beyond the recorded measurements."
+        "measurements with one warm-up and N=9 timed trials; every timed measurement "
+        "reports its trials, minimum, median, maximum, and population variance. No CI "
+        "timing assertion is added; the immediate-parent gate separately requires strict "
+        "child-below-parent self-compile median when source or seed changes."
     )
     add("")
     add("| metric | value |")
@@ -665,7 +679,7 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     add(f"| source sha256 | `{src_sha}` |")
     add(f"| lib path | `{display(lib)}` |")
     add("| caps | 4 GB vmem (`RLIMIT_AS` / `ulimit -v 4000000`) and 60 s per process (`RLIMIT_CPU` and wall timeout) |")
-    add(f"| best-of | N={N} |")
+    add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
     add("| timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |")
     add(f"| quiet check | {quiet} |")
@@ -675,6 +689,8 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
     add("| allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |")
     add(f"| parent seed | {('`' + parent_meta['path'] + '`') if parent_meta else 'not supplied'} |")
+    add(f"| parent source | {display(parent_src)} |")
+    add(f"| parent lib | {display(parent_lib)} |")
     add("")
     add("## Self-compile")
     add("")
@@ -774,18 +790,45 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
         "verify runtime correctness of emitted code."
     )
     add("")
+    add("## Timed trials")
+    add("")
+    add(
+        f"Each row lists the {N} timed process-lifecycle trials after one warm-up, "
+        "followed by minimum, median, maximum, and population variance. The control "
+        "row is the empty C process used for the instrument floor."
+    )
+    add("")
+    add("| measurement | side | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |")
+    add("|---|---|---|---:|---:|---:|---:|")
+
+    def add_trial(label, side, stats):
+        trials = ", ".join(fmt_s(value) for value in stats["times"])
+        add(
+            f"| {label} | {side} | {trials} | {fmt_s(stats['min'])} | "
+            f"{fmt_s(stats['median'])} | {fmt_s(stats['max'])} | {fmt_var(stats['variance'])} |"
+        )
+
+    add_trial("empty-process floor", "control", floor_stats)
+    add_trial("self-compile", "child", self_stats)
+    if parent is not None:
+        add_trial("self-compile", "parent", parent_self_stats)
+    for fixture in fixtures:
+        add_trial(fixture["label"], "child", fixture["stats"])
+        if parent is not None:
+            add_trial(fixture["label"], "parent", fixture["parent_stats"])
+    add("")
     add("## Parent-versus-child delta")
     add("")
     if parent is not None:
         add(
             f"Parent seed `{parent_meta['path']}` ({parent_meta['size']} bytes, sha256 "
-            f"`{parent_meta['sha256']}`) and child seed `{display(seed)}` ({len(seed_bytes)} "
-            f"bytes, sha256 `{seed_sha}`) were built and measured on the same host and "
-            f"session with one warm-up and N={N}. Delta is child minus parent; relative "
-            "is delta divided by parent times 100%. The pre-stated regression margin is "
-            "10%: a relative increase above 10% in any matched metric is a regression to "
-            "fix or record as an accepted measured tradeoff. This record asserts no timing "
-            "pass/fail threshold."
+            f"`{parent_meta['sha256']}`), parent source `{display(parent_src)}`, and parent "
+            f"lib `{display(parent_lib)}` were used for the parent compiler; child source "
+            f"`{display(src)}` and child lib `{display(lib)}` were used for the child. "
+            f"Both were measured on the same host and session with one warm-up and N={N}. "
+            "Delta is child minus parent; relative is delta divided by parent times 100%. "
+            "The immediate-parent gate requires strict child-below-parent self-compile "
+            "median when source or seed changes; no regression margin or waiver is applied."
         )
         add("")
         add("| metric | parent | child | delta (child-parent) | relative |")
@@ -807,13 +850,11 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
         add(
             "Parent seed not supplied (`--parent-seed` absent); no parent compiler was "
             "built and no parent-versus-child measurement was run for this record. Parent "
-            "and child runs must use the same host and session; the pre-stated regression "
-            "margin is 10% for compiler-changing tiers. For a tier whose compiler source "
-            "and seed are byte-identical to its parent (copy identity 20/20, seed delta "
-            "0), the parent-versus-child delta is 0 (derived) by copy identity; falsifier: "
-            "any source or seed byte difference or any parent-versus-child emitted CLIF "
-            "sha difference. Measured run variance is recorded in the scaling tables and "
-            "is not a byte-identity falsifier."
+            "and child runs must use the same host and session. For a tier whose compiler "
+            "source and seed are byte-identical to its parent, the parent-versus-child delta "
+            "is 0 (derived) by byte identity; falsifier: any source or seed byte difference "
+            "or any parent-versus-child emitted CLIF sha difference. Measured run variance "
+            "is recorded in the timed-trial tables and is not a byte-identity falsifier."
         )
     add("")
     add("## Instrument limits")
@@ -839,10 +880,7 @@ def run_full(seed, src, lib, out, parent_seed, scratch):
     )
     add("")
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    write(tmp, "\n".join(lines) + "\n")
-    os.replace(tmp, out)
+    write_section(out, "compiler", "\n".join(lines) + "\n")
     print(f"wrote {display(out)}")
 
 

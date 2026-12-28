@@ -1,4 +1,0 @@
-(use "std/array")
-(defn main () i32
-  (let r (let a (arrNew (iadd 1152921504606846975 1)) 0)
-    r))

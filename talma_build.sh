@@ -200,7 +200,7 @@ fi
 if [ -n "${TALMA_COMPILER:-}" ]; then
   COMPILER=$TALMA_COMPILER
 else
-  COMPILER="$REPO/M8"
+  COMPILER="$REPO/assembler/target/release/talma_compiler"
 fi
 
 if [ ! -f "$COMPILER" ] || [ ! -x "$COMPILER" ]; then

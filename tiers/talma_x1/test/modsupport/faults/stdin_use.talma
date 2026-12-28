@@ -1,2 +1,0 @@
-(use "cmp/util")
-(defn main () i32 0)
