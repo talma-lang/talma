@@ -33,6 +33,8 @@ jobs:
         run: cargo build --release --locked --manifest-path assembler/Cargo.toml
       - name: Assembler gate
         run: bash assembler/check-step.sh
+      - name: Install Valgrind for retained legacy arms
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
       - name: Behavioral gate
         run: bash tests/check.sh
   platform-arm64:
