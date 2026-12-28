@@ -11,17 +11,18 @@
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
   driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
   generation cost driver. H1 is closed as refuted as tested for the bounded
-  K47 literal-matching attempt. H2 remains open/unproven. The bounded K49
-  reverse-range attempt is refuted as tested for that mechanism.
+  K47 literal-matching attempt. H2 remains open/unproven; the bounded K49
+  reverse-range base-offset attempt refuted only that mechanism.
 - Falsifier: a parity mismatch, non-quiet host, missing required instrument
   output, unreadable Callgrind annotation, unreproducible repeated counts, or an
   inconsistent measurement falsifies the affected claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
   parity, or fails the immediate-parent self-compile check.
 - Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
-  H2 remains open/unproven; the bounded K49 reverse-range mechanism is refuted
-  as tested for that mechanism. The next T-W3 candidate is AST-level static-bytes
-  call-site specialization, starting with `appStr` literal copies. This record
+  H2 remains open/unproven because the bounded K49 reverse-range base-offset
+  attempt refuted only that mechanism. The next T-W3 candidate is AST-level
+  static-bytes call-site specialization (starting with `appStr` literal copies),
+  under a separate approved charter using the updated goal. This record
   authorizes no implementation and marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
@@ -479,9 +480,10 @@ At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed
 H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a strict child-below-parent self-compile failure.
 H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or the immediate-parent self-compile assertion fails.
 H1 status: closed as refuted as tested for the bounded K47 literal-matching
-attempt; the result is recorded below. H2 remains open/unproven. The bounded K49
-reverse-range attempt is refuted as tested for that mechanism. The measurements
-above do not assign wall time to those phases.
+attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
+reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
+and falsifier remain unchanged. The measurements above do not assign wall time to
+those phases.
 
 ## H1 bounded attempt result
 
@@ -732,13 +734,14 @@ settle H2 as a whole.
 
 ### Falsifier result
 
-Falsifier result: generation `Ir` did not decrease at any required size
+Falsifier result: The chosen K49 reverse-range base-offset mechanism is refuted
+as tested: generation `Ir` did not decrease at any required size
 (100000, 400000, and 1600000), output parity held, and strict child-below-parent
-self-compile failed. The bounded K49 reverse-range mechanism is **closed as
-refuted as tested for that mechanism**. H2 remains **open/unproven** because the
-digit path was untouched, and `appStr` and `digGo` were not tested. The recorded
-evidence is a fact about that tested mechanism, not a refutation of H2 as a
-whole.
+self-compile failed. This refutes only that mechanism; H2 remains open/unproven.
+The digit path was untouched, `revRange` is 4.74% of total `Ir` at 1600000,
+parent and child assembly have identical instruction counts, and `appStr`
+(16.88%) and `digGo` (13.41%) were not tested. The refutation does not establish
+that every possible H2 mechanism is impossible.
 
 ## Falsifier
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own bounded increment.
@@ -746,16 +749,15 @@ A parity mismatch, non-quiet host, missing required instrument output, unreadabl
 ## Concrete next decision
 Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
 literal-matching attempt. H2 remains open/unproven; the bounded K49
-reverse-range mechanism is refuted as tested for that mechanism. The next T-W3
-candidate is AST-level static-bytes call-site specialization, starting with
-`appStr` literal copies. The refuted H1 attempt and the tested K49 mechanism do
-not authorize a T-W3 implementation; the H2 hypothesis remains open/unproven.
-This record authorizes no implementation and marks no target met. No timing
-threshold or CI timing assertion is added.
+reverse-range base-offset attempt refuted only that mechanism. The next T-W3
+candidate is AST-level static-bytes call-site specialization (starting with
+`appStr` literal copies), only under a separate approved charter under the
+updated goal. The refuted H1 attempt and the refuted K49 reverse-range mechanism
+do not authorize a T-W3 implementation. This record authorizes no implementation
+and marks no target met. No timing threshold or CI timing assertion is added.
 
-The original H2 candidate test and falsifier wording below is retained as
-history; it is not the next T-W3 candidate direction and does not authorize
-implementation.
+The original H2 candidate test and falsifier wording below is retained as the
+open H2 hypothesis/test; it does not itself authorize an implementation.
 
 1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000 and a strict child-below-parent self-compile result. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or self-compile assertion failure.
 If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
