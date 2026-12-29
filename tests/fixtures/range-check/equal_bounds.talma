@@ -1,0 +1,21 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes okMsg "range-check equal\n")
+
+(defn jNumGo ((b i64)) i64
+  (let r (iand (icmpGe b 100) (icmpLe b 100)) r))
+
+(defn step ((ok i64) (got i64) (want i64)) i64
+  (let o ok (if (icmpEq o 1)
+      (if (icmpEq got want) 1 0)
+      0)))
+
+(defn main () i32
+  (let a0 (step 1 (jNumGo 99) 0)
+    (let a1 (step a0 (jNumGo 100) 1)
+      (let a2 (step a1 (jNumGo 101) 0)
+        (let a3 (step a2 (jNumGo -1) 0)
+          (let a4 (step a3 (jNumGo -9223372036854775808) 0)
+            (let a5 (step a4 (jNumGo 9223372036854775807) 0)
+              (if (icmpEq a5 1)
+                  (let _ (write 1 (addrOf okMsg) 18) 0)
+                  1))))))))

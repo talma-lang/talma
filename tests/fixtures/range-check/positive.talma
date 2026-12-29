@@ -1,0 +1,41 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes okMsg "range-check positive\n")
+
+; Matched signed range tests in the two bounded json_filter targets:
+; jNumGo uses Ge-then-Le order over 48..57; jHex4 uses Le-then-Ge order over
+; 0..2147483647. Both must lower to isub plus icmp ule and keep the i64 0/1
+; boolean contract across boundary, negative, and large i64 values.
+(defn jNumGo ((b i64)) i64
+  (let r (iand (icmpGe b 48) (icmpLe b 57)) r))
+
+(defn jHex4 ((b i64)) i64
+  (let r (iand (icmpLe b 2147483647) (icmpGe b 0)) r))
+
+(defn step ((ok i64) (got i64) (want i64)) i64
+  (let o ok (if (icmpEq o 1)
+      (if (icmpEq got want) 1 0)
+      0)))
+
+(defn main () i32
+  (let a0 (step 1 (jNumGo 47) 0)
+    (let a1 (step a0 (jNumGo 48) 1)
+      (let a2 (step a1 (jNumGo 49) 1)
+        (let a3 (step a2 (jNumGo 56) 1)
+          (let a4 (step a3 (jNumGo 57) 1)
+            (let a5 (step a4 (jNumGo 58) 0)
+              (let a6 (step a5 (jNumGo -1) 0)
+                (let a7 (step a6 (jNumGo -48) 0)
+                  (let a8 (step a7 (jNumGo -9223372036854775808) 0)
+                    (let a9 (step a8 (jNumGo 9223372036854775807) 0)
+                      (let b0 (step a9 (jHex4 -1) 0)
+                        (let b1 (step b0 (jHex4 0) 1)
+                          (let b2 (step b1 (jHex4 1) 1)
+                            (let b3 (step b2 (jHex4 2147483646) 1)
+                              (let b4 (step b3 (jHex4 2147483647) 1)
+                                (let b5 (step b4 (jHex4 2147483648) 0)
+                                  (let b6 (step b5 (jHex4 -9223372036854775808) 0)
+                                    (let b7 (step b6 (jHex4 9223372036854775807) 0)
+                                      (if (icmpEq b7 1)
+                                          (let _ (write 1 (addrOf okMsg) 21) 0)
+                                          1))))))))))))))))))))

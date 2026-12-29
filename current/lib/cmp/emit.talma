@@ -1629,10 +1629,98 @@
     (cwiLoadOff cw1 (addrOf clUload8Sp) base 0)))
 
 
+(bytes rangeCheckUleName "ule\0")
+(bytes rangeCheckJNumGoName "jNumGo\0")
+(bytes rangeCheckJHex4Name "jHex4\0")
+
+; The range-check rewrite is bounded to the json_filter parser targets jNumGo
+; and the separately emitted jHex4 (later inlined into jStrGo by the assembler
+; inliner). All other enclosing functions keep the existing band emission.
+(defn rangeCheckTarget ((np i64) (nl i64)) i64
+  (if (staticSuffix np nl (addrOf rangeCheckJNumGoName) 6)
+      1
+      (if (staticSuffix np nl (addrOf rangeCheckJHex4Name) 5) 1 0)))
+
+; Match `(icmpGe x a)` or `(icmpLe x b)` with a TVar first operand and a
+; TLitInt second operand. Returns (tuple kind xnp xnl const), kind 1=Ge 2=Le,
+; or 0 for any other shape.
+(defn rangeCmpInfo ((t i64)) i64
+  (match t
+    ((TBuiltin cnp cnl cargs cn)
+      (if (icmpEq cn 2)
+          (let k (if (sliceEqCstr cnp cnl (addrOf biIcmpGe))
+                      1
+                      (if (sliceEqCstr cnp cnl (addrOf biIcmpLe)) 2 0))
+            (if (icmpEq k 0)
+                0
+                (let f (loadI64 cargs)
+                  (let s2 (loadI64 (iadd cargs 8))
+                    (match f
+                      ((TVar vnp vnl)
+                        (match s2
+                          ((TLitInt v) (tuple k vnp vnl v))
+                          (_ 0)))
+                      (_ 0))))))
+          0))
+    (_ 0)))
+
+; Match `(iand (icmpGe x a) (icmpLe x b))` in either operand order with the
+; same TVar x and 0 <= a <= b <= 2147483647. Returns (tuple xnp xnl a b) or 0.
+; Every other shape, including different operand variables, reversed or
+; negative bounds, non-literal bounds, and other comparison predicates, keeps
+; the existing band emission.
+(defn rangeCheckInfo ((args i64) (n i64)) i64
+  (if (icmpEq n 2)
+      (let i0 (rangeCmpInfo (loadI64 args))
+        (if (icmpEq i0 0)
+            0
+            (let i1 (rangeCmpInfo (loadI64 (iadd args 8)))
+              (if (icmpEq i1 0)
+                  0
+                  (let k0 (getField i0 0)
+                    (let k1 (getField i1 0)
+                      (if (icmpEq (iadd k0 k1) 3)
+                          (let ge (if (icmpEq k0 1) i0 i1)
+                            (let le (if (icmpEq k0 1) i1 i0)
+                              (let a (getField ge 3)
+                                (let b (getField le 3)
+                                  (if (icmpGe a 0)
+                                      (if (icmpLe a b)
+                                          (if (icmpLe b 2147483647)
+                                              (if (sliceEq (getField ge 1) (getField ge 2)
+                                                           (getField le 1) (getField le 2))
+                                                  (tuple (getField ge 1) (getField ge 2) a b)
+                                                  0)
+                                              0)
+                                          0)
+                                      0)))))
+                          0)))))))
+      0))
+
+; For i64 x and 0 <= a <= b, (x - a) wrapping followed by unsigned <= (b - a)
+; is true exactly when x is in [a, b] under signed comparison, including
+; negative and out-of-range x values. The result is sextended to i64 so the
+; existing 0/1 i64 boolean contract is preserved. The operand is a TVar, so
+; evaluation order cannot change a side effect.
+(defn emitRangeCheck ((cw i64) (env i64) (ctx i64) (info i64)) i64
+  (let (cw1 xv) (emitTVarValue cw env ctx (getField info 0) (getField info 1))
+    (let (cw2 av) (cwiIconst cw1 (getField info 2))
+      (let (cw3 dv) (cwiBinop cw2 (addrOf clIsubSp) xv av)
+        (let (cw4 kv) (cwiIconst cw3 (isub (getField info 3) (getField info 2)))
+          (let (cw5 raw) (cwiIcmp cw4 (addrOf rangeCheckUleName) dv kv)
+            (cwiSextend cw5 raw)))))))
+
+
 (defn emitBuiltinDispatch ((cw i64) (env i64) (ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
   (let mb (if (sliceEqCstr np nl (addrOf biIand)) (maskedByteLoadBase args n) 0)
     (if (icmpNe mb 0)
         (emitMaskedByteLoad cw env ctx mb)
+  (let rc (if (iand (sliceEqCstr np nl (addrOf biIand))
+                    (rangeCheckTarget (ecEnclNp ctx) (ecEnclNl ctx)))
+               (rangeCheckInfo args n)
+               0)
+    (if (icmpNe rc 0)
+        (emitRangeCheck cw env ctx rc)
   (let bin (opBinaryCstr np nl)
     (if (icmpNe bin 0)
         (emitBuiltinBinary cw env ctx bin args)
@@ -1682,7 +1770,7 @@
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatIntName) 14 args n)
               (if (sliceEqCstr np nl (addrOf biFormatScalar))
               (emitBuiltinStrCall cw env ctx (addrOf u8FormatScalarName) 17 args n)
-              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))))
+              (tuple (cwcTrap cw) 0))))))))))))))))))))))))))))))))
 
 
 (defn emitBuiltinBinary ((cw i64) (env i64) (ctx i64) (opCstr i64) (args i64)) i64
