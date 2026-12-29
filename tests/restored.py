@@ -2058,6 +2058,488 @@ def suite_range_check() -> None:
     )
 
 
+H2_DIGIT_FUSE_WORKLOAD_SIZES = {
+    "literal_search": (16_000_000, 64_000_000, 256_000_000),
+    "dir_walk": (1024, 4096, 16384),
+    "json_filter": (100_000, 400_000, 1_600_000),
+    "expr_interp": (500_000, 2_000_000, 8_000_000),
+    "sort_map": (200_000, 800_000, 3_200_000),
+}
+H2_DIGIT_FUSE_PROVENANCE = (
+    "tw3_unique", "tw3_writable", "tw3_alias_back", "tw3_external",
+    "tw3_shape_call", "tw3_shape_tuple", "tw3_shape_branch",
+    "tw3_shape_temp", "tw3_shape_lambda_dead", "tw3_fixture",
+)
+_h2_parent_state: dict | None = None
+
+
+def h2_digit_parent_state() -> dict:
+    global _h2_parent_state
+    if _h2_parent_state is not None:
+        return _h2_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "h2-digit-fuse: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    require(len(rows) >= 2, "h2-digit-fuse: ledger has no parent tier row")
+    parent_row = rows[-2]
+    child_row = rows[-1]
+    require(child_row[0] == "h2-digit-fuse",
+            f"h2-digit-fuse: ledger current tier is {child_row[0]!r}")
+    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    require(
+        child_row[2].isdigit()
+        and int(child_row[2]) == len(current_seed)
+        and child_row[3] == digest(current_seed),
+        "h2-digit-fuse: ledger current row seed does not match current/frozen.clif",
+    )
+    parent_name = parent_row[0]
+    parent_size = int(parent_row[2])
+    parent_sha = parent_row[3]
+    ref = f"tier/{parent_name}^{{commit}}"
+    resolved = run_command(["git", "rev-parse", "--verify", ref], cwd=ROOT)
+    require_ok(resolved, "h2-digit-fuse resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "h2-digit-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "h2-digit-fuse materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "h2-digit-fuse: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == parent_size, "h2-digit-fuse: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_sha, "h2-digit-fuse: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "h2-parent-compiler.o"
+    parent_compiler = SCRATCH / "h2-parent-compiler"
+    build_obj = run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT)
+    require_ok(build_obj, "h2-digit-fuse assemble parent compiler")
+    build_bin = run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT)
+    require_ok(build_bin, "h2-digit-fuse link parent compiler")
+    _h2_parent_state = {
+        "name": parent_name,
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "workloads": destination / "benchmarks" / "workloads",
+        "compiler": parent_compiler,
+    }
+    return _h2_parent_state
+
+
+def require_h2_generic_appnum(clif: Path, label: str) -> None:
+    block = range_function_block(clif, "appNum", label)
+    require(" = call " in block, f"{label}: appNum is not on the generic call path")
+    require(" = srem " not in block, f"{label}: generic appNum contains fused digit lane")
+
+
+def require_h2_fused_appnum(clif: Path, label: str) -> None:
+    block = range_function_block(clif, "appNum", label)
+    require(" = call " not in block, f"{label}: fused appNum still calls helpers")
+    require(" = srem " in block and " = sdiv " in block,
+            f"{label}: fused appNum missing digit lanes")
+    require(" = load.i8 " in block and block.count("store.i8 ") >= 2,
+            f"{label}: fused appNum missing swap lanes")
+    header = re.search(r"block0\((v\d+): i64, (v\d+): i64, (v\d+): i64\):", block)
+    require(header is not None, f"{label}: fused appNum parameter block missing")
+    at_v = header.group(2)
+    blocks: dict[str, str] = {}
+    for match in re.finditer(r"^(block\d+)(?:\([^)]*\))?:\n((?:[ \t]+.*\n?)*)", block, re.M):
+        blocks[match.group(1)] = match.group(2)
+    guard_ok = False
+    for body in blocks.values():
+        guard = re.search(
+            rf"^\s*v\d+ = icmp eq (v\d+), (v\d+)\s*$",
+            body,
+            re.M,
+        )
+        if guard is None or at_v not in (guard.group(1), guard.group(2)):
+            continue
+        brif = re.search(r"^\s*brif v\d+, (block\d+), (block\d+)\s*$", body, re.M)
+        if brif is None:
+            continue
+        first = blocks.get(brif.group(1), "")
+        second = blocks.get(brif.group(2), "")
+        returns = re.search(r"^\s*return v\d+\s*$", first, re.M) or re.search(
+            r"^\s*return v\d+\s*$", second, re.M
+        )
+        jumps = re.search(r"^\s*jump block\d+\(", first, re.M) or re.search(
+            r"^\s*jump block\d+\(", second, re.M
+        )
+        if returns is not None and jumps is not None:
+            guard_ok = True
+            break
+    require(guard_ok, f"{label}: fused appNum missing guarded single-digit compare against at")
+    text = clif.read_text(encoding="utf-8")
+    for name in ("digGo", "revRange"):
+        require(
+            re.search(rf"function %(?:[^\s(]*\$)?{name}\(", text) is not None,
+            f"{label}: {name} definition was removed",
+        )
+
+
+H2_VECTOR_OPS = ("store.i8x16", "vconst.i8x16", "splat.i8x16", "iadd.i8x16")
+H2_VECTOR_EXPECTED = (2, 3, 1, 4)
+H2_VECTOR_LANES = "vconst.i8x16 [0 37 74 111 148 185 222 3 40 77 114 151 188 225 6 43]"
+H2_DIRWALK_RAW = (
+    "%getdents64",
+    "D$$std_2fdirraw$$dirOpenRaw",
+    "D$$std_2fdirraw$$dirNextIntoRaw",
+    "D$$std_2fdirraw$$dirCloseRaw",
+)
+
+
+def require_h2_workload_clif(parent_clif: Path, child_clif: Path, name: str, label: str) -> None:
+    from parent import require_appnum_transition
+
+    parent_bytes = parent_clif.read_bytes()
+    child_bytes = child_clif.read_bytes()
+    parent_text = parent_bytes.decode("utf-8")
+    child_text = child_bytes.decode("utf-8")
+    if name == "literal_search":
+        for side, text in (("parent", parent_text), ("child", child_text)):
+            ops = tuple(text.count(op) for op in H2_VECTOR_OPS)
+            require(ops == H2_VECTOR_EXPECTED,
+                    f"{label}: {side} vector ops {ops} != {H2_VECTOR_EXPECTED}")
+            require(H2_VECTOR_LANES in text,
+                    f"{label}: {side} missing canonical C=37 lane constants")
+    elif name == "dir_walk":
+        for side, data in (("parent", parent_bytes), ("child", child_bytes)):
+            missing = [marker for marker in H2_DIRWALK_RAW if marker.encode() not in data]
+            require(not missing, f"{label}: {side} missing raw markers {missing}")
+            require(b"%opendir" not in data and b"%readdir" not in data and b"%closedir" not in data,
+                    f"{label}: {side} carries old directory calls")
+    elif name == "json_filter":
+        for side, text in (("parent", parent_text), ("child", child_text)):
+            require(
+                text.count("; tw3-static-app") == 7
+                and text.count("; tw3-static-expect") == 7,
+                f"{label}: {side} static-bytes markers are not 7/7",
+            )
+    require_appnum_transition(parent_bytes, child_bytes, label)
+    require_h2_generic_appnum(parent_clif, f"{label}-parent")
+    require_h2_fused_appnum(child_clif, f"{label}-child")
+
+
+def h2_digit_write_tree(root_dir: Path, nfiles: int) -> None:
+    root_dir.mkdir(parents=True, exist_ok=True)
+    for i in range(nfiles):
+        p = root_dir / f"a{i % 3}" / f"b{(i // 3) % 4}" / f"c{(i // 12) % 2}"
+        p.mkdir(parents=True, exist_ok=True)
+        size = 1 + ((i * 37 + 11) % 97)
+        data = bytes((((j * 37) + 11) & 255) for j in range(size))
+        (p / f"f{i:05d}.bin").write_bytes(data)
+
+
+def h2_digit_layout_leak_status(binary: Path, label: str) -> tuple[int, int, int, bytes]:
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, f"{label}: valgrind is required")
+    log = SCRATCH / f"h2-layout-{re.sub(r'[^A-Za-z0-9_.-]', '_', label)}.vg.log"
+    proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99",
+        f"--log-file={log}", str(binary),
+    ])
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    summary = re.search(r"definitely lost: ([\d,]+) bytes in ([\d,]+) blocks", text)
+    require(summary is not None, f"{label}: definite-lost summary missing")
+    record = re.search(r"([\d,]+) bytes in ([\d,]+) blocks are definitely lost", text)
+    require(record is not None, f"{label}: definite-lost block record missing")
+    bytes_lost = int(summary.group(1).replace(",", ""))
+    blocks_lost = int(summary.group(2).replace(",", ""))
+    require(
+        int(record.group(1).replace(",", "")) == bytes_lost
+        and int(record.group(2).replace(",", "")) == blocks_lost,
+        f"{label}: definite-lost record disagrees with summary",
+    )
+    require("talmaStrCopy" in text, f"{label}: definitely lost block is not talmaStrCopy")
+    return proc.returncode, bytes_lost, blocks_lost, proc.stdout
+
+
+def suite_h2_digit_fuse() -> None:
+    parent_state = h2_digit_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    edge_parent_clif, edge_parent_bin = compile_fixture(
+        "h2-digit-fuse/appnum_edges.talma", "h2-digit-edge-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    edge_child_clif, edge_child_bin = compile_fixture(
+        "h2-digit-fuse/appnum_edges.talma", "h2-digit-edge-child",
+    )
+    assert edge_parent_bin is not None and edge_child_bin is not None
+    edge_parent_proc = run_command([str(edge_parent_bin)])
+    edge_child_proc = run_command([str(edge_child_bin)])
+    require(edge_parent_proc.returncode == 0 and edge_child_proc.returncode == 0,
+            f"h2-digit-edge: rc parent={edge_parent_proc.returncode} child={edge_child_proc.returncode}")
+    require(edge_parent_proc.stdout == edge_child_proc.stdout,
+            "h2-digit-edge: parent/child output differs")
+    require(b"256000000" in edge_child_proc.stdout,
+            "h2-digit-edge: expected 9-digit 256000000 output missing")
+    require(b"000000652" not in edge_child_proc.stdout,
+            "h2-digit-edge: unguarded 9-digit output 000000652 appeared")
+    require_h2_generic_appnum(edge_parent_clif, "h2-digit-edge-parent")
+    require_h2_fused_appnum(edge_child_clif, "h2-digit-edge-child")
+    print(f"restored h2-digit-edge: parity sha256={digest(edge_child_proc.stdout)} guarded 9-digit output ok")
+    positive("h2-digit-edge")
+
+    fallback_parent_clif, fallback_parent_bin = compile_fixture(
+        "h2-digit-fuse/appnum_fallback.talma", "h2-digit-fallback-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fallback_child_clif, fallback_child_bin = compile_fixture(
+        "h2-digit-fuse/appnum_fallback.talma", "h2-digit-fallback-child",
+    )
+    assert fallback_parent_bin is not None and fallback_child_bin is not None
+    require(
+        fallback_parent_clif.read_bytes() == fallback_child_clif.read_bytes(),
+        "h2-digit-fallback: child CLIF differs from parent on non-matching callee",
+    )
+    require_h2_generic_appnum(fallback_child_clif, "h2-digit-fallback-child")
+    fallback_parent_proc = run_command([str(fallback_parent_bin)])
+    fallback_child_proc = run_command([str(fallback_child_bin)])
+    require(
+        fallback_parent_proc.returncode == 0
+        and fallback_child_proc.returncode == 0
+        and fallback_parent_proc.stdout == fallback_child_proc.stdout,
+        "h2-digit-fallback: parent/child output mismatch",
+    )
+    print(f"restored h2-digit-fallback: CLIF byte-identical, parity sha256={digest(fallback_child_proc.stdout)}")
+    positive("h2-digit-fallback")
+
+    for name in H2_DIGIT_FUSE_PROVENANCE:
+        link = name != "tw3_external"
+        pclif, pbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2-prov-{name}-parent",
+            compiler=parent_compiler, lib=parent_lib, link=link,
+        )
+        cclif, cbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2-prov-{name}-child", link=link,
+        )
+        require(pclif.read_bytes() == cclif.read_bytes(),
+                f"h2-prov-{name}: child CLIF differs from parent")
+        if name == "tw3_external":
+            for side, obj in (("parent", pbin), ("child", cbin)):
+                assert obj is not None
+                link_proc = run_command([
+                    "cc", "-o", str(SCRATCH / f"h2-prov-{name}-{side}"), str(obj),
+                ])
+                require(link_proc.returncode != 0 and b"extLit" in link_proc.stderr,
+                        f"h2-prov-{name}: {side} link did not fail on unresolved extLit")
+            detail = "unresolved extLit link failure on both sides"
+        else:
+            assert pbin is not None and cbin is not None
+            pproc = run_command([str(pbin)])
+            cproc = run_command([str(cbin)])
+            require(
+                pproc.returncode == 0 and cproc.returncode == 0
+                and pproc.stdout == cproc.stdout,
+                f"h2-prov-{name}: parent/child output mismatch",
+            )
+            detail = f"parity sha256={digest(cproc.stdout)}"
+        print(f"restored h2-prov-{name}: CLIF byte-identical, {detail}")
+        positive(f"h2-prov-{name}")
+
+    for probe in ("appnum_trap_null", "appnum_trap_guard"):
+        _, pbin = compile_fixture(
+            f"h2-digit-fuse/{probe}.talma", f"h2-{probe}-parent",
+            compiler=parent_compiler, lib=parent_lib,
+        )
+        _, cbin = compile_fixture(
+            f"h2-digit-fuse/{probe}.talma", f"h2-{probe}-child",
+        )
+        assert pbin is not None and cbin is not None
+        pproc = run_command([str(pbin)])
+        cproc = run_command([str(cbin)])
+        require(pproc.returncode in (-11, 139) and cproc.returncode in (-11, 139),
+                f"h2-{probe}: rc parent={pproc.returncode} child={cproc.returncode}")
+        print(f"restored h2-{probe}: trap rc=139/SIGSEGV on parent and child")
+        positive(f"h2-{probe}")
+
+    probe_parent_clif, probe_parent_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2-fixed-probe-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    probe_child_clif, probe_child_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2-fixed-probe-child",
+    )
+    assert probe_parent_bin is not None and probe_child_bin is not None
+    probe_parent_proc = run_command([str(probe_parent_bin)])
+    probe_child_proc = run_command([str(probe_child_bin)])
+    require(
+        probe_parent_proc.returncode == 0 and probe_child_proc.returncode == 0
+        and probe_parent_proc.stdout == probe_child_proc.stdout,
+        "h2-fixed-probe: parent/child output mismatch",
+    )
+    require(
+        probe_parent_clif.read_bytes() == probe_child_clif.read_bytes(),
+        "h2-fixed-probe: child CLIF differs from parent",
+    )
+    print(
+        "restored h2-fixed-probe: CLIF byte-identical, parity "
+        f"sha256={digest(probe_child_proc.stdout)} clif_sha256={digest(probe_child_clif.read_bytes())}"
+    )
+    positive("h2-fixed-probe")
+
+    child_json_filter_binary: Path | None = None
+    for name, sizes in H2_DIGIT_FUSE_WORKLOAD_SIZES.items():
+        parent_source = parent_state["workloads"] / name / f"{name}.talma"
+        child_source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
+        parent_clif, parent_bin = compile_source(
+            parent_source, f"h2-workload-{name}-parent",
+            compiler=parent_compiler, include_roots=[parent_state["stdlib"]],
+        )
+        child_clif, child_bin = compile_source(
+            child_source, f"h2-workload-{name}-child",
+            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+        )
+        assert parent_bin is not None and child_bin is not None
+        require_h2_workload_clif(parent_clif, child_clif, name, f"h2-workload-{name}")
+        if name == "json_filter":
+            require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2-json-filter-parent")
+            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2-json-filter-child")
+            child_json_filter_binary = child_bin
+            print("restored h2-workload-json_filter: CLIF differs only in fused appNum; range-check lowering and 7/7 markers preserved")
+        else:
+            print(f"restored h2-workload-{name}: CLIF differs only in fused appNum with shape markers preserved")
+        positive(f"h2-workload-{name}-clif")
+        tree_paths: dict[int, Path] = {}
+        if name == "dir_walk":
+            for size in sizes:
+                tree = SCRATCH / f"h2-tree-{size}"
+                if not tree.exists():
+                    h2_digit_write_tree(tree, size)
+                tree_paths[size] = tree
+        for size in sizes:
+            args = [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
+            pproc = run_command([str(parent_bin), *args])
+            cproc = run_command([str(child_bin), *args])
+            require(
+                pproc.returncode == 0 and cproc.returncode == 0
+                and pproc.stdout == cproc.stdout,
+                f"h2-workload-{name}: output mismatch at size {size}",
+            )
+            print(f"restored h2-workload-{name}: size={size} parity sha256={digest(cproc.stdout)}")
+            positive(f"h2-workload-{name}-{size}")
+
+    assert child_json_filter_binary is not None
+    valgrind_clean(
+        child_json_filter_binary, "h2-memcheck-json-filter", args=["100000"]
+    )
+    positive("h2-memcheck-json-filter")
+    valgrind_clean(edge_child_bin, "h2-memcheck-edges")
+    positive("h2-memcheck-edges")
+    valgrind_clean(fallback_child_bin, "h2-memcheck-fallback")
+    positive("h2-memcheck-fallback")
+
+    layout_parent_clif, layout_parent_bin = compile_fixture(
+        "s1/layout.talma", "h2-layout-parent", compiler=parent_compiler, lib=parent_lib,
+    )
+    layout_child_clif, layout_child_bin = compile_fixture(
+        "s1/layout.talma", "h2-layout-child",
+    )
+    assert layout_parent_bin is not None and layout_child_bin is not None
+    layout_parent_proc = run_command([str(layout_parent_bin)])
+    layout_child_proc = run_command([str(layout_child_bin)])
+    require(
+        layout_parent_proc.returncode == 0 and layout_child_proc.returncode == 0
+        and layout_parent_proc.stdout == layout_child_proc.stdout,
+        "h2-layout: parent/child output mismatch",
+    )
+    parent_status = h2_digit_layout_leak_status(layout_parent_bin, "parent")
+    child_status = h2_digit_layout_leak_status(layout_child_bin, "child")
+    require(parent_status[0] == 99 and child_status[0] == 99,
+            f"h2-layout: leak exit codes parent={parent_status[0]} child={child_status[0]}")
+    require(parent_status[1] == child_status[1] and parent_status[2] == child_status[2],
+            "h2-layout: definite-lost status differs between parent and child")
+    require(parent_status[1] > 0 and parent_status[2] > 0,
+            "h2-layout: expected pre-existing definite-lost block is absent")
+    print(
+        "restored h2-layout-leak: identical parent/child talmaStrCopy definite-lost "
+        f"{parent_status[1]} bytes in {parent_status[2]} blocks"
+    )
+    positive("h2-layout-leak-parity")
+
+    guard_compiler = fault_compiler_edits(
+        [("lib/cmp/emit.talma",
+          "(let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV atV)",
+          "(let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV iV)")],
+        "h2-digit-fuse-fault-guard",
+    )
+    _, guard_bin = compile_fixture(
+        "h2-digit-fuse/appnum_edges.talma", "h2-digit-fuse-fault-guard-run",
+        compiler=guard_compiler,
+    )
+    assert guard_bin is not None
+    guard_proc = run_command([str(guard_bin)])
+    rejected = guard_proc.returncode != 0 or guard_proc.stdout != edge_child_proc.stdout
+    require(rejected, "h2-digit-fuse-fault-guard: unguarded mutant was accepted")
+    fault("h2-digit-fuse-fault-guard")
+    print(f"restored h2-digit-fuse-fault-guard: rejected (rc={guard_proc.returncode} stdout={guard_proc.stdout!r})")
+    require(b"000000652" in guard_proc.stdout,
+            "h2-digit-fuse-fault-guard: mutant did not reproduce unguarded 9-digit output")
+
+    fallback_mutant = fault_compiler_edits(
+        [("lib/cmp/emit.talma",
+          "(icmpEq (k49aCheckDig unit cnp cnl) 1)",
+          "(icmpEq 1 1)")],
+        "h2-digit-fuse-fault-fallback",
+    )
+    fallback_mutant_clif, fallback_mutant_bin = compile_fixture(
+        "h2-digit-fuse/appnum_fallback.talma", "h2-digit-fuse-fault-fallback-run",
+        compiler=fallback_mutant,
+    )
+    assert fallback_mutant_bin is not None
+    fallback_mutant_proc = run_command([str(fallback_mutant_bin)])
+    rejected = (
+        fallback_mutant_clif.read_bytes() != fallback_parent_clif.read_bytes()
+        or fallback_mutant_proc.returncode != 0
+        or fallback_mutant_proc.stdout != fallback_child_proc.stdout
+    )
+    require(rejected, "h2-digit-fuse-fault-fallback: bypass mutant was accepted")
+    fault("h2-digit-fuse-fault-fallback")
+    print(
+        "restored h2-digit-fuse-fault-fallback: rejected "
+        f"(rc={fallback_mutant_proc.returncode} clif_differs="
+        f"{fallback_mutant_clif.read_bytes() != fallback_parent_clif.read_bytes()})"
+    )
+    require(fallback_mutant_clif.read_bytes() != fallback_parent_clif.read_bytes(),
+            "h2-digit-fuse-fault-fallback: bypass mutant did not force fusion CLIF")
+
+    lane_mutant = fault_compiler_edits(
+        [("lib/cmp/emit.talma",
+          "(let (cw3 c48) (cwiIconst cw2 48)",
+          "(let (cw3 c48) (cwiIconst cw2 49)")],
+        "h2-digit-fuse-fault-lane",
+    )
+    _, lane_bin = compile_fixture(
+        "h2-digit-fuse/appnum_edges.talma", "h2-digit-fuse-fault-lane-run",
+        compiler=lane_mutant,
+    )
+    assert lane_bin is not None
+    lane_proc = run_command([str(lane_bin)])
+    rejected = lane_proc.returncode != 0 or lane_proc.stdout != edge_child_proc.stdout
+    require(rejected, "h2-digit-fuse-fault-lane: digit-lane mutant was accepted")
+    fault("h2-digit-fuse-fault-lane")
+    print(f"restored h2-digit-fuse-fault-lane: rejected (rc={lane_proc.returncode} stdout={lane_proc.stdout!r})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -2066,7 +2548,7 @@ SUITES = (
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
-    ("range-check", suite_range_check),
+    ("range-check", suite_range_check), ("h2-digit-fuse", suite_h2_digit_fuse),
 )
 
 
