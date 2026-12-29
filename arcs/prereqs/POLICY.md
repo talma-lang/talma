@@ -85,7 +85,7 @@ fire-on-fault arms for old and new behavior.
 
 A future public mutable type needs all of the following before implementation:
 
-- a named consumer from `bdu`, `bjq`, `bfd`, `bgrep`, or a recorded prerequisite
+- a named consumer from `tadu`, `tajq`, `tafind`, `tagrep`, or a recorded prerequisite
   decision and the operation that needs mutation;
 - a module boundary that prevents escaping transients;
 - explicit alias, move, borrow, drop, and release rules;

@@ -48,7 +48,7 @@ existing shape extend the row without replacing it.
 | platform env/io/dir/stat | portable `envGet`, `envGetInto`, descriptor stream/open/close, `dirOpen`, `dirNextInto`, `dirClose`, `statPath`, `lstatPath`, and stat predicates over `std/os` in `platform/lib/std/plat/` | module-private scratch or boundary handle | platform ABI, entry encoding, or scratch ownership changes |
 | target os | Linux/glibc x86-64 and aarch64 descriptor constants, libc extern wrappers, layout accessors, stat and directory operations in `platform/lib/targets/`; private `osPathScratch` and `osStatScratch` | immutable target data with module-private single-threaded scratch; raw `ptr` returns are unowned | target layout, constant, extern, or scratch changes |
 | map/set prototypes | B-tree and CHAMP alternatives under `arcs/prereqs/lib/std/pre/`; no collision with `std/map` or `std/set` | planned, private until admitted; names and hash/collision policy require a row before implementation | a named consumer or replacement verdict |
-| JSON and `bdu` keys | provisional object-key and directory-entry structures; `std/pre/` namespace reservation | planned; no public name selected; hard-link dedup requires a named workload that counts hard links once | a named tool requirement and registry row |
+| JSON and `tadu` keys | provisional object-key and directory-entry structures; `std/pre/` namespace reservation | planned; no public name selected; hard-link dedup requires a named workload that counts hard links once | a named tool requirement and registry row |
 
 ## Evidence and falsifiers
 

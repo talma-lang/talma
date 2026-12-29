@@ -347,6 +347,6 @@ IR generation alone.
 - Surface choice: s-expressions are retained for the first tools.
 - Deferred general-purpose features: each needs a named tool requirement and a
   new decision.
-- External tools: `bdu`, `bfd`, `bjq`, and `bgrep` remain in separate
+- External tools: `tadu`, `tafind`, `tajq`, and `tagrep` remain in separate
   repositories and start only after the performance milestone and a recorded
   toolchain contract.

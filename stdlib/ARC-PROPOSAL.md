@@ -43,7 +43,7 @@ through `talma_m8`, with `talma_s4/frozen.clif` as the parent seed of `talma_m1`
   formatting, JSON, regex, glob.
 - Item 6 (`docs/TOOL_LANGUAGE_PLAN.md:84-86`): T24 unroll depth, memchr/SIMD,
   threads.
-- Phase 2 tool implementations (`bdu`, `bfd`, `bjq`, `bgrep`), separate
+- Phase 2 tool implementations (`tadu`, `tafind`, `tajq`, `tagrep`), separate
   compilation or object-file modules, compiler self-migration to modules,
   package management, dynamic libraries, networking, and cross-platform
   support.
@@ -219,27 +219,27 @@ verification. The arc does not add a new cell/type/drop to the compiler.
 
 ## 3. Named tool workloads and requirements
 
-The plan names the tools in order: `bdu` first, `bfd` next, `bjq` optional
-later, `bgrep` last (`docs/TOOL_LANGUAGE_PLAN.md:158-164`). The build driver
+The plan names the tools in order: `tadu` first, `tafind` next, `tajq` optional
+later, `tagrep` last (`docs/TOOL_LANGUAGE_PLAN.md:158-164`). The build driver
 is the other workload in item 2. The decisions below are driven by these named
 needs.
 
 | named workload | requirements relevant to item 2 | owned by item 2 or later |
 |---|---|---|
-| `bdu` (phase 2, first) | argv and program-name/argument bytes; byte paths; directory traversal; `stat`/`lstat` size, blocks, and type; output to stdout; error reporting for unreadable entries; fixed-buffer formatting of counts and names; sorting entries by output mode; collections for holding entries | Item 2 supplies argv, paths, traversal, stat, I/O, status channel; item 3 owns arrays/byte buffers/sorting/`Result` and `bdu`'s sorted output; phase 2 owns output equality with GNU `du`/Rust `du` and thresholds |
-| `bfd` (phase 2, second) | argv; path join/base/dir; traversal and stat; file read and streaming search; stdout/exit status for matches and errors | Item 2 supplies argv/paths/traversal/stat/I/O; item 3 supplies collections if collecting results; item 5 owns glob/regex only if the chosen search needs them; phase 2 owns the tool |
-| `bjq` (phase 2, optional) | stdin/file read, stdout write, argv, path; JSON parser/serializer and number handling | Item 2 supplies I/O/argv; item 5 owns JSON and numeric tool library; s3/s4 already supply `\u` parsing and scalar/int formatting; phase 2 owns the tool |
-| `bgrep` (phase 2, last) | argv; file/stdin read; paths; stdout/exit; possibly regex/glob or SIMD | Item 2 supplies byte I/O/argv/paths; item 5 owns regex/glob only if required; item 6 owns memchr/SIMD only with a named measurement; phase 2 owns the tool |
+| `tadu` (phase 2, first) | argv and program-name/argument bytes; byte paths; directory traversal; `stat`/`lstat` size, blocks, and type; output to stdout; error reporting for unreadable entries; fixed-buffer formatting of counts and names; sorting entries by output mode; collections for holding entries | Item 2 supplies argv, paths, traversal, stat, I/O, status channel; item 3 owns arrays/byte buffers/sorting/`Result` and `tadu`'s sorted output; phase 2 owns output equality with GNU `du`/Rust `du` and thresholds |
+| `tafind` (phase 2, second) | argv; path join/base/dir; traversal and stat; file read and streaming search; stdout/exit status for matches and errors | Item 2 supplies argv/paths/traversal/stat/I/O; item 3 supplies collections if collecting results; item 5 owns glob/regex only if the chosen search needs them; phase 2 owns the tool |
+| `tajq` (phase 2, optional) | stdin/file read, stdout write, argv, path; JSON parser/serializer and number handling | Item 2 supplies I/O/argv; item 5 owns JSON and numeric tool library; s3/s4 already supply `\u` parsing and scalar/int formatting; phase 2 owns the tool |
+| `tagrep` (phase 2, last) | argv; file/stdin read; paths; stdout/exit; possibly regex/glob or SIMD | Item 2 supplies byte I/O/argv/paths; item 5 owns regex/glob only if required; item 6 owns memchr/SIMD only with a named measurement; phase 2 owns the tool |
 | build driver | compiler file input and module search paths; module graph resolution; assembler and `cc` invocation; temp files; error propagation; output executable | Item 2 m1 supplies compiler file/module CLI; m8 supplies the shell driver; assembler and linker stay unchanged |
 
-**`bdu` dependency, recorded explicitly.** `bdu` as defined in
+**`tadu` dependency, recorded explicitly.** `tadu` as defined in
 `docs/TOOL_LANGUAGE_PLAN.md:160` includes sorting and output. Item 2 does not
 provide arrays, growable byte buffers, maps/sets, sorting library functions, or
-`Result`/`Option`; those belong to item 3 (`:75-77`). Therefore `bdu` cannot be
+`Result`/`Option`; those belong to item 3 (`:75-77`). Therefore `tadu` cannot be
 completed on item 2 alone. No plan reorder is proposed: item 3 is the next
 phase-1 item and precedes phase 2. The item 2 tiers supply the syscall and
-path/argv capabilities that `bdu` will use, and the phase-2 `bdu` tier owns the
-comparison against GNU `du`/Rust `du`. Falsifier for this boundary: a `bdu`
+path/argv capabilities that `tadu` will use, and the phase-2 `tadu` tier owns the
+comparison against GNU `du`/Rust `du`. Falsifier for this boundary: a `tadu`
 workload whose output can be produced without ordering entries and without
 holding per-entry data, which would remove the sorting/collection dependency;
 the plan's own requirement at `:160` lists sorting, so the dependency stays.
@@ -680,8 +680,8 @@ fire-on-fault, before-failing, boundary, and failure checks to pass.
 | `talma_m3` | **Byte-slice conversion and path library:** `std/bytes.stringToBytes` plus `std/path` join/normalize/base/dir/toCString with caller buffers and NUL rules | `talma_m2/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive `stringToBytes` tests (empty, ASCII, multi-byte UTF-8, raw unchecked String bytes, negative cap `-1`, exact/too-small cap `-2` no partial write, no trailing NUL, no allocation) plus path matrix including empty, `.`, `..`, multiple/trailing slashes, root, absolute/relative, arbitrary non-UTF8 bytes, embedded NUL rejection, exact/too-small cap with sentinel unchanged; before-failing parent m2 lacks `std/bytes`/`std/path`; fault arm mutates copy/cap check or normalize/NUL check; valgrind/interposer no heap allocation | derived O(n) byte work; no performance claim without conditions |
 | `talma_m4` | **Standard streams and file I/O:** `std/sys` libc/host wrapper constants and `std/io` readOnce/writeAll/3-arg-open/close/stream descriptors | `talma_m3/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive stdin/stdout/stderr and temp-file read/write/create/truncate/append loops; short reads, zero/negative/beyond-cap lengths, closed/invalid fd, missing path, read-only error, writeAll error/progress guard; `i32` libc fd/status to `i64` wrapper width-boundary fixture; before-failing parent lacks `std/io`; fault arm mutates EINTR/partial-write/error-sentinel logic; `LD_PRELOAD` fd interposer positive N-iteration loop `OPEN == CLOSE`, `LIVE == 0` and fault arm skipping `close` in a scratch stdlib copy requires `LIVE > 0`; valgrind clean, no new compiler cell/drop | derived O(n) byte work and syscall count; no throughput claim; any claim uses discipline commands/conditions |
 | `talma_m5` | **Environment variables:** `std/env` getenv wrappers with unset/empty/non-UTF8/buffer rules | `talma_m4/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive `env -u`, empty, value bytes, long value, embedded-NUL name rejection, cap boundary no partial write; before-failing parent lacks `std/env`; fault arm mutates missing-vs-empty or cap/name check; valgrind clean | derived O(name+value) copy; no performance claim without conditions |
-| `talma_m6` | **Stat:** `std/stat` `statPath`/`lstatPath`, `Stat` ADT, mode/size/blocks mapping, symlink behavior | `talma_m5/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive temp file/dir/symlink/empty/large file fields, missing path, long path, symlink `stat` vs `lstat`, `Stat` drop flat; ABI probe asserts measured Linux x86_64 layout/constants and fails explicitly on mismatch; before-failing parent lacks `std/stat`; fault arm mutates field offset/error mapping; valgrind/interposer | derived O(1) syscall plus one `Stat` cell allocation; no throughput claim; bdu baseline deferred |
-| `talma_m7` | **Directory traversal:** `std/dir` `dirOpen`/`dirNextInto`/`dirClose`, packed name/type return, `.`/`..` and `DT_UNKNOWN` semantics, `-1`-on-error/positive-handle convention | `talma_m6/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive temp dir entries/no-order membership/empty/nested/long name/buffer cap/symlink/d_type; missing/non-dir/permission-denied host-condition skip/close/invalid handle (`-1`/`0` rejected by `dirNextInto` as `-4`); ABI probe for `dirent`; `LD_PRELOAD` dir-handle interposer positive N-iteration `dirOpen`/`dirClose` loop `LIVE == 0` and fault arm skipping `closedir` in a scratch stdlib copy requires `LIVE > 0`; before-failing parent lacks `std/dir`; fault arm mutates name/type offset/cap/close; valgrind/interposer | derived O(entries) traversal with one syscall per next; no throughput claim; bdu baseline deferred |
+| `talma_m6` | **Stat:** `std/stat` `statPath`/`lstatPath`, `Stat` ADT, mode/size/blocks mapping, symlink behavior | `talma_m5/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive temp file/dir/symlink/empty/large file fields, missing path, long path, symlink `stat` vs `lstat`, `Stat` drop flat; ABI probe asserts measured Linux x86_64 layout/constants and fails explicitly on mismatch; before-failing parent lacks `std/stat`; fault arm mutates field offset/error mapping; valgrind/interposer | derived O(1) syscall plus one `Stat` cell allocation; no throughput claim; tadu baseline deferred |
+| `talma_m7` | **Directory traversal:** `std/dir` `dirOpen`/`dirNextInto`/`dirClose`, packed name/type return, `.`/`..` and `DT_UNKNOWN` semantics, `-1`-on-error/positive-handle convention | `talma_m6/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | positive temp dir entries/no-order membership/empty/nested/long name/buffer cap/symlink/d_type; missing/non-dir/permission-denied host-condition skip/close/invalid handle (`-1`/`0` rejected by `dirNextInto` as `-4`); ABI probe for `dirent`; `LD_PRELOAD` dir-handle interposer positive N-iteration `dirOpen`/`dirClose` loop `LIVE == 0` and fault arm skipping `closedir` in a scratch stdlib copy requires `LIVE > 0`; before-failing parent lacks `std/dir`; fault arm mutates name/type offset/cap/close; valgrind/interposer | derived O(entries) traversal with one syscall per next; no throughput claim; tadu baseline deferred |
 | `talma_m8` | **Build driver:** `talma_build.sh` root shell driver integrating compiler file/module CLI, assembler, and `cc` | `talma_m7/frozen.clif` | compiler source copied unchanged; frozen seed equals parent; parent==child fixed point identical | before-failing parent lacks `talma_build.sh`; positive multi-module build/run using stdlib modules, `-I` and default stdlib path; missing module/syntax/undefined/linker failure returns nonzero and cleans temp; fault arm drops `-I` or ignores status; README/BENCHMARKS updated per rule | no new runtime measurement; driver adds no runtime code; integration acceptance only |
 
 **Why this order.** `talma_m1` changes the compiler's own `main` to the
@@ -697,7 +697,7 @@ arguments a supported library capability. m3 paths are pure and have no OS
 dependency, so they can settle byte/NUL/caller-buffer conventions before I/O
 and filesystem calls. m4 file/stream I/O uses path conversion; m5 environment
 reuses the bounded byte/NUL pattern; m6 stat and m7 traversal are the
-filesystem pair needed by `bdu`/`bfd`; m8 integrates the build driver over the
+filesystem pair needed by `tadu`/`tafind`; m8 integrates the build driver over the
 finished module/stdlib surface. Choosing I/O before stat/traversal lets the
 filesystem tiers' fixtures use file creation/cleanup through the same stdlib;
 choosing m1 before m2 keeps the compiler file mode independent of the public
@@ -718,7 +718,7 @@ inherited s4 gates and model corpus are green; the build driver builds a
 multi-module program using the stdlib and runs its acceptance output; and the
 findings disposition/closure record is written at
 `talma_stdlib/ARC-CLOSURE.md` with merged PR/commit, seed sizes and sha256s,
-gate and model-corpus coverage, benchmark/measurement pointers, and a bdu
+gate and model-corpus coverage, benchmark/measurement pointers, and a tadu
 readiness statement naming what item 3 (sorting/collections/`Result`), item 5
 (JSON/regex if needed), and phase 2 still owe. Closure falsifier: a named tool
 workload that cannot be expressed with the delivered surface without a
@@ -808,22 +808,22 @@ instrument limits.
   claim unless they run a properly conditioned measurement. `talma_m8` adds no
   runtime behavior and records only driver acceptance. No numbers are
   invented in this proposal.
-- **Named `bdu` benchmark.** The phase-2 `bdu` tier owes the baseline and
+- **Named `tadu` benchmark.** The phase-2 `tadu` tier owes the baseline and
   comparison defined in `docs/TOOL_LANGUAGE_PLAN.md:166-181` and
   `docs/PERFORMANCE_DISCIPLINE.md`: workloads and command lines/corpora
   stated in advance; GNU `du` or Rust `du` peer with version and flags;
   machine; best-of-N with N; output equality byte-for-byte before timing;
   wall time, peak RSS, and binary size; `perf stat`/`perf record`, valgrind,
-  interposer, and peak-RSS instruments with their limits. No Talma `bdu`
-  baseline exists before the `bdu` tier and item 3's sorting/collections, so
-  this proposal names the phase-2 `bdu` tier as the owner of that baseline
+  interposer, and peak-RSS instruments with their limits. No Talma `tadu`
+  baseline exists before the `tadu` tier and item 3's sorting/collections, so
+  this proposal names the phase-2 `tadu` tier as the owner of that baseline
   rather than inventing one here.
-- **Syscall-bound attribution.** `bdu`'s wall time includes kernel syscall
+- **Syscall-bound attribution.** `tadu`'s wall time includes kernel syscall
   time and process start; `perf stat` retired user instructions exclude
   kernel time and cannot separate syscall service from language overhead;
   `perf record` samples hot user sites and misses short syscalls; valgrind
   cannot see RC imbalance and its slowdown bars timing claims; peak RSS
-  includes loader/runtime and does not attribute phases. The `bdu` measurement
+  includes loader/runtime and does not attribute phases. The `tadu` measurement
   must state these limits and, if available, record a syscall-level instrument
   (for example `strace -c`, with version and ptrace overhead limits) or a
   C/Rust peer comparison that isolates kernel work; without such an
@@ -831,7 +831,7 @@ instrument limits.
   memory evidence. A measurement that cannot separate them must say so.
 - **Falsifier for the syscall-bound hypothesis.** `docs/TOOL_LANGUAGE_PLAN.md:178-181`
   predicts wall time near parity with GNU `du` because syscall time dominates
-  the runtime. A measured `bdu` wall-time gap not explained by syscall count
+  the runtime. A measured `tadu` wall-time gap not explained by syscall count
   or process start, or a language-overhead share large enough to prevent the
   recorded comparison, refutes that prediction and sends the missing
   feature/optimization back to item 3, item 5, or item 6 with the measurement.
@@ -854,7 +854,7 @@ compiler-source copies on library-only tiers.
 
 - Item 3's `Result`/`Option` migration: exact constructor names, whether
   stdlib functions gain parallel `Result` wrappers or replace statuses,
-  and when arrays/growable byte buffers/sorting land; `bdu` cannot complete
+  and when arrays/growable byte buffers/sorting land; `tadu` cannot complete
   before item 3's sorting/collections.
 - Item 4's surface decision: `use`/`export` spelling and brace-scoped syntax;
   the module resolution graph and semantics are fixed here, but token/surface
@@ -863,16 +863,16 @@ compiler-source copies on library-only tiers.
   and whether `__errno_location` is replaced by a portability module. The host
   ABI probe fails explicitly on a differing host; a support tier would name
   the platform workload.
-- `bdu` workloads, peer version/flags, exact comparison thresholds, and
-  whether `-L`/symlink modes need additional stat/flag APIs; phase-2 `bdu`
+- `tadu` workloads, peer version/flags, exact comparison thresholds, and
+  whether `-L`/symlink modes need additional stat/flag APIs; phase-2 `tadu`
   defines these before its baseline.
 - Whether a later tier migrates the compiler itself to modules and/or adds
   separate compilation or object modules; this would be discriminating and
   requires a parent-support check.
 - Whether a Talma-written build driver or process-spawning primitives are
   ever needed; no named tool in this arc needs them, so they remain deferred.
-- `Stat` allocation cost in `bdu`: whether one ADT cell per stat is acceptable
-  or item 3/6 should add a non-allocating field carrier; the `bdu` measurement
+- `Stat` allocation cost in `tadu`: whether one ADT cell per stat is acceptable
+  or item 3/6 should add a non-allocating field carrier; the `tadu` measurement
   settles it.
 - Import aliasing/qualified names and `export *`: the first module model uses
   unqualified imports with explicit exports and rejects collisions; a named
@@ -882,7 +882,7 @@ compiler-source copies on library-only tiers.
   raw pointer; if a measured tool workload needs zero-copy access, adding a
   builtin would require its own reader enumeration and proposal.
 - Whether path normalization needs filesystem symlink resolution (`realpath`)
-  in item 2; textual normalization is chosen now, and `bdu`/`bfd` must name
+  in item 2; textual normalization is chosen now, and `tadu`/`tafind` must name
   the need if symlink resolution is required.
 - `bufPushDec` and F1 remain unfixed and owned by the next lexer/literal tier;
   item 2 adds no lexer/literal changes, so their ownership does not move.
@@ -909,14 +909,14 @@ that touch this arc. Earlier tier records are not deleted or rewritten.
 | growable string builder | s4 proposal §14; ARC §6/§10 | **Deferred** to item 3/later library; item 2 uses fixed caller buffers and streaming I/O | Item 3/later stdlib tier |
 | in-place String reuse/transmute | s4 proposal §14; ARC §4.4/§10 | **Excluded/deferred**; no change | Future reuse tier |
 | `stringCopy` API reconciliation | s3/s4 records; `ARC-CLOSURE.md` | **Carried**; stdlib path/argv APIs take byte slices and caller buffers; no new `stringCopy` reliance; raw unchecked constructor remains | Boundary/API later tier |
-| boundary-aware views/slicing | s2-s4 records; `ARC-CLOSURE.md` | **Deferred**; path normalization is byte-level and does not change `stringSlice`/`viewSlice` | `bjq`/later library |
-| noncharacter/normalization/collation policy | s3/s4 records; `ARC-CLOSURE.md` | **Carried**; paths/argv/env are raw non-NUL bytes; no Unicode normalization/collation | `bjq`/locale tier |
+| boundary-aware views/slicing | s2-s4 records; `ARC-CLOSURE.md` | **Deferred**; path normalization is byte-level and does not change `stringSlice`/`viewSlice` | `tajq`/later library |
+| noncharacter/normalization/collation policy | s3/s4 records; `ARC-CLOSURE.md` | **Carried**; paths/argv/env are raw non-NUL bytes; no Unicode normalization/collation | `tajq`/locale tier |
 | `Result` interaction / error channel | s3/s4 records; `ARC-CLOSURE.md` | **Carried** with explicit migration path: item 2 status sentinels, item 3 adds `Result`/`Option` wrappers | Phase 1 item 3; reproducer: item 2 status/sentinel matrix in m4-m7 fixtures |
 | F3 data-without-malloc latent crash | s2-s4 records; `ARC-CLOSURE.md` | **Carried constraint**; `std/stat` `data Stat` and its fixtures declare/obtain `extern "malloc"` (loader deduplicates), and no new data form is added to compiler fixtures without the extern | Compiler/F3 fix tier; fixtures record the declaration |
 | Long-as-universal bridge | s1-s4 records; `ARC-CLOSURE.md` | **Carried and deliberately used for numeric width only**; public stdlib APIs use `i64` for counts/lengths/fds/offsets while the formal entry `argc` and libc externs use `i32`; passing `argc i32` to `std/args` `i64` and libc `i32` fd/status values into `i64` wrappers relies on the existing numeric Long bridge and emitter narrow-to-wide/narrow prologue, tested in m2/m4. `i64`/`String`/`StringView` cross-use remains unrelied in stdlib code. | Type-checker tier; width convention recorded and covered by m2/m4 fixtures |
 | direct String-literal valgrind temporaries | s3/s4 records; `ARC-CLOSURE.md` | **Carried**; item 2 OS/stdlib valgrind fixtures bind literals and avoid direct String-literal argument temporaries | Compiler/literal temporary tier |
 | G5 valgrind host condition | s2-s4 records; `ARC-CLOSURE.md` | **Carried as host condition**; each tier runs valgrind when present and prints an explicit info skip when absent | CI/host |
-| perf record host limit | s2-s4 records; `ARC-CLOSURE.md` | **Carried as host condition**; any perf measurement records the exact refusal/availability message; bdu measurement records it too | Host/CI and phase 2 bdu tier |
+| perf record host limit | s2-s4 records; `ARC-CLOSURE.md` | **Carried as host condition**; any perf measurement records the exact refusal/availability message; tadu measurement records it too | Host/CI and phase 2 tadu tier |
 | F2 UTF-8-only byte transport constraint | s2-s4 records; `ARC-CLOSURE.md` | **Carried constraint**; module source/paths in source are UTF-8 literals; runtime OS path/argv bytes are constructed/passed at runtime, never invalid UTF-8 source literals | Assembler/lexer tier |
 | scan conservatism (`usesString`/`usesView`/`usesS3`/`usesFmt`) | s1-s4 records; `ARC-CLOSURE.md` | **Carried**; module loader merges forms before the existing prelude scans; false positives add prelude, false negatives require a new surface spelling/list update; item 2 adds no new prelude scan names until a tier adds compiler builtins | Compiler/surface tier; scans at `talma_s4/src/compiler.talma:2531,2567,2605,2637` |
 | G10 fault algebra | s1-s3 records; `ARC-CLOSURE.md` | **Carried**; item 2 adds no new heap cell/type to compiler, and `std/stat` is an ordinary user data type whose drop is synthesized by existing machinery | RC/fault-test owner; inherited G10/V9 fixtures stay green |

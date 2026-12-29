@@ -25,17 +25,17 @@ The worklist owns each pending node or frame. It releases frames after their
 children are processed and does not rely on the native call stack for the
 recursive depth.
 
-The named tool requirements are `bdu` deep directory walks, `bjq` deeply nested
-JSON objects/arrays, `bfd` deep path and error data, and `bgrep` deep input
+The named tool requirements are `tadu` deep directory walks, `tajq` deeply nested
+JSON objects/arrays, `tafind` deep path and error data, and `tagrep` deep input
 boundaries. The historical probes use one surrogate shape per requirement;
 these are fixture shapes, not JSON, parser, or phase-2 tool implementations.
 
 | shape | surrogate and payload formula | count and sum |
 |---|---|---|
-| `bdu` | directory/entry chain; `size(i) = 1000 + (i mod 8)`, `plen(i) = 1 + (i mod 5)` | `d`; sum of `size(i) + plen(i)` |
-| `bjq` | alternating object/array wrapper chain; `value(i) = 10 + (i mod 13)`, `klen(i) = 1 + (i mod 3)` | `d`; sum of `value(i)` |
-| `bfd` | path-segment/error-record chain; `segLen(i) = 2 + (i mod 5)`, `errCode(i) = 3 + (i mod 4)` | `d`; sum of `segLen(i) + errCode(i)` |
-| `bgrep` | match/chunk boundary chain; even `matchFlag(i) = 1`, odd `0`, `checksum(i) = 1 + (i mod 251)` | sum of `matchFlag(i)`; sum of `checksum(i)` |
+| `tadu` | directory/entry chain; `size(i) = 1000 + (i mod 8)`, `plen(i) = 1 + (i mod 5)` | `d`; sum of `size(i) + plen(i)` |
+| `tajq` | alternating object/array wrapper chain; `value(i) = 10 + (i mod 13)`, `klen(i) = 1 + (i mod 3)` | `d`; sum of `value(i)` |
+| `tafind` | path-segment/error-record chain; `segLen(i) = 2 + (i mod 5)`, `errCode(i) = 3 + (i mod 4)` | `d`; sum of `segLen(i) + errCode(i)` |
+| `tagrep` | match/chunk boundary chain; even `matchFlag(i) = 1`, odd `0`, `checksum(i) = 1 + (i mod 251)` | sum of `matchFlag(i)`; sum of `checksum(i)` |
 
 The `work` and `bounded` representations use 32-byte raw heap nodes with
 `a`, `b`, `next`, and `kind` fields; `kind = 0` is the end sentinel. The `flat`

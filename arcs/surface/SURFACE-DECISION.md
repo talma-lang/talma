@@ -11,7 +11,7 @@ Keep s-expressions for the first tools. Do not schedule a parser or surface
 rewrite. The historical brace-scoped target remains a deferred design option at
 `pre-cleanup:DESIGN.md`; it is not the current syntax.
 
-The first tools are `bdu`, `bfd`, `bjq`, and `bgrep`, in that order. They live
+The first tools are `tadu`, `tafind`, `tajq`, and `tagrep`, in that order. They live
 in separate repositories and start only after the pre-application performance
 milestone and a recorded external toolchain contract.
 
@@ -50,10 +50,10 @@ fixed-point work rather than assuming that only the parser changes.
 
 | tool | required input and output shapes | surface consequence |
 |---|---|---|
-| `bdu` | directory traversal, file metadata, sizes, sorting, and text output | existing s-expression forms and library modules are sufficient unless a named input requires a new form |
-| `bfd` | the next named tool's recorded input and output contract | reopen only if the named contract needs a form not present in the current surface |
-| `bjq` | JSON input, object member ordering, filtering, and output | JSON parsing and number modeling remain library work; no parser surface rewrite is implied |
-| `bgrep` | text input, pattern matching, and output | the current forms remain the default; a new pattern syntax is a named tool library decision |
+| `tadu` | directory traversal, file metadata, sizes, sorting, and text output | existing s-expression forms and library modules are sufficient unless a named input requires a new form |
+| `tafind` | the next named tool's recorded input and output contract | reopen only if the named contract needs a form not present in the current surface |
+| `tajq` | JSON input, object member ordering, filtering, and output | JSON parsing and number modeling remain library work; no parser surface rewrite is implied |
+| `tagrep` | text input, pattern matching, and output | the current forms remain the default; a new pattern syntax is a named tool library decision |
 
 A tool requirement is recorded with its input corpus, expected output, and the
 current form that handles it. A requirement that needs a new form names the
