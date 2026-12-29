@@ -62,10 +62,13 @@
   child seed, fixed point holds (`clif_A == clif_B == clif_C ==
   current/frozen.clif`), and all five workloads pass five-way output parity.
   The recorded quiet-host workload session records T-W1 `semi-met` (0.095761
-  s, 1.04x C-O2, 0.48x Rust), T-W2 `beat both` (0.010204 s, 0.95x C-O2, 0.91x
+  s, 1.04x C-O2, 0.48x Rust), T-W2 `semi-met` (0.010204 s, 0.95x C-O2, 0.91x
   Rust), T-W3 `not met` (0.057373 s, 0.82x C-O2, 1.14x Rust), and T-W4/T-W5
   `beat both`; the Workloads section records trials, medians, ratios, and
-  variance. Guard-page, short/canary, positive word-width, fallback, ten `tw3`
+  variance. T-W2 remains `semi-met` because `dir_walk` source and CLIF are
+  byte-identical parent/child while this session records child 0.010204 s
+  against parent 0.009804 s (+4.08%) and C-O2 trials 0.009587-0.014011 s with
+  variance 2.622e-06, within the documented +7.34% identity-noise regime. Guard-page, short/canary, positive word-width, fallback, ten `tw3`
   provenance, fixed-probe, strict memcheck, and five mutation arms pass; the
   pre-existing `layout` `talmaStrCopy` definite-lost block remains 27 bytes in
   1 block on both parent and child in the retained h2 suite.
