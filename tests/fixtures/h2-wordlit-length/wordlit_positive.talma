@@ -1,0 +1,335 @@
+; Positive shape-based word-width static-literal compare fixture.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes lit8 "ABCDEFGH\0")
+(bytes src8 "ABCDEFGH\0")
+(bytes lit4 "wxyz\0")
+(bytes src4 "wxyz\0")
+(bytes lit2 "PQ\0")
+(bytes src2 "PQ\0")
+(bytes lit13 "0123456789abc\0")
+(bytes src13 "0123456789abc\0")
+(bytes lit6 "abc123\0")
+(bytes src6 "abc123\0")
+(bytes lit5 "hello\0")
+(bytes src5 "hello\0")
+(bytes lit9 "123456789\0")
+(bytes src9 "123456789\0")
+(bytes lit1 "Z\0")
+(bytes src1 "Z\0")
+(bytes okMsg "wordlit-positive ok\n")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn boundMatch ((p ptr) (i i64) (lit ptr) (k i64) (limit i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpGe (iadd i k) limit)
+            -1
+            (if (icmpEq (jb p (iadd i k)) lb)
+                (boundMatch p i lit (iadd k 1) limit)
+                -1)))))
+
+(defn fillFrom ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpEq i n) 0
+    (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
+      (fillFrom dst src n (iadd i 1)))))
+
+(defn reqEq ((want i64) (got i64) (code i32)) i64
+  (if (icmpEq want got) 0 (exit code)))
+
+(defn w8 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit8) 0 limit) r))
+
+(defn w4 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit4) 0 limit) r))
+
+(defn w2 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit2) 0 limit) r))
+
+(defn w13 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit13) 0 limit) r))
+
+(defn w6 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit6) 0 limit) r))
+
+(defn w5 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit5) 0 limit) r))
+
+(defn w9 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit9) 0 limit) r))
+
+(defn w1 ((p ptr) (i i64) (limit i64)) i64
+  (let r (boundMatch p i (addrOf lit1) 0 limit) r))
+
+(defn case10 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src8) 8 0)
+      (let _ (reqEq 8 (w8 p 0 8) 10)
+        (let _ (free p)
+          0)))))
+
+(defn case11 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src8) 8 0)
+      (let _ (reqEq 11 (w8 p 3 11) 11)
+        (let _ (free p)
+          0)))))
+
+(defn case12 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src8) 4 0)
+      (let _ (storeI8 88 (iadd p 4))
+        (let _ (reqEq -1 (w8 p 0 5) 12)
+          (let _ (free p)
+            0))))))
+
+(defn case13 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src8) 7 0)
+      (let _ (reqEq -1 (w8 p 0 7) 13)
+        (let _ (free p)
+          0)))))
+
+(defn case14 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src4) 4 0)
+      (let _ (reqEq 4 (w4 p 0 4) 14)
+        (let _ (free p)
+          0)))))
+
+(defn case15 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src4) 4 0)
+      (let _ (reqEq 7 (w4 p 3 7) 15)
+        (let _ (free p)
+          0)))))
+
+(defn case16 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src4) 2 0)
+      (let _ (storeI8 88 (iadd p 2))
+        (let _ (reqEq -1 (w4 p 0 3) 16)
+          (let _ (free p)
+            0))))))
+
+(defn case17 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src4) 3 0)
+      (let _ (reqEq -1 (w4 p 0 3) 17)
+        (let _ (free p)
+          0)))))
+
+(defn case18 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src2) 2 0)
+      (let _ (reqEq 2 (w2 p 0 2) 18)
+        (let _ (free p)
+          0)))))
+
+(defn case19 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src2) 2 0)
+      (let _ (reqEq 5 (w2 p 3 5) 19)
+        (let _ (free p)
+          0)))))
+
+(defn case20 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src2) 1 0)
+      (let _ (storeI8 88 (iadd p 1))
+        (let _ (reqEq -1 (w2 p 0 2) 20)
+          (let _ (free p)
+            0))))))
+
+(defn case21 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src2) 1 0)
+      (let _ (reqEq -1 (w2 p 0 1) 21)
+        (let _ (free p)
+          0)))))
+
+(defn case22 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src13) 13 0)
+      (let _ (reqEq 13 (w13 p 0 13) 22)
+        (let _ (free p)
+          0)))))
+
+(defn case23 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src13) 13 0)
+      (let _ (reqEq 16 (w13 p 3 16) 23)
+        (let _ (free p)
+          0)))))
+
+(defn case24 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src13) 6 0)
+      (let _ (storeI8 88 (iadd p 6))
+        (let _ (reqEq -1 (w13 p 0 7) 24)
+          (let _ (free p)
+            0))))))
+
+(defn case25 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src13) 12 0)
+      (let _ (reqEq -1 (w13 p 0 12) 25)
+        (let _ (free p)
+          0)))))
+
+(defn case26 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src6) 6 0)
+      (let _ (reqEq 6 (w6 p 0 6) 26)
+        (let _ (free p)
+          0)))))
+
+(defn case27 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src6) 6 0)
+      (let _ (reqEq 9 (w6 p 3 9) 27)
+        (let _ (free p)
+          0)))))
+
+(defn case28 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src6) 3 0)
+      (let _ (storeI8 88 (iadd p 3))
+        (let _ (reqEq -1 (w6 p 0 4) 28)
+          (let _ (free p)
+            0))))))
+
+(defn case29 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src6) 5 0)
+      (let _ (reqEq -1 (w6 p 0 5) 29)
+        (let _ (free p)
+          0)))))
+
+(defn case30 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src5) 5 0)
+      (let _ (reqEq 5 (w5 p 0 5) 30)
+        (let _ (free p)
+          0)))))
+
+(defn case31 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src5) 5 0)
+      (let _ (reqEq 8 (w5 p 3 8) 31)
+        (let _ (free p)
+          0)))))
+
+(defn case32 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src5) 2 0)
+      (let _ (storeI8 88 (iadd p 2))
+        (let _ (reqEq -1 (w5 p 0 3) 32)
+          (let _ (free p)
+            0))))))
+
+(defn case33 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src5) 4 0)
+      (let _ (reqEq -1 (w5 p 0 4) 33)
+        (let _ (free p)
+          0)))))
+
+(defn case34 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src9) 9 0)
+      (let _ (reqEq 9 (w9 p 0 9) 34)
+        (let _ (free p)
+          0)))))
+
+(defn case35 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src9) 9 0)
+      (let _ (reqEq 12 (w9 p 3 12) 35)
+        (let _ (free p)
+          0)))))
+
+(defn case36 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src9) 4 0)
+      (let _ (storeI8 88 (iadd p 4))
+        (let _ (reqEq -1 (w9 p 0 5) 36)
+          (let _ (free p)
+            0))))))
+
+(defn case37 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src9) 8 0)
+      (let _ (reqEq -1 (w9 p 0 8) 37)
+        (let _ (free p)
+          0)))))
+
+(defn case38 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src1) 1 0)
+      (let _ (reqEq 1 (w1 p 0 1) 38)
+        (let _ (free p)
+          0)))))
+
+(defn case39 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 3) (addrOf src1) 1 0)
+      (let _ (reqEq 4 (w1 p 3 4) 39)
+        (let _ (free p)
+          0)))))
+
+(defn case40 () i64
+  (let p (malloc 64)
+    (let _ (fillFrom (iadd p 0) (addrOf src1) 0 0)
+      (let _ (storeI8 88 (iadd p 0))
+        (let _ (reqEq -1 (w1 p 0 1) 40)
+          (let _ (free p)
+            0))))))
+
+(defn case41 () i64
+  (let p (malloc 64)
+    (let _ (reqEq -1 (w1 p 0 0) 41)
+      (let _ (free p)
+        0))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let _ (case10)
+  (let _ (case11)
+  (let _ (case12)
+  (let _ (case13)
+  (let _ (case14)
+  (let _ (case15)
+  (let _ (case16)
+  (let _ (case17)
+  (let _ (case18)
+  (let _ (case19)
+  (let _ (case20)
+  (let _ (case21)
+  (let _ (case22)
+  (let _ (case23)
+  (let _ (case24)
+  (let _ (case25)
+  (let _ (case26)
+  (let _ (case27)
+  (let _ (case28)
+  (let _ (case29)
+  (let _ (case30)
+  (let _ (case31)
+  (let _ (case32)
+  (let _ (case33)
+  (let _ (case34)
+  (let _ (case35)
+  (let _ (case36)
+  (let _ (case37)
+  (let _ (case38)
+  (let _ (case39)
+  (let _ (case40)
+  (let _ (case41)
+  (let _ (write 1 (addrOf okMsg) 20)
+  (exit 0))))))))))))))))))))))))))))))))))
+)

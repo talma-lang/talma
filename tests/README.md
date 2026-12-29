@@ -37,9 +37,15 @@ current compiler and runs these sections:
   non-`appNum` block to be byte-identical, requires the parent `appNum` to be
   the generic helper-call form and the child `appNum` to be the fused form with
   no helper calls, and rejects any difference outside `appNum` or an unfused
-  child. It applies to all five workloads in addition to the vector, raw
-  directory, and static-bytes marker checks, with positive and fire-on-fault
-  arms for non-`appNum` differences and an unfused child.
+  child. For the current `h2-wordlit-length` transition the `appNum` pair may
+  be equal fused, and `json_filter` separately requires a bounded
+  parser-confined transition: identical preamble, function names, and order,
+  with differences allowed only in `jExpect`, `jRec`, `jArrayGo`, and `main`
+  while the other four workloads stay byte-identical to the parent. It
+  applies to all five workloads in addition to the vector, raw directory, and
+  static-bytes marker checks, with positive and fire-on-fault arms for
+  disallowed-function differences, a preamble change, non-`appNum`
+  differences, and an unfused child.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
@@ -90,7 +96,22 @@ current compiler and runs these sections:
   fallback, identical parent/child `layout` `talmaStrCopy` definite-lost leak
   status, and compiler fire-on-fault mutations for the `i == at` guard,
   fallback validation bypass, and digit lane; fixtures under
-  `tests/fixtures/h2-digit-fuse/`). Fixtures
+  `tests/fixtures/h2-digit-fuse/`), and `h2-wordlit-length`
+  (shape-based length-guarded static-literal compare: guard-page probes at
+  offsets 0, 1, 4, and every 2/4/8-byte chunk boundary with page-edge mismatch,
+  sufficient-bound complete matches, and insufficient-bound byte fallback;
+  short/canary buffers with embedded NUL, escape, and malformed prefixes and
+  canary checks; positive word-width CLIF checks for arbitrary helper names
+  with 8/4/2-byte and tail/byte fallback literal lengths and exact
+  little-endian word constants; byte-loop unguarded-`jExpect`, different-shape,
+  and non-unique-literal generic fallbacks; ten `tw3` provenance byte-loop CLIF
+  equality arms; fixed-probe CLIF and output parity; five-workload parent/child
+  CLIF and five-way output parity at all three sizes; strict Valgrind memcheck
+  on the word-width, fallback, guard-page, canary, and `json_filter` 100000
+  arms; and compiler/source fire-on-fault mutations for guard removal,
+  off-by-one bound, wrong word width, wrong literal constant, wrong match
+  result, and source-side off-by-one; fixtures under
+  `tests/fixtures/h2-wordlit-length/`). Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,

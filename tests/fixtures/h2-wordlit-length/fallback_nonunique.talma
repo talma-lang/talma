@@ -1,0 +1,43 @@
+; Repeated literal address keeps the generic call path.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes sharedLit "hello\0")
+(bytes src "hello\0")
+(bytes okMsg "fallback-nonunique ok\n")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn matchN ((p ptr) (i i64) (lit ptr) (k i64) (limit i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpGe (iadd i k) limit)
+            -1
+            (if (icmpEq (jb p (iadd i k)) lb)
+                (matchN p i lit (iadd k 1) limit)
+                -1)))))
+
+(defn useA ((p ptr) (limit i64)) i64
+  (let r (matchN p 0 (addrOf sharedLit) 0 limit) r))
+
+(defn useB ((p ptr) (limit i64)) i64
+  (let r (matchN p 0 (addrOf sharedLit) 0 limit) r))
+
+(defn fillFrom ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpEq i n) 0
+    (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
+      (fillFrom dst src n (iadd i 1)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 32)
+    (let _ (fillFrom p (addrOf src) 5 0)
+      (let a (useA p 32)
+        (let b (useB p 32)
+          (if (iand (icmpEq a 5) (icmpEq b 5))
+              (let _ (free p)
+                (let _ (write 1 (addrOf okMsg) 22)
+                  (exit 0)))
+              (exit 3)))))))

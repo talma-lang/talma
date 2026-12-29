@@ -2084,16 +2084,23 @@ def h2_digit_parent_state() -> dict:
     require(len(table) >= 3, "h2-digit-fuse: ledger table has no parent row")
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
     require(len(rows) >= 2, "h2-digit-fuse: ledger has no parent tier row")
-    parent_row = rows[-2]
-    child_row = rows[-1]
-    require(child_row[0] == "h2-digit-fuse",
-            f"h2-digit-fuse: ledger current tier is {child_row[0]!r}")
-    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    matches = [i for i, row in enumerate(rows) if row[0] == "h2-digit-fuse"]
+    require(len(matches) == 1, "h2-digit-fuse: ledger has no unique h2-digit-fuse row")
+    child_index = matches[0]
+    require(child_index >= 1, "h2-digit-fuse: ledger row has no parent tier row")
+    parent_row = rows[child_index - 1]
+    child_row = rows[child_index]
+    child_ref = run_command(["git", "rev-parse", "--verify", "tier/h2-digit-fuse^{commit}"], cwd=ROOT)
+    require_ok(child_ref, "h2-digit-fuse resolve child tag")
+    child_commit = child_ref.stdout.decode().strip()
+    child_seed_proc = run_command(["git", "show", f"{child_commit}:current/frozen.clif"], cwd=ROOT)
+    require_ok(child_seed_proc, "h2-digit-fuse read child seed")
+    child_seed = child_seed_proc.stdout
     require(
         child_row[2].isdigit()
-        and int(child_row[2]) == len(current_seed)
-        and child_row[3] == digest(current_seed),
-        "h2-digit-fuse: ledger current row seed does not match current/frozen.clif",
+        and int(child_row[2]) == len(child_seed)
+        and child_row[3] == digest(child_seed),
+        "h2-digit-fuse: ledger row seed does not match tier/h2-digit-fuse seed",
     )
     parent_name = parent_row[0]
     parent_size = int(parent_row[2])
@@ -2232,7 +2239,15 @@ def require_h2_workload_clif(parent_clif: Path, child_clif: Path, name: str, lab
                 and text.count("; tw3-static-expect") == 7,
                 f"{label}: {side} static-bytes markers are not 7/7",
             )
-    require_appnum_transition(parent_bytes, child_bytes, label)
+    if name == "json_filter":
+        from parent import require_confined_transition
+        require_confined_transition(
+            parent_bytes, child_bytes,
+            frozenset({"appNum", "jExpect", "jRec", "jArrayGo", "main"}),
+            label,
+        )
+    else:
+        require_appnum_transition(parent_bytes, child_bytes, label)
     require_h2_generic_appnum(parent_clif, f"{label}-parent")
     require_h2_fused_appnum(child_clif, f"{label}-child")
 
@@ -2415,7 +2430,7 @@ def suite_h2_digit_fuse() -> None:
             require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2-json-filter-parent")
             require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2-json-filter-child")
             child_json_filter_binary = child_bin
-            print("restored h2-workload-json_filter: CLIF differs only in fused appNum; range-check lowering and 7/7 markers preserved")
+            print("restored h2-workload-json_filter: CLIF differs only in fused appNum and length-guarded parser; range-check lowering and 7/7 markers preserved")
         else:
             print(f"restored h2-workload-{name}: CLIF differs only in fused appNum with shape markers preserved")
         positive(f"h2-workload-{name}-clif")
@@ -2540,6 +2555,521 @@ def suite_h2_digit_fuse() -> None:
     print(f"restored h2-digit-fuse-fault-lane: rejected (rc={lane_proc.returncode} stdout={lane_proc.stdout!r})")
 
 
+H2_WORDLIT_ALLOWED_WORKLOAD = frozenset({"jExpect", "jRec", "jArrayGo", "main"})
+H2_WORDLIT_PROVENANCE = H2_DIGIT_FUSE_PROVENANCE
+_h2wl_parent_state: dict | None = None
+
+
+def h2_wordlit_parent_state() -> dict:
+    global _h2wl_parent_state
+    if _h2wl_parent_state is not None:
+        return _h2wl_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "h2-wordlit-length: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    require(len(rows) >= 2, "h2-wordlit-length: ledger has no parent tier row")
+    child_row = rows[-1]
+    parent_row = rows[-2]
+    require(child_row[0] == "h2-wordlit-length",
+            f"h2-wordlit-length: ledger current tier is {child_row[0]!r}")
+    require(parent_row[0] == "h2-digit-fuse",
+            f"h2-wordlit-length: ledger parent tier is {parent_row[0]!r}")
+    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    require(
+        child_row[2].isdigit()
+        and int(child_row[2]) == len(current_seed)
+        and child_row[3] == digest(current_seed),
+        "h2-wordlit-length: ledger current row seed does not match current/frozen.clif",
+    )
+    ref = f"tier/{parent_row[0]}^{{commit}}"
+    resolved = run_command(["git", "rev-parse", "--verify", ref], cwd=ROOT)
+    require_ok(resolved, "h2-wordlit-length resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "h2wl-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "h2-wordlit-length materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "h2-wordlit-length: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == int(parent_row[2]),
+            "h2-wordlit-length: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_row[3],
+            "h2-wordlit-length: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "h2wl-parent-compiler.o"
+    parent_compiler = SCRATCH / "h2wl-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "h2-wordlit-length assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "h2-wordlit-length link parent compiler")
+    _h2wl_parent_state = {
+        "name": parent_row[0],
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "workloads": destination / "benchmarks" / "workloads",
+        "compiler": parent_compiler,
+    }
+    return _h2wl_parent_state
+
+
+def h2wl_memcheck(binary: Path, label: str, args: list[str] | None = None) -> None:
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, f"{label}: valgrind is required")
+    log = SCRATCH / f"h2wl-vg-{re.sub(r'[^A-Za-z0-9_.-]', '_', label)}.log"
+    proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99",
+        f"--log-file={log}", str(binary), *(args or []),
+    ])
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    require(proc.returncode == 0, f"{label}: valgrind rc={proc.returncode}")
+    require("ERROR SUMMARY: 0 errors from 0 contexts" in text,
+            f"{label}: valgrind errors reported")
+    require("Invalid read" not in text and "Invalid write" not in text,
+            f"{label}: valgrind invalid read/write")
+    match = re.search(r"definitely lost: ([\d,]+) bytes", text)
+    if match is not None:
+        require(int(match.group(1).replace(",", "")) == 0,
+                f"{label}: valgrind definite leak reported")
+
+
+def require_h2wl_word_wrapper(clif: Path, name: str, *,
+                              load64: int, uload32: int, uload16: int,
+                              uload8: int, guards: int,
+                              constants: tuple[str, ...] = (),
+                              label: str) -> None:
+    block = range_function_block(clif, name, label)
+    require(block.count("; tw3-static-expect") == 1,
+            f"{label}: {name} missing tw3-static-expect marker")
+    require(" = call " not in block,
+            f"{label}: {name} still calls the static-literal helper")
+    require(block.count(" = load.i64 ") == load64,
+            f"{label}: {name} load.i64 count {block.count(' = load.i64 ')} != {load64}")
+    require(block.count(" = uload32.i64 ") == uload32,
+            f"{label}: {name} uload32 count {block.count(' = uload32.i64 ')} != {uload32}")
+    require(block.count(" = uload16.i64 ") == uload16,
+            f"{label}: {name} uload16 count {block.count(' = uload16.i64 ')} != {uload16}")
+    require(block.count(" = uload8.i64 ") == uload8,
+            f"{label}: {name} uload8 count {block.count(' = uload8.i64 ')} != {uload8}")
+    require(block.count(" = icmp slt ") == guards
+            and block.count(" = icmp sgt ") == guards,
+            f"{label}: {name} guard comparison count != {guards}")
+    for constant in constants:
+        require(f"iconst.i64 {constant}" in block,
+                f"{label}: {name} missing exact literal word {constant}")
+    if load64 + uload32 + uload16:
+        pending_slt = False
+        pending_sgt = False
+        word_loads = 0
+        for line in block.splitlines():
+            if " = icmp slt " in line:
+                pending_slt = True
+            if " = icmp sgt " in line:
+                pending_sgt = True
+            if any(op in line for op in (" = load.i64 ", " = uload32.i64 ", " = uload16.i64 ")):
+                require(pending_slt and pending_sgt,
+                        f"{label}: {name} word load before full guard: {line.strip()}")
+                pending_slt = False
+                pending_sgt = False
+                word_loads += 1
+        require(word_loads == load64 + uload32 + uload16,
+                f"{label}: {name} word load count mismatch")
+
+
+def require_h2wl_json_parser_clif(clif: Path, label: str) -> None:
+    text = clif.read_text(encoding="utf-8")
+    require(text.count("; tw3-static-app") == 7
+            and text.count("; tw3-static-expect") == 7,
+            f"{label}: static-bytes markers are not 7/7")
+    jrec = range_function_block(clif, "jRec", label)
+    require(" = load.i64 " in jrec and " = uload32.i64 " in jrec
+            and " = uload16.i64 " in jrec,
+            f"{label}: jRec missing 8/4/2-byte word compare loads")
+    require(" = icmp slt " in jrec and " = icmp sgt " in jrec,
+            f"{label}: jRec missing runtime word bound guard")
+    require(" = uload8.i64 " in jrec,
+            f"{label}: jRec missing guarded byte fallback/tail load")
+
+
+def suite_h2_wordlit_length() -> None:
+    from parent import build_parity_peers, require_confined_transition
+
+    parent_state = h2_wordlit_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Guard-page probes; the fixture covers mismatch offsets 0,1,4 and
+    # chunk-boundary offsets for 2/4/8-byte loads plus sufficient and
+    # insufficient bounds at the protected page edge.
+    gp_parent_clif, gp_parent_bin = compile_fixture(
+        "h2-wordlit-length/guard_page.talma", "h2wl-guard-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    gp_child_clif, gp_child_bin = compile_fixture(
+        "h2-wordlit-length/guard_page.talma", "h2wl-guard-child",
+    )
+    assert gp_parent_bin is not None and gp_child_bin is not None
+    gp_parent = run_command([str(gp_parent_bin)])
+    gp_child = run_command([str(gp_child_bin)])
+    require(gp_parent.returncode == 0 and gp_child.returncode == 0,
+            f"h2wl-guard-page: rc parent={gp_parent.returncode} child={gp_child.returncode}")
+    require(gp_parent.stdout == gp_child.stdout == b"guard-page ok\n",
+            f"h2wl-guard-page: output parent={gp_parent.stdout!r} child={gp_child.stdout!r}")
+    require(clif_marker_count(gp_child_clif, "; tw3-static-expect") == 5,
+            "h2wl-guard-page: child marker count != 5")
+    require(clif_marker_count(gp_parent_clif, "; tw3-static-expect") == 0,
+            "h2wl-guard-page: parent unexpectedly specialized")
+    gp_text = gp_child_clif.read_text(encoding="utf-8")
+    require(" = load.i64 " in gp_text and " = uload32.i64 " in gp_text
+            and " = uload16.i64 " in gp_text,
+            "h2wl-guard-page: child missing 8/4/2-byte word loads")
+    print(f"restored h2wl-guard-page: parity sha256={digest(gp_child.stdout)}")
+    positive("h2wl-guard-page")
+
+    # Short, canary, embedded NUL/escape, and malformed-prefix comparisons.
+    sc_parent_clif, sc_parent_bin = compile_fixture(
+        "h2-wordlit-length/short_canary.talma", "h2wl-canary-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    sc_child_clif, sc_child_bin = compile_fixture(
+        "h2-wordlit-length/short_canary.talma", "h2wl-canary-child",
+    )
+    assert sc_parent_bin is not None and sc_child_bin is not None
+    sc_parent = run_command([str(sc_parent_bin)])
+    sc_child = run_command([str(sc_child_bin)])
+    require(sc_parent.returncode == 0 and sc_child.returncode == 0,
+            f"h2wl-short-canary: rc parent={sc_parent.returncode} child={sc_child.returncode}")
+    require(sc_parent.stdout == sc_child.stdout == b"short-canary ok\n",
+            f"h2wl-short-canary: output parent={sc_parent.stdout!r} child={sc_child.stdout!r}")
+    require(clif_marker_count(sc_child_clif, "; tw3-static-expect") == 3,
+            "h2wl-short-canary: child marker count != 3")
+    print(f"restored h2wl-short-canary: parity sha256={digest(sc_child.stdout)}")
+    positive("h2wl-short-canary")
+
+    # Shape-based positive: arbitrary helper name, 8/4/2-byte and tail/byte
+    # fallback literal lengths, exact little-endian word constants.
+    wp_parent_clif, wp_parent_bin = compile_fixture(
+        "h2-wordlit-length/wordlit_positive.talma", "h2wl-wordlit-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    wp_child_clif, wp_child_bin = compile_fixture(
+        "h2-wordlit-length/wordlit_positive.talma", "h2wl-wordlit-child",
+    )
+    assert wp_parent_bin is not None and wp_child_bin is not None
+    wp_parent = run_command([str(wp_parent_bin)])
+    wp_child = run_command([str(wp_child_bin)])
+    require(wp_parent.returncode == 0 and wp_child.returncode == 0,
+            f"h2wl-wordlit: rc parent={wp_parent.returncode} child={wp_child.returncode}")
+    require(wp_parent.stdout == wp_child.stdout == b"wordlit-positive ok\n",
+            f"h2wl-wordlit: output parent={wp_parent.stdout!r} child={wp_child.stdout!r}")
+    require(clif_marker_count(wp_parent_clif, "; tw3-static-expect") == 0,
+            "h2wl-wordlit: parent specialized an arbitrary named helper")
+    require(clif_marker_count(wp_child_clif, "; tw3-static-expect") == 8,
+            "h2wl-wordlit: child marker count != 8")
+    require_h2wl_word_wrapper(wp_child_clif, "w8", load64=1, uload32=0, uload16=0,
+                              uload8=8, guards=1, constants=("5208208757389214273",),
+                              label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w4", load64=0, uload32=1, uload16=0,
+                              uload8=4, guards=1, constants=("2054781047",),
+                              label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w2", load64=0, uload32=0, uload16=1,
+                              uload8=2, guards=1, constants=("20816",),
+                              label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w13", load64=1, uload32=1, uload16=0,
+                              uload8=14, guards=2, label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w6", load64=0, uload32=1, uload16=1,
+                              uload8=6, guards=2, label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w5", load64=0, uload32=1, uload16=0,
+                              uload8=6, guards=1, label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w9", load64=1, uload32=0, uload16=0,
+                              uload8=10, guards=1, label="h2wl-wordlit")
+    require_h2wl_word_wrapper(wp_child_clif, "w1", load64=0, uload32=0, uload16=0,
+                              uload8=2, guards=0, label="h2wl-wordlit")
+    print(f"restored h2wl-wordlit-positive: parity sha256={digest(wp_child.stdout)} word widths 8/4/2 + tail ok")
+    positive("h2wl-wordlit-positive")
+
+    # Fallback arms.
+    fu_parent_clif, fu_parent_bin = compile_fixture(
+        "h2-wordlit-length/fallback_unguarded.talma", "h2wl-fallback-unguarded-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fu_child_clif, fu_child_bin = compile_fixture(
+        "h2-wordlit-length/fallback_unguarded.talma", "h2wl-fallback-unguarded-child",
+    )
+    assert fu_parent_bin is not None and fu_child_bin is not None
+    require(fu_parent_clif.read_bytes() == fu_child_clif.read_bytes(),
+            "h2wl-fallback-unguarded: child CLIF differs from parent")
+    fu_proc_p = run_command([str(fu_parent_bin)])
+    fu_proc_c = run_command([str(fu_child_bin)])
+    require(fu_proc_p.returncode == 0 and fu_proc_c.returncode == 0
+            and fu_proc_p.stdout == fu_proc_c.stdout == b"fallback-unguarded ok\n",
+            "h2wl-fallback-unguarded: parent/child output mismatch")
+    require(clif_marker_count(fu_child_clif, "; tw3-static-expect") == 1,
+            "h2wl-fallback-unguarded: missing byte static-expect marker")
+    fu_main = range_function_block(fu_child_clif, "main", "h2wl-fallback-unguarded")
+    require(" = uload8.i64 " in fu_main
+            and " = uload16.i64 " not in fu_main
+            and " = uload32.i64 " not in fu_main
+            and " = load.i64 " not in fu_main,
+            "h2wl-fallback-unguarded: main did not keep byte-only static-expect CLIF")
+    print(f"restored h2wl-fallback-unguarded: CLIF byte-identical parity sha256={digest(fu_proc_c.stdout)}")
+    positive("h2wl-fallback-unguarded")
+
+    fs_parent_clif, fs_parent_bin = compile_fixture(
+        "h2-wordlit-length/fallback_shape.talma", "h2wl-fallback-shape-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fs_child_clif, fs_child_bin = compile_fixture(
+        "h2-wordlit-length/fallback_shape.talma", "h2wl-fallback-shape-child",
+    )
+    assert fs_parent_bin is not None and fs_child_bin is not None
+    require(fs_parent_clif.read_bytes() == fs_child_clif.read_bytes(),
+            "h2wl-fallback-shape: child CLIF differs from parent")
+    fs_proc_p = run_command([str(fs_parent_bin)])
+    fs_proc_c = run_command([str(fs_child_bin)])
+    require(fs_proc_p.returncode == 0 and fs_proc_c.returncode == 0
+            and fs_proc_p.stdout == fs_proc_c.stdout == b"fallback-shape ok\n",
+            "h2wl-fallback-shape: parent/child output mismatch")
+    require(clif_marker_count(fs_child_clif, "; tw3-static-expect") == 0,
+            "h2wl-fallback-shape: different shape was specialized")
+    fs_main = range_function_block(fs_child_clif, "main", "h2wl-fallback-shape")
+    require(" = call " in fs_main,
+            "h2wl-fallback-shape: different shape did not keep generic call")
+    print(f"restored h2wl-fallback-shape: generic path CLIF byte-identical parity sha256={digest(fs_proc_c.stdout)}")
+    positive("h2wl-fallback-shape")
+
+    fn_parent_clif, fn_parent_bin = compile_fixture(
+        "h2-wordlit-length/fallback_nonunique.talma", "h2wl-fallback-nonunique-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fn_child_clif, fn_child_bin = compile_fixture(
+        "h2-wordlit-length/fallback_nonunique.talma", "h2wl-fallback-nonunique-child",
+    )
+    assert fn_parent_bin is not None and fn_child_bin is not None
+    require(fn_parent_clif.read_bytes() == fn_child_clif.read_bytes(),
+            "h2wl-fallback-nonunique: child CLIF differs from parent")
+    fn_proc_p = run_command([str(fn_parent_bin)])
+    fn_proc_c = run_command([str(fn_child_bin)])
+    require(fn_proc_p.returncode == 0 and fn_proc_c.returncode == 0
+            and fn_proc_p.stdout == fn_proc_c.stdout == b"fallback-nonunique ok\n",
+            "h2wl-fallback-nonunique: parent/child output mismatch")
+    require(clif_marker_count(fn_child_clif, "; tw3-static-expect") == 0,
+            "h2wl-fallback-nonunique: repeated literal was specialized")
+    for wrapper in ("useA", "useB"):
+        block = range_function_block(fn_child_clif, wrapper, "h2wl-fallback-nonunique")
+        require(" = call " in block,
+                f"h2wl-fallback-nonunique: {wrapper} did not keep generic call")
+    print(f"restored h2wl-fallback-nonunique: generic path CLIF byte-identical parity sha256={digest(fn_proc_c.stdout)}")
+    positive("h2wl-fallback-nonunique")
+
+    # Existing tw3 provenance/byte-loop CLIF remains unchanged against the
+    # immediate parent.
+    for name in H2_WORDLIT_PROVENANCE:
+        link = name != "tw3_external"
+        pclif, pbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2wl-prov-{name}-parent",
+            compiler=parent_compiler, lib=parent_lib, link=link,
+        )
+        cclif, cbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2wl-prov-{name}-child", link=link,
+        )
+        require(pclif.read_bytes() == cclif.read_bytes(),
+                f"h2wl-prov-{name}: child CLIF differs from parent")
+        if name != "tw3_external":
+            assert pbin is not None and cbin is not None
+            pproc = run_command([str(pbin)])
+            cproc = run_command([str(cbin)])
+            require(pproc.returncode == 0 and cproc.returncode == 0
+                    and pproc.stdout == cproc.stdout,
+                    f"h2wl-prov-{name}: parent/child output mismatch")
+        print(f"restored h2wl-prov-{name}: CLIF byte-identical")
+        positive(f"h2wl-prov-{name}")
+
+    # Fixed probe k14 parent/child CLIF and output byte-identical.
+    probe_parent_clif, probe_parent_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2wl-fixed-probe-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    probe_child_clif, probe_child_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2wl-fixed-probe-child",
+    )
+    assert probe_parent_bin is not None and probe_child_bin is not None
+    probe_parent_proc = run_command([str(probe_parent_bin)])
+    probe_child_proc = run_command([str(probe_child_bin)])
+    require(probe_parent_proc.returncode == 0 and probe_child_proc.returncode == 0
+            and probe_parent_proc.stdout == probe_child_proc.stdout,
+            "h2wl-fixed-probe: parent/child output mismatch")
+    require(probe_parent_clif.read_bytes() == probe_child_clif.read_bytes(),
+            "h2wl-fixed-probe: child CLIF differs from parent")
+    print(f"restored h2wl-fixed-probe: CLIF byte-identical parity sha256={digest(probe_child_proc.stdout)}")
+    positive("h2wl-fixed-probe")
+
+    # Five-workload CLIF and five-way output parity at all three official sizes.
+    child_json_filter_binary: Path | None = None
+    for name, sizes in H2_DIGIT_FUSE_WORKLOAD_SIZES.items():
+        parent_source = parent_state["workloads"] / name / f"{name}.talma"
+        child_source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
+        parent_clif, parent_bin = compile_source(
+            parent_source, f"h2wl-workload-{name}-parent",
+            compiler=parent_compiler, include_roots=[parent_state["stdlib"]],
+        )
+        child_clif, child_bin = compile_source(
+            child_source, f"h2wl-workload-{name}-child",
+            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+        )
+        assert parent_bin is not None and child_bin is not None
+        if name == "json_filter":
+            require_confined_transition(
+                parent_clif.read_bytes(), child_clif.read_bytes(),
+                H2_WORDLIT_ALLOWED_WORKLOAD, f"h2wl-workload-{name}",
+            )
+            require_h2wl_json_parser_clif(child_clif, "h2wl-workload-json_filter")
+            require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2wl-json-parent")
+            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2wl-json-child")
+            child_json_filter_binary = child_bin
+            print("restored h2wl-workload-json_filter: CLIF differs only in length-guarded parser; markers 7/7 and range-check preserved")
+        else:
+            require(parent_clif.read_bytes() == child_clif.read_bytes(),
+                    f"h2wl-workload-{name}: child CLIF differs from parent")
+            print(f"restored h2wl-workload-{name}: CLIF byte-identical to parent")
+        positive(f"h2wl-workload-{name}-clif")
+        peers = build_parity_peers(name, ROOT, f"h2wl-peer-{name}")
+        tree_paths: dict[int, Path] = {}
+        if name == "dir_walk":
+            for size in sizes:
+                tree = SCRATCH / f"h2-tree-{size}"
+                if not tree.exists():
+                    h2_digit_write_tree(tree, size)
+                tree_paths[size] = tree
+        for size in sizes:
+            args = [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
+            runs = {
+                "talma-parent": run_command([str(parent_bin), *args]),
+                "talma": run_command([str(child_bin), *args]),
+                "c0": run_command([str(peers["c0"]), *args]),
+                "c2": run_command([str(peers["c2"]), *args]),
+                "rust": run_command([str(peers["rust"]), *args]),
+            }
+            for impl, proc in runs.items():
+                require(proc.returncode == 0,
+                        f"h2wl-workload-{name}: {impl} rc={proc.returncode} at size {size}")
+            reference = runs["talma-parent"].stdout
+            for impl, proc in runs.items():
+                require(proc.stdout == reference,
+                        f"h2wl-workload-{name}: {impl} output differs at size {size}")
+            print(f"restored h2wl-workload-{name}: size={size} five-way parity sha256={digest(reference)}")
+            positive(f"h2wl-workload-{name}-{size}")
+
+    assert child_json_filter_binary is not None
+
+    # Strict memcheck arms and canary/trap fixtures.
+    h2wl_memcheck(wp_child_bin, "h2wl-memcheck-wordlit")
+    positive("h2wl-memcheck-wordlit")
+    h2wl_memcheck(fu_child_bin, "h2wl-memcheck-fallback")
+    positive("h2wl-memcheck-fallback")
+    h2wl_memcheck(fs_child_bin, "h2wl-memcheck-fallback-shape")
+    positive("h2wl-memcheck-fallback-shape")
+    h2wl_memcheck(fn_child_bin, "h2wl-memcheck-fallback-nonunique")
+    positive("h2wl-memcheck-fallback-nonunique")
+    h2wl_memcheck(gp_child_bin, "h2wl-memcheck-guard-page")
+    positive("h2wl-memcheck-guard-page")
+    h2wl_memcheck(sc_child_bin, "h2wl-memcheck-short-canary")
+    positive("h2wl-memcheck-short-canary")
+    h2wl_memcheck(child_json_filter_binary, "h2wl-memcheck-json-filter", ["100000"])
+    positive("h2wl-memcheck-json-filter")
+
+    # Fire-on-fault mutations: each mutant compiler builds, each target
+    # fixture compiles/assembles/links, and the runtime or CLIF arm rejects it.
+    def reject_compiler_mutant(tag: str, old: str, new: str, fixture_rel: str,
+                               expected_stdout: bytes, *,
+                               check_clif=None) -> None:
+        mutant = fault_compiler_edits([("lib/cmp/emit.talma", old, new)], tag)
+        clif, binary = compile_fixture(fixture_rel, f"{tag}-run", compiler=mutant)
+        assert binary is not None
+        proc = run_command([str(binary)])
+        rejected = proc.returncode != 0 or proc.stdout != expected_stdout
+        clif_rejected = False
+        if check_clif is not None:
+            try:
+                check_clif(clif)
+            except RestoredError:
+                clif_rejected = True
+        require(rejected or clif_rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected (rc={proc.returncode} clif_rejected={clif_rejected})")
+
+    reject_compiler_mutant(
+        "h2wl-fault-remove-guard",
+        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
+        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum sum)",
+        "h2-wordlit-length/guard_page.talma", b"guard-page ok\n",
+    )
+    reject_compiler_mutant(
+        "h2wl-fault-off-by-one",
+        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
+        "(let (cw7 c2f) (let (cw6p limP) (staticAddConst cw6 limitV 1) (cwiIcmp cw6p (addrOf clCmpSgt) sum limP))",
+        "h2-wordlit-length/guard_page.talma", b"guard-page ok\n",
+    )
+    reject_compiler_mutant(
+        "h2wl-fault-wrong-width",
+        "(if (icmpEq w 2) (addrOf clUload16Sp)",
+        "(if (icmpEq w 2) (addrOf clLoadI64Sp)",
+        "h2-wordlit-length/guard_page.talma", b"guard-page ok\n",
+    )
+    reject_compiler_mutant(
+        "h2wl-fault-wrong-const",
+        "(if (icmpEq w 8) (staticAppWord64 bp k)",
+        "(if (icmpEq w 8) (staticAppWord64 bp (iadd k 1))",
+        "h2-wordlit-length/wordlit_positive.talma", b"wordlit-positive ok\n",
+        check_clif=lambda clif: require_h2wl_word_wrapper(
+            clif, "w8", load64=1, uload32=0, uload16=0, uload8=8, guards=1,
+            constants=("5208208757389214273",), label="h2wl-fault-wrong-const",
+        ),
+    )
+    reject_compiler_mutant(
+        "h2wl-fault-wrong-result",
+        "(let (cw1 lc) (cwiIconst cw L)",
+        "(let (cw1 lc) (cwiIconst cw (iadd L 1))",
+        "h2-wordlit-length/wordlit_positive.talma", b"wordlit-positive ok\n",
+    )
+
+    # Source-side off-by-one bound on the guarded helper is rejected by the
+    # guard-page probe.
+    source = fixture("h2-wordlit-length/guard_page.talma")
+    text = source.read_text(encoding="utf-8")
+    old_guard = "(if (icmpGe (iadd i k) limit)"
+    require(text.count(old_guard) == 1,
+            "h2wl-fault-source-off-by-one: mutation did not match once")
+    mutated = SCRATCH / "h2wl-guard-source-offbyone.talma"
+    mutated.write_text(text.replace(old_guard, "(if (icmpGt (iadd i k) limit)", 1), encoding="utf-8")
+    _, mutated_bin = compile_source(
+        mutated, "h2wl-fault-source-off-by-one-run",
+        compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+    )
+    assert mutated_bin is not None
+    mutated_proc = run_command([str(mutated_bin)])
+    require(mutated_proc.returncode != 0 or mutated_proc.stdout != b"guard-page ok\n",
+            "h2wl-fault-source-off-by-one: mutated helper was accepted")
+    fault("h2wl-fault-source-off-by-one")
+    print(f"restored h2wl-fault-source-off-by-one: rejected (rc={mutated_proc.returncode})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -2549,6 +3079,7 @@ SUITES = (
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
     ("range-check", suite_range_check), ("h2-digit-fuse", suite_h2_digit_fuse),
+    ("h2-wordlit-length", suite_h2_wordlit_length),
 )
 
 

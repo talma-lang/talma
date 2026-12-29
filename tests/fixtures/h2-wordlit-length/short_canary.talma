@@ -1,0 +1,173 @@
+; Short, embedded NUL/escape, malformed-prefix, and canary byte checks.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes escLit "a\\b\0")
+(bytes srcEsc "a\\b\0")
+(bytes nulLit "ab\0cd\0")
+(bytes srcNul "ab")
+(bytes jsonLit "{\"id\":\0")
+(bytes srcJson "{\"id\":")
+(bytes okMsg "short-canary ok\n")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn matchS ((p ptr) (i i64) (lit ptr) (k i64) (limit i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpGe (iadd i k) limit)
+            -1
+            (if (icmpEq (jb p (iadd i k)) lb)
+                (matchS p i lit (iadd k 1) limit)
+                -1)))))
+
+(defn fillCanary ((p ptr) (i i64)) i64
+  (if (icmpEq i 64) 0
+    (let _ (storeI8 165 (iadd p i))
+      (fillCanary p (iadd i 1)))))
+
+(defn fillFrom ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpEq i n) 0
+    (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
+      (fillFrom dst src n (iadd i 1)))))
+
+(defn checkCanary ((p ptr) (lo i64) (hi i64) (i i64)) i64
+  (if (icmpEq i 64) 1
+    (if (iand (icmpGe i lo) (icmpLt i hi))
+        (if (icmpEq (iand (loadI8 (iadd p i)) 255) 165)
+            (checkCanary p lo hi (iadd i 1))
+            0)
+        (checkCanary p lo hi (iadd i 1)))))
+
+(defn reqEq ((want i64) (got i64) (code i32)) i64
+  (if (icmpEq want got) 0 (exit code)))
+
+(defn reqCanary ((p ptr) (lo i64) (hi i64) (code i32)) i64
+  (if (icmpEq (checkCanary p lo hi 0) 1) 0 (exit code)))
+
+(defn cmpEsc ((p ptr) (i i64) (limit i64)) i64
+  (let r (matchS p i (addrOf escLit) 0 limit) r))
+(defn cmpNul ((p ptr) (i i64) (limit i64)) i64
+  (let r (matchS p i (addrOf nulLit) 0 limit) r))
+(defn cmpJson ((p ptr) (i i64) (limit i64)) i64
+  (let r (matchS p i (addrOf jsonLit) 0 limit) r))
+
+(defn sc120 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcEsc) 3 0)
+        (let _ (reqEq 3 (cmpEsc (iadd p 8) 0 3) 120)
+          (let _ (reqCanary p 0 8 220)
+            (let _ (reqCanary p 11 64 320)
+              (let _ (free p) 0))))))))
+(defn sc121 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (storeI8 0 (iadd p 8))
+        (let _ (reqEq -1 (cmpEsc (iadd p 8) 0 3) 121)
+          (let _ (reqCanary p 0 8 221)
+            (let _ (reqCanary p 11 64 321)
+              (let _ (free p) 0))))))))
+(defn sc122 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (storeI8 97 (iadd p 8))
+        (let _ (storeI8 88 (iadd p 9))
+          (let _ (storeI8 98 (iadd p 10))
+            (let _ (reqEq -1 (cmpEsc (iadd p 8) 0 3) 122)
+              (let _ (reqCanary p 0 8 222)
+                (let _ (reqCanary p 11 64 322)
+                  (let _ (free p) 0))))))))))
+(defn sc123 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (storeI8 97 (iadd p 8))
+        (let _ (reqEq -1 (cmpEsc (iadd p 8) 0 1) 123)
+          (let _ (reqCanary p 0 8 223)
+            (let _ (reqCanary p 9 64 323)
+              (let _ (free p) 0))))))))
+(defn sc124 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (reqEq -1 (cmpEsc (iadd p 8) 0 0) 124)
+        (let _ (reqCanary p 0 8 224)
+          (let _ (reqCanary p 8 64 324)
+            (let _ (free p) 0)))))))
+(defn sc125 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcNul) 2 0)
+        (let _ (reqEq 2 (cmpNul (iadd p 8) 0 2) 125)
+          (let _ (reqCanary p 0 8 225)
+            (let _ (reqCanary p 10 64 325)
+              (let _ (free p) 0))))))))
+(defn sc126 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (storeI8 97 (iadd p 8))
+        (let _ (storeI8 0 (iadd p 9))
+          (let _ (reqEq -1 (cmpNul (iadd p 8) 0 2) 126)
+            (let _ (reqCanary p 0 8 226)
+              (let _ (reqCanary p 10 64 326)
+                (let _ (free p) 0)))))))))
+(defn sc127 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (storeI8 97 (iadd p 8))
+        (let _ (reqEq -1 (cmpNul (iadd p 8) 0 1) 127)
+          (let _ (reqCanary p 0 8 227)
+            (let _ (reqCanary p 9 64 327)
+              (let _ (free p) 0))))))))
+(defn sc128 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcJson) 6 0)
+        (let _ (reqEq 6 (cmpJson (iadd p 8) 0 6) 128)
+          (let _ (reqCanary p 0 8 228)
+            (let _ (reqCanary p 14 64 328)
+              (let _ (free p) 0))))))))
+(defn sc129 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcJson) 5 0)
+        (let _ (reqEq -1 (cmpJson (iadd p 8) 0 5) 129)
+          (let _ (reqCanary p 0 8 229)
+            (let _ (reqCanary p 13 64 329)
+              (let _ (free p) 0))))))))
+(defn sc130 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcJson) 3 0)
+        (let _ (storeI8 0 (iadd p 11))
+          (let _ (reqEq -1 (cmpJson (iadd p 8) 0 6) 130)
+            (let _ (reqCanary p 0 8 230)
+              (let _ (reqCanary p 14 64 330)
+                (let _ (free p) 0)))))))))
+(defn sc131 () i64
+  (let p (malloc 64)
+    (let _ (fillCanary p 0)
+      (let _ (fillFrom (iadd p 8) (addrOf srcJson) 6 0)
+        (let _ (storeI8 125 (iadd p 14))
+          (let _ (reqEq 6 (cmpJson (iadd p 8) 0 7) 131)
+            (let _ (reqCanary p 0 8 231)
+              (let _ (reqCanary p 15 64 331)
+                (let _ (free p) 0)))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let _ (sc120)
+  (let _ (sc121)
+  (let _ (sc122)
+  (let _ (sc123)
+  (let _ (sc124)
+  (let _ (sc125)
+  (let _ (sc126)
+  (let _ (sc127)
+  (let _ (sc128)
+  (let _ (sc129)
+  (let _ (sc130)
+  (let _ (sc131)
+  (let _ (write 1 (addrOf okMsg) 16)
+  (exit 0))))))))))))))
+)
