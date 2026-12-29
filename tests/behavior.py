@@ -368,6 +368,14 @@ def check_benchmark_policy() -> int:
     require_ok(proc, "compiler benchmark check-only arm")
     if output.exists():
         raise BehaviorError("check-only benchmark wrote a result record")
+    check_text = proc.stdout.decode("utf-8", "replace")
+    if (
+        "Callgrind single M=250 child total Ir" not in check_text
+        or "two-run identical" not in check_text
+    ):
+        raise BehaviorError(
+            "compiler benchmark check-only arm did not report bounded Callgrind fixture total and two-run equality"
+        )
     positive()
 
     child_asm, child_log = assembler_wrapper("compiler-child")
@@ -385,6 +393,15 @@ def check_benchmark_policy() -> int:
     if "controlled-input self-compile CLIF equals seed" not in split_text:
         raise BehaviorError(
             "compiler benchmark split-assembler check did not report controlled-input CLIF equality"
+        )
+    if (
+        "Callgrind single M=250 child total Ir" not in split_text
+        or "two-run identical" not in split_text
+        or "Callgrind single M=250 parent total Ir" not in split_text
+        or "delta" not in split_text
+    ):
+        raise BehaviorError(
+            "compiler benchmark split-assembler check did not report bounded Callgrind child and parent totals"
         )
     for wrapper, log in ((child_asm, child_log), (parent_asm, parent_log)):
         if not log.is_file() or str(wrapper) not in log.read_text(encoding="utf-8"):
@@ -414,7 +431,38 @@ def check_benchmark_policy() -> int:
     if fault.returncode == 0 or b"missing parent assembler" not in fault.stderr:
         raise BehaviorError("benchmark missing parent assembler fault was accepted")
     faults += 1
-    print("benchmark check: no-timing/no-record positive and selected-assembler/missing-input fault arms ok")
+
+    for label, tool, script in (
+        (
+            "malformed callgrind_annotate",
+            "callgrind_annotate",
+            "#!/bin/sh\nprintf 'not a callgrind annotation\\n'\nexit 0\n",
+        ),
+        (
+            "failing valgrind",
+            "valgrind",
+            "#!/bin/sh\nprintf 'valgrind stub failure\\n' >&2\nexit 1\n",
+        ),
+    ):
+        stub_dir = SCRATCH / f"benchmark-fault-path-{tool}"
+        stub_dir.mkdir(parents=True, exist_ok=True)
+        stub = stub_dir / tool
+        stub.write_text(script, encoding="utf-8")
+        stub.chmod(0o755)
+        env = os.environ.copy()
+        env["PATH"] = f"{stub_dir}:{env.get('PATH', '')}"
+        fault = run_command(command, env=env)
+        detail = fault.stderr.decode("utf-8", "replace")
+        if fault.returncode == 0 or "instrument error" not in detail:
+            raise BehaviorError(
+                f"benchmark {label} fault was accepted: {detail[:200]}"
+            )
+        faults += 1
+        print(f"benchmark fault: {label} rejected with instrument error")
+    print(
+        "benchmark check: Callgrind positive, no-timing/no-record positive, and "
+        "selected-assembler/missing-input/instrument fault arms ok"
+    )
     return faults
 
 

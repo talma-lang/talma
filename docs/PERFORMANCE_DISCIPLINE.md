@@ -37,22 +37,28 @@ outputs to equal the new frozen seed.
 The parent is named by `tier/<parent>` at the merge commit. Earlier design
 records are at `pre-cleanup:tiers/` and `pre-cleanup:archive/`.
 
-The compiler-performance gate has two views:
+The compiler-performance gate uses deterministic Callgrind guest instruction
+counts (`Ir`):
 
-- The hard controlled-input engine check compares the parent and child
-  compilers on the same fixed input: controlled-input self-compile and the six
-  fixed scaling fixtures. The child median must be at or below the parent
-  median, equality is accepted, and no margin or threshold is applied.
-- Own-source self-compile median wall time, compiler `.text` bytes, compiler
-  source bytes, CLIF bytes, and peak RSS are recorded as cost. Adding compiler
-  code is not by itself a rejection; no absolute own-source rejection and no
-  normalized compile-rate gate is applied.
+- The hard engine gate compares the parent compiler (built from the parent
+  seed) and the child compiler (built from the child seed) on seven rows:
+  controlled-input self-compile and the six fixed scaling fixtures. Each
+  compiler is copied one at a time to one normalized compiler pathname, and
+  both use identical source, include-root, and fixture path strings. The gate
+  records parent total `Ir`, child total `Ir`, absolute delta, relative percent,
+  and parent/child output sha256. The pass rule is exact integer arithmetic,
+  `delta * 1000 <= parent` (equivalently `child * 1000 <= parent * 1001`), a
+  +0.10% per-row allowance. Negative delta and equality pass.
+- Wall medians, own-source self-compile median wall time, compiler `.text`
+  bytes, compiler source bytes, CLIF bytes, and peak RSS are recorded as cost.
+  Adding compiler code is not by itself a rejection; no absolute own-source
+  rejection and no normalized compile-rate gate is applied.
 
-Workload immediate-parent ordering is unchanged. There is no timing threshold,
-no CI timing assertion, and no waiver. Compiler `.text` is the compiler object
-`.text` section size from `size -A` and excludes data, loader, and runtime.
-Own-source compiler source bytes count the selected root source file plus all
-`.talma` files recursively under the selected include root.
+Workload immediate-parent ordering is unchanged. There is no wall-time
+threshold, no CI timing assertion, and no waiver. Compiler `.text` is the
+compiler object `.text` section size from `size -A` and excludes data, loader,
+and runtime. Own-source compiler source bytes count the selected root source
+file plus all `.talma` files recursively under the selected include root.
 
 ## Maintenance record class
 
@@ -66,13 +72,13 @@ validation, the fixed-point check, and the output-parity gates. It requires one
 marked `BENCHMARKS.md` section with the `maintenance` schema, bound to the last
 ledger row. The schema records the seed and assembler identities, five-way
 output parity, Callgrind total `Ir`, and the two `sort_map` sift measurements.
-It does not require the controlled-input engine ordering check or workload
+It does not require the deterministic Callgrind `Ir` engine gate or workload
 strict ordering. The recorded `Ir` values are measurements, not acceptance
 thresholds; child `Ir` may exceed parent `Ir`.
 
-A performance row without the prefix continues through the controlled-input
-engine check, recorded own-source cost validation, and workload strict ordering
-validation even when a maintenance section is present.
+A performance row without the prefix continues through the deterministic
+Callgrind `Ir` engine gate, recorded wall and own-source cost validation, and
+workload strict ordering validation even when a maintenance section is present.
 All ledger, schema, seed, chain, fixed-point, and parity checks remain in force.
 The bounded runner is `benchmarks/maintenance/run.sh`; its protocol and flags
 are in `benchmarks/maintenance/README.md`. It is not invoked by CI and adds no
@@ -244,13 +250,24 @@ bash benchmarks/compiler/run.sh --check
 The compiler runner records controlled-input self-compile (the parent and
 child compilers compiling the selected child source and include root), the six
 fixed scaling fixtures with the same fixture path and include root for both
-compilers, and own-source cost fields: self-compile median wall time, compiler
-`.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and
-peak RSS. Check mode verifies self-compile CLIF equals the seed and fixture
-two-run CLIF equality; when `--parent-seed` is supplied it also verifies that
-the parent compiler on the selected child source and include root emits
-controlled-input self-compile CLIF equal to the seed. Check mode performs no
-timing and writes no record.
+compilers, and own-source cost fields: wall medians, compiler `.text` bytes,
+own-source compiler source bytes, own-source CLIF bytes, and peak RSS. With
+`--parent-seed` it also records `## Engine instruction counts` for the seven
+engine rows: parent total `Ir`, child total `Ir`, signed delta `Ir`, relative
+percent, and parent/child output sha256. Each compiler is copied one at a time
+to one normalized pathname under the scratch directory and run with
+`valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <compiler>`
+under a 32,000,000,000-byte `RLIMIT_AS` cap, a 120 s wall timeout, and no 60 s
+`RLIMIT_CPU` cap. Callgrind stdout must match that compiler's native output
+byte-for-byte (the child seed for controlled-input self-compile), and the
+total comes from `callgrind_annotate --threshold=100` `PROGRAM TOTALS`.
+Check mode verifies self-compile CLIF equals the seed and fixture two-run CLIF
+equality. It also runs bounded Callgrind on the smallest fixture `single
+M=250` using one normalized compiler pathname: the child compiler twice with
+identical positive `Ir` totals and native stdout equality, and with
+`--parent-seed` the parent compiler once on the same fixture path with its
+total and the parent/child delta printed. Check mode has no allowance failure
+assertion, performs no wall timing, and writes no record.
 
 A benchmark run records:
 
@@ -388,10 +405,11 @@ and documentation root; no temporary or log file belongs in the root.
 The current correctness entry points are `bash tests/check.sh`,
 `bash assembler/check-step.sh`, and `bash platform/check-platform.sh`.
 The benchmark check modes are `bash benchmarks/workloads/run.sh --check` and
-`bash benchmarks/compiler/run.sh --check`; they check output equality,
-self-compile determinism, and controlled-input CLIF equality without timing or
-writing a result record. These are correctness and reproducibility checks, not
-performance gates.
+`bash benchmarks/compiler/run.sh --check`; the compiler check mode checks
+output equality, self-compile determinism, controlled-input CLIF equality, and
+bounded Callgrind two-run child `Ir` equality on `single M=250` with its total
+printed, without wall timing or writing a result record. These are correctness
+and reproducibility checks, not performance gates.
 
 CI runs the correctness and platform jobs with their existing commands and
 timeouts. No CI job adds a quiet-machine timing assertion, a timing threshold,
@@ -412,17 +430,21 @@ session. Use the current runner with `--parent-seed`, `--parent-src`, and
 `--parent-lib` as needed, and record every trial, minimum, median, maximum,
 population variance, peak RSS, allocation counts, controlled-input and
 own-source self-compile measurements, compiler `.text` bytes, own-source
-compiler source bytes, own-source CLIF bytes, scaling outputs, caps, and
-instrument limits. Check emitted CLIF against the seed and check scaling
-outputs before timing. The hard gate is the controlled-input engine check:
-child median at or below parent median for controlled-input self-compile and
-the six fixed scaling fixtures, with equality accepted and no margin, waiver,
-timing threshold, or CI timing assertion. Own-source self-compile median wall
-time, compiler `.text` bytes, source bytes, CLIF bytes, and peak RSS are
-recorded as cost with no absolute rejection for added compiler code; no
-normalized compile-rate gate is applied. A sub-noise or positive controlled-input
-result is inconclusive or a failure under the recorded protocol, not a passing
-claim.
+compiler source bytes, own-source CLIF bytes, scaling outputs, the seven engine
+`Ir` rows, caps, and instrument limits. Check emitted CLIF against the seed and
+check scaling outputs before timing. The hard gate is the deterministic
+Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`:
+each row requires `delta * 1000 <= parent` (+0.10% allowance) with exact
+integer arithmetic using the normalized compiler pathname, parent/child output
+sha256 equality, and for controlled-input self-compile output sha256 equal to
+the child seed sha256; equality and negative delta pass. Wall medians,
+own-source self-compile median wall time, compiler `.text` bytes, source bytes,
+CLIF bytes, and peak RSS are recorded as cost with no absolute rejection for
+added compiler code; no normalized compile-rate gate is applied. Callgrind
+guest `Ir` includes process startup, Valgrind changes the execution
+environment, the result is not a wall-time, cache, or RSS measurement, and one
+Callgrind pass per input is deterministic at the same normalized pathname.
+There is no wall-time threshold, waiver, or CI timing assertion.
 
 The preserved k39 workload values are in `BENCHMARKS.md`; older compiler
 baseline documents and records are at `pre-cleanup:benchmarks/compiler/RESULTS.md`

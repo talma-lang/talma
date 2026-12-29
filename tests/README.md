@@ -13,29 +13,36 @@ current compiler and runs these sections:
   parent commit or `tier/<parent>` tag, compiler and runtime change classes,
   global changed-source ledger checks, fixed point, assertion-mutation probes,
   and bounded benchmark-path fault arms. Compiler records require the
-  controlled-input engine check on controlled-input self-compile and the six
-  fixed scaling fixtures and require recorded own-source cost fields (peak
-  RSS, source bytes, CLIF bytes, and compiler `.text` bytes); own-source
-  self-compile time has no child-versus-parent ordering assertion. Runtime
-  records validate parent/child seeds, stdlib trees, workload sources,
-  nine-trial statistics, output hashes, and changed-workload ordering. Output
-  parity covers the fixed probe and all five workloads at all three sizes with
-  Talma, C-O0, C-O2, and Rust peers.
+  deterministic Callgrind `Ir` engine gate on the seven rows of `## Engine
+  instruction counts` (controlled-input self-compile and the six fixed scaling
+  fixtures), the `engine gate instrument` and `engine allowance (percent)`
+  Conditions rows, exact integer `delta * 1000 <= parent` (+0.10%) allowance,
+  relative arithmetic, and parent/child output hash equality, with
+  controlled-input self-compile output equal to the child seed sha256. Wall
+  medians and own-source cost fields (peak RSS, source bytes, CLIF bytes, and
+  compiler `.text` bytes) are recorded as cost without child-versus-parent
+  ordering assertions. Runtime records validate parent/child seeds, stdlib
+  trees, workload sources, nine-trial statistics, output hashes, and
+  changed-workload ordering. Output parity covers the fixed probe and all five
+  workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
-  Performance outcomes without that prefix retain the controlled-input engine
-  check, recorded own-source cost validation, and workload strict ordering
-  even when a maintenance section exists.
+  Performance outcomes without that prefix retain the deterministic Callgrind
+  `Ir` engine gate, recorded wall and own-source cost validation, and workload
+  strict ordering even when a maintenance section exists.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
   `tests/fixtures/legacy/string/` and `tests/fixtures/legacy/`.
 - `tests/behavior.py`: current fixtures, module fixtures, multi-compile,
   driver failures, benchmark check mode with selected child/parent assembler
-  path checks, workload parity with a selected assembler path, and parent/child
-  workload compilation with separate stdlib roots. The old-API arms use
-  parent-only and child-only symbols and reject cross-root compilation,
-  output mismatches, and missing parent inputs.
+  path checks, bounded Callgrind fixture-total and two-run-equality positive
+  assertions (including the split-assembler `--parent-seed` path), instrument
+  fire-on-fault arms for malformed `callgrind_annotate` and failing `valgrind`,
+  workload parity with a selected assembler path, and parent/child workload
+  compilation with separate stdlib roots. The old-API arms use parent-only and
+  child-only symbols and reject cross-root compilation, output mismatches, and
+  missing parent inputs.
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`
