@@ -24,6 +24,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 - `docs/PERFORMANCE_DISCIPLINE.md`: measurement rules and parent protocol.
 - `docs/PERFORMANCE_MILESTONE.md`: targets, preserved k39 outcomes, and limits.
 - `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
+- `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
 - `docs/FINDINGS.md`: restored register and current carried-state summary.
 - `benchmarks/workloads/README.md`: workload inputs and peer definitions.
 - `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.
