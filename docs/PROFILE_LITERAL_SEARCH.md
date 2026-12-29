@@ -202,15 +202,45 @@ The extra-instructions hypothesis was falsified by a negative, constant `Ir` del
 Recorded decision: keep tier `assembler-inline-candidate2`, accept the layout sensitivity, and make no source change. T-W1 remains `semi-met`, and this record changes no performance claim.
 
 ## Vector or widened fill emission scratch experiment
-This section records a scratch-only, hypothesis-driven experiment for T-W1 `literal_search` fill emission under a bounded charter. Candidate 1, 32-byte vectorized fill, met the workload recommendation criterion and passed the scratch semantics, fixed-point, parity, and fallback probes. Candidates 2 and 3 were not attempted. No production tier, compiler source, seed, workload, gate, test, CI, `TIERS.md`, or `BENCHMARKS.md` change is made. T-W1 remains `semi-met`.
+
+This section records a scratch-only, hypothesis-driven experiment for T-W1 `literal_search` fill emission under a bounded charter.
+
+Candidate 1, 32-byte vectorized fill, met the workload recommendation criterion and passed the scratch semantics, fixed-point, parity, and fallback probes for the canonical `C=37`, `K=11` shape.
+
+Candidates 2 and 3 were not attempted. No production tier, compiler source, seed, workload, gate, test, CI, `TIERS.md`, or `BENCHMARKS.md` change is made. T-W1 remains `semi-met`.
+
 ### Decision and classification
-The experiment tested whether vectorized fill emission or widened scalar fill emission reduces deterministic Callgrind `Ir` on `literal_search` while preserving output, fixed-point, fallback, and memory behavior, and whether the compiler-engine cost fits the deterministic `+0.10%` allowance. Candidate 1 reduced `literal_search` total `Ir` at 256,000,000 bytes from `4,613,210,296` to `3,157,210,323` (`-1,455,999,973`, `-31.561535%`) and reduced `fillGo` function `Ir` from `1,536,000,010` to `80,000,037` while `scanGo` and `overlayGo` function `Ir` stayed unchanged. All seven compiler-engine rows had delta `0` and satisfied `delta * 1000 <= parent`. Wall medians were layout-sensitive across scratch variants and are inconclusive, so the recommendation rests on deterministic `Ir`.
-Recorded decision: candidate 1 qualifies to justify a separate later production-tier charter. That charter needs a production source change, seed regeneration, `clif_A == clif_B == clif_C == current/frozen.clif`, the full correctness gate, and the deterministic engine gate. No allowance waiver is needed from the recorded engine rows (`delta = 0`).
+
+The experiment tested whether vectorized fill emission or widened scalar fill emission reduces deterministic Callgrind `Ir` on `literal_search` while preserving output, fixed-point, fallback, and memory behavior, and whether the compiler-engine cost fits the deterministic `+0.10%` allowance.
+
+Candidate 1 reduced `literal_search` total `Ir` at 256,000,000 bytes from `4,613,210,296` to `3,157,210,323` (`-1,455,999,973`, `-31.561535%`). It reduced `fillGo` function `Ir` from `1,536,000,010` to `80,000,037` while `scanGo` and `overlayGo` function `Ir` stayed unchanged.
+
+All seven compiler-engine rows had delta `0` and satisfied `delta * 1000 <= parent`. Wall medians were layout-sensitive across scratch variants and are inconclusive, so the recommendation rests on deterministic `Ir`.
+
+The vector path applies only to the exact canonical three-parameter fill shape with `C=37`, `K=11` and embeds lane constants for that stride; it does not test general `C`/`K` vector fill emission.
+
+Recorded decision: candidate 1 qualifies only for that canonical-shape specialization to justify a separate later production-tier charter.
+
+That charter needs a production source change, seed regeneration, `clif_A == clif_B == clif_C == current/frozen.clif`, the full correctness gate, and the deterministic engine gate. No allowance waiver is needed from the recorded engine rows (`delta = 0`).
+
 ### Baseline and scratch setup
-Baseline verification ran before any scratch edit on `origin/main` `2ed8ee51301227470375b911944a266adb04bf67`. The working tree was clean. `TIERS.md` last row is `assembler-inline-candidate2` with parent `tw3-static-bytes`. The seed `current/frozen.clif` is 1,569,191 bytes with sha256 `18869887f7e85969e0aa8c93a94a9416b0961f845460265c2a4f44b4ef5e97ce`. Compiler source `current/src/compiler.talma` sha256 is `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`. `current/lib/cmp/emit.talma` sha256 is `8fd27d50284af00fe6c5704cde20da9d43294b57b1ac1ddec1eaa600cf445b13` with 4481 lines.
-The official parent assembler was built from `assembler/src` with `cargo build --release --locked --manifest-path assembler/Cargo.toml`: `/tmp/vector-fill-yIdWNb/assembler/target/release/talma_assembler`, 7,356,520 bytes, sha256 `5e8f2eca3da9d543488c94d0c1b26b943df4010f623e05ea0ad7902c9ff0d085`. The parent compiler was built from `current/frozen.clif` with that assembler and `cc`: `/tmp/vector-fill-yIdWNb/bin/compiler_parent`, 460,744 bytes, sha256 `bc0ce39f154f415b62f968a2515f3022b576a0e724008c27d0570afa33efd357`. Parent self-compile emitted `current/frozen.clif` byte-identically (`cmp` exit 0).
-The scratch root was `/tmp/vector-fill-yIdWNb/`, populated from `git archive origin/main`. The sibling artifact directory `/home/hakim/Projects/talma-public-artifacts-2026-12-29/` was read-only in this sandbox, so raw evidence stayed in the ephemeral scratch root and no artifact copy was made. Before coding, the scratch note recorded H1 (vector width fill reduces `fillGo` `Ir` and total `literal_search` `Ir`), H2 (widened scalar fill reduces both), and the falsifier: no deterministic `literal_search` total `Ir` reduction beyond the criterion, output or fixed-point mismatch, fallback or canary failure, other-workload CLIF change, or compiler-engine `Ir` cost above `+0.10%` without a later allowance decision.
-Host and instruments: `hakim-linux`, `Linux 7.3.8-378.current`, `AMD Ryzen 9 9950X3D 16-Core Processor`, 32 cores, `Solus 4.9 Serenity`, gcc `15.2.1 20260604`, rustc `1.99.1 (58cf8f9c3 2026-10-13)`, Python 3.14.11, `valgrind-3.28.1`, `callgrind_annotate-3.28.1`. Compile and assembler runs used a 4 GB `RLIMIT_AS` and 60 s CPU and wall caps. Native workload runs used 32 GB `RLIMIT_AS`, `RLIMIT_CPU=60`, and a 60 s wall cap. Callgrind runs used 32 GB `RLIMIT_AS` and a 120 s wall cap with no CPU cap.
+
+Baseline verification ran before any scratch edit on `origin/main` `2ed8ee51301227470375b911944a266adb04bf67`. The working tree was clean. `TIERS.md` last row is `assembler-inline-candidate2` with parent `tw3-static-bytes`.
+
+The seed `current/frozen.clif` is 1,569,191 bytes with sha256 `18869887f7e85969e0aa8c93a94a9416b0961f845460265c2a4f44b4ef5e97ce`. Compiler source `current/src/compiler.talma` sha256 is `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`. `current/lib/cmp/emit.talma` sha256 is `8fd27d50284af00fe6c5704cde20da9d43294b57b1ac1ddec1eaa600cf445b13` with 4481 lines.
+
+The official parent assembler was built from `assembler/src` with `cargo build --release --locked --manifest-path assembler/Cargo.toml`. Its path is `/tmp/vector-fill-yIdWNb/assembler/target/release/talma_assembler`, 7,356,520 bytes, sha256 `5e8f2eca3da9d543488c94d0c1b26b943df4010f623e05ea0ad7902c9ff0d085`.
+
+The parent compiler was built from `current/frozen.clif` with that assembler and `cc`: `/tmp/vector-fill-yIdWNb/bin/compiler_parent`, 460,744 bytes, sha256 `bc0ce39f154f415b62f968a2515f3022b576a0e724008c27d0570afa33efd357`. Parent self-compile emitted `current/frozen.clif` byte-identically (`cmp` exit 0).
+
+The scratch root was `/tmp/vector-fill-yIdWNb/`, populated from `git archive origin/main`. The sibling artifact directory `/home/hakim/Projects/talma-public-artifacts-2026-12-29/` was read-only in this sandbox, so raw evidence stayed in the ephemeral scratch root and no artifact copy was made.
+
+Before coding, the scratch note recorded H1 (vector width fill reduces `fillGo` `Ir` and total `literal_search` `Ir`), H2 (widened scalar fill reduces both), and the falsifier. The falsifier is no deterministic `literal_search` total `Ir` reduction beyond the criterion, output or fixed-point mismatch, fallback or canary failure, other-workload CLIF change, or compiler-engine `Ir` cost above `+0.10%` without a later allowance decision.
+
+Host and instruments: `hakim-linux`, `Linux 7.3.8-378.current`, `AMD Ryzen 9 9950X3D 16-Core Processor`, 32 cores, `Solus 4.9 Serenity`, gcc `15.2.1 20260604`, rustc `1.99.1 (58cf8f9c3 2026-10-13)`, Python 3.14.11, `valgrind-3.28.1`, `callgrind_annotate-3.28.1`.
+
+Compile and assembler runs used a 4 GB `RLIMIT_AS` and 60 s CPU and wall caps. Native workload runs used 32 GB `RLIMIT_AS`, `RLIMIT_CPU=60`, and a 60 s wall cap. Callgrind runs used 32 GB `RLIMIT_AS` and a 120 s wall cap with no CPU cap.
+
 Main commands:
 
 ```sh
@@ -227,25 +257,49 @@ talma_assembler current/frozen.clif compiler_parent.o && cc -o compiler_parent c
 compiler_parent -I current/lib -I stdlib/lib -I collections/lib -I arcs/prereqs/lib current/src/compiler.talma > parent_self.clif
 cmp parent_self.clif current/frozen.clif
 ```
+
 ### Candidate 1 emission and eligibility
-Only the scratch `current/lib/cmp/emit.talma` changed for candidate emission. The file grew from 191,723 bytes to 204,820 bytes (`+13,097`). The existing K44 fill peephole now selects a vector path only for the exact canonical three-parameter fill shape with `C=37`, `K=11`, loop condition `(icmpGe i n)`, store address `(iadd buf i)`, and the existing K44 single-consumer and self-tail-call checks. Other K44-eligible fill shapes, other strides, and non-low-byte consumer shapes keep the existing scalar emission path byte-identically.
-The vector path emits a signed guard `i >= 0`, `n >= 0`, and `n - i >= 32`, then a loop with two `i8x16` stores per iteration. The initial vector is `splat.i8x16` of `acc0 mod 256` added to the lane vector `[0, 37, 74, 111, 148, 185, 222, 3, 40, 77, 114, 151, 188, 225, 6, 43]`; the second vector adds lane step `80` (`16*37 mod 256`); each iteration advances both vectors by lane step `160` (`32*37 mod 256`). The loop exits to the existing scalar K44 fill loop for the remaining `n - i < 32` bytes. No buffer read is emitted; vector stores cover `i..i+15` and `i+16..i+31` only when `n - i >= 32`.
+
+Only the scratch `current/lib/cmp/emit.talma` changed for candidate emission. The file grew from 191,723 bytes to 204,820 bytes (`+13,097`). The existing K44 fill peephole selects a vector path only for the exact canonical three-parameter fill shape with `C=37`, `K=11`, loop condition `(icmpGe i n)`, store address `(iadd buf i)`, and the existing K44 single-consumer and self-tail-call checks.
+
+Other K44-eligible fill shapes with different strides fall back to the existing K44 scalar loop. Non-low-byte consumer shapes are K44-ineligible because two consumers read the masked byte and fall back to the existing T22 scalar emission path byte-identically.
+
+The vector path emits a signed guard `i >= 0`, `n >= 0`, and `n - i >= 32`, then a loop with two `i8x16` stores per iteration. The initial vector is `splat.i8x16` of `acc0 mod 256` added to the lane vector `[0, 37, 74, 111, 148, 185, 222, 3, 40, 77, 114, 151, 188, 225, 6, 43]`; the second vector adds lane step `80` (`16*37 mod 256`); each iteration advances both vectors by lane step `160` (`32*37 mod 256`).
+
+The loop exits to the existing scalar K44 fill loop for the remaining `n - i < 32` bytes. No buffer read is emitted; vector stores cover `i..i+15` and `i+16..i+31` only when `n - i >= 32`. The initializer and vector steps are embedded for the `C=37` stride.
+
 ### Fixed point, parity, and probes
-The scratch fixed point used the parent compiler with the scratch include roots and the scratch compiler built from `clif_A`. It produced three byte-identical files: `clif_A`, `clif_B`, and `clif_C` each 1,591,756 bytes with sha256 `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286`. The scratch compiler binary is 466,096 bytes sha256 `a203044c1b9c4d8d092cb4f75c7f6ca00c174c96f0e8e9e0a42014db46a10908`; its object `.text` is 335,439 bytes. Parent compiler object `.text` is 330,127 bytes.
-`literal_search` CLIF changed only in `fillGo`: parent sha256 `eaa370b5384af6ca62ce0b14ce04d852a6561f5a4cdab9cadf9e15e32ca26184` (24,794 bytes), candidate sha256 `1ef001900a8df5c4acb69156f4a1acfbdd6b1b02524f35a411dfaa1a286d9eda` (26,009 bytes). The other four workloads had byte-identical CLIF to the parent compiler: `dir_walk` `3a4cd41912641cff40cf59f5224a2903f8aaf73f418ececaee8c53996f92fde7`, `json_filter` `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242`, `expr_interp` `ff49251abda0fb152afbf895b30f23b3f5f55e9882b6dd0833efefcb93ea7797`, `sort_map` `d8ffd1f6662b28be4ef6318618260e1a55df0cfce6390da7262876ade849081a`.
-Parent and candidate raw stdout matched with `cmp` at 16,000,000, 64,000,000, and 256,000,000 bytes and at edge sizes 6, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 256, 257, 4095, 4096, and 4097 bytes. Output sha256 values are in the Callgrind table below. Other four workloads matched the parent binary at their largest sizes with output sha256 `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` (`dir_walk`), `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` (`json_filter`), `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` (`expr_interp`), and `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` (`sort_map`).
+
+The scratch fixed point used the parent compiler with the scratch include roots and the scratch compiler built from `clif_A`. It produced three byte-identical files: `clif_A`, `clif_B`, and `clif_C` each 1,591,756 bytes with sha256 `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286`.
+
+The scratch compiler binary is 466,096 bytes sha256 `a203044c1b9c4d8d092cb4f75c7f6ca00c174c96f0e8e9e0a42014db46a10908`; its object `.text` is 335,439 bytes. Parent compiler object `.text` is 330,127 bytes.
+
+`literal_search` CLIF changed only in `fillGo`: parent sha256 `eaa370b5384af6ca62ce0b14ce04d852a6561f5a4cdab9cadf9e15e32ca26184` (24,794 bytes), candidate sha256 `1ef001900a8df5c4acb69156f4a1acfbdd6b1b02524f35a411dfaa1a286d9eda` (26,009 bytes).
+
+The other four workloads had byte-identical CLIF to the parent compiler: `dir_walk` `3a4cd41912641cff40cf59f5224a2903f8aaf73f418ececaee8c53996f92fde7`, `json_filter` `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242`, `expr_interp` `ff49251abda0fb152afbf895b30f23b3f5f55e9882b6dd0833efefcb93ea7797`, `sort_map` `d8ffd1f6662b28be4ef6318618260e1a55df0cfce6390da7262876ade849081a`.
+
+Parent and candidate raw stdout matched with `cmp` at 16,000,000, 64,000,000, and 256,000,000 bytes and at edge sizes 6, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 256, 257, 4095, 4096, and 4097 bytes. Output sha256 values are in the Callgrind table below.
+
+Other four workloads matched the parent binary at their largest sizes. Their output sha256 values are `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` (`dir_walk`), `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` (`json_filter`), `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` (`expr_interp`), and `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` (`sort_map`).
+
 Scratch probes:
 
 | probe | CLIF result | run result |
 |---|---|---|
+
 | `probe_canary` (27 cases: edge sizes, nonzero entry indices 3 and 5, unaligned `buf = base + 1`, canary bytes at `buf - 1` and `buf + n .. buf + n + 15`, internal exit 3 on canary change) | candidate differs in `fillGo` with 11 `i8x16` occurrences; parent has 0 | parent and candidate exit 0, stdout sha256 `fa038e0b4b4bf7dccb229684038ea919e4282f208f3f6e525cd8d7c55058dad1` for both |
-| `probe_fallback_stride` (`C=5`, `K=7`, K44-eligible, vector-ineligible) | byte-identical CLIF, sha256 `29f71186bdfaac47ac89e434311383b55b8ec4559c4a0293b353bf2052c1f24d` | parent and candidate stdout match byte-for-byte; scalar K44 fallback path |
-| `probe_nonlow` (extra non-low-byte `storeI64` consumer of the masked byte) | byte-identical CLIF, sha256 `5c935e4dab516046977d0d8560e82907a02cddb79f54a5a1b5cf07ae5cc7e396` | parent and candidate stdout match byte-for-byte |
+
+| `probe_fallback_stride` (`C=5`, `K=7`, K44-eligible, vector-ineligible) | byte-identical CLIF, sha256 `29f71186bdfaac47ac89e434311383b55b8ec4559c4a0293b353bf2052c1f24d` | parent and candidate stdout match byte-for-byte; falls back to the existing K44 scalar loop |
+
+| `probe_nonlow` (extra non-low-byte `storeI64` consumer of the masked byte) | byte-identical CLIF, sha256 `5c935e4dab516046977d0d8560e82907a02cddb79f54a5a1b5cf07ae5cc7e396` | parent and candidate stdout match byte-for-byte; K44-ineligible, falls back to the existing T22 scalar emission path |
+
 ### Disassembly, symbols, and sizes
+
 Parent and candidate `literal_search` object and executable records:
 
 | item | parent | candidate 1 |
 |---|---:|---:|
+
 | `fillGo` object offset | `0x230` | `0x230` |
 | `fillGo` linked address | `0x1360` | `0x1360` |
 | `scanGo` object offset | `0x337` | `0x413` |
@@ -257,11 +311,18 @@ Parent and candidate `literal_search` object and executable records:
 | `size` executable `text` bytes | 4,615 | 4,839 |
 | object file bytes | 6,384 | 6,556 |
 | executable file bytes | 19,624 | 19,624 |
-`fillGo` has 14 instructions through `ret` (52 bytes) in the parent and 47 instructions through `ret` (182 bytes) in the candidate; the candidate symbol is 272 bytes including embedded vector constants. The candidate `fillGo` disassembly shows the scalar guard, vector initialization, the loop at linked `0x13d4` with two `vmovdqu` stores and two `vpaddb` steps per 32 bytes, and the scalar tail at `0x13ef` with one byte `mov` and scalar accumulator update. The reviewer read the emitted CLIF and disassembly and found no buffer read and no store beyond `buf + n - 1`. `scanGo` has 54 instructions and 233 instruction bytes through `ret`; those instruction bytes are byte-identical between parent and candidate, with the candidate followed by two zero alignment bytes before the next linked symbol. `overlayGo` is byte-identical (66 bytes).
+
+`fillGo` has 14 instructions through `ret` (52 bytes) in the parent and 47 instructions through `ret` (182 bytes) in the candidate; the candidate symbol is 272 bytes including embedded vector constants. The candidate `fillGo` disassembly shows the scalar guard, vector initialization, the loop at linked `0x13d4` with two `vmovdqu` stores and two `vpaddb` steps per 32 bytes, and the scalar tail at `0x13ef` with one byte `mov` and scalar accumulator update.
+
+The reviewer read the emitted CLIF and disassembly and found no buffer read and no store beyond `buf + n - 1`. `scanGo` has 54 instructions and 233 instruction bytes through `ret`; those instruction bytes are byte-identical between parent and candidate, with the candidate followed by two zero alignment bytes before the next linked symbol. `overlayGo` is byte-identical (66 bytes).
+
 ### Deterministic Callgrind Ir
+
 Each row copied one executable to `/tmp/vector-fill-yIdWNb/normalized/workload` and ran `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <normalized> <args>` with `RLIMIT_AS=32000000000` and a 120 s wall cap. Callgrind stdout matched native stdout byte-for-byte for every row and side; parent and candidate stdout matched. Totals came from `callgrind_annotate --threshold=100` `PROGRAM TOTALS`.
+
 | workload | size | parent total Ir | candidate total Ir | delta Ir | relative | output sha256 |
 |---|---:|---:|---:|---:|---:|---|
+
 | `literal_search` | 16000000 | 288,464,155 | 197,464,182 | -90,999,973 | -31.546371% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
 | `literal_search` | 64000000 | 1,153,413,380 | 789,413,407 | -363,999,973 | -31.558501% | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` |
 | `literal_search` | 256000000 | 4,613,210,296 | 3,157,210,323 | -1,455,999,973 | -31.561535% | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` |
@@ -275,26 +336,39 @@ The 256,000,000 `literal_search` repeat produced identical totals on each side. 
 
 | size | `fillGo` parent / candidate | `scanGo` parent / candidate | `overlayGo` parent / candidate |
 |---:|---:|---:|---:|
+
 | 16000000 | 96,000,010 / 5,000,037 | 192,273,403 / 192,273,403 | 42,986 / 42,986 |
 | 64000000 | 384,000,010 / 20,000,037 | 769,093,699 / 769,093,699 | 171,884 / 171,884 |
 | 256000000 | 1,536,000,010 / 80,000,037 | 3,076,374,949 / 3,076,374,949 | 687,509 / 687,509 |
 
 ### Compiler engine Ir and recorded cost
-Engine rows used one normalized compiler path `/tmp/vector-fill-yIdWNb/normalized/compiler`, one include-root string `-I /tmp/vector-fill-yIdWNb/current/lib`, and identical fixture paths under `/tmp/vector-fill-yIdWNb/engine_fixtures/`. Both compilers compiled the modified scratch source for controlled-input self-compile, and the fixtures had the same path and include-root strings for both sides. The controlled-input repeat matched exactly on both sides. Every row satisfies exact integer `delta * 1000 <= parent` (`+0.10%`).
+
+Engine rows used one normalized compiler path `/tmp/vector-fill-yIdWNb/normalized/compiler`, one include-root string `-I /tmp/vector-fill-yIdWNb/current/lib`, and identical fixture paths under `/tmp/vector-fill-yIdWNb/engine_fixtures/`. Both compilers compiled the modified scratch source for controlled-input self-compile, and the fixtures had the same path and include-root strings for both sides.
+
+The controlled-input repeat matched exactly on both sides. Every row satisfies exact integer `delta * 1000 <= parent` (`+0.10%`).
+
 | measurement | parent total Ir | child total Ir | delta Ir | relative | parent output sha256 | child output sha256 |
 |---|---:|---:|---:|---:|---|---|
+
 | controlled-input self-compile | 3,590,701,964 | 3,590,701,964 | 0 | +0.0000% | `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286` | `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286` |
+
 | single M=250 | 86,481,190 | 86,481,190 | 0 | +0.0000% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
+
 | single M=500 | 243,879,517 | 243,879,517 | 0 | +0.0000% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
+
 | single M=1000 | 796,850,121 | 796,850,121 | 0 | +0.0000% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
+
 | modules K=10 per=25 | 79,895,832 | 79,895,832 | 0 | +0.0000% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
+
 | modules K=20 per=25 | 183,457,814 | 183,457,814 | 0 | +0.0000% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
+
 | modules K=40 per=25 | 526,529,363 | 526,529,363 | 0 | +0.0000% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
 
 Recorded cost fields:
 
 | field | parent | child |
 |---|---:|---:|
+
 | compiler `.text` bytes | 330,127 | 335,439 |
 | compiler executable bytes | 460,744 | 466,096 |
 | own-source compiler source bytes | 789,500 | 802,597 |
@@ -304,48 +378,108 @@ Recorded cost fields:
 | controlled-input wall median (s) | 0.264215 | 0.264708 |
 | controlled-input wall population variance (s^2) | 5.54e-04 | 4.33e-04 |
 
-Compiler controlled-input wall timing passed the quiet check before start with load average `1.45 2.79 2.49` and no process above 5% CPU. Trials: parent `0.264265, 0.214268, 0.264215, 0.264373, 0.214200, 0.264187, 0.264317, 0.264296, 0.214589`; child `0.264767, 0.264723, 0.264762, 0.214625, 0.264708, 0.264654, 0.264666, 0.264766, 0.214690`. Wall is recorded cost only and has no threshold.
+Compiler controlled-input wall timing passed the quiet check before start with load average `1.45 2.79 2.49` and no process above 5% CPU. Wall is recorded cost only and has no threshold.
+
+Parent trials were `0.264265, 0.214268, 0.264215, 0.264373, 0.214200, 0.264187, 0.264317, 0.264296, 0.214589` seconds. Child trials were `0.264767, 0.264723, 0.264762, 0.214625, 0.264708, 0.264654, 0.264666, 0.264766, 0.214690` seconds.
+
 ### Layout-controlled wall cost
-The wall comparison used one warm-up and N=9 timed process lifecycles per variant and size with `python3 time.perf_counter`, 32 GB `RLIMIT_AS`, `RLIMIT_CPU=60`, and a 60 s wall cap. The quiet check passed before start and at each size: load average was `2.39 3.12 2.58` at start and 16M, `2.39 3.12 2.58` at 64M, and `2.28 3.09 2.57` at 256M, with no non-self process above 5% CPU. Every variant produced byte-identical output to the parent at all three sizes. Padding functions were inserted immediately before `fillGo` in scratch workload sources. The candidate `fillGo` growth is +220 bytes relative to parent `scanGo`, so padding-before-`fillGo` shifts can only move `scanGo` upward from `0x1543` and cannot reach parent `0x1467`; `pad_parent_scan` therefore uses the layout policy function-order permutation mechanism (moving `matchAt` and `scanGo` before `fillGo`) plus a 263-byte `padZ` function to place `scanGo` at parent `0x1467`. This is a recorded deviation from the pure padding-before-`fillGo` form.
+
+The wall comparison used one warm-up and N=9 timed process lifecycles per variant and size with `python3 time.perf_counter`, 32 GB `RLIMIT_AS`, `RLIMIT_CPU=60`, and a 60 s wall cap. The quiet check passed before start and at each size, with no non-self process above 5% CPU. Load average was `2.39 3.12 2.58` at start and 16M, `2.39 3.12 2.58` at 64M, and `2.28 3.09 2.57` at 256M.
+
+Every variant produced byte-identical output to the parent at all three sizes. Padding functions were inserted immediately before `fillGo` in scratch workload sources.
+
+Candidate `fillGo` growth shifts `scanGo` by +220 bytes (object `0x337` to `0x413`; linked `0x1467` to `0x1543`). Padding-before-`fillGo` shifts can only move `scanGo` upward from `0x1543` and cannot reach parent `0x1467`.
+
+`pad_parent_scan` therefore uses the layout policy function-order permutation mechanism (moving `matchAt` and `scanGo` before `fillGo`) plus a 263-byte `padZ` function to place `scanGo` at parent `0x1467`. This is a recorded deviation from the pure padding-before-`fillGo` form.
+
 Variant identities and symbol records:
 
 | variant | padding symbols (linked) | `fillGo` linked | `scanGo` linked | object `.text` | executable `.text` | hot shift from `c1_base` |
 |---|---|---:|---:|---:|---:|---|
+
 | `parent` | none | `0x1360` | `0x1467` | 3131 | 3371 | none |
+
 | `c1_base` | none | `0x1360` | `0x1543` | 3355 | 3595 | baseline |
+
 | `pad16` | pad160 0x1360 | `0x1370` | `0x1553` | 3371 | 3611 | +16 |
+
 | `pad64` | pad640..pad643 0x1360, 0x136d, 0x137a, 0x1387 | `0x13a0` | `0x1583` | 3419 | 3659 | +64 |
+
 | `pad160` | pad1600..pad1609 0x1360, 0x136d, 0x137a, 0x1387, 0x1394, 0x13a1, 0x13b1, 0x13c1, 0x13d1, 0x13e1 | `0x1400` | `0x15e3` | 3515 | 3755 | +160 |
+
 | `pad_parent_scan` | padZ 0x1360; matchAt 0x13d6; order permutation | `0x1550` | `0x1467` | 3475 | 3715 | scanGo at parent address |
 
 Wall medians and full trials (seconds):
 
 | size | variant | timed trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---:|---|---|---:|---:|---:|---:|
+
 | 16,000,000 | `parent` | 0.016058, 0.015980, 0.015956, 0.015947, 0.015829, 0.015919, 0.015987, 0.015874, 0.015887 | 0.015829 | 0.015947 | 0.016058 | 4.212e-09 |
+
 | 16,000,000 | `c1_base` | 0.007837, 0.007864, 0.007828, 0.007809, 0.007761, 0.007767, 0.007770, 0.007862, 0.007711 | 0.007711 | 0.007809 | 0.007864 | 2.400e-09 |
+
 | 16,000,000 | `pad16` | 0.015994, 0.015919, 0.015899, 0.015851, 0.015888, 0.015878, 0.015879, 0.015897, 0.015909 | 0.015851 | 0.015897 | 0.015994 | 1.415e-09 |
+
 | 16,000,000 | `pad64` | 0.007844, 0.007828, 0.007845, 0.007811, 0.007753, 0.007735, 0.007844, 0.007734, 0.007817 | 0.007734 | 0.007817 | 0.007845 | 1.985e-09 |
+
 | 16,000,000 | `pad160` | 0.015961, 0.015911, 0.015886, 0.015814, 0.015759, 0.015772, 0.015776, 0.015838, 0.015767 | 0.015759 | 0.015814 | 0.015961 | 4.716e-09 |
+
 | 16,000,000 | `pad_parent_scan` | 0.015749, 0.015854, 0.015768, 0.015897, 0.015914, 0.015929, 0.016074, 0.016040, 0.015930 | 0.015749 | 0.015914 | 0.016074 | 1.043e-08 |
+
 | 64,000,000 | `parent` | 0.065061, 0.064671, 0.064599, 0.064720, 0.064684, 0.064433, 0.064726, 0.064749, 0.064539 | 0.064433 | 0.064684 | 0.065061 | 2.675e-08 |
+
 | 64,000,000 | `c1_base` | 0.032251, 0.032003, 0.032036, 0.032009, 0.032224, 0.032142, 0.032102, 0.032121, 0.032092 | 0.032003 | 0.032102 | 0.032251 | 6.836e-09 |
+
 | 64,000,000 | `pad16` | 0.031996, 0.032110, 0.032137, 0.032045, 0.032105, 0.032055, 0.032102, 0.032014, 0.031975 | 0.031975 | 0.032055 | 0.032137 | 2.878e-09 |
+
 | 64,000,000 | `pad64` | 0.032082, 0.032154, 0.032047, 0.032102, 0.032049, 0.032133, 0.032107, 0.032107, 0.031973 | 0.031973 | 0.032102 | 0.032154 | 2.622e-09 |
+
 | 64,000,000 | `pad160` | 0.064300, 0.064464, 0.032259, 0.064620, 0.065071, 0.064678, 0.032581, 0.031975, 0.064074 | 0.031975 | 0.064300 | 0.065071 | 2.314e-04 |
+
 | 64,000,000 | `pad_parent_scan` | 0.031960, 0.032019, 0.031971, 0.031995, 0.032093, 0.032188, 0.032031, 0.032007, 0.031950 | 0.031950 | 0.032007 | 0.032188 | 5.027e-09 |
+
 | 256,000,000 | `parent` | 0.164568, 0.164693, 0.214694, 0.164339, 0.164311, 0.164552, 0.164631, 0.164485, 0.164769 | 0.164311 | 0.164568 | 0.214694 | 2.484e-04 |
+
 | 256,000,000 | `c1_base` | 0.114597, 0.114590, 0.114564, 0.114661, 0.114960, 0.114428, 0.114563, 0.114844, 0.114529 | 0.114428 | 0.114590 | 0.114960 | 2.419e-08 |
+
 | 256,000,000 | `pad16` | 0.164823, 0.164803, 0.164900, 0.165078, 0.164844, 0.164388, 0.164951, 0.165380, 0.164880 | 0.164388 | 0.164880 | 0.165380 | 6.060e-08 |
+
 | 256,000,000 | `pad64` | 0.114594, 0.114620, 0.114724, 0.114980, 0.115071, 0.114725, 0.114642, 0.114721, 0.115140 | 0.114594 | 0.114724 | 0.115140 | 3.765e-08 |
+
 | 256,000,000 | `pad160` | 0.165331, 0.164860, 0.164746, 0.165108, 0.165144, 0.164848, 0.165127, 0.164908, 0.165080 | 0.164746 | 0.165080 | 0.165331 | 3.085e-08 |
+
 | 256,000,000 | `pad_parent_scan` | 0.165195, 0.165027, 0.164873, 0.164822, 0.164810, 0.165071, 0.164875, 0.164920, 0.164857 | 0.164810 | 0.164875 | 0.165195 | 1.517e-08 |
 
-At 16,000,000 bytes, `c1_base` and `pad64` median `0.007809`/`0.007817` against parent `0.015947`, while `pad16`, `pad160`, and `pad_parent_scan` median `0.015897`, `0.015814`, and `0.015914`. At 64,000,000 bytes, four variants median about `0.0320` against parent `0.064684`, while `pad160` is bimodal with median `0.064300` and trials spanning `0.031975` to `0.065071`. At 256,000,000 bytes, `c1_base` and `pad64` median `0.114590`/`0.114724` against parent `0.164568`, while `pad16`, `pad160`, and `pad_parent_scan` median `0.164880`, `0.165080`, and `0.164875`. The direction across layout variants is inconsistent, so the wall gain is inconclusive and the recommendation relies on deterministic `Ir`.
+At 16,000,000 bytes, `c1_base` and `pad64` median `0.007809`/`0.007817` against parent `0.015947`. At that size `pad16`, `pad160`, and `pad_parent_scan` median `0.015897`, `0.015814`, and `0.015914`.
+
+At 64,000,000 bytes, four variants median about `0.0320` against parent `0.064684`. `pad160` is bimodal with median `0.064300` and trials spanning `0.031975` to `0.065071`.
+
+At 256,000,000 bytes, `c1_base` and `pad64` median `0.114590`/`0.114724` against parent `0.164568`. At that size `pad16`, `pad160`, and `pad_parent_scan` median `0.164880`, `0.165080`, and `0.164875`.
+
+The direction across layout variants is inconsistent, so the wall gain is inconclusive and the recommendation relies on deterministic `Ir`.
+
 ### C peer control
-`benchmarks/workloads/literal_search/literal_search.c` was built unchanged with `gcc -O2` and `gcc -O2 -fno-tree-vectorize`. Both peers matched parent stdout at all three sizes. In the same quiet session (load average `2.18 3.05 2.56`, no process above 5% CPU), the 256,000,000-byte medians were `0.114626` (`gcc -O2`, population variance `2.67e-08`) and `0.114423` (`gcc -O2 -fno-tree-vectorize`, population variance `1.60e-08`). `gcc -O2` contains SSE vector instructions in the disassembly and the no-vectorize build does not. The recorded difference is `+0.18%` for `-O2` in this session, so the cited ~19% C vectorization effect did not reproduce here; this is recorded cost only and no C source or flag changed.
+
+`benchmarks/workloads/literal_search/literal_search.c` was built unchanged with `gcc -O2` and `gcc -O2 -fno-tree-vectorize`. Both peers matched parent stdout at all three sizes.
+
+In the same quiet session (load average `2.18 3.05 2.56`, no process above 5% CPU), the 256,000,000-byte medians were `0.114626` (`gcc -O2`, population variance `2.67e-08`) and `0.114423` (`gcc -O2 -fno-tree-vectorize`, population variance `1.60e-08`). `gcc -O2` contains SSE vector instructions in the disassembly and the no-vectorize build does not.
+
+The recorded difference is `+0.18%` for `-O2` in this session, so the cited ~19% C vectorization effect did not reproduce here. This is recorded cost only and no C source or flag changed.
+
 ### Hypothesis outcomes, deviations, and limits
-H1 is supported under the recorded conditions: candidate 1 reduced `fillGo` `Ir` by 94.79% at 256,000,000 bytes and total `literal_search` `Ir` by 31.56%, with unchanged `scanGo` and `overlayGo` `Ir`, byte-identical output, `clif_A == clif_B == clif_C`, other-workload CLIF identity, and passing canary and fallback probes. The falsifier did not fire. H2 was not tested because candidate 1 met the criterion first; no claim is made for widened scalar fill. Candidate 2 (16-byte vector) and candidate 3 (widened scalar) were not attempted.
+
+H1 is supported under the recorded conditions: candidate 1 reduced `fillGo` `Ir` by 94.79% at 256,000,000 bytes and total `literal_search` `Ir` by 31.56%. It kept `scanGo` and `overlayGo` `Ir` unchanged, preserved byte-identical output, satisfied `clif_A == clif_B == clif_C`, kept other-workload CLIF identity, and passed the canary and fallback probes. The falsifier did not fire.
+
+H2 was not tested because candidate 1 met the criterion first; no claim is made for widened scalar fill. Candidate 2 (16-byte vector) and candidate 3 (widened scalar) were not attempted.
+
 The falsifier for the candidate claim is any failure of output parity, fixed point, other-workload CLIF identity, canary or fallback probes, memory safety, or the `+0.10%` engine allowance. None of those conditions occurred in the recorded rows. Wall evidence remains inconclusive across layout variants because the direction varies with linked symbol addresses; wall is recorded cost only and does not support a wall claim.
-Instrument limits: Callgrind `Ir` is dynamic guest instruction count under Valgrind; it includes process startup and is not wall time, cycles, cache behavior, or RSS. The 256,000,000-byte `literal_search` repeat is deterministic at the recorded normalized path; the other workload totals depend on the session path string and are compared only within the session. Wall time includes process start and host scheduling; no timing threshold or CI assertion applies. The layout variants are scratch builds and are not tier inputs. Compiler `.text` excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source plus all `.talma` files under the selected include root. The artifact directory was read-only, so raw evidence is ephemeral under `/tmp/vector-fill-yIdWNb/`; the record stands on the recorded numbers, commands, and conditions.
-No STOP-and-surface condition fired. A later production-tier charter needs the candidate emission in the production emitter, seed regeneration, `clif_A == clif_B == clif_C == current/frozen.clif`, the full `bash tests/check.sh` gate, the immediate-parent workload record, and the deterministic engine gate. No allowance decision is needed for the recorded seven rows.
+
+The recorded candidate is a canonical `C=37`, `K=11` specialization with embedded lane constants. General `C`/`K` vector fill emission remains untested, and this record does not claim qualification for general fill emission.
+
+Instrument limits: Callgrind `Ir` is dynamic guest instruction count under Valgrind; it includes process startup and is not wall time, cycles, cache behavior, or RSS. The 256,000,000-byte `literal_search` repeat is deterministic at the recorded normalized path; the other workload totals depend on the session path string and are compared only within the session.
+
+Wall time includes process start and host scheduling; no timing threshold or CI assertion applies. The layout variants are scratch builds and are not tier inputs. Compiler `.text` excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source plus all `.talma` files under the selected include root.
+
+The artifact directory was read-only, so raw evidence is ephemeral under `/tmp/vector-fill-yIdWNb/`; the record stands on the recorded numbers, commands, and conditions.
+
+No STOP-and-surface condition fired. A later production-tier charter needs the candidate emission in the production emitter, seed regeneration, `clif_A == clif_B == clif_C == current/frozen.clif`, the full `bash tests/check.sh` gate, the immediate-parent workload record, and the deterministic engine gate. It must also decide whether to generalize the initializer and vector step to arbitrary `C`/`K` or record a canonical-shape specialization. No allowance decision is needed for the recorded seven rows.
