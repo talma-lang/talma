@@ -8,10 +8,10 @@ This file is the authoritative external toolchain contract required by
 consumes the Talma toolchain at pinned commit
 `598a9666c9381cdff89692deeccda174c8f54944`.
 
-A later Talma commit whose `docs/` changes leave the toolchain file hashes in
-"Pinned toolchain identity" unchanged still matches the pinned toolchain
-inputs. The commit identifier names the recorded baseline; the hashes identify
-the toolchain inputs.
+Any later Talma commit whose changes leave the five pinned toolchain file
+hashes and the seed in "Pinned toolchain identity" unchanged remains valid
+toolchain input. The commit identifier names the recorded baseline; the hashes
+and seed identify the toolchain inputs.
 
 ## Pinned toolchain identity
 
@@ -79,9 +79,10 @@ verifies the five file hashes and the seed size recorded in "Pinned toolchain
 identity", then invokes
 `bash talma_build.sh --target linux-glibc-x86_64 <root.talma> -o <output>`.
 The hash verification does not require `TALMA_ROOT` `HEAD` to equal
-`598a9666c9381cdff89692deeccda174c8f54944`, so a descendant commit with
-unchanged toolchain file hashes remains valid. `tadu` copies no Talma source
-and adds no compiler, library, or platform source to either repository.
+`598a9666c9381cdff89692deeccda174c8f54944`, so any later Talma commit whose
+changes leave the five pinned toolchain file hashes and the seed unchanged
+remains valid toolchain input. `tadu` copies no Talma source and adds no
+compiler, library, or platform source to either repository.
 
 ## Deterministic output contract for the first functional slice
 
@@ -135,6 +136,29 @@ The first functional slice is increment 2. It is not implemented in increment
   where needed; interposer counts are recorded for child and parent where
   measured, and a nonzero count is recorded, not hidden. No timing threshold
   or CI timing assertion applies to the `dir_agg` record.
+
+## Increment 4 raw directory iteration contract
+
+- Talma main commit `3cf3d4db97b68256a3b8cfca5becf68e4865ad9e` adds
+  `stdlib/lib/std/dirraw.talma`; `tadu` consumes that module, which provides
+  `dirOpenRaw`, `dirNextIntoRaw`, and `dirCloseRaw`.
+- The summary walk (`tadu <root>`) and the listing walk (`tadu -d <root>`) both
+  use `dirOpenRaw`, `dirNextIntoRaw`, and `dirCloseRaw`. `tadu` removes the
+  `std/dir` import. Output bytes, bytewise path sorting, error lines, exit
+  statuses, the 4095-byte path limit, the depth guard 16, `statPathInto`, and
+  static buffers are unchanged from increment 3.
+- The immediate parent `tadu` commit for increment 4 is
+  `f7ca4052755609bd47ff18e3e89e14591548b629`. The increment 2/3 falsified
+  40-malloc `dir_scan` result stays historical at that parent commit and is not
+  relabeled.
+- Increment 4 `dir_scan` interposer result: the expected child summary
+  interposer counts are `0/0/0/0` (malloc/free/live/requested bytes) if the raw
+  walk path holds. A nonzero child summary count is recorded as a falsifying
+  result and is not hidden.
+- `dir_agg` still records nonzero `Buffer` and `Array` allocations for the
+  listing walk; its interposer malloc/free/live/requested counts are recorded for
+  child and parent separately, and a nonzero count is recorded, not hidden.
+- No timing threshold or CI timing assertion applies to the increment 4 record.
 
 ## Peers and parity protocol
 
