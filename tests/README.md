@@ -28,20 +28,31 @@ current compiler and runs these sections:
   static-bytes arms check `json_filter` specialization marker counts (parent
   0/0, child 7/7 when the parent predates static-bytes; parent/child CLIF is
   byte-identical with 7/7 markers when the parent already has static-bytes),
-  child-emitted CLIF byte identity for the other four workloads, and
+  shape markers for the other four workloads, and
   `check_static_bytes_fixtures` for specialized, fallback, external-link,
   lambda, and trap fixtures under `tests/fixtures/tw3/`.
+  The parent/child workload CLIF transition helper splits CLIF into the
+  preamble and ordered function blocks, requires identical preamble and
+  function names, requires exactly one `appNum` per side, requires every
+  non-`appNum` block to be byte-identical, requires the parent `appNum` to be
+  the generic helper-call form and the child `appNum` to be the fused form with
+  no helper calls, and rejects any difference outside `appNum` or an unfused
+  child. It applies to all five workloads in addition to the vector, raw
+  directory, and static-bytes marker checks, with positive and fire-on-fault
+  arms for non-`appNum` differences and an unfused child.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
   `Ir` engine gate, recorded wall and own-source cost validation, and workload
   strict ordering even when a maintenance section exists. For `literal_search`
-  the parent/child CLIF identity check permits a difference only when the child
-  CLIF carries the canonical vector fill ops (`store.i8x16` 2, `vconst.i8x16`
-  3, `splat.i8x16` 1, `iadd.i8x16` 4) and the canonical lane constants, and
-  accepts equal parent/child CLIF only when both carry those ops and lanes,
-  with fire-on-fault arms rejecting missing or wrong vector CLIF expectations
-  and unexpected parent vector ops.
+  the parent/child CLIF check requires both sides to carry the canonical vector
+  fill ops (`store.i8x16` 2, `vconst.i8x16` 3, `splat.i8x16` 1, `iadd.i8x16` 4)
+  and the canonical `C=37` lane constants, and accepts a parent/child
+  difference only when the `appNum` transition rules hold; equal parent/child
+  CLIF is accepted only for the compatibility arm when both carry those ops
+  and lanes. Fire-on-fault arms reject missing or wrong vector CLIF
+  expectations, unexpected parent vector ops, non-`appNum` differences, and an
+  unfused child.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
@@ -69,7 +80,17 @@ current compiler and runs these sections:
   scalar K44 and T22 fallback CLIF checks, fire-on-fault compiler mutants for
   guard, lane, step, tail, offset, ineligible-shape, and non-low-byte consumer
   enforcement, heap interposer balance, and Valgrind cleanliness; 7 positive
-  and 7 fault arms). Fixtures
+  and 7 fault arms), `range-check` (target-gated range-check lowering on
+  matching and fallback fixtures), and `h2-digit-fuse` (appNum decimal-format
+  fusion: edge values including `256000000` and INT64 bounds with a 64-byte
+  `0x5A` canary, fallback fixture with non-matching `digGo`, ten `tw3`
+  provenance fixtures, null and page-end trap probes, fixed-probe CLIF and
+  output parity, five-workload CLIF `appNum`-only differences and output parity
+  at all three sizes, Valgrind arms for `json_filter` 100000, edge, and
+  fallback, identical parent/child `layout` `talmaStrCopy` definite-lost leak
+  status, and compiler fire-on-fault mutations for the `i == at` guard,
+  fallback validation bypass, and digit lane; fixtures under
+  `tests/fixtures/h2-digit-fuse/`). Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,

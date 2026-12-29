@@ -4373,6 +4373,357 @@
                                   (cwcReturn cwR c0))))))))))))))))))
 
 
+; --- K49a: fused appNum decimal-format specialization ---------------------
+;
+; Recognize the appNum-shaped wrapper:
+;
+;   (defn <self> ((p ptr) (at i64) (n i64)) i64
+;     (if (icmpEq n 0)
+;         (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+;         (let e (digGo n p at)
+;           (let _ (revRange p at (isub e 1))
+;             e))))
+;
+; where the two callees are local defns whose bodies match the K49 digit and
+; reverse-loop recognizers. The fused emission has the same digit stores and
+; swap sequence/order as the two callee loops, with the calls and child frames
+; removed. Any other shape, or a callee whose body does not match, falls back
+; to the existing T22/generic emission unchanged.
+
+(defn k49aFindDefn ((defns i64) (np i64) (nl i64) (i i64)) i64
+  (if (icmpEq i (listLen defns))
+      0
+      (let d (listGet defns i)
+        (if (sliceEq (defnEntryNp d) (defnEntryNl d) np nl)
+            d
+            (k49aFindDefn defns np nl (iadd i 1))))))
+
+(defn k49aCheckDig ((unit i64) (np i64) (nl i64)) i64
+  (let de (k49aFindDefn (programDefns unit) np nl 0)
+    (if (icmpEq de 0)
+        0
+        (if (icmpEq (defnEntryTakesClosure de) 1)
+            0
+            (let fe (fnFind (programFns unit) np nl)
+              (if (icmpEq fe 0)
+                  0
+                  (let ps (fnSigParams (fnEntrySig fe))
+                    (if (icmpEq (listLen ps) 3)
+                        (if (icmpEq (defnEntrySelfNp de) 0)
+                            (k49dDigitLoopInfo (defnEntryBody de) ps 3 np nl)
+                            0)
+                        0))))))))
+
+(defn k49aCheckRev ((unit i64) (np i64) (nl i64)) i64
+  (let de (k49aFindDefn (programDefns unit) np nl 0)
+    (if (icmpEq de 0)
+        0
+        (if (icmpEq (defnEntryTakesClosure de) 1)
+            0
+            (let fe (fnFind (programFns unit) np nl)
+              (if (icmpEq fe 0)
+                  0
+                  (let ps (fnSigParams (fnEntrySig fe))
+                    (if (icmpEq (listLen ps) 3)
+                        (if (icmpEq (defnEntrySelfNp de) 0)
+                            (k49rRevLoopInfo (defnEntryBody de) ps 3 np nl)
+                            0)
+                        0))))))))
+
+(defn k49aNameNot4 ((np i64) (nl i64)
+                     (pnp i64) (pnl i64)
+                     (atnp i64) (atnl i64)
+                     (nnp i64) (nnl i64)
+                     (enp i64) (enl i64)) i64
+  (if (icmpEq (k49dNameNotParams np nl pnp pnl atnp atnl nnp nnl) 1)
+      (if (sliceEq np nl enp enl) 0 1)
+      0))
+
+(defn k49aStoreZeroOk ((t i64) (pnp i64) (pnl i64)
+                        (atnp i64) (atnl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI8)) (icmpEq n 2))
+          (if (iand (icmpEq (k49dIsLitVal (loadI64 args) 48) 1)
+                    (icmpEq (k49dPairVarsOk (loadI64 (iadd args 8))
+                                              pnp pnl atnp atnl) 1))
+              1
+              0)
+          0))
+    (_ 0)))
+
+(defn k49aZeroOk ((t i64)
+                   (pnp i64) (pnl i64)
+                   (atnp i64) (atnl i64)
+                   (nnp i64) (nnl i64)) i64
+  (match t
+    ((TLet unp unl storeT tailT)
+      (if (icmpEq (k49dNameNotParams unp unl pnp pnl atnp atnl nnp nnl) 1)
+          (if (icmpEq (k49aStoreZeroOk storeT pnp pnl atnp atnl) 1)
+              (k49dIncVar tailT atnp atnl)
+              0)
+          0))
+    (_ 0)))
+
+(defn k49aDigArgsOk ((args i64)
+                      (nnp i64) (nnl i64)
+                      (pnp i64) (pnl i64)
+                      (atnp i64) (atnl i64)) i64
+  (let a0 (loadI64 args)
+    (let a1 (loadI64 (iadd args 8))
+      (let a2 (loadI64 (iadd args 16))
+        (if (iand (k49dIsVarNamed a0 nnp nnl)
+              (iand (k49dIsVarNamed a1 pnp pnl)
+                    (k49dIsVarNamed a2 atnp atnl)))
+            1
+            0)))))
+
+(defn k49aRevArgsOk ((args i64)
+                      (enp i64) (enl i64)
+                      (pnp i64) (pnl i64)
+                      (atnp i64) (atnl i64)) i64
+  (let a0 (loadI64 args)
+    (let a1 (loadI64 (iadd args 8))
+      (let a2 (loadI64 (iadd args 16))
+        (if (iand (k49dIsVarNamed a0 pnp pnl)
+              (iand (k49dIsVarNamed a1 atnp atnl)
+                    (k49rDecVar a2 enp enl)))
+            1
+            0)))))
+
+(defn k49aRestOk ((restT i64) (unit i64)
+                   (enp i64) (enl i64)
+                   (pnp i64) (pnl i64)
+                   (atnp i64) (atnl i64)
+                   (nnp i64) (nnl i64)) i64
+  (match restT
+    ((TLet rnp rnl callRev tailT)
+      (if (icmpEq (k49aNameNot4 rnp rnl pnp pnl atnp atnl nnp nnl
+                    enp enl) 1)
+          (match callRev
+            ((TCall r2np r2nl rargs rn)
+              (if (iand (icmpEq rn 3)
+                    (iand (icmpEq (k49aRevArgsOk rargs enp enl
+                                    pnp pnl atnp atnl) 1)
+                          (icmpEq (k49aCheckRev unit r2np r2nl) 1)))
+                  (k49dIsVarNamed tailT enp enl)
+                  0))
+            (_ 0))
+          0))
+    (_ 0)))
+
+(defn k49aElOk ((elT i64) (unit i64)
+                 (pnp i64) (pnl i64)
+                 (atnp i64) (atnl i64)
+                 (nnp i64) (nnl i64)) i64
+  (match elT
+    ((TLet enp enl callDig restT)
+      (if (icmpEq (k49dNameNotParams enp enl pnp pnl atnp atnl nnp nnl) 1)
+          (match callDig
+            ((TCall cnp cnl cargs cn)
+              (if (iand (icmpEq cn 3)
+                    (iand (icmpEq (k49aDigArgsOk cargs nnp nnl
+                                    pnp pnl atnp atnl) 1)
+                          (icmpEq (k49aCheckDig unit cnp cnl) 1)))
+                  (k49aRestOk restT unit enp enl pnp pnl atnp atnl nnp nnl)
+                  0))
+            (_ 0))
+          0))
+    (_ 0)))
+
+(defn k49aAppNumInfo ((body i64) (params i64) (nparams i64)
+                       (unit i64)) i64
+  (if (icmpEq nparams 3)
+      (let p0 (listGet params 0)
+        (let p1 (listGet params 1)
+          (let p2 (listGet params 2)
+            (let pnp (pNp p0)
+              (let pnl (pNl p0)
+                (let atnp (pNp p1)
+                  (let atnl (pNl p1)
+                    (let nnp (pNp p2)
+                      (let nnl (pNl p2)
+                        (match body
+                          ((TIf cond th el)
+                            (if (icmpEq (k49dCondVarZero cond nnp nnl) 1)
+                                (if (icmpEq (k49aZeroOk th pnp pnl atnp atnl
+                                              nnp nnl) 1)
+                                    (k49aElOk el unit pnp pnl atnp atnl
+                                              nnp nnl)
+                                    0)
+                                0))
+                          (_ 0)))))))))))
+      0))
+
+(defn k49aJump2 ((cw i64) (b i64) (v0 i64) (v1 i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 b)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwVid cw4 v0)
+            (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+              (let cw7 (cwVid cw6 v1)
+                (let cw8 (cwByte cw7 41)
+                  (cwByte cw8 10))))))))))
+
+(defn k49aEmitEntry ((cw i64) (zeroB i64) (digitEntryB i64) (nV i64)) i64
+  (let (cw0 c0) (cwiIconst cw 0)
+    (let (cw1 cmp) (cwiIcmp cw0 (addrOf clCmpEq) nV c0)
+      (let (cw2 cond) (cwiSextend cw1 cmp)
+        (cwcBrif cw2 cond zeroB digitEntryB)))))
+
+(defn k49aEmitZeroBlock ((cw i64) (zeroB i64) (pV i64) (atV i64)) i64
+  (let cw0 (cwcBlockHeader cw zeroB)
+    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)
+      (let (cw2 c48) (cwiIconst cw1 48)
+        (let (cw3 b48) (cwiIreduce cw2 (addrOf clI8Name) c48)
+          (let cw4 (cwiStoreOff cw3 (addrOf clStoreI8Sp) b48 addr 0)
+            (let (cw5 c1) (cwiIconst cw4 1)
+              (let (cw6 rv) (cwiBinop cw5 (addrOf clIaddSp) atV c1)
+                (cwcReturn cw6 rv)))))))))
+
+(defn k49aEmitDigitEntry ((cw i64) (digitEntryB i64) (hdr i64)
+                           (nV i64) (atV i64)) i64
+  (let cw0 (cwcBlockHeader cw digitEntryB)
+    (k49aJump2 cw0 hdr nV atV)))
+
+(defn k49aEmitHotGo ((cw i64) (nV i64) (iV i64) (qV i64)
+                      (c0 i64) (c48 i64) (c10 i64) (c8 i64)
+                      (hotB i64) (exitB i64)
+                      (k i64) (K i64) (hdr i64)) i64
+  (let cw1 (cwcBlockHeader cw (listGet hotB k))
+    (let (cw2 remV) (cwiBinop cw1 (addrOf clSremSp) nV c10)
+      (let (cw3 digV) (cwiBinop cw2 (addrOf clIaddSp) c48 remV)
+        (let (cw4 byteV) (cwiIreduce cw3 (addrOf clI8Name) digV)
+          (let cw5 (cwiStoreOff cw4 (addrOf clStoreI8Sp) byteV qV k)
+            (let (cw6 nNext) (cwiBinop cw5 (addrOf clSdivSp) nV c10)
+              (if (icmpEq k (isub K 1))
+                  (let (cw7 i2) (cwiBinop cw6 (addrOf clIaddSp) iV c8)
+                    (k49aJump2 cw7 hdr nNext i2))
+                  (let (cw7 cmp) (cwiIcmp cw6 (addrOf clCmpEq) nNext c0)
+                    (let (cw8 cond) (cwiSextend cw7 cmp)
+                      (let cw9 (cwcBrif cw8 cond (listGet exitB (iadd k 1))
+                                  (listGet hotB (iadd k 1)))
+                        (k49aEmitHotGo cw9 nNext iV qV c0 c48 c10 c8
+                          hotB exitB (iadd k 1) K hdr))))))))))))
+
+(defn k49aEmitExitsGo ((cw i64) (iV i64) (atV i64)
+                        (exitB i64) (revEntryB i64)
+                        (oneB i64) (slowB i64)
+                        (i i64) (K i64)) i64
+  (if (icmpEq i K)
+      cw
+      (let cw1 (cwcBlockHeader cw (listGet exitB i))
+        (if (icmpEq i 0)
+            (k49aEmitExitsGo (cwcJumpArg cw1 revEntryB iV)
+              iV atV exitB revEntryB oneB slowB (iadd i 1) K)
+            (let (cw2 kc) (cwiIconst cw1 i)
+              (let (cw3 rv) (cwiBinop cw2 (addrOf clIaddSp) iV kc)
+                (if (icmpEq i 1)
+                    (let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV atV)
+                      (let (cw5 cond) (cwiSextend cw4 cmp)
+                        (let cw6 (cwcBrif cw5 cond oneB slowB)
+                          (let cwOne (cwcBlockHeader cw6 oneB)
+                            (let cwOneR (cwcReturn cwOne rv)
+                              (let cwSlow (cwcBlockHeader cwOneR slowB)
+                                (let cwSlowJ (cwcJumpArg cwSlow revEntryB rv)
+                                  (k49aEmitExitsGo cwSlowJ iV atV exitB
+                                    revEntryB oneB slowB (iadd i 1) K))))))))
+                    (k49aEmitExitsGo (cwcJumpArg cw3 revEntryB rv)
+                      iV atV exitB revEntryB oneB slowB (iadd i 1) K))))))))
+
+(defn k49aEmitDigitLoop ((cw i64) (hdr i64) (pV i64) (atV i64)
+                          (exitB i64) (hotB i64) (revEntryB i64)
+                          (oneB i64) (slowB i64)) i64
+  (let (cw0 dBuf) (allocLoopVids cw 2)
+    (let cw1 (cwWriteLoopHeader cw0 hdr dBuf 2)
+      (let n0 (loadI64 dBuf)
+        (let i0 (loadI64 (iadd dBuf 8))
+          (let (cw2 c0) (cwiIconst cw1 0)
+            (let (cw3 c48) (cwiIconst cw2 48)
+              (let (cw4 c10) (cwiIconst cw3 10)
+                (let (cw5 c8) (cwiIconst cw4 8)
+                  (let (cw6 qV) (cwiBinop cw5 (addrOf clIaddSp) pV i0)
+                    (let (cw7 cmp) (cwiIcmp cw6 (addrOf clCmpEq) n0 c0)
+                      (let (cw8 cond) (cwiSextend cw7 cmp)
+                        (let cw9 (cwcBrif cw8 cond (listGet exitB 0)
+                                    (listGet hotB 0))
+                          (let cwHot (k49aEmitHotGo cw9 n0 i0 qV c0 c48 c10 c8
+                                        hotB exitB 0 8 hdr)
+                            (k49aEmitExitsGo cwHot i0 atV exitB revEntryB
+                              oneB slowB 0 8)))))))))))))))
+
+(defn k49aEmitRevEntry ((cw i64) (revEntryB i64) (revHdr i64) (atV i64)) i64
+  (let (cw0 eV) (cwFreshV cw)
+    (let cw1 (cwcMergeHeader cw0 revEntryB eV)
+      (let (cw2 c1) (cwiIconst cw1 1)
+        (let (cw3 j0) (cwiBinop cw2 (addrOf clIsubSp) eV c1)
+          (let cw4 (k49aJump2 cw3 revHdr atV j0)
+            (tuple cw4 eV)))))))
+
+(defn k49rFusedLaneGo ((cw i64) (pV i64) (iV i64) (jV i64) (c1 i64)
+                        (hotB i64) (retB i64)
+                        (k i64) (K i64) (revHdr i64)) i64
+  (let cw1 (cwcBlockHeader cw (listGet hotB k))
+    (let (cw2 aI) (cwiBinop cw1 (addrOf clIaddSp) pV iV)
+      (let (cw3 aJ) (cwiBinop cw2 (addrOf clIaddSp) pV jV)
+        (let (cw4 rawA) (cwiLoadOff cw3 (addrOf clLoadI8Sp) aI 0)
+          (let (cw5 rawB) (cwiLoadOff cw4 (addrOf clLoadI8Sp) aJ 0)
+            (let cw6 (cwiStoreOff cw5 (addrOf clStoreI8Sp) rawB aI 0)
+              (let cw7 (cwiStoreOff cw6 (addrOf clStoreI8Sp) rawA aJ 0)
+                (let (cw8 iN) (cwiBinop cw7 (addrOf clIaddSp) iV c1)
+                  (let (cw9 jN) (cwiBinop cw8 (addrOf clIsubSp) jV c1)
+                    (if (icmpEq k (isub K 1))
+                        (k49aJump2 cw9 revHdr iN jN)
+                        (let (cwa cmp) (cwiIcmp cw9 (addrOf clCmpSge) iN jN)
+                          (let (cwb cond) (cwiSextend cwa cmp)
+                            (let cwc (cwcBrif cwb cond retB
+                                        (listGet hotB (iadd k 1)))
+                              (k49rFusedLaneGo cwc pV iN jN c1 hotB retB
+                                (iadd k 1) K revHdr)))))))))))))))
+
+(defn k49aEmitRevLoop ((cw i64) (revHdr i64) (revRetB i64)
+                        (revHotB i64) (pV i64) (eV i64)) i64
+  (let (cw0 rBuf) (allocLoopVids cw 2)
+    (let cw1 (cwWriteLoopHeader cw0 revHdr rBuf 2)
+      (let ri0 (loadI64 rBuf)
+        (let rj0 (loadI64 (iadd rBuf 8))
+          (let (cw2 c1) (cwiIconst cw1 1)
+            (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpSge) ri0 rj0)
+              (let (cw4 cond) (cwiSextend cw3 cmp)
+                (let cw5 (cwcBrif cw4 cond revRetB (listGet revHotB 0))
+                  (let cwHot (k49rFusedLaneGo cw5 pV ri0 rj0 c1
+                                revHotB revRetB 0 8 revHdr)
+                    (let cwRet (cwcBlockHeader cwHot revRetB)
+                      (cwcReturn cwRet eV))))))))))))
+
+(defn k49aEmitFusedAppNum ((cwe i64) (m i64) (rawBuf i64) (widBuf i64)) i64
+  (let pV (loopEffVid rawBuf widBuf 0)
+    (let atV (loopEffVid rawBuf widBuf 1)
+      (let nV (loopEffVid rawBuf widBuf 2)
+        (let (cw1 zeroB) (cwFreshB cwe)
+          (let (cw2 digitEntryB) (cwFreshB cw1)
+            (let (cw3 hdr) (cwFreshB cw2)
+              (let (cw4 hotB) (allocBlocks cw3 8)
+                (let (cw5 exitB) (allocBlocks cw4 8)
+                  (let (cw6 revEntryB) (cwFreshB cw5)
+                    (let (cw7 revHdr) (cwFreshB cw6)
+                      (let (cw8 revHotB) (allocBlocks cw7 8)
+                        (let (cw9 revRetB) (cwFreshB cw8)
+                          (let (cw10 oneB) (cwFreshB cw9)
+                            (let (cw11 slowB) (cwFreshB cw10)
+                              (let cwE (k49aEmitEntry cw11 zeroB digitEntryB nV)
+                                (let cwZ (k49aEmitZeroBlock cwE zeroB pV atV)
+                                  (let cwDE (k49aEmitDigitEntry cwZ digitEntryB hdr
+                                                nV atV)
+                                    (let cwDL (k49aEmitDigitLoop cwDE hdr pV atV
+                                                  exitB hotB revEntryB oneB slowB)
+                                      (let (cwRE eV) (k49aEmitRevEntry cwDL
+                                                        revEntryB revHdr atV)
+                                        (k49aEmitRevLoop cwRE revHdr revRetB
+                                          revHotB pV eV)))))))))))))))))))))
+
+
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------
 ;
 ; A loop-converted function emits:
@@ -4623,6 +4974,9 @@
     ; prologue (so param-binding + sextend stay out of the loop), rebinds
     ; the body env to the loop-header vids, and rebuilds ctx with the
     ; loop-header id so emitTailTailcall's self-jump fires.
+    (let appNumInfo (if (iand (icmpEq takesClosure 0) (icmpEq selfNp 0))
+                        (k49aAppNumInfo body emitParams m unit)
+                        0)
     (let loopEligible (iand (iand (icmpEq takesClosure 0) (icmpEq selfNp 0))
                             (icmpEq (bodyHasSelfTailCall body np nl) 1))
     (let fillInfo (if (icmpEq loopEligible 1)
@@ -4646,7 +5000,9 @@
                                (iand (icmpEq litInfo 0) (icmpEq digitInfo 0)))))
                      (k49rRevLoopInfo body emitParams m np nl)
                      0)
-    (let cwf (if (icmpEq loopEligible 1)
+    (let cwf (if (icmpNe appNumInfo 0)
+                 (k49aEmitFusedAppNum cwe m rawBuf widBuf)
+                 (if (icmpEq loopEligible 1)
                  (if (icmpNe fillInfo 0)
                      (k44EmitFillLoop cwe ctx emitParams m rawBuf widBuf body fillInfo)
                      (if (icmpNe appendInfo 0)
@@ -4664,9 +5020,9 @@
                                              (let envL (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
                                                (let ctxL (ecWithLoop ctx hdr)
                                                  (emitTail cwL4 envL ctxL body))))))))))))
-                 (emitTail cwe env ctx body))
+                 (emitTail cwe env ctx body)))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))))))
 
 
 

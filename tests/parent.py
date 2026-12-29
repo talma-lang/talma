@@ -462,6 +462,103 @@ def clif_markers(clif: Path) -> tuple[int, int]:
     return lines.count("; tw3-static-app"), lines.count("; tw3-static-expect")
 
 
+CLIF_FUNCTION_START = re.compile(rb"^function %([^\s(]+)\(", re.M)
+
+
+def split_clif_functions(data: bytes, label: str) -> tuple[bytes, list[tuple[str, bytes]]]:
+    """Split CLIF into the preamble and ordered (name, block) function pairs."""
+    matches = list(CLIF_FUNCTION_START.finditer(data))
+    if not matches:
+        raise ParentError(f"{label}: no CLIF functions found")
+    preamble = data[:matches[0].start()]
+    functions: list[tuple[str, bytes]] = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(data)
+        name = match.group(1).decode("utf-8", "replace")
+        functions.append((name, data[match.start():end]))
+    return preamble, functions
+
+
+def clif_function_base(name: str) -> str:
+    return name.split("$")[-1]
+
+
+def require_appnum_transition(parent_bytes: bytes, child_bytes: bytes, label: str) -> None:
+    """Accept a parent/child CLIF difference only when it is confined to appNum
+    and the child appNum block is the fused form with no helper calls."""
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    if parent_preamble != child_preamble:
+        raise ParentError(f"{label}: CLIF preamble differs outside appNum")
+    parent_names = [name for name, _ in parent_functions]
+    child_names = [name for name, _ in child_functions]
+    if parent_names != child_names:
+        raise ParentError(f"{label}: CLIF function order or names differ outside appNum")
+    parent_indices = [i for i, name in enumerate(parent_names) if clif_function_base(name) == "appNum"]
+    child_indices = [i for i, name in enumerate(child_names) if clif_function_base(name) == "appNum"]
+    if len(parent_indices) != 1 or len(child_indices) != 1:
+        raise ParentError(
+            f"{label}: expected exactly one appNum function on each side "
+            f"(parent={len(parent_indices)} child={len(child_indices)})"
+        )
+    appnum_index = parent_indices[0]
+    for index, ((name, parent_block), (_, child_block)) in enumerate(
+        zip(parent_functions, child_functions)
+    ):
+        if index == appnum_index:
+            continue
+        if parent_block != child_block:
+            raise ParentError(f"{label}: CLIF differs outside appNum in function {name}")
+    parent_app = parent_functions[appnum_index][1]
+    child_app = child_functions[child_indices[0]][1]
+    if parent_app.count(b" = call ") < 2 or b"digGo" not in parent_app or b"revRange" not in parent_app:
+        raise ParentError(f"{label}: parent appNum is not the generic helper-call form")
+    if parent_app == child_app:
+        raise ParentError(f"{label}: child appNum is unfused (identical to parent)")
+    if b" = call " in child_app or re.search(rb"\bcall\s+fn\d+\(", child_app):
+        raise ParentError(f"{label}: child appNum still calls helpers")
+    if b" = srem " not in child_app or b" = sdiv " not in child_app:
+        raise ParentError(f"{label}: child appNum lacks fused digit lanes")
+    if b"load.i8" not in child_app or child_app.count(b"store.i8 ") < 2:
+        raise ParentError(f"{label}: child appNum lacks fused swap lanes")
+
+
+def replace_appnum_with_parent(parent_bytes: bytes, child_bytes: bytes, label: str) -> bytes:
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    if parent_preamble != child_preamble:
+        raise ParentError(f"{label}: preamble differs before unfused-child construction")
+    parent_names = [name for name, _ in parent_functions]
+    child_names = [name for name, _ in child_functions]
+    if parent_names != child_names:
+        raise ParentError(f"{label}: function names differ before unfused-child construction")
+    parent_indices = [i for i, name in enumerate(parent_names) if clif_function_base(name) == "appNum"]
+    child_indices = [i for i, name in enumerate(child_names) if clif_function_base(name) == "appNum"]
+    if len(parent_indices) != 1 or len(child_indices) != 1:
+        raise ParentError(f"{label}: cannot construct unfused child without one appNum per side")
+    parent_app = parent_functions[parent_indices[0]][1]
+    blocks = [
+        parent_app if i == child_indices[0] else block
+        for i, (_, block) in enumerate(child_functions)
+    ]
+    return child_preamble + b"".join(blocks)
+
+
+def mutate_non_appnum_function(data: bytes, label: str) -> bytes:
+    preamble, functions = split_clif_functions(data, f"{label} mutation")
+    for index, (name, block) in enumerate(functions):
+        if clif_function_base(name) == "appNum":
+            continue
+        newline = block.find(b"\n")
+        if newline < 0:
+            raise ParentError(f"{label}: function {name} has no body line")
+        mutated = block[:newline + 1] + b"    ; non-appnum-difference\n" + block[newline + 1:]
+        blocks = [candidate for _, candidate in functions]
+        blocks[index] = mutated
+        return preamble + b"".join(blocks)
+    raise ParentError(f"{label}: no non-appNum function available for mutation")
+
+
 VECTOR_CLIF_OPS = ("store.i8x16", "vconst.i8x16", "splat.i8x16", "iadd.i8x16")
 VECTOR_CLIF_EXPECTED = (2, 3, 1, 4)
 
@@ -483,17 +580,20 @@ def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) 
                 "literal_search identical parent/child CLIF is missing canonical C=37 lane constants"
             )
         return
-    if parent_ops != (0, 0, 0, 0):
+    if parent_ops != VECTOR_CLIF_EXPECTED:
         raise ParentError(
-            f"literal_search parent CLIF has unexpected vector ops: {parent_ops}"
+            f"literal_search parent CLIF vector op counts mismatch: actual={parent_ops} expected={VECTOR_CLIF_EXPECTED}"
         )
     if child_ops != VECTOR_CLIF_EXPECTED:
         raise ParentError(
             "literal_search child CLIF vector op counts mismatch: "
             f"actual={child_ops} expected={VECTOR_CLIF_EXPECTED}"
         )
+    if expected_lanes not in parent_text:
+        raise ParentError("literal_search parent CLIF is missing canonical C=37 lane constants")
     if expected_lanes not in child_text:
         raise ParentError("literal_search child CLIF is missing canonical C=37 lane constants")
+    require_appnum_transition(parent_bytes, child_bytes, "literal_search")
 
 
 JSON_FILTER_MARKERS = (7, 7)
@@ -520,6 +620,7 @@ def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
             )
         return "identical"
     if parent_markers == JSON_FILTER_MARKERS and child_markers == JSON_FILTER_MARKERS:
+        require_appnum_transition(parent_bytes, child_bytes, "json_filter")
         return "static-packed"
     if parent_markers == (0, 0) and child_markers == JSON_FILTER_MARKERS:
         return "static-bytes"
@@ -547,7 +648,7 @@ DIR_WALK_OLD_CALLS = (b"%opendir", b"%readdir", b"%closedir")
 
 
 def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
-    """Accept the dir_walk parent-old/child-raw CLIF change or an equal raw pair."""
+    """Accept an equal raw pair or a parent/child change confined to appNum."""
     if parent_bytes == child_bytes:
         missing = [marker.decode() for marker in DIR_WALK_RAW_MARKERS
                    if marker not in parent_bytes]
@@ -564,12 +665,12 @@ def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
                 + ", ".join(old_calls)
             )
         return
-    missing_old = [marker.decode() for marker in DIR_WALK_OLD_MARKERS
-                   if marker not in parent_bytes]
-    if missing_old:
+    missing_parent = [marker.decode() for marker in DIR_WALK_RAW_MARKERS
+                      if marker not in parent_bytes]
+    if missing_parent:
         raise ParentError(
-            "dir_walk parent CLIF lacks old std/dir markers: "
-            + ", ".join(missing_old)
+            "dir_walk parent CLIF lacks raw std/dirraw markers: "
+            + ", ".join(missing_parent)
         )
     missing_raw = [marker.decode() for marker in DIR_WALK_RAW_MARKERS
                    if marker not in child_bytes]
@@ -585,6 +686,7 @@ def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
             "dir_walk child CLIF carries old directory calls: "
             + ", ".join(old_calls)
         )
+    require_appnum_transition(parent_bytes, child_bytes, "dir_walk")
 
 
 def compile_workload_pair(
@@ -654,6 +756,7 @@ def check_output_parity(
     vector_faults = 0
     dir_walk_faults = 0
     json_filter_faults = 0
+    transition_faults = 0
     for name, sizes in WORKLOAD_SIZES.items():
         binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
@@ -716,7 +819,7 @@ def check_output_parity(
                 require_literal_search_vector_clif(parent_bytes, child_bytes)
                 print(
                     "parent vector-fill workload literal_search: child CLIF differs "
-                    "with vector fill ops parent=(0, 0, 0, 0) child=(2, 3, 1, 4)"
+                    "only in appNum with vector fill ops parent=(2, 3, 1, 4) child=(2, 3, 1, 4)"
                 )
                 require_literal_search_vector_clif(child_bytes, child_bytes)
                 print(
@@ -785,10 +888,33 @@ def check_output_parity(
                             f"dir_walk raw CLIF fault was accepted: {label}"
                         )
             else:
-                if parent_bytes != child_bytes:
-                    raise ParentError(f"{name} child-emitted CLIF differs from parent")
-                print(f"parent static-bytes workload {name}: child CLIF byte-identical to parent")
+                require_appnum_transition(parent_bytes, child_bytes, name)
+                print(f"parent {name} workload: child CLIF differs only in fused appNum")
         positive()
+        require_appnum_transition(parent_bytes, child_bytes, name)
+        non_app_child = mutate_non_appnum_function(child_bytes, name)
+        try:
+            if name == "literal_search":
+                require_literal_search_vector_clif(parent_bytes, non_app_child)
+            elif name == "dir_walk":
+                require_dir_walk_raw_clif(parent_bytes, non_app_child)
+            elif name == "json_filter":
+                require_json_filter_clif(parent_bytes, non_app_child)
+            else:
+                require_appnum_transition(parent_bytes, non_app_child, name)
+        except ParentError as exc:
+            print(f"parent {name} CLIF transition fault: non-appNum difference rejected: {exc}")
+            transition_faults += 1
+        else:
+            raise ParentError(f"{name} CLIF transition fault: non-appNum difference was accepted")
+        unfused_child = replace_appnum_with_parent(parent_bytes, child_bytes, name)
+        try:
+            require_appnum_transition(parent_bytes, unfused_child, f"{name} unfused")
+        except ParentError as exc:
+            print(f"parent {name} CLIF transition fault: unfused child rejected: {exc}")
+            transition_faults += 1
+        else:
+            raise ParentError(f"{name} CLIF transition fault: unfused child was accepted")
         tree_paths = {}
         if name == "dir_walk":
             for size in sizes:
@@ -843,7 +969,7 @@ def check_output_parity(
     else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
-    return 1 + vector_faults + dir_walk_faults + json_filter_faults
+    return 1 + vector_faults + dir_walk_faults + json_filter_faults + transition_faults
 
 
 def check_static_bytes_fixtures(

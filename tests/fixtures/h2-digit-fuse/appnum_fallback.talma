@@ -1,0 +1,44 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 49 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1)) e))))
+(defn fill ((p ptr) (i i64)) i64
+  (if (icmpEq i 64) 0
+    (let _ (storeI8 90 (iadd p i)) (fill p (iadd i 1)))))
+(defn checkOutside ((p ptr) (lo i64) (hi i64) (i i64)) i64
+  (if (icmpEq i 64) 1
+    (if (iand (icmpGe i lo) (icmpLt i hi))
+        (checkOutside p lo hi (iadd i 1))
+        (if (icmpEq (iand (loadI8 (iadd p i)) 255) 90)
+            (checkOutside p lo hi (iadd i 1)) 0))))
+(bytes state "........")
+(bytes ob "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
+(defn emitVal ((buf ptr) (v i64)) i64
+  (let _ (fill buf 0)
+    (let e (appNum buf 4 v)
+      (let _ (if (icmpEq (checkOutside buf 4 e 0) 0) (exit 3) 0)
+        (let at (loadI64 (addrOf state))
+          (let n (isub e 4)
+            (let e2 (appNum (addrOf ob) at v)
+              (let _ (if (icmpEq e2 (iadd at n)) 0 (exit 4))
+                (let _ (storeI8 32 (iadd (addrOf ob) (iadd at n)))
+                  (storeI64 (iadd at (iadd n 1)) (addrOf state)))))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let buf (malloc 64)
+    (let _ (storeI64 0 (addrOf state))
+      (let _ (emitVal buf 0) (let _ (emitVal buf 1) (let _ (emitVal buf 9) (let _ (emitVal buf 10) (let _ (emitVal buf 99) (let _ (emitVal buf 100) (let _ (emitVal buf 999) (let _ (emitVal buf 1000) (let _ (emitVal buf 256000000) (let _ (emitVal buf 1234567890123456789) (let _ (emitVal buf 9223372036854775807) (let _ (emitVal buf (isub 0 1)) (let _ (emitVal buf (isub 0 9)) (let _ (emitVal buf (isub 0 10)) (let _ (emitVal buf (isub 0 99)) (let _ (emitVal buf (isub 0 100)) (let _ (emitVal buf (isub (isub 0 9223372036854775807) 1)) (let len (loadI64 (addrOf state)) (let _ (write 1 (addrOf ob) len) (exit 0)))))))))))))))))))))))
