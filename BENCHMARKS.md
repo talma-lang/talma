@@ -433,7 +433,7 @@ Each row lists the nine timed process-lifecycle trials after one warm-up, follow
 | sort_map | 800000 | 0.035731 | 0.038778 | 0.003047 | +8.53% | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` |
 | sort_map | 3200000 | 0.272960 | 0.194416 | -0.078544 | -28.77% | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` |
 
-All five workload sources are byte-identical between parent and child, and child CLIF is byte-identical to parent for all five workloads. The only changed runtime source is `stdlib/lib/std/dirraw.talma`. No improvement claim is made; T-W2 remains `semi-met`.
+All five workload sources are byte-identical between parent and child, and parent and child binaries/CLIF are byte-identical for all five workloads. All parent/child wall deltas, including the `sort_map` 3200000 `-28.77%` outlier (`0.272960` vs `0.194416`, with its high parent variance), are host/session wall dispersion with no performance claim and no improvement claim. The only changed runtime source is `stdlib/lib/std/dirraw.talma`; T-W2 remains `semi-met`.
 
 ## Scaling
 
@@ -475,7 +475,7 @@ Every workload and size was checked before timing: raw stdout of Talma-parent, T
 
 The current corpus contains the five workloads in `benchmarks/workloads/`; earlier measurements are available in git history.
 
-No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented. These are pre-tool candidate benchmark workloads under the named-tool-need rule, not phase-2 comparison results and not claims of completed tools.
+No phase-2 tool (`tadu`, `tafind`, `tajq`, `tagrep`) is implemented. These are pre-tool candidate benchmark workloads under the named-tool-need rule, not phase-2 comparison results and not claims of completed tools.
 
 The corpus, protocol, runner, and five workload source directories are the current benchmark record inputs. No finding closure is asserted by this runner.
 
@@ -502,11 +502,11 @@ The corpus, protocol, runner, and five workload source directories are the curre
 
 | target | outcome | workload and largest size | Talma median (s) | T/C-O2 | T/Rust |
 |---|---|---|---:|---:|---:|
-| T-W1 | semi-met | literal_search, 256000000 buffer bytes | 0.096566 | 1.06x | 0.49x |
-| T-W2 | semi-met | dir_walk, 16384 generated files | 0.009896 | 1.04x | 0.90x |
-| T-W3 | not met | json_filter, 1600000 JSON records | 0.072865 | 1.04x | 1.46x |
-| T-W4 | beat both | expr_interp, 8000000 8-instruction groups | 0.089256 | 0.97x | 0.90x |
-| T-W5 | beat both | sort_map, 3200000 i64 elements | 0.194416 | 0.69x | 0.66x |
+| T-W1 | semi-met | literal_search, 256000000 buffer bytes | 0.097076 | 1.07x | 0.49x |
+| T-W2 | semi-met | dir_walk, 16384 generated files | 0.010000 | 1.05x | 0.89x |
+| T-W3 | not met | json_filter, 1600000 JSON records | 0.072858 | 1.03x | 1.46x |
+| T-W4 | beat both | expr_interp, 8000000 8-instruction groups | 0.088061 | 0.97x | 0.89x |
+| T-W5 | beat both | sort_map, 3200000 i64 elements | 0.230984 | 0.86x | 0.84x |
 
 ## Measurement provenance and instrument limits
 
