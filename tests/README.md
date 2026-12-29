@@ -35,7 +35,13 @@ current compiler and runs these sections:
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
   `Ir` engine gate, recorded wall and own-source cost validation, and workload
-  strict ordering even when a maintenance section exists.
+  strict ordering even when a maintenance section exists. For `literal_search`
+  the parent/child CLIF identity check permits a difference only when the child
+  CLIF carries the canonical vector fill ops (`store.i8x16` 2, `vconst.i8x16`
+  3, `splat.i8x16` 1, `iadd.i8x16` 4) and the canonical lane constants, and
+  accepts equal parent/child CLIF only when both carry those ops and lanes,
+  with fire-on-fault arms rejecting missing or wrong vector CLIF expectations
+  and unexpected parent vector ops.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under
@@ -54,9 +60,16 @@ current compiler and runs these sections:
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`
   (collections, map/set, CHAMP/AVL, fallible), `o1`-`o6` (OS/platform
   boundary), `r2`-`r4` (numeric comparator, owned storage, failure
-  channel), and `tw3` (byte-list high-byte data rejection, non-ASCII string
+  channel), `tw3` (byte-list high-byte data rejection, non-ASCII string
   literal acceptance, ASCII byte-list handling, wildcard conservative
-  fallback, weakened-mutant fault, and specialization marker checks). Fixtures
+  fallback, weakened-mutant fault, and specialization marker checks), and
+  `tvec` (generalized canonical vector fill for literal `C`/`K`: canonical
+  `C=37,K=11` and non-canonical `C=5,K=7`, `C=13,K=300` CLIF and output
+  checks at edge sizes, tail/guard/nonzero-entry/unaligned/canary cases,
+  scalar K44 and T22 fallback CLIF checks, fire-on-fault compiler mutants for
+  guard, lane, step, tail, offset, ineligible-shape, and non-low-byte consumer
+  enforcement, heap interposer balance, and Valgrind cleanliness; 7 positive
+  and 7 fault arms). Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,

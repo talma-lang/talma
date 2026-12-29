@@ -462,6 +462,40 @@ def clif_markers(clif: Path) -> tuple[int, int]:
     return lines.count("; tw3-static-app"), lines.count("; tw3-static-expect")
 
 
+VECTOR_CLIF_OPS = ("store.i8x16", "vconst.i8x16", "splat.i8x16", "iadd.i8x16")
+VECTOR_CLIF_EXPECTED = (2, 3, 1, 4)
+
+
+def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
+    parent_text = parent_bytes.decode("utf-8")
+    child_text = child_bytes.decode("utf-8")
+    parent_ops = tuple(parent_text.count(op) for op in VECTOR_CLIF_OPS)
+    child_ops = tuple(child_text.count(op) for op in VECTOR_CLIF_OPS)
+    expected_lanes = "vconst.i8x16 [0 37 74 111 148 185 222 3 40 77 114 151 188 225 6 43]"
+    if parent_bytes == child_bytes:
+        if parent_ops != VECTOR_CLIF_EXPECTED or child_ops != VECTOR_CLIF_EXPECTED:
+            raise ParentError(
+                "literal_search identical parent/child CLIF lacks expected vector ops: "
+                f"parent={parent_ops} child={child_ops} expected={VECTOR_CLIF_EXPECTED}"
+            )
+        if expected_lanes not in parent_text:
+            raise ParentError(
+                "literal_search identical parent/child CLIF is missing canonical C=37 lane constants"
+            )
+        return
+    if parent_ops != (0, 0, 0, 0):
+        raise ParentError(
+            f"literal_search parent CLIF has unexpected vector ops: {parent_ops}"
+        )
+    if child_ops != VECTOR_CLIF_EXPECTED:
+        raise ParentError(
+            "literal_search child CLIF vector op counts mismatch: "
+            f"actual={child_ops} expected={VECTOR_CLIF_EXPECTED}"
+        )
+    if expected_lanes not in child_text:
+        raise ParentError("literal_search child CLIF is missing canonical C=37 lane constants")
+
+
 def compile_workload_pair(
     name: str,
     parent: Path,
@@ -526,6 +560,7 @@ def check_output_parity(
     positive()
 
     literal_reference_run = None
+    vector_faults = 0
     for name, sizes in WORKLOAD_SIZES.items():
         binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
@@ -554,9 +589,42 @@ def check_output_parity(
                     f"{name} unexpected specialization markers: "
                     f"parent={parent_markers} child={child_markers}"
                 )
-            if clifs["parent"].read_bytes() != clifs["child"].read_bytes():
-                raise ParentError(f"{name} child-emitted CLIF differs from parent")
-            print(f"parent static-bytes workload {name}: child CLIF byte-identical to parent")
+            parent_bytes = clifs["parent"].read_bytes()
+            child_bytes = clifs["child"].read_bytes()
+            if name == "literal_search":
+                require_literal_search_vector_clif(parent_bytes, child_bytes)
+                print(
+                    "parent vector-fill workload literal_search: child CLIF differs "
+                    "with vector fill ops parent=(0, 0, 0, 0) child=(2, 3, 1, 4)"
+                )
+                require_literal_search_vector_clif(child_bytes, child_bytes)
+                print(
+                    "parent vector-fill workload literal_search: equal parent/child "
+                    "vector CLIF accepted for next-tier compatibility"
+                )
+                positive()
+                for label, parent_arg, child_arg in (
+                    ("missing vector ops", parent_bytes, parent_bytes),
+                    (
+                        "wrong vector count",
+                        parent_bytes,
+                        child_bytes.replace(b"store.i8x16", b"store.i8", 1),
+                    ),
+                    ("unexpected parent vector ops", child_bytes + b"\n", child_bytes),
+                ):
+                    try:
+                        require_literal_search_vector_clif(parent_arg, child_arg)
+                    except ParentError as exc:
+                        print(f"parent vector-fill CLIF fault: {label} rejected: {exc}")
+                        vector_faults += 1
+                    else:
+                        raise ParentError(
+                            f"literal_search vector CLIF fault was accepted: {label}"
+                        )
+            else:
+                if parent_bytes != child_bytes:
+                    raise ParentError(f"{name} child-emitted CLIF differs from parent")
+                print(f"parent static-bytes workload {name}: child CLIF byte-identical to parent")
         positive()
         tree_paths = {}
         if name == "dir_walk":
@@ -612,7 +680,7 @@ def check_output_parity(
     else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
-    return 1
+    return 1 + vector_faults
 
 
 def check_static_bytes_fixtures(

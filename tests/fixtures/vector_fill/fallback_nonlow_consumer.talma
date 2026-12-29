@@ -1,0 +1,19 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+; Extra i64 consumer of the masked byte makes the shape K44-ineligible; it must
+; stay on the existing T22 scalar path with no K44 accumulator rewrite.
+(defn fillGo ((buf ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let b (iand (iadd (imul i 37) 11) 255)
+      (let _ (storeI8 b (iadd buf i))
+        (let _ (storeI64 b (iadd buf 4096))
+          (fillGo buf n (iadd i 1)))))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let buf (malloc 5000)
+    (let _ (fillGo buf 64 0)
+      (let _ (write 1 buf 64)
+        (let _ (write 1 (iadd buf 4096) 8)
+          (let _ (free buf) 0))))))

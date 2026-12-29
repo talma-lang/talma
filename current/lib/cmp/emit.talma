@@ -2519,6 +2519,16 @@
 ; a Talma identifier character, so it cannot collide with source names).
 (bytes k44AccName "$k44acc\0")
 
+; K44 vector fill CLIF fragments for the canonical three-parameter shape.
+; Lane vectors are emitted from the recognized literal stride C at compile
+; time: lane j is (j*C) mod 256, the second 16-lane vector adds (16*C) mod
+; 256, and each vector iteration adds (32*C) mod 256.
+(bytes k44ClI8x16 "i8x16\0")
+(bytes k44ClStoreI8x16Sp "store.i8x16 \0")
+(bytes k44ClIaddI8x16Sp "iadd.i8x16 \0")
+(bytes k44ClSplatI8x16Sp "splat.i8x16 \0")
+(bytes k44ClVconstLanesOpen "vconst.i8x16 [\0")
+
 (defn k44IsVarNamed ((t i64) (np i64) (nl i64)) i64
   (match t
     ((TVar vnp vnl) (sliceEq vnp vnl np nl))
@@ -2786,7 +2796,161 @@
                 (let cw8 (cwByte cw7 41)
                   (cwByte cw8 10))))))))))
 
+; Vector fill emission applies only when the recognized K44 loop is the
+; canonical three-parameter shape (params buf, n, i with index at 2), loop
+; condition (icmpGe i n), and store address (iadd buf i), together with the
+; existing K44 single-consumer and self-tail-call checks. Lane constants are
+; computed from the recognized literal stride C at compile time; every other
+; K44 shape keeps the scalar K44 path. The signed guard i >= 0, n >= 0, and
+; n - i >= 32 protects two 16-lane stores per vector iteration before the
+; existing scalar K44 tail handles n - i < 32.
+(defn k44ParamVarIs ((t i64) (params i64) (pi i64)) i64
+  (let par (listGet params pi)
+    (k44IsVarNamed t (pNp par) (pNl par))))
+
+(defn k44CondExact ((cond i64) (params i64)) i64
+  (match cond
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIcmpGe)) (icmpEq n 2))
+          (iand (k44ParamVarIs (loadI64 args) params 2)
+                (k44ParamVarIs (loadI64 (iadd args 8)) params 1))
+          0))
+    (_ 0)))
+
+(defn k44StoreAddrExact ((store i64) (params i64)) i64
+  (match store
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biStoreI8)) (icmpEq n 2))
+          (match (loadI64 (iadd args 8))
+            ((TBuiltin anp anl aargs an)
+              (if (iand (sliceEqCstr anp anl (addrOf biIadd)) (icmpEq an 2))
+                  (let v0 (loadI64 aargs)
+                    (let v1 (loadI64 (iadd aargs 8))
+                      (ior (iand (k44ParamVarIs v0 params 0)
+                                 (k44ParamVarIs v1 params 2))
+                           (iand (k44ParamVarIs v0 params 2)
+                                 (k44ParamVarIs v1 params 0)))))
+                  0))
+            (_ 0))
+          0))
+    (_ 0)))
+
+(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64
+  (if (iand (icmpEq m 3) (icmpEq idx 2))
+      (match body
+        ((TIf cond th el)
+          (if (icmpEq (k44IsLitZero th) 1)
+              (match el
+                ((TLet bnp bnl masked inner)
+                  (if (icmpNe (k44MaskedInfo masked) 0)
+                      (match inner
+                        ((TLet unp unl store tail)
+                          (iand (k44CondExact cond params)
+                                (k44StoreAddrExact store params)))
+                        (_ 0))
+                      0))
+                (_ 0))
+              0))
+        (_ 0))
+      0))
+
+(defn k44WriteLaneList ((cw i64) (c i64) (baseOff i64) (i i64)) i64
+  (if (icmpEq i 16)
+      cw
+      (let cw1 (if (icmpEq i 0) cw (cwByte cw 32))
+        (let v (iand (imul (iadd baseOff i) c) 255)
+          (k44WriteLaneList (cwDec cw1 v) c baseOff (iadd i 1))))))
+
+(defn k44EmitVecLanes ((cw i64) (c i64) (baseOff i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+      (let cw2 (cwVid cw1 r)
+        (let cw3 (cwCstr cw2 (addrOf clEqSp))
+          (let cw4 (cwCstr cw3 (addrOf k44ClVconstLanesOpen))
+            (let cw5 (k44WriteLaneList cw4 c baseOff 0)
+              (let cw6 (cwByte cw5 93)
+                (let cw7 (cwByte cw6 10)
+                  (tuple cw7 r))))))))))
+
+(defn k44WriteBroadcastList ((cw i64) (b i64) (i i64)) i64
+  (if (icmpEq i 16)
+      cw
+      (let cw1 (if (icmpEq i 0) cw (cwByte cw 32))
+        (k44WriteBroadcastList (cwDec cw1 b) b (iadd i 1)))))
+
+(defn k44EmitVecBroadcast ((cw i64) (b i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+      (let cw2 (cwVid cw1 r)
+        (let cw3 (cwCstr cw2 (addrOf clEqSp))
+          (let cw4 (cwCstr cw3 (addrOf k44ClVconstLanesOpen))
+            (let cw5 (k44WriteBroadcastList cw4 b 0)
+              (let cw6 (cwByte cw5 93)
+                (let cw7 (cwByte cw6 10)
+                  (tuple cw7 r))))))))))
+
+(defn k44WriteParam ((cw i64) (v i64) (tyCstr i64) (first i64)) i64
+  (let cw1 (if (icmpEq first 1) cw (cwCstr cw (addrOf clCommaSp)))
+    (let cw2 (cwVid cw1 v)
+      (let cw3 (cwByte cw2 58)
+        (let cw4 (cwByte cw3 32)
+          (cwCstr cw4 tyCstr))))))
+
+(defn k44WriteVecHeader ((cw i64) (b i64) (vb i64) (vn i64) (vi i64)
+                            (vp0 i64) (vp1 i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 40)
+      (let cw3 (k44WriteParam cw2 vb (addrOf clI64Name) 1)
+        (let cw4 (k44WriteParam cw3 vn (addrOf clI64Name) 0)
+          (let cw5 (k44WriteParam cw4 vi (addrOf clI64Name) 0)
+            (let cw6 (k44WriteParam cw5 vp0 (addrOf k44ClI8x16) 0)
+              (let cw7 (k44WriteParam cw6 vp1 (addrOf k44ClI8x16) 0)
+                (let cw8 (cwByte cw7 41)
+                  (let cw9 (cwByte cw8 58)
+                    (cwByte cw9 10)))))))))))
+
+(defn k44WriteJump4 ((cw i64) (b i64) (a0 i64) (a1 i64) (a2 i64) (a3 i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 b)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwVid cw4 a0)
+            (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+              (let cw7 (cwVid cw6 a1)
+                (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+                  (let cw9 (cwVid cw8 a2)
+                    (let cwa (cwCstr cw9 (addrOf clCommaSp))
+                      (let cwb (cwVid cwa a3)
+                        (let cwc (cwByte cwb 41)
+                          (cwByte cwc 10))))))))))))))
+
+(defn k44WriteJump5 ((cw i64) (b i64) (a0 i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 b)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwVid cw4 a0)
+            (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+              (let cw7 (cwVid cw6 a1)
+                (let cw8 (cwCstr cw7 (addrOf clCommaSp))
+                  (let cw9 (cwVid cw8 a2)
+                    (let cwa (cwCstr cw9 (addrOf clCommaSp))
+                      (let cwb (cwVid cwa a3)
+                        (let cwc (cwCstr cwb (addrOf clCommaSp))
+                          (let cwd (cwVid cwc a4)
+                            (let cwe (cwByte cwd 41)
+                              (cwByte cwe 10))))))))))))))))
+
 (defn k44EmitFillLoop ((cwe i64) (ctx i64) (emitParams i64) (m i64)
+                         (rawBuf i64) (widBuf i64) (body i64) (info i64)) i64
+  (let idx (getField info 0)
+    (let c (getField info 1)
+      (let k (getField info 2)
+        (if (k44VecEligible body emitParams m idx)
+            (k44EmitFillLoopVec32 cwe ctx emitParams m rawBuf widBuf body info)
+            (k44EmitFillLoopScalar cwe ctx emitParams m rawBuf widBuf body info))))))
+
+(defn k44EmitFillLoopScalar ((cwe i64) (ctx i64) (emitParams i64) (m i64)
                          (rawBuf i64) (widBuf i64) (body i64) (info i64)) i64
   (let idx (getField info 0)
     (let c (getField info 1)
@@ -2803,6 +2967,72 @@
                           (let ctxL (ecWithLoop ctx hdr)
                             (emitTail cwL5 envL ctxL (k44RewriteBody body c))))))))))))))))
 
+(defn k44EmitFillLoopVec32 ((cwe i64) (ctx i64) (emitParams i64) (m i64)
+                              (rawBuf i64) (widBuf i64) (body i64) (info i64)) i64
+  (let idx (getField info 0)
+    (let c (getField info 1)
+      (let k (getField info 2)
+        (let (cwB0 vecInitB) (cwFreshB cwe)
+          (let (cwB1 vecHdrB) (cwFreshB cwB0)
+            (let (cwB2 vecBodyB) (cwFreshB cwB1)
+              (let (cwB3 vecExitB) (cwFreshB cwB2)
+                (let (cwB4 scalarEntryB) (cwFreshB cwB3)
+                  (let (cwB5 scalarHdrB) (cwFreshB cwB4)
+                    (let (cwP pBuf) (allocLoopVids cwB5 (iadd m 1))
+                      (let (cwV0 vhBuf) (cwFreshV cwP)
+                        (let (cwV1 vhN) (cwFreshV cwV0)
+                          (let (cwV2 vhI) (cwFreshV cwV1)
+                            (let (cwV3 vhP0) (cwFreshV cwV2)
+                              (let (cwV4 vhP1) (cwFreshV cwV3)
+                                (let bufVid (loopEffVid rawBuf widBuf 0)
+                                  (let nVid (loopEffVid rawBuf widBuf 1)
+                                    (let entryIdx (loopEffVid rawBuf widBuf idx)
+                                      (let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c k)
+                                        (let (cw2 zeroV) (cwiIconst cw1 0)
+                                          (let (cw3 cmpI) (cwiIcmp cw2 (addrOf clCmpSge) entryIdx zeroV)
+                                            (let (cw4 cmpN) (cwiIcmp cw3 (addrOf clCmpSge) nVid zeroV)
+                                              (let (cw5 rem0) (cwiBinop cw4 (addrOf clIsubSp) nVid entryIdx)
+                                                (let (cw6 c32V) (cwiIconst cw5 32)
+                                                  (let (cw7 cmpR) (cwiIcmp cw6 (addrOf clCmpSge) rem0 c32V)
+                                                    (let (cw8 and1) (cwiBinop cw7 (addrOf clBandSp) cmpI cmpN)
+                                                      (let (cw9 and2) (cwiBinop cw8 (addrOf clBandSp) and1 cmpR)
+                                                        (let (cw10 cond) (cwiSextend cw9 and2)
+                                                          (let cw11 (cwcBrif cw10 cond vecInitB scalarEntryB)
+                                                            (let cw12 (cwcBlockHeader cw11 vecInitB)
+                                                              (let (cw13 low8) (cwiIreduce cw12 (addrOf clI8Name) acc0)
+                                                                (let (cw14 spl) (cwiUnop cw13 (addrOf k44ClSplatI8x16Sp) low8)
+                                                                  (let (cw15 baseV) (k44EmitVecLanes cw14 c 0)
+                                                                    (let (cw16 p0init) (cwiBinop cw15 (addrOf k44ClIaddI8x16Sp) spl baseV)
+                                                                      (let (cw17 c80V) (k44EmitVecBroadcast cw16 (iand (imul 16 c) 255))
+                                                                        (let (cw18 p1init) (cwiBinop cw17 (addrOf k44ClIaddI8x16Sp) p0init c80V)
+                                                                          (let (cw19 c160V) (k44EmitVecBroadcast cw18 (iand (imul 32 c) 255))
+                                                                            (let (cw20 c16V) (cwiIconst cw19 16)
+                                                                              (let cw21 (k44WriteJump5 cw20 vecHdrB bufVid nVid entryIdx p0init p1init)
+                                                                                (let cw22 (k44WriteVecHeader cw21 vecHdrB vhBuf vhN vhI vhP0 vhP1)
+                                                                                  (let (cw23 remH) (cwiBinop cw22 (addrOf clIsubSp) vhN vhI)
+                                                                                    (let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH c32V)
+                                                                                      (let (cw25 condVH) (cwiSextend cw24 cmpVH)
+                                                                                        (let cw26 (cwcBrif cw25 condVH vecBodyB vecExitB)
+                                                                                          (let cw27 (cwcBlockHeader cw26 vecBodyB)
+                                                                                            (let (cw28 addr0) (cwiBinop cw27 (addrOf clIaddSp) vhBuf vhI)
+                                                                                              (let cw29 (cwiStoreOff cw28 (addrOf k44ClStoreI8x16Sp) vhP0 addr0 0)
+                                                                                                (let (cw30 addr1) (cwiBinop cw29 (addrOf clIaddSp) addr0 c16V)
+                                                                                                  (let cw31 (cwiStoreOff cw30 (addrOf k44ClStoreI8x16Sp) vhP1 addr1 0)
+                                                                                                    (let (cw32 iNext) (cwiBinop cw31 (addrOf clIaddSp) vhI c32V)
+                                                                                                      (let (cw33 p0Next) (cwiBinop cw32 (addrOf k44ClIaddI8x16Sp) vhP0 c160V)
+                                                                                                        (let (cw34 p1Next) (cwiBinop cw33 (addrOf k44ClIaddI8x16Sp) vhP1 c160V)
+                                                                                                          (let cw35 (k44WriteJump5 cw34 vecHdrB vhBuf vhN iNext p0Next p1Next)
+                                                                                                            (let cw36 (cwcBlockHeader cw35 vecExitB)
+                                                                                                              (let (cw37 accExit) (k44EmitAcc0 cw36 vhI c k)
+                                                                                                                (let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhI accExit)
+                                                                                                                  (let cw39 (cwcBlockHeader cw38 scalarEntryB)
+                                                                                                                    (let cw40 (k44WriteJump4 cw39 scalarHdrB bufVid nVid entryIdx acc0)
+                                                                                                                      (let cw41 (cwWriteLoopHeader cw40 scalarHdrB pBuf (iadd m 1))
+                                                                                                                        (let env0 (bindLoopEnv emitParams 0 m (eenvEmpty) pBuf)
+                                                                                                                          (let accVid (loadI64 (iadd pBuf (imul m 8)))
+                                                                                                                            (let envL (eenvExtend env0 (addrOf k44AccName) 7 accVid)
+                                                                                                                              (let ctxL (ecWithLoop ctx scalarHdrB)
+                                                                                                                                (emitTail cw41 envL ctxL (k44RewriteBody body c))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 ; --- K46: L2 append-copy unroll peephole --------------------------------
 ;

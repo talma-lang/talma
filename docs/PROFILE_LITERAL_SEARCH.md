@@ -445,3 +445,115 @@ Wall time includes process start and host scheduling; no timing threshold or CI 
 The artifact directory was read-only, so raw evidence is ephemeral under `/tmp/vector-fill-yIdWNb/`; the record stands on the recorded numbers, commands, and conditions.
 
 No STOP-and-surface condition fired. A later production-tier charter needs the candidate emission in the production emitter, seed regeneration, `clif_A == clif_B == clif_C == current/frozen.clif`, the full `bash tests/check.sh` gate, the immediate-parent workload record, and the deterministic engine gate. It must also decide whether to generalize the initializer and vector step to arbitrary `C`/`K` or record a canonical-shape specialization. No allowance decision is needed for the recorded seven rows.
+
+## Production tier literal-vector-fill
+
+Tier `literal-vector-fill` has parent `assembler-inline-candidate2` and promotes the scratch candidate 1 vector fill emission to the production compiler for the generalized canonical three-parameter K44 fill shape with literal `C` and `K`. The scratch section above remains the historical scratch record; this section records the production change and its measured result.
+
+### Source change and fixed point
+
+The only changed compiler source is `current/lib/cmp/emit.talma`. `current/src/compiler.talma` is unchanged at sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`.
+
+The emitter recognizes the exact canonical three-parameter fill shape already checked by K44: parameters `(buf, n, i)` with index at position 2, loop condition `(icmpGe i n)`, store address `(iadd buf i)`, one low-byte consumer, and the existing self-tail-call update. Vector emission computes the first lane vector `[j*C mod 256]` for `j=0..15`, the broadcast step `(16*C mod 256)`, and the per-iteration broadcast step `(32*C mod 256)` from the recognized literal `C` with existing `cwDec` and `bufPushDec` primitives.
+
+It broadcasts the runtime low-byte accumulator, emits the signed guard `i >= 0`, `n >= 0`, `n - i >= 32`, performs two `store.i8x16` stores per 32-byte iteration, and falls into the existing scalar K44 fill loop for the remaining `n - i < 32` bytes. No buffer read is emitted. Other K44 shapes use the scalar K44 path, and non-low-byte consumers stay on T22 with byte-identical CLIF to the parent.
+
+The generalized `C=37`, `K=11` shape emits CLIF identical to the scratch candidate: `literal_search` child CLIF sha256 `1ef001900a8df5c4acb69156f4a1acfbdd6b1b02524f35a411dfaa1a286d9eda` (26,009 bytes), matching the scratch candidate hash. Non-canonical literal pairs now emit vector fill: `C=5,K=7` emits lanes `[0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75]` with steps 80 and 160; `C=13,K=300` emits lanes `[0 13 26 39 52 65 78 91 104 117 130 143 156 169 182 195]` with steps 208 and 160.
+
+The regenerated seed `current/frozen.clif` is 1,594,736 bytes with sha256 `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
+
+The parent compiler built from `tier/assembler-inline-candidate2` (`c219b675f72e2bde5556b3bad8bad818882e6fec`) compiles the child source and include root to `clif_A`; the child compiler built from `clif_A` emits `clif_B` and `clif_C`. All four files (`clif_A`, `clif_B`, `clif_C`, `current/frozen.clif`) are byte-identical with that size and sha256. The parent compiler self-compile of the parent source emits the parent seed byte-identically: 1,569,191 bytes, sha256 `18869887f7e85969e0aa8c93a94a9416b0961f845460265c2a4f44b4ef5e97ce`.
+
+### Compiler engine and own-source cost
+
+The immediate-parent compiler record in `BENCHMARKS.md` used parent seed `18869887f7e85969e0aa8c93a94a9416b0961f845460265c2a4f44b4ef5e97ce` (1,569,191 bytes), parent source/lib from `assembler-inline-candidate2`, and the parent assembler built from that tree. All seven engine rows have delta `0` and satisfy exact integer `delta * 1000 <= parent` (+0.10% allowance):
+
+| measurement | parent total Ir | child total Ir | delta Ir | relative |
+|---|---:|---:|---:|---:|
+| controlled-input self-compile | 3597083201 | 3597083201 | 0 | +0.0000% |
+| single M=250 | 86481544 | 86481544 | 0 | +0.0000% |
+| single M=500 | 243879871 | 243879871 | 0 | +0.0000% |
+| single M=1000 | 796850489 | 796850489 | 0 | +0.0000% |
+| modules K=10 per=25 | 79896200 | 79896200 | 0 | +0.0000% |
+| modules K=20 per=25 | 183458182 | 183458182 | 0 | +0.0000% |
+| modules K=40 per=25 | 526529731 | 526529731 | 0 | +0.0000% |
+
+Parent and child output sha256 values agree on every row; controlled-input self-compile output equals the child seed sha256 `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
+
+Recorded own-source cost fields (no absolute rejection threshold):
+
+| field | parent | child |
+|---|---:|---:|
+| compiler `.text` bytes | 330,127 | 335,943 |
+| compiler executable bytes | 460,744 | 470,064 |
+| own-source compiler source bytes | 789,500 | 804,100 |
+| own-source CLIF bytes | 1,569,191 | 1,594,736 |
+| controlled-input self-compile CLIF bytes | 1,594,736 | 1,594,736 |
+| self-compile peak RSS (KiB) | 131,020 | 133,020 |
+| self-compile wall median (s) | 0.209947 | 0.213270 |
+| controlled-input self-compile wall median (s) | 0.214043 | 0.213270 |
+
+Wall values are recorded cost only; no timing threshold or CI timing assertion applies.
+
+### Immediate-parent workload summary
+
+The workload record in `BENCHMARKS.md` used the parent seed, parent assembler, parent stdlib root, and parent workloads root from `assembler-inline-candidate2`, with N=9 quiet trials after one warm-up. All five workloads at all three sizes matched five ways (Talma-parent, Talma, C-O0, C-O2, Rust) byte-for-byte before timing. Largest-size medians, peer ratios, and peak RSS:
+
+| workload | largest size | parent median (s) | child median (s) | delta relative | T/C-O2 | T/Rust | parent/child peak RSS (KiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `literal_search` | 256000000 | 0.161895 | 0.097076 | -40.04% | 1.07x | 0.49x | 251508 / 251504 |
+| `dir_walk` | 16384 | 0.009852 | 0.010000 | +1.50% | 1.05x | 0.89x | 18760 / 18760 |
+| `json_filter` | 1600000 | 0.073725 | 0.072858 | -1.18% | 1.03x | 1.46x | 107228 / 107228 |
+| `expr_interp` | 8000000 | 0.087175 | 0.088061 | +1.02% | 0.97x | 0.89x | 501504 / 501504 |
+| `sort_map` | 3200000 | 0.230982 | 0.230984 | +0.00% | 0.86x | 0.84x | 26504 / 26508 |
+
+At the 16,000,000 and 64,000,000 `literal_search` sizes the parent/child medians were `0.011127`/`0.006739` (`-39.44%`) and `0.041095`/`0.024733` (`-39.82%`). Output sha256 matched for every workload and size; the recorded `literal_search` sha256 values are `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` (16M), `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` (64M), and `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` (256M).
+
+The recorded workload session keeps `T-W1` as `semi-met`: at 256,000,000 bytes the child median `0.097076` s trails C-O2 `0.091014` s (1.07x) while beating Rust `0.199346` s (0.49x). No wall gain is claimed from `Ir` alone and no timing threshold or CI assertion is added.
+
+### Deterministic workload Ir
+
+Deterministic workload `Ir` used one normalized executable path `/tmp/literal-vector-fill-i1PdKd/cg/normalized/workload`, copied one side at a time, with `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <normalized> <args>`, `RLIMIT_AS=32000000000`, and a 120 s wall cap. Callgrind stdout matched native stdout byte-for-byte for every row. Totals came from `callgrind_annotate --threshold=100` `PROGRAM TOTALS`; function rows came from the same annotation. Parent is the compiler built from the parent seed; child is the compiler built from `current/frozen.clif`.
+
+| workload | size | parent total Ir | child total Ir | delta Ir | relative | output sha256 |
+|---|---:|---:|---:|---:|---:|---|
+| `literal_search` | 16000000 | 288,464,146 | 197,464,173 | -90,999,973 | -31.546372% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| `literal_search` | 64000000 | 1,153,413,371 | 789,413,398 | -363,999,973 | -31.558501% | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` |
+| `literal_search` | 256000000 | 4,613,210,301 | 3,157,210,328 | -1,455,999,973 | -31.561535% | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` |
+| `literal_search` repeat | 256000000 | 4,613,210,301 | 3,157,210,328 | -1,455,999,973 | -31.561535% | same |
+| `dir_walk` | 16384 | 10,247,588 | 10,247,588 | 0 | 0.000000% | `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` |
+| `json_filter` | 1600000 | 1,837,314,248 | 1,837,314,248 | 0 | 0.000000% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+| `expr_interp` | 8000000 | 2,328,147,378 | 2,328,147,378 | 0 | 0.000000% | `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` |
+| `sort_map` | 3200000 | 1,259,208,590 | 1,259,208,590 | 0 | 0.000000% | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` |
+
+The 256,000,000 `literal_search` repeat produced identical totals on each side. Function rows:
+
+| size | `fillGo` parent / child | `scanGo` parent / child | `overlayGo` parent / child |
+|---:|---:|---:|---:|
+| 16000000 | 96,000,010 / 5,000,037 | 192,273,403 / 192,273,403 | 42,986 / 42,986 |
+| 64000000 | 384,000,010 / 20,000,037 | 769,093,699 / 769,093,699 | 171,884 / 171,884 |
+| 256000000 | 1,536,000,010 / 80,000,037 | 3,076,374,949 / 3,076,374,949 | 687,509 / 687,509 |
+
+At 256,000,000 bytes `fillGo` `Ir` fell by `1,455,999,973` (`-94.79%`), while `scanGo` and `overlayGo` were unchanged. The four non-`literal_search` workloads at their largest sizes had identical totals and unchanged output sha256.
+
+### CLIF and disassembly evidence
+
+Parent `literal_search` CLIF sha256 `eaa370b5384af6ca62ce0b14ce04d852a6561f5a4cdab9cadf9e15e32ca26184` (24,794 bytes) has zero `i8x16` occurrences. Child `literal_search` CLIF sha256 `1ef001900a8df5c4acb69156f4a1acfbdd6b1b02524f35a411dfaa1a286d9eda` (26,009 bytes) changes only `fillGo` and carries 2 `store.i8x16`, 3 `vconst.i8x16`, 1 `splat.i8x16`, and 4 `iadd.i8x16` occurrences, with lane constants `[0 37 74 111 148 185 222 3 40 77 114 151 188 225 6 43]`, `[80 ...]`, and `[160 ...]`.
+
+The other four workloads have byte-identical parent/child CLIF: `dir_walk` `3a4cd41912641cff40cf59f5224a2903f8aaf73f418ececaee8c53996f92fde7`, `json_filter` `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242`, `expr_interp` `ff49251abda0fb152afbf895b30f23b3f5f55e9882b6dd0833efefcb93ea7797`, and `sort_map` `d8ffd1f6662b28be4ef6318618260e1a55df0cfce6390da7262876ade849081a`.
+
+In the child binary, `fillGo` moves from the parent's 14-instruction scalar loop through `ret` to a vector function at the same linked address `0x1360`. Its 47 instructions through `ret` occupy 182 bytes, and the 272-byte symbol size is `0x110` including the vector body and embedded constants.
+
+The initial signed guard spans `0x1360`..`0x139e`, and the vector setup spans `0x139f`..`0x13d3`, with `vpbroadcastb` at `0x13af`. The loop header condition begins at `0x13d4`, the two `vmovdqu` stores and two `vpaddb` steps are in the loop body at `0x1416`..`0x1430`, and the scalar tail spans `0x13ef`..`0x1415` with `ret` at `0x1415`.
+
+`scanGo` moves from linked `0x1467` to `0x1543` because `fillGo` grows by 220 bytes; `overlayGo` moves from `0x1394` to `0x1470`. Object `.text` grows from 3,131 to 3,355 bytes and executable `.text` from 3,371 to 3,595 bytes.
+
+### Test arms and limits
+
+`tests/restored.py` adds suite `tvec` with 7 positive arms and 7 fault arms. Positive arms cover canonical `C=37,K=11` and non-canonical `C=5,K=7` and `C=13,K=300` vector CLIF and output hashes at edge sizes 6 through 4097, including tail/guard boundaries, nonzero entry indices 3 and 5, unaligned `buf = base + 1`, and canary bytes at `buf - 1` and `buf + n .. buf + n + 15`.
+
+Positive arms also check internal exact bytes, scalar K44 fallback for a K44-eligible index-at-1 shape, T22 scalar fallback for a non-low-byte `storeI64` consumer, heap interposer balance, and Valgrind cleanliness. Fault arms rebuild mutated compilers and require rejection for weakened guard (canary exit 3), corrupted lane constant, corrupted step, removed scalar tail, vector-only offset mutation, vector path forced on the ineligible shape, and forced K44/vector recognition on the non-low-byte consumer.
+
+`tests/parent.py` keeps `json_filter` marker checks and parent/child CLIF identity for `dir_walk`, `expr_interp`, and `sort_map`, permits the `literal_search` difference only with the vector op counts and canonical lane constants above, and accepts equal parent/child CLIF only when both carry those vector ops and lanes. It adds a positive equal-vector arm and 3 fire-on-fault arms rejecting missing vector ops, wrong vector count, and unexpected parent vector ops.
+
+Limits: Callgrind `Ir` is dynamic guest instruction count under Valgrind; it includes process startup and is not wall time, cycles, cache behavior, or RSS. Totals for the non-`literal_search` workloads depend on the normalized path string and are compared only within this session. Wall time includes process start and host scheduling; no timing threshold or CI timing assertion applies. The artifact directory was read-only, so raw evidence stayed in the ephemeral scratch root `/tmp/literal-vector-fill-i1PdKd/`; the committed record stands on the recorded numbers, commands, and conditions.

@@ -1,0 +1,78 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+
+; canonical C=37 K=11 vector fill: edge sizes, nonzero entry, unaligned buf, canaries
+
+(defn fillGo ((buf ptr) (n i64) (i i64)) i64
+  (if (icmpGe i n) 0
+    (let b (iand (iadd (imul i 37) 11) 255)
+      (let _ (storeI8 b (iadd buf i))
+        (fillGo buf n (iadd i 1))))))
+
+(defn setConst ((p ptr) (i i64) (end i64) (v i64)) i64
+  (if (icmpGe i end) 0
+    (let _ (storeI8 v (iadd p i))
+      (setConst p (iadd i 1) end v))))
+
+(defn checkConst ((p ptr) (i i64) (end i64) (v i64)) i64
+  (if (icmpGe i end) 0
+    (if (icmpNe (iand (loadI8 (iadd p i)) 255) v) 1
+      (checkConst p (iadd i 1) end v))))
+
+(defn checkFill ((p ptr) (i i64) (n i64) (start i64)) i64
+  (if (icmpGe i n) 0
+    (let expect (if (icmpLt i start) 165 (iand (iadd (imul i 37) 11) 255))
+      (if (icmpNe (iand (loadI8 (iadd p i)) 255) expect) 1
+        (checkFill p (iadd i 1) n start)))))
+
+(defn hashRange ((p ptr) (i i64) (n i64) (h i64)) i64
+  (if (icmpGe i n) h
+    (hashRange p (iadd i 1) n
+      (iadd (imul h 131) (iand (loadI8 (iadd p i)) 255)))))
+
+(defn runCase ((out ptr) (idx i64) (n i64) (start i64)) i64
+  (let size (iadd n 32)
+    (let base (malloc size)
+      (let _ (setConst base 0 size 165)
+        (let buf (iadd base 1)
+          (let _ (fillGo buf n start)
+            (let c1 (checkConst base 0 1 165)
+              (let c2 (checkConst base (iadd n 1) (iadd n 17) 165)
+                (if (ior (icmpNe c1 0) (icmpNe c2 0)) (exit 3)
+                  (if (icmpNe (checkFill buf 0 n start) 0) (exit 4)
+                    (let h (hashRange buf 0 n 0)
+                      (let _ (storeI64 h (iadd out (imul idx 8)))
+                        (let _ (free base) 0)))))))))))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let out (malloc 208)
+    (let _ (runCase out 0 6 0)
+      (let _ (runCase out 1 7 0)
+        (let _ (runCase out 2 15 0)
+          (let _ (runCase out 3 16 0)
+            (let _ (runCase out 4 17 0)
+              (let _ (runCase out 5 31 0)
+                (let _ (runCase out 6 32 0)
+                  (let _ (runCase out 7 33 0)
+                    (let _ (runCase out 8 63 0)
+                      (let _ (runCase out 9 64 0)
+                        (let _ (runCase out 10 65 0)
+                          (let _ (runCase out 11 255 0)
+                            (let _ (runCase out 12 256 0)
+                              (let _ (runCase out 13 257 0)
+                                (let _ (runCase out 14 4095 0)
+                                  (let _ (runCase out 15 4096 0)
+                                    (let _ (runCase out 16 4097 0)
+                                      (let _ (runCase out 17 33 3)
+                                        (let _ (runCase out 18 64 3)
+                                          (let _ (runCase out 19 65 3)
+                                            (let _ (runCase out 20 255 3)
+                                              (let _ (runCase out 21 256 3)
+                                                (let _ (runCase out 22 257 3)
+                                                  (let _ (runCase out 23 4096 3)
+                                                    (let _ (runCase out 24 4097 3)
+                                                      (let _ (runCase out 25 4097 5)
+                                                        (let _ (write 1 out 208)
+                                                          (let _ (free out) 0))))))))))))))))))))))))))))))
