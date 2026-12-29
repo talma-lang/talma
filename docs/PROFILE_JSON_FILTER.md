@@ -844,7 +844,7 @@ Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
 literal-matching attempt. H2 remains open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism. The AST-level
 static-bytes call-site specialization candidate scratch experiment is recorded
-below, was not promoted, and requires refinement before any T-W3 tier. The
+above, was not promoted, and requires refinement before any T-W3 tier. The
 refuted H1 attempt and the refuted K49 reverse-range mechanism do not authorize
 a T-W3 implementation. This record authorizes no implementation and marks no
 target met. No timing threshold or CI timing assertion is added.
