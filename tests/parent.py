@@ -2050,7 +2050,7 @@ def validate_workload_record(
             f"parent/child workload rows are incomplete: {sorted(expected_delta_keys - seen_delta_keys)}"
         )
 
-    if enforce_strict_ordering and not child_row[6].startswith("T-W2 stdlib candidate;"):
+    if enforce_strict_ordering:
         listed_changed = ledger_changed_files(child_row[4])
         for name, sizes in WORKLOAD_SIZES.items():
             source_name = f"benchmarks/workloads/{name}/{name}.talma"
