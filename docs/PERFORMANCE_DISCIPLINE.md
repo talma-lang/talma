@@ -27,7 +27,7 @@ parent, the benchmark outcome is recorded as identity and no benchmark is run.
 A tier that adds a ledger row records that outcome in `TIERS.md`. A
 documentation-only increment records identity without a new row or tag.
 
-The strict self-compile rule is: when the source or seed changes, the parent
+The fixed-point rule is unchanged: when the source or seed changes, the parent
 compiler is built from the parent seed and the child compiler is built from
 `clif_A`. The comparison is `clif_A == clif_B == clif_C == current/frozen.clif`.
 A emits the child source with the parent compiler and child include roots, B
@@ -36,6 +36,23 @@ repeats B. `tests/parent.py` performs these emissions and requires all three
 outputs to equal the new frozen seed.
 The parent is named by `tier/<parent>` at the merge commit. Earlier design
 records are at `pre-cleanup:tiers/` and `pre-cleanup:archive/`.
+
+The compiler-performance gate has two views:
+
+- The hard controlled-input engine check compares the parent and child
+  compilers on the same fixed input: controlled-input self-compile and the six
+  fixed scaling fixtures. The child median must be at or below the parent
+  median, equality is accepted, and no margin or threshold is applied.
+- Own-source self-compile median wall time, compiler `.text` bytes, compiler
+  source bytes, CLIF bytes, and peak RSS are recorded as cost. Adding compiler
+  code is not by itself a rejection; no absolute own-source rejection and no
+  normalized compile-rate gate is applied.
+
+Workload immediate-parent ordering is unchanged. There is no timing threshold,
+no CI timing assertion, and no waiver. Compiler `.text` is the compiler object
+`.text` section size from `size -A` and excludes data, loader, and runtime.
+Own-source compiler source bytes count the selected root source file plus all
+`.talma` files recursively under the selected include root.
 
 ## Maintenance record class
 
@@ -49,12 +66,13 @@ validation, the fixed-point check, and the output-parity gates. It requires one
 marked `BENCHMARKS.md` section with the `maintenance` schema, bound to the last
 ledger row. The schema records the seed and assembler identities, five-way
 output parity, Callgrind total `Ir`, and the two `sort_map` sift measurements.
-It does not require strict child-below-parent compiler or workload ordering.
-The recorded `Ir` values are measurements, not acceptance thresholds; child
-`Ir` may exceed parent `Ir`.
+It does not require the controlled-input engine ordering check or workload
+strict ordering. The recorded `Ir` values are measurements, not acceptance
+thresholds; child `Ir` may exceed parent `Ir`.
 
-A performance row without the prefix continues through the existing strict
-compiler and workload validation even when a maintenance section is present.
+A performance row without the prefix continues through the controlled-input
+engine check, recorded own-source cost validation, and workload strict ordering
+validation even when a maintenance section is present.
 All ledger, schema, seed, chain, fixed-point, and parity checks remain in force.
 The bounded runner is `benchmarks/maintenance/run.sh`; its protocol and flags
 are in `benchmarks/maintenance/README.md`. It is not invoked by CI and adds no
@@ -223,6 +241,17 @@ bash benchmarks/workloads/run.sh --check
 bash benchmarks/compiler/run.sh --check
 ```
 
+The compiler runner records controlled-input self-compile (the parent and
+child compilers compiling the selected child source and include root), the six
+fixed scaling fixtures with the same fixture path and include root for both
+compilers, and own-source cost fields: self-compile median wall time, compiler
+`.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and
+peak RSS. Check mode verifies self-compile CLIF equals the seed and fixture
+two-run CLIF equality; when `--parent-seed` is supplied it also verifies that
+the parent compiler on the selected child source and include root emits
+controlled-input self-compile CLIF equal to the seed. Check mode performs no
+timing and writes no record.
+
 A benchmark run records:
 
 - the compiler source and seed path, size, and sha256, or the explicit
@@ -359,9 +388,10 @@ and documentation root; no temporary or log file belongs in the root.
 The current correctness entry points are `bash tests/check.sh`,
 `bash assembler/check-step.sh`, and `bash platform/check-platform.sh`.
 The benchmark check modes are `bash benchmarks/workloads/run.sh --check` and
-`bash benchmarks/compiler/run.sh --check`; they check output equality and
-self-compile determinism without timing or writing a result record. These are
-correctness and reproducibility checks, not performance gates.
+`bash benchmarks/compiler/run.sh --check`; they check output equality,
+self-compile determinism, and controlled-input CLIF equality without timing or
+writing a result record. These are correctness and reproducibility checks, not
+performance gates.
 
 CI runs the correctness and platform jobs with their existing commands and
 timeouts. No CI job adds a quiet-machine timing assertion, a timing threshold,
@@ -380,13 +410,19 @@ that identity and does not require a new ledger row or tag.
 When source or seed changes, build the parent and child in the same host and
 session. Use the current runner with `--parent-seed`, `--parent-src`, and
 `--parent-lib` as needed, and record every trial, minimum, median, maximum,
-population variance, peak RSS, allocation counts, scaling outputs, caps, and
+population variance, peak RSS, allocation counts, controlled-input and
+own-source self-compile measurements, compiler `.text` bytes, own-source
+compiler source bytes, own-source CLIF bytes, scaling outputs, caps, and
 instrument limits. Check emitted CLIF against the seed and check scaling
-outputs before timing. The immediate-parent gate requires strict
-child-below-parent self-compile median wall time; there is no regression
-margin, waiver, timing threshold, or CI timing assertion. A sub-noise or
-positive result is inconclusive or a failure under the recorded protocol, not
-a passing claim.
+outputs before timing. The hard gate is the controlled-input engine check:
+child median at or below parent median for controlled-input self-compile and
+the six fixed scaling fixtures, with equality accepted and no margin, waiver,
+timing threshold, or CI timing assertion. Own-source self-compile median wall
+time, compiler `.text` bytes, source bytes, CLIF bytes, and peak RSS are
+recorded as cost with no absolute rejection for added compiler code; no
+normalized compile-rate gate is applied. A sub-noise or positive controlled-input
+result is inconclusive or a failure under the recorded protocol, not a passing
+claim.
 
 The preserved k39 workload values are in `BENCHMARKS.md`; older compiler
 baseline documents and records are at `pre-cleanup:benchmarks/compiler/RESULTS.md`

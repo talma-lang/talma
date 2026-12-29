@@ -381,6 +381,11 @@ def check_benchmark_policy() -> int:
     ]
     proc = run_command(split_command)
     require_ok(proc, "compiler benchmark split-assembler check-only arm")
+    split_text = proc.stdout.decode("utf-8", "replace")
+    if "controlled-input self-compile CLIF equals seed" not in split_text:
+        raise BehaviorError(
+            "compiler benchmark split-assembler check did not report controlled-input CLIF equality"
+        )
     for wrapper, log in ((child_asm, child_log), (parent_asm, parent_log)):
         if not log.is_file() or str(wrapper) not in log.read_text(encoding="utf-8"):
             raise BehaviorError(f"compiler benchmark did not use selected assembler: {wrapper}")

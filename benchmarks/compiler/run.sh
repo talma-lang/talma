@@ -9,9 +9,14 @@
 # trials with every trial and min/median/max/population variance reported;
 # 4 GB vmem and 60 s per-process caps;
 # self-compile output equality with the seed checked with cmp before timing;
+# controlled-input engine check comparing parent and child compilers on the
+# selected child source/include root and the six fixed scaling fixtures;
+# own-source self-compile, compiler .text, source/CLIF bytes, and peak RSS
+# recorded as cost with no absolute rejection for added compiler code;
 # separate peak-RSS pass with os.fork/os.wait4 ru_maxrss; separate
 # LD_PRELOAD malloc/free interposer pass; scaling fixtures at 250/500/1000
-# definitions in single-file and module shapes with two-run CLIF equality.
+# definitions in single-file and module shapes with two-run CLIF equality per
+# compiler.
 
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -176,6 +181,34 @@ def build_compiler(seed, scratch, label, asm=ASM):
     return binary
 
 
+def object_text_bytes(obj):
+    proc = subprocess.run(
+        ["size", "-A", str(obj)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise BenchError(f"size -A failed on {display(obj)} rc={proc.returncode}")
+    for line in proc.stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == ".text":
+            try:
+                return int(fields[1])
+            except ValueError as exc:
+                raise BenchError(f"malformed .text size on {display(obj)}: {line}") from exc
+    raise BenchError(f".text section missing from size -A output for {display(obj)}")
+
+
+def compiler_source_bytes(root_source, include_root):
+    total = len(pathlib.Path(root_source).read_bytes())
+    for path in sorted(pathlib.Path(include_root).rglob("*.talma")):
+        if path.is_file():
+            total += len(path.read_bytes())
+    return total
+
+
 def compile_capture(compiler, src, lib=None):
     cmd = [compiler]
     if lib is not None:
@@ -218,7 +251,9 @@ def timed_once(cmd):
 def measure_times(cmd, runs=N, warmup=WARMUP):
     for _ in range(warmup):
         timed_once(cmd)
-    times = [timed_once(cmd) for _ in range(runs)]
+    # Compute statistics from the six-decimal values serialized in the record
+    # so the recorded trials and min/median/max/variance agree on recomputation.
+    times = [float(f"{timed_once(cmd):.6f}") for _ in range(runs)]
     return {
         "times": times,
         "min": min(times),
@@ -504,8 +539,26 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, p
         check_fail("fixture two-run CLIF inequality (single M=250)")
     assemble_fixture(asm, c1, scratch, "check_fixture_child")
     if parent_compiler is not None:
-        parent_clif = compile_capture(parent_compiler, parent_src, parent_lib)
+        if parent_src == src and parent_lib == lib:
+            parent_clif = compile_capture(parent_compiler, parent_src, parent_lib)
+        else:
+            parent_clif = compile_capture(parent_compiler, src, lib)
+        if not cmp_bytes_through_files(
+            parent_clif,
+            scratch / "check_controlled_parent.clif",
+            seed_bytes,
+            scratch / "check_controlled_seed.clif",
+        ):
+            check_fail(
+                "controlled-input self-compile CLIF differs from seed "
+                f"({len(parent_clif)} bytes sha256 {sha256_bytes(parent_clif)} vs "
+                f"{len(seed_bytes)} bytes sha256 {sha256_bytes(seed_bytes)})"
+            )
         assemble_fixture(parent_asm or asm, parent_clif, scratch, "check_fixture_parent")
+        print(
+            f"COMPILER BENCHMARK CHECK OK: controlled-input self-compile CLIF equals seed "
+            f"({len(seed_bytes)} bytes, sha256 {sha256_bytes(seed_bytes)})"
+        )
     print(
         f"COMPILER BENCHMARK CHECK OK: self-compile CLIF equals seed "
         f"({len(seed_bytes)} bytes, sha256 {sha256_bytes(seed_bytes)})"
@@ -518,6 +571,8 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, p
 
 
 def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, asm, parent_asm):
+    if not shutil.which("size"):
+        fail("missing size toolchain")
     quiet = quiet_check()
     meta = host_metadata()
     loadavg = host_loadavg()
@@ -528,11 +583,14 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     src_sha = sha256_bytes(src_bytes)
 
     child = build_compiler(seed, scratch, "child_compiler", asm)
+    child_text_bytes = object_text_bytes(scratch / "child_compiler.o")
     parent = None
     parent_meta = None
+    parent_text_bytes = None
     if parent_seed is not None:
         parent = build_compiler(parent_seed, scratch, "parent_compiler", parent_asm)
         parent_bytes = parent_seed.read_bytes()
+        parent_text_bytes = object_text_bytes(scratch / "parent_compiler.o")
         parent_meta = {
             "path": display(parent_seed),
             "size": len(parent_bytes),
@@ -566,17 +624,34 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     self_alloc = interposer_counts(child, src, lib, interposer)
     self_cli_bytes = len(self_clif)
     self_cli_sha = sha256_bytes(self_clif)
+    child_source_bytes = compiler_source_bytes(src, lib)
 
     parent_self_stats = None
     parent_self_rss = None
     parent_self_alloc = None
+    parent_controlled_stats = None
+    parent_source_bytes = None
     if parent is not None:
+        parent_source_bytes = compiler_source_bytes(parent_src, parent_lib)
         parent_self_cmd = [parent, "-I", parent_lib, parent_src]
         if not compile_capture(parent, parent_src, parent_lib):
             raise BenchError("parent self-compile produced empty CLIF")
         parent_self_stats = measure_times(parent_self_cmd, runs=N, warmup=WARMUP)
         parent_self_rss = peak_rss_kib(parent_self_cmd)
         parent_self_alloc = interposer_counts(parent, parent_src, parent_lib, interposer)
+        parent_controlled_clif = compile_capture(parent, src, lib)
+        if not cmp_bytes_through_files(
+            parent_controlled_clif,
+            scratch / "controlled_parent.clif",
+            seed_bytes,
+            scratch / "controlled_seed.clif",
+        ):
+            fail(
+                "controlled-input self-compile CLIF differs from seed before timing "
+                f"({len(parent_controlled_clif)} bytes sha256 {sha256_bytes(parent_controlled_clif)} vs "
+                f"{len(seed_bytes)} bytes sha256 {seed_sha})"
+            )
+        parent_controlled_stats = measure_times([parent, "-I", lib, src], runs=N, warmup=WARMUP)
 
     # Scaling fixtures.
     fixtures = []
@@ -618,10 +693,15 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         fixture["clif_sha"] = sha256_bytes(c1)
         fixture["stats"] = measure_times([child, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP)
         if parent is not None:
-            parent_clif = compile_capture(parent, fixture["path"], parent_lib)
-            assemble_fixture(parent_asm, parent_clif, scratch, f"fix_{idx}_parent")
+            p1 = compile_capture(parent, fixture["path"], lib)
+            p2 = compile_capture(parent, fixture["path"], lib)
+            if not cmp_bytes_through_files(
+                p1, scratch / f"fix_{idx}_parent_a.clif", p2, scratch / f"fix_{idx}_parent_b.clif"
+            ):
+                fail(f"parent fixture two-run CLIF inequality before timing: {fixture['label']}")
+            assemble_fixture(parent_asm, p1, scratch, f"fix_{idx}_parent")
             fixture["parent_stats"] = measure_times(
-                [parent, "-I", parent_lib, fixture["path"]], runs=N, warmup=WARMUP
+                [parent, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP
             )
 
     # Per-step median ratios.
@@ -664,9 +744,18 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         + ". Self-compile CLIF equals the seed byte-for-byte and every fixture emits "
         "byte-identical CLIF across two compiles. These are single-host single-session "
         "measurements with one warm-up and N=9 timed trials; every timed measurement "
-        "reports its trials, minimum, median, maximum, and population variance. No CI "
-        "timing assertion is added; the immediate-parent gate separately requires strict "
-        "child-below-parent self-compile median when measured tier inputs change."
+        "reports its trials, minimum, median, maximum, and population variance. The hard "
+        "compiler gate is the controlled-input engine check: controlled-input self-compile "
+        "and the six fixed scaling fixtures require child median at or below parent median, "
+        "with equality accepted and no margin or threshold. Own-source self-compile median "
+        "wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF "
+        "bytes, and peak RSS are recorded as cost with no absolute rejection for added "
+        "compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the "
+        "compiler object `.text` section size from `size -A` and excludes data, loader, and "
+        "runtime. Own-source compiler source bytes count the selected root source file plus "
+        "all `.talma` files recursively under the selected include root. Workload "
+        "immediate-parent ordering is unchanged. No timing threshold or CI timing assertion "
+        "is added."
     )
     add("")
     add("| metric | value |")
@@ -716,6 +805,8 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     add(f"| parent seed | {('`' + parent_meta['path'] + '`') if parent_meta else 'not supplied'} |")
     add(f"| parent source | {display(parent_src)} |")
     add(f"| parent lib | {display(parent_lib)} |")
+    add(f"| controlled input | compile `{display(src)}` with `-I {display(lib)}` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I {display(lib)}` for both compilers |")
+    add("| compiler .text instrument | `size -A` on the compiler object `.text` section |")
     add("")
     add("## Self-compile")
     add("")
@@ -806,9 +897,15 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         f"`{display(seed)}` byte-for-byte (`cmp` exit 0; {self_cli_bytes} bytes, sha256 "
         f"`{self_cli_sha}`)."
     )
+    if parent is not None:
+        add(
+            f"Controlled-input self-compile: parent compiler built from `{parent_meta['path']}` "
+            f"compiling `{display(src)}` with `-I {display(lib)}` also emits CLIF equal to "
+            f"`{display(seed)}` byte-for-byte (`cmp` exit 0)."
+        )
     add(
-        "Scaling: each of the six generated fixtures was compiled twice before timing and "
-        "the two CLIF outputs are byte-identical (`cmp` exit 0)."
+        "Scaling: each of the six generated fixtures was compiled twice by each compiler "
+        "before timing and the two CLIF outputs are byte-identical per compiler (`cmp` exit 0)."
     )
     add(
         "The equality checks verify determinism and self-reproduction only; they do not "
@@ -837,6 +934,9 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     add_trial("self-compile", "child", self_stats)
     if parent is not None:
         add_trial("self-compile", "parent", parent_self_stats)
+    add_trial("controlled-input self-compile", "child", self_stats)
+    if parent is not None:
+        add_trial("controlled-input self-compile", "parent", parent_controlled_stats)
     for fixture in fixtures:
         add_trial(fixture["label"], "child", fixture["stats"])
         if parent is not None:
@@ -853,8 +953,17 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
             f"`{display(lib)}`, and child assembler `{display(asm)}` were used for the child. "
             f"Both were measured on the same host and session with one warm-up and N={N}. "
             "Delta is child minus parent; relative is delta divided by parent times 100%. "
-            "The immediate-parent gate requires strict child-below-parent self-compile "
-            "median when measured tier inputs change; no regression margin or waiver is applied."
+            "The hard gate is the controlled-input engine check: controlled-input "
+            "self-compile and the six fixed scaling fixtures require child median at or "
+            "below parent median, with equality accepted and no margin or threshold. "
+            "Own-source self-compile median wall time, compiler `.text` bytes, own-source "
+            "compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as "
+            "cost; no absolute rejection is applied for added compiler code and no "
+            "normalized compile-rate gate is applied. Workload immediate-parent ordering "
+            "is unchanged. No timing threshold or CI timing assertion is added. Compiler "
+            "`.text` is the object `.text` section size from `size -A` and excludes data, "
+            "loader, and runtime. Own-source compiler source bytes count the selected root "
+            "source file plus all `.talma` files recursively under the selected include root."
         )
         add("")
         add("| metric | parent | child | delta (child-parent) | relative |")
@@ -867,7 +976,14 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
                 f"{fmt.format(diff)} | {rel:+.2f}% |"
             )
         delta_row("self-compile median wall time (s)", parent_self_stats["median"], self_stats["median"])
+        delta_row(
+            "controlled-input self-compile median wall time (s)",
+            parent_controlled_stats["median"], self_stats["median"],
+        )
         delta_row("self-compile peak RSS (KiB)", parent_self_rss, self_rss, "{:.0f}")
+        delta_row("own-source compiler source bytes", parent_source_bytes, child_source_bytes, "{:.0f}")
+        delta_row("own-source CLIF bytes", parent_meta["size"], len(seed_bytes), "{:.0f}")
+        delta_row("compiler .text bytes", parent_text_bytes, child_text_bytes, "{:.0f}")
         for key in ("malloc", "free", "live", "requested_bytes"):
             delta_row(f"self-compile {key}", parent_self_alloc[key], self_alloc[key], "{:.0f}")
         for fixture in fixtures:
@@ -899,6 +1015,19 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     add(
         "- CLIF equality checks determinism and self-reproduction only, not runtime "
         "correctness."
+    )
+    add(
+        "- Compiler `.text` is the compiler object `.text` section size from `size -A`; it "
+        "excludes data, loader, and runtime."
+    )
+    add(
+        "- Own-source compiler source bytes count the selected root source file plus all "
+        "`.talma` files recursively under the selected include root."
+    )
+    add(
+        "- Controlled-input self-compile child statistics equal the child own-source "
+        "self-compile statistics because the command is identical; the parent uses the "
+        "selected child source and include root."
     )
     add(
         "- Three sizes per shape support an observation of scaling, not an isolated loader "

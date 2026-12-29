@@ -330,9 +330,13 @@ document is a pass/fail rule. CI checks the static presence and required fields
 of the documentation and policy through the existing checks, with no timing
 measurement and no wall-clock comparison.
 
-The strict self-compile rule remains in `docs/PERFORMANCE_DISCIPLINE.md`: a
-source or seed change uses the immediate parent for parent-side emission and
-the new child seed for child-side emission, with all fixed-point outputs
-matching the new frozen seed. F049 and F070 remain carried open findings;
+The compiler gate in `docs/PERFORMANCE_DISCIPLINE.md` uses the controlled-input
+engine check: a source or seed change compares the parent and child compilers
+on the same fixed input (controlled-input self-compile and the six fixed scaling
+fixtures) and requires the child median at or below the parent median, while
+the fixed point still requires all fixed-point outputs to match the new frozen
+seed. Own-source self-compile time, compiler `.text`, source bytes, CLIF bytes,
+and peak RSS are recorded as cost with no absolute rejection for added compiler
+code. F049 and F070 remain carried open findings;
 F079 remains resolved in the restored register. See `docs/FINDINGS.md` for the
 current summary and historical pointers.
