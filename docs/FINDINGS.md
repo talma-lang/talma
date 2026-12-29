@@ -20,6 +20,7 @@ exact row in the preserved register.
   this repository.
 - Candidate 3: not started; no downstream application implementation in this
   repository.
+- Assembler-inline `literal_search` layout sensitivity: supported with the exact microarchitectural mechanism unisolated; see `docs/PROFILE_LITERAL_SEARCH.md`.
 
 ## Restored register
 
