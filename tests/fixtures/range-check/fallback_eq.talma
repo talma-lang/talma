@@ -1,0 +1,19 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes okMsg "range-check fallback\n")
+
+; icmpEq is not the Ge/Le pair: must keep the band form.
+(defn jNumGo ((b i64)) i64
+  (let r (iand (icmpEq b 5) (icmpLe b 10)) r))
+
+(defn step ((ok i64) (got i64) (want i64)) i64
+  (let o ok (if (icmpEq o 1)
+      (if (icmpEq got want) 1 0)
+      0)))
+
+(defn main () i32
+  (let a0 (step 1 (jNumGo 4) 0)
+    (let a1 (step a0 (jNumGo 5) 1)
+      (let a2 (step a1 (jNumGo 6) 0)
+        (if (icmpEq a2 1)
+            (let _ (write 1 (addrOf okMsg) 21) 0)
+            1)))))

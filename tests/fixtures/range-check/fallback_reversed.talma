@@ -1,0 +1,21 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes okMsg "range-check fallback\n")
+
+; Reversed bounds 57..48: must keep the band form.
+(defn jHex4 ((b i64)) i64
+  (let r (iand (icmpGe b 57) (icmpLe b 48)) r))
+
+(defn step ((ok i64) (got i64) (want i64)) i64
+  (let o ok (if (icmpEq o 1)
+      (if (icmpEq got want) 1 0)
+      0)))
+
+(defn main () i32
+  (let a0 (step 1 (jHex4 48) 0)
+    (let a1 (step a0 (jHex4 49) 0)
+      (let a2 (step a1 (jHex4 56) 0)
+        (let a3 (step a2 (jHex4 57) 0)
+          (let a4 (step a3 (jHex4 -1) 0)
+            (if (icmpEq a4 1)
+                (let _ (write 1 (addrOf okMsg) 21) 0)
+                1)))))))

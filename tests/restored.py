@@ -1958,6 +1958,106 @@ def suite_h2() -> None:
     print(f"restored h2-pack-threshold: rejected ({detail})")
 
 
+RANGE_CHECK_POSITIVE = b"range-check positive\n"
+RANGE_CHECK_EQUAL = b"range-check equal\n"
+RANGE_CHECK_FALLBACK = b"range-check fallback\n"
+
+
+def range_function_block(clif: Path, name: str, label: str) -> str:
+    text = clif.read_text(encoding="utf-8")
+    match = re.search(
+        rf"function %(?:[^\s(]*\$)?{re.escape(name)}\(.*?\n\}}",
+        text,
+        re.S,
+    )
+    require(match is not None, f"{label}: missing function {name}")
+    return match.group(0)
+
+
+def require_range_lowered(clif: Path, names: tuple[str, ...], label: str) -> None:
+    for name in names:
+        block = range_function_block(clif, name, label)
+        require(" = icmp ule " in block, f"{label}: {name} missing icmp ule")
+        require(" = isub " in block, f"{label}: {name} missing isub")
+        require(" = band " not in block, f"{label}: {name} kept band")
+
+
+def require_range_fallback(clif: Path, names: tuple[str, ...], label: str) -> None:
+    for name in names:
+        block = range_function_block(clif, name, label)
+        require(" = band " in block, f"{label}: {name} missing band")
+        require(" = icmp ule " not in block, f"{label}: {name} contains icmp ule")
+
+
+def suite_range_check() -> None:
+    clif, binary = compile_fixture("range-check/positive.talma", "range-check-positive")
+    assert binary is not None
+    require_range_lowered(clif, ("jNumGo", "jHex4"), "range-check-positive")
+    proc = run_command([str(binary)])
+    require(proc.returncode == 0 and proc.stdout == RANGE_CHECK_POSITIVE,
+            f"range-check-positive: rc={proc.returncode} stdout={proc.stdout!r}")
+    positive("range-check-positive")
+
+    equal_clif, equal_bin = compile_fixture(
+        "range-check/equal_bounds.talma", "range-check-equal"
+    )
+    assert equal_bin is not None
+    require_range_lowered(equal_clif, ("jNumGo",), "range-check-equal")
+    equal_proc = run_command([str(equal_bin)])
+    require(equal_proc.returncode == 0 and equal_proc.stdout == RANGE_CHECK_EQUAL,
+            f"range-check-equal: rc={equal_proc.returncode} stdout={equal_proc.stdout!r}")
+    positive("range-check-equal")
+
+    fallback_cases = (
+        ("fallback_mismatch.talma", "range-check-fallback-mismatch", ("jNumGo",)),
+        ("fallback_reversed.talma", "range-check-fallback-reversed", ("jHex4",)),
+        ("fallback_negative.talma", "range-check-fallback-negative", ("jNumGo",)),
+        ("fallback_nonliteral.talma", "range-check-fallback-nonliteral", ("jHex4",)),
+        ("fallback_predicates.talma", "range-check-fallback-predicates", ("jNumGo", "jHex4")),
+        ("fallback_eq.talma", "range-check-fallback-eq", ("jNumGo",)),
+        ("fallback_nested.talma", "range-check-fallback-nested", ("jNumGo",)),
+    )
+    for relative, label, names in fallback_cases:
+        fclif, fbin = compile_fixture(f"range-check/{relative}", label)
+        assert fbin is not None
+        require_range_fallback(fclif, names, label)
+        fproc = run_command([str(fbin)])
+        require(fproc.returncode == 0 and fproc.stdout == RANGE_CHECK_FALLBACK,
+                f"{label}: rc={fproc.returncode} stdout={fproc.stdout!r}")
+        positive(label)
+
+    def reject_range_mutant(tag: str, old: str, new: str) -> None:
+        compiler = fault_compiler_edits([("lib/cmp/emit.talma", old, new)], tag)
+        try:
+            _, mutant_bin = compile_fixture(
+                "range-check/positive.talma", f"{tag}-run", compiler=compiler
+            )
+            assert mutant_bin is not None
+            mutant_proc = run_command([str(mutant_bin)])
+            rejected = (
+                mutant_proc.returncode != 0
+                or mutant_proc.stdout != RANGE_CHECK_POSITIVE
+            )
+            detail = f"rc={mutant_proc.returncode} stdout={mutant_proc.stdout!r}"
+        except BehaviorError:
+            rejected = True
+            detail = "compile/assemble rejected"
+        require(rejected, f"{tag}: mutant result was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected ({detail})")
+
+    reject_range_mutant(
+        "range-check-fault-delta",
+        "(let (cw4 kv) (cwiIconst cw3 (isub (getField info 3) (getField info 2)))",
+        "(let (cw4 kv) (cwiIconst cw3 (getField info 3))",
+    )
+    reject_range_mutant(
+        "range-check-fault-predicate",
+        "(cwiIcmp cw4 (addrOf rangeCheckUleName) dv kv)",
+        "(cwiIcmp cw4 (addrOf clCmpSle) dv kv)",
+    )
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -1966,6 +2066,7 @@ SUITES = (
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
+    ("range-check", suite_range_check),
 )
 
 

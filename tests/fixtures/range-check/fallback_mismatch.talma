@@ -1,0 +1,22 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes okMsg "range-check fallback\n")
+
+; Different operand variables: must keep the band form.
+(defn jNumGo ((x i64) (y i64)) i64
+  (let r (iand (icmpGe x 10) (icmpLe y 20)) r))
+
+(defn step ((ok i64) (got i64) (want i64)) i64
+  (let o ok (if (icmpEq o 1)
+      (if (icmpEq got want) 1 0)
+      0)))
+
+(defn main () i32
+  (let a0 (step 1 (jNumGo 10 20) 1)
+    (let a1 (step a0 (jNumGo 9 20) 0)
+      (let a2 (step a1 (jNumGo 10 21) 0)
+        (let a3 (step a2 (jNumGo 11 19) 1)
+          (let a4 (step a3 (jNumGo 20 10) 1)
+            (let a5 (step a4 (jNumGo 9 19) 0)
+              (if (icmpEq a5 1)
+                  (let _ (write 1 (addrOf okMsg) 21) 0)
+                  1))))))))
