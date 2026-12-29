@@ -2,40 +2,1441 @@
 
 ## Summary
 
-- The preserved wall medians give Talma/C-O2 ratios of 1.313942x, 1.354085x,
-  and 1.374476x at sizes 100000, 400000, and 1600000 (approximately 1.31-1.37x).
-  These are wall-time ratios under the recorded host and protocol.
-- At size 1600000, Callgrind attributes 50.421266% of `Ir` to generation and
-  49.573224% to parse/filter, with 0.005510% other. This is an approximately
-  50/50 instruction split, not a wall-clock phase attribution.
+- Current profile input: `origin/main` commit
+  `9a015f53a73a577b1eb0c5164181452188e8475d`; tag `tier/dirraw-fast-dirwalk`
+  resolves to the same commit. The seed is `current/frozen.clif`, 1,594,736
+  bytes, sha256
+  `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`. The fresh
+  Callgrind runs record total `Ir` of 110,292,725 at 100000, 452,457,059 at
+  400000, and 1,837,314,248 at 1600000.
+- At size 1600000, Callgrind attributes 50.347531% of `Ir` (925,042,352) to
+  generation and 49.644480% (912,125,096) to parse/filter, with 0.007990%
+  (146,800) other. This is an approximately 50/50 instruction split under
+  Callgrind, not a wall-clock phase attribution.
+- Fresh 1600000 symbol shares are `digGo` 19.51%, `jNumGo` 19.32%, `jRec`
+  19.26%, `appNum` 12.88%, `genGo` 11.06%, `jStrGo` 9.49%, `revRange` 6.90%,
+  and `jArrayGo` 1.57%. The fresh annotations have no executed symbol rows for
+  `jExpect`, `appStr`, `jHex4`, or `jb`; those rows are absent and are treated
+  as zero counted `Ir` for the grouping.
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
   driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
-  generation cost driver.
-- Current stopped-run decisions: H1 is closed as tested for K47; the bounded
-  K47 literal-matching attempt is refuted. H2 remains open/unproven for
-  `appStr`/`digGo` after the K49 `revRange` mechanism refutation. The
-  boolean-fold experiment stays refuted. Historical records and numerical
-  tables below are unchanged.
-- Falsifier: a parity mismatch, non-quiet host, missing required instrument
-  output, unreadable Callgrind annotation, unreproducible repeated counts, or an
-  inconsistent measurement falsifies the affected claim. A later hotspot claim
+  generation cost driver. Current status: H1 is closed as tested for K47; H2
+  remains open/unproven for the residual digit/append path
+  `digGo`/`appNum`/`revRange` after the historical K49 `revRange` mechanism
+  refutation. The boolean-fold experiment remains refuted. At 1600000 the
+  fresh profile places 721,842,335 `Ir` (39.287908% of total `Ir`, 78.033436%
+  of generation-group `Ir`) in `digGo`, `appNum`, and `revRange`; this is the
+  next bounded H2 scoping input. The profile authorizes no implementation and
+  makes no fix, performance-improvement, or wall-time claim.
+- T-W3 remains `not met`. No target is marked met by this profile record.
+- Falsifier: any output-parity mismatch, unreadable or incomplete Callgrind
+  annotation, missing `PROGRAM TOTALS`, nonzero Callgrind or annotation exit,
+  seed or tag identity mismatch, or a recorded share not derived from the
+  fresh annotation falsifies the current profile claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
   parity, or fails the deterministic Callgrind `Ir` engine check.
-- Next decision: keep T-W3 `not met`. H1 is closed as tested for K47; H2 remains
-  open/unproven for `appStr`/`digGo` after the K49 `revRange` mechanism
-  refutation; the boolean-fold experiment stays refuted. The AST-level
-  static-bytes call-site specialization scratch experiment and the bounded
-  static-bytes refinement scratch experiment remain historical records below.
-  The bounded current-tier static-bytes V3 parent/child Callgrind record is
-  below; T-W3 remains `not met` because the recorded workload session trails
-  both peers. This record marks no target met.
-- `perf record` disclosure: exactly three executions were denied (two rejected
-  setup attempts and one successful attempt). No sampling data was obtained and
-  no fourth execution or further probe is permitted. Raw logs for the rejected
-  attempts were not retained; the no-effect statement rests on the recorded
-  implementer disclosure and is not independently verified.
+- Historical record: the prior profile from `origin/main`
+  `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb` with seed `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`
+  is preserved below under `Historical` headings. Its wall ratios, old
+  `jExpect`/`appStr` shares, positive control, `perf stat`, RSS and interposer
+  measurements, old-derived findings, H1/H2 attempts, AST-level static-bytes
+  scratch records, static-bytes refinement records, and current-tier V3
+  record remain historical and are not current measurements.
+- Historical `perf record` disclosure: exactly three executions were denied
+  (two rejected setup attempts and one successful attempt). No sampling data
+  was obtained and no fourth execution or further probe is permitted. Raw logs
+  for the rejected attempts were not retained; the no-effect statement rests
+  on the recorded implementer disclosure and is not independently verified.
 
-## Scope and run history
+## Current Callgrind profile
+
+### Input revision, seed, and host conditions
+
+- Input revision: `origin/main` commit `9a015f53a73a577b1eb0c5164181452188e8475d`; tag `tier/dirraw-fast-dirwalk` resolves to the same commit.
+- Seed: `current/frozen.clif`, 1,594,736 bytes, sha256 `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
+- This is an ad hoc Callgrind profile outside `tests/check.sh` and CI. It adds no benchmark row, `TIERS.md` row, or tier tag and makes no wall-time or timing claim.
+- Scratch directory: `/tmp/talma-json-filter-profile-Vzma8z`; removed after the run.
+- Session start: `2026-12-29T19:11:18+01:00`. The quiet-host check was not performed because this profile makes no wall-time claim and needs only Callgrind `Ir` with output parity.
+
+| item | value |
+|---|---|
+| hostname | `hakim-linux` |
+| kernel | `Linux 7.3.8-378.current` |
+| CPU model | `AMD Ryzen 9 9950X3D 16-Core Processor` |
+| core count | `32` |
+| distro | `Solus 4.9 Serenity` |
+| gcc | `gcc (Solus) 15.2.1 20260604` |
+| rustc | `rustc 1.99.1 (58cf8f9c3 2026-10-13)` |
+| Python | `3.14.11` |
+| Valgrind | `valgrind-3.28.1` |
+| callgrind_annotate | `callgrind_annotate-3.28.1` |
+| load average at session start | `0.01 0.11 0.36 2/4613 70` |
+
+| cap | command limit |
+|---|---|
+| compiler build | `RLIMIT_AS=4000000000` bytes (`ulimit -v 3906250`), `timeout 60` wall cap |
+| normal runs | `RLIMIT_AS=32000000000` bytes (`ulimit -v 31250000`), `RLIMIT_CPU=60` (`ulimit -t 60`), `timeout 60` wall cap |
+| Callgrind runs | `RLIMIT_AS=32000000000` bytes (`ulimit -v 31250000`), `timeout 120` wall cap, no CPU cap |
+
+### Build commands and binary identities
+
+Commands ran from `/home/hakim/Projects/talma-public` with the scratch directory below. Build wall time was captured with `/usr/bin/time`; each command completed inside the 60 s wall cap.
+
+```sh
+S=/tmp/talma-json-filter-profile-Vzma8z
+(ulimit -v 3906250; timeout 60 assembler/target/release/talma_assembler current/frozen.clif "$S/compiler.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/compiler" "$S/compiler.o")
+(ulimit -v 3906250; timeout 60 "$S/compiler" -I stdlib/lib benchmarks/workloads/json_filter/json_filter.talma > "$S/json_filter.talma.clif")
+(ulimit -v 3906250; timeout 60 assembler/target/release/talma_assembler "$S/json_filter.talma.clif" "$S/json_filter.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/json_filter_talma" "$S/json_filter.o")
+(ulimit -v 3906250; timeout 60 gcc -O0 -o "$S/json_filter_c0" benchmarks/workloads/json_filter/json_filter.c)
+(ulimit -v 3906250; timeout 60 gcc -O2 -o "$S/json_filter_c2" benchmarks/workloads/json_filter/json_filter.c)
+(ulimit -v 3906250; timeout 60 rustc -O -o "$S/json_filter_rust" benchmarks/workloads/json_filter/json_filter.rs)
+mkdir -p "$S/run"
+cp "$S/json_filter_talma" "$S/run/json_filter"
+```
+
+| artifact | bytes | sha256 |
+|---|---:|---|
+| compiler | 470064 | `68ca4701a05a52dac79bc1f5489c32879ea5b9aa45da8af0d2a8a54de12054c3` |
+| json_filter.talma.clif | 49969 | `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242` |
+| json_filter_talma and normalized `run/json_filter` | 24608 | `b43d9283eff66cc6fb0b6737cd97db463fe9188ed022e86b7e62b3aafb4e8343` |
+| json_filter_c0 | 18744 | `6879189e04b323eada4e0d00ab16102c93ea6c40483f59293692b25524d4d3c5` |
+| json_filter_c2 | 18544 | `5fce72014bb859db1f6c64146d03f6c42cdd6deafd11992505e97804fce71aa3` |
+| json_filter_rust | 4548504 | `2584635a2e47f7e9a68b298e193825dabdcee568b05993cfd475d516e4d41a24` |
+
+The normalized Callgrind and normalized normal-run binary path is `$S/run/json_filter`. It is a byte copy of `$S/json_filter_talma` with sha256 `b43d9283eff66cc6fb0b6737cd97db463fe9188ed022e86b7e62b3aafb4e8343`.
+
+### Normal output parity
+
+For each size and implementation, normal stdout was captured under `ulimit -v 31250000; ulimit -t 60; timeout 60` and compared byte-for-byte with `cmp`. The normalized path was rerun for Talma at each size and compared with the original Talma stdout and with C-O2 stdout. Every Talma-versus-peer comparison and the normalized-path rerun returned `cmp` rc=0. All 12 hashes matched the expected hashes for the three sizes.
+
+```sh
+for n in 100000 400000 1600000; do
+  for impl in talma c0 c2 rust; do
+    ( ulimit -v 31250000; ulimit -t 60; timeout 60 "$S/json_filter_$impl" "$n" > "$S/normal_${n}_${impl}.out" )
+  done
+  for impl in c0 c2 rust; do cmp -s "$S/normal_${n}_talma.out" "$S/normal_${n}_${impl}.out"; done
+  ( ulimit -v 31250000; ulimit -t 60; timeout 60 "$S/run/json_filter" "$n" > "$S/normalnorm_${n}_talma.out" )
+  cmp -s "$S/normalnorm_${n}_talma.out" "$S/normal_${n}_talma.out"
+  cmp -s "$S/normalnorm_${n}_talma.out" "$S/normal_${n}_c2.out"
+done
+```
+
+| size | implementation | bytes | sha256 |
+|---:|---|---:|---|
+| 100000 | talma | 10 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 100000 | c0 | 10 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 100000 | c2 | 10 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 100000 | rust | 10 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 400000 | talma | 12 | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 400000 | c0 | 12 | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 400000 | c2 | 12 | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 400000 | rust | 12 | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 1600000 | talma | 13 | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+| 1600000 | c0 | 13 | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+| 1600000 | c2 | 13 | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+| 1600000 | rust | 13 | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+
+| size | Talma vs C-O0 | Talma vs C-O2 | Talma vs Rust | normalized Talma vs Talma | normalized Talma vs C-O2 |
+|---:|---|---|---|---|---|
+| 100000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
+| 400000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
+| 1600000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
+
+### Callgrind runs, exit codes, and totals
+
+Each size ran once under Valgrind with a 120 s wall cap, `RLIMIT_AS=32000000000` bytes, and no CPU cap. Callgrind stdout was captured and compared byte-for-byte with the normalized normal Talma stdout at the same size; all three comparisons returned `cmp` rc=0. Callgrind wall time is instrumentation overhead and is not a production timing measure.
+
+```sh
+for n in 100000 400000 1600000; do
+  ( ulimit -v 31250000; /usr/bin/time -f '%e' -o "$S/cg_${n}.wall" timeout 120 valgrind --tool=callgrind --callgrind-out-file="$S/cg_${n}.callgrind" --quiet "$S/run/json_filter" "$n" > "$S/cg_${n}.out" 2> "$S/cg_${n}.err" )
+  callgrind_annotate --threshold=99 "$S/cg_${n}.callgrind" > "$S/annot99_${n}.txt"
+  callgrind_annotate --threshold=100 "$S/cg_${n}.callgrind" > "$S/annot100_${n}.txt"
+done
+```
+
+| size | total `Ir` | Callgrind rc | threshold-99 rc | threshold-100 rc | Callgrind output bytes | Callgrind wall (s, instrumentation overhead) | Callgrind stdout sha256 | stdout `cmp` rc |
+|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| 100000 | 110,292,725 | 0 | 0 | 0 | 78052 | 0.29 | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | 0 |
+| 400000 | 452,457,059 | 0 | 0 | 0 | 78056 | 0.92 | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | 0 |
+| 1600000 | 1,837,314,248 | 0 | 0 | 0 | 78095 | 3.41 | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | 0 |
+
+All three Callgrind runs exited 0, all threshold-99 and threshold-100 annotations exited 0, and every annotation contained `PROGRAM TOTALS`.
+
+### Threshold-99 coverage outputs
+
+#### Size 100000
+
+Command: `callgrind_annotate --threshold=99 "$S/cg_100000.callgrind"`; exit code `0`.
+
+```text
+--------------------------------------------------------------------------------
+Profile data file '/tmp/talma-json-filter-profile-Vzma8z/cg_100000.callgrind' (creator: callgrind-3.28.1)
+--------------------------------------------------------------------------------
+I1 cache:
+D1 cache:
+LL cache:
+Timerange: Basic block 0 - 19446400
+Trigger: Program termination
+Profiled target:  /tmp/talma-json-filter-profile-Vzma8z/run/json_filter 100000 (PID 227, part 1)
+Events recorded:  Ir
+Events shown:     Ir
+Event sort order: Ir
+Thresholds:       99
+Include dirs:
+User annotated:
+Auto-annotation:  on
+
+--------------------------------------------------------------------------------
+Ir
+--------------------------------------------------------------------------------
+110,292,725 (100.0%)  PROGRAM TOTALS
+
+--------------------------------------------------------------------------------
+Ir                   file:function
+--------------------------------------------------------------------------------
+22,118,300 (20.05%)  ???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+20,421,934 (18.52%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+20,347,859 (18.45%)  ???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+14,786,985 (13.41%)  ???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+12,700,017 (11.51%)  ???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+10,900,000 ( 9.88%)  ???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+ 7,070,839 ( 6.41%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+ 1,800,011 ( 1.63%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+
+```
+
+#### Size 400000
+
+Command: `callgrind_annotate --threshold=99 "$S/cg_400000.callgrind"`; exit code `0`.
+
+```text
+--------------------------------------------------------------------------------
+Profile data file '/tmp/talma-json-filter-profile-Vzma8z/cg_400000.callgrind' (creator: callgrind-3.28.1)
+--------------------------------------------------------------------------------
+I1 cache:
+D1 cache:
+LL cache:
+Timerange: Basic block 0 - 78990977
+Trigger: Program termination
+Profiled target:  /tmp/talma-json-filter-profile-Vzma8z/run/json_filter 400000 (PID 242, part 1)
+Events recorded:  Ir
+Events shown:     Ir
+Event sort order: Ir
+Thresholds:       99
+Include dirs:
+User annotated:
+Auto-annotation:  on
+
+--------------------------------------------------------------------------------
+Ir
+--------------------------------------------------------------------------------
+452,457,059 (100.0%)  PROGRAM TOTALS
+
+--------------------------------------------------------------------------------
+Ir                   file:function
+--------------------------------------------------------------------------------
+88,473,200 (19.55%)  ???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+86,354,040 (19.09%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+85,724,752 (18.95%)  ???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+59,147,769 (13.07%)  ???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+50,800,017 (11.23%)  ???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+43,600,000 ( 9.64%)  ???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+31,010,496 ( 6.85%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+ 7,200,011 ( 1.59%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+
+```
+
+#### Size 1600000
+
+Command: `callgrind_annotate --threshold=99 "$S/cg_1600000.callgrind"`; exit code `0`.
+
+```text
+--------------------------------------------------------------------------------
+Profile data file '/tmp/talma-json-filter-profile-Vzma8z/cg_1600000.callgrind' (creator: callgrind-3.28.1)
+--------------------------------------------------------------------------------
+I1 cache:
+D1 cache:
+LL cache:
+Timerange: Basic block 0 - 318969278
+Trigger: Program termination
+Profiled target:  /tmp/talma-json-filter-profile-Vzma8z/run/json_filter 1600000 (PID 257, part 1)
+Events recorded:  Ir
+Events shown:     Ir
+Event sort order: Ir
+Thresholds:       99
+Include dirs:
+User annotated:
+Auto-annotation:  on
+
+--------------------------------------------------------------------------------
+Ir
+--------------------------------------------------------------------------------
+1,837,314,248 (100.0%)  PROGRAM TOTALS
+
+--------------------------------------------------------------------------------
+Ir                    file:function
+--------------------------------------------------------------------------------
+358,482,324 (19.51%)  ???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+355,032,285 (19.32%)  ???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+353,892,800 (19.26%)  ???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+236,590,905 (12.88%)  ???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+203,200,017 (11.06%)  ???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+174,400,000 ( 9.49%)  ???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+126,769,106 ( 6.90%)  ???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+ 28,800,011 ( 1.57%)  ???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]
+
+```
+
+### Full threshold-100 symbol tables
+
+Each table reproduces every symbol row from `callgrind_annotate --threshold=100` for that size, including loader, libc, and binary rows. The `file:function` column preserves the annotation text. The fresh annotations have no executed symbol rows for `jExpect`, `appStr`, `jHex4`, or `jb`; `nm` lists those symbols in the binary, but the annotation contains no executed entry for them. Those rows are absent in the fresh annotation and are treated as zero counted `Ir` for the grouping.
+
+#### Size 100000 full threshold-100 symbol table
+
+Command: `callgrind_annotate --threshold=100 "$S/cg_100000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 110,292,725.
+
+| Ir | percent | file:function |
+|---:|---:|---|
+| 22,118,300 | 20.05% | `???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 20,421,934 | 18.52% | `???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 20,347,859 | 18.45% | `???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 14,786,985 | 13.41% | `???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12,700,017 | 11.51% | `???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 10,900,000 | 9.88% | `???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 7,070,839 | 6.41% | `???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 1,800,011 | 1.63% | `???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 25,309 | 0.02% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21,185 | 0.02% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16,681 | 0.02% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9,301 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-new-hash.h:_dl_lookup_symbol_x` |
+| 9,017 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8,559 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_relocate_object_no_relro` |
+| 6,026 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5,818 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.h:__GI___tunables_init` |
+| 5,590 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4,467 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_relocate_object_no_relro` |
+| 3,694 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:intel_check_word.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2,829 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,992 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../bits/stdlib-bsearch.h:intel_check_word.constprop.0` |
+| 1,400 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,088 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 936 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 857 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_cache_libcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 747 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__ptmalloc_init` |
+| 667 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-environ.c:_dl_next_ld_env_entry [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 650 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/get-dynamic-info.h:_dl_map_new_object` |
+| 589 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_get_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 559 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 523 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:handle_intel.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 487 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split_masked [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 485 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-find_object.h:_dl_find_object_from_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 472 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 470 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:do_lookup_x` |
+| 464 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_malloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 403 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_parse_arguments [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 401 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_name_match_p [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 390 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-protected.h:do_lookup_x` |
+| 389 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_lookup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 384 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strchr-sse2.S:index [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 371 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memset-vec-unaligned-erms.S:memset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 351 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_relocate_object_no_relro` |
+| 346 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strlen-sse2.S:strlen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 324 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:dl_main` |
+| 314 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-tls_block_align.h:_dl_allocate_tls_storage` |
+| 292 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-load.h:_dl_map_new_object` |
+| 291 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-map-segments.h:_dl_map_new_object` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../string/strcspn.c:strcspn [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 277 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:init_cpu_features.constprop.0` |
+| 271 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:_dl_start` |
+| 259 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup-direct.c:_dl_lookup_direct [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 252 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunable_set_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 245 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 233 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:get_common_cache_info.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 231 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 221 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps.c:_dl_important_hwcaps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 217 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-parse_auxv.h:_dl_sysdep_parse_arguments` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-fini.c:_dl_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:dfs_traversal.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 206 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_process_initial [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 197 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:memcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 187 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_lookup_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 182 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:init_cpu_features.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 179 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_flush_all [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_cleanup [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:update_active.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:call_init.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 145 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:open_verify.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 129 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_process_pt_gnu_property [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 126 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_exception [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 124 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:lookup_malloc_symbol [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 120 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:_dl_map_new_object` |
+| 114 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_finalize.c:__cxa_finalize [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 110 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:mempcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 109 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:_dl_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 108 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-setup_hash.c:_dl_setup_hash [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call_fini.c:_dl_call_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_add_to_namespace_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 101 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 99 | 0.00% | `???:D$$json_5ffilter$$argGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 97 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_determine_tlsoffset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 95 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_sort_mappings [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_maybe_load_ldsocache` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 88 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_map_object_deps` |
+| 85 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 83 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:__run_exit_handlers [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 80 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_calloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 76 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__ptmalloc_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 75 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_init_paths [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 75 | 0.00% | `???:main [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_tunables` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_check_ldsocache_needs_loading [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:handle_preload_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 70 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 64 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:_dl_process_pt_gnu_property` |
+| 63 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:dl_main` |
+| 63 | 0.00% | `???:D$$std_2fargs$$argInto [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 60 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_all_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 58 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_notify_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:get_common_indices.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_maybe_load_ldsocache [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 55 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:sysmalloc_mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 54 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__libc_malloc2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 53 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memcmp-sse2.S:bcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 51 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/open64_nocancel.c:__open_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 49 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_load_cache_lookup` |
+| 48 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-map-segment-align.c:_dl_map_segment_align [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/sbrk.c:sbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-exec-post.h:dl_main` |
+| 45 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_init_static_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_start` |
+| 44 | 0.00% | `???:D$$std_2fargs$$argsCopyGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 43 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-mutex.c:__rtld_mutex_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_real [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_sysdep_read_whole_file [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 40 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/malloc/scratch_buffer_set_array_size.c:__libc_scratch_buffer_set_array_size [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 39 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dl_find_object_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:tcache_free_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:expand_dst.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 37 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-hwcaps.h:_dl_important_hwcaps` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__cxa_atexit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_static_surplus_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:openaux [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 35 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_lock.c:pthread_mutex_lock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 34 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr-avx2.S:__strrchr_avx2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free'2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_lookup_map` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/strdup.c:strdup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/register-atfork.c:__unregister_atfork [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/posix/dl-fileid.h:_dl_map_new_object` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:update_active.constprop.0` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_nsid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_post_relocate [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 29 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:munmap_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__new_exitfn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_storage [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_dst_count [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:init_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `???:0x000000000489c6f0 [???]` |
+| 27 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_free_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 27 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.h:__x86_cacheinfo` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_push_defer [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_unlock.c:pthread_mutex_unlock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-extra_tls.h:_dl_determine_tlsoffset` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/rseq-internal.h:__tls_init_tp` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../sysdeps/nptl/pthread_early_init.h:__libc_early_init` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/init-misc.c:__init_misc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_initial_modid_limit_setup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:_dl_hwcaps_subdirs_active` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_protect_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_add_to_slotinfo [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:rtld_mutex_dummy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call-libc-early-init.c:_dl_call_libc_early_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:mprotect [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_conf.c:__pthread_tunables_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/stdfiles.c:_IO_stdfiles_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcschr` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_check [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_start` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_initialize [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_update [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_pop_restore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strnlen` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-evex.h:wmemchr` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-sym-post.h:lookup_malloc_symbol` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objclose [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_tunables [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_receive_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/libc_early_init.c:__libc_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:expand_dynamic_string_token [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/morecore.c:__glibc_morecore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_change_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/close_nocancel.c:__GI___close_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstat64.c:fstat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `???:D$$json_5ffilter$$parseSize [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/init-first.c:_init_first [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/ctype/ctype-info.c:__ctype_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memset.h:__memset_chk` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memset.h:memset` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_pre_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memmove_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__mempcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/../sysdeps/unix/sysv/linux/getrandom.c:__getrandom_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memcpy@@GLIBC_2.14` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memmove` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:mempcpy` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wmemset.h:wmemset` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-load-post.h:_dl_map_new_object` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstatat64.c:fstatat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_new_object` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:map_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/scratch_buffer.h:_dl_map_object_deps` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_map_new_object` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:dl_main` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_assign_tls_modid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-execstack-tunable.c:_dl_handle_execstack_tunable [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `???:0x00000000000010c0 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 13 | 0.00% | `???:0x00000000000010e0 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/sysdep-cancel.h:write` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/vtables.c:check_stdfiles_vtables [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_thread_atexit_impl.c:__call_tls_dtors [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchr.c:index [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp.c:strcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncmp.c:strncmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_check_map_versions` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/read_nocancel.c:__read_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `???:0x0000000000001100 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 12 | 0.00% | `???:0x0000000000001120 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:memrchr` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:bcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:stpcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcat` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:stpncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:strncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcscmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:wmemcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcslen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcsnlen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../misc/sbrk.c:sbrk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-minsigstacksize.h:get_common_indices.constprop.0` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-hwcaps-subdirs.c:_dl_hwcaps_subdirs_active [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:version_check_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/resource/../sysdeps/unix/sysv/linux/getrlimit64.c:getrlimit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:rindex` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strchrnul` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strlen` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-evex.h:memchr` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objopen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_stubs [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-call_tls_init_tp.h:init_tls` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso.h:dl_main` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-isa-level.h:_dl_load_cache_lookup` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/access.c:access [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../sysdeps/unix/sysv/linux/not-cancel.h:__ptmalloc_init` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:__minimal_calloc` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:dl_main` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_is_complete [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../nptl/nptl-stack.h:__libc_early_init` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcpncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcscat` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcsncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `???:0x0000000004001000 [???]` |
+| 7 | 0.00% | `???:0x0000000004870000 [???]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/write.c:write [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:munmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/sigjmp.c:__sigjmp_save [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_count_modids [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/list.h:__tls_init_tp` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_map_object_deps` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_start` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso-setup.h:dl_main` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:__x86_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_is_initialized [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__is_decorate_maps_enabled [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-debug.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:_dl_x86_init_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-main.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_preinit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `???:0x0000000000001050 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 5 | 0.00% | `???:0x0000000000001070 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../string/bits/string_fortified.h:tcache_free_init` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__libc_malloc2` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strnlen.c:strnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemchr.c:wmemchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemset.c:wmemset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_important_hwcaps` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_load_cache_lookup` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-osinfo.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/not-cancel.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_setup_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug_state.c:_dl_debug_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../include/rtld-malloc.h:strdup` |
+| 4 | 0.00% | `???:0x0000000004002b8c [???]` |
+| 4 | 0.00% | `???:0x0000000004870280 [???]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:free` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../sysdeps/unix/sysv/linux/_exit.c:_Exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/bsd-_setjmp.S:_setjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.c:__x86_cacheinfo [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcspn.c:strcspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strpbrk.c:strpbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strspn.c:strspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_allocate_tls_storage` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_init_paths` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:init_tls` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memcpy_chk.c:__memcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memmove_chk.c:__memmove_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/mempcpy_chk.c:__mempcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memset_chk.c:__memset_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_cleanup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_flush_all` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../malloc/dynarray-skeleton.c:__unregister_atfork` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memchr.c:memchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcpy.c:memcpy@@GLIBC_2.14 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove.c:memmove [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/mempcpy.c:mempcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset.c:memset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchrnul.c:strchrnul [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strlen.c:strlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr.c:rindex [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcpncpy.c:wcpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscat.c:wcscat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcschr.c:wcschr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsncpy.c:wcsncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_lookup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start_cleanup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-hwcap2.h:update_active.constprop.0` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./setup-vdso.h:dl_main` |
+| 2 | 0.00% | `???:0x000000000489c630 [???]` |
+| 2 | 0.00% | `???:0x000000000489c710 [???]` |
+| 2 | 0.00% | `???:0x000000000489c770 [???]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcmp.c:bcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memrchr.c:memrchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpcpy.c:stpcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpncpy.c:stpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp.c:strcasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp_l.c:strcasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcat.c:strcat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcpy.c:strcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase.c:strncasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase_l.c:strncasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncpy.c:strncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscmp.c:wcscmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcslen.c:wcslen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsnlen.c:wcsnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemcmp.c:wmemcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_find_object_init` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-reseed-random.h:dl_main` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_sysdep_start` |
+| 1 | 0.00% | `???:0x0000000004001030 [???]` |
+| 1 | 0.00% | `???:0x0000000004870030 [???]` |
+
+#### Size 400000 full threshold-100 symbol table
+
+Command: `callgrind_annotate --threshold=100 "$S/cg_400000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 452,457,059.
+
+| Ir | percent | file:function |
+|---:|---:|---|
+| 88,473,200 | 19.55% | `???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 86,354,040 | 19.09% | `???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 85,724,752 | 18.95% | `???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 59,147,769 | 13.07% | `???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 50,800,017 | 11.23% | `???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 43,600,000 | 9.64% | `???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 31,010,496 | 6.85% | `???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 7,200,011 | 1.59% | `???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 25,309 | 0.01% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21,185 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16,681 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9,301 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-new-hash.h:_dl_lookup_symbol_x` |
+| 9,017 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8,559 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_relocate_object_no_relro` |
+| 6,026 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5,818 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.h:__GI___tunables_init` |
+| 5,590 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4,467 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_relocate_object_no_relro` |
+| 3,694 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:intel_check_word.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2,829 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,992 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../bits/stdlib-bsearch.h:intel_check_word.constprop.0` |
+| 1,400 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,088 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 936 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 857 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_cache_libcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 747 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__ptmalloc_init` |
+| 667 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-environ.c:_dl_next_ld_env_entry [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 650 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/get-dynamic-info.h:_dl_map_new_object` |
+| 589 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_get_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 559 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 523 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:handle_intel.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 487 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split_masked [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 485 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-find_object.h:_dl_find_object_from_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 472 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 470 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:do_lookup_x` |
+| 464 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_malloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 403 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_parse_arguments [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 401 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_name_match_p [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 390 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-protected.h:do_lookup_x` |
+| 389 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_lookup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 384 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strchr-sse2.S:index [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 371 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memset-vec-unaligned-erms.S:memset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 351 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_relocate_object_no_relro` |
+| 346 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strlen-sse2.S:strlen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 324 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:dl_main` |
+| 314 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-tls_block_align.h:_dl_allocate_tls_storage` |
+| 292 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-load.h:_dl_map_new_object` |
+| 291 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-map-segments.h:_dl_map_new_object` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../string/strcspn.c:strcspn [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 277 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:init_cpu_features.constprop.0` |
+| 271 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:_dl_start` |
+| 259 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup-direct.c:_dl_lookup_direct [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 252 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunable_set_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 245 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 233 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:get_common_cache_info.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 231 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 221 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps.c:_dl_important_hwcaps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 217 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-parse_auxv.h:_dl_sysdep_parse_arguments` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-fini.c:_dl_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:dfs_traversal.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 206 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_process_initial [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 197 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:memcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 187 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_lookup_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 182 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:init_cpu_features.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 179 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_flush_all [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_cleanup [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:update_active.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:call_init.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 145 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:open_verify.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 129 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_process_pt_gnu_property [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 126 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_exception [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 124 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:lookup_malloc_symbol [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 120 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:_dl_map_new_object` |
+| 114 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_finalize.c:__cxa_finalize [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 110 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:mempcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 109 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:_dl_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 108 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-setup_hash.c:_dl_setup_hash [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call_fini.c:_dl_call_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_add_to_namespace_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 101 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 99 | 0.00% | `???:D$$json_5ffilter$$argGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 97 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_determine_tlsoffset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 95 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_sort_mappings [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_maybe_load_ldsocache` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 88 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_map_object_deps` |
+| 85 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 83 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:__run_exit_handlers [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 80 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_calloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 76 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__ptmalloc_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 75 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_init_paths [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 75 | 0.00% | `???:main [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_tunables` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_check_ldsocache_needs_loading [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:handle_preload_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 70 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 64 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:_dl_process_pt_gnu_property` |
+| 63 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:dl_main` |
+| 63 | 0.00% | `???:D$$std_2fargs$$argInto [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 60 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_all_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 58 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_notify_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:get_common_indices.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_maybe_load_ldsocache [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 55 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:sysmalloc_mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 54 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__libc_malloc2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 53 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memcmp-sse2.S:bcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 51 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/open64_nocancel.c:__open_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 49 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_load_cache_lookup` |
+| 48 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-map-segment-align.c:_dl_map_segment_align [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/sbrk.c:sbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-exec-post.h:dl_main` |
+| 45 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_init_static_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_start` |
+| 44 | 0.00% | `???:D$$std_2fargs$$argsCopyGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 43 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-mutex.c:__rtld_mutex_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_real [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_sysdep_read_whole_file [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 40 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/malloc/scratch_buffer_set_array_size.c:__libc_scratch_buffer_set_array_size [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 39 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dl_find_object_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:tcache_free_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:expand_dst.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 37 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-hwcaps.h:_dl_important_hwcaps` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__cxa_atexit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_static_surplus_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:openaux [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 35 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_lock.c:pthread_mutex_lock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 34 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr-avx2.S:__strrchr_avx2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free'2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_lookup_map` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/strdup.c:strdup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/register-atfork.c:__unregister_atfork [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/posix/dl-fileid.h:_dl_map_new_object` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:update_active.constprop.0` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_nsid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_post_relocate [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 29 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:munmap_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__new_exitfn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_storage [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_dst_count [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:init_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `???:0x000000000489c6f0 [???]` |
+| 27 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.h:__x86_cacheinfo` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_push_defer [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_unlock.c:pthread_mutex_unlock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-extra_tls.h:_dl_determine_tlsoffset` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/rseq-internal.h:__tls_init_tp` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../sysdeps/nptl/pthread_early_init.h:__libc_early_init` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/init-misc.c:__init_misc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_initial_modid_limit_setup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:_dl_hwcaps_subdirs_active` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_protect_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_add_to_slotinfo [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:rtld_mutex_dummy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call-libc-early-init.c:_dl_call_libc_early_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:mprotect [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_conf.c:__pthread_tunables_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/stdfiles.c:_IO_stdfiles_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcschr` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_check [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_free_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_start` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_initialize [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_update [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_pop_restore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strnlen` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-evex.h:wmemchr` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-sym-post.h:lookup_malloc_symbol` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objclose [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_tunables [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_receive_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/libc_early_init.c:__libc_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:expand_dynamic_string_token [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/morecore.c:__glibc_morecore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_change_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/close_nocancel.c:__GI___close_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstat64.c:fstat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `???:D$$json_5ffilter$$parseSize [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/init-first.c:_init_first [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/ctype/ctype-info.c:__ctype_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memset.h:__memset_chk` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memset.h:memset` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_pre_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memmove_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__mempcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/../sysdeps/unix/sysv/linux/getrandom.c:__getrandom_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memcpy@@GLIBC_2.14` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memmove` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:mempcpy` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wmemset.h:wmemset` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-load-post.h:_dl_map_new_object` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstatat64.c:fstatat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_new_object` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:map_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/scratch_buffer.h:_dl_map_object_deps` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_map_new_object` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:dl_main` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_assign_tls_modid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-execstack-tunable.c:_dl_handle_execstack_tunable [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `???:0x00000000000010c0 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 13 | 0.00% | `???:0x00000000000010e0 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/sysdep-cancel.h:write` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/vtables.c:check_stdfiles_vtables [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_thread_atexit_impl.c:__call_tls_dtors [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchr.c:index [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp.c:strcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncmp.c:strncmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_check_map_versions` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/read_nocancel.c:__read_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `???:0x0000000000001100 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 12 | 0.00% | `???:0x0000000000001120 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:memrchr` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:bcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:stpcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcat` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:stpncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:strncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcscmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:wmemcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcslen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcsnlen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../misc/sbrk.c:sbrk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-minsigstacksize.h:get_common_indices.constprop.0` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-hwcaps-subdirs.c:_dl_hwcaps_subdirs_active [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:version_check_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/resource/../sysdeps/unix/sysv/linux/getrlimit64.c:getrlimit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:rindex` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strchrnul` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strlen` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-evex.h:memchr` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objopen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_stubs [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-call_tls_init_tp.h:init_tls` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso.h:dl_main` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-isa-level.h:_dl_load_cache_lookup` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/access.c:access [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../sysdeps/unix/sysv/linux/not-cancel.h:__ptmalloc_init` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:__minimal_calloc` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:dl_main` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_is_complete [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../nptl/nptl-stack.h:__libc_early_init` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcpncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcscat` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcsncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `???:0x0000000004001000 [???]` |
+| 7 | 0.00% | `???:0x0000000004870000 [???]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/write.c:write [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:munmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/sigjmp.c:__sigjmp_save [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_count_modids [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/list.h:__tls_init_tp` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_map_object_deps` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_start` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso-setup.h:dl_main` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:__x86_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_is_initialized [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__is_decorate_maps_enabled [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-debug.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:_dl_x86_init_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-main.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_preinit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `???:0x0000000000001050 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 5 | 0.00% | `???:0x0000000000001070 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../string/bits/string_fortified.h:tcache_free_init` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__libc_malloc2` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strnlen.c:strnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemchr.c:wmemchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemset.c:wmemset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_important_hwcaps` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_load_cache_lookup` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-osinfo.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/not-cancel.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_setup_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug_state.c:_dl_debug_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../include/rtld-malloc.h:strdup` |
+| 4 | 0.00% | `???:0x0000000004002b8c [???]` |
+| 4 | 0.00% | `???:0x0000000004870280 [???]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:free` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../sysdeps/unix/sysv/linux/_exit.c:_Exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/bsd-_setjmp.S:_setjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.c:__x86_cacheinfo [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcspn.c:strcspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strpbrk.c:strpbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strspn.c:strspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_allocate_tls_storage` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_init_paths` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:init_tls` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memcpy_chk.c:__memcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memmove_chk.c:__memmove_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/mempcpy_chk.c:__mempcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memset_chk.c:__memset_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_cleanup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_flush_all` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../malloc/dynarray-skeleton.c:__unregister_atfork` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memchr.c:memchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcpy.c:memcpy@@GLIBC_2.14 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove.c:memmove [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/mempcpy.c:mempcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset.c:memset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchrnul.c:strchrnul [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strlen.c:strlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr.c:rindex [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcpncpy.c:wcpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscat.c:wcscat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcschr.c:wcschr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsncpy.c:wcsncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_lookup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start_cleanup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-hwcap2.h:update_active.constprop.0` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./setup-vdso.h:dl_main` |
+| 2 | 0.00% | `???:0x000000000489c630 [???]` |
+| 2 | 0.00% | `???:0x000000000489c710 [???]` |
+| 2 | 0.00% | `???:0x000000000489c770 [???]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcmp.c:bcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memrchr.c:memrchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpcpy.c:stpcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpncpy.c:stpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp.c:strcasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp_l.c:strcasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcat.c:strcat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcpy.c:strcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase.c:strncasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase_l.c:strncasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncpy.c:strncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscmp.c:wcscmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcslen.c:wcslen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsnlen.c:wcsnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemcmp.c:wmemcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_find_object_init` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-reseed-random.h:dl_main` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_sysdep_start` |
+| 1 | 0.00% | `???:0x0000000004001030 [???]` |
+| 1 | 0.00% | `???:0x0000000004870030 [???]` |
+
+#### Size 1600000 full threshold-100 symbol table
+
+Command: `callgrind_annotate --threshold=100 "$S/cg_1600000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 1,837,314,248.
+
+| Ir | percent | file:function |
+|---:|---:|---|
+| 358,482,324 | 19.51% | `???:D$$json_5ffilter$$digGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 355,032,285 | 19.32% | `???:D$$json_5ffilter$$jNumGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 353,892,800 | 19.26% | `???:D$$json_5ffilter$$jRec [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 236,590,905 | 12.88% | `???:D$$json_5ffilter$$appNum [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 203,200,017 | 11.06% | `???:D$$json_5ffilter$$genGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 174,400,000 | 9.49% | `???:D$$json_5ffilter$$jStrGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 126,769,106 | 6.90% | `???:D$$json_5ffilter$$revRange [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 28,800,011 | 1.57% | `???:D$$json_5ffilter$$jArrayGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 25,309 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21,185 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16,681 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9,301 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-new-hash.h:_dl_lookup_symbol_x` |
+| 9,017 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8,559 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_relocate_object_no_relro` |
+| 6,026 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5,818 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.h:__GI___tunables_init` |
+| 5,590 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4,467 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_relocate_object_no_relro` |
+| 3,694 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:intel_check_word.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2,829 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,992 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../bits/stdlib-bsearch.h:intel_check_word.constprop.0` |
+| 1,400 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 1,088 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 936 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 857 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_cache_libcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 747 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__ptmalloc_init` |
+| 667 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-environ.c:_dl_next_ld_env_entry [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 650 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/get-dynamic-info.h:_dl_map_new_object` |
+| 589 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_get_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 559 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 523 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:handle_intel.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 487 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split_masked [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 485 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-find_object.h:_dl_find_object_from_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 472 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 470 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:do_lookup_x` |
+| 464 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_malloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 403 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_parse_arguments [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 401 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_name_match_p [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 390 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-protected.h:do_lookup_x` |
+| 389 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_lookup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 384 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strchr-sse2.S:index [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 371 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memset-vec-unaligned-erms.S:memset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 351 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_relocate_object_no_relro` |
+| 346 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strlen-sse2.S:strlen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 324 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:dl_main` |
+| 314 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-tls_block_align.h:_dl_allocate_tls_storage` |
+| 292 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-load.h:_dl_map_new_object` |
+| 291 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-map-segments.h:_dl_map_new_object` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 278 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../string/strcspn.c:strcspn [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 277 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:init_cpu_features.constprop.0` |
+| 271 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./get-dynamic-info.h:_dl_start` |
+| 259 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup-direct.c:_dl_lookup_direct [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 252 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunable_set_val [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 245 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 233 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:get_common_cache_info.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 231 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 221 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps.c:_dl_important_hwcaps [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 217 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-parse_auxv.h:_dl_sysdep_parse_arguments` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-fini.c:_dl_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 207 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:dfs_traversal.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 206 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_process_initial [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 197 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:memcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 187 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_lookup_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 182 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:init_cpu_features.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 179 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_flush_all [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/genops.c:_IO_cleanup [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:update_active.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 168 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:call_init.part.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 145 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:open_verify.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 129 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_process_pt_gnu_property [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 126 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_exception [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 124 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:lookup_malloc_symbol [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 120 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:_dl_map_new_object` |
+| 114 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_finalize.c:__cxa_finalize [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 114 | 0.00% | `???:D$$json_5ffilter$$argGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 110 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:mempcpy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 109 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-init.c:_dl_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 108 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-setup_hash.c:_dl_setup_hash [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call_fini.c:_dl_call_fini [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 102 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-object.c:_dl_add_to_namespace_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 101 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 97 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_determine_tlsoffset [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 95 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dlfo_sort_mappings [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_maybe_load_ldsocache` |
+| 89 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 88 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_map_object_deps` |
+| 85 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 83 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:__run_exit_handlers [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 80 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal-malloc.c:__minimal_calloc [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 76 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__ptmalloc_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 75 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_init_paths [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 75 | 0.00% | `???:main [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_tunables` |
+| 73 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_check_ldsocache_needs_loading [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:handle_preload_list [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 72 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 70 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 68 | 0.00% | `???:D$$std_2fargs$$argInto [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 64 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:_dl_process_pt_gnu_property` |
+| 63 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-prop.h:dl_main` |
+| 60 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_all_versions [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 58 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_notify_new_object [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/cpu-features.c:get_common_indices.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 57 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_maybe_load_ldsocache [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 55 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:sysmalloc_mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 54 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:__libc_malloc2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 53 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/memcmp-sse2.S:bcmp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 51 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/open64_nocancel.c:__open_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 50 | 0.00% | `???:D$$std_2fargs$$argsCopyGo [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 49 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-scratch-buffer.h:_dl_load_cache_lookup` |
+| 48 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-map-segment-align.c:_dl_map_segment_align [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/sbrk.c:sbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 46 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-exec-post.h:dl_main` |
+| 45 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_init_static_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 44 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/do-rel.h:_dl_start` |
+| 43 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-mutex.c:__rtld_mutex_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_real [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 41 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-misc.c:_dl_sysdep_read_whole_file [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 40 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/malloc/scratch_buffer_set_array_size.c:__libc_scratch_buffer_set_array_size [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 39 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-find_object.c:_dl_find_object_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:tcache_free_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 38 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:expand_dst.constprop.0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 37 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-hwcaps.h:_dl_important_hwcaps` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__cxa_atexit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_static_surplus_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 36 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:openaux [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 35 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_lock.c:pthread_mutex_lock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 34 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr-avx2.S:__strrchr_avx2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:free'2 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 33 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_lookup_map` |
+| 32 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/strdup.c:strdup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 31 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__set_vma_name [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/register-atfork.c:__unregister_atfork [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/posix/dl-fileid.h:_dl_map_new_object` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:update_active.constprop.0` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_nsid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 30 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_post_relocate [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 29 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:munmap_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_atexit.c:__new_exitfn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_allocate_tls_storage [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_dst_count [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:init_tls [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 28 | 0.00% | `???:0x000000000489c6f0 [???]` |
+| 27 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.h:__x86_cacheinfo` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_push_defer [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_unlock.c:pthread_mutex_unlock@@GLIBC_2.2.5 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-extra_tls.h:_dl_determine_tlsoffset` |
+| 26 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/rseq-internal.h:__tls_init_tp` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../sysdeps/nptl/pthread_early_init.h:__libc_early_init` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/init-misc.c:__init_misc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/setjmp.S:__sigsetjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_tls_initial_modid_limit_setup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/get-isa-level.h:_dl_hwcaps_subdirs_active` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_catch_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 25 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_protect_relro [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_add_to_slotinfo [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:rtld_mutex_dummy [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-call-libc-early-init.c:_dl_call_libc_early_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 24 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:mprotect [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/pthread_mutex_conf.c:__pthread_tunables_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 23 | 0.00% | `???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/stdfiles.c:_IO_stdfiles_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcschr` |
+| 22 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_check [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_free_chunk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_start` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_initialize [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 21 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_update [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/nptl/libc-cleanup.c:__libc_cleanup_pop_restore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strnlen` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-evex.h:wmemchr` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-sym-post.h:lookup_malloc_symbol` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objclose [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-cache.c:_dl_load_cache_tunables [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 20 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-catch.c:_dl_receive_error [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/libc_early_init.c:__libc_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 19 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:expand_dynamic_string_token [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/morecore.c:__glibc_morecore [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug.c:_dl_debug_change_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/close_nocancel.c:__GI___close_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstat64.c:fstat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 18 | 0.00% | `???:D$$json_5ffilter$$parseSize [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/init-first.c:_init_first [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/ctype/ctype-info.c:__ctype_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memset.h:__memset_chk` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memset.h:memset` |
+| 17 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/nptl/dl-tls_init_tp.c:__tls_pre_init_tp [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__memmove_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/ifunc-memmove.h:__mempcpy_chk` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/../sysdeps/unix/sysv/linux/getrandom.c:__getrandom_early_init [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memcpy@@GLIBC_2.14` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:memmove` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memmove.h:mempcpy` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wmemset.h:wmemset` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-load-post.h:_dl_map_new_object` |
+| 16 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/fstatat64.c:fstatat [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_new_object` |
+| 15 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:map_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/scratch_buffer.h:_dl_map_object_deps` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_map_new_object` |
+| 14 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:dl_main` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_assign_tls_modid [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-execstack-tunable.c:_dl_handle_execstack_tunable [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 13 | 0.00% | `???:0x00000000000010c0 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 13 | 0.00% | `???:0x00000000000010e0 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/sysdep-cancel.h:write` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/vtables.c:check_stdfiles_vtables [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/cxa_thread_atexit_impl.c:__call_tls_dtors [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchr.c:index [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp.c:strcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncmp.c:strncmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_check_map_versions` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-sort-maps.c:_dl_sort_maps_init [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/read_nocancel.c:__read_nocancel [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 12 | 0.00% | `???:0x0000000000001100 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 12 | 0.00% | `???:0x0000000000001120 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:memrchr` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:bcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strcasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcasecmp.h:strncasecmp_l` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:stpcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcat` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strcpy.h:strcpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:stpncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-strncpy.h:strncpy` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-avx2.h:wcscmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-memcmp.h:wmemcmp` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcslen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcslen.h:wcsnlen` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../misc/sbrk.c:sbrk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-minsigstacksize.h:get_common_indices.constprop.0` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-hwcaps-subdirs.c:_dl_hwcaps_subdirs_active [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 11 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:version_check_doit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/resource/../sysdeps/unix/sysv/linux/getrlimit64.c:getrlimit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:rindex` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strchrnul` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-avx2.h:strlen` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/ifunc-evex.h:memchr` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_objopen [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 10 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_init_stubs [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-call_tls_init_tp.h:init_tls` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso.h:dl_main` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-isa-level.h:_dl_load_cache_lookup` |
+| 9 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/access.c:access [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../sysdeps/unix/sysv/linux/not-cancel.h:__ptmalloc_init` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:__minimal_calloc` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/stackinfo.h:dl_main` |
+| 8 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-minimal.c:__rtld_malloc_is_complete [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/elf/../nptl/nptl-stack.h:__libc_early_init` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcpncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcscat` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/ifunc-wcs.h:wcsncpy` |
+| 7 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-hwcaps_split.c:_dl_hwcaps_split [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 7 | 0.00% | `???:0x0000000004001000 [???]` |
+| 7 | 0.00% | `???:0x0000000004870000 [???]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/io/../sysdeps/unix/sysv/linux/write.c:write [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/syscall-template.S:munmap [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/sigjmp.c:__sigjmp_save [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/exit.c:exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../elf/dl-tls.c:_dl_count_modids [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/list.h:__tls_init_tp` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_map_object_deps` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/ldsodefs.h:_dl_start` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk.c:brk [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-vdso-setup.h:dl_main` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:__x86_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__tunable_is_initialized [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 6 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/setvmaname.c:__is_decorate_maps_enabled [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-debug.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-get-cpu-features.c:_dl_x86_init_cpu_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./dl-main.h:dl_main` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_activity_map [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-audit.c:_dl_audit_preinit [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 5 | 0.00% | `???:0x0000000000001050 [/usr/lib64/valgrind/valgrind/vgpreload_core-amd64-linux.so]` |
+| 5 | 0.00% | `???:0x0000000000001070 [/tmp/talma-json-filter-profile-Vzma8z/run/json_filter]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/../string/bits/string_fortified.h:tcache_free_init` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:__libc_malloc2` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/misc/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strnlen.c:strnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemchr.c:wmemchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemset.c:wmemset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_important_hwcaps` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_load_cache_lookup` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-osinfo.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/not-cancel.h:dl_main` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-cet.c:_dl_cet_setup_features [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-debug_state.c:_dl_debug_state [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 4 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../include/rtld-malloc.h:strdup` |
+| 4 | 0.00% | `???:0x0000000004002b8c [???]` |
+| 4 | 0.00% | `???:0x0000000004870280 [???]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/arena.c:free` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../sysdeps/unix/sysv/linux/_exit.c:_Exit [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/setjmp/../sysdeps/x86_64/bsd-_setjmp.S:_setjmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86/cacheinfo.c:__x86_cacheinfo [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcspn.c:strcspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strpbrk.c:strpbrk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strspn.c:strspn [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_allocate_tls_storage` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_init_paths` |
+| 3 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:init_tls` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memcpy_chk.c:__memcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memmove_chk.c:__memmove_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/mempcpy_chk.c:__mempcpy_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/debug/../sysdeps/x86_64/multiarch/memset_chk.c:__memset_chk [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_cleanup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/libio/libioP.h:_IO_flush_all` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/posix/../malloc/dynarray-skeleton.c:__unregister_atfork` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memchr.c:memchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcpy.c:memcpy@@GLIBC_2.14 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove.c:memmove [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/mempcpy.c:mempcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memset.c:memset [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strchrnul.c:strchrnul [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strlen.c:strlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strrchr.c:rindex [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcpncpy.c:wcpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscat.c:wcscat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcschr.c:wcschr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsncpy.c:wcsncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/generic/dl-cache.h:_dl_load_cache_lookup` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/brk_call.h:brk` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start_cleanup [/usr/lib64/ld-linux-x86-64.so.2]` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/x86/dl-hwcap2.h:update_active.constprop.0` |
+| 2 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/./setup-vdso.h:dl_main` |
+| 2 | 0.00% | `???:0x000000000489c630 [???]` |
+| 2 | 0.00% | `???:0x000000000489c710 [???]` |
+| 2 | 0.00% | `???:0x000000000489c770 [???]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memcmp.c:bcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memrchr.c:memrchr [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpcpy.c:stpcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/stpncpy.c:stpncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp.c:strcasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcasecmp_l.c:strcasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcat.c:strcat [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcpy.c:strcpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase.c:strncasecmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncase_l.c:strncasecmp_l [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strncpy.c:strncpy [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcscmp.c:wcscmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcslen.c:wcslen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wcsnlen.c:wcsnlen [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/wcsmbs/../sysdeps/x86_64/multiarch/wmemcmp.c:wmemcmp [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../include/rtld-malloc.h:_dl_find_object_init` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-reseed-random.h:dl_main` |
+| 1 | 0.00% | `/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-machine.h:_dl_sysdep_start` |
+| 1 | 0.00% | `???:0x0000000004001030 [???]` |
+| 1 | 0.00% | `???:0x0000000004870030 [???]` |
+
+### Generation and parse-filter grouping
+
+The grouping uses the same explicit symbol groups as the historical record. Generation contains `genGo`, `appStr`, `appNum`, `digGo`, and `revRange`; parse/filter contains `jExpect`, `jNumGo`, `jStrGo`, `jHex4`, `jRec`, `jArrayGo`, and `jb`; other is total `Ir` minus those groups. Absent rows `jExpect`, `appStr`, `jHex4`, and `jb` count as zero `Ir`. Shares and percentages are derived arithmetic over the measured Callgrind `Ir` table; they are measured Callgrind `Ir` under the recorded conditions, not production cycles or wall-clock phase attribution.
+
+| size | total `Ir` | generation `Ir` | generation % | parse/filter `Ir` | parse/filter % | other `Ir` | other % |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100000 | 110292725 | 54979775 | 49.848959% | 55166170 | 50.017959% | 146780 | 0.133082% |
+| 400000 | 452457059 | 227312322 | 50.239535% | 224997963 | 49.728026% | 146774 | 0.032439% |
+| 1600000 | 1837314248 | 925042352 | 50.347531% | 912125096 | 49.644480% | 146800 | 0.007990% |
+
+At size 1600000 the named-symbol rows are:
+
+| symbol | `Ir` | percent |
+|---|---:|---:|
+| `digGo` | 358482324 | 19.51% |
+| `jNumGo` | 355032285 | 19.32% |
+| `jRec` | 353892800 | 19.26% |
+| `appNum` | 236590905 | 12.88% |
+| `genGo` | 203200017 | 11.06% |
+| `jStrGo` | 174400000 | 9.49% |
+| `revRange` | 126769106 | 6.90% |
+| `jArrayGo` | 28800011 | 1.57% |
+| `jExpect` | 0 (row absent) | 0.00% |
+| `appStr` | 0 (row absent) | 0.00% |
+| `jHex4` | 0 (row absent) | 0.00% |
+| `jb` | 0 (row absent) | 0.00% |
+
+At size 1600000, the residual digit/append subset `digGo` + `appNum` + `revRange` is 721,842,335 `Ir`, which is 39.287908% of total `Ir` and 78.033436% of generation-group `Ir`. These are measured Callgrind `Ir` shares under the recorded conditions, not production cycle shares.
+
+### Instrument limits
+
+- Callgrind guest `Ir` includes process startup.
+- Valgrind changes the execution environment; the result is not a production instruction count or production timing measure.
+- Callgrind wall time is instrumentation overhead and is not a production timing measure.
+- Function attribution uses binary symbols; inlining and symbol boundaries can merge or shift attribution. The generated Talma binary has `???` source locations for these symbols, as the full tables show.
+- The profile is not a cache, RSS, wall-time, or memory-safety claim. Callgrind does not model the complete cache hierarchy or branch prediction by default and cannot see reference-count imbalance.
+- Each size ran once at one normalized pathname. The run records guest `Ir` under these conditions and is not a distribution or variance study.
+
+
+## Historical scope and run history (old input fa655d0)
 - Input revision: `origin/main` `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb`; `pre-cleanup:current/` tree `034b6d7af28bc1ceba1772830a2d30c7be7bac89`.
 - Seed: 1535983 bytes, sha256 `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`. The workload and peer sources are the protected files under `pre-cleanup:benchmarks/workloads/json_filter/`.
 - This was an ad hoc profile outside `tests/check.sh` and CI. It does not create a compiler benchmark row or a new ledger row.
@@ -44,7 +1445,7 @@
 - Probe history: exactly two rejected setup attempts plus one successful attempt, three denied `perf record` executions total. Setup attempt 1 ran one denied execution and was rejected for dot-formatted perf-count parsing. Setup attempt 2 ran one denied execution and was rejected because `callgrind_annotate --threshold=0` emitted no function rows. The successful attempt ran one denied execution. All three executions were denied; no fourth execution or further probe is permitted, and no further probe will be run.
 - Implementer disclosure: no partial probe output was used as profile data, and no `sysctl`, `sudo`, or host-permission change was made. Raw logs for rejected setup attempts 1 and 2 are not retained. The no-effect claim for those two probes rests on this implementer disclosure and is not independently verified from retained raw logs. This missing-log case is not a passed arm or an independently verified check. Falsifier: any successful probe or any use of probe output rejects the PR.
 
-## Host conditions and caps
+## Historical host conditions and caps (old input fa655d0)
 
 | item | value |
 |---|---|
@@ -76,7 +1477,7 @@
 
 The retained quiet-check result is `passed: true`, `busy: []`, four process rows, and own ancestry skipped. Here, "attempt: 1" in the quiet-check result means "quiet-check loop iteration 1", the first iteration of the quiet-check loop inside the successful runner; it is distinct from "setup attempt 1." No raw `ps` stdout, timestamp, or separate session id was retained.
 
-## Build and output parity
+## Historical build and output parity (old input fa655d0)
 The following commands ran with the successful scratch directory for generated artifacts; repository commands ran from `/home/hakim/Projects/talma-public`. The compiler include roots were `current/lib`, `stdlib/lib`, `collections/lib`, and `arcs/prereqs/lib`.
 
 ```sh
@@ -114,7 +1515,7 @@ Raw stdout was captured before timing. `cmp -s` compared Talma with C-O0, C-O2, 
 | 400000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
 | 1600000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
 
-## Wall timing
+## Historical wall timing (old input fa655d0)
 Times are seconds. Each row lists the warm-up and all nine timed trials; minimum, median, maximum, and population variance use the nine timed trials only. Displayed times are rounded to nine decimal places; variance is computed before rounding. No timing threshold or pass/fail timing rule is asserted.
 
 | size | implementation | warm-up | timed trials (s) | min | median | max | population variance (s^2) |
@@ -140,7 +1541,7 @@ Ratios below are arithmetic over the measured medians.
 | 400000 | 0.025139090 | 0.404950x | 1.354085x | 1.822881x |
 | 1600000 | 0.098520238 | 0.398362x | 1.374476x | 1.917785x |
 
-## perf stat
+## Historical perf stat (old input fa655d0)
 The exact commands at size 1600000, each run once as a warm-up and five times for measurements, are:
 
 ```sh
@@ -182,7 +1583,7 @@ The host formats integer counts with dot thousands separators; the runner remove
 | rust | instructions:u | 1397726363 | 1397727013 | 1397727682 | 211536.960 |
 | rust | cycles:u | 249613132 | 250274965 | 254055701 | 2880770426207.760 |
 
-### Denied perf record probe
+### Historical denied perf record probe (old input fa655d0)
 Command: `perf record -g -o /tmp/talma-json-filter-profile-89taz5ah/perf.data -- /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000`
 Return code: `255`; `perf_event_paranoid=2`; output file exists: `true`; output size: `0` bytes; wall: 0.024289233 s. This is the successful attempt's denied result and a host constraint, not a passed arm. The exact stderr text is retained in this Markdown record. No separate raw probe log or `perf.data` output file is retained after scratch cleanup; no independent raw-log verification is claimed. No further `perf record` variant was attempted in the successful profile, and no further probe will be run.
 Exact stderr:
@@ -209,7 +1610,7 @@ Failure to open any events for recording.
 
 ```
 
-## Callgrind positive control
+## Historical Callgrind positive control (old input fa655d0)
 The control was compiled with `cc -O2 -g` in the scratch directory. Its named function is `profile_control_loop`. Normal and Callgrind runs had the same exit code and byte-identical stdout (`cmp` rc=0).
 
 | run | exit code | wall (s) | stdout sha256 | output file |
@@ -257,10 +1658,10 @@ Ir                      file:function
 
 ```
 
-## Callgrind json_filter profile
+## Historical Callgrind json_filter profile (old input fa655d0)
 Each size ran once under Valgrind with a 120 s wall cap. Overhead ratios use the successful attempt's normal Talma median wall time for the same size. Callgrind wall time is an instrumentation-overhead measurement, not a production performance trial. Annotation code blocks preserve counts and rows; trailing padding whitespace is removed for Markdown.
 
-### Size 100000
+### Historical size 100000 (old input fa655d0)
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_100000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 100000`
 
 ```sh
@@ -319,7 +1720,7 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 | `write (sysdep-cancel)` | 12 | 0.00% |
 | `write (write.c)` | 6 | 0.00% |
 
-### Size 400000
+### Historical size 400000 (old input fa655d0)
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_400000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 400000`
 
 ```sh
@@ -378,7 +1779,7 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 | `write (sysdep-cancel)` | 12 | 0.00% |
 | `write (write.c)` | 6 | 0.00% |
 
-### Size 1600000
+### Historical size 1600000 (old input fa655d0)
 Command: `valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-json-filter-profile-89taz5ah/json_filter_1600000.callgrind --quiet /tmp/talma-json-filter-profile-89taz5ah/json_filter_talma 1600000`
 
 ```sh
@@ -439,7 +1840,7 @@ Complete workload-symbol rows from `callgrind_annotate --threshold=100` (the 99%
 
 The Talma symbol rows have `???` source locations because this generated binary has no debug line mapping for those symbols. The C control has debug source lines. Function attribution therefore uses binary symbols; source-line attribution exists only where debug line information maps to generated code.
 
-## Peak RSS and allocation interposer
+## Historical peak RSS and allocation interposer (old input fa655d0)
 Peak RSS uses a separate `os.fork`/`os.wait4` pass and reports `ru_maxrss` in KiB at size 1600000. It includes loader and runtime and has no phase attribution.
 
 | implementation | peak RSS (KiB) |
@@ -457,12 +1858,12 @@ Interposer command: `env LD_PRELOAD=/tmp/talma-json-filter-profile-89taz5ah/mall
 
 The interposer sees only libc malloc/free. It cannot attribute allocation sites, see overreads, or detect RC imbalance. The zero live count in this pass is not a general leak-cleanliness or memory-safety claim.
 
-## Instrument limits
+## Historical instrument limits (old input fa655d0)
 - Callgrind reports dynamic instruction counts (`Ir`) under Valgrind instrumentation, not production hardware instructions or cycles. Function-level attribution uses binary symbols; source-line attribution exists only where debug line information maps to generated code. Inlining and compiler-generated function boundaries can merge or shift attribution. Valgrind slowdown is large and bars wall-time performance claims from Callgrind runs. Callgrind does not model full cache hierarchy or branch prediction by default and cannot see RC imbalance.
 - Wall time includes process startup and cannot separate generation, parsing, and output phases. `perf stat :u` excludes kernel time and includes loader startup. RSS has no phase attribution. The interposer is libc-only and cannot see overreads or RC imbalance.
 - The denied `perf record` probe leaves no sampling data. Callgrind provides symbol attribution within the limits above. No general memory-safety or leak-cleanliness claim is made.
 
-## Derived findings
+## Historical derived findings (old input fa655d0)
 These findings are arithmetic over the measured tables above; they are not causal phase measurements.
 
 | size | Talma/C-O2 median ratio | Talma/Rust median ratio | Talma/C-O0 median ratio |
@@ -484,15 +1885,24 @@ At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed
 ## Hypotheses
 H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a deterministic Callgrind `Ir` engine regression.
 H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or a deterministic Callgrind `Ir` engine regression.
-H1 status: closed as tested for K47; the result is recorded below. H2 status:
-open/unproven for `appStr`/`digGo` after the bounded K49 reverse-range
-base-offset mechanism refutation, and H2's hypothesis and falsifier remain
-unchanged. The boolean-fold experiment stays refuted. The measurements above do
-not assign wall time to those phases. The AST-level static-bytes scratch and
-refinement results are recorded below; they do not settle either hypothesis or
-authorize implementation.
+H1 status: closed as tested for K47; the bounded K47 literal-matching attempt
+is recorded in the historical H1 section below. In the fresh profile, `jExpect`
+has no executed symbol row and `jRec` has 353,892,800 `Ir` (19.26%) at 1600000;
+this does not reopen H1 or authorize a new attempt. H2 status: open/unproven for
+the residual digit/append path `digGo`/`appNum`/`revRange` after the bounded K49
+reverse-range base-offset mechanism refutation recorded in the historical H2
+section below, and H2's hypothesis and falsifier remain unchanged. At 1600000
+the fresh profile places 721,842,335 `Ir` (39.287908% of total `Ir`, 78.033436%
+of generation-group `Ir`) in `digGo` (358,482,324; 19.51%), `appNum`
+(236,590,905; 12.88%), and `revRange` (126,769,106; 6.90%); `appStr` has no
+executed symbol row. That digit/append subset is the next bounded H2 scoping
+input. The boolean-fold experiment stays refuted. The fresh measurements do not
+assign wall time to those phases, do not establish a fix, and do not change
+T-W3 (`not met`). The historical AST-level static-bytes scratch, refinement, and
+current-tier V3 records remain historical and do not settle either hypothesis
+or authorize implementation.
 
-## H1 bounded attempt result
+## Historical H1 bounded attempt result
 
 ### Scratch evidence and conditions
 
@@ -607,7 +2017,7 @@ every possible H1 mechanism is impossible. AST-level static-literal
 specialization is a separate optimization-layer item and is not authorized by
 this record.
 
-## H2 bounded attempt result
+## Historical H2 bounded attempt result
 
 ### Scratch evidence and conditions
 
@@ -750,7 +2160,7 @@ parent and child assembly have identical instruction counts, and `appStr`
 (16.88%) and `digGo` (13.41%) were not tested. The refutation does not establish
 that every possible H2 mechanism is impossible.
 
-## AST-level static-bytes call-site specialization scratch experiment
+## Historical AST-level static-bytes call-site specialization scratch experiment
 
 The ephemeral scratch path `/tmp/talma-tw3-static-1600` contains the report,
 candidate patch, and retained artifacts. This record stands on the recorded
@@ -842,7 +2252,7 @@ reduce/remove self-compile overhead, resolve or bound the high-byte limitation,
 and strengthen provenance/trap/RC arms. T-W3 remains `not met`; no goal-target
 label change, no performance/wall claim, and no implementation is authorized.
 
-## Static-bytes refinement scratch experiment
+## Historical static-bytes refinement scratch experiment
 
 The approved refinement scratch report is retained at
 `/home/hakim/Projects/talma-public-artifacts-2026-12-29/talma-tw3-static-refine-1625/REPORT.md`,
@@ -1186,19 +2596,34 @@ variants, and V3 has the lowest controlled-input delta among them. V2 and V3
 are candidates for a later bounded T-W3 tier.
 
 ## Falsifier
-A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails the deterministic Callgrind `Ir` engine check in its own bounded increment.
+Current profile falsifier: any output-parity mismatch, unreadable or incomplete
+Callgrind annotation, missing `PROGRAM TOTALS`, nonzero Callgrind or annotation
+exit, timeout, seed or tag identity mismatch, or a recorded share not derived
+from the fresh annotation falsifies the current profile claim. For the
+next-decision recommendation, a later T-W3 attempt targeting a named hotspot
+fails its claim if a bounded change does not reduce matched `json_filter`
+medians, fails output parity, or fails the deterministic Callgrind `Ir` engine
+check in its own bounded increment.
+Historical falsifier (old input): a parity mismatch, non-quiet host, missing
+required instrument output, unreadable Callgrind annotation, unreproducible
+repeated counts, or an inconsistent measurement falsifies the affected
+historical profile claim.
 
 ## Concrete next decision
 Keep T-W3 `not met`. H1 is closed as tested for K47; the bounded K47
-literal-matching attempt is refuted. H2 remains open/unproven for `appStr`/`digGo`
-after the K49 `revRange` mechanism refutation. The boolean-fold experiment stays
-refuted. The AST-level static-bytes call-site specialization scratch experiment
-and the bounded static-bytes refinement scratch experiment are historical records
-above. The landed V3 static-bytes tier with byte-list high-byte data rejection and
-non-ASCII string literal support has a bounded current-tier parent/child
-Callgrind measurement below; T-W3 remains `not met`
-because the recorded workload session trails both peers. This record marks no
-target met. No timing threshold or CI timing assertion is added.
+literal-matching attempt is refuted in the historical H1 section. H2 remains
+open/unproven for the residual digit/append path `digGo`/`appNum`/`revRange`
+after the historical K49 `revRange` mechanism refutation. The boolean-fold
+experiment stays refuted. The fresh current profile at commit `9a015f53` (tag
+`tier/dirraw-fast-dirwalk`) records generation 50.347531% and parse/filter
+49.644480% at 1600000, with `digGo`/`appNum`/`revRange` at 721,842,335 `Ir`
+(39.287908% of total `Ir`, 78.033436% of generation-group `Ir`). The next
+bounded H2 scoping input is that digit/append subset; this profile authorizes no
+implementation. The historical AST-level static-bytes call-site specialization
+scratch experiment, static-bytes refinement scratch experiment, and
+current-tier V3 parent/child Callgrind record remain below under historical
+labels. This record marks no target met. No timing threshold or CI timing
+assertion is added.
 
 The original H2 candidate test and falsifier wording below is retained as the
 open H2 hypothesis/test; it does not itself authorize an implementation.
@@ -1206,7 +2631,7 @@ open H2 hypothesis/test; it does not itself authorize an implementation.
 1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000, a passing deterministic Callgrind `Ir` engine check, and recorded own-source cost. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or Callgrind `Ir` engine regression.
 If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
 
-## Current-tier static-bytes V3 parent/child Callgrind record
+## Historical current-tier static-bytes V3 parent/child Callgrind record
 
 This is the bounded current-tier measurement for the V3 static-bytes tier with
 byte-list high-byte data rejection and non-ASCII string literal support. It is
