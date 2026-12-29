@@ -1789,6 +1789,38 @@ def suite_tvec() -> None:
     fault("tvec-fault-ineligible")
     print(f"restored tvec-fault-ineligible: rejected ({detail})")
 
+    nonlow_compiler = fault_compiler_edits(
+        [(
+            "lib/cmp/emit.talma",
+            """(defn k44FillLoopInfo ((body i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64
+  (match body
+    ((TIf cond th el)
+      (if (icmpEq (k44IsLitZero th) 1)
+          (k44FillLoopInfoEl cond el body params nparams enp enl)
+          0))
+    (_ 0)))""",
+            "(defn k44FillLoopInfo ((body i64) (params i64) (nparams i64) (enp i64) (enl i64)) i64 (if (icmpEq nparams 3) (tuple 2 37 11) 0))",
+        )],
+        "tvec-fault-nonlow",
+    )
+    proc = compile_proc(
+        "vector_fill/fallback_nonlow_consumer.talma", compiler=nonlow_compiler
+    )
+    require(proc.returncode == 0 and proc.stdout,
+            "tvec-fault-nonlow: mutant failed to emit CLIF")
+    clif_path = SCRATCH / "tvec-fault-nonlow.clif"
+    clif_path.write_bytes(proc.stdout)
+    rejected = False
+    detail = ""
+    try:
+        require_t22_scalar_clif(clif_path, "tvec-fault-nonlow")
+    except RestoredError as exc:
+        rejected = True
+        detail = str(exc)
+    require(rejected, "tvec-fault-nonlow: mutant was accepted")
+    fault("tvec-fault-nonlow")
+    print(f"restored tvec-fault-nonlow: rejected ({detail})")
+
 
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
