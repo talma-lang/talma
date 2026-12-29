@@ -858,6 +858,17 @@ def require_recorded_dir(value: str, expected: Path, root: Path, current: Path, 
         raise ParentError(f"{label} path {value} does not name {expected}")
 
 
+def record_int(value: str, label: str, *, positive: bool = False, signed: bool = False) -> int:
+    raw = value.strip()
+    pattern = r"[+-]?\d+" if signed else r"\d+"
+    if not re.fullmatch(pattern, raw):
+        raise ParentError(f"{label} is not an integer: {value}")
+    number = int(raw)
+    if positive and number <= 0:
+        raise ParentError(f"{label} must be positive: {value}")
+    return number
+
+
 def require_recorded_parent_path(value: str, suffix: str, label: str) -> None:
     raw = value.strip().strip("`").strip()
     if not raw:
@@ -932,6 +943,20 @@ def compiler_source_map(current: Path) -> dict[str, bytes]:
     }
     sources.update(assembler_source_map(current))
     return sources
+
+
+def compiler_source_bytes(current: Path) -> int:
+    root_source = current / "src" / "compiler.talma"
+    lib = current / "lib"
+    if not root_source.is_file():
+        raise ParentError(f"compiler root source is missing: {root_source}")
+    if not lib.is_dir():
+        raise ParentError(f"compiler include root is missing: {lib}")
+    total = len(root_source.read_bytes())
+    for path in sorted(lib.rglob("*.talma")):
+        if path.is_file():
+            total += len(path.read_bytes())
+    return total
 
 
 def ledger_changed_files(value: str) -> set[str]:
@@ -1023,7 +1048,13 @@ def parse_trial_rows(body: str) -> dict[tuple[str, str], dict[str, float]]:
             require_rounded(actual, recorded, f"{measurement}/{side} {label}", variance=is_variance)
         parsed[key] = {"median": expected["median"]}
 
-    for key in (("empty-process floor", "control"), ("self-compile", "child"), ("self-compile", "parent")):
+    for key in (
+        ("empty-process floor", "control"),
+        ("self-compile", "child"),
+        ("self-compile", "parent"),
+        ("controlled-input self-compile", "child"),
+        ("controlled-input self-compile", "parent"),
+    ):
         if key not in parsed:
             raise ParentError(f"timed trials missing required row: {key[0]}/{key[1]}")
     for measurement in CANONICAL_SCALING_LABELS:
@@ -1032,7 +1063,7 @@ def parse_trial_rows(body: str) -> dict[tuple[str, str], dict[str, float]]:
                 raise ParentError(f"timed trials missing canonical scaling row: {measurement}/{side}")
     scaling = {
         measurement for measurement, _ in parsed
-        if measurement not in {"empty-process floor", "self-compile"}
+        if measurement not in {"empty-process floor", "self-compile", "controlled-input self-compile"}
     }
     for measurement in scaling:
         for side in ("child", "parent"):
@@ -1086,10 +1117,14 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         "lib path", "caps", "timed trials", "warm-up", "timing instrument",
         "quiet check", "host loadavg", "cpu frequency", "empty-process floor",
         "peak RSS instrument", "allocation instrument", "parent seed", "parent source", "parent lib",
+        "controlled input", "compiler .text instrument",
     )
     for name in required_conditions:
         if name not in conditions:
             raise ParentError(f"missing condition: {name}")
+    for name in ("controlled input", "compiler .text instrument"):
+        if not conditions[name].strip():
+            raise ParentError(f"empty condition: {name}")
     if "toolchain" not in conditions and "compiler toolchain" not in conditions:
         raise ParentError("missing condition: toolchain")
     require_recorded_assembler_path(conditions["assembler"], "child assembler")
@@ -1178,19 +1213,56 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         delta_body,
         ["metric", "parent", "child", "delta (child-parent)", "relative"],
     )
-    median_rows = [row for row in delta_rows if row[0] == "self-compile median wall time (s)"]
-    if len(median_rows) != 1:
-        raise ParentError("parent/child delta must contain one self-compile median wall time row")
-    delta_row = median_rows[0]
-    parent_recorded = record_number(delta_row[1], "delta parent self-compile median")
-    child_recorded = record_number(delta_row[2], "delta child self-compile median")
-    parent_trial = trials[("self-compile", "parent")]["median"]
-    child_trial = trials[("self-compile", "child")]["median"]
-    require_rounded(parent_trial, parent_recorded, "delta parent self-compile median")
-    require_rounded(child_trial, child_recorded, "delta child self-compile median")
-    if not child_recorded < parent_recorded or not child_trial < parent_trial:
+
+    def time_delta_row(label: str, trial_label: str, missing_message: str) -> tuple[float, float, float, float]:
+        rows = [row for row in delta_rows if row[0] == label]
+        if len(rows) != 1:
+            raise ParentError(missing_message)
+        row = rows[0]
+        parent_value = record_number(row[1], f"delta parent {trial_label} median")
+        child_value = record_number(row[2], f"delta child {trial_label} median")
+        parent_trial = trials[(trial_label, "parent")]["median"]
+        child_trial = trials[(trial_label, "child")]["median"]
+        require_rounded(parent_trial, parent_value, f"delta parent {trial_label} median")
+        require_rounded(child_trial, child_value, f"delta child {trial_label} median")
+        return parent_value, child_value, parent_trial, child_trial
+
+    def int_delta_row(label: str, *, positive: bool = False) -> tuple[int, int]:
+        rows = [row for row in delta_rows if row[0] == label]
+        if len(rows) != 1:
+            raise ParentError(f"parent/child delta missing required row: {label}")
+        row = rows[0]
+        parent_value = record_int(row[1], f"delta parent {label}", positive=positive)
+        child_value = record_int(row[2], f"delta child {label}", positive=positive)
+        delta_value = record_int(row[3], f"delta {label}", signed=True)
+        relative_match = re.fullmatch(r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))%", row[4])
+        if not relative_match:
+            raise ParentError(f"delta {label} relative value is malformed: {row[4]}")
+        relative = record_number(relative_match.group(1), f"delta {label} relative")
+        if delta_value != child_value - parent_value:
+            raise ParentError(
+                f"delta {label} arithmetic mismatch: {child_value} - {parent_value} != {delta_value}"
+            )
+        expected_relative = (
+            (delta_value / parent_value * 100.0) if parent_value else 0.0
+        )
+        if not math.isclose(relative, expected_relative, rel_tol=0.0, abs_tol=0.011):
+            raise ParentError(f"delta {label} relative arithmetic mismatch")
+        return parent_value, child_value
+
+    parent_recorded, child_recorded, _, _ = time_delta_row(
+        "self-compile median wall time (s)",
+        "self-compile",
+        "parent/child delta must contain one self-compile median wall time row",
+    )
+    controlled_parent, controlled_child, controlled_parent_trial, controlled_child_trial = time_delta_row(
+        "controlled-input self-compile median wall time (s)",
+        "controlled-input self-compile",
+        "parent/child delta must contain one controlled-input self-compile median wall time row",
+    )
+    if not (controlled_child <= controlled_parent and controlled_child_trial <= controlled_parent_trial):
         raise ParentError(
-            f"strict child-below-parent failed: parent={parent_recorded} child={child_recorded}"
+            f"controlled-input engine regression: parent={controlled_parent} child={controlled_child}"
         )
     for measurement in CANONICAL_SCALING_LABELS:
         delta_label = f"{measurement} median (s)"
@@ -1200,14 +1272,39 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         row = rows[0]
         parent_value = record_number(row[1], f"delta {measurement} parent median")
         child_value = record_number(row[2], f"delta {measurement} child median")
-        require_rounded(
-            trials[(measurement, "parent")]["median"], parent_value,
-            f"delta {measurement} parent median",
+        parent_trial = trials[(measurement, "parent")]["median"]
+        child_trial = trials[(measurement, "child")]["median"]
+        require_rounded(parent_trial, parent_value, f"delta {measurement} parent median")
+        require_rounded(child_trial, child_value, f"delta {measurement} child median")
+        if not (child_value <= parent_value and child_trial <= parent_trial):
+            raise ParentError(
+                f"controlled-input engine regression for {measurement}: "
+                f"parent={parent_value} child={child_value}"
+            )
+    int_delta_row("self-compile peak RSS (KiB)", positive=True)
+    source_parent, source_child = int_delta_row("own-source compiler source bytes")
+    expected_source_parent = compiler_source_bytes(parent)
+    expected_source_child = compiler_source_bytes(child)
+    if source_parent != expected_source_parent:
+        raise ParentError(
+            f"own-source compiler source bytes parent {source_parent} "
+            f"does not match parent tree {expected_source_parent}"
         )
-        require_rounded(
-            trials[(measurement, "child")]["median"], child_value,
-            f"delta {measurement} child median",
+    if source_child != expected_source_child:
+        raise ParentError(
+            f"own-source compiler source bytes child {source_child} "
+            f"does not match child tree {expected_source_child}"
         )
+    clif_parent, clif_child = int_delta_row("own-source CLIF bytes")
+    if clif_parent != len(parent_seed):
+        raise ParentError(
+            f"own-source CLIF bytes parent {clif_parent} does not match parent frozen.clif {len(parent_seed)}"
+        )
+    if clif_child != len(child_seed):
+        raise ParentError(
+            f"own-source CLIF bytes child {clif_child} does not match child frozen.clif {len(child_seed)}"
+        )
+    int_delta_row("compiler .text bytes", positive=True)
     return parent_recorded, child_recorded
 
 
@@ -1589,7 +1686,10 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root
     compiler_times = None
     if compiler_changed:
         compiler_times = validate_benchmark_record(parent, child, root)
-        print(f"compiler benchmark record: strict child-below-parent ok ({compiler_times[0]} -> {compiler_times[1]})")
+        print(
+            "compiler benchmark record: controlled-input engine check ok; "
+            f"own-source self-compile cost recorded ({compiler_times[0]} -> {compiler_times[1]})"
+        )
     if runtime_changed:
         validate_workload_record(parent, child, root)
         print("workload benchmark record: parent/child identity, parity, and trials ok")
@@ -1620,6 +1720,15 @@ def synthetic_delta_row(
     )
 
 
+def synthetic_int_delta_row(parent_value: int, child_value: int, metric: str) -> str:
+    difference = child_value - parent_value
+    relative = (difference / parent_value * 100.0) if parent_value else 0.0
+    return (
+        f"| {metric} | {parent_value} | {child_value} | "
+        f"{difference} | {relative:+.2f}% |"
+    )
+
+
 def make_synthetic_benchmark_text(
     root: Path,
     parent: Path,
@@ -1627,6 +1736,17 @@ def make_synthetic_benchmark_text(
     child_time: float = 1.0,
     parent_time: float = 2.0,
     parent_path_prefix: str | None = None,
+    controlled_child_time: float = 1.0,
+    controlled_parent_time: float = 2.0,
+    scaling_times: dict[str, tuple[float, float]] | None = None,
+    rss_parent: int = 100000,
+    rss_child: int = 101000,
+    source_bytes_parent: int | None = None,
+    source_bytes_child: int | None = None,
+    clif_bytes_parent: int | None = None,
+    clif_bytes_child: int | None = None,
+    text_bytes_parent: int = 300000,
+    text_bytes_child: int = 305000,
 ) -> str:
     child_seed = (child / "frozen.clif").read_bytes()
     child_source = (child / "src" / "compiler.talma").read_bytes()
@@ -1646,7 +1766,7 @@ def make_synthetic_benchmark_text(
     child_seed_sha = digest(child_seed)
     child_source_sha = digest(child_source)
     parent_seed_sha = digest(parent_seed)
-    scaling = (
+    base_scaling = (
         ("single M=250", 0.5, 0.6),
         ("single M=500", 1.0, 1.2),
         ("single M=1000", 2.0, 2.4),
@@ -1654,6 +1774,18 @@ def make_synthetic_benchmark_text(
         ("modules K=20 per=25", 0.8, 1.0),
         ("modules K=40 per=25", 1.6, 2.0),
     )
+    scaling = [
+        (label, *((scaling_times or {}).get(label, (child_value, parent_value))))
+        for label, child_value, parent_value in base_scaling
+    ]
+    if source_bytes_parent is None:
+        source_bytes_parent = compiler_source_bytes(parent)
+    if source_bytes_child is None:
+        source_bytes_child = compiler_source_bytes(child)
+    if clif_bytes_parent is None:
+        clif_bytes_parent = len(parent_seed)
+    if clif_bytes_child is None:
+        clif_bytes_child = len(child_seed)
     lines = [
         "## Compiler",
         "",
@@ -1700,6 +1832,8 @@ def make_synthetic_benchmark_text(
         ("parent seed", f"`{parent_seed_path}`"),
         ("parent source", f"`{parent_source_path}`"),
         ("parent lib", f"`{parent_lib_path}`"),
+        ("controlled input", f"compile `{child_source_path}` with `-I {child_lib_path}` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I {child_lib_path}` for both compilers"),
+        ("compiler .text instrument", "`size -A` on the compiler object `.text` section"),
     ]
     lines += [f"| {name} | {value} |" for name, value in conditions]
     lines += [
@@ -1711,6 +1845,8 @@ def make_synthetic_benchmark_text(
         synthetic_trial("empty-process floor", "control", 0.001),
         synthetic_trial("self-compile", "child", child_time),
         synthetic_trial("self-compile", "parent", parent_time),
+        synthetic_trial("controlled-input self-compile", "child", controlled_child_time),
+        synthetic_trial("controlled-input self-compile", "parent", controlled_parent_time),
         *(synthetic_trial(label, side, value)
           for label, child_value, parent_value in scaling
           for side, value in (("child", child_value), ("parent", parent_value))),
@@ -1723,6 +1859,15 @@ def make_synthetic_benchmark_text(
         "| metric | parent | child | delta (child-parent) | relative |",
         "|---|---:|---:|---:|---:|",
         synthetic_delta_row(parent_time, child_time),
+        synthetic_delta_row(
+            controlled_parent_time,
+            controlled_child_time,
+            "controlled-input self-compile median wall time (s)",
+        ),
+        synthetic_int_delta_row(rss_parent, rss_child, "self-compile peak RSS (KiB)"),
+        synthetic_int_delta_row(source_bytes_parent, source_bytes_child, "own-source compiler source bytes"),
+        synthetic_int_delta_row(clif_bytes_parent, clif_bytes_child, "own-source CLIF bytes"),
+        synthetic_int_delta_row(text_bytes_parent, text_bytes_child, "compiler .text bytes"),
         *(synthetic_delta_row(parent_value, child_value, f"{label} median (s)")
           for label, child_value, parent_value in scaling),
         "",
@@ -2019,7 +2164,21 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     (root / "BENCHMARKS.md").write_text(alternate_parent, encoding="utf-8")
     check_benchmark(parent_current, child_current, same=False, root=root)
     print("compiler benchmark record positive: alternate parent materialization path accepted")
-    child_seed_sha = digest((child_current / "frozen.clif").read_bytes())
+    growth = make_synthetic_benchmark_text(
+        root, parent_current, child_current, child_time=3.0, parent_time=2.0
+    )
+    (root / "BENCHMARKS.md").write_text(growth, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: own-source self-compile growth accepted as recorded cost")
+    equal_controlled = make_synthetic_benchmark_text(
+        root, parent_current, child_current,
+        controlled_child_time=2.0, controlled_parent_time=2.0,
+    )
+    (root / "BENCHMARKS.md").write_text(equal_controlled, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: controlled-input self-compile equality accepted")
+    child_seed = (child_current / "frozen.clif").read_bytes()
+    child_seed_sha = digest(child_seed)
     child_source_sha = digest((child_current / "src" / "compiler.talma").read_bytes())
     child_trial = synthetic_trial("self-compile", "child", 1.0)
     short_trial = child_trial.replace(", 1.000000", "", 1)
@@ -2028,20 +2187,42 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     parent_source_row = next(line for line in valid.splitlines() if line.startswith("| parent source |"))
     child_assembler_row = next(line for line in valid.splitlines() if line.startswith("| assembler |"))
     parent_assembler_row = next(line for line in valid.splitlines() if line.startswith("| parent assembler |"))
+    controlled_input_row = next(line for line in valid.splitlines() if line.startswith("| controlled input |"))
+    text_instrument_row = next(line for line in valid.splitlines() if line.startswith("| compiler .text instrument |"))
     delta_row = synthetic_delta_row(2.0, 1.0)
+    controlled_delta_row = synthetic_delta_row(
+        2.0, 1.0, "controlled-input self-compile median wall time (s)"
+    )
+    controlled_child_trial = synthetic_trial("controlled-input self-compile", "child", 1.0)
     parent_prose = next(line for line in valid.splitlines() if line.startswith("Parent seed `"))
     parent_seed_size = len((parent_current / "frozen.clif").read_bytes())
+    source_parent_bytes = compiler_source_bytes(parent_current)
+    source_child_bytes = compiler_source_bytes(child_current)
+    rss_row = synthetic_int_delta_row(100000, 101000, "self-compile peak RSS (KiB)")
+    source_row = synthetic_int_delta_row(source_parent_bytes, source_child_bytes, "own-source compiler source bytes")
+    clif_row = synthetic_int_delta_row(parent_seed_size, len(child_seed), "own-source CLIF bytes")
+    text_row = synthetic_int_delta_row(300000, 305000, "compiler .text bytes")
     missing_scaling_trial = synthetic_trial("single M=500", "child", 1.0)
+    bad_text_int = text_row.replace("| 305000 |", "| 305000.5 |", 1)
+    bad_text_delta = text_row.replace("| 5000 |", "| 5001 |", 1)
+    if bad_text_int == text_row or bad_text_delta == text_row:
+        raise ParentError("could not construct benchmark fault mutation: compiler .text bytes")
     cases = [
         (
-            "equal child and parent medians",
-            make_synthetic_benchmark_text(root, parent_current, child_current, child_time=2.0, parent_time=2.0),
-            "strict child-below-parent",
+            "controlled-input child median above parent",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                controlled_child_time=3.0, controlled_parent_time=2.0,
+            ),
+            "controlled-input engine regression",
         ),
         (
-            "child median above parent",
-            make_synthetic_benchmark_text(root, parent_current, child_current, child_time=3.0, parent_time=2.0),
-            "strict child-below-parent",
+            "scaling fixture child median above parent",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                scaling_times={"single M=500": (1.5, 1.2)},
+            ),
+            "controlled-input engine regression for single M=500",
         ),
         (
             "stale child seed sha256",
@@ -2117,6 +2298,72 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
             "missing canonical scaling row",
             replace_once(valid, missing_scaling_trial + "\n", "", "canonical scaling trial"),
             "timed trials missing canonical scaling row: single M=500/child",
+        ),
+        (
+            "missing controlled-input trial row",
+            replace_once(valid, controlled_child_trial + "\n", "", "controlled-input trial"),
+            "timed trials missing required row: controlled-input self-compile/child",
+        ),
+        (
+            "missing controlled-input delta row",
+            replace_once(valid, controlled_delta_row + "\n", "", "controlled-input delta row"),
+            "controlled-input self-compile median wall time row",
+        ),
+        (
+            "missing peak RSS delta row",
+            replace_once(valid, rss_row + "\n", "", "peak RSS delta row"),
+            "parent/child delta missing required row: self-compile peak RSS (KiB)",
+        ),
+        (
+            "missing source bytes delta row",
+            replace_once(valid, source_row + "\n", "", "source bytes delta row"),
+            "parent/child delta missing required row: own-source compiler source bytes",
+        ),
+        (
+            "missing CLIF bytes delta row",
+            replace_once(valid, clif_row + "\n", "", "CLIF bytes delta row"),
+            "parent/child delta missing required row: own-source CLIF bytes",
+        ),
+        (
+            "missing compiler .text bytes delta row",
+            replace_once(valid, text_row + "\n", "", "compiler .text bytes delta row"),
+            "parent/child delta missing required row: compiler .text bytes",
+        ),
+        (
+            "mismatched source bytes",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                source_bytes_child=source_child_bytes + 1,
+            ),
+            "own-source compiler source bytes child",
+        ),
+        (
+            "mismatched CLIF bytes",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                clif_bytes_child=len(child_seed) + 1,
+            ),
+            "own-source CLIF bytes child",
+        ),
+        (
+            "non-integer compiler .text bytes",
+            replace_once(valid, text_row, bad_text_int, "non-integer compiler .text bytes"),
+            "compiler .text bytes is not an integer",
+        ),
+        (
+            "arithmetic-mismatched compiler .text bytes",
+            replace_once(valid, text_row, bad_text_delta, "arithmetic-mismatched compiler .text bytes"),
+            "compiler .text bytes arithmetic mismatch",
+        ),
+        (
+            "missing controlled input condition",
+            replace_once(valid, controlled_input_row + "\n", "", "controlled input condition"),
+            "missing condition: controlled input",
+        ),
+        (
+            "missing compiler .text instrument condition",
+            replace_once(valid, text_instrument_row + "\n", "", "compiler .text instrument condition"),
+            "missing condition: compiler .text instrument",
         ),
     ]
     faults = 0

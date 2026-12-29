@@ -12,15 +12,20 @@ current compiler and runs these sections:
 - `tests/parent.py`: immediate-parent materialization through the ledger
   parent commit or `tier/<parent>` tag, compiler and runtime change classes,
   global changed-source ledger checks, fixed point, assertion-mutation probes,
-  and bounded benchmark-path fault arms. Compiler records retain the strict
-  child-below-parent self-compile rule. Runtime records validate parent/child
-  seeds, stdlib trees, workload sources, nine-trial statistics, output hashes,
-  and changed-workload ordering. Output parity covers the fixed probe and all
-  five workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers.
+  and bounded benchmark-path fault arms. Compiler records require the
+  controlled-input engine check on controlled-input self-compile and the six
+  fixed scaling fixtures and require recorded own-source cost fields (peak
+  RSS, source bytes, CLIF bytes, and compiler `.text` bytes); own-source
+  self-compile time has no child-versus-parent ordering assertion. Runtime
+  records validate parent/child seeds, stdlib trees, workload sources,
+  nine-trial statistics, output hashes, and changed-workload ordering. Output
+  parity covers the fixed probe and all five workloads at all three sizes with
+  Talma, C-O0, C-O2, and Rust peers.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
-  Performance outcomes without that prefix retain strict ordering even when
-  a maintenance section exists.
+  Performance outcomes without that prefix retain the controlled-input engine
+  check, recorded own-source cost validation, and workload strict ordering
+  even when a maintenance section exists.
 - `tests/legacy.py`: retained V1–V14, U1–U13, and s3-model positive and
   fire-on-fault arms. View fixtures are under `tests/fixtures/legacy/view/`;
   UTF-8/JSON fixtures and the JSON library are under

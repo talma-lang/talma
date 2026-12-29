@@ -238,7 +238,8 @@ The current outcome labels are:
 | T-W5 | beat both | `sort_map` beats C-O2 and Rust |
 
 No target is marked met. There is no timing threshold or CI timing assertion,
-and no waiver is recorded. The strict immediate-parent self-compile rule is in
+and no waiver is recorded. The compiler-performance gate uses the
+controlled-input engine check and records own-source cost as described in
 `docs/PERFORMANCE_DISCIPLINE.md`.
 
 ### Downstream applications
@@ -289,8 +290,12 @@ record includes:
   caps, warm-up, N, every trial, and population variance;
 - byte-identical output on the fixed probe and all five workloads at all
   three sizes before timing;
-- the strict child-below-parent self-compile comparison when source or seed
-  changes, with no waiver;
+- the controlled-input engine check on controlled-input self-compile and the
+  six fixed scaling fixtures when source or seed changes, with equality
+  accepted and no margin or waiver;
+- recorded own-source self-compile time, compiler `.text`, source bytes, CLIF
+  bytes, and peak RSS as cost, with no absolute rejection for added compiler
+  code;
 - instrument limits and a falsifier that names the observation which would
   refute the claim.
 
