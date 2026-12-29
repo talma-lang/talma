@@ -33,6 +33,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 ## Provenance and maintenance
 
 - `docs/PROVENANCE.md`: restoration sources and live-versus-historical paths.
+- `docs/TADU-TOOLCHAIN-CONTRACT.md`: pinned Talma toolchain and commit contract for downstream `tadu`.
 - `docs/PERFORMANCE_DISCIPLINE.md`: authoritative measurement policy.
 - `tests/check.sh`: consolidated correctness and fixed-point gate.
 - `assembler/check-step.sh`: assembler check.

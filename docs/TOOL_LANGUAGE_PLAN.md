@@ -246,9 +246,9 @@ cost as described in `docs/PERFORMANCE_DISCIPLINE.md`.
 
 The downstream command-line tools and later applications live in separate
 repositories. They consume a pinned Talma toolchain or commit. The exact
-external toolchain contract remains to be recorded before the relevant work
-starts. No application source is added to this repository before the performance
-milestone and that contract are recorded.
+external toolchain contract is recorded in `docs/TADU-TOOLCHAIN-CONTRACT.md`
+before the relevant work starts. No application source is added to this
+repository before the performance milestone and that contract are recorded.
 
 ### Self-hosted developer tooling
 
@@ -326,8 +326,8 @@ preserved target definitions and k39 record.
   in `arcs/prereqs/DEEP-STACK.md`.
 - Pre-application performance and the external contract: use
   `docs/PERFORMANCE_MILESTONE.md`, `BENCHMARKS.md`, and
-  `docs/PERFORMANCE_DISCIPLINE.md`. The external toolchain contract remains to
-  be recorded.
+  `docs/PERFORMANCE_DISCIPLINE.md`. The external toolchain contract is recorded
+  in `docs/TADU-TOOLCHAIN-CONTRACT.md`.
 - Self-hosted developer tooling: no rewrite is scheduled; the prerequisites
   are listed above.
 - License evolution: `AGPL-3.0-only` is the current license. A replacement
