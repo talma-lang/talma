@@ -2154,6 +2154,16 @@ def replace_workload_once(text: str, old: str, new: str, label: str) -> str:
     return before + start + changed + end + after
 
 
+def replace_compiler_once(text: str, old: str, new: str, label: str) -> str:
+    body = compiler_record_body(text)
+    changed = replace_once(body, old, new, label)
+    start = "<!-- benchmark-section:compiler -->"
+    end = "<!-- endbenchmark-section:compiler -->"
+    before, rest = text.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + start + changed + end + after
+
+
 def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     root, parent_current, child_current, valid = make_scratch_benchmark_case(parent, child, parent_commit)
     check_benchmark(parent_current, child_current, same=False, root=root)
@@ -2180,21 +2190,25 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     child_seed = (child_current / "frozen.clif").read_bytes()
     child_seed_sha = digest(child_seed)
     child_source_sha = digest((child_current / "src" / "compiler.talma").read_bytes())
-    child_trial = synthetic_trial("self-compile", "child", 1.0)
+    compiler_body = compiler_record_body(valid)
+    child_trial = next(
+        line for line in compiler_body.splitlines()
+        if line.startswith("| self-compile | child |")
+    )
     short_trial = child_trial.replace(", 1.000000", "", 1)
     if short_trial == child_trial:
         raise ParentError("could not construct benchmark fault mutation: missing trial")
-    parent_source_row = next(line for line in valid.splitlines() if line.startswith("| parent source |"))
-    child_assembler_row = next(line for line in valid.splitlines() if line.startswith("| assembler |"))
-    parent_assembler_row = next(line for line in valid.splitlines() if line.startswith("| parent assembler |"))
-    controlled_input_row = next(line for line in valid.splitlines() if line.startswith("| controlled input |"))
-    text_instrument_row = next(line for line in valid.splitlines() if line.startswith("| compiler .text instrument |"))
+    parent_source_row = next(line for line in compiler_body.splitlines() if line.startswith("| parent source |"))
+    child_assembler_row = next(line for line in compiler_body.splitlines() if line.startswith("| assembler |"))
+    parent_assembler_row = next(line for line in compiler_body.splitlines() if line.startswith("| parent assembler |"))
+    controlled_input_row = next(line for line in compiler_body.splitlines() if line.startswith("| controlled input |"))
+    text_instrument_row = next(line for line in compiler_body.splitlines() if line.startswith("| compiler .text instrument |"))
     delta_row = synthetic_delta_row(2.0, 1.0)
     controlled_delta_row = synthetic_delta_row(
         2.0, 1.0, "controlled-input self-compile median wall time (s)"
     )
     controlled_child_trial = synthetic_trial("controlled-input self-compile", "child", 1.0)
-    parent_prose = next(line for line in valid.splitlines() if line.startswith("Parent seed `"))
+    parent_prose = next(line for line in compiler_body.splitlines() if line.startswith("Parent seed `"))
     parent_seed_size = len((parent_current / "frozen.clif").read_bytes())
     source_parent_bytes = compiler_source_bytes(parent_current)
     source_child_bytes = compiler_source_bytes(child_current)
@@ -2226,7 +2240,7 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
         ),
         (
             "stale child seed sha256",
-            replace_once(
+            replace_compiler_once(
                 valid,
                 f"| seed sha256 | `{child_seed_sha}` |",
                 f"| seed sha256 | `{'0' * 64}` |",
@@ -2236,7 +2250,7 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
         ),
         (
             "stale child source sha256",
-            replace_once(
+            replace_compiler_once(
                 valid,
                 f"| source sha256 | `{child_source_sha}` |",
                 f"| source sha256 | `{'0' * 64}` |",
@@ -2246,47 +2260,47 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
         ),
         (
             "missing trial",
-            replace_once(valid, child_trial, short_trial, "missing trial"),
+            replace_compiler_once(valid, child_trial, short_trial, "missing trial"),
             "exactly nine numeric trials",
         ),
         (
             "wrong trial variance",
-            replace_once(valid, child_trial, child_trial.replace("0.000e+00", "1.000e+00", 1), "trial variance"),
+            replace_compiler_once(valid, child_trial, child_trial.replace("0.000e+00", "1.000e+00", 1), "trial variance"),
             "population variance",
         ),
         (
             "missing parent condition",
-            replace_once(valid, parent_source_row + "\n", "", "parent source condition"),
+            replace_compiler_once(valid, parent_source_row + "\n", "", "parent source condition"),
             "missing condition: parent source",
         ),
         (
             "missing parent assembler condition",
-            replace_once(valid, parent_assembler_row + "\n", "", "parent assembler condition"),
+            replace_compiler_once(valid, parent_assembler_row + "\n", "", "parent assembler condition"),
             "missing condition: parent assembler",
         ),
         (
             "empty child assembler path",
-            replace_once(valid, child_assembler_row, "| assembler | `` |", "empty child assembler"),
+            replace_compiler_once(valid, child_assembler_row, "| assembler | `` |", "empty child assembler"),
             "child assembler path is empty",
         ),
         (
             "malformed parent assembler path",
-            replace_once(valid, parent_assembler_row, "| parent assembler | not-an-assembler |", "malformed parent assembler"),
+            replace_compiler_once(valid, parent_assembler_row, "| parent assembler | not-an-assembler |", "malformed parent assembler"),
             "parent assembler path",
         ),
         (
             "missing delta row",
-            replace_once(valid, delta_row + "\n", "", "delta row"),
+            replace_compiler_once(valid, delta_row + "\n", "", "delta row"),
             "self-compile median wall time row",
         ),
         (
             "missing parent data",
-            replace_once(valid, parent_prose, "Parent seed data omitted.", "parent data"),
+            replace_compiler_once(valid, parent_prose, "Parent seed data omitted.", "parent data"),
             "parent seed size/sha256 data is missing",
         ),
         (
             "stale parent seed size",
-            replace_once(
+            replace_compiler_once(
                 valid,
                 f"({parent_seed_size} bytes, sha256",
                 f"({parent_seed_size + 1} bytes, sha256",
@@ -2296,37 +2310,37 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
         ),
         (
             "missing canonical scaling row",
-            replace_once(valid, missing_scaling_trial + "\n", "", "canonical scaling trial"),
+            replace_compiler_once(valid, missing_scaling_trial + "\n", "", "canonical scaling trial"),
             "timed trials missing canonical scaling row: single M=500/child",
         ),
         (
             "missing controlled-input trial row",
-            replace_once(valid, controlled_child_trial + "\n", "", "controlled-input trial"),
+            replace_compiler_once(valid, controlled_child_trial + "\n", "", "controlled-input trial"),
             "timed trials missing required row: controlled-input self-compile/child",
         ),
         (
             "missing controlled-input delta row",
-            replace_once(valid, controlled_delta_row + "\n", "", "controlled-input delta row"),
+            replace_compiler_once(valid, controlled_delta_row + "\n", "", "controlled-input delta row"),
             "controlled-input self-compile median wall time row",
         ),
         (
             "missing peak RSS delta row",
-            replace_once(valid, rss_row + "\n", "", "peak RSS delta row"),
+            replace_compiler_once(valid, rss_row + "\n", "", "peak RSS delta row"),
             "parent/child delta missing required row: self-compile peak RSS (KiB)",
         ),
         (
             "missing source bytes delta row",
-            replace_once(valid, source_row + "\n", "", "source bytes delta row"),
+            replace_compiler_once(valid, source_row + "\n", "", "source bytes delta row"),
             "parent/child delta missing required row: own-source compiler source bytes",
         ),
         (
             "missing CLIF bytes delta row",
-            replace_once(valid, clif_row + "\n", "", "CLIF bytes delta row"),
+            replace_compiler_once(valid, clif_row + "\n", "", "CLIF bytes delta row"),
             "parent/child delta missing required row: own-source CLIF bytes",
         ),
         (
             "missing compiler .text bytes delta row",
-            replace_once(valid, text_row + "\n", "", "compiler .text bytes delta row"),
+            replace_compiler_once(valid, text_row + "\n", "", "compiler .text bytes delta row"),
             "parent/child delta missing required row: compiler .text bytes",
         ),
         (
@@ -2347,22 +2361,22 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
         ),
         (
             "non-integer compiler .text bytes",
-            replace_once(valid, text_row, bad_text_int, "non-integer compiler .text bytes"),
+            replace_compiler_once(valid, text_row, bad_text_int, "non-integer compiler .text bytes"),
             "compiler .text bytes is not an integer",
         ),
         (
             "arithmetic-mismatched compiler .text bytes",
-            replace_once(valid, text_row, bad_text_delta, "arithmetic-mismatched compiler .text bytes"),
+            replace_compiler_once(valid, text_row, bad_text_delta, "arithmetic-mismatched compiler .text bytes"),
             "compiler .text bytes arithmetic mismatch",
         ),
         (
             "missing controlled input condition",
-            replace_once(valid, controlled_input_row + "\n", "", "controlled input condition"),
+            replace_compiler_once(valid, controlled_input_row + "\n", "", "controlled input condition"),
             "missing condition: controlled input",
         ),
         (
             "missing compiler .text instrument condition",
-            replace_once(valid, text_instrument_row + "\n", "", "compiler .text instrument condition"),
+            replace_compiler_once(valid, text_instrument_row + "\n", "", "compiler .text instrument condition"),
             "missing condition: compiler .text instrument",
         ),
     ]
@@ -2868,11 +2882,14 @@ def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int
     fault("duplicate maintenance section", valid + "\n" + block + "\n", "markers must occur once")
 
     def without_line(text: str, prefix: str) -> str:
-        lines = text.splitlines(keepends=True)
+        before, rest = text.split(start, 1)
+        body, after = rest.split(end, 1)
+        lines = body.splitlines(keepends=True)
         matches = [line for line in lines if line.startswith(prefix)]
         if len(matches) != 1:
             raise ParentError(f"could not construct maintenance fault mutation: {prefix}")
-        return "".join(line for line in lines if line != matches[0])
+        changed = "".join(line for line in lines if line != matches[0])
+        return before + start + changed + end + after
 
     def maintenance_replace(text: str, old: str, new: str) -> str:
         before, rest = text.split(start, 1)
@@ -2888,31 +2905,39 @@ def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int
     )
     fault(
         "bad Ir arithmetic",
-        valid.replace("| 1000 | 1200 | 200 | 1.200000x |", "| 1000 | 1200 | 201 | 1.200000x |", 1),
+        maintenance_replace(
+            valid,
+            "| literal_search | 256000000 | 1000 | 1200 | 200 | 1.200000x |",
+            "| literal_search | 256000000 | 1000 | 1200 | 201 | 1.200000x |",
+        ),
         "delta arithmetic",
     )
     first_hash = digest(b"literal_search/256000000/maintenance")
     fault(
         "output hash mismatch",
-        valid.replace(
+        maintenance_replace(
+            valid,
             f"`{first_hash}` | `{first_hash}` |",
             f"`{first_hash}` | `{'0' * 64}` |",
-            1,
         ),
         "output sha256 mismatch",
     )
     fault("missing sort_map sift row", without_line(valid, "| 800000 | 1000 | 1000 | 0 |"), "sift rows are incomplete")
     fault(
         "wrong sift regression",
-        valid.replace("| sort_map/sift regression | absent |", "| sort_map/sift regression | present |", 1),
+        maintenance_replace(
+            valid,
+            "| sort_map/sift regression | absent |",
+            "| sort_map/sift regression | present |",
+        ),
         "regression state",
     )
     fault(
         "missing host limitation",
-        valid.replace(
+        maintenance_replace(
+            valid,
             "| host limitation | Callgrind instrumentation overhead; no production wall-time measurement |",
             "| host limitation |  |",
-            1,
         ),
     )
     fault(
@@ -2922,18 +2947,18 @@ def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int
     )
     fault(
         "stale assembler path",
-        valid.replace(
+        maintenance_replace(
+            valid,
             "| assembler | `assembler/target/release/talma_assembler` |",
             "| assembler | `not-an-assembler` |",
-            1,
         ),
     )
     fault(
         "timing threshold",
-        valid.replace(
+        maintenance_replace(
+            valid,
             "| tier | child |",
             "| timing_threshold | 1 |\n| tier | child |",
-            1,
         ),
         "timing threshold",
     )

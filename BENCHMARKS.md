@@ -317,7 +317,7 @@ The corpus, protocol, runner, and five workload source directories are the curre
 - Timing includes process start and cannot separate generation, parsing, scanning, or transformation phases, nor user from system time.
 - The empty-process floor is an empty C process under the same timing instrument; smallest rows can be floor-influenced.
 - Peak RSS includes loader/runtime and has no phase attribution.
-- Directory walk is filesystem and page-cache sensitive; repeated timed runs absorb tree metadata in cache after the warm-up, and the measurement includes opendir/readdir/stat calls. Each `statPath` call returns a one-cell `Stat` value (recorded `F008`/`F029` observation); this workload does not close `F008` or `F029`.
+- `dir_walk` is filesystem and page-cache sensitive. Timed runs are warm after the warm-up, and include opendir/readdir/stat calls. The current `benchmarks/workloads/dir_walk/dir_walk.talma` source uses `statPathInto` with a 32-byte caller buffer; the historical `F008`/`F029` observation recorded one 48-byte `Stat` cell per `statPath` call, and this workload does not close `F008` or `F029`.
 - `perf` and Valgrind are not used for the baseline timing claim in this record; the measurement uses `python3 time.perf_counter` and `os.fork`/`os.wait4` `ru_maxrss` only.
 - The JSON, bytecode, and buffer generators run in the measured process and are linear in the input size; the measurement includes generation time.
 - Single-host, single-session, one warm-up and N=9 timed runs; ratios use medians and are rounded to two decimals.
