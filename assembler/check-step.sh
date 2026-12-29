@@ -37,10 +37,11 @@ fail() { printf 'FAIL\n'; }
 bad()  { printf '    %s\n' "$1" >&2; }
 
 FAILED=0
-run_check() { # $1=name $2=function
+run_check() { # $1=name $2=function [args...]
   local name=$1 fn=$2
+  shift 2
   step "$name"
-  if "$fn"; then
+  if "$fn" "$@"; then
     ok
   else
     fail
@@ -483,6 +484,9 @@ asm_scratch_build() { # $1=source $2=dir $3=bin-name
   rm -rf "$dir"
   mkdir -p "$dir/src"
   cp "$src" "$dir/src/main.rs"
+  if [ -f "$ROOT/assembler/src/inline_pass.rs" ]; then
+    cp "$ROOT/assembler/src/inline_pass.rs" "$dir/src/inline_pass.rs"
+  fi
   sed "s/^name = \"talma_assembler\"\$/name = \"$bin\"/" "$ROOT/assembler/Cargo.toml" > "$dir/Cargo.toml"
   if cmp -s "$ROOT/assembler/Cargo.toml" "$dir/Cargo.toml"; then
     bad "scratch manifest bin rename matched nothing"
@@ -660,6 +664,77 @@ check_parent_and_default() {
   return 0
 }
 
+inline_stats_check() { # $1=label $2=clif $3=expected-counts-expression
+  local label=$1 clif=$2 expected=$3
+  local d="$TMP/inline-$label"
+  rm -rf "$d"
+  mkdir -p "$d"
+  ( ulimit -v 4000000; timeout 10 env TALMA_ASM_INLINE_STATS=1 \
+      "$ASM" "$clif" "$d/obj.o" ) >"$d/asm.out" 2>"$d/asm.err"
+  local rc=$?
+  [ "$rc" -eq 0 ] || { bad "$label assembly exited $rc: $(head -1 "$d/asm.err")"; return 1; }
+  grep -Eq "$expected" "$d/asm.err" \
+    || { bad "$label inline stats unexpected: $(head -1 "$d/asm.err")"; return 1; }
+  return 0
+}
+
+check_inline_positive() {
+  local clif="$ROOT/assembler/tests/inline_positive.clif"
+  local d="$TMP/inline-positive"
+  rm -rf "$d"
+  mkdir -p "$d"
+  ( ulimit -v 4000000; timeout 10 "$ASM" "$clif" "$d/silent.o" ) \
+    >"$d/silent.out" 2>"$d/silent.err"
+  local rc=$?
+  [ "$rc" -eq 0 ] || { bad "inline positive default assembly exited $rc: $(head -1 "$d/silent.err")"; return 1; }
+  if [ -s "$d/silent.err" ]; then
+    bad "default assembler stderr is not silent: $(head -1 "$d/silent.err")"
+    return 1
+  fi
+  ( ulimit -v 4000000; timeout 10 env TALMA_ASM_INLINE_STATS=1 \
+      "$ASM" "$clif" "$d/obj.o" ) >"$d/asm.out" 2>"$d/asm.err"
+  rc=$?
+  [ "$rc" -eq 0 ] || { bad "inline positive assembly exited $rc: $(head -1 "$d/asm.err")"; return 1; }
+  grep -Eq 'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0' \
+    "$d/asm.err" \
+    || { bad "inline positive stats unexpected: $(head -1 "$d/asm.err")"; return 1; }
+  if ! command -v nm >/dev/null 2>&1; then
+    bad "nm is required for the inline symbol-preservation arm"
+    return 1
+  fi
+  nm -g --defined-only "$d/obj.o" 2>/dev/null | awk '{print $NF}' | grep -qx addone \
+    || { bad "inline positive out-of-line symbol addone is missing"; return 1; }
+  cc -o "$d/prog" "$d/obj.o" >/dev/null 2>&1 \
+    || { bad "inline positive object link failed"; return 1; }
+  ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$d/prog" ) \
+    >"$d/prog.out" 2>"$d/prog.err"
+  rc=$?
+  [ "$rc" -eq 0 ] || { bad "inline positive run exited $rc: $(head -1 "$d/prog.err")"; return 1; }
+  return 0
+}
+
+check_inline_fault() { # $1=name $2=expected-run (zero|trap)
+  local name=$1 mode=$2
+  local clif="$ROOT/assembler/tests/inline_${name}.clif"
+  [ -f "$clif" ] || { bad "inline fixture missing: $clif"; return 1; }
+  inline_stats_check "$name" "$clif" \
+    'eligible_callees=0 inlined_call_sites=0 .*dce_removed_functions=0 dce_removed_data=0' \
+    || return 1
+  local d="$TMP/inline-$name"
+  cc -o "$d/prog" "$d/obj.o" >/dev/null 2>&1 \
+    || { bad "inline $name object link failed"; return 1; }
+  ( ( ulimit -c 0; ulimit -v 4000000; timeout 10 "$d/prog" ) \
+      >"$d/prog.out" 2>"$d/prog.err"; rc=$?; :; exit "$rc" ) 2>/dev/null
+  local rc=$?
+  if [ "$mode" = zero ]; then
+    [ "$rc" -eq 0 ] || { bad "inline $name run exited $rc: $(head -1 "$d/prog.err")"; return 1; }
+  else
+    [ "$rc" -ge 128 ] && [ "$rc" -ne 124 ] \
+      || { bad "inline $name trap run did not terminate by signal (rc=$rc)"; return 1; }
+  fi
+  return 0
+}
+
 check_table_fault() {
   if [ -z "$HOST_ID" ]; then
     printf '    skip table-swap fire-on-fault arm: unsupported host %s %s\n' "$HOST_S" "$HOST_M"
@@ -702,6 +777,13 @@ run_check "(6) host-aware --target/directive positive arms" check_target_positiv
 run_check "(7) target failure matrix, no object/pre-existing preserved" check_target_failures
 run_check "(8) parent before-failing and default byte-identity" check_parent_and_default
 run_check "(9) target table swap fire-on-fault" check_table_fault
+run_check "(10) one-caller inline positive arm" check_inline_positive
+run_check "(11) inline fire-on-fault multi-caller" check_inline_fault multi_caller zero
+run_check "(12) inline fire-on-fault address-taken" check_inline_fault address_taken zero
+run_check "(13) inline fire-on-fault store/RC" check_inline_fault store_rc zero
+run_check "(14) inline fire-on-fault call/tail call" check_inline_fault call_tail zero
+run_check "(15) inline fire-on-fault excluded ops" check_inline_fault excluded_ops zero
+run_check "(16) inline explicit trap behavior" check_inline_fault trap trap
 
 if [ "$FAILED" -ne 0 ]; then
   echo "assembler checks failed: $FAILED step(s)" >&2

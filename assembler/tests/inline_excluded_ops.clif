@@ -1,0 +1,62 @@
+;@data dst "AB"
+;@data val "A"
+function %divc(i64) -> i64 system_v {
+block0(v0: i64):
+    v1 = iconst.i64 1
+    v2 = sdiv v0, v1
+    return v2
+}
+function %alignedc(i64) -> i64 system_v {
+block0(v0: i64):
+    v1 = load.i8 aligned v0
+    v2 = uextend.i64 v1
+    return v2
+}
+function %atomicc(i64) -> i64 system_v {
+block0(v0: i64):
+    v1 = atomic_load.i64 v0
+    return v1
+}
+function %stackc() -> i64 system_v {
+    ss0 = explicit_slot 8
+block0:
+    v0 = stack_addr.i64 ss0
+    v1 = iconst.i64 0
+    return v1
+}
+function %globalc() -> i64 system_v {
+    gv0 = symbol colocated %val
+block0:
+    v0 = symbol_value.i64 gv0
+    v1 = load.i8 v0
+    v2 = uextend.i64 v1
+    return v2
+}
+function %main() -> i32 system_v {
+    gv0 = symbol colocated %dst
+    sig0 = (i64) -> i64 system_v
+    sig1 = () -> i64 system_v
+    fn0 = %divc sig0
+    fn1 = %alignedc sig0
+    fn2 = %atomicc sig0
+    fn3 = %stackc sig1
+    fn4 = %globalc sig1
+
+block0:
+    v0 = symbol_value.i64 gv0
+    v1 = iconst.i64 2
+    v2 = call fn0(v1)
+    v3 = call fn1(v0)
+    v4 = call fn2(v0)
+    v5 = call fn3()
+    v6 = call fn4()
+    v7 = iconst.i64 6
+    v8 = icmp eq v7, v7
+    brif v8, block1, block2
+block1:
+    v9 = iconst.i32 0
+    return v9
+block2:
+    v10 = iconst.i32 1
+    return v10
+}

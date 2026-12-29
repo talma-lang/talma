@@ -10,22 +10,25 @@
   50/50 instruction split, not a wall-clock phase attribution.
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
   driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
-  generation cost driver. H1 is closed as refuted as tested for the bounded
-  K47 literal-matching attempt. H2 remains open/unproven; the bounded K49
-  reverse-range base-offset attempt refuted only that mechanism.
+  generation cost driver.
+- Current stopped-run decisions: H1 is closed as tested for K47; the bounded
+  K47 literal-matching attempt is refuted. H2 remains open/unproven for
+  `appStr`/`digGo` after the K49 `revRange` mechanism refutation. The
+  boolean-fold experiment stays refuted. Historical records and numerical
+  tables below are unchanged.
 - Falsifier: a parity mismatch, non-quiet host, missing required instrument
   output, unreadable Callgrind annotation, unreproducible repeated counts, or an
   inconsistent measurement falsifies the affected claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
   parity, or fails the deterministic Callgrind `Ir` engine check.
-- Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
-  H2 remains open/unproven because the bounded K49 reverse-range base-offset
-  attempt refuted only that mechanism. The AST-level static-bytes call-site
-  specialization scratch experiment and the bounded static-bytes refinement
-  scratch experiment remain historical records below. The bounded current-tier
-  static-bytes V3 parent/child Callgrind record is below; T-W3 remains `not met`
-  because the recorded workload session trails both peers. This record marks no
-  target met.
+- Next decision: keep T-W3 `not met`. H1 is closed as tested for K47; H2 remains
+  open/unproven for `appStr`/`digGo` after the K49 `revRange` mechanism
+  refutation; the boolean-fold experiment stays refuted. The AST-level
+  static-bytes call-site specialization scratch experiment and the bounded
+  static-bytes refinement scratch experiment remain historical records below.
+  The bounded current-tier static-bytes V3 parent/child Callgrind record is
+  below; T-W3 remains `not met` because the recorded workload session trails
+  both peers. This record marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -481,12 +484,13 @@ At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed
 ## Hypotheses
 H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a deterministic Callgrind `Ir` engine regression.
 H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or a deterministic Callgrind `Ir` engine regression.
-H1 status: closed as refuted as tested for the bounded K47 literal-matching
-attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
-reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
-and falsifier remain unchanged. The measurements above do not assign wall time to
-those phases. The AST-level static-bytes scratch and refinement results are
-recorded below; they do not settle either hypothesis or authorize implementation.
+H1 status: closed as tested for K47; the result is recorded below. H2 status:
+open/unproven for `appStr`/`digGo` after the bounded K49 reverse-range
+base-offset mechanism refutation, and H2's hypothesis and falsifier remain
+unchanged. The boolean-fold experiment stays refuted. The measurements above do
+not assign wall time to those phases. The AST-level static-bytes scratch and
+refinement results are recorded below; they do not settle either hypothesis or
+authorize implementation.
 
 ## H1 bounded attempt result
 
@@ -1185,12 +1189,12 @@ are candidates for a later bounded T-W3 tier.
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails the deterministic Callgrind `Ir` engine check in its own bounded increment.
 
 ## Concrete next decision
-Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
-literal-matching attempt. H2 remains open/unproven; the bounded K49
-reverse-range base-offset attempt refuted only that mechanism. The AST-level
-static-bytes call-site specialization scratch experiment and the bounded
-static-bytes refinement scratch experiment are historical records above. The
-landed V3 static-bytes tier with byte-list high-byte data rejection and
+Keep T-W3 `not met`. H1 is closed as tested for K47; the bounded K47
+literal-matching attempt is refuted. H2 remains open/unproven for `appStr`/`digGo`
+after the K49 `revRange` mechanism refutation. The boolean-fold experiment stays
+refuted. The AST-level static-bytes call-site specialization scratch experiment
+and the bounded static-bytes refinement scratch experiment are historical records
+above. The landed V3 static-bytes tier with byte-list high-byte data rejection and
 non-ASCII string literal support has a bounded current-tier parent/child
 Callgrind measurement below; T-W3 remains `not met`
 because the recorded workload session trails both peers. This record marks no
