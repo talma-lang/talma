@@ -21,6 +21,13 @@ exact row in the preserved register.
 - Candidate 3: not started; no downstream application implementation in this
   repository.
 - Assembler-inline `literal_search` layout sensitivity: supported with the exact microarchitectural mechanism unisolated; see `docs/PROFILE_LITERAL_SEARCH.md`.
+- F080: open; the baseline compiler exits 139/SIGSEGV on the minimal lambda-capture plus FnType indirect-call reproducer; see `docs/PROFILE_ADT_UNBOX.md`.
+
+## Current findings
+
+| id | kind | owner | reproducer or pointer | trigger | status | closure criterion | falsifier |
+|---|---|---|---|---|---|---|---|
+| F080 | correctness | `compiler/ADT unboxing follow-up` | `docs/PROFILE_ADT_UNBOX.md`; `/home/hakim/Projects/talma-public-artifacts-2026-12-29/adt-escape/`; minimal 78-byte `(defn wrap ((f (FnType (i64) i64))) i64 (let g (fn ((x i64)) i64 (f x)) 0))` | any compiler build where a lambda captures an FnType-typed binding and makes an indirect call through it, or a let-bound lambda is called directly; observed on tier `literal-vector-fill` baseline `4b7dd3012eadfeead03bbdb8a3bafd2e0151c654` | open | close when a compiler compiles and runs the capture-plus-FnType indirect-call fixture and the adjacent let-bound direct-call lambda fixture with expected output, with before-failing exit 139 on the unfixed compiler and a fire-on-fault arm that rejects the unfixed compiler | falsified if the 78-byte reproducer compiles or exits 0 on the stated baseline seed, or if the recorded boundary reductions are misclassified |
 
 ## Restored register
 
