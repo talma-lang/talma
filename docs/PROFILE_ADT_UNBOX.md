@@ -6,7 +6,9 @@ This record covers the scratch-only follow-up to the archived non-escaping ADT u
 
 Candidate 1 remains a fixture-only optimization-layer result. On the `adt_unbox` target at M=100000 it reduces Callgrind `Ir` from `71,646,960` to `2,146,674` and the interposer `malloc`/`free` count from `200,001` to `1`, with byte-identical output and clean memcheck.
 
-It fires zero times across 42 real-code files in the four real-code categories. The 19 real-code `(data ...)` declarations inspected are ineligible under candidate 1 criteria, so no exact firing sites exist. Finding `F080` reproduces on both the baseline compiler and the scratch candidate compiler and stays open. No production tier is recommended, and the deterministic compiler-engine gate for a later production tier is not run.
+It fires zero times across 42 real-code files in the four real-code categories, so no exact firing sites exist. All 19 real-code `(data ...)` declarations inspected fail at least one candidate 1 eligibility condition: single variant, arity 1 to 2, fields limited to `i8`/`i32`/`i64`/`ptr`, and no immediate variant; the table below gives the failed condition per location.
+
+Finding `F080` reproduces on both the baseline compiler and the scratch candidate compiler and stays open. No production tier is recommended, and the deterministic compiler-engine gate for a later production tier is not run.
 
 The repository change is a docs-only PR that adds this record, links it from `docs/INDEX.md`, and adds the `F080` current-finding row and summary bullet to `docs/FINDINGS.md`. The 79 restored register rows stay unchanged.
 
@@ -73,7 +75,7 @@ The minimal trigger is a lambda whose body makes an indirect call through an `Fn
 | `match`-only lambda using a local ADT | exit 0 | compiles |
 | non-capturing lambda passed through FnType parameter and called indirectly | exit 0 | k11 `checkClosure` shape; compiles |
 
-The adjacent direct-call path is a second pre-existing baseline segfault shape: `(defn main ((argc i32) (argv ptr)) i32 (let g (fn ((x i64)) i64 (iadd x 1)) (exit (g 10))))` exits 139 with empty stdout/stderr. It is recorded in the boundary evidence and is not fixed in this increment. Both `F080` paths stay open.
+The adjacent direct-call path is a second pre-existing baseline segfault shape: `(defn main ((argc i32) (argv ptr)) i32 (let g (fn ((x i64)) i64 (iadd x 1)) (exit (g 10))))` exits 139 with empty stdout/stderr. The boundary reduction forms listed in the table above and the matrix are under `/tmp/adt-unbox-followup-nqLOh1/repro/matrix/` (206 files), and it is not fixed in this increment. Both `F080` paths stay open.
 
 ## Fixture controls and parity
 
@@ -131,7 +133,9 @@ The instrumented compiler is scratch-only and is not part of the fixed-point rec
 | `benchmarks/workloads` | 5 | 5 | 0 | 0 | 0 | none |
 | total | 42 | 42 | 0 | 0 | 0 | none |
 
-The five workloads contain zero `(data ...)` declarations, confirmed by source scan and by the per-file pass counters. Static inspection found 19 `(data ...)` declarations in the real-code files. All are ineligible under candidate 1 criteria: single variant, arity 1 to 2, all fields primitive scalar, and no immediate variant.
+The five workloads contain zero `(data ...)` declarations, confirmed by source scan and by the per-file pass counters. Static inspection found 19 `(data ...)` declarations in the real-code files, and all 19 fail at least one candidate 1 eligibility condition: single variant, arity 1 to 2, fields limited to `i8`/`i32`/`i64`/`ptr`, and no immediate variant.
+
+The table below gives the failed condition for each location: `Stat` has arity 4, `Error` has 8 variants, `Map`/`Option`/`Result`/`Set` have 2 variants, compiler types `Token`/`Surface`/`Term`/`Type`/`CoreType`/`CallConv` are multi-variant, and the remaining single-variant compiler types exceed arity 1 to 2 or include non-scalar fields.
 
 | location | declarations | ineligibility reason |
 |---|---|---|
@@ -151,13 +155,15 @@ Existing current probes also stayed identical: `k14_select_probe.talma`, `f013_d
 
 ## Host, conditions, and instrument limits
 
-Measurements ran on `hakim-linux`, Linux `7.3.8-378.current`, x86_64, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, with `gcc 15.2.1`, `rustc 1.99.1`, Python `3.14.11`, and Valgrind `3.28.1`. Load average was `0.35 0.94 1.37` at measurement start and `0.45 0.94 1.37` at measurement end. Compiles used `RLIMIT_AS=4000000000` bytes and 60 s CPU/wall caps; native runs used 32 GB `RLIMIT_AS` and 120 s wall caps; Callgrind used 32 GB `RLIMIT_AS` and a 120 s wall cap with no CPU cap.
+Measurements ran on `hakim-linux`, Linux `7.3.8-378.current`, x86_64, AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs (16 cores per socket, 2 threads per core), with `gcc 15.2.1`, `rustc 1.99.1`, Python `3.14.11`, and Valgrind `3.28.1`. Load average was `0.35 0.94 1.37` at measurement start and `0.45 0.94 1.37` at measurement end. Compiles used `RLIMIT_AS=4000000000` bytes and 60 s CPU/wall caps; native runs used 32 GB `RLIMIT_AS` and 120 s wall caps; Callgrind used 32 GB `RLIMIT_AS` and a 120 s wall cap with no CPU cap.
 
 Callgrind reports dynamic guest instruction counts under Valgrind. It includes process startup and does not measure wall time, cycles, cache behavior, or peak RSS. The interposer sees libc `malloc`/`free` only and cannot see every allocator path or overreads by itself.
 
 Memcheck covers only the executed inputs and does not prove absence of bugs on unexecuted paths. The real-code measurement used the candidate compiler on unchanged origin/main source files; it does not test future code or other shapes. The instrumented compiler is a scratch-only measurement artifact.
 
-The raw evidence directory is `/tmp/adt-unbox-followup-nqLOh1/evidence/` with fixtures, compilers, CLIF pairs, Callgrind annotations, interposer runs, memcheck logs, firing JSON, and host records. `/home/hakim/Projects/talma-public-artifacts-2026-12-29/` was mounted read-only in this session, so no new artifact directory was created and the archived `adt-escape/` directory was not modified. This record stands on the recorded numbers, commands, and conditions.
+The scratch root `/tmp/adt-unbox-followup-nqLOh1/` holds compiler binaries under `bin/` (`compiler-baseline`, `compiler-child`, `compiler-instr`), fixtures, CLIF pairs, Callgrind annotations, interposer runs, memcheck logs, firing JSON, and host records under `evidence/`, F080 boundary reduction forms and matrix under `repro/matrix/` (206 files), and build and self-compile logs under `logs/`.
+
+`evidence/f080/` holds only `min_repro.talma` and the empty stdout/stderr files. `/home/hakim/Projects/talma-public-artifacts-2026-12-29/` was mounted read-only in this session, so no new artifact directory was created and the archived `adt-escape/` directory was not modified. This record stands on the recorded numbers, commands, and conditions.
 
 ## Falsifier and limits
 
