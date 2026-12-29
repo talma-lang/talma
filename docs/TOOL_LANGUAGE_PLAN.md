@@ -237,10 +237,10 @@ The current outcome labels are:
 | T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
 | T-W5 | beat both | `sort_map` beats C-O2 and Rust |
 
-No target is marked met. There is no timing threshold or CI timing assertion,
-and no waiver is recorded. The compiler-performance gate uses the
-controlled-input engine check and records own-source cost as described in
-`docs/PERFORMANCE_DISCIPLINE.md`.
+No target is marked met. There is no wall-time threshold or CI timing
+assertion, and no waiver is recorded. The compiler-performance gate uses the
+deterministic Callgrind `Ir` engine gate and records wall medians and own-source
+cost as described in `docs/PERFORMANCE_DISCIPLINE.md`.
 
 ### Downstream applications
 
@@ -290,12 +290,13 @@ record includes:
   caps, warm-up, N, every trial, and population variance;
 - byte-identical output on the fixed probe and all five workloads at all
   three sizes before timing;
-- the controlled-input engine check on controlled-input self-compile and the
-  six fixed scaling fixtures when source or seed changes, with equality
-  accepted and no margin or waiver;
-- recorded own-source self-compile time, compiler `.text`, source bytes, CLIF
-  bytes, and peak RSS as cost, with no absolute rejection for added compiler
-  code;
+- the deterministic Callgrind `Ir` engine gate on controlled-input
+  self-compile and the six fixed scaling fixtures when source or seed changes,
+  at one normalized compiler pathname with `delta * 1000 <= parent` (+0.10%
+  allowance) per row and no waiver;
+- recorded wall medians, own-source self-compile time, compiler `.text`,
+  source bytes, CLIF bytes, and peak RSS as cost, with no absolute rejection
+  for added compiler code;
 - instrument limits and a falsifier that names the observation which would
   refute the claim.
 

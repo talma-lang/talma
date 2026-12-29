@@ -7,16 +7,20 @@
 #
 # Run rules: quiet check before timing or writing; one warm-up and N=9 timed
 # trials with every trial and min/median/max/population variance reported;
-# 4 GB vmem and 60 s per-process caps;
+# 4 GB vmem and 60 s per-process caps for normal compile and wall timing;
 # self-compile output equality with the seed checked with cmp before timing;
-# controlled-input engine check comparing parent and child compilers on the
-# selected child source/include root and the six fixed scaling fixtures;
-# own-source self-compile, compiler .text, source/CLIF bytes, and peak RSS
-# recorded as cost with no absolute rejection for added compiler code;
-# separate peak-RSS pass with os.fork/os.wait4 ru_maxrss; separate
-# LD_PRELOAD malloc/free interposer pass; scaling fixtures at 250/500/1000
-# definitions in single-file and module shapes with two-run CLIF equality per
-# compiler.
+# deterministic Callgrind guest Ir engine gate on controlled-input self-compile
+# and the six fixed scaling fixtures with a +0.10% per-row allowance, one
+# normalized compiler pathname, and 32 GB vmem plus 120 s wall cap per
+# Callgrind run; Callgrind stdout compared byte-for-byte with native output;
+# wall medians, own-source self-compile, compiler .text, source/CLIF bytes, and
+# peak RSS recorded as cost with no absolute rejection for added compiler code;
+# separate peak-RSS pass with os.fork/os.wait4 ru_maxrss; separate LD_PRELOAD
+# malloc/free interposer pass; scaling fixtures at 250/500/1000 definitions in
+# single-file and module shapes with two-run CLIF equality per compiler.
+# Check mode verifies self-compile and fixture CLIF equality and runs bounded
+# Callgrind passes on single M=250 for the child twice and, with --parent-seed,
+# the parent once, using one normalized compiler pathname.
 
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -46,6 +50,27 @@ from benchmark_summary import write_section
 ASM = ROOT / "assembler" / "target" / "release" / "talma_assembler"
 CAP_BYTES = 4_000_000_000
 TIME_CAP = 60
+CALLGRIND_CAP_BYTES = 32_000_000_000
+CALLGRIND_TIME_CAP = 120
+ENGINE_IR_ALLOWANCE_PERCENT = 0.10
+ENGINE_IR_LABELS = (
+    "controlled-input self-compile",
+    "single M=250",
+    "single M=500",
+    "single M=1000",
+    "modules K=10 per=25",
+    "modules K=20 per=25",
+    "modules K=40 per=25",
+)
+ENGINE_IR_HEADER = [
+    "measurement",
+    "parent total Ir",
+    "child total Ir",
+    "delta Ir",
+    "relative",
+    "parent output sha256",
+    "child output sha256",
+]
 N = 9
 WARMUP = 1
 
@@ -76,9 +101,12 @@ def check_fail(message):
     sys.exit(1)
 
 
-def preexec_caps():
-    resource.setrlimit(resource.RLIMIT_AS, (CAP_BYTES, CAP_BYTES))
-    resource.setrlimit(resource.RLIMIT_CPU, (TIME_CAP, TIME_CAP))
+def make_preexec(cap_bytes, cpu_cap):
+    def set_caps():
+        resource.setrlimit(resource.RLIMIT_AS, (cap_bytes, cap_bytes))
+        if cpu_cap is not None:
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_cap, cpu_cap))
+    return set_caps
 
 
 _active_proc = None
@@ -102,7 +130,7 @@ signal.signal(signal.SIGALRM, _alarm_handler)
 
 
 def run_capped(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-               env=None, timeout=TIME_CAP):
+               env=None, timeout=TIME_CAP, cap_bytes=CAP_BYTES, cpu_cap=TIME_CAP):
     global _active_proc, _timeout_hit
     argv = [str(part) for part in cmd]
     _timeout_hit = False
@@ -112,7 +140,7 @@ def run_capped(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stdout=stdout,
             stderr=stderr,
             env=env,
-            preexec_fn=preexec_caps,
+            preexec_fn=make_preexec(cap_bytes, cpu_cap),
             close_fds=True,
         )
     except OSError as exc:
@@ -221,6 +249,89 @@ def compile_capture(compiler, src, lib=None):
     if not proc.stdout:
         raise BenchError(f"compile produced empty CLIF: {display(src)}")
     return proc.stdout
+
+
+def copy_normalized_compiler(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    if not os.access(target, os.X_OK):
+        target.chmod(target.stat().st_mode | 0o111)
+
+
+def safe_label(label):
+    return re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")
+
+
+def callgrind_total(compiler, args, expected, scratch, label):
+    callgrind_path = scratch / f"engine-{label}.callgrind"
+    cmd = [
+        "valgrind", "--tool=callgrind",
+        f"--callgrind-out-file={callgrind_path}", "--quiet",
+        str(compiler), *[str(part) for part in args],
+    ]
+    proc = run_capped(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=CALLGRIND_TIME_CAP,
+        cap_bytes=CALLGRIND_CAP_BYTES,
+        cpu_cap=None,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or b"").decode("utf-8", "replace").splitlines()[-3:]
+        raise BenchError(
+            f"Callgrind instrument error: run {label} failed rc={proc.returncode}: {detail}"
+        )
+    if proc.stdout != expected:
+        raise BenchError(
+            f"Callgrind instrument error: stdout mismatch for {label}: "
+            f"{len(proc.stdout)} bytes sha256 {sha256_bytes(proc.stdout)} vs "
+            f"{len(expected)} bytes sha256 {sha256_bytes(expected)}"
+        )
+    if not callgrind_path.is_file() or callgrind_path.stat().st_size == 0:
+        raise BenchError(
+            f"Callgrind instrument error: unreadable Callgrind output for {label}: {callgrind_path}"
+        )
+    try:
+        annotation_proc = run_capped(
+            ["callgrind_annotate", "--threshold=100", str(callgrind_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=CALLGRIND_TIME_CAP,
+            cap_bytes=CALLGRIND_CAP_BYTES,
+            cpu_cap=None,
+        )
+    except BenchError as exc:
+        raise BenchError(
+            f"Callgrind instrument error: annotation failed for {label}: {exc}"
+        ) from exc
+    if annotation_proc.returncode != 0:
+        detail = (annotation_proc.stderr or b"").decode("utf-8", "replace").splitlines()[-3:]
+        raise BenchError(
+            f"Callgrind instrument error: callgrind_annotate {label} failed "
+            f"rc={annotation_proc.returncode}: {detail}"
+        )
+    try:
+        annotation = annotation_proc.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BenchError(
+            f"Callgrind instrument error: unreadable annotation for {label}: {exc}"
+        ) from exc
+    match = re.search(
+        r"^\s*([\d,]+)\s+\(100(?:\.\d+)?%\)\s+PROGRAM TOTALS\s*$",
+        annotation,
+        re.MULTILINE,
+    )
+    if not match:
+        raise BenchError(
+            f"Callgrind instrument error: callgrind_annotate has no PROGRAM TOTALS row: {label}"
+        )
+    total = int(match.group(1).replace(",", ""))
+    if total <= 0:
+        raise BenchError(
+            f"Callgrind instrument error: Callgrind total Ir is not positive: {label}"
+        )
+    return total
 
 
 def assemble_fixture(asm, data, scratch, label):
@@ -501,6 +612,10 @@ def main():
         fail("missing cc toolchain")
     if not shutil.which("cmp"):
         fail("missing cmp")
+    if args.check or parent_seed is not None:
+        for tool in ("valgrind", "callgrind_annotate"):
+            if not shutil.which(tool):
+                fail(f"Callgrind instrument error: missing {tool}")
 
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-compiler-bench-"))
     try:
@@ -538,6 +653,24 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, p
     ):
         check_fail("fixture two-run CLIF inequality (single M=250)")
     assemble_fixture(asm, c1, scratch, "check_fixture_child")
+    normalized_compiler = scratch / "engine" / "compiler"
+    fixture_args = [str(fixture)]
+    copy_normalized_compiler(compiler, normalized_compiler)
+    child_ir_1 = callgrind_total(
+        normalized_compiler, fixture_args, c1, scratch, "check-child-1"
+    )
+    child_ir_2 = callgrind_total(
+        normalized_compiler, fixture_args, c1, scratch, "check-child-2"
+    )
+    if child_ir_1 != child_ir_2:
+        check_fail(
+            "Callgrind instrument error: repeated child Ir totals differ for single M=250: "
+            f"run1={child_ir_1} run2={child_ir_2}"
+        )
+    print(
+        f"COMPILER BENCHMARK CHECK OK: Callgrind single M=250 child total Ir {child_ir_1} "
+        f"repeated {child_ir_2} (two-run identical, normalized compiler path)"
+    )
     if parent_compiler is not None:
         if parent_src == src and parent_lib == lib:
             parent_clif = compile_capture(parent_compiler, parent_src, parent_lib)
@@ -555,6 +688,16 @@ def run_check(seed, src, lib, scratch, asm, parent_seed=None, parent_asm=None, p
                 f"{len(seed_bytes)} bytes sha256 {sha256_bytes(seed_bytes)})"
             )
         assemble_fixture(parent_asm or asm, parent_clif, scratch, "check_fixture_parent")
+        parent_fixture_clif = compile_capture(parent_compiler, fixture)
+        copy_normalized_compiler(parent_compiler, normalized_compiler)
+        parent_ir = callgrind_total(
+            normalized_compiler, fixture_args, parent_fixture_clif, scratch, "check-parent"
+        )
+        print(
+            f"COMPILER BENCHMARK CHECK OK: Callgrind single M=250 parent total Ir {parent_ir} "
+            f"child total Ir {child_ir_1} delta {child_ir_1 - parent_ir} Ir "
+            "(normalized compiler path)"
+        )
         print(
             f"COMPILER BENCHMARK CHECK OK: controlled-input self-compile CLIF equals seed "
             f"({len(seed_bytes)} bytes, sha256 {sha256_bytes(seed_bytes)})"
@@ -691,6 +834,7 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         assemble_fixture(asm, c1, scratch, f"fix_{idx}_child")
         fixture["clif_bytes"] = len(c1)
         fixture["clif_sha"] = sha256_bytes(c1)
+        fixture["child_clif"] = c1
         fixture["stats"] = measure_times([child, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP)
         if parent is not None:
             p1 = compile_capture(parent, fixture["path"], lib)
@@ -700,9 +844,88 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
             ):
                 fail(f"parent fixture two-run CLIF inequality before timing: {fixture['label']}")
             assemble_fixture(parent_asm, p1, scratch, f"fix_{idx}_parent")
+            fixture["parent_clif_bytes"] = len(p1)
+            fixture["parent_clif_sha"] = sha256_bytes(p1)
+            fixture["parent_clif"] = p1
             fixture["parent_stats"] = measure_times(
                 [parent, "-I", lib, fixture["path"]], runs=N, warmup=WARMUP
             )
+
+    engine_rows = None
+    engine_instrument = None
+    if parent is not None:
+        engine_dir = scratch / "engine"
+        engine_dir.mkdir(parents=True, exist_ok=True)
+        normalized_compiler = engine_dir / "compiler"
+        engine_specs = [
+            {
+                "label": "controlled-input self-compile",
+                "args": ["-I", str(lib), str(src)],
+                "parent_expected": seed_bytes,
+                "child_expected": seed_bytes,
+                "parent_sha": seed_sha,
+                "child_sha": seed_sha,
+            }
+        ]
+        for fixture in fixtures:
+            engine_specs.append({
+                "label": fixture["label"],
+                "args": ["-I", str(lib), str(fixture["path"])],
+                "parent_expected": fixture["parent_clif"],
+                "child_expected": fixture["child_clif"],
+                "parent_sha": fixture["parent_clif_sha"],
+                "child_sha": fixture["clif_sha"],
+            })
+        copy_normalized_compiler(parent, normalized_compiler)
+        parent_ir = {}
+        for spec in engine_specs:
+            parent_ir[spec["label"]] = callgrind_total(
+                normalized_compiler,
+                spec["args"],
+                spec["parent_expected"],
+                scratch,
+                f"parent-{safe_label(spec['label'])}",
+            )
+        copy_normalized_compiler(child, normalized_compiler)
+        child_ir = {}
+        for spec in engine_specs:
+            child_ir[spec["label"]] = callgrind_total(
+                normalized_compiler,
+                spec["args"],
+                spec["child_expected"],
+                scratch,
+                f"child-{safe_label(spec['label'])}",
+            )
+        engine_rows = []
+        for spec in engine_specs:
+            label = spec["label"]
+            p_ir = parent_ir[label]
+            c_ir = child_ir[label]
+            delta_ir = c_ir - p_ir
+            relative = delta_ir / p_ir * 100.0
+            engine_rows.append({
+                "label": label,
+                "parent_ir": p_ir,
+                "child_ir": c_ir,
+                "delta": delta_ir,
+                "relative": relative,
+                "parent_sha": spec["parent_sha"],
+                "child_sha": spec["child_sha"],
+            })
+            print(
+                f"compiler engine Callgrind: {label} parent Ir={p_ir} "
+                f"child Ir={c_ir} delta={delta_ir}"
+            )
+        engine_instrument = (
+            "Callgrind guest Ir on one normalized compiler copy at "
+            f"`{display(normalized_compiler)}`; parent and child copied one at a "
+            "time to the same pathname with identical source, include-root, and "
+            "fixture path strings; `valgrind --tool=callgrind "
+            "--callgrind-out-file=<path> --quiet <compiler>` with "
+            "RLIMIT_AS=32000000000 and a 120 s wall cap, no CPU cap; total from "
+            "`callgrind_annotate --threshold=100` PROGRAM TOTALS; Callgrind stdout "
+            "compared byte-for-byte with native output"
+        )
 
     # Per-step median ratios.
     for shape in ("single", "modules"):
@@ -744,16 +967,18 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         + ". Self-compile CLIF equals the seed byte-for-byte and every fixture emits "
         "byte-identical CLIF across two compiles. These are single-host single-session "
         "measurements with one warm-up and N=9 timed trials; every timed measurement "
-        "reports its trials, minimum, median, maximum, and population variance. The hard "
-        "compiler gate is the controlled-input engine check: controlled-input self-compile "
-        "and the six fixed scaling fixtures require child median at or below parent median, "
-        "with equality accepted and no margin or threshold. Own-source self-compile median "
-        "wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF "
-        "bytes, and peak RSS are recorded as cost with no absolute rejection for added "
-        "compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the "
-        "compiler object `.text` section size from `size -A` and excludes data, loader, and "
-        "runtime. Own-source compiler source bytes count the selected root source file plus "
-        "all `.talma` files recursively under the selected include root. Workload "
+        "reports its trials, minimum, median, maximum, and population variance. When "
+        "`--parent-seed` is supplied, the hard compiler gate is the deterministic Callgrind "
+        "`Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input "
+        "self-compile and the six fixed scaling fixtures compare parent and child guest `Ir` "
+        "at one normalized compiler pathname and require `delta * 1000 <= parent` (+0.10% "
+        "per-row allowance). Wall medians, own-source self-compile median wall time, compiler "
+        "`.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS "
+        "are recorded as cost with no absolute rejection for added compiler code; no "
+        "normalized compile-rate gate is applied. Compiler `.text` is the compiler object "
+        "`.text` section size from `size -A` and excludes data, loader, and runtime. "
+        "Own-source compiler source bytes count the selected root source file plus all "
+        "`.talma` files recursively under the selected include root. Workload "
         "immediate-parent ordering is unchanged. No timing threshold or CI timing assertion "
         "is added."
     )
@@ -807,7 +1032,22 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
     add(f"| parent lib | {display(parent_lib)} |")
     add(f"| controlled input | compile `{display(src)}` with `-I {display(lib)}` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I {display(lib)}` for both compilers |")
     add("| compiler .text instrument | `size -A` on the compiler object `.text` section |")
+    if engine_rows is not None:
+        add(f"| engine gate instrument | {engine_instrument} |")
+        add(f"| engine allowance (percent) | {ENGINE_IR_ALLOWANCE_PERCENT:.2f} |")
     add("")
+    if engine_rows is not None:
+        add("## Engine instruction counts")
+        add("")
+        add("| " + " | ".join(ENGINE_IR_HEADER) + " |")
+        add("|---|---:|---:|---:|---:|---|---|")
+        for row in engine_rows:
+            add(
+                f"| {row['label']} | {row['parent_ir']} | {row['child_ir']} | "
+                f"{row['delta']} | {row['relative']:+.4f}% | "
+                f"`{row['parent_sha']}` | `{row['child_sha']}` |"
+            )
+        add("")
     add("## Self-compile")
     add("")
     add(
@@ -953,17 +1193,20 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
             f"`{display(lib)}`, and child assembler `{display(asm)}` were used for the child. "
             f"Both were measured on the same host and session with one warm-up and N={N}. "
             "Delta is child minus parent; relative is delta divided by parent times 100%. "
-            "The hard gate is the controlled-input engine check: controlled-input "
-            "self-compile and the six fixed scaling fixtures require child median at or "
-            "below parent median, with equality accepted and no margin or threshold. "
-            "Own-source self-compile median wall time, compiler `.text` bytes, own-source "
-            "compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as "
-            "cost; no absolute rejection is applied for added compiler code and no "
-            "normalized compile-rate gate is applied. Workload immediate-parent ordering "
-            "is unchanged. No timing threshold or CI timing assertion is added. Compiler "
-            "`.text` is the object `.text` section size from `size -A` and excludes data, "
-            "loader, and runtime. Own-source compiler source bytes count the selected root "
-            "source file plus all `.talma` files recursively under the selected include root."
+            "The hard gate is the deterministic Callgrind `Ir` allowance on the seven rows "
+            "of `## Engine instruction counts`: controlled-input self-compile and the six "
+            "fixed scaling fixtures record parent total `Ir`, child total `Ir`, absolute "
+            "delta, and relative percent using one normalized compiler pathname and "
+            "identical input path strings, with a +0.10% per-row allowance "
+            "(`delta * 1000 <= parent`). Wall medians, own-source self-compile median wall "
+            "time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF "
+            "bytes, and peak RSS are recorded as cost; no absolute rejection is applied for "
+            "added compiler code and no normalized compile-rate gate is applied. Workload "
+            "immediate-parent ordering is unchanged. No timing threshold or CI timing "
+            "assertion is added. Compiler `.text` is the object `.text` section size from "
+            "`size -A` and excludes data, loader, and runtime. Own-source compiler source "
+            "bytes count the selected root source file plus all `.talma` files recursively "
+            "under the selected include root."
         )
         add("")
         add("| metric | parent | child | delta (child-parent) | relative |")
@@ -1028,6 +1271,12 @@ def run_full(seed, src, lib, out, parent_seed, parent_src, parent_lib, scratch, 
         "- Controlled-input self-compile child statistics equal the child own-source "
         "self-compile statistics because the command is identical; the parent uses the "
         "selected child source and include root."
+    )
+    add(
+        "- Callgrind measures guest `Ir` on one normalized compiler copy; guest `Ir` includes "
+        "process startup, Valgrind changes the execution environment, and the result is not a "
+        "wall-time, cache, or RSS measurement. One Callgrind pass per input is deterministic at "
+        "the same normalized pathname."
     )
     add(
         "- Three sizes per shape support an observation of scaling, not an isolated loader "

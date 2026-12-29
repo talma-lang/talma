@@ -17,7 +17,7 @@
   output, unreadable Callgrind annotation, unreproducible repeated counts, or an
   inconsistent measurement falsifies the affected claim. A later hotspot claim
   also fails if a bounded change does not reduce matched medians, fails output
-  parity, or fails the controlled-input engine check.
+  parity, or fails the deterministic Callgrind `Ir` engine check.
 - Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
   H2 remains open/unproven because the bounded K49 reverse-range base-offset
   attempt refuted only that mechanism. The AST-level static-bytes call-site
@@ -479,8 +479,8 @@ For source-symbol grouping, generation contains `genGo`, `appStr`, `appNum`, `di
 At size 1600000, `jExpect` has the largest named-symbol share (19.52%), followed by `appStr` (16.88%), `digGo` (13.41%), and `jNumGo` (13.29%). These are measured `Ir` shares under Callgrind, not production cycle shares.
 
 ## Hypotheses
-H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a controlled-input engine regression.
-H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or a controlled-input engine regression.
+H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost driver. Test: in a separate bounded increment, change only that path and compare matched `json_filter` medians and symbol `Ir` at all three sizes. Falsifier: no matched median reduction, an output-parity failure, or a deterministic Callgrind `Ir` engine regression.
+H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a generation cost driver. Test: in a separate bounded increment, change only that path and compare matched medians and symbol `Ir`. Falsifier: the generation group does not decrease reproducibly, output parity fails, or a deterministic Callgrind `Ir` engine regression.
 H1 status: closed as refuted as tested for the bounded K47 literal-matching
 attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
@@ -1170,18 +1170,19 @@ The variant budget ended after the permitted three variants, and no further
 compiler variant was tried. The first acceptance divergence is self-compile
 `Ir`, with V2 compiler `.text` also 6,672 bytes above base.
 
-Under the current gate, `compiler-gate-two-views` (tag
-`tier/compiler-gate-two-views`), own-source self-compile and compiler `.text`
-growth are recorded cost, and controlled-input engine results remain the
-engine view. This record therefore records the own-source and `.text` growth as
-cost and the controlled-input Callgrind results as the engine view. No
+Under the current gate, the deterministic Callgrind `Ir` engine gate applies
+to controlled-input self-compile and the six fixed scaling fixtures with a
++0.10% per-row allowance (`delta * 1000 <= parent`), while wall medians,
+own-source self-compile, compiler `.text` growth, source/CLIF bytes, and peak
+RSS are recorded cost. This record therefore records the own-source and `.text`
+growth as cost and the controlled-input Callgrind results as engine data. No
 implementation is authorized; T-W3 remains `not met`. V2 has the lowest
 own-source self-compile `Ir` and the smallest compiler `.text` among the three
 variants, and V3 has the lowest controlled-input delta among them. V2 and V3
 are candidates for a later bounded T-W3 tier.
 
 ## Falsifier
-A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails the controlled-input engine check in its own bounded increment.
+A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails the deterministic Callgrind `Ir` engine check in its own bounded increment.
 
 ## Concrete next decision
 Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
@@ -1198,5 +1199,5 @@ threshold or CI timing assertion is added.
 The original H2 candidate test and falsifier wording below is retained as the
 open H2 hypothesis/test; it does not itself authorize an implementation.
 
-1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000, a passing controlled-input engine check, and recorded own-source cost. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or controlled-input engine regression.
+1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000, a passing deterministic Callgrind `Ir` engine check, and recorded own-source cost. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or Callgrind `Ir` engine regression.
 If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.

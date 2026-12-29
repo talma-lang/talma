@@ -923,6 +923,18 @@ CANONICAL_SCALING_LABELS = (
     "modules K=40 per=25",
 )
 
+ENGINE_IR_LABELS = ("controlled-input self-compile", *CANONICAL_SCALING_LABELS)
+ENGINE_IR_ALLOWANCE_PERCENT = 0.10
+ENGINE_IR_HEADER = [
+    "measurement",
+    "parent total Ir",
+    "child total Ir",
+    "delta Ir",
+    "relative",
+    "parent output sha256",
+    "child output sha256",
+]
+
 
 def assembler_source_map(current: Path) -> dict[str, bytes]:
     root = assembler_root(current)
@@ -1118,13 +1130,22 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         "quiet check", "host loadavg", "cpu frequency", "empty-process floor",
         "peak RSS instrument", "allocation instrument", "parent seed", "parent source", "parent lib",
         "controlled input", "compiler .text instrument",
+        "engine gate instrument", "engine allowance (percent)",
     )
     for name in required_conditions:
         if name not in conditions:
             raise ParentError(f"missing condition: {name}")
-    for name in ("controlled input", "compiler .text instrument"):
+    for name in ("controlled input", "compiler .text instrument", "engine gate instrument"):
         if not conditions[name].strip():
             raise ParentError(f"empty condition: {name}")
+    engine_allowance = record_number(
+        conditions["engine allowance (percent)"], "engine allowance (percent)"
+    )
+    if engine_allowance != ENGINE_IR_ALLOWANCE_PERCENT:
+        raise ParentError(
+            "engine allowance (percent) must be "
+            f"{ENGINE_IR_ALLOWANCE_PERCENT:.2f}: {conditions['engine allowance (percent)']}"
+        )
     if "toolchain" not in conditions and "compiler toolchain" not in conditions:
         raise ParentError("missing condition: toolchain")
     require_recorded_assembler_path(conditions["assembler"], "child assembler")
@@ -1255,15 +1276,11 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         "self-compile",
         "parent/child delta must contain one self-compile median wall time row",
     )
-    controlled_parent, controlled_child, controlled_parent_trial, controlled_child_trial = time_delta_row(
+    time_delta_row(
         "controlled-input self-compile median wall time (s)",
         "controlled-input self-compile",
         "parent/child delta must contain one controlled-input self-compile median wall time row",
     )
-    if not (controlled_child <= controlled_parent and controlled_child_trial <= controlled_parent_trial):
-        raise ParentError(
-            f"controlled-input engine regression: parent={controlled_parent} child={controlled_child}"
-        )
     for measurement in CANONICAL_SCALING_LABELS:
         delta_label = f"{measurement} median (s)"
         rows = [row for row in delta_rows if row[0] == delta_label]
@@ -1276,11 +1293,6 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
         child_trial = trials[(measurement, "child")]["median"]
         require_rounded(parent_trial, parent_value, f"delta {measurement} parent median")
         require_rounded(child_trial, child_value, f"delta {measurement} child median")
-        if not (child_value <= parent_value and child_trial <= parent_trial):
-            raise ParentError(
-                f"controlled-input engine regression for {measurement}: "
-                f"parent={parent_value} child={child_value}"
-            )
     int_delta_row("self-compile peak RSS (KiB)", positive=True)
     source_parent, source_child = int_delta_row("own-source compiler source bytes")
     expected_source_parent = compiler_source_bytes(parent)
@@ -1305,6 +1317,56 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
             f"own-source CLIF bytes child {clif_child} does not match child frozen.clif {len(child_seed)}"
         )
     int_delta_row("compiler .text bytes", positive=True)
+
+    engine_body = record_section(body, "Engine instruction counts")
+    engine_rows = markdown_table(engine_body, ENGINE_IR_HEADER)
+    seen_engine: set[str] = set()
+    for cells in engine_rows:
+        measurement = cells[0]
+        if measurement not in ENGINE_IR_LABELS:
+            raise ParentError(f"unexpected engine instruction count row: {measurement}")
+        if measurement in seen_engine:
+            raise ParentError(f"duplicate engine instruction count row: {measurement}")
+        seen_engine.add(measurement)
+        parent_ir = record_int(cells[1], f"parent total Ir {measurement}", positive=True)
+        child_ir = record_int(cells[2], f"child total Ir {measurement}", positive=True)
+        delta = record_int(cells[3], f"delta Ir {measurement}", signed=True)
+        if delta != child_ir - parent_ir:
+            raise ParentError(
+                f"engine Ir delta arithmetic mismatch for {measurement}: "
+                f"{child_ir} - {parent_ir} != {delta}"
+            )
+        relative_match = re.fullmatch(r"([+-]\d+\.\d{4})%", cells[4])
+        if not relative_match:
+            raise ParentError(
+                f"engine Ir relative value is malformed for {measurement}: {cells[4]}"
+            )
+        relative = record_number(relative_match.group(1), f"engine Ir relative {measurement}")
+        expected_relative = delta / parent_ir * 100.0
+        if not math.isclose(relative, expected_relative, rel_tol=0.0, abs_tol=0.0001):
+            raise ParentError(
+                f"engine Ir relative arithmetic mismatch for {measurement}: "
+                f"recorded={relative} expected={expected_relative}"
+            )
+        parent_hash = record_sha(cells[5], f"parent output sha256 {measurement}")
+        child_hash = record_sha(cells[6], f"child output sha256 {measurement}")
+        if parent_hash != child_hash:
+            raise ParentError(f"engine Ir parent/child output sha256 mismatch for {measurement}")
+        if measurement == "controlled-input self-compile":
+            if parent_hash != child_seed_sha or child_hash != child_seed_sha:
+                raise ParentError(
+                    "controlled-input self-compile output sha256 does not match the child seed"
+                )
+        if delta * 1000 > parent_ir:
+            raise ParentError(
+                f"engine Ir regression for {measurement}: "
+                f"parent={parent_ir} child={child_ir} delta={delta}"
+            )
+    if seen_engine != set(ENGINE_IR_LABELS):
+        raise ParentError(
+            "engine instruction count rows are incomplete: "
+            f"{sorted(set(ENGINE_IR_LABELS) - seen_engine)}"
+        )
     return parent_recorded, child_recorded
 
 
@@ -1687,8 +1749,9 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root
     if compiler_changed:
         compiler_times = validate_benchmark_record(parent, child, root)
         print(
-            "compiler benchmark record: controlled-input engine check ok; "
-            f"own-source self-compile cost recorded ({compiler_times[0]} -> {compiler_times[1]})"
+            "compiler benchmark record: deterministic Callgrind Ir engine check ok; "
+            "wall medians and own-source cost recorded "
+            f"({compiler_times[0]} -> {compiler_times[1]})"
         )
     if runtime_changed:
         validate_workload_record(parent, child, root)
@@ -1729,6 +1792,21 @@ def synthetic_int_delta_row(parent_value: int, child_value: int, metric: str) ->
     )
 
 
+def synthetic_engine_row(
+    label: str,
+    parent_ir: int,
+    child_ir: int,
+    parent_sha: str,
+    child_sha: str,
+) -> str:
+    difference = child_ir - parent_ir
+    relative = (difference / parent_ir * 100.0) if parent_ir else 0.0
+    return (
+        f"| {label} | {parent_ir} | {child_ir} | {difference} | "
+        f"{relative:+.4f}% | `{parent_sha}` | `{child_sha}` |"
+    )
+
+
 def make_synthetic_benchmark_text(
     root: Path,
     parent: Path,
@@ -1739,6 +1817,7 @@ def make_synthetic_benchmark_text(
     controlled_child_time: float = 1.0,
     controlled_parent_time: float = 2.0,
     scaling_times: dict[str, tuple[float, float]] | None = None,
+    engine_ir: dict[str, tuple[int, int]] | None = None,
     rss_parent: int = 100000,
     rss_child: int = 101000,
     source_bytes_parent: int | None = None,
@@ -1786,6 +1865,22 @@ def make_synthetic_benchmark_text(
         clif_bytes_parent = len(parent_seed)
     if clif_bytes_child is None:
         clif_bytes_child = len(child_seed)
+    engine_pairs = {}
+    if engine_ir:
+        unknown_engine = set(engine_ir) - set(ENGINE_IR_LABELS)
+        if unknown_engine:
+            raise ParentError(f"unknown synthetic engine Ir labels: {sorted(unknown_engine)}")
+    for label in ENGINE_IR_LABELS:
+        parent_ir, child_ir = (engine_ir or {}).get(label, (1_000_000, 1_000_000))
+        if label == "controlled-input self-compile":
+            parent_sha = child_sha = child_seed_sha
+        else:
+            parent_sha = child_sha = digest(f"engine/{label}".encode("utf-8"))
+        engine_pairs[label] = (parent_ir, child_ir, parent_sha, child_sha)
+    engine_rows = [
+        synthetic_engine_row(label, *engine_pairs[label])
+        for label in ENGINE_IR_LABELS
+    ]
     lines = [
         "## Compiler",
         "",
@@ -1834,9 +1929,17 @@ def make_synthetic_benchmark_text(
         ("parent lib", f"`{parent_lib_path}`"),
         ("controlled input", f"compile `{child_source_path}` with `-I {child_lib_path}` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I {child_lib_path}` for both compilers"),
         ("compiler .text instrument", "`size -A` on the compiler object `.text` section"),
+        ("engine gate instrument", "Callgrind guest Ir on one normalized compiler pathname; `valgrind --tool=callgrind` and `callgrind_annotate --threshold=100`"),
+        ("engine allowance (percent)", f"{ENGINE_IR_ALLOWANCE_PERCENT:.2f}"),
     ]
     lines += [f"| {name} | {value} |" for name, value in conditions]
     lines += [
+        "",
+        "## Engine instruction counts",
+        "",
+        "| " + " | ".join(ENGINE_IR_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---|---|",
+        *engine_rows,
         "",
         "## Timed trials",
         "",
@@ -2180,13 +2283,31 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     (root / "BENCHMARKS.md").write_text(growth, encoding="utf-8")
     check_benchmark(parent_current, child_current, same=False, root=root)
     print("compiler benchmark record positive: own-source self-compile growth accepted as recorded cost")
-    equal_controlled = make_synthetic_benchmark_text(
+    controlled_wall_growth = make_synthetic_benchmark_text(
         root, parent_current, child_current,
-        controlled_child_time=2.0, controlled_parent_time=2.0,
+        controlled_child_time=3.0, controlled_parent_time=2.0,
     )
-    (root / "BENCHMARKS.md").write_text(equal_controlled, encoding="utf-8")
+    (root / "BENCHMARKS.md").write_text(controlled_wall_growth, encoding="utf-8")
     check_benchmark(parent_current, child_current, same=False, root=root)
-    print("compiler benchmark record positive: controlled-input self-compile equality accepted")
+    print("compiler benchmark record positive: controlled-input wall median growth accepted as recorded cost")
+    scaling_wall_growth = make_synthetic_benchmark_text(
+        root, parent_current, child_current,
+        scaling_times={"single M=500": (3.0, 2.0)},
+    )
+    (root / "BENCHMARKS.md").write_text(scaling_wall_growth, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: scaling fixture wall median growth accepted as recorded cost")
+    equal_ir = make_synthetic_benchmark_text(root, parent_current, child_current)
+    (root / "BENCHMARKS.md").write_text(equal_ir, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: engine Ir equality accepted")
+    allowance_ir = make_synthetic_benchmark_text(
+        root, parent_current, child_current,
+        engine_ir={"controlled-input self-compile": (1_000_000, 1_001_000)},
+    )
+    (root / "BENCHMARKS.md").write_text(allowance_ir, encoding="utf-8")
+    check_benchmark(parent_current, child_current, same=False, root=root)
+    print("compiler benchmark record positive: engine Ir at +0.10% allowance accepted")
     child_seed = (child_current / "frozen.clif").read_bytes()
     child_seed_sha = digest(child_seed)
     child_source_sha = digest((child_current / "src" / "compiler.talma").read_bytes())
@@ -2221,22 +2342,189 @@ def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:
     bad_text_delta = text_row.replace("| 5000 |", "| 5001 |", 1)
     if bad_text_int == text_row or bad_text_delta == text_row:
         raise ParentError("could not construct benchmark fault mutation: compiler .text bytes")
+    engine_body = record_section(compiler_body, "Engine instruction counts")
+    engine_controlled_row = next(
+        line for line in engine_body.splitlines()
+        if line.startswith("| controlled-input self-compile |")
+    )
+    engine_single_250_row = next(
+        line for line in engine_body.splitlines()
+        if line.startswith("| single M=250 |")
+    )
+    engine_instrument_row = next(
+        line for line in compiler_body.splitlines()
+        if line.startswith("| engine gate instrument |")
+    )
+    engine_allowance_row = next(
+        line for line in compiler_body.splitlines()
+        if line.startswith("| engine allowance (percent) |")
+    )
+    single_250_hash = digest(b"engine/single M=250")
+    bad_delta_engine_row = engine_controlled_row.replace("| 0 | +0.0000% |", "| 1 | +0.0000% |", 1)
+    bad_relative_engine_row = engine_controlled_row.replace("+0.0000%", "+0.1000%", 1)
+    if bad_delta_engine_row == engine_controlled_row or bad_relative_engine_row == engine_controlled_row:
+        raise ParentError("could not construct benchmark fault mutation: engine Ir arithmetic")
+    mismatch_hash_engine_row = synthetic_engine_row(
+        "single M=250", 1_000_000, 1_000_000, single_250_hash, "0" * 64
+    )
+    wrong_seed_hash_engine_row = synthetic_engine_row(
+        "controlled-input self-compile",
+        1_000_000,
+        1_000_000,
+        digest(b"engine/not-the-seed"),
+        digest(b"engine/not-the-seed"),
+    )
+    duplicate_engine_row = engine_controlled_row + "\n" + engine_controlled_row
+    unexpected_engine_row = engine_controlled_row + "\n" + synthetic_engine_row(
+        "single M=2000",
+        1_000_000,
+        1_000_000,
+        digest(b"engine/single M=2000"),
+        digest(b"engine/single M=2000"),
+    )
     cases = [
         (
-            "controlled-input child median above parent",
-            make_synthetic_benchmark_text(
-                root, parent_current, child_current,
-                controlled_child_time=3.0, controlled_parent_time=2.0,
+            "missing engine instruction counts section",
+            replace_compiler_once(
+                valid,
+                "## Engine instruction counts",
+                "## Missing engine instruction counts",
+                "engine section",
             ),
-            "controlled-input engine regression",
+            "Engine instruction counts",
         ),
         (
-            "scaling fixture child median above parent",
+            "missing engine instruction counts table",
+            replace_compiler_once(
+                valid,
+                "## Engine instruction counts\n" + engine_body,
+                "## Engine instruction counts\n\n",
+                "engine table",
+            ),
+            "benchmark table is missing: measurement | parent total Ir",
+        ),
+        (
+            "missing controlled-input Ir row",
+            replace_compiler_once(
+                valid, engine_controlled_row + "\n", "", "engine controlled row"
+            ),
+            "engine instruction count rows are incomplete",
+        ),
+        (
+            "missing scaling-fixture Ir row",
+            replace_compiler_once(
+                valid, engine_single_250_row + "\n", "", "engine scaling row"
+            ),
+            "engine instruction count rows are incomplete",
+        ),
+        (
+            "duplicate Ir row",
+            replace_compiler_once(
+                valid, engine_controlled_row, duplicate_engine_row, "duplicate engine row"
+            ),
+            "duplicate engine instruction count row",
+        ),
+        (
+            "unexpected Ir row",
+            replace_compiler_once(
+                valid, engine_controlled_row, unexpected_engine_row, "unexpected engine row"
+            ),
+            "unexpected engine instruction count row",
+        ),
+        (
+            "delta Ir arithmetic mismatch",
+            replace_compiler_once(
+                valid, engine_controlled_row, bad_delta_engine_row, "engine delta arithmetic"
+            ),
+            "engine Ir delta arithmetic mismatch",
+        ),
+        (
+            "relative percent arithmetic mismatch",
+            replace_compiler_once(
+                valid, engine_controlled_row, bad_relative_engine_row, "engine relative arithmetic"
+            ),
+            "engine Ir relative arithmetic mismatch",
+        ),
+        (
+            "controlled-input Ir child above +0.10%",
             make_synthetic_benchmark_text(
                 root, parent_current, child_current,
-                scaling_times={"single M=500": (1.5, 1.2)},
+                controlled_child_time=2.0, controlled_parent_time=2.0,
+                engine_ir={"controlled-input self-compile": (1_000_000, 1_001_001)},
             ),
-            "controlled-input engine regression for single M=500",
+            "engine Ir regression",
+        ),
+        (
+            "scaling fixture Ir child above +0.10%",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                scaling_times={"single M=500": (1.2, 1.2)},
+                engine_ir={"single M=500": (1_000_000, 1_001_001)},
+            ),
+            "engine Ir regression",
+        ),
+        (
+            "Ir above allowance with child wall median below parent",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                controlled_child_time=1.0, controlled_parent_time=2.0,
+                engine_ir={"controlled-input self-compile": (1_000_000, 1_001_001)},
+            ),
+            "engine Ir regression",
+        ),
+        (
+            "non-positive parent Ir",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                engine_ir={"controlled-input self-compile": (0, 1_000_000)},
+            ),
+            "parent total Ir controlled-input self-compile must be positive",
+        ),
+        (
+            "non-positive child Ir",
+            make_synthetic_benchmark_text(
+                root, parent_current, child_current,
+                engine_ir={"single M=250": (1_000_000, 0)},
+            ),
+            "child total Ir single M=250 must be positive",
+        ),
+        (
+            "missing engine gate instrument condition",
+            replace_compiler_once(
+                valid, engine_instrument_row + "\n", "", "engine gate instrument condition"
+            ),
+            "missing condition: engine gate instrument",
+        ),
+        (
+            "missing engine allowance condition",
+            replace_compiler_once(
+                valid, engine_allowance_row + "\n", "", "engine allowance condition"
+            ),
+            "missing condition: engine allowance (percent)",
+        ),
+        (
+            "non-0.10 engine allowance",
+            replace_compiler_once(
+                valid,
+                engine_allowance_row,
+                "| engine allowance (percent) | 0.11 |",
+                "engine allowance value",
+            ),
+            "engine allowance (percent) must be 0.10",
+        ),
+        (
+            "parent/child output sha256 mismatch",
+            replace_compiler_once(
+                valid, engine_single_250_row, mismatch_hash_engine_row, "engine output hash mismatch"
+            ),
+            "engine Ir parent/child output sha256 mismatch",
+        ),
+        (
+            "controlled-input output sha256 differs from seed",
+            replace_compiler_once(
+                valid, engine_controlled_row, wrong_seed_hash_engine_row, "engine seed hash mismatch"
+            ),
+            "controlled-input self-compile output sha256 does not match the child seed",
         ),
         (
             "stale child seed sha256",
