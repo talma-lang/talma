@@ -542,9 +542,11 @@ Parent `literal_search` CLIF sha256 `eaa370b5384af6ca62ce0b14ce04d852a6561f5a4cd
 
 The other four workloads have byte-identical parent/child CLIF: `dir_walk` `3a4cd41912641cff40cf59f5224a2903f8aaf73f418ececaee8c53996f92fde7`, `json_filter` `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242`, `expr_interp` `ff49251abda0fb152afbf895b30f23b3f5f55e9882b6dd0833efefcb93ea7797`, and `sort_map` `d8ffd1f6662b28be4ef6318618260e1a55df0cfce6390da7262876ade849081a`.
 
-In the child binary, `fillGo` moves from the parent's 14-instruction scalar loop through `ret` to a vector function at the same linked address `0x1360`. Its 47 instructions through `ret` occupy 182 bytes, and the 272-byte symbol size is `0x110` including embedded vector constants.
+In the child binary, `fillGo` moves from the parent's 14-instruction scalar loop through `ret` to a vector function at the same linked address `0x1360`. Its 47 instructions through `ret` occupy 182 bytes, and the 272-byte symbol size is `0x110` including the vector body and embedded constants.
 
-The initial signed guard and vector setup span `0x1360`..`0x13d3`, the vector loop begins at `0x13d4` with `vpbroadcastb`, two `vmovdqu` stores, and two `vpaddb` steps per 32 bytes, and the scalar tail starts at `0x13ef` with one byte `mov` and scalar accumulator update. `scanGo` moves from linked `0x1467` to `0x1543` because `fillGo` grows by 220 bytes; `overlayGo` moves from `0x1394` to `0x1470`. Object `.text` grows from 3,131 to 3,355 bytes and executable `.text` from 3,371 to 3,595 bytes.
+The initial signed guard spans `0x1360`..`0x139e`, and the vector setup spans `0x139f`..`0x13d3`, with `vpbroadcastb` at `0x13af`. The loop header condition begins at `0x13d4`, the two `vmovdqu` stores and two `vpaddb` steps are in the loop body at `0x1416`..`0x1430`, and the scalar tail spans `0x13ef`..`0x1415` with `ret` at `0x1415`.
+
+`scanGo` moves from linked `0x1467` to `0x1543` because `fillGo` grows by 220 bytes; `overlayGo` moves from `0x1394` to `0x1470`. Object `.text` grows from 3,131 to 3,355 bytes and executable `.text` from 3,371 to 3,595 bytes.
 
 ### Test arms and limits
 
