@@ -214,13 +214,22 @@
                   (collectDataWithPayload np nl payload dataTbl))))))))
 
 
+(defn dataPayloadHasHighByte ((bp i64) (bl i64) (i i64)) i64
+  (if (icmpEq i bl)
+      0
+      (if (icmpGe (iand (loadI8 (iadd bp i)) 255) 128)
+          1
+          (dataPayloadHasHighByte bp bl (iadd i 1)))))
+
 (defn collectDataWithPayload ((np i64) (nl i64) (payload Surface) (dataTbl i64)) i64
   (if (icmpEq (sTag payload) (tagSString))
       (listPush dataTbl
         (dataEntry np nl (sStringPtr payload) (sStringLen payload) 0))
       (if (icmpEq (sTag payload) (tagSByteList))
-          (listPush dataTbl
-            (dataEntry np nl (sByteListPtr payload) (sByteListLen payload) 0))
+          (if (icmpEq (dataPayloadHasHighByte (sByteListPtr payload) (sByteListLen payload) 0) 0)
+              (listPush dataTbl
+                (dataEntry np nl (sByteListPtr payload) (sByteListLen payload) 0))
+              (lexDie (sLine payload) (sCol payload) (addrOf errDataNonAscii)))
           (lexDie (sLine payload) (sCol payload)
                    (addrOf errDataPayload)))))
 

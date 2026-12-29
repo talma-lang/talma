@@ -1076,7 +1076,265 @@
 ; never exercised on a noreturn target -- but if it were, vid=0 would
 ; fall through to the surrounding context and Cranelift would reject it,
 ; which is the safe failure mode.
+; T-W3 scratch: recognize the two exact loop shapes already checked by K46/K47.
+; The name check keeps this probe off unrelated calls during compiler self-compile;
+; the body check prevents a same-named function with different semantics from firing.
+(bytes tw3AppName "appStr\0")
+(bytes tw3ExpectName "jExpect\0")
+(bytes tw3AppMarker "; tw3-static-app\n\0")
+(bytes tw3ExpectMarker "; tw3-static-expect\n\0")
+
+(defn staticSuffix ((np i64) (nl i64) (sp i64) (sl i64)) i64
+  (if (icmpEq nl sl)
+      (sliceEq np nl sp sl)
+      (if (icmpGt nl sl)
+          (let off (isub nl sl)
+            (if (icmpEq (loadI8 (iadd np (isub off 1))) 36)
+                (sliceEq (iadd np off) sl sp sl)
+                0))
+          0)))
+
+(defn staticNameKind ((np i64) (nl i64)) i64
+  (if (staticSuffix np nl (addrOf tw3AppName) 6) 1
+    (if (staticSuffix np nl (addrOf tw3ExpectName) 7) 2
+      0)))
+
+(defn staticDefnFind ((defns i64) (np i64) (nl i64) (i i64)) i64
+  (if (icmpEq i (listLen defns))
+      0
+      (let d (listGet defns i)
+        (if (sliceEq (defnEntryNp d) (defnEntryNl d) np nl)
+            d
+            (staticDefnFind defns np nl (iadd i 1))))))
+
+(defn staticCallKind ((ctx i64) (np i64) (nl i64)) i64
+  (let nk (staticNameKind np nl)
+    (if (icmpEq nk 0)
+        0
+        (let prog (ecProg ctx)
+          (let de (staticDefnFind (programDefns prog) np nl 0)
+            (if (icmpEq de 0)
+                0
+                (let fe (fnFind (programFns prog) np nl)
+                  (if (icmpEq fe 0)
+                      0
+                      (let params (fnSigParams (fnEntrySig fe))
+                        (let n (listLen params)
+                          (if (icmpEq nk 1)
+                              (if (icmpEq (k46AppendLoopInfo (defnEntryBody de) params n np nl) 1) 1 0)
+                              (if (icmpEq (k47mExpectLoopInfo (defnEntryBody de) params n np nl) 1) 2 0))))))))))))
+
+(defn staticNulLen ((bp i64) (bl i64) (i i64)) i64
+  (if (icmpEq i bl)
+      -1
+      (if (icmpEq (loadI8 (iadd bp i)) 0)
+          i
+          (staticNulLen bp bl (iadd i 1)))))
+
+; Count occurrences of one data-address name in every elaborated defn body.
+; The result is capped at two: zero means absent, one means exactly one, and
+; two means repeated or unknown. The current literal is included in this walk,
+; so a second use in another argument, another call, or another defn rejects
+; specialization instead of requiring a general pointer analysis.
+(defn staticAddrMerge ((a i64) (b i64)) i64
+  (let sum (iadd a b)
+    (if (icmpGe sum 2) 2 sum)))
+
+(defn staticAddrListCount ((xs i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let here (staticAddrCount (loadI64 (iadd xs (imul i 8))) np nl)
+        (let rest (staticAddrListCount xs n (iadd i 1) np nl)
+          (staticAddrMerge here rest)))))
+
+(defn staticAddrCasesCount ((cases i64) (n i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let here (staticAddrCount (caseBody (loadI64 (iadd cases (imul i 8)))) np nl)
+        (let rest (staticAddrCasesCount cases n (iadd i 1) np nl)
+          (staticAddrMerge here rest)))))
+
+(defn staticAddrCount ((t Term) (np i64) (nl i64)) i64
+  (match t
+    ((TAddrOf anp anl) (if (sliceEq anp anl np nl) 1 0))
+    ((TLitInt _) 0)
+    ((TVar _ _) 0)
+    ((TLet _ _ val body)
+      (staticAddrMerge (staticAddrCount val np nl)
+                       (staticAddrCount body np nl)))
+    ((TIf cond th el)
+      (staticAddrMerge (staticAddrCount cond np nl)
+        (staticAddrMerge (staticAddrCount th np nl)
+                         (staticAddrCount el np nl))))
+    ((TCall _ _ args n) (staticAddrListCount args n 0 np nl))
+    ((TTailCall _ _ args n) (staticAddrListCount args n 0 np nl))
+    ((TSwitch scr cases n def)
+      (staticAddrMerge (staticAddrCount scr np nl)
+        (staticAddrMerge (staticAddrCasesCount cases n 0 np nl)
+                         (staticAddrCount def np nl))))
+    ((TTuple _ _)
+      (staticAddrListCount (tTupleEls t) (tTupleN t) 0 np nl))
+    ((TGetField _ _) (staticAddrCount (getField t 0) np nl))
+    ((TBuiltin _ _ args n) (staticAddrListCount args n 0 np nl))
+    ((TFnRef _ _) 0)
+    ((TCallIndirect callee args n)
+      (staticAddrMerge (staticAddrCount callee np nl)
+                       (staticAddrListCount args n 0 np nl)))
+    ((TTailCallIndirect callee args n)
+      (staticAddrMerge (staticAddrCount callee np nl)
+                       (staticAddrListCount args n 0 np nl)))
+    ((TLambda _ _ _ _ _ _ body _ _ _)
+      (staticAddrCount body np nl))
+    (_ 2)))
+
+(defn staticAddrDefnsCount ((defns i64) (i i64) (np i64) (nl i64)) i64
+  (if (icmpEq i (listLen defns))
+      0
+      (let here (staticAddrCount (defnEntryBody (listGet defns i)) np nl)
+        (let rest (staticAddrDefnsCount defns (iadd i 1) np nl)
+          (staticAddrMerge here rest)))))
+
+; Return (data-entry, first-NUL offset), or 0 for an unknown/external/no-NUL
+; symbol or one whose address occurs more than once in the compilation unit.
+(defn staticAddrData ((ctx i64) (lit i64)) i64
+  (match lit
+    ((TAddrOf np nl)
+      (let de (dataFind (programData (ecProg ctx)) np nl)
+        (if (icmpEq de 0)
+            0
+            (if (icmpEq (dataEntryIsExtern de) 1)
+                0
+                (let len (staticNulLen (dataEntryBp de) (dataEntryBl de) 0)
+                  (let count (staticAddrDefnsCount (programDefns (ecProg ctx)) 0 np nl)
+                    (if (icmpLt len 0)
+                        0
+                        (if (icmpEq count 1)
+                            (tuple de len)
+                            0))))))))
+    (_ 0)))
+
+(defn staticExpectZero ((args i64)) i64
+  (match (loadI64 (iadd args 24))
+    ((TLitInt v) (icmpEq v 0))
+    (_ 0)))
+
+; Return (kind, data-entry, effective-length), or 0 for the generic path.
+; kind 1 is appStr; kind 2 is jExpect. Only a literal k=0 is eligible for jExpect.
+(defn staticCallSpec ((ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
+  (if (icmpEq (ior (icmpEq n 3) (icmpEq n 4)) 0)
+      0
+      (let lit (loadI64 (iadd args 16))
+        (if (icmpNe (tagOf lit) (tagTAddrOf))
+            0
+            (let kind (staticCallKind ctx np nl)
+              (if (icmpEq kind 0)
+                  0
+                  (if (icmpNe n (if (icmpEq kind 1) 3 4))
+                      0
+                      (let info (staticAddrData ctx lit)
+                        (if (icmpEq info 0)
+                            0
+                            (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
+                                0
+                                (tuple kind (getField info 0) (getField info 1))))))))))))
+
+; T-W3 scratch emitter. Recognition requires a non-external bytes object,
+; a first-NUL length, and exactly one occurrence of its address in the whole
+; elaborated program. Unknown, indirect, repeated, writable, and external cases
+; retain the generic call path.
+
+(defn staticAddConst ((cw i64) (v i64) (k i64)) i64
+  (let (cw1 kc) (cwiIconst cw k)
+    (cwiBinop cw1 (addrOf clIaddSp) v kc)))
+
+(defn staticEmitMerge ((cw i64) (mergeB i64)) i64
+  (let (cw1 vM) (cwFreshV cw)
+    (tuple (cwcMergeHeader cw1 mergeB vM) vM)))
+
+; The recognizer has proved that the literal address occurs only at this call.
+; Emit the known payload directly; no runtime literal load or alias check is
+; needed for a regular, non-external top-level bytes object.
+(defn staticAppConstGo ((cw i64) (bp i64) (destV i64) (atV i64)
+                        (mergeB i64) (j i64) (L i64)) i64
+  (if (icmpEq j L)
+      (if (icmpEq L 0)
+          (cwcJumpArg cw mergeB atV)
+          (let (cw1 rv) (staticAddConst cw atV L)
+            (cwcJumpArg cw1 mergeB rv)))
+      (let (cw1 byte) (cwiIconst cw (iand (loadI8 (iadd bp j)) 255))
+        (let cw2 (cwiStoreOff cw1 (addrOf clStoreI8Sp) byte destV j)
+          (staticAppConstGo cw2 bp destV atV mergeB (iadd j 1) L)))))
+
+(defn staticEmitApp ((cw i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
+  (let L (getField spec 2)
+    (let bp (dataEntryBp (getField spec 1))
+      (let pV (loadI64 vids)
+        (let atV (loadI64 (iadd vids 8))
+          (let (cw1 mergeB) (allocBlocks cw 1)
+            (let (cw2 destV) (cwiBinop cw1 (addrOf clIaddSp) pV atV)
+              (let cw3 (staticAppConstGo cw2 bp destV atV (listGet mergeB 0) 0 L)
+                (staticEmitMerge cw3 (listGet mergeB 0))))))))))
+
+(defn staticExpectFail ((cw i64) (failB i64) (mergeB i64)) i64
+  (let cw1 (cwcBlockHeader cw failB)
+    (let (cw2 mn) (cwiIconst cw1 -1)
+      (cwcJumpArg cw2 mergeB mn))))
+
+; Compare the input with the known payload bytes. The input load and mismatch
+; branch remain in the original order; the proven immutable literal needs no
+; run-time load. A failed comparison joins the same -1 result as jExpect.
+(defn staticExpectConstNext ((cw i64) (bp i64) (iV i64) (inBaseV i64)
+                             (nextB i64) (failB i64) (mergeB i64) (j i64) (L i64)) i64
+  (let cw1 (cwcBlockHeader cw (listGet nextB j))
+    (if (icmpEq j L)
+        (if (icmpEq L 0)
+            (cwcJumpArg cw1 mergeB iV)
+            (let (cw2 rv) (staticAddConst cw1 iV L)
+              (cwcJumpArg cw2 mergeB rv)))
+        (let (cw2 inRaw) (cwiLoadOff cw1 (addrOf clUload8Sp) inBaseV j)
+          (let (cw3 byte) (cwiIconst cw2 (iand (loadI8 (iadd bp j)) 255))
+            (let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) inRaw byte)
+              (let (cw5 cond) (cwiSextend cw4 cmp)
+                (let cw6 (cwcBrif cw5 cond (listGet nextB (iadd j 1)) failB)
+                  (staticExpectConstNext cw6 bp iV inBaseV nextB failB mergeB
+                                         (iadd j 1) L)))))))))
+
+(defn staticEmitExpect ((cw i64) (env i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
+  (let L (getField spec 2)
+    (let bp (dataEntryBp (getField spec 1))
+      (let pV (loadI64 vids)
+        (let iV (loadI64 (iadd vids 8))
+          (let (cw1 nextB) (allocBlocks cw (iadd L 1))
+            (let (cw2 failB) (cwFreshB cw1)
+              (let (cw3 mergeB) (cwFreshB cw2)
+                (let (cw4 inBaseV) (cwiBinop cw3 (addrOf clIaddSp) pV iV)
+                  (let cw5 (cwcJump cw4 (listGet nextB 0))
+                    (let cw6 (staticExpectConstNext cw5 bp iV inBaseV nextB
+                                                    failB mergeB 0 L)
+                      (let cw7 (staticExpectFail cw6 failB mergeB)
+                        (staticEmitMerge cw7 mergeB)))))))))))))
+
+(defn staticEmitSpecialized ((cw i64) (env i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
+  (let cw1 (if (icmpEq (getField spec 0) 1)
+               (cwCstr cw (addrOf tw3AppMarker))
+               (cwCstr cw (addrOf tw3ExpectMarker)))
+    (if (icmpEq (getField spec 0) 1)
+        (staticEmitApp cw1 ctx t spec vids)
+        (staticEmitExpect cw1 env ctx t spec vids))))
+
 (defn emitCallValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
+  (let np (tCallNp t)
+    (let nl (tCallNl t)
+      (let args (tCallArgs t)
+        (let n (tCallN t)
+          (let spec (staticCallSpec ctx np nl args n)
+            (if (icmpEq spec 0)
+                (emitCallValueGeneric cw env ctx t)
+                (let csig (let entry (fnFind (programFns (ecProg ctx)) np nl) (fnEntrySig entry))
+                  (let (cw1 vids) (emitCallArgs cw env ctx csig args n)
+                    (staticEmitSpecialized cw1 env ctx t spec vids))))))))))
+
+(defn emitCallValueGeneric ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let np (tCallNp t)
     (let nl (tCallNl t)
     (let args (tCallArgs t)

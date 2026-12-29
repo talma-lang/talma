@@ -1,0 +1,12 @@
+(externData "extLit" ptr)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 4)
+    (let end (appStr p 0 (addrOf extLit))
+      (let _ (free p) 0))))

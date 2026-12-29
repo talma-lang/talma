@@ -243,6 +243,28 @@ def fault_compiler(relative: str, old: str, new: str, tag: str) -> Path:
     return binary
 
 
+def fault_compiler_edits(edits: list[tuple[str, str, str]], tag: str) -> Path:
+    tree = SCRATCH / f"fault-tree-{tag}"
+    if tree.exists():
+        shutil.rmtree(tree)
+    shutil.copytree(ROOT / "current", tree)
+    for index, (relative, old, new) in enumerate(edits):
+        target = tree / relative
+        data = target.read_text(encoding="utf-8")
+        matches = data.count(old)
+        require(matches == 1, f"{tag}: fault mutation {index} matched {matches} times")
+        target.write_text(data.replace(old, new, 1), encoding="utf-8")
+    _, binary = compile_source(
+        tree / "src" / "compiler.talma", f"fault-compiler-{tag}", lib=tree / "lib", link=True
+    )
+    assert binary is not None
+    return binary
+
+
+def clif_marker_count(clif: Path, marker: str) -> int:
+    return clif.read_text(encoding="utf-8").splitlines().count(marker)
+
+
 def mutated_lib_root(source_root: Path, module_rel: str, old: str, new: str, tag: str,
                      *, occurrence: int = 0) -> Path:
     root = SCRATCH / f"mutlib-{tag}"
@@ -1438,6 +1460,86 @@ def suite_r4() -> None:
                      "std/fallible.talma", "(if (icmpEq (fdInRange fd) 0)", "(if 0)", cwd=work)
 
 
+def suite_tw3() -> None:
+    expect_compile_error(
+        "tw3/high_byte_data.talma", "tw3-high-byte",
+        "data literal contains a non-ASCII byte",
+    )
+    expect_run("tw3/ascii_byte_list.talma", "tw3-ascii-byte-list", stdout=b"A")
+
+    high_off = fault_compiler_edits(
+        [(
+            "lib/cmp/elab.talma",
+            "(if (icmpEq (dataPayloadHasHighByte (sByteListPtr payload) (sByteListLen payload) 0) 0)",
+            "(if 1",
+        )],
+        "tw3-high-byte-off",
+    )
+    proc = compile_proc("tw3/high_byte_data.talma", compiler=high_off)
+    require(proc.returncode == 0 and proc.stdout,
+            "tw3-high-byte fault did not accept the high-byte fixture")
+    fault("tw3-high-byte-rejection")
+
+    normal_clif, normal_bin = compile_fixture("tw3/wildcard_probe.talma", "tw3-wildcard-normal")
+    assert normal_bin is not None
+    normal_run = run_command([str(normal_bin)])
+    require(normal_run.returncode == 0, f"tw3-wildcard normal rc={normal_run.returncode}")
+    require(clif_marker_count(normal_clif, "; tw3-static-app") == 1,
+            "tw3-wildcard normal missing specialization marker")
+    require(clif_marker_count(normal_clif, "; tw3-static-expect") == 0,
+            "tw3-wildcard normal unexpected expect marker")
+    positive("tw3-wildcard-normal")
+
+    tuple_arm = (
+        "    ((TTuple _ _)\n"
+        "      (staticAddrListCount (tTupleEls t) (tTupleN t) 0 np nl))\n"
+    )
+    wildcard_arm = (
+        "    ((TLambda _ _ _ _ _ _ body _ _ _)\n"
+        "      (staticAddrCount body np nl))\n"
+        "    (_ 2)))\n"
+    )
+    fallback = fault_compiler_edits(
+        [("lib/cmp/emit.talma", tuple_arm, "    ; TTuple arm removed for wildcard fault arm.\n")],
+        "tw3-wildcard-fallback",
+    )
+    fallback_clif, fallback_bin = compile_fixture(
+        "tw3/wildcard_probe.talma", "tw3-wildcard-fallback", compiler=fallback
+    )
+    assert fallback_bin is not None
+    fallback_run = run_command([str(fallback_bin)])
+    require(fallback_run.returncode == 0 and fallback_run.stdout == normal_run.stdout,
+            "tw3-wildcard fallback output mismatch")
+    require(clif_marker_count(fallback_clif, "; tw3-static-app") == 0,
+            "tw3-wildcard fallback still specialized")
+    require(clif_marker_count(fallback_clif, "; tw3-static-expect") == 0,
+            "tw3-wildcard fallback emitted expect marker")
+    fault("tw3-wildcard-conservative-fallback")
+
+    weakened = fault_compiler_edits(
+        [
+            ("lib/cmp/emit.talma", tuple_arm, "    ; TTuple arm removed for wildcard fault arm.\n"),
+            ("lib/cmp/emit.talma", wildcard_arm,
+             "    ((TLambda _ _ _ _ _ _ body _ _ _)\n"
+             "      (staticAddrCount body np nl))\n"
+             "    (_ 0)))\n"),
+        ],
+        "tw3-wildcard-weakened",
+    )
+    weakened_clif, weakened_bin = compile_fixture(
+        "tw3/wildcard_probe.talma", "tw3-wildcard-weakened", compiler=weakened
+    )
+    assert weakened_bin is not None
+    weakened_run = run_command([str(weakened_bin)])
+    require(weakened_run.returncode == 0 and weakened_run.stdout == normal_run.stdout,
+            "tw3-wildcard weakened output mismatch")
+    require(clif_marker_count(weakened_clif, "; tw3-static-app") == 1,
+            "tw3-wildcard weakened mutant did not restore specialization")
+    require(clif_marker_count(weakened_clif, "; tw3-static-expect") == 0,
+            "tw3-wildcard weakened mutant emitted expect marker")
+    fault("tw3-wildcard-weakened-mutant")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -1445,7 +1547,7 @@ SUITES = (
     ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
-    ("r4", suite_r4),
+    ("r4", suite_r4), ("tw3", suite_tw3),
 )
 
 

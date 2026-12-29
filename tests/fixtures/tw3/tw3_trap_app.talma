@@ -1,0 +1,8 @@
+(bytes lit "a\0")
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let _ (appStr 0 0 (addrOf lit)) 0))

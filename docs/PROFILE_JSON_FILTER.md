@@ -21,11 +21,11 @@
 - Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
   H2 remains open/unproven because the bounded K49 reverse-range base-offset
   attempt refuted only that mechanism. The AST-level static-bytes call-site
-  specialization candidate scratch experiment is recorded below, was not promoted,
-  and requires refinement before any T-W3 tier. The bounded static-bytes
-  refinement scratch experiment is also recorded below; V2 and V3 are candidates
-  for a later bounded T-W3 tier. This record authorizes no implementation and
-  marks no target met.
+  specialization scratch experiment and the bounded static-bytes refinement
+  scratch experiment remain historical records below. The bounded current-tier
+  static-bytes V3 parent/child Callgrind record is below; T-W3 remains `not met`
+  because the recorded workload session trails both peers. This record marks no
+  target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -1188,16 +1188,107 @@ A parity mismatch, non-quiet host, missing required instrument output, unreadabl
 Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
 literal-matching attempt. H2 remains open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism. The AST-level
-static-bytes call-site specialization candidate scratch experiment is recorded
-above, was not promoted, and requires refinement before any T-W3 tier. The
-bounded static-bytes refinement scratch experiment is recorded above; V2 and V3
-are candidates for a later bounded T-W3 tier. The refuted H1 attempt and the
-refuted K49 reverse-range mechanism do not authorize a T-W3 implementation.
-This record authorizes no implementation and marks no target met. No timing
-threshold or CI timing assertion is added.
+static-bytes call-site specialization scratch experiment and the bounded
+static-bytes refinement scratch experiment are historical records above. The
+landed V3 static-bytes tier with byte-list high-byte data rejection and
+non-ASCII string literal support has a bounded current-tier parent/child
+Callgrind measurement below; T-W3 remains `not met`
+because the recorded workload session trails both peers. This record marks no
+target met. No timing threshold or CI timing assertion is added.
 
 The original H2 candidate test and falsifier wording below is retained as the
 open H2 hypothesis/test; it does not itself authorize an implementation.
 
 1. Generation digit/append path: reduce the `digGo`/`appNum`/`revRange` path. Expected cost is one bounded function-level change plus one immediate-parent measurement, with the wall effect unknown until measured. Precondition: output parity at 100000, 400000, and 1600000, a passing deterministic Callgrind `Ir` engine check, and recorded own-source cost. Test: matched N=9 medians and the generation symbol group against the immediate parent. Falsifier: no reproducible generation-count or matched-median reduction, parity failure, or Callgrind `Ir` engine regression.
 If H2 does not receive a separate bounded charter and matched before/after measurements, the missing evidence is a controlled phase-resolved wall measurement and a reproducible hotspot-count change; this profile does not authorize an implementation or mark T-W3 met.
+
+## Current-tier static-bytes V3 parent/child Callgrind record
+
+This is the bounded current-tier measurement for the V3 static-bytes tier with
+byte-list high-byte data rejection and non-ASCII string literal support. It is
+a new measurement under the deterministic Callgrind `Ir` conditions; the
+historical scratch records above are unchanged.
+
+### Conditions and build
+
+Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D
+16-Core Processor, 32 cores, Solus 4.9 Serenity), Valgrind 3.28.1,
+`callgrind_annotate` 3.28.1, load average `0.88 0.99 0.87 1/4618 2846` at
+session start. The session ran from `2026-12-29T08:58:20+01:00` to
+`2026-12-29T08:58:33+01:00`. The host was not used for a wall-time claim.
+
+The parent compiler was built from the materialized
+`tier/compiler-gate-ir` parent seed `/tmp/tw3-parent/current/frozen.clif`
+(1535983 bytes, sha256 `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`);
+the child compiler was built from `current/frozen.clif` (1569191 bytes, sha256
+`18869887f7e85969e0aa8c93a94a9416b0961f845460265c2a4f44b4ef5e97ce`). Both
+compilations of `benchmarks/workloads/json_filter/json_filter.talma` used the
+child stdlib root `stdlib/lib`. The commands were:
+
+```sh
+S=/tmp/tw3-json-callgrind
+ASM=assembler/target/release/talma_assembler
+"$ASM" /tmp/tw3-parent/current/frozen.clif "$S/parent/compiler.o"
+cc -o "$S/parent/compiler" "$S/parent/compiler.o"
+"$ASM" current/frozen.clif "$S/child/compiler.o"
+cc -o "$S/child/compiler" "$S/child/compiler.o"
+"$S/parent/compiler" -I stdlib/lib benchmarks/workloads/json_filter/json_filter.talma > "$S/parent/json_filter.clif"
+"$S/child/compiler" -I stdlib/lib benchmarks/workloads/json_filter/json_filter.talma > "$S/child/json_filter.clif"
+for side in parent child; do
+  "$ASM" "$S/$side/json_filter.clif" "$S/$side/json_filter.o"
+  cc -o "$S/$side/json_filter" "$S/$side/json_filter.o"
+done
+```
+
+The parent `json_filter` CLIF is 38712 bytes with sha256
+`5e6aa03b805c7884882969ca710857b8b62ba6421bfe7c06a51236189570f7d5` and has
+0 `; tw3-static-app` and 0 `; tw3-static-expect` markers. The child CLIF is
+49969 bytes with sha256
+`5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242` and has 7
+`; tw3-static-app` and 7 `; tw3-static-expect` markers.
+
+### Output parity and normalized Callgrind runs
+
+Native stdout was captured for parent and child at 100000, 400000, and 1600000
+records and compared byte-for-byte (`cmp` exit 0). For each implementation and
+size, the executable was copied to the one normalized pathname
+`$S/run/json_filter` before the run. Each Callgrind run used
+`ulimit -v 31250000` (32000000000 bytes) and a 120 s wall cap:
+
+```sh
+cp -f "$S/$side/json_filter" "$S/run/json_filter"
+( ulimit -v 31250000; timeout 120 valgrind --tool=callgrind \
+  --callgrind-out-file="$S/$side/callgrind-$n.out" --quiet \
+  "$S/run/json_filter" "$n" > "$S/$side/cg-$n.out" 2> "$S/$side/cg-$n.err" )
+callgrind_annotate --threshold=100 "$S/$side/callgrind-$n.out"
+```
+
+Callgrind stdout matched native stdout byte-for-byte for both parent and child
+at every size, and parent and child stdout were byte-identical. Output hashes:
+100000 records, 10 bytes, sha256
+`e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8`; 400000
+records, 12 bytes, sha256
+`d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77`; 1600000
+records, 13 bytes, sha256
+`cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e`.
+
+| records | parent total `Ir` | child total `Ir` | delta `Ir` | delta % | parent output sha256 | child output sha256 |
+|---:|---:|---:|---:|---:|---|---|
+| 100000 | 162483773 | 113092832 | -49390941 | -30.3975% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 400000 | 661220807 | 463657166 | -197563641 | -29.8786% | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 1600000 | 2672368795 | 1882114354 | -790254441 | -29.5713% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+
+The prior V3 report expected roughly 30% `json_filter` `Ir` reduction; the new
+measured reduction is -29.5713% to -30.3975% across the three sizes. The
+measured `json_filter` workload session in `BENCHMARKS.md` records 0.073063 s
+at 1600000 records and trails both C-O2 (1.03x) and Rust (1.46x), so T-W3
+remains `not met`.
+
+### Instrument limits
+
+Callgrind measures guest `Ir` including process startup and instrumentation
+overhead, not wall time, cycles, cache behavior, or production instruction
+count. Each workload executable was copied to one normalized pathname before
+its runs; the result does not measure pathname-dependent startup differences.
+Memcheck results and native parity cover the executed inputs and fixtures only.
+No wall-time, RSS, or CI timing assertion is made by this record.
