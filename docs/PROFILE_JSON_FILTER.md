@@ -22,8 +22,10 @@
   H2 remains open/unproven because the bounded K49 reverse-range base-offset
   attempt refuted only that mechanism. The AST-level static-bytes call-site
   specialization candidate scratch experiment is recorded below, was not promoted,
-  and requires refinement before any T-W3 tier. This record authorizes no
-  implementation and marks no target met.
+  and requires refinement before any T-W3 tier. The bounded static-bytes
+  refinement scratch experiment is also recorded below; V2 and V3 are candidates
+  for a later bounded T-W3 tier. This record authorizes no implementation and
+  marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -483,8 +485,8 @@ H1 status: closed as refuted as tested for the bounded K47 literal-matching
 attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
 and falsifier remain unchanged. The measurements above do not assign wall time to
-those phases. The AST-level static-bytes scratch result is recorded below; it does
-not settle either hypothesis or authorize implementation.
+those phases. The AST-level static-bytes scratch and refinement results are
+recorded below; they do not settle either hypothesis or authorize implementation.
 
 ## H1 bounded attempt result
 
@@ -836,6 +838,348 @@ reduce/remove self-compile overhead, resolve or bound the high-byte limitation,
 and strengthen provenance/trap/RC arms. T-W3 remains `not met`; no goal-target
 label change, no performance/wall claim, and no implementation is authorized.
 
+## Static-bytes refinement scratch experiment
+
+The approved refinement scratch report is retained at
+`/home/hakim/Projects/talma-public-artifacts-2026-12-29/talma-tw3-static-refine-1625/REPORT.md`,
+with the predeclared hypothesis and baseline annotation in `NOTE.md`. The report
+records scratch work in `/tmp/talma-tw3-static-refine-1625` against charter base
+`c1a13df156b4f5a850e46ce2b8a2b28e6db2e304`. No tracked file was changed by that
+scratch run. This record copies the retained numbers, conditions, commands, and
+limits and claims no new run. It adds no ledger row and no tag request. Compiler
+source and `current/frozen.clif` remain byte-identical to the parent, so the
+docs-only tier rule applies.
+
+### Hypothesis, variants, and fixed point
+
+The hypothesis was labeled before variant code was written: the prior
+candidate's compiler self-compile cost (`Ir` 3,513,883,058 -> 3,516,115,219,
++2,232,161, +0.0635%; compiler `.text` 323,271 -> 329,999, +6,728) comes from
+per-call recognition overhead (`staticCallSpec`/`staticNameKind`/`cstrLen` and
+whole-unit address-count walks on non-literal sites) and/or specialization of
+static literal call sites inside the compiler source inflating compiler code. A
+cheaper guard and/or bounded specialization scope could remove or reduce the
+self-compile regression while retaining the `json_filter` Callgrind `Ir` gain
+(162,483,778 -> 113,092,837 at 100000; 661,220,812 -> 463,657,171 at 400000;
+2,672,368,814 -> 1,882,114,359 at 1600000). The falsifier was no trigger on real
+`appStr`/`jExpect` sites, no retained `json_filter` `Ir` reduction, a remaining
+self-compile `Ir`/`.text` regression, a parity/fixed-point/memcheck/trap/provenance
+failure, or an improvement only in cold code.
+
+The prior candidate source is preserved as `variants/v1/emit.prior.talma`. The
+three incremental variants were:
+
+- V1: check the argument count and pattern-match the literal as `TAddrOf` before
+  call-name and function-body recognition (`variants/v1/v1-incremental.patch`,
+  sha256 `b8b683a445f4130e2fbce96963a0e8599f1eeab879066070a12150cb38d30775`;
+  full patch sha256 `9dfbe4143c83fe27615cb65764b1a4a17b929a69fc919fc525ab453b2092306e`).
+- V2: replace the two repeated `cstrLen` calls in `staticNameKind` with the
+  constant lengths 6 and 7 (`variants/v2/v2-incremental.patch`, sha256
+  `3924539d7fcd7b2e6dd6ab90b3fa0c92479cb99df6071a6a51ae05d6d8d8f183`;
+  full patch sha256 `4878f0bdc5ea67de5a3822c96eb4f8834533d72edaacc00e704ef01b9d252dd1`).
+- V3: build on V2 and add an early `tagOf`/`tagTAddrOf` guard before name
+  recognition (`variants/v3/v3-incremental.patch`, sha256
+  `84591017fd6718682dfcdd5520c5119f14bd28288d5100cfe614bd16d89c7466`;
+  full patch sha256 `744f393397ebcc2e00a6934ff7744ef1a983b9817e8766f6ca1cf18b98783394`).
+
+Each prior/V1/V2/V3 bootstrap reached `A=B=C`. The fixed-point CLIF hashes are:
+
+| Implementation | CLIF bytes | sha256 |
+|---|---:|---|
+| prior | 1,567,413 | `f15350ade6168fe16964ffe11834ccb94ee391d879851e2182287f02f4d441c0` |
+| V1 | 1,568,199 | `36f17fdef84cdc4b27bcca18f4cb2f3a342f3865afa30ff705242b0841118382` |
+| V2 | 1,567,281 | `a630a95b9d9214ee8155b0bf5c8aea0c1396f3d5c3a6769436f8b0f84dd17788` |
+| V3 | 1,567,877 | `ec5b7de98e7ccd6e159549ceaf8c1d01bcc69125fcf3f866163b0afb3c32b369` |
+
+The base self-compilation equals the official seed, 1,535,983 bytes with sha256
+`e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`. The
+normalized own-source self-compilation outputs also match these `A=B=C` files.
+
+### Measurement conditions and commands
+
+Measurements use Valgrind 3.28.1 Callgrind and guest `Ir`, including process
+startup. They are not wall-time, cache, or RSS measurements. Compile commands
+used a 4,000,000,000-byte address-space cap and a 60-second cap. The normalized
+Callgrind commands used a 32,000,000,000-byte address-space cap and a
+120-second cap. The host was not established to be quiet, so no wall-time claim
+is made.
+
+For the normalized workload and self-compile comparisons, each executable was
+copied to one common pathname before its run. This controls pathname-dependent
+startup differences. Repeated base and V2 runs at the same pathname produced
+identical totals. Raw logs and annotations are under `normalized-json/results`,
+`normalized-self-own/results`, and `normalized-self/results`.
+
+Two self-compile views are reported because they answer different questions:
+
+1. Own-source self-compile: each compiler reads its own source/include root.
+   This checks the actual fixed point and includes the source growth of the
+   recognizer.
+2. Controlled-input self-compile: every compiler reads the same V3
+   source/include root and emits the same V3 CLIF. This isolates compiler
+   execution overhead on one input.
+
+The pre-variant fresh profile used the then-current scratch include root and
+measured base 3,513,946,181 `Ir` and prior 3,516,178,356 `Ir`, a delta of
++2,232,175. Both emitted the same 1,567,413-byte CLIF with sha256
+`f15350ade6168fe16964ffe11834ccb94ee391d879851e2182287f02f4d441c0`; compiler
+`.text` was 323,271 versus 329,999 bytes. The later normalized tables use
+explicitly labeled own-source or controlled inputs and common pathnames, so
+their totals are not interchangeable with that raw profile or with the raw
+`json_filter` `Ir` totals in the preceding static-bytes section.
+
+Set `S=/tmp/talma-tw3-static-refine-1625` and run from
+`/home/hakim/Projects/talma-public`. The fixed-point check was:
+
+```sh
+cmp "$S/bootstrap/prior/base/self.clif" "$S/bootstrap/prior/official-seed.clif"
+for v in prior v1 v2 v3; do
+  if [ "$v" = prior ]; then d="$S/bootstrap/prior"; else d="$S/variants/$v"; fi
+  cmp "$d/A/compiler.clif" "$d/B/compiler.clif"
+  cmp "$d/B/compiler.clif" "$d/C/compiler.clif"
+done
+```
+
+The normalized `json_filter` runs used the same pathname for each
+implementation. The executable paths were
+`artifacts/workloads/json_filter/base`, `artifacts/workloads/json_filter/C`, and
+`variants/v1/workloads/json_filter/C`, `variants/v2/workloads/json_filter/C`,
+`variants/v3/workloads/json_filter/C` under `$S`, for labels `base`, `prior`,
+`v1`, `v2`, and `v3`. The command form was:
+
+```sh
+cp <implementation-executable> "$S/normalized-json/run/json_filter"
+(ulimit -v 31250000; timeout 120 valgrind --tool=callgrind \
+  --callgrind-out-file="$S/normalized-json/results/<label>-<n>.callgrind" --quiet \
+  "$S/normalized-json/run/json_filter" <n> \
+  > "$S/normalized-json/results/<label>-<n>.out")
+callgrind_annotate --threshold=100 \
+  "$S/normalized-json/results/<label>-<n>.callgrind" \
+  > "$S/normalized-json/results/<label>-<n>.annotate"
+```
+
+Here `<n>` was 100000, 400000, or 1600000, and
+`<implementation-executable>` was the full path for the corresponding label.
+
+The own-source self-compile runs used these compiler/include-root pairs: base
+`bootstrap/prior/base/compiler` with the repository's `current/lib`; prior
+`bootstrap/prior/A/compiler` with `$S/bootstrap/prior/lib`; and each variant's
+`$S/variants/<v>/C/compiler` with `$S/variants/<v>/lib`. The command form was:
+
+```sh
+cp <compiler> "$S/normalized-self-own/run/compiler"
+(ulimit -v 31250000; timeout 120 valgrind --tool=callgrind \
+  --callgrind-out-file="$S/normalized-self-own/results/<label>.callgrind" --quiet \
+  "$S/normalized-self-own/run/compiler" -I <own-lib> \
+  -I stdlib/lib -I collections/lib -I arcs/prereqs/lib \
+  "$S/current/src/compiler.talma" > "$S/normalized-self-own/results/<label>.clif")
+```
+
+The controlled-input form substituted `-I "$S/variants/v3/lib"` and wrote
+under `normalized-self/results`. Workload builds used the compiler followed by
+`assembler/target/release/talma_assembler <clif> <object>` and
+`cc -o <executable> <object>`. Native peer builds used `gcc -O0`, `gcc -O2`,
+and `rustc -O`; each peer received the input argument listed in the workload
+table.
+
+The baseline annotation runs recorded in `NOTE.md` used the same Callgrind
+form on `$S/artifacts/base/compiler` and `$S/artifacts/C/compiler` with
+`-I "$S/current/lib"` and the other three include roots, writing
+`base.callgrind`/`base.clif` and `C.callgrind`/`C.clif` under
+`$S/artifacts/callgrind/self/refine/`.
+
+A representative memcheck command was:
+
+```sh
+(ulimit -v 31250000; timeout 180 valgrind --tool=memcheck \
+  --leak-check=full --show-leak-kinds=definite \
+  --errors-for-leak-kinds=definite --error-exitcode=99 \
+  --log-file="$S/memcheck/json/base-100000.log" \
+  "$S/artifacts/workloads/json_filter/base" 100000 \
+  > "$S/memcheck/json/base-100000.out")
+```
+
+The other memcheck runs substituted the implementation executable and output
+paths under `memcheck/`. The fixture matrix is retained in
+`fixtures/run_matrix.sh` and `fixtures/matrix.log`; additional shape probes and
+their outputs are under `fixtures/tw3_shape_*`. Full Callgrind, annotation,
+memcheck, peer, and native-output logs are under the corresponding scratch
+subdirectories.
+
+### Self-compile measurements
+
+| Implementation | Own-source `Ir` | Delta from base | Controlled-input `Ir` | Delta from base | Compiler `.text` | `.text` delta |
+|---|---:|---:|---:|---:|---:|---:|
+| base | 3,433,746,472 | 0 | 3,514,801,637 | 0 | 323,271 | 0 |
+| prior | 3,516,189,425 | +82,442,953 | 3,517,033,193 | +2,231,556 | 329,999 | +6,728 |
+| V1 | 3,516,273,709 | +82,527,237 | 3,515,696,100 | +894,463 | 330,207 | +6,936 |
+| V2 | 3,515,174,435 | +81,427,963 | 3,516,226,048 | +1,424,411 | 329,943 | +6,672 |
+| V3 | 3,515,620,908 | +81,874,436 | 3,515,620,908 | +819,271 | 330,095 | +6,824 |
+
+The controlled-input runs emitted the same V3 CLIF hash
+`ec5b7de98e7ccd6e159549ceaf8c1d01bcc69125fcf3f866163b0afb3c32b369` for base,
+prior, V1, V2, and V3. Thus the controlled totals compare compiler execution on
+one input rather than different emitted source.
+
+The fresh baseline annotation recorded these selected rows:
+
+| symbol | base `Ir` | prior candidate `Ir` | delta |
+|---|---:|---:|---:|
+| `cstrLenGo` | 314,940,932 | 315,555,713 | +614,781 |
+| `cstrLen` | 43,141,266 | 43,244,964 | +103,698 |
+| `sliceEq` | 149,537,494 | 149,573,642 | +36,148 |
+| `staticNameKind` | 0 | 296,280 | +296,280 |
+| `staticSuffix` | 0 | 240,584 | +240,584 |
+| `staticCallKind` | 0 | 207,396 | +207,396 |
+| `staticCallSpec` | 0 | 170,361 | +170,361 |
+| `emitCallValue` | 753,748 | 294,112 | -459,636 |
+| `emitCallValue'2` | 234,634 | 91,052 | -143,582 |
+| `emitCallValueGeneric` | 0 | 753,748 | +753,748 |
+| `emitCallValueGeneric'2` | 0 | 234,634 | +234,634 |
+| `TCallNp`, `TCallNl`, `TCallArgs`, `TCallN` (each) | 2,424,156 / 2,424,156 / 2,648,004 / 2,657,208 | 2,468,598 / 2,468,598 / 2,692,446 / 2,701,650 | +44,442 each |
+
+The initial annotation profile showed `staticNameKind`, `staticSuffix`,
+`staticCallKind`, and `staticCallSpec` execution in the prior candidate, with
+no `staticAddrCount`, `staticAddrData`, `staticNulLen`, or specialized-emitter
+entries. The self-compile CLIF had zero `; tw3-static-app` and zero
+`; tw3-static-expect` emission lines. The normalized annotations show the same
+absence of specialized/address entries for the variants. The report states
+that this supports recognizer execution and helper-code growth; the partition
+of the total cost among individual helpers remains a hypothesis. The 21 new
+`static` helper symbols total 6,339 bytes by `nm -S`; `emitCallValueGeneric` is
+854 bytes and the old `emitCallValue` is 854 bytes in base versus 385 bytes in
+the candidate.
+
+On the controlled V3 input, V2's annotation contains `staticNameKind` 207,340
+`Ir`, `staticSuffix` 240,516, `staticCallKind` 207,340, and `staticCallSpec`
+170,315. V1 reduces the name/suffix/call-kind rows to 18,160, 15,016, and
+12,712 respectively, but its total controlled-input `Ir` remains 894,463 above
+base. V3 reduces those rows to 15,016, 15,016, and 12,712, with
+`staticCallSpec` 212,635; its total remains 819,271 above base. These rows do
+not close the total-`Ir` or `.text` gap.
+
+### `json_filter` Callgrind results
+
+The following are same-path normalized Callgrind totals. Prior, V1, V2, and V3
+have identical totals at each size.
+
+| Records | Base `Ir` | Candidate `Ir` | Delta | Delta % |
+|---:|---:|---:|---:|---:|
+| 100,000 | 162,483,764 | 113,092,823 | -49,390,941 | -30.397% |
+| 400,000 | 661,220,798 | 463,657,157 | -197,563,641 | -29.879% |
+| 1,600,000 | 2,672,368,800 | 1,882,114,359 | -790,254,441 | -29.571% |
+
+The candidate CLIF has seven `; tw3-static-app` and seven
+`; tw3-static-expect` lines; base has zero of each. At 100,000 records, base
+annotation rows include `jExpect` 32,600,016 `Ir` and `appStr` 28,200,000,
+while the V2 annotation has no executed rows for those two symbols. The
+candidate object `.text` is 6,963 bytes versus 6,091 for base, an increase of
+872 bytes. Candidate CLIF sha256 is
+`5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242`; the
+V1/V2/V3 workload objects and executables are byte-identical to the prior
+candidate's workload artifacts.
+
+### Other workloads and output parity
+
+The other four workload CLIF files are byte-identical between base, prior, V1,
+V2, and V3. Their object `.text` sizes are unchanged:
+
+| Workload | Largest input | Base/candidate `.text` |
+|---|---|---:|
+| `literal_search` | 256,000,000 bytes | 3,291 |
+| `dir_walk` | 16,384 generated files | 10,296 |
+| `expr_interp` | 8,000,000 groups | 3,915 |
+| `sort_map` | 3,200,000 elements | 3,227 |
+
+Native stdout matched base for prior and each variant at those largest inputs.
+Native stdout also matched the C `-O0`, C `-O2`, and Rust `-O` peers for those
+inputs and for `json_filter` at 100,000, 400,000, and 1,600,000 records.
+Callgrind stdout matched native stdout for the normalized `json_filter` runs.
+
+### Fixed point, traps, RC, and memcheck
+
+The fixed-point comparisons passed for prior and every variant. The base seed
+comparison passed. Native and Callgrind output parity passed for the measured
+`json_filter` inputs.
+
+Memcheck with `--leak-check=full`, `--show-leak-kinds=definite`,
+`--errors-for-leak-kinds=definite`, and `--error-exitcode=99` reported
+`ERROR SUMMARY: 0 errors` and `in use at exit: 0 bytes in 0 blocks` for base and
+each variant on
+`json_filter 100000`, `tw3_strlit`, `tw3_unique`, `tw3_unique_rc`, `tw3_empty`,
+`tw3_fixture`, `tw3_writable`, `tw3_alias_back`, `tw3_shape_call`,
+`tw3_shape_tuple`, `tw3_shape_branch`, `tw3_shape_repeat`, `tw3_shape_temp`,
+and `tw3_shape_lambda_dead`. The `tw3_unique_rc` run covers the
+temporary-String/RC arm.
+
+The executing `tw3_shape_lambda` probe has a 24-byte closure leak in base and
+in prior/V1/V2/V3; the leak is present in the base control and does not differ
+between implementations. The dead-branch lambda probe is memcheck-clean and
+covers the lambda/indirect-call Term shape without that fixture leak.
+
+`tw3_trap_app` and `tw3_trap_expect` return 139 for base, prior, V1, V2, and V3.
+The specialized trap sites therefore preserve the observed trap behavior in
+these probes.
+
+### Provenance and fallback probes
+
+The marker counts and CLIF comparisons are:
+
+| Probe | Specialized markers | Result |
+|---|---|---|
+| `json_filter` | app 7, expect 7 | output and memcheck parity; `.text` grows |
+| `tw3_unique`, `tw3_strlit`, `tw3_empty` | app 1, expect 1 | output and memcheck parity |
+| `tw3_fixture` | app 0, expect 1 | repeated-address, mutation, alias, indirect-source, and side-effect fallbacks retain output parity |
+| `tw3_writable`, `tw3_alias_back`, `tw3_external` | 0 | CLIF is byte-identical to base; external link has the expected unresolved `extLit` |
+| `tw3_shape_call`, `tw3_shape_tuple`, `tw3_shape_branch`, `tw3_shape_lambda`, `tw3_shape_lambda_dead`, `tw3_shape_repeat`, `tw3_shape_temp` | app 0 | CLIF is byte-identical to base; native output parity |
+| `tw3_trap_app`, `tw3_trap_expect` | app 1/expect 0 and app 0/expect 1 respectively | return code 139 in base and candidates |
+
+The shape probes cover address escape through a direct call, tuple/`getField`,
+executing and dead-branch lambda/indirect-call forms, both outcomes of a
+branch, repeated address occurrences, and temporary `String` arguments. The
+ASCII no-NUL and `externData` probes also remain generic. The compiler's
+wildcard for malformed or future Term nodes was not directly injectable through
+these Talma source fixtures; that specific wildcard path remains untested.
+
+The high-byte byte-list boundary probe could not be assembled by base or any
+candidate: the assembler reports `stream did not contain valid UTF-8`. The
+emitted boundary CLIF contains raw `0x80 0xff` bytes. No high-byte runtime
+claim is made. Empty and embedded-NUL ASCII byte-list probes passed.
+
+### Instrument limits and limitations
+
+Callgrind measures guest `Ir` including process startup and instrumentation
+overhead, not wall time, cycles, cache behavior, or production instruction
+count. Function-level attribution uses binary symbols, and inlining or
+compiler-generated function boundaries can merge or shift attribution. The
+host was not established to be quiet, so no wall-time claim is made and no
+RSS claim is made. The malformed/future Term wildcard and high-byte runtime
+behavior remain untested for the reasons above. No `perf` or CI claim is made.
+
+### Falsifier and current-gate interpretation
+
+The main claim was that a cheaper guard or constant name lengths could retain
+the workload gain while removing the self-compile and compiler-size
+regressions. The falsifiers fired: the workload gain remained, but own-source
+and controlled-input self-compile `Ir` remained above base, and compiler
+`.text` grew for prior and every variant. No output, fixed-point, trap, or
+candidate-specific memcheck divergence was observed in the reported
+base/candidate comparisons. The executing lambda fixture's base leak is
+recorded rather than hidden; it is not evidence of a candidate regression.
+The variant budget ended after the permitted three variants, and no further
+compiler variant was tried. The first acceptance divergence is self-compile
+`Ir`, with V2 compiler `.text` also 6,672 bytes above base.
+
+Under the current gate, `compiler-gate-two-views` (tag
+`tier/compiler-gate-two-views`), own-source self-compile and compiler `.text`
+growth are recorded cost, and controlled-input engine results remain the
+engine view. This record therefore records the own-source and `.text` growth as
+cost and the controlled-input Callgrind results as the engine view. No
+implementation is authorized; T-W3 remains `not met`. V2 has the lowest
+own-source self-compile `Ir` and the smallest compiler `.text` among the three
+variants, and V3 has the lowest controlled-input delta among them. V2 and V3
+are candidates for a later bounded T-W3 tier.
+
 ## Falsifier
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails the controlled-input engine check in its own bounded increment.
 
@@ -845,9 +1189,11 @@ literal-matching attempt. H2 remains open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism. The AST-level
 static-bytes call-site specialization candidate scratch experiment is recorded
 above, was not promoted, and requires refinement before any T-W3 tier. The
-refuted H1 attempt and the refuted K49 reverse-range mechanism do not authorize
-a T-W3 implementation. This record authorizes no implementation and marks no
-target met. No timing threshold or CI timing assertion is added.
+bounded static-bytes refinement scratch experiment is recorded above; V2 and V3
+are candidates for a later bounded T-W3 tier. The refuted H1 attempt and the
+refuted K49 reverse-range mechanism do not authorize a T-W3 implementation.
+This record authorizes no implementation and marks no target met. No timing
+threshold or CI timing assertion is added.
 
 The original H2 candidate test and falsifier wording below is retained as the
 open H2 hypothesis/test; it does not itself authorize an implementation.
