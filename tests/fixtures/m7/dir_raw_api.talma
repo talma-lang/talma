@@ -2,6 +2,7 @@
 ; existing dirOpen/dirNextInto/dirClose, validation sentinels, 100 open/close
 ; cycles, invalid handles, handle exhaustion, and 255-byte names.
 (use "std/dir")
+(use "std/dirraw")
 (use "std/args")
 (use "std/sys")
 (extern "exit" ((code i32)) noreturn)

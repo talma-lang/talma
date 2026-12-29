@@ -3,6 +3,7 @@
 (use "std/plat/env")
 (use "std/plat/stat")
 (use "std/dir")
+(use "std/dirraw")
 (use "std/plat/fallible")
 (use "std/option")
 (use "std/result")
