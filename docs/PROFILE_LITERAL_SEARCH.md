@@ -286,11 +286,8 @@ Scratch probes:
 
 | probe | CLIF result | run result |
 |---|---|---|
-
 | `probe_canary` (27 cases: edge sizes, nonzero entry indices 3 and 5, unaligned `buf = base + 1`, canary bytes at `buf - 1` and `buf + n .. buf + n + 15`, internal exit 3 on canary change) | candidate differs in `fillGo` with 11 `i8x16` occurrences; parent has 0 | parent and candidate exit 0, stdout sha256 `fa038e0b4b4bf7dccb229684038ea919e4282f208f3f6e525cd8d7c55058dad1` for both |
-
 | `probe_fallback_stride` (`C=5`, `K=7`, K44-eligible, vector-ineligible) | byte-identical CLIF, sha256 `29f71186bdfaac47ac89e434311383b55b8ec4559c4a0293b353bf2052c1f24d` | parent and candidate stdout match byte-for-byte; falls back to the existing K44 scalar loop |
-
 | `probe_nonlow` (extra non-low-byte `storeI64` consumer of the masked byte) | byte-identical CLIF, sha256 `5c935e4dab516046977d0d8560e82907a02cddb79f54a5a1b5cf07ae5cc7e396` | parent and candidate stdout match byte-for-byte; K44-ineligible, falls back to the existing T22 scalar emission path |
 
 ### Disassembly, symbols, and sizes
@@ -299,7 +296,6 @@ Parent and candidate `literal_search` object and executable records:
 
 | item | parent | candidate 1 |
 |---|---:|---:|
-
 | `fillGo` object offset | `0x230` | `0x230` |
 | `fillGo` linked address | `0x1360` | `0x1360` |
 | `scanGo` object offset | `0x337` | `0x413` |
@@ -322,7 +318,6 @@ Each row copied one executable to `/tmp/vector-fill-yIdWNb/normalized/workload` 
 
 | workload | size | parent total Ir | candidate total Ir | delta Ir | relative | output sha256 |
 |---|---:|---:|---:|---:|---:|---|
-
 | `literal_search` | 16000000 | 288,464,155 | 197,464,182 | -90,999,973 | -31.546371% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
 | `literal_search` | 64000000 | 1,153,413,380 | 789,413,407 | -363,999,973 | -31.558501% | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` |
 | `literal_search` | 256000000 | 4,613,210,296 | 3,157,210,323 | -1,455,999,973 | -31.561535% | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` |
@@ -336,7 +331,6 @@ The 256,000,000 `literal_search` repeat produced identical totals on each side. 
 
 | size | `fillGo` parent / candidate | `scanGo` parent / candidate | `overlayGo` parent / candidate |
 |---:|---:|---:|---:|
-
 | 16000000 | 96,000,010 / 5,000,037 | 192,273,403 / 192,273,403 | 42,986 / 42,986 |
 | 64000000 | 384,000,010 / 20,000,037 | 769,093,699 / 769,093,699 | 171,884 / 171,884 |
 | 256000000 | 1,536,000,010 / 80,000,037 | 3,076,374,949 / 3,076,374,949 | 687,509 / 687,509 |
@@ -349,26 +343,18 @@ The controlled-input repeat matched exactly on both sides. Every row satisfies e
 
 | measurement | parent total Ir | child total Ir | delta Ir | relative | parent output sha256 | child output sha256 |
 |---|---:|---:|---:|---:|---|---|
-
 | controlled-input self-compile | 3,590,701,964 | 3,590,701,964 | 0 | +0.0000% | `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286` | `0c60a3acf7f1e7c124bba273c672f7bfcf921e881380fb37447aee03bda55286` |
-
 | single M=250 | 86,481,190 | 86,481,190 | 0 | +0.0000% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
-
 | single M=500 | 243,879,517 | 243,879,517 | 0 | +0.0000% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
-
 | single M=1000 | 796,850,121 | 796,850,121 | 0 | +0.0000% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
-
 | modules K=10 per=25 | 79,895,832 | 79,895,832 | 0 | +0.0000% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
-
 | modules K=20 per=25 | 183,457,814 | 183,457,814 | 0 | +0.0000% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
-
 | modules K=40 per=25 | 526,529,363 | 526,529,363 | 0 | +0.0000% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
 
 Recorded cost fields:
 
 | field | parent | child |
 |---|---:|---:|
-
 | compiler `.text` bytes | 330,127 | 335,439 |
 | compiler executable bytes | 460,744 | 466,096 |
 | own-source compiler source bytes | 789,500 | 802,597 |
@@ -396,58 +382,34 @@ Variant identities and symbol records:
 
 | variant | padding symbols (linked) | `fillGo` linked | `scanGo` linked | object `.text` | executable `.text` | hot shift from `c1_base` |
 |---|---|---:|---:|---:|---:|---|
-
 | `parent` | none | `0x1360` | `0x1467` | 3131 | 3371 | none |
-
 | `c1_base` | none | `0x1360` | `0x1543` | 3355 | 3595 | baseline |
-
 | `pad16` | pad160 0x1360 | `0x1370` | `0x1553` | 3371 | 3611 | +16 |
-
 | `pad64` | pad640..pad643 0x1360, 0x136d, 0x137a, 0x1387 | `0x13a0` | `0x1583` | 3419 | 3659 | +64 |
-
 | `pad160` | pad1600..pad1609 0x1360, 0x136d, 0x137a, 0x1387, 0x1394, 0x13a1, 0x13b1, 0x13c1, 0x13d1, 0x13e1 | `0x1400` | `0x15e3` | 3515 | 3755 | +160 |
-
 | `pad_parent_scan` | padZ 0x1360; matchAt 0x13d6; order permutation | `0x1550` | `0x1467` | 3475 | 3715 | scanGo at parent address |
 
 Wall medians and full trials (seconds):
 
 | size | variant | timed trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---:|---|---|---:|---:|---:|---:|
-
 | 16,000,000 | `parent` | 0.016058, 0.015980, 0.015956, 0.015947, 0.015829, 0.015919, 0.015987, 0.015874, 0.015887 | 0.015829 | 0.015947 | 0.016058 | 4.212e-09 |
-
 | 16,000,000 | `c1_base` | 0.007837, 0.007864, 0.007828, 0.007809, 0.007761, 0.007767, 0.007770, 0.007862, 0.007711 | 0.007711 | 0.007809 | 0.007864 | 2.400e-09 |
-
 | 16,000,000 | `pad16` | 0.015994, 0.015919, 0.015899, 0.015851, 0.015888, 0.015878, 0.015879, 0.015897, 0.015909 | 0.015851 | 0.015897 | 0.015994 | 1.415e-09 |
-
 | 16,000,000 | `pad64` | 0.007844, 0.007828, 0.007845, 0.007811, 0.007753, 0.007735, 0.007844, 0.007734, 0.007817 | 0.007734 | 0.007817 | 0.007845 | 1.985e-09 |
-
 | 16,000,000 | `pad160` | 0.015961, 0.015911, 0.015886, 0.015814, 0.015759, 0.015772, 0.015776, 0.015838, 0.015767 | 0.015759 | 0.015814 | 0.015961 | 4.716e-09 |
-
 | 16,000,000 | `pad_parent_scan` | 0.015749, 0.015854, 0.015768, 0.015897, 0.015914, 0.015929, 0.016074, 0.016040, 0.015930 | 0.015749 | 0.015914 | 0.016074 | 1.043e-08 |
-
 | 64,000,000 | `parent` | 0.065061, 0.064671, 0.064599, 0.064720, 0.064684, 0.064433, 0.064726, 0.064749, 0.064539 | 0.064433 | 0.064684 | 0.065061 | 2.675e-08 |
-
 | 64,000,000 | `c1_base` | 0.032251, 0.032003, 0.032036, 0.032009, 0.032224, 0.032142, 0.032102, 0.032121, 0.032092 | 0.032003 | 0.032102 | 0.032251 | 6.836e-09 |
-
 | 64,000,000 | `pad16` | 0.031996, 0.032110, 0.032137, 0.032045, 0.032105, 0.032055, 0.032102, 0.032014, 0.031975 | 0.031975 | 0.032055 | 0.032137 | 2.878e-09 |
-
 | 64,000,000 | `pad64` | 0.032082, 0.032154, 0.032047, 0.032102, 0.032049, 0.032133, 0.032107, 0.032107, 0.031973 | 0.031973 | 0.032102 | 0.032154 | 2.622e-09 |
-
 | 64,000,000 | `pad160` | 0.064300, 0.064464, 0.032259, 0.064620, 0.065071, 0.064678, 0.032581, 0.031975, 0.064074 | 0.031975 | 0.064300 | 0.065071 | 2.314e-04 |
-
 | 64,000,000 | `pad_parent_scan` | 0.031960, 0.032019, 0.031971, 0.031995, 0.032093, 0.032188, 0.032031, 0.032007, 0.031950 | 0.031950 | 0.032007 | 0.032188 | 5.027e-09 |
-
 | 256,000,000 | `parent` | 0.164568, 0.164693, 0.214694, 0.164339, 0.164311, 0.164552, 0.164631, 0.164485, 0.164769 | 0.164311 | 0.164568 | 0.214694 | 2.484e-04 |
-
 | 256,000,000 | `c1_base` | 0.114597, 0.114590, 0.114564, 0.114661, 0.114960, 0.114428, 0.114563, 0.114844, 0.114529 | 0.114428 | 0.114590 | 0.114960 | 2.419e-08 |
-
 | 256,000,000 | `pad16` | 0.164823, 0.164803, 0.164900, 0.165078, 0.164844, 0.164388, 0.164951, 0.165380, 0.164880 | 0.164388 | 0.164880 | 0.165380 | 6.060e-08 |
-
 | 256,000,000 | `pad64` | 0.114594, 0.114620, 0.114724, 0.114980, 0.115071, 0.114725, 0.114642, 0.114721, 0.115140 | 0.114594 | 0.114724 | 0.115140 | 3.765e-08 |
-
 | 256,000,000 | `pad160` | 0.165331, 0.164860, 0.164746, 0.165108, 0.165144, 0.164848, 0.165127, 0.164908, 0.165080 | 0.164746 | 0.165080 | 0.165331 | 3.085e-08 |
-
 | 256,000,000 | `pad_parent_scan` | 0.165195, 0.165027, 0.164873, 0.164822, 0.164810, 0.165071, 0.164875, 0.164920, 0.164857 | 0.164810 | 0.164875 | 0.165195 | 1.517e-08 |
 
 At 16,000,000 bytes, `c1_base` and `pad64` median `0.007809`/`0.007817` against parent `0.015947`. At that size `pad16`, `pad160`, and `pad_parent_scan` median `0.015897`, `0.015814`, and `0.015914`.
