@@ -100,6 +100,42 @@ The first functional slice is increment 2. It is not implemented in increment
 - The first slice has no per-directory aggregation, sorting, or error-reporting
   mode. Those wait until the first slice passes parity.
 
+## Increment 3 per-directory listing contract
+
+- Summary mode `tadu <root>` is unchanged from increment 2: exactly one root
+  argument, stdout `<apparent_bytes>\t<root>\n`, exit 0, and empty stderr. Any
+  failure exits 1 with empty stdout and empty stderr.
+- Listing mode `tadu -d <root>` takes exactly two arguments after the program
+  (`-d` and a root without a trailing slash). It performs a single-threaded
+  recursive walk over generated trees. Stdout has one line per directory,
+  including the root, formatted `<subtree_bytes>\t<path>\n`. `<subtree_bytes>`
+  is the sum of `st_size` over regular files recursively below that directory;
+  directory entry sizes are excluded. `<path>` is the root argument bytes as
+  given for the root and root + `/` + relative components for descendants.
+  Lines are sorted ascending by full path bytes using unsigned byte order
+  (`LC_ALL=C` bytewise). Stderr is empty and the exit status is 0.
+- GNU `du` parity for `-d` is exact byte equality against
+  `du -b -- <root> | LC_ALL=C sort -t $'\t' -k2,2` on generated trees. Summary
+  parity remains `du -sb -- <root>`.
+- The Rust peer `peers/tadu.rs` supports both summary and `-d` with the same
+  stdout, stderr, and exit contracts. It is compiled with `rustc -O` using
+  Rust `1.99.1` (`RUSTUP_TOOLCHAIN=1.99.1`).
+- Error reporting: in `-d` mode an invocation error (missing or extra operand)
+  writes empty stdout and exactly `tadu: usage\n` to stderr and exits 1. Any
+  walk, input, IO, path, or depth error detected before output writes empty
+  stdout and exactly `tadu: walk error <root>\n` to stderr and exits 1.
+  Summary mode retains its empty-stderr failure contract. GNU `du` is compared
+  on success trees; `tadu` and the Rust peer must match the error contract on
+  error fixtures.
+- Limits: path length limit 4095 bytes and depth guard 16 as in increment 2.
+  Exceeding either is a walk error. Output may use `Buffer`; allocated arrays
+  and buffers are freed on success and failure to keep live counts visible.
+- Allocation finding: the `dir_scan` allocation-free label stays falsified and
+  recorded; it is not relabeled. `dir_agg` uses existing allocating collections
+  where needed; interposer counts are recorded for child and parent where
+  measured, and a nonzero count is recorded, not hidden. No timing threshold
+  or CI timing assertion applies to the `dir_agg` record.
+
 ## Peers and parity protocol
 
 `tadu` and its peers are measured on the same host and in the same session.
