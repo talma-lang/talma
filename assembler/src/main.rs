@@ -38,6 +38,8 @@ use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use target_lexicon::Triple;
 
+mod inline_pass;
+
 const USAGE: &str = "usage: talma_assembler [--target <id>] <input.clif> <output.o>";
 
 /// Calling convention for Talma-internal functions. Talma `defn`s use this
@@ -183,6 +185,27 @@ fn run() -> Result<()> {
                 local_function_names.len()
             ),
         });
+    }
+
+    let extern_func_count = directives
+        .iter()
+        .filter(|d| matches!(d, Directive::ExternFunc { .. }))
+        .count();
+    let (parsed, inline_stats) =
+        inline_pass::inline_one_caller(parsed, extern_func_count).map_err(|reason| {
+            AssemblerError::Cranelift { stage: "inline_one_caller", reason }
+        })?;
+    if env::var_os("TALMA_ASM_INLINE_STATS").is_some() {
+        eprintln!(
+            "inline-pass input={} functions={} eligible_callees={} inlined_call_sites={} preserved_export_roots={} dce_removed_functions={} dce_removed_data={}",
+            input_path.display(),
+            inline_stats.functions,
+            inline_stats.eligible_callees,
+            inline_stats.inlined_call_sites,
+            inline_stats.preserved_export_roots,
+            inline_stats.dce_removed_functions,
+            inline_stats.dce_removed_data,
+        );
     }
 
     let local_func_ids =
@@ -629,9 +652,10 @@ fn build_flags() -> Result<Flags> {
     // pipeline (GVN, load/store elimination, alias analysis, better regalloc).
     // Measured ~2x on the RC churn benchmark (10s -> ~4.8s), free, and the
     // self-host fixed point holds under it. See talma_tier17/BENCHMARK_BASELINE.md.
-    // (An emit-time inliner over Cranelift's Context::inline was prototyped and
-    // reverted: the general case miscompiles on symbol/call-carrying bodies, and
-    // the sound constant-leaf subset showed no measurable win over opt=speed.)
+    // The conservative one-caller CLIF inliner runs before module declaration
+    // and keeps every out-of-line function and symbol. Set
+    // TALMA_ASM_INLINE_STATS to print its per-input counts to stderr; it is off
+    // by default so normal assembly stays silent.
     //
     // TALMA_ASM_OPT_LEVEL is the measurement override (default "speed"), with
     // accepted values "none", "speed", and "speed_and_size". It is an env knob,

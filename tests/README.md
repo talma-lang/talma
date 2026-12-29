@@ -26,9 +26,11 @@ current compiler and runs these sections:
   changed-workload ordering. Output parity covers the fixed probe and all five
   workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers. The
   static-bytes arms check `json_filter` specialization marker counts (parent
-  0/0, child 7/7), child-emitted CLIF byte identity for the other four
-  workloads, and `check_static_bytes_fixtures` for specialized, fallback,
-  external-link, lambda, and trap fixtures under `tests/fixtures/tw3/`.
+  0/0, child 7/7 when the parent predates static-bytes; parent/child CLIF is
+  byte-identical with 7/7 markers when the parent already has static-bytes),
+  child-emitted CLIF byte identity for the other four workloads, and
+  `check_static_bytes_fixtures` for specialized, fallback, external-link,
+  lambda, and trap fixtures under `tests/fixtures/tw3/`.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind

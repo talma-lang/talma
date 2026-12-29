@@ -534,12 +534,20 @@ def check_output_parity(
         parent_markers = clif_markers(clifs["parent"])
         child_markers = clif_markers(clifs["child"])
         if name == "json_filter":
-            if parent_markers != (0, 0) or child_markers != (7, 7):
-                raise ParentError(
-                    "json_filter specialization markers mismatch: "
-                    f"parent={parent_markers} child={child_markers}"
-                )
-            print("parent static-bytes workload json_filter: parent markers=0/0 child markers=7/7")
+            if clifs["parent"].read_bytes() == clifs["child"].read_bytes():
+                if parent_markers != (7, 7) or child_markers != (7, 7):
+                    raise ParentError(
+                        "json_filter specialization markers mismatch: "
+                        f"parent={parent_markers} child={child_markers}"
+                    )
+                print("parent static-bytes workload json_filter: parent/child CLIF byte-identical markers=7/7")
+            else:
+                if parent_markers != (0, 0) or child_markers != (7, 7):
+                    raise ParentError(
+                        "json_filter specialization markers mismatch: "
+                        f"parent={parent_markers} child={child_markers}"
+                    )
+                print("parent static-bytes workload json_filter: parent markers=0/0 child markers=7/7")
         else:
             if parent_markers != (0, 0) or child_markers != (0, 0):
                 raise ParentError(
@@ -641,26 +649,34 @@ def check_static_bytes_fixtures(
     for name in specialized:
         parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
         assert parent_bin is not None and child_bin is not None
-        markers(parent_clif, (0, 0), f"{name} parent")
-        markers(child_clif, (1, 1), f"{name} child")
         if parent_clif.read_bytes() == child_clif.read_bytes():
-            raise ParentError(f"{name}: child CLIF did not differ from parent")
+            markers(parent_clif, (1, 1), f"{name} parent")
+            markers(child_clif, (1, 1), f"{name} child")
+            detail = "CLIF equal"
+        else:
+            markers(parent_clif, (0, 0), f"{name} parent")
+            markers(child_clif, (1, 1), f"{name} child")
+            detail = "CLIF differs"
         parent_run = run_command([str(parent_bin)])
         child_run = run_command([str(child_bin)])
         require_same_output(parent_run, child_run, name)
-        print(f"parent static-bytes fixture {name}: markers=1/1, CLIF differs, output parity sha256={digest(child_run.stdout)}")
+        print(f"parent static-bytes fixture {name}: markers=1/1, {detail}, output parity sha256={digest(child_run.stdout)}")
         positive()
 
     parent_clif, parent_bin, child_clif, child_bin = compile_pair("tw3_fixture", "tw3_fixture")
     assert parent_bin is not None and child_bin is not None
-    markers(parent_clif, (0, 0), "tw3_fixture parent")
-    markers(child_clif, (0, 1), "tw3_fixture child")
     if parent_clif.read_bytes() == child_clif.read_bytes():
-        raise ParentError("tw3_fixture: child CLIF did not differ from parent")
+        markers(parent_clif, (0, 1), "tw3_fixture parent")
+        markers(child_clif, (0, 1), "tw3_fixture child")
+        detail = "CLIF equal"
+    else:
+        markers(parent_clif, (0, 0), "tw3_fixture parent")
+        markers(child_clif, (0, 1), "tw3_fixture child")
+        detail = "CLIF differs"
     parent_run = run_command([str(parent_bin)])
     child_run = run_command([str(child_bin)])
     require_same_output(parent_run, child_run, "tw3_fixture")
-    print(f"parent static-bytes fixture tw3_fixture: markers=0/1, CLIF differs, output parity sha256={digest(child_run.stdout)}")
+    print(f"parent static-bytes fixture tw3_fixture: markers=0/1, {detail}, output parity sha256={digest(child_run.stdout)}")
     positive()
 
     pure_fallback = (
@@ -706,15 +722,21 @@ def check_static_bytes_fixtures(
     for name, expected in (("tw3_trap_app", (1, 0)), ("tw3_trap_expect", (0, 1))):
         parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
         assert parent_bin is not None and child_bin is not None
-        markers(parent_clif, (0, 0), f"{name} parent")
-        markers(child_clif, expected, f"{name} child")
+        if parent_clif.read_bytes() == child_clif.read_bytes():
+            markers(parent_clif, expected, f"{name} parent")
+            markers(child_clif, expected, f"{name} child")
+            detail = "CLIF equal"
+        else:
+            markers(parent_clif, (0, 0), f"{name} parent")
+            markers(child_clif, expected, f"{name} child")
+            detail = "CLIF differs"
         parent_run = run_command([str(parent_bin)])
         child_run = run_command([str(child_bin)])
         if parent_run.returncode not in (-11, 139) or child_run.returncode not in (-11, 139):
             raise ParentError(
                 f"{name}: trap return codes parent={parent_run.returncode} child={child_run.returncode} (expected 139/-11)"
             )
-        print(f"parent static-bytes fixture {name}: markers={expected[0]}/{expected[1]}, rc=139 parent and child")
+        print(f"parent static-bytes fixture {name}: markers={expected[0]}/{expected[1]}, {detail}, rc=139 parent and child")
         positive()
 
 
