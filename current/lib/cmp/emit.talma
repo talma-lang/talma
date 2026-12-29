@@ -1265,6 +1265,51 @@
         (let cw2 (cwiStoreOff cw1 (addrOf clStoreI8Sp) byte destV j)
           (staticAppConstGo cw2 bp destV atV mergeB (iadd j 1) L)))))
 
+; Pack literal payloads of four or more bytes into exact-width little-endian
+; stores: 8-byte i64 words, then a 4-byte i32 word, then i8 bytes. Shorter
+; payloads keep the existing byte path so the tw3 fixtures emit unchanged CLIF.
+(defn staticAppByte ((bp i64) (j i64)) i64
+  (iand (loadI8 (iadd bp j)) 255))
+
+(defn staticAppWord32 ((bp i64) (j i64)) i64
+  (ior (staticAppByte bp j)
+    (ior (ishl (staticAppByte bp (iadd j 1)) 8)
+      (ior (ishl (staticAppByte bp (iadd j 2)) 16)
+           (ishl (staticAppByte bp (iadd j 3)) 24)))))
+
+(defn staticAppWord64 ((bp i64) (j i64)) i64
+  (ior (staticAppWord32 bp j)
+       (ishl (staticAppWord32 bp (iadd j 4)) 32)))
+
+(defn staticAppStore64 ((cw i64) (bp i64) (destV i64) (j i64)) i64
+  (let (cw1 v) (cwiIconst cw (staticAppWord64 bp j))
+    (cwiStoreOff cw1 (addrOf clStoreI64Sp) v destV j)))
+
+(defn staticAppStore32 ((cw i64) (bp i64) (destV i64) (j i64)) i64
+  (let (cw1 v) (cwiIconst cw (staticAppWord32 bp j))
+    (let (cw2 v32) (cwiIreduce cw1 (addrOf clI32Name) v)
+      (cwiStoreOff cw2 (addrOf clStoreI32Sp) v32 destV j))))
+
+(defn staticAppStore8 ((cw i64) (bp i64) (destV i64) (j i64)) i64
+  (let (cw1 v) (cwiIconst cw (staticAppByte bp j))
+    (let (cw2 v8) (cwiIreduce cw1 (addrOf clI8Name) v)
+      (cwiStoreOff cw2 (addrOf clStoreI8Sp) v8 destV j))))
+
+(defn staticAppConstPacked ((cw i64) (bp i64) (destV i64) (atV i64)
+                            (mergeB i64) (j i64) (L i64)) i64
+  (let rem (isub L j)
+    (if (icmpGe rem 8)
+        (staticAppConstPacked (staticAppStore64 cw bp destV j) bp destV atV
+          mergeB (iadd j 8) L)
+      (if (icmpGe rem 4)
+          (staticAppConstPacked (staticAppStore32 cw bp destV j) bp destV atV
+            mergeB (iadd j 4) L)
+        (if (icmpEq rem 0)
+            (let (cw1 rv) (staticAddConst cw atV L)
+              (cwcJumpArg cw1 mergeB rv))
+            (staticAppConstPacked (staticAppStore8 cw bp destV j) bp destV atV
+              mergeB (iadd j 1) L))))))
+
 (defn staticEmitApp ((cw i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
   (let L (getField spec 2)
     (let bp (dataEntryBp (getField spec 1))
@@ -1272,7 +1317,11 @@
         (let atV (loadI64 (iadd vids 8))
           (let (cw1 mergeB) (allocBlocks cw 1)
             (let (cw2 destV) (cwiBinop cw1 (addrOf clIaddSp) pV atV)
-              (let cw3 (staticAppConstGo cw2 bp destV atV (listGet mergeB 0) 0 L)
+              (let cw3 (if (icmpGe L 4)
+                           (staticAppConstPacked cw2 bp destV atV
+                             (listGet mergeB 0) 0 L)
+                           (staticAppConstGo cw2 bp destV atV
+                             (listGet mergeB 0) 0 L))
                 (staticEmitMerge cw3 (listGet mergeB 0))))))))))
 
 (defn staticExpectFail ((cw i64) (failB i64) (mergeB i64)) i64

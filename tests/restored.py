@@ -1845,6 +1845,119 @@ def suite_tvec() -> None:
     print(f"restored tvec-fault-nonlow: rejected ({detail})")
 
 
+def require_packed_app_clif(clif: Path, label: str, markers: int = 1) -> None:
+    text = clif.read_text(encoding="utf-8")
+    require(clif_marker_count(clif, "; tw3-static-app") == markers,
+            f"{label}: expected {markers} static-app markers")
+    match = re.search(r"function %main\b.*?\n\}", text, re.S)
+    require(match is not None, f"{label}: missing main function")
+    main_text = match.group(0)
+    require("store.i64 " in main_text, f"{label}: missing packed store.i64")
+    require("store.i32 " in main_text, f"{label}: missing packed store.i32")
+
+
+def require_short_app_clif(clif: Path, label: str) -> None:
+    text = clif.read_text(encoding="utf-8")
+    require(clif_marker_count(clif, "; tw3-static-app") == 1,
+            f"{label}: missing single static-app marker")
+    match = re.search(r"function %main\b.*?\n\}", text, re.S)
+    require(match is not None, f"{label}: missing main function")
+    main_text = match.group(0)
+    require("store.i64 " not in main_text, f"{label}: unexpected packed store.i64")
+    require("store.i32 " not in main_text, f"{label}: unexpected packed store.i32")
+
+
+def suite_h2() -> None:
+    expected = b"abcdefghijklm"
+    clif, binary = compile_fixture("h2-append-pack/app_pack.talma", "h2-app-pack")
+    assert binary is not None
+    require_packed_app_clif(clif, "h2-app-pack")
+    proc = run_command([str(binary)])
+    require(proc.returncode == 0 and proc.stdout == expected,
+            f"h2-app-pack: rc={proc.returncode} stdout={proc.stdout!r}")
+    positive("h2-app-pack")
+
+    bounds = bytearray(b"." * 256)
+    for offset, payload in (
+        (3, b"wxyz"),
+        (9, b"klmno"),
+        (17, b"123456"),
+        (25, b"abcdefg"),
+        (34, b"ABCDEFGH"),
+        (44, b"123456789"),
+        (55, b"qrstuvwxyz0"),
+        (70, b"abcdefghijkl"),
+        (85, b"ABCDEFGHIJKLM"),
+        (101, b"0123456789abcdef"),
+        (120, b"ABCDEFGHIJKLMNOPQ"),
+    ):
+        bounds[offset:offset + len(payload)] = payload
+    bounds_clif, bounds_bin = compile_fixture(
+        "h2-append-pack/app_pack_bounds.talma", "h2-app-pack-bounds"
+    )
+    assert bounds_bin is not None
+    require_packed_app_clif(bounds_clif, "h2-app-pack-bounds", 11)
+    bounds_proc = run_command([str(bounds_bin)])
+    require(bounds_proc.returncode == 0 and bounds_proc.stdout == bytes(bounds),
+            f"h2-app-pack-bounds: rc={bounds_proc.returncode} bytes={len(bounds_proc.stdout)}")
+    positive("h2-app-pack-bounds")
+
+    short_clif, short_bin = compile_fixture(
+        "h2-append-pack/app_pack_short.talma", "h2-app-pack-short"
+    )
+    assert short_bin is not None
+    require_short_app_clif(short_clif, "h2-app-pack-short")
+    short_proc = run_command([str(short_bin)])
+    require(short_proc.returncode == 0 and short_proc.stdout == b"abc",
+            f"h2-app-pack-short: rc={short_proc.returncode} stdout={short_proc.stdout!r}")
+    positive("h2-app-pack-short")
+
+    byte_order_compiler = fault_compiler_edits(
+        [("lib/cmp/emit.talma",
+          "(ior (ishl (staticAppByte bp (iadd j 1)) 8)",
+          "(ior (ishl (staticAppByte bp (iadd j 1)) 16)")],
+        "h2-pack-byte-order",
+    )
+    try:
+        _, mutant_bin = compile_fixture(
+            "h2-append-pack/app_pack.talma", "h2-pack-byte-order-run",
+            compiler=byte_order_compiler,
+        )
+        assert mutant_bin is not None
+        mutant_proc = run_command([str(mutant_bin)])
+        rejected = mutant_proc.returncode != 0 or mutant_proc.stdout != expected
+        detail = f"rc={mutant_proc.returncode} stdout={mutant_proc.stdout!r}"
+    except BehaviorError:
+        rejected = True
+        detail = "compile/assemble rejected"
+    require(rejected, "h2-pack-byte-order: mutant was accepted")
+    fault("h2-pack-byte-order")
+    print(f"restored h2-pack-byte-order: rejected ({detail})")
+
+    fallback_compiler = fault_compiler_edits(
+        [("lib/cmp/emit.talma", "(if (icmpGe L 4)", "(if (icmpGe L 40)")],
+        "h2-pack-threshold",
+    )
+    fallback_clif, fallback_bin = compile_fixture(
+        "h2-append-pack/app_pack.talma", "h2-pack-threshold-run",
+        compiler=fallback_compiler,
+    )
+    assert fallback_bin is not None
+    fallback_proc = run_command([str(fallback_bin)])
+    require(fallback_proc.returncode == 0 and fallback_proc.stdout == expected,
+            "h2-pack-threshold: fallback output mismatch")
+    rejected = False
+    detail = ""
+    try:
+        require_packed_app_clif(fallback_clif, "h2-pack-threshold")
+    except RestoredError as exc:
+        rejected = True
+        detail = str(exc)
+    require(rejected, "h2-pack-threshold: fallback was accepted as packed")
+    fault("h2-pack-threshold")
+    print(f"restored h2-pack-threshold: rejected ({detail})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -1852,7 +1965,7 @@ SUITES = (
     ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
-    ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec),
+    ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
 )
 
 

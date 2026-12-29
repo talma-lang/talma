@@ -496,6 +496,39 @@ def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) 
         raise ParentError("literal_search child CLIF is missing canonical C=37 lane constants")
 
 
+JSON_FILTER_MARKERS = (7, 7)
+
+
+def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
+    """Accept equal 7/7 json_filter CLIF, a differing 7/7 pair, or the legacy
+    pre-static-bytes 0/0 parent against a 7/7 child."""
+    parent_text = parent_bytes.decode("utf-8")
+    child_text = child_bytes.decode("utf-8")
+    parent_markers = (
+        parent_text.count("; tw3-static-app"),
+        parent_text.count("; tw3-static-expect"),
+    )
+    child_markers = (
+        child_text.count("; tw3-static-app"),
+        child_text.count("; tw3-static-expect"),
+    )
+    if parent_bytes == child_bytes:
+        if parent_markers != JSON_FILTER_MARKERS or child_markers != JSON_FILTER_MARKERS:
+            raise ParentError(
+                "json_filter identical CLIF markers mismatch: "
+                f"parent={parent_markers} child={child_markers} expected={JSON_FILTER_MARKERS}"
+            )
+        return "identical"
+    if parent_markers == JSON_FILTER_MARKERS and child_markers == JSON_FILTER_MARKERS:
+        return "static-packed"
+    if parent_markers == (0, 0) and child_markers == JSON_FILTER_MARKERS:
+        return "static-bytes"
+    raise ParentError(
+        "json_filter CLIF markers mismatch: "
+        f"parent={parent_markers} child={child_markers}"
+    )
+
+
 DIR_WALK_OLD_MARKERS = (
     b"%opendir",
     b"%readdir",
@@ -620,6 +653,7 @@ def check_output_parity(
     literal_reference_run = None
     vector_faults = 0
     dir_walk_faults = 0
+    json_filter_faults = 0
     for name, sizes in WORKLOAD_SIZES.items():
         binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
@@ -628,20 +662,48 @@ def check_output_parity(
         parent_markers = clif_markers(clifs["parent"])
         child_markers = clif_markers(clifs["child"])
         if name == "json_filter":
-            if clifs["parent"].read_bytes() == clifs["child"].read_bytes():
-                if parent_markers != (7, 7) or child_markers != (7, 7):
-                    raise ParentError(
-                        "json_filter specialization markers mismatch: "
-                        f"parent={parent_markers} child={child_markers}"
-                    )
-                print("parent static-bytes workload json_filter: parent/child CLIF byte-identical markers=7/7")
-            else:
-                if parent_markers != (0, 0) or child_markers != (7, 7):
-                    raise ParentError(
-                        "json_filter specialization markers mismatch: "
-                        f"parent={parent_markers} child={child_markers}"
-                    )
-                print("parent static-bytes workload json_filter: parent markers=0/0 child markers=7/7")
+            parent_bytes = clifs["parent"].read_bytes()
+            child_bytes = clifs["child"].read_bytes()
+            state = require_json_filter_clif(parent_bytes, child_bytes)
+            print(
+                "parent static-bytes workload json_filter: CLIF "
+                f"{state} markers={JSON_FILTER_MARKERS[0]}/{JSON_FILTER_MARKERS[1]}"
+            )
+            positive()
+            try:
+                require_json_filter_clif(child_bytes, child_bytes)
+            except ParentError as exc:
+                raise ParentError(f"json_filter equal 7/7 CLIF was rejected: {exc}")
+            print("parent static-bytes workload json_filter: equal 7/7 markers accepted")
+            positive()
+            legacy_parent = (
+                parent_bytes
+                .replace(b"; tw3-static-app", b"; tw3-static-apX")
+                .replace(b"; tw3-static-expect", b"; tw3-static-expecX")
+            )
+            if require_json_filter_clif(legacy_parent, child_bytes) != "static-bytes":
+                raise ParentError("json_filter legacy 0/0-to-7/7 CLIF was not classified")
+            print("parent static-bytes workload json_filter: legacy 0/0 parent to 7/7 child accepted")
+            positive()
+            child_bad_app = child_bytes.replace(b"; tw3-static-app", b"; tw3-static-apX", 1)
+            parent_bad_app = parent_bytes.replace(b"; tw3-static-app", b"; tw3-static-apX", 1)
+            child_bad_expect = child_bytes.replace(b"; tw3-static-expect", b"; tw3-static-expecX", 1)
+            parent_bad_expect = parent_bytes.replace(b"; tw3-static-expect", b"; tw3-static-expecX", 1)
+            for label, parent_arg, child_arg in (
+                ("child app marker count", parent_bytes, child_bad_app),
+                ("parent app marker count", parent_bad_app, child_bytes),
+                ("child expect marker count", parent_bytes, child_bad_expect),
+                ("parent expect marker count", parent_bad_expect, child_bytes),
+                ("legacy 0/0 parent with wrong child expect", legacy_parent, child_bad_expect),
+                ("equal pair with wrong child markers", child_bad_app, child_bad_app),
+            ):
+                try:
+                    require_json_filter_clif(parent_arg, child_arg)
+                except ParentError as exc:
+                    print(f"parent static-bytes json_filter CLIF fault: {label} rejected: {exc}")
+                    json_filter_faults += 1
+                else:
+                    raise ParentError(f"json_filter CLIF fault was accepted: {label}")
         else:
             if parent_markers != (0, 0) or child_markers != (0, 0):
                 raise ParentError(
@@ -711,7 +773,7 @@ def check_output_parity(
                 for label, parent_arg, child_arg in (
                     ("missing raw marker", parent_bytes, missing_raw_child),
                     ("parent carrying raw marker", child_bytes + b"\n", child_bytes),
-                    ("equal pair lacking raw markers", parent_bytes, parent_bytes),
+                    ("equal pair lacking raw markers", missing_raw_child, missing_raw_child),
                 ):
                     try:
                         require_dir_walk_raw_clif(parent_arg, child_arg)
@@ -781,7 +843,7 @@ def check_output_parity(
     else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
-    return 1 + vector_faults + dir_walk_faults
+    return 1 + vector_faults + dir_walk_faults + json_filter_faults
 
 
 def check_static_bytes_fixtures(

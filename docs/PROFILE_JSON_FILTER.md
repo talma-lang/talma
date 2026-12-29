@@ -3,54 +3,228 @@
 ## Summary
 
 - Current profile input: `origin/main` commit
-  `9a015f53a73a577b1eb0c5164181452188e8475d`; tag `tier/dirraw-fast-dirwalk`
-  resolves to the same commit. The seed is `current/frozen.clif`, 1,594,736
-  bytes, sha256
-  `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`. The fresh
-  Callgrind runs record total `Ir` of 110,292,725 at 100000, 452,457,059 at
-  400000, and 1,837,314,248 at 1600000.
-- At size 1600000, Callgrind attributes 50.347531% of `Ir` (925,042,352) to
-  generation and 49.644480% (912,125,096) to parse/filter, with 0.007990%
-  (146,800) other. This is an approximately 50/50 instruction split under
-  Callgrind, not a wall-clock phase attribution.
-- Fresh 1600000 symbol shares are `digGo` 19.51%, `jNumGo` 19.32%, `jRec`
-  19.26%, `appNum` 12.88%, `genGo` 11.06%, `jStrGo` 9.49%, `revRange` 6.90%,
-  and `jArrayGo` 1.57%. The fresh annotations have no executed symbol rows for
-  `jExpect`, `appStr`, `jHex4`, or `jb`; those rows are absent and are treated
-  as zero counted `Ir` for the grouping.
+  `cc1ab1d8491120b23dfbc2a2b757205601683728` (PR #92 squash merge); parent
+  tag `tier/dirraw-fast-dirwalk` resolves to commit
+  `9a015f53a73a577b1eb0c5164181452188e8475d`. The child seed is
+  `current/frozen.clif`, 1,600,373 bytes, sha256
+  `475c331ccd108d14c0923e8abb2f0137ebdfcf2e1e6ba6e15f612ff6ee69b5f3`; the
+  parent seed is 1,594,736 bytes, sha256
+  `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`. The
+  deterministic two-run child Callgrind totals are 107,292,706 `Ir` at
+  100000, 440,457,040 `Ir` at 400000, and 1,789,314,229 `Ir` at 1600000.
+- At size 1600000, child Callgrind attributes 49.015558% of `Ir`
+  (877,042,352) to generation and 50.976239% (912,125,096) to parse/filter,
+  with 0.008203% (146,781) other. This is an instruction split under
+  Callgrind, not a wall-clock phase attribution. Parent generation was
+  925,042,352 `Ir` and parent total was 1,837,314,229 `Ir` at the same
+  normalized pathname.
+- Child 1600000 symbol shares are `digGo` 20.03% (358,482,324), `jNumGo`
+  19.84% (355,032,285), `jRec` 19.78% (353,892,800), `appNum` 13.22%
+  (236,590,905), `jStrGo` 9.75% (174,400,000), `genGo` 8.67% (155,200,017),
+  `revRange` 7.08% (126,769,106), and `jArrayGo` 1.61% (28,800,011). `genGo`
+  drops from parent 203,200,017 `Ir` (-48,000,000, -23.6220%). The
+  annotations have no executed symbol rows for `jExpect`, `appStr`, `jHex4`,
+  or `jb`; those rows are absent and count as zero `Ir` for the grouping.
 - H1: literal expectation matching in `jExpect`/`jRec` is a parse/filter cost
-  driver. H2: digit and append helpers in `digGo`/`appNum`/`revRange` are a
-  generation cost driver. Current status: H1 is closed as tested for K47; H2
-  remains open/unproven for the residual digit/append path
-  `digGo`/`appNum`/`revRange` after the historical K49 `revRange` mechanism
-  refutation. The boolean-fold experiment remains refuted. At 1600000 the
-  fresh profile places 721,842,335 `Ir` (39.287908% of total `Ir`, 78.033436%
-  of generation-group `Ir`) in `digGo`, `appNum`, and `revRange`; this is the
-  next bounded H2 scoping input. The profile authorizes no implementation and
-  makes no fix, performance-improvement, or wall-time claim.
+  driver. H1 remains closed as tested for K47. H2: digit and append helpers in
+  `digGo`/`appNum`/`revRange` are a generation cost driver. H2 remains
+  open/unproven for the residual digit subset `digGo`/`appNum`/`revRange`
+  after the historical K49 `revRange` mechanism refutation and the
+  h2-append-pack quotient-sharing refutation. At 1600000 that residual subset
+  is 721,842,335 `Ir` (40.341843% of total `Ir`, 82.304159% of generation
+  `Ir`) and is unchanged between parent and child. The h2-append-pack change
+  packs static-app literal payloads in `genGo`, reducing generation `Ir` by
+  48,000,000 at 1600000; the boolean-fold experiment remains refuted.
+- The h2-append-pack compiler and workload records in `BENCHMARKS.md` pass:
+  seven deterministic compiler engine rows have delta 0 within the +0.10%
+  allowance, fixed point holds, and all five workloads pass five-way output
+  parity. At 1600000 `json_filter` records Talma median 0.073261 s, T/C-O2
+  1.03x, and T/Rust 1.45x.
 - T-W3 remains `not met`. No target is marked met by this profile record.
 - Falsifier: any output-parity mismatch, unreadable or incomplete Callgrind
   annotation, missing `PROGRAM TOTALS`, nonzero Callgrind or annotation exit,
   seed or tag identity mismatch, or a recorded share not derived from the
-  fresh annotation falsifies the current profile claim. A later hotspot claim
-  also fails if a bounded change does not reduce matched medians, fails output
-  parity, or fails the deterministic Callgrind `Ir` engine check.
-- Historical record: the prior profile from `origin/main`
-  `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb` with seed `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641`
-  is preserved below under `Historical` headings. Its wall ratios, old
+  fresh annotation falsifies the current profile claim. The genGo reduction
+  claim is refuted if two-run repeats differ, `genGo` or total `Ir` does not
+  decrease at 1600000, output parity fails, fixed point fails, or any compiler
+  engine row exceeds the +0.10% allowance. The measurement is Callgrind guest
+  `Ir` at one normalized pathname, not wall time or cache behavior.
+- Historical records: the previous `dirraw-fast-dirwalk` profile from
+  `origin/main` `9a015f53a73a577b1eb0c5164181452188e8475d` with seed
+  `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192` and the
+  older profile from `fa655d084f58f4421fdac6bfc1a391a75c9bb8eb` with seed
+  `e5a6c6c4e672fc1372c804b872551a5e4f1d8f72ab15c19f04cc267015332641` are
+  preserved below under `Historical` headings. Their wall ratios, old
   `jExpect`/`appStr` shares, positive control, `perf stat`, RSS and interposer
   measurements, old-derived findings, H1/H2 attempts, AST-level static-bytes
-  scratch records, static-bytes refinement records, and current-tier V3
-  record remain historical and are not current measurements.
+  scratch records, static-bytes refinement records, and V3 record remain
+  historical and are not current measurements.
 - Historical `perf record` disclosure: exactly three executions were denied
   (two rejected setup attempts and one successful attempt). No sampling data
   was obtained and no fourth execution or further probe is permitted. Raw logs
   for the rejected attempts were not retained; the no-effect statement rests
   on the recorded implementer disclosure and is not independently verified.
 
-## Current Callgrind profile
+## Current Callgrind profile (h2-append-pack, seed 475c...)
 
 ### Input revision, seed, and host conditions
+
+- Input revision: `origin/main` commit `cc1ab1d8491120b23dfbc2a2b757205601683728`; parent tag `tier/dirraw-fast-dirwalk` resolves to commit `9a015f53a73a577b1eb0c5164181452188e8475d`.
+- Child seed: `current/frozen.clif`, 1,600,373 bytes, sha256 `475c331ccd108d14c0923e8abb2f0137ebdfcf2e1e6ba6e15f612ff6ee69b5f3`. Parent seed: 1,594,736 bytes, sha256 `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
+- Host `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity, `valgrind-3.28.1`, `callgrind_annotate-3.28.1`, Python 3.14.11. Session date 2026-12-29 (+01:00).
+- Caps: compiler builds use `RLIMIT_AS=4000000000` bytes and a 60 s wall cap; deterministic Callgrind runs use `RLIMIT_AS=32000000000` bytes (`ulimit -v 31250000`), a 120 s wall cap, and no CPU cap. Parent and child binaries were copied one at a time to the same normalized pathname `/tmp/h2-digit-preflight/norm/json_filter` and run with identical environment and argv.
+- Scratch directory `/tmp/h2-digit-preflight`; raw Callgrind outputs and threshold-99/100 annotations remain there and are not committed.
+- Pre-edit inspection: `digGo` CLIF contains 8 `srem` and 8 `sdiv` operations; x86-64 disassembly at `0x1348` contains one magic-multiply quotient sequence per lane and derives the remainder with `imul $0xa` then `sub`. The quotient is already shared by the backend, so the remainder-from-one-quotient candidate is refuted and was not implemented. The historical K49 `revRange` base-offset attempt remains refuted.
+- Mechanism: `staticAppConstGo` in `current/lib/cmp/emit.talma` emitted one `store.i8` with an i64 constant per literal byte, which the backend lowered to an 8-byte `movq` per byte. `staticAppConstPacked` packs payloads of four or more bytes into exact-width little-endian `store.i64`, `store.i32`, and `store.i8` stores; payloads of fewer than four bytes keep the previous path. The byte packing assumes little-endian targets, which matches the supported `linux-glibc-x86_64` and `linux-glibc-aarch64` roots and the existing `std/dirraw` native-word assumption. Packed payloads are 8-byte `i64` words, then a 4-byte `i32` word, then `i8` bytes; the stores cover the payload offset through the payload length and do not write beyond it. `tests/fixtures/h2-append-pack/app_pack_bounds.talma` covers lengths 4, 5, 6, 7, 8, 9, 11, 12, 13, 16, and 17 at varied offsets with a 256-byte canary buffer, and `app_pack_short.talma` covers length 3 on the unchanged short path; the existing tw3 fixtures cover lengths 0, 1, and 2 and keep parent/child CLIF equality. `json_filter` is the only workload with static-app specializations; its CLIF differs from parent only in `genGo` and keeps 7/7 `; tw3-static-app` and 7/7 `; tw3-static-expect` markers. The other four workload CLIF files are byte-identical to parent.
+
+### Build commands and binary identities
+
+```sh
+ASM=assembler/target/release/talma_assembler
+P=/tmp/h2-digit-parent/parent
+S=/tmp/h2-digit-preflight
+(ulimit -v 3906250; timeout 60 "$ASM" "$P/current/frozen.clif" "$S/parent_compiler.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/parent_compiler" "$S/parent_compiler.o")
+(ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif "$S/child_compiler.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/child_compiler" "$S/child_compiler.o")
+(ulimit -v 3906250; timeout 60 "$S/parent_compiler" -I "$P/stdlib/lib" "$P/benchmarks/workloads/json_filter/json_filter.talma" > "$S/parent_json_filter.clif")
+(ulimit -v 3906250; timeout 60 "$S/child_compiler" -I stdlib/lib benchmarks/workloads/json_filter/json_filter.talma > "$S/child_json_filter.clif")
+(ulimit -v 3906250; timeout 60 "$ASM" "$S/parent_json_filter.clif" "$S/parent_json_filter.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/parent_json_filter" "$S/parent_json_filter.o")
+(ulimit -v 3906250; timeout 60 "$ASM" "$S/child_json_filter.clif" "$S/child_json_filter.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/child_json_filter" "$S/child_json_filter.o")
+```
+
+| artifact | bytes | sha256 |
+|---|---:|---|
+| parent compiler | 470064 | `68ca4701a05a52dac79bc1f5489c32879ea5b9aa45da8af0d2a8a54de12054c3` |
+| child compiler | 470456 | `3eb59b96a7184c2550f526d935bdc31d88332a893254a4b425f52354128f3011` |
+| parent `json_filter.clif` | 49969 | `5145acb0caeb7398d27ab15a8ea4cfe3c5e4e2a6dadc3ec4c193fb659bd2c242` |
+| child `json_filter.clif` | 48792 | `2f6ec7eaf118a3f52f436ec6e62e89db173ef41fbd1af4c8de26648151f63949` |
+| parent `json_filter` binary | 24608 | `f0e2523efe3b9d71302b2bc83670134393285b99c1763f86c8babfc22aa0f1b8` |
+| child `json_filter` binary | 24608 | `c32d3379705ebc37dd80c217c502873b7e83478abe7df2adf7c70304f3e52a1e` |
+
+### Output parity
+
+Parent and child stdout hashes are equal at every size: 100000 `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8`, 400000 `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77`, and 1600000 `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e`. The passing five-workload workload record also compared Talma-parent, Talma, C-O0, C-O2, and Rust byte-for-byte with `cmp` at all three sizes; every comparison returned exit 0.
+
+### Callgrind runs, exit codes, and totals
+
+```sh
+for side in parent child; do
+  cp "$S/${side}_json_filter" "$S/norm/json_filter"
+  for n in 100000 400000 1600000; do
+    for r in 1 2; do
+      ( ulimit -v 31250000; timeout 120 valgrind --tool=callgrind --callgrind-out-file="$S/cg_${side}_${n}_${r}.callgrind" --quiet "$S/norm/json_filter" "$n" > "$S/out_${side}_${n}_${r}.txt" 2> "$S/err_${side}_${n}_${r}.txt" )
+    done
+    callgrind_annotate --threshold=99 "$S/cg_${side}_${n}_1.callgrind" > "$S/annot99_${side}_${n}_1.txt"
+    callgrind_annotate --threshold=99 "$S/cg_${side}_${n}_2.callgrind" > "$S/annot99_${side}_${n}_2.txt"
+    callgrind_annotate --threshold=100 "$S/cg_${side}_${n}_1.callgrind" > "$S/annot100_${side}_${n}_1.txt"
+    callgrind_annotate --threshold=100 "$S/cg_${side}_${n}_2.callgrind" > "$S/annot100_${side}_${n}_2.txt"
+  done
+done
+```
+
+All 12 Callgrind runs and all 24 threshold-99/100 annotation commands exited 0, and every annotation contained `PROGRAM TOTALS`. Each side and size produced identical totals in its two runs.
+
+| size | parent total `Ir` run 1 / run 2 | child total `Ir` run 1 / run 2 | delta `Ir` | relative | output sha256 | Callgrind / annot99 / annot100 rc |
+|---:|---|---|---:|---:|---|---|
+| 100000 | 110292706 / 110292706 | 107292706 / 107292706 | -3000000 | -2.7200% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | 0 / 0 / 0 |
+| 400000 | 452457040 / 452457040 | 440457040 / 440457040 | -12000000 | -2.6522% | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | 0 / 0 / 0 |
+| 1600000 | 1837314229 / 1837314229 | 1789314229 / 1789314229 | -48000000 | -2.6125% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | 0 / 0 / 0 |
+
+### Child nonzero binary-symbol rows
+
+Each size lists every nonzero executed binary-symbol row from the child threshold-100 annotation. The annotations also contain three anonymous binary-address rows contributing 13, 12, and 5 `Ir` at each size. The 361-row loader and libc tables are not duplicated here; they remain in the historical 39c6 profile section and in the raw annotations under `/tmp/h2-digit-preflight`.
+
+#### Child size 100000
+
+| symbol | `Ir` | percent |
+|---|---:|---:|
+| `jRec` | 22118300 | 20.61% |
+| `digGo` | 20421934 | 19.03% |
+| `jNumGo` | 20347859 | 18.96% |
+| `appNum` | 14786985 | 13.78% |
+| `jStrGo` | 10900000 | 10.16% |
+| `genGo` | 9700017 | 9.04% |
+| `revRange` | 7070839 | 6.59% |
+| `jArrayGo` | 1800011 | 1.68% |
+| `argGo` | 99 | 0.00% |
+| `main` | 75 | 0.00% |
+| `D$$std_2fargs$$argInto` | 63 | 0.00% |
+| `D$$std_2fargs$$argsCopyGo` | 44 | 0.00% |
+| `parseSize` | 18 | 0.00% |
+
+#### Child size 400000
+
+| symbol | `Ir` | percent |
+|---|---:|---:|
+| `jRec` | 88473200 | 20.09% |
+| `digGo` | 86354040 | 19.61% |
+| `jNumGo` | 85724752 | 19.46% |
+| `appNum` | 59147769 | 13.43% |
+| `jStrGo` | 43600000 | 9.90% |
+| `genGo` | 38800017 | 8.81% |
+| `revRange` | 31010496 | 7.04% |
+| `jArrayGo` | 7200011 | 1.63% |
+| `argGo` | 99 | 0.00% |
+| `main` | 75 | 0.00% |
+| `D$$std_2fargs$$argInto` | 63 | 0.00% |
+| `D$$std_2fargs$$argsCopyGo` | 44 | 0.00% |
+| `parseSize` | 18 | 0.00% |
+
+#### Child size 1600000
+
+| symbol | `Ir` | percent |
+|---|---:|---:|
+| `digGo` | 358482324 | 20.03% |
+| `jNumGo` | 355032285 | 19.84% |
+| `jRec` | 353892800 | 19.78% |
+| `appNum` | 236590905 | 13.22% |
+| `jStrGo` | 174400000 | 9.75% |
+| `genGo` | 155200017 | 8.67% |
+| `revRange` | 126769106 | 7.08% |
+| `jArrayGo` | 28800011 | 1.61% |
+| `argGo` | 114 | 0.00% |
+| `main` | 75 | 0.00% |
+| `D$$std_2fargs$$argInto` | 68 | 0.00% |
+| `D$$std_2fargs$$argsCopyGo` | 50 | 0.00% |
+| `parseSize` | 18 | 0.00% |
+
+The explicit group rows absent from every child annotation are `jExpect`, `appStr`, `jHex4`, and `jb`; `nm` lists those symbols in the binary, and each absent row counts as zero `Ir` for the grouping.
+
+### Generation and parse-filter grouping
+
+Generation contains `genGo`, `appStr`, `appNum`, `digGo`, and `revRange`; parse/filter contains `jExpect`, `jNumGo`, `jStrGo`, `jHex4`, `jRec`, `jArrayGo`, and `jb`; other is total `Ir` minus those groups. Absent rows count as zero `Ir`.
+
+| size | total `Ir` | generation `Ir` | generation % | parse/filter `Ir` | parse/filter % | other `Ir` | other % |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100000 | 107292706 | 51979775 | 48.446700% | 55166170 | 51.416515% | 146761 | 0.136786% |
+| 400000 | 440457040 | 215312322 | 48.883842% | 224997963 | 51.082840% | 146755 | 0.033319% |
+| 1600000 | 1789314229 | 877042352 | 49.015558% | 912125096 | 50.976239% | 146781 | 0.008203% |
+
+Parent child comparison at size 1600000:
+
+| metric | parent `Ir` | child `Ir` | delta `Ir` | relative |
+|---|---:|---:|---:|---:|
+| `genGo` | 203200017 | 155200017 | -48000000 | -23.6220% |
+| generation group | 925042352 | 877042352 | -48000000 | -5.1890% |
+| residual `digGo`+`appNum`+`revRange` | 721842335 | 721842335 | 0 | +0.0000% |
+| total | 1837314229 | 1789314229 | -48000000 | -2.6125% |
+
+At size 1600000 the residual digit subset `digGo` + `appNum` + `revRange` is 721,842,335 `Ir`, which is 40.341843% of total `Ir` and 82.304159% of generation-group `Ir`. These are measured Callgrind `Ir` shares under the recorded conditions, not production cycle shares.
+
+### Instrument limits
+
+- Callgrind guest `Ir` includes process startup, and Valgrind changes the execution environment. The result is not a production instruction count, wall-time, cache, or RSS measurement.
+- Function attribution uses binary symbols; inlining and symbol boundaries can merge or shift attribution. The generated Talma binary has `???` source locations for these symbols.
+- Two runs per side and size returned identical `Ir` totals; this is not a distribution or variance study.
+- The current section is bounded to the three measured sizes, all nonzero executed binary-symbol rows, and the explicit group rows; it does not duplicate the 361-row loader and libc tables. Raw annotations remain under `/tmp/h2-digit-preflight` and are not committed.
+- Callgrind does not model the complete cache hierarchy or branch prediction by default and cannot see reference-count imbalance.
+
+## Historical Callgrind profile (seed 39c6..., dirraw-fast-dirwalk baseline)
+
+### Historical Input revision, seed, and host conditions
 
 - Input revision: `origin/main` commit `9a015f53a73a577b1eb0c5164181452188e8475d`; tag `tier/dirraw-fast-dirwalk` resolves to the same commit.
 - Seed: `current/frozen.clif`, 1,594,736 bytes, sha256 `39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
@@ -78,7 +252,7 @@
 | normal runs | `RLIMIT_AS=32000000000` bytes (`ulimit -v 31250000`), `RLIMIT_CPU=60` (`ulimit -t 60`), `timeout 60` wall cap |
 | Callgrind runs | `RLIMIT_AS=32000000000` bytes (`ulimit -v 31250000`), `timeout 120` wall cap, no CPU cap |
 
-### Build commands and binary identities
+### Historical Build commands and binary identities
 
 Commands ran from `/home/hakim/Projects/talma-public` with the scratch directory below. Build wall time was captured with `/usr/bin/time`; each command completed inside the 60 s wall cap.
 
@@ -107,7 +281,7 @@ cp "$S/json_filter_talma" "$S/run/json_filter"
 
 The normalized Callgrind and normalized normal-run binary path is `$S/run/json_filter`. It is a byte copy of `$S/json_filter_talma` with sha256 `b43d9283eff66cc6fb0b6737cd97db463fe9188ed022e86b7e62b3aafb4e8343`.
 
-### Normal output parity
+### Historical Normal output parity
 
 For each size and implementation, normal stdout was captured under `ulimit -v 31250000; ulimit -t 60; timeout 60` and compared byte-for-byte with `cmp`. The normalized path was rerun for Talma at each size and compared with the original Talma stdout and with C-O2 stdout. Every Talma-versus-peer comparison and the normalized-path rerun returned `cmp` rc=0. All 12 hashes matched the expected hashes for the three sizes.
 
@@ -144,7 +318,7 @@ done
 | 400000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
 | 1600000 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 | `cmp` rc=0 |
 
-### Callgrind runs, exit codes, and totals
+### Historical Callgrind runs, exit codes, and totals
 
 Each size ran once under Valgrind with a 120 s wall cap, `RLIMIT_AS=32000000000` bytes, and no CPU cap. Callgrind stdout was captured and compared byte-for-byte with the normalized normal Talma stdout at the same size; all three comparisons returned `cmp` rc=0. Callgrind wall time is instrumentation overhead and is not a production timing measure.
 
@@ -164,9 +338,9 @@ done
 
 All three Callgrind runs exited 0, all threshold-99 and threshold-100 annotations exited 0, and every annotation contained `PROGRAM TOTALS`.
 
-### Threshold-99 coverage outputs
+### Historical Threshold-99 coverage outputs
 
-#### Size 100000
+#### Historical Size 100000
 
 Command: `callgrind_annotate --threshold=99 "$S/cg_100000.callgrind"`; exit code `0`.
 
@@ -207,7 +381,7 @@ Ir                   file:function
 
 ```
 
-#### Size 400000
+#### Historical Size 400000
 
 Command: `callgrind_annotate --threshold=99 "$S/cg_400000.callgrind"`; exit code `0`.
 
@@ -248,7 +422,7 @@ Ir                   file:function
 
 ```
 
-#### Size 1600000
+#### Historical Size 1600000
 
 Command: `callgrind_annotate --threshold=99 "$S/cg_1600000.callgrind"`; exit code `0`.
 
@@ -289,11 +463,11 @@ Ir                    file:function
 
 ```
 
-### Full threshold-100 symbol tables
+### Historical Full threshold-100 symbol tables
 
 Each table reproduces every symbol row from `callgrind_annotate --threshold=100` for that size, including loader, libc, and binary rows. The `file:function` column preserves the annotation text. The fresh annotations have no executed symbol rows for `jExpect`, `appStr`, `jHex4`, or `jb`; `nm` lists those symbols in the binary, but the annotation contains no executed entry for them. Those rows are absent in the fresh annotation and are treated as zero counted `Ir` for the grouping.
 
-#### Size 100000 full threshold-100 symbol table
+#### Historical Size 100000 full threshold-100 symbol table
 
 Command: `callgrind_annotate --threshold=100 "$S/cg_100000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 110,292,725.
 
@@ -661,7 +835,7 @@ Command: `callgrind_annotate --threshold=100 "$S/cg_100000.callgrind"`; exit cod
 | 1 | 0.00% | `???:0x0000000004001030 [???]` |
 | 1 | 0.00% | `???:0x0000000004870030 [???]` |
 
-#### Size 400000 full threshold-100 symbol table
+#### Historical Size 400000 full threshold-100 symbol table
 
 Command: `callgrind_annotate --threshold=100 "$S/cg_400000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 452,457,059.
 
@@ -1029,7 +1203,7 @@ Command: `callgrind_annotate --threshold=100 "$S/cg_400000.callgrind"`; exit cod
 | 1 | 0.00% | `???:0x0000000004001030 [???]` |
 | 1 | 0.00% | `???:0x0000000004870030 [???]` |
 
-#### Size 1600000 full threshold-100 symbol table
+#### Historical Size 1600000 full threshold-100 symbol table
 
 Command: `callgrind_annotate --threshold=100 "$S/cg_1600000.callgrind"`; exit code `0`; `PROGRAM TOTALS` = 1,837,314,248.
 
@@ -1397,7 +1571,7 @@ Command: `callgrind_annotate --threshold=100 "$S/cg_1600000.callgrind"`; exit co
 | 1 | 0.00% | `???:0x0000000004001030 [???]` |
 | 1 | 0.00% | `???:0x0000000004870030 [???]` |
 
-### Generation and parse-filter grouping
+### Historical Generation and parse-filter grouping
 
 The grouping uses the same explicit symbol groups as the historical record. Generation contains `genGo`, `appStr`, `appNum`, `digGo`, and `revRange`; parse/filter contains `jExpect`, `jNumGo`, `jStrGo`, `jHex4`, `jRec`, `jArrayGo`, and `jb`; other is total `Ir` minus those groups. Absent rows `jExpect`, `appStr`, `jHex4`, and `jb` count as zero `Ir`. Shares and percentages are derived arithmetic over the measured Callgrind `Ir` table; they are measured Callgrind `Ir` under the recorded conditions, not production cycles or wall-clock phase attribution.
 
@@ -1426,7 +1600,7 @@ At size 1600000 the named-symbol rows are:
 
 At size 1600000, the residual digit/append subset `digGo` + `appNum` + `revRange` is 721,842,335 `Ir`, which is 39.287908% of total `Ir` and 78.033436% of generation-group `Ir`. These are measured Callgrind `Ir` shares under the recorded conditions, not production cycle shares.
 
-### Instrument limits
+### Historical Instrument limits
 
 - Callgrind guest `Ir` includes process startup.
 - Valgrind changes the execution environment; the result is not a production instruction count or production timing measure.
