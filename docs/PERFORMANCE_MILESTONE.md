@@ -302,7 +302,9 @@ measurements.
   exit and appear in the live count.
 - Workload generators run in the measured process and their time is included.
 - `dir_walk` is filesystem and page-cache sensitive. Timed runs are warm after
-  the warm-up, and each `statPath` call returns a one-cell `Stat` value.
+  the warm-up, and each `statPath` call returns a one-cell `Stat` value. The
+  historical `dir_walk` records used `statPath`; the current
+  `benchmarks/workloads/dir_walk/dir_walk.talma` source uses `statPathInto`.
 - `perf stat` is whole-process and is not used for the baseline timing claim.
   Measurements are single-host, single-session, best-of-N unless a record says
   otherwise.

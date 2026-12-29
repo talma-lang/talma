@@ -1,4 +1,7 @@
-(export Stat statPath lstatPath statIsDir statIsReg statIsLink)
+(export Stat statPath lstatPath statPathInto lstatPathInto statIsDir statIsReg statIsLink)
+
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
 
 (extern "malloc" ((size i64)) ptr)
 (extern "stat" ((path ptr) (buf ptr)) i32)
@@ -10,17 +13,13 @@
 (data Stat (MkStat (status i64) (size i64) (mode i64) (blocks i64)))
 
 (defn statHasNul ((p ptr) (n i64) (i i64)) i64
-  (if (icmpGe i n)
+  (if (icmpLt n 0)
       0
-      (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
-          1
-          (statHasNul p n (iadd i 1)))))
+      (if (icmpEq (memchr p 0 n) 0) 0 1)))
 
 (defn statCopyPath ((src ptr) (dst ptr) (i i64) (n i64)) i64
-  (if (icmpGe i n)
-      n
-      (let _ (storeI8 (iand (loadI8 (iadd src i)) 255) (iadd dst i))
-        (statCopyPath src dst (iadd i 1) n))))
+  (let _ (memcpy dst src n)
+    n))
 
 (defn statPathGo ((path ptr) (len i64) (follow i64)) Stat
   (if (icmpEq path 0)
@@ -57,3 +56,41 @@
 
 (defn statIsLink ((mode i64)) i64
   (icmpEq (iand mode 61440) 40960))
+
+; Non-allocating variant: writes status@0, size@8, mode@16, blocks@24 into out.
+(defn statErrorInto ((out ptr)) i64
+  (let _ (storeI64 -1 out)
+    (let _ (storeI64 0 (iadd out 8))
+      (let _ (storeI64 0 (iadd out 16))
+        (let _ (storeI64 0 (iadd out 24))
+          -1)))))
+
+(defn statPathIntoGo ((path ptr) (len i64) (follow i64) (out ptr)) i64
+  (if (icmpEq out 0)
+      -2
+      (if (icmpEq path 0)
+          (statErrorInto out)
+          (if (icmpLt len 0)
+              (statErrorInto out)
+              (if (icmpEq (statHasNul path len 0) 1)
+                  (statErrorInto out)
+                  (if (icmpGt len 4095)
+                      (statErrorInto out)
+                      (let _ (statCopyPath path (addrOf statPathScratch) 0 len)
+                        (let _ (storeI8 0 (iadd (addrOf statPathScratch) len))
+                          (let r (if (icmpEq follow 1)
+                                    (stat (addrOf statPathScratch) (addrOf statStructScratch))
+                                    (lstat (addrOf statPathScratch) (addrOf statStructScratch)))
+                            (if (icmpEq r 0)
+                                (let _ (storeI64 0 out)
+                                  (let _ (storeI64 (loadI64 (iadd (addrOf statStructScratch) 48)) (iadd out 8))
+                                    (let _ (storeI64 (iand (loadI32 (iadd (addrOf statStructScratch) 24)) 4294967295) (iadd out 16))
+                                      (let _ (storeI64 (loadI64 (iadd (addrOf statStructScratch) 64)) (iadd out 24))
+                                        0))))
+                                (statErrorInto out)))))))))))
+
+(defn statPathInto ((path ptr) (len i64) (out ptr)) i64
+  (statPathIntoGo path len 1 out))
+
+(defn lstatPathInto ((path ptr) (len i64) (out ptr)) i64
+  (statPathIntoGo path len 0 out))
