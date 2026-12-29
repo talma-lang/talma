@@ -823,8 +823,10 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             "ratio within the measured regime."
         ),
         "dir_walk": (
-            "Linear in visited directory entries and files: one opendir/readdir/stat "
-            "pass per entry. Filesystem and page-cache sensitive. Falsifier: a measured "
+            "Linear in visited directory entries and files: raw directory iteration "
+            "(`dirOpenRaw`/`dirNextIntoRaw`/`dirCloseRaw` over `open`/`getdents64`/"
+            "`close`) plus one `statPathInto` pass per entry. Filesystem and "
+            "page-cache sensitive. Falsifier: a measured "
             "Talma median step ratio materially above the file-count ratio within the "
             "measured regime."
         ),
@@ -945,7 +947,9 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     )
     add(
         "- `dir_walk` is filesystem and page-cache sensitive. Timed runs are warm "
-        "after the warm-up, and include opendir/readdir/stat calls. The current "
+        "after the warm-up, and include raw directory iteration "
+        "(`dirOpenRaw`/`dirNextIntoRaw`/`dirCloseRaw` over `open`/`getdents64`/"
+        "`close`) and `statPathInto` calls. The current "
         "`benchmarks/workloads/dir_walk/dir_walk.talma` source uses `statPathInto` "
         "with a 32-byte caller buffer; the historical `F008`/`F029` observation "
         "recorded one 48-byte `Stat` cell per `statPath` call, and this workload "

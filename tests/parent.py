@@ -496,6 +496,64 @@ def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) 
         raise ParentError("literal_search child CLIF is missing canonical C=37 lane constants")
 
 
+DIR_WALK_OLD_MARKERS = (
+    b"%opendir",
+    b"%readdir",
+    b"%closedir",
+    b"D$$std_2fdir$$dirOpen",
+    b"D$$std_2fdir$$dirNextInto",
+    b"D$$std_2fdir$$dirClose",
+)
+DIR_WALK_RAW_MARKERS = (
+    b"%getdents64",
+    b"D$$std_2fdirraw$$dirOpenRaw",
+    b"D$$std_2fdirraw$$dirNextIntoRaw",
+    b"D$$std_2fdirraw$$dirCloseRaw",
+)
+DIR_WALK_OLD_CALLS = (b"%opendir", b"%readdir", b"%closedir")
+
+
+def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
+    """Accept the dir_walk parent-old/child-raw CLIF change or an equal raw pair."""
+    if parent_bytes == child_bytes:
+        missing = [marker.decode() for marker in DIR_WALK_RAW_MARKERS
+                   if marker not in parent_bytes]
+        if missing:
+            raise ParentError(
+                "dir_walk equal parent/child CLIF lacks raw markers: "
+                + ", ".join(missing)
+            )
+        old_calls = [marker.decode() for marker in DIR_WALK_OLD_CALLS
+                     if marker in parent_bytes]
+        if old_calls:
+            raise ParentError(
+                "dir_walk equal parent/child CLIF carries old directory calls: "
+                + ", ".join(old_calls)
+            )
+        return
+    missing_old = [marker.decode() for marker in DIR_WALK_OLD_MARKERS
+                   if marker not in parent_bytes]
+    if missing_old:
+        raise ParentError(
+            "dir_walk parent CLIF lacks old std/dir markers: "
+            + ", ".join(missing_old)
+        )
+    missing_raw = [marker.decode() for marker in DIR_WALK_RAW_MARKERS
+                   if marker not in child_bytes]
+    if missing_raw:
+        raise ParentError(
+            "dir_walk child CLIF lacks raw std/dirraw markers: "
+            + ", ".join(missing_raw)
+        )
+    old_calls = [marker.decode() for marker in DIR_WALK_OLD_CALLS
+                 if marker in child_bytes]
+    if old_calls:
+        raise ParentError(
+            "dir_walk child CLIF carries old directory calls: "
+            + ", ".join(old_calls)
+        )
+
+
 def compile_workload_pair(
     name: str,
     parent: Path,
@@ -561,6 +619,7 @@ def check_output_parity(
 
     literal_reference_run = None
     vector_faults = 0
+    dir_walk_faults = 0
     for name, sizes in WORKLOAD_SIZES.items():
         binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
@@ -633,6 +692,36 @@ def check_output_parity(
                         raise ParentError(
                             f"literal_search vector CLIF fault was accepted: {label}"
                         )
+            elif name == "dir_walk":
+                require_dir_walk_raw_clif(parent_bytes, child_bytes)
+                print(
+                    "parent dir-walk workload dir_walk: child CLIF differs with "
+                    "std/dirraw raw iteration markers"
+                )
+                require_dir_walk_raw_clif(child_bytes, child_bytes)
+                print(
+                    "parent dir-walk workload dir_walk: equal parent/child raw "
+                    "CLIF accepted for next-tier compatibility"
+                )
+                positive()
+                missing_raw_child = child_bytes.replace(
+                    b"D$$std_2fdirraw$$dirCloseRaw",
+                    b"D$$std_2fdirraw$$dirCloseMiss",
+                )
+                for label, parent_arg, child_arg in (
+                    ("missing raw marker", parent_bytes, missing_raw_child),
+                    ("parent carrying raw marker", child_bytes + b"\n", child_bytes),
+                    ("equal pair lacking raw markers", parent_bytes, parent_bytes),
+                ):
+                    try:
+                        require_dir_walk_raw_clif(parent_arg, child_arg)
+                    except ParentError as exc:
+                        print(f"parent dir-walk CLIF fault: {label} rejected: {exc}")
+                        dir_walk_faults += 1
+                    else:
+                        raise ParentError(
+                            f"dir_walk raw CLIF fault was accepted: {label}"
+                        )
             else:
                 if parent_bytes != child_bytes:
                     raise ParentError(f"{name} child-emitted CLIF differs from parent")
@@ -692,7 +781,7 @@ def check_output_parity(
     else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
-    return 1 + vector_faults
+    return 1 + vector_faults + dir_walk_faults
 
 
 def check_static_bytes_fixtures(

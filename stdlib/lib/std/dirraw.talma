@@ -4,6 +4,8 @@
 (extern "close" ((fd i32)) i32)
 (extern "getdents64" ((fd i32) (buf ptr) (n i64)) i64)
 (extern "__errno_location" () ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
 
 (bytes dirRawPathScratch "................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................")
 (bytes dirRawMeta "................................................................................................................................................................................................................................................................................")
@@ -12,54 +14,19 @@
 (defn dirRawHasNul ((p ptr) (n i64) (i i64)) i64
   (if (icmpLt n 0)
       0
-      (if (icmpGe i n)
-          0
-          (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
-              1
-              (dirRawHasNul p n (iadd i 1))))))
+      (if (icmpEq (memchr p 0 n) 0) 0 1)))
 
 (defn dirRawCopyPath ((src ptr) (dst ptr) (i i64) (n i64)) i64
-  (if (icmpGe i n)
-      n
-      (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
-        (dirRawCopyPath src dst (iadd i 1) n))))
-
-(defn dirRawNameLen ((p ptr) (i i64)) i64
-  (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
-      i
-      (dirRawNameLen p (iadd i 1))))
-
-(defn dirRawCopyName ((src ptr) (dst ptr) (i i64) (n i64)) i64
-  (if (icmpGe i n)
-      n
-      (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
-        (dirRawCopyName src dst (iadd i 1) n))))
+  (let _ (memcpy dst src n)
+    n))
 
 ; Raw handle table: 17 slots, one open handle per directory depth 0..16.
 ; Each 16-byte slot stores fd (u32@0), buffer offset (u16@4), buffer length
-; (u16@6), and active flag (u8@8). Slots start with non-1 bytes so active is
-; only set by dirOpenRaw and cleared by dirCloseRaw.
-(defn dirRawLoadU16 ((p ptr)) i64
-  (ior (iand (loadI8 p) 255)
-       (ishl (iand (loadI8 (iadd p 1)) 255) 8)))
-
-(defn dirRawStoreU16 ((v i64) (p ptr)) i64
-  (let _ (storeI8 (iand v 255) p)
-    (let _ (storeI8 (iand (ishr v 8) 255) (iadd p 1))
-      v)))
-
-(defn dirRawLoadU32 ((p ptr)) i64
-  (ior (iand (loadI8 p) 255)
-       (ior (ishl (iand (loadI8 (iadd p 1)) 255) 8)
-            (ior (ishl (iand (loadI8 (iadd p 2)) 255) 16)
-                 (ishl (iand (loadI8 (iadd p 3)) 255) 24)))))
-
-(defn dirRawStoreU32 ((v i64) (p ptr)) i64
-  (let _ (storeI8 (iand v 255) p)
-    (let _ (storeI8 (iand (ishr v 8) 255) (iadd p 1))
-      (let _ (storeI8 (iand (ishr v 16) 255) (iadd p 2))
-        (let _ (storeI8 (iand (ishr v 24) 255) (iadd p 3))
-          v)))))
+; (u16@6), and active flag (u8@8). Offsets and lengths are loaded and stored
+; as one native u32 at +4 (offset low half, length high half), which assumes
+; the supported little-endian targets linux-glibc-x86_64 and
+; linux-glibc-aarch64. Slots start with non-1 bytes so active is only set by
+; dirOpenRaw and cleared by dirCloseRaw.
 
 (defn dirRawSlotBase ((slot i64)) ptr
   (iadd (addrOf dirRawMeta) (imul slot 16)))
@@ -80,38 +47,13 @@
 
 (defn dirRawRefill ((base ptr) (buf ptr)) i64
   (let _ (storeI32 0 (__errno_location))
-    (let r (getdents64 (dirRawLoadU32 base) buf 16384)
+    (let r (getdents64 (iand (loadI32 base) 4294967295) buf 16384)
       (if (icmpLt r 0)
           -2
           (if (icmpEq r 0)
               -1
-              (let _ (dirRawStoreU16 0 (iadd base 4))
-                (let _ (dirRawStoreU16 r (iadd base 6))
-                  0)))))))
-
-(defn dirRawNextGo ((base ptr) (buf ptr) (out ptr) (cap i64)) i64
-  (let off (ior (iand (loadI8 (iadd base 4)) 255)
-                (ishl (iand (loadI8 (iadd base 5)) 255) 8))
-    (let len (ior (iand (loadI8 (iadd base 6)) 255)
-                  (ishl (iand (loadI8 (iadd base 7)) 255) 8))
-      (if (icmpGe off len)
-          (let rf (dirRawRefill base buf)
-            (if (icmpLt rf 0)
-                rf
-                (dirRawNextGo base buf out cap)))
-          (let de (iadd buf off)
-            (let reclen (ior (iand (loadI8 (iadd de 16)) 255)
-                             (ishl (iand (loadI8 (iadd de 17)) 255) 8))
-              (let nextOff (iadd off reclen)
-                (let _ (storeI8 (iand nextOff 255) (iadd base 4))
-                  (let _ (storeI8 (iand (ishr nextOff 8) 255) (iadd base 5))
-                    (let dt (iand (loadI8 (iadd de 18)) 255)
-                      (let name (iadd de 19)
-                        (let nlen (dirRawNameLen name 0)
-                          (if (icmpGt nlen cap)
-                              -3
-                              (let _ (dirRawCopyName name out 0 nlen)
-                                (ior (ishl nlen 8) dt)))))))))))))))
+              (let _ (storeI32 (ishl r 16) (iadd base 4))
+                0))))))
 
 (defn dirRawPrime ((fd i64) (base ptr) (buf ptr)) i64
   (let r (getdents64 fd buf 16384)
@@ -120,11 +62,8 @@
           (let _ (close fd)
             (let _ (storeI32 e (__errno_location))
               -1)))
-        (let _ (storeI8 0 (iadd base 4))
-          (let _ (storeI8 0 (iadd base 5))
-            (let _ (storeI8 (iand r 255) (iadd base 6))
-              (let _ (storeI8 (iand (ishr r 8) 255) (iadd base 7))
-                0)))))))
+        (let _ (storeI32 (ishl r 16) (iadd base 4))
+          0))))
 
 (defn dirOpenRaw ((path ptr) (len i64)) i64
   (if (icmpEq path 0)
@@ -145,7 +84,7 @@
                                   -1
                                   (let base (iadd (addrOf dirRawMeta) (imul slot 16))
                                     (let buf (iadd (addrOf dirRawBufs) (imul slot 16384))
-                                      (let _ (dirRawStoreU32 fd base)
+                                      (let _ (storeI32 fd base)
                                         (let ok (dirRawPrime fd base buf)
                                           (if (icmpNe ok 0)
                                               -1
@@ -165,7 +104,28 @@
                       -2
                       (if (icmpLt cap 0)
                           -2
-                          (dirRawNextGo base (iadd (addrOf dirRawBufs) (imul slot 16384)) out cap)))))))))
+                          (let buf (iadd (addrOf dirRawBufs) (imul slot 16384))
+                            (let w (iand (loadI32 (iadd base 4)) 4294967295)
+                              (let off (iand w 65535)
+                                (let len (ishr w 16)
+                                  (if (icmpGe off len)
+                                      (let rf (dirRawRefill base buf)
+                                        (if (icmpLt rf 0)
+                                            rf
+                                            (dirNextIntoRaw d out cap)))
+                                      (let de (iadd buf off)
+                                        (let reclen (iand (loadI32 (iadd de 16)) 65535)
+                                          (let nextOff (iadd off reclen)
+                                            (let _ (storeI32 (ior nextOff (ishl len 16)) (iadd base 4))
+                                              (let dt (iand (loadI8 (iadd de 18)) 255)
+                                                (let name (iadd de 19)
+                                                  (let lim (isub reclen 19)
+                                                    (let e (if (icmpLe lim 0) 0 (memchr name 0 lim))
+                                                      (let nlen (if (icmpEq e 0) 0 (isub e name))
+                                                        (if (icmpGt nlen cap)
+                                                            -3
+                                                            (let _ (memcpy out name nlen)
+                                                              (ior (ishl nlen 8) dt)))))))))))))))))))))))))
 
 (defn dirCloseRaw ((d i64)) i64
   (if (icmpLe d 0)
@@ -176,7 +136,7 @@
             (let base (iadd (addrOf dirRawMeta) (imul slot 16))
               (if (icmpNe (dirRawActive base) 1)
                   -1
-                  (let fd (dirRawLoadU32 base)
+                  (let fd (iand (loadI32 base) 4294967295)
                     (let _ (storeI8 0 (iadd base 8))
                       (let r (close fd)
                         (if (icmpEq r 0) 0 -1))))))))))
