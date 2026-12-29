@@ -20,10 +20,10 @@
   parity, or fails the immediate-parent self-compile check.
 - Next decision: keep T-W3 `not met`. H1 is closed as refuted as tested;
   H2 remains open/unproven because the bounded K49 reverse-range base-offset
-  attempt refuted only that mechanism. The next T-W3 candidate is AST-level
-  static-bytes call-site specialization (starting with `appStr` literal copies),
-  under a separate approved charter using the updated goal. This record
-  authorizes no implementation and marks no target met.
+  attempt refuted only that mechanism. The AST-level static-bytes call-site
+  specialization candidate scratch experiment is recorded below, was not promoted,
+  and requires refinement before any T-W3 tier. This record authorizes no
+  implementation and marks no target met.
 - `perf record` disclosure: exactly three executions were denied (two rejected
   setup attempts and one successful attempt). No sampling data was obtained and
   no fourth execution or further probe is permitted. Raw logs for the rejected
@@ -483,7 +483,8 @@ H1 status: closed as refuted as tested for the bounded K47 literal-matching
 attempt; the result is recorded below. H2 status: open/unproven; the bounded K49
 reverse-range base-offset attempt refuted only that mechanism, and H2's hypothesis
 and falsifier remain unchanged. The measurements above do not assign wall time to
-those phases.
+those phases. The AST-level static-bytes scratch result is recorded below; it does
+not settle either hypothesis or authorize implementation.
 
 ## H1 bounded attempt result
 
@@ -743,18 +744,110 @@ parent and child assembly have identical instruction counts, and `appStr`
 (16.88%) and `digGo` (13.41%) were not tested. The refutation does not establish
 that every possible H2 mechanism is impossible.
 
+## AST-level static-bytes call-site specialization scratch experiment
+
+The ephemeral scratch path `/tmp/talma-tw3-static-1600` contains the report,
+candidate patch, and retained artifacts. This record stands on the recorded
+numbers, commands, conditions, and limits; the scratch path need not remain live.
+No tracked implementation was changed by this experiment.
+
+### Mechanism and preconditions
+
+The scratch recognizer specializes AST/emission-level direct call sites when the
+literal argument has top-level static `(bytes ...)` provenance through direct
+`TAddrOf`. It requires a non-external bytes entry, first-NUL effective length, and
+literal `k=0` for `jExpect`. An exact-one-occurrence guard for that literal address
+across the elaborated compilation unit rejects repeated addresses and unknown `Term`
+shapes. The provenance guard is syntactic and closed-world within the elaborated
+compilation unit; absolute-address writes or aliases created outside the unit are
+not modeled.
+
+Accepted `appStr` sites emit direct payload stores and return `at+L`; accepted
+`jExpect` sites load input bytes in order, compare against the known payload, and
+return `i+L` or `-1`. Argument evaluation/fallback uses `emitCallValueGeneric`;
+generic `appStr`/`jExpect` definitions remain. Rejected/unknown/indirect/repeated/
+writable/external/no-NUL cases fall back.
+
+### Counts and fallback evidence
+
+- `json_filter`: 7/7 `appStr` and 7/7 `jExpect` sites specialized. The other four
+  workloads have zero specialized sites and byte-identical CLIF.
+- `tw3_fixture`: 6 direct-literal `appStr` fallbacks plus 1 indirect-source fallback;
+  2 of 3 direct-literal `jExpect` sites fall back.
+- Writable, backward-alias, and `externData` probes stay generic. Unique,
+  `__strlit0`, temporary-String, and empty probes specialize with parity.
+- Both trap probes return `139` from base and candidate.
+
+### Fixed point and parity
+
+The scratch fixed point is `A == B == C`; each CLIF is `1567413` bytes with sha256
+`f15350ade6168fe16964ffe11834ccb94ee391d879851e2182287f02f4d441c0`. Base
+self-compile equals official seed `e5a6c6c4...`; base and candidate self-compiles
+equal `A`. `json_filter` native output is byte-identical at `100000`, `400000`, and
+`1600000`. Largest-size native parity passes for `literal_search` (`256000000`
+bytes), `dir_walk` (`16384` generated files), `expr_interp` (`8000000` groups),
+`sort_map` (`3200000` elements), and `json_filter` (`1600000` records). Data
+directives are byte-identical.
+
+Memcheck with `--leak-check=full --error-exitcode=99` reports
+`ERROR SUMMARY: 0 errors` and `in use at exit: 0 bytes in 0 blocks` for base and
+candidate on `json_filter 100000`, `tw3_unique`, `tw3_writable`, and `tw3_unique_rc`. These runs
+cover the executed fixtures only; they do not prove memory safety for unexecuted
+inputs.
+
+### Measurements
+
+Callgrind `Ir` for `json_filter`:
+
+| records | base Ir | candidate Ir | change |
+|---:|---:|---:|---:|
+| 100000 | 162,483,778 | 113,092,837 | -30.397% |
+| 400000 | 661,220,812 | 463,657,171 | -29.879% |
+| 1600000 | 2,672,368,814 | 1,882,114,359 | -29.571% |
+
+The candidate has no executed `appStr`/`jExpect` symbol rows at the specialized
+sites; `genGo`/`jRec` absorb attribution. `json_filter` object `.text` is
+`6091 -> 6963` (`+872`); the other four workloads' `.text` is unchanged. Compiler
+self-compile `Ir` is `3,513,883,058 -> 3,516,115,219` (`+0.0635%`), and compiler
+`.text` is `323,271 -> 329,999` (`+6,728`).
+
+Scratch patch `tw3-candidate.patch` has sha256
+`938f2058921b1d1c71817d283c0abd8ee117ee93a0bb32d0d79d6cb39f271cf5` and 254
+added lines when the `+++` header is counted (253 source additions). Only the
+scratch copy `/tmp/talma-tw3-static-1600/current/lib/cmp/emit.talma` was changed.
+
+### Instrument limits and limitations
+
+Callgrind measures guest `Ir` including process startup and instrumentation
+overhead, not wall time, cycles, cache behavior, or production instruction count.
+No wall or RSS claim is made; wall was not measured on the loaded host.
+
+High-byte byte-list probe limitation: the existing CLIF writer emitted non-UTF-8
+data, so the high-byte probe could not be assembled; no high-byte runtime claim is
+made. No `perf` or CI claim is made.
+
+### Falsifier and status
+
+Falsifier result: the `json_filter` `Ir` reduction falsifier did not fire for the
+tested sites. The code-size-reduction claim fires (`json_filter` `.text` +872),
+while self-compile `Ir` and `.text` regress. The result is approved as a scratch
+experiment and is not promoted. Refinement is required before any T-W3 tier:
+reduce/remove self-compile overhead, resolve or bound the high-byte limitation,
+and strengthen provenance/trap/RC arms. T-W3 remains `not met`; no goal-target
+label change, no performance/wall claim, and no implementation is authorized.
+
 ## Falsifier
 A parity mismatch, non-quiet host, missing required instrument output, unreadable Callgrind annotation, unreproducible repeated counts, or an inconsistent measurement falsifies the affected profile claim. For the next-decision recommendation, a later T-W3 attempt targeting a named hotspot fails its claim if a bounded change does not reduce matched `json_filter` medians, fails output parity, or fails strict child-below-parent on self-compile in its own bounded increment.
 
 ## Concrete next decision
 Keep T-W3 `not met`. H1 is closed as refuted as tested for the bounded K47
 literal-matching attempt. H2 remains open/unproven; the bounded K49
-reverse-range base-offset attempt refuted only that mechanism. The next T-W3
-candidate is AST-level static-bytes call-site specialization (starting with
-`appStr` literal copies), only under a separate approved charter under the
-updated goal. The refuted H1 attempt and the refuted K49 reverse-range mechanism
-do not authorize a T-W3 implementation. This record authorizes no implementation
-and marks no target met. No timing threshold or CI timing assertion is added.
+reverse-range base-offset attempt refuted only that mechanism. The AST-level
+static-bytes call-site specialization candidate scratch experiment is recorded
+below, was not promoted, and requires refinement before any T-W3 tier. The
+refuted H1 attempt and the refuted K49 reverse-range mechanism do not authorize
+a T-W3 implementation. This record authorizes no implementation and marks no
+target met. No timing threshold or CI timing assertion is added.
 
 The original H2 candidate test and falsifier wording below is retained as the
 open H2 hypothesis/test; it does not itself authorize an implementation.
