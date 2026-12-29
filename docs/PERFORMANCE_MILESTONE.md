@@ -23,7 +23,11 @@ The current workload outcome labels are:
 
 No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the recorded comparison with the preserved record;
-they are not a new gate.
+they are not a new gate. T-W2 remains `semi-met`: `dir_walk` source and CLIF are
+byte-identical between parent and child, and the recorded session shows child
+median 0.010204 s against parent 0.009804 s (+4.08%) with C-O2 trials spanning
+0.009587-0.014011 s and variance 2.622e-06, within the documented +7.34%
+identity-noise regime.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The

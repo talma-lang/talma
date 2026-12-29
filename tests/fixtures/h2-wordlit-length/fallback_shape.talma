@@ -1,0 +1,36 @@
+; Different guard shape keeps the generic call path.
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes lit "hello\0")
+(bytes src "hello\0")
+(bytes okMsg "fallback-shape ok\n")
+
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn altMatch ((p ptr) (i i64) (lit ptr) (k i64) (limit i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpGt (iadd i k) limit)
+            -1
+            (if (icmpEq (jb p (iadd i k)) lb)
+                (altMatch p i lit (iadd k 1) limit)
+                -1)))))
+
+(defn fillFrom ((dst ptr) (src ptr) (n i64) (i i64)) i64
+  (if (icmpEq i n) 0
+    (let _ (storeI8 (loadI8 (iadd src i)) (iadd dst i))
+      (fillFrom dst src n (iadd i 1)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 32)
+    (let _ (fillFrom p (addrOf src) 5 0)
+      (let r (altMatch p 0 (addrOf lit) 0 32)
+        (if (icmpEq r 5)
+            (let _ (free p)
+              (let _ (write 1 (addrOf okMsg) 18)
+                (exit 0)))
+            (exit 3))))))

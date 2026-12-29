@@ -1083,6 +1083,8 @@
 (bytes tw3ExpectName "jExpect\0")
 (bytes tw3AppMarker "; tw3-static-app\n\0")
 (bytes tw3ExpectMarker "; tw3-static-expect\n\0")
+(bytes clUload16Sp "uload16.i64 \0")
+(bytes clUload32Sp "uload32.i64 \0")
 
 (defn staticSuffix ((np i64) (nl i64) (sp i64) (sl i64)) i64
   (if (icmpEq nl sl)
@@ -1218,25 +1220,221 @@
     ((TLitInt v) (icmpEq v 0))
     (_ 0)))
 
-; Return (kind, data-entry, effective-length), or 0 for the generic path.
-; kind 1 is appStr; kind 2 is jExpect. Only a literal k=0 is eligible for jExpect.
-(defn staticCallSpec ((ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
-  (if (icmpEq (ior (icmpEq n 3) (icmpEq n 4)) 0)
-      0
-      (let lit (loadI64 (iadd args 16))
-        (if (icmpNe (tagOf lit) (tagTAddrOf))
+; Length-guarded static-literal compare helper recognizer. It is shape-based:
+; it matches the signature role order (p, i, lit, k, limit), a bound guard on
+; (i + k) against limit before the input byte load, and the NUL-terminated
+; literal loop. Names and call context are not consulted.
+(defn k47lNameNotParams5 ((bnp i64) (bnl i64)
+                          (p0np i64) (p0nl i64)
+                          (p1np i64) (p1nl i64)
+                          (p2np i64) (p2nl i64)
+                          (p3np i64) (p3nl i64)
+                          (p4np i64) (p4nl i64)) i64
+  (if (sliceEq bnp bnl p0np p0nl) 0
+    (if (sliceEq bnp bnl p1np p1nl) 0
+      (if (sliceEq bnp bnl p2np p2nl) 0
+        (if (sliceEq bnp bnl p3np p3nl) 0
+          (if (sliceEq bnp bnl p4np p4nl) 0 1))))))
+
+(defn k47lPairLimitKind ((t i64)
+                          (inp i64) (inl i64)
+                          (knp i64) (knl i64)
+                          (lnp i64) (lnl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (icmpEq n 2)
+          (let k (if (sliceEqCstr bnp bnl (addrOf biIcmpGe)) 1
+                   (if (sliceEqCstr bnp bnl (addrOf biIcmpLt)) 2 0))
+            (if (icmpEq k 0)
+                0
+                (let a0 (loadI64 args)
+                  (let a1 (loadI64 (iadd args 8))
+                    (if (iand (icmpEq (k47mPairVarsOk a0 inp inl knp knl) 1)
+                              (k47mIsVarNamed a1 lnp lnl))
+                        k
+                        0)))))
+          0))
+    (_ 0)))
+
+(defn k47lTailOk ((t i64) (enp i64) (enl i64)
+                   (p0np i64) (p0nl i64)
+                   (p1np i64) (p1nl i64)
+                   (p2np i64) (p2nl i64)
+                   (p3np i64) (p3nl i64)
+                   (p4np i64) (p4nl i64)) i64
+  (match t
+    ((TTailCall tnp tnl args n)
+      (if (iand (sliceEq tnp tnl enp enl) (icmpEq n 5))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (let a2 (loadI64 (iadd args 16))
+                (let a3 (loadI64 (iadd args 24))
+                  (let a4 (loadI64 (iadd args 32))
+                    (if (iand (k47mIsVarNamed a0 p0np p0nl)
+                          (iand (k47mIsVarNamed a1 p1np p1nl)
+                            (iand (k47mIsVarNamed a2 p2np p2nl)
+                              (iand (k47mIncVar a3 p3np p3nl)
+                                    (k47mIsVarNamed a4 p4np p4nl)))))
+                        1
+                        0))))))
+          0))
+    (_ 0)))
+
+(defn k47lInnerIfOk ((elT i64) (bnp i64) (bnl i64)
+                      (p0np i64) (p0nl i64)
+                      (p1np i64) (p1nl i64)
+                      (p2np i64) (p2nl i64)
+                      (p3np i64) (p3nl i64)
+                      (p4np i64) (p4nl i64)
+                      (enp i64) (enl i64)) i64
+  (match elT
+    ((TIf cond2 th2 el2)
+      (if (icmpEq (k47mCondInputB cond2 bnp bnl
+                     p0np p0nl p1np p1nl p3np p3nl) 1)
+          (if (icmpEq (k47lTailOk th2 enp enl
+                         p0np p0nl p1np p1nl p2np p2nl p3np p3nl
+                         p4np p4nl) 1)
+              (k47mIsLitNegOne el2)
+              0)
+          0))
+    (_ 0)))
+
+(defn k47lGuardOk ((ifT i64) (bnp i64) (bnl i64)
+                    (p0np i64) (p0nl i64)
+                    (p1np i64) (p1nl i64)
+                    (p2np i64) (p2nl i64)
+                    (p3np i64) (p3nl i64)
+                    (p4np i64) (p4nl i64)
+                    (enp i64) (enl i64)) i64
+  (match ifT
+    ((TIf cond th el)
+      (let g (k47lPairLimitKind cond
+               p1np p1nl p3np p3nl p4np p4nl)
+        (if (icmpEq g 1)
+            (if (icmpEq (k47mIsLitNegOne th) 1)
+                (k47lInnerIfOk el bnp bnl
+                  p0np p0nl p1np p1nl p2np p2nl p3np p3nl p4np p4nl
+                  enp enl)
+                0)
+            (if (icmpEq g 2)
+                (if (icmpEq (k47mIsLitNegOne el) 1)
+                    (k47lInnerIfOk th bnp bnl
+                      p0np p0nl p1np p1nl p2np p2nl p3np p3nl p4np p4nl
+                      enp enl)
+                    0)
+                0))))
+    (_ 0)))
+
+(defn k47lAfterLitOk ((ifT i64) (bnp i64) (bnl i64)
+                       (p0np i64) (p0nl i64)
+                       (p1np i64) (p1nl i64)
+                       (p2np i64) (p2nl i64)
+                       (p3np i64) (p3nl i64)
+                       (p4np i64) (p4nl i64)
+                       (enp i64) (enl i64)) i64
+  (match ifT
+    ((TIf cond th el)
+      (if (icmpEq (k47mCondVarZero cond bnp bnl) 1)
+          (if (icmpEq (k47mPairVarsOk th p1np p1nl p3np p3nl) 1)
+              (k47lGuardOk el bnp bnl
+                p0np p0nl p1np p1nl p2np p2nl p3np p3nl p4np p4nl
+                enp enl)
+              0)
+          0))
+    (_ 0)))
+
+(defn k47lLetBody ((bnp i64) (bnl i64) (loadT i64) (ifT i64)
+                    (p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64)
+                    (enp i64) (enl i64)) i64
+  (let p0np (pNp p0)
+    (let p0nl (pNl p0)
+      (let p1np (pNp p1)
+        (let p1nl (pNl p1)
+          (let p2np (pNp p2)
+            (let p2nl (pNl p2)
+              (let p3np (pNp p3)
+                (let p3nl (pNl p3)
+                  (let p4np (pNp p4)
+                    (let p4nl (pNl p4)
+                      (if (icmpEq (k47lNameNotParams5 bnp bnl
+                                    p0np p0nl p1np p1nl p2np p2nl
+                                    p3np p3nl p4np p4nl) 1)
+                          (if (icmpEq (k47mLiteralLoadOk loadT
+                                         p2np p2nl p3np p3nl) 1)
+                              (k47lAfterLitOk ifT bnp bnl
+                                p0np p0nl p1np p1nl p2np p2nl p3np p3nl
+                                p4np p4nl enp enl)
+                              0)
+                          0))))))))))))
+
+(defn k47lBodyOk ((body Term) (params i64)
+                   (enp i64) (enl i64)) i64
+  (let p0 (listGet params 0)
+    (let p1 (listGet params 1)
+      (let p2 (listGet params 2)
+        (let p3 (listGet params 3)
+          (let p4 (listGet params 4)
+            (match body
+              ((TLet bnp bnl loadT ifT)
+                (k47lLetBody bnp bnl loadT ifT
+                  p0 p1 p2 p3 p4 enp enl))
+              (_ 0))))))))
+
+(defn staticGuardedHelperOk ((ctx i64) (np i64) (nl i64)) i64
+  (let prog (ecProg ctx)
+    (let de (staticDefnFind (programDefns prog) np nl 0)
+      (if (icmpEq de 0)
+          0
+          (if (icmpEq (defnEntryTakesClosure de) 1)
+              0
+              (let fe (fnFind (programFns prog) np nl)
+                (if (icmpEq fe 0)
+                    0
+                    (let params (fnSigParams (fnEntrySig fe))
+                      (if (icmpEq (listLen params) 5)
+                          (if (icmpEq (defnEntrySelfNp de) 0)
+                              (k47lBodyOk (defnEntryBody de) params np nl)
+                              0)
+                          0)))))))))
+
+(defn staticGuardedCallSpec ((ctx i64) (np i64) (nl i64)
+                              (args i64) (n i64)) i64
+  (let lit (loadI64 (iadd args 16))
+    (if (icmpNe (tagOf lit) (tagTAddrOf))
+        0
+        (if (icmpEq (staticExpectZero args) 0)
             0
-            (let kind (staticCallKind ctx np nl)
-              (if (icmpEq kind 0)
-                  0
-                  (if (icmpNe n (if (icmpEq kind 1) 3 4))
+            (if (icmpEq (staticGuardedHelperOk ctx np nl) 0)
+                0
+                (let info (staticAddrData ctx lit)
+                  (if (icmpEq info 0)
                       0
-                      (let info (staticAddrData ctx lit)
-                        (if (icmpEq info 0)
-                            0
-                            (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
+                      (if (icmpLt (getField info 1) 1)
+                          0
+                          (tuple 3 (getField info 0) (getField info 1))))))))))
+
+; Return (kind, data-entry, effective-length), or 0 for the generic path.
+; kind 1 is appStr; kind 2 is unguarded jExpect; kind 3 is a length-guarded
+; static-literal helper. Only a literal k=0 is eligible for kinds 2 and 3.
+(defn staticCallSpec ((ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
+  (if (icmpEq n 5)
+      (staticGuardedCallSpec ctx np nl args n)
+      (if (icmpEq (ior (icmpEq n 3) (icmpEq n 4)) 0)
+          0
+          (let lit (loadI64 (iadd args 16))
+            (if (icmpNe (tagOf lit) (tagTAddrOf))
+                0
+                (let kind (staticCallKind ctx np nl)
+                  (if (icmpEq kind 0)
+                      0
+                      (if (icmpNe n (if (icmpEq kind 1) 3 4))
+                          0
+                          (let info (staticAddrData ctx lit)
+                            (if (icmpEq info 0)
                                 0
-                                (tuple kind (getField info 0) (getField info 1))))))))))))
+                                (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
+                                    0
+                                    (tuple kind (getField info 0) (getField info 1)))))))))))))
 
 ; T-W3 scratch emitter. Recognition requires a non-external bytes object,
 ; a first-NUL length, and exactly one occurrence of its address in the whole
@@ -1363,13 +1561,187 @@
                       (let cw7 (staticExpectFail cw6 failB mergeB)
                         (staticEmitMerge cw7 mergeB)))))))))))))
 
+(defn staticLitWord16 ((bp i64) (j i64)) i64
+  (ior (staticAppByte bp j)
+       (ishl (staticAppByte bp (iadd j 1)) 8)))
+
+(defn staticGuardedWidth ((rem i64)) i64
+  (if (icmpGe rem 8) 8
+    (if (icmpGe rem 4) 4
+      (if (icmpGe rem 2) 2 1))))
+
+(defn staticGuardedLoadCstr ((w i64)) i64
+  (if (icmpEq w 8) (addrOf clLoadI64Sp)
+    (if (icmpEq w 4) (addrOf clUload32Sp)
+      (if (icmpEq w 2) (addrOf clUload16Sp)
+          (addrOf clUload8Sp)))))
+
+(defn staticGuardedLitWord ((bp i64) (k i64) (w i64)) i64
+  (if (icmpEq w 8) (staticAppWord64 bp k)
+    (if (icmpEq w 4) (staticAppWord32 bp k)
+      (if (icmpEq w 2) (staticLitWord16 bp k)
+          (staticAppByte bp k)))))
+
+(defn staticGuardedMatch ((cw i64) (iV i64) (L i64) (mergeB i64)) i64
+  (let (cw1 lc) (cwiIconst cw L)
+    (let (cw2 rv) (cwiBinop cw1 (addrOf clIaddSp) iV lc)
+      (cwcJumpArg cw2 mergeB rv))))
+
+; Guard for a W-byte load at offset k: prove 0 <= i + k and
+; i + k + W <= limit for the full i64 domain without overflow. With
+; K = k + W and sum = i + K (wrapping), sum >= K in signed compare holds iff
+; i >= 0 and i + K did not overflow, and implies sum >= K >= 0; sum <= limit
+; then bounds the full word. Both branches test the raw icmp result directly.
+; On guard failure control branches to the fallback block for offset k, which
+; performs a guarded byte-by-byte compare.
+(defn staticGuardedWordStep ((cw i64) (bp i64) (iV i64) (limitV i64)
+                             (baseInV i64) (mergeB i64) (failB i64)
+                             (fbList i64) (edgeList i64)
+                             (k i64) (L i64) (W i64)) i64
+  (let (cw1 kc) (cwiIconst cw (iadd k W))
+    (let (cw2 sum) (cwiBinop cw1 (addrOf clIaddSp) iV kc)
+      (let (cw3 c1f) (cwiIcmp cw2 (addrOf clCmpSlt) sum kc)
+        (let (cw4 guardB) (cwFreshB cw3)
+          (let cw5 (cwcBrif cw4 c1f (listGet fbList k) guardB)
+            (let cw6 (cwcBlockHeader cw5 guardB)
+              (let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)
+                (let (cw8 okB) (cwFreshB cw7)
+                  (let cw9 (cwcBrif cw8 c2f (listGet fbList k) okB)
+                    (let cw10 (cwcBlockHeader cw9 okB)
+                      (let (cw11 raw) (cwiLoadOff cw10
+                                         (staticGuardedLoadCstr W) baseInV k)
+                        (let (cw12 litW) (cwiIconst cw11
+                                           (staticGuardedLitWord bp k W))
+                          (let (cw13 cmpF) (cwiIcmp cw12 (addrOf clCmpNe) raw litW)
+                            (let (cw14 nextB) (cwFreshB cw13)
+                              (let cw15 (cwcBrif cw14 cmpF (listGet edgeList k) nextB)
+                                (let cw16 (cwcBlockHeader cw15 nextB)
+                                  (if (icmpEq (iadd k W) L)
+                                      (staticGuardedMatch cw16 iV L mergeB)
+                                      (staticGuardedStep cw16 bp iV limitV
+                                        baseInV mergeB failB fbList edgeList
+                                        (iadd k W) L)))))))))))))))))))
+
+(defn staticGuardedByteStep ((cw i64) (bp i64) (iV i64) (limitV i64)
+                             (baseInV i64) (mergeB i64) (failB i64)
+                             (fbList i64) (edgeList i64)
+                             (k i64) (L i64)) i64
+  (let (cw1 kc) (cwiIconst cw k)
+    (let (cw2 ik) (cwiBinop cw1 (addrOf clIaddSp) iV kc)
+      (let (cw3 cF) (cwiIcmp cw2 (addrOf clCmpSge) ik limitV)
+        (let (cw4 okB) (cwFreshB cw3)
+          (let cw5 (cwcBrif cw4 cF failB okB)
+            (let cw6 (cwcBlockHeader cw5 okB)
+              (let (cw7 raw) (cwiLoadOff cw6 (addrOf clUload8Sp) baseInV k)
+                (let (cw8 litB) (cwiIconst cw7 (staticAppByte bp k))
+                  (let (cw9 cmpF) (cwiIcmp cw8 (addrOf clCmpNe) raw litB)
+                    (let (cw10 nextB) (cwFreshB cw9)
+                      (let cw11 (cwcBrif cw10 cmpF (listGet edgeList k) nextB)
+                        (let cw12 (cwcBlockHeader cw11 nextB)
+                          (if (icmpEq (iadd k 1) L)
+                              (staticGuardedMatch cw12 iV L mergeB)
+                              (staticGuardedStep cw12 bp iV limitV baseInV
+                                mergeB failB fbList edgeList (iadd k 1) L)))))))))))))))
+
+(defn staticGuardedStep ((cw i64) (bp i64) (iV i64) (limitV i64)
+                          (baseInV i64) (mergeB i64) (failB i64)
+                          (fbList i64) (edgeList i64)
+                          (k i64) (L i64)) i64
+  (if (icmpEq k L)
+      (staticGuardedMatch cw iV L mergeB)
+      (let rem (isub L k)
+        (if (icmpGe rem 8)
+            (staticGuardedWordStep cw bp iV limitV baseInV mergeB failB
+              fbList edgeList k L 8)
+          (if (icmpGe rem 4)
+              (staticGuardedWordStep cw bp iV limitV baseInV mergeB failB
+                fbList edgeList k L 4)
+            (if (icmpGe rem 2)
+                (staticGuardedWordStep cw bp iV limitV baseInV mergeB failB
+                  fbList edgeList k L 2)
+                (staticGuardedByteStep cw bp iV limitV baseInV mergeB failB
+                  fbList edgeList k L)))))))
+
+; Guarded byte-by-byte fallback chain shared by every word guard of one
+; static literal. fbList[j] is entered on a failed word guard at offset j and
+; compares remaining offsets j..L-1; each input byte load is preceded by
+; (i + j) < limit.
+(defn staticGuardedEmitFallbackChain ((cw i64) (bp i64) (iV i64) (limitV i64)
+                                       (baseInV i64) (mergeB i64) (failB i64)
+                                       (fbList i64) (j i64) (L i64)) i64
+  (if (icmpGe j L)
+      cw
+      (let cw1 (cwcBlockHeader cw (listGet fbList j))
+        (let (cw2 jc) (cwiIconst cw1 j)
+          (let (cw3 ik) (cwiBinop cw2 (addrOf clIaddSp) iV jc)
+            (let (cw4 cF) (cwiIcmp cw3 (addrOf clCmpSge) ik limitV)
+              (let (cw5 okB) (cwFreshB cw4)
+                (let cw6 (cwcBrif cw5 cF failB okB)
+                  (let cw7 (cwcBlockHeader cw6 okB)
+                    (let (cw8 raw) (cwiLoadOff cw7 (addrOf clUload8Sp) baseInV j)
+                      (let (cw9 litB) (cwiIconst cw8 (staticAppByte bp j))
+                        (let (cw10 cmpF) (cwiIcmp cw9 (addrOf clCmpNe) raw litB)
+                          (if (icmpEq (iadd j 1) L)
+                              (let (cw11 successB) (cwFreshB cw10)
+                                (let cw12 (cwcBrif cw11 cmpF failB successB)
+                                  (let cw13 (cwcBlockHeader cw12 successB)
+                                    (staticGuardedMatch cw13 iV L mergeB))))
+                              (let cw11 (cwcBrif cw10 cmpF failB
+                                          (listGet fbList (iadd j 1)))
+                                (staticGuardedEmitFallbackChain cw11 bp iV
+                                  limitV baseInV mergeB failB fbList
+                                  (iadd j 1) L)))))))))))))))
+
+(defn staticGuardedEmitFailEdges ((cw i64) (failB i64) (edgeList i64)
+                                    (k i64) (L i64)) i64
+  (if (icmpGe k L)
+      cw
+      (let cw1 (cwcBlockHeader cw (listGet edgeList k))
+        (let cw2 (cwcJump cw1 failB)
+          (let rem (isub L k)
+            (if (icmpGe rem 8)
+                (staticGuardedEmitFailEdges cw2 failB edgeList (iadd k 8) L)
+              (if (icmpGe rem 4)
+                  (staticGuardedEmitFailEdges cw2 failB edgeList (iadd k 4) L)
+                (if (icmpGe rem 2)
+                    (staticGuardedEmitFailEdges cw2 failB edgeList (iadd k 2) L)
+                    (staticGuardedEmitFailEdges cw2 failB edgeList (iadd k 1) L)))))))))
+
+(defn staticEmitGuardedExpect ((cw i64) (env i64) (ctx i64) (t Term)
+                                (spec i64) (vids i64)) i64
+  (let L (getField spec 2)
+    (let bp (dataEntryBp (getField spec 1))
+      (let pV (loadI64 vids)
+        (let iV (loadI64 (iadd vids 8))
+          (let limitV (loadI64 (iadd vids 32))
+            (let (cw1 mergeB) (cwFreshB cw)
+              (let (cw2 failB) (cwFreshB cw1)
+                (let (cw3 fbList) (allocBlocks cw2 L)
+                  (let (cw3b edgeList) (allocBlocks cw3 L)
+                    (let (cw4 baseInV) (cwiBinop cw3b (addrOf clIaddSp) pV iV)
+                      (let (cw5 startB) (cwFreshB cw4)
+                        (let cw6 (cwcJump cw5 startB)
+                          (let cw7 (cwcBlockHeader cw6 startB)
+                            (let cw8 (staticGuardedStep cw7 bp iV limitV baseInV
+                                        mergeB failB fbList edgeList 0 L)
+                              (let cw9 (staticGuardedEmitFailEdges cw8 failB
+                                          edgeList 0 L)
+                                (let cw10 (staticGuardedEmitFallbackChain cw9 bp iV
+                                             limitV baseInV mergeB failB fbList 0 L)
+                                  (let cw11 (cwcBlockHeader cw10 failB)
+                                    (let (cw12 mn) (cwiIconst cw11 -1)
+                                      (let cw13 (cwcJumpArg cw12 mergeB mn)
+                                        (staticEmitMerge cw13 mergeB)))))))))))))))))))))
+
 (defn staticEmitSpecialized ((cw i64) (env i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
   (let cw1 (if (icmpEq (getField spec 0) 1)
                (cwCstr cw (addrOf tw3AppMarker))
                (cwCstr cw (addrOf tw3ExpectMarker)))
     (if (icmpEq (getField spec 0) 1)
         (staticEmitApp cw1 ctx t spec vids)
-        (staticEmitExpect cw1 env ctx t spec vids))))
+        (if (icmpEq (getField spec 0) 3)
+            (staticEmitGuardedExpect cw1 env ctx t spec vids)
+            (staticEmitExpect cw1 env ctx t spec vids)))))
 
 (defn emitCallValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let np (tCallNp t)

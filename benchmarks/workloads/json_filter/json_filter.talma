@@ -101,13 +101,15 @@
                             (let a12 (appStr buf a11 (addrOf gEnd))
                               (genGo buf a12 (iadd i 1) m))))))))))))))))
 
-(defn jExpect ((p ptr) (i i64) (lit ptr) (k i64)) i64
+(defn jExpect ((p ptr) (i i64) (lit ptr) (k i64) (limit i64)) i64
   (let lb (iand (loadI8 (iadd lit k)) 255)
     (if (icmpEq lb 0)
         (iadd i k)
-        (if (icmpEq (jb p (iadd i k)) lb)
-            (jExpect p i lit (iadd k 1))
-            -1))))
+        (if (icmpGe (iadd i k) limit)
+            -1
+            (if (icmpEq (jb p (iadd i k)) lb)
+                (jExpect p i lit (iadd k 1) limit)
+                -1)))))
 
 (defn jNumGo ((p ptr) (i i64) (acc i64) (digits i64)) i64
   (let b (jb p i)
@@ -145,33 +147,33 @@
                   (jHex4 p i (iadd k 1))
                   0))))))
 
-(defn jRec ((p ptr) (i i64)) i64
-  (let i0 (jExpect p i (addrOf pOpenId) 0)
+(defn jRec ((p ptr) (i i64) (limit i64)) i64
+  (let i0 (jExpect p i (addrOf pOpenId) 0 limit)
     (if (icmpLt i0 0) -1
       (let i1 (jNumGo p i0 0 0)
         (if (icmpLt i1 0) -1
           (let id (loadI64 (addrOf jtmp))
-            (let i2 (jExpect p i1 (addrOf pScore) 0)
+            (let i2 (jExpect p i1 (addrOf pScore) 0 limit)
               (if (icmpLt i2 0) -1
                 (let i3 (jNumGo p i2 0 0)
                   (if (icmpLt i3 0) -1
                     (let score (loadI64 (addrOf jtmp))
-                      (let i4 (jExpect p i3 (addrOf pTag) 0)
+                      (let i4 (jExpect p i3 (addrOf pTag) 0 limit)
                         (if (icmpLt i4 0) -1
                           (let i5 (jStrGo p i4 0)
                             (if (icmpLt i5 0) -1
                               (let taglen (loadI64 (addrOf jtmp))
-                                (let i6 (jExpect p i5 (addrOf pNest) 0)
+                                (let i6 (jExpect p i5 (addrOf pNest) 0 limit)
                                   (if (icmpLt i6 0) -1
                                     (let i7 (jNumGo p i6 0 0)
                                       (if (icmpLt i7 0) -1
                                         (let x (loadI64 (addrOf jtmp))
-                                          (let i8 (jExpect p i7 (addrOf pY) 0)
+                                          (let i8 (jExpect p i7 (addrOf pY) 0 limit)
                                             (if (icmpLt i8 0) -1
                                               (let i9 (jNumGo p i8 0 0)
                                                 (if (icmpLt i9 0) -1
                                                   (let y (loadI64 (addrOf jtmp))
-                                                    (let i10 (jExpect p i9 (addrOf pEnd) 0)
+                                                    (let i10 (jExpect p i9 (addrOf pEnd) 0 limit)
                                                       (if (icmpLt i10 0) -1
                                                         (let _ (if (icmpEq (irem score 11) 3)
                                                                   (let c (loadI64 (addrOf jout))
@@ -182,13 +184,13 @@
                                                                   0)
                                                           i10)))))))))))))))))))))))))))))
 
-(defn jArrayGo ((p ptr) (i i64) (count i64) (n i64)) i64
-  (let e (jRec p i)
+(defn jArrayGo ((p ptr) (i i64) (count i64) (n i64) (limit i64)) i64
+  (let e (jRec p i limit)
     (if (icmpLt e 0) -1
       (if (icmpGe (iadd count 1) n)
           (if (icmpEq (jb p e) 93) (iadd e 1) -1)
           (if (icmpEq (jb p e) 44)
-              (jArrayGo p (iadd e 1) (iadd count 1) n)
+              (jArrayGo p (iadd e 1) (iadd count 1) n limit)
               -1)))))
 
 (defn main ((argc i32) (argv ptr)) i32
@@ -202,8 +204,8 @@
                 (let genLen (iadd end0 1)
                   (let _ (storeI64 0 (addrOf jout))
                     (let _ (storeI64 0 (iadd (addrOf jout) 8))
-                      (let p1 (jExpect buf 0 (addrOf pOpen) 0)
-                        (let end1 (if (icmpLt p1 0) -1 (jArrayGo buf p1 0 m))
+                      (let p1 (jExpect buf 0 (addrOf pOpen) 0 genLen)
+                        (let end1 (if (icmpLt p1 0) -1 (jArrayGo buf p1 0 m genLen))
                           (if (icmpNe end1 genLen)
                               (exit 1)
                               (let ob (malloc 64)
