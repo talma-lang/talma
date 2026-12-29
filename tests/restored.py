@@ -829,15 +829,15 @@ def suite_m7() -> None:
                      args=api_args, cwd=work)
     # Raw path fault arms: reclen offset, type offset, end sentinel, handle cap.
     expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-offset-fault", STDLIB, "std/dirraw.talma",
-                     "(loadI8 (iadd de 16))", "(loadI8 (iadd de 17))",
+                     "(loadI32 (iadd de 16))", "(loadI32 (iadd de 17))",
                      args=raw_args, cwd=work)
     expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-type-fault", STDLIB, "std/dirraw.talma",
-                     "(let _ (storeI8 (iand (ishr nextOff 8) 255) (iadd base 5))\n                    (let dt (iand (loadI8 (iadd de 18)) 255)",
-                     "(let _ (storeI8 (iand (ishr nextOff 8) 255) (iadd base 5))\n                    (let dt (iand (loadI8 (iadd de 19)) 255)",
+                     "(let dt (iand (loadI8 (iadd de 18)) 255)",
+                     "(let dt (iand (loadI8 (iadd de 19)) 255)",
                      args=raw_args, cwd=work)
     expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-end-fault", STDLIB, "std/dirraw.talma",
-                     "(if (icmpEq r 0)\n              -1\n              (let _ (dirRawStoreU16 0 (iadd base 4))",
-                     "(if (icmpEq r 0)\n              -2\n              (let _ (dirRawStoreU16 0 (iadd base 4))",
+                     "(if (icmpEq r 0)\n              -1\n              (let _ (storeI32 (ishl r 16) (iadd base 4))",
+                     "(if (icmpEq r 0)\n              -2\n              (let _ (storeI32 (ishl r 16) (iadd base 4))",
                      args=raw_args, cwd=work)
     expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-handle-fault", STDLIB, "std/dirraw.talma",
                      "(defn dirRawFindFree ((i i64)) i64\n  (if (icmpGe i 17)",
