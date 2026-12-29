@@ -1,0 +1,17 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+
+; K44-eligible fill with index parameter at position 1, outside the canonical
+; three-parameter order required by vector emission; must stay scalar K44.
+(defn fillGo ((buf ptr) (i i64) (n i64)) i64
+  (if (icmpGe i n) 0
+    (let b (iand (iadd (imul i 37) 11) 255)
+      (let _ (storeI8 b (iadd buf i))
+        (fillGo buf (iadd i 1) n)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let buf (malloc 4097)
+    (let _ (fillGo buf 0 4097)
+      (let _ (write 1 buf 4097)
+        (let _ (free buf) 0)))))

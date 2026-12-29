@@ -1540,6 +1540,256 @@ def suite_tw3() -> None:
     fault("tw3-wildcard-weakened-mutant")
 
 
+
+CANONICAL_EDGE_SIZES = (
+    6, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 256, 257, 4095, 4096, 4097,
+)
+VEC_C37_CASES = tuple((n, 0) for n in CANONICAL_EDGE_SIZES) + (
+    (33, 3), (64, 3), (65, 3), (255, 3), (256, 3), (257, 3),
+    (4096, 3), (4097, 3), (4097, 5),
+)
+VEC_C5_CASES = (
+    (6, 0), (7, 0), (15, 0), (16, 0), (17, 0), (31, 0), (32, 0), (33, 0),
+    (63, 0), (64, 0), (65, 0), (257, 0), (4097, 0),
+    (33, 3), (65, 3), (4097, 3),
+)
+VEC_C13_CASES = (
+    (6, 0), (16, 0), (31, 0), (32, 0), (33, 0), (64, 0), (65, 0),
+    (257, 0), (4097, 0), (33, 5), (65, 5), (4097, 5),
+)
+
+
+def vector_expected_hashes(c: int, k: int, cases: tuple[tuple[int, int], ...]) -> bytes:
+    output = bytearray()
+    for n, start in cases:
+        h = 0
+        for i in range(n):
+            byte = 165 if i < start else ((i * c + k) & 255)
+            h = (h * 131 + byte) & ((1 << 64) - 1)
+        output += h.to_bytes(8, "little")
+    return bytes(output)
+
+
+def require_vector_clif(clif: Path, vconst_lines: tuple[str, str, str], label: str) -> None:
+    text = clif.read_text(encoding="utf-8")
+    counts = {
+        "store.i8x16": text.count("store.i8x16"),
+        "vconst.i8x16": text.count("vconst.i8x16"),
+        "splat.i8x16": text.count("splat.i8x16"),
+        "iadd.i8x16": text.count("iadd.i8x16"),
+    }
+    expected = {
+        "store.i8x16": 2, "vconst.i8x16": 3,
+        "splat.i8x16": 1, "iadd.i8x16": 4,
+    }
+    require(counts == expected, f"{label}: vector CLIF counts {counts}, expected {expected}")
+    for line in vconst_lines:
+        require(line in text, f"{label}: missing vector constant line: {line}")
+
+
+def require_scalar_k44_clif(clif: Path, label: str) -> None:
+    text = clif.read_text(encoding="utf-8")
+    require("i8x16" not in text, f"{label}: vector op present on fallback shape")
+    require(re.search(r"block\d+\(v\d+: i64, v\d+: i64, v\d+: i64, v\d+: i64\):", text),
+            f"{label}: scalar K44 loop accumulator parameter is missing")
+
+
+def require_t22_scalar_clif(clif: Path, label: str) -> None:
+    text = clif.read_text(encoding="utf-8")
+    require("i8x16" not in text, f"{label}: vector op present on T22 fallback shape")
+    require(not re.search(r"block\d+\(v\d+: i64, v\d+: i64, v\d+: i64, v\d+: i64\):", text),
+            f"{label}: unexpected scalar K44 accumulator parameter on T22 fallback")
+
+
+def suite_tvec() -> None:
+    positive_vectors = (
+        (
+            "vec_c37_k11.talma", "tvec-c37-k11", 37, 11, VEC_C37_CASES,
+            (
+                "vconst.i8x16 [0 37 74 111 148 185 222 3 40 77 114 151 188 225 6 43]",
+                "vconst.i8x16 [80 80 80 80 80 80 80 80 80 80 80 80 80 80 80 80]",
+                "vconst.i8x16 [160 160 160 160 160 160 160 160 160 160 160 160 160 160 160 160]",
+            ),
+        ),
+        (
+            "vec_c5_k7.talma", "tvec-c5-k7", 5, 7, VEC_C5_CASES,
+            (
+                "vconst.i8x16 [0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75]",
+                "vconst.i8x16 [80 80 80 80 80 80 80 80 80 80 80 80 80 80 80 80]",
+                "vconst.i8x16 [160 160 160 160 160 160 160 160 160 160 160 160 160 160 160 160]",
+            ),
+        ),
+        (
+            "vec_c13_k300.talma", "tvec-c13-k300", 13, 300, VEC_C13_CASES,
+            (
+                "vconst.i8x16 [0 13 26 39 52 65 78 91 104 117 130 143 156 169 182 195]",
+                "vconst.i8x16 [208 208 208 208 208 208 208 208 208 208 208 208 208 208 208 208]",
+                "vconst.i8x16 [160 160 160 160 160 160 160 160 160 160 160 160 160 160 160 160]",
+            ),
+        ),
+    )
+    binaries: dict[str, Path] = {}
+    for relative, tag, c, k, cases, vconsts in positive_vectors:
+        clif, binary = compile_fixture(f"vector_fill/{relative}", tag)
+        assert binary is not None
+        require_vector_clif(clif, vconsts, tag)
+        proc = run_command([str(binary)])
+        expected = vector_expected_hashes(c, k, cases)
+        require(proc.returncode == 0, f"{tag}: rc={proc.returncode}")
+        require(proc.stdout == expected, f"{tag}: output hash bytes differ")
+        binaries[tag] = binary
+        positive(tag)
+
+    noncanonical = bytes(((i * 37 + 11) & 255) for i in range(4097))
+    clif, binary = compile_fixture(
+        "vector_fill/fallback_noncanonical_shape.talma", "tvec-fallback-noncanonical"
+    )
+    assert binary is not None
+    require_scalar_k44_clif(clif, "tvec-fallback-noncanonical")
+    proc = run_command([str(binary)])
+    require(proc.returncode == 0 and proc.stdout == noncanonical,
+            "tvec-fallback-noncanonical output mismatch")
+    positive("tvec-fallback-noncanonical")
+
+    nonlow = (
+        bytes(((i * 37 + 11) & 255) for i in range(64))
+        + (38).to_bytes(8, "little")
+    )
+    clif, binary = compile_fixture(
+        "vector_fill/fallback_nonlow_consumer.talma", "tvec-fallback-nonlow"
+    )
+    assert binary is not None
+    require_t22_scalar_clif(clif, "tvec-fallback-nonlow")
+    proc = run_command([str(binary)])
+    require(proc.returncode == 0 and proc.stdout == nonlow,
+            "tvec-fallback-nonlow output mismatch")
+    positive("tvec-fallback-nonlow")
+
+    # Heap interposer and Valgrind on the canary/tail positive fixtures.
+    for tag in ("tvec-c37-k11", "tvec-c5-k7"):
+        binary = binaries[tag]
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0, f"{tag}: interposer rc={proc.returncode}")
+        require(counts[1] == counts[0] and counts[2] == 0,
+                f"{tag}: interposer imbalance MALLOC={counts[0]} FREE={counts[1]} LIVE={counts[2]}")
+        valgrind_clean(binary, tag)
+        positive(f"{tag}-memcheck")
+
+    def reject_output_mutant(tag: str, edits: list[tuple[str, str, str]],
+                             relative: str, expected: bytes) -> None:
+        compiler = fault_compiler_edits(edits, tag)
+        try:
+            _, binary = compile_fixture(f"vector_fill/{relative}", f"{tag}-run", compiler=compiler)
+            assert binary is not None
+            proc = run_command([str(binary)])
+            rejected = proc.returncode != 0 or proc.stdout != expected
+            detail = f"rc={proc.returncode} bytes={len(proc.stdout)}"
+        except BehaviorError:
+            rejected = True
+            detail = "compile/assemble rejected"
+        require(rejected, f"{tag}: mutant result was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected ({detail})")
+
+    c37_expected = vector_expected_hashes(37, 11, VEC_C37_CASES)
+    reject_output_mutant(
+        "tvec-fault-guard",
+        [(
+            "lib/cmp/emit.talma",
+            "(let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH c32V)",
+            "(let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH zeroV)",
+        )],
+        "vec_c37_k11.talma",
+        c37_expected,
+    )
+    reject_output_mutant(
+        "tvec-fault-lane",
+        [(
+            "lib/cmp/emit.talma",
+            "        (let v (iand (imul (iadd baseOff i) c) 255)",
+            "        (let v (iand (iadd (imul (iadd baseOff i) c) 1) 255)",
+        )],
+        "vec_c37_k11.talma",
+        c37_expected,
+    )
+    reject_output_mutant(
+        "tvec-fault-step",
+        [(
+            "lib/cmp/emit.talma",
+            "(k44EmitVecBroadcast cw18 (iand (imul 32 c) 255))",
+            "(k44EmitVecBroadcast cw18 (iand (imul 31 c) 255))",
+        )],
+        "vec_c37_k11.talma",
+        c37_expected,
+    )
+    reject_output_mutant(
+        "tvec-fault-tail",
+        [(
+            "lib/cmp/emit.talma",
+            "(let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhI accExit)",
+            "(let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhN accExit)",
+        )],
+        "vec_c37_k11.talma",
+        c37_expected,
+    )
+    reject_output_mutant(
+        "tvec-fault-offset",
+        [(
+            "lib/cmp/emit.talma",
+            "(let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c k)",
+            "(let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c (iadd k 1))",
+        )],
+        "vec_c37_k11.talma",
+        c37_expected,
+    )
+
+    ineligible_compiler = fault_compiler_edits(
+        [(
+            "lib/cmp/emit.talma",
+            """(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64
+  (if (iand (icmpEq m 3) (icmpEq idx 2))
+      (match body
+        ((TIf cond th el)
+          (if (icmpEq (k44IsLitZero th) 1)
+              (match el
+                ((TLet bnp bnl masked inner)
+                  (if (icmpNe (k44MaskedInfo masked) 0)
+                      (match inner
+                        ((TLet unp unl store tail)
+                          (iand (k44CondExact cond params)
+                                (k44StoreAddrExact store params)))
+                        (_ 0))
+                      0))
+                (_ 0))
+              0))
+        (_ 0))
+      0))""",
+            "(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64 1)",
+        )],
+        "tvec-fault-ineligible",
+    )
+    try:
+        clif, binary = compile_fixture(
+            "vector_fill/fallback_noncanonical_shape.talma",
+            "tvec-fault-ineligible-run",
+            compiler=ineligible_compiler,
+        )
+        assert binary is not None
+        text = clif.read_text(encoding="utf-8")
+        rejected = "i8x16" in text
+        detail = f"vector_op_present={rejected}"
+        if not rejected:
+            proc = run_command([str(binary)])
+            rejected = proc.returncode != 0 or proc.stdout != noncanonical
+            detail = f"rc={proc.returncode} bytes={len(proc.stdout)}"
+    except BehaviorError:
+        rejected = True
+        detail = "compile/assemble rejected"
+    require(rejected, "tvec-fault-ineligible: mutant was accepted")
+    fault("tvec-fault-ineligible")
+    print(f"restored tvec-fault-ineligible: rejected ({detail})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -1547,7 +1797,7 @@ SUITES = (
     ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
-    ("r4", suite_r4), ("tw3", suite_tw3),
+    ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec),
 )
 
 
