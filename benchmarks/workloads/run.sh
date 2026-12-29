@@ -342,7 +342,9 @@ def timed_once(cmd):
 def measure_times(cmd):
     for _ in range(WARMUP):
         timed_once(cmd)
-    times = [timed_once(cmd) for _ in range(N)]
+    # Compute statistics from the six-decimal values serialized in the record
+    # so the recorded trials and min/median/max/variance agree on recomputation.
+    times = [float(f"{timed_once(cmd):.6f}") for _ in range(N)]
     return {
         "times": times,
         "min": min(times),

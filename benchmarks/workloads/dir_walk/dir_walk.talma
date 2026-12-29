@@ -7,9 +7,9 @@
 ;
 ;   "<files> <dirs> <bytes>\n"
 ;
-; Uses the live std/dir, std/stat, and std/path modules unchanged. Each
-; statPath call returns a one-cell Stat value, consistent with the recorded
-; F008/F029 observation; this workload does not close those rows.
+; Uses the live std/dir, std/stat, and std/path modules. Each statPathInto
+; call writes four i64 slots into a 32-byte buffer; this workload does not
+; close the recorded F008/F029 rows.
 
 (use "std/args")
 (use "std/dir")
@@ -22,6 +22,7 @@
 
 (bytes outbuf "................................................................")
 (bytes pathLevels "x")
+(bytes stbuf "................................")
 
 (defn isDot ((name ptr) (nlen i64)) i64
   (if (icmpEq nlen 1)
@@ -48,11 +49,11 @@
                         (let clen (pathJoin path pathLen nameBuf nlen child 4095)
                           (if (icmpLt clen 0)
                               (let _ (dirClose h) -1)
-                              (let s (statPath child clen)
-                                (let v (match s
-                                  ((MkStat st sz md bl)
-                                    (if (icmpNe st 0)
-                                        (let _ (dirClose h) -1)
+                              (let st (statPathInto child clen (addrOf stbuf))
+                                (if (icmpNe st 0)
+                                    (let _ (dirClose h) -1)
+                                    (let sz (loadI64 (iadd (addrOf stbuf) 8))
+                                      (let md (loadI64 (iadd (addrOf stbuf) 16))
                                         (if (icmpEq (statIsDir md) 1)
                                             (let rc (walkDir child clen (iadd depth 1) pathBufs nameBuf acc)
                                               (if (icmpEq rc 0)
@@ -62,9 +63,7 @@
                                                 (let _ (storeI64 (iadd (loadI64 (iadd acc 8)) 1) (iadd acc 8))
                                                   (let _ (storeI64 (iadd (loadI64 (iadd acc 16)) sz) (iadd acc 16))
                                                     (walkEntries h path pathLen depth pathBufs nameBuf acc)))
-                                                (walkEntries h path pathLen depth pathBufs nameBuf acc)))))
-                                  (_ (let _ (dirClose h) -1)))
-                                  v))))))))))))
+                                                (walkEntries h path pathLen depth pathBufs nameBuf acc)))))))))))))))))
 
 (defn walkDir ((path ptr) (pathLen i64) (depth i64)
                (pathBufs ptr) (nameBuf ptr) (acc ptr)) i64

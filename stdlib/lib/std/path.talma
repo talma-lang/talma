@@ -1,18 +1,16 @@
 (export pathJoin pathNormalize pathBase pathDir pathToCString)
 
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
+
 (defn pathHasNul ((p ptr) (n i64) (i i64)) i64
-  (if (icmpGe i n)
+  (if (icmpLt n 0)
       0
-      (if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)
-          1
-          (pathHasNul p n (iadd i 1)))))
+      (if (icmpEq (memchr p 0 n) 0) 0 1)))
 
 (defn pathCopyRange ((src ptr) (srcOff i64) (dst ptr) (dstOff i64) (n i64) (i i64)) i64
-  (if (icmpGe i n)
-      n
-      (let _ (storeI8 (iand (loadI8 (iadd src (iadd srcOff i))) 255)
-                      (iadd dst (iadd dstOff i)))
-        (pathCopyRange src srcOff dst dstOff n (iadd i 1)))))
+  (let _ (memcpy (iadd dst dstOff) (iadd src srcOff) n)
+    n))
 
 (defn pathValidate1 ((p ptr) (pLen i64) (out ptr) (cap i64)) i64
   (if (icmpLt pLen 0)

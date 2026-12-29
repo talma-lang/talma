@@ -580,7 +580,7 @@ def suite_m3() -> None:
                      "(storeI8 (iand (stringByte s i) 255) (iadd out i))",
                      "(storeI8 0 (iadd out i))")
     expect_lib_fault("m3/path_api.talma", "m3-path-nul", STDLIB, "std/path.talma",
-                     "(if (icmpEq (iand (loadI8 (iadd p i)) 255) 0)", "(if 0)")
+                     "(if (icmpEq (memchr p 0 n) 0) 0 1)", "(if 1 0 1)")
 
 
 # ---------------------------------------------------------------------------
@@ -697,6 +697,9 @@ def suite_m6() -> None:
     args = [str(p) for p in paths]
     stat_bin = expect_mc("m6/stat_api.talma", "m6-stat", (30, 30, 0, None), args=args, cwd=work)
     valgrind_clean(stat_bin, "m6-stat", args=args, cwd=work)
+    # statPathInto/lstatPathInto path: observed malloc, free, live, bytes = (0, 0, 0, 0).
+    into_bin = expect_mc("m6/stat_into_api.talma", "m6-stat-into", (0, 0, 0, 0), args=args, cwd=work)
+    valgrind_clean(into_bin, "m6-stat-into", args=args, cwd=work)
 
     closed = work / "closed"
     closed.mkdir()
@@ -720,6 +723,16 @@ def suite_m6() -> None:
                      "(loadI64 (iadd (addrOf statStructScratch) 56))", args=args, cwd=work)
     expect_lib_fault("m6/stat_api.talma", "m6-stat-nul", STDLIB, "std/stat.talma",
                      "(if (icmpEq (statHasNul path len 0) 1)", "(if 0)", args=args, cwd=work)
+    expect_lib_fault("m6/stat_into_api.talma", "m6-stat-into-error-slot", STDLIB, "std/stat.talma",
+                     "(storeI64 -1 out)", "(storeI64 -2 out)", args=args, cwd=work)
+    expect_lib_fault("m6/stat_into_api.talma", "m6-stat-into-size-offset", STDLIB, "std/stat.talma",
+                     "(storeI64 (loadI64 (iadd (addrOf statStructScratch) 48)) (iadd out 8))",
+                     "(storeI64 (loadI64 (iadd (addrOf statStructScratch) 56)) (iadd out 8))",
+                     args=args, cwd=work)
+    expect_lib_fault("m6/stat_into_api.talma", "m6-stat-into-lstat-follow", STDLIB, "std/stat.talma",
+                     "(defn lstatPathInto ((path ptr) (len i64) (out ptr)) i64\n  (statPathIntoGo path len 0 out))",
+                     "(defn lstatPathInto ((path ptr) (len i64) (out ptr)) i64\n  (statPathIntoGo path len 1 out))",
+                     args=args, cwd=work)
 
 
 # ---------------------------------------------------------------------------
