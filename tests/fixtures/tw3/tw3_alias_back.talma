@@ -1,0 +1,15 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes pre "XXXXXXXX")
+(bytes lit "ab\0")
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let end (appStr (iadd (addrOf lit) -1) 0 (addrOf lit))
+    (let _ (storeI8 end (addrOf pre))
+      (let _ (write 1 (addrOf pre) 1)
+        (let _ (write 1 (iadd (addrOf lit) -1) 2)
+          (let _ (write 1 (addrOf lit) 3)
+            0))))))

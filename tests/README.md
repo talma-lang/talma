@@ -24,7 +24,11 @@ current compiler and runs these sections:
   ordering assertions. Runtime records validate parent/child seeds, stdlib
   trees, workload sources, nine-trial statistics, output hashes, and
   changed-workload ordering. Output parity covers the fixed probe and all five
-  workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers.
+  workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers. The
+  static-bytes arms check `json_filter` specialization marker counts (parent
+  0/0, child 7/7), child-emitted CLIF byte identity for the other four
+  workloads, and `check_static_bytes_fixtures` for specialized, fallback,
+  external-link, lambda, and trap fixtures under `tests/fixtures/tw3/`.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
@@ -47,8 +51,11 @@ current compiler and runs these sections:
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`
   (collections, map/set, CHAMP/AVL, fallible), `o1`-`o6` (OS/platform
-  boundary), and `r2`-`r4` (numeric comparator, owned storage, failure
-  channel). Fixtures live under `tests/fixtures/<suite>/`; the platform
+  boundary), `r2`-`r4` (numeric comparator, owned storage, failure
+  channel), and `tw3` (byte-list high-byte data rejection, non-ASCII string
+  literal acceptance, ASCII byte-list handling, wildcard conservative
+  fallback, weakened-mutant fault, and specialization marker checks). Fixtures
+  live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,
   trap and negative-diagnostic arms, a fire-on-fault arm, and the cheap

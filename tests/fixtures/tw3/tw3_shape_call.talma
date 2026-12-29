@@ -1,0 +1,15 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes lit "ab\0")
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+(defn identityPtr ((p ptr)) ptr p)
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 32)
+    (let end (appStr p 0 (identityPtr (addrOf lit)))
+      (let _ (write 1 p end)
+        (let _ (free p) 0)))))

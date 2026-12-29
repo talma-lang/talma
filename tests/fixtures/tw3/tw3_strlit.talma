@@ -1,0 +1,42 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes __strlit0 "ab\0cd\0")
+(bytes expectLit "ab\0z\0")
+(bytes outState "\0\0\0\0\0\0\0\0................................................................")
+(defn appStr ((p ptr) (at i64) (s ptr)) i64
+  (let b (loadI8 s)
+    (if (icmpEq b 0) at
+      (let _ (storeI8 b (iadd p at))
+        (appStr p (iadd at 1) (iadd s 1))))))
+(defn jb ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+(defn jExpect ((p ptr) (i i64) (lit ptr) (k i64)) i64
+  (let lb (iand (loadI8 (iadd lit k)) 255)
+    (if (icmpEq lb 0)
+        (iadd i k)
+        (if (icmpEq (jb p (iadd i k)) lb)
+            (jExpect p i lit (iadd k 1))
+            -1))))
+(defn putByte ((b i64)) i64
+  (let at (loadI64 (addrOf outState))
+    (let _ (storeI8 (iand b 255) (iadd (addrOf outState) (iadd 8 at)))
+      (let _ (storeI64 (iadd at 1) (addrOf outState)) b))))
+(defn putI64 ((v i64)) i64
+  (let at (loadI64 (addrOf outState))
+    (let _ (storeI64 v (iadd (addrOf outState) (iadd 8 at)))
+      (let _ (storeI64 (iadd at 8) (addrOf outState)) v))))
+(defn putRaw ((p ptr) (n i64) (i i64)) i64
+  (if (icmpEq i n) 0
+    (let _ (putByte (loadI8 (iadd p i)))
+      (putRaw p n (iadd i 1)))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 32)
+    (let end (appStr p 0 (addrOf __strlit0))
+      (let _ (putI64 end)
+        (let _ (putRaw p end 0)
+          (let q (jExpect p 0 (addrOf expectLit) 0)
+            (let _ (putI64 q)
+              (let _ (free p)
+                (let _ (write 1 (iadd (addrOf outState) 8) (loadI64 (addrOf outState)))
+                  0)))))))))

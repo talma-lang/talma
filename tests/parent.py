@@ -457,6 +457,11 @@ def build_parity_peers(name: str, child_root: Path, tag: str) -> dict[str, Path]
     return binaries
 
 
+def clif_markers(clif: Path) -> tuple[int, int]:
+    lines = clif.read_text(encoding="utf-8").splitlines()
+    return lines.count("; tw3-static-app"), lines.count("; tw3-static-expect")
+
+
 def compile_workload_pair(
     name: str,
     parent: Path,
@@ -466,7 +471,7 @@ def compile_workload_pair(
     *,
     parent_asm: Path,
     child_asm: Path,
-) -> dict[str, Path]:
+) -> tuple[dict[str, Path], dict[str, Path]]:
     parent_root = tier_root(parent)
     child_root = tier_root(child)
     parent_source = parent_root / "benchmarks" / "workloads" / name / f"{name}.talma"
@@ -482,14 +487,14 @@ def compile_workload_pair(
     for label, path in (("parent stdlib root", parent_stdlib), ("child stdlib root", child_stdlib)):
         if not path.is_dir():
             raise ParentError(f"missing {label}: {path}")
-    _, parent_bin = compile_source(
+    parent_clif, parent_bin = compile_source(
         parent_source,
         f"parity-{name}-parent",
         compiler=parent_compiler,
         include_roots=[parent_stdlib],
         asm=parent_asm,
     )
-    _, child_bin = compile_source(
+    child_clif, child_bin = compile_source(
         child_source,
         f"parity-{name}-child",
         compiler=child_compiler,
@@ -499,7 +504,7 @@ def compile_workload_pair(
     assert parent_bin is not None and child_bin is not None
     binaries = {"talma-parent": parent_bin, "talma": child_bin}
     binaries.update(build_parity_peers(name, child_root, f"parity-{name}"))
-    return binaries
+    return binaries, {"parent": parent_clif, "child": child_clif}
 
 
 def check_output_parity(
@@ -522,10 +527,29 @@ def check_output_parity(
 
     literal_reference_run = None
     for name, sizes in WORKLOAD_SIZES.items():
-        binaries = compile_workload_pair(
+        binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
             parent_asm=parent_asm, child_asm=child_asm,
         )
+        parent_markers = clif_markers(clifs["parent"])
+        child_markers = clif_markers(clifs["child"])
+        if name == "json_filter":
+            if parent_markers != (0, 0) or child_markers != (7, 7):
+                raise ParentError(
+                    "json_filter specialization markers mismatch: "
+                    f"parent={parent_markers} child={child_markers}"
+                )
+            print("parent static-bytes workload json_filter: parent markers=0/0 child markers=7/7")
+        else:
+            if parent_markers != (0, 0) or child_markers != (0, 0):
+                raise ParentError(
+                    f"{name} unexpected specialization markers: "
+                    f"parent={parent_markers} child={child_markers}"
+                )
+            if clifs["parent"].read_bytes() != clifs["child"].read_bytes():
+                raise ParentError(f"{name} child-emitted CLIF differs from parent")
+            print(f"parent static-bytes workload {name}: child CLIF byte-identical to parent")
+        positive()
         tree_paths = {}
         if name == "dir_walk":
             for size in sizes:
@@ -581,6 +605,117 @@ def check_output_parity(
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
     return 1
+
+
+def check_static_bytes_fixtures(
+    parent: Path,
+    child: Path,
+    parent_compiler: Path,
+    child_compiler: Path,
+    *,
+    parent_asm: Path = ASM,
+    child_asm: Path = ASM,
+) -> None:
+    fixture_root = ROOT / "tests" / "fixtures" / "tw3"
+
+    def compile_pair(relative: str, tag: str, *, link: bool = True):
+        source = fixture_root / f"{relative}.talma"
+        if not source.is_file():
+            raise ParentError(f"missing tw3 fixture: {source}")
+        parent_clif, parent_bin = compile_source(
+            source, f"tw3-{tag}-parent", compiler=parent_compiler,
+            lib=parent / "lib", link=link, asm=parent_asm,
+        )
+        child_clif, child_bin = compile_source(
+            source, f"tw3-{tag}-child", compiler=child_compiler,
+            lib=child / "lib", link=link, asm=child_asm,
+        )
+        return parent_clif, parent_bin, child_clif, child_bin
+
+    def markers(clif: Path, expected: tuple[int, int], label: str) -> None:
+        actual = clif_markers(clif)
+        if actual != expected:
+            raise ParentError(f"{label} markers {actual} != {expected}")
+
+    specialized = ("tw3_unique", "tw3_strlit", "tw3_empty")
+    for name in specialized:
+        parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
+        assert parent_bin is not None and child_bin is not None
+        markers(parent_clif, (0, 0), f"{name} parent")
+        markers(child_clif, (1, 1), f"{name} child")
+        if parent_clif.read_bytes() == child_clif.read_bytes():
+            raise ParentError(f"{name}: child CLIF did not differ from parent")
+        parent_run = run_command([str(parent_bin)])
+        child_run = run_command([str(child_bin)])
+        require_same_output(parent_run, child_run, name)
+        print(f"parent static-bytes fixture {name}: markers=1/1, CLIF differs, output parity sha256={digest(child_run.stdout)}")
+        positive()
+
+    parent_clif, parent_bin, child_clif, child_bin = compile_pair("tw3_fixture", "tw3_fixture")
+    assert parent_bin is not None and child_bin is not None
+    markers(parent_clif, (0, 0), "tw3_fixture parent")
+    markers(child_clif, (0, 1), "tw3_fixture child")
+    if parent_clif.read_bytes() == child_clif.read_bytes():
+        raise ParentError("tw3_fixture: child CLIF did not differ from parent")
+    parent_run = run_command([str(parent_bin)])
+    child_run = run_command([str(child_bin)])
+    require_same_output(parent_run, child_run, "tw3_fixture")
+    print(f"parent static-bytes fixture tw3_fixture: markers=0/1, CLIF differs, output parity sha256={digest(child_run.stdout)}")
+    positive()
+
+    pure_fallback = (
+        "tw3_writable", "tw3_alias_back", "tw3_shape_call", "tw3_shape_tuple",
+        "tw3_shape_branch", "tw3_shape_lambda_dead", "tw3_shape_repeat", "tw3_shape_temp",
+    )
+    for name in pure_fallback:
+        parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
+        assert parent_bin is not None and child_bin is not None
+        markers(parent_clif, (0, 0), f"{name} parent")
+        markers(child_clif, (0, 0), f"{name} child")
+        if parent_clif.read_bytes() != child_clif.read_bytes():
+            raise ParentError(f"{name}: child CLIF differs from parent")
+        parent_run = run_command([str(parent_bin)])
+        child_run = run_command([str(child_bin)])
+        require_same_output(parent_run, child_run, name)
+        print(f"parent static-bytes fixture {name}: markers=0/0, CLIF equal, output parity sha256={digest(child_run.stdout)}")
+        positive()
+
+    parent_clif, _, child_clif, _ = compile_pair("tw3_external", "tw3_external", link=False)
+    markers(parent_clif, (0, 0), "tw3_external parent")
+    markers(child_clif, (0, 0), "tw3_external child")
+    if parent_clif.read_bytes() != child_clif.read_bytes():
+        raise ParentError("tw3_external: child CLIF differs from parent")
+    for side, clif, asm in (("parent", parent_clif, parent_asm), ("child", child_clif, child_asm)):
+        obj = SCRATCH / f"tw3-external-{side}.o"
+        binary = SCRATCH / f"tw3-external-{side}"
+        require_ok(run_command([str(asm), str(clif), str(obj)]), f"assemble tw3_external {side}")
+        link = run_command(["cc", "-o", str(binary), str(obj)])
+        if link.returncode == 0 or b"extLit" not in link.stderr:
+            raise ParentError(f"tw3_external {side} link did not fail unresolved extLit: rc={link.returncode}")
+    print("parent static-bytes fixture tw3_external: markers=0/0, CLIF equal, unresolved extLit link failure")
+    positive()
+
+    parent_clif, _, child_clif, _ = compile_pair("tw3_shape_lambda", "tw3_shape_lambda", link=False)
+    markers(parent_clif, (0, 0), "tw3_shape_lambda parent")
+    markers(child_clif, (0, 0), "tw3_shape_lambda child")
+    if parent_clif.read_bytes() != child_clif.read_bytes():
+        raise ParentError("tw3_shape_lambda: child CLIF differs from parent")
+    print("parent static-bytes fixture tw3_shape_lambda: compile-only markers=0/0, CLIF equal")
+    positive()
+
+    for name, expected in (("tw3_trap_app", (1, 0)), ("tw3_trap_expect", (0, 1))):
+        parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
+        assert parent_bin is not None and child_bin is not None
+        markers(parent_clif, (0, 0), f"{name} parent")
+        markers(child_clif, expected, f"{name} child")
+        parent_run = run_command([str(parent_bin)])
+        child_run = run_command([str(child_bin)])
+        if parent_run.returncode not in (-11, 139) or child_run.returncode not in (-11, 139):
+            raise ParentError(
+                f"{name}: trap return codes parent={parent_run.returncode} child={child_run.returncode} (expected 139/-11)"
+            )
+        print(f"parent static-bytes fixture {name}: markers={expected[0]}/{expected[1]}, rc=139 parent and child")
+        positive()
 
 
 def copy_tier_tree(current: Path, root: Path) -> Path:
@@ -782,6 +917,12 @@ def compiler_record_body(text: str) -> str:
     if text.count(start) != 1 or text.count(end) != 1:
         raise ParentError("compiler benchmark section markers must occur once")
     return text.split(start, 1)[1].split(end, 1)[0]
+
+
+MISSING_COMPILER_RECORD_BODY = (
+    "\n## Compiler\n\n| item | value |\n|---|---|\n"
+    "| benchmark | identity placeholder without compiler record |\n"
+)
 
 
 def maintenance_record_body(text: str) -> str:
@@ -2768,11 +2909,10 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     root, parent_current, child_current, valid, _ = make_scratch_runtime_case(
         parent, child, parent_commit, kind="combined"
     )
-    identity_text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
     missing_compiler = replace_once(
         valid,
         compiler_record_body(valid),
-        compiler_record_body(identity_text),
+        MISSING_COMPILER_RECORD_BODY,
         "combined compiler record",
     )
     (root / "BENCHMARKS.md").write_text(missing_compiler, encoding="utf-8")
@@ -3261,7 +3401,13 @@ def check_maintenance_arms(parent: Path, child: Path, parent_commit: str) -> int
     performance_rows = [row.copy() for row in rows]
     performance_rows[-1][6] = "immediate-parent record; no timing run"
     (root / "TIERS.md").write_text(ledger_text(performance_rows), encoding="utf-8")
-    fault("performance outcome bypass", valid, "Conditions")
+    performance_bypass = replace_once(
+        valid,
+        compiler_record_body(valid),
+        MISSING_COMPILER_RECORD_BODY,
+        "maintenance performance outcome bypass",
+    )
+    fault("performance outcome bypass", performance_bypass, "Conditions")
     (root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
 
     measured_template = make_synthetic_workload_text(
@@ -3382,6 +3528,9 @@ def main() -> int:
     check_benchmark(parent, child)
     faults += check_output_parity(
         parent, parent_compiler, COMPILER, child=child, parent_asm=parent_asm, child_asm=ASM
+    )
+    check_static_bytes_fixtures(
+        parent, child, parent_compiler, COMPILER, parent_asm=parent_asm, child_asm=ASM
     )
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:
         handle.write(f"parent {faults}\n")
