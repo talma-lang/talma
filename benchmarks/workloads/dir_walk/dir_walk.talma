@@ -7,7 +7,8 @@
 ;
 ;   "<files> <dirs> <bytes>\n"
 ;
-; Uses the live std/dir, std/stat, and std/path modules. Each statPathInto
+; Uses the live std/dir raw iteration path, std/stat, and std/path modules.
+; Each statPathInto
 ; call writes four i64 slots into a 32-byte buffer; this workload does not
 ; close the recorded F008/F029 rows.
 
@@ -35,23 +36,23 @@
 ; Layout of acc (24 bytes): dirs at 0, files at 8, bytes at 16.
 (defn walkEntries ((h i64) (path ptr) (pathLen i64) (depth i64)
                    (pathBufs ptr) (nameBuf ptr) (acc ptr)) i64
-  (let r (dirNextInto h nameBuf 255)
+  (let r (dirNextIntoRaw h nameBuf 255)
     (if (icmpEq r -1)
-        (let _ (dirClose h) 0)
+        (let _ (dirCloseRaw h) 0)
         (if (icmpLt r 0)
-            (let _ (dirClose h) -1)
+            (let _ (dirCloseRaw h) -1)
             (let nlen (ishr r 8)
               (if (icmpEq (isDot nameBuf nlen) 1)
                   (walkEntries h path pathLen depth pathBufs nameBuf acc)
                   (if (icmpGe depth 16)
-                      (let _ (dirClose h) -1)
+                      (let _ (dirCloseRaw h) -1)
                       (let child (iadd pathBufs (imul (iadd depth 1) 4096))
                         (let clen (pathJoin path pathLen nameBuf nlen child 4095)
                           (if (icmpLt clen 0)
-                              (let _ (dirClose h) -1)
+                              (let _ (dirCloseRaw h) -1)
                               (let st (statPathInto child clen (addrOf stbuf))
                                 (if (icmpNe st 0)
-                                    (let _ (dirClose h) -1)
+                                    (let _ (dirCloseRaw h) -1)
                                     (let sz (loadI64 (iadd (addrOf stbuf) 8))
                                       (let md (loadI64 (iadd (addrOf stbuf) 16))
                                         (if (icmpEq (statIsDir md) 1)
@@ -69,7 +70,7 @@
                (pathBufs ptr) (nameBuf ptr) (acc ptr)) i64
   (if (icmpGt depth 16)
       -1
-      (let h (dirOpen path pathLen)
+      (let h (dirOpenRaw path pathLen)
         (if (icmpLt h 0)
             -1
             (let _ (storeI64 (iadd (loadI64 acc) 1) acc)

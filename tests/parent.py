@@ -496,6 +496,132 @@ def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) 
         raise ParentError("literal_search child CLIF is missing canonical C=37 lane constants")
 
 
+DIR_WALK_OLD_FUNCS = (
+    "%D$$std_2fdir$$dirOpen",
+    "%D$$std_2fdir$$dirNextInto",
+    "%D$$std_2fdir$$dirClose",
+)
+DIR_WALK_RAW_FUNCS = (
+    "%D$$std_2fdir$$dirOpenRaw",
+    "%D$$std_2fdir$$dirNextIntoRaw",
+    "%D$$std_2fdir$$dirCloseRaw",
+)
+DIR_WALK_OLD_EXTERNS = ("opendir", "readdir", "closedir")
+DIR_WALK_RAW_EXTERNS = ("open", "close", "getdents64")
+DIR_WALK_ALLOWED_CHANGED = {
+    "%D$$dir_5fwalk$$walkEntries",
+    "%D$$dir_5fwalk$$walkDir",
+}
+DIR_WALK_RAW_PREFIX = "%D$$std_2fdir$$"
+DIR_WALK_RAW_ALLOWED_BASES = {
+    *[name[len(DIR_WALK_RAW_PREFIX):] for name in DIR_WALK_RAW_FUNCS],
+}
+
+
+def clif_function_blocks(text: str) -> dict[str, str]:
+    matches = list(re.finditer(r"^function (%[^ (]+)\(", text, re.M))
+    blocks: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        blocks[match.group(1)] = text[match.start():end]
+    return blocks
+
+
+def clif_extern_lines(text: str) -> list[str]:
+    return re.findall(r"^;@externfunc .*$", text, re.M)
+
+
+def clif_symbol_ref(text: str, name: str) -> bool:
+    bare = name[1:] if name.startswith("%") else name
+    return re.search(r"(?<![A-Za-z0-9_$])%" + re.escape(bare) + r"(?![A-Za-z0-9_$])", text) is not None
+
+
+def require_dir_walk_raw_clif(parent_bytes: bytes, child_bytes: bytes) -> None:
+    parent_text = parent_bytes.decode("utf-8")
+    child_text = child_bytes.decode("utf-8")
+    if not child_text.endswith("}\n"):
+        raise ParentError("dir_walk child CLIF has trailing unrelated content")
+    parent_funcs = clif_function_blocks(parent_text)
+    child_funcs = clif_function_blocks(child_text)
+    parent_extern_lines = clif_extern_lines(parent_text)
+    child_extern_lines = clif_extern_lines(child_text)
+    parent_externs = {
+        line.split()[1] for line in parent_extern_lines if len(line.split()) >= 2
+    }
+    child_externs = {
+        line.split()[1] for line in child_extern_lines if len(line.split()) >= 2
+    }
+
+    def require_raw_child_shape() -> None:
+        for name in DIR_WALK_OLD_FUNCS:
+            if name not in child_funcs or not clif_symbol_ref(child_text, name):
+                raise ParentError(f"dir_walk child CLIF missing old dir function: {name}")
+        for ext in DIR_WALK_OLD_EXTERNS:
+            if ext not in child_externs or not clif_symbol_ref(child_text, ext):
+                raise ParentError(f"dir_walk child CLIF missing old dir extern marker: {ext}")
+        for name in DIR_WALK_RAW_FUNCS:
+            if name not in child_funcs or not clif_symbol_ref(child_text, name):
+                raise ParentError(f"dir_walk child CLIF missing raw function marker: {name}")
+        for ext in DIR_WALK_RAW_EXTERNS:
+            if ext not in child_externs or not clif_symbol_ref(child_text, ext):
+                raise ParentError(f"dir_walk child CLIF missing raw marker: {ext}")
+        raw_lines = [
+            line for line in child_extern_lines
+            if line.split()[1] in DIR_WALK_RAW_EXTERNS
+        ]
+        if len(raw_lines) != len(DIR_WALK_RAW_EXTERNS):
+            raise ParentError("dir_walk child CLIF raw extern set is incomplete or duplicated")
+
+    if parent_bytes == child_bytes:
+        require_raw_child_shape()
+        return
+
+    for ext in DIR_WALK_OLD_EXTERNS:
+        if ext not in parent_externs or not clif_symbol_ref(parent_text, ext):
+            raise ParentError(f"dir_walk parent CLIF missing old dir extern marker: {ext}")
+    for name in DIR_WALK_OLD_FUNCS:
+        if name not in parent_funcs or not clif_symbol_ref(parent_text, name):
+            raise ParentError(f"dir_walk parent CLIF missing old dir function marker: {name}")
+    for ext in DIR_WALK_RAW_EXTERNS:
+        if ext in parent_externs or clif_symbol_ref(parent_text, ext):
+            raise ParentError(f"dir_walk parent CLIF contains unexpected raw extern marker: {ext}")
+    for name in DIR_WALK_RAW_FUNCS:
+        if name in parent_funcs or clif_symbol_ref(parent_text, name):
+            raise ParentError(f"dir_walk parent CLIF contains unexpected raw function marker: {name}")
+
+    require_raw_child_shape()
+    missing_funcs = set(parent_funcs) - set(child_funcs)
+    if missing_funcs:
+        raise ParentError(
+            "dir_walk child CLIF is missing parent top-level function(s): "
+            + ", ".join(sorted(missing_funcs))
+        )
+    child_only = set(child_funcs) - set(parent_funcs)
+    for name in sorted(child_only):
+        if not name.startswith(DIR_WALK_RAW_PREFIX):
+            raise ParentError(f"dir_walk child CLIF has unrelated top-level function change: {name}")
+        base = name[len(DIR_WALK_RAW_PREFIX):]
+        if not (base.startswith("dirRaw") or base in DIR_WALK_RAW_ALLOWED_BASES):
+            raise ParentError(f"dir_walk child CLIF has unrelated top-level function change: {name}")
+    for name, block in parent_funcs.items():
+        if name in DIR_WALK_ALLOWED_CHANGED:
+            continue
+        if child_funcs[name] != block:
+            raise ParentError(f"dir_walk child CLIF altered unrelated function: {name}")
+    parent_old_lines = [
+        line for line in parent_extern_lines
+        if line.split()[1] not in DIR_WALK_RAW_EXTERNS
+    ]
+    child_old_lines = [
+        line for line in child_extern_lines
+        if line.split()[1] not in DIR_WALK_RAW_EXTERNS
+    ]
+    if parent_old_lines != child_old_lines:
+        raise ParentError("dir_walk child CLIF altered unrelated extern declarations")
+    if child_externs != parent_externs | set(DIR_WALK_RAW_EXTERNS):
+        raise ParentError("dir_walk child CLIF extern set differs beyond open/close/getdents64")
+
+
 def compile_workload_pair(
     name: str,
     parent: Path,
@@ -561,6 +687,7 @@ def check_output_parity(
 
     literal_reference_run = None
     vector_faults = 0
+    dir_walk_faults = 0
     for name, sizes in WORKLOAD_SIZES.items():
         binaries, clifs = compile_workload_pair(
             name, parent, child, parent_compiler, child_compiler,
@@ -603,8 +730,16 @@ def check_output_parity(
                     "vector CLIF accepted for next-tier compatibility"
                 )
                 positive()
+                parent_vector_ops = tuple(
+                    parent_bytes.decode("utf-8").count(op) for op in VECTOR_CLIF_OPS
+                )
+                missing_vector_parent = (
+                    parent_bytes
+                    if parent_vector_ops == (0, 0, 0, 0)
+                    else child_bytes.replace(b"store.i8x16", b"store.i8")
+                )
                 for label, parent_arg, child_arg in (
-                    ("missing vector ops", parent_bytes, parent_bytes),
+                    ("missing vector ops", missing_vector_parent, missing_vector_parent),
                     (
                         "wrong vector count",
                         parent_bytes,
@@ -620,6 +755,46 @@ def check_output_parity(
                     else:
                         raise ParentError(
                             f"literal_search vector CLIF fault was accepted: {label}"
+                        )
+            elif name == "dir_walk":
+                require_dir_walk_raw_clif(parent_bytes, child_bytes)
+                print(
+                    "parent dir-raw workload dir_walk: parent old / child raw "
+                    "CLIF markers ok"
+                )
+                require_dir_walk_raw_clif(child_bytes, child_bytes)
+                print(
+                    "parent dir-raw workload dir_walk: equal child/child raw CLIF "
+                    "accepted for next-tier compatibility"
+                )
+                positive()
+                missing_get = child_bytes.replace(b"getdents64", b"gotten64")
+                if missing_get == child_bytes:
+                    raise ParentError("dir_walk fault setup: getdents64 replacement matched nothing")
+                missing_fn = child_bytes.replace(b"dirNextIntoRaw", b"dirNextIntoRawX")
+                if missing_fn == child_bytes:
+                    raise ParentError("dir_walk fault setup: dirNextIntoRaw replacement matched nothing")
+                old_write = b";@externfunc write (i32, i64, i64) -> i64"
+                if old_write not in child_bytes:
+                    raise ParentError("dir_walk fault setup: write extern line missing")
+                changed_ext = child_bytes.replace(
+                    old_write, b";@externfunc write (i32, i64, i32) -> i64", 1
+                )
+                for label, parent_arg, child_arg in (
+                    ("missing getdents64 marker", parent_bytes, missing_get),
+                    ("missing raw function marker", parent_bytes, missing_fn),
+                    ("parent with unexpected raw marker", child_bytes, parent_bytes),
+                    ("unrelated CLIF append", parent_bytes, child_bytes + b"\n"),
+                    ("unrelated non-dir extern mutation", parent_bytes, changed_ext),
+                ):
+                    try:
+                        require_dir_walk_raw_clif(parent_arg, child_arg)
+                    except ParentError as exc:
+                        print(f"parent dir-raw CLIF fault: {label} rejected: {exc}")
+                        dir_walk_faults += 1
+                    else:
+                        raise ParentError(
+                            f"dir_walk raw CLIF fault was accepted: {label}"
                         )
             else:
                 if parent_bytes != child_bytes:
@@ -680,7 +855,7 @@ def check_output_parity(
     else:
         raise ParentError("workload output mutation did not change stdout")
     print(f"parent output-mutation fault: literal_search size={size} changed stdout sha256={digest(fault_run.stdout)}")
-    return 1 + vector_faults
+    return 1 + vector_faults + dir_walk_faults
 
 
 def check_static_bytes_fixtures(
