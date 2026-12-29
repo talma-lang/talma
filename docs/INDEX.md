@@ -25,6 +25,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 - `docs/PERFORMANCE_MILESTONE.md`: targets, preserved k39 outcomes, and limits.
 - `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
 - `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
+- `docs/PROFILE_ADT_UNBOX.md`: ADT unboxing scratch follow-up, F080 baseline compiler segfault, and real-code firing measurement.
 - `docs/FINDINGS.md`: restored register and current carried-state summary.
 - `benchmarks/workloads/README.md`: workload inputs and peer definitions.
 - `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.
