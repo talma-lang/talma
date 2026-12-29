@@ -8,7 +8,7 @@ Callgrind `Ir` decreased by 21 instructions on `literal_search` at each tested s
 
 The quiet-host wall comparison measured child medians 16.96%, 18.35%, and 19.86% above parent at 16000000, 64000000, and 256000000 bytes. The child was slower at every size beyond trial spread, so the wall regression is not noise.
 
-In scratch builds, padding functions that shifted `fillGo` and `scanGo` by 160 bytes restored parent A's hot-function addresses and parent A's wall medians, with identical `Ir` and output to child B. Five other shifts of 67, 116, 148, 180, and 244 bytes stayed at child B's slow medians. The evidence supports hot-function address layout as the cause and does not isolate the microarchitectural feature.
+In scratch builds, padding functions that shifted `fillGo` and `scanGo` by 160 bytes put them at parent A's linked addresses and returned child B's wall medians near parent A's measured range, while remaining far from `B_base`; exact `pad160`-versus-`A_ref` differences are recorded below. Five other shifts of 67, 116, 148, 180, and 244 bytes stayed at child B's slow medians. The evidence supports hot-function address layout as the cause and does not isolate the microarchitectural feature.
 
 Decision: keep tier `assembler-inline-candidate2` and accept the measured layout sensitivity. No source, seed, workload, gate, test, CI, `TIERS.md`, or `BENCHMARKS.md` change is made. T-W1 remains `semi-met`; this record changes no performance claim.
 
@@ -53,7 +53,7 @@ Changed assembler sources: parent A `assembler/src/main.rs` is `b557617e83fd9dee
 | normalized pathname | `/tmp/inline-regression-XuZz9r/normalized/workload` |
 | instrumentation | Callgrind `Ir` from `callgrind_annotate --threshold=100` `PROGRAM TOTALS`; wall from `python3 time.perf_counter` around one process lifecycle |
 
-The raw evidence directory is `/tmp/inline-regression-XuZz9r/`; the sibling artifact directory under `talma-public-artifacts-2026-12-29/` was read-only in the implementer sandbox. The full evidence index and command list are at `/tmp/inline-regression-XuZz9r/COMMANDS.md`. The main commands were:
+The raw evidence directory is `/tmp/inline-regression-XuZz9r/`, which is ephemeral scratch evidence; the committed record stands on its recorded numbers, commands, conditions, and limits. The sibling artifact directory under `talma-public-artifacts-2026-12-29/` was read-only in the implementer sandbox, and the full evidence index and command list are at `/tmp/inline-regression-XuZz9r/COMMANDS.md`. The main commands were:
 
 ```sh
 git archive tier/tw3-static-bytes current assembler stdlib benchmarks/workloads | tar -x -C /tmp/inline-regression-XuZz9r/A
@@ -111,9 +111,19 @@ The `-21` delta on `literal_search` is constant across the three sizes. It has n
 
 ## Disassembly, symbols, and sizes
 
-In the object files, every function except `D$$std_2fargs$$argInto` has byte-identical instruction bytes between A and B. In `literal_search`, `scanGo` has 54 instructions in both sides and `fillGo` has 14 instructions in both sides, with identical bytes.
+In `literal_search`, every function except `D$$std_2fargs$$argInto` has byte-identical instruction bytes between A and B. The exact changed-function sets for all five workload object files are:
 
-`argInto` changed from 101 instructions to 63 instructions and from 381 bytes to 221 bytes. Parent A calls `argsScanLen` through `lea` and `call`, and child B emits the 11-instruction scan loop inline. `argsScanLen` remains out-of-line at 38 bytes in both sides.
+| workload | changed functions |
+|---|---|
+| `literal_search` | 1: `D$$std_2fargs$$argInto` |
+| `dir_walk` | 3: `D$$dir_5fwalk$$walkDir`, `D$$std_2fargs$$argInto`, `D$$std_2fpath$$pathDir` |
+| `json_filter` | 4: `D$$json_5ffilter$$argGo`, `D$$json_5ffilter$$jHex4`, `D$$json_5ffilter$$jStrGo`, `D$$std_2fargs$$argInto` |
+| `expr_interp` | 3: `D$$expr_5finterp$$argGo`, `D$$expr_5finterp$$mkWord`, `D$$std_2fargs$$argInto` |
+| `sort_map` | 3: `D$$sort_5fmap$$argGo`, `D$$sort_5fmap$$mapFold`, `D$$std_2fargs$$argInto` |
+
+In `literal_search`, `scanGo` has 54 instructions in both sides and `fillGo` has 14 instructions in both sides, with identical bytes.
+
+`argInto` changed from 101 instructions to 63 instructions and from 381 bytes to 221 bytes. Parent A calls `argsScanLen` through `lea` and `call`. `argsScanLen` is an 11-instruction function of 38 bytes out of line in both sides. The inlined sequence in B `argInto` is six instructions from linked `0x11f0` to `0x1208` (object offsets `0xc0` to `0xd8`): `xor`, `movzbq`, `test`, `je`, `add`, and `jmp`, or five instructions for the loop body excluding the initial `xor`.
 
 Linked addresses in `literal_search`:
 
@@ -165,7 +175,18 @@ Every variant produced byte-identical output to the official output at 16000000,
 | `pad180` | +180 | `0x1414` | `0x151b` | 3315 | 0.011611 / 0.011716 | 0.043869 / 0.043223 | 0.170203 / 0.170365 |
 | `pad244` | +244 | `0x1454` | `0x155b` | 3379 | 0.011597 / 0.011540 | 0.043765 / 0.043413 | 0.169771 / 0.171227 |
 
-`pad160` places `fillGo` and `scanGo` at A's exact linked addresses and restores A's wall medians. All other tested shifts remain at B's slow medians. A Callgrind run of `pad160` at 256000000 gave `Ir` `4,613,210,301`, equal to B, with B's stdout sha256 `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5`.
+`pad160` places `fillGo` and `scanGo` at A's exact linked addresses and returns child B's wall medians near parent A's measured range, while remaining far from `B_base`. The exact median differences for `pad160` versus `A_ref` are:
+
+| size | pass | `pad160` median (s) | `A_ref` median (s) | `pad160` - `A_ref` (s) | relative | `B_base` median (s) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16000000 | 1 | 0.009520 | 0.009724 | -0.000204 | -2.10% | 0.011275 |
+| 16000000 | 2 | 0.010034 | 0.010172 | -0.000138 | -1.36% | 0.011587 |
+| 64000000 | 1 | 0.037535 | 0.036854 | +0.000681 | +1.85% | 0.043679 |
+| 64000000 | 2 | 0.036198 | 0.036943 | -0.000745 | -2.02% | 0.043429 |
+| 256000000 | 1 | 0.149056 | 0.143409 | +0.005647 | +3.94% | 0.170701 |
+| 256000000 | 2 | 0.146510 | 0.145257 | +0.001253 | +0.86% | 0.169491 |
+
+All other tested shifts remain at B's slow medians. A Callgrind run of `pad160` at 256000000 gave `Ir` `4,613,210,301`, equal to B, with B's stdout sha256 `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5`.
 
 ## Instrument limits
 
