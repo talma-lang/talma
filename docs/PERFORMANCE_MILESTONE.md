@@ -32,7 +32,7 @@ files for `dir_walk`, 1600000 JSON records for `json_filter`, 8000000
 8-instruction groups for `expr_interp`, and 3200000 `i64` elements for
 `sort_map`.
 
-Downstream `bdu`, `bfd`, `bjq`, and `bgrep` remain in separate repositories.
+Downstream `tadu`, `tafind`, `tajq`, and `tagrep` remain in separate repositories.
 They start only after the performance milestone and a recorded external
 toolchain contract. No downstream source is added here.
 
@@ -55,7 +55,7 @@ documentation restoration changes no benchmark and runs no measurement.
 - No performance improvement is claimed by this document.
 - No new primitive, tool, library, compiler feature, or downstream application
   is added.
-- No phase-2 tool claim is made; `bdu`, `bfd`, `bjq`, and `bgrep` remain in
+- No phase-2 tool claim is made; `tadu`, `tafind`, `tajq`, and `tagrep` remain in
   separate repositories and start only after the milestone and a recorded
   toolchain contract.
 - No timing value is a CI pass/fail rule, and no CI job gains a timing

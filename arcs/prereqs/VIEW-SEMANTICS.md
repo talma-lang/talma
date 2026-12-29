@@ -14,8 +14,8 @@ The current string and collection modules use the existing `String` and
 `StringView` names. A representation or owner-rule change requires a replacement
 row in `arcs/prereqs/STRUCTURE-REGISTRY.md`.
 
-The historical named consumers are `bjq` for JSON string and escape ranges,
-`bdu`/`bfd` for path and name byte ranges, and `bgrep` for byte and string input
+The historical named consumers are `tajq` for JSON string and escape ranges,
+`tadu`/`tafind` for path and name byte ranges, and `tagrep` for byte and string input
 views. They require boundary checks without copying the input. No named
 requirement selects a new `CoreType`/`Type` cell, view representation or tag,
 view reuse or transmute, an `inline viewByte` change, or a new shared `std/pre`

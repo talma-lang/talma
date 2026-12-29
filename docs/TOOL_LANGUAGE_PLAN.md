@@ -8,7 +8,7 @@ measurement rules. `docs/PERFORMANCE_MILESTONE.md` records the current
 pre-application performance target and its preserved measurements.
 
 Performance work comes before downstream applications. The planned external
-command-line data tools are `bdu`, `bfd`, `bjq`, and `bgrep`, in that order.
+command-line data tools are `tadu`, `tafind`, `tajq`, and `tagrep`, in that order.
 They live in separate repositories and start only after the pre-application
 performance milestone or an explicit recorded decision. This repository keeps
 the compiler, libraries, workloads, and benchmark protocol.
@@ -67,11 +67,11 @@ The current order is:
 3. **Collections and error paths.** Arrays, byte buffers, maps, sets, sorting,
    and `Result`/`Option` error paths for fallible file access and parsing.
    The structure and failure contracts are in `arcs/prereqs/`.
-4. **Surface decision.** Keep s-expressions for `bdu`, `bfd`, `bjq`, and
-   `bgrep`; no parser or surface rewrite is scheduled. The decision and its
+4. **Surface decision.** Keep s-expressions for `tadu`, `tafind`, `tajq`, and
+   `tagrep`; no parser or surface rewrite is scheduled. The decision and its
    falsifiers are in `arcs/surface/SURFACE-DECISION.md`.
 
-Phase 2 remains ordered `bdu`, `bfd`, `bjq`, `bgrep`. General-purpose ML
+Phase 2 remains ordered `tadu`, `tafind`, `tajq`, `tagrep`. General-purpose ML
 features outside the named need, including GADTs, typeclasses, typed effects,
 and refinement types, remain deferred. The current backend is Cranelift with
 the pinned assembler toolchain. Detailed current decisions are in `arcs/` and
@@ -203,18 +203,18 @@ records remain at `pre-cleanup`; they are not live gate inputs.
 
 ## Phase 2 competitor
 
-Phase 2 defines the downstream `bdu` tool family. The applications live in
+Phase 2 defines the downstream `tadu` tool family. The applications live in
 separate repositories and own their source, tests, CI, releases, and benchmark
 records. They start only after the pre-application performance milestone and a
 recorded Talma toolchain or bootstrap contract. This repository keeps the
 benchmark workloads, peers, and protocol that support those comparisons.
 
-The phase-2 order is `bdu`, `bfd`, `bjq`, `bgrep`:
+The phase-2 order is `tadu`, `tafind`, `tajq`, `tagrep`:
 
-1. `bdu`: directory traversal, stat, sizes, sorting, and output.
-2. `bfd`: the next named tool in the recorded order.
-3. `bjq`: optional later work under the named-tool-need rule.
-4. `bgrep`: last in the recorded order.
+1. `tadu`: directory traversal, stat, sizes, sorting, and output.
+2. `tafind`: the next named tool in the recorded order.
+3. `tajq`: optional later work under the named-tool-need rule.
+4. `tagrep`: last in the recorded order.
 
 A phase-2 comparison records workloads, command lines, input corpora, peer
 version and flags, machine, N, output equality, wall time, peak RSS, and binary

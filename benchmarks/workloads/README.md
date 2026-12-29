@@ -1,8 +1,8 @@
 # Workload benchmarks
 
 This directory holds the five tool-shaped workloads with Talma, C, and Rust
-sources. They are benchmark inputs, not downstream `bdu`, `bfd`, `bjq`, or
-`bgrep` implementations. The runner is `benchmarks/workloads/run.sh`.
+sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
+`tagrep` implementations. The runner is `benchmarks/workloads/run.sh`.
 
 ## Workload coverage
 

@@ -57,7 +57,7 @@ RC injection, drop synthesis, and emitter.
   formatting libraries, JSON parser/serializer, regex or glob libraries.
 - Item 6 (`docs/TOOL_LANGUAGE_PLAN.md:89-91`): T24 unroll depth, memchr/SIMD,
   threads.
-- Phase 2 tools (`bdu`, `bfd`, `bjq`, `bgrep`), their workloads, peer
+- Phase 2 tools (`tadu`, `tafind`, `tajq`, `tagrep`), their workloads, peer
   baselines, and comparison thresholds (`docs/TOOL_LANGUAGE_PLAN.md:208-224`).
 - Any change to existing `std/*` module source, exports, or signatures.
 - Any change to `talma_m8` gates, fixtures, compiler source, seed,
@@ -491,8 +491,8 @@ types (`String`, `StringView`, `DataType`, `FnType`) are not supported in
 keeps owned values in an ordinary `data` container or a buffer. `arrFree`
 frees the backing store and nothing else. If a named tool needs drop-tracked
 element arrays, that is a later decision with its own tier and reader
-enumeration; currently `bjq` JSON arrays can be represented with existing
-generic data lists or with `Map` values, and `bdu` sorts `i64` keys/indices.
+enumeration; currently `tajq` JSON arrays can be represented with existing
+generic data lists or with `Map` values, and `tadu` sorts `i64` keys/indices.
 
 **Ownership and aliasing.** An `Array` handle is a single-owner mutable handle:
 `arrSet` mutates the shared backing store, `arrPush` may replace the backing
@@ -508,7 +508,7 @@ across calls.
 automatic element drop: rejected because it requires `CoreType`/`Type`,
 `parseType`, emit, drop synthesis, reuse, and prelude changes plus a reader
 enumeration, and no item-3 tool needs drop-tracked elements. (b) Fixed-size
-array only: rejected because `bdu` needs to append an unknown number of
+array only: rejected because `tadu` needs to append an unknown number of
 entries and `std/buffer` shares the shape. (c) `(len, ptr)` without `cap`:
 rejected because growth needs capacity and a long array would copy on every
 push. (d) Generic `(Array A)` with caller-managed element lifetime: rejected
@@ -600,7 +600,7 @@ backing-store drop: rejected because it requires a new type or a `ptr` drop
 rule, which changes existing `ptr` semantics and compiler readers; no item-3
 tool requires automatic drop over explicit free and the `std/io`/`std/dir`
 caller-owned handle convention already uses explicit close/free. (b) Fixed
-caller buffer only: rejected because `bdu` output and `bjq` parsing need
+caller buffer only: rejected because `tadu` output and `tajq` parsing need
 unknown-length byte construction. (c) A `String` builder that appends to an
 immutable cell: rejected because String cells are fixed `24 + len`; Buffer plus
 `bufToString` serves the builder need without changing String layout. (d)
@@ -679,7 +679,7 @@ tool in item 3 requires them. Iteration order guarantee: any in-order
 traversal of the returned tree (available because the exported `data` unit
 exposes `MapEmpty`/`MapNode`) yields keys in ascending comparator order. Insertion
 and removal do not preserve insertion order; the internal tree shape is not
-part of the API contract. JSON objects are unordered under RFC 8259; `bjq`
+part of the API contract. JSON objects are unordered under RFC 8259; `tajq`
 does not require insertion-order iteration in item 3. `Map` lookup/remove
 failure paths are `(none V)` / unchanged map for a missing key; there is no
 recoverable error for a comparator contract violation and libc allocation
@@ -725,7 +725,7 @@ No item-3 tool has a measured need for expected `O(1)` lookup; the plan
 explicitly forbids general-purpose features without a named tool need
 (`docs/TOOL_LANGUAGE_PLAN.md:155-158`). Ordered AVL trees give deterministic
 worst-case `O(log n)` operations, automatic RC drop of generic keys/values,
-and no hash/equality duplication. If a phase-2 `bdu` or `bjq` measurement shows
+and no hash/equality duplication. If a phase-2 `tadu` or `tajq` measurement shows
 tree cost blocks its comparison, a hash map is a later proposal with the
 workload measurement and its own representation decision; it is not pre-built
 here. The rejected table's load factor, collision rule, and growth policy are
@@ -733,17 +733,17 @@ therefore recorded as not applicable to the chosen tree map, not left
 unspecified.
 
 **Set tool requirement.** `setInsert`/`setContains`/`setRemove` are required by
-`bdu`'s directory-walk path if the phase-2 workload counts hard-linked files
+`tadu`'s directory-walk path if the phase-2 workload counts hard-linked files
 once (a membership test on the `(device, inode)` key; GNU `du` documents one
 count per hard-linked file by default) and by duplicate-key detection in
 `Map`/JSON work if needed. This is a derived requirement, not a measured
-workload: the falsifier is a phase-2 `bdu` workload definition that excludes
+workload: the falsifier is a phase-2 `tadu` workload definition that excludes
 hard-link counting and never needs key membership, in which case `Set` still
 remains the minimal generic membership module named by the plan's "maps and
 sets" (`docs/TOOL_LANGUAGE_PLAN.md:81`) with no operations beyond the three
-above. `Map` has a direct named requirement from `bjq` JSON objects (`phase 1
-item 5` JSON serializer/parser, `docs/TOOL_LANGUAGE_PLAN.md:86-88`, `bjq` as a
-phase-2 target `:213`) and from `bdu`'s entry aggregation if it groups by path.
+above. `Map` has a direct named requirement from `tajq` JSON objects (`phase 1
+item 5` JSON serializer/parser, `docs/TOOL_LANGUAGE_PLAN.md:86-88`, `tajq` as a
+phase-2 target `:213`) and from `tadu`'s entry aggregation if it groups by path.
 
 ### 3.5 Sorting
 
@@ -773,17 +773,17 @@ array handle remains owned by the caller and unchanged. Worst-case time is
 `n log n` sift-down), extra space `O(1)` scalar state, and allocation count 0.
 `n = 0` and `n = 1` return without comparison.
 
-**`bdu` sorting requirement.** `talma_m8` and item 2 supply directory
-traversal and stat; `docs/TOOL_LANGUAGE_PLAN.md:210-211` names `bdu` as
-"Directory traversal, stat, sizes, sorting, and output." `bdu` therefore needs
+**`tadu` sorting requirement.** `talma_m8` and item 2 supply directory
+traversal and stat; `docs/TOOL_LANGUAGE_PLAN.md:210-211` names `tadu` as
+"Directory traversal, stat, sizes, sorting, and output." `tadu` therefore needs
 to order directory entries by at least size and path/name for its output and
 tie-break; sorting an `Array` of `i64` keys or indices with a caller
 comparator supplies that ordering without copying entry payloads. The
-phase-2 `bdu` tier owns the exact output modes, workloads, peer baseline, and
+phase-2 `tadu` tier owns the exact output modes, workloads, peer baseline, and
 thresholds (`:218-224`); this arc supplies the sort primitive and makes no
-performance claim about it. Falsifier for the sorting claim: a `bdu` output
+performance claim about it. Falsifier for the sorting claim: a `tadu` output
 mode that needs a sort key not representable by an `i64` index/key plus a
-comparator over accessible data, or a phase-2 `bdu` comparison that requires a
+comparator over accessible data, or a phase-2 `tadu` comparison that requires a
 stable or `O(n)` allocation sort not provided here; then the missing sort
 shape is named and brought back as a proposal.
 
@@ -1052,24 +1052,24 @@ single-threaded execution and 64-bit Linux x86_64 glibc from item 2.
 
 ---
 
-## 4. Named tool requirements and `bdu` readiness
+## 4. Named tool requirements and `tadu` readiness
 
-The plan's tool order (`docs/TOOL_LANGUAGE_PLAN.md:208-214`) is `bdu` first,
-`bfd` second, `bjq` optional later, `bgrep` last. Item 3 requirements are
+The plan's tool order (`docs/TOOL_LANGUAGE_PLAN.md:208-214`) is `tadu` first,
+`tafind` second, `tajq` optional later, `tagrep` last. Item 3 requirements are
 derived from those named workloads and the item 3 plan text
 (`docs/TOOL_LANGUAGE_PLAN.md:80-82`), not asserted as general-purpose needs.
 
 | named workload | item 3 requirement derived from the plan | owner |
 |---|---|---|
-| `bdu` (`docs/TOOL_LANGUAGE_PLAN.md:210-211`: "Directory traversal, stat, sizes, sorting, and output") | holds per-entry records/keys across traversal -> `Array` of i64 indices/keys and `Buffer` for path/name/output bytes; orders entries by size/path -> `std/sort` `sortBy`/`sortI64` with comparator; reports unreadable entries while continuing -> `Result`/`Error` wrappers; membership test for hard-linked files if the workload counts them once -> `Set` with `(dev, ino)` comparator (derived; falsifier in §3.4) | item 3 c1-c7 supplies collections and wrappers; item 2 supplies traversal/stat/path/I/O; phase 2 `bdu` owns workload definitions, tool implementation, GNU `du`/Rust `du` peer baseline, output equality, and comparison thresholds (`:216-224`) |
-| `bfd` (`phase 2, next`, `:212`) | traverses/reads and may collect matching paths/offsets/names -> `Array` and `Buffer`; streams I/O and reports errors -> `Result`/`Error` wrappers; glob/regex only `item 5` if the chosen matcher needs it (`:86-88`) | item 3 supplies collection/error primitives; phase 2 owns tool and benchmark |
-| `bjq` (`phase 2, optional later`, `:213`) | JSON objects need a map from string keys to values -> `Map` with `String` keys and `cmpString`/`cmpBytes`, owning keys and values through data drop; JSON input/output needs `Buffer` and `bufToString`/`bufAppendString` UTF-8 boundary; parse/escape errors and fallible I/O need `Result`/`Option`/`Error`; JSON itself and numeric formatting libraries belong to item 5 (`:86-88`) | item 3 supplies Map/Buffer/Result/Option/Error; item 5 owns JSON parser/serializer and number handling; phase 2 owns tool and benchmark |
-| `bgrep` (`phase 2, last`, `:214`) | reads files/stdin and reports matches/errors -> existing `std/io` plus `Result`/`Error` wrappers; may collect match offsets/counts -> `Array`; large-buffer search may use `Buffer`; regex/glob belongs to item 5 if the chosen search needs it; memchr/SIMD belongs to item 6 only with a named measurement (`:89-91`) | item 3 supplies collections and error wrappers; item 5/6 only on named need; phase 2 owns tool and benchmark |
+| `tadu` (`docs/TOOL_LANGUAGE_PLAN.md:210-211`: "Directory traversal, stat, sizes, sorting, and output") | holds per-entry records/keys across traversal -> `Array` of i64 indices/keys and `Buffer` for path/name/output bytes; orders entries by size/path -> `std/sort` `sortBy`/`sortI64` with comparator; reports unreadable entries while continuing -> `Result`/`Error` wrappers; membership test for hard-linked files if the workload counts them once -> `Set` with `(dev, ino)` comparator (derived; falsifier in §3.4) | item 3 c1-c7 supplies collections and wrappers; item 2 supplies traversal/stat/path/I/O; phase 2 `tadu` owns workload definitions, tool implementation, GNU `du`/Rust `du` peer baseline, output equality, and comparison thresholds (`:216-224`) |
+| `tafind` (`phase 2, next`, `:212`) | traverses/reads and may collect matching paths/offsets/names -> `Array` and `Buffer`; streams I/O and reports errors -> `Result`/`Error` wrappers; glob/regex only `item 5` if the chosen matcher needs it (`:86-88`) | item 3 supplies collection/error primitives; phase 2 owns tool and benchmark |
+| `tajq` (`phase 2, optional later`, `:213`) | JSON objects need a map from string keys to values -> `Map` with `String` keys and `cmpString`/`cmpBytes`, owning keys and values through data drop; JSON input/output needs `Buffer` and `bufToString`/`bufAppendString` UTF-8 boundary; parse/escape errors and fallible I/O need `Result`/`Option`/`Error`; JSON itself and numeric formatting libraries belong to item 5 (`:86-88`) | item 3 supplies Map/Buffer/Result/Option/Error; item 5 owns JSON parser/serializer and number handling; phase 2 owns tool and benchmark |
+| `tagrep` (`phase 2, last`, `:214`) | reads files/stdin and reports matches/errors -> existing `std/io` plus `Result`/`Error` wrappers; may collect match offsets/counts -> `Array`; large-buffer search may use `Buffer`; regex/glob belongs to item 5 if the chosen search needs it; memchr/SIMD belongs to item 6 only with a named measurement (`:89-91`) | item 3 supplies collections and error wrappers; item 5/6 only on named need; phase 2 owns tool and benchmark |
 | stdlib/OS wrappers (`item 2` exports, plan `:80-82`) | every fallible file/env/stat/dir/path/args/bytes return becomes branchable as `Result`/`Option` without losing unset/empty, EOF/error, end/error, invalid handle, capacity, and errno distinctions | item 3 c7 `std/fallible`; old item 2 signatures remain for inherited fixtures |
 
 **Modules/operations with no named need are kept minimal.** The Map operations
-(`mapLookup`, `mapInsert`, `mapRemove`) are required by `bjq` objects and
-`bdu` grouping; Set has the derived `bdu` hard-link/duplicate-membership
+(`mapLookup`, `mapInsert`, `mapRemove`) are required by `tajq` objects and
+`tadu` grouping; Set has the derived `tadu` hard-link/duplicate-membership
 requirement above; no `mapSize`, `mapKeys`, fold, iteration helper, clear, or
 Set algebra is added. Array adds no slice/view, pop, insert, delete, sort
 builtin, or drop-tracked elements; Buffer adds no raw pointer accessor, peek
@@ -1078,24 +1078,24 @@ and Result add no combinator functions; Error adds no formatting; Compare
 adds no hash function. Each omitted operation waits for a named tool need and
 measurement, with owner later item 5/6 or phase 2.
 
-**`bdu` readiness statement.** Item 3 supplies the collection primitives
-`bdu` needs beyond item 2: `Array` for i64 keys/indices, `Buffer` for byte
+**`tadu` readiness statement.** Item 3 supplies the collection primitives
+`tadu` needs beyond item 2: `Array` for i64 keys/indices, `Buffer` for byte
 paths and output accumulation, `std/compare` plus `std/sort` for ordering by
 size/path, `Map`/`Set` for grouping/membership if the workload uses them, and
 `Result`/`Option`/`Error` wrappers for readable error reporting. Item 2 already
 supplies argv, byte paths, read/write, environment, stat, and directory
 traversal. What remains after item 3 is owned by item 5 or phase 2: item 5 owns
-any JSON/regex/glob/float library a `bdu` variant needs (the plan says `bdu`
+any JSON/regex/glob/float library a `tadu` variant needs (the plan says `tadu`
 needs no regex, floats, or JSON, `:211`), item 6 owns memchr/SIMD or threads
-only if a measured `bdu` comparison needs them (`:89-91`), and the phase-2
-`bdu` tier owns its concrete workloads, command lines and input corpora,
+only if a measured `tadu` comparison needs them (`:89-91`), and the phase-2
+`tadu` tier owns its concrete workloads, command lines and input corpora,
 GNU `du` or Rust `du` peer with version and flags, machine, best-of-N, output
 equality, wall time, peak RSS, binary size, and comparison thresholds
-(`:216-224`). This proposal creates no `bdu` baseline and makes no performance
+(`:216-224`). This proposal creates no `tadu` baseline and makes no performance
 claim; `BENCHMARKS.md` is unchanged. Falsifier for the readiness claim: a
-phase-2 `bdu` workload whose output cannot be produced with item 2 plus the
+phase-2 `tadu` workload whose output cannot be produced with item 2 plus the
 item 3 APIs above (for example, a required output mode needing a feature
-outside these APIs or a drop-tracked array/JSON library), or a `bdu` benchmark
+outside these APIs or a drop-tracked array/JSON library), or a `tadu` benchmark
 showing the missing capability is a performance primitive already owned by
 item 6 with a measurement; the missing feature is then named and brought back
 to the plan under `docs/TOOL_LANGUAGE_PLAN.md:225-231`, not added silently.
@@ -1129,7 +1129,7 @@ difference between parent and child on the same source.
 | `talma_c2` | Growable byte `Buffer` (`std/buffer`) | `talma_c1/frozen.clif` | positive new/append/appendBytes/appendString/fromString/setByte/byte/grow/clear/copyRange/toBytes/toString/free with binary bytes and valid UTF-8; fire-on-fault arms for growth threshold, bounds/value guard, UTF-8 validation, and explicit free (mutate scratch module, require fixture failure or `LIVE > 0`); before-failing parent c1 lacks `std/buffer`; boundary empty, cap 0/1/exact/16 crossing/max limit, overflow-safe `n > max - len` and `off`/`n` near `i64` max, arbitrary non-UTF8 bytes, invalid UTF-8 boundary returns `Err InvalidUtf8` with no partial output; failure negative cap/null src/index/value traps 136, leak arm omits free; interposer positive `MALLOC == FREE`, `LIVE == 0`, valgrind clean, poison not available on raw backing noted | derived complexity and allocation counts; no runtime timing claim unless measured under discipline; existing five workloads/strings benchmarks unaffected because compiler/seed/old cells unchanged and no headline change |
 | `talma_c3` | `i64` `Array` (`std/array`) | `talma_c2/frozen.clif` | positive new/get/set/push/grow/free and linear-owner loops; fire-on-fault arms for bounds guard, growth/copy/free and overflow guard; before-failing parent c2 lacks `std/array`; boundary empty, cap 0/8/exact/growth, index 0/len-1/-1/len, max slot overflow trap 136 (the T18 reuse/transmute non-fire on the single-variant nonrecursive cell is recorded as an open item in §7/§8; c3 has no fired reuse gate arm); failure negative/huge cap trap, OOB read/write trap, leak arm; interposer/valgrind | derived complexity and allocation counts; no performance claim; no change to existing five/strings workloads |
 | `talma_c4` | Ordering: `std/compare` and in-place `std/sort` | `talma_c3/frozen.clif` | positive `cmpI64`/`cmpBytes`/`cmpString` matrix and `sortI64`/`sortBy` on empty, one, sorted, reverse, duplicate, negative/max values, custom comparator descending/tie-break; fire-on-fault arms mutate comparator branch and heap sift/compare branch in scratch module copies and require different order/failure; before-failing parent c3 lacks modules; failure/comparator boundary equal keys/tie-break; zero-allocation check with interposer on sort | derived `O(n log n)` comparison and zero-allocation record; no performance claim; if a timing claim is recorded it must follow `PERFORMANCE_DISCIPLINE.md` with three sizes, commands, machine, caps, N, variance, and instrument limits |
-| `talma_c5` | Generic ordered `Map` (`std/map`) with `MapEmpty`/`MapNode` variants | `talma_c4/frozen.clif` | positive insert/lookup/replace/remove over `i64` and `String` keys with comparator lambdas, AVL rotation/balance path cases, ownership/drop of `String` keys/values and shared subtrees, exported `mapEmpty`/`mapNode` constructors and `mapNodeKey`/`mapNodeVal`/`mapNodeLeft`/`mapNodeRight`/`mapNodeHeight` accessors; fire-on-fault arms mutate comparator equality, rotation balance, variant/accessor name, and key/value drop path in scratch copies; before-failing parent c4 lacks `std/map`; boundary empty, ascending/descending/duplicate keys, missing lookup `None`, remove absent unchanged; failure comparator contract documented; interposer/valgrind for RC drop and flat shared-tree cases; poison/dec traps where applicable | derived `O(log n)` time and `O(log n)` path-copy cells, 56-byte MapNode; no performance claim; no hash map; bdu/bjq measurement later owns any hash decision |
+| `talma_c5` | Generic ordered `Map` (`std/map`) with `MapEmpty`/`MapNode` variants | `talma_c4/frozen.clif` | positive insert/lookup/replace/remove over `i64` and `String` keys with comparator lambdas, AVL rotation/balance path cases, ownership/drop of `String` keys/values and shared subtrees, exported `mapEmpty`/`mapNode` constructors and `mapNodeKey`/`mapNodeVal`/`mapNodeLeft`/`mapNodeRight`/`mapNodeHeight` accessors; fire-on-fault arms mutate comparator equality, rotation balance, variant/accessor name, and key/value drop path in scratch copies; before-failing parent c4 lacks `std/map`; boundary empty, ascending/descending/duplicate keys, missing lookup `None`, remove absent unchanged; failure comparator contract documented; interposer/valgrind for RC drop and flat shared-tree cases; poison/dec traps where applicable | derived `O(log n)` time and `O(log n)` path-copy cells, 56-byte MapNode; no performance claim; no hash map; tadu/tajq measurement later owns any hash decision |
 | `talma_c6` | Generic ordered `Set` (`std/set`) with `SetEmpty`/`SetNode` variants and Map+Set coexistence | `talma_c5/frozen.clif` | positive contains/insert/remove, duplicate/missing boundaries, comparator composition, exported `setEmpty`/`setNode` constructors and `setNodeKey`/`setNodeLeft`/`setNodeRight`/`setNodeHeight` accessors, drop of keys and shared subtrees; positive both-import fixture: one root imports `std/map`, `std/set`, and `std/option` and calls Map and Set operations (measured probe shape §2.5, run 41); before-failing parent c5 lacks `std/set` and the old colliding `Empty`/`Node` variant names fail with `import name collides with local or earlier import: Empty`; fire-on-fault arms mutate comparator/rotation/drop and change a scratch `SetEmpty`/`SetNode` name to a colliding `Empty`/`Node` requiring the both-import fixture to fail; boundary empty, single, ascending/descending, string keys; failure comparator contract; interposer/valgrind | derived `O(log n)` time and `O(log n)` path-copy cells, 48-byte SetNode; no performance claim; record Set tool-requirement falsifier from §3.4 |
 | `talma_c7` | Error-channel wrappers (`std/fallible`) | `talma_c6/frozen.clif` | positive matrix for all 21 wrappers over success and every sentinel/status arm, including unset/empty env, EOF/error, end-directory/error, invalid handle, insufficient capacity, invalid path/NUL, libc errno values, Stat success/error with drop; fire-on-fault arms mutate wrapper mappings/sentinel branches and prevalidation in scratch copies with match-nonempty `sed` assertions; before-failing parent c6 lacks `std/fallible`; failure cases for each wrapper; inherited old module hashes and M8c module-set/exports verified unchanged; valgrind/interposer on wrapper fixtures; no change to old fixtures | no compiler change/compile-time scaling; derived wrapper allocation overhead (`Result`/`Option`/`Error` cells); no performance claim; closure records all measurement pointers and limits |
 
@@ -1178,7 +1178,7 @@ asymptotic analysis required by `docs/PERFORMANCE_DISCIPLINE.md`.
   recorded, the tier gate fault and before-failing arms are recorded, and
   `talma_collections/ARC-CLOSURE.md` exists. The closure record states merged
   PR/commit, seed sizes and sha256s, gate/model-corpus coverage, measurement
-  pointers, findings disposition, `bdu` readiness, and the remaining item
+  pointers, findings disposition, `tadu` readiness, and the remaining item
   5/phase-2 obligations. Closure falsifier: any tier lacks a gate record, any
   inherited gate or model corpus fails, any old `std/*.talma` hash differs
   from §2.1, any wrapper mapping or collection fixture fails, or any carried
@@ -1254,25 +1254,25 @@ edited.
 |---|---|---|---|
 | growable string builder | `talma_strings/ARC-CLOSURE.md`; s4 proposal §14; stdlib closure | **Resolved for byte construction, deferred for a distinct String builder**: `std/buffer` supplies growable mutable bytes and `bufToString` validates/copies to an immutable `String`; no `StringBuilder` type is added without a named need | item 3 `talma_c2`; reproducer pointer: s4 `build_fmt` fixed-buffer need; buffer fixtures in c2 |
 | `Result` interaction and error channel | `talma_strings/ARC-CLOSURE.md`; stdlib closure; s3/s4 predictor/decode/encode status matrix | **Resolved in item 3**: `Option`/`Result`/`Error` ADTs plus parallel `std/fallible` wrappers; old status/sentinel functions and inherited m8 fixtures remain unchanged and green | item 3 `talma_c1`/`talma_c7`; reproducer pointer: m4-m7 sentinel matrix and §2.3 probes |
-| JSON escape error reporting | s4 records; strings closure | **Carried to item 5/bjq**: `jsonEscapeScalar` returns `-1` on lone surrogates; item 3 provides `Error`/`Result` types but does not edit s3/s4 library or JSON tooling | item 5/bjq; reproducer: `talma_s4/test/w4_bjq.talma` checks lone-surrogate rejection |
+| JSON escape error reporting | s4 records; strings closure | **Carried to item 5/tajq**: `jsonEscapeScalar` returns `-1` on lone surrogates; item 3 provides `Error`/`Result` types but does not edit s3/s4 library or JSON tooling | item 5/tajq; reproducer: `talma_s4/test/w4_bjq.talma` checks lone-surrogate rejection |
 | `bufPushDec` `i64`-min literal emission defect | strings closure; s4 proposal §14; `talma_m8/src/compiler.talma:971,978` | **Carried, not fixed**: item 3 adds no lexer/literal lowering or signed minimum literal; its fixtures use runtime arithmetic where minimum values are needed | next lexer/literal tier; reproducer unchanged in `talma_strings/ARC-CLOSURE.md` (`/tmp/s4_minlit.talma` shape, compile exit 0, malformed CLIF, assembler error) |
 | F1 lexer `errNonAscii` unreachable | strings closure; strings proposal §2.1; `talma_m8/src/compiler.talma:1351` | **Carried, not fixed**: item 3 adds no lexer change; all new fixtures use ASCII source literals and build arbitrary bytes at runtime | next lexer/literal tier; reproducer: strings proposal §2.1 two raw-byte measurements |
 | `stringCopy` API reconciliation | strings closure; s3/s4 records | **Carried; used at its documented boundary**: `bufToString` validates with `bytesValid` then calls `stringCopy` for the copy; the unchecked `stringCopy` primitive remains unchanged, and a length above `4294967287` returns `Err SizeLimit` before the call. No new `stringCopy` surface | boundary/API later tier; reproducer pointer: `talma_s3/test/u12_trunc.talma` and `talma_s1/test/copy_valid.talma` |
-| boundary-aware views/slicing | strings closure; s2-s4 records | **Deferred**: item 3 adds no view type and does not change `stringSlice`/`viewSlice`; `bufCopyRange` is a copy API, not a view | `bjq`/later library; reproducer pointer: s2 view bounds fixtures |
+| boundary-aware views/slicing | strings closure; s2-s4 records | **Deferred**: item 3 adds no view type and does not change `stringSlice`/`viewSlice`; `bufCopyRange` is a copy API, not a view | `tajq`/later library; reproducer pointer: s2 view bounds fixtures |
 | F3 data-without-malloc latent crash and `ptr` field drop rule | strings closure; strings proposal §2.3; `talma_m8/src/compiler.talma:1628,2096` | **Carried as a constraint and partly designed around**: every new module with a `data` form declares `(extern "malloc" ((size i64)) ptr)`; `ptr` fields remain undropped, so `Array`/`Buffer` use explicit `arrFree`/`bufFree` and disallow drop-tracked elements; the latent crash itself is not fixed | compiler/F3 fix tier; reproducers: strings proposal §2.3 `W`/`Outer` walker probe and the §2.4 exit-139 compile probe |
 | direct `String`-literal valgrind temporaries | strings closure; s3/s4 records | **Carried as fixture discipline**: item 3 fixtures bind string literals to let bindings before calls (or use byte buffers) so valgrind does not report the inherited literal temporary loss; no compiler fix | compiler/literal temporary tier; reproducer: s3 `u2_wrappers`/`u4_decode` valgrind records |
 | Long-as-universal bridge | strings closure; s2-m8 records | **Carried and not newly relied on for cross-type confusion**: collection code uses explicit `i64` fields/values and libc `ptr` externs at the FFI/raw boundary; `i64`/`String`/`StringView` cross-use is not used in new library APIs; integer/pointer calls follow existing measured extern conventions | type-checker tier; reproducer pointer: inherited `tEq` bridge records; new library probe types are explicit |
 | M9a general `talmaPoison` byte-tail fix; M9b poison cost | strings closure; s1-s4 records | **Carried**: item 3 changes no runtime prelude, poison, or `talmaRcDebug`; collection cells are ordinary data cells and use existing poison/drop; raw backing stores freed by libc are outside Talma poison and are covered by interposer/valgrind only for malloc/free and invalid access | runtime/perf tier; reproducer pointers in strings closure and s1/s4 freeze records |
 | G10 fault algebra | strings closure; s1-s3 records | **Carried**: item 3 adds no compiler cell/type/drop; `Option`/`Result`/`Error`, `Map`/`Set` recursive trees, and `Array`/`Buffer` cells use existing drop synthesis; inherited G10/V9 fixtures stay green | RC/fault-test owner; reproducer: inherited G10/V9 fixtures in `talma_m8/check-step.sh` |
 | prelude-scan conservatism (`formsUseString`/`View`/`S3`/`Fmt`) | strings closure; stdlib closure; `talma_m8/src/compiler.talma:2555,2591,2629,2661` | **Carried**: no new compiler prelude function names are added; `Buffer` uses existing `bytesValid`/`stringCopy`, which the existing scans recognize; false positive prelude injection remains, and a future new builtin spelling requires a list update | compiler/surface tier; reproducer pointer: scans at cited lines and buffer fixture emitted prelude check |
-| `Stat` allocation cost | stdlib closure; `talma_m6/FREEZE_READINESS.md`; `stat.talma:28-47` | **Carried/documented**: `statPathR`/`lstatPathR` delegate to `statPath`/`lstatPath`, so each call still allocates one 48-byte `Stat` cell; the wrapper adds `Ok`/`Err`/`Error` cells (derived 24-48 bytes depending on variant); no non-allocating carrier is added | phase-2 `bdu` measurement or item 6; reproducer pointer: m6 stat cell measurement and §2.4 48-byte probe |
+| `Stat` allocation cost | stdlib closure; `talma_m6/FREEZE_READINESS.md`; `stat.talma:28-47` | **Carried/documented**: `statPathR`/`lstatPathR` delegate to `statPath`/`lstatPath`, so each call still allocates one 48-byte `Stat` cell; the wrapper adds `Ok`/`Err`/`Error` cells (derived 24-48 bytes depending on variant); no non-allocating carrier is added | phase-2 `tadu` measurement or item 6; reproducer pointer: m6 stat cell measurement and §2.4 48-byte probe |
 | inherited gate coupling (module set, exports, externs, scratch sizes, fault seds) | `talma_m8/check-step.sh:3534-3545,4048-4099,4330-4355,4668-4714,5218-5255,5859-5861` | **Resolved by location decision**: item-3 modules live in `talma_collections/lib/std/`; `talma_stdlib/lib/std/` stays byte-identical with eight files and unchanged exports; inherited m8 gates and fixtures stay unmodified and green. Charter's `talma_stdlib/lib/std/` location is superseded by this gate-preservation constraint | item 3 proposal/c1; evidence §2.6; if a future requirement moves modules into the old root, M8c's assertion must be revisited as a STOP-level change |
 | F2 UTF-8-only byte transport | strings closure; s2-s4 records | **Carried as fixture constraint**: new fixtures build arbitrary/non-UTF8 bytes at runtime with `storeI8` into buffers, never as invalid UTF-8 source literals; source literals remain valid UTF-8 | assembler/lexer tier; reproducer: strings proposal §2.2 |
-| noncharacter/normalization/collation policy | strings closure; s4 records | **Carried**: `bufToString` uses `bytesValid`, which accepts RFC 3629 noncharacters and does not normalize or collate; policy remains a `bjq`/locale decision | `bjq`/locale tier; reproducer pointer: s4 W1/noncharacter records |
+| noncharacter/normalization/collation policy | strings closure; s4 records | **Carried**: `bufToString` uses `bytesValid`, which accepts RFC 3629 noncharacters and does not normalize or collate; policy remains a `tajq`/locale decision | `tajq`/locale tier; reproducer pointer: s4 W1/noncharacter records |
 | view `type_tag` unread; view reuse/transmute excluded | strings closure | **Carried/deferred**: item 3 adds no view cell or reuse for String/View | future dispatcher/reuse tier |
 | s4 capacity traps / no `Result` capacity channel | strings closure; s4 proposal §14 | **Carried**: `formatInt`/`formatScalar` remain compiler builtins with their trap/sentinel behavior; item 3 wrappers cover `std/*` sentinel/status functions, not those builtins; no new wrapper is invented without a named need | later library/API tier if a tool needs non-trapping formatting; reproducer pointer: s4 W3/W4 |
 | helper-call emission / A7-like overhead | strings closure; s4 RESULTS | **Carried**: item 3 adds no compiler emission change; collection operations are library code and any timing claim follows the discipline | future perf tier |
-| G5 valgrind host condition; perf record host limit | strings/stdlib closures | **Carried as host conditions**: gates run memcheck when present and print explicit skip when absent; any perf measurement records the refusal/availability message; this proposal's gate rerun recorded valgrind 3.28.1 present | CI/host and phase-2 bdu measurement |
+| G5 valgrind host condition; perf record host limit | strings/stdlib closures | **Carried as host conditions**: gates run memcheck when present and print explicit skip when absent; any perf measurement records the refusal/availability message; this proposal's gate rerun recorded valgrind 3.28.1 present | CI/host and phase-2 tadu measurement |
 | Map/Set variant-name collision (review finding) | PR #26 auditor review; measured §2.5 prior-collision row | **Resolved in this proposal**: `std/map` uses `MapEmpty`/`MapNode` (`mapEmpty`/`mapNode`, `mapNode*` accessors) and `std/set` uses `SetEmpty`/`SetNode` (`setEmpty`/`setNode`, `setNode*` accessors); the both-import probe compiles and runs exit 41; `talma_c5`/`talma_c6` gate plans test both imports and the collision fault | item 3 `talma_c5`/`talma_c6`; before-failing reproducer: old `Empty`/`Node` modules produce `tier11: ...:2:1: import name collides with local or earlier import: Empty` |
 | Default driver cannot resolve second root (review finding) | PR #26 auditor review; measured §3.7 driver probe | **Settled as an explicit `-I` contract and open decision**: `talma_build.sh` unchanged; item 3 modules require `-I talma_collections/lib`, and the driver appends the default `talma_stdlib/lib`; README Build section states the contract; a later build-driver/tooling tier may add a default root with its own gate update and tests | owner later build-driver/tooling tier; trigger first default-build or tool need; measured reproducer without `-I`: exit 1 `module not found ... searched: ...talma_stdlib/lib`; with `-I <new-root>`: exit 0, binary exit 0 |
 | T18 reuse non-fire on nonrecursive single-variant `Array`/`Buffer` cells | `talma_c3` STOP; measured `talma_c3/test/arr_rebuild.talma` and `bufRebuild` through the c2 seed | **Open; c3 drops the fired reuse gate and this amendment corrects the arc claim**: `arrRebuild` and `bufRebuild` emit 0 `store.i64` and retain `MkArray`/`MkBuffer` constructor calls; `paramEscapesFix`'s `TSwitch` arm rejects the A4 tag-read shape `(loadI32 (isub (tVar g) 4))` because `isImmediateTagExpr` accepts only the R1 immediate `TIf` shape, so `calleeParamEscapes` is 1 and `defnConsumeTransfers` rejects the transfer; the recursive `Lst` control (`reuse_fires_clean.talma`) still emits 2 `store.i64` in `mapId` and exits 7 | compiler/reuse tier; trigger in §8; reproducers and commands in `talma_c3/FREEZE_READINESS.md` |
@@ -1288,13 +1288,13 @@ edited.
   source code; reason: the plan reserves surface presentation.
 - **Item 5 tool libraries.** Floats/numeric parsing, JSON parser/serializer,
   regex/glob, and any JSON-specific `Error` variants or ordered-map behavior
-  are item 5. Owner: item 5/`bjq`/`bfd`. Trigger: chosen tool source code;
-  reason: the plan places tool libraries in item 5. If `bjq` needs
+  are item 5. Owner: item 5/`tajq`/`tafind`. Trigger: chosen tool source code;
+  reason: the plan places tool libraries in item 5. If `tajq` needs
   drop-tracked arrays of JSON values, that is a new named requirement; owner
-  item 5/later tier; trigger: a concrete `bjq` object/array model; reason:
+  item 5/later tier; trigger: a concrete `tajq` object/array model; reason:
   item 3 arrays are `i64` only.
 - **Hash maps versus AVL trees.** Owner: item 6/performance tier or later
-  library proposal. Trigger: a phase-2 `bdu`/`bjq` measurement showing `O(log
+  library proposal. Trigger: a phase-2 `tadu`/`tajq` measurement showing `O(log
   n)` tree cost prevents the recorded comparison; reason: no measurement now
   and no general-purpose feature without a named need. Hash collision, load
   factor, and growth decisions are deferred with that owner.
@@ -1318,8 +1318,8 @@ edited.
   workload exceeding `4294967287` byte buffer length or requiring zero-copy
   slices; reason: `bufToString` shares the existing String length cap and
   copies at the validation boundary.
-- **`Stat` allocation cost and non-allocating carrier.** Owner: phase-2 `bdu`
-  measurement or item 6. Trigger: `bdu` benchmark showing per-stat allocation
+- **`Stat` allocation cost and non-allocating carrier.** Owner: phase-2 `tadu`
+  measurement or item 6. Trigger: `tadu` benchmark showing per-stat allocation
   matters; reason: item 3 preserves `Stat` and wraps it in `Result`/`Error`.
 - **Partial-write count and zero-progress error distinction.** Owner: later
   I/O API tier if a tool needs it. Trigger: a tool that must report bytes

@@ -100,7 +100,7 @@ is added or renamed by this restoration.
 A new variant needs a named failure case and a payload contract. A payload
 change requires a replacement registry row and wrapper tests. Malformed JSON,
 schema mismatch, and numeric parse or format failures remain item-5 decisions;
-they need a named `bjq` or later parsing workload, a registry amendment, and a
+they need a named `tajq` or later parsing workload, a registry amendment, and a
 bounded error-variant change before implementation.
 
 For operations that can write partially, the current contract does not add a

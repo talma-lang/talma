@@ -166,27 +166,27 @@ fff1138aa8f2f89b5f733b718d7506b2e0f4fade4b715053ac57422bab1fa499  io.talma
   zero-progress/byte-count limit; T18 reuse is not claimed for collection or
   fallible cells; `std/fallible` adds no new tagged type or anchor.
 
-## `bdu` readiness
+## `tadu` readiness
 
-Item 3 supplies the collection and error primitives `bdu` needs beyond item 2:
+Item 3 supplies the collection and error primitives `tadu` needs beyond item 2:
 `Array` for i64 keys/indices, `Buffer` for byte paths and output accumulation,
 `std/compare` plus `std/sort` for ordering by size/path, `Map`/`Set` for
 grouping/membership if the workload uses them, and `Result`/`Option`/`Error`
 wrappers for readable error reporting. Item 2 already supplies argv, byte
 paths, read/write, environment, stat, and directory traversal. What remains
 after item 3 is owned by item 5 or phase 2: item 5 owns any JSON/regex/glob/
-float library a `bdu` variant needs (the plan says `bdu` needs no regex, floats,
-or JSON), item 6 owns memchr/SIMD or threads only if a measured `bdu`
-comparison needs them, and the phase-2 `bdu` tier owns its concrete workloads,
+float library a `tadu` variant needs (the plan says `tadu` needs no regex, floats,
+or JSON), item 6 owns memchr/SIMD or threads only if a measured `tadu`
+comparison needs them, and the phase-2 `tadu` tier owns its concrete workloads,
 command lines and input corpora, GNU `du` or Rust `du` peer with version and
 flags, machine, best-of-N, output equality, wall time, peak RSS, binary size,
-and comparison thresholds. This closure creates no `bdu` baseline and makes no
+and comparison thresholds. This closure creates no `tadu` baseline and makes no
 performance claim.
 
-Falsifier for the readiness claim: a phase-2 `bdu` workload whose output cannot
+Falsifier for the readiness claim: a phase-2 `tadu` workload whose output cannot
 be produced with item 2 plus the item 3 APIs above (for example, a required
 output mode needing a feature outside these APIs or a drop-tracked array/JSON
-library), or a `bdu` benchmark showing the missing capability is a performance
+library), or a `tadu` benchmark showing the missing capability is a performance
 primitive already owned by item 6 with a measurement; the missing feature is
 then named and brought back to
 `docs/TOOL_LANGUAGE_PLAN.md` open items, not added silently.
@@ -212,26 +212,26 @@ defects carry a reproducer or record pointer.
 | F1 lexer `errNonAscii` unreachable | strings closure; ARC-PROPOSAL §7 | Carried, not fixed; fixtures use ASCII literals/runtime bytes | owner next lexer/literal tier; reproducer strings proposal §2.1 |
 | F2 UTF-8-only byte transport | strings closure; ARC-PROPOSAL §7 | Carried fixture constraint; non-UTF8/embedded-NUL bytes built at runtime | owner assembler/lexer tier; reproducer strings proposal §2.2; c7 fixtures use runtime `storeI8` |
 | `stringCopy` API reconciliation | strings closure; ARC-PROPOSAL §7 | Carried; used at documented boundary (c2 `bufToString` validates then copies) | owner boundary/API later tier; reproducers `talma_s3/test/u12_trunc.talma`, `talma_s1/test/copy_valid.talma` |
-| boundary-aware views/slicing | strings closure; ARC-PROPOSAL §7 | Deferred; item 3 adds no view type and `bufCopyRange` is a copy API | owner `bjq`/later library; reproducers s2 view bounds fixtures |
+| boundary-aware views/slicing | strings closure; ARC-PROPOSAL §7 | Deferred; item 3 adds no view type and `bufCopyRange` is a copy API | owner `tajq`/later library; reproducers s2 view bounds fixtures |
 | direct String-literal Valgrind temporaries | strings closure; ARC-PROPOSAL §7 | Carried fixture discipline; fixtures bind literals before calls | owner compiler/literal temporary tier; reproducers s3 `u2_wrappers`/`u4_decode` records |
 | Long-as-universal bridge | strings/s2-m8 records; ARC-PROPOSAL §7 | Carried; collection/fallible code uses explicit i64/ptr FFI conventions | owner type-checker tier; inherited `tEq` bridge records |
 | M9a poison byte-tail fix; M9b poison cost | strings closure; ARC-PROPOSAL §7 | Carried; no runtime prelude/poison change; raw backing stores outside Talma poison | owner runtime/perf tier; reproducers in strings closure/s1/s4 records |
 | G10 fault algebra | strings closure; ARC-PROPOSAL §7 | Carried; no compiler cell/type/drop change; inherited G10/V9 fixtures stay green | owner RC/fault-test tier; inherited G10/V9 fixtures in `talma_m8/check-step.sh` |
 | prelude-scan conservatism (`formsUseString`/`View`/`S3`/`Fmt`) | strings/stdlib closures; ARC-PROPOSAL §7 | Carried; no new compiler prelude name; c7 standalone/fixture prelude sets match inherited 12 base names | owner compiler/surface tier; scans at `talma_m8/src/compiler.talma:2555,2591,2629,2661` |
-| `Stat` allocation cost | stdlib closure; ARC-PROPOSAL §7; `talma_c7` | Carried/documented; `statPathR`/`lstatPathR` allocate one 48-byte `Stat` per call, success transfers, error drops | owner phase-2 `bdu` measurement or item 6; reproducer `talma_c7/FREEZE_READINESS.md` MFL 37 37 0 and `stat_drop` LIVE=1 |
-| noncharacter/normalization/collation policy | strings closure; ARC-PROPOSAL §7 | Carried; `bytesValid` accepts RFC 3629 noncharacters and does not normalize/collate | owner `bjq`/locale tier; reproducer s4 W1/noncharacter records |
+| `Stat` allocation cost | stdlib closure; ARC-PROPOSAL §7; `talma_c7` | Carried/documented; `statPathR`/`lstatPathR` allocate one 48-byte `Stat` per call, success transfers, error drops | owner phase-2 `tadu` measurement or item 6; reproducer `talma_c7/FREEZE_READINESS.md` MFL 37 37 0 and `stat_drop` LIVE=1 |
+| noncharacter/normalization/collation policy | strings closure; ARC-PROPOSAL §7 | Carried; `bytesValid` accepts RFC 3629 noncharacters and does not normalize/collate | owner `tajq`/locale tier; reproducer s4 W1/noncharacter records |
 | view `type_tag` unread; view reuse/transmute excluded | strings closure; ARC-PROPOSAL §7 | Carried/deferred; item 3 adds no view cell or String/View reuse | owner future dispatcher/reuse tier; ARC-PROPOSAL §7 |
 | s4 capacity traps / no `Result` capacity channel | strings closure; ARC-PROPOSAL §7 | Carried; wrappers cover old `std/*` sentinels/status, not formatting builtins | owner later library/API tier if a tool needs non-trapping formatting; reproducer s4 W3/W4 |
 | helper-call emission / A7-like overhead | strings closure; ARC-PROPOSAL §7 | Carried; no compiler emission change; collection code is library code and no timing claim is made | owner future performance tier; strings closure pointers |
-| G5 Valgrind host condition; perf record host limit | strings/stdlib closures; ARC-PROPOSAL §7 | Carried host conditions; gates run memcheck when present and print explicit skip when absent; c7 run recorded valgrind 3.28.1 present | owner CI/host and phase-2 `bdu` measurement |
-| hash map vs AVL trees | ARC-PROPOSAL §8 | Deferred; AVL settled for item 3; no measurement now | owner item 6/performance tier or later library proposal; trigger phase-2 `bdu`/`bjq` measurement |
+| G5 Valgrind host condition; perf record host limit | strings/stdlib closures; ARC-PROPOSAL §7 | Carried host conditions; gates run memcheck when present and print explicit skip when absent; c7 run recorded valgrind 3.28.1 present | owner CI/host and phase-2 `tadu` measurement |
+| hash map vs AVL trees | ARC-PROPOSAL §8 | Deferred; AVL settled for item 3; no measurement now | owner item 6/performance tier or later library proposal; trigger phase-2 `tadu`/`tajq` measurement |
 | drop-tracked element arrays and Buffer/Array aliasing safety | ARC-PROPOSAL §8 | Deferred; arrays hold i64, single-owner explicit free, no element drop | owner later collection/ownership tier; trigger named tool need |
 | Buffer/Array limits (4294967287) and zero-copy views | ARC-PROPOSAL §8 | Deferred; `bufToString` shares String cap and copies at validation boundary | owner later library tier; trigger tool exceeding limit or needing zero-copy slice |
 | partial-write count and zero-progress error distinction | ARC-PROPOSAL §8; `talma_c7` | Carried/documented; old `writeAll` channel does not expose it; `writeAllR` preserves loop and zero-progress limit | owner later I/O API tier; reproducer `talma_c7/PROPOSAL.md` §3.4, `talma_c7/FREEZE_READINESS.md` |
 | `envGetR` pointer lifetime | `talma_c7/PROPOSAL.md` §3.4 | Documented/carried; `Some ptr` is libc-owned `getenv` pointer with existing lifetime, not copied/retained; single-threaded | owner item 6/API later if needed; `talma_c7/PROPOSAL.md` §3.4 |
 | comparator contract error | `talma_c5/PROPOSAL.md`, `talma_c6/PROPOSAL.md` | Documented; comparator total-order violation is a caller contract error and not memory-unsafe | owner caller contract/API docs; `talma_c5`/`talma_c6` records |
 | closed-handle UB; single-threaded scratch | stdlib/dir records; ARC-PROPOSAL §3.7; `talma_c7` | Documented/carried; fixtures use in-range closed fd 999 EBADF and avoid double-close; old static scratch remains single-threaded | owner item 6 threads/API later; `talma_c7/FREEZE_READINESS.md` |
-| JSON escape error reporting | s4 records; ARC-PROPOSAL §7 | Carried to item 5/`bjq`; item 3 provides `Error`/`Result` types but does not edit s3/s4 JSON library | owner item 5/`bjq`; reproducer `talma_s4/test/w4_bjq.talma` lone-surrogate rejection |
+| JSON escape error reporting | s4 records; ARC-PROPOSAL §7 | Carried to item 5/`tajq`; item 3 provides `Error`/`Result` types but does not edit s3/s4 JSON library | owner item 5/`tajq`; reproducer `talma_s4/test/w4_bjq.talma` lone-surrogate rejection |
 | c7 new: `exit` in non-tail if value with `i32` first parameter | `talma_c7` observation | Open; fixture `fallible_dir` routes through `badMode () i32` tail helper; no compiler change | owner compiler/emitter or verifier lowering tier; reproducer shape in `talma_c7/PROPOSAL.md` §7 and `talma_c7/FREEZE_READINESS.md` deviations |
 | c7 deviation: `free` extern return type | charter wording vs c7 probe | Recorded; `(extern "free" ((p ptr)) noreturn)` changes inherited `%free` and makes `talmaFree` trap after call (SIGILL); fixtures use `ptr` as existing modules do | owner charter/fixture docs or compiler extern specialization tier; probe in `talma_c7/FREEZE_READINESS.md` deviations |
 | c7 `envGetIntoR` `nameLen > 4095` old sentinel equals capacity `-3` | `talma_c7` gate design | Documented; precheck condition-disable arm would be dead because old returns `-3` mapped to same `InsufficientCapacity`; gate uses `envin_len_map` mapping arm plus other len>4095 disable arms | owner gate/maintainer note; `talma_c7/FREEZE_READINESS.md` deviations |

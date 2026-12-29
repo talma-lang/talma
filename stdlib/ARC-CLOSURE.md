@@ -83,17 +83,17 @@ The arc proposal was staged in PR #13 (merge
 - `talma_m2` through `talma_m8` record derived complexity and functional
   instruments in their `FREEZE_READINESS.md`; none makes a performance claim.
 - No `RESULTS.md` exists for `talma_m1` through `talma_m8`.
-- `bdu` baseline measurement and comparison against GNU `du`/Rust `du` are
-  deferred to the phase 2 `bdu` tier; m8 adds shell-level driver acceptance
+- `tadu` baseline measurement and comparison against GNU `du`/Rust `du` are
+  deferred to the phase 2 `tadu` tier; m8 adds shell-level driver acceptance
   only.
 
-## `bdu` readiness
+## `tadu` readiness
 
 Item 2 supplies argv, byte paths, file/stream I/O, environment access,
-metadata, directory traversal, and the status/sentinel error channel. `bdu`
+metadata, directory traversal, and the status/sentinel error channel. `tadu`
 still requires item 3 arrays/collections/sorting and `Result`/`Option` error
 wrappers (and item 5 JSON/regex only if the tool needs them); item 2 does not
-deliver those, so `bdu` cannot complete on item 2 alone. Phase 2 owns the GNU
+deliver those, so `tadu` cannot complete on item 2 alone. Phase 2 owns the GNU
 `du`/Rust `du` baseline and comparison.
 
 ## Findings disposition
@@ -131,7 +131,7 @@ Unfixed defects carry their reproducer or record pointer.
 | Long-as-universal bridge | strings archive; ARC PR #13 | Carried | Inherited `tEq` admits i64/String/StringView; m3-m7 avoid reliance; owner type-checker tier. |
 | G5 valgrind host condition; perf record host limit | strings archive/m2-m7 | Carried host conditions | Gates run memcheck when present and print explicit skip; perf record PMU limit recorded in m4/m5; owner CI/host. |
 | Direct String-literal temporary definite-lost | strings archive/m4-m7 | Carried | Fixtures bind string temporaries; owner compiler/literal temporary tier. |
-| View `type_tag` unread; boundary-aware views; view reuse/transmute; inline `viewByte`; graph/other strings items | `talma_strings/ARC-CLOSURE.md`, ARC-PROPOSAL §11 | Carried/deferred | Owner future dispatcher/reuse/perf or `bjq` tier. |
+| View `type_tag` unread; boundary-aware views; view reuse/transmute; inline `viewByte`; graph/other strings items | `talma_strings/ARC-CLOSURE.md`, ARC-PROPOSAL §11 | Carried/deferred | Owner future dispatcher/reuse/perf or `tajq` tier. |
 | Validator/JSON error channel and `Result` interaction; JSON escape error reporting; noncharacters/normalization/collation; grapheme segmentation; `stringCopy` API reconciliation; scan conservatism; G10; A7 | strings closure/ARC-PROPOSAL §11 | Carried/deferred | Owner item 3 or later library/Unicode tier; details in strings closure and ARC-PROPOSAL §11. |
 | m8 POSIX shell driver only; prebuilt `M8`/`TALMA_COMPILER`; no auto-build; atomic install temp in output directory; output stage rejects directory/missing parent; no parent creation; newline paths untested; shell-level instruments only; no performance claim | m8 records | Documented conditions | `talma_build.sh`, `talma_m8/PROPOSAL.md`, `talma_m8/FREEZE_READINESS.md`; owner build-driver/tooling later. |
 | m8 compiler unknown-function diagnostic omits identifier | m8 observation | Carried | `talma_m8/test/fail_undefined.talma` produces `tier11: 2:4: unknown function`; driver gate checks compile stage and `unknown function`; owner compiler diagnostic tier. |

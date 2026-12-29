@@ -473,7 +473,7 @@ Every workload and size was checked before timing: raw stdout of Talma-parent, T
 
 The current corpus contains the five workloads in `benchmarks/workloads/`; earlier measurements are available in git history.
 
-No phase-2 tool (`bdu`, `bfd`, `bjq`, `bgrep`) is implemented. These are pre-tool candidate benchmark workloads under the named-tool-need rule, not phase-2 comparison results and not claims of completed tools.
+No phase-2 tool (`tadu`, `tafind`, `tajq`, `tagrep`) is implemented. These are pre-tool candidate benchmark workloads under the named-tool-need rule, not phase-2 comparison results and not claims of completed tools.
 
 The corpus, protocol, runner, and five workload source directories are the current benchmark record inputs. No finding closure is asserted by this runner.
 

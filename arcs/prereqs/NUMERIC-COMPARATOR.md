@@ -12,7 +12,7 @@ conventions. The current modules implement integer, byte, and string ordering
 with no float operation.
 
 Floats are deferred until a named tool needs them. A fractional representation
-enters only with a named tool requirement or the `bjq` JSON number model. A
+enters only with a named tool requirement or the `tajq` JSON number model. A
 float decision must record width, rounding, `NaN`, signed zero, infinity,
 comparison, equality, and total-order rules before implementation. A partial
 float record is invalid.

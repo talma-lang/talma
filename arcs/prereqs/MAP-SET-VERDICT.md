@@ -7,8 +7,8 @@ its measurements are at that path. Current public modules are
 
 ## Named tool requirements
 
-Map and set alternatives are considered for `bdu` aggregation and hard-link
-deduplication and for `bjq` object members and schema keys. A replacement needs a
+Map and set alternatives are considered for `tadu` aggregation and hard-link
+deduplication and for `tajq` object members and schema keys. A replacement needs a
 named tool workload measured at three or more sizes with output equality. A
 proxy workload alone does not trigger replacement.
 
@@ -63,7 +63,7 @@ a partial entry, nonzero lookup returns `None`, and nonzero remove returns the
 input unchanged. Distinct full-hash collision buckets are not implemented by
 the historical prototype; a bucket that cannot represent a distinct key fails
 closed rather than silently overwriting. Arbitrary distinct equal-full-hash
-keys require a later named `bjq`/`bdu` workload and a compiler/ownership
+keys require a later named `tajq`/`tadu` workload and a compiler/ownership
 decision.
 
 ## Proxy workloads and record
