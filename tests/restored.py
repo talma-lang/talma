@@ -780,7 +780,11 @@ def suite_m7() -> None:
     (work / "closed").mkdir()
     (work / "closed" / "inner").write_bytes(b"x")
     (work / "file.txt").write_bytes(b"f")
+    (work / "one").mkdir()
+    (work / "one" / "only").write_bytes(b"o")
     api_args = [str(work / p) for p in ("main", "empty", "sub", "longdir", "file.txt", "missing")]
+    raw_args = api_args + [str(work / "one"), "raw"]
+    full_args = api_args + [str(work / "one"), "all"]
     loop_args = [str(work / p) for p in ("main", "missing", "file.txt")]
 
     api_bin = expect_mc("m7/dir_api.talma", "m7-dir-api", (10, 10, 0, None), args=api_args, cwd=work)
@@ -789,6 +793,9 @@ def suite_m7() -> None:
     valgrind_clean(val_bin, "m7-dir-validate", cwd=work)
     loop_bin = expect_mc("m7/dir_fdloop.talma", "m7-dir-fdloop", (100, 100, 0, None), args=loop_args, cwd=work)
     valgrind_clean(loop_bin, "m7-dir-fdloop", args=loop_args, cwd=work)
+    raw_bin = expect_mc("m7/dir_raw_api.talma", "m7-dir-raw-api", (0, 0, 0, 0), args=raw_args, cwd=work)
+    valgrind_clean(raw_bin, "m7-dir-raw-api", args=raw_args, cwd=work)
+    expect_run("m7/dir_raw_api.talma", "m7-dir-raw-parity", args=full_args, cwd=work)
     expect_run("m7/dir_err.talma", "m7-dir-err-plain", args=[str(work / "main"), "plain"], cwd=work)
     _, err_bin = compile_fixture("m7/dir_err.talma", "m7-dir-err-err")
     assert err_bin is not None
@@ -820,6 +827,22 @@ def suite_m7() -> None:
     expect_lib_fault("m7/dir_api.talma", "m7-dir-api-fault", STDLIB, "std/dir.talma",
                      "(if (icmpEq (loadI32 (__errno_location)) 0)", "(if 0",
                      args=api_args, cwd=work)
+    # Raw path fault arms: reclen offset, type offset, end sentinel, handle cap.
+    expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-offset-fault", STDLIB, "std/dirraw.talma",
+                     "(loadI8 (iadd de 16))", "(loadI8 (iadd de 17))",
+                     args=raw_args, cwd=work)
+    expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-type-fault", STDLIB, "std/dirraw.talma",
+                     "(let _ (storeI8 (iand (ishr nextOff 8) 255) (iadd base 5))\n                    (let dt (iand (loadI8 (iadd de 18)) 255)",
+                     "(let _ (storeI8 (iand (ishr nextOff 8) 255) (iadd base 5))\n                    (let dt (iand (loadI8 (iadd de 19)) 255)",
+                     args=raw_args, cwd=work)
+    expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-end-fault", STDLIB, "std/dirraw.talma",
+                     "(if (icmpEq r 0)\n              -1\n              (let _ (dirRawStoreU16 0 (iadd base 4))",
+                     "(if (icmpEq r 0)\n              -2\n              (let _ (dirRawStoreU16 0 (iadd base 4))",
+                     args=raw_args, cwd=work)
+    expect_lib_fault("m7/dir_raw_api.talma", "m7-dir-raw-handle-fault", STDLIB, "std/dirraw.talma",
+                     "(defn dirRawFindFree ((i i64)) i64\n  (if (icmpGe i 17)",
+                     "(defn dirRawFindFree ((i i64)) i64\n  (if (icmpGe i 16)",
+                     args=raw_args, cwd=work)
 
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,8 @@
 (use "std/plat/io")
 (use "std/plat/env")
 (use "std/plat/stat")
-(use "std/plat/dir")
+(use "std/dir")
+(use "std/dirraw")
 (use "std/plat/fallible")
 (use "std/option")
 (use "std/result")
@@ -15,6 +16,7 @@
 (bytes envNo "O6_UNSET_PROBE_ENV")
 (bytes missPath "o6_missing_probe")
 (bytes dirBuf "................................................................")
+(bytes rawBuf "................................................................")
 
 (defn errCode ((e Error)) i64
   (let eo (if (icmpEq 1 1) e e)
@@ -123,6 +125,43 @@
                 (_ 1)))))
         (_ 1)))))
 
+(defn rawSame ((a ptr) (b ptr) (n i64) (i i64)) i32
+  (if (icmpGe i n)
+      0
+      (if (icmpEq (iand (loadI8 (iadd a i)) 255)
+                  (iand (loadI8 (iadd b i)) 255))
+          (rawSame a b n (iadd i 1))
+          1)))
+
+(defn rawPairGo ((ho i64) (hr i64) (count i64)) i32
+  (let ro (dirNextInto ho (addrOf dirBuf) 63)
+    (let rr (dirNextIntoRaw hr (addrOf rawBuf) 63)
+      (if (icmpEq ro -1)
+          (if (icmpEq rr -1)
+              (if (icmpGt count 0) 0 1)
+              1)
+          (if (icmpEq ro rr)
+              (let nlen (ishr rr 8)
+                (if (icmpLe nlen 63)
+                    (if (icmpEq (rawSame (addrOf dirBuf) (addrOf rawBuf) nlen 0) 0)
+                        (rawPairGo ho hr (iadd count 1))
+                        1)
+                    1))
+              1)))))
+
+(defn checkDirRaw () i32
+  (let ho (dirOpen (addrOf dotPath) 1)
+    (if (icmpGt ho 0)
+        (let hr (dirOpenRaw (addrOf dotPath) 1)
+          (if (icmpGt hr 0)
+              (let rc (rawPairGo ho hr 0)
+                (let co (dirClose ho)
+                  (let cr (dirCloseRaw hr)
+                    (if (iand (icmpEq rc 0)
+                              (iand (icmpEq co 0) (icmpEq cr 0)))
+                        0 1))))
+              1))
+        1)))
 (defn main () i32
   (let _ (mustEq (checkTail) 0)
     (let _ (mustEq (checkBadFd) 0)
@@ -130,4 +169,5 @@
         (let _ (mustEq (checkEnv) 0)
           (let _ (mustEq (checkStat) 0)
             (let _ (mustEq (checkDirOpen) 0)
-              (mustEq (checkWrite) 0))))))))
+              (let _ (mustEq (checkDirRaw) 0)
+                (mustEq (checkWrite) 0)))))))))

@@ -603,8 +603,20 @@ def check_output_parity(
                     "vector CLIF accepted for next-tier compatibility"
                 )
                 positive()
+                parent_vector_ops = tuple(
+                    parent_bytes.decode("utf-8").count(op) for op in VECTOR_CLIF_OPS
+                )
+                missing_vector_parent = (
+                    parent_bytes
+                    if parent_vector_ops == (0, 0, 0, 0)
+                    else child_bytes
+                    .replace(b"store.i8x16", b"store.i8")
+                    .replace(b"vconst.i8x16", b"vconst.i8")
+                    .replace(b"splat.i8x16", b"splat.i8")
+                    .replace(b"iadd.i8x16", b"iadd.i8")
+                )
                 for label, parent_arg, child_arg in (
-                    ("missing vector ops", parent_bytes, parent_bytes),
+                    ("missing vector ops", missing_vector_parent, missing_vector_parent),
                     (
                         "wrong vector count",
                         parent_bytes,
