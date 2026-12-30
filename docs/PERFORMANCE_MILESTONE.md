@@ -8,9 +8,10 @@ protocol, instrument limits, and falsifiers. It does not start a downstream
 application or add a compiler or runtime feature.
 
 The root `BENCHMARKS.md` carries the current immediate-parent record for tier
-`assembler-inline-multi` (parent `tier/f080-lambda-call`, seed
+`borrow-rc-mutators` (parent `tier/assembler-inline-multi`, seed
 `current/frozen.clif` 1,759,195 bytes, sha256
-`7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4`). The
+`7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4`). Compiler
+source, assembler source, and seed are byte-identical to the parent. The
 earlier k39 record is retained below as historical measurements under its
 recorded conditions. This document does not run a benchmark or create a new
 measurement.
@@ -65,32 +66,32 @@ The workload peer contracts are:
 
 No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the current recorded quiet-host comparison and are
-not a new gate. The current `assembler-inline-multi` record in `BENCHMARKS.md`
-uses the immediate parent `tier/f080-lambda-call` with the same compiler source
-and seed, host load `1.09 1.71 1.49 1/4623 3722`, CPU frequency `5536.648 MHz`,
-gcc `gcc (Solus) 15.2.1 20260604`, clang `clang version 22.1.8 (Solus
-22.1.8-141)`, and rustc `rustc 1.99.1 (58cf8f9c3 2026-10-13)`. Raw outcomes:
-T-W1 `literal_search` child median 0.097125 s against gcc C-O2 0.092432 s
-(1.05x), clang C-O2 0.069517 s (1.40x), and raw Rust 0.069411 s (1.40x);
-T-W2 `dir_walk` child median 0.010030 s against gcc C-O2 0.009712 s (1.03x),
-clang C-O2 0.009924 s (1.01x), and raw Rust 0.011227 s (0.89x); T-W3
-`json_filter` child median 0.050944 s against gcc C-O2 0.070551 s (0.72x),
-clang C-O2 0.045414 s (1.12x), and raw Rust 0.044015 s (1.16x); T-W4
-`expr_interp` child median 0.081631 s against gcc C-O2 0.091532 s (0.89x),
-clang C-O2 0.090669 s (0.90x), and raw Rust 0.091452 s (0.89x), beating all
-three; and T-W5 `sort_map` child median 0.174626 s against gcc C-O2 0.256204 s
-(0.68x), clang C-O2 0.234786 s (0.74x), and raw Rust 0.167845 s (1.04x),
-trailing raw Rust. Safe outcomes: S-W1 safe Talma median 0.353866 s against
-gcc C-O2 0.092432 s (3.83x), clang C-O2 0.069517 s (5.09x), and safe Rust
-0.086402 s (4.10x); S-W2 0.010872 s against gcc 0.009712 s (1.12x), clang
-0.009924 s (1.10x), and safe Rust 0.011589 s (0.94x); S-W3 0.928832 s against
-gcc 0.070551 s (13.17x), clang 0.045414 s (20.45x), and safe Rust 0.053794 s
-(17.27x); S-W4 0.775277 s against gcc 0.091532 s (8.47x), clang 0.090669 s
-(8.55x), and safe Rust 0.098136 s (7.90x); and S-W5 0.872168 s against gcc
-0.256204 s (3.40x), clang 0.234786 s (3.71x), and safe Rust 0.259956 s
-(3.36x). Safety-tax ratios range Safe Talma/raw Talma 1.08x to 18.23x and Safe
-Rust/raw Rust 1.03x to 1.55x. The historical `safe-peers` session paragraph
-retained in `BENCHMARKS.md` is recorded history, not a current gate input.
+not a new gate. The current `borrow-rc-mutators` record in `BENCHMARKS.md` uses the immediate
+parent `tier/assembler-inline-multi` with the same compiler source and seed,
+host load `2.59 1.32 1.56 1/4580 2098`, CPU frequency `5506.132 MHz`, gcc `gcc
+(Solus) 15.2.1 20260604`, clang `clang version 22.1.8 (Solus 22.1.8-141)`, and
+rustc `rustc 1.99.1 (58cf8f9c3 2026-10-13)`. Raw outcomes: T-W1
+`literal_search` child median 0.098640 s against gcc C-O2 0.091520 s (1.08x),
+clang C-O2 0.066327 s (1.49x), and raw Rust 0.068583 s (1.44x); T-W2
+`dir_walk` child median 0.010221 s against gcc C-O2 0.009787 s (1.04x), clang
+C-O2 0.010067 s (1.02x), and raw Rust 0.011416 s (0.90x); T-W3 `json_filter`
+child median 0.050797 s against gcc C-O2 0.070646 s (0.72x), clang C-O2
+0.045073 s (1.13x), and raw Rust 0.043983 s (1.15x); T-W4 `expr_interp` child
+median 0.080681 s against gcc C-O2 0.090164 s (0.89x), clang C-O2 0.090798 s
+(0.89x), and raw Rust 0.091456 s (0.88x), beating all three; and T-W5
+`sort_map` child median 0.174712 s against gcc C-O2 0.254644 s (0.69x), clang
+C-O2 0.235227 s (0.74x), and raw Rust 0.162815 s (1.07x), trailing raw Rust.
+Safe outcomes: S-W1 safe Talma median 0.354446 s against gcc C-O2 0.091520 s
+(3.87x), clang C-O2 0.066327 s (5.34x), and safe Rust 0.086736 s (4.09x); S-W2
+0.010519 s against gcc 0.009787 s (1.07x), clang 0.010067 s (1.04x), and safe
+Rust 0.011352 s (0.93x); S-W3 0.353842 s against gcc 0.070646 s (5.01x), clang
+0.045073 s (7.85x), and safe Rust 0.054366 s (6.51x); S-W4 0.362560 s against
+gcc 0.090164 s (4.02x), clang 0.090798 s (3.99x), and safe Rust 0.098298 s
+(3.69x); and S-W5 0.824329 s against gcc 0.254644 s (3.24x), clang 0.235227 s
+(3.50x), and safe Rust 0.264049 s (3.12x). Safety-tax ratios range Safe
+Talma/raw Talma 1.03x to 6.97x and Safe Rust/raw Rust 0.99x to 1.62x. The
+historical `safe-peers` session paragraph retained in `BENCHMARKS.md` is
+recorded history, not a current gate input.
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The
 workload sizes are 256000000 buffer bytes for `literal_search`, 16384 generated

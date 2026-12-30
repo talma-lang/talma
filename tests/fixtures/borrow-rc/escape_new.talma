@@ -1,0 +1,22 @@
+(use "std/buffer")
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(bytes src "ABCD")
+(bytes arrsrc "........")
+
+(defn makeB () Buffer
+  (mkBuffer 4 4 (mkBufferData (bufNew 4))))
+
+(defn makeA () Array
+  (mkArray 2 2 (mkArrayData (arrNew 2))))
+
+(defn main () i32
+  (let b0 (makeB)
+    (let _ (bufPutByte b0 0 90)
+      (let _ (if (icmpEq (bufByte b0 0) 90) 0 (exit 1))
+        (let a0 (makeA)
+          (let _ (arrPut a0 1 123)
+            (let _ (if (icmpEq (arrGet a0 1) 123) 0 (exit 1))
+              (let fb (bufFree b0)
+                (let fa (arrFree a0)
+                  (if (iand (icmpEq fb 0) (icmpEq fa 0)) 0 (exit 1)))))))))))

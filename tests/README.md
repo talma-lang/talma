@@ -50,8 +50,14 @@ current compiler and runs these sections:
   table (five workloads x raw/safe at the smallest sizes) with two-run Ir
   identity, byte-equal output hashes, normalized pathname, commands, caps, and
   instrument limits; it is recorded evidence, not a timing gate.
-  `runtime_source_map` includes the new safe `.talma`/`.rs` workload sources,
-  so the safe-peers tier has `runtime_changed=True`, `compiler_changed=False`;
+  `runtime_source_map` includes stdlib and collections `.talma` sources plus
+  workload `.talma`/`.c`/`.rs` sources, so a collections-only change has
+  `runtime_changed=True` and `compiler_changed=False`. `changed_source_set`
+  detects `collections/lib/**/*.talma` changes, and `ledger_changed_files`
+  accepts `collections/lib/[A-Za-z0-9_./-]+\.talma`; positive and
+  fire-on-fault scratch arms accept a listed collections change and reject an
+  omitted, unchanged, missing, or non-`.talma` collections path. The safe-peers
+  tier has `runtime_changed=True`, `compiler_changed=False`;
   `validate_ledger_changes` requires the exact 10 new safe paths in `TIERS.md`.
   Workload validation also requires the parent-mode `## Binary sizes` table with
   one row per workload, nonnegative integer executable-byte values, and delta
@@ -132,8 +138,17 @@ current compiler and runs these sections:
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`
-  (collections, map/set, CHAMP/AVL, fallible), `o1`-`o6` (OS/platform
-  boundary), `r2`-`r4` (numeric comparator, owned storage, failure
+  (collections, map/set, CHAMP/AVL, fallible), `borrow-rc` (borrow-style
+  `bufPutByte`/`arrPut` API behavior and exit-136 traps, weakened-guard and
+  success-return mutation arms, CLIF direct-call target counts proving zero
+  `talmaIncRc`/`talmaRcGuard` calls in non-escaping calling functions with an
+  alias-returning `bufSetByte`/`arrSet` negative control, escaping and
+  returned-handle `malloc == free`/`live == 0` interposer and Valgrind
+  `--leak-check=full` zero-error/no-definite-leak arms, constant allocation
+  counts across 1 and 64 mutator-loop iterations, and `bufFree`/`arrFree`
+  free-removal and double-free fire-on-fault arms; fixtures under
+  `tests/fixtures/borrow-rc/`; 14 positive and 8 fire-on-fault arms), `o1`-`o6`
+  (OS/platform boundary), `r2`-`r4` (numeric comparator, owned storage, failure
   channel), `tw3` (byte-list high-byte data rejection, non-ASCII string
   literal acceptance, ASCII byte-list handling, wildcard conservative
   fallback, weakened-mutant fault, and specialization marker checks), and
@@ -255,6 +270,11 @@ current compiler and runs these sections:
   `<compiler> -I current/lib tests/fixtures/f080/<fixture>.talma`; run the suite
   through `bash tests/check.sh` or `python3 tests/restored.py`. The `f080` suite
   requires Valgrind and records 8 positive and 5 fire-on-fault arms.
+- `tests/fixtures/borrow-rc/` borrow-rc suite instrument limits: the interposer
+  sees libc `malloc`/`free` calls and requested bytes only; it cannot attribute
+  allocation sites or see non-libc storage. Valgrind `--leak-check=full` sees
+  executed-fixture invalid access and definite leaks, not every RC imbalance or
+  timing.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the

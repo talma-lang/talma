@@ -1,4 +1,4 @@
-(export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte
+(export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte bufPutByte
         bufPushByte bufAppendBytes bufAppendString bufFromString
         bufClear bufToBytes bufCopyRange bufToString bufFree)
 (use "std/result")
@@ -62,6 +62,14 @@
           (exit 136)
           (let _ (storeI8 v (iadd (mkBufferData b) i))
             b))))
+
+(defn bufPutByte ((b Buffer) (i i64) (v i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))
+      (exit 136)
+      (if (ior (icmpLt v 0) (icmpGt v 255))
+          (exit 136)
+          (let _ (storeI8 v (iadd (mkBufferData b) i))
+            0))))
 
 (defn bufPushByte ((b Buffer) (v i64)) Buffer
   (if (ior (icmpLt v 0) (icmpGt v 255))
