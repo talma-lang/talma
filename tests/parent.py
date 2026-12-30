@@ -50,6 +50,10 @@ WORKLOAD_SIZES = {
     "expr_interp": (500_000, 2_000_000, 8_000_000),
     "sort_map": (200_000, 800_000, 3_200_000),
 }
+RECOGNIZER_FIRES_HEADER = [
+    "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
+    "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
+]
 
 
 class ParentError(RuntimeError):
@@ -252,6 +256,14 @@ def benchmark_path(parent: Path, child: Path) -> str:
     return "identity" if identity(parent, child) else "immediate-parent"
 
 
+def workload_runner_changed(parent: Path, child: Path) -> bool:
+    parent_runner = tier_root(parent) / "benchmarks" / "workloads" / "run.sh"
+    child_runner = tier_root(child) / "benchmarks" / "workloads" / "run.sh"
+    if not parent_runner.is_file() or not child_runner.is_file():
+        return parent_runner.is_file() != child_runner.is_file()
+    return parent_runner.read_bytes() != child_runner.read_bytes()
+
+
 def changed_source_set(parent: Path, child: Path) -> set[str]:
     parent_sources = tier_source_map(parent)
     child_sources = tier_source_map(child)
@@ -437,6 +449,7 @@ def build_parity_peers(name: str, child_root: Path, tag: str) -> dict[str, Path]
     sources = {
         "c0": base.with_suffix(".c"),
         "c2": base.with_suffix(".c"),
+        "clang": base.with_suffix(".c"),
         "rust": base.with_suffix(".rs"),
     }
     for source in sources.values():
@@ -445,11 +458,13 @@ def build_parity_peers(name: str, child_root: Path, tag: str) -> dict[str, Path]
     binaries = {
         "c0": SCRATCH / f"{tag}-c0",
         "c2": SCRATCH / f"{tag}-c2",
+        "clang": SCRATCH / f"{tag}-clang",
         "rust": SCRATCH / f"{tag}-rust",
     }
     commands = {
         "c0": ["gcc", "-O0", "-o", str(binaries["c0"]), str(sources["c0"])],
         "c2": ["gcc", "-O2", "-o", str(binaries["c2"]), str(sources["c2"])],
+        "clang": ["clang", "-O2", "-o", str(binaries["clang"]), str(sources["clang"])],
         "rust": ["rustc", "-O", "-o", str(binaries["rust"]), str(sources["rust"])],
     }
     for implementation, command in commands.items():
@@ -2359,7 +2374,7 @@ def parse_workload_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str,
             raise ParentError(f"unexpected workload timed trial row: {key}")
         if key in parsed:
             raise ParentError(f"duplicate workload timed trial row: {key}")
-        if implementation not in {"control", "talma", "talma-parent", "c0", "c2", "rust"}:
+        if implementation not in {"control", "talma", "talma-parent", "c0", "c2", "clang", "rust"}:
             raise ParentError(f"workload timed trial has invalid implementation: {key}")
         raw_trials = cells[3].split(",")
         if len(raw_trials) != 9:
@@ -2389,12 +2404,12 @@ def parse_workload_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str,
         (name, str(size), implementation)
         for name, sizes in WORKLOAD_SIZES.items()
         for size in sizes
-        for implementation in ("talma", "talma-parent", "c0", "c2", "rust")
+        for implementation in ("talma", "talma-parent", "c0", "c2", "clang", "rust")
     }
     actual_keys = {key for key in parsed if key[0] in WORKLOAD_SIZES}
     if actual_keys != expected_keys:
         raise ParentError(
-            "workload timed trials must contain five workloads x three sizes x five implementations: "
+            "workload timed trials must contain five workloads x three sizes x six implementations: "
             f"missing={sorted(expected_keys - actual_keys)} extra={sorted(actual_keys - expected_keys)}"
         )
     return parsed
@@ -2416,11 +2431,14 @@ def validate_workload_record(
         "seed", "assembler", "workload root", "stdlib root", "stdlib tree sha256",
         "parent seed", "parent assembler", "parent stdlib root",
         "parent stdlib tree sha256", "parent workload root", "timed trials",
-        "warm-up", "output equality",
+        "warm-up", "output equality", "clang", "host loadavg", "cpu frequency",
     )
     for name in required_conditions:
         if name not in conditions:
             raise ParentError(f"missing workload condition: {name}")
+    for name in ("clang", "host loadavg", "cpu frequency"):
+        if not conditions[name].strip():
+            raise ParentError(f"empty workload condition: {name}")
     require_recorded_assembler_path(conditions["assembler"], "child workload assembler")
     require_recorded_assembler_path(conditions["parent assembler"], "parent workload assembler")
     if not re.search(r"\bN=9\b", conditions["timed trials"]) or "one warm-up" not in conditions["timed trials"]:
@@ -2505,6 +2523,28 @@ def validate_workload_record(
         )
 
     trials = parse_workload_trial_rows(record_section(body, "Timed trials"))
+    recognizer_rows = markdown_table(
+        record_section(body, "Recognizer fires"), RECOGNIZER_FIRES_HEADER
+    )
+    expected_recognizers = set(WORKLOAD_SIZES)
+    seen_recognizers: set[str] = set()
+    for cells in recognizer_rows:
+        name = cells[0]
+        if name not in expected_recognizers:
+            raise ParentError(f"unexpected recognizer fires row: {name}")
+        if name in seen_recognizers:
+            raise ParentError(f"duplicate recognizer fires row: {name}")
+        seen_recognizers.add(name)
+        for label, value in zip(RECOGNIZER_FIRES_HEADER[1:], cells[1:]):
+            if not re.fullmatch(r"\d+", value):
+                raise ParentError(
+                    f"recognizer fires count {name}/{label} is not a nonnegative integer: {value}"
+                )
+    if seen_recognizers != expected_recognizers:
+        raise ParentError(
+            "recognizer fires rows are incomplete: "
+            f"{sorted(expected_recognizers - seen_recognizers)}"
+        )
     delta_rows = markdown_table(
         record_section(body, "Parent-versus-child"),
         [
@@ -2644,13 +2684,29 @@ def check_benchmark(parent: Path, child: Path, same: bool | None = None, *, root
         positive()
         return None
     compiler_changed, runtime_changed = change_classes(parent, child)
+    runner_changed = workload_runner_changed(parent, child)
     if same is None or (same and (compiler_changed or runtime_changed)):
         same = not compiler_changed and not runtime_changed
     if same:
-        print("compiler benchmark: measured tier inputs are identical to the parent; no benchmark run")
+        if runner_changed:
+            validate_workload_record(parent, child, root)
+            print(
+                "compiler benchmark: compiler source and seed are identical to the parent; "
+                "compiler-engine benchmark skipped; fresh workload record validated"
+            )
+        else:
+            print("compiler benchmark: measured tier inputs are identical to the parent; no benchmark run")
         positive()
         return None
     if same is False and not compiler_changed and not runtime_changed:
+        if runner_changed:
+            validate_workload_record(parent, child, root)
+            print(
+                "compiler benchmark: compiler source and seed are identical to the parent; "
+                "compiler-engine benchmark skipped; fresh workload record validated"
+            )
+            positive()
+            return None
         compiler_changed = True
     compiler_times = None
     if compiler_changed:
@@ -2958,6 +3014,7 @@ def make_synthetic_workload_text(
         ("kernel", "scratch-kernel"),
         ("distro", "scratch-distro"),
         ("gcc", "scratch-gcc"),
+        ("clang", "scratch-clang"),
         ("rustc", "scratch-rustc"),
         ("python", "3"),
         ("seed", f"`{child_seed_path}` ({len(child_seed)} bytes, sha256 `{digest(child_seed)}`)"),
@@ -2967,16 +3024,19 @@ def make_synthetic_workload_text(
         ("compiler build", "`assembler/target/release/talma_assembler <seed> child.o; cc -o child_compiler child.o`"),
         ("timed trials", "N=9, after one warm-up; every trial and min/median/max/population variance are reported"),
         ("warm-up", "1"),
-        ("C flags", "`-O0`, `-O2`"),
+        ("C flags", "`gcc -O0`, `gcc -O2`"),
+        ("clang flags", "`clang -O2`"),
         ("Rust flags", "`-O`"),
         ("benchmark run cap", "32 GB vmem"),
         ("compile cap", "4 GB vmem"),
         ("benchmark time cap", "60 s per process"),
         ("timing instrument", "`python3 time.perf_counter` with a 60 s watchdog"),
         ("quiet check", "machine quiet at start"),
+        ("host loadavg", "0.00 0.00 0.00 1/1 1"),
+        ("cpu frequency", "1000.000 MHz"),
         ("instrument floor", "0.001000 s (empty C process, best of 9)"),
         ("peak RSS instrument", "separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB)"),
-        ("output equality", "raw stdout of Talma-parent, Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"),
+        ("output equality", "raw stdout of Talma-parent, Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with `cmp` before timing"),
         ("workload root", f"`{child_workloads_path}`"),
         ("parent seed", f"`{parent_seed_path}` ({len(parent_seed)} bytes, sha256 `{digest(parent_seed)}`)"),
         ("parent assembler", "`parent/assembler/target/release/talma_assembler`"),
@@ -3009,13 +3069,24 @@ def make_synthetic_workload_text(
     for name, sizes in WORKLOAD_SIZES.items():
         parent_time, child_time = times.get(name, (2.0, 1.0))
         for size in sizes:
-            for implementation in ("talma", "talma-parent", "c0", "c2", "rust"):
+            for implementation in ("talma", "talma-parent", "c0", "c2", "clang", "rust"):
                 value = (
                     child_time if implementation == "talma"
                     else parent_time if implementation == "talma-parent"
                     else 0.75
                 )
                 lines.append(synthetic_workload_trial(name, str(size), implementation, value))
+    lines += [
+        "",
+        "## Recognizer fires",
+        "",
+        "| " + " | ".join(RECOGNIZER_FIRES_HEADER) + " |",
+        "|---|" + "---:|" * (len(RECOGNIZER_FIRES_HEADER) - 1),
+    ]
+    for name in WORKLOAD_SIZES:
+        lines.append(
+            f"| {name} | " + " | ".join("0" for _ in RECOGNIZER_FIRES_HEADER[1:]) + " |"
+        )
     lines += [
         "",
         "## Parent-versus-child",
@@ -3031,11 +3102,11 @@ def make_synthetic_workload_text(
         "",
         "## Peak RSS",
         "",
-        "| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | Rust (KiB) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, sizes in WORKLOAD_SIZES.items():
-        lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 104 |")
+        lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 105 | 104 |")
     lines.append("")
     body = "\n".join(lines)
     template = without_maintenance_section(
@@ -3710,6 +3781,10 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     child_stdlib_row = next(line for line in workload_lines if line.startswith("| stdlib tree sha256 |"))
     parent_stdlib_row = next(line for line in workload_lines if line.startswith("| parent stdlib tree sha256 |"))
     trial_row = synthetic_workload_trial("dir_walk", "1024", "talma-parent", 2.0)
+    clang_trial_row = synthetic_workload_trial("dir_walk", "1024", "clang", 0.75)
+    clang_condition_row = next(line for line in workload_lines if line.startswith("| clang |"))
+    recognizer_row = "| dir_walk | 0 | 0 | 0 | 0 | 0 | 0 |"
+    malformed_recognizer_row = "| dir_walk | -1 | 0 | 0 | 0 | 0 | 0 |"
     short_trial = trial_row.replace(", 2.000000", "", 1)
     wrong_stat = trial_row.replace("0.000e+00", "1.000e+00", 1)
     unknown_trial = trial_row.replace("dir_walk", "unknown", 1)
@@ -3720,6 +3795,9 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     cases = [
         ("missing parent section", replace_workload_once(valid, "## Source identity", "## Missing source identity", "parent section"), "Source identity"),
         ("missing parent condition", replace_workload_once(valid, parent_seed_row + "\n", "", "parent seed condition"), "missing workload condition: parent seed"),
+        ("missing clang condition", replace_workload_once(valid, clang_condition_row + "\n", "", "clang condition"), "missing workload condition: clang"),
+        ("missing clang trial row", replace_workload_once(valid, clang_trial_row + "\n", "", "clang trial row"), "workload timed trials must contain five workloads"),
+        ("malformed recognizer row", replace_workload_once(valid, recognizer_row, malformed_recognizer_row, "recognizer row"), "recognizer fires count"),
         ("missing source row", replace_workload_once(valid, parent_source_row + "\n", "", "parent source row"), "workload source identity rows are incomplete"),
         ("output hash mismatch", replace_workload_once(valid, delta_row, delta_row.replace(old_hashes, new_hashes), "output hashes"), "output sha256 mismatch"),
         ("parent median mismatch", replace_workload_once(valid, delta_row, delta_row.replace("| 2.000000 | 1.000000 |", "| 3.000000 | 1.000000 |", 1), "parent median"), "parent median"),
@@ -3788,6 +3866,67 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     else:
         raise ParentError("combined ledger omission was accepted")
     return faults
+
+
+def check_runner_only_arms(parent: Path, child: Path, parent_commit: str) -> int:
+    root = SCRATCH / "runner-only-record-root"
+    if root.exists():
+        shutil.rmtree(root)
+    parent_current = copy_tier_tree(parent, root / "parent")
+    child_current = copy_tier_tree(parent, root)
+    runner = tier_root(child_current) / "benchmarks" / "workloads" / "run.sh"
+    runner.write_bytes(runner.read_bytes() + b"\n# scratch runner-only change\n")
+    if change_classes(parent_current, child_current) != (False, False):
+        raise ParentError("runner-only scratch change altered compiler or runtime source maps")
+    if not workload_runner_changed(parent_current, child_current):
+        raise ParentError("runner-only scratch change did not select the workload runner path")
+    seed = (parent_current / "frozen.clif").read_bytes()
+    parent_row = ledger_row_values(
+        "parent", parent_commit, len(seed), digest(seed)
+    )
+    child_row = ledger_row_values("child", "parent", len(seed), digest(seed))
+    child_row[4] = "none"
+    child_row[5] = "workload record in BENCHMARKS.md; runner-only tier"
+    child_row[6] = "tooling; no performance claim"
+    (root / "TIERS.md").write_text(ledger_text([parent_row, child_row]), encoding="utf-8")
+    valid = make_synthetic_workload_text(root, parent_current, child_current)
+    compiler_body = compiler_record_body(valid)
+    engine_line = next(
+        line for line in compiler_body.splitlines()
+        if line.startswith("| controlled-input self-compile |")
+    )
+    engine_cells = markdown_cells(engine_line)
+    bad_engine_line = "| " + " | ".join(
+        [engine_cells[0], engine_cells[1] + ".5", *engine_cells[2:]]
+    ) + " |"
+    runner_only = replace_compiler_once(
+        valid, engine_line, bad_engine_line, "runner-only compiler engine"
+    )
+    (root / "BENCHMARKS.md").write_text(runner_only, encoding="utf-8")
+    check_benchmark(parent_current, child_current, root=root)
+    print(
+        "runner-only positive: compiler source/seed identity skips compiler engine "
+        "and validates fresh workload record"
+    )
+    positive()
+    clang_line = next(
+        line for line in workload_record_body(valid).splitlines()
+        if line.startswith("| clang |")
+    )
+    malformed = replace_workload_once(
+        valid, clang_line + "\n", "", "runner-only clang condition"
+    )
+    (root / "BENCHMARKS.md").write_text(malformed, encoding="utf-8")
+    try:
+        check_benchmark(parent_current, child_current, root=root)
+    except (ParentError, StructuralError) as exc:
+        if "missing workload condition: clang" not in str(exc):
+            raise ParentError(
+                f"runner-only clang fault failed for the wrong reason: {exc}"
+            ) from exc
+        print(f"runner-only fault: malformed clang workload record rejected: {exc}")
+        return 1
+    raise ParentError("runner-only malformed clang workload record was accepted")
 
 
 def make_synthetic_maintenance_body(
@@ -4289,6 +4428,7 @@ def main() -> int:
     faults += check_benchmark_fault(parent, child, parent_commit)
     faults += check_assembler_benchmark_fault(parent, child, parent_commit)
     faults += check_runtime_arms(parent, child, parent_commit)
+    faults += check_runner_only_arms(parent, child, parent_commit)
     faults += check_maintenance_arms(parent, child, parent_commit)
     faults += check_scratch_independence(parent, parent_commit)
     check_benchmark(parent, child)

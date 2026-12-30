@@ -6,9 +6,13 @@ current compiler and runs these sections:
 - `tests/structural.py`: layout, layout-policy and evidence schemas, the
   seven-column tier ledger, root benchmark summary, CI, license, documentation
   checks, and generated benchmark-table validation. The workload schema arms
-  cover source identity, timed trials, and parent-versus-child tables. The
-  maintenance schema arms cover marked sections, Conditions rows, Callgrind
-  and sift tables, arithmetic, hashes, and regression-state consistency.
+  cover source identity, timed trials, parent-versus-child tables, the clang
+  Conditions rows and At-a-glance/Results/Timed-trials/Peak-RSS clang columns
+  and rows, and the `## Recognizer fires` table header, workload rows, and
+  nonnegative integer counts. The maintenance schema arms cover marked sections,
+  Conditions rows, Callgrind and sift tables, arithmetic, hashes, and
+  regression-state consistency; maintenance output-parity accepts the historical
+  five-way string and the clang-inclusive five/six-way strings.
 - `tests/parent.py`: immediate-parent materialization through the ledger
   parent commit or `tier/<parent>` tag, compiler and runtime change classes,
   global changed-source ledger checks, fixed point, assertion-mutation probes,
@@ -24,7 +28,16 @@ current compiler and runs these sections:
   ordering assertions. Runtime records validate parent/child seeds, stdlib
   trees, workload sources, nine-trial statistics, output hashes, and
   changed-workload ordering. Output parity covers the fixed probe and all five
-  workloads at all three sizes with Talma, C-O0, C-O2, and Rust peers. The
+  workloads at all three sizes with Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust
+  peers. Workload records require Conditions `clang`, `host loadavg`, and `cpu
+  frequency`, the `## Recognizer fires` table header with one row per workload
+  and nonnegative integer counts, and timed-trial rows for `talma`,
+  `talma-parent`, `c0`, `c2`, `clang`, and `rust` at every workload and size.
+  A runner-only scratch change (identical compiler source/seed and source maps
+  but a changed `benchmarks/workloads/run.sh`) validates the fresh workload
+  record and skips the compiler-engine benchmark; its fault arm rejects a
+  malformed clang workload record. Workload fault arms reject a missing clang
+  condition, a missing clang trial row, and a malformed recognizer row. The
   static-bytes arms check `json_filter` specialization marker counts (parent
   0/0, child 7/7 when the parent predates static-bytes; parent/child CLIF is
   byte-identical with 7/7 markers when the parent already has static-bytes),
@@ -74,9 +87,14 @@ current compiler and runs these sections:
   assertions (including the split-assembler `--parent-seed` path), instrument
   fire-on-fault arms for malformed `callgrind_annotate` and failing `valgrind`,
   workload parity with a selected assembler path, and parent/child workload
-  compilation with separate stdlib roots. The old-API arms use parent-only and
-  child-only symbols and reject cross-root compilation, output mismatches, and
-  missing parent inputs.
+  compilation with separate stdlib roots. The workload arms cover the clang
+  peer: missing `clang` on `PATH` fails closed with `missing clang`, a broken
+  `clang` stub fails with `clang -O2 failed`, and a scratch C source that
+  differs only under `#ifdef __clang__` fails before timing with an output
+  mismatch naming `clang`; the parent/child check asserts the six-way
+  `talma/talma-parent/c0/c2/clang/rust` label. The old-API arms use parent-only
+  and child-only symbols and reject cross-root compilation, output mismatches,
+  and missing parent inputs.
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`

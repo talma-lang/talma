@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Tool-shaped pre-tool benchmark runner for Talma.
 #
-# Default: build the current compiler from the seed, build C -O0/-O2 and
-# Rust -O peers, generate deterministic inputs, check output equality with
-# cmp, run one warm-up and N=9 timed runs with python3 time.perf_counter,
-# run a separate peak-RSS pass with os.fork/os.wait4 ru_maxrss, and write the
-# workloads section of BENCHMARKS.md (or --out <path>).
+# Default: build the current compiler from the seed, build C gcc -O0/-O2,
+# C clang -O2, and Rust -O peers, generate deterministic inputs, check output
+# equality with cmp, run one warm-up and N=9 timed runs with python3
+# time.perf_counter, run a separate peak-RSS pass with os.fork/os.wait4
+# ru_maxrss, and write the workloads section of BENCHMARKS.md (or --out <path>).
 #
 # --check: no timing, no quiet-machine requirement, no record write. Builds
-# the selected compilers, compiles each selected workload for Talma, C -O0,
-# C -O2, and Rust -O, and compares outputs byte-for-byte with cmp at all three
-# sizes. Parent mode adds parent Talma and uses separate parent input roots.
+# the selected compilers, compiles each selected workload for Talma, C gcc
+# -O0, C gcc -O2, C clang -O2, and Rust -O, and compares outputs byte-for-byte
+# with cmp at all three sizes. Parent mode adds parent Talma and uses separate
+# parent input roots.
 #
 # Flags: --seed <path>, --asm <path>, --stdlib-root <path>, --out <path>,
 # --workloads-root <path>, --parent-seed <path>, --parent-asm <path>,
@@ -29,6 +30,7 @@ import hashlib
 import os
 import pathlib
 import platform
+import re
 import resource
 import shutil
 import signal
@@ -203,6 +205,48 @@ def line_of(cmd):
     return (proc.stdout.splitlines() or [""])[0].strip()
 
 
+def host_loadavg():
+    path = pathlib.Path("/proc/loadavg")
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        fail(f"cannot read /proc/loadavg: {exc}")
+    fields = value.split()
+    if len(fields) != 5:
+        fail(f"malformed /proc/loadavg: {value!r}")
+    for field in fields[:3]:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+", field):
+            fail(f"malformed /proc/loadavg load value: {value!r}")
+    if not re.fullmatch(r"[0-9]+/[0-9]+", fields[3]):
+        fail(f"malformed /proc/loadavg runnable field: {value!r}")
+    if not re.fullmatch(r"[0-9]+", fields[4]):
+        fail(f"malformed /proc/loadavg last pid field: {value!r}")
+    return value
+
+
+def cpu_frequency_mhz():
+    sysfs = pathlib.Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+    if sysfs.is_file():
+        try:
+            khz = int(sysfs.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError) as exc:
+            fail(f"cannot read {sysfs}: {exc}")
+        return f"{khz / 1000.0:.3f}"
+    cpuinfo = pathlib.Path("/proc/cpuinfo")
+    try:
+        lines = cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        fail(f"cannot read cpu frequency source files: {exc}")
+    for line in lines:
+        if line.lower().startswith("cpu mhz"):
+            try:
+                value = float(line.split(":", 1)[1].strip())
+            except (IndexError, ValueError) as exc:
+                fail(f"malformed /proc/cpuinfo cpu MHz line: {line!r}")
+            return f"{value:.3f}"
+    fail("cannot measure cpu frequency: missing scaling_cur_freq and /proc/cpuinfo cpu MHz")
+
+
 def host_metadata():
     cpu = platform.processor() or "unknown"
     lscpu = shutil.which("lscpu")
@@ -228,8 +272,11 @@ def host_metadata():
         "distro": distro,
         "python": platform.python_version(),
         "gcc": line_of(["gcc", "--version"]) if shutil.which("gcc") else "gcc unavailable",
+        "clang": line_of(["clang", "--version"]) if shutil.which("clang") else "clang unavailable",
         "rustc": line_of(["rustc", "--version"]) if shutil.which("rustc") else "rustc unavailable",
         "cc": line_of(["cc", "--version"]) if shutil.which("cc") else "cc unavailable",
+        "loadavg": host_loadavg(),
+        "cpu_frequency": f"{cpu_frequency_mhz()} MHz",
     }
 
 
@@ -281,6 +328,7 @@ def build_peers(wroot, scratch, name):
     bins = {}
     c0 = scratch / f"{name}_c0"
     c2 = scratch / f"{name}_c2"
+    cl = scratch / f"{name}_clang"
     rs = scratch / f"{name}_rs"
     proc = run_capped(["gcc", "-O0", "-o", c0, c_src])
     if proc.returncode != 0:
@@ -288,11 +336,15 @@ def build_peers(wroot, scratch, name):
     proc = run_capped(["gcc", "-O2", "-o", c2, c_src])
     if proc.returncode != 0:
         raise BenchError(f"gcc -O2 failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    proc = run_capped(["clang", "-O2", "-o", cl, c_src])
+    if proc.returncode != 0:
+        raise BenchError(f"clang -O2 failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
     proc = run_capped(["rustc", "-O", "-o", rs, rs_src])
     if proc.returncode != 0:
         raise BenchError(f"rustc -O failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
     bins["c0"] = c0
     bins["c2"] = c2
+    bins["clang"] = cl
     bins["rust"] = rs
     bins["src_talma"] = talma_src
     bins["src_c"] = c_src
@@ -440,9 +492,23 @@ def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None):
     built = {}
     for name in names:
         bins = build_peers(wroot, scratch, name)
-        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, f"{name}_talma", lib=lib, asm=asm)
+        talma_name = f"{name}_talma"
+        bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, talma_name, lib=lib, asm=asm)
+        bins["talma_clif"] = scratch / f"{talma_name}.clif"
         built[name] = bins
     return built
+
+
+def recognizer_fires(clif_path):
+    text = pathlib.Path(clif_path).read_text(encoding="utf-8")
+    return {
+        "tw3-static-app": text.count("; tw3-static-app"),
+        "tw3-static-expect": text.count("; tw3-static-expect"),
+        "store.i8x16": text.count("store.i8x16"),
+        "vconst.i8x16": text.count("vconst.i8x16"),
+        "splat.i8x16": text.count("splat.i8x16"),
+        "iadd.i8x16": text.count("iadd.i8x16"),
+    }
 
 
 def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built):
@@ -478,14 +544,16 @@ def run_check(args, seed, wroot, names, scratch, asm):
         check_fail(f"missing assembler: {display(asm)}")
     if not shutil.which("gcc"):
         check_fail("missing gcc")
+    if not shutil.which("clang"):
+        check_fail("missing clang")
     if not shutil.which("rustc"):
         check_fail("missing rustc")
     if not shutil.which("cmp"):
         check_fail("missing cmp")
     parent_mode = args.parent_seed is not None
     implementations = (
-        ("talma", "talma-parent", "c0", "c2", "rust")
-        if parent_mode else ("talma", "c0", "c2", "rust")
+        ("talma", "talma-parent", "c0", "c2", "clang", "rust")
+        if parent_mode else ("talma", "c0", "c2", "clang", "rust")
     )
     try:
         compiler = build_compiler(seed, scratch, "check_compiler", asm)
@@ -543,7 +611,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     parent_seed_sha = sha256_bytes(parent_seed_bytes) if parent_mode else None
     if not asm.is_file():
         fail(f"missing assembler: {display(asm)}")
-    for tool in ("gcc", "rustc", "cmp"):
+    for tool in ("gcc", "clang", "rustc", "cmp"):
         if not shutil.which(tool):
             fail(f"missing {tool}")
 
@@ -571,9 +639,13 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         fail(str(exc))
 
     implementations = (
-        ("talma", "talma-parent", "c0", "c2", "rust")
-        if parent_mode else ("talma", "c0", "c2", "rust")
+        ("talma", "talma-parent", "c0", "c2", "clang", "rust")
+        if parent_mode else ("talma", "c0", "c2", "clang", "rust")
     )
+    recognizer_counts = {
+        name: recognizer_fires(built[name]["talma_clif"])
+        for name in names
+    }
     results = {}
     rss = {}
     equality = {}
@@ -649,18 +721,20 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         "asserted and no phase-2 tool claim is made."
     )
     add("")
-    add("| workload | largest size | Talma med (s) | C-O0 med (s) | C-O2 med (s) | Rust med (s) | T/C-O0 | T/C-O2 | T/Rust | output equality |")
-    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    add("| workload | largest size | Talma med (s) | C-O0 med (s) | C-O2 gcc med (s) | C-O2 clang med (s) | Rust med (s) | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust | output equality |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for name in names:
         size = SIZES[name][-1]
         r = results[name][size]
         tm = r["talma"]["median"]
         c0 = r["c0"]["median"]
         c2 = r["c2"]["median"]
+        cl = r["clang"]["median"]
         rs = r["rust"]["median"]
         add(
             f"| {name} | {size} ({SIZE_UNITS[name]}) | {tm:.6f} | {c0:.6f} | "
-            f"{c2:.6f} | {rs:.6f} | {tm/c0:.2f}x | {tm/c2:.2f}x | {tm/rs:.2f}x | "
+            f"{c2:.6f} | {cl:.6f} | {rs:.6f} | {tm/c0:.2f}x | {tm/c2:.2f}x | "
+            f"{tm/cl:.2f}x | {tm/rs:.2f}x | "
             "byte-equal (`cmp` exit 0) |"
         )
     add("")
@@ -674,6 +748,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(f"| kernel | {meta['kernel']} |")
     add(f"| distro | {meta['distro']} |")
     add(f"| gcc | {meta['gcc']} |")
+    add(f"| clang | {meta['clang']} |")
     add(f"| rustc | {meta['rustc']} |")
     add(f"| python | {meta['python']} |")
     add(f"| seed | `{display(seed)}` ({len(seed_bytes)} bytes, sha256 `{seed_sha}`) |")
@@ -683,19 +758,22 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(f"| compiler build | `{display(asm)} <seed> child.o; cc -o child_compiler child.o` |")
     add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
-    add("| C flags | `-O0`, `-O2` |")
+    add("| C flags | `gcc -O0`, `gcc -O2` |")
+    add("| clang flags | `clang -O2` |")
     add("| Rust flags | `-O` |")
     add("| benchmark run cap | 32 GB vmem (`RLIMIT_AS`, 32000000000 bytes) |")
     add("| compile cap | 4 GB vmem (`RLIMIT_AS`, 4000000000 bytes) |")
     add("| benchmark time cap | 60 s per process (`RLIMIT_CPU` and wall timeout) |")
     add("| timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling; one warm-up and N=9 timed runs |")
     add(f"| quiet check | {quiet} |")
+    add(f"| host loadavg | {meta['loadavg']} |")
+    add(f"| cpu frequency | {meta['cpu_frequency']} |")
     add(f"| instrument floor | {floor:.6f} s (empty C process, best of {N}) |")
     add("| peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |")
     equality_condition = (
-        "raw stdout of Talma-parent, Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"
+        "raw stdout of Talma-parent, Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with `cmp` before timing"
         if parent_mode else
-        "raw stdout of Talma, C-O0, C-O2, and Rust compared with `cmp` before timing"
+        "raw stdout of Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with `cmp` before timing"
     )
     add(f"| output equality | {equality_condition} |")
     add("| workload root | `" + display(wroot) + "` |")
@@ -715,7 +793,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add("")
     add("Source paths:")
     add("")
-    add("| workload | Talma | C | Rust |")
+    add("| workload | Talma | C (gcc -O2 and clang -O2) | Rust |")
     add("|---|---|---|---|")
     for name in names:
         bins = built[name]
@@ -744,20 +822,23 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     for name in names:
         add(f"### {name}")
         add("")
-        add("| size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 min | C-O2 med | C-O2 max | C-O2 var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 | T/Rust |")
-        add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
+        add("| size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |")
+        add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
         for size in SIZES[name]:
             r = results[name][size]
             t = r["talma"]
             c0 = r["c0"]
             c2 = r["c2"]
+            cl = r["clang"]
             rs = r["rust"]
             add(
                 f"| {size} | {t['min']:.6f} | {t['median']:.6f} | {t['max']:.6f} | {t['variance']:.3e} | "
                 f"{c0['min']:.6f} | {c0['median']:.6f} | {c0['max']:.6f} | {c0['variance']:.3e} | "
                 f"{c2['min']:.6f} | {c2['median']:.6f} | {c2['max']:.6f} | {c2['variance']:.3e} | "
+                f"{cl['min']:.6f} | {cl['median']:.6f} | {cl['max']:.6f} | {cl['variance']:.3e} | "
                 f"{rs['min']:.6f} | {rs['median']:.6f} | {rs['max']:.6f} | {rs['variance']:.3e} | "
                 f"{t['median']/c0['median']:.2f}x | {t['median']/c2['median']:.2f}x | "
+                f"{t['median']/cl['median']:.2f}x | "
                 f"{t['median']/rs['median']:.2f}x |"
             )
         add("")
@@ -765,6 +846,38 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             f"{size}: `{equality[name][size]}`" for size in SIZES[name]
         ))
         add("")
+    add("## Recognizer fires")
+    add("")
+    add(
+        "Textual occurrences in the emitted child CLIF for each workload; the same "
+        "child CLIF serves all three sizes. Counts are nonnegative integers."
+    )
+    add("")
+    recognizer_columns = (
+        "tw3-static-app", "tw3-static-expect", "store.i8x16",
+        "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
+    )
+    add("| workload | " + " | ".join(recognizer_columns) + " |")
+    add("|---|" + "---:|" * len(recognizer_columns))
+    for name in names:
+        counts = recognizer_counts[name]
+        add(
+            f"| {name} | "
+            + " | ".join(str(counts[column]) for column in recognizer_columns)
+            + " |"
+        )
+    add("")
+    add(
+        "Instrument limits: these are emitted-CLIF marker and op occurrence counts only; "
+        "a zero count does not establish zero fires for recognizers without dedicated "
+        "CLIF markers. The uncounted recognizer set is K44 scalar fallback, K46, K47, "
+        "K49a/K49n shape specialization, range-check/ule lowering, digit-fuse, wordlit, "
+        "and onepass shapes. Owner: `next compiler architecture/waist tier or benchmark "
+        "runner tier`. Trigger: `a recognizer-removal inventory or a named need for "
+        "per-recognizer fire counts`. No compiler counter is added and compiler source "
+        "and seed are unchanged."
+    )
+    add("")
     add("## Timed trials")
     add("")
     add(
@@ -868,21 +981,23 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     )
     add("")
     if parent_mode:
-        add("| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
-        add("|---|---:|---:|---:|---:|---:|---:|")
+        add("| workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | Rust (KiB) |")
+        add("|---|---:|---:|---:|---:|---:|---:|---:|")
     else:
-        add("| workload | size | Talma (KiB) | C-O0 (KiB) | C-O2 (KiB) | Rust (KiB) |")
-        add("|---|---:|---:|---:|---:|---:|")
+        add("| workload | size | Talma (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | Rust (KiB) |")
+        add("|---|---:|---:|---:|---:|---:|---:|")
     for name in names:
         size = SIZES[name][-1]
         r = rss[name][size]
         if parent_mode:
             add(
-                f"| {name} | {size} | {r['talma']} | {r['talma-parent']} | {r['c0']} | {r['c2']} | {r['rust']} |"
+                f"| {name} | {size} | {r['talma']} | {r['talma-parent']} | {r['c0']} | "
+                f"{r['c2']} | {r['clang']} | {r['rust']} |"
             )
         else:
             add(
-                f"| {name} | {size} | {r['talma']} | {r['c0']} | {r['c2']} | {r['rust']} |"
+                f"| {name} | {size} | {r['talma']} | {r['c0']} | {r['c2']} | "
+                f"{r['clang']} | {r['rust']} |"
             )
     add("")
     add("## Output equality")
@@ -890,18 +1005,19 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     if parent_mode:
         add(
             "Every workload and size was checked before timing: raw stdout of Talma-parent, "
-            "Talma, C-O0, C-O2, and Rust was captured into files and compared byte-for-byte "
-            "with `cmp`. A mismatch fails the run before any timing. Directory-walk output "
-            "is independent of the temporary tree path; the deterministic tree is generated "
-            "by `benchmarks/workloads/run.sh`."
+            "Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust was captured into files and "
+            "compared byte-for-byte with `cmp`. A mismatch fails the run before any timing. "
+            "Directory-walk output is independent of the temporary tree path; the "
+            "deterministic tree is generated by `benchmarks/workloads/run.sh`."
         )
     else:
         add(
             "Every workload and size was checked before timing: raw stdout of Talma, "
-            "C-O0, C-O2, and Rust was captured into files and compared byte-for-byte with "
-            "`cmp` (Talma vs each of the three peers). A mismatch fails the run before any "
-            "timing. Directory-walk output is independent of the temporary tree path; "
-            "the deterministic tree is generated by `benchmarks/workloads/run.sh`."
+            "C-O0, C-O2 gcc, C-O2 clang, and Rust was captured into files and compared "
+            "byte-for-byte with `cmp` (Talma vs each of the other peers). A mismatch fails "
+            "the run before any timing. Directory-walk output is independent of the "
+            "temporary tree path; the deterministic tree is generated by "
+            "`benchmarks/workloads/run.sh`."
         )
     add("")
     add("## Coverage and no-trigger decisions")

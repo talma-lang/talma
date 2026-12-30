@@ -196,11 +196,13 @@ the repository and idiomatic C and Rust peers. The five workload programs are:
 The strings corpus under `benchmarks/strings/` covers byte counting, string
 building, formatting, escaping, and UTF-8 operations. It is not duplicated in
 the five-workload summary. The workload runners build Talma with
-`-I stdlib/lib`, C with `gcc -O0` and `gcc -O2`, and Rust with `rustc -O`.
-Record any different peer flag rather than silently substituting it.
+`-I stdlib/lib`, C with `gcc -O0` and `gcc -O2`, C with `clang -O2` from the
+same C source, and Rust with `rustc -O`. Record any different peer flag rather
+than silently substituting it.
 
-Before timing, raw stdout from Talma, C-O0, C-O2, and Rust must match
-byte-for-byte for every selected workload and size. A mismatch aborts the run.
+Before timing, raw stdout from Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust must
+match byte-for-byte for every selected workload and size (plus parent Talma in
+parent mode). A mismatch aborts the run.
 The full-time protocol also checks a quiet host, applies memory and CPU caps,
 uses one warm-up and N=9 timed runs, records every trial and population
 variance, and makes a separate peak-RSS pass. The empty-process floor is an
@@ -281,8 +283,9 @@ A benchmark run records:
 
 The workload corpus is under `benchmarks/workloads/`; the compiler corpus is
 under `benchmarks/compiler/`. The strings corpus is under
-`benchmarks/strings/`. Current workload peers are C `-O0`, C `-O2`, and Rust
-`-O`; the exact commands are in each runner and in `BENCHMARKS.md`.
+`benchmarks/strings/`. Current workload peers are C `-O0`, C `-O2` (`gcc`),
+C `-O2` (`clang`), and Rust `-O`; the exact commands are in each runner and in
+`BENCHMARKS.md`.
 
 The preserved root record is `BENCHMARKS.md`. Its k39 numbers are historical
 measurements under the recorded conditions, not new measurements for a

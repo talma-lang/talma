@@ -311,6 +311,11 @@ MAINTENANCE_OUTPUT_PARITY_ALTERNATIVES = {
     "parent Talma, child Talma, C-O0, C-O2, and Rust stdout are byte-equal",
     "Talma-parent, Talma, C-O0, C-O2, and Rust stdout are byte-equal",
     "five-way byte-equal: parent Talma, child Talma, C-O0, C-O2, and Rust",
+    "raw stdout of Talma-parent, Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with cmp before timing",
+    "raw stdout of Talma-parent, Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with `cmp` before timing",
+    "raw stdout of Talma-parent, Talma, C-O0, C-O2, C-O2 clang, and Rust compared with cmp before timing",
+    "six-way byte-equal: parent Talma, child Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust",
+    "five-way byte-equal: child Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust",
 }
 MAINTENANCE_CONDITION_NAMES = {
     "tier",
@@ -587,8 +592,8 @@ def check_benchmark_text(text: str) -> None:
         raise StructuralError("benchmark result row is missing")
     expected_outcomes = {
         "T-W1": "not met",
-        "T-W2": "beat both",
-        "T-W3": "semi-met",
+        "T-W2": "not met",
+        "T-W3": "not met",
         "T-W4": "beat both",
         "T-W5": "semi-met",
     }
@@ -602,7 +607,153 @@ def check_benchmark_text(text: str) -> None:
 
 
 def check_benchmark(root: Path = ROOT) -> None:
-    check_benchmark_text((root / "BENCHMARKS.md").read_text(encoding="utf-8"))
+    text = (root / "BENCHMARKS.md").read_text(encoding="utf-8")
+    check_benchmark_text(text)
+    check_workload_schema_text(text)
+
+
+WORKLOAD_SIZES = {
+    "literal_search": (16_000_000, 64_000_000, 256_000_000),
+    "dir_walk": (1024, 4096, 16384),
+    "json_filter": (100_000, 400_000, 1_600_000),
+    "expr_interp": (500_000, 2_000_000, 8_000_000),
+    "sort_map": (200_000, 800_000, 3_200_000),
+}
+WORKLOAD_AT_A_GLANCE_HEADER = [
+    "workload", "largest size", "Talma med (s)", "C-O0 med (s)",
+    "C-O2 gcc med (s)", "C-O2 clang med (s)", "Rust med (s)",
+    "T/C-O0", "T/C-O2 gcc", "T/C-O2 clang", "T/Rust", "output equality",
+]
+WORKLOAD_RESULTS_HEADER = [
+    "size", "Talma min", "Talma med", "Talma max", "Talma var",
+    "C-O0 min", "C-O0 med", "C-O0 max", "C-O0 var",
+    "C-O2 gcc min", "C-O2 gcc med", "C-O2 gcc max", "C-O2 gcc var",
+    "C-O2 clang min", "C-O2 clang med", "C-O2 clang max", "C-O2 clang var",
+    "Rust min", "Rust med", "Rust max", "Rust var",
+    "T/C-O0", "T/C-O2 gcc", "T/C-O2 clang", "T/Rust",
+]
+WORKLOAD_TRIALS_HEADER = [
+    "workload", "size", "implementation", "trials (s)", "min (s)",
+    "median (s)", "max (s)", "population variance (s^2)",
+]
+WORKLOAD_PEAK_RSS_HEADER = [
+    "workload", "size", "Talma (KiB)", "Talma-parent (KiB)", "C-O0 (KiB)",
+    "C-O2 gcc (KiB)", "C-O2 clang (KiB)", "Rust (KiB)",
+]
+RECOGNIZER_FIRES_HEADER = [
+    "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
+    "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
+]
+
+
+def _section_body(text: str, section: str) -> str:
+    start = f"<!-- benchmark-section:{section} -->"
+    end = f"<!-- endbenchmark-section:{section} -->"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise StructuralError(f"benchmark record missing marked {section} section")
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+def _markdown_table(body: str, header: list[str], label: str) -> list[list[str]]:
+    lines = body.splitlines()
+    matches = [
+        index for index, line in enumerate(lines)
+        if line.startswith("|") and ledger_cells(line) == header
+    ]
+    if len(matches) != 1:
+        raise StructuralError(f"workload table is missing or repeated: {label}")
+    rows = []
+    for line in lines[matches[0] + 1:]:
+        if not line.startswith("|"):
+            break
+        cells = ledger_cells(line)
+        if len(cells) != len(header) or any(cell == "" for cell in cells):
+            raise StructuralError(f"malformed {label} row: {line}")
+        if all(set(cell) <= set("-: ") for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def _workload_subsection(body: str, name: str) -> str:
+    marker = f"### {name}\n"
+    if body.count(marker) != 1:
+        raise StructuralError(f"workload results section is missing or repeated: {name}")
+    rest = body.split(marker, 1)[1]
+    next_heading = re.search(r"^(?:## |### )", rest, re.M)
+    return rest[:next_heading.start()] if next_heading else rest
+
+
+def check_workload_schema_text(text: str) -> None:
+    body = _section_body(text, "workloads")
+    condition_rows = _markdown_table(body, ["item", "value"], "Conditions")
+    conditions = {name: value for name, value in condition_rows}
+    for name in ("clang", "host loadavg", "cpu frequency", "C flags", "clang flags"):
+        if name not in conditions or not conditions[name].strip():
+            raise StructuralError(f"workload record missing clang schema condition: {name}")
+
+    glance = _markdown_table(body, WORKLOAD_AT_A_GLANCE_HEADER, "At a glance")
+    glance_workloads = {row[0] for row in glance}
+    if glance_workloads != set(WORKLOAD_SIZES):
+        raise StructuralError(
+            f"At a glance workload rows are incomplete: {sorted(set(WORKLOAD_SIZES) - glance_workloads)}"
+        )
+
+    for name, sizes in WORKLOAD_SIZES.items():
+        results = _markdown_table(
+            _workload_subsection(body, name), WORKLOAD_RESULTS_HEADER, f"Results {name}"
+        )
+        sizes_seen = {row[0] for row in results}
+        expected_sizes = {str(size) for size in sizes}
+        if sizes_seen != expected_sizes:
+            raise StructuralError(
+                f"Results {name} sizes disagree: missing={sorted(expected_sizes - sizes_seen)}"
+            )
+
+    trials = _markdown_table(body, WORKLOAD_TRIALS_HEADER, "Timed trials")
+    trial_keys = {(row[0], row[1], row[2]) for row in trials}
+    expected_trial_keys = {
+        (name, str(size), implementation)
+        for name, sizes in WORKLOAD_SIZES.items()
+        for size in sizes
+        for implementation in ("talma", "talma-parent", "c0", "c2", "clang", "rust")
+    }
+    missing_trials = expected_trial_keys - trial_keys
+    if missing_trials:
+        raise StructuralError(f"workload timed trials missing clang-inclusive rows: {sorted(missing_trials)[:3]}")
+    if ("empty-process floor", "control", "control") not in trial_keys:
+        raise StructuralError("workload timed trials missing empty-process floor")
+
+    recognizer_rows = _markdown_table(
+        body, RECOGNIZER_FIRES_HEADER, "Recognizer fires"
+    )
+    if not recognizer_rows:
+        raise StructuralError("recognizer fires table has no workload rows")
+    seen_recognizers: set[str] = set()
+    for row in recognizer_rows:
+        name = row[0]
+        if name not in WORKLOAD_SIZES:
+            raise StructuralError(f"unexpected recognizer fires workload: {name}")
+        if name in seen_recognizers:
+            raise StructuralError(f"duplicate recognizer fires workload: {name}")
+        seen_recognizers.add(name)
+        for column, value in zip(RECOGNIZER_FIRES_HEADER[1:], row[1:]):
+            if not re.fullmatch(r"\d+", value):
+                raise StructuralError(
+                    f"recognizer fires count {name}/{column} is not a nonnegative integer: {value}"
+                )
+    if seen_recognizers != set(WORKLOAD_SIZES):
+        raise StructuralError(
+            "recognizer fires workload rows are incomplete: "
+            f"{sorted(set(WORKLOAD_SIZES) - seen_recognizers)}"
+        )
+
+    rss_rows = _markdown_table(body, WORKLOAD_PEAK_RSS_HEADER, "Peak RSS")
+    if {row[0] for row in rss_rows} != set(WORKLOAD_SIZES):
+        raise StructuralError("Peak RSS workload rows are incomplete")
+    for row in rss_rows:
+        if not re.fullmatch(r"\d+", row[5]):
+            raise StructuralError(f"Peak RSS C-O2 clang value is not an integer: {row[0]}")
 
 
 def check_ci_text(text: str) -> None:
@@ -796,6 +947,80 @@ def check_maintenance_schema_arms() -> int:
     faults = 0
     for label, candidate in cases:
         faults += expect_fault(f"maintenance {label}", validate_maintenance_schema, candidate)
+    return faults
+
+
+def _replace_workload_text(text: str, old: str, new: str, label: str) -> str:
+    start = "<!-- benchmark-section:workloads -->"
+    end = "<!-- endbenchmark-section:workloads -->"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise StructuralError("workload section markers must occur once")
+    before, rest = text.split(start, 1)
+    body, after = rest.split(end, 1)
+    if old not in body:
+        raise StructuralError(f"could not construct workload schema fault mutation: {label}")
+    return before + start + body.replace(old, new) + end + after
+
+
+def check_workload_schema_arms() -> int:
+    text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    check_workload_schema_text(text)
+    positive()
+    body = _section_body(text, "workloads")
+    clang_condition = next(
+        line for line in body.splitlines()
+        if line.startswith("| clang |")
+    )
+    clang_trial_line = next(
+        line for line in body.splitlines()
+        if line.startswith("| literal_search | 16000000 | clang |")
+    )
+    lines = body.splitlines()
+    header_index = next(
+        index for index, line in enumerate(lines)
+        if ledger_cells(line) == RECOGNIZER_FIRES_HEADER
+    )
+    count_index = header_index + 2
+    if count_index >= len(lines) or not lines[count_index].startswith("|"):
+        raise StructuralError("could not locate recognizer fires row for schema arm")
+    count_cells = ledger_cells(lines[count_index])
+    count_cells[1] = "-1"
+    malformed_count_line = "| " + " | ".join(count_cells) + " |"
+    faults = 0
+    cases = [
+        (
+            "missing clang condition",
+            _replace_workload_text(text, clang_condition, "| clang-old | clang version scratch |", "clang condition"),
+        ),
+        (
+            "missing clang at-a-glance column",
+            _replace_workload_text(text, "C-O2 clang med (s)", "C-O2 clang-old med (s)", "clang glance"),
+        ),
+        (
+            "missing clang results column",
+            _replace_workload_text(text, "C-O2 clang min", "C-O2 clang-old min", "clang results"),
+        ),
+        (
+            "missing clang timed trial row",
+            _replace_workload_text(text, clang_trial_line + "\n", "", "clang trial row"),
+        ),
+        (
+            "malformed recognizer fires header",
+            _replace_workload_text(
+                text, "| workload | tw3-static-app |", "| workload | tw3-static-old |", "recognizer header"
+            ),
+        ),
+        (
+            "malformed recognizer fires count",
+            _replace_workload_text(text, lines[count_index], malformed_count_line, "recognizer count"),
+        ),
+        (
+            "missing clang peak RSS column",
+            _replace_workload_text(text, "C-O2 clang (KiB)", "C-O2 clang-old (KiB)", "clang peak RSS"),
+        ),
+    ]
+    for label, candidate in cases:
+        faults += expect_fault(label, check_workload_schema_text, candidate)
     return faults
 
 
@@ -1028,15 +1253,16 @@ def main() -> int:
     faults += check_benchmark_summary_arms()
     faults += check_maintenance_schema_arms()
     faults += check_parent_workload_table_arms()
+    faults += check_workload_schema_arms()
     bad_benchmark = SCRATCH / "benchmark.bad.md"
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
     bad_outcome = SCRATCH / "benchmark-outcome.bad.md"
-    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | beat both |", "| T-W2 | met |", 1), encoding="utf-8")
-    faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome.read_text(encoding="utf-8"))
+    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W4 | beat both |", "| T-W4 | met |", 1), encoding="utf-8")
+    faults += expect_fault("benchmark met outcome", check_benchmark_text, bad_outcome.read_text(encoding="utf-8"))
     bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
-    bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W3 | semi-met |", "| T-W3 | not met |", 1), encoding="utf-8")
-    faults += expect_fault("benchmark T-W3 outcome", check_benchmark_text, bad_outcome_tw3.read_text(encoding="utf-8"))
+    bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | not met |", "| T-W2 | semi-met |", 1), encoding="utf-8")
+    faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome_tw3.read_text(encoding="utf-8"))
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
     faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))
