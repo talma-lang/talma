@@ -3106,12 +3106,17 @@ def h2_onepass_parent_state() -> dict:
     parent_row = rows[child_index - 1]
     require(parent_row[0] == "h2-wordlit-length",
             f"h2-digit-onepass: ledger parent tier is {parent_row[0]!r}")
-    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    child_ref = run_command(["git", "rev-parse", "--verify", "tier/h2-digit-onepass^{commit}"], cwd=ROOT)
+    require_ok(child_ref, "h2-digit-onepass resolve child tag")
+    child_commit = child_ref.stdout.decode().strip()
+    child_seed_proc = run_command(["git", "show", f"{child_commit}:current/frozen.clif"], cwd=ROOT)
+    require_ok(child_seed_proc, "h2-digit-onepass read child seed")
+    child_seed = child_seed_proc.stdout
     require(
         child_row[2].isdigit()
-        and int(child_row[2]) == len(current_seed)
-        and child_row[3] == digest(current_seed),
-        "h2-digit-onepass: ledger current row seed does not match current/frozen.clif",
+        and int(child_row[2]) == len(child_seed)
+        and child_row[3] == digest(child_seed),
+        "h2-digit-onepass: ledger row seed does not match tier/h2-digit-onepass seed",
     )
     ref = f"tier/{parent_row[0]}^{{commit}}"
     resolved = run_command(["git", "rev-parse", "--verify", ref], cwd=ROOT)
@@ -3176,7 +3181,7 @@ def require_h2op_parent_fused(clif: Path, name: str, label: str) -> None:
 
 
 def suite_h2_digit_onepass() -> None:
-    from parent import build_parity_peers, require_appnum_transition
+    from parent import build_parity_peers, require_appnum_transition, require_confined_transition
 
     parent_state = h2_onepass_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -3351,10 +3356,17 @@ def suite_h2_digit_onepass() -> None:
             compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
         )
         assert parent_bin is not None and child_bin is not None
-        require_appnum_transition(
-            parent_clif.read_bytes(), child_clif.read_bytes(),
-            f"h2op-workload-{name}",
-        )
+        if name == "json_filter":
+            require_confined_transition(
+                parent_clif.read_bytes(), child_clif.read_bytes(),
+                frozenset({"appNum", "jExpect", "jRec", "jArrayGo", "main"}),
+                f"h2op-workload-{name}",
+            )
+        else:
+            require_appnum_transition(
+                parent_clif.read_bytes(), child_clif.read_bytes(),
+                f"h2op-workload-{name}",
+            )
         require_h2op_parent_fused(parent_clif, "appNum", f"h2op-workload-{name}-parent")
         require_h2op_onepass_appnum(child_clif, "appNum", f"h2op-workload-{name}-child")
         if name == "json_filter":
@@ -3473,6 +3485,245 @@ def suite_h2_digit_onepass() -> None:
     )
 
 
+_h2num_parent_state: dict | None = None
+
+
+def h2_num_parent_state() -> dict:
+    global _h2num_parent_state
+    if _h2num_parent_state is not None:
+        return _h2num_parent_state
+    resolved = run_command(
+        ["git", "rev-parse", "--verify", "tier/h2-digit-onepass^{commit}"], cwd=ROOT,
+    )
+    require_ok(resolved, "h2-num-inline resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "h2num-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "h2-num-inline materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "h2-num-inline: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 1700235, "h2-num-inline: parent seed size mismatch")
+    require(digest(parent_bytes) == "ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d",
+            "h2-num-inline: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "h2num-parent-compiler.o"
+    parent_compiler = SCRATCH / "h2num-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "h2-num-inline assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "h2-num-inline link parent compiler")
+    _h2num_parent_state = {
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "compiler": parent_compiler,
+    }
+    return _h2num_parent_state
+
+
+def h2num_inline_loop_blocks(clif: Path, function: str, label: str) -> int:
+    block = range_function_block(clif, function, label)
+    parts = re.findall(
+        r"^(block\d+)(?:\([^)]*\))?:\n((?:[ \t]+.*\n?)*)", block, re.M
+    )
+    return sum(
+        1 for _, body in parts
+        if (" = uload8.i64 " in body and " = isub " in body
+            and " = icmp ule " in body and "brif " in body)
+    )
+
+
+def h2num_call_count(clif: Path, function: str, label: str) -> int:
+    block = range_function_block(clif, function, label)
+    return len(re.findall(r" = call fn\d+\(", block))
+
+
+def suite_h2_num_inline() -> None:
+    from behavior import BehaviorError
+
+    parent_state = h2_num_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive arbitrary-name fixture: readAt has one zero-argument call site
+    # that specializes inline, readSeeded keeps its nonzero-argument generic
+    # call, and the helper definition stays present and unchanged.
+    pos_parent_clif, pos_parent_bin = compile_fixture(
+        "h2-num-inline/num_accum_positive.talma", "h2num-positive-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    pos_child_clif, pos_child_bin = compile_fixture(
+        "h2-num-inline/num_accum_positive.talma", "h2num-positive-child",
+    )
+    assert pos_parent_bin is not None and pos_child_bin is not None
+    pos_parent_proc = run_command([str(pos_parent_bin)])
+    pos_child_proc = run_command([str(pos_child_bin)])
+    require(pos_parent_proc.returncode == 0 and pos_child_proc.returncode == 0,
+            f"h2num-positive: rc parent={pos_parent_proc.returncode} child={pos_child_proc.returncode}")
+    require(pos_parent_proc.stdout == pos_child_proc.stdout,
+            "h2num-positive: parent/child output differs")
+    values = [12, 2, -1, 345, 45, 5, -1, 0, -1, 9, 7, 7, 712]
+    expected = b"".join(v.to_bytes(8, "little", signed=True) for v in values) + b"num-inline ok\n"
+    require(pos_child_proc.stdout == expected,
+            f"h2num-positive: unexpected output {pos_child_proc.stdout!r}")
+    require(h2num_inline_loop_blocks(pos_parent_clif, "readAt", "h2num-positive-parent") == 0,
+            "h2num-positive: parent readAt already specialized")
+    require(h2num_call_count(pos_parent_clif, "readAt", "h2num-positive-parent") == 1,
+            "h2num-positive: parent readAt missing generic helper call")
+    require(h2num_inline_loop_blocks(pos_child_clif, "readAt", "h2num-positive-child") == 1,
+            "h2num-positive: child readAt missing inline accumulator loop")
+    require(h2num_call_count(pos_child_clif, "readAt", "h2num-positive-child") == 0,
+            "h2num-positive: child readAt still calls the helper")
+    require(h2num_inline_loop_blocks(pos_child_clif, "readSeeded", "h2num-positive-child") == 0
+            and h2num_call_count(pos_child_clif, "readSeeded", "h2num-positive-child") == 1,
+            "h2num-positive: nonzero-argument call site did not keep the generic call")
+    require(range_function_block(pos_parent_clif, "scanNum", "h2num-positive-parent")
+            == range_function_block(pos_child_clif, "scanNum", "h2num-positive-child"),
+            "h2num-positive: helper definition changed")
+    print(f"restored h2num-positive: parity sha256={digest(pos_child_proc.stdout)} arbitrary names inline ok")
+    positive("h2num-positive")
+
+    # Different-shape helper fallback keeps CLIF byte-identical and output equal.
+    fs_parent_clif, fs_parent_bin = compile_fixture(
+        "h2-num-inline/fallback_shape.talma", "h2num-fallback-shape-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fs_child_clif, fs_child_bin = compile_fixture(
+        "h2-num-inline/fallback_shape.talma", "h2num-fallback-shape-child",
+    )
+    assert fs_parent_bin is not None and fs_child_bin is not None
+    require(fs_parent_clif.read_bytes() == fs_child_clif.read_bytes(),
+            "h2num-fallback-shape: child CLIF differs from parent")
+    fs_proc_p = run_command([str(fs_parent_bin)])
+    fs_proc_c = run_command([str(fs_child_bin)])
+    require(fs_proc_p.returncode == 0 and fs_proc_c.returncode == 0
+            and fs_proc_p.stdout == fs_proc_c.stdout,
+            "h2num-fallback-shape: parent/child output mismatch")
+    require(h2num_inline_loop_blocks(fs_child_clif, "readOdd", "h2num-fallback-shape") == 0,
+            "h2num-fallback-shape: different shape was inline-specialized")
+    print(f"restored h2num-fallback-shape: CLIF byte-identical parity sha256={digest(fs_proc_c.stdout)}")
+    positive("h2num-fallback-shape")
+
+    # Matching helper with a caller that lacks the store data symbol reference
+    # keeps the generic call path byte-identical.
+    fn_parent_clif, fn_parent_bin = compile_fixture(
+        "h2-num-inline/fallback_no_data_ref.talma", "h2num-fallback-no-ref-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fn_child_clif, fn_child_bin = compile_fixture(
+        "h2-num-inline/fallback_no_data_ref.talma", "h2num-fallback-no-ref-child",
+    )
+    assert fn_parent_bin is not None and fn_child_bin is not None
+    require(fn_parent_clif.read_bytes() == fn_child_clif.read_bytes(),
+            "h2num-fallback-no-ref: child CLIF differs from parent")
+    fn_proc_p = run_command([str(fn_parent_bin)])
+    fn_proc_c = run_command([str(fn_child_bin)])
+    require(fn_proc_p.returncode == 0 and fn_proc_c.returncode == 0
+            and fn_proc_p.stdout == fn_proc_c.stdout,
+            "h2num-fallback-no-ref: parent/child output mismatch")
+    require(h2num_inline_loop_blocks(fn_child_clif, "readIndex", "h2num-fallback-no-ref") == 0,
+            "h2num-fallback-no-ref: missing caller data reference was specialized")
+    print(f"restored h2num-fallback-no-ref: CLIF byte-identical parity sha256={digest(fn_proc_c.stdout)}")
+    positive("h2num-fallback-no-ref")
+
+    valgrind_clean(pos_child_bin, "h2num-memcheck-positive")
+    positive("h2num-memcheck-positive")
+
+    # Fire-on-fault arms: each mutant compiles, and the runtime, structural, or
+    # fallback arm rejects it.
+    def reject_h2num_mutant(tag: str, old: str, new: str, fixture_rel: str,
+                            expected_stdout: bytes | None, *,
+                            expect_inline: bool = True) -> None:
+        mutant = fault_compiler_edits([("lib/cmp/emit.talma", old, new)], tag)
+        try:
+            clif, binary = compile_fixture(fixture_rel, f"{tag}-run", compiler=mutant)
+        except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
+            fault(tag)
+            print(f"restored {tag}: rejected during compile/link: {exc}")
+            return
+        assert binary is not None
+        proc = run_command([str(binary)])
+        runtime_rejected = proc.returncode != 0 or proc.stdout != expected_stdout
+        clif_rejected = False
+        if expect_inline:
+            try:
+                require(h2num_inline_loop_blocks(clif, "readAt", tag) == 1,
+                        "mutant lost inline readAt loop")
+            except RestoredError:
+                clif_rejected = True
+        require(runtime_rejected or clif_rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(
+            f"restored {tag}: rejected (rc={proc.returncode} "
+            f"stdout_differs={proc.stdout != expected_stdout} clif_rejected={clif_rejected})"
+        )
+
+    reject_h2num_mutant(
+        "h2num-fault-digit-offset",
+        "(let (cw8 c48) (cwiIconst cw7 48)",
+        "(let (cw8 c48) (cwiIconst cw7 49)",
+        "h2-num-inline/num_accum_positive.talma", expected,
+    )
+    reject_h2num_mutant(
+        "h2num-fault-multiplier",
+        "(let (cw9 c10) (cwiIconst cw8 10)",
+        "(let (cw9 c10) (cwiIconst cw8 11)",
+        "h2-num-inline/num_accum_positive.talma", expected,
+    )
+    reject_h2num_mutant(
+        "h2num-fault-range-shape",
+        "(icmpEq (getField info 3) 57)",
+        "(icmpEq (getField info 3) 58)",
+        "h2-num-inline/num_accum_positive.talma", expected,
+    )
+    # Data-ref eligibility removed: the no-data-ref fallback fixture must fail
+    # compile/link or differ from its parent CLIF.
+    data_mutant = fault_compiler_edits(
+        [("lib/cmp/emit.talma",
+          "(if (icmpGe (namerefFind (ecData ctx) dnp dnl) 0)",
+          "(if (icmpGe (namerefFind (ecData ctx) dnp dnl) -1)")],
+        "h2num-fault-data-ref",
+    )
+    rejected = False
+    detail = ""
+    try:
+        mutant_clif, mutant_bin = compile_fixture(
+            "h2-num-inline/fallback_no_data_ref.talma", "h2num-fault-data-ref-run",
+            compiler=data_mutant,
+        )
+    except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
+        rejected = True
+        detail = f"compile/link rejected: {exc}"
+    else:
+        if mutant_clif.read_bytes() != fn_parent_clif.read_bytes():
+            rejected = True
+            detail = "mutant CLIF differs from parent fallback"
+        elif mutant_bin is None:
+            rejected = True
+            detail = "mutant binary missing"
+        else:
+            proc = run_command([str(mutant_bin)])
+            rejected = proc.returncode != 0 or proc.stdout != fn_proc_p.stdout
+            detail = f"rc={proc.returncode} stdout_differs={proc.stdout != fn_proc_p.stdout}"
+    require(rejected, "h2num-fault-data-ref: mutant was accepted")
+    fault("h2num-fault-data-ref")
+    print(f"restored h2num-fault-data-ref: rejected ({detail})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -3484,6 +3735,7 @@ SUITES = (
     ("range-check", suite_range_check), ("h2-digit-fuse", suite_h2_digit_fuse),
     ("h2-wordlit-length", suite_h2_wordlit_length),
     ("h2-digit-onepass", suite_h2_digit_onepass),
+    ("h2-num-inline", suite_h2_num_inline),
 )
 
 

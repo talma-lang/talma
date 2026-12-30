@@ -56,5 +56,6 @@ with an explicit `pre-cleanup:` prefix. They are not current benchmark inputs,
 gate fixtures, or policy sources.
 
 The workload outcome labels in `BENCHMARKS.md` are T-W1 `semi-met`, T-W2
-`semi-met`, T-W3 `not met`, T-W4 `beat both`, and T-W5 `beat both`. The numbers
-and workload/size columns are unchanged by this restoration.
+`semi-met`, T-W3 `semi-met`, T-W4 `beat both`, and T-W5 `beat both`. The
+numbers and workload/size columns are current records under `BENCHMARKS.md`
+and `TIERS.md`; the restoration text above is historical provenance.

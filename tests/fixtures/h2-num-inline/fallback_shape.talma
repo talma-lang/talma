@@ -1,0 +1,26 @@
+; Different-shape helper keeps the generic call path byte-identical.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes text "12x9")
+(bytes sink "........")
+(bytes tmp "........")
+(bytes okMsg "fallback-shape ok\n")
+
+(defn scanOdd ((buf ptr) (pos i64) (val i64) (seen i64)) i64
+  (let b (iand (loadI8 (iadd buf pos)) 255)
+    (if (iand (icmpGe b 48) (icmpLe b 58))
+        (scanOdd buf (iadd pos 1) (iadd (imul val 10) (isub b 48)) (iadd seen 1))
+        (if (icmpEq seen 0)
+            -1
+            (let _ (storeI64 val (addrOf sink)) pos)))))
+
+(defn readOdd ((p ptr) (i i64)) i64
+  (let r (scanOdd p i 0 0)
+    (if (icmpLt r 0) -1 (loadI64 (addrOf sink)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let v (readOdd (addrOf text) 0)
+    (let _ (storeI64 v (addrOf tmp))
+      (let _ (write 1 (addrOf tmp) 8)
+        (let _ (write 1 (addrOf okMsg) 18)
+          (exit 0))))))

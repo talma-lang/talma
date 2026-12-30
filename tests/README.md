@@ -47,8 +47,10 @@ current compiler and runs these sections:
   all five workloads in addition to the vector, raw directory, and
   static-bytes marker checks, with positive and fire-on-fault arms for
   disallowed-function differences, a preamble change, non-`appNum`
-  differences, an unfused child, a missing one-pass bound guard, and a child
-  `appNum` that calls helpers.
+  differences, an unfused child, a missing one-pass bound guard, a child
+  `appNum` that calls helpers, and for the `h2-num-inline` transition a
+  missing inline range-check accumulator loop or a remaining `jNumGo` helper
+  call in `jRec`.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
@@ -131,7 +133,15 @@ current compiler and runs these sections:
   100000 arms; identical parent/child `layout` `talmaStrCopy` definite-lost
   status; and compiler fire-on-fault mutations for wrong digit width,
   missing negative guard, wrong store offset, wrong single-digit exit length,
-  and wrong zero digit; fixtures under `tests/fixtures/h2-digit-onepass/`).
+  and wrong zero digit; fixtures under `tests/fixtures/h2-digit-onepass/`), and
+  `h2-num-inline` (K49n call-site specialization of a shape-recognized
+  four-parameter tail-recursive decimal digit accumulator helper at literal
+  zero accumulator/count call sites: arbitrary helper and data names with one
+  inline loop in the caller and the helper definition unchanged, nonzero
+  argument call fallback, different-shape fallback, missing caller data-ref
+  fallback, byte-equal parent/child output, memcheck, and compiler
+  fire-on-fault mutations for digit offset, multiplier, range shape, and
+  data-ref eligibility; fixtures under `tests/fixtures/h2-num-inline/`).
   Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under

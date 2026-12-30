@@ -2,85 +2,92 @@
 
 ## Summary
 
-- Current profile input: branch `h2-digit-onepass` based on parent tag
-  `tier/h2-wordlit-length` at commit
-  `8a3c0506ffc1bbb30c01d210aa3491ae0405c515`. The child seed is
-  `current/frozen.clif`, 1,700,235 bytes, sha256
-  `ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d`; the
-  parent seed is 1,686,125 bytes, sha256
-  `194f0d0fde2762d050a1f8479990441cc8298e50239905a0ce448929d02fd23a`. The
-  deterministic two-run child Callgrind totals are 73,830,921 `Ir` at 100000,
-  301,549,755 `Ir` at 400000, and 1,224,424,986 `Ir` at 1600000. Parent totals
-  at the same normalized pathname are 85,620,928, 352,442,803, and
-  1,433,530,153 `Ir`. Child totals are strictly below parent at all three
-  sizes: -11,790,007 (-13.7700%), -50,893,048 (-14.4401%), and -209,105,167
-  (-14.5867%).
-- At size 1600000, child Callgrind attributes 38.856% of `Ir`
-  (475,771,268) to generation and 61.131% (748,506,919) to parse/filter, with
-  0.012% (146,799) other. Parent generation is 684,876,435 (47.7755%),
-  parse/filter is 748,506,919 (52.2142%), and other is 146,799 (0.0102%). The
-  change is confined to generation, where `appNum` drops from 529,676,418 to
-  320,571,251 `Ir` (-209,105,167, -39.4779%); `genGo`, `jRec`, `jNumGo`,
-  `jStrGo`, and `jArrayGo` are unchanged, and `digGo` and `revRange` remain in
-  the binary with 0 executed `Ir`. These are instruction counts under
-  Callgrind, not wall-clock phase attribution.
-- Child 1600000 symbol shares are `appNum` 26.18% (320,571,251), `jRec` 24.21%
-  (296,438,400), `jNumGo` 21.24% (260,068,505), `jStrGo` 13.20% (161,600,000),
-  `genGo` 12.68% (155,200,017), and `jArrayGo` 2.48% (30,400,014). `jExpect`
-  and `jb` have no executed rows (0 `Ir`). The same rows scale by record count
-  at 100000 and 400000; `appNum` is 18,477,424 at 100000 and 77,576,215 at
-  400000 against parent 30,267,431 and 128,469,263.
-- Mechanism: the existing shape-based K49a recognizer in
-  `current/lib/cmp/emit.talma` is unchanged. The fused `appNum` emitter keeps
-  the `n == 0` branch (`store.i8 48` at `p + at`, return `at + 1`) and adds a
-  bounded one-pass backwards decimal form for nonzero `0 <= n <= 99999999`
-  (1..8 digits). `k49aEmitBoundBlock` tests the unsigned bound with
-  `icmp ule n, 99999999`; `k49aEmitFastRoot` and the six `k49aEmitLenNode`
-  blocks determine the exact digit count `L` with a comparison tree against
-  `10`, `100`, `1000`, `10000`, `100000`, `1000000`, `10000000`; the eight
-  `k49aEmitBackLeaf` blocks write digits backwards through `k49aEmitBackDigits`
-  with `srem`/`sdiv` and `store.i8` at `dest+L-1` down to `dest+1`, then store
-  the leading quotient digit at `dest` and return `at + L`. Negative values
-  (unsigned bound fails, including `INT64_MIN`) and values `>= 100000000`
-  (9..19 digits, including `INT64_MAX`) fall back to the existing fused
-  two-pass digit/reverse path with its guarded single-digit exit. Stores cover
-  only `p + at` through `p + e - 1`; no store writes at or past `p + e`.
-  `digGo` and `revRange` definitions remain, and non-matching shapes keep the
-  generic path with byte-identical CLIF.
+- Current profile input: branch `h2-num-inline` based on parent tag
+  `tier/h2-digit-onepass` at commit
+  `d9e013fcac3e98ccfb87d388f949780c03f15abd`. The child seed is
+  `current/frozen.clif`, 1,733,982 bytes, sha256
+  `2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8`; the
+  parent seed is 1,700,235 bytes, sha256
+  `ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d`. The
+  deterministic two-run child Callgrind totals are 69,659,459 `Ir` at 100000,
+  284,863,932 `Ir` at 400000, and 1,157,681,736 `Ir` at 1600000. Parent totals
+  at the same normalized pathname are 73,830,912, 301,549,746, and
+  1,224,424,991 `Ir`. Child totals are strictly below parent at all three
+  sizes: -4,171,453 (-5.6500%), -16,685,814 (-5.5334%), and -66,743,255
+  (-5.4510%).
+- At size 1600000, child Callgrind attributes 41.096897% of `Ir`
+  (475,771,268) to generation and 58.890422% (681,763,664) to parse/filter,
+  with 0.012681% (146,804) other. Parent generation is 475,771,268 (38.856710%),
+  parse/filter is 748,506,919 (61.131300%), and other is 146,804 (0.011990%).
+  The change is confined to parse/filter, where `jRec` grows from 296,438,400
+  to 489,763,650 `Ir`, `jNumGo` drops from 260,068,505 to 0 executed `Ir` as
+  its four call sites are inlined into `jRec`, and `jStrGo` (161,600,000),
+  `jArrayGo` (30,400,014), `appNum` (320,571,251), and `genGo` (155,200,017)
+  are unchanged. Parse/filter falls by 66,743,255 (-8.9169%) to 681,763,664,
+  which is 6,040,470 below the recorded Rust parse/filter value 687,804,134.
+  These are instruction counts under Callgrind, not wall-clock phase
+  attribution.
+- Child 1600000 symbol shares are `jRec` 42.31% (489,763,650), `appNum` 27.69%
+  (320,571,251), `jStrGo` 13.96% (161,600,000), `genGo` 13.41% (155,200,017),
+  and `jArrayGo` 2.63% (30,400,014); `jNumGo` executes 0 `Ir`. The same rows
+  scale by record count at 100000 and 400000: child `jRec` is 29,335,234 at
+  100000 and 120,340,922 at 400000 against parent `jRec` 18,527,400 and
+  74,109,600; child `jNumGo` is 0 at both sizes against parent `jNumGo`
+  14,979,287 and 62,917,136.
+- Mechanism: K49n call-site specialization recognizes a direct four-parameter
+  tail-recursive decimal digit accumulator helper by shape: a masked byte load
+  at `p + i`, a range test for bytes in 48..57, a self tail call with
+  `(p, i + 1, acc * 10 + (byte - 48), count + 1)`, and a non-digit exit that
+  returns -1 when `count` is zero or stores `acc` to a non-external data
+  symbol and returns `i`. When both accumulator and count call arguments are
+  literal zero at a value-position (non-tail) call site and the enclosing
+  function already references the same store data symbol, the emitter writes
+  the loop inline at the call site; it lowers
+  the range test to `isub 48` plus unsigned `icmp ule 9`, uses `uload8`, carries
+  only `i` and `acc`, compares `i` against the entry `i` for the zero-digit
+  exit, and stores `acc` through the enclosing data-ref index. The zero-digit
+  check is equivalent for terminating executions because `i` advances once per
+  digit like `count` and can wrap back to its entry value only after 2^64 byte
+  loads. Non-matching helpers, non-zero call arguments, external data symbols,
+  call sites whose enclosing function lacks the store data reference, and
+  non-call contexts keep the generic call path byte-identical; the helper
+  definition itself stays unchanged. No function, file, or symbol name is
+  consulted; arbitrary helper and data names with the pattern specialize.
+  `json_filter` CLIF differs from parent only in `jRec`; `jNumGo` remains
+  defined and executes 0 `Ir`, and the other four workload CLIF files are
+  byte-identical to parent.
 - Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` with sha256
-  `ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d`; A is
+  `2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8`; A is
   emitted by the parent compiler built from the parent seed using the child
   source and child include roots, and B/C by the child compiler built from A.
-  All five workload CLIF files differ from parent only in `appNum`, keeping
-  `json_filter` 7/7 `; tw3-static-app` and 7/7 `; tw3-static-expect` markers and
-  the range-check lowering in `jNumGo` and `jHex4`.
-- The `h2-digit-onepass` compiler and workload records in `BENCHMARKS.md`
-  pass: the seven deterministic compiler engine rows have delta 0 `Ir`
-  (within the +0.10% allowance) with equal parent/child output hashes and
-  controlled-input output equal to the child seed. The recorded quiet-host
-  workload session records T-W1 `semi-met` (0.140664 s, 1.04x C-O2, 0.64x
-  Rust), T-W2 `semi-met` (0.013111 s, 1.30x C-O2, 0.98x Rust), T-W3
-  `semi-met` (0.052162 s, 0.73x C-O2, 1.02x Rust), and T-W4/T-W5 `beat both`.
-  The immediate-parent `json_filter` 1600000 child median 0.052162 s is below
-  parent 0.057794 s (-9.74%). Guard-page, edge/canary, positive one-pass,
-  fallback, ten `tw3` provenance, fixed-probe, strict memcheck, and five
-  mutation arms pass; the pre-existing `layout` `talmaStrCopy` definite-lost
-  block remains 27 bytes in 1 block on both parent and child.
+  `json_filter` keeps 7/7 `; tw3-static-app` and 7/7 `; tw3-static-expect`
+  markers and the range-check lowering in `jNumGo` and `jHex4`.
+- The `h2-num-inline` compiler and workload records in `BENCHMARKS.md`
+  pass: the seven deterministic compiler engine rows are within the +0.10%
+  allowance (controlled-input self-compile +198,023 `Ir`, +0.0050%) with equal
+  parent/child output hashes and controlled-input output equal to the child
+  seed. The recorded quiet-host workload session records T-W1 `semi-met`
+  (0.096428 s, 1.05x C-O2, 0.48x Rust), T-W2 `semi-met` (0.009972 s, 1.04x
+  C-O2, 0.89x Rust), T-W3 `semi-met` (0.051255 s, 0.72x C-O2, 1.02x Rust), and
+  T-W4/T-W5 `beat both`. The immediate-parent `json_filter` 1600000 child
+  median 0.051255 s is below parent 0.051867 s (-1.18%). Positive arbitrary-name
+  specialization, nonzero-argument fallback, different-shape fallback,
+  missing-data-reference fallback, memcheck, and four fire-on-fault arms pass.
 - Falsifier: any output-parity mismatch, unreadable or incomplete Callgrind
   annotation, missing `PROGRAM TOTALS`, nonzero Callgrind or annotation exit,
   seed or tag identity mismatch, or recorded share not derived from the fresh
-  annotation falsifies the current profile claim. The one-pass claim is refuted
-  if two-run repeats differ, total `Ir` does not decrease at 1600000, the
-  recorded `appNum`/`jRec`/`jNumGo`/`jStrGo`/`genGo`/`jArrayGo` values do not
-  match, any edge/negative/`INT64_MIN`/`INT64_MAX`/8-9-digit boundary output
-  differs from parent, any canary byte changes, any guard-page boundary write
-  faults, fixed point fails, any compiler engine row exceeds +0.10%, the
-  recorded immediate-parent `json_filter` median is not strictly below parent,
-  or a CLIF difference falls outside `appNum`. The measurement is Callgrind
-  guest `Ir` at one normalized pathname, not wall time, cycles, cache, or
-  branch prediction.
-- Historical records: the previous `h2-wordlit-length` profile from parent tag
-  `tier/h2-digit-fuse` with seed
+  annotation falsifies the current profile claim. The inline mechanism claim
+  is refuted if two-run repeats differ, total `Ir` does not decrease at
+  1600000, parse/filter exceeds 687,804,134, any recorded symbol row differs,
+  any positive/fallback fixture output differs from parent, non-matching or
+  non-zero-argument call sites lose their generic call, fixed point fails, any
+  compiler engine row exceeds +0.10%, or a CLIF difference falls outside
+  `jRec`. The measurement is Callgrind guest `Ir` at one normalized pathname,
+  not wall time, cycles, cache, or branch prediction.
+- Historical records: the `h2-digit-onepass` profile from parent tag
+  `tier/h2-wordlit-length` with seed
+  `ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d`, the
+  `h2-wordlit-length` profile from parent tag `tier/h2-digit-fuse` with seed
   `194f0d0fde2762d050a1f8479990441cc8298e50239905a0ce448929d02fd23a`, the
   `h2-digit-fuse` profile from parent tag `tier/range-check-ule` with seed
   `bebfb0515aba83771dfdf1c02ae0b8d0d435f427df50b6e6ffb8ab97b3dad3aa`, the
@@ -105,7 +112,163 @@
   for the rejected attempts were not retained; the no-effect statement rests
   on the implementer disclosure and is not independently verified.
 
-## Current Callgrind profile (h2-digit-onepass, seed ab1d...)
+## Current Callgrind profile (h2-num-inline, seed 2afa...)
+
+### Input revision, seed, and host conditions
+
+- Input branch: `h2-num-inline`, based on parent tag `tier/h2-digit-onepass`
+  at commit `d9e013fcac3e98ccfb87d388f949780c03f15abd`.
+- Child seed: `current/frozen.clif`, 1,733,982 bytes, sha256
+  `2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8`. Parent
+  seed: 1,700,235 bytes, sha256
+  `ab1ddbcc9a816b01d4645d840100fc7be93c2d1aba1db4f21a4832a800067b8d`.
+- Host `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core
+  Processor, 32 cores, Solus 4.9 Serenity, `valgrind-3.28.1`,
+  `callgrind_annotate-3.28.1`, Python 3.14.11. Session date 2026-12-30
+  (+01:00). No wall-time claim is made from this profile run.
+- Caps: compiler builds use `RLIMIT_AS=4000000000` bytes and a 60 s wall cap;
+  deterministic Callgrind runs use `RLIMIT_AS=32000000000` bytes
+  (`ulimit -v 31250000`), a 120 s wall cap, and no CPU cap. Parent and child
+  binaries were copied one at a time to the same normalized pathname
+  `/tmp/h2-parser-1798622163-68/profile/norm/json_filter` and run with identical
+  environment and argv.
+- Scratch directory `/tmp/h2-parser-1798622163-68`; raw Callgrind outputs and
+  threshold-100 annotations were written under that scratch path and were
+  removed after the run.
+
+### Build commands and binary identities
+
+```sh
+ASM=assembler/target/release/talma_assembler
+P=/tmp/h2-parser-1798622163-68/parent
+S=/tmp/h2-parser-1798622163-68
+(ulimit -v 3906250; timeout 60 "$ASM" "$P/current/frozen.clif" "$S/pc.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/parent_compiler" "$S/pc.o")
+(ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif "$S/cc.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/child_compiler" "$S/cc.o")
+(ulimit -v 3906250; timeout 60 "$S/parent_compiler" -I "$P/stdlib/lib" "$P/benchmarks/workloads/json_filter/json_filter.talma" > "$S/parent_jf.clif")
+(ulimit -v 3906250; timeout 60 "$S/child_compiler" -I stdlib/lib benchmarks/workloads/json_filter/json_filter.talma > "$S/child_jf.clif")
+(ulimit -v 3906250; timeout 60 "$ASM" "$S/parent_jf.clif" "$S/parent_jf.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/parent_jf" "$S/parent_jf.o")
+(ulimit -v 3906250; timeout 60 "$ASM" "$S/child_jf.clif" "$S/child_jf.o")
+(ulimit -v 3906250; timeout 60 cc -o "$S/child_jf" "$S/child_jf.o")
+```
+
+| artifact | bytes | sha256 |
+|---|---:|---|
+| parent compiler | 494152 | `40bb8211295f495f0e9979acb88786a83f9f2fbd094879e3e0f8be60c996ac49` |
+| child compiler | 503320 | `11c2ab664c0c3fd358520e2268068cf473258f504af1b5061ee9a616aa7ab9b1` |
+| parent `json_filter.clif` | 66285 | `8d756421d5b56ae716f930577e3739b6d81a15b1cd68bc4f8a78fe8df3f37a60` |
+| child `json_filter.clif` | 68782 | `ae6a6226fd4e47b4880abc8de34c2548bc39671cce4949914369f2695fdc256a` |
+| parent `json_filter` binary | 28696 | `de7c26ac1d0f04042a6a3303663e3696eba6cfcb7762e085c709751d0d7539db` |
+| child `json_filter` binary | 28696 | `afde9ce8b65bf9a77ed84d3b26516c7e867dc4d970fe2b75b596612a0ba2f210` |
+
+### Output parity
+
+Parent and child stdout hashes are equal at every size: 100000
+`e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8`, 400000
+`d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77`, and
+1600000 `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e`.
+Every Callgrind run stdout compared byte-for-byte with that size's native
+output (`cmp` exit 0). The passing five-workload workload record compared
+Talma-parent, Talma, C-O0, C-O2, and Rust byte-for-byte with `cmp` at all three
+sizes.
+
+### Callgrind runs, exit codes, and totals
+
+Each repeat used one normalized executable pathname, two repeats per side and
+size, and `callgrind_annotate --threshold=100`. All Callgrind and annotation
+exit codes were 0 and all annotations contained `PROGRAM TOTALS`; two repeats
+gave identical totals and identical output bytes.
+
+| records | parent total `Ir` | child total `Ir` | delta `Ir` | delta % | parent output sha256 | child output sha256 |
+|---:|---:|---:|---:|---:|---|---|
+| 100000 | 73830912 | 69659459 | -4171453 | -5.6500% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| 400000 | 301549746 | 284863932 | -16685814 | -5.5334% | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| 1600000 | 1224424991 | 1157681736 | -66743255 | -5.4510% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+
+### Binary-symbol rows at size 1600000
+
+| symbol | parent `Ir` | child `Ir` | delta `Ir` |
+|---|---:|---:|---:|
+| `jRec` | 296438400 | 489763650 | 193325250 |
+| `jNumGo` | 260068505 | 0 | -260068505 |
+| `jStrGo` | 161600000 | 161600000 | 0 |
+| `jArrayGo` | 30400014 | 30400014 | 0 |
+| `appNum` | 320571251 | 320571251 | 0 |
+| `genGo` | 155200017 | 155200017 | 0 |
+| `argGo` | 114 | 114 | 0 |
+| `main` | 79 | 79 | 0 |
+| `std args argInto` | 68 | 68 | 0 |
+| `std args argsCopyGo` | 50 | 50 | 0 |
+| `parseSize` | 18 | 18 | 0 |
+| `jExpect`, `jb`, `digGo`, `revRange` | 0 | 0 | 0 |
+
+`jNumGo` is retained as a definition and has no executed annotation row because
+its four `jRec` call sites were inlined; the helper definition itself is
+byte-identical between parent and child. No new helper symbol was introduced.
+At 100000 and 400000 the child `jRec` rows are 29,335,234 and 120,340,922
+`Ir`, `jNumGo` is 0, and all other listed rows match parent and scale with
+record count.
+
+### Generation and parse-filter grouping
+
+At size 1600000, parent generation is 475,771,268 `Ir` (38.856710%), parent
+parse/filter is 748,506,919 `Ir` (61.131300%), and parent other is 146,804
+(0.011990%). Child generation is unchanged at 475,771,268 `Ir` (41.096897%),
+child parse/filter is 681,763,664 `Ir` (58.890422%), and child other is 146,804
+(0.012681%). The grouping change is entirely parse/filter: `jRec` increases by
+193,325,250 and `jNumGo` drops by 260,068,505, a net parse/filter decrease of
+66,743,255 `Ir`; generation and the other symbol rows are unchanged. Child
+parse/filter is 6,040,470 below the recorded Rust parse/filter value
+687,804,134. This grouping is an instruction attribution under Callgrind, not a
+wall-clock phase measurement.
+
+### Mechanism, applicability, and fallback
+
+K49n is a call-site specialization for a direct four-parameter tail-recursive
+decimal digit accumulator helper. The recognized language-level shape is
+`(defn <name> ((p ptr) (i i64) (acc i64) (count i64)) i64)` with body
+`(let b (iand (loadI8 (iadd p i)) 255) (if (iand (icmpGe b 48) (icmpLe b 57))
+(<name> p (iadd i 1) (iadd (imul acc 10) (isub b 48)) (iadd count 1)) (if
+(icmpEq count 0) -1 (let _ (storeI64 acc (addrOf <non-external-data>)) i))))`
+with distinct binders, either operand order for commutative `iadd`/`imul`,
+and exact decimal constants 48, 57, 10, and 1. The applicability condition at
+a value-position (non-tail) call site is four arguments with literal zero for
+both `acc` and `count`, the callee matching the shape, the store target being
+a non-external data symbol, and the enclosing function already referencing
+that data symbol in its own data-ref set; tail calls, non-matching shapes,
+non-zero arguments, external data, missing caller data references, and
+non-call contexts keep the generic call path. The
+transformation emits the loop inline with local blocks and vids, lowers the
+range test to `isub 48` plus unsigned `icmp ule 9`, uses `uload8`, carries only
+`i` and `acc`, and compares `i` with the entry `i` for the zero-digit exit
+instead of updating a count. That comparison is equivalent for terminating
+executions because `count` starts at zero and both `i` and `count` increase by
+one per digit; `i` can return to its entry value only after 2^64 byte loads,
+which cannot complete before faulting in a 64-bit address space. The
+non-digit branch stores `acc` to the same data symbol through the enclosing
+data-ref index and returns the current `i`; the zero-digit branch returns -1
+without a store. The mechanism is not tied to `json_filter`: it consults no
+function, file, or symbol name, and arbitrary helper and data names matching
+the shape specialize at literal-zero call sites. The helper definition stays
+defined for fallback calls; non-matching shapes, non-zero arguments, external
+data, missing caller data references, and non-call contexts keep the generic
+path byte-identical. The falsifier is any output parity mismatch, any CLIF
+difference outside `jRec`, a fixed-point failure, an engine row above +0.10%,
+or a recorded target miss.
+
+### Instrument limits
+
+Callgrind measures guest `Ir` including process startup and instrumentation
+overhead, not wall time, cycles, cache behavior, branch prediction, or
+production instruction count. Each workload executable was copied to one
+normalized pathname before its runs; these totals do not compare different
+pathnames. Memcheck and native parity cover the executed inputs and fixtures
+only. The quiet-host workload record is a separate measurement under
+`BENCHMARKS.md`; no timing threshold or CI timing assertion is added.
+
+## Historical Callgrind profile (h2-digit-onepass, seed ab1d...)
 
 ### Input revision, seed, and host conditions
 
