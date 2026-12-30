@@ -1,0 +1,4 @@
+; Duplicate empty extern name must still reject through fnKnown.
+(extern "" ((x i64)) i64)
+(extern "" ((x i64)) i64)
+(defn main () i32 0)

@@ -1648,7 +1648,7 @@
       ; closure-pointer vid (R-a). For a non-recursive
       ; (fn ...) source the values are 0/0 — both consumers
       ; check the sentinel and skip seeding when 0.
-      (let fns2 (listPush fns
+      (let fns2 (fnTableAdd fns
                   (fnEntry lnp lnl
                             (fnSig params ret (ccTail))
                             0))

@@ -1,0 +1,4 @@
+; Duplicate extern name must still reject through fnKnown.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn main () i32 0)

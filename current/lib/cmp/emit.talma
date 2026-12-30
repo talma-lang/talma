@@ -5844,12 +5844,13 @@
 
 
 (defn emitProgram ((cw i64) (unit i64) (vt i64)) i64
+  (let fns (fnTableEntries (programFns unit))
   (let cw1 (emitDataDirectives cw (programData unit) 0 (listLen (programData unit)))
-    (let cw2 (emitExtfnDirectives cw1 (programFns unit) 0 (listLen (programFns unit)))
+    (let cw2 (emitExtfnDirectives cw1 fns 0 (listLen fns))
     (let anyDir (ior (icmpGt (listLen (programData unit)) 0)
-                      (anyExternFn (programFns unit) 0 (listLen (programFns unit))))
+                      (anyExternFn fns 0 (listLen fns)))
     (let cw3 (if (icmpEq anyDir 1) (cwByte cw2 10) cw2)
-      (emitDefns cw3 unit (programDefns unit) 0 (listLen (programDefns unit)) vt))))))
+      (emitDefns cw3 unit (programDefns unit) 0 (listLen (programDefns unit)) vt)))))))
 
 
 (defn anyExternFn ((tbl i64) (i i64) (n i64)) i64

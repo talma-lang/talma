@@ -1,6 +1,6 @@
 (use "cmp/base")
 (use "cmp/bytes")
-(export CallConv CoreType DataEntry DefnEntry FnEntry FnSig Program Surface Term Token Type caseBody caseCell caseTag dataFind dataKnown emitFieldBase emitLayout fnFind fnKnown fnSigToFnType freeVtEntries layoutA4 pNl pNp pTy param prependClosureParam readFieldBase sCol sLine sTag tEnvExtend tEnvFind tEq tIsNoreturn tLong tagOf tyIsDropTracked typeHasImmediateVariant typeToEmitTag vEntry veArity veFields veTag veTnl veTnp veVnl veVnp vtFind vtFindByTag vtFindParent vtTypeTag)
+(export CallConv CoreType DataEntry DefnEntry FnEntry FnSig Program Surface Term Token Type caseBody caseCell caseTag dataFind dataKnown emitFieldBase emitLayout fnFind fnKnown fnSigToFnType fnTableAdd fnTableEntries fnTableNew freeVtEntries layoutA4 pNl pNp pTy param prependClosureParam readFieldBase sCol sLine sTag tEnvExtend tEnvFind tEq tIsNoreturn tLong tagOf tyIsDropTracked typeHasImmediateVariant typeToEmitTag vEntry veArity veFields veTag veTnl veTnp veVnl veVnp vtFind vtFindByTag vtFindParent vtTypeTag)
 (extern "malloc"  ((size i64))                  ptr)
 (extern "free"    ((p ptr))                    ptr)
 
@@ -460,27 +460,131 @@
 
 
 ; --- Function-table / data-table lookups ---------------------------------
+;
+; Function table handle: raw 2-tuple (entries idx). `entries` is the
+; insertion-order list of FnEntry pointers (unchanged emit order); `idx`
+; is a list of integer positions into `entries` sorted ascending by entry
+; name slice (unsigned byte compare, shorter prefix first). Equal name ties
+; stay in original entry-index order so a duplicate lookup returns the
+; lowest original index. Lookup is a lower-bound binary search over idx:
+; O(log n) comparisons per lookup, O(n^2) pointer shifts and O(n log n)
+; comparisons to build n entries. Lookup allocates nothing and never
+; mutates the table. The handle tuple, final entries list, and final idx
+; list are process-lifetime compiler state (F049/F070, like the old
+; function list); listGrow frees each superseded idx backing block.
+; Empty names compare without loading either pointer: len 0 sorts before
+; any non-empty slice and equals only another len-0 slice.
+
+(defn fnTableNew () i64
+  (tuple (listNew 16) (listNew 16)))
+
+
+(defn fnTableEntries ((tbl i64)) i64
+  (getField tbl 0))
+
+
+; Compare (ap,al) and (bp,bl) as unsigned byte slices; shorter prefix
+; first; equal only for equal length and equal bytes. Length-0 slices
+; never load a pointer.
+(defn fnNameCmp ((ap i64) (al i64) (bp i64) (bl i64)) i64
+  (if (icmpEq al 0)
+      (if (icmpEq bl 0) 0 (isub 0 1))
+      (if (icmpEq bl 0)
+          1
+          (let n (if (icmpLt al bl) al bl)
+            (fnNameCmpGo ap al bp bl 0 n)))))
+
+
+(defn fnNameCmpGo ((ap i64) (al i64) (bp i64) (bl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      (if (icmpEq al bl) 0 (if (icmpLt al bl) (isub 0 1) 1))
+      (let ca (iand (loadI8 (iadd ap i)) 255)
+        (let cb (iand (loadI8 (iadd bp i)) 255)
+          (if (icmpLt ca cb)
+              (isub 0 1)
+              (if (icmpGt ca cb)
+                  1
+                  (fnNameCmpGo ap al bp bl (iadd i 1) n)))))))
+
+
+; Upper-bound position in idx: after every existing key <= (np,nl).
+(defn fnTableUpperBound ((tbl i64) (np i64) (nl i64)) i64
+  (let entries (getField tbl 0)
+    (let idx (getField tbl 1)
+      (fnTableUpperBoundGo entries idx np nl 0 (listLen idx)))))
+
+
+(defn fnTableUpperBoundGo ((entries i64) (idx i64) (np i64) (nl i64) (lo i64) (hi i64)) i64
+  (if (icmpGe lo hi)
+      lo
+      (let mid (idiv (iadd lo hi) 2)
+        (let pos (listGet idx mid)
+          (let e (listGet entries pos)
+            (let c (fnNameCmp (fnEntryNp e) (fnEntryNl e) np nl)
+              (if (icmpLe c 0)
+                  (fnTableUpperBoundGo entries idx np nl (iadd mid 1) hi)
+                  (fnTableUpperBoundGo entries idx np nl lo mid))))))))
+
+
+; Shift idx entries [insertAt, n) right by one slot in backing base.
+(defn fnTableShiftGo ((insertAt i64) (i i64) (base i64)) i64
+  (if (icmpLt i insertAt)
+      0
+      (let v (loadI64 (iadd base (imul i 8)))
+        (let _ (storeI64 v (iadd base (imul (iadd i 1) 8)))
+          (fnTableShiftGo insertAt (isub i 1) base)))))
+
+
+; Append entry to entries and insert its position into idx at the
+; upper-bound position (after equal keys). idx grows through listPush (which
+; calls listGrow and frees the superseded backing), then an explicit shift
+; moves [at, n) right by one slot. Returns the table handle. Both lists
+; mutate in place; the handle tuple is unchanged.
+(defn fnTableAdd ((tbl i64) (entry i64)) i64
+  (let entries (getField tbl 0)
+    (let idx (getField tbl 1)
+      (let pos (listLen entries)
+        (let at (fnTableUpperBound tbl (fnEntryNp entry) (fnEntryNl entry))
+          (let _ (listPush entries entry)
+            (let n (listLen idx)
+              (let _ (listPush idx pos)
+                (let _ (fnTableShiftGo at (isub n 1) (listData idx))
+                  (let _ (storeI64 pos (iadd (listData idx) (imul at 8)))
+                    tbl))))))))))
+
+
+; Lower-bound binary search in idx: first position whose entry name is
+; not less than (ptr,len). Returns lo in [0, n].
+(defn fnFindGo ((entries i64) (idx i64) (ptr i64) (len i64) (lo i64) (hi i64)) i64
+  (if (icmpGe lo hi)
+      lo
+      (let mid (idiv (iadd lo hi) 2)
+        (let pos (listGet idx mid)
+          (let e (listGet entries pos)
+            (let c (fnNameCmp (fnEntryNp e) (fnEntryNl e) ptr len)
+              (if (icmpLt c 0)
+                  (fnFindGo entries idx ptr len (iadd mid 1) hi)
+                  (fnFindGo entries idx ptr len lo mid))))))))
+
 
 ; Find an fn-table entry by (ptr,len). Returns the entry, or 0 if absent.
+; Allocates nothing and does not mutate the table; the query pointer is
+; never retained. A zero-length query never loads ptr or an empty stored
+; name.
 (defn fnFind ((tbl i64) (ptr i64) (len i64)) i64
-  (fnFindGo tbl ptr len 0 (listLen tbl)))
-
-
-(defn fnFindGo ((tbl i64) (ptr i64) (len i64) (i i64) (n i64)) i64
-  (if (icmpEq i n)
-      0
-      (let e (loadI64 (iadd (loadI64 (iadd tbl 16)) (imul i 8)))
-        (let enp (loadI64 e)
-          (let enl (loadI64 (iadd e 8))
-            (if (if (icmpEq len enl)
-                    (if (icmpEq len 0)
-                        1
-                        (if (icmpEq (loadI8 ptr) (loadI8 enp))
-                            (sliceEq ptr len enp enl)
-                            0))
-                    0)
-                e
-                (fnFindGo tbl ptr len (iadd i 1) n)))))))
+  (let entries (getField tbl 0)
+    (let idx (getField tbl 1)
+      (let n (listLen idx)
+        (let lo (fnFindGo entries idx ptr len 0 n)
+          (if (icmpGe lo n)
+              0
+              (let pos (listGet idx lo)
+                (let e (listGet entries pos)
+                  (if (icmpEq (fnNameCmp (fnEntryNp e) (fnEntryNl e) ptr len) 0)
+                      (if (icmpEq (sliceEq ptr len (fnEntryNp e) (fnEntryNl e)) 1)
+                          e
+                          0)
+                      0)))))))))
 
 
 ; True iff a function with that name is already in the table.
