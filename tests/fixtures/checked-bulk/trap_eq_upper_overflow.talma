@@ -1,0 +1,6 @@
+(use "std/buffer")
+(defn main () i32
+  (let a (mkBuffer (isub (isub 0 9223372036854775807) 1) 0 0)
+    (let b (mkBuffer 0 0 0)
+      (let _ (bufRangeEq a 1 b 0 0)
+        0))))

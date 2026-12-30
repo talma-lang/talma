@@ -1,0 +1,6 @@
+(use "std/buffer")
+(bytes src "ABCDEFGH")
+(defn main () i32
+  (let d (bufAppendBytes (bufNew 16) (addrOf src) 8)
+    (let _ (bufSetRangeFrom d 1 d 0 4)
+      0)))

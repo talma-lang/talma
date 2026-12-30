@@ -1281,6 +1281,373 @@ def suite_borrow_rc() -> None:
         fault(tag)
 
 
+
+# ---------------------------------------------------------------------------
+# checked-bulk: overflow-safe checked bulk/range Buffer APIs
+# ---------------------------------------------------------------------------
+
+
+def _clif_fn_map(body: str) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for match in re.finditer(r"(?m)^\s*(fn\d+)\s*=\s*%([^\s]+)\s+sig", body):
+        mapping[match.group(1)] = match.group(2)
+    return mapping
+
+
+def _clif_block_graph(body: str) -> dict[str, list[str]]:
+    blocks: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in body.splitlines():
+        if line.startswith("function "):
+            continue
+        match = re.match(r"^([A-Za-z0-9_.]+)(?:\(.*\))?:\s*$", line)
+        if match:
+            current = match.group(1)
+            blocks[current] = []
+            continue
+        if current is not None:
+            stripped = line.strip()
+            if stripped and stripped != "}":
+                blocks[current].append(stripped)
+    return blocks
+
+
+def _clif_call_targets(lines: list[str], fnmap: dict[str, str]) -> list[str]:
+    targets: list[str] = []
+    for line in lines:
+        for match in re.finditer(r"(?:^|\s)(?:v\d+\s*=\s*)?call\s+(fn\d+)\(", line):
+            target = fnmap.get(match.group(1))
+            if target is not None:
+                targets.append(target)
+    return targets
+
+
+def _clif_successors(lines: list[str]) -> list[str]:
+    successors: list[str] = []
+    for line in lines:
+        match = re.search(r"brif\s+[^,\s]+,\s*([A-Za-z0-9_.]+),\s*([A-Za-z0-9_.]+)", line)
+        if match:
+            successors.extend([match.group(1), match.group(2)])
+            continue
+        match = re.search(r"jump\s+([A-Za-z0-9_.]+)", line)
+        if match:
+            successors.append(match.group(1))
+    return successors
+
+
+def _clif_brif_successors(lines: list[str]) -> tuple[str, str] | None:
+    for line in lines:
+        match = re.search(r"brif\s+[^,\s]+,\s*([A-Za-z0-9_.]+),\s*([A-Za-z0-9_.]+)", line)
+        if match:
+            return match.group(1), match.group(2)
+    return None
+
+
+def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.endswith(f"$${suffix}")
+    ]
+    if len(candidates) != 1:
+        return f"expected one {suffix} function, found {len(candidates)}"
+    body = candidates[0]
+    fnmap = _clif_fn_map(body)
+    blocks = _clif_block_graph(body)
+    if not blocks:
+        return f"{suffix}: no CLIF blocks"
+    bulk_symbol = "memcpy" if suffix == "bufSetRangeFrom" else "memcmp"
+    bulk_blocks = [
+        name for name, lines in blocks.items()
+        if any(target.endswith(f"$${bulk_symbol}") or target == bulk_symbol
+               for target in _clif_call_targets(lines, fnmap))
+    ]
+    if len(bulk_blocks) != 1:
+        return f"{suffix}: expected one {bulk_symbol} call block, found {len(bulk_blocks)}"
+    bulk = bulk_blocks[0]
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    guard_continue: dict[str, str] = {}
+    for name, lines in blocks.items():
+        succ = _clif_brif_successors(lines)
+        if succ is None:
+            continue
+        left, right = succ
+        if left in exit_blocks and right not in exit_blocks:
+            guard_continue[name] = right
+        elif right in exit_blocks and left not in exit_blocks:
+            guard_continue[name] = left
+    # Parameter name for n is the fifth parameter of the checked function.
+    params_match = re.search(r"(?m)^(block0)\(([^)]*)\):", body)
+    if params_match is None:
+        return f"{suffix}: missing entry block parameters"
+    params = [item.split(":", 1)[0].strip() for item in params_match.group(2).split(",")]
+    if len(params) != 5:
+        return f"{suffix}: expected five parameters, got {len(params)}"
+    nvar = params[4]
+    return_only: set[str] = set()
+    for name, lines in blocks.items():
+        text_block = "\n".join(lines)
+        if (re.search(r"(?m)^return\b", text_block) is not None
+                and "brif " not in text_block and "jump " not in text_block
+                and not any(bulk_symbol in target for target in _clif_call_targets(lines, fnmap))):
+            return_only.add(name)
+    zero_blocks: set[str] = set()
+    for name, lines in blocks.items():
+        text_block = "\n".join(lines)
+        succ = _clif_brif_successors(lines)
+        if succ is not None and (succ[0] in return_only or succ[1] in return_only):
+            icmp_line = re.search(rf"icmp eq\s+{re.escape(nvar)}\b|icmp eq\s+\S+,\s*{re.escape(nvar)}\b", text_block)
+            if icmp_line is not None and re.search(r"iconst\.i64\s+0\b", text_block) is not None:
+                zero_blocks.add(name)
+
+    def successors(name: str) -> list[str]:
+        if name in bulk:
+            return []
+        return _clif_successors(blocks[name])
+
+    paths: list[list[str]] = []
+
+    def walk(name: str, path: list[str], seen: set[str]) -> None:
+        if name == bulk:
+            paths.append(path + [name])
+            return
+        if name in seen:
+            return
+        next_seen = seen | {name}
+        for succ in successors(name):
+            if succ in blocks:
+                walk(succ, path + [name], next_seen)
+
+    entry = next(iter(blocks))
+    walk(entry, [], set())
+    if not paths:
+        return f"{suffix}: no path from entry to {bulk_symbol} call block"
+    for path in paths:
+        guard_count = sum(1 for name in path[:-1] if name in guard_continue)
+        if guard_count < min_guards:
+            return f"{suffix}: path {path} has {guard_count} guard brifs, expected {min_guards}"
+        if not any(name in zero_blocks for name in path[:-1]):
+            return f"{suffix}: path {path} has no zero-length return branch before bulk"
+    return None
+
+
+def object_has_relocation(obj: Path, symbols: tuple[str, ...], label: str) -> None:
+    proc = run_command(["objdump", "-r", str(obj)])
+    require(proc.returncode == 0, f"{label}: objdump -r failed")
+    text = proc.stdout.decode("utf-8", "replace")
+    for symbol in symbols:
+        require(
+            re.search(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}(?![A-Za-z0-9_])", text) is not None,
+            f"{label}: relocation for {symbol} missing",
+        )
+
+
+def suite_checked_bulk() -> None:
+    # Positive behavior and canaries.
+    expect_run("checked-bulk/positive_set.talma", "checked-bulk-positive-set")
+    expect_run("checked-bulk/positive_eq.talma", "checked-bulk-positive-eq")
+
+    # All trap fixtures must exit 136.
+    trap_names = sorted(path.stem for path in (FIX / "checked-bulk").glob("trap_*.talma"))
+    require(len(trap_names) == 25, f"checked-bulk: expected 25 trap fixtures, got {len(trap_names)}")
+    for name in trap_names:
+        expect_run(f"checked-bulk/{name}.talma", f"checked-bulk-{name}", rc=136)
+
+    # Repeat compile identity: positive fixture and safe json_filter CLIF.
+    clif_a, _ = compile_fixture("checked-bulk/positive_set.talma", "checked-bulk-det-a", link=False)
+    clif_b, _ = compile_fixture("checked-bulk/positive_set.talma", "checked-bulk-det-b", link=False)
+    require(clif_a.read_bytes() == clif_b.read_bytes(), "checked-bulk: positive_set two compiles differ")
+    safe_workload = ROOT / "benchmarks" / "workloads" / "json_filter" / "safe" / "json_filter.talma"
+    safe_a, _ = compile_source(safe_workload, "checked-bulk-safe-a", link=False)
+    safe_b, _ = compile_source(safe_workload, "checked-bulk-safe-b", link=False)
+    require(safe_a.read_bytes() == safe_b.read_bytes(), "checked-bulk: safe json_filter two compiles differ")
+    positive("checked-bulk-repeat-compile")
+
+    # Guard-before-bulk CLIF block graph and object relocations.
+    set_clif, set_obj = compile_fixture("checked-bulk/positive_set.talma", "checked-bulk-guard-set", link=False)
+    eq_clif, eq_obj = compile_fixture("checked-bulk/positive_eq.talma", "checked-bulk-guard-eq", link=False)
+    assert set_obj is not None and eq_obj is not None
+    set_text = set_clif.read_text(encoding="utf-8")
+    eq_text = eq_clif.read_text(encoding="utf-8")
+    err = guard_before_bulk_violation(set_text, "bufSetRangeFrom", 4)
+    require(err is None, f"checked-bulk guard graph: {err}")
+    err = guard_before_bulk_violation(eq_text, "bufRangeEq", 3)
+    require(err is None, f"checked-bulk guard graph: {err}")
+    positive("checked-bulk-guard-before-bulk-clif")
+    object_has_relocation(set_obj, ("memcpy", "exit"), "checked-bulk-set-reloc")
+    object_has_relocation(eq_obj, ("memcmp", "exit"), "checked-bulk-eq-reloc")
+    positive("checked-bulk-object-relocations")
+
+    # Guard mutation arms: weaken each category and require the trap fixture
+    # to stop exiting 136 (or fail to compile).
+    buffer_mutations = [
+        ("checked-bulk-set-neg", "checked-bulk/trap_set_dpos_neg.talma",
+         "(if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))",
+         "(if (icmpLt n 0)"),
+        ("checked-bulk-eq-neg", "checked-bulk/trap_eq_apos_neg.talma",
+         "(if (ior (icmpLt apos 0) (ior (icmpLt bpos 0) (icmpLt n 0)))",
+         "(if (icmpLt n 0)"),
+        ("checked-bulk-set-upper", "checked-bulk/trap_set_upper_overflow.talma",
+         "(if (ior (icmpGt dpos (mkBufferLen dst)) (icmpGt spos (mkBufferLen src)))",
+         "(if (icmpGt spos (mkBufferLen src))"),
+        ("checked-bulk-eq-upper", "checked-bulk/trap_eq_upper_overflow.talma",
+         "(if (ior (icmpGt apos (mkBufferLen a)) (icmpGt bpos (mkBufferLen b)))",
+         "(if (icmpGt bpos (mkBufferLen b))"),
+        ("checked-bulk-set-dst-len", "checked-bulk/trap_set_dst_len.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))\n"
+         "                   (icmpGt n (isub (mkBufferLen src) spos)))",
+         "          (if (icmpGt n (isub (mkBufferLen src) spos))"),
+        ("checked-bulk-set-src-len", "checked-bulk/trap_set_src_len.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))\n"
+         "                   (icmpGt n (isub (mkBufferLen src) spos)))",
+         "          (if (icmpGt n (isub (mkBufferLen dst) dpos))"),
+        ("checked-bulk-eq-a-len", "checked-bulk/trap_eq_a_len.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen a) apos))\n"
+         "                   (icmpGt n (isub (mkBufferLen b) bpos)))",
+         "          (if (icmpGt n (isub (mkBufferLen b) bpos))"),
+        ("checked-bulk-eq-b-len", "checked-bulk/trap_eq_b_len.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen a) apos))\n"
+         "                   (icmpGt n (isub (mkBufferLen b) bpos)))",
+         "          (if (icmpGt n (isub (mkBufferLen a) apos))"),
+        ("checked-bulk-set-overflow", "checked-bulk/trap_set_n_overflow.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))\n"
+         "                   (icmpGt n (isub (mkBufferLen src) spos)))",
+         "          (if (ior (icmpGt (iadd dpos n) (mkBufferLen dst))\n"
+         "                   (icmpGt (iadd spos n) (mkBufferLen src)))"),
+        ("checked-bulk-eq-overflow", "checked-bulk/trap_eq_n_overflow.talma",
+         "          (if (ior (icmpGt n (isub (mkBufferLen a) apos))\n"
+         "                   (icmpGt n (isub (mkBufferLen b) bpos)))",
+         "          (if (ior (icmpGt (iadd apos n) (mkBufferLen a))\n"
+         "                   (icmpGt (iadd bpos n) (mkBufferLen b)))"),
+        ("checked-bulk-overlap", "checked-bulk/trap_set_overlap.talma",
+         "              (if (iand (icmpEq (mkBufferData dst) (mkBufferData src))\n"
+         "                        (iand (icmpLt dpos (iadd spos n))\n"
+         "                              (icmpLt spos (iadd dpos n))))",
+         "              (if (icmpEq 0 1)"),
+    ]
+    for tag, fixture_name, old, new in buffer_mutations:
+        expect_lib_guard_fault(
+            fixture_name, tag, COLLECTIONS, "std/buffer.talma", old, new, trap_rc=136,
+        )
+
+    # A guard-removal mutant must be rejected by the CLIF block-graph check.
+    old_set_function = (
+        "(defn bufSetRangeFrom ((dst Buffer) (dpos i64) (src Buffer) (spos i64) (n i64)) i64\n"
+        "  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))\n"
+        "      (exit 136)\n"
+        "      (if (ior (icmpGt dpos (mkBufferLen dst)) (icmpGt spos (mkBufferLen src)))\n"
+        "          (exit 136)\n"
+        "          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))\n"
+        "                   (icmpGt n (isub (mkBufferLen src) spos)))\n"
+        "              (exit 136)\n"
+        "              (if (iand (icmpEq (mkBufferData dst) (mkBufferData src))\n"
+        "                        (iand (icmpLt dpos (iadd spos n))\n"
+        "                              (icmpLt spos (iadd dpos n))))\n"
+        "                  (exit 136)\n"
+        "                  (if (icmpEq n 0)\n"
+        "                      0\n"
+        "                      (let _ (memcpy (iadd (mkBufferData dst) dpos)\n"
+        "                                     (iadd (mkBufferData src) spos) n)\n"
+        "                        0)))))))"
+    )
+    new_set_function = (
+        "(defn bufSetRangeFrom ((dst Buffer) (dpos i64) (src Buffer) (spos i64) (n i64)) i64\n"
+        "  (if (ior (icmpGt dpos (mkBufferLen dst)) (icmpGt spos (mkBufferLen src)))\n"
+        "      (exit 136)\n"
+        "      (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))\n"
+        "               (icmpGt n (isub (mkBufferLen src) spos)))\n"
+        "          (exit 136)\n"
+        "          (if (iand (icmpEq (mkBufferData dst) (mkBufferData src))\n"
+        "                    (iand (icmpLt dpos (iadd spos n))\n"
+        "                          (icmpLt spos (iadd dpos n))))\n"
+        "              (exit 136)\n"
+        "              (if (icmpEq n 0)\n"
+        "                  0\n"
+        "                  (let _ (memcpy (iadd (mkBufferData dst) dpos)\n"
+        "                                 (iadd (mkBufferData src) spos) n)\n"
+        "                    0))))))"
+    )
+    root = mutated_lib_root(
+        COLLECTIONS, "std/buffer.talma", old_set_function, new_set_function, "checked-bulk-guard-removal",
+    )
+    try:
+        bad_clif, _ = compile_fixture(
+            "checked-bulk/positive_set.talma", "fault-checked-bulk-guard-removal", lib=root, link=False,
+        )
+        violation = guard_before_bulk_violation(bad_clif.read_text(encoding="utf-8"), "bufSetRangeFrom", 4)
+        rejected = violation is not None
+    except BehaviorError:
+        rejected = True
+    require(rejected, "checked-bulk-guard-removal: CLIF check accepted mutant")
+    fault("checked-bulk-guard-before-bulk-clif")
+
+    # Return mutation arms for both APIs.
+    expect_positive_mutation_fault(
+        "checked-bulk/positive_set.talma", "checked-bulk-set-return",
+        COLLECTIONS, "std/buffer.talma",
+        "                      (let _ (memcpy (iadd (mkBufferData dst) dpos)\n"
+        "                                     (iadd (mkBufferData src) spos) n)\n"
+        "                        0)",
+        "                      (let _ (memcpy (iadd (mkBufferData dst) dpos)\n"
+        "                                     (iadd (mkBufferData src) spos) n)\n"
+        "                        1)",
+    )
+    expect_positive_mutation_fault(
+        "checked-bulk/positive_eq.talma", "checked-bulk-eq-return",
+        COLLECTIONS, "std/buffer.talma",
+        "                  (if (icmpEq (memcmp (iadd (mkBufferData a) apos)\n"
+        "                                      (iadd (mkBufferData b) bpos) n) 0)\n"
+        "                      1\n"
+        "                      0)",
+        "                  (if (icmpEq (memcmp (iadd (mkBufferData a) apos)\n"
+        "                                      (iadd (mkBufferData b) bpos) n) 0)\n"
+        "                      0\n"
+        "                      1)",
+    )
+
+    # Non-escaping RC call counts for the calling fixture functions.
+    for fixture_name, tag, wrapper in (
+        ("checked-bulk/positive_set.talma", "checked-bulk-rc-set", "copyVia"),
+        ("checked-bulk/positive_eq.talma", "checked-bulk-rc-eq", "eqVia"),
+    ):
+        clif, _ = compile_fixture(fixture_name, tag, link=False)
+        text = clif.read_text(encoding="utf-8")
+        blocks = clif_function_blocks(text)
+        calling = [
+            name for name in blocks
+            if name == "%main" or name.endswith(f"$${wrapper}")
+        ]
+        require(len(calling) >= 2, f"{tag}: calling functions missing")
+        for name in calling:
+            counts = clif_direct_call_counts(text, ("talmaIncRc", "talmaRcGuard"), name)
+            require(sum(counts.values()) == 0, f"{tag}: {name} RC calls {counts}")
+    positive("checked-bulk-non-escaping-rc")
+    alias_clif, alias_bin = compile_fixture("borrow-rc/alias_control.talma", "checked-bulk-alias-control")
+    assert alias_bin is not None
+    proc = run_command([str(alias_bin)])
+    require(proc.returncode == 0, f"checked-bulk-alias-control: rc={proc.returncode}")
+    main_counts = clif_direct_call_counts(alias_clif.read_text(encoding="utf-8"), ("talmaIncRc", "talmaRcGuard"), "%main")
+    require(sum(main_counts.values()) >= 1, f"checked-bulk-alias-control: expected RC calls, got {main_counts}")
+    positive("checked-bulk-alias-control-clif")
+
+    # Interposer balance and Valgrind cleanliness on both positive fixtures.
+    for fixture_name, tag in (
+        ("checked-bulk/positive_set.talma", "checked-bulk-set"),
+        ("checked-bulk/positive_eq.talma", "checked-bulk-eq"),
+    ):
+        _, binary = compile_fixture(fixture_name, tag)
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0, f"{tag}: rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0, f"{tag}: MFLB={counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(binary, tag)
+        positive(f"{tag}-valgrind")
+
+
 # ---------------------------------------------------------------------------
 # c4: collections compare / sort
 # ---------------------------------------------------------------------------
@@ -4605,7 +4972,7 @@ SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
     ("m8", suite_m8), ("c1", suite_c1), ("c2", suite_c2), ("c3", suite_c3),
-    ("borrow-rc", suite_borrow_rc), ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
+    ("borrow-rc", suite_borrow_rc), ("checked-bulk", suite_checked_bulk), ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
