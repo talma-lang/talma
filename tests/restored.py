@@ -1237,6 +1237,20 @@ def suite_borrow_rc() -> None:
         require(sum(counts.values()) == 0, f"borrow-rc-chain: {name} RC calls {counts}")
     positive("borrow-rc-chain-nonesc-clif")
 
+    # Nested alias-returning calls resolve to one named root; conditionals with
+    # distinct handle arms fall back to owned-return semantics and both branches
+    # balance with source-owned drops.
+    shapes_clif, shapes_bin = compile_fixture("borrow-rc/alias_shapes.talma", "borrow-rc-shapes")
+    assert shapes_bin is not None
+    shapes_proc, shapes_counts = run_mc(shapes_bin)
+    require(shapes_proc.returncode == 0, f"borrow-rc-shapes: rc={shapes_proc.returncode}")
+    require(shapes_counts[0] == shapes_counts[1] and shapes_counts[2] == 0
+            and shapes_counts[0] > 0,
+            f"borrow-rc-shapes: MFLB={shapes_counts}")
+    positive("borrow-rc-alias-shapes-interposer")
+    valgrind_clean(shapes_bin, "borrow-rc-shapes")
+    positive("borrow-rc-alias-shapes-valgrind")
+
     # Escaping and returned handles keep ownership and single-free behavior.
     for name, tag in (
         ("escape_new", "borrow-rc-escape-new"),
@@ -1328,6 +1342,54 @@ def suite_borrow_rc() -> None:
         mutant_rejected = True
     require(mutant_rejected, "borrow-rc-alias-rule-mutant: old leak accepted")
     fault("borrow-rc-alias-rule-mutant")
+
+    # Fire-on-fault: disabling nested alias-root recursion or conditional
+    # fallback ownership is rejected by the alias_shapes ownership fixture.
+    shape_mutants = (
+        (
+            "borrow-rc-alias-nested-mutant",
+            "lib/cmp/rc.talma",
+             "    ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    (_ 0)))\n"
+             "\n"
+             "; Wrap an expression in a fresh reference increment (talmaIncRc) so a",
+             "    ((TCall cnp cnl args n) 0)\n"
+             "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    (_ 0)))\n"
+             "\n"
+             "; Wrap an expression in a fresh reference increment (talmaIncRc) so a"),
+        (
+            "borrow-rc-alias-fallback-mutant",
+            "lib/cmp/rc.talma",
+             "(if (icmpEq (aliasSourceRoot a borrows) 0)",
+             "(if (icmpEq 0 1)"),
+    )
+    for tag, relative, old, new in shape_mutants:
+        shape_mutant = fault_compiler_edits([(relative, old, new)], tag)
+        try:
+            _, shape_bin = compile_fixture(
+                "borrow-rc/alias_shapes.talma", f"{tag}-bin", compiler=shape_mutant,
+            )
+            assert shape_bin is not None
+            shape_proc, shape_counts = run_mc(shape_bin)
+            shape_rejected = (
+                shape_proc.returncode != 0
+                or shape_counts[2] > 0
+                or shape_counts[0] != shape_counts[1]
+            )
+            if not shape_rejected:
+                valgrind = shutil.which("valgrind")
+                require(valgrind is not None, f"{tag}: valgrind is required")
+                vg_proc = run_command([
+                    valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                    str(shape_bin),
+                ])
+                shape_rejected = vg_proc.returncode != 0
+        except BehaviorError:
+            shape_rejected = True
+        require(shape_rejected, f"{tag}: alias-shape ownership regression accepted")
+        fault(tag)
 
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (

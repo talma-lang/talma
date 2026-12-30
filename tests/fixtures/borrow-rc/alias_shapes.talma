@@ -1,0 +1,27 @@
+; Nested and conditional alias-returning arguments: pick(quux h0) resolves
+; through the nested call to one source root; pick(if flag h1 h0) with distinct
+; arms falls back to owned-return semantics so the selected reference is
+; incremented and every source binding still drops once.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+
+(defn quux ((h Buffer)) Buffer
+  h)
+
+(defn pick ((h Buffer)) Buffer
+  h)
+
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let r0 (pick (quux h0))
+      (let _ (if (icmpEq r0 h0) 0 (exit 1))
+        (let h1 (mkBuffer 0 0 0)
+          (let c0 (pick (if (icmpEq 0 0) h0 h1))
+            (let _ (if (icmpEq c0 h0) 0 (exit 2))
+              (let c1 (pick (if (icmpEq 1 0) h0 h1))
+                (let _ (if (icmpEq c1 h1) 0 (exit 3))
+                  (let d0 (pick (if (icmpEq 0 0) h1 h0))
+                    (let _ (if (icmpEq d0 h1) 0 (exit 4))
+                      (let d1 (pick (if (icmpEq 1 0) h1 h0))
+                        (if (icmpEq d1 h0) 0 (exit 5)))))))))))))
+)
