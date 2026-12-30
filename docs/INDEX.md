@@ -26,6 +26,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 - `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
 - `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
 - `docs/PROFILE_ADT_UNBOX.md`: ADT unboxing scratch follow-up, F080 baseline compiler segfault, and real-code firing measurement.
+- `docs/PROFILE_SCALING_CREEP.md`: single-file scaling-creep Callgrind self-`Ir` by function at M=500 and M=1000 and the deferred disposition.
 - `docs/FINDINGS.md`: restored register and current carried-state summary.
 - `benchmarks/workloads/README.md`: workload inputs and peer definitions.
 - `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.
