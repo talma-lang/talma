@@ -1569,6 +1569,33 @@ def suite_borrow_rc() -> None:
     require(mixed_rejected, "borrow-rc-mixed-fallback-mutant: mixed fallback regression accepted")
     fault("borrow-rc-mixed-fallback-mutant")
 
+    # Fire-on-fault: removing the keepTerm holds from both alias-body branches
+    # reproduces the shared-subterm compiler crash on the TLet-arm fixture.
+    keep_edits = []
+    for marker in ("body", "body1"):
+        call = f"(keepTerm newBody {marker})"
+        keep_edits.extend([
+            ("lib/cmp/rc.talma", f"1 newVal0 {call}", "1 newVal0 newBody"),
+            ("lib/cmp/rc.talma", f"(tuple bty {call})", "(tuple bty newBody)"),
+            ("lib/cmp/rc.talma", f"1 eff {call}", "1 eff newBody"),
+        ])
+    keep_edits.append((
+        "lib/cmp/rc.talma",
+        "(defn substVarTerm ((t i64) (onp i64) (onl i64) (nnp i64) (nnl i64)) i64",
+        "(defn substVarTerm ((t i64) (onp i64) (onl i64) (nnp i64) (nnl i64)) Term",
+    ))
+    keep_mutant = fault_compiler_edits(keep_edits, "borrow-rc-letif-keep-mutant")
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_letif_bind.talma", "borrow-rc-letif-keep-mutant-bin",
+            compiler=keep_mutant,
+        )
+        keep_rejected = mut_bin is None
+    except BehaviorError:
+        keep_rejected = True
+    require(keep_rejected, "borrow-rc-letif-keep-mutant: shared-subterm crash not reproduced")
+    fault("borrow-rc-letif-keep-mutant")
+
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (
         ("std/buffer.talma",
