@@ -254,7 +254,10 @@ trails Rust at 1.48x). T-W1 changed from `semi-met` to `not met`; T-W5 changed
 from `beat both` to `semi-met`; T-W2, T-W3, and T-W4 labels are unchanged. No
 target is marked met. `tests/structural.py` updates only the `expected_outcomes`
 values for T-W1 and T-W5; the T-W2 and T-W3 outcome fire-on-fault arms keep
-their existing strings.
+their existing strings. The live-doc current-label statements in
+`docs/PERFORMANCE_DISCIPLINE.md`, `docs/PROVENANCE.md`, and
+`docs/TOOL_LANGUAGE_PLAN.md` were updated to the same five labels; historical
+per-session records were left unchanged.
 
 ## Uncertainties and falsifiers
 
