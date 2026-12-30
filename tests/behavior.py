@@ -504,6 +504,8 @@ def check_workloads() -> int:
     if not asm_log.is_file() or str(asm) not in asm_log.read_text(encoding="utf-8"):
         raise BehaviorError("workload benchmark did not use selected assembler")
     print(proc.stdout.decode("utf-8", "replace"), end="")
+    if "talma/c0/c2/clang/rust" not in proc.stdout.decode("utf-8", "replace"):
+        raise BehaviorError("workload check mode did not report clang peer parity")
     positive()
 
     faults = 0
@@ -516,6 +518,76 @@ def check_workloads() -> int:
     if fault.returncode == 0 or b"missing assembler" not in fault.stderr:
         raise BehaviorError("workload missing assembler fault was accepted")
     faults += 1
+
+    def clang_path(label: str, broken: bool) -> tuple[Path, dict[str, str]]:
+        bin_dir = SCRATCH / f"workload-path-{label}"
+        if bin_dir.exists():
+            shutil.rmtree(bin_dir)
+        bin_dir.mkdir(parents=True)
+        for tool in ("bash", "python3", "dirname", "readlink", "cc", "gcc", "rustc", "cmp", "as", "ld"):
+            target = shutil.which(tool)
+            if target is None:
+                raise BehaviorError(f"required host tool is missing for clang PATH arm: {tool}")
+            (bin_dir / tool).symlink_to(target)
+        if broken:
+            stub = bin_dir / "clang"
+            stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            stub.chmod(0o755)
+        env = os.environ.copy()
+        env["PATH"] = str(bin_dir)
+        return bin_dir, env
+
+    _, missing_env = clang_path("missing", False)
+    missing_clang = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--out", str(positive_out),
+    ], env=missing_env)
+    if missing_clang.returncode == 0 or b"missing clang" not in missing_clang.stderr:
+        raise BehaviorError("workload missing clang fault was accepted")
+    faults += 1
+    print("behavior workloads: missing clang fails closed")
+
+    _, broken_env = clang_path("broken", True)
+    broken_clang = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--out", str(positive_out),
+    ], env=broken_env)
+    if broken_clang.returncode == 0 or (
+        b"clang -O2 failed" not in broken_clang.stderr and b"missing clang" not in broken_clang.stderr
+    ):
+        raise BehaviorError("workload broken clang fault was accepted")
+    faults += 1
+    print("behavior workloads: broken clang fails closed")
+
+    clang_fault_root = SCRATCH / "workloads-clang-fault"
+    if clang_fault_root.exists():
+        shutil.rmtree(clang_fault_root)
+    shutil.copytree(ROOT / "benchmarks" / "workloads", clang_fault_root)
+    clang_c = clang_fault_root / "literal_search" / "literal_search.c"
+    clang_data = clang_c.read_text(encoding="utf-8")
+    marker = "    printf(\"%zu %llu %lld %llu\\n\", n, matches, first, sumpos);"
+    if clang_data.count(marker) != 1:
+        raise BehaviorError("clang divergent output mutation matched nothing")
+    clang_c.write_text(
+        clang_data.replace(
+            marker,
+            "#ifdef __clang__\n    printf(\"clang-only-diff\\n\");\n#endif\n" + marker,
+            1,
+        ),
+        encoding="utf-8",
+    )
+    clang_divergent = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workloads-root", str(clang_fault_root),
+        "--workload", "literal_search", "--out", str(SCRATCH / "workloads-clang-fault.md"),
+    ])
+    clang_stderr = clang_divergent.stderr.decode("utf-8", "replace")
+    if clang_divergent.returncode == 0 or "output mismatch" not in clang_stderr or "clang" not in clang_stderr:
+        raise BehaviorError("workload clang output divergence fault was accepted")
+    faults += 1
+    print("behavior workloads: clang-only output divergence fails before timing")
 
     fault_root = SCRATCH / "workloads-fault"
     shutil.copytree(ROOT / "benchmarks" / "workloads", fault_root)
@@ -599,8 +671,8 @@ def check_parent_workload_roots() -> int:
         if not log.is_file() or str(wrapper) not in log.read_text(encoding="utf-8"):
             raise BehaviorError(f"parent/child workload did not use selected assembler: {wrapper}")
     text = proc.stdout.decode("utf-8", "replace")
-    if "talma/talma-parent/c0/c2/rust" not in text or "no timing performed no record written" not in text:
-        raise BehaviorError("parent/child check mode did not report five-way parity without timing")
+    if "talma/talma-parent/c0/c2/clang/rust" not in text or "no timing performed no record written" not in text:
+        raise BehaviorError("parent/child check mode did not report six-way parity without timing")
     positive()
     print("behavior parent workloads: parent-only and child-only stdlib symbols accepted")
 

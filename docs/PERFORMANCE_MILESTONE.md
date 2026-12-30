@@ -13,29 +13,62 @@ document does not run a benchmark or create a new measurement.
 
 The current workload outcome labels are:
 
-| target | outcome | preserved result |
+| target | outcome | recorded result |
 |---|---|---|
-| T-W1 | not met | `literal_search` trails C-O2 and Rust |
-| T-W2 | beat both | `dir_walk` beats C-O2 and Rust |
-| T-W3 | semi-met | `json_filter` trails Rust |
-| T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
-| T-W5 | semi-met | `sort_map` trails Rust |
+| T-W1 | not met | `literal_search` trails gcc C-O2, clang C-O2, and Rust |
+| T-W2 | not met | `dir_walk` trails gcc C-O2, clang C-O2, and Rust |
+| T-W3 | not met | `json_filter` trails clang C-O2 and Rust while below gcc C-O2 |
+| T-W4 | beat both | `expr_interp` is strictly below both C toolchain medians and Rust |
+| T-W5 | semi-met | `sort_map` is below both C toolchain medians and trails Rust |
+
+The workload peer contract is:
+
+- The five workloads are raw unchecked kernels; all three languages bypass
+  bounds checks; generation is included in timing.
+- C peers use `gcc -O2` and `clang -O2` on the same C source; Rust uses
+  `rustc -O` (opt-level 3); Talma uses raw pointers.
+- The C target is beating both production C toolchains (`gcc -O2` and
+  `clang -O2`) and Rust on all five workloads.
+- The raw five-workload profile is the compiler diagnostic; the production
+  safe-peer profile (safe Rust, safe Talma stdlib) is the product target and is
+  a separate later tier.
+- No target is marked `met`. Labels follow the three-way comparison: `beat
+  both` when the Talma median is strictly below both C toolchain medians and
+  the Rust median; `semi-met` when it is strictly below both C toolchain
+  medians but not below Rust; `not met` otherwise.
+- The contract claim is falsified by a recorded peer or source audit finding an
+  unrecorded bounds check, library call, or algorithm difference, or by a claim
+  without recorded conditions and output equality.
 
 No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the current recorded quiet-host comparison and are
-not a new gate. The current `peer-fairness` session in `BENCHMARKS.md` shows
-T-W1 `literal_search` child median 0.097869 s against C-O2 0.095901 s (1.02x)
-and Rust 0.071842 s (1.36x), trailing both peers; T-W2 `dir_walk` child median
-0.010001 s against C-O2 0.011738 s (0.85x) and Rust 0.011339 s (0.88x), beating
-both; T-W3 `json_filter` child median 0.051129 s against C-O2 0.071225 s
-(0.72x) and Rust 0.044632 s (1.15x), trailing Rust; T-W4 `expr_interp` child
-median 0.087578 s against C-O2 0.091007 s (0.96x) and Rust 0.091845 s (0.95x),
-beating both; and T-W5 `sort_map` child median 0.220076 s against C-O2
-0.275090 s (0.80x) and Rust 0.184144 s (1.20x), trailing Rust. The T-W5
-`semi-met` label rests on trailing the rewritten Rust peer: the previous
-`c1d5ae1` Talma median 0.195279 s against that Rust median is 1.06x. The
-`peer-fairness` tier changes only the four Rust peer sources; compiler source
-and seed are identical to `tier/h2-num-inline`.
+not a new gate. The fresh `clang-peer` session in `BENCHMARKS.md` records the
+seed `current/frozen.clif` (1752724 bytes, sha256
+`ba3a4a55036ab026d341a06e2c09de6700432c004f2f9ade720d29af1572660f`), the
+`tier/nsfind-index` parent with the same seed and compiler source, host load
+`0.79 0.69 0.47 4/4763 590`, CPU frequency `5364.908 MHz`, gcc
+`gcc (Solus) 15.2.1 20260604`, clang `clang version 22.1.8 (Solus
+22.1.8-141)`, and rustc `rustc 1.99.1 (58cf8f9c3 2026-10-13)`. T-W1
+`literal_search` child median 0.099103 s against gcc C-O2 0.092861 s (1.07x),
+clang C-O2 0.066676 s (1.49x), and Rust 0.069490 s (1.43x), trailing all three;
+T-W2 `dir_walk` child median 0.014012 s against gcc C-O2 0.012154 s (1.15x),
+clang C-O2 0.010615 s (1.32x), and Rust 0.012570 s (1.11x), trailing all
+three, with gcc C-O2 trials 0.010259-0.014414 s (population variance
+1.900e-06) and clang C-O2 trials 0.010270-0.011913 s (population variance
+2.219e-07); T-W3 `json_filter` child median 0.051379 s against gcc C-O2
+0.071615 s (0.72x), clang C-O2 0.045479 s (1.13x), and Rust 0.044582 s
+(1.15x), trailing clang and Rust; T-W4 `expr_interp` child median 0.089812 s
+against gcc C-O2 0.091892 s (0.98x), clang C-O2 0.093187 s (0.96x), and Rust
+0.093727 s (0.96x), beating all three; and T-W5 `sort_map` child median
+0.231211 s against gcc C-O2 0.281053 s (0.82x), clang C-O2 0.264505 s (0.87x),
+and Rust 0.188283 s (1.23x), trailing Rust. The T-W2 `not met` label supersedes
+the provisional `peer-fairness` `beat both` label, which rested on noisy gcc
+C-O2 trials and is superseded by this clean re-measure. For T-W5, Talma trials
+at 3200000 elements span 0.201353-0.542286 s (population variance 1.638e-02),
+so the `semi-met` label rests on the recorded median comparison below both C
+toolchains and above Rust, not on a stable C-O2 or Rust margin. The
+`clang-peer` tier changes the workload runner and record; compiler source and
+seed are byte-identical to `tier/nsfind-index`.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The
@@ -118,8 +151,10 @@ bash benchmarks/workloads/run.sh \
 
 The runner builds the compiler from the selected seed with the assembler and
 `cc`. It compiles each workload for Talma with `-I stdlib/lib`, C with
-`gcc -O0` and `gcc -O2`, and Rust with `rustc -O`. Raw stdout is compared
-byte-for-byte before any timing. A mismatch aborts the run before timing.
+`gcc -O0` and `gcc -O2`, C with `clang -O2` from the same C source, and Rust
+with `rustc -O`. Raw stdout is compared byte-for-byte before any timing across
+Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust (plus parent Talma in parent mode).
+A mismatch aborts the run before timing.
 
 Deterministic inputs are defined in `benchmarks/workloads/README.md`. The
 `dir_walk` tree is generated outside timing. One warm-up and N=9 timed runs are
@@ -172,10 +207,10 @@ not claim to close F079 or any other finding.
 
 ### Conditions and instruments
 
-Each measurement record names host, kernel, CPU, cores, distro, gcc, rustc,
-Python version, seed path, size and sha256, compiler source path and sha256,
-flags, caps, N, warm-up, quiet-check result, empty-process floor, exact
-commands, and record hashes where available.
+Each measurement record names host, kernel, CPU, cores, distro, gcc, clang,
+rustc, Python version, host loadavg, CPU frequency, seed path, size and sha256,
+compiler source path and sha256, flags, caps, N, warm-up, quiet-check result,
+empty-process floor, exact commands, and record hashes where available.
 
 The instruments are `python3 time.perf_counter`, process lifecycle and
 `os.fork`/`os.wait4` with `ru_maxrss`, and the `LD_PRELOAD` malloc/free
@@ -184,10 +219,10 @@ interposer. `perf` and Valgrind are not used for timing in this milestone.
 ## Workload target definitions (historical)
 
 The reframed end state supersedes the earlier per-target thresholds below:
-Talma must beat both C-O2 and Rust on all five workloads. No target counts as
-met while it trails either peer. The table retains the earlier threshold
-definitions for provenance; they are not current pass conditions or CI
-assertions.
+Talma must beat both production C toolchains (`gcc -O2` and `clang -O2`) and
+Rust on all five workloads. No target counts as met while it trails either C
+toolchain or Rust. The table retains the earlier threshold definitions for
+provenance; they are not current pass conditions or CI assertions.
 
 Common conditions for T-W1 through T-W5 are a single host and session under the
 workload protocol, the largest size, one warm-up, the recorded N, the quiet-host
