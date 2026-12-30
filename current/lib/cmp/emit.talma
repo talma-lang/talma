@@ -1,8 +1,10 @@
 (use "cmp/base")
 (use "cmp/bytes")
 (use "cmp/types")
+(use "cmp/diag")
 (export cwBuf cwMake emitProgram emitTargetMarker)
 (extern "malloc"  ((size i64))                  ptr)
+(bytes errUnresolvedIndirectSig "unresolved indirect-call signature\0")
 
 
 
@@ -586,6 +588,14 @@
            (ecEnclNp c) (ecEnclNl c) loopHdr))
 
 
+; F080: rebuild a ctx with an extended emit-time function-type environment
+; (used when a let binds a callable value; all other fields copied through).
+(defn ecWithFeenv ((c i64) (feenv i64)) i64
+  (emitCtx (ecSig c) (ecProg c) (ecFns c) (ecData c) feenv
+           (ecParamSigs c) (ecCapturesTable c) (ecClosureVid c) (ecVt c)
+           (ecEnclNp c) (ecEnclNl c) (ecLoopHdr c)))
+
+
 (defn eenvEmpty () i64 0)
 
 
@@ -619,9 +629,14 @@
 ;     only declaration ("sigN = ..." with no paired "fnN = ...")
 ;     lives in the function's preamble — see paramSigs below.
 ;
-;   - **let-bound TFnRef values.** Bound when emitTailLet /
-;     emitValueLet visits a TLet whose val is a TFnRef. The
-;     underlying name is in fnRefs; the sigIdx is namerefFind
+;   - **FnType-typed captures.** Bound at emitFunction's prologue
+;     alongside the parameters; each gets a paramSigs entry so the
+;     lifted body's sigref declaration exists.
+;
+;   - **let-bound callable values.** Bound when emitTailLet /
+;     emitValueLet visits a TLet whose val is a TLambda, a TFnRef,
+;     or an alias of an already-bound FnType value. Lifted lambda
+;     and TFnRef names are in fnRefs; the sigIdx is namerefFind
 ;     against fnRefs. The FnSig comes from fnFind on programFns.
 ;
 ; Cells carry (parent, np, nl, sigIdx, sig). sigIdx indexes the
@@ -644,6 +659,49 @@
       (if (sliceEq np nl (getField fenv 1) (getField fenv 2))
           (tuple (getField fenv 3) (getField fenv 4))
           (feenvLookup (getField fenv 0) np nl))))
+
+
+; F080: return (sigIdx, FnSig) for a named fnRefs entry, or 0 when
+; the name is not in programFns or fnRefs.
+(defn feenvNameSig ((ctx i64) (np i64) (nl i64)) i64
+  (let entry (fnFind (programFns (ecProg ctx)) np nl)
+    (if (icmpEq entry 0)
+        0
+        (let sigIdx (namerefFind (ecFns ctx) np nl)
+          (if (icmpLt sigIdx 0)
+              0
+              (tuple sigIdx (fnEntrySig entry)))))))
+
+
+; F080: bind a let-site name in feenv when its signature is known;
+; otherwise leave ctx unchanged and let recoverIndirectCallSig fail
+; closed if the callable name is later called indirectly.
+(defn feenvBindLet ((ctx i64) (np i64) (nl i64) (sigInfo i64)) i64
+  (if (icmpEq sigInfo 0)
+      ctx
+      (let (sigIdx csig) sigInfo
+        (ecWithFeenv ctx (feenvExtend (ecFeenv ctx) np nl sigIdx csig)))))
+
+
+; F080: extend feenv for a let-bound callable value. TLambda and TFnRef
+; derive the signature from the lifted/linked fn-table entry already
+; registered in fnRefs by collectRefs; a TVar aliases an existing
+; FnType binding's feenv entry.
+(defn feenvExtendLet ((ctx i64) (t Term)) i64
+  (let val (tLetVal t)
+    (let tag (tagOf val)
+      (let np (tLetNp t)
+        (let nl (tLetNl t)
+          (if (icmpEq tag (tagTLambda))
+              (feenvBindLet ctx np nl
+                (feenvNameSig ctx (tLambdaNp val) (tLambdaNl val)))
+          (if (icmpEq tag (tagTFnRef))
+              (feenvBindLet ctx np nl
+                (feenvNameSig ctx (tFnRefNp val) (tFnRefNl val)))
+          (if (icmpEq tag (tagTVar))
+              (feenvBindLet ctx np nl
+                (feenvLookup (ecFeenv ctx) (tVarNp val) (tVarNl val)))
+              ctx))))))))
 
 
 
@@ -946,7 +1004,7 @@
   (let (cw1 v) (emitValue cw env ctx (tLetVal t))
     (emitValue cw1
                 (eenvExtend env (tLetNp t) (tLetNl t) v)
-                ctx
+                (feenvExtendLet ctx t)
                 (tLetBody t))))
 
 
@@ -2590,7 +2648,7 @@
   (let (cw1 v) (emitValue cw env ctx (tLetVal t))
     (emitTail cw1
                (eenvExtend env (tLetNp t) (tLetNl t) v)
-               ctx
+               (feenvExtendLet ctx t)
                (tLetBody t))))
 
 
@@ -2897,12 +2955,11 @@
 ;       the (listLen fnRefs) offset per N1 (shared sigref
 ;       namespace).
 ;
-; Future-tier readers: a let-bound TFnRef value (case (a) under
-; an alias) is structurally case (a) too, but T12's emit-tEnv
-; isn't extended at let sites — emitTailLet / emitValueLet
-; doesn't seed feenv. The dogfood passes the lambda directly
-; as a call argument, never through a let. T13 or a future
-; tier extends feenv at let sites when substrate demands it.
+; F080: emitTailLet / emitValueLet now extend feenv for
+; let-bound TLambda/TFnRef/alias values, and emitFunction seeds
+; feenv from FnType-typed captures as well as parameters. An
+; unresolved TVar callee still fails closed with a compiler
+; diagnostic rather than dereferencing the 0 feenvLookup sentinel.
 ;
 ; Returns (csig, sigIdx).
 (defn recoverIndirectCallSig ((ctx i64) (callee Term)) i64
@@ -2910,18 +2967,21 @@
       ; (a) TFnRef callee.
       (let entry (fnFind (programFns (ecProg ctx))
                             (tFnRefNp callee) (tFnRefNl callee))
-        (let csig (fnEntrySig entry)
-          (let sigIdx (namerefFind (ecFns ctx)
+        (if (icmpEq entry 0)
+            (lexDie 0 0 (addrOf errUnresolvedIndirectSig))
+            (let sigIdx (namerefFind (ecFns ctx)
                                       (tFnRefNp callee) (tFnRefNl callee))
-            (tuple csig sigIdx))))
-      ; (b) TVar callee — feenv lookup. The match guard at the
-      ; caller (emitCallIndirectValue / emitTailTailcallIndirect)
-      ; ensures we only reach this branch on a callee that does
-      ; resolve in feenv; an unresolved TVar callee is an
-      ; elaborator/typeCheck bug.
-      (let (sigIdx csig) (feenvLookup (ecFeenv ctx)
-                                         (tVarNp callee) (tVarNl callee))
-        (tuple csig sigIdx))))
+              (if (icmpLt sigIdx 0)
+                  (lexDie 0 0 (addrOf errUnresolvedIndirectSig))
+                  (tuple (fnEntrySig entry) sigIdx)))))
+      ; (b) TVar callee — feenv lookup. Fail closed if the callee
+      ; has no visible FnSig binding.
+      (let found (feenvLookup (ecFeenv ctx)
+                              (tVarNp callee) (tVarNl callee))
+        (if (icmpEq found 0)
+            (lexDie 0 0 (addrOf errUnresolvedIndirectSig))
+            (let (sigIdx csig) found
+              (tuple csig sigIdx))))))
 
 
 ; T11/T12 introducer / T13 (P2) refinement: TCallIndirect
@@ -3199,8 +3259,12 @@
 ; whose signature would carry param names).
 ;
 ; Returns (paramSigs-list, feenv).
-(defn collectParamSigs ((params i64) (m i64) (fnRefsLen i64)) i64
-  (collectParamSigsGo params 0 m fnRefsLen (listNew 4) (feenvEmpty)))
+; F080: FnType-typed captures also need a sigref declaration and
+; feenv binding so an indirect call through a captured callable
+; resolves inside the lifted lambda body.
+(defn collectParamSigs ((params i64) (m i64) (captures i64) (nc i64) (fnRefsLen i64)) i64
+  (let (ps0 fe0) (collectParamSigsGo params 0 m fnRefsLen (listNew 4) (feenvEmpty))
+    (collectParamSigsGo captures 0 nc fnRefsLen ps0 fe0)))
 
 
 (defn collectParamSigsGo ((params i64) (i i64) (m i64) (base i64)
@@ -5703,6 +5767,8 @@
     ; (listLen fnRefs) per N1.
     (let (paramSigs0 feenv0) (collectParamSigs userParams
                                                    (listLen userParams)
+                                                   captures
+                                                   (listLen captures)
                                                    (listLen fnRefs))
     ; T14a (substrate finding 2026-05-23): a TCallIndirect with
     ; a TVar callee needs the callee's (sigIdx, sig) recoverable

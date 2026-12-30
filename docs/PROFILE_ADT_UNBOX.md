@@ -8,7 +8,7 @@ Candidate 1 remains a fixture-only optimization-layer result. On the `adt_unbox`
 
 It fires zero times across 42 real-code files in the four real-code categories, so no exact firing sites exist. All 19 real-code `(data ...)` declarations inspected fail at least one candidate 1 eligibility condition: single variant, arity 1 to 2, fields limited to `i8`/`i32`/`i64`/`ptr`, and no immediate variant; the table below gives the failed condition per location.
 
-Finding `F080` reproduces on both the baseline compiler and the scratch candidate compiler and stays open. No production tier is recommended, and the deterministic compiler-engine gate for a later production tier is not run.
+Finding `F080` reproduced on both the baseline compiler and the scratch candidate compiler and stayed open at the time of this scratch record. It is resolved in tier `f080-lambda-call` (see `TIERS.md` and `docs/FINDINGS.md`). No production tier is recommended by this scratch record, and the deterministic compiler-engine gate for a later production tier was not run in this increment.
 
 The repository change is a docs-only PR that adds this record, links it from `docs/INDEX.md`, and adds the `F080` current-finding row and summary bullet to `docs/FINDINGS.md`. The 79 restored register rows stay unchanged.
 
@@ -75,7 +75,7 @@ The minimal trigger is a lambda whose body makes an indirect call through an `Fn
 | `match`-only lambda using a local ADT | exit 0 | compiles |
 | non-capturing lambda passed through FnType parameter and called indirectly | exit 0 | k11 `checkClosure` shape; compiles |
 
-The adjacent direct-call path is a second pre-existing baseline segfault shape: `(defn main ((argc i32) (argv ptr)) i32 (let g (fn ((x i64)) i64 (iadd x 1)) (exit (g 10))))` exits 139 with empty stdout/stderr. The boundary reduction forms listed in the table above and the matrix are under `/tmp/adt-unbox-followup-nqLOh1/repro/matrix/` (206 files), and it is not fixed in this increment. Both `F080` paths stay open.
+The adjacent direct-call path is a second pre-existing baseline segfault shape: `(defn main ((argc i32) (argv ptr)) i32 (let g (fn ((x i64)) i64 (iadd x 1)) (exit (g 10))))` exits 139 with empty stdout/stderr. The boundary reduction forms listed in the table above and the matrix are under `/tmp/adt-unbox-followup-nqLOh1/repro/matrix/` (206 files), and it was not fixed in this scratch increment. Both `F080` paths were open at the time of this scratch record; both are resolved in tier `f080-lambda-call`.
 
 ## Fixture controls and parity
 
@@ -169,4 +169,4 @@ The scratch root `/tmp/adt-unbox-followup-nqLOh1/` holds compiler binaries under
 
 The fixture-only optimization claim is falsified by any missing target Callgrind `Ir` or allocation-count reduction, any output-parity mismatch, any scratch fixed-point failure, any escaping-control CLIF or allocation change, any trap-order failure, or any memcheck error; none occurred in the recorded rows. The real-code non-fire result is falsified by any baseline/candidate CLIF difference on one of the 42 files, any eligible declaration in that set, or any nonzero instrumented fire count; none occurred in the recorded session.
 
-The `F080` finding is falsified if the 78-byte minimal reproducer compiles or exits 0 on the stated baseline seed, or if a listed boundary reduction is misclassified. The `F080` closure criterion requires an after-passing compiler that compiles and runs the capture-plus-FnType indirect-call fixture and the adjacent let-bound direct-call lambda fixture with expected output, plus a fire-on-fault arm that rejects the unfixed compiler.
+The `F080` finding is falsified if the 78-byte minimal reproducer compiles or exits 0 on the stated baseline seed, or if a listed boundary reduction is misclassified. The `F080` closure criterion requires an after-passing compiler that compiles and runs the capture-plus-FnType indirect-call fixture and the adjacent let-bound direct-call lambda fixture with expected output, plus a fire-on-fault arm that rejects the unfixed compiler; tier `f080-lambda-call` meets this criterion with `tests/fixtures/f080/` and the `f080` restored suite.
