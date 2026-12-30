@@ -665,6 +665,10 @@ RECOGNIZER_FIRES_HEADER = [
     "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
     "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
 ]
+WORKLOAD_BINARY_SIZES_HEADER = [
+    "workload", "raw parent bytes", "raw child bytes", "raw delta bytes",
+    "safe parent bytes", "safe child bytes", "safe delta bytes",
+]
 SAFE_PEER_CONDITIONS_KEYS = (
     "collections root", "collections tree sha256", "safe Talma include roots",
     "safe Rust flags", "safe output equality", "profile contract",
@@ -790,6 +794,53 @@ def check_workload_schema_text(text: str) -> None:
     ):
         if name not in conditions or not conditions[name].strip():
             raise StructuralError(f"workload record missing clang schema condition: {name}")
+
+    if "parent seed" in conditions:
+        binary_rows = _markdown_table(
+            _heading_section(body, "Binary sizes"),
+            WORKLOAD_BINARY_SIZES_HEADER,
+            "Binary sizes",
+        )
+        seen_binary: set[str] = set()
+        for row in binary_rows:
+            name = row[0]
+            if name not in WORKLOAD_SIZES:
+                raise StructuralError(f"unexpected Binary sizes workload: {name}")
+            if name in seen_binary:
+                raise StructuralError(f"duplicate Binary sizes workload: {name}")
+            seen_binary.add(name)
+            raw_parent, raw_child, raw_delta, safe_parent, safe_child, safe_delta = row[1:]
+            for label, value in (
+                ("raw parent bytes", raw_parent),
+                ("raw child bytes", raw_child),
+                ("safe parent bytes", safe_parent),
+                ("safe child bytes", safe_child),
+            ):
+                if not re.fullmatch(r"\d+", value):
+                    raise StructuralError(
+                        f"Binary sizes {name} {label} is not a nonnegative integer: {value}"
+                    )
+            for label, value in (
+                ("raw delta bytes", raw_delta),
+                ("safe delta bytes", safe_delta),
+            ):
+                if not re.fullmatch(r"[+-]?\d+", value):
+                    raise StructuralError(
+                        f"Binary sizes {name} {label} is not an integer: {value}"
+                    )
+            if int(raw_delta) != int(raw_child) - int(raw_parent):
+                raise StructuralError(
+                    f"Binary sizes {name} raw delta arithmetic mismatch"
+                )
+            if int(safe_delta) != int(safe_child) - int(safe_parent):
+                raise StructuralError(
+                    f"Binary sizes {name} safe delta arithmetic mismatch"
+                )
+        if seen_binary != set(WORKLOAD_SIZES):
+            raise StructuralError(
+                "Binary sizes workload rows are incomplete: "
+                f"{sorted(set(WORKLOAD_SIZES) - seen_binary)}"
+            )
 
     glance = _markdown_table(
         _heading_section(body, "At a glance"), WORKLOAD_AT_A_GLANCE_HEADER, "At a glance"
@@ -1236,6 +1287,18 @@ def check_workload_schema_arms() -> int:
     safe_rec_cells = ledger_cells(safe_rec_line)
     safe_rec_cells[1] = "-1"
     malformed_safe_rec = "| " + " | ".join(safe_rec_cells) + " |"
+    binary_section = _heading_section(body, "Binary sizes").splitlines()
+    binary_header = next(
+        index for index, line in enumerate(binary_section)
+        if ledger_cells(line) == WORKLOAD_BINARY_SIZES_HEADER
+    )
+    binary_row = binary_section[binary_header + 2]
+    binary_cells = ledger_cells(binary_row)
+    binary_cells[3] = str(int(binary_cells[3]) + 1)
+    malformed_binary_delta = "| " + " | ".join(binary_cells) + " |"
+    binary_cells = ledger_cells(binary_row)
+    binary_cells[1] = "bad"
+    malformed_binary_value = "| " + " | ".join(binary_cells) + " |"
 
     faults = 0
     cases = [
@@ -1292,6 +1355,18 @@ def check_workload_schema_arms() -> int:
         (
             "malformed safe recognizer row",
             _replace_workload_text(text, safe_rec_line, malformed_safe_rec, "safe recognizer"),
+        ),
+        (
+            "malformed binary size delta",
+            _replace_workload_text(text, binary_row, malformed_binary_delta, "binary delta"),
+        ),
+        (
+            "malformed binary size value",
+            _replace_workload_text(text, binary_row, malformed_binary_value, "binary value"),
+        ),
+        (
+            "missing binary size row",
+            _replace_workload_text(text, binary_row + "\n", "", "binary row"),
         ),
     ]
     for label, candidate in cases:

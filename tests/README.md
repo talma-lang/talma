@@ -9,7 +9,10 @@ current compiler and runs these sections:
   cover source identity, timed trials, parent-versus-child tables, the clang
   Conditions rows and At-a-glance/Results/Timed-trials/Peak-RSS clang columns
   and rows, the `## Recognizer fires` table header, workload rows, and
-  nonnegative integer counts, and the bounded safe-peer area: `Safe peer
+  nonnegative integer counts, the parent-mode `## Binary sizes` table with
+  integer executable-byte values and child-minus-parent delta arithmetic
+  (malformed values, malformed deltas, and missing rows fail), and the bounded
+  safe-peer area: `Safe peer
   conditions` (collections root and tree sha256, safe Talma include roots, safe
   Rust flags, seven/eight-way safe output equality, profile contract), `Safe
   source identity` (10 safe Talma/Rust rows and 5 shared raw C rows with paths
@@ -17,7 +20,7 @@ current compiler and runs these sections:
   trials` (nine-trial recomputation for `talma-safe` and `rust-safe`), `Safe
   peak RSS`, and `Safe recognizer fires`. Schema fire-on-fault arms reject a
   missing safe condition, missing or duplicate safe source rows, malformed safe
-  ratio/trial/recognizer rows, and `met` outcomes in either profile. The maintenance schema arms cover marked sections,
+  ratio/trial/recognizer rows, malformed or missing binary-size rows/deltas, and `met` outcomes in either profile. The maintenance schema arms cover marked sections,
   Conditions rows, Callgrind and sift tables, arithmetic, hashes, and
   regression-state consistency; maintenance output-parity accepts the historical
   five-way string and the clang-inclusive five/six-way strings.
@@ -46,6 +49,9 @@ current compiler and runs these sections:
   `runtime_source_map` includes the new safe `.talma`/`.rs` workload sources,
   so the safe-peers tier has `runtime_changed=True`, `compiler_changed=False`;
   `validate_ledger_changes` requires the exact 10 new safe paths in `TIERS.md`.
+  Workload validation also requires the parent-mode `## Binary sizes` table with
+  one row per workload, nonnegative integer executable-byte values, and delta
+  consistency; the synthetic workload template includes it.
   A runner-only scratch change (identical compiler source/seed and source maps
   but a changed `benchmarks/workloads/run.sh`) validates the fresh workload
   record and skips the compiler-engine benchmark; its fault arm rejects a

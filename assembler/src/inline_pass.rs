@@ -1,26 +1,32 @@
-//! Conservative one-caller CLIF inlining.
+//! Conservative bounded CLIF inlining.
 //!
-//! The pass keeps every function definition and every symbol. It only inlines
-//! a direct ordinary `call` when the callee has exactly one direct call site in
-//! the whole input, is never referenced by `func_addr`, and has a body limited
-//! to arithmetic/CFG and ordinary load instructions, with no calls, stores,
-//! explicit traps, trapping integer division/remainder, atomics, stack slots,
-//! or globals. The out-of-line exported callee remains present, so this pass
-//! does not perform DCE or change native linkage.
+//! The pass keeps every function definition and every symbol. It inlines
+//! direct ordinary `call` sites whose local callee is never address-taken or
+//! tail-called, has no outgoing local or indirect call, and has a body limited
+//! to arithmetic/CFG, ordinary loads, ordinary stores, explicit unconditional
+//! traps, and calls to imported `noreturn` externs. Self-recursion and mutual
+//! recursion are rejected because any local call in the callee body makes the
+//! callee structurally ineligible. The out-of-line exported callee remains
+//! present, so this pass does not perform DCE or change native linkage.
 //!
-//! Trap and reference-count ordering: an eligible callee has no calls, stores,
-//! explicit trap instructions, atomics, stack operations, global values, or
-//! RC-mutating operations. Its loads and arithmetic stay at the call site with
-//! the same arguments and flags, and the out-of-line callee remains present.
+//! Trap and exit ordering: the callee body is cloned at the call site in its
+//! original block and instruction order, so stores before loads or traps,
+//! explicit traps, and calls to imported `noreturn` externs (such as
+//! `exit(136)`) stay at the call site with the same arguments and flags.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use cranelift_codegen::ir::{
-    ExternalName, FuncRef, Function, InstructionData, Opcode, TrapCode,
+    ExternalName, FuncRef, Function, Inst, InstructionData, Opcode, TrapCode,
 };
 use cranelift_codegen::inline::{Inline, InlineCommand};
 use cranelift_codegen::Context;
+
+const MAX_CALLEE_INSTRUCTIONS: usize = 64;
+const MAX_CALLEE_REPLICATION_INSTRUCTIONS: usize = 1024;
+const MAX_TOTAL_INLINED_SITES: usize = 256;
+const MAX_TOTAL_INLINED_INSTRUCTIONS: usize = 4096;
 
 #[derive(Debug, Default)]
 pub struct Stats {
@@ -30,12 +36,23 @@ pub struct Stats {
     pub preserved_export_roots: usize,
     pub dce_removed_functions: usize,
     pub dce_removed_data: usize,
+    pub cost_rejected_callees: usize,
+    pub cap_rejected_sites: usize,
+    pub inlined_instructions: usize,
 }
 
 #[derive(Default)]
 struct Info {
-    normal_direct_calls: usize,
-    pure: bool,
+    structurally_eligible: bool,
+    instruction_count: usize,
+}
+
+fn user_function_index(func: &Function, func_ref: FuncRef) -> Option<usize> {
+    let ExternalName::User(user_ref) = &func.dfg.ext_funcs[func_ref].name else {
+        return None;
+    };
+    let user = &func.params.user_named_funcs()[*user_ref];
+    (user.namespace == 0).then_some(user.index as usize)
 }
 
 fn local_index(
@@ -44,24 +61,27 @@ fn local_index(
     extern_count: usize,
     local_count: usize,
 ) -> Option<usize> {
-    let ExternalName::User(user_ref) = &func.dfg.ext_funcs[func_ref].name else {
-        return None;
-    };
-    let user = &func.params.user_named_funcs()[*user_ref];
-    if user.namespace != 0 {
-        return None;
-    }
-    let index = (user.index as usize).checked_sub(extern_count)?;
+    let index = user_function_index(func, func_ref)?.checked_sub(extern_count)?;
     (index < local_count).then_some(index)
 }
 
-fn pure_load_flags(func: &Function, data: &InstructionData) -> bool {
+fn external_index(
+    func: &Function,
+    func_ref: FuncRef,
+    extern_count: usize,
+) -> Option<usize> {
+    let index = user_function_index(func, func_ref)?;
+    (index < extern_count).then_some(index)
+}
+
+fn ordinary_mem_flags(func: &Function, data: &InstructionData) -> bool {
     let Some(flags) = data.memflags_data(&func.dfg) else {
         return false;
     };
-    // Ordinary default loads carry the HeapOutOfBounds trap code and stay at
-    // the call site with the same arguments. Aligned and volatile flags and
-    // explicit non-default trap codes are outside the ordinary load form.
+    // Ordinary default loads and stores carry at most the HeapOutOfBounds trap
+    // code and stay at the call site with the same arguments. Aligned and
+    // volatile flags and explicit non-default trap codes are outside the
+    // ordinary form.
     if flags.aligned() || flags.volatile() {
         return false;
     }
@@ -69,12 +89,11 @@ fn pure_load_flags(func: &Function, data: &InstructionData) -> bool {
 }
 
 fn pure_instruction(func: &Function, data: &InstructionData) -> bool {
-    // This opcode allowlist excludes stores, calls, tail calls, indirect
-    // calls, func_addr, explicit traps, trapping integer division/remainder,
-    // trapping float-to-int conversions, atomics, stack operations, global
-    // values, fences, sequence points, and pinned registers. Ordinary loads
-    // remain at the same program point; candidate 1's arithmetic/CFG-only
-    // restriction is relaxed only for those reads.
+    // This opcode allowlist excludes calls, implicit/conditional traps,
+    // func_addr, trapping integer division/remainder, trapping float-to-int
+    // conversions, atomics, stack operations, global values, fences, sequence
+    // points, and pinned registers. Ordinary loads and stores remain at the
+    // same program point. Explicit unconditional `trap` is allowed.
     let opcode = data.opcode();
     match data {
         InstructionData::Binary { .. } => !matches!(
@@ -104,14 +123,21 @@ fn pure_instruction(func: &Function, data: &InstructionData) -> bool {
                     | Opcode::Sload16x4
                     | Opcode::Uload32x2
                     | Opcode::Sload32x2
-            ) && pure_load_flags(func, data)
+            ) && ordinary_mem_flags(func, data)
         }
         InstructionData::LoadNoOffset { .. } => opcode == Opcode::Bitcast,
         InstructionData::MultiAry { .. } => opcode == Opcode::Return,
         InstructionData::NullAry { .. } => opcode == Opcode::Nop,
         InstructionData::Shuffle { .. } => opcode == Opcode::Shuffle,
+        InstructionData::Store { .. } => {
+            matches!(
+                opcode,
+                Opcode::Store | Opcode::Istore8 | Opcode::Istore16 | Opcode::Istore32
+            ) && ordinary_mem_flags(func, data)
+        }
         InstructionData::Ternary { .. } => opcode != Opcode::StackSwitch,
         InstructionData::TernaryImm8 { .. } => opcode == Opcode::Insertlane,
+        InstructionData::Trap { .. } => opcode == Opcode::Trap,
         InstructionData::Unary { .. } => !matches!(
             opcode,
             Opcode::SetPinnedReg | Opcode::FcvtToUint | Opcode::FcvtToSint
@@ -130,42 +156,71 @@ fn pure_instruction(func: &Function, data: &InstructionData) -> bool {
 fn analyze(
     functions: &[Function],
     extern_count: usize,
-) -> (Vec<Info>, HashSet<usize>, HashMap<usize, usize>) {
+    extern_noreturn: &[bool],
+) -> (
+    Vec<Info>,
+    HashSet<usize>,
+    HashSet<usize>,
+    HashMap<usize, usize>,
+) {
     let local_count = functions.len();
     let mut infos = Vec::with_capacity(local_count);
     let mut call_counts = HashMap::<usize, usize>::new();
     let mut address_targets = HashSet::new();
+    let mut return_call_targets = HashSet::new();
 
     for func in functions {
-        let mut info = Info { pure: true, ..Info::default() };
+        let mut info = Info {
+            structurally_eligible: true,
+            instruction_count: 0,
+        };
         if !func.global_values.is_empty()
             || !func.sized_stack_slots.is_empty()
             || !func.dynamic_stack_slots.is_empty()
         {
-            info.pure = false;
+            info.structurally_eligible = false;
         }
         for block in func.layout.blocks() {
             for inst in func.layout.block_insts(block) {
+                info.instruction_count += 1;
                 let data = &func.dfg.insts[inst];
                 match data {
                     InstructionData::Call { opcode, func_ref, .. } => {
-                        info.pure = false;
+                        let local =
+                            local_index(func, *func_ref, extern_count, local_count);
                         if *opcode == Opcode::Call {
-                            info.normal_direct_calls += 1;
-                        }
-                        if let Some(index) =
-                            local_index(func, *func_ref, extern_count, local_count)
-                        {
-                            *call_counts.entry(index).or_insert(0) += 1;
+                            if let Some(index) = local {
+                                *call_counts.entry(index).or_insert(0) += 1;
+                                info.structurally_eligible = false;
+                            } else if let Some(index) =
+                                external_index(func, *func_ref, extern_count)
+                            {
+                                if !extern_noreturn
+                                    .get(index)
+                                    .copied()
+                                    .unwrap_or(false)
+                                {
+                                    info.structurally_eligible = false;
+                                }
+                            } else {
+                                info.structurally_eligible = false;
+                            }
+                        } else {
+                            info.structurally_eligible = false;
+                            if *opcode == Opcode::ReturnCall {
+                                if let Some(index) = local {
+                                    return_call_targets.insert(index);
+                                }
+                            }
                         }
                     }
                     InstructionData::CallIndirect { .. }
                     | InstructionData::TryCall { .. }
                     | InstructionData::TryCallIndirect { .. } => {
-                        info.pure = false;
+                        info.structurally_eligible = false;
                     }
                     InstructionData::FuncAddr { func_ref, .. } => {
-                        info.pure = false;
+                        info.structurally_eligible = false;
                         if let Some(index) =
                             local_index(func, *func_ref, extern_count, local_count)
                         {
@@ -174,7 +229,7 @@ fn analyze(
                     }
                     _ => {
                         if !pure_instruction(func, data) {
-                            info.pure = false;
+                            info.structurally_eligible = false;
                         }
                     }
                 }
@@ -182,26 +237,34 @@ fn analyze(
         }
         infos.push(info);
     }
-    (infos, address_targets, call_counts)
+    (
+        infos,
+        address_targets,
+        return_call_targets,
+        call_counts,
+    )
 }
 
-struct OneCallerInliner<'a> {
+struct Inliner<'a> {
     functions: &'a [Function],
     eligible: &'a HashSet<usize>,
+    accepted: &'a HashSet<Inst>,
+    callee_instructions: &'a [usize],
     extern_count: usize,
-    inlined: usize,
+    inlined_sites: usize,
+    inlined_instructions: usize,
 }
 
-impl<'a> Inline for OneCallerInliner<'a> {
+impl<'a> Inline for Inliner<'a> {
     fn inline(
         &mut self,
         caller: &Function,
-        _call_inst: cranelift_codegen::ir::Inst,
+        call_inst: Inst,
         opcode: Opcode,
         callee: FuncRef,
         _call_args: &[cranelift_codegen::ir::Value],
     ) -> InlineCommand<'_> {
-        if opcode != Opcode::Call {
+        if opcode != Opcode::Call || !self.accepted.contains(&call_inst) {
             return InlineCommand::KeepCall;
         }
         let Some(index) =
@@ -212,7 +275,8 @@ impl<'a> Inline for OneCallerInliner<'a> {
         if !self.eligible.contains(&index) {
             return InlineCommand::KeepCall;
         }
-        self.inlined += 1;
+        self.inlined_sites += 1;
+        self.inlined_instructions += self.callee_instructions[index];
         InlineCommand::Inline {
             callee: Cow::Owned(self.functions[index].clone()),
             visit_callee: false,
@@ -220,45 +284,72 @@ impl<'a> Inline for OneCallerInliner<'a> {
     }
 }
 
-pub fn inline_one_caller(
+pub fn inline_calls(
     functions: Vec<Function>,
     extern_count: usize,
+    extern_noreturn: &[bool],
 ) -> Result<(Vec<Function>, Stats), String> {
-    let (infos, address_targets, call_counts) = analyze(&functions, extern_count);
+    let (infos, address_targets, return_call_targets, call_counts) =
+        analyze(&functions, extern_count, extern_noreturn);
+
     let mut eligible = HashSet::new();
+    let mut callee_instructions = vec![0usize; functions.len()];
+    let mut cost_rejected_callees = 0usize;
     for (index, info) in infos.iter().enumerate() {
-        // A pure callee has no outgoing calls, so it is non-recursive. Requiring
-        // one normal call and no other direct call excludes tail-call and
-        // multi-caller cases before Cranelift sees them.
-        if info.pure
-            && info.normal_direct_calls == 0 // the callee's own body has no calls
-            && call_counts.get(&index).copied().unwrap_or(0) == 1
+        let sites = call_counts.get(&index).copied().unwrap_or(0);
+        let structurally_eligible = info.structurally_eligible
+            && sites > 0
             && !address_targets.contains(&index)
+            && !return_call_targets.contains(&index);
+        if !structurally_eligible {
+            continue;
+        }
+        let instructions = info.instruction_count;
+        if instructions > MAX_CALLEE_INSTRUCTIONS
+            || instructions.saturating_mul(sites) > MAX_CALLEE_REPLICATION_INSTRUCTIONS
         {
-            // Check that the sole caller uses an ordinary Call, not ReturnCall.
-            let mut ordinary_call_sites = 0;
-            for caller in &functions {
-                for block in caller.layout.blocks() {
-                    for inst in caller.layout.block_insts(block) {
-                        if let InstructionData::Call { opcode, func_ref, .. } =
-                            &caller.dfg.insts[inst]
-                        {
-                            if *opcode == Opcode::Call
-                                && local_index(
-                                    caller,
-                                    *func_ref,
-                                    extern_count,
-                                    functions.len(),
-                                ) == Some(index)
-                            {
-                                ordinary_call_sites += 1;
-                            }
-                        }
-                    }
+            cost_rejected_callees += 1;
+            continue;
+        }
+        callee_instructions[index] = instructions;
+        eligible.insert(index);
+    }
+
+    let mut accepted_sites = vec![HashSet::new(); functions.len()];
+    let mut planned_sites = 0usize;
+    let mut planned_instructions = 0usize;
+    let mut cap_rejected_sites = 0usize;
+    for (caller_index, caller) in functions.iter().enumerate() {
+        for block in caller.layout.blocks() {
+            for inst in caller.layout.block_insts(block) {
+                let InstructionData::Call { opcode, func_ref, .. } =
+                    &caller.dfg.insts[inst]
+                else {
+                    continue;
+                };
+                if *opcode != Opcode::Call {
+                    continue;
                 }
-            }
-            if ordinary_call_sites == 1 {
-                eligible.insert(index);
+                let Some(target) =
+                    local_index(caller, *func_ref, extern_count, functions.len())
+                else {
+                    continue;
+                };
+                if !eligible.contains(&target) {
+                    continue;
+                }
+                let instructions = callee_instructions[target];
+                let next_sites = planned_sites + 1;
+                let next_instructions = planned_instructions + instructions;
+                if next_sites > MAX_TOTAL_INLINED_SITES
+                    || next_instructions > MAX_TOTAL_INLINED_INSTRUCTIONS
+                {
+                    cap_rejected_sites += 1;
+                    continue;
+                }
+                accepted_sites[caller_index].insert(inst);
+                planned_sites = next_sites;
+                planned_instructions = next_instructions;
             }
         }
     }
@@ -267,22 +358,39 @@ pub fn inline_one_caller(
         functions: functions.len(),
         eligible_callees: eligible.len(),
         preserved_export_roots: functions.len(),
+        cost_rejected_callees,
+        cap_rejected_sites,
         ..Stats::default()
     };
     let mut output = Vec::with_capacity(functions.len());
-    for func in functions.iter().cloned() {
+    for (caller_index, func) in functions.iter().cloned().enumerate() {
         let mut ctx = Context::new();
         ctx.func = func;
-        let mut inliner = OneCallerInliner {
+        let mut inliner = Inliner {
             functions: &functions,
             eligible: &eligible,
+            accepted: &accepted_sites[caller_index],
+            callee_instructions: &callee_instructions,
             extern_count,
-            inlined: 0,
+            inlined_sites: 0,
+            inlined_instructions: 0,
         };
         ctx.inline(&mut inliner)
             .map_err(|e| format!("Context::inline: {e}"))?;
-        stats.inlined_call_sites += inliner.inlined;
+        stats.inlined_call_sites += inliner.inlined_sites;
+        stats.inlined_instructions += inliner.inlined_instructions;
         output.push(ctx.func);
+    }
+    if stats.inlined_call_sites != planned_sites
+        || stats.inlined_instructions != planned_instructions
+    {
+        return Err(format!(
+            "inlined site count {} ({} instructions) differs from selection {} ({} instructions)",
+            stats.inlined_call_sites,
+            stats.inlined_instructions,
+            planned_sites,
+            planned_instructions
+        ));
     }
     Ok((output, stats))
 }
