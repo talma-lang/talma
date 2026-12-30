@@ -183,7 +183,7 @@
                     (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
                     (let params (parseParams (formItem form 2) vt)
                       (let ret (parseType (formItem form 3) vt)
-                        (listPush fnTbl (fnEntry np nl
+                        (fnTableAdd fnTbl (fnEntry np nl
                                             (fnSig params ret (ccSysv))
                                             1)))))))))))
 
@@ -244,7 +244,7 @@
                 (lexDie (sLine nameE) (sCol nameE) (addrOf errDupFn))
                 (let params (parseParams (formItem form 2) vt)
                   (let ret (parseType (formItem form 3) vt)
-                    (listPush fnTbl (fnEntry np nl
+                    (fnTableAdd fnTbl (fnEntry np nl
                                         (fnSig params ret (defnConv np nl))
                                         0))))))))))
 
@@ -1021,7 +1021,7 @@
 ; because parseType (the rebadged parseCoretype) now consults vt to
 ; recognize named-type annotations.
 (defn elaborate ((forms i64) (vt i64)) i64
-  (let (fns data) (elaboratePass1 forms 0 (listLen forms) (listNew 16) (listNew 16) vt)
+  (let (fns data) (elaboratePass1 forms 0 (listLen forms) (fnTableNew) (listNew 16) vt)
     (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16))
       (program fns data defns))))
 

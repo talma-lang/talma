@@ -1,0 +1,18 @@
+; Empty-name extern declaration plus ordinary defns and externs in the
+; sorted function table.
+(extern "" ((x i64)) i64)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+
+(bytes msg "empty-name ok\n")
+
+(defn alpha () i64 7)
+(defn alphabet () i64 8)
+(defn beta () i64 9)
+
+(defn main () i32
+  (let total (iadd (alpha) (iadd (alphabet) (beta)))
+    (if (icmpEq total 24)
+        (let _ (write 1 (addrOf msg) 14)
+          (exit 0))
+        (exit 1))))

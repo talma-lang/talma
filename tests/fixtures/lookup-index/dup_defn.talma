@@ -1,0 +1,4 @@
+; Duplicate defn name must still reject through fnKnown.
+(defn twice () i64 1)
+(defn twice () i64 2)
+(defn main () i32 0)

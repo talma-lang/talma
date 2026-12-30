@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -3724,6 +3725,225 @@ def suite_h2_num_inline() -> None:
     print(f"restored h2num-fault-data-ref: rejected ({detail})")
 
 
+_lookup_index_parent_state: dict | None = None
+
+
+def lookup_index_parent_state() -> dict:
+    global _lookup_index_parent_state
+    if _lookup_index_parent_state is not None:
+        return _lookup_index_parent_state
+    resolved = run_command(
+        ["git", "rev-parse", "--verify", "tier/peer-fairness^{commit}"], cwd=ROOT,
+    )
+    require_ok(resolved, "lookup-index resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "lookup-index-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "lookup-index materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "lookup-index: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 1733982, "lookup-index: parent seed size mismatch")
+    require(
+        digest(parent_bytes) == "2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8",
+        "lookup-index: parent seed sha256 mismatch",
+    )
+    parent_obj = SCRATCH / "lookup-index-parent-compiler.o"
+    parent_compiler = SCRATCH / "lookup-index-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "lookup-index assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "lookup-index link parent compiler")
+    _lookup_index_parent_state = {
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "compiler": parent_compiler,
+    }
+    return _lookup_index_parent_state
+
+
+def lookup_index_compiler_memcheck(fixture_rel: str, label: str) -> None:
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, f"{label}: valgrind is required")
+    log = SCRATCH / f"{label}.log"
+    out = SCRATCH / f"{label}.clif"
+
+    def caps() -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (32_000_000_000, 32_000_000_000))
+
+    with out.open("wb") as handle:
+        proc = subprocess.run(
+            [
+                valgrind, "--tool=memcheck", "--leak-check=no", "--error-exitcode=99",
+                f"--log-file={log}", str(COMPILER), "-I", str(ROOT / "current" / "lib"),
+                str(fixture(fixture_rel)),
+            ],
+            stdout=handle, stderr=subprocess.PIPE, timeout=120,
+            preexec_fn=caps, check=False,
+        )
+    require(proc.returncode == 0, f"{label}: compiler memcheck rc={proc.returncode}")
+    text = log.read_bytes() if log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in text, f"{label}: compiler memcheck summary not zero")
+    require(not re.search(rb"Invalid (read|write)", text), f"{label}: compiler memcheck invalid access")
+    require(out.is_file() and out.stat().st_size > 0, f"{label}: compiler memcheck emitted no CLIF")
+
+
+def suite_lookup_index() -> None:
+    from behavior import BehaviorError
+
+    parent_state = lookup_index_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive fixture: parent and child emit identical CLIF and stdout, with
+    # exact expected output; compiled child binary is memcheck-clean.
+    pos_parent_clif, pos_parent_bin = compile_fixture(
+        "lookup-index/lookup_positive.talma", "lookup-index-positive-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    pos_child_clif, pos_child_bin = compile_fixture(
+        "lookup-index/lookup_positive.talma", "lookup-index-positive-child",
+    )
+    assert pos_parent_bin is not None and pos_child_bin is not None
+    pos_parent_bytes = pos_parent_clif.read_bytes()
+    require(pos_child_clif.read_bytes() == pos_parent_bytes,
+            "lookup-index-positive: child CLIF differs from parent")
+    pos_parent_proc = run_command([str(pos_parent_bin)])
+    pos_child_proc = run_command([str(pos_child_bin)])
+    require(pos_parent_proc.returncode == 0 and pos_child_proc.returncode == 0,
+            f"lookup-index-positive: rc parent={pos_parent_proc.returncode} child={pos_child_proc.returncode}")
+    require(pos_parent_proc.stdout == pos_child_proc.stdout,
+            "lookup-index-positive: parent/child stdout differs")
+    require(pos_child_proc.stdout == b"lookup-index ok\n",
+            f"lookup-index-positive: unexpected stdout {pos_child_proc.stdout!r}")
+    print(f"restored lookup-index-positive: CLIF parity sha256={digest(pos_parent_bytes)} stdout={digest(pos_child_proc.stdout)}")
+    positive("lookup-index-positive")
+    valgrind_clean(pos_child_bin, "lookup-index-positive-memcheck")
+    positive("lookup-index-positive-memcheck")
+    lookup_index_compiler_memcheck("lookup-index/lookup_positive.talma", "lookup-index-compiler-memcheck")
+    print("restored lookup-index-compiler-memcheck: ERROR SUMMARY 0 errors (leak-check=no; RLIMIT_AS=32000000000, 120 s wall)")
+    positive("lookup-index-compiler-memcheck")
+
+    # Empty-name extern fixture: raw CLIF byte-identical; the assembler cannot
+    # encode an empty externfunc name, so both sides drop only that directive in
+    # scratch CLIF copies and assemble/run to compare runtime output.
+    empty_parent = compile_proc(
+        "lookup-index/empty_name_extern.talma", compiler=parent_compiler, lib=parent_lib)
+    empty_child = compile_proc("lookup-index/empty_name_extern.talma")
+    require(empty_parent.returncode == 0 and empty_child.returncode == 0,
+            f"lookup-index-empty: compile rc parent={empty_parent.returncode} child={empty_child.returncode}")
+    require(empty_parent.stdout == empty_child.stdout and empty_parent.stdout,
+            "lookup-index-empty: parent/child CLIF differs")
+    filtered = {}
+    for side, proc in (("parent", empty_parent), ("child", empty_child)):
+        lines = proc.stdout.splitlines(keepends=True)
+        filtered[side] = b"".join(line for line in lines if not line.startswith(b";@externfunc  ("))
+        clif = SCRATCH / f"lookup-index-empty-{side}.clif"
+        obj = SCRATCH / f"lookup-index-empty-{side}.o"
+        binary = SCRATCH / f"lookup-index-empty-{side}"
+        clif.write_bytes(filtered[side])
+        require_ok(run_command([str(ASM), str(clif), str(obj)]), f"lookup-index-empty assemble {side}")
+        require_ok(run_command(["cc", "-o", str(binary), str(obj)]), f"lookup-index-empty link {side}")
+    empty_parent_proc = run_command([str(SCRATCH / "lookup-index-empty-parent")])
+    empty_child_proc = run_command([str(SCRATCH / "lookup-index-empty-child")])
+    require(empty_parent_proc.returncode == 0 and empty_child_proc.returncode == 0,
+            f"lookup-index-empty: run rc parent={empty_parent_proc.returncode} child={empty_child_proc.returncode}")
+    require(empty_parent_proc.stdout == empty_child_proc.stdout == b"empty-name ok\n",
+            f"lookup-index-empty: unexpected stdout {empty_child_proc.stdout!r}")
+    print(f"restored lookup-index-empty: CLIF parity sha256={digest(empty_child.stdout)} stdout={digest(empty_child_proc.stdout)}")
+    positive("lookup-index-empty")
+
+    # Duplicate names use stdin mode so collectExtern/collectDefnSig reach
+    # fnKnown (file mode's loader rejects duplicate defns earlier and dedups
+    # duplicate externs). Parent and child reject identically.
+    for name in ("dup_defn", "dup_extern", "dup_empty_extern"):
+        data = fixture(f"lookup-index/{name}.talma").read_bytes()
+        parent_proc = run_command([str(parent_compiler)], input_data=data)
+        child_proc = run_command([str(COMPILER)], input_data=data)
+        require(parent_proc.returncode != 0 and child_proc.returncode == parent_proc.returncode,
+                f"lookup-index-{name}: rejection rc parent={parent_proc.returncode} child={child_proc.returncode}")
+        require(parent_proc.stderr == child_proc.stderr,
+                f"lookup-index-{name}: diagnostics differ: {parent_proc.stderr!r} vs {child_proc.stderr!r}")
+        require(b"duplicate function" in child_proc.stderr,
+                f"lookup-index-{name}: missing duplicate function diagnostic: {child_proc.stderr!r}")
+        require(not parent_proc.stdout and not child_proc.stdout,
+                f"lookup-index-{name}: rejected fixture emitted CLIF")
+        positive(f"lookup-index-{name}")
+
+    # Fire-on-fault arms: each mutant compiler compiles; the positive fixture or
+    # duplicate empty-extern expectation rejects it.
+    def reject_lookup_mutant(tag: str, edits: list[tuple[str, str, str]], fixture_rel: str,
+                             *, duplicate_accept: bool = False) -> None:
+        mutant = fault_compiler_edits(edits, tag)
+        if duplicate_accept:
+            proc = run_command([str(mutant)], input_data=fixture(fixture_rel).read_bytes())
+            require(proc.returncode == 0 and proc.stdout,
+                    f"{tag}: mutant did not accept duplicate fixture rc={proc.returncode}")
+            fault(tag)
+            print(f"restored {tag}: rejected by duplicate expectation (mutant accepted duplicate)")
+            return
+        rejected = False
+        detail = ""
+        try:
+            mutant_clif, mutant_bin = compile_fixture(
+                fixture_rel, f"{tag}-run", compiler=mutant)
+        except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
+            rejected = True
+            detail = f"compile/link rejected: {exc}"
+        else:
+            if mutant_clif.read_bytes() != pos_parent_bytes:
+                rejected = True
+                detail = "CLIF differs from parent"
+            elif mutant_bin is None:
+                rejected = True
+                detail = "mutant binary missing"
+            else:
+                proc = run_command([str(mutant_bin)])
+                rejected = proc.returncode != 0 or proc.stdout != pos_child_proc.stdout
+                detail = f"rc={proc.returncode} stdout_differs={proc.stdout != pos_child_proc.stdout}"
+        require(rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected ({detail})")
+
+    reject_lookup_mutant(
+        "lookup-fault-comparator",
+        [("lib/cmp/types.talma",
+          "(if (icmpLt ca cb)\n              (isub 0 1)",
+          "(if (icmpGt ca cb)\n              (isub 0 1)")],
+        "lookup-index/lookup_positive.talma",
+    )
+    reject_lookup_mutant(
+        "lookup-fault-binary-search",
+        [("lib/cmp/types.talma",
+          "(let c (fnNameCmp (fnEntryNp e) (fnEntryNl e) ptr len)\n              (if (icmpLt c 0)",
+          "(let c (fnNameCmp (fnEntryNp e) (fnEntryNl e) ptr len)\n              (if (icmpLe c 0)")],
+        "lookup-index/lookup_positive.talma",
+    )
+    reject_lookup_mutant(
+        "lookup-fault-empty-tie",
+        [("lib/cmp/types.talma",
+          "(if (icmpEq bl 0) 0 (isub 0 1))",
+          "(if (icmpEq bl 0) 1 (isub 0 1))")],
+        "lookup-index/dup_empty_extern.talma",
+        duplicate_accept=True,
+    )
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -3736,6 +3956,7 @@ SUITES = (
     ("h2-wordlit-length", suite_h2_wordlit_length),
     ("h2-digit-onepass", suite_h2_digit_onepass),
     ("h2-num-inline", suite_h2_num_inline),
+    ("lookup-index", suite_lookup_index),
 )
 
 

@@ -141,7 +141,18 @@ current compiler and runs these sections:
   argument call fallback, different-shape fallback, missing caller data-ref
   fallback, byte-equal parent/child output, memcheck, and compiler
   fire-on-fault mutations for digit offset, multiplier, range shape, and
-  data-ref eligibility; fixtures under `tests/fixtures/h2-num-inline/`).
+  data-ref eligibility; fixtures under `tests/fixtures/h2-num-inline/`), and
+  `lookup-index` (sorted function-table name index: positive fixture with
+  shared prefixes, equal lengths with last-byte differences, one-character and
+  long names, forward references, an extern call, data-symbol uses, and a
+  lifted lambda added after pass 1; parent/child CLIF and stdout parity with
+  exact expected output; compiled-binary Valgrind and bounded compiler
+  memcheck; empty-name extern parent/child CLIF parity and runtime output
+  parity after dropping only the unassemblable empty `;@externfunc` directive
+  in scratch copies; duplicate defn/extern/empty-extern stdin rejection parity;
+  and three fire-on-fault compiler mutants for inverted comparator order,
+  binary-search bound/equality, and empty-name/duplicate handling; fixtures
+  under `tests/fixtures/lookup-index/`).
   Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
