@@ -1,0 +1,10 @@
+; Alias-returning call with a TLet expression inside a conditional argument:
+; the conditional fallback rebuilds the argument without dangling shared terms.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(defn pick ((h Buffer)) Buffer h)
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let h1 (mkBuffer 0 0 0)
+      (let r (pick (if (icmpEq 0 0) (let x h0 x) h1))
+        (if (icmpEq r h0) 0 (exit 1))))))

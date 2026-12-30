@@ -1286,6 +1286,23 @@ def suite_borrow_rc() -> None:
     valgrind_clean(root_bin, "borrow-rc-switch-root")
     positive("borrow-rc-switch-root-valgrind")
 
+    # Conditional fallback with a TLet expression in an arm: compile must
+    # succeed with balanced ownership and no shared-subterm crash.
+    for name, tag in (
+        ("alias_letif_bind", "borrow-rc-letif-bind"),
+        ("alias_letif_call", "borrow-rc-letif-call"),
+    ):
+        _, letif_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert letif_bin is not None
+        letif_proc, letif_counts = run_mc(letif_bin)
+        require(letif_proc.returncode == 0, f"{tag}: rc={letif_proc.returncode}")
+        require(letif_counts[0] == letif_counts[1] and letif_counts[2] == 0
+                and letif_counts[0] > 0,
+                f"{tag}: MFLB={letif_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(letif_bin, tag)
+        positive(f"{tag}-valgrind")
+
     # Escaping and returned handles keep ownership and single-free behavior.
     for name, tag in (
         ("escape_new", "borrow-rc-escape-new"),
@@ -1500,6 +1517,32 @@ def suite_borrow_rc() -> None:
     require(switch_fallback_rejected,
             "borrow-rc-switch-fallback-mutant: fallback regression accepted")
     fault("borrow-rc-switch-fallback-mutant")
+
+    # Fire-on-fault: removing the shared-subterm reference hold at the alias
+    # TLet call sites reproduces the compiler crash on a TLet arm inside
+    # conditional fallback.
+    keep_call = "(keepTerm newBody body1)"
+    keep_mutant = fault_compiler_edits(
+        [
+            ("lib/cmp/rc.talma",
+             f"1 newVal0 {keep_call}", "1 newVal0 newBody"),
+            ("lib/cmp/rc.talma",
+             f"(tuple bty {keep_call})", "(tuple bty newBody)"),
+            ("lib/cmp/rc.talma",
+             f"1 eff {keep_call}", "1 eff newBody"),
+        ],
+        "borrow-rc-letif-keep-mutant",
+    )
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_letif_bind.talma", "borrow-rc-letif-keep-mutant-bin",
+            compiler=keep_mutant,
+        )
+        keep_rejected = mut_bin is None
+    except BehaviorError:
+        keep_rejected = True
+    require(keep_rejected, "borrow-rc-letif-keep-mutant: shared-subterm crash not reproduced")
+    fault("borrow-rc-letif-keep-mutant")
 
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (

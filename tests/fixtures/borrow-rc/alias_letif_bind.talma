@@ -1,0 +1,10 @@
+; Conditional binding with a TLet expression in one arm: the selected result is
+; owned through the fallback and both source handles drop without sharing a
+; freed subterm.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let h1 (mkBuffer 0 0 0)
+      (let r (if (icmpEq 1 0) (let x h0 x) h1)
+        (if (icmpEq r h1) 0 (exit 1))))))

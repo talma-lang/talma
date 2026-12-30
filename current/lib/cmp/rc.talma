@@ -1571,8 +1571,8 @@
                              (let vtg (tagOf val)
                                (let isCond
                                  (if (icmpEq vtg (tagTIf))
-                                     (if (iand (icmpEq (tagOf (loadI64 (iadd val 8))) (tagTVar))
-                                               (icmpEq (tagOf (loadI64 (iadd val 16))) (tagTVar)))
+                                     (if (iand (icmpNe (aliasSourceRoot (loadI64 (iadd val 8)) borrows) 0)
+                                               (icmpNe (aliasSourceRoot (loadI64 (iadd val 16)) borrows) 0))
                                          1 0)
                                      (if (icmpEq vtg (tagTSwitch))
                                          1
@@ -1582,8 +1582,8 @@
                                                  (if (icmpEq btg (tagTSwitch))
                                                      1
                                                      (if (icmpEq btg (tagTIf))
-                                                         (if (iand (icmpEq (tagOf (loadI64 (iadd body 8))) (tagTVar))
-                                                                   (icmpEq (tagOf (loadI64 (iadd body 16))) (tagTVar)))
+                                                         (if (iand (icmpNe (aliasSourceRoot (loadI64 (iadd body 8)) borrows) 0)
+                                                                   (icmpNe (aliasSourceRoot (loadI64 (iadd body 16)) borrows) 0))
                                                              1 0)
                                                          0))))
                                              0)))
@@ -1613,11 +1613,11 @@
                                                  (tEnvExtend env np nl vty)
                                                  fns data inTail borrows be vt transmutes aliasMode)
                         (if (icmpEq (aliasBindingIsCall val) 1)
-                            (tuple bty (tLet (addrOf kwUnderscore) 1 newVal0 newBody))
+                            (tuple bty (tLet (addrOf kwUnderscore) 1 newVal0 (keepTerm newBody body1)))
                             (let eff (aliasPureEffect newVal0)
                               (if (icmpEq (tagOf eff) (tagTLitInt))
-                                  (tuple bty newBody)
-                                  (tuple bty (tLet (addrOf kwUnderscore) 1 eff newBody)))))))))))
+                                  (tuple bty (keepTerm newBody body1))
+                                  (tuple bty (tLet (addrOf kwUnderscore) 1 eff (keepTerm newBody body1))))))))))))
                 (crwLetNormal np nl val body vty adjVal env fns data inTail
                               borrows be vt transmutes aliasMode))
               (crwLetNormal np nl val body vty adjVal env fns data inTail
@@ -2359,3 +2359,11 @@
 
 (defn adjustConditionalBinding ((newVal0 i64) (vty i64) (borrows i64) (aliasMode i64)) i64
   (makeOwnedAliasArg newVal0 vty borrows aliasMode))
+
+
+; Keep a borrowed input term alive when crwTerm returns the same pointer.
+(defn keepTerm ((a i64) (b i64)) i64
+  (if (icmpEq a b)
+      (let _ (storeI32 (iadd (loadI32 (isub a 16)) 1) (isub a 16))
+        a)
+      a))
