@@ -586,11 +586,11 @@ def check_benchmark_text(text: str) -> None:
     ):
         raise StructuralError("benchmark result row is missing")
     expected_outcomes = {
-        "T-W1": "semi-met",
-        "T-W2": "semi-met",
+        "T-W1": "not met",
+        "T-W2": "beat both",
         "T-W3": "semi-met",
         "T-W4": "beat both",
-        "T-W5": "beat both",
+        "T-W5": "semi-met",
     }
     for target, outcome in expected_outcomes.items():
         if not any(re.match(rf"^\|\s*{target}\s*\|\s*{outcome}\s*\|", row) for row in rows):
@@ -1032,7 +1032,7 @@ def main() -> int:
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
     bad_outcome = SCRATCH / "benchmark-outcome.bad.md"
-    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | semi-met |", "| T-W2 | met |", 1), encoding="utf-8")
+    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | beat both |", "| T-W2 | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome.read_text(encoding="utf-8"))
     bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
     bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W3 | semi-met |", "| T-W3 | not met |", 1), encoding="utf-8")
