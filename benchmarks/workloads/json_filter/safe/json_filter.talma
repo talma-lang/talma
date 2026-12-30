@@ -12,16 +12,10 @@
 (bytes fragAll ",\0{\"id\":\0,\"score\":\0,\"tag\":\"t\\\"\0\\u0030\"\0,\"nest\":{\"x\":\0,\"y\":\0}}\0,\"tag\":\"\0[\0")
 
 (defn putB ((b Buffer) (i i64) (v i64)) i64
-  (let b2 (bufSetByte b i v)
-    (let x1 (if (icmpEq 1 1) b b)
-      (let x2 (if (icmpEq 1 1) b2 b2)
-        0))))
+  (bufPutByte b i v))
 
 (defn putA ((a Array) (i i64) (v i64)) i64
-  (let a2 (arrSet a i v)
-    (let x1 (if (icmpEq 1 1) a a)
-      (let x2 (if (icmpEq 1 1) a2 a2)
-        0))))
+  (arrPut a i v))
 
 (defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
   (match (bufToBytes b out cap)

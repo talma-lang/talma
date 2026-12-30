@@ -241,11 +241,17 @@ def tier_root(current: Path) -> Path:
 def runtime_source_map(current: Path) -> dict[str, bytes]:
     root = tier_root(current)
     stdlib_root = root / "stdlib" / "lib"
+    collections_root = root / "collections" / "lib"
     workload_root = root / "benchmarks" / "workloads"
-    for label, path in (("stdlib", stdlib_root), ("workloads", workload_root)):
+    for label, path in (
+        ("stdlib", stdlib_root),
+        ("collections", collections_root),
+        ("workloads", workload_root),
+    ):
         if not path.is_dir():
             raise ParentError(f"runtime {label} root is missing: {path}")
     paths = sorted(stdlib_root.rglob("*.talma"))
+    paths.extend(sorted(collections_root.rglob("*.talma")))
     paths.extend(
         path
         for path in sorted(workload_root.rglob("*"))
@@ -1947,7 +1953,7 @@ def ledger_changed_files(value: str) -> set[str]:
                 raise ParentError(f"ledger changed source files has unsupported path: {token}")
         elif token.startswith(("src/", "lib/cmp/")):
             token = "current/" + token
-        elif not token.startswith(("stdlib/", "benchmarks/workloads/", "assembler/")):
+        elif not token.startswith(("stdlib/", "collections/", "benchmarks/workloads/", "assembler/")):
             raise ParentError(f"ledger changed source files has unsupported path: {token}")
         parts = Path(token).parts
         if any(part in {"", ".", ".."} for part in parts):
@@ -1961,10 +1967,13 @@ def ledger_changed_files(value: str) -> set[str]:
             token,
         )
         stdlib_path = re.fullmatch(r"stdlib/lib/[A-Za-z0-9_./-]+\.talma", token)
+        collections_path = re.fullmatch(
+            r"collections/lib/[A-Za-z0-9_./-]+\.talma", token
+        )
         workload_path = re.fullmatch(
             r"benchmarks/workloads/[A-Za-z0-9_./-]+\.(?:talma|c|rs)", token
         )
-        if not any((compiler_path, assembler_path, stdlib_path, workload_path)):
+        if not any((compiler_path, assembler_path, stdlib_path, collections_path, workload_path)):
             if token.startswith("assembler/"):
                 raise ParentError(f"ledger changed source files has unsupported assembler path: {token}")
             raise ParentError(f"ledger changed source files has unsupported path: {token}")
@@ -3621,6 +3630,10 @@ def make_scratch_runtime_case(
         path = child_root / "stdlib" / "lib" / "std" / "args.talma"
         path.write_bytes(path.read_bytes() + b"\n; scratch runtime identity change\n")
         changed_sources = "stdlib/lib/std/args.talma"
+    elif kind == "collections":
+        path = child_root / "collections" / "lib" / "std" / "array.talma"
+        path.write_bytes(path.read_bytes() + b"\n; scratch collections identity change\n")
+        changed_sources = "collections/lib/std/array.talma"
     elif kind == "workload-talma":
         path = child_root / "benchmarks" / "workloads" / "dir_walk" / "dir_walk.talma"
         path.write_bytes(path.read_bytes() + b"\n; scratch workload identity change\n")
@@ -4182,6 +4195,7 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
     faults = 0
     expected_classes = {
         "stdlib": (False, True),
+        "collections": (False, True),
         "workload-talma": (False, True),
         "workload-peer": (False, True),
         "combined": (True, True),
@@ -4194,9 +4208,41 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
             raise ParentError(f"runtime mutation {kind} did not select immediate-parent")
         if change_classes(parent_current, child_current) != expected:
             raise ParentError(f"runtime mutation {kind} selected the wrong change classes")
+        if kind == "collections":
+            detected = changed_source_set(parent_current, child_current)
+            if detected != {"collections/lib/std/array.talma"}:
+                raise ParentError(
+                    f"collections scratch change not detected: {sorted(detected)}"
+                )
         positive()
         check_benchmark(parent_current, child_current, root=root)
         print(f"runtime change class positive: {kind} accepted")
+
+    collections_root, collections_parent, collections_child, _, _ = make_scratch_runtime_case(
+        parent, child, parent_commit, kind="collections"
+    )
+    collections_ledger = (collections_root / "TIERS.md").read_text(encoding="utf-8")
+    for label, changed, needle in (
+        ("omitted collections path", "none", "differ from the parent comparison"),
+        ("listed unchanged collections path", "collections/lib/std/buffer.talma", "lists unchanged source files as changed"),
+        ("missing collections path", "collections/lib/std/missing.talma", "absent from child"),
+        ("unsupported collections non-source path", "collections/lib/std/args.c", "unsupported path"),
+    ):
+        rows = ledger_rows(collections_ledger)
+        rows[-1][4] = changed
+        (collections_root / "TIERS.md").write_text(ledger_text(rows), encoding="utf-8")
+        try:
+            check_benchmark(collections_parent, collections_child, root=collections_root)
+        except (ParentError, StructuralError) as exc:
+            if needle not in str(exc):
+                raise ParentError(
+                    f"collections ledger fault {label} failed for the wrong reason: {exc}"
+                ) from exc
+            faults += 1
+            print(f"collections ledger fault: {label} rejected: {exc}")
+        else:
+            raise ParentError(f"collections ledger fault was accepted: {label}")
+    (collections_root / "TIERS.md").write_text(collections_ledger, encoding="utf-8")
 
     root, parent_current, child_current, _, _ = make_scratch_runtime_case(
         parent, child, parent_commit, kind="stdlib",
@@ -4305,6 +4351,7 @@ def check_runtime_arms(parent: Path, child: Path, parent_commit: str) -> int:
         ("missing changed path", "none", "differ from the parent comparison"),
         ("listed unchanged path", "stdlib/lib/std/args.talma, stdlib/lib/std/bytes.talma", "lists unchanged source files as changed"),
         ("unsupported stdlib path", "stdlib/lib/std/args.c", "unsupported path"),
+        ("unsupported collections non-source", "collections/lib/std/args.c", "unsupported path"),
         ("unsupported workload runner", "benchmarks/workloads/run.sh", "unsupported path"),
         ("unsupported workload documentation", "benchmarks/workloads/README.md", "unsupported path"),
         ("unsupported workload non-source", "benchmarks/workloads/dir_walk/dir_walk.txt", "unsupported path"),
@@ -4586,6 +4633,7 @@ def check_scratch_independence(parent: Path, parent_commit: str) -> int:
         "compiler": {"current/src/compiler.talma"},
         "assembler-only": {"assembler/Cargo.toml", "assembler/src/main.rs"},
         "stdlib": {"stdlib/lib/std/args.talma"},
+        "collections": {"collections/lib/std/array.talma"},
         "workload-talma": {"benchmarks/workloads/dir_walk/dir_walk.talma"},
         "workload-peer": {"benchmarks/workloads/literal_search/literal_search.c"},
         "combined": {"current/src/compiler.talma", "stdlib/lib/std/args.talma"},

@@ -1,0 +1,31 @@
+(use "std/buffer")
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+(bytes src "ABCD")
+(bytes arrsrc "........")
+
+(defn parseGo ((p ptr) (i i64) (acc i64)) i64
+  (let c (iand (loadI8 (iadd p i)) 255)
+    (if (icmpEq c 0)
+        acc
+        (parseGo p (iadd i 1) (iadd (imul acc 10) (isub c 48))))))
+
+(defn loopPut ((b Buffer) (a Array) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let _ (bufPutByte b (irem i 4) (irem i 256))
+        (let _ (arrPut a (irem i 2) (iadd i 1000))
+          (loopPut b a (iadd i 1) n)))))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (if (icmpLt argc 2) 2
+    (let argp (loadPtr (iadd argv 8))
+      (let n (parseGo argp 0 0)
+        (let b0 (mkBuffer 4 4 (mkBufferData (bufNew 4)))
+          (let a0 (mkArray 2 2 (mkArrayData (arrNew 2)))
+            (let r (loopPut b0 a0 0 n)
+              (let fb (bufFree b0)
+                (let fa (arrFree a0)
+                  (if (iand (icmpEq r 0) (iand (icmpEq fb 0) (icmpEq fa 0)))
+                      0
+                      (exit 1)))))))))))

@@ -322,6 +322,78 @@ def expect_lib_fault(relative: str, tag: str, source_root: Path, module_rel: str
     fault(tag)
 
 
+def clif_function_blocks(text: str) -> dict[str, str]:
+    blocks: dict[str, str] = {}
+    name: str | None = None
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("function "):
+            name = line.split()[1].split("(", 1)[0]
+            lines = [line]
+        elif name is not None:
+            lines.append(line)
+            if line == "}":
+                blocks[name] = "\n".join(lines)
+                name = None
+                lines = []
+    return blocks
+
+
+def clif_direct_call_counts(
+    text: str,
+    targets: tuple[str, ...],
+    function: str | None = None,
+) -> dict[str, int]:
+    blocks = clif_function_blocks(text)
+    selected = blocks if function is None else {function: blocks[function]}
+    counts = {target: 0 for target in targets}
+    for body in selected.values():
+        fnmap: dict[str, str] = {}
+        for match in re.finditer(r"(?m)^\s*(fn\d+)\s*=\s*%([^\s]+)\s+sig", body):
+            fnmap[match.group(1)] = match.group(2)
+        for match in re.finditer(r"(?m)^\s*(?:v\d+\s*=\s*)?call\s+(fn\d+)\(", body):
+            target = fnmap.get(match.group(1))
+            if target in counts:
+                counts[target] += 1
+    return counts
+
+
+def expect_positive_mutation_fault(
+    relative: str,
+    tag: str,
+    source_root: Path,
+    module_rel: str,
+    old: str,
+    new: str,
+) -> None:
+    root = mutated_lib_root(source_root, module_rel, old, new, tag)
+    try:
+        _, binary = compile_fixture(relative, f"fault-{tag}", lib=root)
+        assert binary is not None
+        rejected = run_command([str(binary)]).returncode != 0
+    except BehaviorError:
+        rejected = True
+    require(rejected, f"{tag}: positive fixture accepted mutated API")
+    fault(tag)
+
+
+def valgrind_rejects(binary: Path, label: str) -> None:
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, f"{label}: valgrind is required")
+    log = SCRATCH / ("vg-reject-" + re.sub(r"[^A-Za-z0-9_.-]", "_", label) + ".log")
+    proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99",
+        f"--log-file={log}", str(binary),
+    ])
+    text = log.read_bytes() if log.is_file() else b""
+    rejected = (
+        proc.returncode != 0
+        or b"ERROR SUMMARY: 0 errors" not in text
+        or re.search(rb"Invalid (read|write|free)", text) is not None
+    )
+    require(rejected, f"{label}: Valgrind accepted the mutated drop path")
+
+
 def clean_env(**values: str) -> dict[str, str]:
     return dict(values)
 
@@ -1033,6 +1105,180 @@ def suite_c3() -> None:
     expect_lib_fault("c3/loop.talma", "c3-array-free", COLLECTIONS, "std/array.talma",
                      "(arrFreeData (mkArrayData a))", "(let _ (mkArrayData a) 0)",
                      check_mc=True)
+
+
+# ---------------------------------------------------------------------------
+# borrow-rc: borrow-style mutator APIs and non-escaping RC evidence
+# ---------------------------------------------------------------------------
+
+
+def suite_borrow_rc() -> None:
+    expect_run("borrow-rc/positive.talma", "borrow-rc-positive")
+    for name in (
+        "trap_buf_idx_neg", "trap_buf_idx_hi", "trap_buf_val_neg",
+        "trap_buf_val_hi", "trap_arr_idx_neg", "trap_arr_idx_hi",
+    ):
+        expect_run(f"borrow-rc/{name}.talma", f"borrow-rc-{name}", rc=136)
+
+    # Guard-weakening fault arms for the two new APIs.
+    expect_lib_guard_fault(
+        "borrow-rc/trap_buf_idx_hi.talma", "borrow-rc-buf-put-guard",
+        COLLECTIONS, "std/buffer.talma",
+        "(defn bufPutByte ((b Buffer) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))",
+        "(defn bufPutByte ((b Buffer) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGt i (mkBufferLen b)))",
+        trap_rc=136,
+    )
+    expect_lib_guard_fault(
+        "borrow-rc/trap_arr_idx_hi.talma", "borrow-rc-arr-put-guard",
+        COLLECTIONS, "std/array.talma",
+        "(defn arrPut ((a Array) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkArrayLen a)))",
+        "(defn arrPut ((a Array) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGt i (mkArrayLen a)))",
+        trap_rc=136,
+    )
+
+    # Success-return mutation arms: the positive fixture must reject 1.
+    expect_positive_mutation_fault(
+        "borrow-rc/positive.talma", "borrow-rc-buf-put-return",
+        COLLECTIONS, "std/buffer.talma",
+        "(defn bufPutByte ((b Buffer) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))\n"
+        "      (exit 136)\n"
+        "      (if (ior (icmpLt v 0) (icmpGt v 255))\n"
+        "          (exit 136)\n"
+        "          (let _ (storeI8 v (iadd (mkBufferData b) i))\n"
+        "            0))))",
+        "(defn bufPutByte ((b Buffer) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkBufferLen b)))\n"
+        "      (exit 136)\n"
+        "      (if (ior (icmpLt v 0) (icmpGt v 255))\n"
+        "          (exit 136)\n"
+        "          (let _ (storeI8 v (iadd (mkBufferData b) i))\n"
+        "            1))))",
+    )
+    expect_positive_mutation_fault(
+        "borrow-rc/positive.talma", "borrow-rc-arr-put-return",
+        COLLECTIONS, "std/array.talma",
+        "(defn arrPut ((a Array) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkArrayLen a)))\n"
+        "      (exit 136)\n"
+        "      (let _ (storeI64 v (iadd (mkArrayData a) (imul i 8)))\n"
+        "        0)))",
+        "(defn arrPut ((a Array) (i i64) (v i64)) i64\n"
+        "  (if (ior (icmpLt i 0) (icmpGe i (mkArrayLen a)))\n"
+        "      (exit 136)\n"
+        "      (let _ (storeI64 v (iadd (mkArrayData a) (imul i 8)))\n"
+        "        1)))",
+    )
+
+    # Non-escaping borrowed handles: no per-call IncRc/RcGuard in the
+    # calling functions and byte-identical CLIF across two compiles.
+    clif_a, bin_a = compile_fixture("borrow-rc/non_escaping.talma", "borrow-rc-nonesc-a")
+    clif_b, _ = compile_fixture("borrow-rc/non_escaping.talma", "borrow-rc-nonesc-b", link=False)
+    assert bin_a is not None
+    require(clif_a.read_bytes() == clif_b.read_bytes(), "borrow-rc-nonesc: two compiles differ")
+    proc = run_command([str(bin_a)])
+    require(proc.returncode == 0, f"borrow-rc-nonesc: rc={proc.returncode}")
+    text = clif_a.read_text(encoding="utf-8")
+    blocks = clif_function_blocks(text)
+    calling = [
+        name for name in blocks
+        if name == "%main" or name.endswith("$$putOneB") or name.endswith("$$putOneA")
+    ]
+    require(len(calling) == 3, f"borrow-rc-nonesc: calling functions missing: {sorted(blocks)[-5:]}")
+    for name in calling:
+        counts = clif_direct_call_counts(text, ("talmaIncRc", "talmaRcGuard"), name)
+        require(sum(counts.values()) == 0, f"borrow-rc-nonesc: {name} RC calls {counts}")
+    positive("borrow-rc-nonesc-clif")
+
+    # Negative control: alias-returning bufSetByte/arrSet callers observe
+    # IncRc/RcGuard calls with the same helper.
+    alias_clif, alias_bin = compile_fixture("borrow-rc/alias_control.talma", "borrow-rc-alias")
+    assert alias_bin is not None
+    proc = run_command([str(alias_bin)])
+    require(proc.returncode == 0, f"borrow-rc-alias: rc={proc.returncode}")
+    alias_text = alias_clif.read_text(encoding="utf-8")
+    main_counts = clif_direct_call_counts(alias_text, ("talmaIncRc", "talmaRcGuard"), "%main")
+    require(sum(main_counts.values()) >= 1, f"borrow-rc-alias: expected RC calls, got {main_counts}")
+    positive("borrow-rc-alias-control-clif")
+
+    # Escaping and returned handles keep ownership and single-free behavior.
+    for name, tag in (
+        ("escape_new", "borrow-rc-escape-new"),
+        ("escape_alias", "borrow-rc-escape-alias"),
+    ):
+        _, binary = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0, f"{tag}: rc={proc.returncode}")
+        require(counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+                f"{tag}: MFLB={counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(binary, tag)
+        positive(f"{tag}-valgrind")
+
+    # Repeated mutator calls allocate nothing extra; allocation counts are
+    # identical for 1 and 64 loop iterations, and free returns to live 0.
+    _, reuse_bin = compile_fixture("borrow-rc/reuse.talma", "borrow-rc-reuse")
+    assert reuse_bin is not None
+    p1, c1 = run_mc(reuse_bin, args=["1"])
+    p2, c2 = run_mc(reuse_bin, args=["64"])
+    require(p1.returncode == 0 and p2.returncode == 0,
+            f"borrow-rc-reuse: rc1={p1.returncode} rc64={p2.returncode}")
+    require(c1 == c2, f"borrow-rc-reuse: allocation counts differ 1={c1} 64={c2}")
+    require(c1[0] == c1[1] and c1[2] == 0 and c1[0] > 0, f"borrow-rc-reuse: MFLB={c1}")
+    positive("borrow-rc-reuse-interposer")
+
+    # Fire-on-fault free removal and double-free drop/return arms.
+    for module, old, new, tag in (
+        ("std/buffer.talma",
+         "(defn bufFree ((b Buffer)) i64\n  (bufFreeData (mkBufferData b)))",
+         "(defn bufFree ((b Buffer)) i64\n  (let _ (mkBufferData b) 0))",
+         "borrow-rc-buf-free-remove"),
+        ("std/array.talma",
+         "(defn arrFree ((a Array)) i64\n  (arrFreeData (mkArrayData a)))",
+         "(defn arrFree ((a Array)) i64\n  (let _ (mkArrayData a) 0))",
+         "borrow-rc-arr-free-remove"),
+    ):
+        root = mutated_lib_root(COLLECTIONS, module, old, new, tag)
+        try:
+            _, binary = compile_fixture("borrow-rc/escape_new.talma", f"fault-{tag}", lib=root)
+            assert binary is not None
+            proc, counts = run_mc(binary)
+            rejected = proc.returncode != 0 or counts[2] > 0
+        except BehaviorError:
+            rejected = True
+        require(rejected, f"{tag}: free removal stayed live 0")
+        fault(tag)
+
+    for module, old, new, tag in (
+        ("std/buffer.talma",
+         "(defn bufFree ((b Buffer)) i64\n  (bufFreeData (mkBufferData b)))",
+         "(defn bufFree ((b Buffer)) i64\n"
+         "  (let _ (bufFreeData (mkBufferData b))\n"
+         "    (bufFreeData (mkBufferData b))))",
+         "borrow-rc-buf-free-double"),
+        ("std/array.talma",
+         "(defn arrFree ((a Array)) i64\n  (arrFreeData (mkArrayData a)))",
+         "(defn arrFree ((a Array)) i64\n"
+         "  (let _ (arrFreeData (mkArrayData a))\n"
+         "    (arrFreeData (mkArrayData a))))",
+         "borrow-rc-arr-free-double"),
+    ):
+        root = mutated_lib_root(COLLECTIONS, module, old, new, tag)
+        rejected = False
+        try:
+            _, binary = compile_fixture("borrow-rc/escape_new.talma", f"fault-{tag}", lib=root)
+            assert binary is not None
+            valgrind_rejects(binary, tag)
+            rejected = True
+        except BehaviorError:
+            rejected = True
+        require(rejected, f"{tag}: double-free drop path was accepted")
+        fault(tag)
 
 
 # ---------------------------------------------------------------------------
@@ -4359,7 +4605,7 @@ SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
     ("m8", suite_m8), ("c1", suite_c1), ("c2", suite_c2), ("c3", suite_c3),
-    ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
+    ("borrow-rc", suite_borrow_rc), ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
