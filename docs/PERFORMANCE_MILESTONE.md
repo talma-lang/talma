@@ -25,10 +25,10 @@ No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the current recorded quiet-host comparison and are
 not a new gate. T-W2 remains `semi-met`: `dir_walk` source and CLIF are
 byte-identical between parent and child, and the recorded session shows child
-median 0.013111 s against C-O2 median 0.010083 s (1.30x) and Rust median
-0.013383 s (0.98x). T-W3 is `semi-met`: the recorded session shows `json_filter`
-child median 0.052162 s against C-O2 median 0.071139 s (0.73x) and Rust median
-0.050962 s (1.02x); it beats C-O2 and trails Rust.
+median 0.009972 s against C-O2 median 0.009616 s (1.04x) and Rust median
+0.011195 s (0.89x). T-W3 is `semi-met`: the recorded session shows `json_filter`
+child median 0.051255 s against C-O2 median 0.070763 s (0.72x) and Rust median
+0.050349 s (1.02x); it beats C-O2 and trails Rust.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The

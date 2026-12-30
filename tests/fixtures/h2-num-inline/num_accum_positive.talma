@@ -1,0 +1,46 @@
+; Positive arbitrary-name fixture for the zero-accumulator numeric parser
+; helper call-site specialization.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes text "12x345y0z9\0")
+(bytes lead "007x\0")
+(bytes sink "........")
+(bytes tmp "........")
+(bytes okMsg "num-inline ok\n")
+
+(defn scanNum ((buf ptr) (pos i64) (val i64) (seen i64)) i64
+  (let b (iand (loadI8 (iadd buf pos)) 255)
+    (if (iand (icmpGe b 48) (icmpLe b 57))
+        (scanNum buf (iadd pos 1) (iadd (imul val 10) (isub b 48)) (iadd seen 1))
+        (if (icmpEq seen 0)
+            -1
+            (let _ (storeI64 val (addrOf sink)) pos)))))
+
+(defn readAt ((p ptr) (i i64)) i64
+  (let r (scanNum p i 0 0)
+    (if (icmpLt r 0) -1 (loadI64 (addrOf sink)))))
+
+(defn readSeeded ((p ptr) (i i64) (val i64) (seen i64)) i64
+  (let r (scanNum p i val seen)
+    (if (icmpLt r 0) -1 (loadI64 (addrOf sink)))))
+
+(defn emitR ((v i64)) i64
+  (let _ (storeI64 v (addrOf tmp))
+    (write 1 (addrOf tmp) 8)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let _ (emitR (readAt (addrOf text) 0))
+  (let _ (emitR (readAt (addrOf text) 1))
+  (let _ (emitR (readAt (addrOf text) 2))
+  (let _ (emitR (readAt (addrOf text) 3))
+  (let _ (emitR (readAt (addrOf text) 4))
+  (let _ (emitR (readAt (addrOf text) 5))
+  (let _ (emitR (readAt (addrOf text) 6))
+  (let _ (emitR (readAt (addrOf text) 7))
+  (let _ (emitR (readAt (addrOf text) 8))
+  (let _ (emitR (readAt (addrOf text) 9))
+  (let _ (emitR (readAt (addrOf lead) 0))
+  (let _ (emitR (readAt (addrOf lead) 2))
+  (let _ (emitR (readSeeded (addrOf text) 0 7 1))
+  (let _ (write 1 (addrOf okMsg) 14)
+    (exit 0))))))))))))))))

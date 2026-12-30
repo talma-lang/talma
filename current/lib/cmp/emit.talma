@@ -1413,28 +1413,352 @@
                           0
                           (tuple 3 (getField info 0) (getField info 1))))))))))
 
+; K49n: tail-recursive decimal digit accumulator helper call-site
+; specialization.
+;
+; General mechanism case. Language-level pattern: a direct (defn <name>
+; ((p ptr) (i i64) (acc i64) (count i64)) i64) whose body is
+;   (let b (iand (loadI8 (iadd p i)) 255)
+;     (if (iand (icmpGe b 48) (icmpLe b 57))
+;         (<name> p (iadd i 1) (iadd (imul acc 10) (isub b 48)) (iadd count 1))
+;         (if (icmpEq count 0) -1
+;           (let _ (storeI64 acc (addrOf <non-external-data>)) i))))
+; with distinct binder names, either operand order for commutative iadd/imul,
+; and the exact decimal constants 48, 57, 10, and 1.
+;
+; Applicability condition: the call site has four arguments with literal zero
+; for both acc and count, the callee matches the pattern above, and the
+; enclosing function already references the same non-external store data
+; symbol in its own data-ref set (so the emitted symbol declaration exists).
+; All other helpers, call arguments, non-matching shapes, external data, and
+; missing enclosing data references keep the generic call path byte-identical.
+;
+; Transformation: emit the loop inline at the call site with local blocks and
+; value vids. The byte load uses uload8 (the same zero-extended masked byte as
+; the helper's jb), the range test lowers to isub 48 plus unsigned icmp ule 9,
+; the loop carries only i and acc, and the zero-digit exit checks i == initial
+; i instead of incrementing a count. That check is equivalent for every
+; terminating execution: count starts at zero and increments once per digit
+; like i, so count is zero exactly when i has not advanced; i can wrap back to
+; its initial value only after 2^64 byte loads, which cannot complete before
+; faulting in a 64-bit address space. The non-digit branch stores acc to the
+; same data symbol and returns the current i, matching the helper; the
+; zero-digit branch returns -1 without a store.
+;
+; This is not a json_filter name special case: no function, file, or symbol
+; name is consulted, and any helper with arbitrary names that matches the
+; pattern and zero-accumulator call condition specializes. The helper
+; definition itself is kept unchanged for fallback calls. The falsifier is
+; any output parity mismatch, CLIF difference outside the matching call
+; sites, fixed-point failure, or a compiler engine row above the allowance.
+
+(defn k49nLitVal ((t i64) (v i64)) i64
+  (match t
+    ((TLitInt x) (icmpEq x v))
+    (_ 0)))
+
+(defn k49nMaskedLoadAt ((t i64) (pnp i64) (pnl i64)
+                        (inp i64) (inl i64)) i64
+  (match t
+    ((TBuiltin bnp bnl args n)
+      (if (iand (sliceEqCstr bnp bnl (addrOf biIand)) (icmpEq n 2))
+          (let addr (maskedByteLoadBase args n)
+            (if (icmpEq addr 0)
+                0
+                (k47mPairVarsOk addr pnp pnl inp inl)))
+          0))
+    (_ 0)))
+
+(defn k49nRangeCondOk ((t i64) (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin cnp cnl cargs cn)
+      (if (iand (sliceEqCstr cnp cnl (addrOf biIand)) (icmpEq cn 2))
+          (let info (rangeCheckInfo cargs cn)
+            (if (icmpEq info 0)
+                0
+                (if (iand (sliceEq (getField info 0) (getField info 1) bnp bnl)
+                      (iand (icmpEq (getField info 2) 48)
+                            (icmpEq (getField info 3) 57)))
+                    1
+                    0)))
+          0))
+    (_ 0)))
+
+(defn k49nSubDigitOk ((t i64) (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin pnp pnl args n)
+      (if (iand (sliceEqCstr pnp pnl (addrOf biIsub)) (icmpEq n 2))
+          (if (iand (k47mIsVarNamed (loadI64 args) bnp bnl)
+                    (icmpEq (k49nLitVal (loadI64 (iadd args 8)) 48) 1))
+              1
+              0)
+          0))
+    (_ 0)))
+
+(defn k49nMulOk ((t i64) (accnp i64) (accnl i64)) i64
+  (let info (k44MulInfo t)
+    (if (icmpEq info 0)
+        0
+        (if (iand (sliceEq (getField info 0) (getField info 1) accnp accnl)
+                  (icmpEq (getField info 2) 10))
+            1
+            0))))
+
+(defn k49nAccArgOk ((t i64) (accnp i64) (accnl i64)
+                    (bnp i64) (bnl i64)) i64
+  (match t
+    ((TBuiltin pnp pnl args n)
+      (if (iand (sliceEqCstr pnp pnl (addrOf biIadd)) (icmpEq n 2))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (if (iand (icmpEq (k49nMulOk a0 accnp accnl) 1)
+                        (icmpEq (k49nSubDigitOk a1 bnp bnl) 1))
+                  1
+                  (if (iand (icmpEq (k49nSubDigitOk a0 bnp bnl) 1)
+                            (icmpEq (k49nMulOk a1 accnp accnl) 1))
+                      1
+                      0))))
+          0))
+    (_ 0)))
+
+(defn k49nTailOk ((t i64) (enp i64) (enl i64)
+                  (pnp i64) (pnl i64)
+                  (inp i64) (inl i64)
+                  (accnp i64) (accnl i64)
+                  (cnp i64) (cnl i64)
+                  (bnp i64) (bnl i64)) i64
+  (match t
+    ((TTailCall tnp tnl args n)
+      (if (iand (sliceEq tnp tnl enp enl) (icmpEq n 4))
+          (let a0 (loadI64 args)
+            (let a1 (loadI64 (iadd args 8))
+              (let a2 (loadI64 (iadd args 16))
+                (let a3 (loadI64 (iadd args 24))
+                  (if (iand (k47mIsVarNamed a0 pnp pnl)
+                        (iand (icmpEq (k46IncVar a1 inp inl) 1)
+                          (iand (icmpEq (k49nAccArgOk a2 accnp accnl bnp bnl) 1)
+                            (icmpEq (k46IncVar a3 cnp cnl) 1))))
+                      1
+                      0)))))
+          0))
+    (_ 0)))
+
+(defn k49nStoreTarget ((t i64) (accnp i64) (accnl i64)) i64
+  (match t
+    ((TBuiltin pnp pnl args n)
+      (if (iand (sliceEqCstr pnp pnl (addrOf biStoreI64)) (icmpEq n 2))
+          (if (icmpEq (k47mIsVarNamed (loadI64 args) accnp accnl) 1)
+              (match (loadI64 (iadd args 8))
+                ((TAddrOf dnp dnl) (tuple dnp dnl))
+                (_ 0))
+              0)
+          0))
+    (_ 0)))
+
+(defn k49nStoreLetOk ((t i64)
+                      (pnp i64) (pnl i64)
+                      (inp i64) (inl i64)
+                      (accnp i64) (accnl i64)
+                      (cnp i64) (cnl i64)) i64
+  (match t
+    ((TLet unp unl storeT tailT)
+      (if (iand (icmpEq (k47mNameNotParams unp unl pnp pnl inp inl accnp accnl cnp cnl) 1)
+                (icmpEq (k47mIsVarNamed tailT inp inl) 1))
+          (k49nStoreTarget storeT accnp accnl)
+          0))
+    (_ 0)))
+
+(defn k49nElseOk ((el i64)
+                  (pnp i64) (pnl i64)
+                  (inp i64) (inl i64)
+                  (accnp i64) (accnl i64)
+                  (cnp i64) (cnl i64)) i64
+  (match el
+    ((TIf cond2 th2 el2)
+      (if (icmpEq (k47mCondVarZero cond2 cnp cnl) 1)
+          (if (icmpEq (k47mIsLitNegOne th2) 1)
+              (k49nStoreLetOk el2 pnp pnl inp inl accnp accnl cnp cnl)
+              0)
+          0))
+    (_ 0)))
+
+(defn k49nAfterLoad ((ifT i64) (bnp i64) (bnl i64)
+                     (pnp i64) (pnl i64)
+                     (inp i64) (inl i64)
+                     (accnp i64) (accnl i64)
+                     (cnp i64) (cnl i64)
+                     (enp i64) (enl i64)) i64
+  (match ifT
+    ((TIf cond th el)
+      (if (icmpEq (k49nRangeCondOk cond bnp bnl) 1)
+          (if (icmpEq (k49nTailOk th enp enl pnp pnl inp inl accnp accnl cnp cnl bnp bnl) 1)
+              (k49nElseOk el pnp pnl inp inl accnp accnl cnp cnl)
+              0)
+          0))
+    (_ 0)))
+
+(defn k49nBodyTarget ((body i64) (params i64) (enp i64) (enl i64)) i64
+  (if (icmpEq (listLen params) 4)
+      (let p0 (listGet params 0)
+        (let p1 (listGet params 1)
+          (let p2 (listGet params 2)
+            (let p3 (listGet params 3)
+              (let pnp (pNp p0) (let pnl (pNl p0)
+              (let inp (pNp p1) (let inl (pNl p1)
+              (let accnp (pNp p2) (let accnl (pNl p2)
+              (let cnp (pNp p3) (let cnl (pNl p3)
+                (match body
+                  ((TLet bnp bnl loadT ifT)
+                    (if (icmpEq (k47mNameNotParams bnp bnl pnp pnl inp inl accnp accnl cnp cnl) 1)
+                        (if (icmpEq (k49nMaskedLoadAt loadT pnp pnl inp inl) 1)
+                            (k49nAfterLoad ifT bnp bnl pnp pnl inp inl accnp accnl cnp cnl enp enl)
+                            0)
+                        0))
+                  (_ 0))))))))))))))
+      0))
+
+(defn k49nHelperInfo ((ctx i64) (np i64) (nl i64)) i64
+  (let prog (ecProg ctx)
+    (let de (staticDefnFind (programDefns prog) np nl 0)
+      (if (icmpEq de 0)
+          0
+          (if (icmpEq (defnEntryTakesClosure de) 1)
+              0
+              (if (icmpEq (defnEntrySelfNp de) 0)
+                  (let fe (fnFind (programFns prog) np nl)
+                    (if (icmpEq fe 0)
+                        0
+                        (let target (k49nBodyTarget (defnEntryBody de)
+                                       (fnSigParams (fnEntrySig fe)) np nl)
+                          (if (icmpEq target 0)
+                              0
+                              (let dnp (getField target 0)
+                                (let dnl (getField target 1)
+                                  (let dent (dataFind (programData prog) dnp dnl)
+                                    (if (icmpEq dent 0)
+                                        0
+                                        (if (icmpEq (dataEntryIsExtern dent) 1)
+                                            0
+                                            target)))))))))
+                  0))))))
+
+(defn staticNumAccumSpec ((ctx i64) (np i64) (nl i64) (args i64)) i64
+  (if (iand (icmpEq (k47mIsLitZero (loadI64 (iadd args 16))) 1)
+            (icmpEq (k47mIsLitZero (loadI64 (iadd args 24))) 1))
+      (let target (k49nHelperInfo ctx np nl)
+        (if (icmpEq target 0)
+            0
+            (let dnp (getField target 0)
+              (let dnl (getField target 1)
+                (if (icmpGe (namerefFind (ecData ctx) dnp dnl) 0)
+                    (tuple 4 dnp dnl)
+                    0)))))
+      0))
+
+(defn staticSymbolVal ((cw i64) (gvIdx i64)) i64
+  (let (cw0 r) (cwFreshV cw)
+    (let cw1 (cwInd cw0)
+      (let cw2 (cwVid cw1 r)
+        (let cw3 (cwCstr cw2 (addrOf clEqSp))
+          (let cw4 (cwCstr cw3 (addrOf clSymbolValSp))
+            (let cw5 (cwCstr cw4 (addrOf clGvName))
+              (let cw6 (cwDec cw5 gvIdx)
+                (tuple (cwByte cw6 10) r)))))))))
+
+(defn staticWriteJump2 ((cw i64) (b i64) (a0 i64) (a1 i64)) i64
+  (let cw1 (cwInd cw)
+    (let cw2 (cwCstr cw1 (addrOf clJumpSp))
+      (let cw3 (cwBid cw2 b)
+        (let cw4 (cwByte cw3 40)
+          (let cw5 (cwVid cw4 a0)
+            (let cw6 (cwCstr cw5 (addrOf clCommaSp))
+              (let cw7 (cwVid cw6 a1)
+                (let cw8 (cwByte cw7 41)
+                  (cwByte cw8 10))))))))))
+
+(defn staticWriteHeader2 ((cw i64) (b i64) (v0 i64) (v1 i64)) i64
+  (let cw1 (cwBid cw b)
+    (let cw2 (cwByte cw1 40)
+      (let cw3 (k44WriteParam cw2 v0 (addrOf clI64Name) 1)
+        (let cw4 (k44WriteParam cw3 v1 (addrOf clI64Name) 0)
+          (let cw5 (cwByte cw4 41)
+            (let cw6 (cwByte cw5 58)
+              (cwByte cw6 10))))))))
+
+; Emit the inline specialized numeric accumulator loop for K49n. The input
+; vids are the four evaluated call arguments; args 2 and 3 are literal zeros
+; by the staticNumAccumSpec eligibility check. The loop carries i and acc,
+; compares i against the entry i for the zero-digit exit, stores acc through
+; the enclosing data-ref index, and joins the surrounding value block.
+(defn staticEmitInlineNumAccum ((cw i64) (ctx i64) (spec i64) (vids i64)) i64
+  (let dnp (getField spec 1)
+    (let dnl (getField spec 2)
+      (let gvIdx (namerefFind (ecData ctx) dnp dnl)
+        (let pIn (loadI64 vids)
+          (let iIn (loadI64 (iadd vids 8))
+            (let accIn (loadI64 (iadd vids 16))
+              (let (cw1 hdr) (cwFreshB cw)
+                (let (cw2 pBuf) (allocLoopVids cw1 2)
+                  (let (cw3 digitB) (cwFreshB cw2)
+                    (let (cw4 nonDigitB) (cwFreshB cw3)
+                      (let (cw5 storeB) (cwFreshB cw4)
+                        (let (cw6 zeroB) (cwFreshB cw5)
+                          (let (cw7 mergeB) (cwFreshB cw6)
+                            (let (cw8 c48) (cwiIconst cw7 48)
+                              (let (cw9 c10) (cwiIconst cw8 10)
+                                (let (cw10 c9) (cwiIconst cw9 9)
+                                  (let (cw11 c1) (cwiIconst cw10 1)
+                                    (let cw12 (staticWriteJump2 cw11 hdr iIn accIn)
+                                      (let iL (loadI64 pBuf)
+                                        (let accL (loadI64 (iadd pBuf 8))
+                                          (let cw13 (staticWriteHeader2 cw12 hdr iL accL)
+                                            (let (cw14 addr) (cwiBinop cw13 (addrOf clIaddSp) pIn iL)
+                                              (let (cw15 bV) (cwiLoadOff cw14 (addrOf clUload8Sp) addr 0)
+                                                (let (cw16 digV) (cwiBinop cw15 (addrOf clIsubSp) bV c48)
+                                                  (let (cw17 cmp) (cwiIcmp cw16 (addrOf rangeCheckUleName) digV c9)
+                                                    (let cw18 (cwcBrif cw17 cmp digitB nonDigitB)
+                                                      (let cw19 (cwcBlockHeader cw18 digitB)
+                                                        (let (cw20 i2) (cwiBinop cw19 (addrOf clIaddSp) iL c1)
+                                                          (let (cw21 mul) (cwiBinop cw20 (addrOf clImulSp) accL c10)
+                                                            (let (cw22 acc2) (cwiBinop cw21 (addrOf clIaddSp) mul digV)
+                                                              (let cw23 (staticWriteJump2 cw22 hdr i2 acc2)
+                                                                (let cw24 (cwcBlockHeader cw23 nonDigitB)
+                                                                  (let (cw25 zcmp) (cwiIcmp cw24 (addrOf clCmpEq) iL iIn)
+                                                                    (let cw26 (cwcBrif cw25 zcmp zeroB storeB)
+                                                                      (let cw27 (cwcBlockHeader cw26 storeB)
+                                                                        (let (cw28 addrV) (staticSymbolVal cw27 gvIdx)
+                                                                          (let cw29 (cwiStoreOff cw28 (addrOf clStoreI64Sp) accL addrV 0)
+                                                                            (let cw30 (cwcJumpArg cw29 mergeB iL)
+                                                                              (let cw31 (cwcBlockHeader cw30 zeroB)
+                                                                                (let (cw32 mn) (cwiIconst cw31 -1)
+                                                                                  (let cw33 (cwcJumpArg cw32 mergeB mn)
+                                                                                    (staticEmitMerge cw33 mergeB)))))))))))))))))))))))))))))))))))))))))))
 ; Return (kind, data-entry, effective-length), or 0 for the generic path.
 ; kind 1 is appStr; kind 2 is unguarded jExpect; kind 3 is a length-guarded
-; static-literal helper. Only a literal k=0 is eligible for kinds 2 and 3.
+; static-literal helper; kind 4 is a zero-accumulator numeric parser helper.
+; Only a literal k=0 is eligible for kinds 2 and 3.
 (defn staticCallSpec ((ctx i64) (np i64) (nl i64) (args i64) (n i64)) i64
   (if (icmpEq n 5)
       (staticGuardedCallSpec ctx np nl args n)
-      (if (icmpEq (ior (icmpEq n 3) (icmpEq n 4)) 0)
-          0
-          (let lit (loadI64 (iadd args 16))
-            (if (icmpNe (tagOf lit) (tagTAddrOf))
+      (let k4 (if (icmpEq n 4) (staticNumAccumSpec ctx np nl args) 0)
+        (if (icmpNe k4 0)
+            k4
+            (if (icmpEq (ior (icmpEq n 3) (icmpEq n 4)) 0)
                 0
-                (let kind (staticCallKind ctx np nl)
-                  (if (icmpEq kind 0)
+                (let lit (loadI64 (iadd args 16))
+                  (if (icmpNe (tagOf lit) (tagTAddrOf))
                       0
-                      (if (icmpNe n (if (icmpEq kind 1) 3 4))
-                          0
-                          (let info (staticAddrData ctx lit)
-                            (if (icmpEq info 0)
+                      (let kind (staticCallKind ctx np nl)
+                        (if (icmpEq kind 0)
+                            0
+                            (if (icmpNe n (if (icmpEq kind 1) 3 4))
                                 0
-                                (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
-                                    0
-                                    (tuple kind (getField info 0) (getField info 1)))))))))))))
+                                (let info (staticAddrData ctx lit)
+                                  (if (icmpEq info 0)
+                                      0
+                                      (if (iand (icmpEq kind 2) (icmpEq (staticExpectZero args) 0))
+                                          0
+                                          (tuple kind (getField info 0) (getField info 1)))))))))))))))
 
 ; T-W3 scratch emitter. Recognition requires a non-external bytes object,
 ; a first-NUL length, and exactly one occurrence of its address in the whole
@@ -1734,14 +2058,16 @@
                                         (staticEmitMerge cw13 mergeB)))))))))))))))))))))
 
 (defn staticEmitSpecialized ((cw i64) (env i64) (ctx i64) (t Term) (spec i64) (vids i64)) i64
-  (let cw1 (if (icmpEq (getField spec 0) 1)
-               (cwCstr cw (addrOf tw3AppMarker))
-               (cwCstr cw (addrOf tw3ExpectMarker)))
-    (if (icmpEq (getField spec 0) 1)
-        (staticEmitApp cw1 ctx t spec vids)
-        (if (icmpEq (getField spec 0) 3)
-            (staticEmitGuardedExpect cw1 env ctx t spec vids)
-            (staticEmitExpect cw1 env ctx t spec vids)))))
+  (if (icmpEq (getField spec 0) 4)
+      (staticEmitInlineNumAccum cw ctx spec vids)
+      (let cw1 (if (icmpEq (getField spec 0) 1)
+                   (cwCstr cw (addrOf tw3AppMarker))
+                   (cwCstr cw (addrOf tw3ExpectMarker)))
+        (if (icmpEq (getField spec 0) 1)
+            (staticEmitApp cw1 ctx t spec vids)
+            (if (icmpEq (getField spec 0) 3)
+                (staticEmitGuardedExpect cw1 env ctx t spec vids)
+                (staticEmitExpect cw1 env ctx t spec vids))))))
 
 (defn emitCallValue ((cw i64) (env i64) (ctx i64) (t Term)) i64
   (let np (tCallNp t)

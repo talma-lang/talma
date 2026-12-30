@@ -51,8 +51,8 @@ Run the platform gate on a supported Linux/glibc host with
 
 ## Status
 
-The current seed is 1,594,736 bytes with sha256
-`39c6d4502ccb9c4b53fbad49319ed8a4d05da2c886bc7bd1c89f9ec9f4aba192`.
+The current seed is 1,733,982 bytes with sha256
+`2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8`.
 `docs/FINDINGS.md` records the open debt. The preserved workload record and its
 limits are in `BENCHMARKS.md`; `docs/PERFORMANCE_MILESTONE.md` states the
 reframed goal outcomes. No performance claim is made beyond the recorded

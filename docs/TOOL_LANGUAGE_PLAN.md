@@ -233,7 +233,7 @@ The current outcome labels are:
 |---|---|---|
 | T-W1 | semi-met | `literal_search` trails C-O2 |
 | T-W2 | semi-met | `dir_walk` trails C-O2 |
-| T-W3 | not met | `json_filter` trails both peers |
+| T-W3 | semi-met | `json_filter` trails Rust |
 | T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
 | T-W5 | beat both | `sort_map` beats C-O2 and Rust |
 

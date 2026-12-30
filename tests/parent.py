@@ -672,7 +672,11 @@ def mutate_appnum_function(data: bytes, label: str) -> bytes:
         newline = block.find(b"\n")
         if newline < 0:
             raise ParentError(f"{label}: function {name} has no body line")
-        mutated = block[:newline + 1] + b"    ; unfused-child\n" + block[newline + 1:]
+        mutated = (
+            block[:newline + 1]
+            + b"    v99999 = call fn99(v0, v1, v2)\n"
+            + block[newline + 1:]
+        )
         blocks = [candidate for _, candidate in functions]
         blocks[index] = mutated
         return preamble + b"".join(blocks)
@@ -785,6 +789,89 @@ def clif_diff_bases(parent_bytes: bytes, child_bytes: bytes, label: str) -> set[
     }
 
 
+def require_json_filter_inline_num_acc(parent_bytes: bytes, child_bytes: bytes,
+                                        label: str) -> None:
+    """Require the bounded inline numeric-accumulator transition in jRec: the
+    parent jRec calls its four-argument jNumGo helper and the child jRec has one
+    inline range-checked accumulator loop per parent call with no remaining call
+    to that helper."""
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    parent_blocks = {
+        clif_function_base(name): block
+        for name, block in parent_functions
+    }
+    child_blocks = {
+        clif_function_base(name): block
+        for name, block in child_functions
+    }
+    if "jRec" not in parent_blocks or "jRec" not in child_blocks:
+        raise ParentError(f"{label}: missing jRec function for inline accumulator check")
+    parent_jrec = parent_blocks["jRec"]
+    child_jrec = child_blocks["jRec"]
+
+    def helper_index(block: bytes) -> bytes | None:
+        for match in re.finditer(rb"fn(\d+) = %([^\s]+) sig", block):
+            if match.group(2).endswith(b"jNumGo"):
+                return match.group(1)
+        return None
+
+    parent_idx = helper_index(parent_jrec)
+    if parent_idx is None:
+        raise ParentError(f"{label}: parent jRec does not declare the jNumGo helper")
+    parent_calls = len(re.findall(rb" = call fn" + parent_idx + rb"\(", parent_jrec))
+    if parent_calls == 0:
+        raise ParentError(f"{label}: parent jRec has no jNumGo call to specialize")
+    child_idx = helper_index(child_jrec)
+    child_calls = (
+        len(re.findall(rb" = call fn" + child_idx + rb"\(", child_jrec))
+        if child_idx is not None else 0
+    )
+    if child_calls != 0:
+        raise ParentError(
+            f"{label}: child jRec still calls jNumGo at {child_calls} site(s)"
+        )
+    expected_calls = parent_jrec.count(b" = call ") - parent_calls
+    if child_jrec.count(b" = call ") != expected_calls:
+        raise ParentError(
+            f"{label}: child jRec call count {child_jrec.count(b' = call ')} "
+            f"!= expected non-helper calls {expected_calls}"
+        )
+    blocks = re.findall(
+        rb"^(block\d+)(?:\([^)]*\))?:\n((?:[ \t]+.*\n?)*)", child_jrec, re.M
+    )
+    inline_blocks = sum(
+        1 for _, body in blocks
+        if (b" = uload8.i64 " in body and b" = isub " in body
+            and b" = icmp ule " in body and b"brif " in body)
+    )
+    if inline_blocks != parent_calls:
+        raise ParentError(
+            f"{label}: child jRec has {inline_blocks} inline accumulator loops, "
+            f"expected {parent_calls}"
+        )
+    if child_jrec.count(b" = imul ") < parent_calls:
+        raise ParentError(f"{label}: child jRec lacks inline accumulator multiply lanes")
+    if child_jrec.count(b"store.i64 ") < parent_calls:
+        raise ParentError(f"{label}: child jRec lacks inline accumulator stores")
+
+
+def mutate_json_filter_rec_block(data: bytes, old: bytes, new: bytes, label: str) -> bytes:
+    preamble, functions = split_clif_functions(data, label)
+    changed = False
+    blocks = []
+    for name, block in functions:
+        if clif_function_base(name) == "jRec" and not changed:
+            if old not in block:
+                raise ParentError(f"{label}: jRec mutation matched nothing")
+            block = block.replace(old, new, 1)
+            changed = True
+        blocks.append(block)
+    if not changed:
+        raise ParentError(f"{label}: no jRec function available for mutation")
+    return preamble + b"".join(blocks)
+
+
 def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
     """Accept equal 7/7 json_filter CLIF, a differing 7/7 pair, or the legacy
     pre-static-bytes 0/0 parent against a 7/7 child."""
@@ -812,11 +899,15 @@ def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
                 parent_bytes, child_bytes,
                 JSON_FILTER_PARSER_FUNCTIONS | {"appNum"}, "json_filter",
             )
+            if "jRec" in diff_bases:
+                require_json_filter_inline_num_acc(parent_bytes, child_bytes, "json_filter")
             require_appnum_pair_new(parent_bytes, child_bytes, "json_filter")
             return "appnum-transition"
         require_confined_transition(
             parent_bytes, child_bytes, JSON_FILTER_PARSER_FUNCTIONS, "json_filter"
         )
+        if diff_bases is not None and "jRec" in diff_bases:
+            require_json_filter_inline_num_acc(parent_bytes, child_bytes, "json_filter")
         return "parser-transition"
     if parent_markers == (0, 0) and child_markers == JSON_FILTER_MARKERS:
         return "static-bytes"
@@ -989,6 +1080,11 @@ def check_output_parity(
                     "parent static-bytes workload json_filter: transition confined to "
                     "jExpect, jRec, jArrayGo, main"
                 )
+                require_json_filter_inline_num_acc(parent_bytes, child_bytes, "json_filter-positive")
+                print(
+                    "parent inline numeric accumulator workload json_filter: "
+                    "inline range-check loops accepted"
+                )
                 positive()
             elif state == "appnum-transition":
                 print(
@@ -1064,6 +1160,29 @@ def check_output_parity(
                 json_filter_faults += 1
             else:
                 raise ParentError("json_filter appNum transition fault: helper call was accepted")
+            no_inline_range = mutate_json_filter_rec_block(
+                child_bytes, b" = icmp ule ", b" = icmp sle ",
+                "json_filter-inline-no-range",
+            )
+            try:
+                require_json_filter_clif(parent_bytes, no_inline_range)
+            except ParentError as exc:
+                print(f"parent json_filter inline accumulator fault: missing range check rejected: {exc}")
+                json_filter_faults += 1
+            else:
+                raise ParentError("json_filter inline accumulator fault: missing range check was accepted")
+            recall_child = mutate_json_filter_rec_block(
+                child_bytes, b"    v3 = symbol_value.i64 gv0\n",
+                b"    v3 = symbol_value.i64 gv0\n    v90000 = call fn1(v0, v1, v0, v1)\n",
+                "json_filter-inline-recall",
+            )
+            try:
+                require_json_filter_clif(parent_bytes, recall_child)
+            except ParentError as exc:
+                print(f"parent json_filter inline accumulator fault: remaining helper call rejected: {exc}")
+                json_filter_faults += 1
+            else:
+                raise ParentError("json_filter inline accumulator fault: remaining helper call was accepted")
         else:
             if parent_markers != (0, 0) or child_markers != (0, 0):
                 raise ParentError(
