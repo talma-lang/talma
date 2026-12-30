@@ -1,0 +1,515 @@
+# Compiler lifetime and steady-state profile
+
+This record reports a current-seed diagnostic profile of F049/F070 process-lifetime compiler state and T-C3 compile-cycle steady state at commit `1ffd8cb9aa93f91137321396b98abc6ee048df68`. It measures self-compile and fixed-probe libc `malloc`/`free` totals, exact requested-size histograms, repeat determinism, call-site attribution, a current-source ownership inventory, and an ad hoc in-process multi-compile cycle series using `tests/fixtures/current/multi_compile_driver.talma` and `tests/fixtures/current/multi_compile_mark.c`.
+
+This increment is diagnostic only. It changes no compiler, runtime, workload, test, gate, runner, CI, seed, `BENCHMARKS.md`, or `TIERS.md` file, adds no tier row or tag, leaves F049 and F070 `carried`, and leaves T-C3 `not met`; no target is marked `met`.
+
+| item | value |
+|---|---|
+| scope | current-seed compiler lifetime, attribution, ownership inventory, and multi-compile steady-state diagnostic for F049/F070/T-C3 |
+| current commit | `1ffd8cb9aa93f91137321396b98abc6ee048df68` |
+| seed and source | `current/frozen.clif` 1,759,195 bytes sha256 `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4`; `current/src/compiler.talma` sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f` |
+| self-compile interposer totals | `malloc=3249870 free=39049 live=3210821 requested_bytes=115466056 freed_requested_bytes=10626456 live_requested_bytes=104839600 peak_live_requested_bytes=108775144`; both runs equal |
+| self-compile output | 1,759,195 bytes sha256 `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4` in both runs, equal to the seed |
+| fixed-probe interposer totals | `malloc=27211 free=323 live=26888 requested_bytes=989712 freed_requested_bytes=150848 live_requested_bytes=838864 peak_live_requested_bytes=951984`; both runs equal |
+| fixed-probe output | 16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` in both runs |
+| attribution coverage | 3,210,821 live blocks and 104,839,600 live bytes across 144 main-executable symbols; 0 external or unknown live blocks; histogram and attribution reconcile exactly |
+| multi-compile result | cycles 1 through 6 each add 26,887 live blocks and 838,832 live requested bytes; cycle 6 live is 188,214 blocks versus cycle 0 26,892; peak RSS rises from 232,376 to 239,288 KiB in run 1 and 232,396 to 239,308 KiB in run 2 |
+| Valgrind | `--leak-check=no`, `TALMA_MC_MAX_CYCLE=2`, `0 errors from 0 contexts`, `invalid_access=none`; leak cleanliness is not asserted |
+| findings status | F049 `carried`; F070 `carried`; T-C3 `not met` |
+| disposition | diagnostic only; no fix is decided or implemented; ordered candidate release targets follow below |
+
+## Disposition and classification
+
+| item | value |
+|---|---|
+| classification | current-seed diagnostic measurement, attribution, and source-reading ownership inventory |
+| instrument | scratch `LD_PRELOAD` libc `malloc`/`free` interposer with live-block size and return-address tables; bounded Valgrind `--leak-check=no` invalid-access check; current source reading for ownership and free sites |
+| measured inputs | self-compile of `current/src/compiler.talma` with `-I current/lib`; fixed input `tests/fixtures/current/k14_select_probe.talma`; one warm-up plus N=6 multi-compile cycles of the same fixed input in two independent runs |
+| rule outcome | T-C3 is `not met` because live blocks and live requested bytes grow on every measured cycle and peak requested bytes and peak RSS grow above the same-binary control spread |
+| disposition | no fix is decided or implemented by this profile; ordered candidate release targets are for a later bounded release tier |
+| owner | `next compiler lifetime release tier` |
+| trigger | `architect dispatch of a bounded release tier based on this profile` |
+| tracked findings | F049 and F070 remain `carried` in `docs/FINDINGS.md`; T-C3 remains `not met` in `docs/PERFORMANCE_MILESTONE.md`; no target is marked `met` |
+| source, seed, workload, gate changes | none |
+
+Historical records at `pre-cleanup:current/MULTI_COMPILE_BASELINE.md`, `pre-cleanup:current/test/multi_compile.py`, `pre-cleanup:current/test/multi_compile_driver.talma`, `pre-cleanup:current/test/multi_compile_mark.c`, `pre-cleanup:current/LIVE_HEAP_CLASSIFICATION.md`, and `pre-cleanup:current/OWNERSHIP_RELEASE.md` are historical attribution and protocol references only. They are not current measurements.
+
+The current seed and compiler source moved since the historical pre-cleanup baseline, so no direct release target is scoped from historical evidence alone. All counts, sizes, and line numbers below are current-tree records.
+
+## Build, conditions, and scratch instruments
+
+| item | value |
+|---|---|
+| repository path | `/home/hakim/Projects/talma-public`, branch `compiler-lifetime-profile` from `main` at `1ffd8cb9aa93f91137321396b98abc6ee048df68` |
+| baseline tree and CI | clean working tree at start; post-merge main CI run `52783632311` status completed, conclusion success, head `1ffd8cb9aa93f91137321396b98abc6ee048df68` |
+| seed | `current/frozen.clif`, 1,759,195 bytes, sha256 `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4` |
+| compiler source | `current/src/compiler.talma`, sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f` |
+| assembler | `assembler/target/release/talma_assembler`, 7,356,312 bytes, sha256 `2dd12e723132a251e49adea47d427cc846a243114dabe98af13ea2bdb834c8e3` |
+| compiler object | `/tmp/compiler-lifetime-profile-1798646070/build/compiler.o`, 743,576 bytes, sha256 `115884d3c96efdf754f4bd2179d18e59ff81482893c68a9bd4a53ed6b371275b` |
+| compiler binary | `/tmp/compiler-lifetime-profile-1798646070/build/compiler`, 508,760 bytes, sha256 `13b15049e102c69a3fef738c3ecac8653044ff620837b7ca2b0d8127adef681d` |
+| normalized compiler pathname | `/tmp/compiler-lifetime-profile-1798646070/normalized/compiler`, 61 characters, copied from the build compiler and used for every self-compile and fixed-probe run |
+| session date | 2026-12-30 UTC |
+| host | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity |
+| toolchain | `cc (Solus) 15.2.1 20260604`; `Python 3.14.11`; `valgrind-3.28.1` |
+| compile caps | `RLIMIT_AS=4000000000` bytes, `RLIMIT_CPU=60` s, `RLIMIT_CORE=0`, 60 s wall timeout, `LC_ALL=C` |
+| multi-compile and Valgrind caps | `RLIMIT_AS=32000000000` bytes, `RLIMIT_CPU=60` s, `RLIMIT_CORE=0`, 60 s wall timeout, `LC_ALL=C` |
+| self-compile argument paths | relative `-I current/lib` (11 characters) and `current/src/compiler.talma` (26 characters) |
+| fixed-probe argument paths | relative `-I current/lib` and `tests/fixtures/current/k14_select_probe.talma` (45 characters) |
+| multi-compile fixed root | `/tmp/mcl169879ec59cc2db608ebb4e55`, 33 characters; fixed input path `/tmp/mcl169879ec59cc2db608ebb4e55/tests/fixtures/current/k14_select_probe.talma`, 79 characters; driver path `/tmp/mcl169879ec59cc2db608ebb4e55/tests/fixtures/current/multi_compile_driver.talma`, 83 characters; library path `/tmp/mcl169879ec59cc2db608ebb4e55/current/lib` |
+| scratch directory | `/tmp/compiler-lifetime-profile-1798646070/`; ephemeral; scratch scripts, interposer, instrumented outputs, and compiler copies are not committed |
+| fixed input | `tests/fixtures/current/k14_select_probe.talma`, 3,973 bytes, sha256 `c27942f00e65b6d7c45cb82ea7bc63027189b692b988d26528df13470bac95a2`, 0 data declarations |
+| driver source | `tests/fixtures/current/multi_compile_driver.talma`, sha256 `5478a20abb5df6d3d701f4c42a514e79236064d93ea23239191470477b5c4bec` |
+| mark source | `tests/fixtures/current/multi_compile_mark.c`, sha256 `865de7a286208693f4357158f1bc9b8b7564edcf8ab36aaf1cf65ab762358f5f` |
+
+Scratch instruments:
+
+| path | bytes | sha256 | use |
+|---|---:|---|---|
+| `/tmp/compiler-lifetime-profile-1798646070/interposer.c` | 10,099 | `b83f5c70719a9d33767060a05d796a75adba6c132d34291486a677a181730764` | scratch libc `malloc`/`free` interposer with size and return-address tables and `talma_mc_snapshot` |
+| `/tmp/compiler-lifetime-profile-1798646070/interposer.so` | 22,128 | `9509baedeff0bc140490325bd9308a205a957bd96bee2560716967ced173abf5` | built with `cc -shared -fPIC -O2 ... -ldl`; loaded by `LD_PRELOAD` |
+| `/tmp/compiler-lifetime-profile-1798646070/run_measure.py` | 1,110 | `f6910e1f64cea8a4b4d16cd2d3d39f567c291a42fcd999b71828a8d7685949e0` | capped runner for self-compile and fixed-probe runs |
+| `/tmp/compiler-lifetime-profile-1798646070/analyze_report.py` | 3,404 | `2ddf5aea73a77a1b42c1d968ee37f3a9913aafe25a4d8b91fb2659a00a10fdc2` | histogram reconciliation and symbol aggregation |
+| `/tmp/compiler-lifetime-profile-1798646070/parse_report.py` | 4,812 | `27b29be9495a98afebcafb8e847920d621cb592bf75ebd15983e994d62392107` | initial report parser and site resolver |
+| `/tmp/compiler-lifetime-profile-1798646070/mc_measure.py` | 12,149 | `2a96252c57c5f0a9054285029e2351081a8722072f4ffad4d777bebdd3b0f3d5` | scratch multi-compile build, run, equality, determinism, and Valgrind driver |
+
+The scratch interposer is loaded for self-compile, fixed-probe, and multi-compile driver runs. The scratch runner sets the recorded `RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_CORE`, wall timeout, and `LC_ALL=C` before executing the target command. The multi-compile script builds its temporary compiler, driver, and helper under a separate scratch directory and removes that directory after the run. The fixed-length root symlink is removed after each run. The session scratch path is ephemeral; this record stands on its recorded numbers, commands, conditions, and hashes.
+
+Exact build and self-compile/fixed-probe commands:
+
+```sh
+cd /home/hakim/Projects/talma-public
+SESSION=/tmp/compiler-lifetime-profile-1798646070
+assembler/target/release/talma_assembler current/frozen.clif "$SESSION/build/compiler.o"
+cc -o "$SESSION/build/compiler" "$SESSION/build/compiler.o"
+cp -p "$SESSION/build/compiler" "$SESSION/normalized/compiler"
+cc -shared -fPIC -O2 -o "$SESSION/interposer.so" "$SESSION/interposer.c" -ldl
+for i in 1 2; do
+  python3 "$SESSION/run_measure.py" 4000000000 60 \
+    "$SESSION/runs/self_$i.clif" "$SESSION/runs/self_$i.err" \
+    env LD_PRELOAD="$SESSION/interposer.so" \
+    CLP_REPORT="$SESSION/runs/self_$i.report" \
+    "$SESSION/normalized/compiler" -I current/lib current/src/compiler.talma
+done
+for i in 1 2; do
+  python3 "$SESSION/run_measure.py" 4000000000 60 \
+    "$SESSION/runs/probe_$i.clif" "$SESSION/runs/probe_$i.err" \
+    env LD_PRELOAD="$SESSION/interposer.so" \
+    CLP_REPORT="$SESSION/runs/probe_$i.report" \
+    "$SESSION/normalized/compiler" -I current/lib \
+    tests/fixtures/current/k14_select_probe.talma
+done
+python3 "$SESSION/analyze_report.py" "$SESSION/runs/self_1.report" \
+  "$SESSION/build/compiler" alloc
+python3 "$SESSION/analyze_report.py" "$SESSION/runs/probe_1.report" \
+  "$SESSION/build/compiler" alloc
+```
+
+Exact multi-compile command and the commands run inside the scratch script:
+
+```sh
+cd /home/hakim/Projects/talma-public
+python3 /tmp/compiler-lifetime-profile-1798646070/mc_measure.py \
+  --out /tmp/compiler-lifetime-profile-1798646070/runs/mc.json
+```
+
+```text
+assembler/target/release/talma_assembler current/frozen.clif $SCRATCH/seed.o
+cc -o $SCRATCH/seed_compiler $SCRATCH/seed.o
+$SCRATCH/seed_compiler -I $LINK/current/lib $LINK/tests/fixtures/current/multi_compile_driver.talma > $SCRATCH/driver.clif
+assembler/target/release/talma_assembler $SCRATCH/driver.clif $SCRATCH/driver.o
+cc -O2 -c tests/fixtures/current/multi_compile_mark.c -o $SCRATCH/mark.o
+cc -o $SCRATCH/driver $SCRATCH/driver.o $SCRATCH/mark.o -ldl
+$SCRATCH/seed_compiler -I $LINK/current/lib $LINK/tests/fixtures/current/k14_select_probe.talma > $SCRATCH/production.clif
+LD_PRELOAD=/tmp/compiler-lifetime-profile-1798646070/interposer.so \
+  TALMA_MC_DIR=$SCRATCH/run$i TALMA_MC_REPORT=$SCRATCH/run$i.raw \
+  TALMA_MC_MAX_CYCLE=6 LC_ALL=C $SCRATCH/driver \
+  -I $LINK/current/lib $LINK/tests/fixtures/current/k14_select_probe.talma
+TALMA_MC_DIR=$SCRATCH/valgrind TALMA_MC_REPORT=$SCRATCH/valgrind.raw \
+  TALMA_MC_MAX_CYCLE=2 LC_ALL=C valgrind --leak-check=no $SCRATCH/driver \
+  -I $LINK/current/lib $LINK/tests/fixtures/current/k14_select_probe.talma
+```
+
+The multi-compile scratch build produced `driver.clif` 1,759,457 bytes sha256 `60513c8adb0a804eaca384d71ad090772ac1eda57d88b933e68dffe9f03dad45`, driver binary 513,592 bytes sha256 `82a5d048c7af5ae1e61157e48496573bd559650671c02703e339a95354443fb5`, and production compiler output 16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`.
+
+The driver omits only the root's dead self-test `sumAcc` closure computation; its pass sequence matches `current/src/compiler.talma` through `mlLoadProgram`, `expandDataDecls (monoForms forms)`, `lowerStringLits`, the prelude injection sequence, `appendDropWalkers`, `elaborate`, `unrollDefns`, `captureRewriteDefns`, `inlineLeafCalls`, `liftLambdas`, `typeCheck`, `bufNew`, `cwMake`, `emitTargetMarker`, `emitProgram`, `mlFreeOutputBuffer`, `mlFreeSourceBuffers`, and `freeVtEntries`.
+
+The current driver and mark fixtures are byte-identical to their historical pre-cleanup copies at `pre-cleanup:current/test/multi_compile_driver.talma` and `pre-cleanup:current/test/multi_compile_mark.c`; the historical files remain historical pointers, not current measurements.
+
+## Self-compile measurement
+
+Interposer exit status was 0 for both self-compile runs. Run 1 wall time was 0.515192 s and run 2 wall time was 0.515098 s under the recorded caps. Both runs emitted 1,759,195 bytes with sha256 `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4`, equal to `current/frozen.clif` byte-for-byte. Both runs recorded identical totals, identical 125-class allocation histograms, identical 122-class live histograms, and identical live attribution.
+
+| metric | run 1 | run 2 | benchmark cross-reference |
+|---|---:|---:|---:|
+| exit status | 0 | 0 | n/a |
+| stdout bytes | 1,759,195 | 1,759,195 | n/a |
+| stdout sha256 | `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4` | `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4` | n/a |
+| malloc count | 3,249,870 | 3,249,870 | 3,249,872 |
+| free count | 39,049 | 39,049 | 39,051 |
+| live count | 3,210,821 | 3,210,821 | 3,210,821 |
+| invalid free count | 0 | 0 | not recorded |
+| double free count | 0 | 0 | not recorded |
+| requested bytes | 115,466,056 | 115,466,056 | 115,466,312 |
+| freed requested bytes | 10,626,456 | 10,626,456 | not recorded |
+| live requested bytes | 104,839,600 | 104,839,600 | not recorded |
+| peak live requested bytes | 108,775,144 | 108,775,144 | not recorded |
+
+The benchmark cross-reference is the current `BENCHMARKS.md` compiler record at the same seed and source; `BENCHMARKS.md` was not edited. The fresh record differs from the benchmark reference by 2 malloc calls, 2 free calls, and 256 requested bytes, with equal live count 3,210,821. The exact delta is not isolated; the benchmark interposer at `benchmarks/compiler/run.sh:438-455` reports through `fprintf` and the benchmark command path differs from this profile's relative argument paths. That cause is a labeled hypothesis; the test is to run both interposers with identical paths and environment.
+
+The scratch interposer records one exact requested-size bin per distinct libc `malloc` size; no size classes are merged. Bytes are requested bytes, not allocator usable sizes. The allocation histogram sums to 3,249,870 blocks and 115,466,056 bytes; the live histogram sums to 3,210,821 blocks and 104,839,600 bytes. Both sums reconcile exactly with the recorded totals.
+
+### Self-compile size histogram
+
+| size | alloc blocks | alloc bytes | live blocks | live bytes |
+|---:|---:|---:|---:|---:|
+| 0 | 387 | 0 | 387 | 0 |
+| 8 | 11223 | 89784 | 10876 | 87008 |
+| 16 | 756648 | 12106368 | 749516 | 11992256 |
+| 24 | 265744 | 6377856 | 265420 | 6370080 |
+| 32 | 946609 | 30291488 | 931418 | 29805376 |
+| 40 | 904923 | 36196920 | 904666 | 36186640 |
+| 48 | 277329 | 13311792 | 277273 | 13309104 |
+| 56 | 2446 | 136976 | 2329 | 130424 |
+| 64 | 55678 | 3563392 | 54043 | 3458752 |
+| 72 | 727 | 52344 | 705 | 50760 |
+| 80 | 14001 | 1120080 | 866 | 69280 |
+| 88 | 7830 | 689040 | 7818 | 687984 |
+| 96 | 2252 | 216192 | 2243 | 215328 |
+| 104 | 268 | 27872 | 257 | 26728 |
+| 112 | 276 | 30912 | 274 | 30688 |
+| 120 | 159 | 19080 | 156 | 18720 |
+| 128 | 1809 | 231552 | 1563 | 200064 |
+| 136 | 85 | 11560 | 85 | 11560 |
+| 144 | 104 | 14976 | 104 | 14976 |
+| 152 | 57 | 8664 | 57 | 8664 |
+| 160 | 67 | 10720 | 67 | 10720 |
+| 168 | 43 | 7224 | 43 | 7224 |
+| 176 | 39 | 6864 | 39 | 6864 |
+| 184 | 30 | 5520 | 30 | 5520 |
+| 192 | 42 | 8064 | 42 | 8064 |
+| 200 | 27 | 5400 | 27 | 5400 |
+| 208 | 29 | 6032 | 29 | 6032 |
+| 216 | 22 | 4752 | 22 | 4752 |
+| 224 | 22 | 4928 | 22 | 4928 |
+| 232 | 15 | 3480 | 15 | 3480 |
+| 240 | 14 | 3360 | 14 | 3360 |
+| 248 | 12 | 2976 | 12 | 2976 |
+| 256 | 233 | 59648 | 123 | 31488 |
+| 264 | 8 | 2112 | 8 | 2112 |
+| 272 | 7 | 1904 | 7 | 1904 |
+| 280 | 7 | 1960 | 7 | 1960 |
+| 288 | 6 | 1728 | 6 | 1728 |
+| 296 | 6 | 1776 | 6 | 1776 |
+| 304 | 5 | 1520 | 5 | 1520 |
+| 312 | 4 | 1248 | 4 | 1248 |
+| 320 | 4 | 1280 | 4 | 1280 |
+| 328 | 4 | 1312 | 4 | 1312 |
+| 336 | 4 | 1344 | 4 | 1344 |
+| 344 | 4 | 1376 | 4 | 1376 |
+| 352 | 4 | 1408 | 4 | 1408 |
+| 360 | 4 | 1440 | 4 | 1440 |
+| 368 | 4 | 1472 | 4 | 1472 |
+| 376 | 4 | 1504 | 4 | 1504 |
+| 384 | 4 | 1536 | 4 | 1536 |
+| 392 | 4 | 1568 | 4 | 1568 |
+| 400 | 4 | 1600 | 4 | 1600 |
+| 408 | 4 | 1632 | 4 | 1632 |
+| 416 | 4 | 1664 | 4 | 1664 |
+| 424 | 4 | 1696 | 4 | 1696 |
+| 432 | 4 | 1728 | 4 | 1728 |
+| 440 | 5 | 2200 | 5 | 2200 |
+| 448 | 4 | 1792 | 4 | 1792 |
+| 456 | 4 | 1824 | 4 | 1824 |
+| 464 | 4 | 1856 | 4 | 1856 |
+| 472 | 4 | 1888 | 4 | 1888 |
+| 480 | 4 | 1920 | 4 | 1920 |
+| 488 | 4 | 1952 | 4 | 1952 |
+| 496 | 4 | 1984 | 4 | 1984 |
+| 504 | 2 | 1008 | 2 | 1008 |
+| 512 | 125 | 64000 | 25 | 12800 |
+| 520 | 2 | 1040 | 2 | 1040 |
+| 528 | 2 | 1056 | 2 | 1056 |
+| 536 | 1 | 536 | 1 | 536 |
+| 544 | 1 | 544 | 1 | 544 |
+| 552 | 1 | 552 | 1 | 552 |
+| 560 | 1 | 560 | 1 | 560 |
+| 568 | 1 | 568 | 1 | 568 |
+| 576 | 1 | 576 | 1 | 576 |
+| 584 | 1 | 584 | 1 | 584 |
+| 592 | 1 | 592 | 1 | 592 |
+| 600 | 1 | 600 | 1 | 600 |
+| 608 | 1 | 608 | 1 | 608 |
+| 616 | 1 | 616 | 1 | 616 |
+| 624 | 1 | 624 | 1 | 624 |
+| 632 | 1 | 632 | 1 | 632 |
+| 640 | 1 | 640 | 1 | 640 |
+| 648 | 1 | 648 | 1 | 648 |
+| 656 | 1 | 656 | 1 | 656 |
+| 664 | 1 | 664 | 1 | 664 |
+| 672 | 1 | 672 | 1 | 672 |
+| 680 | 1 | 680 | 1 | 680 |
+| 688 | 1 | 688 | 1 | 688 |
+| 696 | 1 | 696 | 1 | 696 |
+| 704 | 1 | 704 | 1 | 704 |
+| 712 | 1 | 712 | 1 | 712 |
+| 720 | 1 | 720 | 1 | 720 |
+| 728 | 1 | 728 | 1 | 728 |
+| 736 | 1 | 736 | 1 | 736 |
+| 744 | 1 | 744 | 1 | 744 |
+| 752 | 1 | 752 | 1 | 752 |
+| 760 | 1 | 760 | 1 | 760 |
+| 768 | 1 | 768 | 1 | 768 |
+| 776 | 1 | 776 | 1 | 776 |
+| 784 | 1 | 784 | 1 | 784 |
+| 792 | 1 | 792 | 1 | 792 |
+| 800 | 1 | 800 | 1 | 800 |
+| 808 | 1 | 808 | 1 | 808 |
+| 816 | 1 | 816 | 1 | 816 |
+| 824 | 1 | 824 | 1 | 824 |
+| 832 | 1 | 832 | 1 | 832 |
+| 840 | 1 | 840 | 1 | 840 |
+| 848 | 1 | 848 | 1 | 848 |
+| 856 | 1 | 856 | 1 | 856 |
+| 864 | 1 | 864 | 1 | 864 |
+| 872 | 1 | 872 | 1 | 872 |
+| 880 | 1 | 880 | 1 | 880 |
+| 1024 | 94 | 96256 | 7 | 7168 |
+| 2048 | 84 | 172032 | 3 | 6144 |
+| 4096 | 81 | 331776 | 15 | 61440 |
+| 8192 | 59 | 483328 | 15 | 122880 |
+| 11856 | 2 | 23712 | 0 | 0 |
+| 16384 | 31 | 507904 | 16 | 262144 |
+| 32768 | 13 | 425984 | 4 | 131072 |
+| 65536 | 28 | 1835008 | 5 | 327680 |
+| 131072 | 7 | 917504 | 1 | 131072 |
+| 131088 | 1 | 131088 | 1 | 131088 |
+| 262144 | 4 | 1048576 | 1 | 262144 |
+| 524288 | 3 | 1572864 | 1 | 524288 |
+| 1048576 | 1 | 1048576 | 0 | 0 |
+| 2097152 | 1 | 2097152 | 0 | 0 |
+| total | 3249870 | 115466056 | 3210821 | 104839600 |
+
+### Self-compile call-site attribution
+
+The attribution method stores `__builtin_return_address(0)` from each `malloc` call in the interposer's live-block table, subtracts the main executable base from `dl_iterate_phdr` at exit, and aggregates live blocks and bytes by relative return address. A Python resolver maps each relative address to the nearest preceding symbol in `nm -n` output for the compiled compiler binary.
+
+`addr2line -f` reported no line table for compiler-generated functions, so source file and line references in the inventory come from current source reading, not from DWARF. The method merges multiple call sites inside one symbol, has no call stack, and does not separate inlined or cloned call sites. All 3,210,821 live blocks and 104,839,600 live bytes map to 144 symbols in the main executable; external or unknown live blocks are 0. The table below lists the 30 largest symbols by live bytes and groups the remaining 114 symbols.
+
+| symbol | live blocks | live bytes | call sites |
+|---|---:|---:|---:|
+| `D$$cmp_2flexer$$lsAdvance` | 880920 | 35236800 | 2 |
+| `D$$cmp_2femit$$cwWithBuf` | 677328 | 21674496 | 1 |
+| `D$$cmp_2fbase$$listNew` | 251814 | 7616352 | 2 |
+| `v$$cmp_2ftypes$$SList` | 83586 | 4012128 | 1 |
+| `v$$cmp_2ftypes$$SIdent` | 76306 | 3662688 | 1 |
+| `v$$cmp_2ftypes$$TIdent` | 62734 | 3011232 | 1 |
+| `D$$cmp_2fbase$$bufNew` | 66554 | 2849448 | 2 |
+| `D$$cmp_2fbase$$listGrow` | 9710 | 2548352 | 1 |
+| `D$$cmp_2femit$$cwFreshV` | 69770 | 1674480 | 2 |
+| `D$$cmp_2fparser$$pp` | 98307 | 1572912 | 1 |
+| `v$$cmp_2ftypes$$Prim` | 53678 | 1288272 | 1 |
+| `D$$cmp_2flexer$$lexIdent` | 62734 | 1003744 | 1 |
+| `D$$cmp_2flexer$$lexOneGo` | 59654 | 954464 | 2 |
+| `v$$cmp_2ftypes$$TLParen` | 29827 | 954464 | 1 |
+| `v$$cmp_2ftypes$$TRParen` | 29827 | 954464 | 1 |
+| `v$$cmp_2ftypes$$TCall` | 17866 | 857568 | 1 |
+| `D$$cmp_2fprelude$$lowerExpr` | 53357 | 853712 | 1 |
+| `D$$cmp_2frc$$crwTerm` | 53353 | 853648 | 14 |
+| `v$$cmp_2ftypes$$Long` | 49586 | 793376 | 1 |
+| `v$$cmp_2ftypes$$TVar` | 23575 | 754400 | 1 |
+| `v$$cmp_2ftypes$$TLet` | 15615 | 749520 | 1 |
+| `D$$cmp_2ftypes$$tEnvExtend` | 22310 | 713920 | 1 |
+| `v$$cmp_2ftypes$$DefnEntry` | 7412 | 652256 | 1 |
+| `v$$cmp_2ftypes$$TBuiltin` | 12084 | 580032 | 1 |
+| `D$$cmp_2femit$$collectRefs` | 30977 | 495632 | 4 |
+| `D$$cmp_2frc$$collectLambdas` | 30976 | 495616 | 3 |
+| `D$$cmp_2fnames$$synthAccessorName` | 29607 | 473712 | 1 |
+| `D$$cmp_2femit$$eenvExtend` | 13256 | 424192 | 1 |
+| `D$$cmp_2frc$$crwTermArgs` | 14491 | 393904 | 1 |
+| `D$$cmp_2femit$$emitTVarValue` | 23563 | 377008 | 1 |
+| remaining 114 symbols | 300044 | 6356808 | 135 |
+
+## Fixed-probe measurement
+
+Interposer exit status was 0 for both fixed-probe runs. Run 1 wall time was 0.016154 s and run 2 wall time was 0.032179 s under the recorded caps; the wall values are single observations and are not a timing claim. Both runs emitted 16,491 bytes with sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`, and both runs recorded identical totals and histograms.
+
+| metric | run 1 | run 2 |
+|---|---:|---:|
+| exit status | 0 | 0 |
+| stdout bytes | 16,491 | 16,491 |
+| stdout sha256 | `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` | `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790` |
+| malloc count | 27,211 | 27,211 |
+| free count | 323 | 323 |
+| live count | 26,888 | 26,888 |
+| invalid free count | 0 | 0 |
+| double free count | 0 | 0 |
+| requested bytes | 989,712 | 989,712 |
+| freed requested bytes | 150,848 | 150,848 |
+| live requested bytes | 838,864 | 838,864 |
+| peak live requested bytes | 951,984 | 951,984 |
+
+The fixed-probe allocation histogram sums to 27,211 blocks and 989,712 bytes; the live histogram sums to 26,888 blocks and 838,864 bytes. Both reconcile exactly with the totals. The probe declares no `data` types, so it creates no `vEntry` records and no synthesized `data` names; the live attribution table has no `vEntry` or `names` bucket.
+
+### Fixed-probe size histogram
+
+| size | alloc blocks | alloc bytes | live blocks | live bytes |
+|---:|---:|---:|---:|---:|
+| 0 | 31 | 0 | 31 | 0 |
+| 8 | 64 | 512 | 57 | 456 |
+| 16 | 7334 | 117344 | 7219 | 115504 |
+| 24 | 2759 | 66216 | 2738 | 65712 |
+| 32 | 8712 | 278784 | 8603 | 275296 |
+| 40 | 5485 | 219400 | 5484 | 219360 |
+| 48 | 2367 | 113616 | 2367 | 113616 |
+| 56 | 2 | 112 | 2 | 112 |
+| 64 | 202 | 12928 | 192 | 12288 |
+| 80 | 22 | 1760 | 0 | 0 |
+| 88 | 145 | 12760 | 145 | 12760 |
+| 96 | 30 | 2880 | 30 | 2880 |
+| 104 | 1 | 104 | 0 | 0 |
+| 128 | 22 | 2816 | 5 | 640 |
+| 232 | 2 | 464 | 0 | 0 |
+| 256 | 15 | 3840 | 9 | 2304 |
+| 512 | 5 | 2560 | 3 | 1536 |
+| 1024 | 2 | 2048 | 0 | 0 |
+| 2048 | 2 | 4096 | 0 | 0 |
+| 4096 | 3 | 12288 | 1 | 4096 |
+| 4112 | 1 | 4112 | 1 | 4112 |
+| 8192 | 2 | 16384 | 1 | 8192 |
+| 16384 | 1 | 16384 | 0 | 0 |
+| 32768 | 1 | 32768 | 0 | 0 |
+| 65536 | 1 | 65536 | 0 | 0 |
+| total | 27211 | 989712 | 26888 | 838864 |
+
+### Fixed-probe call-site attribution
+
+The fixed-probe attribution uses the same interposer, base subtraction, and `nm -n` resolution as self-compile. All 26,888 live blocks and 838,864 live bytes map to 98 main-executable symbols with 0 external or unknown live blocks. The table lists the 20 largest symbols by live bytes and groups the remaining 78 symbols.
+
+| symbol | live blocks | live bytes | call sites |
+|---|---:|---:|---:|
+| `D$$cmp_2flexer$$lsAdvance` | 5043 | 201720 | 2 |
+| `D$$cmp_2femit$$cwWithBuf` | 6025 | 192800 | 1 |
+| `D$$cmp_2fbase$$listNew` | 2664 | 78184 | 2 |
+| `v$$cmp_2ftypes$$SList` | 769 | 36912 | 1 |
+| `v$$cmp_2ftypes$$SIdent` | 597 | 28656 | 1 |
+| `v$$cmp_2ftypes$$TIdent` | 547 | 26256 | 1 |
+| `v$$cmp_2ftypes$$Prim` | 857 | 20568 | 1 |
+| `D$$cmp_2femit$$cwFreshV` | 844 | 20256 | 2 |
+| `D$$cmp_2fbase$$listGrow` | 44 | 18112 | 1 |
+| `D$$cmp_2fparser$$pp` | 1033 | 16528 | 1 |
+| `v$$cmp_2ftypes$$DefnEntry` | 145 | 12760 | 1 |
+| `v$$cmp_2ftypes$$Long` | 796 | 12736 | 1 |
+| `D$$cmp_2flexer$$lexOneGo` | 670 | 10720 | 2 |
+| `v$$cmp_2ftypes$$TLParen` | 335 | 10720 | 1 |
+| `v$$cmp_2ftypes$$TRParen` | 335 | 10720 | 1 |
+| `v$$cmp_2ftypes$$TBuiltin` | 222 | 10656 | 1 |
+| `D$$cmp_2flexer$$lexIdent` | 547 | 8752 | 1 |
+| `D$$cmp_2frc$$crwTerm` | 469 | 7504 | 8 |
+| `D$$cmp_2fprelude$$lowerExpr` | 382 | 6112 | 1 |
+| `v$$cmp_2ftypes$$SInt` | 145 | 5800 | 1 |
+| remaining 78 symbols | 4419 | 102392 | 97 |
+
+## Ownership inventory from current source
+
+This inventory combines the measured self-compile and fixed-probe live attribution with current source reading. Line numbers refer to the current tree at `1ffd8cb9`. The categories partition the measured self-compile live heap exactly: 3,210,821 blocks and 104,839,600 bytes across the seven candidate buckets below, and the fixed-probe partition also sums to 26,888 blocks and 838,864 bytes. Measured counts are labeled measured; counts derived by summing measured symbol buckets or by an exact source relation are labeled derived; entries with no isolated bucket are labeled source-read.
+
+| module | state and category | allocation site | owner or free site | retained count and bytes | classification | evidence kind |
+|---|---|---|---|---|---|---|
+| `cmp/lexer` | lexer state tuple and token/state result tuples | `lexer.talma:40-41 lsMake`; `:66-69 lsAdvance`; `:143-154 lexOne`; `:164-181 lexOneGo`; `:232-239 lexIntFinish`; `:241-248 lexIdent`; `:271-281 lexStringStep` | missing free; tuples are returned and consumed per token or character and never released | self 1,009,094 blocks / 37,288,064 bytes; probe 6,415 / 223,720 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/parser` | parser `(next, node)` pair tuples | `parser.talma:51 pp`; callers `parseUnitGo` and `parseListGo` | missing free; caller destructures the pair and retains only scalar fields or Surface nodes | self 98,307 / 1,572,912; probe 1,033 / 16,528 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/emit` | code-writer thread tuples and per-node emit tuples | `emit.talma:14 cwMake`; `:25-26 cwWithBuf`; `:30-31 cwReset`; `:35-38 cwFreshV`; `:41-44 cwFreshB`; `:554-555 emitCtx`; `:1099-1101 emitCallArgs`; `:2234-2236 emitValueList`; 47 symbols total | missing free for cw and emit tuples; output buffer backing and state are released by `mlFreeOutputBuffer`, not the cw tuples | self 939,649 / 26,991,544; probe 8,500 / 244,064 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/types` | raw type-environment, parameter, case, and table tuples; type-array buffers | `types.talma:658-659 tEnvExtend`; `:421 param`; `:431 caseCell`; `:478 fnTableNew`; `:854-859 fnSigToFnType` | missing free; `fnTable` entry and index lists stay in the list category | types raw self 33,834 / 979,960; probe 225 / 6,592 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/rc` | rewrite tuples, arg/type arrays, literal-call tuples, and borrow-env tuples | `rc.talma:1043 crwTerm`; `:1258-1263 crwTermArgs`; `:998 wrapLitCall`; `:1589 collectLambdas`; `:929 litCollect`; `:255 m2Decide`; `:570 borrowEnvAdd` | missing free; some arg and type arrays are stored in rewritten Terms and cannot be freed before root drop | self 148,739 / 2,645,400; probe 1,348 / 23,176 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/prelude`, `cmp/names`, `cmp/elab`, `cmp/unroll`, `cmp/data` | expression lowerer tuples, synthesized-name tuples, scope tuples, substitution arrays, leaf table, synthetic arg buffers | `prelude.talma:328 lowerExpr`, `:337 lowerExprList`, `:33 externName`; `names.talma:104 synthAccessorName`, `:57 synthTagName`, `:69 synthDropName`, `:77 synthCtorName`; `elab.talma:97 scopeExtend`, `:59 parseFnTypeForm`; `unroll.talma:177 substArgs`, `:517-520 leafTableBuild`; `data.talma:606-632` | missing free; `leafTableBuild` table and synthetic arg arrays have no release site | self prelude 92,021 / 1,502,000; names 30,435 / 486,960; elab 14,445 / 307,680; unroll 2,600 / 171,080; data 395 / 5,008; probe prelude 850 / 14,016; names 0; elab 110 / 2,360; unroll 5 / 4,176; data 1 / 16 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/base` | raw list state cells and final backing blocks | `base.talma:224-227 listNew`; `:239-251 listGrow` | old backing freed in `listGrow` at `base.talma:250`; final backing and state have no free site | self 261,524 / 10,164,704; probe 2,708 / 96,296 | per-process residual; per-cycle growth after per-growth release | measured attribution and derived exact relation: 130,762 state cells = 121,052 `listNew` final backings + 9,710 `listGrow` final backings |
+| `cmp/base` | raw buffer state cells and final backing blocks | `base.talma:14-17 bufNew`; `:33-45 bufGrow`; `:279-294 readAll` and `readAllGo` | old backing freed in `bufGrow` at `base.talma:44` and `readAllGo` growth at `:294`; final output and source buffers freed by `mlFreeOutputBuffer` and `mlFreeSourceBuffers`; final backing and state of surviving buffers have no free site | self 66,740 / 2,885,384; probe 56 / 2,144 | per-process residual; per-cycle growth after per-growth release | measured attribution and derived exact relation: 33,370 state cells = 33,184 `bufNew` final backings + 186 `bufGrow` final backings |
+| `cmp/types` | ADT cells for Token, Surface, Term, Type, CoreType, CallConv, FnSig, FnEntry, DataEntry, DefnEntry, and Program | `types.talma:33 Token`; `:44 Surface`; `:88 Term`; `:125 FnSig`; `:129 FnEntry`; `:133 DataEntry`; `:179 DefnEntry`; `:188 Program`; `:219 Type`; `:233 CoreType`; `:256 CallConv`; constructors synthesized by the data desugarer | missing root drop and missing per-cell free; no destructor | self 503,490 / 19,686,120 (Token 128,154 / 5,154,552; Surface 165,943 / 7,920,768; Term 87,052 / 3,562,536; Type and CoreType and CallConv 111,176 / 2,221,760; FnSig and FnEntry and DataEntry and DefnEntry and Program 11,165 / 826,504); probe 5,584 / 204,912 | per-process residual; per-cycle growth | measured attribution and derived family sums |
+| `cmp/types` | 56-byte variant-table `vEntry` records | `types.talma:308-321 vEntry`, `malloc 56` at `:310` | `types.talma:342-351 freeVtEntries` and `freeVtEntriesGo`, called at `compiler.talma:108`; vt list state and backing stay in the list category | 0 live blocks at exit; no live bucket | freed per process and per cycle | source read and measured absence in live attribution |
+| `cmp/loader` | module records, context record, entry records, localAll pair cells, roots pair cells, stored export/extern/external tuple cells, and module/context list state and backing | `loader.talma:23 mlAlloc`; `:37 mlModNew`; `:75 mlCtxNew`; `:93 mlEntryNew`; `:195 mlPair` via `mlPushLocalThen`, `mlFinishRoot`, `mlParseCliArgs`; `mlCollectExportNamesGo`, `mlCollectExternName`, and stored record sites | `loader.talma:2278 mlReleaseStoredRecords`; `:2399 mlReleaseAllocRecords`; `:2336 mlFreeModuleAllocRecordsGo`; `:2377 mlFreeContextRecord`; `:2354 mlFreeRootPairsGo`; `:2315 mlFreeLocalPairsList`; `:375 mlFreeListStateAndBacking`; individual `free` sites at `:2304`, `:2311`, `:2322`, `:2345`, `:2358`, `:2386` | 0 live blocks at exit; no live bucket | freed per process and per cycle | source read and measured absence in live attribution |
+| `cmp/loader` | rewrite environment and type-parameter environment pair cells | `loader.talma:1428-1432 mlEnvAdd` and `:1492-1498 mlTypeParamEnvGo`, both through `:195 mlPair` | missing free | self 9,547 / 152,752; probe 52 / 832 | per-process residual; per-cycle growth | measured attribution and source read |
+| `cmp/loader` | label, encoded-id, mangled-name, and search-path buffers created through `bufNew` | `loader.talma:475 mlMakeLabel`; `:144 mlEncodeId`; `:156 mlMangleName`; `:461 mlBuildPath` | missing free for final buffer state and backing; slices from these buffers are stored in module fields or consumed during search; release requires ordering before module and Surface teardown | included in base buffer and list categories; not separately measured | per-process residual; per-cycle growth | source read; caller split is approximate within base buffer category |
+| `cmp/borrow`, `cmp/rc` | borrow-signature table, mask arrays, sort array, and borrow-env tuples | `borrow.talma:471 buildBorrowSigsFix`; `:441 sortBorrowSigs` arr; `:332` mask arrays; `rc.talma:570 borrowEnvAdd` | `borrow.talma:456-469 freeBorrowSigs` frees masks, entries, and list; `sortBorrowSigs` frees sort array and superseded list at `:445-448`; called at `rc.talma:31`; borrow-env tuples have no free site | borrow-env tuple residual self 257 / 6,168; probe not present in live table; tables 0 live blocks at exit | tables freed per process and cycle; borrow-env tuples per-process residual | measured attribution and source read |
+| `cmp/reuse` | transmute builtin arg buffers | `reuse.talma:505-506 buildStoreI64`; `:513-514 tGetFieldAddr` | missing free | 0 live blocks in self-compile and fixed-probe attribution; no measured bucket on these inputs | per-process residual when executed; not observed live on these inputs | source read and measured absence; does not establish absence on other inputs |
+| `cmp/diag` | 16-byte static `mlDiagState` and fatal-error diagnostic buffers | `diag.talma:11 mlDiagState` static bytes; `:45 lexDie` and `:60 mlDie` diagnostic `bufNew` | `diag.talma:21-23 mlDiagClear` called at `loader.talma:2408` clears the state each cycle; diagnostic buffers are allocated only on fatal error exit | 16 static bytes; 0 live heap buckets in successful runs | per-process mutable state cleared per cycle; error buffers per fatal error | source read |
+
+Output and source buffer state is released per process and per cycle: `compiler.talma:100` creates the output buffer, `compiler.talma:106-107` calls `mlFreeOutputBuffer` and `mlFreeSourceBuffers`, `loader.talma:2227-2231` frees the output backing and state, `loader.talma:2241-2247` frees each source buffer and the source list backing and state, and `base.talma:294` frees abandoned `readAllGo` growth buffers. These categories contribute 0 live blocks at exit in the self-compile measurement.
+
+The multi-compile fixed-input series releases 323 blocks and 150,848 requested bytes per cycle in total; that measured release combines loader record cleanup and root output/source release, and the split is not isolated by this interposer. Read-only `(bytes ...)` module data and stack storage are not libc `malloc` blocks and are outside the interposer.
+
+## Multi-compile steady-state measurement
+
+The multi-compile driver ran one warm-up cycle (cycle 0) plus N=6 measured cycles (cycles 1 through 6) of `tests/fixtures/current/k14_select_probe.talma` twice under `LD_PRELOAD` and `TALMA_MC_MAX_CYCLE=6`, at the fixed 33-character scratch root and the recorded 32 GB and 60 s caps.
+
+Every cycle in both runs emitted 16,491 bytes with sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`, equal to the production compiler output and to cycle 1. Every cycle performed positive allocation: `malloc_delta=27210` and `requested_delta=989680` on cycles 1 through 6. Every cycle recorded zero invalid free and zero double free, `free <= malloc`, `live == malloc - free`, and `requested_bytes == freed_requested_bytes + live_requested_bytes`.
+
+| cycle | malloc | free | live | live delta | malloc delta | requested bytes | requested delta | freed requested bytes | live requested bytes | live bytes delta | peak requested bytes | peak RSS KiB | invalid free | double free |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 27,210 | 318 | 26,892 | 0 | 27,210 | 989,680 | 989,680 | 52,432 | 937,248 | 0 | 951,952 | 232,376 | 0 | 0 |
+| 1 | 54,420 | 641 | 53,779 | 26,887 | 27,210 | 1,979,360 | 989,680 | 203,280 | 1,776,080 | 838,832 | 1,790,784 | 233,400 | 0 | 0 |
+| 2 | 81,630 | 964 | 80,666 | 53,774 | 27,210 | 2,969,040 | 989,680 | 354,128 | 2,614,912 | 1,677,664 | 2,629,616 | 234,680 | 0 | 0 |
+| 3 | 108,840 | 1,287 | 107,553 | 80,661 | 27,210 | 3,958,720 | 989,680 | 504,976 | 3,453,744 | 2,516,496 | 3,468,448 | 235,704 | 0 | 0 |
+| 4 | 136,050 | 1,610 | 134,440 | 107,548 | 27,210 | 4,948,400 | 989,680 | 655,824 | 4,292,576 | 3,355,328 | 4,307,280 | 236,984 | 0 | 0 |
+| 5 | 163,260 | 1,933 | 161,327 | 134,435 | 27,210 | 5,938,080 | 989,680 | 806,672 | 5,131,408 | 4,194,160 | 5,146,112 | 238,008 | 0 | 0 |
+| 6 | 190,470 | 2,256 | 188,214 | 161,322 | 27,210 | 6,927,760 | 989,680 | 957,520 | 5,970,240 | 5,032,992 | 5,984,944 | 239,288 | 0 | 0 |
+
+Run 2 recorded the same malloc, free, live, delta, requested-byte, freed-requested-byte, live-requested-byte, peak-requested-byte, invalid-free, double-free, output-byte, and output-sha256 values on every cycle. Run 2 peak RSS values for cycles 0 through 6 were 232,396, 233,420, 234,700, 235,980, 237,004, 238,028, and 239,308 KiB.
+
+The same-binary control peak-requested-byte spread is 0 bytes; the maximum per-cycle absolute peak RSS difference between runs is 276 KiB (276 KiB at cycle 3, 20 KiB at the other six cycles), run 1 peak RSS is 239,288 KiB, and run 2 peak RSS is 239,308 KiB. The two runs are series-identical for all stable allocation and output fields.
+
+Baseline-return statement: live blocks and live requested bytes do not return to the post-warm-up baseline on any measured cycle. Cycle 1 is 53,779 live blocks and 1,776,080 live requested bytes versus cycle 0 26,892 blocks and 937,248 bytes; each measured cycle adds 26,887 live blocks and 838,832 live requested bytes, while 323 blocks and 150,848 requested bytes are freed per cycle.
+
+Peak requested bytes rise on every cycle from 951,952 to 5,984,944, and peak RSS rises on every cycle above the 276 KiB control spread. Output equality, positive per-cycle allocation, zero invalid free, zero double free, and deterministic series all hold, so T-C3 is `not met` for the live-block growth, live-requested-byte growth, peak-requested-byte growth, and peak-RSS growth reasons.
+
+Valgrind check: `valgrind --leak-check=no` ran the driver with `TALMA_MC_MAX_CYCLE=2` (cycle 0 warm-up plus measured cycles 1 and 2) at the recorded 32 GB and 60 s caps with `LC_ALL=C` and no `LD_PRELOAD` interposer. It exited 0 in 0.350 s with `ERROR SUMMARY: 0 errors from 0 contexts` and `invalid_access=none`. `--leak-check=no` cannot assert leak cleanliness, Valgrind changes the execution environment, and the interposer snapshot values are not recorded in the Valgrind run because the interposer is not loaded; the check covers invalid memory access only.
+
+`OUTCOME T-C3=not met reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread`. T-C3 remains `not met` in `docs/PERFORMANCE_MILESTONE.md`; no target is marked `met`, and F049 and F070 remain `carried`.
+
+## Ordered candidate release targets
+
+The candidate order is ordered by boundedness and expected T-C3 and process-lifetime effect: per-call transient tuples with no stored aliases come first, local loader rewrite pairs next, then final list and buffer backings, then the shared ADT graph root drop. The seven buckets partition the measured self-compile live heap and fixed-probe live heap exactly.
+
+Retained counts are measured; expected per-cycle and self-compile effects are derived projections from the measured buckets and are not post-fix measurements. Each candidate needs its own before/after measurement and fire-on-fault arm in its own tier. No fix is decided or implemented by this profile.
+
+| order | candidate state and module/functions | what must be freed per process or cycle | ownership and escape invariants and risk | retained self-compile (measured) | fixed-probe per-cycle bucket (measured; derived projection if released) | expected self-compile effect (derived) |
+|---:|---|---|---|---|---|---|
+| 1 | Lexer and parser transient raw tuples: `lexer.talma lsMake`, `lsAdvance`, `lexOne`, `lexOneGo`, `lexIntFinish`, `lexIdent`, `lexStringStep`; `parser.talma pp` | Free each state tuple and `(next, node)` pair after its last read per token or character; keep Token cells owned by the token list and Surface nodes owned by the parse result | Tuples are immediately destructured; lexer state is threaded forward and replaced; scalar fields are copied; stored token cells and Surface nodes must not be freed with the tuple. Main risk is freeing a state tuple before the caller reads its fields; aliasing risk is low after last read | 1,107,401 blocks / 38,860,976 bytes (37.07% of live bytes; lexer 1,009,094 / 37,288,064; parser 98,307 / 1,572,912) | 7,448 blocks / 240,248 bytes (28.64% of live bytes; 7,448 / 26,888 blocks) | 37.07% of measured live requested bytes if released with no replacement allocation |
+| 2 | Emit code-writer thread tuples and per-node emit tuples: `emit.talma cwMake`, `cwWithBuf`, `cwReset`, `cwFreshV`, `cwFreshB`, `emitCtx`, `emitCallArgs`, `emitValueList`, and remaining emit tuple sites | Free each cw thread tuple and per-node emit tuple after its last read per emitted node; keep the output buffer state and backing owned by `mlFreeOutputBuffer`; keep Type and Term pointees borrowed from the program | cw tuples are threaded as immutable values and returned upward; the raw fields reference borrowed program graph pointers and must not free pointees; callers may hold a cw value across a write sequence. Main risks are stale cw values and cleanup ordering with the output buffer; aliasing risk is medium because 47 symbols share tuple shape | 939,649 blocks / 26,991,544 bytes (25.75% of live bytes) | 8,500 blocks / 244,064 bytes (29.10% of live bytes; 8,500 / 26,888 blocks) | 25.75% of measured live requested bytes if released with no replacement allocation |
+| 3 | Remaining raw tuple and raw array scratch: `rc.talma crwTerm`, `crwTermArgs`, `wrapLitCall`, `collectLambdas`, `litCollect`, `m2Decide`, `borrowEnvAdd`; `prelude.talma lowerExpr`, `lowerExprList`, `externName`; `types.talma tEnvExtend`, `param`, `caseCell`, `fnTableNew`, `fnSigToFnType`; `names.talma synthAccessorName`, `synthTagName`, `synthDropName`, `synthCtorName`; `elab.talma scopeExtend`, `parseFnTypeForm`; `unroll.talma substArgs`, `leafTableBuild`; `data.talma` synthetic arg buffers | Free transient environment, scope, case, name, and lowerer tuples after their last read; free arg and type arrays only after the owning Term is no longer read; free the leaf table after leaf inlining completes | Many tuples and arrays escape into rewritten Term fields, Surface fields, and environments; some buffers are referenced by Terms until root drop. Main risks are freeing an array still referenced by a Term, stale element pointers, and cleanup ordering with the ADT graph; aliasing risk is medium to high for stored arrays and low for scope and env tuples | 322,470 blocks / 6,098,120 bytes (5.82% of live bytes; rc 148,739 / 2,645,400; prelude 92,021 / 1,502,000; types raw 33,834 / 979,960; names 30,435 / 486,960; elab 14,445 / 307,680; unroll 2,600 / 171,080; data 395 / 5,008; main 1 / 32) | 2,540 blocks / 50,368 bytes (6.00% of live bytes; 2,540 / 26,888 blocks) | 5.82% of measured live requested bytes if released with no replacement allocation; stored arrays need the root-drop dependency |
+| 4 | Loader rewrite environment and type-parameter environment pair cells: `loader.talma mlEnvAdd` and `mlTypeParamEnvGo` through `mlPair` | Free each `(ptr, len)` pair cell after the rewrite environment or type-parameter environment is no longer read per process or cycle | Pair fields are unowned source slices and must not be freed through the pair; pair cells live in copied environment lists whose lifetime is bounded by module rewriting. Main risks are freeing a pair still read by a later rewrite pass and list ownership ordering; aliasing risk is medium | 9,547 blocks / 152,752 bytes (0.15% of live bytes) | 52 blocks / 832 bytes (0.10% of live bytes; 52 / 26,888 blocks) | 0.15% of measured live requested bytes if released with no replacement allocation |
+| 5 | Raw list state cells and final backing blocks: `base.talma listNew` and `listGrow` | Free final backing block and 24-byte state cell once per list after all readers finish; old growth backings are already freed in `listGrow` | Lists are shared through raw handles in Surface, Term, loader, vt, and emitted values; backing blocks hold element pointers and slices into other cells. Main risks are stale element pointers, double free through shared handles, and cleanup ordering after ADT readers; aliasing risk is high | 261,524 blocks / 10,164,704 bytes (9.70% of live bytes; `listNew` 251,814 / 7,616,352; `listGrow` 9,710 / 2,548,352) | 2,708 blocks / 96,296 bytes (11.48% of live bytes; 2,708 / 26,888 blocks) | 9.70% of measured live requested bytes if released with no replacement allocation; requires shared-handle ownership proof |
+| 6 | Raw buffer state cells and final backing blocks: `base.talma bufNew` and `bufGrow`, including loader label, encoded-id, mangled-name, and search-path buffers created through `bufNew` | Free final backing block and 24-byte state cell once per buffer after all readers finish; old growth backings are already freed in `bufGrow`; output and source buffers are already released at root | Buffer backings hold source slices, synthesized names, labels, and path strings stored in module and Surface fields. Main risks are stale pointer slices into freed backing blocks, freeing a buffer before module or Surface teardown, and double free through copied raw pointers; aliasing risk is high | 66,740 blocks / 2,885,384 bytes (2.75% of live bytes; `bufNew` 66,554 / 2,849,448; `bufGrow` 186 / 35,936) | 56 blocks / 2,144 bytes (0.26% of live bytes; 56 / 26,888 blocks) | 2.75% of measured live requested bytes if released with no replacement allocation; loader buffer slice split is source-read, not separately measured |
+| 7 | Persistent ADT graph root drop: `types.talma` Token, Surface, Term, Type, CoreType, CallConv, FnSig, FnEntry, DataEntry, DefnEntry, and Program cells | Free each ADT cell once per process or cycle through a root traversal after emit finishes; list and buffer backing blocks associated with the graph follow candidates 5 and 6; `vEntry` records are already freed | Cells are shared and borrowed across raw i64 handles, Term and Type fields, parser token list borrows, environments, and loader slices; recursion depth and shared Type cells require ownership rules. Main risks are use-after-free, double free, stale shared pointers, and cleanup ordering; aliasing risk is high and this graph is the least bounded bucket | 503,490 blocks / 19,686,120 bytes (18.78% of live bytes; Token 128,154 / 5,154,552; Surface 165,943 / 7,920,768; Term 87,052 / 3,562,536; Type and CoreType and CallConv 111,176 / 2,221,760; entries and Program 11,165 / 826,504) | 5,584 blocks / 204,912 bytes (24.43% of live bytes; 5,584 / 26,888 blocks) | 18.78% of measured live requested bytes if released with no replacement allocation; depends on shared-handle and slice-lifetime proofs |
+
+Shared candidate fields: owner `next compiler lifetime release tier`; trigger `architect dispatch of a bounded release tier based on this profile`; required evidence in a later tier is a before/after measurement on the recorded self-compile and fixed-probe protocol plus a fire-on-fault arm for removed release, double free, or stale reference.
+
+The ordered percentages are derived from measured partitions and are not a fix decision or a promise of a T-C3 met outcome; T-C3 requires zero per-cycle growth, stable peaks, output equality, validity, positive allocation, and separately enumerated bounded persistent state.
+
+## Instrument limits and uncertainties
+
+- The interposer intercepts libc `malloc` and `free` calls only. It records requested bytes, not allocator usable sizes. It does not intercept `calloc`, `realloc`, `mmap`, or other allocators, and it cannot see stack, static data, non-libc storage, overreads, or every reference-count imbalance. It cannot establish leak cleanliness; a zero free count or live block count is not proof of leak absence or presence beyond the libc records.
+- The interposer tracks live blocks in open-addressed `mmap` tables and adds its own table memory to process virtual memory; measured RSS includes the loader, runtime, and interposer tables. Peak requested bytes is the maximum observed live requested-byte total, not allocator RSS.
+- Call-site attribution uses a single return address per `malloc`, resolved to the nearest preceding ELF text symbol. It merges multiple call sites inside one function, has no call stack, and cannot separate inlined or cloned sites. `addr2line` has no line table for the generated compiler functions, so source lines in the ownership inventory are source-read facts, not DWARF measurements.
+- The self-compile and fixed-probe counts include process startup and depend on argument path lengths. The self-compile run used relative `-I current/lib` and source paths; the multi-compile run used a fixed 33-character scratch root and fixed relative paths. A different path length or environment yields different counts.
+- The multi-compile driver measures the same compiler pass sequence as the root except the root's dead self-test `sumAcc` closure computation. It runs one warm-up and N=6 measured cycles; N=6 is a run count, not a pass/fail threshold. The marker snapshot occurs inside `talma_mc_cycle` before the cycle's `mlFreeOutputBuffer`, `mlFreeSourceBuffers`, and `freeVtEntries` calls complete, so each snapshot includes the preceding cycle's release accounting. The fixed input is the only multi-compile input and declares no data types, so it creates no `vEntry` records and no synthesized data names.
+- Valgrind `--leak-check=no` covers a bounded run at `TALMA_MC_MAX_CYCLE=2` and cannot assert leak cleanliness; Valgrind changes the execution environment, and the run did not load the interposer, so it produces invalid-access evidence only.
+- Measurements are from one host and one session. The candidate ordering is derived from measured buckets and source reading, not from a post-fix experiment. Historical `pre-cleanup:` records are attribution and protocol references only; their counts and line numbers are not current measurements.
+
+## Falsifiers
+
+- The self-compile measurement claim is falsified by a repeat under the recorded normalized compiler pathname, relative arguments, caps, and `LC_ALL=C` conditions that produces different totals, histogram bins, attribution totals, or stdout sha256, or by a live histogram or symbol-table sum that does not reconcile with `malloc`, `live`, `requested_bytes`, or `live_requested_bytes`.
+- The fixed-probe measurement claim is falsified by a repeat under the recorded conditions that produces different totals, histograms, output sha256, or nonzero invalid or double free.
+- The attribution claim is falsified by a repeat with live blocks outside the main executable, an unknown symbol bucket, or symbol aggregation whose block or byte sum differs from the live histogram.
+- The multi-compile steady-state result is falsified by a repeat under the recorded fixed root and caps in which any measured cycle 1 through 6 returns live blocks and live requested bytes to the cycle 0 baseline, differs from cycle 1 or production output, fails positive allocation, reports invalid or double free, differs across the two runs on a stable allocation field, has peak requested bytes or peak RSS within the recorded control spread, or reports an invalid access under Valgrind.
+- A candidate order is falsified by a bounded before/after tier measurement showing a later candidate has a smaller aliasing surface with a measured effect at least as large, by a candidate's measured release differing from its recorded bucket without a stated source delta, or by any release that adds invalid access, double free, output mismatch, or stale reference; each candidate requires its own fire-on-fault arm.
+- The historical-pointer boundary is falsified by using a `pre-cleanup:` count or historical line as a current measurement without a current-seed run. The T-C3 `not met` outcome and the F049/F070 `carried` status are refuted only by a later recorded tier with before/after measurement, fire-on-fault arms, and a separate bounded persistent-state record satisfying the T-C3 definition in `docs/PERFORMANCE_MILESTONE.md`.
+
+## References and tracked status
+
+- `docs/FINDINGS.md`: F049 and F070 remain `carried`; current-seed evidence is this profile; no closure claim is made.
+- `docs/PERFORMANCE_MILESTONE.md`: T-C3 remains `not met`; the steady-state definition, target recorded values, and thresholds are unchanged.
+- `BENCHMARKS.md`: compiler record cross-reference for self-compile `malloc=3249872 free=39051 live=3210821 requested_bytes=115466312`; this profile's fresh measurement is the current-seed record.
+- `pre-cleanup:current/MULTI_COMPILE_BASELINE.md`, `pre-cleanup:current/test/multi_compile.py`, `pre-cleanup:current/test/multi_compile_driver.talma`, and `pre-cleanup:current/test/multi_compile_mark.c`: historical protocol and attribution pointers.
+- `pre-cleanup:current/LIVE_HEAP_CLASSIFICATION.md` and `pre-cleanup:current/OWNERSHIP_RELEASE.md`: historical ownership-category and release pointers.
+- `tests/fixtures/current/multi_compile_driver.talma`, `tests/fixtures/current/multi_compile_mark.c`, and `tests/fixtures/current/k14_select_probe.talma`: unchanged current fixtures; hashes are recorded above.
+- `docs/INDEX.md`: documentation index entry for this profile.
