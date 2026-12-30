@@ -311,6 +311,14 @@ does not turn that historical record into a new measurement.
 T-C3 is `not met` in the restored record. T-C4 was dropped as a stale absolute
 proxy. No historical record is rewritten and no target is marked met.
 
+The current-seed diagnostic profile at `docs/PROFILE_COMPILER_LIFETIME.md`
+records one warm-up plus N=6 in-process cycles of
+`tests/fixtures/current/k14_select_probe.talma`: positive allocation,
+byte-identical CLIF, zero invalid or double free, 0 Valgrind `--leak-check=no`
+errors from 0 contexts, and measured live growth of 26,887 blocks and 838,832
+requested bytes per cycle. T-C3 remains `not met`; target definitions and
+recorded values are unchanged.
+
 ### Compile-cycle steady-state definition
 
 After one warm-up compile, every subsequent in-process compile of the fixed
