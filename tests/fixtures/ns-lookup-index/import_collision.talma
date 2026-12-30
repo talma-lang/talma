@@ -1,0 +1,4 @@
+; File-mode import name collision rejection through the namespace index.
+(use "collision_dep")
+(defn collide () i64 2)
+(defn main () i32 0)

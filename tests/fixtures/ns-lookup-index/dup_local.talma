@@ -1,0 +1,4 @@
+; File-mode duplicate local name rejection through the namespace index.
+(defn dupName () i64 1)
+(defn dupName () i64 2)
+(defn main () i32 0)

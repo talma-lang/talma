@@ -1,0 +1,3 @@
+; Imported sibling for the file-mode import name collision fixture.
+(export collide)
+(defn collide () i64 1)

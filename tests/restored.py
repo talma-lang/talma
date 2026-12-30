@@ -3944,6 +3944,210 @@ def suite_lookup_index() -> None:
     )
 
 
+_ns_lookup_index_parent_state: dict | None = None
+
+
+def ns_lookup_index_parent_state() -> dict:
+    global _ns_lookup_index_parent_state
+    if _ns_lookup_index_parent_state is not None:
+        return _ns_lookup_index_parent_state
+    resolved = run_command(
+        ["git", "rev-parse", "--verify", "tier/fnfind-index^{commit}"], cwd=ROOT,
+    )
+    require_ok(resolved, "ns-lookup-index resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "ns-lookup-index-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "ns-lookup-index materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "ns-lookup-index: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 1741476, "ns-lookup-index: parent seed size mismatch")
+    require(
+        digest(parent_bytes) == "ebfe9fcb2d98f61840df5da80145b1b2a5c0d17af4c6c07b91243376598ce04d",
+        "ns-lookup-index: parent seed sha256 mismatch",
+    )
+    parent_obj = SCRATCH / "ns-lookup-index-parent-compiler.o"
+    parent_compiler = SCRATCH / "ns-lookup-index-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "ns-lookup-index assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "ns-lookup-index link parent compiler")
+    _ns_lookup_index_parent_state = {
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "compiler": parent_compiler,
+    }
+    return _ns_lookup_index_parent_state
+
+
+def suite_ns_lookup_index() -> None:
+    from behavior import BehaviorError
+
+    parent_state = ns_lookup_index_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive multi-module fixture: root locals are collected before imports
+    # and exports, the root has more than 16 local namespace entries, and the
+    # two imported modules export defns, bytes, and data units with variant,
+    # constructor, tag, and accessor helpers.
+    pos_parent_clif, pos_parent_bin = compile_fixture(
+        "ns-lookup-index/main.talma", "ns-lookup-index-positive-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    pos_child_clif, pos_child_bin = compile_fixture(
+        "ns-lookup-index/main.talma", "ns-lookup-index-positive-child",
+    )
+    assert pos_parent_bin is not None and pos_child_bin is not None
+    pos_parent_bytes = pos_parent_clif.read_bytes()
+    require(pos_child_clif.read_bytes() == pos_parent_bytes,
+            "ns-lookup-index-positive: child CLIF differs from parent")
+    pos_parent_proc = run_command([str(pos_parent_bin)])
+    pos_child_proc = run_command([str(pos_child_bin)])
+    require(pos_parent_proc.returncode == 0 and pos_child_proc.returncode == 0,
+            f"ns-lookup-index-positive: rc parent={pos_parent_proc.returncode} child={pos_child_proc.returncode}")
+    require(pos_parent_proc.stdout == pos_child_proc.stdout,
+            "ns-lookup-index-positive: parent/child stdout differs")
+    require(pos_child_proc.stdout == b"ns-lookup-index ok\n",
+            f"ns-lookup-index-positive: unexpected stdout {pos_child_proc.stdout!r}")
+    print(f"restored ns-lookup-index-positive: CLIF parity sha256={digest(pos_parent_bytes)} stdout={digest(pos_child_proc.stdout)}")
+    positive("ns-lookup-index-positive")
+    valgrind_clean(pos_child_bin, "ns-lookup-index-positive-memcheck")
+    positive("ns-lookup-index-positive-memcheck")
+    lookup_index_compiler_memcheck("ns-lookup-index/main.talma", "ns-lookup-index-compiler-memcheck")
+    print("restored ns-lookup-index-compiler-memcheck: ERROR SUMMARY 0 errors (leak-check=no; RLIMIT_AS=32000000000, 120 s wall)")
+    positive("ns-lookup-index-compiler-memcheck")
+
+    # Kind-precedence fixture: same-name type/variant equal-name block,
+    # kind-2 type selection, non-type variant selection, and export fallback.
+    kind_parent_clif, kind_parent_bin = compile_fixture(
+        "ns-lookup-index/kind_precedence.talma", "ns-lookup-index-kind-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    kind_child_clif, kind_child_bin = compile_fixture(
+        "ns-lookup-index/kind_precedence.talma", "ns-lookup-index-kind-child",
+    )
+    assert kind_parent_bin is not None and kind_child_bin is not None
+    kind_parent_bytes = kind_parent_clif.read_bytes()
+    require(kind_child_clif.read_bytes() == kind_parent_bytes,
+            "ns-lookup-index-kind: child CLIF differs from parent")
+    kind_parent_proc = run_command([str(kind_parent_bin)])
+    kind_child_proc = run_command([str(kind_child_bin)])
+    require(kind_parent_proc.returncode == 0 and kind_child_proc.returncode == 0,
+            f"ns-lookup-index-kind: rc parent={kind_parent_proc.returncode} child={kind_child_proc.returncode}")
+    require(kind_parent_proc.stdout == kind_child_proc.stdout == b"ns-kind ok\n",
+            f"ns-lookup-index-kind: unexpected stdout {kind_child_proc.stdout!r}")
+    print(f"restored ns-lookup-index-kind-precedence: CLIF parity sha256={digest(kind_parent_bytes)} stdout={digest(kind_child_proc.stdout)}")
+    positive("ns-lookup-index-kind-precedence")
+
+    # File-mode loader rejections: duplicate local name, duplicate export
+    # name, and import name collision match the parent rc and stderr exactly.
+    rejection_cases = (
+        ("dup_local.talma", b"duplicate local name"),
+        ("dup_export.talma", b"duplicate export name"),
+        ("import_collision.talma", b"import name collides"),
+    )
+    for filename, needle in rejection_cases:
+        parent_proc = compile_proc(
+            f"ns-lookup-index/{filename}", compiler=parent_compiler, lib=parent_lib)
+        child_proc = compile_proc(f"ns-lookup-index/{filename}")
+        require(parent_proc.returncode != 0 and child_proc.returncode == parent_proc.returncode,
+                f"ns-lookup-index-{filename}: rejection rc parent={parent_proc.returncode} child={child_proc.returncode}")
+        require(parent_proc.stderr == child_proc.stderr,
+                f"ns-lookup-index-{filename}: diagnostics differ: {parent_proc.stderr!r} vs {child_proc.stderr!r}")
+        require(needle in child_proc.stderr,
+                f"ns-lookup-index-{filename}: missing diagnostic {needle!r}: {child_proc.stderr!r}")
+        require(not parent_proc.stdout and not child_proc.stdout,
+                f"ns-lookup-index-{filename}: rejected fixture emitted CLIF")
+        positive(f"ns-lookup-index-{filename}")
+
+    # Fire-on-fault arms: each mutant compiler builds from a scratch copy of
+    # current/ with one distinct loader.talma edit; the positive, kind, or
+    # duplicate fixture rejects it by compile failure, CLIF mismatch, output
+    # mismatch, or diagnostic mismatch.
+    def reject_ns_mutant(tag: str, edits: list[tuple[str, str, str]],
+                         fixture_rel: str, parent_clif_bytes: bytes,
+                         expected_stdout: bytes) -> None:
+        mutant = fault_compiler_edits(edits, tag)
+        rejected = False
+        detail = ""
+        try:
+            mutant_clif, mutant_bin = compile_fixture(
+                fixture_rel, f"{tag}-run", compiler=mutant)
+        except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
+            rejected = True
+            detail = f"compile/link rejected: {exc}"
+        else:
+            if mutant_clif.read_bytes() != parent_clif_bytes:
+                rejected = True
+                detail = "CLIF differs from parent"
+            elif mutant_bin is None:
+                rejected = True
+                detail = "mutant binary missing"
+            else:
+                proc = run_command([str(mutant_bin)])
+                rejected = proc.returncode != 0 or proc.stdout != expected_stdout
+                detail = (f"rc={proc.returncode} "
+                          f"stdout_differs={proc.stdout != expected_stdout}")
+        require(rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected ({detail})")
+
+    reject_ns_mutant(
+        "ns-lookup-fault-comparator",
+        [("lib/cmp/loader.talma",
+          "(if (icmpEq ca cb)\n              (mlNameCmpGo ap al bp bl (iadd i 1) n)\n              (if (icmpLt ca cb)\n                  (isub 0 1)\n                  1))",
+          "(if (icmpEq ca cb)\n              (mlNameCmpGo ap al bp bl (iadd i 1) n)\n              (if (icmpLt ca cb)\n                  (isub 0 1)\n                  (isub 0 1)))")],
+        "ns-lookup-index/main.talma", pos_parent_bytes, b"ns-lookup-index ok\n",
+    )
+    reject_ns_mutant(
+        "ns-lookup-fault-lower-bound",
+        [("lib/cmp/loader.talma",
+          "(let c (mlNameCmp (loadI64 e) (loadI64 (iadd e 8)) np nl)\n              (if (icmpLt c 0)\n                  (mlIdxLowerBoundGo entries idx np nl (iadd mid 1) hi found)",
+          "(let c (mlNameCmp (loadI64 e) (loadI64 (iadd e 8)) np nl)\n              (if (icmpLe c 0)\n                  (mlIdxLowerBoundGo entries idx np nl (iadd mid 1) hi found)")],
+        "ns-lookup-index/main.talma", pos_parent_bytes, b"ns-lookup-index ok\n",
+    )
+    reject_ns_mutant(
+        "ns-lookup-fault-kind-predicate",
+        [("lib/cmp/loader.talma",
+          "(if (icmpEq wantType 1)\n      (icmpEq (loadI64 (iadd e 48)) 2)",
+          "(if (icmpEq wantType 1)\n      (icmpNe (loadI64 (iadd e 48)) 2)")],
+        "ns-lookup-index/kind_precedence.talma", kind_parent_bytes,
+        b"ns-kind ok\n",
+    )
+    reject_ns_mutant(
+        "ns-lookup-fault-fallback",
+        [("lib/cmp/loader.talma",
+          "(defn mlNsFindType ((mod i64) (p i64) (l i64)) i64\n  (let e (mlNsFindKindMatch mod p l 1)\n    (if (icmpEq e 0) (mlNsFind mod p l) e)))",
+          "(defn mlNsFindType ((mod i64) (p i64) (l i64)) i64\n  (let e (mlNsFindKindMatch mod p l 1)\n    (if (icmpEq e 0) 0 e)))")],
+        "ns-lookup-index/kind_precedence.talma", kind_parent_bytes,
+        b"ns-kind ok\n",
+    )
+    reject_ns_mutant(
+        "ns-lookup-fault-index-sync",
+        [("lib/cmp/loader.talma",
+          "(defn mlPushLocalThen ((mod i64) (entry i64) (line i64) (col i64)) i64\n  (let _ (mlNsPush mod entry)",
+          "(defn mlPushLocalThen ((mod i64) (entry i64) (line i64) (col i64)) i64\n  (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) entry) (iadd mod 56))")],
+        "ns-lookup-index/main.talma", pos_parent_bytes, b"ns-lookup-index ok\n",
+    )
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -3957,6 +4161,7 @@ SUITES = (
     ("h2-digit-onepass", suite_h2_digit_onepass),
     ("h2-num-inline", suite_h2_num_inline),
     ("lookup-index", suite_lookup_index),
+    ("ns-lookup-index", suite_ns_lookup_index),
 )
 
 

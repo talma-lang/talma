@@ -1,0 +1,4 @@
+; File-mode duplicate export name rejection through the loader export path.
+(export dupExport dupExport)
+(defn dupExport () i64 1)
+(defn main () i32 0)

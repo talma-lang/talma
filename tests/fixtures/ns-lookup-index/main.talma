@@ -1,0 +1,62 @@
+; Positive multi-module fixture for the loader namespace sorted-name index.
+; The root has more than 16 local namespace entries (defns, a bytes entry, and
+; a data unit with 5 entries), shared prefixes, equal-length names with
+; last-byte differences, one-character names, and a long name. Locals are
+; collected before imports and exports, so the namespace index grows before
+; the later lookups.
+(use "liba")
+(use "libb")
+(export main pre)
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes msg "ns-lookup-index ok\n")
+(bytes rootByte "R")
+(data RootData (RootVar (rx i64)))
+(defn a () i64 1)
+(defn b () i64 2)
+(defn da () i64 3)
+(defn db () i64 4)
+(defn dc () i64 5)
+(defn dd () i64 6)
+(defn pre () i64 7)
+(defn pre_a () i64 8)
+(defn pre_b () i64 9)
+(defn pre_c () i64 10)
+(defn pre_d () i64 11)
+(defn pre_long_a () i64 12)
+(defn pre_long_b () i64 13)
+(defn aVeryLongFunctionNameUsedToExerciseNamespaceSortedIndexComparisonBeyondSixtyFourCharacters () i64 14)
+(defn sumRootFuncs () i64
+  (iadd (a)
+    (iadd (b)
+      (iadd (da)
+        (iadd (db)
+          (iadd (dc)
+            (iadd (dd)
+              (iadd (pre)
+                (iadd (pre_a)
+                  (iadd (pre_b)
+                    (iadd (pre_c)
+                      (iadd (pre_d)
+                        (iadd (pre_long_a)
+                          (iadd (pre_long_b)
+                            (aVeryLongFunctionNameUsedToExerciseNamespaceSortedIndexComparisonBeyondSixtyFourCharacters)))))))))))))))
+(defn sumLibAFuncs () i64
+  (iadd (alpha) (iadd (ab) (iadd (ac) (iadd (ad) (iadd (alphaLong) (libShared)))))))
+(defn sumLibAExtras () i64
+  (iadd (iand (loadI8 (addrOf libByte)) 255)
+    (iadd (libVarLv (libVar 30)) (tagLibVar))))
+(defn sumLibBFuncs () i64
+  (iadd (beta) (iadd (gamma) (delta))))
+(defn sumLibBExtras () i64
+  (iadd (iand (loadI8 (addrOf betaByte)) 255)
+    (iadd (betaVarBv (betaVar 40)) (tagBetaVar))))
+(defn main () i32
+  (let rootTotal (iadd (sumRootFuncs)
+    (iadd (iand (loadI8 (addrOf rootByte)) 255)
+      (iadd (rootVarRx (rootVar 15)) (tagRootVar))))
+  (let importTotal (iadd (iadd (sumLibAFuncs) (sumLibAExtras))
+    (iadd (sumLibBFuncs) (sumLibBExtras)))
+    (if (icmpEq (iadd rootTotal importTotal) 689)
+        (let _ (write 1 (addrOf msg) 19) (exit 0))
+        (exit 1)))))
