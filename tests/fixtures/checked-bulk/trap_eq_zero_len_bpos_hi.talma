@@ -1,0 +1,8 @@
+(use "std/buffer")
+(bytes left "ABCDEFGH")
+(bytes right "12345678")
+(defn main () i32
+  (let a (bufAppendBytes (bufNew 16) (addrOf left) 8)
+    (let b (bufAppendBytes (bufNew 16) (addrOf right) 8)
+      (let _ (bufRangeEq a 0 b 9 0)
+        0))))

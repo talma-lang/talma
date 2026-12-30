@@ -147,7 +147,19 @@ current compiler and runs these sections:
   `--leak-check=full` zero-error/no-definite-leak arms, constant allocation
   counts across 1 and 64 mutator-loop iterations, and `bufFree`/`arrFree`
   free-removal and double-free fire-on-fault arms; fixtures under
-  `tests/fixtures/borrow-rc/`; 14 positive and 8 fire-on-fault arms), `o1`-`o6`
+  `tests/fixtures/borrow-rc/`; 14 positive and 8 fire-on-fault arms; `escape_alias.talma`
+  records the pre-existing alias-returning ownership limitation as open debt
+  `F088`, where the identity-drop idiom is required for the original handle
+  under current compiler ownership), `checked-bulk` (overflow-safe checked
+  `bufSetRangeFrom`/`bufRangeEq` behavior with start/middle/end copy canaries,
+  zero-length empty-buffer and full-length cases, same-buffer non-overlap,
+  repeat-compile CLIF identity for the positive fixture and safe `json_filter`,
+  25 exit-136 trap fixtures covering negative, upper, length/overflow/out-of-bounds,
+  zero-length-offset, and overlap cases, emitted-CLIF guard-before-bulk block-graph
+  checks and object relocation checks, guard-category and return mutation arms,
+  CLIF RC direct-call counts with an alias-returning negative control, and
+  interposer/Valgrind arms; fixtures under `tests/fixtures/checked-bulk/`; 36
+  positive and 14 fire-on-fault arms), `o1`-`o6`
   (OS/platform boundary), `r2`-`r4` (numeric comparator, owned storage, failure
   channel), `tw3` (byte-list high-byte data rejection, non-ASCII string
   literal acceptance, ASCII byte-list handling, wildcard conservative
@@ -275,6 +287,13 @@ current compiler and runs these sections:
   allocation sites or see non-libc storage. Valgrind `--leak-check=full` sees
   executed-fixture invalid access and definite leaks, not every RC imbalance or
   timing.
+- `tests/fixtures/checked-bulk/` checked-bulk suite instrument limits: the
+  interposer sees libc `malloc`/`free` calls and requested bytes only; it cannot
+  attribute allocation sites or see non-libc storage. Valgrind
+  `--leak-check=full` sees executed-fixture invalid access and definite leaks,
+  not every RC imbalance or timing. The guard-before-bulk CLIF arm is a
+  block-graph check on the emitted functions, and the mutation arms use scratch
+  `collections/lib/std/buffer.talma` copies.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the

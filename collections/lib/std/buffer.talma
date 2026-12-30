@@ -1,11 +1,13 @@
 (export Buffer bufNew bufEmpty bufLen bufCap bufByte bufSetByte bufPutByte
         bufPushByte bufAppendBytes bufAppendString bufFromString
-        bufClear bufToBytes bufCopyRange bufToString bufFree)
+        bufClear bufToBytes bufCopyRange bufToString bufFree
+        bufSetRangeFrom bufRangeEq)
 (use "std/result")
 (use "std/error")
 (extern "malloc" ((size i64)) ptr)
 (extern "free" ((p ptr)) ptr)
 (extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memcmp" ((a ptr) (b ptr) (n i64)) i32)
 (extern "exit" ((code i32)) noreturn)
 (data Buffer (MkBuffer (len i64) (cap i64) (data ptr)))
 
@@ -177,6 +179,39 @@
               (err String Error (invalidUtf8))
               (let s (stringCopy data len)
                 (ok String Error s)))))))
+
+(defn bufSetRangeFrom ((dst Buffer) (dpos i64) (src Buffer) (spos i64) (n i64)) i64
+  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt dpos (mkBufferLen dst)) (icmpGt spos (mkBufferLen src)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))
+                   (icmpGt n (isub (mkBufferLen src) spos)))
+              (exit 136)
+              (if (iand (icmpEq (mkBufferData dst) (mkBufferData src))
+                        (iand (icmpLt dpos (iadd spos n))
+                              (icmpLt spos (iadd dpos n))))
+                  (exit 136)
+                  (if (icmpEq n 0)
+                      0
+                      (let _ (memcpy (iadd (mkBufferData dst) dpos)
+                                     (iadd (mkBufferData src) spos) n)
+                        0)))))))
+
+(defn bufRangeEq ((a Buffer) (apos i64) (b Buffer) (bpos i64) (n i64)) i64
+  (if (ior (icmpLt apos 0) (ior (icmpLt bpos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt apos (mkBufferLen a)) (icmpGt bpos (mkBufferLen b)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkBufferLen a) apos))
+                   (icmpGt n (isub (mkBufferLen b) bpos)))
+              (exit 136)
+              (if (icmpEq n 0)
+                  1
+                  (if (icmpEq (memcmp (iadd (mkBufferData a) apos)
+                                      (iadd (mkBufferData b) bpos) n) 0)
+                      1
+                      0))))))
 
 (defn bufFree ((b Buffer)) i64
   (bufFreeData (mkBufferData b)))
