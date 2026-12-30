@@ -1,0 +1,472 @@
+# Post-#110 structural Callgrind profile
+
+This record reports a function-level Callgrind profile of the current
+`f8620fee01b3845914233305cb9cb30377155e8a` binaries at the six documented
+preflight rows. It is a diagnostic and documentation-only increment. It changes
+no compiler, assembler, runtime, stdlib, collections, workload, peer, seed, or
+gate source, adds no tier tag or `TIERS.md` row, and adds no timing threshold or
+CI assertion.
+
+The profile measured six Talma rows twice each and ten matching reference rows
+twice each on one normalized executable pathname. Talma totals match the
+recorded `#110` preflight child totals minus 5 `Ir` at each of the six rows; all
+outputs match native stdout byte-for-byte, and all repeats have identical totals
+and identical self rows.
+
+## At a glance
+
+| row | Talma total `Ir` | matching safe/raw Rust `Ir` | matching Clang `Ir` | dominant measured mechanism group | measured share |
+|---|---:|---:|---:|---|---:|
+| `safe-literal` | 502,907,658 | 153,873,800 (safe Rust) | 89,352,651 | inliner cost model and bounds-check elimination | 98.86% (`scanGo` inclusive) |
+| `safe-expr` | 435,155,673 | 130,992,670 (safe Rust) | 95,982,078 | inliner cost model and bounds-check elimination | 42.97% (`putA` inclusive) |
+| `safe-sort` | 1,489,632,214 | 90,736,630 (safe Rust) | 59,890,949 | borrow and ownership convention (RC and drop) | 66.29% (disjoint self sum) |
+| `raw-literal` | 198,463,911 | 121,529,899 (raw Rust) | 89,352,651 | representation and codegen (raw backend gap) | 96.88% (`scanGo` self) |
+| `raw-sort` | 63,530,815 | 64,755,458 (raw Rust) | 59,890,949 | representation and codegen (raw backend gap) | 85.26% (`extractGo` self) |
+| `raw-json` | 69,659,468 | 73,011,532 (raw Rust) | 72,857,343 | none: Talma total is below both references | no positive gap |
+
+Derived safe/raw total `Ir` ratios: `literal_search` is 2.5340x (safe minus raw
+304,443,747 `Ir`); `sort_map` is 23.4474x (safe minus raw 1,426,101,399 `Ir`).
+
+Recommended next structural tier by measured share: the general inliner cost
+model and bounds-check elimination/hoisting tier. The measured share evidence,
+ranking rule, source references, expected waist/core-IR destination, and
+falsifier are in `## Mechanism classification and selection`.
+
+## Disposition and classification
+
+| item | value |
+|---|---|
+| increment kind | diagnostic and documentation-only; no source or seed change |
+| repository commit | `f8620fee01b3845914233305cb9cb30377155e8a` |
+| seed | `current/frozen.clif`, 1,759,195 bytes, sha256 `7ebdd459e265448d5d71a797f067cd9e82dde104ed17622fde2db9d6d71f80a4` |
+| compiler source | `current/src/compiler.talma`, sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f` |
+| rows measured | six: `safe-literal`, `safe-expr`, `safe-sort`, `raw-literal`, `raw-sort`, `raw-json` |
+| reporting cut | symbol self share at least 5% of `PROGRAM TOTALS`, plus callee or caller rows at least 1% needed to explain a dominant mechanism; this cut is a reporting convention, not a repository gate |
+| grouping rule | for a nested group, report the inclusive row of the highest enclosing measured mechanism symbol and do not add overlapping inclusive rows; for disjoint leaf symbols, sum self `Ir` and name the symbols; state the method per group |
+| selection rule | rank mechanism groups by measured inclusive share on each gap row where Talma trails the matching Rust or Clang reference; apply the goal's general-mechanism rule; name one recommended next tier from measured share, with its source references and waist/core-IR destination |
+| selected mechanism | inliner cost model and bounds-check elimination |
+| selected per-row shares | `safe-literal` 98.86% (`scanGo` inclusive); `safe-expr` 42.97% (`putA` inclusive); `safe-sort` self residual mixed with loop logic and not attributed separately |
+| tracked findings | none added; the safe-sort ownership share quantifies existing open F088 and related alias-returning ownership cost |
+| source, seed, workload changes | none |
+| tier tag or ledger row | none; this increment is not a tier |
+
+## Conditions and provenance
+
+| item | value |
+|---|---|
+| session date | 2026-12-30 UTC |
+| host | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity |
+| compiler | `cc (Solus) 15.2.1 20260604`; `clang version 22.1.8 (Solus 22.1.8-141)`; `rustc 1.99.1 (58cf8f9c3 2026-10-13)`; `cargo 1.99.1 (5f94df478 2026-08-27)`; `Python 3.14.11` |
+| Valgrind tools | `valgrind-3.28.1`; `callgrind_annotate-3.28.1` |
+| scratch directory | `/tmp/talma-structural-vcoo8Y` (ephemeral) |
+| normalized executable pathname | `/tmp/talma-structural-vcoo8Y/norm/workload` (one pathname for every native and Callgrind run) |
+| compile caps | `RLIMIT_AS=4000000000` bytes via `ulimit -v 3906250` KiB; 60 s wall cap via `timeout 60`; no `RLIMIT_CPU` cap |
+| Callgrind caps | `RLIMIT_AS=32000000000` bytes via `ulimit -v 31250000` KiB; 120 s wall cap via `timeout 120`; no CPU cap |
+| instrument | Callgrind guest `Ir`; `PROGRAM TOTALS` and self rows from `callgrind_annotate --threshold=100 --inclusive=no`; inclusive rows from `callgrind_annotate --threshold=100 --inclusive=yes`; call tree and call counts from `callgrind_annotate --tree=calling --threshold=100` |
+| stdlib tree sha256 | `bbb6ce449055f595f2e99fd94a10d27b114f689944dfd416b06174570129ea68` (sha256 of sorted `sha256sum` lines for files under `stdlib/lib`) |
+| collections tree sha256 | `9b77f0f92d14d01282646f9105da5dbce643150e59157679091072a7c5b77b2f` (sha256 of sorted `sha256sum` lines for files under `collections/lib`) |
+
+Assembler source files (byte-identical to the baseline commit; `git status`
+was clean before edits):
+
+| path | sha256 |
+|---|---|
+| `assembler/Cargo.toml` | `f0f7342052017bc8ffce0d78967e39f7f64d77b4dc05d363c66ba1883f4c3c5c` |
+| `assembler/Cargo.lock` | `8ae9eb9163bf7fa3f1f4f18125e38b7ae6f4a0f6aff21dc1e49d3657572357c6` |
+| `assembler/src/main.rs` | `32d0ceb486cf63ed45feaa92ff84c0bef3c642ec198dd132e9b42faeb2f6956f` |
+| `assembler/src/inline_pass.rs` | `3988fe62ca4c0731ad160b750fc3669ba84e1a5296707a64ae2c14d0ff0b464e` |
+
+Built compiler and assembler artifacts:
+
+| artifact | bytes | sha256 |
+|---|---:|---|
+| assembler binary `asm-target/release/talma_assembler` | 7,363,984 | `43cd33d526fc2b88704280ac4d5010ae3ae8cdfcd0997d2b86b557aeadf66882` |
+| compiler object `compiler.o` | 735,656 | `624701f612674371fd37ca9c2bd806cea4cabfd11fcd2b0e4c178dc3e1255a5e` |
+| compiler binary `compiler` | 508,752 | `4fb3a2ee86a76440daadca9bb7b48b6861c55a610827ae398bc2079c9217fc63` |
+
+Workload and peer source identities:
+
+| row | Talma source | sha256 | matching references and sha256 |
+|---|---|---|---|
+| `safe-literal` | `benchmarks/workloads/literal_search/safe/literal_search.talma` | `4d0aa238a20141bd5735b7f0a4637308c9f070b3c2db502ccd0a19f2573d656c` | safe Rust `literal_search/safe/literal_search.rs` `4f6b33c3bf07dae8dc458113ab1bbfc267e2168f907ac992a08c9caea593924c`; Clang `literal_search/literal_search.c` `084c5c316bdf15ef3f0b84298be1b3ec91d2cb55b552a1ee2d1506ebf2ca2de9` |
+| `safe-expr` | `benchmarks/workloads/expr_interp/safe/expr_interp.talma` | `4890a73bb4f767b09cf78006cbff9fcf86d7a6e43b1a611c115af21ab21cc2ec` | safe Rust `expr_interp/safe/expr_interp.rs` `2b6749a50821309abeaa55d619d75e84ee7f5ee14da6f6afd2c7c5baa8cdb187`; Clang `expr_interp/expr_interp.c` `14708439d23245dec00b1bae7433e8787000775cc38757edf3441c76d9500669` |
+| `safe-sort` | `benchmarks/workloads/sort_map/safe/sort_map.talma` | `662188df8e811bac8781f9ba4d33bb64dc214cb445c213afc54eabbdd7cd62cc` | safe Rust `sort_map/safe/sort_map.rs` `f0642c9ada6a25eb3ccbfd01081f9c87404451b2b633e256d393e1d3804bccff`; Clang `sort_map/sort_map.c` `8bb010d47dae978ea1b6a2733141045b084c1895afe7b8c586e38c9ded83a442` |
+| `raw-literal` | `benchmarks/workloads/literal_search/literal_search.talma` | `f8d8b2486d9bfd277c0c66941a8b19a595f3eea0545908ff9db06962bdc416f3` | raw Rust `literal_search/literal_search.rs` `810c1155640477ba9dcb2b40fad76f62206764a2c41b9dc0d04edff8033f18c9`; Clang `literal_search/literal_search.c` `084c5c316bdf15ef3f0b84298be1b3ec91d2cb55b552a1ee2d1506ebf2ca2de9` |
+| `raw-sort` | `benchmarks/workloads/sort_map/sort_map.talma` | `9683690c94a9c77bb9245744ed8f3defa7ee0d55853c0dcb32d152b54942d035` | raw Rust `sort_map/sort_map.rs` `f124847695cf6f5a5c9e579c95f39179293378c551b7e69aa0154457617cef79`; Clang `sort_map/sort_map.c` `8bb010d47dae978ea1b6a2733141045b084c1895afe7b8c586e38c9ded83a442` |
+| `raw-json` | `benchmarks/workloads/json_filter/json_filter.talma` | `e97c367ccdc8efe941d0af7c2a3abab004620f9f05706bd2ce31c3e11e11ae9d` | raw Rust `json_filter/json_filter.rs` `e7c537fa46ad8ed45f457a0fa5620c8ce322cceaa84cf7473118c8d94cb70e4f`; Clang `json_filter/json_filter.c` `eb935560503fe948a259214abd2e327c408fa60fdac69efcf13799f2fdcbaa07` |
+
+Talma CLIF and binary artifacts:
+
+| row | argv | CLIF bytes / sha256 | binary bytes / sha256 |
+|---|---|---|---|
+| `safe-literal` | `16000000` | 134,939 / `512666953da07848fc703fa6fcfdfcb7467df5321339b83eeee1166ceb39612c` | 51,024 / `6e2554bdb2cbc301e053af36b7c9a296ecccd0cd8c32fc78901bf0a361895678` |
+| `safe-expr` | `500000` | 132,632 / `68ef466ea624ecaa53779c1a2788866458659006f81354507dce2b2739d6fe25` | 46,648 / `e070a24da36a6d5c22250fd2891412a47eede455130499d6a34aa4e788ab5e89` |
+| `safe-sort` | `200000` | 135,795 / `a3daabc8c6d8f8c96b358d0e795571f64dd77624e44909f1ec34f96f2e14eddb` | 46,928 / `f218e5fb0e67d888f3de7e047986c282401634fb63e6cfa6bbd502c3a0594627` |
+| `raw-literal` | `16000000` | 36,971 / `657298c625c6640c27b4dce405c29f495448bcdda2ab87babfde17a5eb428892` | 23,720 / `e5c1ec256fd1bed820b8a5bd5ff3fdaa056e16d6a9fccaf01d88380fdc7ba9c0` |
+| `raw-sort` | `200000` | 33,226 / `6d4aaca20a4826e98eeec4a63a98cb8c2749ef828412176574f2c285fee4df7d` | 23,576 / `9e9ee1f00fa68b21936b9b35318b35475e6517ff602a785459046f93d0c39747` |
+| `raw-json` | `100000` | 68,782 / `ae6a6226fd4e47b4880abc8de34c2548bc39671cce4949914369f2695fdc256a` | 28,696 / `e5b84452fda684fcbbc449f238879025f4f971864b56e4027685f300115506f0` |
+
+Reference binaries, flags, sizes, and sha256 values:
+
+| reference | flags | bytes | sha256 |
+|---|---|---:|---|
+| Clang `literal_search` | `clang -O2` | 9,624 | `2304a5c8620d8a0a3c629200204b6d5bf092a432e3bd7f033d40d0f557207b9e` |
+| Clang `expr_interp` | `clang -O2` | 9,536 | `18ba2aa5a385f5a504f33cad044c91af72b7ea5faadc9f7cd2bb663d6907d96f` |
+| Clang `sort_map` | `clang -O2` | 9,632 | `bab1215b6fd28675e39593edd5dfef177aadbe949d9af98660246420e013245c` |
+| Clang `json_filter` | `clang -O2` | 12,216 | `0c04e5e4a846cb8a3d87fad92dddab3f125e9c22d404bf0b9c7ce6e2d6397842` |
+| safe Rust `literal_search` | `rustc -O` | 4,546,320 | `15899ff9272eb2f9a614af761a5fa914779e5bc8a366635edaf381456c351c2d` |
+| safe Rust `expr_interp` | `rustc -O` | 4,546,152 | `160e2d7fc3923e3fbbd9e1f8e2860959bb785afa8c0fe3747554f39c29d2692d` |
+| safe Rust `sort_map` | `rustc -O` | 4,545,248 | `84deab95935ef46bdd8f326ff2866eb693f7619d6fa7c774b4ac1e201b7b6a1a` |
+| raw Rust `literal_search` | `rustc -O` | 4,545,328 | `664682607bd5ed0870def66d02945400aacfc982d8e4b491a7368b4ab446c5b5` |
+| raw Rust `sort_map` | `rustc -O` | 4,544,904 | `19c3520c4d120cff5801f63c47e00b44a6d3d0a9cacd9487c3b4828722bc473a` |
+| raw Rust `json_filter` | `rustc -O` | 4,547,416 | `99e4c2bcce968295dac20fd970a6afe7b20529bfab9dbf02b6be9502482d0ac5` |
+
+## Commands
+
+Baseline and provenance commands:
+
+```sh
+cd /home/hakim/Projects/talma-public
+git rev-parse HEAD
+git status --short
+stat -c '%s' current/frozen.clif
+sha256sum current/frozen.clif current/src/compiler.talma
+sha256sum assembler/Cargo.toml assembler/Cargo.lock assembler/src/main.rs assembler/src/inline_pass.rs
+find stdlib/lib -type f | sort | xargs sha256sum | sha256sum
+find collections/lib -type f | sort | xargs sha256sum | sha256sum
+```
+
+Assembler and compiler build commands (`S=/tmp/talma-structural-vcoo8Y`):
+
+```sh
+CARGO_TARGET_DIR="$S/asm-target" cargo build --release --locked --manifest-path assembler/Cargo.toml
+ASM="$S/asm-target/release/talma_assembler"
+( ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif "$S/compiler.o" )
+( ulimit -v 3906250; timeout 60 cc -o "$S/compiler" "$S/compiler.o" )
+```
+
+Workload build commands (raw Talma used `-I stdlib/lib`; safe Talma used
+`-I stdlib/lib -I collections/lib`):
+
+```sh
+build() { name=$1; src=$2; shift 2; \
+  ( ulimit -v 3906250; timeout 60 "$S/compiler" "$@" "$src" > "$S/bin/$name.clif" ) && \
+  ( ulimit -v 3906250; timeout 60 "$ASM" "$S/bin/$name.clif" "$S/bin/$name.o" ) && \
+  ( ulimit -v 3906250; timeout 60 cc -o "$S/bin/$name" "$S/bin/$name.o" ); }
+build raw-literal benchmarks/workloads/literal_search/literal_search.talma -I stdlib/lib
+build safe-literal benchmarks/workloads/literal_search/safe/literal_search.talma -I stdlib/lib -I collections/lib
+build safe-expr benchmarks/workloads/expr_interp/safe/expr_interp.talma -I stdlib/lib -I collections/lib
+build safe-sort benchmarks/workloads/sort_map/safe/sort_map.talma -I stdlib/lib -I collections/lib
+build raw-sort benchmarks/workloads/sort_map/sort_map.talma -I stdlib/lib
+build raw-json benchmarks/workloads/json_filter/json_filter.talma -I stdlib/lib
+```
+
+Reference build commands:
+
+```sh
+( ulimit -v 3906250; timeout 60 clang -O2 -o "$S/ref/clang_literal_search" benchmarks/workloads/literal_search/literal_search.c )
+( ulimit -v 3906250; timeout 60 clang -O2 -o "$S/ref/clang_expr_interp" benchmarks/workloads/expr_interp/expr_interp.c )
+( ulimit -v 3906250; timeout 60 clang -O2 -o "$S/ref/clang_sort_map" benchmarks/workloads/sort_map/sort_map.c )
+( ulimit -v 3906250; timeout 60 clang -O2 -o "$S/ref/clang_json_filter" benchmarks/workloads/json_filter/json_filter.c )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_safe_literal_search" benchmarks/workloads/literal_search/safe/literal_search.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_safe_expr_interp" benchmarks/workloads/expr_interp/safe/expr_interp.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_safe_sort_map" benchmarks/workloads/sort_map/safe/sort_map.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_raw_literal_search" benchmarks/workloads/literal_search/literal_search.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_raw_sort_map" benchmarks/workloads/sort_map/sort_map.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o "$S/ref/rust_raw_json_filter" benchmarks/workloads/json_filter/json_filter.rs )
+```
+
+Native parity and independent check commands:
+
+```sh
+( ulimit -v 31250000; timeout 120 "$S/bin/<row-binary>" <argv> > "$S/native/<row>.talma.out" )
+( ulimit -v 31250000; timeout 120 "$S/ref/<matching-reference>" <argv> > "$S/native/<row>.<peer>.out" )
+cmp "$S/native/<row>.talma.out" "$S/native/<row>.<peer>.out"
+sha256sum "$S/native/<row>.talma.out"
+bash benchmarks/workloads/run.sh --check --profile all --workload literal_search,expr_interp,sort_map,json_filter
+```
+
+Callgrind and annotation commands, repeated for each row and reference:
+
+```sh
+cp -p "$S/bin/<binary>" "$S/norm/workload"
+( ulimit -v 31250000; timeout 120 \
+  valgrind --tool=callgrind --callgrind-out-file="$S/cg/<prefix>.cg" --quiet \
+  "$S/norm/workload" <argv> > "$S/out/<prefix>.out" )
+cmp "$S/out/<prefix>.out" "$S/native/<matching-native>.out"
+callgrind_annotate --threshold=100 --inclusive=no "$S/cg/<prefix>.cg" > "$S/out/<prefix>.annot_self.txt"
+callgrind_annotate --threshold=100 --inclusive=yes "$S/cg/<prefix>.cg" > "$S/out/<prefix>.annot_incl.txt"
+callgrind_annotate --tree=calling --threshold=100 "$S/cg/<prefix>.cg" > "$S/out/<prefix>.annot_tree.txt"
+```
+
+Each Talma row was copied to `/tmp/talma-structural-vcoo8Y/norm/workload` and
+run twice. Each of the ten reference rows was run twice; repeat runs are used
+because the reference totals are cited as selection inputs.
+
+## Output parity and repeat evidence
+
+| row | profile / argv | native stdout bytes / sha256 | Callgrind run 1 and run 2 stdout sha256 | run 1 total `Ir` | run 2 total `Ir` | repeat status | minus `#110` preflight |
+|---|---|---|---:|---:|---:|---|---:|
+| `safe-literal` | safe / `16000000` | 30 / `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` (both) | 502,907,658 | 502,907,658 | equal totals and self rows | -5 |
+| `safe-expr` | safe / `500000` | 14 / `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` (both) | 435,155,673 | 435,155,673 | equal totals and self rows | -5 |
+| `safe-sort` | safe / `200000` | 24 / `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` (both) | 1,489,632,214 | 1,489,632,214 | equal totals and self rows | -5 |
+| `raw-literal` | raw / `16000000` | 30 / `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` (both) | 198,463,911 | 198,463,911 | equal totals and self rows | -5 |
+| `raw-sort` | raw / `200000` | 24 / `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` (both) | 63,530,815 | 63,530,815 | equal totals and self rows | -5 |
+| `raw-json` | raw / `100000` | 10 / `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` (both) | 69,659,468 | 69,659,468 | equal totals and self rows | -5 |
+
+Native stdout matched every matching reference byte-for-byte with `cmp` exit 0
+for all six rows: safe Talma against safe Rust and Clang for the three safe
+rows; raw Talma against raw Rust and Clang for the three raw rows. Every
+Callgrind stdout matched native stdout byte-for-byte, and every Callgrind and
+annotation command exited 0 with `PROGRAM TOTALS` present in all three
+annotations per run. The six Talma rows also have identical inclusive rows
+between run 1 and run 2.
+
+The independent check command returned exit 0 and printed
+`WORKLOAD BENCHMARK CHECK OK: workloads=4 sizes=3 profile=all output=byte-equal no timing performed no record written`
+for `literal_search`, `expr_interp`, `sort_map`, and `json_filter` at their
+three sizes and both profiles; wall duration was 11.9 s on this host.
+
+The -5 `Ir` offset from the recorded `#110` preflight total is identical at all
+six rows, including rows with different total magnitudes. The recorded
+preflight used pathname `/tmp/talma-checked-bulk-preflight-OTtq8M/norm/workload`
+and this run used `/tmp/talma-structural-vcoo8Y/norm/workload`. Attribution of
+the -5 offset to pathname or environment string length remains a hypothesis;
+the size-invariant offset is a measured fact.
+
+## Measured totals and reference rows
+
+| row | Talma total `Ir` | matching reference | reference total `Ir` | Talma/reference ratio | Talma minus reference `Ir` | gap as share of Talma total |
+|---|---:|---|---:|---:|---:|---:|
+| `safe-literal` | 502,907,658 | safe Rust | 153,873,800 | 3.2683x | +349,033,858 | 69.40% |
+| `safe-literal` | 502,907,658 | Clang `-O2` | 89,352,651 | 5.6283x | +413,555,007 | 82.23% |
+| `safe-expr` | 435,155,673 | safe Rust | 130,992,670 | 3.3220x | +304,163,003 | 69.90% |
+| `safe-expr` | 435,155,673 | Clang `-O2` | 95,982,078 | 4.5337x | +339,173,595 | 77.94% |
+| `safe-sort` | 1,489,632,214 | safe Rust | 90,736,630 | 16.4171x | +1,398,895,584 | 93.91% |
+| `safe-sort` | 1,489,632,214 | Clang `-O2` | 59,890,949 | 24.8724x | +1,429,741,265 | 95.98% |
+| `raw-literal` | 198,463,911 | raw Rust | 121,529,899 | 1.6330x | +76,934,012 | 38.76% |
+| `raw-literal` | 198,463,911 | Clang `-O2` | 89,352,651 | 2.2211x | +109,111,260 | 54.98% |
+| `raw-sort` | 63,530,815 | raw Rust | 64,755,458 | 0.9811x | -1,224,643 | -1.93% |
+| `raw-sort` | 63,530,815 | Clang `-O2` | 59,890,949 | 1.0608x | +3,639,866 | 5.73% |
+| `raw-json` | 69,659,468 | raw Rust | 73,011,532 | 0.9541x | -3,352,064 | -4.81% |
+| `raw-json` | 69,659,468 | Clang `-O2` | 72,857,343 | 0.9561x | -3,197,875 | -4.59% |
+
+Reference self rows at or above the 5% cut, from the fresh
+`callgrind_annotate --threshold=100 --inclusive=no` output:
+
+| reference | total `Ir` | self row at least 5% | self `Ir` | self share | symbol/inlining limit |
+|---|---:|---|---:|---:|---|
+| safe Rust `literal_search` | 153,873,800 | `literal_search::main` | 153,547,105 | 99.79% | workload work is inlined into `main`; no separate loop symbol row |
+| safe Rust `expr_interp` | 130,992,670 | `expr_interp::main` | 130,666,919 | 99.75% | workload work is inlined into `main`; no separate loop symbol row |
+| safe Rust `sort_map` | 90,736,630 | `sort_map::sift`; `sort_map::main` | 84,110,266; 6,300,232 | 92.70%; 6.94% | separate `sift` row exists; `main` includes fill, extract, fold, and output |
+| raw Rust `literal_search` | 121,529,899 | `literal_search::main` | 121,203,337 | 99.73% | workload work is inlined into `main`; no separate loop symbol row |
+| raw Rust `sort_map` | 64,755,458 | `sort_map::main` | 64,429,374 | 99.50% | workload work is inlined into `main`; no separate `sift` symbol row |
+| raw Rust `json_filter` | 73,011,532 | `json_filter::main` | 72,688,189 | 99.56% | workload work is inlined into `main`; no separate parse symbol row |
+| Clang `literal_search` | 89,352,651 | `main` | 89,203,197 | 99.83% | `-O2` inlines workload functions into `main`; the other 389 rows are loader and libc helpers below 0.1% each |
+| Clang `expr_interp` | 95,982,078 | `main` | 95,833,432 | 99.85% | `-O2` inlines workload functions into `main`; the other 387 rows are loader and libc helpers below 0.1% each |
+| Clang `sort_map` | 59,890,949 | `main` | 59,741,894 | 99.75% | `-O2` inlines workload functions into `main`; the other 389 rows are loader and libc helpers below 0.1% each |
+| Clang `json_filter` | 72,857,343 | `main` | 72,708,765 | 99.80% | `-O2` inlines workload functions into `main`; the other 387 rows are loader and libc helpers below 0.1% each |
+
+Absence of a named function row in a reference annotation is a symbol or
+inlining limit and is not counted as zero work. Clang and Rust totals are
+whole-process Callgrind totals, including startup and input generation.
+
+## Per-symbol rows
+
+All numbers in this section come from the fresh annotations of run 1 at
+`/tmp/talma-structural-vcoo8Y/cg/<row>-1.cg`; run 2 produced identical rows.
+Self and inclusive columns come from
+`callgrind_annotate --threshold=100 --inclusive=no` and
+`callgrind_annotate --threshold=100 --inclusive=yes`; call counts and edges come
+from `callgrind_annotate --tree=calling --threshold=100`. The reporting cut is
+symbol self share at least 5%, plus callee or caller rows at least 1% needed to
+explain a dominant mechanism. The cut is a reporting convention, not a gate.
+Self rows exclude callees; inclusive rows overlap and are not summed.
+
+### `safe-literal` (502,907,658 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$literal_5fsearch$$matchAt` | 288,902,295 | 57.45% | 288,902,295 | 57.45% | called 15,999,995x from `scanGo` (carrying 288,902,295 inclusive); no recorded callee rows because `bufByte` is inlined |
+| `D$$literal_5fsearch$$scanGo` | 208,097,644 | 41.38% | 497,171,963 | 98.86% | called 1x from `runScan`; calls `matchAt` 15,999,995x (288,902,295), `putA` 7,815x (171,930), Buffer drop 1x (47), Array drop 1x (47) |
+
+Below the 5% cut, `__memcpy_avx_unaligned_erms` self is 4,378,149 (0.87%) and
+`main` self is 30 (0.00%, inclusive 502,758,015, 99.97%). `matchAt` and
+`scanGo` together are 98.86% inclusive at `scanGo`, the highest enclosing
+measured mechanism symbol.
+
+### `safe-expr` (435,155,673 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$expr_5finterp$$execGo` | 210,000,051 | 48.26% | 309,000,167 | 71.01% | called 1x from `runAll`; calls `putA` 4,500,001x (99,000,022) and Array drop 2x (94) |
+| `D$$std_2farray$$arrPut` | 136,000,032 | 31.25% | 136,000,032 | 31.25% | called 8,500,002x from `putA`; no recorded callee rows |
+| `D$$expr_5finterp$$putA` | 51,000,012 | 11.72% | 187,000,044 | 42.97% | called 4,500,001x from `execGo`, 4,000,000x from `genGo`, and 1x from `runAll`; calls `arrPut` 8,500,002x (136,000,032) |
+| `D$$expr_5finterp$$genGo` | 38,000,026 | 8.73% | 126,000,073 | 28.96% | called 1x from `runAll`; calls `putA` 4,000,000x (88,000,000) and Array drop 1x (47) |
+
+Below the 5% cut, `main` self is 53 (inclusive 435,006,016, 99.97%), and the
+Buffer and Array drop rows other than the `execGo` and `genGo` edges are below
+0.1%. The `putA` inclusive row encloses `arrPut` self; the two inclusive rows
+are not added. `execGo` self 48.26% and `genGo` self 8.73% contain loop
+dispatch and inlined `arrGet` bounds-check and field-read code; function-level
+rows do not separate those components.
+
+### `safe-sort` (1,489,632,214 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `talmaDropT$$std_2farray$$Array` | 644,584,898 | 43.27% | 644,585,046 | 43.27% | called 13,414,568x from `sortSetSlot` (630,484,696), 299,999x from `sortI64Sift` (14,099,953), and 6x from other callers (397); calls `talmaFree` 2x (148) |
+| `talmaIncRc` | 342,864,400 | 23.02% | 342,864,400 | 23.02% | called 6,707,284x from `sortSetSlot` (167,682,100), 6,307,286x from `sortI64Sift` (157,682,150), 599,997x from `sortI64Extract` (14,999,925), 100,000x from `sortI64Build` (2,500,000), and 9x from other callers (150) |
+| `D$$std_2fsort$$sortSetSlot` | 248,169,508 | 16.66% | 1,046,336,304 | 70.24% | called 6,307,286x from `sortI64Sift` and 399,998x from `sortI64Extract`; calls Array drop 13,414,568x (630,484,696) and `talmaIncRc` 6,707,284x (167,682,100) |
+| `D$$std_2fsort$$sortI64Sift` | 232,258,219 | 15.59% | 1,387,976,938 | 93.18% | called 199,999x from `sortI64Extract` and 100,000x from `sortI64Build`; calls `sortSetSlot` 6,307,286x (983,936,616), `talmaIncRc` 6,307,286x (157,682,150), and Array drop 299,999x (14,099,953) |
+
+Below the 5% cut, `sortI64Extract` self is 8,999,980 (0.60%, inclusive
+1,399,710,722, 93.96%), `runAll` self is 7,000,058 (0.47%, inclusive
+1,489,480,231, 99.99%), `arrPut` self is 3,200,000 (0.21%), `sortI64Build` self
+is 1,200,022 (0.08%, inclusive 78,365,925, 5.26%), `putA` self is 1,200,000
+(0.08%), and `sortI64` inclusive is 1,478,076,750 (99.22%). The `Array` drop
+and `talmaIncRc` rows are disjoint leaf rows and are summed by the method stated
+in `## Mechanism classification and selection`.
+
+### `raw-literal` (198,463,911 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$literal_5fsearch$$scanGo` | 192,273,403 | 96.88% | 192,273,403 | 96.88% | called 1x from `main` (192,273,403); no recorded callee rows |
+
+Below the 5% cut, `main` self is 6,043,059 (3.04%, inclusive 198,319,861,
+99.93%). `matchAt` is present in the binary symbol table, has no executed
+annotation row, and has no occurrence in the raw Callgrind output; the inliner
+placed its work in `scanGo`, so its absence is not zero work.
+
+### `raw-sort` (63,530,815 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$sort_5fmap$$extractGo` | 54,166,539 | 85.26% | 54,166,539 | 85.26% | called 1x from `main` (54,166,539); no recorded callee rows |
+
+Below the 5% cut, `main` self is 9,216,994 (14.51%, inclusive 63,386,751,
+99.77%). `sift` is present in the binary symbol table, has no executed
+annotation row, and has no occurrence in the raw Callgrind output; its work is
+inlined into `extractGo` and `main`/`buildGo`, so its absence is not zero work.
+
+### `raw-json` (69,659,468 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$json_5ffilter$$jRec` | 29,335,234 | 42.11% | 39,435,234 | 56.61% | called 100,000x from `jArrayGo` (39,435,234); calls `jStrGo` 100,000x (10,100,000) |
+| `D$$json_5ffilter$$appNum` | 18,477,424 | 26.53% | 18,477,424 | 26.53% | called 500,000x from `genGo` (18,477,306) and 2x from `main` (118); no recorded callee rows |
+| `D$$json_5ffilter$$jStrGo` | 10,100,000 | 14.50% | 10,100,000 | 14.50% | called 100,000x from `jRec` (10,100,000); no recorded callee rows |
+| `D$$json_5ffilter$$genGo` | 9,700,017 | 13.92% | 28,177,323 | 40.45% | called 1x from `main`; calls `appNum` 500,000x (18,477,306) |
+| `D$$json_5ffilter$$jArrayGo` | 1,900,014 | 2.73% | 41,335,248 | 59.34% | called 1x from `main`; calls `jRec` 100,000x (39,435,234); included below the 5% self cut as the enclosing parse/filter caller |
+
+Below the 5% cut, `main` self is 79 (inclusive 69,515,404, 99.79%).
+`jExpect`, `jNumGo`, `jHex4`, and `jb` are present in the binary symbol table,
+have no executed annotation rows, and have no occurrence in the raw Callgrind
+output; their work is inlined into `jRec`, `jStrGo`, and `jArrayGo`, so absence
+is not zero work. Parse/filter at the highest enclosing measured symbol
+`jArrayGo` is 41,335,248 inclusive (59.34%); generation at `genGo` is 28,177,323
+inclusive (40.45%).
+
+## Mechanism classification and selection
+
+Mechanism groups use the structural families from the goal's Next work item 2.
+A group uses the inclusive row of the highest enclosing measured mechanism
+symbol when nested; a group of non-nested leaf symbols uses the sum of their
+self `Ir`. Rows whose self cost mixes two families that function-level rows do
+not separate are labeled as mixed or hypothesis, not attributed to a single
+family.
+
+| structural family | row | symbols and call-tree edges | measured share | method | source references | label |
+|---|---|---|---:|---|---|---|
+| inliner cost model and bounds-check elimination | `safe-literal` | `scanGo` inclusive 497,171,963; encloses `matchAt` inclusive 288,902,295 (57.45%) called 15,999,995x from `scanGo`; `bufByte` inlined into `matchAt` | 98.86% of row | highest enclosing measured mechanism symbol `scanGo`; nested `matchAt` not added | `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58`; `assembler/src/inline_pass.rs:36-39,352-363` | measured share; the split of `matchAt` self among call overhead, `bufByte` guards, and Buffer field reads is a hypothesis because function rows do not separate them; test: compile a bounds-check-removal or forced-inline variant and compare `matchAt` self |
+| inliner cost model and bounds-check elimination | `safe-expr` | `putA` inclusive 187,000,044; encloses `arrPut` self 136,000,032 (31.25%) called 8,500,002x; `putA` self 51,000,012 (11.72%) | 42.97% of row | highest enclosing measured mechanism symbol `putA`; nested `arrPut` not added | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55`; `assembler/src/inline_pass.rs:36-39,352-363` | measured share for the out-of-line `putA`/`arrPut` path; `execGo` self 48.26% and `genGo` self 8.73% mix loop dispatch with inlined `arrGet` guards and are not separated by function rows; test: line-level or guard-removal counterfactual |
+| borrow and ownership convention (alias-returning functions, non-escaping handles, RC/drop) | `safe-sort` | `talmaDropT$$std_2farray$$Array` self 644,584,898 plus `talmaIncRc` self 342,864,400; call edges from `sortSetSlot` (13,414,568 drops, 6,707,284 increments) and `sortI64Sift` (299,999 drops, 6,307,286 increments) | 66.29% of row (disjoint self sum 987,449,298) | sum of self `Ir` for two non-nested leaf symbols; `sortSetSlot` inclusive 1,046,336,304 (70.24%) and `sortI64` inclusive 1,478,076,750 (99.22%) are not used as the group share because they also contain sort logic and checked access self cost | `collections/lib/std/sort.talma:4-8,10-27,35-43`; `collections/lib/std/array.talma:45-49`; `benchmarks/workloads/sort_map/safe/sort_map.talma:89-101`; `docs/FINDINGS.md` F088 | measured share and measured call-tree attribution; the mechanism is the alias-returning `arrSet`/`sortSetSlot` handle convention and the per-call RC increment and drop; source reading ties the two leaf rows to those calls |
+| representation and codegen (raw backend gap) | `raw-literal` | `scanGo` self 192,273,403, called 1x from `main`; `matchAt` inlined; no callee rows | 96.88% of row | self row of `scanGo`, which equals its inclusive row because it has no recorded callee rows | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | measured share of `scanGo` self and measured 109,111,260 gap to Clang and 76,934,012 gap to raw Rust; the exact codegen cause inside `scanGo` is a hypothesis; test: emitted-code inspection or a bounded codegen variant with identical output |
+| representation and codegen (raw backend gap) | `raw-sort` | `extractGo` self 54,166,539, called 1x from `main`; `sift` inlined; no callee rows; `main` self 9,216,994 (14.51%) includes fill, build, and sift | 85.26% of row at `extractGo` | self row of `extractGo`; `main` self reported separately and not added | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | measured share of `extractGo` self and measured 3,639,866 gap to Clang (5.73% of row); Talma total is 1,224,643 below raw Rust; exact codegen cause is a hypothesis with the same emitted-code test |
+| views or slices and general bulk stdlib operations | none of the six rows | no bulk `bufSetRangeFrom`/`bufRangeEq` or slice path is dominant in the six rows | no measured share in the six rows | not ranked | `collections/lib/std/buffer.talma:183-214` | no share claimed from these six rows |
+| representation and codegen (boxed `Buffer`/`Array` field and access cost) | safe rows | boxed field reads exist inside `matchAt`/`scanGo`/`execGo`/`sortSetSlot` self rows | not separable by the six function-level annotations | mixed inside self rows; no separate share claimed | `collections/lib/std/buffer.talma:55-58`; `collections/lib/std/array.talma:40-55` | hypothesis; test: line-level annotation or a layout-variant binary with identical output |
+
+Safe/raw per-symbol differences for `literal_search` and `sort_map`:
+
+| workload | symbol | safe self `Ir` | raw self `Ir` | difference | note |
+|---|---|---:|---:|---:|---|
+| `literal_search` | `D$$literal_5fsearch$$scanGo` | 208,097,644 | 192,273,403 | +15,824,241 | present at least 5% in both rows; raw `scanGo` also contains inlined `matchAt` work |
+| `literal_search` | `D$$literal_5fsearch$$matchAt` | 288,902,295 | no executed row | not comparable | symbol is present in the raw binary and inlined into `scanGo`; absence is not zero work |
+| `sort_map` | `talmaDropT$$std_2farray$$Array` | 644,584,898 | no executed row | not comparable | safe-only drop row; raw source uses `malloc`/`free` directly |
+| `sort_map` | `talmaIncRc` | 342,864,400 | no executed row | not comparable | safe-only RC row; raw binary has `talmaIncRc` symbol but no executed row |
+| `sort_map` | `D$$std_2fsort$$sortSetSlot` | 248,169,508 | no executed row | not comparable | safe stdlib sort row; raw source uses pointer `sift`/`extractGo` |
+| `sort_map` | `D$$std_2fsort$$sortI64Sift` | 232,258,219 | no executed row | not comparable | safe stdlib sort row; raw `sift` inlined into `extractGo` and `main` |
+| `sort_map` | `D$$sort_5fmap$$extractGo` | no executed row | 54,166,539 | not comparable | raw-only row; safe source uses `std/sort` |
+| `sort_map` | `main` | 36 | 9,216,994 | -9,216,958 | raw `main` contains inlined fill, build, and `sift`; safe `main` calls `std/sort` |
+
+Selection rule and ranking:
+
+| rank | structural mechanism group | gap row | measured share on that row | gap to matching Rust reference | source references | general-mechanism and destination assessment |
+|---:|---|---|---:|---:|---|---|
+| 1 | inliner cost model and bounds-check elimination | `safe-literal` | 98.86% (`scanGo` inclusive) | +349,033,858 vs safe Rust | `assembler/src/inline_pass.rs:36-39,352-363`; `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58` | general mechanism across safe rows; same family measures 42.97% on `safe-expr`; destination is the core-IR/waist inliner with a size/replication cost model and bounds-check hoisting/elimination above the Cranelift CLIF backend, replacing the 64-instruction post-expansion assembler cap |
+| 2 | representation and codegen (raw backend gap) | `raw-literal` | 96.88% (`scanGo` self) | +76,934,012 vs raw Rust | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | general codegen mechanism; raw row is the compiler diagnostic; same family measures 85.26% on `raw-sort` with a 3,639,866 Clang gap and no raw Rust gap; destination is core-IR loop/instruction-selection work above the Cranelift backend |
+| 3 | representation and codegen (raw backend gap) | `raw-sort` | 85.26% (`extractGo` self) | -1,224,643 vs raw Rust; +3,639,866 vs Clang | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | same family as row 2; 5.73% of row total trails Clang |
+| 4 | borrow and ownership convention (RC/drop) | `safe-sort` | 66.29% (disjoint self sum) | +1,398,895,584 vs safe Rust | `collections/lib/std/sort.talma:4-8,10-27`; `collections/lib/std/array.talma:45-49`; `docs/FINDINGS.md` F088 | general borrow/ownership mechanism; largest absolute measured group (987,449,298 `Ir`); destination is the compiler ownership/RC pass or borrow calling convention above the waist; second safe-row candidate after rank 1 |
+| 5 | inliner cost model and bounds-check elimination | `safe-expr` | 42.97% (`putA` inclusive) | +304,163,003 vs safe Rust | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55` | same general family as rank 1; `execGo`/`genGo` self also contains inlined `arrGet` guards mixed with loop logic |
+| — | views or slices and general bulk stdlib operations | none | no measured share in the six rows | — | `collections/lib/std/buffer.talma:183-214` | no share measured from these six rows |
+| — | `raw-json` | no positive gap | Talma 69,659,468 is 3,352,064 below raw Rust and 3,197,875 below Clang | — | `benchmarks/workloads/json_filter/json_filter.talma:59-194` | not a gap row; parse/filter is 59.34% inclusive at `jArrayGo` and generation is 40.45% inclusive at `genGo` |
+
+Ranking method: rank each structural family by its measured inclusive share on
+each gap row where Talma trails the matching Rust or Clang reference, then order
+families by the highest measured share they achieve on a gap row; the safe
+profile is the product target and raw rows are the compiler diagnostic. Under
+this rule the inliner cost model and bounds-check elimination family ranks first
+at 98.86% on `safe-literal`, above the raw codegen family at 96.88% on
+`raw-literal` and 85.26% on `raw-sort`, and above the borrow/ownership family at
+66.29% on `safe-sort`. The shares distinguish these groups; no tie is reported.
+
+Recommended next structural tier: a general core-IR/waist inliner cost model
+and bounds-check elimination/hoisting tier, with measured shares 98.86% on
+`safe-literal` (`scanGo` inclusive; `matchAt` 57.45% inclusive, 15,999,995
+calls) and 42.97% on `safe-expr` (`putA` inclusive; `arrPut` 31.25% self,
+8,500,002 calls). Source references are
+`benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`,
+`collections/lib/std/buffer.talma:55-58`,
+`benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`,
+`collections/lib/std/array.talma:51-55`, and
+`assembler/src/inline_pass.rs:36-39,352-363`. The expected waist or core-IR
+destination is the narrow waist / core IR before the Cranelift CLIF backend
+(goal item 4), where general inlining with a size and replication cost model
+and bounds-check hoisting/elimination live; the current assembler
+post-expansion 64-instruction callee cap is the interim mechanism being
+replaced. No code is written in this increment.
+
+Second safe-row candidate: borrow and ownership convention at 66.29% on
+`safe-sort`, with 987,449,298 `Ir` of disjoint Array drop and `talmaIncRc` self
+cost. Raw backend codegen is the largest raw diagnostic gap at 96.88% on
+`raw-literal`, with a 109,111,260 Clang gap and a 76,934,012 raw Rust gap.
+
+## Instrument limits and falsifier
+
+Callgrind guest `Ir` includes process startup and input generation, and
+Valgrind changes the execution environment. It does not measure wall time,
+cycles, cache behavior, branch prediction, RSS, or line-level cost. Self rows
+exclude callees; inclusive rows overlap; function-level rows do not separate
+inlining boundaries, source call sites inside one function, or the components
+inside a self row. The normalized pathname is one scratch path; totals are not
+compared across different pathnames. One host and one session are measured.
+Reference Clang and Rust binaries inline workload functions into `main`, so
+symbol absence is a limit and is not counted as zero work. The -5 `Ir` offset
+from the recorded `#110` preflight is size-invariant; attribution to pathname or
+environment remains a hypothesis. Callgrind `Ir` below a reference total does
+not establish a wall-time result.
+
+Profile claim falsifiers: a nonzero Callgrind or annotation exit, missing
+`PROGRAM TOTALS`, repeat total or self-row mismatch, Callgrind stdout mismatch
+with native stdout, provenance mismatch for seed, source, binary, or flags,
+a share not derived from the fresh annotation, a reference built at different
+source or flags, symbol absence treated as zero work, or a claimed mechanism
+not accounted for in the call tree.
+
+Selection falsifier: the recommendation is refuted if a repeat under the
+recorded conditions yields a different row share ordering, if a named mechanism
+has no measured share on its named row, if a selection names a workload-specific
+helper or recognizer, or if another named structural mechanism has a larger
+measured share under the stated ranking rule. The ranking rule itself is a
+selection convention for this diagnosis; it adds no gate or threshold.
