@@ -483,10 +483,76 @@ def clif_function_base(name: str) -> str:
     return name.split("$")[-1]
 
 
+def require_appnum_new_form(app: bytes, label: str) -> None:
+    """Structural check for the bounded one-pass backwards appNum form."""
+    text = app.decode("utf-8", "replace")
+    if b" = call " in app or re.search(rb"\bcall\s+fn\d+\(", app):
+        raise ParentError(f"{label}: child appNum still calls helpers")
+    if "iconst.i64 99999999" not in text or " = icmp ule " not in text:
+        raise ParentError(
+            f"{label}: child appNum is not the bounded one-pass form (missing bound guard)"
+        )
+    if " = srem " not in text or " = sdiv " not in text:
+        raise ParentError(f"{label}: child appNum lacks fused digit lanes")
+    if "load.i8" not in text or text.count("store.i8 ") < 2:
+        raise ParentError(f"{label}: child appNum lacks fused swap lanes")
+    return_blocks = 0
+    backward_leaf = False
+    for match in re.finditer(r"^(block\d+)(?:\([^)]*\))?:\n((?:[ \t]+.*\n?)*)", text, re.M):
+        body = match.group(2)
+        lines = [line for line in body.splitlines() if line.strip()]
+        if not lines or not lines[-1].strip().startswith("return "):
+            continue
+        if "store.i8 " in body and "load.i8 " not in body:
+            return_blocks += 1
+            if re.search(r"store\.i8 v\d+, v\d+\+[1-7]\b", body):
+                backward_leaf = True
+    if return_blocks < 9:
+        raise ParentError(
+            f"{label}: child appNum lacks backwards leaf returns (found {return_blocks})"
+        )
+    if not backward_leaf:
+        raise ParentError(f"{label}: child appNum lacks backwards offset stores")
+
+
+def require_appnum_pair_new(parent_bytes: bytes, child_bytes: bytes, label: str) -> None:
+    """Require a differing appNum pair whose child block has the new form."""
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    parent_indices = [i for i, (name, _) in enumerate(parent_functions)
+                      if clif_function_base(name) == "appNum"]
+    child_indices = [i for i, (name, _) in enumerate(child_functions)
+                     if clif_function_base(name) == "appNum"]
+    if len(parent_indices) != 1 or len(child_indices) != 1:
+        raise ParentError(
+            f"{label}: expected exactly one appNum function on each side "
+            f"(parent={len(parent_indices)} child={len(child_indices)})"
+        )
+    parent_app = parent_functions[parent_indices[0]][1]
+    child_app = child_functions[child_indices[0]][1]
+    parent_generic = (
+        parent_app.count(b" = call ") >= 2
+        and b"digGo" in parent_app and b"revRange" in parent_app
+    )
+    parent_fused = (
+        b" = call " not in parent_app
+        and re.search(rb"\bcall\s+fn\d+\(", parent_app) is None
+        and b" = srem " in parent_app and b" = sdiv " in parent_app
+        and b"load.i8" in parent_app and parent_app.count(b"store.i8 ") >= 2
+    )
+    if not parent_generic and not parent_fused:
+        raise ParentError(
+            f"{label}: parent appNum is not the generic helper-call form or a fused form"
+        )
+    if parent_app == child_app:
+        raise ParentError(f"{label}: child appNum is unfused (identical to parent)")
+    require_appnum_new_form(child_app, label)
+
+
 def require_appnum_transition(parent_bytes: bytes, child_bytes: bytes, label: str) -> None:
-    """Accept an equal fused appNum pair, or a parent/child CLIF difference
-    only when it is confined to appNum and the child appNum block is the fused
-    form with no helper calls."""
+    """Accept an equal fused appNum pair, a generic-parent to fused-child pair,
+    or a fused-parent to new one-pass fused-child pair when the parent/child
+    CLIF difference is confined to appNum."""
     if parent_bytes == child_bytes:
         _, functions = split_clif_functions(parent_bytes, f"{label} equal")
         indices = [i for i, (name, _) in enumerate(functions)
@@ -529,8 +595,20 @@ def require_appnum_transition(parent_bytes: bytes, child_bytes: bytes, label: st
             raise ParentError(f"{label}: CLIF differs outside appNum in function {name}")
     parent_app = parent_functions[appnum_index][1]
     child_app = child_functions[child_indices[0]][1]
-    if parent_app.count(b" = call ") < 2 or b"digGo" not in parent_app or b"revRange" not in parent_app:
-        raise ParentError(f"{label}: parent appNum is not the generic helper-call form")
+    parent_generic = (
+        parent_app.count(b" = call ") >= 2
+        and b"digGo" in parent_app and b"revRange" in parent_app
+    )
+    parent_fused = (
+        b" = call " not in parent_app
+        and re.search(rb"\bcall\s+fn\d+\(", parent_app) is None
+        and b" = srem " in parent_app and b" = sdiv " in parent_app
+        and b"load.i8" in parent_app and parent_app.count(b"store.i8 ") >= 2
+    )
+    if not parent_generic and not parent_fused:
+        raise ParentError(
+            f"{label}: parent appNum is not the generic helper-call form or a fused form"
+        )
     if parent_app == child_app:
         raise ParentError(f"{label}: child appNum is unfused (identical to parent)")
     if b" = call " in child_app or re.search(rb"\bcall\s+fn\d+\(", child_app):
@@ -539,6 +617,9 @@ def require_appnum_transition(parent_bytes: bytes, child_bytes: bytes, label: st
         raise ParentError(f"{label}: child appNum lacks fused digit lanes")
     if b"load.i8" not in child_app or child_app.count(b"store.i8 ") < 2:
         raise ParentError(f"{label}: child appNum lacks fused swap lanes")
+    if parent_fused:
+        require_appnum_new_form(child_app, label)
+
 
 
 JSON_FILTER_PARSER_FUNCTIONS = frozenset({"jExpect", "jRec", "jArrayGo", "main"})
@@ -674,6 +755,36 @@ def require_literal_search_vector_clif(parent_bytes: bytes, child_bytes: bytes) 
 JSON_FILTER_MARKERS = (7, 7)
 
 
+def mutate_appnum_block(data: bytes, old: bytes, new: bytes, label: str) -> bytes:
+    preamble, functions = split_clif_functions(data, label)
+    changed = False
+    blocks = []
+    for name, block in functions:
+        if clif_function_base(name) == "appNum" and not changed:
+            if old not in block:
+                raise ParentError(f"{label}: appNum mutation matched nothing")
+            block = block.replace(old, new, 1)
+            changed = True
+        blocks.append(block)
+    if not changed:
+        raise ParentError(f"{label}: no appNum function available for mutation")
+    return preamble + b"".join(blocks)
+
+
+def clif_diff_bases(parent_bytes: bytes, child_bytes: bytes, label: str) -> set[str] | None:
+    parent_preamble, parent_functions = split_clif_functions(parent_bytes, f"{label} parent")
+    child_preamble, child_functions = split_clif_functions(child_bytes, f"{label} child")
+    if parent_preamble != child_preamble:
+        return None
+    if [name for name, _ in parent_functions] != [name for name, _ in child_functions]:
+        return None
+    return {
+        clif_function_base(name)
+        for (name, parent_block), (_, child_block) in zip(parent_functions, child_functions)
+        if parent_block != child_block
+    }
+
+
 def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
     """Accept equal 7/7 json_filter CLIF, a differing 7/7 pair, or the legacy
     pre-static-bytes 0/0 parent against a 7/7 child."""
@@ -695,6 +806,14 @@ def require_json_filter_clif(parent_bytes: bytes, child_bytes: bytes) -> str:
             )
         return "identical"
     if parent_markers == JSON_FILTER_MARKERS and child_markers == JSON_FILTER_MARKERS:
+        diff_bases = clif_diff_bases(parent_bytes, child_bytes, "json_filter")
+        if diff_bases is not None and "appNum" in diff_bases:
+            require_confined_transition(
+                parent_bytes, child_bytes,
+                JSON_FILTER_PARSER_FUNCTIONS | {"appNum"}, "json_filter",
+            )
+            require_appnum_pair_new(parent_bytes, child_bytes, "json_filter")
+            return "appnum-transition"
         require_confined_transition(
             parent_bytes, child_bytes, JSON_FILTER_PARSER_FUNCTIONS, "json_filter"
         )
@@ -871,6 +990,18 @@ def check_output_parity(
                     "jExpect, jRec, jArrayGo, main"
                 )
                 positive()
+            elif state == "appnum-transition":
+                print(
+                    "parent static-bytes workload json_filter: transition confined to "
+                    "appNum and parser functions"
+                )
+                positive()
+                require_appnum_pair_new(parent_bytes, child_bytes, "json_filter-structural")
+                print(
+                    "parent static-bytes workload json_filter: fused parent to "
+                    "bounded one-pass appNum accepted"
+                )
+                positive()
             child_bad_app = child_bytes.replace(b"; tw3-static-app", b"; tw3-static-apX", 1)
             parent_bad_app = parent_bytes.replace(b"; tw3-static-app", b"; tw3-static-apX", 1)
             child_bad_expect = child_bytes.replace(b"; tw3-static-expect", b"; tw3-static-expecX", 1)
@@ -891,7 +1022,7 @@ def check_output_parity(
                 else:
                     raise ParentError(f"json_filter CLIF fault was accepted: {label}")
             disallowed_child = mutate_function_outside(
-                child_bytes, JSON_FILTER_PARSER_FUNCTIONS, "json_filter-neighbor"
+                child_bytes, JSON_FILTER_PARSER_FUNCTIONS | {"appNum"}, "json_filter-neighbor"
             )
             try:
                 require_json_filter_clif(parent_bytes, disallowed_child)
@@ -910,6 +1041,29 @@ def check_output_parity(
                 json_filter_faults += 1
             else:
                 raise ParentError("json_filter parser-confined fault: preamble change was accepted")
+            no_guard_child = mutate_appnum_block(
+                child_bytes, b"iconst.i64 99999999", b"iconst.i64 99999998",
+                "json_filter-appnum-no-guard",
+            )
+            try:
+                require_json_filter_clif(parent_bytes, no_guard_child)
+            except ParentError as exc:
+                print(f"parent json_filter appNum transition fault: missing bound guard rejected: {exc}")
+                json_filter_faults += 1
+            else:
+                raise ParentError("json_filter appNum transition fault: missing bound guard was accepted")
+            call_child = mutate_appnum_block(
+                child_bytes, b"    store.i8 ",
+                b"    v99998 = call fn0(v0, v1, v2)\n    store.i8 ",
+                "json_filter-appnum-call",
+            )
+            try:
+                require_json_filter_clif(parent_bytes, call_child)
+            except ParentError as exc:
+                print(f"parent json_filter appNum transition fault: helper call rejected: {exc}")
+                json_filter_faults += 1
+            else:
+                raise ParentError("json_filter appNum transition fault: helper call was accepted")
         else:
             if parent_markers != (0, 0) or child_markers != (0, 0):
                 raise ParentError(
@@ -1000,7 +1154,7 @@ def check_output_parity(
         if name == "json_filter":
             require_json_filter_clif(parent_bytes, child_bytes)
             non_app_child = mutate_function_outside(
-                child_bytes, JSON_FILTER_PARSER_FUNCTIONS, "json_filter-transition"
+                child_bytes, JSON_FILTER_PARSER_FUNCTIONS | {"appNum"}, "json_filter-transition"
             )
         else:
             require_appnum_transition(parent_bytes, child_bytes, name)
@@ -1020,8 +1174,8 @@ def check_output_parity(
         else:
             raise ParentError(f"{name} CLIF transition fault: disallowed difference was accepted")
         unfused_child = replace_appnum_with_parent(parent_bytes, child_bytes, name)
-        if name != "json_filter" and unfused_child == parent_bytes:
-            unfused_child = mutate_appnum_function(child_bytes, f"{name} unfused")
+        if unfused_child == parent_bytes:
+            unfused_child = mutate_appnum_function(unfused_child, f"{name} unfused")
         try:
             require_appnum_transition(parent_bytes, unfused_child, f"{name} unfused")
         except ParentError as exc:

@@ -34,18 +34,21 @@ current compiler and runs these sections:
   The parent/child workload CLIF transition helper splits CLIF into the
   preamble and ordered function blocks, requires identical preamble and
   function names, requires exactly one `appNum` per side, requires every
-  non-`appNum` block to be byte-identical, requires the parent `appNum` to be
-  the generic helper-call form and the child `appNum` to be the fused form with
-  no helper calls, and rejects any difference outside `appNum` or an unfused
-  child. For the current `h2-wordlit-length` transition the `appNum` pair may
-  be equal fused, and `json_filter` separately requires a bounded
-  parser-confined transition: identical preamble, function names, and order,
-  with differences allowed only in `jExpect`, `jRec`, `jArrayGo`, and `main`
-  while the other four workloads stay byte-identical to the parent. It
-  applies to all five workloads in addition to the vector, raw directory, and
+  non-`appNum` block to be byte-identical, and rejects any difference outside
+  `appNum` or an unfused child. It accepts a generic helper-call parent against
+  a fused child, an equal fused pair, or (for the `h2-digit-onepass` parent
+  transition) a fused old parent against a new fused child with a structural
+  positive check for the bounded one-pass form: `iconst.i64 99999999`,
+  `icmp ule`, digit division lanes, fallback swap lanes, at least nine
+  return-leaf store blocks, and a backwards immediate-offset store. For
+  `json_filter` a bounded parser-confined transition allows differences only in
+  `jExpect`, `jRec`, `jArrayGo`, `main`, and (when the `appNum` transition
+  holds) `appNum`, with the same markers and structural checks. It applies to
+  all five workloads in addition to the vector, raw directory, and
   static-bytes marker checks, with positive and fire-on-fault arms for
   disallowed-function differences, a preamble change, non-`appNum`
-  differences, and an unfused child.
+  differences, an unfused child, a missing one-pass bound guard, and a child
+  `appNum` that calls helpers.
   A ledger outcome beginning with `maintenance;` selects the maintenance
   record validator while retaining ledger, fixed-point, and parity checks.
   Performance outcomes without that prefix retain the deterministic Callgrind
@@ -111,7 +114,25 @@ current compiler and runs these sections:
   arms; and compiler/source fire-on-fault mutations for guard removal,
   off-by-one bound, wrong word width, wrong literal constant, wrong match
   result, and source-side off-by-one; fixtures under
-  `tests/fixtures/h2-wordlit-length/`). Fixtures
+  `tests/fixtures/h2-wordlit-length/`), and `h2-digit-onepass` (bounded one-pass
+  backwards `appNum` decimal form for `0 <= n <= 99999999`, with the existing
+  fused two-pass path as fallback for negatives and 9..19-digit values:
+  edge/canary fixture covering 0, single digits, 8/9-digit boundaries
+  `99999999`/`100000000`/`199999999`/`256000000`, 10/16/17/18/19-digit values,
+  negatives, `INT64_MIN`, `INT64_MAX`, and multiple `at` offsets with 0x5A
+  canary checks; guard-page fixture with a `PROT_NONE` second page where
+  in-bounds writes end exactly at the page boundary without fault; null and
+  page-end trap probes matching parent exit status; non-matching-callee
+  fallback CLIF byte-identical to parent; shape-based positive fixture with
+  arbitrary function names proving the new form fires; ten `tw3` provenance
+  fixtures and fixed probe with byte-identical CLIF; five-workload parent/child
+  CLIF differences confined to `appNum` with five-way output parity at all
+  three sizes; strict Valgrind memcheck on edge, fallback, and `json_filter`
+  100000 arms; identical parent/child `layout` `talmaStrCopy` definite-lost
+  status; and compiler fire-on-fault mutations for wrong digit width,
+  missing negative guard, wrong store offset, wrong single-digit exit length,
+  and wrong zero digit; fixtures under `tests/fixtures/h2-digit-onepass/`).
+  Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
   `tests/fixtures/platform/`. Each suite keeps positive fixture expectations,

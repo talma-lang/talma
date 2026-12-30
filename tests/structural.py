@@ -588,7 +588,7 @@ def check_benchmark_text(text: str) -> None:
     expected_outcomes = {
         "T-W1": "semi-met",
         "T-W2": "semi-met",
-        "T-W3": "not met",
+        "T-W3": "semi-met",
         "T-W4": "beat both",
         "T-W5": "beat both",
     }
@@ -1034,6 +1034,9 @@ def main() -> int:
     bad_outcome = SCRATCH / "benchmark-outcome.bad.md"
     bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | semi-met |", "| T-W2 | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome.read_text(encoding="utf-8"))
+    bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
+    bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W3 | semi-met |", "| T-W3 | not met |", 1), encoding="utf-8")
+    faults += expect_fault("benchmark T-W3 outcome", check_benchmark_text, bad_outcome_tw3.read_text(encoding="utf-8"))
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
     faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))

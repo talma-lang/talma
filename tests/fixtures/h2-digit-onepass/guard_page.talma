@@ -1,0 +1,36 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1)) e))))
+(bytes msg "guard-page-bound ok\n")
+(defn mustEq ((got i64) (want i64) (code i32)) i64
+  (if (icmpEq got want) 0 (exit code)))
+(defn main ((argc i32) (argv ptr)) i32
+  (let base (mmap 0 8192 3 34 -1 0)
+    (let _ (mprotect (iadd base 4096) 4096 0)
+      (let p1 (iadd base 4088)
+        (let _ (mustEq (appNum p1 0 99999999) 8 4)
+          (let p2 (iadd base 4093)
+            (let _ (mustEq (appNum p2 0 999) 3 5)
+              (let _ (mustEq (appNum p1 5 999) 8 6)
+                (let _ (mustEq (appNum p1 7 (isub 0 1)) 8 7)
+                  (let p4 (iadd base 4087)
+                    (let _ (mustEq (appNum p4 0 100000000) 9 8)
+                      (let _ (write 1 (addrOf msg) 20)
+                        (exit 0)))))))))))))
