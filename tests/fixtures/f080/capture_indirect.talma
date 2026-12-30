@@ -1,0 +1,13 @@
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "free" ((p ptr)) ptr)
+(bytes msg "ok\n")
+(defn wrap ((f (FnType (i64) i64)) (x i64)) i64
+  (let r (let g (fn ((v i64)) i64 (f v)) (g x))
+    r))
+(defn main ((argc i32) (argv ptr)) i32
+  (let h (fn ((v i64)) i64 (iadd v 5))
+    (let r (wrap h 6)
+      (let _ (free (isub h 16))
+        (if (icmpEq r 11)
+            (let _ (write 1 (addrOf msg) 3) 0)
+            1)))))

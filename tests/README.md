@@ -209,7 +209,19 @@ current compiler and runs these sections:
   and five fire-on-fault compiler mutants for comparator order, lower-bound
   off-by-one, inverted kind predicate, wrong fallback, and skipped namespace
   insertion index synchronization; fixtures under
-  `tests/fixtures/ns-lookup-index/`).
+  `tests/fixtures/ns-lookup-index/`), and `f080` (F080 lambda-call segfault:
+  exact 78-byte capture reproducer compile-only fixture with deterministic CLIF;
+  runnable capture-plus-FnType indirect-call fixture expected stdout `ok` and
+  exit 0; runnable let-bound direct-call lambda fixture expected exit 11;
+  non-capturing control with parent/child CLIF and stdout parity; compiled
+  binaries Valgrind clean and child compiler memcheck `--leak-check=no`;
+  parent `tier/safe-peers` peel `8fe70f6a7da46f08010afba1148bdcfb3197f061`,
+  parent seed 1,752,724 bytes sha256
+  `ba3a4a55036ab026d341a06e2c09de6700432c004f2f9ade720d29af1572660f`, and
+  parent exit 139/SIGSEGV arms on the capture and let-bound direct-call
+  reproducers; scratch compiler mutants reverting let-site and capture `feenv`
+  bindings rejected by compile failure with `unresolved indirect-call
+  signature`; fixtures under `tests/fixtures/f080/`).
   Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under
@@ -220,6 +232,19 @@ current compiler and runs these sections:
   interposer arms: the M4c write-mode interposer modes, the M4d fd open/close
   interposer, and the O1/O2/O3 fd/dir interposer arms; their sources remain at
   tag `pre-cleanup`.
+- `tests/fixtures/f080/` F080 fixtures and commands: `capture78.talma` is 78
+  bytes sha256 `52e159c15ede1432bde48df3c7b8bec6f00612827a7812b2d017543b493a3514`
+  (compile-only, child compile deterministically, parent exit 139);
+  `capture_indirect.talma` is 427 bytes sha256
+  `e9ee656fa5a505913008992c96b785f1c53dab1a83dba831cebfb3443aeec359`
+  (stdout `ok\n`, exit 0); `letcall_direct.talma` is 108 bytes sha256
+  `1772a28e1a8574e1107850414ddc26e3f0890dd3adac486f026c11caab872e55`
+  (empty stdout, exit 11); `control_indirect.talma` is 396 bytes sha256
+  `5111ecbb2ae01517293ddb88400bc502fbc7b8c2309adcfe5ea5e59438135c72`
+  (stdout `f080 control ok\n`, exit 0, parent/child CLIF parity). Compile with
+  `<compiler> -I current/lib tests/fixtures/f080/<fixture>.talma`; run the suite
+  through `bash tests/check.sh` or `python3 tests/restored.py`. The `f080` suite
+  requires Valgrind and records 8 positive and 5 fire-on-fault arms.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the

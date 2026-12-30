@@ -210,7 +210,7 @@ def expect_mc(relative: str, tag: str, counts: tuple[int, int, int, int], *,
 
 def valgrind_clean(binary: Path, label: str, *, args: list[str] | None = None,
                    env: dict | None = None, cwd: Path | None = None,
-                   input_data: bytes | None = None) -> None:
+                   input_data: bytes | None = None, expected_rc: int = 0) -> None:
     valgrind = shutil.which("valgrind")
     require(valgrind is not None, f"{label}: valgrind is required")
     log = SCRATCH / ("vg-" + re.sub(r"[^A-Za-z0-9_.-]", "_", label) + ".log")
@@ -218,7 +218,7 @@ def valgrind_clean(binary: Path, label: str, *, args: list[str] | None = None,
         valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={log}",
         str(binary), *(args or []),
     ], cwd=cwd, env=env, input_data=input_data)
-    require(proc.returncode == 0, f"{label}: valgrind rc={proc.returncode}")
+    require(proc.returncode == expected_rc, f"{label}: valgrind rc={proc.returncode}")
     text = log.read_bytes() if log.is_file() else b""
     require(b"ERROR SUMMARY: 0 errors" in text, f"{label}: valgrind summary not zero")
     require(not re.search(rb"Invalid (read|write)", text), f"{label}: valgrind invalid access")
@@ -4148,6 +4148,213 @@ def suite_ns_lookup_index() -> None:
     )
 
 
+_f080_parent_state: dict | None = None
+
+
+def f080_parent_state() -> dict:
+    global _f080_parent_state
+    if _f080_parent_state is not None:
+        return _f080_parent_state
+    resolved = run_command(
+        ["git", "rev-parse", "--verify", "tier/safe-peers^{commit}"], cwd=ROOT,
+    )
+    require_ok(resolved, "f080 resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    require(parent_commit == "8fe70f6a7da46f08010afba1148bdcfb3197f061",
+            f"f080 parent commit mismatch: {parent_commit}")
+    destination = SCRATCH / "f080-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib collections benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "f080 materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "f080: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 1752724, "f080: parent seed size mismatch")
+    require(
+        digest(parent_bytes) == "ba3a4a55036ab026d341a06e2c09de6700432c004f2f9ade720d29af1572660f",
+        "f080: parent seed sha256 mismatch",
+    )
+    parent_obj = SCRATCH / "f080-parent-compiler.o"
+    parent_compiler = SCRATCH / "f080-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "f080 assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "f080 link parent compiler")
+    _f080_parent_state = {
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "compiler": parent_compiler,
+    }
+    return _f080_parent_state
+
+
+def suite_f080() -> None:
+    from behavior import BehaviorError
+
+    parent_state = f080_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Compile-focused minimal capture reproducer: 78 bytes, exact sha256.
+    minimal_path = fixture("f080/capture78.talma")
+    minimal_bytes = minimal_path.read_bytes()
+    require(len(minimal_bytes) == 78, "f080-capture78: fixture size mismatch")
+    require(
+        digest(minimal_bytes) == "52e159c15ede1432bde48df3c7b8bec6f00612827a7812b2d017543b493a3514",
+        "f080-capture78: fixture sha256 mismatch",
+    )
+    min_a_clif, _ = compile_fixture("f080/capture78.talma", "f080-capture78-a", link=False)
+    min_b_clif, _ = compile_fixture("f080/capture78.talma", "f080-capture78-b", link=False)
+    min_bytes = min_a_clif.read_bytes()
+    require(min_bytes and min_bytes == min_b_clif.read_bytes(),
+            "f080-capture78: two child compiles differ")
+    print(f"restored f080-capture78: child CLIF deterministic sha256={digest(min_bytes)}")
+    positive("f080-capture78")
+
+    # Positive runnable fixtures: capture + FnType indirect call, let-bound
+    # direct-call lambda, and non-capturing control with parent CLIF parity.
+    def compile_pair_and_run(relative: str, tag: str, *, rc: int,
+                             stdout: bytes) -> tuple[Path, Path]:
+        clif_a, bin_a = compile_fixture(relative, f"{tag}-a")
+        clif_b, bin_b = compile_fixture(relative, f"{tag}-b")
+        assert bin_a is not None and bin_b is not None
+        data_a = clif_a.read_bytes()
+        require(data_a == clif_b.read_bytes(), f"{tag}: two child compiles differ")
+        proc = run_command([str(bin_a)])
+        require(proc.returncode == rc, f"{tag}: rc={proc.returncode}, expected {rc}")
+        require(proc.stdout == stdout, f"{tag}: stdout {proc.stdout!r}, expected {stdout!r}")
+        print(f"restored {tag}: CLIF deterministic sha256={digest(data_a)} stdout={digest(proc.stdout)} rc={proc.returncode}")
+        positive(tag)
+        return clif_a, bin_a
+
+    cap_clif, cap_bin = compile_pair_and_run(
+        "f080/capture_indirect.talma", "f080-capture-indirect", rc=0, stdout=b"ok\n")
+    let_clif, let_bin = compile_pair_and_run(
+        "f080/letcall_direct.talma", "f080-letcall-direct", rc=11, stdout=b"")
+
+    ctrl_parent_clif, ctrl_parent_bin = compile_fixture(
+        "f080/control_indirect.talma", "f080-control-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    ctrl_child_clif, ctrl_child_bin = compile_fixture(
+        "f080/control_indirect.talma", "f080-control-child",
+    )
+    assert ctrl_parent_bin is not None and ctrl_child_bin is not None
+    ctrl_parent_bytes = ctrl_parent_clif.read_bytes()
+    require(ctrl_child_clif.read_bytes() == ctrl_parent_bytes,
+            "f080-control: child CLIF differs from parent")
+    ctrl_p = run_command([str(ctrl_parent_bin)])
+    ctrl_c = run_command([str(ctrl_child_bin)])
+    require(ctrl_p.returncode == 0 and ctrl_c.returncode == 0,
+            f"f080-control: rc parent={ctrl_p.returncode} child={ctrl_c.returncode}")
+    require(ctrl_p.stdout == ctrl_c.stdout == b"f080 control ok\n",
+            f"f080-control: unexpected stdout parent={ctrl_p.stdout!r} child={ctrl_c.stdout!r}")
+    print(f"restored f080-control-indirect: CLIF parity sha256={digest(ctrl_parent_bytes)} stdout={digest(ctrl_c.stdout)}")
+    positive("f080-control-indirect")
+
+    valgrind_clean(cap_bin, "f080-memcheck-capture")
+    positive("f080-memcheck-capture")
+    valgrind_clean(let_bin, "f080-memcheck-letcall", expected_rc=11)
+    positive("f080-memcheck-letcall")
+    valgrind_clean(ctrl_child_bin, "f080-memcheck-control")
+    positive("f080-memcheck-control")
+    lookup_index_compiler_memcheck("f080/capture_indirect.talma", "f080-compiler-memcheck")
+    print("restored f080-compiler-memcheck: ERROR SUMMARY 0 errors (leak-check=no; RLIMIT_AS=32000000000, 120 s wall)")
+    positive("f080-compiler-memcheck")
+
+    # Fire-on-fault arms: the unfixed parent compiler exits 139/SIGSEGV with
+    # empty stdout and stderr on both reproducer shapes and the control compiles.
+    for name, tag in (
+        ("capture78.talma", "f080-parent-capture78"),
+        ("capture_indirect.talma", "f080-parent-capture"),
+        ("letcall_direct.talma", "f080-parent-letcall"),
+    ):
+        proc = compile_proc(f"f080/{name}", compiler=parent_compiler, lib=parent_lib)
+        require(proc.returncode in (-11, 139),
+                f"{tag}: parent rc={proc.returncode}, expected 139/SIGSEGV")
+        require(not proc.stdout and not proc.stderr,
+                f"{tag}: parent produced output {proc.stdout[:40]!r} {proc.stderr[:40]!r}")
+        fault(tag)
+        print(f"restored {tag}: parent exit 139/SIGSEGV, empty stdout/stderr")
+
+    # Scratch mutants reverting the feenv invariant are rejected by the
+    # runnable fixtures (compile failure or wrong output/exit).
+    def reject_f080_mutant(tag: str, edits: list[tuple[str, str, str]],
+                           fixture_rel: str, *, expected_rc: int,
+                           expected_stdout: bytes) -> None:
+        mutant = fault_compiler_edits(edits, tag)
+        rejected = False
+        detail = ""
+        try:
+            _, mutant_bin = compile_fixture(
+                fixture_rel, f"{tag}-run", compiler=mutant)
+        except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
+            rejected = True
+            detail = f"compile/link rejected: {exc}"
+        else:
+            if mutant_bin is None:
+                rejected = True
+                detail = "mutant binary missing"
+            else:
+                proc = run_command([str(mutant_bin)])
+                rejected = proc.returncode != expected_rc or proc.stdout != expected_stdout
+                detail = f"rc={proc.returncode} stdout_differs={proc.stdout != expected_stdout}"
+        require(rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected ({detail})")
+
+    reject_f080_mutant(
+        "f080-fault-let-feenv",
+        [("lib/cmp/emit.talma",
+          "(defn feenvExtendLet ((ctx i64) (t Term)) i64\n"
+          "  (let val (tLetVal t)\n"
+          "    (let tag (tagOf val)\n"
+          "      (let np (tLetNp t)\n"
+          "        (let nl (tLetNl t)\n"
+          "          (if (icmpEq tag (tagTLambda))\n"
+          "              (feenvBindLet ctx np nl\n"
+          "                (feenvNameSig ctx (tLambdaNp val) (tLambdaNl val)))\n"
+          "          (if (icmpEq tag (tagTFnRef))\n"
+          "              (feenvBindLet ctx np nl\n"
+          "                (feenvNameSig ctx (tFnRefNp val) (tFnRefNl val)))\n"
+          "          (if (icmpEq tag (tagTVar))\n"
+          "              (feenvBindLet ctx np nl\n"
+          "                (feenvLookup (ecFeenv ctx) (tVarNp val) (tVarNl val)))\n"
+          "              ctx))))))))",
+          "(defn feenvExtendLet ((ctx i64) (t Term)) i64\n  ctx)")],
+        "f080/letcall_direct.talma", expected_rc=11, expected_stdout=b"",
+    )
+    reject_f080_mutant(
+        "f080-fault-capture-feenv",
+        [("lib/cmp/emit.talma",
+          "    (let (paramSigs0 feenv0) (collectParamSigs userParams\n"
+          "                                                   (listLen userParams)\n"
+          "                                                   captures\n"
+          "                                                   (listLen captures)\n"
+          "                                                   (listLen fnRefs))",
+          "    (let (paramSigs0 feenv0) (collectParamSigs userParams\n"
+          "                                                   (listLen userParams)\n"
+          "                                                   (listNew 4)\n"
+          "                                                   0\n"
+          "                                                   (listLen fnRefs))")],
+        "f080/capture_indirect.talma", expected_rc=0, expected_stdout=b"ok\n",
+    )
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -4162,6 +4369,7 @@ SUITES = (
     ("h2-num-inline", suite_h2_num_inline),
     ("lookup-index", suite_lookup_index),
     ("ns-lookup-index", suite_ns_lookup_index),
+    ("f080", suite_f080),
 )
 
 

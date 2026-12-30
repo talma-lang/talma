@@ -1,0 +1,3 @@
+(defn main ((argc i32) (argv ptr)) i32
+  (let r (let g (fn ((x i64)) i64 (iadd x 1)) (g 10))
+    (exit r)))
