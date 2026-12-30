@@ -15,22 +15,24 @@ and identical self rows.
 
 ## At a glance
 
-| row | Talma total `Ir` | matching safe/raw Rust `Ir` | matching Clang `Ir` | dominant measured mechanism group | measured share |
-|---|---:|---:|---:|---|---:|
-| `safe-literal` | 502,907,658 | 153,873,800 (safe Rust) | 89,352,651 | inliner cost model and bounds-check elimination | 98.86% (`scanGo` inclusive) |
-| `safe-expr` | 435,155,673 | 130,992,670 (safe Rust) | 95,982,078 | inliner cost model and bounds-check elimination | 42.97% (`putA` inclusive) |
-| `safe-sort` | 1,489,632,214 | 90,736,630 (safe Rust) | 59,890,949 | borrow and ownership convention (RC and drop) | 66.29% (disjoint self sum) |
-| `raw-literal` | 198,463,911 | 121,529,899 (raw Rust) | 89,352,651 | representation and codegen (raw backend gap) | 96.88% (`scanGo` self) |
-| `raw-sort` | 63,530,815 | 64,755,458 (raw Rust) | 59,890,949 | representation and codegen (raw backend gap) | 85.26% (`extractGo` self) |
-| `raw-json` | 69,659,468 | 73,011,532 (raw Rust) | 72,857,343 | none: Talma total is below both references | no positive gap |
+| row | Talma total `Ir` | matching safe/raw Rust `Ir` | matching Clang `Ir` | dominant mechanism group | like-for-like measured share or gap upper bound |
+|---|---:|---:|---:|---|---|
+| `safe-literal` | 502,907,658 | 153,873,800 (safe Rust) | 89,352,651 | inliner cost model and bounds-check elimination | `matchAt` disjoint self 57.45%; safe/raw gap upper bound 60.54% (304,443,747 / 502,907,658) |
+| `safe-expr` | 435,155,673 | 130,992,670 (safe Rust) | 95,982,078 | inliner cost model and bounds-check elimination | disjoint self sum 42.97% (`putA` 51,000,012 + `arrPut` 136,000,032) |
+| `safe-sort` | 1,489,632,214 | 90,736,630 (safe Rust) | 59,890,949 | borrow and ownership convention (RC and drop) | disjoint self sum 66.29% (987,449,298 / 1,489,632,214) |
+| `raw-literal` | 198,463,911 | 121,529,899 (raw Rust) | 89,352,651 | representation and codegen (raw backend gap) | gap upper bound 54.98% vs Clang; 38.76% vs raw Rust; `scanGo` self 96.88% is whole hot-function share |
+| `raw-sort` | 63,530,815 | 64,755,458 (raw Rust) | 59,890,949 | representation and codegen (raw backend gap) | gap upper bound 5.73% vs Clang; -1.93% vs raw Rust; `extractGo` self 85.26% is whole hot-function share |
+| `raw-json` | 69,659,468 | 73,011,532 (raw Rust) | 72,857,343 | none: Talma total is below both references | no positive gap (-4.81% vs raw Rust, -4.59% vs Clang) |
 
 Derived safe/raw total `Ir` ratios: `literal_search` is 2.5340x (safe minus raw
-304,443,747 `Ir`); `sort_map` is 23.4474x (safe minus raw 1,426,101,399 `Ir`).
+304,443,747 `Ir`, 60.54% of the safe row); `sort_map` is 23.4474x (safe minus
+raw 1,426,101,399 `Ir`).
 
-Recommended next structural tier by measured share: the general inliner cost
-model and bounds-check elimination/hoisting tier. The measured share evidence,
-ranking rule, source references, expected waist/core-IR destination, and
-falsifier are in `## Mechanism classification and selection`.
+Recommended next structural tier by like-for-like measured share: the general
+borrow and ownership convention tier for alias-returning functions and
+non-escaping handles, at 66.29% disjoint self share on `safe-sort`. The measured
+share evidence, ranking rule, source references, expected waist/core-IR
+destination, and falsifier are in `## Mechanism classification and selection`.
 
 ## Disposition and classification
 
@@ -42,11 +44,11 @@ falsifier are in `## Mechanism classification and selection`.
 | compiler source | `current/src/compiler.talma`, sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f` |
 | rows measured | six: `safe-literal`, `safe-expr`, `safe-sort`, `raw-literal`, `raw-sort`, `raw-json` |
 | reporting cut | symbol self share at least 5% of `PROGRAM TOTALS`, plus callee or caller rows at least 1% needed to explain a dominant mechanism; this cut is a reporting convention, not a repository gate |
-| grouping rule | for a nested group, report the inclusive row of the highest enclosing measured mechanism symbol and do not add overlapping inclusive rows; for disjoint leaf symbols, sum self `Ir` and name the symbols; state the method per group |
-| selection rule | rank mechanism groups by measured inclusive share on each gap row where Talma trails the matching Rust or Clang reference; apply the goal's general-mechanism rule; name one recommended next tier from measured share, with its source references and waist/core-IR destination |
-| selected mechanism | inliner cost model and bounds-check elimination |
-| selected per-row shares | `safe-literal` 98.86% (`scanGo` inclusive); `safe-expr` 42.97% (`putA` inclusive); `safe-sort` self residual mixed with loop logic and not attributed separately |
-| tracked findings | none added; the safe-sort ownership share quantifies existing open F088 and related alias-returning ownership cost |
+| grouping and share rule | one like-for-like rule across all families: use disjoint self `Ir` when rows isolate the mechanism; when rows do not isolate the split, report the measured gap to the matching reference as an upper bound and label the internal split as a hypothesis; inclusive rows are reported for context and are not used as mechanism shares when they include non-mechanism work; name the symbols and method per group |
+| selection rule | rank families by their like-for-like measured share or reference-gap upper bound on each gap row where Talma trails the matching Rust or Clang reference; apply the goal's general-mechanism rule; name one recommended next tier from measured share, with its source references and waist/core-IR destination; the ranking rule is a reporting convention and not a gate |
+| selected mechanism | borrow and ownership convention for alias-returning functions and non-escaping handles (RC/drop overhead) |
+| selected per-row shares | `safe-sort` 66.29% (disjoint self sum 987,449,298 / 1,489,632,214: `Array` drop 644,584,898 + `talmaIncRc` 342,864,400); below it `safe-literal` `matchAt` disjoint self 57.45% and safe/raw gap upper bound 60.54% (304,443,747 / 502,907,658), `raw-literal` Clang gap upper bound 54.98% (38.76% vs raw Rust), `safe-expr` disjoint self sum 42.97% (`putA` + `arrPut`), and `raw-sort` Clang gap upper bound 5.73% (-1.93% vs raw Rust) |
+| tracked findings | F088 is the tracker reference for the selected borrow/ownership mechanism; no new finding row was added and F088 is not claimed closed; the measured share quantifies the alias-returning `arrSet`/`sortSetSlot` RC and drop cost |
 | source, seed, workload changes | none |
 | tier tag or ledger row | none; this increment is not a tier |
 
@@ -262,10 +264,10 @@ Reference self rows at or above the 5% cut, from the fresh
 | raw Rust `literal_search` | 121,529,899 | `literal_search::main` | 121,203,337 | 99.73% | workload work is inlined into `main`; no separate loop symbol row |
 | raw Rust `sort_map` | 64,755,458 | `sort_map::main` | 64,429,374 | 99.50% | workload work is inlined into `main`; no separate `sift` symbol row |
 | raw Rust `json_filter` | 73,011,532 | `json_filter::main` | 72,688,189 | 99.56% | workload work is inlined into `main`; no separate parse symbol row |
-| Clang `literal_search` | 89,352,651 | `main` | 89,203,197 | 99.83% | `-O2` inlines workload functions into `main`; the other 389 rows are loader and libc helpers below 0.1% each |
-| Clang `expr_interp` | 95,982,078 | `main` | 95,833,432 | 99.85% | `-O2` inlines workload functions into `main`; the other 387 rows are loader and libc helpers below 0.1% each |
-| Clang `sort_map` | 59,890,949 | `main` | 59,741,894 | 99.75% | `-O2` inlines workload functions into `main`; the other 389 rows are loader and libc helpers below 0.1% each |
-| Clang `json_filter` | 72,857,343 | `main` | 72,708,765 | 99.80% | `-O2` inlines workload functions into `main`; the other 387 rows are loader and libc helpers below 0.1% each |
+| Clang `literal_search` | 89,352,651 | `main` | 89,203,197 | 99.83% | `-O2` inlines workload functions into `main`; the remaining loader and libc helper rows are below 0.1% each |
+| Clang `expr_interp` | 95,982,078 | `main` | 95,833,432 | 99.85% | `-O2` inlines workload functions into `main`; the remaining loader and libc helper rows are below 0.1% each |
+| Clang `sort_map` | 59,890,949 | `main` | 59,741,894 | 99.75% | `-O2` inlines workload functions into `main`; the remaining loader and libc helper rows are below 0.1% each |
+| Clang `json_filter` | 72,857,343 | `main` | 72,708,765 | 99.80% | `-O2` inlines workload functions into `main`; the remaining loader and libc helper rows are below 0.1% each |
 
 Absence of a named function row in a reference annotation is a symbol or
 inlining limit and is not counted as zero work. Clang and Rust totals are
@@ -291,9 +293,13 @@ Self rows exclude callees; inclusive rows overlap and are not summed.
 | `D$$literal_5fsearch$$scanGo` | 208,097,644 | 41.38% | 497,171,963 | 98.86% | called 1x from `runScan`; calls `matchAt` 15,999,995x (288,902,295), `putA` 7,815x (171,930), Buffer drop 1x (47), Array drop 1x (47) |
 
 Below the 5% cut, `__memcpy_avx_unaligned_erms` self is 4,378,149 (0.87%) and
-`main` self is 30 (0.00%, inclusive 502,758,015, 99.97%). `matchAt` and
-`scanGo` together are 98.86% inclusive at `scanGo`, the highest enclosing
-measured mechanism symbol.
+`main` self is 30 (0.00%, inclusive 502,758,015, 99.97%). `scanGo` inclusive is
+497,171,963 (98.86%), but that row includes `scanGo` self 208,097,644 (41.38%),
+which is scan loop work also present in raw `scanGo`, plus `matchAt` self
+288,902,295 (57.45%, 15,999,995 calls). Under the like-for-like share rule,
+the isolated out-of-line `matchAt` self is 57.45% and the safe/raw gap
+304,443,747 `Ir` (60.54% of the safe row) is the upper bound for the mechanism;
+the `scanGo` inclusive 98.86% is not used as a mechanism share.
 
 ### `safe-expr` (435,155,673 `Ir`)
 
@@ -371,21 +377,25 @@ inclusive (40.45%).
 ## Mechanism classification and selection
 
 Mechanism groups use the structural families from the goal's Next work item 2.
-A group uses the inclusive row of the highest enclosing measured mechanism
-symbol when nested; a group of non-nested leaf symbols uses the sum of their
-self `Ir`. Rows whose self cost mixes two families that function-level rows do
-not separate are labeled as mixed or hypothesis, not attributed to a single
-family.
+One like-for-like share rule applies across all families: use disjoint self `Ir`
+when rows isolate the mechanism; when rows do not isolate the split, report the
+measured gap to the matching reference as an upper bound and label the internal
+split as a hypothesis. Inclusive rows are reported for context; an inclusive
+row that contains non-mechanism work is not used as a mechanism share. The
+matching references are safe Rust for safe rows and raw Rust or Clang for raw
+rows. Rows whose self cost mixes families that function-level rows do not
+separate are labeled as mixed or hypothesis, not attributed to a single family.
+The share rule is a reporting convention, not a repository gate.
 
 | structural family | row | symbols and call-tree edges | measured share | method | source references | label |
 |---|---|---|---:|---|---|---|
-| inliner cost model and bounds-check elimination | `safe-literal` | `scanGo` inclusive 497,171,963; encloses `matchAt` inclusive 288,902,295 (57.45%) called 15,999,995x from `scanGo`; `bufByte` inlined into `matchAt` | 98.86% of row | highest enclosing measured mechanism symbol `scanGo`; nested `matchAt` not added | `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58`; `assembler/src/inline_pass.rs:36-39,352-363` | measured share; the split of `matchAt` self among call overhead, `bufByte` guards, and Buffer field reads is a hypothesis because function rows do not separate them; test: compile a bounds-check-removal or forced-inline variant and compare `matchAt` self |
-| inliner cost model and bounds-check elimination | `safe-expr` | `putA` inclusive 187,000,044; encloses `arrPut` self 136,000,032 (31.25%) called 8,500,002x; `putA` self 51,000,012 (11.72%) | 42.97% of row | highest enclosing measured mechanism symbol `putA`; nested `arrPut` not added | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55`; `assembler/src/inline_pass.rs:36-39,352-363` | measured share for the out-of-line `putA`/`arrPut` path; `execGo` self 48.26% and `genGo` self 8.73% mix loop dispatch with inlined `arrGet` guards and are not separated by function rows; test: line-level or guard-removal counterfactual |
-| borrow and ownership convention (alias-returning functions, non-escaping handles, RC/drop) | `safe-sort` | `talmaDropT$$std_2farray$$Array` self 644,584,898 plus `talmaIncRc` self 342,864,400; call edges from `sortSetSlot` (13,414,568 drops, 6,707,284 increments) and `sortI64Sift` (299,999 drops, 6,307,286 increments) | 66.29% of row (disjoint self sum 987,449,298) | sum of self `Ir` for two non-nested leaf symbols; `sortSetSlot` inclusive 1,046,336,304 (70.24%) and `sortI64` inclusive 1,478,076,750 (99.22%) are not used as the group share because they also contain sort logic and checked access self cost | `collections/lib/std/sort.talma:4-8,10-27,35-43`; `collections/lib/std/array.talma:45-49`; `benchmarks/workloads/sort_map/safe/sort_map.talma:89-101`; `docs/FINDINGS.md` F088 | measured share and measured call-tree attribution; the mechanism is the alias-returning `arrSet`/`sortSetSlot` handle convention and the per-call RC increment and drop; source reading ties the two leaf rows to those calls |
-| representation and codegen (raw backend gap) | `raw-literal` | `scanGo` self 192,273,403, called 1x from `main`; `matchAt` inlined; no callee rows | 96.88% of row | self row of `scanGo`, which equals its inclusive row because it has no recorded callee rows | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | measured share of `scanGo` self and measured 109,111,260 gap to Clang and 76,934,012 gap to raw Rust; the exact codegen cause inside `scanGo` is a hypothesis; test: emitted-code inspection or a bounded codegen variant with identical output |
-| representation and codegen (raw backend gap) | `raw-sort` | `extractGo` self 54,166,539, called 1x from `main`; `sift` inlined; no callee rows; `main` self 9,216,994 (14.51%) includes fill, build, and sift | 85.26% of row at `extractGo` | self row of `extractGo`; `main` self reported separately and not added | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | measured share of `extractGo` self and measured 3,639,866 gap to Clang (5.73% of row); Talma total is 1,224,643 below raw Rust; exact codegen cause is a hypothesis with the same emitted-code test |
+| inliner cost model and bounds-check elimination | `safe-literal` | `matchAt` self 288,902,295, called 15,999,995x from `scanGo`; `bufByte` inlined into `matchAt`; `scanGo` self 208,097,644 (41.38%) is scan loop work also present in raw `scanGo`; `scanGo` inclusive 497,171,963 (98.86%) is shown for context and not used as a mechanism share | 57.45% disjoint self (`matchAt` 288,902,295 / 502,907,658); safe/raw gap upper bound 60.54% (304,443,747 / 502,907,658) | disjoint self of the out-of-line `matchAt` row; safe/raw gap as upper bound; inclusive `scanGo` not used because it includes non-mechanism loop self | `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58`; `assembler/src/inline_pass.rs:36-39,352-363` | measured shares under the like-for-like rule; the split of `matchAt` self among call overhead, `bufByte` guards, and Buffer field reads is a hypothesis because function rows do not separate them; test: compile a bounds-check-removal or forced-inline variant and compare `matchAt` self |
+| inliner cost model and bounds-check elimination | `safe-expr` | `putA` self 51,000,012 plus `arrPut` self 136,000,032; `arrPut` called 8,500,002x from `putA`; `putA` inclusive 187,000,044 (42.97%) shown for context | 42.97% disjoint self sum (187,000,044 / 435,155,673) | disjoint self sum of wrapper and callee rows; whole-row safe Rust gap 304,163,003 (69.90%) is an upper bound, not attributed | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55`; `assembler/src/inline_pass.rs:36-39,352-363` | measured share for the out-of-line `putA`/`arrPut` path; `execGo` self 48.26% and `genGo` self 8.73% mix loop dispatch with inlined `arrGet` guards and are not separated by function rows; test: line-level or guard-removal counterfactual |
+| borrow and ownership convention (alias-returning functions, non-escaping handles, RC/drop) | `safe-sort` | `talmaDropT$$std_2farray$$Array` self 644,584,898 plus `talmaIncRc` self 342,864,400; call edges from `sortSetSlot` (13,414,568 drops, 6,707,284 increments) and `sortI64Sift` (299,999 drops, 6,307,286 increments) | 66.29% of row (disjoint self sum 987,449,298 / 1,489,632,214) | sum of self `Ir` for two non-nested leaf symbols; `sortSetSlot` inclusive 1,046,336,304 (70.24%) and `sortI64` inclusive 1,478,076,750 (99.22%) are not used as the group share because they also contain sort logic and checked access self cost | `collections/lib/std/sort.talma:4-8,10-27,35-43`; `collections/lib/std/array.talma:45-49`; `benchmarks/workloads/sort_map/safe/sort_map.talma:89-101`; `docs/FINDINGS.md` F088 | measured share and measured call-tree attribution; the mechanism is the alias-returning `arrSet`/`sortSetSlot` handle convention and the per-call RC increment and drop; source reading ties the two leaf rows to those calls |
+| representation and codegen (raw backend gap) | `raw-literal` | `scanGo` self 192,273,403 (96.88%), called 1x from `main`; `matchAt` inlined; no callee rows; `scanGo` self is a whole hot-function share, not a mechanism share | gap upper bound 54.98% vs Clang (109,111,260 / 198,463,911); 38.76% vs raw Rust (76,934,012 / 198,463,911) | measured gap to each matching reference as upper bound; internal codegen split not isolated | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | measured reference gaps; the exact codegen cause inside `scanGo` is a hypothesis; test: emitted-code inspection or a bounded codegen variant with identical output |
+| representation and codegen (raw backend gap) | `raw-sort` | `extractGo` self 54,166,539 (85.26%), called 1x from `main`; `sift` inlined; no callee rows; `main` self 9,216,994 (14.51%) includes fill, build, and sift; `extractGo` self is a whole hot-function share, not a mechanism share | gap upper bound 5.73% vs Clang (3,639,866 / 63,530,815); -1.93% vs raw Rust (Talma ahead by 1,224,643) | measured gap to each matching reference as upper bound; internal codegen split not isolated | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | measured reference gaps; exact codegen cause is a hypothesis with the same emitted-code test |
 | views or slices and general bulk stdlib operations | none of the six rows | no bulk `bufSetRangeFrom`/`bufRangeEq` or slice path is dominant in the six rows | no measured share in the six rows | not ranked | `collections/lib/std/buffer.talma:183-214` | no share claimed from these six rows |
-| representation and codegen (boxed `Buffer`/`Array` field and access cost) | safe rows | boxed field reads exist inside `matchAt`/`scanGo`/`execGo`/`sortSetSlot` self rows | not separable by the six function-level annotations | mixed inside self rows; no separate share claimed | `collections/lib/std/buffer.talma:55-58`; `collections/lib/std/array.talma:40-55` | hypothesis; test: line-level annotation or a layout-variant binary with identical output |
+| representation and codegen (boxed `Buffer`/`Array` field and access cost) | safe rows | boxed field reads exist inside `matchAt`/`scanGo`/`execGo`/`sortSetSlot` self rows | not separable by the six function-level annotations | mixed inside self rows; whole-row safe Rust gaps 69.40% (`safe-literal`), 69.90% (`safe-expr`), and 93.91% (`safe-sort`) are upper bounds and not attributed to this family | `collections/lib/std/buffer.talma:55-58`; `collections/lib/std/array.talma:40-55` | hypothesis; test: line-level annotation or a layout-variant binary with identical output |
 
 Safe/raw per-symbol differences for `literal_search` and `sort_map`:
 
@@ -402,45 +412,59 @@ Safe/raw per-symbol differences for `literal_search` and `sort_map`:
 
 Selection rule and ranking:
 
-| rank | structural mechanism group | gap row | measured share on that row | gap to matching Rust reference | source references | general-mechanism and destination assessment |
+| rank | structural mechanism group | gap row | like-for-like measured share or gap upper bound | matching reference gap | source references | general-mechanism and destination assessment |
 |---:|---|---|---:|---:|---|---|
-| 1 | inliner cost model and bounds-check elimination | `safe-literal` | 98.86% (`scanGo` inclusive) | +349,033,858 vs safe Rust | `assembler/src/inline_pass.rs:36-39,352-363`; `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58` | general mechanism across safe rows; same family measures 42.97% on `safe-expr`; destination is the core-IR/waist inliner with a size/replication cost model and bounds-check hoisting/elimination above the Cranelift CLIF backend, replacing the 64-instruction post-expansion assembler cap |
-| 2 | representation and codegen (raw backend gap) | `raw-literal` | 96.88% (`scanGo` self) | +76,934,012 vs raw Rust | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | general codegen mechanism; raw row is the compiler diagnostic; same family measures 85.26% on `raw-sort` with a 3,639,866 Clang gap and no raw Rust gap; destination is core-IR loop/instruction-selection work above the Cranelift backend |
-| 3 | representation and codegen (raw backend gap) | `raw-sort` | 85.26% (`extractGo` self) | -1,224,643 vs raw Rust; +3,639,866 vs Clang | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | same family as row 2; 5.73% of row total trails Clang |
-| 4 | borrow and ownership convention (RC/drop) | `safe-sort` | 66.29% (disjoint self sum) | +1,398,895,584 vs safe Rust | `collections/lib/std/sort.talma:4-8,10-27`; `collections/lib/std/array.talma:45-49`; `docs/FINDINGS.md` F088 | general borrow/ownership mechanism; largest absolute measured group (987,449,298 `Ir`); destination is the compiler ownership/RC pass or borrow calling convention above the waist; second safe-row candidate after rank 1 |
-| 5 | inliner cost model and bounds-check elimination | `safe-expr` | 42.97% (`putA` inclusive) | +304,163,003 vs safe Rust | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55` | same general family as rank 1; `execGo`/`genGo` self also contains inlined `arrGet` guards mixed with loop logic |
+| 1 | borrow and ownership convention (alias-returning functions, non-escaping handles, RC/drop) | `safe-sort` | 66.29% disjoint self sum (987,449,298 / 1,489,632,214) | +1,398,895,584 vs safe Rust (93.91% of row) | `collections/lib/std/sort.talma:4-8,10-27,35-43`; `collections/lib/std/array.talma:45-49`; `benchmarks/workloads/sort_map/safe/sort_map.talma:89-101`; `docs/FINDINGS.md` F088 | general borrow/ownership mechanism; top like-for-like measured share; destination is the compiler ownership/RC pass and borrow calling convention in the narrow waist/core IR above the Cranelift CLIF backend; F088 is the tracker reference and is not claimed closed |
+| 2 | inliner cost model and bounds-check elimination | `safe-literal` | `matchAt` disjoint self 57.45% (288,902,295 / 502,907,658); safe/raw gap upper bound 60.54% (304,443,747 / 502,907,658) | +349,033,858 vs safe Rust (69.40% of row) | `assembler/src/inline_pass.rs:36-39,352-363`; `benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`; `collections/lib/std/buffer.talma:55-58` | general inliner/bounds mechanism across safe rows; `scanGo` inclusive 98.86% is not used because it includes scan loop work also present in raw `scanGo`; destination is the core-IR/waist inliner with a size/replication cost model and bounds-check hoisting/elimination above the Cranelift CLIF backend, replacing the 64-instruction post-expansion assembler cap |
+| 3 | representation and codegen (raw backend gap) | `raw-literal` | gap upper bound 54.98% vs Clang (109,111,260 / 198,463,911); 38.76% vs raw Rust (76,934,012 / 198,463,911) | raw row is the compiler diagnostic | `benchmarks/workloads/literal_search/literal_search.talma:51-73` | general codegen mechanism; `scanGo` self 96.88% is a whole hot-function share, not a mechanism share; destination is core-IR loop/instruction-selection work above the Cranelift backend |
+| 4 | inliner cost model and bounds-check elimination | `safe-expr` | 42.97% disjoint self sum (51,000,012 + 136,000,032 = 187,000,044 / 435,155,673) | +304,163,003 vs safe Rust (69.90% of row) | `benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`; `collections/lib/std/array.talma:51-55` | same family as rank 2; `execGo`/`genGo` self also contains inlined `arrGet` guards mixed with loop logic |
+| 5 | representation and codegen (raw backend gap) | `raw-sort` | gap upper bound 5.73% vs Clang (3,639,866 / 63,530,815); -1.93% vs raw Rust (Talma ahead by 1,224,643) | raw row is the compiler diagnostic | `benchmarks/workloads/sort_map/sort_map.talma:36-73` | same family as rank 3; `extractGo` self 85.26% is a whole hot-function share, not a mechanism share |
 | — | views or slices and general bulk stdlib operations | none | no measured share in the six rows | — | `collections/lib/std/buffer.talma:183-214` | no share measured from these six rows |
-| — | `raw-json` | no positive gap | Talma 69,659,468 is 3,352,064 below raw Rust and 3,197,875 below Clang | — | `benchmarks/workloads/json_filter/json_filter.talma:59-194` | not a gap row; parse/filter is 59.34% inclusive at `jArrayGo` and generation is 40.45% inclusive at `genGo` |
+| — | boxed `Buffer`/`Array` representation and access cost | safe rows | not separable by these function rows; whole-row safe Rust gaps 69.40% (`safe-literal`), 69.90% (`safe-expr`), and 93.91% (`safe-sort`) are upper bounds, not attributed | — | `collections/lib/std/buffer.talma:55-58`; `collections/lib/std/array.talma:40-55` | hypothesis; test: line-level annotation or layout-variant binary with identical output |
+| — | `raw-json` | no positive gap | Talma 69,659,468 is 3,352,064 below raw Rust and 3,197,875 below Clang (-4.81% and -4.59%) | — | `benchmarks/workloads/json_filter/json_filter.talma:59-194` | not a gap row; parse/filter is 59.34% inclusive at `jArrayGo` and generation is 40.45% inclusive at `genGo` |
 
-Ranking method: rank each structural family by its measured inclusive share on
-each gap row where Talma trails the matching Rust or Clang reference, then order
-families by the highest measured share they achieve on a gap row; the safe
-profile is the product target and raw rows are the compiler diagnostic. Under
-this rule the inliner cost model and bounds-check elimination family ranks first
-at 98.86% on `safe-literal`, above the raw codegen family at 96.88% on
-`raw-literal` and 85.26% on `raw-sort`, and above the borrow/ownership family at
-66.29% on `safe-sort`. The shares distinguish these groups; no tie is reported.
+Ranking method: one like-for-like share rule applies across all families. Use
+disjoint self `Ir` when rows isolate the mechanism; when rows do not isolate the
+split, report the measured gap to the matching reference as an upper bound and
+label the internal split as a hypothesis. Inclusive rows that contain
+non-mechanism work are not used as mechanism shares. Rank families by this
+like-for-like share or upper bound on each gap row where Talma trails the
+matching Rust or Clang reference; the safe profile is the product target and raw
+rows are the compiler diagnostic. Under this rule the borrow/ownership family
+ranks first at 66.29% on `safe-sort`. The candidates that rank below it are
+`safe-literal` `matchAt` at 57.45% disjoint self and the safe/raw gap at 60.54%
+(304,443,747 / 502,907,658), `raw-literal` raw codegen at 54.98% vs Clang
+(38.76% vs raw Rust), `safe-expr` inliner/bounds at 42.97%, and `raw-sort` raw
+codegen at 5.73% vs Clang (-1.93% vs raw Rust). The shares distinguish these
+groups; no tie is reported. The ranking rule's consistency is a reporting
+convention, not a gate.
 
-Recommended next structural tier: a general core-IR/waist inliner cost model
-and bounds-check elimination/hoisting tier, with measured shares 98.86% on
-`safe-literal` (`scanGo` inclusive; `matchAt` 57.45% inclusive, 15,999,995
-calls) and 42.97% on `safe-expr` (`putA` inclusive; `arrPut` 31.25% self,
-8,500,002 calls). Source references are
-`benchmarks/workloads/literal_search/safe/literal_search.talma:86-110`,
-`collections/lib/std/buffer.talma:55-58`,
-`benchmarks/workloads/expr_interp/safe/expr_interp.talma:16-17,101-137`,
-`collections/lib/std/array.talma:51-55`, and
-`assembler/src/inline_pass.rs:36-39,352-363`. The expected waist or core-IR
-destination is the narrow waist / core IR before the Cranelift CLIF backend
-(goal item 4), where general inlining with a size and replication cost model
-and bounds-check hoisting/elimination live; the current assembler
-post-expansion 64-instruction callee cap is the interim mechanism being
-replaced. No code is written in this increment.
+Recommended next structural tier: the general borrow and ownership convention
+tier for alias-returning functions and non-escaping handles. The measured share
+is 66.29% of `safe-sort`: disjoint self `Ir` of `Array` drop 644,584,898 and
+`talmaIncRc` 342,864,400 (sum 987,449,298 / 1,489,632,214), with 13,414,568
+drop calls and 6,707,284 `talmaIncRc` calls from `sortSetSlot`, and 299,999
+drop calls and 6,307,286 `talmaIncRc` calls from `sortI64Sift`. Source
+references are `collections/lib/std/sort.talma:4-8,10-27,35-43`
+(`sortSetSlot`, `sortI64Sift`, `sortI64Extract`),
+`collections/lib/std/array.talma:45-49` (`arrSet` returns an `Array` alias),
+`benchmarks/workloads/sort_map/safe/sort_map.talma:89-101`, and
+`docs/FINDINGS.md` F088. The general mechanism is a borrow calling convention
+or ownership rule for alias-returning functions and non-escaping handles that
+removes per-call RC increments and drops for owned handle aliases and the
+identity-drop workaround. The expected waist or core-IR destination is the
+compiler ownership/RC pass and borrow calling convention in the narrow
+waist/core IR above the Cranelift CLIF backend (goal items 2 and 4, which place
+borrow conventions in the waist design). F088 is the tracker reference; this
+diagnostic does not claim F088 closed. No code is written in this increment.
 
-Second safe-row candidate: borrow and ownership convention at 66.29% on
-`safe-sort`, with 987,449,298 `Ir` of disjoint Array drop and `talmaIncRc` self
-cost. Raw backend codegen is the largest raw diagnostic gap at 96.88% on
-`raw-literal`, with a 109,111,260 Clang gap and a 76,934,012 raw Rust gap.
+Candidates below rank 1: inliner cost model and bounds-check elimination at
+`safe-literal` `matchAt` 57.45% disjoint self with a safe/raw gap upper bound of
+60.54% and 42.97% disjoint self sum on `safe-expr`; raw backend codegen at
+54.98% Clang gap (38.76% raw Rust gap) on `raw-literal` and 5.73% Clang gap
+(-1.93% raw Rust gap) on `raw-sort`. `raw-json` has no positive gap.
+`views/slices` and boxed `Buffer`/`Array` layout have no separable measured
+share in these six rows.
 
 ## Instrument limits and falsifier
 
