@@ -54,6 +54,10 @@ RECOGNIZER_FIRES_HEADER = [
     "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
     "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
 ]
+WORKLOAD_BINARY_SIZES_HEADER = [
+    "workload", "raw parent bytes", "raw child bytes", "raw delta bytes",
+    "safe parent bytes", "safe child bytes", "safe delta bytes",
+]
 SAFE_PEER_CONDITION_KEYS = (
     "collections root", "collections tree sha256", "safe Talma include roots",
     "safe Rust flags", "safe output equality", "profile contract",
@@ -2800,6 +2804,45 @@ def validate_workload_record(
         )
 
     trials = parse_workload_trial_rows(record_section(body, "Timed trials"))
+    binary_rows = markdown_table(
+        record_section(body, "Binary sizes"), WORKLOAD_BINARY_SIZES_HEADER
+    )
+    seen_binary: set[str] = set()
+    for cells in binary_rows:
+        name = cells[0]
+        if name not in WORKLOAD_SIZES:
+            raise ParentError(f"unexpected Binary sizes workload: {name}")
+        if name in seen_binary:
+            raise ParentError(f"duplicate Binary sizes workload: {name}")
+        seen_binary.add(name)
+        raw_parent, raw_child, raw_delta, safe_parent, safe_child, safe_delta = cells[1:]
+        for label, value in (
+            ("raw parent bytes", raw_parent),
+            ("raw child bytes", raw_child),
+            ("safe parent bytes", safe_parent),
+            ("safe child bytes", safe_child),
+        ):
+            if not re.fullmatch(r"\d+", value):
+                raise ParentError(
+                    f"Binary sizes {name} {label} is not a nonnegative integer: {value}"
+                )
+        for label, value in (
+            ("raw delta bytes", raw_delta),
+            ("safe delta bytes", safe_delta),
+        ):
+            if not re.fullmatch(r"[+-]?\d+", value):
+                raise ParentError(
+                    f"Binary sizes {name} {label} is not an integer: {value}"
+                )
+        if int(raw_delta) != int(raw_child) - int(raw_parent):
+            raise ParentError(f"Binary sizes {name} raw delta arithmetic mismatch")
+        if int(safe_delta) != int(safe_child) - int(safe_parent):
+            raise ParentError(f"Binary sizes {name} safe delta arithmetic mismatch")
+    if seen_binary != set(WORKLOAD_SIZES):
+        raise ParentError(
+            "Binary sizes workload rows are incomplete: "
+            f"{sorted(set(WORKLOAD_SIZES) - seen_binary)}"
+        )
     recognizer_rows = markdown_table(
         record_section(body, "Recognizer fires"), RECOGNIZER_FIRES_HEADER
     )
@@ -3371,6 +3414,15 @@ def make_synthetic_workload_text(
         lines.append(
             f"| {name} | " + " | ".join("0" for _ in RECOGNIZER_FIRES_HEADER[1:]) + " |"
         )
+    lines += [
+        "",
+        "## Binary sizes",
+        "",
+        "| " + " | ".join(WORKLOAD_BINARY_SIZES_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in WORKLOAD_SIZES:
+        lines.append(f"| {name} | 1000 | 900 | -100 | 1100 | 950 | -150 |")
     lines += [
         "",
         "## Parent-versus-child",

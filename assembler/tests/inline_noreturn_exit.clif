@@ -1,0 +1,27 @@
+;@data out "A"
+;@externfunc exit (i32) -> noreturn
+;@externfunc write (i32, i64, i64) -> i64
+function %bail() -> i64 system_v {
+    sig0 = (i32) system_v
+    fn0 = %exit sig0
+block0:
+    v0 = iconst.i32 136
+    call fn0(v0)
+    trap user1
+}
+function %main() -> i32 system_v {
+    gv0 = symbol colocated %out
+    sig0 = () -> i64 system_v
+    sig1 = (i32, i64, i64) -> i64 system_v
+    fn0 = %bail sig0
+    fn1 = %write sig1
+
+block0:
+    v0 = call fn0()
+    v1 = iconst.i32 1
+    v2 = symbol_value.i64 gv0
+    v3 = iconst.i64 1
+    v4 = call fn1(v1, v2, v3)
+    v5 = iconst.i32 0
+    return v5
+}

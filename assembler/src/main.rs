@@ -187,17 +187,25 @@ fn run() -> Result<()> {
         });
     }
 
-    let extern_func_count = directives
+    let extern_noreturn: Vec<bool> = directives
         .iter()
-        .filter(|d| matches!(d, Directive::ExternFunc { .. }))
-        .count();
+        .filter_map(|d| match d {
+            Directive::ExternFunc { ret, .. } => {
+                Some(matches!(ret, CType::Noreturn))
+            }
+            _ => None,
+        })
+        .collect();
+    let extern_func_count = extern_noreturn.len();
     let (parsed, inline_stats) =
-        inline_pass::inline_one_caller(parsed, extern_func_count).map_err(|reason| {
-            AssemblerError::Cranelift { stage: "inline_one_caller", reason }
-        })?;
+        inline_pass::inline_calls(parsed, extern_func_count, &extern_noreturn)
+            .map_err(|reason| AssemblerError::Cranelift {
+                stage: "inline_calls",
+                reason,
+            })?;
     if env::var_os("TALMA_ASM_INLINE_STATS").is_some() {
         eprintln!(
-            "inline-pass input={} functions={} eligible_callees={} inlined_call_sites={} preserved_export_roots={} dce_removed_functions={} dce_removed_data={}",
+            "inline-pass input={} functions={} eligible_callees={} inlined_call_sites={} preserved_export_roots={} dce_removed_functions={} dce_removed_data={} cost_rejected_callees={} cap_rejected_sites={} inlined_instructions={} rounds={}",
             input_path.display(),
             inline_stats.functions,
             inline_stats.eligible_callees,
@@ -205,6 +213,10 @@ fn run() -> Result<()> {
             inline_stats.preserved_export_roots,
             inline_stats.dce_removed_functions,
             inline_stats.dce_removed_data,
+            inline_stats.cost_rejected_callees,
+            inline_stats.cap_rejected_sites,
+            inline_stats.inlined_instructions,
+            inline_stats.rounds,
         );
     }
 
@@ -652,7 +664,7 @@ fn build_flags() -> Result<Flags> {
     // pipeline (GVN, load/store elimination, alias analysis, better regalloc).
     // Measured ~2x on the RC churn benchmark (10s -> ~4.8s), free, and the
     // self-host fixed point holds under it. See talma_tier17/BENCHMARK_BASELINE.md.
-    // The conservative one-caller CLIF inliner runs before module declaration
+    // The conservative bounded CLIF inliner runs before module declaration
     // and keeps every out-of-line function and symbol. Set
     // TALMA_ASM_INLINE_STATS to print its per-input counts to stderr; it is off
     // by default so normal assembly stays silent.

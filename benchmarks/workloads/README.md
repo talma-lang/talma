@@ -22,8 +22,10 @@ sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
   `benchmarks/workloads/<name>/safe/<name>.rs` for each of the five workloads
   (10 new files). The raw `<name>.talma`, `<name>.c`, and `<name>.rs` files are
   byte-unchanged and serve the raw profile; the C raw source is also the shared
-  safe-profile C peer. Safe sources are new in tier `safe-peers` and absent from
-  the `tier/clang-peer` parent tree.
+  safe-profile C peer. The safe sources were introduced in tier `safe-peers`;
+  their absence from the historical `tier/clang-peer` parent tree is prior
+  state, and the runner records current parent-relative source presence and
+  changes in the `## Safe source identity` section.
 - Inputs, sizes, and outputs are identical between profiles and are compared
   byte-for-byte with `cmp` before timing. Raw parity compares Talma-parent
   (parent mode), Talma, C-O0, C-O2 gcc, C-O2 clang, and raw Rust. Safe parity
@@ -133,7 +135,8 @@ The flags are:
 - `--parent-stdlib-root <path>`: parent stdlib root; default is the child
   `--stdlib-root` path.
 - `--parent-collections-root <path>`: parent collections root used for parent
-  collection tree identity in parent mode; default is the parent materialization
+  collection tree identity and, in full parent mode, the parent safe Talma
+  binary build for the Binary sizes table; default is the parent materialization
   `collections/lib` when present, otherwise the child `--collections-root`.
 - `--parent-workloads-root <path>`: parent workload source root; default is
   the child `--workloads-root` path.
@@ -158,10 +161,14 @@ Parent mode compiles the parent raw Talma source with the parent compiler and
 only the parent stdlib root. It compiles the child raw source with the child
 compiler and only the child stdlib root, and the child safe Talma source with
 `-I <child-stdlib-root> -I <child-collections-root>`. Safe peers are new in this
-tier and child-only; safe timings are child-only. C and raw Rust peers come from
-the child workload root. Missing parent seeds, assemblers, stdlib or collections
-roots, workload roots, raw Talma sources, or safe Talma/Rust sources fail
-closed (`missing safe Talma source` / `missing safe Rust source`).
+tier and child-only; safe timings are child-only. A full parent-mode record also
+builds the parent safe Talma binary from the parent compiler, parent safe source,
+parent stdlib, parent collections, and parent assembler for the `## Binary
+sizes` table only; that binary is not run in parity or timing. C and raw Rust
+peers come from the child workload root. Missing parent seeds, assemblers,
+stdlib or collections roots, workload roots, raw Talma sources, safe Talma/Rust
+sources, or parent safe Talma sources fail closed (`missing safe Talma source` /
+`missing safe Rust source` / `missing parent safe Talma source`).
 
 ## Deterministic inputs
 
@@ -232,7 +239,13 @@ medians, C medians, T/gcc, T/clang, T/Safe-Rust, safety-tax ratios, output
 equality), `## Safe results per workload` (three-size min/med/max/var and
 ratios), `## Safe timed trials` (`talma-safe` and `rust-safe` nine-trial rows and
 recomputed statistics), `## Safe peak RSS` (safe Talma/safe Rust, C peers, raw
-Talma/raw Rust), and `## Safe recognizer fires`. Raw tables and schema remain
+Talma/raw Rust), and `## Safe recognizer fires`. A parent-mode record also
+includes `## Binary sizes` with one row per workload and columns `workload |
+raw parent bytes | raw child bytes | raw delta bytes | safe parent bytes | safe
+child bytes | safe delta bytes`. Values are executable file bytes from the built
+binaries, deltas are child minus parent, and the parent safe binary is built for
+this size table only. It is not run in parity or timing, so safe timings remain
+child-only. Raw tables and schema remain
 intact. A parent/child record also records child and parent stdlib and
 collections roots and tree sha256 values, parent seed and assembler identities,
 and parent workload root in Conditions; raw `Source identity` records parent and
@@ -243,11 +256,14 @@ child` is unchanged.
 
 The gate validates these records without running timing in CI. `tests/structural.py`
 validates both profiles, source identity paths/hashes, ratios, trials,
-statistics, RSS, recognizer tables, the `met` rejection, and positive/fire-on-
+statistics, RSS, recognizer tables, the `met` rejection, the parent-mode
+`Binary sizes` table integer values and delta arithmetic, and positive/fire-on-
 fault schema arms for missing safe conditions, missing/duplicate safe source
-rows, malformed safe ratio/trial/recognizer rows, and `met` outcomes.
-`tests/parent.py` validates ledger changed-source paths, immediate-parent seed and
-source hashes, safe source identity hashes, safe conditions/tables, and safe
+rows, malformed safe ratio/trial/recognizer rows, malformed or missing binary
+size rows/deltas, and `met` outcomes. `tests/parent.py` validates ledger
+changed-source paths, immediate-parent seed and
+source hashes, safe source identity hashes, safe conditions/tables, binary-size
+table integer values and delta arithmetic, and safe
 fault arms. `tests/behavior.py` covers both profiles' `--check` parity, missing
 safe Talma/Rust source, safe peer output divergence before timing, injected
 `unsafe` Rust rejected by `#![forbid(unsafe_code)]`, and a malformed safe record
@@ -270,7 +286,9 @@ definitions and outcome labels are in `docs/PERFORMANCE_MILESTONE.md`.
 - Safe Talma timings include the `std/buffer` and `std/array` call and
   bounds-check overhead; safe Rust timings include safe indexing and standard
   library collection overhead. C peers are shared unchanged with the raw
-  profile.
+  profile. The parent safe Talma binary in a parent-mode `Binary sizes` table is
+  built for size measurement only and is not run in parity or timing; safe
+  timings are child-only.
 - `perf` and Valgrind are not used for the baseline timing claim unless they
   are explicitly run and recorded.
 

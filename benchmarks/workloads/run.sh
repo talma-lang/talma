@@ -520,11 +520,51 @@ def prepare_sources(wroot, names, include_safe=False):
                     fail(f"missing {label} source: {display(path)}")
 
 
-def prepare_parent_sources(wroot, names):
+def prepare_parent_sources(wroot, names, include_safe=False):
     for name in names:
         path = wroot / name / f"{name}.talma"
         if not path.is_file():
             fail(f"missing parent Talma source: {display(path)}")
+        if include_safe:
+            safe_path = wroot / name / "safe" / f"{name}.talma"
+            if not safe_path.is_file():
+                fail(f"missing parent safe Talma source: {display(safe_path)}")
+
+
+def safe_source_identity_note(parent_wroot, child_wroot, names, parent_mode):
+    total = 0
+    parent_present = 0
+    changed = 0
+    for name in names:
+        for suffix in (".talma", ".rs"):
+            child = child_wroot / name / "safe" / f"{name}{suffix}"
+            parent = parent_wroot / name / "safe" / f"{name}{suffix}"
+            total += 1
+            if parent_mode and parent.is_file():
+                parent_present += 1
+                if child.is_file() and child.read_bytes() != parent.read_bytes():
+                    changed += 1
+    if not parent_mode:
+        return (
+            "This child-only safe run has no parent tree for a parent-relative comparison; "
+            f"the child tree contains all {total} safe Talma and safe Rust sources. C peers "
+            "are shared unchanged with the raw profile."
+        )
+    count_word = "ten" if total == 10 else str(total)
+    if parent_present == total:
+        if changed == 0:
+            changed_phrase = "none of those sources changed in this tier"
+        else:
+            changed_phrase = f"{changed} of those sources changed in this tier"
+        return (
+            f"The parent tree contains all {count_word} safe Talma and safe Rust sources, "
+            f"and {changed_phrase}. C peers are shared unchanged with the raw profile."
+        )
+    return (
+        f"The parent tree contains {parent_present} of {count_word} safe Talma and safe "
+        f"Rust sources, and {changed} of the present sources changed in this tier. C peers "
+        "are shared unchanged with the raw profile."
+    )
 
 
 def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None,
@@ -571,6 +611,22 @@ def build_parent_talma(compiler, wroot, scratch, names, asm, lib, built):
             f"{name}_talma_parent",
             lib=lib,
             asm=asm,
+        )
+
+
+def build_parent_safe_talma(compiler, wroot, scratch, names, asm, lib, collections, built):
+    for name in names:
+        source = wroot / name / "safe" / f"{name}.talma"
+        if not source.is_file():
+            raise BenchError(f"missing parent safe Talma source: {display(source)}")
+        built[name]["talma-safe-parent"] = build_talma(
+            compiler,
+            source,
+            scratch,
+            f"{name}_talma_safe_parent",
+            lib=lib,
+            asm=asm,
+            collections=collections,
         )
 
 
@@ -715,6 +771,17 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
                 args.parent_stdlib_root,
                 built,
             )
+            if include_safe:
+                build_parent_safe_talma(
+                    parent_compiler,
+                    args.parent_workloads_root,
+                    scratch,
+                    names,
+                    args.parent_asm,
+                    args.parent_stdlib_root,
+                    args.parent_collections_root,
+                    built,
+                )
         trees = make_trees(scratch, names, False)
     except BenchError as exc:
         fail(str(exc))
@@ -739,6 +806,25 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         name: recognizer_fires(built[name]["talma_safe_clif"])
         for name in names
     } if include_safe else {}
+    if include_safe and parent_mode:
+        binary_sizes = {}
+        for name in names:
+            bins = built[name]
+            raw_parent = bins["talma-parent"].stat().st_size
+            raw_child = bins["talma"].stat().st_size
+            safe_parent = bins["talma-safe-parent"].stat().st_size
+            safe_child = bins["talma-safe"].stat().st_size
+            binary_sizes[name] = {
+                "raw_parent": raw_parent,
+                "raw_child": raw_child,
+                "raw_delta": raw_child - raw_parent,
+                "safe_parent": safe_parent,
+                "safe_child": safe_child,
+                "safe_delta": safe_child - safe_parent,
+            }
+    else:
+        binary_sizes = {}
+
     results = {}
     rss = {}
     equality = {}
@@ -1125,6 +1211,29 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             "`benchmarks/workloads/run.sh`."
         )
     add("")
+    if parent_mode and include_safe:
+        add("## Binary sizes")
+        add("")
+        add(
+            "Executable file sizes in bytes from the built binaries. Raw parent and "
+            "raw child are the timed `talma-parent` and `talma` executables. Safe "
+            "parent is built from the parent compiler, parent safe source, parent "
+            "stdlib, parent collections, and parent assembler for size measurement "
+            "only; it is not run in parity or timing, so safe timings remain "
+            "child-only. Safe child is the timed `talma-safe` executable. Deltas "
+            "are child minus parent."
+        )
+        add("")
+        add("| workload | raw parent bytes | raw child bytes | raw delta bytes | safe parent bytes | safe child bytes | safe delta bytes |")
+        add("|---|---:|---:|---:|---:|---:|---:|")
+        for name in names:
+            sizes = binary_sizes[name]
+            add(
+                f"| {name} | {sizes['raw_parent']} | {sizes['raw_child']} | "
+                f"{sizes['raw_delta']} | {sizes['safe_parent']} | "
+                f"{sizes['safe_child']} | {sizes['safe_delta']} |"
+            )
+        add("")
     if include_safe:
         add("## Safe peers")
         add("")
@@ -1165,7 +1274,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             ):
                 add(f"| {name} | {language} | `{display(source)}` | `{sha256_bytes(source.read_bytes())}` |")
         add("")
-        add("Safe sources are new in this tier and absent from the `tier/clang-peer` parent tree. C peers are shared unchanged with the raw profile.")
+        add(safe_source_identity_note(args.parent_workloads_root, wroot, names, parent_mode))
         add("")
         add("## Safe at a glance")
         add("")
@@ -1338,7 +1447,9 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(
         "- Safe peers use public stdlib/collections APIs for safe Talma and safe Rust "
         "uses `#![forbid(unsafe_code)]`; the C peers are unchanged and shared with the "
-        "raw profile. Safe timings are child-only in parent mode."
+        "raw profile. Safe timings are child-only in parent mode; the parent safe "
+        "Talma binary is built for the Binary sizes table only and is not run in "
+        "parity or timing."
     )
     add(
         "- `perf` and Valgrind are not used for the baseline timing claim in this "
@@ -1428,7 +1539,7 @@ def main():
             fail(f"missing parent collections root: {display(parent_collections_root)}")
         if not parent_wroot.is_dir():
             fail(f"missing parent workloads root: {display(parent_wroot)}")
-        prepare_parent_sources(parent_wroot, names)
+        prepare_parent_sources(parent_wroot, names, include_safe=include_safe)
         if not args.check and args.profile != "all":
             fail("parent-mode record requires --profile all")
         if not args.check and (len(names) != len(WORKLOADS) or set(names) != set(WORKLOADS)):

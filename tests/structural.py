@@ -591,23 +591,6 @@ def check_benchmark_text(text: str) -> None:
         for row in rows
     ):
         raise StructuralError("benchmark result row is missing")
-    expected_outcomes = {
-        "T-W1": "not met",
-        "T-W2": "not met",
-        "T-W3": "not met",
-        "T-W4": "beat both",
-        "T-W5": "semi-met",
-    }
-    safe_outcomes = {
-        "S-W1": None,
-        "S-W2": None,
-        "S-W3": None,
-        "S-W4": None,
-        "S-W5": None,
-    }
-    for target, outcome in expected_outcomes.items():
-        if not any(re.match(rf"^\|\s*{target}\s*\|\s*{outcome}\s*\|", row) for row in rows):
-            raise StructuralError(f"benchmark workload outcome missing or changed: {target}={outcome}")
     for row in rows:
         cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
         if not cells:
@@ -615,16 +598,8 @@ def check_benchmark_text(text: str) -> None:
         if cells[0] == "timing_threshold":
             raise StructuralError("benchmark record contains a timing threshold field")
         if re.fullmatch(r"[TS]-W[1-5]", cells[0]):
-            if len(cells) < 2 or not re.fullmatch(r"not met|semi-met|beat both", cells[1]):
+            if len(cells) < 2 or cells[1] not in ("not met", "semi-met", "beat both"):
                 raise StructuralError(f"benchmark workload outcome is invalid or marked met: {cells[0]}")
-            if cells[1] == "met":
-                raise StructuralError(f"benchmark workload outcome marked met: {cells[0]}")
-    for target in safe_outcomes:
-        if not any(
-            re.match(rf"^\|\s*{target}\s*\|\s*(?:not met|semi-met|beat both)\s*\|", row)
-            for row in rows
-        ):
-            raise StructuralError(f"benchmark safe workload outcome missing or invalid: {target}")
 
 
 def check_benchmark(root: Path = ROOT) -> None:
@@ -665,6 +640,10 @@ RECOGNIZER_FIRES_HEADER = [
     "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
     "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
 ]
+WORKLOAD_BINARY_SIZES_HEADER = [
+    "workload", "raw parent bytes", "raw child bytes", "raw delta bytes",
+    "safe parent bytes", "safe child bytes", "safe delta bytes",
+]
 SAFE_PEER_CONDITIONS_KEYS = (
     "collections root", "collections tree sha256", "safe Talma include roots",
     "safe Rust flags", "safe output equality", "profile contract",
@@ -685,6 +664,15 @@ SAFE_RESULTS_HEADER = [
 SAFE_PEAK_RSS_HEADER = [
     "workload", "size", "Safe Talma (KiB)", "Safe Rust (KiB)", "C-O0 (KiB)",
     "C-O2 gcc (KiB)", "C-O2 clang (KiB)", "raw Talma (KiB)", "raw Rust (KiB)",
+]
+GOAL_OUTCOMES_HEADER = [
+    "target", "outcome", "profile", "workload and largest size",
+    "Talma median (s)", "C-O2 gcc med (s)", "C-O2 clang med (s)",
+    "peer median (s)", "T/C-O2 gcc", "T/C-O2 clang", "T/peer", "safety tax",
+]
+PARENT_CHILD_HEADER = [
+    "workload", "size", "parent median (s)", "child median (s)",
+    "delta (s)", "relative", "parent output sha256", "child output sha256",
 ]
 
 
@@ -778,6 +766,245 @@ def _parse_safe_trials(section: str) -> None:
             raise StructuralError(f"safe timed trial {row[:3]} statistics are inconsistent")
 
 
+def _goal_number(value: str, label: str) -> float:
+    raw = value.strip()
+    if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
+        raise StructuralError(f"{label} is not a positive decimal number: {value}")
+    number = float(raw)
+    if not math.isfinite(number) or number <= 0.0:
+        raise StructuralError(f"{label} must be positive: {value}")
+    return number
+
+
+def _goal_close(recorded: float, expected: float, label: str) -> None:
+    if not math.isclose(recorded, expected, rel_tol=0.0, abs_tol=5.1e-7):
+        raise StructuralError(
+            f"{label} is inconsistent with the recorded median: "
+            f"{recorded} vs {expected}"
+        )
+
+
+def _goal_ratio(value: str, label: str) -> str:
+    if not re.fullmatch(r"\d+\.\d{2}x", value.strip()):
+        raise StructuralError(f"{label} is not a two-decimal ratio: {value}")
+    return value.strip()
+
+
+def _goal_ratio_matches(value: str, expected: float, label: str) -> None:
+    if _goal_ratio(value, label) != f"{expected:.2f}x":
+        raise StructuralError(
+            f"{label} is inconsistent with the recorded medians: "
+            f"{value} vs {expected:.2f}x"
+        )
+
+
+def _four_way_outcome(talma: float, gcc: float, clang: float, peer: float) -> str:
+    if talma < gcc and talma < clang:
+        if talma < peer:
+            return "beat both"
+        return "semi-met"
+    return "not met"
+
+
+def _glance_medians(text: str) -> tuple[dict[str, dict[str, object]], dict[str, dict[str, object]]]:
+    body = _section_body(text, "workloads")
+    raw_rows = _markdown_table(
+        _heading_section(body, "At a glance"), WORKLOAD_AT_A_GLANCE_HEADER, "At a glance"
+    )
+    raw: dict[str, dict[str, object]] = {}
+    for row in raw_rows:
+        name = row[0]
+        if name in raw:
+            raise StructuralError(f"duplicate At a glance workload: {name}")
+        size_match = re.fullmatch(r"(\d+) \(([^()]*)\)", row[1].strip())
+        if not size_match:
+            raise StructuralError(f"At a glance largest size is malformed: {name}")
+        talma = _goal_number(row[2], f"At a glance {name} Talma median")
+        c0 = _goal_number(row[3], f"At a glance {name} C-O0 median")
+        c2 = _goal_number(row[4], f"At a glance {name} C-O2 gcc median")
+        clang = _goal_number(row[5], f"At a glance {name} C-O2 clang median")
+        rust = _goal_number(row[6], f"At a glance {name} Rust median")
+        for index, (label, value) in enumerate(
+            (("T/C-O0", talma / c0), ("T/C-O2 gcc", talma / c2),
+             ("T/C-O2 clang", talma / clang), ("T/Rust", talma / rust)),
+            start=7,
+        ):
+            _goal_ratio_matches(row[index], value, f"At a glance {name} {label}")
+        if "byte-equal" not in row[11]:
+            raise StructuralError(f"At a glance {name} output equality is malformed")
+        raw[name] = {
+            "size": int(size_match.group(1)),
+            "unit": size_match.group(2),
+            "talma": talma,
+            "c0": c0,
+            "gcc": c2,
+            "clang": clang,
+            "rust": rust,
+        }
+    safe_rows = _markdown_table(
+        _heading_section(body, "Safe at a glance"), SAFE_AT_A_GLANCE_HEADER, "Safe at a glance"
+    )
+    safe: dict[str, dict[str, object]] = {}
+    for row in safe_rows:
+        name = row[0]
+        if name in safe:
+            raise StructuralError(f"duplicate Safe at a glance workload: {name}")
+        if name not in raw:
+            raise StructuralError(f"Safe at a glance workload missing from raw glance: {name}")
+        st = _goal_number(row[2], f"Safe at a glance {name} Talma median")
+        sr = _goal_number(row[3], f"Safe at a glance {name} Safe Rust median")
+        gcc = _goal_number(row[4], f"Safe at a glance {name} gcc median")
+        clang = _goal_number(row[5], f"Safe at a glance {name} clang median")
+        rawt = float(raw[name]["talma"])
+        rawr = float(raw[name]["rust"])
+        for index, (label, value) in enumerate(
+            (("T/gcc", st / gcc), ("T/clang", st / clang),
+             ("T/Safe-Rust", st / sr), ("Safe Talma/raw Talma", st / rawt),
+             ("Safe Rust/raw Rust", sr / rawr)),
+            start=6,
+        ):
+            _goal_ratio_matches(row[index], value, f"Safe at a glance {name} {label}")
+        if "byte-equal" not in row[11]:
+            raise StructuralError(f"Safe at a glance {name} output equality is malformed")
+        safe[name] = {
+            "talma": st,
+            "rust": sr,
+            "gcc": gcc,
+            "clang": clang,
+        }
+    if set(raw) != set(WORKLOAD_SIZES) or set(safe) != set(WORKLOAD_SIZES):
+        raise StructuralError("At a glance workload rows are incomplete")
+    return raw, safe
+
+
+def validate_goal_outcomes_text(text: str) -> None:
+    raw, safe = _glance_medians(text)
+    goal_body = _heading_section(text, "Goal outcomes")
+    rows = _markdown_table(goal_body, GOAL_OUTCOMES_HEADER, "Goal outcomes")
+    workload_order = list(WORKLOAD_SIZES)
+    expected_targets: dict[str, tuple[str, str]] = {}
+    for index, name in enumerate(workload_order, start=1):
+        expected_targets[f"T-W{index}"] = ("raw", name)
+        expected_targets[f"S-W{index}"] = ("safe", name)
+    seen: set[str] = set()
+    for row in rows:
+        target, outcome, profile, workload_cell = row[:4]
+        if target not in expected_targets:
+            raise StructuralError(f"unexpected Goal outcomes target: {target}")
+        if target in seen:
+            raise StructuralError(f"duplicate Goal outcomes target: {target}")
+        seen.add(target)
+        expected_profile, name = expected_targets[target]
+        if profile != expected_profile:
+            raise StructuralError(f"Goal outcomes {target} profile mismatch: {profile}")
+        if outcome not in ("not met", "semi-met", "beat both"):
+            raise StructuralError(f"Goal outcomes {target} outcome is invalid or marked met: {outcome}")
+        expected_size = int(raw[name]["size"])
+        size_match = re.match(rf"^{re.escape(name)},\s*(\d+)(?:\s|$)", workload_cell.strip())
+        if not size_match or int(size_match.group(1)) != expected_size:
+            raise StructuralError(f"Goal outcomes {target} workload or size is malformed: {workload_cell}")
+        talma_cell = _goal_number(row[4], f"Goal outcomes {target} Talma median")
+        gcc_cell = _goal_number(row[5], f"Goal outcomes {target} C-O2 gcc median")
+        clang_cell = _goal_number(row[6], f"Goal outcomes {target} C-O2 clang median")
+        peer_match = re.fullmatch(
+            r"([0-9]+(?:\.[0-9]+)?) \((raw|safe) Rust\)", row[7].strip()
+        )
+        if not peer_match:
+            raise StructuralError(f"Goal outcomes {target} peer median is malformed: {row[7]}")
+        peer_cell = _goal_number(peer_match.group(1), f"Goal outcomes {target} peer median")
+        if expected_profile == "raw":
+            m = raw[name]
+            expected_peer = float(m["rust"])
+            expected_talma = float(m["talma"])
+            expected_gcc = float(m["gcc"])
+            expected_clang = float(m["clang"])
+            if peer_match.group(2) != "raw":
+                raise StructuralError(f"Goal outcomes {target} peer label must be raw Rust")
+            if row[11].strip() != "-":
+                raise StructuralError(f"Goal outcomes {target} raw safety tax must be '-'")
+        else:
+            m = safe[name]
+            r = raw[name]
+            expected_peer = float(m["rust"])
+            expected_talma = float(m["talma"])
+            expected_gcc = float(m["gcc"])
+            expected_clang = float(m["clang"])
+            if peer_match.group(2) != "safe":
+                raise StructuralError(f"Goal outcomes {target} peer label must be safe Rust")
+            expected_tax = (
+                f"Safe Talma/raw Talma {expected_talma / float(r['talma']):.2f}x; "
+                f"Safe Rust/raw Rust {expected_peer / float(r['rust']):.2f}x"
+            )
+            if row[11].strip() != expected_tax:
+                raise StructuralError(
+                    f"Goal outcomes {target} safety tax is inconsistent: "
+                    f"{row[11]} vs {expected_tax}"
+                )
+        _goal_close(talma_cell, expected_talma, f"Goal outcomes {target} Talma median")
+        _goal_close(gcc_cell, expected_gcc, f"Goal outcomes {target} C-O2 gcc median")
+        _goal_close(clang_cell, expected_clang, f"Goal outcomes {target} C-O2 clang median")
+        _goal_close(peer_cell, expected_peer, f"Goal outcomes {target} peer median")
+        _goal_ratio_matches(row[8], expected_talma / expected_gcc, f"Goal outcomes {target} T/C-O2 gcc")
+        _goal_ratio_matches(row[9], expected_talma / expected_clang, f"Goal outcomes {target} T/C-O2 clang")
+        _goal_ratio_matches(row[10], expected_talma / expected_peer, f"Goal outcomes {target} T/peer")
+        derived = _four_way_outcome(expected_talma, expected_gcc, expected_clang, expected_peer)
+        if outcome != derived:
+            raise StructuralError(
+                f"Goal outcomes {target} outcome {outcome!r} disagrees with derived {derived!r}"
+            )
+    if seen != set(expected_targets):
+        raise StructuralError(
+            f"Goal outcomes targets are incomplete: {sorted(set(expected_targets) - seen)}"
+        )
+
+
+def validate_parent_child_deltas(body: str) -> None:
+    rows = _markdown_table(
+        _heading_section(body, "Parent-versus-child"),
+        PARENT_CHILD_HEADER,
+        "Parent-versus-child",
+    )
+    expected = {
+        (name, str(size))
+        for name, sizes in WORKLOAD_SIZES.items()
+        for size in sizes
+    }
+    seen: set[tuple[str, str]] = set()
+    for row in rows:
+        key = (row[0], row[1])
+        if key not in expected:
+            raise StructuralError(f"unexpected Parent-versus-child row: {key}")
+        if key in seen:
+            raise StructuralError(f"duplicate Parent-versus-child row: {key}")
+        seen.add(key)
+        parent_value = _goal_number(row[2], f"Parent-versus-child {key} parent median")
+        child_value = _goal_number(row[3], f"Parent-versus-child {key} child median")
+        delta_match = re.fullmatch(r"[+-]?\d+\.\d+", row[4].strip())
+        if not delta_match:
+            raise StructuralError(f"Parent-versus-child {key} delta is malformed: {row[4]}")
+        delta = float(row[4])
+        expected_delta = child_value - parent_value
+        if not math.isclose(delta, expected_delta, rel_tol=0.0, abs_tol=1.1e-6):
+            raise StructuralError(f"Parent-versus-child {key} delta arithmetic mismatch")
+        relative_match = re.fullmatch(r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))%", row[5].strip())
+        if not relative_match:
+            raise StructuralError(f"Parent-versus-child {key} relative is malformed: {row[5]}")
+        relative = float(relative_match.group(1))
+        expected_relative = expected_delta / parent_value * 100.0 if parent_value else 0.0
+        if not math.isclose(relative, expected_relative, rel_tol=0.0, abs_tol=0.011):
+            raise StructuralError(f"Parent-versus-child {key} relative arithmetic mismatch")
+        parent_hash = row[6].strip().strip("`")
+        child_hash = row[7].strip().strip("`")
+        if not re.fullmatch(r"[0-9a-f]{64}", parent_hash) or not re.fullmatch(r"[0-9a-f]{64}", child_hash):
+            raise StructuralError(f"Parent-versus-child {key} output sha256 is malformed")
+        if parent_hash != child_hash:
+            raise StructuralError(f"Parent-versus-child {key} output sha256 mismatch")
+    if seen != expected:
+        raise StructuralError(
+            f"Parent-versus-child rows are incomplete: {sorted(expected - seen)[:3]}"
+        )
+
+
 def check_workload_schema_text(text: str) -> None:
     body = _section_body(text, "workloads")
     condition_rows = _markdown_table(
@@ -790,6 +1017,53 @@ def check_workload_schema_text(text: str) -> None:
     ):
         if name not in conditions or not conditions[name].strip():
             raise StructuralError(f"workload record missing clang schema condition: {name}")
+
+    if "parent seed" in conditions:
+        binary_rows = _markdown_table(
+            _heading_section(body, "Binary sizes"),
+            WORKLOAD_BINARY_SIZES_HEADER,
+            "Binary sizes",
+        )
+        seen_binary: set[str] = set()
+        for row in binary_rows:
+            name = row[0]
+            if name not in WORKLOAD_SIZES:
+                raise StructuralError(f"unexpected Binary sizes workload: {name}")
+            if name in seen_binary:
+                raise StructuralError(f"duplicate Binary sizes workload: {name}")
+            seen_binary.add(name)
+            raw_parent, raw_child, raw_delta, safe_parent, safe_child, safe_delta = row[1:]
+            for label, value in (
+                ("raw parent bytes", raw_parent),
+                ("raw child bytes", raw_child),
+                ("safe parent bytes", safe_parent),
+                ("safe child bytes", safe_child),
+            ):
+                if not re.fullmatch(r"\d+", value):
+                    raise StructuralError(
+                        f"Binary sizes {name} {label} is not a nonnegative integer: {value}"
+                    )
+            for label, value in (
+                ("raw delta bytes", raw_delta),
+                ("safe delta bytes", safe_delta),
+            ):
+                if not re.fullmatch(r"[+-]?\d+", value):
+                    raise StructuralError(
+                        f"Binary sizes {name} {label} is not an integer: {value}"
+                    )
+            if int(raw_delta) != int(raw_child) - int(raw_parent):
+                raise StructuralError(
+                    f"Binary sizes {name} raw delta arithmetic mismatch"
+                )
+            if int(safe_delta) != int(safe_child) - int(safe_parent):
+                raise StructuralError(
+                    f"Binary sizes {name} safe delta arithmetic mismatch"
+                )
+        if seen_binary != set(WORKLOAD_SIZES):
+            raise StructuralError(
+                "Binary sizes workload rows are incomplete: "
+                f"{sorted(set(WORKLOAD_SIZES) - seen_binary)}"
+            )
 
     glance = _markdown_table(
         _heading_section(body, "At a glance"), WORKLOAD_AT_A_GLANCE_HEADER, "At a glance"
@@ -972,6 +1246,8 @@ def check_workload_schema_text(text: str) -> None:
                 raise StructuralError(
                     f"safe recognizer fires count {row[0]}/{column} is not a nonnegative integer: {value}"
                 )
+    validate_goal_outcomes_text(text)
+    validate_parent_child_deltas(body)
 
 
 def check_ci_text(text: str) -> None:
@@ -1236,6 +1512,18 @@ def check_workload_schema_arms() -> int:
     safe_rec_cells = ledger_cells(safe_rec_line)
     safe_rec_cells[1] = "-1"
     malformed_safe_rec = "| " + " | ".join(safe_rec_cells) + " |"
+    binary_section = _heading_section(body, "Binary sizes").splitlines()
+    binary_header = next(
+        index for index, line in enumerate(binary_section)
+        if ledger_cells(line) == WORKLOAD_BINARY_SIZES_HEADER
+    )
+    binary_row = binary_section[binary_header + 2]
+    binary_cells = ledger_cells(binary_row)
+    binary_cells[3] = str(int(binary_cells[3]) + 1)
+    malformed_binary_delta = "| " + " | ".join(binary_cells) + " |"
+    binary_cells = ledger_cells(binary_row)
+    binary_cells[1] = "bad"
+    malformed_binary_value = "| " + " | ".join(binary_cells) + " |"
 
     faults = 0
     cases = [
@@ -1293,9 +1581,140 @@ def check_workload_schema_arms() -> int:
             "malformed safe recognizer row",
             _replace_workload_text(text, safe_rec_line, malformed_safe_rec, "safe recognizer"),
         ),
+        (
+            "malformed binary size delta",
+            _replace_workload_text(text, binary_row, malformed_binary_delta, "binary delta"),
+        ),
+        (
+            "malformed binary size value",
+            _replace_workload_text(text, binary_row, malformed_binary_value, "binary value"),
+        ),
+        (
+            "missing binary size row",
+            _replace_workload_text(text, binary_row + "\n", "", "binary row"),
+        ),
     ]
     for label, candidate in cases:
         faults += expect_fault(label, check_workload_schema_text, candidate)
+    return faults
+
+
+def _mutate_section_table_line(text: str, heading: str, matcher, mutate) -> str:
+    lines = text.splitlines()
+    marker = f"## {heading}"
+    matches = [index for index, line in enumerate(lines) if line == marker]
+    if len(matches) != 1:
+        raise StructuralError(f"could not construct schema mutation: heading {heading}")
+    start = matches[0] + 1
+    end = len(lines)
+    for index in range(start, len(lines)):
+        if lines[index].startswith("## "):
+            end = index
+            break
+    for index in range(start, end):
+        if not lines[index].startswith("|"):
+            continue
+        cells = ledger_cells(lines[index])
+        if matcher(cells):
+            new_cells = mutate(list(cells))
+            lines[index] = "| " + " | ".join(new_cells) + " |"
+            return "\n".join(lines) + "\n"
+    raise StructuralError(f"could not construct schema mutation in {heading}")
+
+
+def check_goal_outcome_schema_arms() -> int:
+    text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    validate_goal_outcomes_text(text)
+    positive()
+
+    raw_mut = _mutate_section_table_line(
+        text, "At a glance",
+        lambda cells: cells and cells[0] == "sort_map",
+        lambda cells: (
+            cells.__setitem__(2, "0.100000"),
+            cells.__setitem__(7, f"{0.100000 / float(cells[3]):.2f}x"),
+            cells.__setitem__(8, f"{0.100000 / float(cells[4]):.2f}x"),
+            cells.__setitem__(9, f"{0.100000 / float(cells[5]):.2f}x"),
+            cells.__setitem__(10, f"{0.100000 / float(cells[6]):.2f}x"),
+            cells,
+        )[-1],
+    )
+    safe_med = next(float(cell) for cell in ledger_cells(
+        next(line for line in _heading_section(_section_body(raw_mut, "workloads"), "Safe at a glance").splitlines()
+             if line.startswith("| sort_map |"))
+    )[2:3])
+    safe_ratio_mut = _mutate_section_table_line(
+        raw_mut, "Safe at a glance",
+        lambda cells: cells and cells[0] == "sort_map",
+        lambda cells: (
+            cells.__setitem__(9, f"{safe_med / 0.100000:.2f}x"),
+            cells,
+        )[-1],
+    )
+    stale_tw5 = _mutate_section_table_line(
+        safe_ratio_mut, "Goal outcomes",
+        lambda cells: cells and cells[0] == "T-W5",
+        lambda cells: (
+            cells.__setitem__(4, "0.100000"),
+            cells.__setitem__(8, f"{0.100000 / float(cells[5]):.2f}x"),
+            cells.__setitem__(9, f"{0.100000 / float(cells[6]):.2f}x"),
+            cells.__setitem__(10, f"{0.100000 / float(cells[7].split()[0]):.2f}x"),
+            cells,
+        )[-1],
+    )
+    wrong_safe = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W2",
+        lambda cells: (cells.__setitem__(1, "beat both"), cells)[-1],
+    )
+    wrong_median = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "T-W1",
+        lambda cells: (cells.__setitem__(4, f"{float(cells[4]) + 0.001:.6f}"), cells)[-1],
+    )
+    wrong_ratio = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "T-W1",
+        lambda cells: (cells.__setitem__(8, "9.99x"), cells)[-1],
+    )
+    wrong_tax = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W1",
+        lambda cells: (cells.__setitem__(11, "Safe Talma/raw Talma 1.00x; Safe Rust/raw Rust 1.00x"), cells)[-1],
+    )
+    lines = text.splitlines()
+    target_line = next(line for line in lines if line.startswith("| T-W2 |"))
+    missing_target = text.replace(target_line + "\n", "", 1)
+    duplicate_target = text.replace(target_line + "\n", target_line + "\n" + target_line + "\n", 1)
+    if missing_target == text or duplicate_target == text:
+        raise StructuralError("could not construct Goal outcomes target mutation")
+    body = _section_body(text, "workloads")
+    delta_row = next(
+        line for line in _heading_section(body, "Parent-versus-child").splitlines()
+        if line.startswith("| literal_search | 16000000 |")
+    )
+    delta_cells = ledger_cells(delta_row)
+    delta_cells[4] = f"{float(delta_cells[4]) + 1.0:.6f}"
+    bad_delta_line = "| " + " | ".join(delta_cells) + " |"
+    bad_delta_body = body.replace(delta_row, bad_delta_line, 1)
+    if bad_delta_body == body:
+        raise StructuralError("could not construct Parent-versus-child delta mutation")
+    faults = 0
+    for label, candidate in (
+        ("stale T-W5 label against beat-both medians", stale_tw5),
+        ("wrong safe label", wrong_safe),
+        ("Goal outcomes median mismatch", wrong_median),
+        ("Goal outcomes ratio mismatch", wrong_ratio),
+        ("Goal outcomes safety tax mismatch", wrong_tax),
+        ("missing Goal outcomes target", missing_target),
+        ("duplicate Goal outcomes target", duplicate_target),
+    ):
+        faults += expect_fault(label, validate_goal_outcomes_text, candidate)
+    faults += expect_fault(
+        "Parent-versus-child delta arithmetic",
+        validate_parent_child_deltas,
+        bad_delta_body,
+    )
     return faults
 
 
@@ -1534,13 +1953,14 @@ def main() -> int:
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
     bad_outcome = SCRATCH / "benchmark-outcome.bad.md"
     bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W4 | beat both |", "| T-W4 | met |", 1), encoding="utf-8")
-    faults += expect_fault("benchmark met outcome", check_benchmark_text, bad_outcome.read_text(encoding="utf-8"))
+    faults += expect_fault("benchmark met outcome", validate_goal_outcomes_text, bad_outcome.read_text(encoding="utf-8"))
     bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
     bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | not met |", "| T-W2 | semi-met |", 1), encoding="utf-8")
-    faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome_tw3.read_text(encoding="utf-8"))
+    faults += expect_fault("benchmark T-W2 outcome", validate_goal_outcomes_text, bad_outcome_tw3.read_text(encoding="utf-8"))
     bad_outcome_safe = SCRATCH / "benchmark-outcome-safe.bad.md"
     bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | not met |", "| S-W2 | met |", 1), encoding="utf-8")
-    faults += expect_fault("benchmark safe met outcome", check_benchmark_text, bad_outcome_safe.read_text(encoding="utf-8"))
+    faults += expect_fault("benchmark safe met outcome", validate_goal_outcomes_text, bad_outcome_safe.read_text(encoding="utf-8"))
+    faults += check_goal_outcome_schema_arms()
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
     faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))
