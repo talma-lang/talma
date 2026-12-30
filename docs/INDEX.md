@@ -27,6 +27,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 - `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
 - `docs/PROFILE_ADT_UNBOX.md`: ADT unboxing scratch follow-up, F080 baseline compiler segfault, and real-code firing measurement.
 - `docs/PROFILE_SCALING_CREEP.md`: single-file scaling-creep Callgrind profile at M=500 and M=1000; one dominant `fnFind`/`fnFindGo` lookup mechanism with `sliceEq`/`memcmp` callees (56.88% inclusive, 4.497x), at most two dominant lookup sites above the inclusive 5% line, later fix tier per dominant site eligible for architect dispatch; owner: next compiler lookup fix tier or architect dispatch; trigger: architect dispatch of a fix tier for the dominant site or a named need where single-file scaling blocks a target.
+- `docs/PEER_FAIRNESS_REVIEW.md`: C-O2 and Rust peer fairness audit for all five workloads, with per-peer verdicts, file:line differences, four Rust peer rewrites, old/new peer hashes, and the fresh quiet-host record.
 - `docs/FINDINGS.md`: restored register and current carried-state summary.
 - `benchmarks/workloads/README.md`: workload inputs and peer definitions.
 - `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.

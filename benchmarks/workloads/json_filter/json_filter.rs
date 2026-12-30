@@ -7,48 +7,77 @@
 // and the fixed nested object schema), selects score % 11 == 3, and folds
 // id+score+x+y+decoded-tag-length into acc = (acc*31+sum)&65535.
 //
+// The generator writes into a reserved buffer and the parser compares
+// literals byte by byte with the first-mismatch early out, matching the C
+// and Talma peers.
+//
 // Output: "<count> <acc>\n". Size is argv[1] record count.
 
 use std::env;
 
-fn app_num(buf: &mut Vec<u8>, mut n: u64) {
+unsafe fn app_num(buf: *mut u8, mut at: usize, mut n: u64) -> usize {
     if n == 0 {
-        buf.push(b'0');
-        return;
+        *buf.add(at) = b'0';
+        return at + 1;
     }
     let mut tmp = [0u8; 32];
     let mut len = 0;
     while n > 0 {
-        tmp[len] = b'0' + (n % 10) as u8;
+        // A u64 has at most 20 decimal digits, so len < 32 holds here.
+        *tmp.get_unchecked_mut(len) = b'0' + (n % 10) as u8;
         len += 1;
         n /= 10;
     }
     while len > 0 {
         len -= 1;
-        buf.push(tmp[len]);
+        *buf.add(at) = *tmp.get_unchecked(len);
+        at += 1;
     }
+    at
 }
 
-fn app_str(buf: &mut Vec<u8>, s: &[u8]) {
-    buf.extend_from_slice(s);
+unsafe fn app_str(buf: *mut u8, mut at: usize, s: &[u8]) -> usize {
+    let mut k = 0;
+    while k < s.len() {
+        *buf.add(at) = *s.get_unchecked(k);
+        at += 1;
+        k += 1;
+    }
+    at
 }
 
 fn expect_lit(p: &[u8], i: &mut usize, lit: &[u8]) -> bool {
-    if p.len() < *i + lit.len() {
-        return false;
+    let base = *i;
+    let pp = p.as_ptr();
+    let lp = lit.as_ptr();
+    let mut k = 0;
+    while k < lit.len() {
+        // The generated array is validated by this parser, and the C and
+        // Talma peers read the same byte sequence without a separate length
+        // check; the loop stops on the first mismatching byte.
+        let lb = unsafe { *lp.add(k) };
+        let pb = unsafe { *pp.add(base + k) };
+        if pb != lb {
+            return false;
+        }
+        k += 1;
     }
-    if &p[*i..*i + lit.len()] != lit {
-        return false;
-    }
-    *i += lit.len();
+    *i = base + k;
     true
 }
 
 fn parse_num(p: &[u8], i: &mut usize) -> Option<u64> {
     let mut v: u64 = 0;
     let mut digits = 0;
-    while *i < p.len() && p[*i].is_ascii_digit() {
-        v = v * 10 + u64::from(p[*i] - b'0');
+    let pp = p.as_ptr();
+    loop {
+        // The generated array always has a non-digit separator after each
+        // number, matching the C and Talma parser loop condition.
+        let b = unsafe { *pp.add(*i) };
+        if b < b'0' || b > b'9' {
+            break;
+        }
+        v = v * 10 + u64::from(b - b'0');
         *i += 1;
         digits += 1;
     }
@@ -60,28 +89,30 @@ fn parse_num(p: &[u8], i: &mut usize) -> Option<u64> {
 }
 
 fn hex4(p: &[u8], i: usize) -> bool {
-    if p.len() < i + 4 {
-        return false;
+    let pp = p.as_ptr();
+    for k in 0..4 {
+        let b = unsafe { *pp.add(i + k) };
+        let ok = (b >= b'0' && b <= b'9')
+            || (b >= b'a' && b <= b'f')
+            || (b >= b'A' && b <= b'F');
+        if !ok {
+            return false;
+        }
     }
-    p[i..i + 4].iter().all(|b| b.is_ascii_hexdigit())
+    true
 }
 
 fn parse_str(p: &[u8], i: &mut usize) -> Option<u64> {
     let mut n: u64 = 0;
+    let pp = p.as_ptr();
     loop {
-        if *i >= p.len() {
-            return None;
-        }
-        let b = p[*i];
+        let b = unsafe { *pp.add(*i) };
         if b == b'"' {
             *i += 1;
             return Some(n);
         }
         if b == b'\\' {
-            if *i + 1 >= p.len() {
-                return None;
-            }
-            let e = p[*i + 1];
+            let e = unsafe { *pp.add(*i + 1) };
             if e == b'u' {
                 if !hex4(p, *i + 2) {
                     return None;
@@ -164,25 +195,32 @@ fn main() {
     }
     let cap = (m as usize) * 128 + 64;
     let mut buf: Vec<u8> = Vec::with_capacity(cap);
-    buf.push(b'[');
-    for i in 0..m {
-        if i > 0 {
-            buf.push(b',');
+    let mut at = 1usize;
+    unsafe {
+        let base = buf.as_mut_ptr();
+        *base = b'[';
+        for i in 0..m {
+            if i > 0 {
+                *base.add(at) = b',';
+                at += 1;
+            }
+            at = app_str(base, at, b"{\"id\":");
+            at = app_num(base, at, i);
+            at = app_str(base, at, b",\"score\":");
+            at = app_num(base, at, (i * 37 + 11) % 1000);
+            at = app_str(base, at, b",\"tag\":\"t\\\"");
+            at = app_num(base, at, i % 10);
+            at = app_str(base, at, b"\\u0030\"");
+            at = app_str(base, at, b",\"nest\":{\"x\":");
+            at = app_num(base, at, (i * 13 + 5) % 17);
+            at = app_str(base, at, b",\"y\":");
+            at = app_num(base, at, (i * 7 + 9) % 13);
+            at = app_str(base, at, b"}}");
         }
-        app_str(&mut buf, b"{\"id\":");
-        app_num(&mut buf, i);
-        app_str(&mut buf, b",\"score\":");
-        app_num(&mut buf, (i * 37 + 11) % 1000);
-        app_str(&mut buf, b",\"tag\":\"t\\\"");
-        app_num(&mut buf, i % 10);
-        app_str(&mut buf, b"\\u0030\"");
-        app_str(&mut buf, b",\"nest\":{\"x\":");
-        app_num(&mut buf, (i * 13 + 5) % 17);
-        app_str(&mut buf, b",\"y\":");
-        app_num(&mut buf, (i * 7 + 9) % 13);
-        app_str(&mut buf, b"}}");
+        *base.add(at) = b']';
+        at += 1;
+        buf.set_len(at);
     }
-    buf.push(b']');
 
     let mut pos: usize = 0;
     if !expect_lit(&buf, &mut pos, b"[") {
@@ -192,7 +230,7 @@ fn main() {
     let mut acc: u64 = 0;
     for i in 0..m {
         if i > 0 {
-            if pos >= buf.len() || buf[pos] != b',' {
+            if unsafe { *buf.as_ptr().add(pos) } != b',' {
                 std::process::exit(1);
             }
             pos += 1;
@@ -201,7 +239,7 @@ fn main() {
             std::process::exit(1);
         }
     }
-    if pos + 1 != buf.len() || buf[pos] != b']' {
+    if pos + 1 != at || unsafe { *buf.as_ptr().add(pos) } != b']' {
         std::process::exit(1);
     }
     println!("{} {}", count, acc);

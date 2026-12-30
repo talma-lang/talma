@@ -586,11 +586,11 @@ def check_benchmark_text(text: str) -> None:
     ):
         raise StructuralError("benchmark result row is missing")
     expected_outcomes = {
-        "T-W1": "semi-met",
+        "T-W1": "not met",
         "T-W2": "semi-met",
         "T-W3": "semi-met",
         "T-W4": "beat both",
-        "T-W5": "beat both",
+        "T-W5": "semi-met",
     }
     for target, outcome in expected_outcomes.items():
         if not any(re.match(rf"^\|\s*{target}\s*\|\s*{outcome}\s*\|", row) for row in rows):
