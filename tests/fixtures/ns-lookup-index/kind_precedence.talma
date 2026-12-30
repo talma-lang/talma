@@ -1,0 +1,24 @@
+; Kind-precedence fixture: the allowed same-name type/variant declaration
+; (data Foo (Foo (x i64))) puts a kind-2 data type and a kind-3 variant in
+; one equal-name block. A type annotation selects the kind-2 entry through
+; mlNsFindType, the match pattern selects the non-type kind-3 entry through
+; mlNsFindValue, and (export takeFoo) exercises the mlNsFindType fallback
+; to mlNsFind for a name with no kind-2 entry.
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(export Foo takeFoo)
+(bytes msg "ns-kind ok\n")
+(data Foo (Foo (x i64)))
+(data Bar (MkBar (y i64)))
+(defn takeFoo ((v Foo)) i64 (match v ((Foo x) x) (_ 0)))
+(defn takeBar ((v Bar)) i64 (match v ((MkBar y) y) (_ 0)))
+(defn main () i32
+  (let f (foo 40)
+  (let b (mkBar 2)
+    (if (iand (icmpEq (takeFoo f) 40)
+          (iand (icmpEq (fooX f) 40)
+            (iand (icmpEq (takeBar b) 2)
+              (icmpEq (tagFoo) 0))))
+        (let _ (write 1 (addrOf msg) 11) (exit 0))
+        (exit 1)))))

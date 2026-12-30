@@ -152,7 +152,22 @@ current compiler and runs these sections:
   in scratch copies; duplicate defn/extern/empty-extern stdin rejection parity;
   and three fire-on-fault compiler mutants for inverted comparator order,
   binary-search bound/equality, and empty-name/duplicate handling; fixtures
-  under `tests/fixtures/lookup-index/`).
+  under `tests/fixtures/lookup-index/`), and `ns-lookup-index` (loader module
+  namespace sorted-name index: positive multi-module fixture with more than 16
+  local namespace entries in the root, shared prefixes, equal-length names with
+  last-byte differences, one-character and long names, locals collected before
+  imports and exports, and imported defns, bytes, data types, variants,
+  constructors, tag and accessor helpers; exact expected stdout, parent/child
+  CLIF and stdout parity, compiled-binary Valgrind and bounded compiler
+  memcheck; kind-precedence fixture with the same-name type/variant
+  `(data Foo (Foo (x i64)))` exercising kind-2 type selection, non-type variant
+  selection, and export fallback with parent/child CLIF and output parity;
+  file-mode duplicate local name, duplicate export name, and import name
+  collision rejection with identical parent/child rc and stderr and no stdout;
+  and five fire-on-fault compiler mutants for comparator order, lower-bound
+  off-by-one, inverted kind predicate, wrong fallback, and skipped namespace
+  insertion index synchronization; fixtures under
+  `tests/fixtures/ns-lookup-index/`).
   Fixtures
   live under `tests/fixtures/<suite>/`; the platform
   fixtures shared with the platform gate remain under

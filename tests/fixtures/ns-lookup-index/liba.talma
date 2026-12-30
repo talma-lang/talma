@@ -1,0 +1,13 @@
+; Imported sibling library for the namespace sorted-index fixture: exports
+; defns, a byte string, and a data type whose unit exports its variant,
+; constructor, tag, and accessor helpers.
+(export alpha ab ac ad alphaLong libShared libByte LibData)
+(extern "malloc" ((size i64)) ptr)
+(bytes libByte "L")
+(data LibData (LibVar (lv i64)))
+(defn alpha () i64 20)
+(defn ab () i64 21)
+(defn ac () i64 22)
+(defn ad () i64 23)
+(defn alphaLong () i64 24)
+(defn libShared () i64 25)

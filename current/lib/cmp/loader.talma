@@ -24,14 +24,18 @@
   (mlZero (malloc (imul n 8)) 0 n))
 
 
-; Module record (15 x i64 words, offsets in bytes):
+; Module record (16 x i64 words, offsets in bytes):
 ; 0 idP, 8 idL, 16 encP, 24 encL, 32 forms, 40 imports, 48 exports,
 ; 56 namespace, 64 exportMap, 72 localAll, 80 externNames,
-; 88 importForms, 96 isRoot, 104 pathP, 112 pathL.
-; Each module owns one fresh localAll list state cell and backing block at
-; mod + 72 (listNew 4); the list is not shared or copied between modules.
+; 88 importForms, 96 isRoot, 104 pathP, 112 pathL, 120 nsIdx.
+; mod + 56 holds namespace entries in insertion order; mod + 120 holds one
+; fresh list state cell (listNew 4) of integer positions into that list
+; sorted ascending by entry name (unsigned bytes, shorter prefix first, ties
+; in original insertion order). Each module owns one fresh localAll list state
+; cell and backing block at mod + 72 (listNew 4); no list handle is shared or
+; copied between modules.
 (defn mlModNew ((idP i64) (idL i64) (encP i64) (encL i64) (forms i64) (isRoot i64)) i64
-  (let m (mlAlloc 15)
+  (let m (mlAlloc 16)
     (let _ (storeI64 idP m)
       (let _ (storeI64 idL (iadd m 8))
         (let _ (storeI64 encP (iadd m 16))
@@ -45,7 +49,8 @@
                         (let _ (storeI64 (listNew 4) (iadd m 80))
                           (let _ (storeI64 (listNew 4) (iadd m 88))
                             (let _ (storeI64 isRoot (iadd m 96))
-                              m)))))))))))))))
+                              (let _ (storeI64 (listNew 4) (iadd m 120))
+                                m))))))))))))))))
 
 
 ; Context record (13 x i64 words):
@@ -711,8 +716,130 @@
 
 ; --- Namespace construction and export maps ---
 
+; --- Namespace sorted name index ---
+; Namespace entries stay in insertion order at mod + 56. mod + 120 nsIdx is a
+; list of integer positions into that list sorted ascending by entry name
+; (unsigned byte compare, shorter prefix first, equal-name ties in original
+; insertion order). Namespace entries are immutable after creation, so stored
+; positions and names stay valid. Lookup is a lower-bound binary search over
+; nsIdx plus a scan of the contiguous equal-name block: O(log n) comparisons
+; per lookup plus the block size (1-2 for allowed duplicates), allocates
+; nothing, and never mutates the namespace or index. Insertion adds O(log n)
+; name comparisons plus an O(n) position shift once per entry (O(n log n)
+; comparisons and O(n^2) shifts per module). The nsIdx state cell and final
+; backing block are freed per module in mlFreeModuleAllocRecordsGo; listGrow
+; frees each superseded idx backing block on growth.
+
+(defn mlNameCmp ((ap i64) (al i64) (bp i64) (bl i64)) i64
+  (if (icmpEq al 0)
+      (if (icmpEq bl 0) 0 (isub 0 1))
+      (if (icmpEq bl 0)
+          1
+          (let n (if (icmpLt al bl) al bl)
+            (mlNameCmpGo ap al bp bl 0 n)))))
+
+
+(defn mlNameCmpGo ((ap i64) (al i64) (bp i64) (bl i64) (i i64) (n i64)) i64
+  (if (icmpEq i n)
+      (if (icmpEq al bl) 0 (if (icmpLt al bl) (isub 0 1) 1))
+      (let ca (iand (loadI8 (iadd ap i)) 255)
+        (let cb (iand (loadI8 (iadd bp i)) 255)
+          (if (icmpEq ca cb)
+              (mlNameCmpGo ap al bp bl (iadd i 1) n)
+              (if (icmpLt ca cb)
+                  (isub 0 1)
+                  1))))))
+
+
+; Upper-bound position in idx: after every existing key <= (np,nl). The
+; last-key check handles append-mostly inputs with one comparison.
+(defn mlIdxUpperBound ((entries i64) (idx i64) (np i64) (nl i64)) i64
+  (let n (listLen idx)
+    (if (icmpEq n 0)
+        0
+        (let pos (listGet idx (isub n 1))
+          (let e (listGet entries pos)
+            (if (icmpLe (mlNameCmp (loadI64 e) (loadI64 (iadd e 8)) np nl) 0)
+                n
+                (mlIdxUpperBoundGo entries idx np nl 0 (isub n 1))))))))
+
+
+(defn mlIdxUpperBoundGo ((entries i64) (idx i64) (np i64) (nl i64)
+                           (lo i64) (hi i64)) i64
+  (if (icmpGe lo hi)
+      lo
+      (let mid (idiv (iadd lo hi) 2)
+        (let pos (listGet idx mid)
+          (let e (listGet entries pos)
+            (let c (mlNameCmp (loadI64 e) (loadI64 (iadd e 8)) np nl)
+              (if (icmpLe c 0)
+                  (mlIdxUpperBoundGo entries idx np nl (iadd mid 1) hi)
+                  (mlIdxUpperBoundGo entries idx np nl lo mid))))))))
+
+
+; Lower-bound binary search in idx: returns the first position whose entry name
+; equals (np,nl), or -1 when absent. The found flag records whether any equal
+; comparison occurred, so the terminal position needs no extra comparison.
+(defn mlIdxLowerBound ((entries i64) (idx i64) (np i64) (nl i64)) i64
+  (mlIdxLowerBoundGo entries idx np nl 0 (listLen idx) 0))
+
+
+(defn mlIdxLowerBoundGo ((entries i64) (idx i64) (np i64) (nl i64)
+                           (lo i64) (hi i64) (found i64)) i64
+  (if (icmpGe lo hi)
+      (if (icmpEq found 1) lo (isub 0 1))
+      (let mid (idiv (iadd lo hi) 2)
+        (let pos (listGet idx mid)
+          (let e (listGet entries pos)
+            (let c (mlNameCmp (loadI64 e) (loadI64 (iadd e 8)) np nl)
+              (if (icmpLt c 0)
+                  (mlIdxLowerBoundGo entries idx np nl (iadd mid 1) hi found)
+                  (if (icmpEq c 0)
+                      (mlIdxLowerBoundGo entries idx np nl lo mid 1)
+                      (mlIdxLowerBoundGo entries idx np nl lo mid found)))))))))
+
+
+; Shift idx entries [insertAt, i] right by one slot in backing base.
+(defn mlIdxShiftGo ((insertAt i64) (i i64) (base i64)) i64
+  (if (icmpLt i insertAt)
+      0
+      (let v (loadI64 (iadd base (imul i 8)))
+        (let _ (storeI64 v (iadd base (imul (iadd i 1) 8)))
+          (mlIdxShiftGo insertAt (isub i 1) base)))))
+
+
+; Append entry to entries and insert its new position into idx at the
+; upper-bound position (after existing equal keys). idx grows through
+; listPush (which calls listGrow and frees the superseded backing), then an
+; explicit shift moves [at, n) right by one slot. Returns entries.
+(defn mlIdxAdd ((entries i64) (idx i64) (entry i64)) i64
+  (let pos (listLen entries)
+    (let at (mlIdxUpperBound entries idx (loadI64 entry) (loadI64 (iadd entry 8)))
+      (let _ (listPush entries entry)
+        (let n (listLen idx)
+          (let _ (listPush idx pos)
+            (let _ (mlIdxShiftGo at (isub n 1) (listData idx))
+              (let _ (storeI64 pos (iadd (listData idx) (imul at 8)))
+                entries))))))))
+
+
+; Append one namespace entry to mod + 56 and keep mod + 120 nsIdx in sync.
+; Every namespace insertion site goes through this helper.
+(defn mlNsPush ((mod i64) (entry i64)) i64
+  (let _ (mlIdxAdd (loadI64 (iadd mod 56)) (loadI64 (iadd mod 120)) entry)
+    entry))
+
+
+; Lower-bound binary search over nsIdx; returns the first equal-name entry in
+; original insertion order, or 0. Allocates nothing and never mutates the
+; namespace or index.
 (defn mlNsFind ((mod i64) (p i64) (l i64)) i64
-  (mlNsFindList (loadI64 (iadd mod 56)) p l 0 (listLen (loadI64 (iadd mod 56)))))
+  (let entries (loadI64 (iadd mod 56))
+    (let idx (loadI64 (iadd mod 120))
+      (let lo (mlIdxLowerBound entries idx p l)
+        (if (icmpLt lo 0)
+            0
+            (listGet entries (listGet idx lo)))))))
 
 
 (defn mlNsFindList ((ns i64) (p i64) (l i64) (i i64) (n i64)) i64
@@ -724,32 +851,55 @@
             (mlNsFindList ns p l (iadd i 1) n)))))
 
 
-(defn mlNsFindKindMatch ((ns i64) (p i64) (l i64) (wantType i64)
-                           (i i64) (n i64)) i64
-  (if (icmpEq i n)
+; True when entry kind class matches wantType: 1 selects the data type kind
+; 2, and 0 selects every non-type kind (defn 0, bytes 1, variant 3, ctor 4,
+; tag 5, accessor 6).
+(defn mlNsKindMatches ((e i64) (wantType i64)) i64
+  (if (icmpEq wantType 1)
+      (icmpEq (loadI64 (iadd e 48)) 2)
+      (icmpNe (loadI64 (iadd e 48)) 2)))
+
+
+; Lower-bound search over nsIdx, then scan the contiguous equal-name block in
+; original insertion order. wantType == 1 returns the first entry with kind ==
+; 2 (data type); wantType == 0 returns the first entry with kind != 2 (defn
+; 0, bytes 1, variant 3, ctor 4, tag 5, accessor 6). Returns 0 when the
+; equal-name block has no entry of the requested class.
+(defn mlNsFindKindMatch ((mod i64) (p i64) (l i64) (wantType i64)) i64
+  (let entries (loadI64 (iadd mod 56))
+    (let idx (loadI64 (iadd mod 120))
+      (let lo (mlIdxLowerBoundGo entries idx p l 0 (listLen idx) 0)
+        (if (icmpLt lo 0)
+            0
+            (let e (listGet entries (listGet idx lo))
+              (if (icmpEq (mlNsKindMatches e wantType) 1)
+                  e
+                  (mlNsKindScan entries idx p l wantType (iadd lo 1)
+                    (listLen idx)))))))))
+
+
+; Scan the remainder of an equal-name block after the first entry at the
+; lower-bound position did not match the requested kind class.
+(defn mlNsKindScan ((entries i64) (idx i64) (p i64) (l i64)
+                      (wantType i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
       0
-      (let e (listGet ns i)
-        (if (sliceEq p l (loadI64 e) (loadI64 (iadd e 8)))
-            (if (icmpEq wantType 1)
-                (if (icmpEq (loadI64 (iadd e 48)) 2)
-                    e
-                    (mlNsFindKindMatch ns p l wantType (iadd i 1) n))
-                (if (icmpNe (loadI64 (iadd e 48)) 2)
-                    e
-                    (mlNsFindKindMatch ns p l wantType (iadd i 1) n)))
-            (mlNsFindKindMatch ns p l wantType (iadd i 1) n)))))
+      (let e (listGet entries (listGet idx i))
+        (if (icmpEq (sliceEq p l (loadI64 e) (loadI64 (iadd e 8))) 1)
+            (if (icmpEq (mlNsKindMatches e wantType) 1)
+                e
+                (mlNsKindScan entries idx p l wantType (iadd i 1) n))
+            0))))
 
 
 (defn mlNsFindType ((mod i64) (p i64) (l i64)) i64
-  (let ns (loadI64 (iadd mod 56))
-    (let e (mlNsFindKindMatch ns p l 1 0 (listLen ns))
-      (if (icmpEq e 0) (mlNsFind mod p l) e))))
+  (let e (mlNsFindKindMatch mod p l 1)
+    (if (icmpEq e 0) (mlNsFind mod p l) e)))
 
 
 (defn mlNsFindValue ((mod i64) (p i64) (l i64)) i64
-  (let ns (loadI64 (iadd mod 56))
-    (let e (mlNsFindKindMatch ns p l 0 0 (listLen ns))
-      (if (icmpEq e 0) (mlNsFind mod p l) e))))
+  (let e (mlNsFindKindMatch mod p l 0)
+    (if (icmpEq e 0) (mlNsFind mod p l) e)))
 
 
 (defn mlNsCountNameList ((ns i64) (p i64) (l i64) (i i64) (n i64)) i64
@@ -820,7 +970,7 @@
 ; rewriting. Cleanup may free the pair cells and the final list backing block
 ; and state cell only after mlValidateRootMain completes.
 (defn mlPushLocalThen ((mod i64) (entry i64) (line i64) (col i64)) i64
-  (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) entry) (iadd mod 56))
+  (let _ (mlNsPush mod entry)
     (let op (loadI64 entry)
       (let ol (loadI64 (iadd entry 8))
         (let _ (storeI64 (listPush (loadI64 (iadd mod 72)) (mlPair op ol)) (iadd mod 72))
@@ -1039,12 +1189,10 @@
           (let ol (loadI64 (iadd e 8))
             (if (icmpNe (mlNsFind mod op ol) 0)
                 (if (icmpEq (mlDupAllow mod e (mlNsFind mod op ol)) 1)
-                    (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) (mlEntryCopy e))
-                                     (iadd mod 56))
+                    (let _ (mlNsPush mod (mlEntryCopy e))
                       (mlMergeEntryList mod entries (iadd i 1) n iform))
                     (mlDie (sLine iform) (sCol iform) (addrOf mlErrCollision) op ol))
-                (let _ (storeI64 (listPush (loadI64 (iadd mod 56)) (mlEntryCopy e))
-                                 (iadd mod 56))
+                (let _ (mlNsPush mod (mlEntryCopy e))
                   (mlMergeEntryList mod entries (iadd i 1) n iform))))))))
 
 
@@ -2173,15 +2321,18 @@
             0))))))
 
 ; Free each module's localAll pair cells and list state/backing, then its
-; namespace and exportMap entry records, then the module record itself.
+; namespace and exportMap entry records, then the namespace sorted index
+; state cell and final backing block, then the module record itself.
 ; Modules are walked only through the ctx + 16 order list because module
 ; pointers are shared across ctx + 8, ctx + 16, and mod + 40 import lists;
 ; ctx + 8 and mod + 40 are never walked for module frees. The mod + 72 cleanup
 ; runs after mlValidateRootMain (the last read of mod + 72 is mlOtherLocalHasGo
 ; during mlRewriteAllModules) and after mlReleaseStoredRecords reads mod + 48,
 ; mod + 80, and ctx + 56. Each module pointer is captured once; its mod + 72
-; list is freed before its entry cells and before the module record itself, so
-; no module, pair, list state, or list backing field is read after its free.
+; list is freed before its entry cells, and its mod + 120 index state/backing
+; is freed after the mod + 56/mod + 64 entry cells and before the module
+; record itself, so no module, pair, list state, or list backing field is read
+; after its free.
 (defn mlFreeModuleAllocRecordsGo ((order i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
@@ -2190,8 +2341,9 @@
           (let _ (mlFreeLocalPairsList lst)
             (let _ (mlFreeEntryCells (loadI64 (iadd m 56)))
               (let _ (mlFreeEntryCells (loadI64 (iadd m 64)))
-                (let _ (free m)
-                  (mlFreeModuleAllocRecordsGo order (iadd i 1) n)))))))))
+                (let _ (mlFreeListStateAndBacking (loadI64 (iadd m 120)))
+                  (let _ (free m)
+                    (mlFreeModuleAllocRecordsGo order (iadd i 1) n))))))))))
 
 ; Free each roots-list pair cell once by index without reading either pair
 ; field. The root pair and every include-dir pair are fresh mlPair cells copied

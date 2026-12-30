@@ -1,0 +1,10 @@
+; Import/export sibling: collects its own locals, merges imports from liba,
+; then resolves its exports. Exercises lookups after later index insertions.
+(use "liba")
+(export beta gamma delta betaByte BetaData)
+(extern "malloc" ((size i64)) ptr)
+(bytes betaByte "B")
+(data BetaData (BetaVar (bv i64)))
+(defn beta () i64 (iadd (alpha) 30))
+(defn gamma () i64 (iadd (ab) (ac)))
+(defn delta () i64 (iadd (ad) (alphaLong)))
