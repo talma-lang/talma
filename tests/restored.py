@@ -1303,6 +1303,26 @@ def suite_borrow_rc() -> None:
         valgrind_clean(letif_bin, tag)
         positive(f"{tag}-valgrind")
 
+    # Mixed handle/fresh conditional bindings: handle and fresh arms selected,
+    # TLet arm, and TSwitch mixed arms.
+    for name, tag in (
+        ("alias_mixed_handle", "borrow-rc-mixed-handle"),
+        ("alias_mixed_fresh", "borrow-rc-mixed-fresh"),
+        ("alias_mixed_letif", "borrow-rc-mixed-letif"),
+        ("alias_mixed_switch", "borrow-rc-mixed-switch"),
+        ("alias_mixed_switch_fresh", "borrow-rc-mixed-switch-fresh"),
+    ):
+        _, mixed_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert mixed_bin is not None
+        mixed_proc, mixed_counts = run_mc(mixed_bin)
+        require(mixed_proc.returncode == 0, f"{tag}: rc={mixed_proc.returncode}")
+        require(mixed_counts[0] == mixed_counts[1] and mixed_counts[2] == 0
+                and mixed_counts[0] > 0,
+                f"{tag}: MFLB={mixed_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(mixed_bin, tag)
+        positive(f"{tag}-valgrind")
+
     # Escaping and returned handles keep ownership and single-free behavior.
     for name, tag in (
         ("escape_new", "borrow-rc-escape-new"),
@@ -1518,31 +1538,36 @@ def suite_borrow_rc() -> None:
             "borrow-rc-switch-fallback-mutant: fallback regression accepted")
     fault("borrow-rc-switch-fallback-mutant")
 
-    # Fire-on-fault: removing the shared-subterm reference hold at the alias
-    # TLet call sites reproduces the compiler crash on a TLet arm inside
-    # conditional fallback.
-    keep_call = "(keepTerm newBody body1)"
-    keep_mutant = fault_compiler_edits(
-        [
-            ("lib/cmp/rc.talma",
-             f"1 newVal0 {keep_call}", "1 newVal0 newBody"),
-            ("lib/cmp/rc.talma",
-             f"(tuple bty {keep_call})", "(tuple bty newBody)"),
-            ("lib/cmp/rc.talma",
-             f"1 eff {keep_call}", "1 eff newBody"),
-        ],
-        "borrow-rc-letif-keep-mutant",
+    # Fire-on-fault: disabling the TIf owned-result rebuild leaves a mixed
+    # handle/fresh conditional owning the selected handle without an increment.
+    mixed_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", "(tIf cond th2 el2)", "t")],
+        "borrow-rc-mixed-fallback-mutant",
     )
     try:
         _, mut_bin = compile_fixture(
-            "borrow-rc/alias_letif_bind.talma", "borrow-rc-letif-keep-mutant-bin",
-            compiler=keep_mutant,
+            "borrow-rc/alias_mixed_handle.talma", "borrow-rc-mixed-fallback-mutant-bin",
+            compiler=mixed_mutant,
         )
-        keep_rejected = mut_bin is None
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        mixed_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+        )
+        if not mixed_rejected:
+            valgrind = shutil.which("valgrind")
+            require(valgrind is not None, "borrow-rc-mixed-fallback-mutant: valgrind is required")
+            vg_proc = run_command([
+                valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                str(mut_bin),
+            ])
+            mixed_rejected = vg_proc.returncode != 0
     except BehaviorError:
-        keep_rejected = True
-    require(keep_rejected, "borrow-rc-letif-keep-mutant: shared-subterm crash not reproduced")
-    fault("borrow-rc-letif-keep-mutant")
+        mixed_rejected = True
+    require(mixed_rejected, "borrow-rc-mixed-fallback-mutant: mixed fallback regression accepted")
+    fault("borrow-rc-mixed-fallback-mutant")
 
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (

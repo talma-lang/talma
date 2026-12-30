@@ -1,0 +1,7 @@
+; Mixed handle/fresh conditional binding with a TLet expression arm selected.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let r (if (icmpEq 1 1) (let x h0 x) (mkBuffer 0 0 0))
+      (if (icmpEq r h0) 0 (exit 1)))))

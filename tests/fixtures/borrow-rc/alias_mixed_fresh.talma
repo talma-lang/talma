@@ -1,0 +1,7 @@
+; Mixed handle/fresh conditional binding, fresh arm selected.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let r (if (icmpEq 1 0) h0 (mkBuffer 0 0 0))
+      (if (icmpNe r h0) 0 (exit 1)))))

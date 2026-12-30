@@ -1,0 +1,11 @@
+; Mixed handle/fresh TSwitch conditional binding, handle arm selected.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(data Flag (F0) (F1))
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let r (match (f0)
+              ((F0) h0)
+              ((F1) (mkBuffer 0 0 0))
+              (_ h0))
+      (if (icmpEq r h0) 0 (exit 1)))))
