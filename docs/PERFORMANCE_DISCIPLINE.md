@@ -195,18 +195,30 @@ the repository and idiomatic C and Rust peers. The five workload programs are:
 
 The strings corpus under `benchmarks/strings/` covers byte counting, string
 building, formatting, escaping, and UTF-8 operations. It is not duplicated in
-the five-workload summary. The workload runners build Talma with
-`-I stdlib/lib`, C with `gcc -O0` and `gcc -O2`, C with `clang -O2` from the
-same C source, and Rust with `rustc -O`. Record any different peer flag rather
-than silently substituting it.
+the five-workload summary. The workload runner builds raw Talma with
+`-I stdlib/lib`, safe Talma with `-I stdlib/lib -I collections/lib`, C with
+`gcc -O0` and `gcc -O2`, C with `clang -O2` from the same C source, and raw and
+safe Rust with `rustc -O`. Record any different peer flag rather than silently
+substituting it. The raw profile is the compiler diagnostic; the safe profile
+(safe idiomatic Talma using public stdlib/collections APIs and safe idiomatic
+Rust with `#![forbid(unsafe_code)]`, C peers unchanged) is the product target.
+Safety tax is recorded as safe/raw median ratios. The safe peer contract is
+falsified by a recorded source audit finding an `unsafe`/raw-pointer/allocator
+kernel, a hidden slice-compare shortcut, or an algorithm/output difference, or
+by a safe parity mismatch before timing.
 
 Before timing, raw stdout from Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust must
 match byte-for-byte for every selected workload and size (plus parent Talma in
-parent mode). A mismatch aborts the run.
-The full-time protocol also checks a quiet host, applies memory and CPU caps,
-uses one warm-up and N=9 timed runs, records every trial and population
-variance, and makes a separate peak-RSS pass. The empty-process floor is an
-empty C process built with `gcc -O2` under the same instrument and conditions.
+parent mode). Under the safe profile, safe stdout from safe Talma, safe Rust,
+raw Talma (and raw Talma-parent in parent mode), C-O0, C-O2 gcc, C-O2 clang, and
+raw Rust must also match byte-for-byte before timing. A mismatch aborts the run
+before timing and before writing a record. Safe timings are child-only in parent
+mode and safe source identity, trials, peak RSS, safety-tax ratios, and safe
+recognizer fires are recorded in the bounded `## Safe peers` area. The
+full-time protocol also checks a quiet host, applies memory and CPU caps, uses
+one warm-up and N=9 timed runs, records every trial and population variance,
+and makes a separate peak-RSS pass. The empty-process floor is an empty C
+process built with `gcc -O2` under the same instrument and conditions.
 
 ## Benchmark protocol
 
@@ -225,6 +237,15 @@ bash benchmarks/workloads/run.sh \
   --seed "$SEED/current/frozen.clif" \
   --out /tmp/talma-workloads.md
 ```
+
+The workload runner accepts `--profile {all,raw}` (default `all`),
+`--stdlib-root` (default `stdlib/lib`), `--collections-root` (default
+`collections/lib`), and in parent mode `--parent-collections-root` (default is
+the parent materialization's `collections/lib` when present). `--profile raw`
+preserves raw-only records and outputs; parent-mode records require `all`.
+Safe Talma include roots, collections tree sha256, safe Rust flags, and the
+seven/eight-way safe output-equality statement are recorded in `Safe peer
+conditions`.
 
 Compiler example:
 
@@ -408,7 +429,9 @@ and documentation root; no temporary or log file belongs in the root.
 The current correctness entry points are `bash tests/check.sh`,
 `bash assembler/check-step.sh`, and `bash platform/check-platform.sh`.
 The benchmark check modes are `bash benchmarks/workloads/run.sh --check` and
-`bash benchmarks/compiler/run.sh --check`; the compiler check mode checks
+`bash benchmarks/compiler/run.sh --check`. The workload check mode honors
+`--profile` and defaults to `all`, checking both raw and safe output parity at
+all three sizes and failing closed on a missing safe Talma or safe Rust source. The compiler check mode checks
 output equality, self-compile determinism, controlled-input CLIF equality, and
 bounded Callgrind two-run child `Ir` equality on `single M=250` with its total
 printed, without wall timing or writing a result record. These are correctness

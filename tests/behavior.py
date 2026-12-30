@@ -504,8 +504,23 @@ def check_workloads() -> int:
     if not asm_log.is_file() or str(asm) not in asm_log.read_text(encoding="utf-8"):
         raise BehaviorError("workload benchmark did not use selected assembler")
     print(proc.stdout.decode("utf-8", "replace"), end="")
-    if "talma/c0/c2/clang/rust" not in proc.stdout.decode("utf-8", "replace"):
+    check_text = proc.stdout.decode("utf-8", "replace")
+    if "talma/c0/c2/clang/rust" not in check_text:
         raise BehaviorError("workload check mode did not report clang peer parity")
+    if "talma-safe/rust-safe/talma/c0/c2/clang/rust" not in check_text:
+        raise BehaviorError("workload check mode did not report safe peer parity")
+    positive()
+
+    raw_out = SCRATCH / "workloads-raw-positive.md"
+    raw_proc = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--profile", "raw", "--workload", "literal_search",
+        "--out", str(raw_out),
+    ])
+    require_ok(raw_proc, "workload raw profile parity")
+    raw_text = raw_proc.stdout.decode("utf-8", "replace")
+    if "talma/c0/c2/clang/rust" not in raw_text or "talma-safe" in raw_text:
+        raise BehaviorError("workload raw profile check mode reported wrong peer set")
     positive()
 
     faults = 0
@@ -602,6 +617,93 @@ def check_workloads() -> int:
     if fault.returncode == 0:
         raise BehaviorError("workload output fault was accepted")
     faults += 1
+    safe_fault_root = SCRATCH / "workloads-safe-fault"
+    if safe_fault_root.exists():
+        shutil.rmtree(safe_fault_root)
+    shutil.copytree(ROOT / "benchmarks" / "workloads", safe_fault_root)
+    safe_talma = safe_fault_root / "literal_search" / "safe" / "literal_search.talma"
+    safe_talma.unlink()
+    missing_safe_talma = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--workloads-root", str(safe_fault_root),
+        "--out", str(SCRATCH / "workloads-safe-fault.md"),
+    ])
+    if missing_safe_talma.returncode == 0 or b"missing safe Talma source" not in missing_safe_talma.stderr:
+        raise BehaviorError("workload missing safe Talma source fault was accepted")
+    faults += 1
+    print("behavior workloads: missing safe Talma source fails closed")
+
+    shutil.copytree(ROOT / "benchmarks" / "workloads", safe_fault_root, dirs_exist_ok=True)
+    safe_rs = safe_fault_root / "literal_search" / "safe" / "literal_search.rs"
+    safe_rs.unlink()
+    missing_safe_rs = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--workloads-root", str(safe_fault_root),
+        "--out", str(SCRATCH / "workloads-safe-fault.md"),
+    ])
+    if missing_safe_rs.returncode == 0 or b"missing safe Rust source" not in missing_safe_rs.stderr:
+        raise BehaviorError("workload missing safe Rust source fault was accepted")
+    faults += 1
+    print("behavior workloads: missing safe Rust source fails closed")
+
+    # restore safe sources, then mutate safe Rust output for parity arm
+    shutil.rmtree(safe_fault_root)
+    shutil.copytree(ROOT / "benchmarks" / "workloads", safe_fault_root)
+    safe_rs = safe_fault_root / "literal_search" / "safe" / "literal_search.rs"
+    safe_data = safe_rs.read_text(encoding="utf-8")
+    marker_safe = '    println!("{} {} {} {}", n, matches, first, sumpos);'
+    if safe_data.count(marker_safe) != 1:
+        raise BehaviorError("safe Rust output mutation matched nothing")
+    safe_rs.write_text(
+        safe_data.replace(marker_safe, '    println!("{} {} {} {}", n, matches, first, sumpos + 1);', 1),
+        encoding="utf-8",
+    )
+    safe_divergent = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--workloads-root", str(safe_fault_root),
+        "--out", str(SCRATCH / "workloads-safe-fault.md"),
+    ])
+    safe_stderr = safe_divergent.stderr.decode("utf-8", "replace")
+    if safe_divergent.returncode == 0 or "output mismatch" not in safe_stderr or "talma-safe" not in safe_stderr:
+        raise BehaviorError("workload safe peer output divergence fault was accepted")
+    faults += 1
+    print("behavior workloads: safe peer output divergence fails before timing")
+
+    shutil.rmtree(safe_fault_root)
+    shutil.copytree(ROOT / "benchmarks" / "workloads", safe_fault_root)
+    safe_rs = safe_fault_root / "literal_search" / "safe" / "literal_search.rs"
+    safe_data = safe_rs.read_text(encoding="utf-8")
+    if "fn main() {" not in safe_data:
+        raise BehaviorError("safe Rust unsafe injection point matched nothing")
+    safe_rs.write_text(
+        safe_data.replace("fn main() {", "fn main() {\n    unsafe { }", 1),
+        encoding="utf-8",
+    )
+    unsafe_fault = run_command([
+        "bash", str(ROOT / "benchmarks" / "workloads" / "run.sh"),
+        "--check", "--workload", "literal_search",
+        "--workloads-root", str(safe_fault_root),
+        "--out", str(SCRATCH / "workloads-safe-fault.md"),
+    ])
+    unsafe_stderr = unsafe_fault.stderr.decode("utf-8", "replace")
+    if unsafe_fault.returncode == 0 or "unsafe" not in unsafe_stderr.lower():
+        raise BehaviorError("workload unsafe Rust injection fault was accepted")
+    faults += 1
+    print("behavior workloads: unsafe Rust injection rejected by forbid(unsafe_code)")
+
+    safe_record = run_command([
+        sys.executable, "-c",
+        "import sys; sys.path.insert(0, sys.argv[1]); import parent; "
+        "parent.behavior_malformed_safe_record_arm()",
+        str(ROOT / "tests"),
+    ])
+    require_ok(safe_record, "parent gate malformed safe record arm")
+    faults += 1
+    print("behavior workloads: malformed safe record rejected by parent gate")
+
     print("behavior workloads: positive parity, selected-assembler, and fault arms ok")
     faults += check_parent_workload_roots()
     return faults
@@ -661,6 +763,7 @@ def check_parent_workload_roots() -> int:
         "--parent-asm", str(parent_asm),
         "--parent-stdlib-root", str(parent_stdlib),
         "--parent-workloads-root", str(parent_workloads),
+        "--profile", "raw",
         "--out", str(output),
     ]
     proc = run_command(command)

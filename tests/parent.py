@@ -54,6 +54,27 @@ RECOGNIZER_FIRES_HEADER = [
     "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
     "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
 ]
+SAFE_PEER_CONDITION_KEYS = (
+    "collections root", "collections tree sha256", "safe Talma include roots",
+    "safe Rust flags", "safe output equality", "profile contract",
+)
+SAFE_SOURCE_IDENTITY_HEADER = ["workload", "language", "source", "sha256"]
+SAFE_AT_A_GLANCE_HEADER = [
+    "workload", "largest size", "Safe Talma med (s)", "Safe Rust med (s)",
+    "gcc C-O2 med (s)", "clang C-O2 med (s)", "T/gcc", "T/clang",
+    "T/Safe-Rust", "Safe Talma/raw Talma", "Safe Rust/raw Rust",
+    "output equality",
+]
+SAFE_RESULTS_HEADER = [
+    "size", "Safe Talma min", "Safe Talma med", "Safe Talma max", "Safe Talma var",
+    "Safe Rust min", "Safe Rust med", "Safe Rust max", "Safe Rust var",
+    "T/C-O2 gcc", "T/C-O2 clang", "T/Safe-Rust",
+    "Safe Talma/raw Talma", "Safe Rust/raw Rust",
+]
+SAFE_PEAK_RSS_HEADER = [
+    "workload", "size", "Safe Talma (KiB)", "Safe Rust (KiB)", "C-O0 (KiB)",
+    "C-O2 gcc (KiB)", "C-O2 clang (KiB)", "raw Talma (KiB)", "raw Rust (KiB)",
+]
 
 
 class ParentError(RuntimeError):
@@ -138,7 +159,7 @@ def materialize_parent(parent: str) -> Path:
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir()
-    proc = git(["archive", parent, "current", "assembler", "stdlib", "benchmarks/workloads"])
+    proc = git(["archive", parent, "current", "assembler", "stdlib", "collections", "benchmarks/workloads"])
     if proc.returncode != 0:
         raise ParentError(f"git archive failed for {parent}: {proc.stderr.decode('utf-8', 'replace')[:200]}")
     with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
@@ -1510,11 +1531,22 @@ def copy_tier_tree(current: Path, root: Path) -> Path:
         root / "assembler",
         ignore=shutil.ignore_patterns("target"),
     )
-    for relative in ("stdlib", "benchmarks/workloads"):
+    for relative in ("stdlib", "collections", "benchmarks/workloads"):
         source = tier_root(current) / relative
         if not source.is_dir():
             raise ParentError(f"tier tree is missing: {source}")
         shutil.copytree(source, root / relative)
+    # Synthetic records use the safe workload sources as baseline on both
+    # scratch sides so safe schema arms validate without changing the
+    # changed-source set.
+    repo_safe = ROOT / "benchmarks" / "workloads"
+    for name in WORKLOAD_SIZES:
+        source_dir = repo_safe / name / "safe"
+        if source_dir.is_dir():
+            destination = root / "benchmarks" / "workloads" / name / "safe"
+            if destination.exists():
+                shutil.rmtree(destination)
+            shutil.copytree(source_dir, destination)
     return root / "current"
 
 
@@ -2292,17 +2324,24 @@ def validate_benchmark_record(parent: Path, child: Path, root: Path) -> tuple[fl
     return parent_recorded, child_recorded
 
 
-def stdlib_tree_sha256(current: Path) -> str:
-    stdlib = tier_root(current) / "stdlib" / "lib"
-    if not stdlib.is_dir():
-        raise ParentError(f"stdlib root is missing: {stdlib}")
+def tree_sha256(root: Path, prefix: str) -> str:
+    if not root.is_dir():
+        raise ParentError(f"tree root is missing: {root}")
     lines = []
-    for path in sorted(stdlib.rglob("*.talma")):
+    for path in sorted(root.rglob("*.talma")):
         if not path.is_file():
             continue
-        relative = "stdlib/lib/" + path.relative_to(stdlib).as_posix()
+        relative = prefix + path.relative_to(root).as_posix()
         lines.append(f"{relative}\0{digest(path.read_bytes())}\n")
     return digest("".join(lines).encode("utf-8"))
+
+
+def stdlib_tree_sha256(current: Path) -> str:
+    return tree_sha256(tier_root(current) / "stdlib" / "lib", "stdlib/lib/")
+
+
+def collections_tree_sha256(current: Path) -> str:
+    return tree_sha256(tier_root(current) / "collections" / "lib", "collections/lib/")
 
 
 def workload_record_body(text: str) -> str:
@@ -2415,6 +2454,231 @@ def parse_workload_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str,
     return parsed
 
 
+def parse_safe_trial_rows(body: str) -> dict[tuple[str, str, str], dict[str, float]]:
+    rows = markdown_table(body, markdown_cells(
+        "| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |"
+    ))
+    if not rows:
+        raise ParentError("safe timed trials table has no rows")
+    parsed: dict[tuple[str, str, str], dict[str, float]] = {}
+    for cells in rows:
+        label, size, implementation = cells[:3]
+        key = (label, size, implementation)
+        if label not in WORKLOAD_SIZES:
+            raise ParentError(f"unexpected safe timed trial row: {key}")
+        if implementation not in {"talma-safe", "rust-safe"}:
+            raise ParentError(f"safe timed trial has invalid implementation: {key}")
+        if key in parsed:
+            raise ParentError(f"duplicate safe timed trial row: {key}")
+        raw_trials = cells[3].split(",")
+        if len(raw_trials) != 9:
+            raise ParentError(f"safe timed trial {key} must have exactly nine numeric trials")
+        values = [record_number(value, f"safe timed trial {key}") for value in raw_trials]
+        expected = (
+            min(values), statistics.median(values), max(values),
+            statistics.pvariance(values),
+        )
+        for index, (actual, is_variance) in enumerate(
+            ((expected[0], False), (expected[1], False), (expected[2], False), (expected[3], True)),
+            start=4,
+        ):
+            require_rounded(
+                actual,
+                record_number(cells[index], f"safe trial statistic {key}"),
+                f"safe trial {label}/{size}/{implementation} statistic",
+                variance=is_variance,
+            )
+        parsed[key] = {
+            "min": expected[0], "median": expected[1], "max": expected[2],
+            "variance": expected[3],
+        }
+    expected_keys = {
+        (name, str(size), implementation)
+        for name, sizes in WORKLOAD_SIZES.items()
+        for size in sizes
+        for implementation in ("talma-safe", "rust-safe")
+    }
+    if set(parsed) != expected_keys:
+        raise ParentError(
+            "safe timed trials must contain five workloads x three sizes x two implementations: "
+            f"missing={sorted(expected_keys - set(parsed))} extra={sorted(set(parsed) - expected_keys)}"
+        )
+    return parsed
+
+
+def _record_subsection(area: str, name: str) -> str:
+    marker = f"### {name}\n"
+    if area.count(marker) != 1:
+        raise ParentError(f"safe results section is missing or repeated: {name}")
+    rest = area.split(marker, 1)[1]
+    next_heading = re.search(r"^(?:## |### )", rest, re.M)
+    return rest[:next_heading.start()] if next_heading else rest
+
+
+def validate_safe_sections(parent: Path, child: Path, body: str, raw_trials: dict) -> None:
+    if body.count("## Safe peers") != 1:
+        raise ParentError("workload record missing Safe peers area")
+    safe_conditions = markdown_table(
+        record_section(body, "Safe peer conditions"), ["item", "value"]
+    )
+    safe_map: dict[str, str] = {}
+    for name, value in safe_conditions:
+        if name in safe_map:
+            raise ParentError(f"duplicate safe peer condition: {name}")
+        safe_map[name] = value
+    for name in SAFE_PEER_CONDITION_KEYS:
+        if name not in safe_map or not safe_map[name].strip():
+            raise ParentError(f"missing safe peer condition: {name}")
+    if record_sha(safe_map["collections tree sha256"], "safe collections tree sha256") != collections_tree_sha256(child):
+        raise ParentError("recorded safe collections tree sha256 is stale")
+    if "-I" not in safe_map["safe Talma include roots"]:
+        raise ParentError("safe Talma include roots condition is malformed")
+    if "-O" not in safe_map["safe Rust flags"]:
+        raise ParentError("safe Rust flags condition is malformed")
+    if "byte-equal" not in safe_map["safe output equality"] or not (
+        "seven-way" in safe_map["safe output equality"]
+        or "eight-way" in safe_map["safe output equality"]
+    ):
+        raise ParentError("safe output equality condition is malformed")
+    contract = safe_map["profile contract"]
+    if not all(term in contract for term in ("raw profile", "compiler diagnostic", "safe profile", "product target")):
+        raise ParentError("safe profile contract condition is malformed")
+
+    safe_source_rows = markdown_table(
+        record_section(body, "Safe source identity"), SAFE_SOURCE_IDENTITY_HEADER
+    )
+    expected_safe_sources: dict[tuple[str, str], tuple[Path, bool]] = {}
+    for name in WORKLOAD_SIZES:
+        safe_dir = tier_root(child) / "benchmarks" / "workloads" / name / "safe"
+        expected_safe_sources[(name, "talma-safe")] = (safe_dir / f"{name}.talma", False)
+        expected_safe_sources[(name, "rust-safe")] = (safe_dir / f"{name}.rs", False)
+        expected_safe_sources[(name, "c-shared")] = (
+            tier_root(child) / "benchmarks" / "workloads" / name / f"{name}.c", True
+        )
+    seen_safe_sources: set[tuple[str, str]] = set()
+    for name, language, source_value, sha_value in safe_source_rows:
+        key = (name, language)
+        if key not in expected_safe_sources:
+            raise ParentError(f"unexpected safe source identity row: {key}")
+        if key in seen_safe_sources:
+            raise ParentError(f"duplicate safe source identity row: {key}")
+        seen_safe_sources.add(key)
+        expected, shared_c = expected_safe_sources[key]
+        if not expected.is_file():
+            raise ParentError(f"child safe source is missing: {expected}")
+        if shared_c:
+            if not expected.is_file():
+                raise ParentError(f"shared C source is missing: {expected}")
+        relative = expected.relative_to(tier_root(child)).as_posix()
+        if source_value.strip("`") != relative and source_value.strip("`") != f"benchmarks/workloads/{name}/{relative.split('benchmarks/workloads/', 1)[-1]}":
+            # accept root-relative or tier-relative recorded path
+            allowed = {relative}
+            if not (source_value.strip("`") in allowed or source_value.strip("`").endswith(relative)):
+                raise ParentError(f"safe source identity path is unexpected: {key} -> {source_value}")
+        if record_sha(sha_value, f"safe {name} {language} source sha256") != digest(expected.read_bytes()):
+            raise ParentError(f"recorded safe {name} {language} source sha256 is stale")
+    if seen_safe_sources != set(expected_safe_sources):
+        raise ParentError(
+            f"safe source identity rows are incomplete: {sorted(set(expected_safe_sources) - seen_safe_sources)[:3]}"
+        )
+
+    safe_trials = parse_safe_trial_rows(record_section(body, "Safe timed trials"))
+    safe_glance = markdown_table(
+        record_section(body, "Safe at a glance"), SAFE_AT_A_GLANCE_HEADER
+    )
+    if {row[0] for row in safe_glance} != set(WORKLOAD_SIZES):
+        raise ParentError("Safe at a glance workload rows are incomplete")
+    for row in safe_glance:
+        name = row[0]
+        largest = str(WORKLOAD_SIZES[name][-1])
+        st = safe_trials[(name, largest, "talma-safe")]["median"]
+        sr = safe_trials[(name, largest, "rust-safe")]["median"]
+        c2 = raw_trials[(name, largest, "c2")]["median"]
+        cl = raw_trials[(name, largest, "clang")]["median"]
+        rawt = raw_trials[(name, largest, "talma")]["median"]
+        rawr = raw_trials[(name, largest, "rust")]["median"]
+        if record_number(row[2], f"safe glance {name} talma") != float(f"{st:.6f}"):
+            raise ParentError(f"safe glance {name} Talma median mismatch")
+        if record_number(row[3], f"safe glance {name} rust") != float(f"{sr:.6f}"):
+            raise ParentError(f"safe glance {name} Rust median mismatch")
+        for index, value in ((4, c2), (5, cl)):
+            if record_number(row[index], f"safe glance {name} C median") != float(f"{value:.6f}"):
+                raise ParentError(f"safe glance {name} C median mismatch")
+        expected_ratios = [
+            f"{st/c2:.2f}x", f"{st/cl:.2f}x", f"{st/sr:.2f}x",
+            f"{st/rawt:.2f}x", f"{sr/rawr:.2f}x",
+        ]
+        if row[6:11] != expected_ratios:
+            raise ParentError(f"safe glance {name} ratio mismatch")
+        if "byte-equal" not in row[11]:
+            raise ParentError(f"safe glance {name} output equality is malformed")
+
+    safe_results_area = record_section(body, "Safe results per workload")
+    for name, sizes in WORKLOAD_SIZES.items():
+        results = markdown_table(
+            _record_subsection(safe_results_area, name), SAFE_RESULTS_HEADER
+        )
+        seen_sizes: set[str] = set()
+        for row in results:
+            size = row[0]
+            if size not in {str(s) for s in sizes} or size in seen_sizes:
+                raise ParentError(f"unexpected or duplicate safe results row: {name}/{size}")
+            seen_sizes.add(size)
+            st = safe_trials[(name, size, "talma-safe")]
+            sr = safe_trials[(name, size, "rust-safe")]
+            for base, stats in ((1, st), (5, sr)):
+                actual = [
+                    record_number(row[base], f"safe results {name}/{size} min"),
+                    record_number(row[base + 1], f"safe results {name}/{size} med"),
+                    record_number(row[base + 2], f"safe results {name}/{size} max"),
+                    record_number(row[base + 3], f"safe results {name}/{size} var"),
+                ]
+                expected = [stats["min"], stats["median"], stats["max"], stats["variance"]]
+                for index, (act, exp) in enumerate(zip(actual, expected)):
+                    require_rounded(exp, act, f"safe results {name}/{size} statistic {index}", variance=index == 3)
+            c2 = raw_trials[(name, size, "c2")]["median"]
+            cl = raw_trials[(name, size, "clang")]["median"]
+            rawt = raw_trials[(name, size, "talma")]["median"]
+            rawr = raw_trials[(name, size, "rust")]["median"]
+            stm = st["median"]; srm = sr["median"]
+            expected_ratios = [
+                f"{stm/c2:.2f}x", f"{stm/cl:.2f}x", f"{stm/srm:.2f}x",
+                f"{stm/rawt:.2f}x", f"{srm/rawr:.2f}x",
+            ]
+            if row[9:14] != expected_ratios:
+                raise ParentError(f"safe results {name}/{size} ratio mismatch")
+        if seen_sizes != {str(s) for s in sizes}:
+            raise ParentError(f"safe results {name} sizes are incomplete")
+
+    safe_rss = markdown_table(
+        record_section(body, "Safe peak RSS"), SAFE_PEAK_RSS_HEADER
+    )
+    if {row[0] for row in safe_rss} != set(WORKLOAD_SIZES):
+        raise ParentError("Safe peak RSS workload rows are incomplete")
+    for row in safe_rss:
+        for cell in row[2:]:
+            if not re.fullmatch(r"\d+", cell):
+                raise ParentError(f"Safe peak RSS value is not an integer: {row[0]}")
+    safe_rec_rows = markdown_table(
+        record_section(body, "Safe recognizer fires"), RECOGNIZER_FIRES_HEADER
+    )
+    seen_safe_rec: set[str] = set()
+    for cells in safe_rec_rows:
+        name = cells[0]
+        if name not in WORKLOAD_SIZES:
+            raise ParentError(f"unexpected safe recognizer fires row: {name}")
+        if name in seen_safe_rec:
+            raise ParentError(f"duplicate safe recognizer fires row: {name}")
+        seen_safe_rec.add(name)
+        for label, value in zip(RECOGNIZER_FIRES_HEADER[1:], cells[1:]):
+            if not re.fullmatch(r"\d+", value):
+                raise ParentError(f"safe recognizer fires count {name}/{label} is not a nonnegative integer: {value}")
+    if seen_safe_rec != set(WORKLOAD_SIZES):
+        raise ParentError(
+            f"safe recognizer fires rows are incomplete: {sorted(set(WORKLOAD_SIZES) - seen_safe_rec)}"
+        )
+
+
 def validate_workload_record(
     parent: Path, child: Path, root: Path, *, enforce_strict_ordering: bool = True
 ) -> None:
@@ -2429,8 +2693,10 @@ def validate_workload_record(
         conditions[name] = value
     required_conditions = (
         "seed", "assembler", "workload root", "stdlib root", "stdlib tree sha256",
+        "collections root", "collections tree sha256",
         "parent seed", "parent assembler", "parent stdlib root",
-        "parent stdlib tree sha256", "parent workload root", "timed trials",
+        "parent stdlib tree sha256", "parent collections root",
+        "parent collections tree sha256", "parent workload root", "timed trials",
         "warm-up", "output equality", "clang", "host loadavg", "cpu frequency",
     )
     for name in required_conditions:
@@ -2474,6 +2740,17 @@ def validate_workload_record(
         raise ParentError("recorded child stdlib tree sha256 is stale")
     if record_sha(conditions["parent stdlib tree sha256"], "parent stdlib tree sha256") != stdlib_tree_sha256(parent):
         raise ParentError("recorded parent stdlib tree sha256 is stale")
+    child_collections = tier_root(child) / "collections" / "lib"
+    parent_collections = tier_root(parent) / "collections" / "lib"
+    require_recorded_dir(conditions["collections root"], child_collections, root, child, "child workload collections root")
+    require_recorded_parent_tree_path(
+        conditions["parent collections root"], parent_collections, root, parent,
+        "parent workload collections root", directory=True,
+    )
+    if record_sha(conditions["collections tree sha256"], "child collections tree sha256") != collections_tree_sha256(child):
+        raise ParentError("recorded child collections tree sha256 is stale")
+    if record_sha(conditions["parent collections tree sha256"], "parent collections tree sha256") != collections_tree_sha256(parent):
+        raise ParentError("recorded parent collections tree sha256 is stale")
 
     child_workloads = tier_root(child) / "benchmarks" / "workloads"
     parent_workloads = tier_root(parent) / "benchmarks" / "workloads"
@@ -2545,6 +2822,7 @@ def validate_workload_record(
             "recognizer fires rows are incomplete: "
             f"{sorted(expected_recognizers - seen_recognizers)}"
         )
+    validate_safe_sections(parent, child, body, trials)
     delta_rows = markdown_table(
         record_section(body, "Parent-versus-child"),
         [
@@ -2997,6 +3275,8 @@ def make_synthetic_workload_text(
     parent_seed_path = synthetic_record_path(parent / "frozen.clif", root)
     child_stdlib_path = synthetic_record_path(tier_root(child) / "stdlib" / "lib", root)
     parent_stdlib_path = synthetic_record_path(tier_root(parent) / "stdlib" / "lib", root)
+    child_collections_path = synthetic_record_path(tier_root(child) / "collections" / "lib", root)
+    parent_collections_path = synthetic_record_path(tier_root(parent) / "collections" / "lib", root)
     child_workloads_path = synthetic_record_path(tier_root(child) / "benchmarks" / "workloads", root)
     parent_workloads_path = synthetic_record_path(tier_root(parent) / "benchmarks" / "workloads", root)
     lines = [
@@ -3021,6 +3301,8 @@ def make_synthetic_workload_text(
         ("assembler", "`assembler/target/release/talma_assembler`"),
         ("stdlib root", f"`{child_stdlib_path}`"),
         ("stdlib tree sha256", f"`{stdlib_tree_sha256(child)}`"),
+        ("collections root", f"`{child_collections_path}`"),
+        ("collections tree sha256", f"`{collections_tree_sha256(child)}`"),
         ("compiler build", "`assembler/target/release/talma_assembler <seed> child.o; cc -o child_compiler child.o`"),
         ("timed trials", "N=9, after one warm-up; every trial and min/median/max/population variance are reported"),
         ("warm-up", "1"),
@@ -3042,6 +3324,8 @@ def make_synthetic_workload_text(
         ("parent assembler", "`parent/assembler/target/release/talma_assembler`"),
         ("parent stdlib root", f"`{parent_stdlib_path}`"),
         ("parent stdlib tree sha256", f"`{stdlib_tree_sha256(parent)}`"),
+        ("parent collections root", f"`{parent_collections_path}`"),
+        ("parent collections tree sha256", f"`{collections_tree_sha256(parent)}`"),
         ("parent workload root", f"`{parent_workloads_path}`"),
     ]
     lines += [f"| {name} | {value} |" for name, value in conditions]
@@ -3107,6 +3391,112 @@ def make_synthetic_workload_text(
     ]
     for name, sizes in WORKLOAD_SIZES.items():
         lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 105 | 104 |")
+    lines += [
+        "",
+        "## Safe peers",
+        "",
+        "## Safe peer conditions",
+        "",
+        "| item | value |",
+        "|---|---|",
+        f"| collections root | `{child_collections_path}` |",
+        f"| collections tree sha256 | `{collections_tree_sha256(child)}` |",
+        f"| safe Talma include roots | `-I {child_stdlib_path} -I {child_collections_path}` |",
+        "| safe Rust flags | `-O` |",
+        "| safe output equality | raw stdout of talma-safe, rust-safe, talma, talma-parent, c0, c2, clang, and rust compared with `cmp` before timing (eight-way byte-equal) |",
+        "| profile contract | raw profile = raw unchecked kernels is the compiler diagnostic; safe profile = safe idiomatic Talma and safe idiomatic Rust with C peers unchanged is the product target; safety tax = safe/raw median ratios |",
+        "",
+        "## Safe source identity",
+        "",
+        "| workload | language | source | sha256 |",
+        "|---|---|---|---|",
+    ]
+    for name in WORKLOAD_SIZES:
+        safe_dir = tier_root(child) / "benchmarks" / "workloads" / name / "safe"
+        c_source = tier_root(child) / "benchmarks" / "workloads" / name / f"{name}.c"
+        for language, source in (
+            ("talma-safe", safe_dir / f"{name}.talma"),
+            ("rust-safe", safe_dir / f"{name}.rs"),
+            ("c-shared", c_source),
+        ):
+            if not source.is_file():
+                raise ParentError(f"synthetic safe source is missing: {source}")
+            lines.append(
+                f"| {name} | {language} | `{synthetic_record_path(source, root)}` | `{digest(source.read_bytes())}` |"
+            )
+    lines += [
+        "",
+        "## Safe at a glance",
+        "",
+        "| " + " | ".join(SAFE_AT_A_GLANCE_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        parent_time, child_time = times.get(name, (2.0, 1.0))
+        st, sr = child_time, 0.75
+        c2 = cl = 0.75
+        rawt = child_time
+        rawr = 0.75
+        lines.append(
+            f"| {name} | {sizes[-1]} ({sizes[-1]}) | {st:.6f} | {sr:.6f} | {c2:.6f} | "
+            f"{cl:.6f} | {st/c2:.2f}x | {st/cl:.2f}x | {st/sr:.2f}x | {st/rawt:.2f}x | "
+            f"{sr/rawr:.2f}x | byte-equal (`cmp` exit 0) |"
+        )
+    lines += [
+        "",
+        "## Safe results per workload",
+        "",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        parent_time, child_time = times.get(name, (2.0, 1.0))
+        st, sr = child_time, 0.75
+        lines += [
+            f"### {name}",
+            "",
+            "| " + " | ".join(SAFE_RESULTS_HEADER) + " |",
+            "|--:|" + "--:|" * (len(SAFE_RESULTS_HEADER) - 1),
+        ]
+        for size in sizes:
+            rawt = child_time
+            c2 = cl = 0.75
+            rawr = 0.75
+            lines.append(
+                f"| {size} | {st:.6f} | {st:.6f} | {st:.6f} | 0.000e+00 | "
+                f"{sr:.6f} | {sr:.6f} | {sr:.6f} | 0.000e+00 | "
+                f"{st/c2:.2f}x | {st/cl:.2f}x | {st/sr:.2f}x | {st/rawt:.2f}x | {sr/rawr:.2f}x |"
+            )
+        lines.append("")
+    lines += [
+        "## Safe timed trials",
+        "",
+        "| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |",
+        "|---|---:|---|---|---:|---:|---:|---:|",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        parent_time, child_time = times.get(name, (2.0, 1.0))
+        for size in sizes:
+            lines.append(synthetic_workload_trial(name, str(size), "talma-safe", child_time))
+            lines.append(synthetic_workload_trial(name, str(size), "rust-safe", 0.75))
+    lines += [
+        "",
+        "## Safe peak RSS",
+        "",
+        "| " + " | ".join(SAFE_PEAK_RSS_HEADER) + " |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, sizes in WORKLOAD_SIZES.items():
+        lines.append(f"| {name} | {sizes[-1]} | 100 | 101 | 102 | 103 | 105 | 106 | 104 |")
+    lines += [
+        "",
+        "## Safe recognizer fires",
+        "",
+        "| " + " | ".join(RECOGNIZER_FIRES_HEADER) + " |",
+        "|---|" + "---:|" * (len(RECOGNIZER_FIRES_HEADER) - 1),
+    ]
+    for name in WORKLOAD_SIZES:
+        lines.append(
+            f"| {name} | " + " | ".join("1" if index == 0 else "0" for index in range(len(RECOGNIZER_FIRES_HEADER) - 1)) + " |"
+        )
     lines.append("")
     body = "\n".join(lines)
     template = without_maintenance_section(
@@ -3243,6 +3633,40 @@ def replace_compiler_once(text: str, old: str, new: str, label: str) -> str:
     before, rest = text.split(start, 1)
     _, after = rest.split(end, 1)
     return before + start + changed + end + after
+
+
+def behavior_malformed_safe_record_arm() -> None:
+    root = SCRATCH / "behavior-safe-record-root"
+    if root.exists():
+        shutil.rmtree(root)
+    current = ROOT / "current"
+    parent_current = copy_tier_tree(current, root / "parent")
+    child_current = copy_tier_tree(current, root)
+    seed = (child_current / "frozen.clif").read_bytes()
+    parent_row = ledger_row_values("parent", "base", len(seed), digest(seed))
+    child_row = ledger_row_values("child", "parent", len(seed), digest(seed))
+    child_row[4] = "none"
+    child_row[5] = "synthetic safe record arm"
+    (root / "TIERS.md").write_text(ledger_text([parent_row, child_row]), encoding="utf-8")
+    valid = make_synthetic_workload_text(root, parent_current, child_current)
+    (root / "BENCHMARKS.md").write_text(valid, encoding="utf-8")
+    validate_workload_record(parent_current, child_current, root)
+    condition = next(
+        line for line in workload_record_body(valid).splitlines()
+        if line.startswith("| safe Rust flags |")
+    )
+    malformed = replace_workload_once(
+        valid, condition + "\n", "", "behavior safe Rust flags condition"
+    )
+    (root / "BENCHMARKS.md").write_text(malformed, encoding="utf-8")
+    try:
+        validate_workload_record(parent_current, child_current, root)
+    except (ParentError, StructuralError) as exc:
+        if "missing safe peer condition" not in str(exc):
+            raise ParentError(f"behavior safe record fault rejected for wrong reason: {exc}") from exc
+        print("behavior parent gate: malformed safe record rejected")
+        return
+    raise ParentError("behavior malformed safe record was accepted")
 
 
 def check_benchmark_fault(parent: Path, child: Path, parent_commit: str) -> int:

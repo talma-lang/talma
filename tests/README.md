@@ -8,8 +8,16 @@ current compiler and runs these sections:
   checks, and generated benchmark-table validation. The workload schema arms
   cover source identity, timed trials, parent-versus-child tables, the clang
   Conditions rows and At-a-glance/Results/Timed-trials/Peak-RSS clang columns
-  and rows, and the `## Recognizer fires` table header, workload rows, and
-  nonnegative integer counts. The maintenance schema arms cover marked sections,
+  and rows, the `## Recognizer fires` table header, workload rows, and
+  nonnegative integer counts, and the bounded safe-peer area: `Safe peer
+  conditions` (collections root and tree sha256, safe Talma include roots, safe
+  Rust flags, seven/eight-way safe output equality, profile contract), `Safe
+  source identity` (10 safe Talma/Rust rows and 5 shared raw C rows with paths
+  and hashes), `Safe at a glance`, `Safe results per workload`, `Safe timed
+  trials` (nine-trial recomputation for `talma-safe` and `rust-safe`), `Safe
+  peak RSS`, and `Safe recognizer fires`. Schema fire-on-fault arms reject a
+  missing safe condition, missing or duplicate safe source rows, malformed safe
+  ratio/trial/recognizer rows, and `met` outcomes in either profile. The maintenance schema arms cover marked sections,
   Conditions rows, Callgrind and sift tables, arithmetic, hashes, and
   regression-state consistency; maintenance output-parity accepts the historical
   five-way string and the clang-inclusive five/six-way strings.
@@ -29,15 +37,24 @@ current compiler and runs these sections:
   trees, workload sources, nine-trial statistics, output hashes, and
   changed-workload ordering. Output parity covers the fixed probe and all five
   workloads at all three sizes with Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust
-  peers. Workload records require Conditions `clang`, `host loadavg`, and `cpu
-  frequency`, the `## Recognizer fires` table header with one row per workload
-  and nonnegative integer counts, and timed-trial rows for `talma`,
-  `talma-parent`, `c0`, `c2`, `clang`, and `rust` at every workload and size.
+  peers. Workload records require Conditions `clang`, `host loadavg`, `cpu
+  frequency`, `collections root`, and `collections tree sha256`, the
+  `## Recognizer fires` table header with one row per workload and nonnegative
+  integer counts, timed-trial rows for `talma`, `talma-parent`, `c0`, `c2`,
+  `clang`, and `rust` at every workload and size, and the safe-peer conditions,
+  source identity hashes, at-a-glance/results/trials/RSS/recognizer tables.
+  `runtime_source_map` includes the new safe `.talma`/`.rs` workload sources,
+  so the safe-peers tier has `runtime_changed=True`, `compiler_changed=False`;
+  `validate_ledger_changes` requires the exact 10 new safe paths in `TIERS.md`.
   A runner-only scratch change (identical compiler source/seed and source maps
   but a changed `benchmarks/workloads/run.sh`) validates the fresh workload
   record and skips the compiler-engine benchmark; its fault arm rejects a
   malformed clang workload record. Workload fault arms reject a missing clang
-  condition, a missing clang trial row, and a malformed recognizer row. The
+  condition, a missing clang trial row, a malformed recognizer row, and
+  malformed or missing safe-peer conditions/source rows/trial rows/ratios plus
+  the parent-gate malformed safe record arm. Synthetic workload templates and
+  scratch fixtures include the safe sources and collections roots so schema
+  arms remain valid. The
   static-bytes arms check `json_filter` specialization marker counts (parent
   0/0, child 7/7 when the parent predates static-bytes; parent/child CLIF is
   byte-identical with 7/7 markers when the parent already has static-bytes),
@@ -87,14 +104,21 @@ current compiler and runs these sections:
   assertions (including the split-assembler `--parent-seed` path), instrument
   fire-on-fault arms for malformed `callgrind_annotate` and failing `valgrind`,
   workload parity with a selected assembler path, and parent/child workload
-  compilation with separate stdlib roots. The workload arms cover the clang
-  peer: missing `clang` on `PATH` fails closed with `missing clang`, a broken
-  `clang` stub fails with `clang -O2 failed`, and a scratch C source that
-  differs only under `#ifdef __clang__` fails before timing with an output
-  mismatch naming `clang`; the parent/child check asserts the six-way
-  `talma/talma-parent/c0/c2/clang/rust` label. The old-API arms use parent-only
-  and child-only symbols and reject cross-root compilation, output mismatches,
-  and missing parent inputs.
+  compilation with separate stdlib roots. The workload arms cover both
+  profiles: default `--check` asserts the raw `talma/c0/c2/clang/rust` label and
+  the safe `talma-safe/rust-safe/talma/c0/c2/clang/rust` label; `--profile raw`
+  preserves raw-only output. Missing `clang` on `PATH` fails closed with
+  `missing clang`, a broken `clang` stub fails with `clang -O2 failed`, and a
+  scratch C source that differs only under `#ifdef __clang__` fails before
+  timing with an output mismatch naming `clang`. Safe fire-on-fault arms reject
+  a missing safe Talma source, a missing safe Rust source, a scratch safe Rust
+  source whose output diverges (fails before timing), an `unsafe` block injected
+  into scratch safe Rust (rejected by `#![forbid(unsafe_code)]`), and a
+  malformed safe record rejected by the parent gate. The parent/child check
+  asserts the six-way raw `talma/talma-parent/c0/c2/clang/rust` label for its
+  raw-profile old-API arm. The old-API arms use parent-only and child-only
+  symbols and reject cross-root compilation, output mismatches, and missing
+  parent inputs.
 - `tests/restored.py`: restored behavioural suites from the pre-cleanup tier
   fixtures: `s1` and `s4` (strings base and formatting), `m2`-`m8` (stdlib
   args, bytes/path, io/sys, env, stat, dir, build driver), `c1`-`c7`
