@@ -1,0 +1,18 @@
+; TSwitch binding plus explicit bufFree on both source buffers after reading the
+; selected result.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(data Flag (F0) (F1))
+(defn main () i32
+  (let h0 (mkBuffer 4 4 (mkBufferData (bufNew 4)))
+    (let h1 (mkBuffer 4 4 (mkBufferData (bufNew 4)))
+      (let _ (bufPutByte h0 0 11)
+        (let _ (bufPutByte h1 0 22)
+          (let r (match (f0)
+                    ((F0) h0)
+                    ((F1) h1)
+                    (_ h1))
+            (let _ (if (icmpEq (bufByte r 0) 11) 0 (exit 1))
+              (let f0r (bufFree h0)
+                (let f1r (bufFree h1)
+                  (if (iand (icmpEq f0r 0) (icmpEq f1r 0)) 0 (exit 2)))))))))))

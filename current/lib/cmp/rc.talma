@@ -30,14 +30,15 @@
                   ; crwTerm (GATE-B call-site propagation).
                   (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
                     (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
-                                            (listNew 16) fns data borrows vt transmutes aliasMode)
+                                            (listNew 16) fns data borrows vt transmutes aliasMode activeCell)
                       (let _ (freeBorrowSigs borrows)
                         (let _ (free activeCell)
                           (program fns data newDefns)))))))))))))
 
 
 (defn crwDefns ((defns i64) (i i64) (n i64) (acc i64)
-                  (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64) (aliasMode i64)) i64
+                  (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64) (aliasMode i64)
+                  (activeCell i64)) i64
   (if (icmpEq i n)
       acc
       (let de (listGet defns i)
@@ -52,6 +53,7 @@
                                         (defnEntryNp de) (defnEntryNl de)
                                         borrows 0)
               ; a defn body is in tail position (its value is the return) → inTail 1.
+              (let cell (if (icmpEq aliasMode 0) activeCell 0)
               (let (_ty newBody0) (crwTerm (defnEntryBody de)
                                             env fns data 1 borrows be0 vt transmutes aliasMode)
                ; T16I param-drop: drop each OWNED (calleeParamEscapes==1, fixpoint-
@@ -77,8 +79,11 @@
                                       (defnEntryTakesClosure de)
                                       (defnEntrySelfNp de)
                                       (defnEntrySelfNl de))
+                  (let _ (if (iand (icmpEq aliasMode 0) (icmpNe cell 0))
+                             (storeI64 0 cell)
+                             0)
                   (crwDefns defns (iadd i 1) n
-                              (listPush acc de2) fns data borrows vt transmutes aliasMode))))))))))))
+                              (listPush acc de2) fns data borrows vt transmutes aliasMode activeCell))))))))))))))
 
 
 ; F045: tail-recursive ADT builder ownership. An owned parameter passed into a
@@ -307,6 +312,8 @@
     ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
     ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
     (_ 0)))
+
+
 
 (defn aliasCallSourceRootGo ((cnp i64) (cnl i64) (args i64) (n i64) (borrows i64)) i64
   (let ai (calleeAliasParam borrows cnp cnl)
@@ -929,10 +936,15 @@
       (ior (transferEscapesFix cond np nl sigs)
         (ior (transferEscapesCondArm th np nl sigs)
              (transferEscapesCondArm el np nl sigs))))
+    ((TLet bnp bnl val body)
+      (if (sliceEq np nl bnp bnl)
+          (transferEscapesFix t np nl sigs)
+          (ior (transferEscapesFix val np nl sigs)
+               (transferEscapesCondArm body np nl sigs))))
     ((TSwitch scr cases ncases def)
       (ior (transferEscapesFix scr np nl sigs)
-        (ior (transferEscapesCases cases ncases 0 np nl sigs)
-             (transferEscapesFix def np nl sigs))))
+        (ior (transferEscapesCondArmCases cases ncases 0 np nl sigs)
+             (transferEscapesCondArm def np nl sigs))))
     ((TBuiltin bnp bnl args n)
       (if (icmpEq (biRetainsForDrop bnp bnl) 1)
           (paramEscapesFix t np nl sigs)
@@ -1554,9 +1566,34 @@
                               (pureAliasRoot val)
                               0))
                       0)
-          (let adjVal (if (icmpEq aliasMode 1)
-                         (if (icmpEq root 0)
-                             (adjustConditionalBinding val newVal0 vty borrows aliasMode tr)
+          (let adjVal (if (icmpEq root 0)
+                         (if (icmpEq tr 1)
+                             (let vtg (tagOf val)
+                               (let isCond
+                                 (if (icmpEq vtg (tagTIf))
+                                     (if (iand (icmpEq (tagOf (loadI64 (iadd val 8))) (tagTVar))
+                                               (icmpEq (tagOf (loadI64 (iadd val 16))) (tagTVar)))
+                                         1 0)
+                                     (if (icmpEq vtg (tagTSwitch))
+                                         1
+                                         (if (icmpEq vtg (tagTLet))
+                                             (let body (loadI64 (iadd val 24))
+                                               (let btg (tagOf body)
+                                                 (if (icmpEq btg (tagTSwitch))
+                                                     1
+                                                     (if (icmpEq btg (tagTIf))
+                                                         (if (iand (icmpEq (tagOf (loadI64 (iadd body 8))) (tagTVar))
+                                                                   (icmpEq (tagOf (loadI64 (iadd body 16))) (tagTVar)))
+                                                             1 0)
+                                                         0))))
+                                             0)))
+                                 (if (icmpEq isCond 1)
+                                     (if (icmpEq aliasMode 1)
+                                         (adjustConditionalBinding newVal0 vty borrows aliasMode)
+                                         (let cell (borrowActiveCell borrows)
+                                           (let _ (if (icmpEq cell 0) 0 (storeI64 1 cell))
+                                             (adjustConditionalBinding newVal0 vty borrows 1))))
+                                     newVal0)))
                              newVal0)
                          newVal0)
             (if (icmpNe root 0)
@@ -2190,35 +2227,89 @@
                   (if (sliceEq (tVarNp r1) (tVarNl r1) (tVarNp r2) (tVarNl r2))
                       r1
                       0))))))
+    ((TLet bnp bnl val body)
+      (let r (aliasSourceRoot body borrows)
+        (if (icmpEq r 0)
+            0
+            (if (sliceEq (tVarNp r) (tVarNl r) bnp bnl)
+                (aliasSourceRoot val borrows)
+                r))))
+    ((TSwitch scr cases ncases def)
+      (let r (aliasSourceRoot def borrows)
+        (if (icmpEq r 0)
+            0
+            (aliasSourceRootCases cases ncases 0 r borrows))))
     ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
     ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
     (_ 0)))
 
-; Wrap an expression in a fresh reference increment (talmaIncRc) so a
-; non-owning alias expression becomes an owned reference at a fallback site.
+(defn aliasSourceRootCases ((cases i64) (n i64) (i i64) (root i64) (borrows i64)) i64
+  (if (icmpGe i n)
+      root
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let r (aliasSourceRoot (caseBody c) borrows)
+          (if (icmpEq r 0)
+              0
+              (if (sliceEq (tVarNp root) (tVarNl root) (tVarNp r) (tVarNl r))
+                  (aliasSourceRootCases cases n (iadd i 1) root borrows)
+                  0))))))
+
 (defn wrapRcIncTerm ((t i64)) i64
   (let argBuf (let bf (malloc 8) (let _ (storeI64 t bf) bf))
     (tCall (addrOf synthIncRc) 10 argBuf 1)))
 
-; Fallback owned-return argument: a fresh owned producer already owns its
-; reference and moves directly; a conditional turns each arm into an owned
-; reference; any other non-single-source expression is incremented.
 (defn makeOwnedAliasArg ((t i64) (ty i64) (borrows i64) (aliasMode i64)) i64
   (if (icmpEq (tyIsDropTracked ty) 0)
       t
-      (if (iand (icmpEq (isOwnedProducerTerm t aliasMode) 1)
-                (icmpEq (isAliasBorrowTerm t borrows) 0))
-          t
+      (if (icmpEq (tagOf t) (tagTLet))
           (match t
-            ((TIf cond th el)
-              (tIf cond (makeOwnedAliasArg th ty borrows aliasMode)
-                       (makeOwnedAliasArg el ty borrows aliasMode)))
-            (_ (wrapRcIncTerm t))))))
+            ((TLet bnp bnl val body)
+              (if (icmpEq (isRcDropTmpName bnp bnl) 1)
+                  (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                    (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
+                  (match body
+                    ((TVar qnp qnl)
+                      (if (sliceEq qnp qnl bnp bnl)
+                          (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                            (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
+                          (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+                            (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))
+                    (_ (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+                         (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))))
+            (_ t))
+          (if (icmpEq (isOwnedProducerTerm t aliasMode) 1)
+              (if (icmpEq (isAliasBorrowTerm t borrows) 0)
+                  t
+                  (wrapRcIncTerm t))
+              (match t
+                ((TIf cond th el)
+                  (let th2 (makeOwnedAliasArg th ty borrows aliasMode)
+                    (let el2 (makeOwnedAliasArg el ty borrows aliasMode)
+                      (if (iand (icmpEq th2 th) (icmpEq el2 el))
+                          t
+                          (tIf cond th2 el2)))))
+                ((TSwitch scr cases ncases def)
+                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)
+                    (let cases2 (getField cRes 0)
+                      (let changed (getField cRes 1)
+                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)
+                          (if (iand (icmpEq changed 0) (icmpEq def2 def))
+                              t
+                              (tSwitch scr cases2 ncases def2)))))))
+                (_ (wrapRcIncTerm t)))))))
 
-; At an alias-returning call site with a borrow-classified singleton alias
-; parameter, keep non-owning alias treatment only when the argument resolves to
-; one named source root. Otherwise increment/own the argument so the returned
-; alias owns its reference and the result is a normal owned binding.
+(defn makeOwnedAliasCases ((cases i64) (n i64) (i i64) (acc i64) (changed i64)
+                             (ty i64) (borrows i64) (aliasMode i64)) i64
+  (if (icmpGe i n)
+      (tuple (if (icmpEq changed 0) cases (listData acc)) changed)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+            (let ch2 (if (icmpEq body2 body) changed 1)
+              (makeOwnedAliasCases cases n (iadd i 1)
+                (listPush acc (caseCell (caseTag c) body2))
+                ch2 ty borrows aliasMode)))))))
+
 (defn adjustAliasCallArgs ((cnp i64) (cnl i64) (args i64) (n i64)
                              (argTys i64) (borrows i64) (aliasMode i64)) i64
   (if (icmpEq aliasMode 0)
@@ -2239,9 +2330,6 @@
                   0))
             0))))
 
-; Conditional arm reads of a tracked handle select an existing reference without
-; retaining it; only nested retention structures (calls that store/return owned,
-; tuples, constructors, builtin stores) count as transfers in an arm.
 (defn transferEscapesCondArm ((t i64) (np i64) (nl i64) (sigs i64)) i64
   (match t
     ((TVar _ _) 0)
@@ -2249,15 +2337,25 @@
       (ior (transferEscapesFix cond np nl sigs)
         (ior (transferEscapesCondArm th np nl sigs)
              (transferEscapesCondArm el np nl sigs))))
+    ((TLet bnp bnl val body)
+      (if (sliceEq np nl bnp bnl)
+          (transferEscapesFix t np nl sigs)
+          (ior (transferEscapesFix val np nl sigs)
+               (transferEscapesCondArm body np nl sigs))))
+    ((TSwitch scr cases ncases def)
+      (ior (transferEscapesFix scr np nl sigs)
+        (ior (transferEscapesCondArmCases cases ncases 0 np nl sigs)
+             (transferEscapesCondArm def np nl sigs))))
     (_ (transferEscapesFix t np nl sigs))))
 
+(defn transferEscapesCondArmCases ((cases i64) (n i64) (i i64)
+                                     (np i64) (nl i64) (sigs i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (transferEscapesCondArm (caseBody c) np nl sigs)
+            1
+            (transferEscapesCondArmCases cases n (iadd i 1) np nl sigs)))))
 
-; Conditional binding fallback: when a tracked TIf is not a single-source alias
-; binding, make its arms own their selected reference before the binding owns it.
-(defn adjustConditionalBinding ((val i64) (newVal0 i64) (vty i64) (borrows i64)
-                                  (aliasMode i64) (tr i64)) i64
-  (if (icmpEq tr 1)
-      (if (icmpEq (tagOf val) (tagTIf))
-          (makeOwnedAliasArg newVal0 vty borrows aliasMode)
-          newVal0)
-      newVal0))
+(defn adjustConditionalBinding ((newVal0 i64) (vty i64) (borrows i64) (aliasMode i64)) i64
+  (makeOwnedAliasArg newVal0 vty borrows aliasMode))

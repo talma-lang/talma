@@ -1251,6 +1251,41 @@ def suite_borrow_rc() -> None:
     valgrind_clean(shapes_bin, "borrow-rc-shapes")
     positive("borrow-rc-alias-shapes-valgrind")
 
+    # TSwitch (match) bindings and alias-returning call arguments, including
+    # explicit bufFree variants and a single-root non-owning alias control.
+    for name, tag in (
+        ("alias_switch_bind", "borrow-rc-switch-bind"),
+        ("alias_switch_call", "borrow-rc-switch-call"),
+        ("alias_switch_bind_free", "borrow-rc-switch-bind-free"),
+        ("alias_switch_call_free", "borrow-rc-switch-call-free"),
+    ):
+        _, switch_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert switch_bin is not None
+        switch_proc, switch_counts = run_mc(switch_bin)
+        require(switch_proc.returncode == 0, f"{tag}: rc={switch_proc.returncode}")
+        require(switch_counts[0] == switch_counts[1] and switch_counts[2] == 0
+                and switch_counts[0] > 0,
+                f"{tag}: MFLB={switch_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(switch_bin, tag)
+        positive(f"{tag}-valgrind")
+
+    root_clif, root_bin = compile_fixture("borrow-rc/alias_switch_root.talma",
+                                          "borrow-rc-switch-root")
+    assert root_bin is not None
+    root_proc, root_counts = run_mc(root_bin)
+    require(root_proc.returncode == 0, f"borrow-rc-switch-root: rc={root_proc.returncode}")
+    require(root_counts[0] == root_counts[1] and root_counts[2] == 0
+            and root_counts[0] > 0,
+            f"borrow-rc-switch-root: MFLB={root_counts}")
+    root_text = root_clif.read_text(encoding="utf-8")
+    root_calls = clif_direct_call_counts(root_text, ("talmaIncRc", "talmaRcGuard"), "%main")
+    require(sum(root_calls.values()) == 0,
+            f"borrow-rc-switch-root: unexpected RC calls {root_calls}")
+    positive("borrow-rc-switch-root-interposer")
+    valgrind_clean(root_bin, "borrow-rc-switch-root")
+    positive("borrow-rc-switch-root-valgrind")
+
     # Escaping and returned handles keep ownership and single-free behavior.
     for name, tag in (
         ("escape_new", "borrow-rc-escape-new"),
@@ -1353,12 +1388,12 @@ def suite_borrow_rc() -> None:
              "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
              "    (_ 0)))\n"
              "\n"
-             "; Wrap an expression in a fresh reference increment (talmaIncRc) so a",
+             "(defn aliasSourceRootCases",
              "    ((TCall cnp cnl args n) 0)\n"
              "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
              "    (_ 0)))\n"
              "\n"
-             "; Wrap an expression in a fresh reference increment (talmaIncRc) so a"),
+             "(defn aliasSourceRootCases"),
         (
             "borrow-rc-alias-fallback-mutant",
             "lib/cmp/rc.talma",
@@ -1390,6 +1425,81 @@ def suite_borrow_rc() -> None:
             shape_rejected = True
         require(shape_rejected, f"{tag}: alias-shape ownership regression accepted")
         fault(tag)
+
+    # Fire-on-fault: disabling TSwitch root resolution makes the same-root alias
+    # call fall back to an owning increment; disabling the TSwitch fallback arm
+    # leaves the distinct-arm match unbalanced.
+    switch_root_old = (
+        "    ((TSwitch scr cases ncases def)\n"
+        "      (let r (aliasSourceRoot def borrows)\n"
+        "        (if (icmpEq r 0)\n"
+        "            0\n"
+        "            (aliasSourceRootCases cases ncases 0 r borrows))))"
+    )
+    switch_root_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", switch_root_old, "    ((TSwitch _ _ _ _) 0)")],
+        "borrow-rc-switch-root-mutant",
+    )
+    try:
+        mut_clif, mut_bin = compile_fixture(
+            "borrow-rc/alias_switch_root.talma", "borrow-rc-switch-root-mutant-bin",
+            compiler=switch_root_mutant,
+        )
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        mut_calls = clif_direct_call_counts(
+            mut_clif.read_text(encoding="utf-8"), ("talmaIncRc", "talmaRcGuard"), "%main"
+        )
+        switch_root_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+            or sum(mut_calls.values()) != 0
+        )
+    except BehaviorError:
+        switch_root_rejected = True
+    require(switch_root_rejected, "borrow-rc-switch-root-mutant: root resolution regression accepted")
+    fault("borrow-rc-switch-root-mutant")
+
+    switch_fallback_old = (
+        "                ((TSwitch scr cases ncases def)\n"
+        "                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)\n"
+        "                    (let cases2 (getField cRes 0)\n"
+        "                      (let changed (getField cRes 1)\n"
+        "                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
+        "                          (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
+        "                              t\n"
+        "                              (tSwitch scr cases2 ncases def2)))))))"
+    )
+    switch_fallback_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", switch_fallback_old, "                ((TSwitch _ _ _ _) t)")],
+        "borrow-rc-switch-fallback-mutant",
+    )
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_switch_bind.talma", "borrow-rc-switch-fallback-mutant-bin",
+            compiler=switch_fallback_mutant,
+        )
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        switch_fallback_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+        )
+        if not switch_fallback_rejected:
+            valgrind = shutil.which("valgrind")
+            require(valgrind is not None, "borrow-rc-switch-fallback-mutant: valgrind is required")
+            vg_proc = run_command([
+                valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                str(mut_bin),
+            ])
+            switch_fallback_rejected = vg_proc.returncode != 0
+    except BehaviorError:
+        switch_fallback_rejected = True
+    require(switch_fallback_rejected,
+            "borrow-rc-switch-fallback-mutant: fallback regression accepted")
+    fault("borrow-rc-switch-fallback-mutant")
 
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (

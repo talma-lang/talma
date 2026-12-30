@@ -1,0 +1,13 @@
+; TSwitch conditional binding with distinct handle arms: the match result owns
+; an incremented reference and both source handles drop.
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(data Flag (F0) (F1))
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let h1 (mkBuffer 0 0 0)
+      (let r (match (f0)
+                ((F0) h0)
+                ((F1) h1)
+                (_ h1))
+        (if (icmpEq r h0) 0 (exit 1))))))
