@@ -17,17 +17,18 @@ The current workload outcome labels are:
 |---|---|---|
 | T-W1 | semi-met | `literal_search` trails C-O2 |
 | T-W2 | semi-met | `dir_walk` trails C-O2 |
-| T-W3 | not met | `json_filter` trails both peers |
+| T-W3 | semi-met | `json_filter` trails Rust |
 | T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
 | T-W5 | beat both | `sort_map` beats C-O2 and Rust |
 
 No target is marked met. There is no timing threshold, CI timing assertion, or
-waiver. The labels describe the recorded comparison with the preserved record;
-they are not a new gate. T-W2 remains `semi-met`: `dir_walk` source and CLIF are
+waiver. The labels describe the current recorded quiet-host comparison and are
+not a new gate. T-W2 remains `semi-met`: `dir_walk` source and CLIF are
 byte-identical between parent and child, and the recorded session shows child
-median 0.010204 s against parent 0.009804 s (+4.08%) with C-O2 trials spanning
-0.009587-0.014011 s and variance 2.622e-06, within the documented +7.34%
-identity-noise regime.
+median 0.013111 s against C-O2 median 0.010083 s (1.30x) and Rust median
+0.013383 s (0.98x). T-W3 is `semi-met`: the recorded session shows `json_filter`
+child median 0.052162 s against C-O2 median 0.071139 s (0.73x) and Rust median
+0.050962 s (1.02x); it beats C-O2 and trails Rust.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The

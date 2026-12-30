@@ -1,0 +1,25 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn digGo ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 49 (irem n 10)) (iadd p i))
+      (digGo (idiv n 10) p (iadd i 1)))))
+(defn revRange ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (revRange p (iadd i 1) (isub j 1))))))))
+(defn appNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (digGo n p at)
+        (let _ (revRange p at (isub e 1)) e))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let buf (malloc 64)
+    (let e (appNum buf 0 123)
+      (let _ (storeI8 10 (iadd buf e))
+        (let _ (write 1 buf (iadd e 1))
+          (exit 0))))))

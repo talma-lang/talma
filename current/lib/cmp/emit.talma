@@ -5025,6 +5025,69 @@
                             (k49aEmitExitsGo cwHot i0 atV exitB revEntryB
                               oneB slowB 0 8)))))))))))))))
 
+; K49a bounded one-pass backwards decimal form.
+;
+; For a nonzero nonnegative n in [0, 99999999] (1..8 digits), determine the
+; exact digit count L with a comparison tree against powers of ten, then write
+; the digits from least significant to most significant into positions
+; p+at+L-1 down to p+at. The final quotient after L-1 divisions is the leading
+; digit in 1..9 and is stored directly at p+at. For n==0 the existing zero
+; branch writes 48 and returns at+1. Negative values (including INT64_MIN)
+; and values >= 100000000 (9..19 digits, including INT64_MAX) fall back to the
+; existing fused two-pass digit/reverse path. All stores cover only
+; p+at..p+at+L-1; no store writes at or past p+e.
+
+(defn k49aEmitBoundBlock ((cw i64) (boundB i64) (nV i64)
+                          (fastB i64) (slowB i64)) i64
+  (let cw0 (cwcBlockHeader cw boundB)
+    (let (cw1 maxV) (cwiIconst cw0 99999999)
+      (let (cw2 cmp) (cwiIcmp cw1 (addrOf rangeCheckUleName) nV maxV)
+        (let (cw3 cond) (cwiSextend cw2 cmp)
+          (cwcBrif cw3 cond fastB slowB))))))
+
+(defn k49aEmitFastRoot ((cw i64) (fastB i64) (nV i64)
+                         (pV i64) (atV i64)
+                         (l1B i64) (nodeAB i64)) i64
+  (let cw1 (cwcBlockHeader cw fastB)
+    (let (cw2 c48) (cwiIconst cw1 48)
+      (let (cw3 c10) (cwiIconst cw2 10)
+        (let (cw4 destV) (cwiBinop cw3 (addrOf clIaddSp) pV atV)
+          (let (cw5 cmp) (cwiIcmp cw4 (addrOf clCmpSlt) nV c10)
+            (let (cw6 cond) (cwiSextend cw5 cmp)
+              (let cw7 (cwcBrif cw6 cond l1B nodeAB)
+                (tuple cw7 c48 c10 destV)))))))))
+
+(defn k49aEmitLenNode ((cw i64) (blockB i64) (nV i64)
+                        (thresh i64) (trueB i64) (falseB i64)) i64
+  (let cw1 (cwcBlockHeader cw blockB)
+    (let (cw2 tv) (cwiIconst cw1 thresh)
+      (let (cw3 cmp) (cwiIcmp cw2 (addrOf clCmpSlt) nV tv)
+        (let (cw4 cond) (cwiSextend cw3 cmp)
+          (cwcBrif cw4 cond trueB falseB))))))
+
+(defn k49aEmitBackDigits ((cw i64) (curV i64) (destV i64)
+                           (c48 i64) (c10 i64)
+                           (pos i64) (atV i64) (L i64)) i64
+  (if (icmpEq pos 0)
+      (let (cw1 dig) (cwiBinop cw (addrOf clIaddSp) c48 curV)
+        (let (cw2 b) (cwiIreduce cw1 (addrOf clI8Name) dig)
+          (let cw3 (cwiStoreOff cw2 (addrOf clStoreI8Sp) b destV 0)
+            (let (cw4 lc) (cwiIconst cw3 L)
+              (let (cw5 ev) (cwiBinop cw4 (addrOf clIaddSp) atV lc)
+                (cwcReturn cw5 ev))))))
+      (let (cw1 remV) (cwiBinop cw (addrOf clSremSp) curV c10)
+        (let (cw2 dig) (cwiBinop cw1 (addrOf clIaddSp) c48 remV)
+          (let (cw3 b) (cwiIreduce cw2 (addrOf clI8Name) dig)
+            (let cw4 (cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV pos)
+              (let (cw5 nextV) (cwiBinop cw4 (addrOf clSdivSp) curV c10)
+                (k49aEmitBackDigits cw5 nextV destV c48 c10
+                  (isub pos 1) atV L))))))))
+
+(defn k49aEmitBackLeaf ((cw i64) (leafB i64) (L i64) (nV i64)
+                         (destV i64) (c48 i64) (c10 i64) (atV i64)) i64
+  (let cw1 (cwcBlockHeader cw leafB)
+    (k49aEmitBackDigits cw1 nV destV c48 c10 (isub L 1) atV L)))
+
 (defn k49aEmitRevEntry ((cw i64) (revEntryB i64) (revHdr i64) (atV i64)) i64
   (let (cw0 eV) (cwFreshV cw)
     (let cw1 (cwcMergeHeader cw0 revEntryB eV)
@@ -5084,16 +5147,59 @@
                         (let (cw9 revRetB) (cwFreshB cw8)
                           (let (cw10 oneB) (cwFreshB cw9)
                             (let (cw11 slowB) (cwFreshB cw10)
-                              (let cwE (k49aEmitEntry cw11 zeroB digitEntryB nV)
+                              (let (cw12 boundB) (cwFreshB cw11)
+                                (let (cw13 fastB) (cwFreshB cw12)
+                                  (let (cw14 leafB) (allocBlocks cw13 8)
+                                    (let (cw15 nodeB) (allocBlocks cw14 6)
+                              (let cwE (k49aEmitEntry cw15 zeroB boundB nV)
                                 (let cwZ (k49aEmitZeroBlock cwE zeroB pV atV)
-                                  (let cwDE (k49aEmitDigitEntry cwZ digitEntryB hdr
-                                                nV atV)
+                                  (let cwB (k49aEmitBoundBlock cwZ boundB nV
+                                               fastB digitEntryB)
+                                    (let (cwF c48 c10 destV)
+                                      (k49aEmitFastRoot cwB fastB nV pV atV
+                                        (listGet leafB 0) (listGet nodeB 0))
+                                      (let cwN0 (k49aEmitLenNode cwF (listGet nodeB 0) nV
+                                                   100000 (listGet nodeB 1)
+                                                   (listGet nodeB 4))
+                                        (let cwN1 (k49aEmitLenNode cwN0 (listGet nodeB 1) nV
+                                                     1000 (listGet nodeB 2)
+                                                     (listGet nodeB 3))
+                                          (let cwN2 (k49aEmitLenNode cwN1 (listGet nodeB 2) nV
+                                                       100 (listGet leafB 1)
+                                                       (listGet leafB 2))
+                                            (let cwN3 (k49aEmitLenNode cwN2 (listGet nodeB 3) nV
+                                                         10000 (listGet leafB 3)
+                                                         (listGet leafB 4))
+                                              (let cwN4 (k49aEmitLenNode cwN3 (listGet nodeB 4) nV
+                                                           10000000 (listGet nodeB 5)
+                                                           (listGet leafB 7))
+                                                (let cwN5 (k49aEmitLenNode cwN4 (listGet nodeB 5) nV
+                                                             1000000 (listGet leafB 5)
+                                                             (listGet leafB 6))
+                                                  (let cwL1 (k49aEmitBackLeaf cwN5 (listGet leafB 0) 1
+                                                               nV destV c48 c10 atV)
+                                                    (let cwL2 (k49aEmitBackLeaf cwL1 (listGet leafB 1) 2
+                                                                 nV destV c48 c10 atV)
+                                                      (let cwL3 (k49aEmitBackLeaf cwL2 (listGet leafB 2) 3
+                                                                   nV destV c48 c10 atV)
+                                                        (let cwL4 (k49aEmitBackLeaf cwL3 (listGet leafB 3) 4
+                                                                     nV destV c48 c10 atV)
+                                                          (let cwL5 (k49aEmitBackLeaf cwL4 (listGet leafB 4) 5
+                                                                       nV destV c48 c10 atV)
+                                                            (let cwL6 (k49aEmitBackLeaf cwL5 (listGet leafB 5) 6
+                                                                         nV destV c48 c10 atV)
+                                                              (let cwL7 (k49aEmitBackLeaf cwL6 (listGet leafB 6) 7
+                                                                           nV destV c48 c10 atV)
+                                                                (let cwL8 (k49aEmitBackLeaf cwL7 (listGet leafB 7) 8
+                                                                             nV destV c48 c10 atV)
+                                                                  (let cwDE (k49aEmitDigitEntry cwL8 digitEntryB hdr
+                                                                                nV atV)
                                     (let cwDL (k49aEmitDigitLoop cwDE hdr pV atV
                                                   exitB hotB revEntryB oneB slowB)
                                       (let (cwRE eV) (k49aEmitRevEntry cwDL
                                                         revEntryB revHdr atV)
                                         (k49aEmitRevLoop cwRE revHdr revRetB
-                                          revHotB pV eV)))))))))))))))))))))
+                                          revHotB pV eV)))))))))))))))))))))))))))))))))))))))))
 
 
 ; --- T22: loop-header machinery (self-tail-call → loop) -----------------

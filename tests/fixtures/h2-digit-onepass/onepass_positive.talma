@@ -1,0 +1,57 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(defn takeDig ((n i64) (p ptr) (i i64)) i64
+  (if (icmpEq n 0) i
+    (let _ (storeI8 (iadd 48 (irem n 10)) (iadd p i))
+      (takeDig (idiv n 10) p (iadd i 1)))))
+(defn flipRev ((p ptr) (i i64) (j i64)) i64
+  (if (icmpGe i j) 0
+    (let a (loadI8 (iadd p i))
+      (let b (loadI8 (iadd p j))
+        (let _ (storeI8 b (iadd p i))
+          (let _ (storeI8 a (iadd p j))
+            (flipRev p (iadd i 1) (isub j 1))))))))
+(defn fmtNum ((p ptr) (at i64) (n i64)) i64
+  (if (icmpEq n 0)
+      (let _ (storeI8 48 (iadd p at)) (iadd at 1))
+      (let e (takeDig n p at)
+        (let _ (flipRev p at (isub e 1)) e))))
+(defn fill ((p ptr) (i i64)) i64
+  (if (icmpEq i 96) 0
+    (let _ (storeI8 90 (iadd p i)) (fill p (iadd i 1)))))
+(defn checkOutside ((p ptr) (lo i64) (hi i64) (i i64)) i64
+  (if (icmpEq i 96) 1
+    (if (iand (icmpGe i lo) (icmpLt i hi))
+        (checkOutside p lo hi (iadd i 1))
+        (if (icmpEq (iand (loadI8 (iadd p i)) 255) 90)
+            (checkOutside p lo hi (iadd i 1)) 0))))
+(bytes state "........")
+(bytes ob "................")
+(defn appByte ((p ptr) (i i64)) i64
+  (let at (loadI64 (addrOf state))
+    (let _ (storeI8 (loadI8 (iadd p i)) (iadd (addrOf ob) at))
+      (storeI64 (iadd at 1) (addrOf state)))))
+(defn appRange ((p ptr) (i i64) (e i64)) i64
+  (if (icmpGe i e) 0
+    (let _ (appByte p i)
+      (appRange p (iadd i 1) e))))
+(defn emitVal ((p ptr) (at i64) (v i64)) i64
+  (let _ (fill p 0)
+    (let e (fmtNum p at v)
+      (let _ (if (icmpEq (checkOutside p at e 0) 0) (exit 3) 0)
+        (let _ (appRange p at e)
+          (let st (loadI64 (addrOf state))
+            (let _ (storeI8 32 (iadd (addrOf ob) st))
+              (storeI64 (iadd st 1) (addrOf state)))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let buf (malloc 96)
+    (let _ (storeI64 0 (addrOf state))
+      (let _ (emitVal buf 7 1)
+      (let _ (emitVal buf 7 42)
+      (let _ (emitVal buf 7 999)
+      (let _ (emitVal buf 7 10000)
+      (let _ (emitVal buf 7 99999999)
+        (let len (loadI64 (addrOf state))
+          (let _ (write 1 (addrOf ob) len)
+            (exit 0)))))))))))

@@ -2571,18 +2571,25 @@ def h2_wordlit_parent_state() -> dict:
     require(len(table) >= 3, "h2-wordlit-length: ledger table has no parent row")
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
     require(len(rows) >= 2, "h2-wordlit-length: ledger has no parent tier row")
-    child_row = rows[-1]
-    parent_row = rows[-2]
-    require(child_row[0] == "h2-wordlit-length",
-            f"h2-wordlit-length: ledger current tier is {child_row[0]!r}")
+    matches = [i for i, row in enumerate(rows) if row[0] == "h2-wordlit-length"]
+    require(len(matches) == 1, "h2-wordlit-length: ledger has no unique h2-wordlit-length row")
+    child_index = matches[0]
+    require(child_index >= 1, "h2-wordlit-length: ledger row has no parent tier row")
+    child_row = rows[child_index]
+    parent_row = rows[child_index - 1]
     require(parent_row[0] == "h2-digit-fuse",
             f"h2-wordlit-length: ledger parent tier is {parent_row[0]!r}")
-    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    child_ref = run_command(["git", "rev-parse", "--verify", "tier/h2-wordlit-length^{commit}"], cwd=ROOT)
+    require_ok(child_ref, "h2-wordlit-length resolve child tag")
+    child_commit = child_ref.stdout.decode().strip()
+    child_seed_proc = run_command(["git", "show", f"{child_commit}:current/frozen.clif"], cwd=ROOT)
+    require_ok(child_seed_proc, "h2-wordlit-length read child seed")
+    child_seed = child_seed_proc.stdout
     require(
         child_row[2].isdigit()
-        and int(child_row[2]) == len(current_seed)
-        and child_row[3] == digest(current_seed),
-        "h2-wordlit-length: ledger current row seed does not match current/frozen.clif",
+        and int(child_row[2]) == len(child_seed)
+        and child_row[3] == digest(child_seed),
+        "h2-wordlit-length: ledger row seed does not match tier/h2-wordlit-length seed",
     )
     ref = f"tier/{parent_row[0]}^{{commit}}"
     resolved = run_command(["git", "rev-parse", "--verify", ref], cwd=ROOT)
@@ -2708,7 +2715,8 @@ def require_h2wl_json_parser_clif(clif: Path, label: str) -> None:
 
 
 def suite_h2_wordlit_length() -> None:
-    from parent import build_parity_peers, require_confined_transition
+    from parent import (build_parity_peers, require_appnum_pair_new,
+                         require_appnum_transition, require_confined_transition)
 
     parent_state = h2_wordlit_parent_state()
     parent_compiler = parent_state["compiler"]
@@ -2935,19 +2943,24 @@ def suite_h2_wordlit_length() -> None:
         )
         assert parent_bin is not None and child_bin is not None
         if name == "json_filter":
+            parent_bytes = parent_clif.read_bytes()
+            child_bytes = child_clif.read_bytes()
             require_confined_transition(
-                parent_clif.read_bytes(), child_clif.read_bytes(),
-                H2_WORDLIT_ALLOWED_WORKLOAD, f"h2wl-workload-{name}",
+                parent_bytes, child_bytes,
+                H2_WORDLIT_ALLOWED_WORKLOAD | {"appNum"}, f"h2wl-workload-{name}",
             )
+            require_appnum_pair_new(parent_bytes, child_bytes, f"h2wl-workload-{name}")
             require_h2wl_json_parser_clif(child_clif, "h2wl-workload-json_filter")
             require_range_lowered(parent_clif, ("jNumGo", "jHex4"), "h2wl-json-parent")
             require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2wl-json-child")
             child_json_filter_binary = child_bin
-            print("restored h2wl-workload-json_filter: CLIF differs only in length-guarded parser; markers 7/7 and range-check preserved")
+            print("restored h2wl-workload-json_filter: CLIF differs only in length-guarded parser and one-pass appNum; markers 7/7 and range-check preserved")
         else:
-            require(parent_clif.read_bytes() == child_clif.read_bytes(),
-                    f"h2wl-workload-{name}: child CLIF differs from parent")
-            print(f"restored h2wl-workload-{name}: CLIF byte-identical to parent")
+            require_appnum_transition(
+                parent_clif.read_bytes(), child_clif.read_bytes(),
+                f"h2wl-workload-{name}",
+            )
+            print(f"restored h2wl-workload-{name}: CLIF differs only in appNum")
         positive(f"h2wl-workload-{name}-clif")
         peers = build_parity_peers(name, ROOT, f"h2wl-peer-{name}")
         tree_paths: dict[int, Path] = {}
@@ -3070,6 +3083,396 @@ def suite_h2_wordlit_length() -> None:
     print(f"restored h2wl-fault-source-off-by-one: rejected (rc={mutated_proc.returncode})")
 
 
+
+_h2op_parent_state: dict | None = None
+
+
+def h2_onepass_parent_state() -> dict:
+    global _h2op_parent_state
+    if _h2op_parent_state is not None:
+        return _h2op_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "h2-digit-onepass: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    require(len(rows) >= 2, "h2-digit-onepass: ledger has no parent tier row")
+    matches = [i for i, row in enumerate(rows) if row[0] == "h2-digit-onepass"]
+    require(len(matches) == 1, "h2-digit-onepass: ledger has no unique h2-digit-onepass row")
+    child_index = matches[0]
+    require(child_index >= 1, "h2-digit-onepass: ledger row has no parent tier row")
+    child_row = rows[child_index]
+    parent_row = rows[child_index - 1]
+    require(parent_row[0] == "h2-wordlit-length",
+            f"h2-digit-onepass: ledger parent tier is {parent_row[0]!r}")
+    current_seed = (ROOT / "current" / "frozen.clif").read_bytes()
+    require(
+        child_row[2].isdigit()
+        and int(child_row[2]) == len(current_seed)
+        and child_row[3] == digest(current_seed),
+        "h2-digit-onepass: ledger current row seed does not match current/frozen.clif",
+    )
+    ref = f"tier/{parent_row[0]}^{{commit}}"
+    resolved = run_command(["git", "rev-parse", "--verify", ref], cwd=ROOT)
+    require_ok(resolved, "h2-digit-onepass resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "h2op-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "h2-digit-onepass materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "h2-digit-onepass: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == int(parent_row[2]),
+            "h2-digit-onepass: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_row[3],
+            "h2-digit-onepass: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "h2op-parent-compiler.o"
+    parent_compiler = SCRATCH / "h2op-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "h2-digit-onepass assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "h2-digit-onepass link parent compiler")
+    _h2op_parent_state = {
+        "name": parent_row[0],
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "stdlib": destination / "stdlib" / "lib",
+        "workloads": destination / "benchmarks" / "workloads",
+        "compiler": parent_compiler,
+    }
+    return _h2op_parent_state
+
+
+def require_h2op_onepass_appnum(clif: Path, name: str, label: str) -> None:
+    from parent import require_appnum_new_form
+    block = range_function_block(clif, name, label)
+    require_appnum_new_form(block.encode("utf-8"), label)
+
+
+def require_h2op_parent_fused(clif: Path, name: str, label: str) -> None:
+    block = range_function_block(clif, name, label)
+    require(" = call " not in block, f"{label}: parent appNum still calls helpers")
+    require(" = srem " in block and " = sdiv " in block,
+            f"{label}: parent fused appNum missing digit lanes")
+    require(" = load.i8 " in block and block.count("store.i8 ") >= 2,
+            f"{label}: parent fused appNum missing swap lanes")
+    require("iconst.i64 99999999" not in block,
+            f"{label}: parent already carries bounded one-pass guard")
+
+
+def suite_h2_digit_onepass() -> None:
+    from parent import build_parity_peers, require_appnum_transition
+
+    parent_state = h2_onepass_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Edge/canary fixture: 0, single digits, 8/9-digit boundaries, 10/16/17/18/19
+    # digit values, negatives, INT64_MIN, INT64_MAX, and multiple at offsets with
+    # 0x5A canary bytes outside [at, end).
+    edge_parent_clif, edge_parent_bin = compile_fixture(
+        "h2-digit-onepass/onepass_edges.talma", "h2op-edge-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    edge_child_clif, edge_child_bin = compile_fixture(
+        "h2-digit-onepass/onepass_edges.talma", "h2op-edge-child",
+    )
+    assert edge_parent_bin is not None and edge_child_bin is not None
+    edge_parent_proc = run_command([str(edge_parent_bin)])
+    edge_child_proc = run_command([str(edge_child_bin)])
+    require(edge_parent_proc.returncode == 0 and edge_child_proc.returncode == 0,
+            f"h2op-edge: rc parent={edge_parent_proc.returncode} child={edge_child_proc.returncode}")
+    require(edge_parent_proc.stdout == edge_child_proc.stdout,
+            "h2op-edge: parent/child output differs")
+    require(b"9223372036854775807" in edge_child_proc.stdout,
+            "h2op-edge: expected INT64_MAX output missing")
+    require(b"99999999 100000000" in edge_child_proc.stdout,
+            "h2op-edge: expected 8/9-digit boundary output missing")
+    require_h2op_parent_fused(edge_parent_clif, "appNum", "h2op-edge-parent")
+    require_h2op_onepass_appnum(edge_child_clif, "appNum", "h2op-edge-child")
+    print(f"restored h2op-edge: parity sha256={digest(edge_child_proc.stdout)} canary ok")
+    positive("h2op-edge")
+
+    # Guard-page probe: in-bounds backwards writes end exactly at the PROT_NONE
+    # boundary without faulting or writing past the payload.
+    gp_parent_clif, gp_parent_bin = compile_fixture(
+        "h2-digit-onepass/guard_page.talma", "h2op-guard-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    gp_child_clif, gp_child_bin = compile_fixture(
+        "h2-digit-onepass/guard_page.talma", "h2op-guard-child",
+    )
+    assert gp_parent_bin is not None and gp_child_bin is not None
+    gp_parent = run_command([str(gp_parent_bin)])
+    gp_child = run_command([str(gp_child_bin)])
+    require(gp_parent.returncode == 0 and gp_child.returncode == 0,
+            f"h2op-guard-page: rc parent={gp_parent.returncode} child={gp_child.returncode}")
+    require(gp_parent.stdout == gp_child.stdout == b"guard-page-bound ok\n",
+            f"h2op-guard-page: output parent={gp_parent.stdout!r} child={gp_child.stdout!r}")
+    require_h2op_onepass_appnum(gp_child_clif, "appNum", "h2op-guard-child")
+    print(f"restored h2op-guard-page: boundary writes safe parity sha256={digest(gp_child.stdout)}")
+    positive("h2op-guard-page")
+
+    # Trap probes: null and page-end writes match parent SIGSEGV exit status.
+    for probe in ("trap_null", "trap_page_end"):
+        _, pbin = compile_fixture(
+            f"h2-digit-onepass/{probe}.talma", f"h2op-{probe}-parent",
+            compiler=parent_compiler, lib=parent_lib,
+        )
+        _, cbin = compile_fixture(
+            f"h2-digit-onepass/{probe}.talma", f"h2op-{probe}-child",
+        )
+        assert pbin is not None and cbin is not None
+        pproc = run_command([str(pbin)])
+        cproc = run_command([str(cbin)])
+        require(pproc.returncode in (-11, 139) and cproc.returncode in (-11, 139)
+                and pproc.returncode == cproc.returncode,
+                f"h2op-{probe}: rc parent={pproc.returncode} child={cproc.returncode}")
+        print(f"restored h2op-{probe}: trap rc={cproc.returncode} matches parent")
+        positive(f"h2op-{probe}")
+
+    # Non-matching callee fallback keeps parent-identical generic CLIF and output.
+    fb_parent_clif, fb_parent_bin = compile_fixture(
+        "h2-digit-onepass/fallback.talma", "h2op-fallback-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    fb_child_clif, fb_child_bin = compile_fixture(
+        "h2-digit-onepass/fallback.talma", "h2op-fallback-child",
+    )
+    assert fb_parent_bin is not None and fb_child_bin is not None
+    require(fb_parent_clif.read_bytes() == fb_child_clif.read_bytes(),
+            "h2op-fallback: child CLIF differs from parent on non-matching callee")
+    require_h2_generic_appnum(fb_child_clif, "h2op-fallback-child")
+    fb_parent_proc = run_command([str(fb_parent_bin)])
+    fb_child_proc = run_command([str(fb_child_bin)])
+    require(fb_parent_proc.returncode == 0 and fb_child_proc.returncode == 0
+            and fb_parent_proc.stdout == fb_child_proc.stdout,
+            "h2op-fallback: parent/child output mismatch")
+    print(f"restored h2op-fallback: CLIF byte-identical parity sha256={digest(fb_child_proc.stdout)}")
+    positive("h2op-fallback")
+
+    # Shape-based positive with arbitrary function names proves the new form
+    # fires on matching shapes without name or workload checks.
+    pos_parent_clif, pos_parent_bin = compile_fixture(
+        "h2-digit-onepass/onepass_positive.talma", "h2op-positive-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    pos_child_clif, pos_child_bin = compile_fixture(
+        "h2-digit-onepass/onepass_positive.talma", "h2op-positive-child",
+    )
+    assert pos_parent_bin is not None and pos_child_bin is not None
+    pos_parent_proc = run_command([str(pos_parent_bin)])
+    pos_child_proc = run_command([str(pos_child_bin)])
+    require(pos_parent_proc.returncode == 0 and pos_child_proc.returncode == 0
+            and pos_parent_proc.stdout == pos_child_proc.stdout,
+            "h2op-positive: parent/child output mismatch")
+    require_h2op_parent_fused(pos_parent_clif, "fmtNum", "h2op-positive-parent")
+    require_h2op_onepass_appnum(pos_child_clif, "fmtNum", "h2op-positive-child")
+    print(f"restored h2op-positive: arbitrary names one-pass structural form parity sha256={digest(pos_child_proc.stdout)}")
+    positive("h2op-positive")
+
+    # Ten tw3 provenance fixtures keep byte-identical CLIF and behavior.
+    for name in H2_DIGIT_FUSE_PROVENANCE:
+        link = name != "tw3_external"
+        pclif, pbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2op-prov-{name}-parent",
+            compiler=parent_compiler, lib=parent_lib, link=link,
+        )
+        cclif, cbin = compile_fixture(
+            f"tw3/{name}.talma", f"h2op-prov-{name}-child", link=link,
+        )
+        require(pclif.read_bytes() == cclif.read_bytes(),
+                f"h2op-prov-{name}: child CLIF differs from parent")
+        if name == "tw3_external":
+            for side, obj in (("parent", pbin), ("child", cbin)):
+                assert obj is not None
+                link_proc = run_command([
+                    "cc", "-o", str(SCRATCH / f"h2op-prov-{name}-{side}"), str(obj),
+                ])
+                require(link_proc.returncode != 0 and b"extLit" in link_proc.stderr,
+                        f"h2op-prov-{name}: {side} link did not fail on unresolved extLit")
+            detail = "unresolved extLit link failure on both sides"
+        else:
+            assert pbin is not None and cbin is not None
+            pproc = run_command([str(pbin)])
+            cproc = run_command([str(cbin)])
+            require(pproc.returncode == 0 and cproc.returncode == 0
+                    and pproc.stdout == cproc.stdout,
+                    f"h2op-prov-{name}: parent/child output mismatch")
+            detail = f"parity sha256={digest(cproc.stdout)}"
+        print(f"restored h2op-prov-{name}: CLIF byte-identical, {detail}")
+        positive(f"h2op-prov-{name}")
+
+    # Fixed probe keeps parent-identical CLIF and output.
+    probe_parent_clif, probe_parent_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2op-fixed-probe-parent",
+        compiler=parent_compiler, lib=parent_lib,
+    )
+    probe_child_clif, probe_child_bin = compile_fixture(
+        "current/k14_select_probe.talma", "h2op-fixed-probe-child",
+    )
+    assert probe_parent_bin is not None and probe_child_bin is not None
+    probe_parent_proc = run_command([str(probe_parent_bin)])
+    probe_child_proc = run_command([str(probe_child_bin)])
+    require(probe_parent_proc.returncode == 0 and probe_child_proc.returncode == 0
+            and probe_parent_proc.stdout == probe_child_proc.stdout,
+            "h2op-fixed-probe: parent/child output mismatch")
+    require(probe_parent_clif.read_bytes() == probe_child_clif.read_bytes(),
+            "h2op-fixed-probe: child CLIF differs from parent")
+    print(f"restored h2op-fixed-probe: CLIF byte-identical parity sha256={digest(probe_child_proc.stdout)}")
+    positive("h2op-fixed-probe")
+
+    # Five-workload CLIF transition limited to appNum and five-way output parity.
+    child_json_filter_binary: Path | None = None
+    for name, sizes in H2_DIGIT_FUSE_WORKLOAD_SIZES.items():
+        parent_source = parent_state["workloads"] / name / f"{name}.talma"
+        child_source = ROOT / "benchmarks" / "workloads" / name / f"{name}.talma"
+        parent_clif, parent_bin = compile_source(
+            parent_source, f"h2op-workload-{name}-parent",
+            compiler=parent_compiler, include_roots=[parent_state["stdlib"]],
+        )
+        child_clif, child_bin = compile_source(
+            child_source, f"h2op-workload-{name}-child",
+            compiler=COMPILER, include_roots=[ROOT / "stdlib" / "lib"],
+        )
+        assert parent_bin is not None and child_bin is not None
+        require_appnum_transition(
+            parent_clif.read_bytes(), child_clif.read_bytes(),
+            f"h2op-workload-{name}",
+        )
+        require_h2op_parent_fused(parent_clif, "appNum", f"h2op-workload-{name}-parent")
+        require_h2op_onepass_appnum(child_clif, "appNum", f"h2op-workload-{name}-child")
+        if name == "json_filter":
+            text = child_clif.read_text(encoding="utf-8")
+            require(text.count("; tw3-static-app") == 7
+                    and text.count("; tw3-static-expect") == 7,
+                    "h2op-workload-json_filter: static-bytes markers are not 7/7")
+            require_range_lowered(child_clif, ("jNumGo", "jHex4"), "h2op-json-child")
+            child_json_filter_binary = child_bin
+        print(f"restored h2op-workload-{name}: CLIF differs only in one-pass appNum")
+        positive(f"h2op-workload-{name}-clif")
+        peers = build_parity_peers(name, ROOT, f"h2op-peer-{name}")
+        tree_paths: dict[int, Path] = {}
+        if name == "dir_walk":
+            for size in sizes:
+                tree = SCRATCH / f"h2op-tree-{size}"
+                if not tree.exists():
+                    h2_digit_write_tree(tree, size)
+                tree_paths[size] = tree
+        for size in sizes:
+            args = [str(tree_paths[size])] if name == "dir_walk" else [str(size)]
+            runs = {
+                "talma-parent": run_command([str(parent_bin), *args]),
+                "talma": run_command([str(child_bin), *args]),
+                "c0": run_command([str(peers["c0"]), *args]),
+                "c2": run_command([str(peers["c2"]), *args]),
+                "rust": run_command([str(peers["rust"]), *args]),
+            }
+            for impl, proc in runs.items():
+                require(proc.returncode == 0,
+                        f"h2op-workload-{name}: {impl} rc={proc.returncode} at size {size}")
+            reference = runs["talma-parent"].stdout
+            for impl, proc in runs.items():
+                require(proc.stdout == reference,
+                        f"h2op-workload-{name}: {impl} output differs at size {size}")
+            print(f"restored h2op-workload-{name}: size={size} five-way parity sha256={digest(reference)}")
+            positive(f"h2op-workload-{name}-{size}")
+
+    assert child_json_filter_binary is not None
+
+    # Strict memcheck arms and the retained layout definite-lost parity arm.
+    valgrind_clean(edge_child_bin, "h2op-memcheck-edges")
+    positive("h2op-memcheck-edges")
+    valgrind_clean(fb_child_bin, "h2op-memcheck-fallback")
+    positive("h2op-memcheck-fallback")
+    valgrind_clean(child_json_filter_binary, "h2op-memcheck-json-filter", args=["100000"])
+    positive("h2op-memcheck-json-filter")
+    layout_parent_clif, layout_parent_bin = compile_fixture(
+        "s1/layout.talma", "h2op-layout-parent", compiler=parent_compiler, lib=parent_lib,
+    )
+    layout_child_clif, layout_child_bin = compile_fixture(
+        "s1/layout.talma", "h2op-layout-child",
+    )
+    assert layout_parent_bin is not None and layout_child_bin is not None
+    layout_parent_proc = run_command([str(layout_parent_bin)])
+    layout_child_proc = run_command([str(layout_child_bin)])
+    require(layout_parent_proc.returncode == 0 and layout_child_proc.returncode == 0
+            and layout_parent_proc.stdout == layout_child_proc.stdout,
+            "h2op-layout: parent/child output mismatch")
+    parent_status = h2_digit_layout_leak_status(layout_parent_bin, "h2op-parent")
+    child_status = h2_digit_layout_leak_status(layout_child_bin, "h2op-child")
+    require(parent_status[0] == 99 and child_status[0] == 99,
+            f"h2op-layout: leak exit codes parent={parent_status[0]} child={child_status[0]}")
+    require(parent_status[1] == child_status[1] and parent_status[2] == child_status[2],
+            "h2op-layout: definite-lost status differs between parent and child")
+    require(parent_status[1] > 0 and parent_status[2] > 0,
+            "h2op-layout: expected pre-existing definite-lost block is absent")
+    print(
+        "restored h2op-layout-leak: identical parent/child talmaStrCopy definite-lost "
+        f"{parent_status[1]} bytes in {parent_status[2]} blocks"
+    )
+    positive("h2op-layout-leak-parity")
+
+    # Fire-on-fault mutations: each mutant compiles, assembles, links, and the
+    # edge/canary positive arm rejects its runtime output.
+    def reject_onepass_mutant(tag: str, old: str, new: str, fixture_rel: str,
+                              expected_stdout: bytes) -> None:
+        mutant = fault_compiler_edits([("lib/cmp/emit.talma", old, new)], tag)
+        clif, binary = compile_fixture(fixture_rel, f"{tag}-run", compiler=mutant)
+        assert binary is not None
+        proc = run_command([str(binary)])
+        rejected = proc.returncode != 0 or proc.stdout != expected_stdout
+        require(rejected, f"{tag}: mutant was accepted")
+        fault(tag)
+        print(f"restored {tag}: rejected (rc={proc.returncode} stdout_differs={proc.stdout != expected_stdout})")
+
+    reject_onepass_mutant(
+        "h2op-fault-digit-width",
+        "100000 (listGet nodeB 1)",
+        "1000000 (listGet nodeB 1)",
+        "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
+    )
+    reject_onepass_mutant(
+        "h2op-fault-negative-guard",
+        "(cwiIcmp cw1 (addrOf rangeCheckUleName) nV maxV)",
+        "(cwiIcmp cw1 (addrOf clCmpSle) nV maxV)",
+        "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
+    )
+    reject_onepass_mutant(
+        "h2op-fault-store-offset",
+        "(cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV pos)",
+        "(cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV (iadd pos 1))",
+        "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
+    )
+    reject_onepass_mutant(
+        "h2op-fault-single-digit-exit",
+        "(let (cw4 lc) (cwiIconst cw3 L)",
+        "(let (cw4 lc) (cwiIconst cw3 (iadd L 1))",
+        "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
+    )
+    reject_onepass_mutant(
+        "h2op-fault-zero-exit",
+        "(let cw0 (cwcBlockHeader cw zeroB)\n    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let (cw2 c48) (cwiIconst cw1 48)",
+        "(let cw0 (cwcBlockHeader cw zeroB)\n    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let (cw2 c48) (cwiIconst cw1 49)",
+        "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
+    )
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -3080,6 +3483,7 @@ SUITES = (
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),
     ("range-check", suite_range_check), ("h2-digit-fuse", suite_h2_digit_fuse),
     ("h2-wordlit-length", suite_h2_wordlit_length),
+    ("h2-digit-onepass", suite_h2_digit_onepass),
 )
 
 
