@@ -22,8 +22,10 @@ sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
   `benchmarks/workloads/<name>/safe/<name>.rs` for each of the five workloads
   (10 new files). The raw `<name>.talma`, `<name>.c`, and `<name>.rs` files are
   byte-unchanged and serve the raw profile; the C raw source is also the shared
-  safe-profile C peer. Safe sources are new in tier `safe-peers` and absent from
-  the `tier/clang-peer` parent tree.
+  safe-profile C peer. The safe sources were introduced in tier `safe-peers`;
+  their absence from the historical `tier/clang-peer` parent tree is prior
+  state, and the runner records current parent-relative source presence and
+  changes in the `## Safe source identity` section.
 - Inputs, sizes, and outputs are identical between profiles and are compared
   byte-for-byte with `cmp` before timing. Raw parity compares Talma-parent
   (parent mode), Talma, C-O0, C-O2 gcc, C-O2 clang, and raw Rust. Safe parity

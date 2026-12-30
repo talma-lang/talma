@@ -205,7 +205,7 @@ fn run() -> Result<()> {
             })?;
     if env::var_os("TALMA_ASM_INLINE_STATS").is_some() {
         eprintln!(
-            "inline-pass input={} functions={} eligible_callees={} inlined_call_sites={} preserved_export_roots={} dce_removed_functions={} dce_removed_data={} cost_rejected_callees={} cap_rejected_sites={} inlined_instructions={}",
+            "inline-pass input={} functions={} eligible_callees={} inlined_call_sites={} preserved_export_roots={} dce_removed_functions={} dce_removed_data={} cost_rejected_callees={} cap_rejected_sites={} inlined_instructions={} rounds={}",
             input_path.display(),
             inline_stats.functions,
             inline_stats.eligible_callees,
@@ -216,6 +216,7 @@ fn run() -> Result<()> {
             inline_stats.cost_rejected_callees,
             inline_stats.cap_rejected_sites,
             inline_stats.inlined_instructions,
+            inline_stats.rounds,
         );
     }
 

@@ -531,6 +531,42 @@ def prepare_parent_sources(wroot, names, include_safe=False):
                 fail(f"missing parent safe Talma source: {display(safe_path)}")
 
 
+def safe_source_identity_note(parent_wroot, child_wroot, names, parent_mode):
+    total = 0
+    parent_present = 0
+    changed = 0
+    for name in names:
+        for suffix in (".talma", ".rs"):
+            child = child_wroot / name / "safe" / f"{name}{suffix}"
+            parent = parent_wroot / name / "safe" / f"{name}{suffix}"
+            total += 1
+            if parent_mode and parent.is_file():
+                parent_present += 1
+                if child.is_file() and child.read_bytes() != parent.read_bytes():
+                    changed += 1
+    if not parent_mode:
+        return (
+            "This child-only safe run has no parent tree for a parent-relative comparison; "
+            f"the child tree contains all {total} safe Talma and safe Rust sources. C peers "
+            "are shared unchanged with the raw profile."
+        )
+    count_word = "ten" if total == 10 else str(total)
+    if parent_present == total:
+        if changed == 0:
+            changed_phrase = "none of those sources changed in this tier"
+        else:
+            changed_phrase = f"{changed} of those sources changed in this tier"
+        return (
+            f"The parent tree contains all {count_word} safe Talma and safe Rust sources, "
+            f"and {changed_phrase}. C peers are shared unchanged with the raw profile."
+        )
+    return (
+        f"The parent tree contains {parent_present} of {count_word} safe Talma and safe "
+        f"Rust sources, and {changed} of the present sources changed in this tier. C peers "
+        "are shared unchanged with the raw profile."
+    )
+
+
 def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None,
               collections=None, include_safe=False):
     lib = lib or ROOT / "stdlib" / "lib"
@@ -1238,7 +1274,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             ):
                 add(f"| {name} | {language} | `{display(source)}` | `{sha256_bytes(source.read_bytes())}` |")
         add("")
-        add("Safe sources are new in this tier and absent from the `tier/clang-peer` parent tree. C peers are shared unchanged with the raw profile.")
+        add(safe_source_identity_note(args.parent_workloads_root, wroot, names, parent_mode))
         add("")
         add("## Safe at a glance")
         add("")

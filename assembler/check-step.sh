@@ -750,6 +750,24 @@ inline_stats_check() { # $1=label $2=clif $3=expected-counts-expression
   return 0
 }
 
+inline_repeat_check() { # $1=label $2=clif
+  local label=$1 clif=$2
+  local d="$TMP/inline-$label"
+  mkdir -p "$d"
+  local n
+  for n in 1 2; do
+    ( ulimit -v 4000000; timeout 10 env TALMA_ASM_INLINE_STATS=1 \
+        "$ASM" "$clif" "$d/repeat$n.o" ) >"$d/repeat$n.out" 2>"$d/repeat$n.err"
+    local rc=$?
+    [ "$rc" -eq 0 ] || { bad "$label repeat $n assembly exited $rc: $(head -1 "$d/repeat$n.err")"; return 1; }
+  done
+  cmp -s "$d/repeat1.o" "$d/repeat2.o" \
+    || { bad "$label repeat objects differ"; return 1; }
+  cmp -s "$d/repeat1.err" "$d/repeat2.err" \
+    || { bad "$label repeat stats differ"; return 1; }
+  return 0
+}
+
 inline_positive_build() { # $1=label $2=clif $3=stats-regex [inlined-callee...]
   local label=$1 clif=$2 expected=$3
   shift 3
@@ -776,17 +794,31 @@ check_inline_positive() {
     return 1
   fi
   inline_positive_build positive "$clif" \
-    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=5' \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=5 rounds=1' \
     addone || return 1
   inline_runtime_check "$d/prog" exit 0 "" \
     || { bad "inline positive run mismatch"; return 1; }
   return 0
 }
 
+check_inline_call_tail() {
+  local clif="$ROOT/assembler/tests/inline_call_tail.clif"
+  inline_positive_build call_tail "$clif" \
+    'eligible_callees=1 inlined_call_sites=2 preserved_export_roots=4 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=6 rounds=1' \
+    || return 1
+  local d="$TMP/inline-call_tail"
+  inline_relocation_present call_tail "$d/obj.o" helper || return 1
+  inline_relocation_present call_tail "$d/obj.o" hastail || return 1
+  inline_runtime_check "$d/prog" exit 0 "" \
+    || { bad "inline call/tail call run mismatch"; return 1; }
+  inline_repeat_check call_tail "$clif" || return 1
+  return 0
+}
+
 check_inline_multi_caller() {
   local clif="$ROOT/assembler/tests/inline_multi_caller.clif"
   inline_positive_build multi_caller "$clif" \
-    'eligible_callees=1 inlined_call_sites=2 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=6' \
+    'eligible_callees=1 inlined_call_sites=2 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=6 rounds=1' \
     addone || return 1
   inline_runtime_check "$TMP/inline-multi_caller/prog" exit 0 "" \
     || { bad "inline multi-caller run mismatch"; return 1; }
@@ -796,7 +828,7 @@ check_inline_multi_caller() {
 check_inline_store_rc() {
   local clif="$ROOT/assembler/tests/inline_store_rc.clif"
   inline_positive_build store_rc "$clif" \
-    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=4' \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=4 rounds=1' \
     storeone || return 1
   inline_runtime_check "$TMP/inline-store_rc/prog" exit 0 "" \
     || { bad "inline store leaf run mismatch"; return 1; }
@@ -806,7 +838,7 @@ check_inline_store_rc() {
 check_inline_trap_positive() {
   local clif="$ROOT/assembler/tests/inline_trap.clif"
   inline_positive_build trap "$clif" \
-    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=1' \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=1 rounds=1' \
     f || return 1
   inline_runtime_check "$TMP/inline-trap/prog" signal "" "" \
     || { bad "inline trap leaf did not terminate by signal"; return 1; }
@@ -816,7 +848,7 @@ check_inline_trap_positive() {
 check_inline_trap_order() {
   local clif="$ROOT/assembler/tests/inline_trap_order.clif"
   inline_positive_build trap_order "$clif" \
-    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=3' \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=3 rounds=1' \
     leaforder || return 1
   inline_runtime_check "$TMP/inline-trap_order/prog" signal "" "41" \
     || { bad "inline trap ordering marker or signal mismatch"; return 1; }
@@ -826,7 +858,7 @@ check_inline_trap_order() {
 check_inline_noreturn_exit() {
   local clif="$ROOT/assembler/tests/inline_noreturn_exit.clif"
   inline_positive_build noreturn_exit "$clif" \
-    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=3' \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=3 rounds=1' \
     bail || return 1
   inline_runtime_check "$TMP/inline-noreturn_exit/prog" exit 136 "" \
     || { bad "inline noreturn exit(136) ordering mismatch"; return 1; }
@@ -838,7 +870,7 @@ check_inline_cost_rejected() { # $1=name
   local clif="$ROOT/assembler/tests/inline_${name}.clif"
   [ -f "$clif" ] || { bad "inline fixture missing: $clif"; return 1; }
   inline_stats_check "$name" "$clif" \
-    'eligible_callees=0 inlined_call_sites=0 preserved_export_roots=[0-9]+ dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=1 cap_rejected_sites=0 inlined_instructions=0' \
+    'eligible_callees=0 inlined_call_sites=0 preserved_export_roots=[0-9]+ dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=1 cap_rejected_sites=0 inlined_instructions=0 rounds=0' \
     || return 1
   local d="$TMP/inline-$name"
   inline_symbols_and_relocs "$name" "$clif" "$d/obj.o" || return 1
@@ -854,7 +886,7 @@ check_inline_cap_sites() {
   local clif="$ROOT/assembler/tests/inline_${name}.clif"
   [ -f "$clif" ] || { bad "inline fixture missing: $clif"; return 1; }
   inline_stats_check "$name" "$clif" \
-    'eligible_callees=1 inlined_call_sites=256 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=1 inlined_instructions=768' \
+    'eligible_callees=1 inlined_call_sites=256 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=1 inlined_instructions=768 rounds=1' \
     || return 1
   local d="$TMP/inline-$name"
   inline_symbols_and_relocs "$name" "$clif" "$d/obj.o" || return 1
@@ -871,7 +903,7 @@ check_inline_cap_instructions() {
   local clif="$ROOT/assembler/tests/inline_${name}.clif"
   [ -f "$clif" ] || { bad "inline fixture missing: $clif"; return 1; }
   inline_stats_check "$name" "$clif" \
-    'eligible_callees=5 inlined_call_sites=64 preserved_export_roots=6 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=1 inlined_instructions=4096' \
+    'eligible_callees=5 inlined_call_sites=64 preserved_export_roots=6 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=1 inlined_instructions=4096 rounds=1' \
     || return 1
   local d="$TMP/inline-$name"
   inline_symbols_and_relocs "$name" "$clif" "$d/obj.o" f1 f2 f3 f4 || return 1
@@ -888,7 +920,7 @@ check_inline_fault() { # $1=name $2=expected-run (zero|trap) [$3=stdout-hex]
   local clif="$ROOT/assembler/tests/inline_${name}.clif"
   [ -f "$clif" ] || { bad "inline fixture missing: $clif"; return 1; }
   inline_stats_check "$name" "$clif" \
-    'eligible_callees=0 inlined_call_sites=0 preserved_export_roots=[0-9]+ dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=0' \
+    'eligible_callees=0 inlined_call_sites=0 preserved_export_roots=[0-9]+ dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=0 rounds=0' \
     || return 1
   local d="$TMP/inline-$name"
   inline_symbols_and_relocs "$name" "$clif" "$d/obj.o" || return 1
@@ -901,6 +933,63 @@ check_inline_fault() { # $1=name $2=expected-run (zero|trap) [$3=stdout-hex]
     inline_runtime_check "$d/prog" signal "" "$expected_out" \
       || { bad "inline $name trap run did not terminate by signal"; return 1; }
   fi
+  return 0
+}
+
+check_inline_multiround_caller() {
+  local clif="$ROOT/assembler/tests/inline_multiround_caller.clif"
+  inline_positive_build multiround_caller "$clif" \
+    'eligible_callees=2 inlined_call_sites=2 preserved_export_roots=3 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=8 rounds=2' \
+    leaf wrapper || return 1
+  inline_runtime_check "$TMP/inline-multiround_caller/prog" exit 0 "" \
+    || { bad "inline multiround caller run mismatch"; return 1; }
+  inline_repeat_check multiround_caller "$clif" || return 1
+  return 0
+}
+
+check_inline_multiround_exit() {
+  local clif="$ROOT/assembler/tests/inline_multiround_exit.clif"
+  inline_positive_build multiround_exit "$clif" \
+    'eligible_callees=2 inlined_call_sites=2 preserved_export_roots=3 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=8 rounds=2' \
+    leafexit wrapexit || return 1
+  inline_runtime_check "$TMP/inline-multiround_exit/prog" exit 136 "" \
+    || { bad "inline multiround exit(136) ordering mismatch"; return 1; }
+  inline_repeat_check multiround_exit "$clif" || return 1
+  return 0
+}
+
+check_inline_multiround_trap_order() {
+  local clif="$ROOT/assembler/tests/inline_multiround_trap_order.clif"
+  inline_positive_build multiround_trap_order "$clif" \
+    'eligible_callees=2 inlined_call_sites=2 preserved_export_roots=3 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=8 rounds=2' \
+    leaforder wraporder || return 1
+  inline_runtime_check "$TMP/inline-multiround_trap_order/prog" signal "" "41" \
+    || { bad "inline multiround store/trap ordering marker or signal mismatch"; return 1; }
+  inline_repeat_check multiround_trap_order "$clif" || return 1
+  return 0
+}
+
+check_inline_cost_rejected_multiround() {
+  local clif="$ROOT/assembler/tests/inline_cost_rejected_multiround.clif"
+  inline_positive_build cost_rejected_multiround "$clif" \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=4 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=1 cap_rejected_sites=0 inlined_instructions=3 rounds=1' \
+    small || return 1
+  inline_relocation_present cost_rejected_multiround "$TMP/inline-cost_rejected_multiround/obj.o" big || return 1
+  inline_runtime_check "$TMP/inline-cost_rejected_multiround/prog" exit 0 "" \
+    || { bad "inline cost rejected multiround run mismatch"; return 1; }
+  inline_repeat_check cost_rejected_multiround "$clif" || return 1
+  return 0
+}
+
+check_inline_cap_across_rounds() {
+  local clif="$ROOT/assembler/tests/inline_cap_across_rounds.clif"
+  inline_positive_build cap_across_rounds "$clif" \
+    'eligible_callees=2 inlined_call_sites=256 preserved_export_roots=3 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=1 inlined_instructions=768 rounds=1' \
+    addone || return 1
+  inline_relocation_present cap_across_rounds "$TMP/inline-cap_across_rounds/obj.o" wrapper || return 1
+  inline_runtime_check "$TMP/inline-cap_across_rounds/prog" exit 0 "" \
+    || { bad "inline cap across rounds run mismatch"; return 1; }
+  inline_repeat_check cap_across_rounds "$clif" || return 1
   return 0
 }
 
@@ -953,7 +1042,7 @@ run_check "(13) inline explicit trap positive arm" check_inline_trap_positive
 run_check "(14) inline store/trap ordering positive arm" check_inline_trap_order
 run_check "(15) inline noreturn exit(136) ordering arm" check_inline_noreturn_exit
 run_check "(16) inline fire-on-fault address-taken" check_inline_fault address_taken zero
-run_check "(17) inline fire-on-fault call/tail call" check_inline_fault call_tail zero
+run_check "(17) inline call/tail call positive arm" check_inline_call_tail
 run_check "(18) inline fire-on-fault excluded ops" check_inline_fault excluded_ops zero
 run_check "(19) inline fire-on-fault excluded store property" check_inline_fault store_excluded zero
 run_check "(20) inline fire-on-fault non-noreturn extern call" check_inline_fault noreturn_non_noreturn zero 420a
@@ -963,6 +1052,13 @@ run_check "(23) inline global site cap" check_inline_cap_sites
 run_check "(24) inline global instruction cap" check_inline_cap_instructions
 run_check "(25) inline fire-on-fault self-recursive" check_inline_fault self_recursive zero
 run_check "(26) inline fire-on-fault mutual-recursive" check_inline_fault mutual_recursive zero
+run_check "(27) inline fixpoint later-round caller" check_inline_multiround_caller
+run_check "(28) inline fixpoint noreturn exit(136) chain" check_inline_multiround_exit
+run_check "(29) inline fixpoint store/trap ordering chain" check_inline_multiround_trap_order
+run_check "(30) inline fixpoint rejected callee stays rejected" check_inline_cost_rejected_multiround
+run_check "(31) inline fixpoint cross-round site cap" check_inline_cap_across_rounds
+run_check "(32) inline fire-on-fault callee body tail call" check_inline_fault body_tail_call zero
+run_check "(33) inline fire-on-fault return-call-targeted recursive" check_inline_fault return_target_recursive zero
 
 if [ "$FAILED" -ne 0 ]; then
   echo "assembler checks failed: $FAILED step(s)" >&2

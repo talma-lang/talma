@@ -20,7 +20,7 @@ current compiler and runs these sections:
   trials` (nine-trial recomputation for `talma-safe` and `rust-safe`), `Safe
   peak RSS`, and `Safe recognizer fires`. Schema fire-on-fault arms reject a
   missing safe condition, missing or duplicate safe source rows, malformed safe
-  ratio/trial/recognizer rows, malformed or missing binary-size rows/deltas, and `met` outcomes in either profile. The maintenance schema arms cover marked sections,
+  ratio/trial/recognizer rows, malformed or missing binary-size rows/deltas, and `met` outcomes in either profile. `Goal outcomes` labels, medians, ratios, and safety-tax strings are recomputed mechanically from the recorded At-a-glance medians, and `## Parent-versus-child` delta and relative arithmetic is checked mechanically, with positive and fire-on-fault arms and no prose-token checks. The maintenance schema arms cover marked sections,
   Conditions rows, Callgrind and sift tables, arithmetic, hashes, and
   regression-state consistency; maintenance output-parity accepts the historical
   five-way string and the clang-inclusive five/six-way strings.
@@ -46,6 +46,10 @@ current compiler and runs these sections:
   integer counts, timed-trial rows for `talma`, `talma-parent`, `c0`, `c2`,
   `clang`, and `rust` at every workload and size, and the safe-peer conditions,
   source identity hashes, at-a-glance/results/trials/RSS/recognizer tables.
+  The workload record also contains the ten-row `## Workload Callgrind preflight`
+  table (five workloads x raw/safe at the smallest sizes) with two-run Ir
+  identity, byte-equal output hashes, normalized pathname, commands, caps, and
+  instrument limits; it is recorded evidence, not a timing gate.
   `runtime_source_map` includes the new safe `.talma`/`.rs` workload sources,
   so the safe-peers tier has `runtime_changed=True`, `compiler_changed=False`;
   `validate_ledger_changes` requires the exact 10 new safe paths in `TIERS.md`.
