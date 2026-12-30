@@ -112,9 +112,14 @@ sets length once; `app_num` and `app_str` write bytes directly
 `parse_str`, and `main` use the same unchecked reads and loop conditions as
 the C and Talma peers (`json_filter.rs:69-...`, `json_filter.rs:187-...`).
 New assembly contains no `panic_bounds_check`, `slice_index_fail`, `bcmp`, or
-`memcmp` references. Output is byte-equal at all three sizes. The parser reads
-rely on the generated valid array, which is the same read contract as the C and
-Talma peers; malformed-input behavior is unchanged.
+`memcmp` references. Output parity holds and Valgrind memcheck reported no
+invalid reads on the generated valid inputs at 100000, 400000, and 1600000
+records (`valgrind --tool=memcheck --error-exitcode=99 --quiet` returned 0 at
+all three sizes). Malformed or truncated inputs lie outside the benchmark
+contract and are not claimed safe. Talma `jExpect` retains its limit guard at
+`json_filter.talma:108-109`, while C `expect_lit` and the rewritten Rust peer
+rely on the valid generated buffer; that Talma limit guard does not make
+either peer slower.
 
 ### expr_interp
 
@@ -163,10 +168,11 @@ only.
 
 Rewrite: `sift` uses unchecked pointer reads and writes with the same child,
 best, and swap conditions (`sort_map.rs:11-34`); generation uses
-`iter_mut().enumerate()` (`sort_map.rs:45-48`); extraction swaps through
-pointers under `end < n` (`sort_map.rs:54-64`). New assembly contains no
-`panic_bounds_check` or `memcmp` references. Output is byte-equal at all three
-sizes.
+`iter_mut().enumerate()` (`sort_map.rs:45-48`); extraction re-derives
+`a.as_mut_ptr()` inside each loop iteration after the `sift` mutable reborrow,
+so no raw pointer is held across a mutable slice borrow (`sort_map.rs:54-66`).
+New assembly contains no `panic_bounds_check` or `memcmp` references. Output
+is byte-equal at all three sizes.
 
 ## Peer source hashes
 
@@ -185,7 +191,7 @@ hashes are unchanged from the parent and are recorded in `BENCHMARKS.md`.
 | expr_interp | C | `benchmarks/workloads/expr_interp/expr_interp.c` | `14708439d23245dec00b1bae7433e8787000775cc38757edf3441c76d9500669` | `14708439d23245dec00b1bae7433e8787000775cc38757edf3441c76d9500669` |
 | expr_interp | Rust | `benchmarks/workloads/expr_interp/expr_interp.rs` | `c2ffcddecdd5feabbf136a2025fc89dd4b6835d5628aef852784ae1bd77c55a8` | `56c82686b251d21e2fbaaa209262915a5615cc6ecbca6ec95c4383e50a882595` |
 | sort_map | C | `benchmarks/workloads/sort_map/sort_map.c` | `8bb010d47dae978ea1b6a2733141045b084c1895afe7b8c586e38c9ded83a442` | `8bb010d47dae978ea1b6a2733141045b084c1895afe7b8c586e38c9ded83a442` |
-| sort_map | Rust | `benchmarks/workloads/sort_map/sort_map.rs` | `e82b2bd88bd44c2549e803f31bb53560026db696df0598aef22c2c55f6de119f` | `3a051e42891169a7626e345863b2c6797e0f48aeaaa136771fe7ac3749098d0b` |
+| sort_map | Rust | `benchmarks/workloads/sort_map/sort_map.rs` | `e82b2bd88bd44c2549e803f31bb53560026db696df0598aef22c2c55f6de119f` | `f124847695cf6f5a5c9e579c95f39179293378c551b7e69aa0154457617cef79` |
 
 ## Rewrite effect
 
@@ -197,22 +203,27 @@ faster relative to Talma.
 
 | workload | rewritten peer | peer median before (s) | peer median after (s) | T/Rust before | T/Rust after | falsifier result |
 |---|---|---:|---:|---:|---:|---|
-| literal_search | Rust | 0.198906 | 0.071240 | 0.48x | 1.37x | not fired; peer lower and ratio higher |
-| json_filter | Rust | 0.050349 | 0.044152 | 1.02x | 1.16x | not fired; peer lower and ratio higher |
-| expr_interp | Rust | 0.098113 | 0.092057 | 0.89x | 0.96x | not fired; peer lower and ratio higher |
-| sort_map | Rust | 0.259286 | 0.185338 | 0.75x | 1.48x | not fired; peer lower and ratio higher |
+| literal_search | Rust | 0.198906 | 0.071842 | 0.48x | 1.36x | not fired; peer lower and ratio higher |
+| json_filter | Rust | 0.050349 | 0.044632 | 1.02x | 1.15x | not fired; peer lower and ratio higher |
+| expr_interp | Rust | 0.098113 | 0.091845 | 0.89x | 0.95x | not fired; peer lower and ratio higher |
+| sort_map | Rust | 0.259286 | 0.184144 | 0.75x | 1.20x | not fired; peer lower and ratio higher |
 
 Before largest-size Talma and C-O2 medians (s): literal_search 0.096428 and
 0.091750; json_filter 0.051255 and 0.070763; expr_interp 0.087253 and 0.091448;
-sort_map 0.195279 and 0.268680. After medians (s): literal_search 0.097525 and
-0.091740; json_filter 0.051001 and 0.070496; expr_interp 0.088005 and 0.091276;
-sort_map 0.274377 and 0.275529. The sort_map session shows high Talma trial
-variance (population variance 8.994e-04, parent 4.852e-04) and a higher Talma
-median than the `c1d5ae1` record; the Rust peer median itself fell from
-0.259286 to 0.185338 (-28.5%), so the falsifier direction still holds. The
-hypothesis is that the extra work in each rewritten peer made its median
-slower; the falsifier is a rewrite with an unchanged ratio, a lower T/Rust
-ratio, or a slower peer. No rewritten peer fired the falsifier.
+sort_map 0.195279 and 0.268680. After medians (s): literal_search 0.097869 and
+0.095901; json_filter 0.051129 and 0.071225; expr_interp 0.087578 and 0.091007;
+sort_map 0.220076 and 0.275090. The sort_map peer median itself fell from
+0.259286 to 0.184144 (-29.0%), and the T-W5 `semi-met` conclusion rests on
+trailing the rewritten Rust peer: the previous `c1d5ae1` Talma median 0.195279 s
+against the rewritten Rust median 0.184144 s is 1.06x, trailing Rust. The
+within-session T/C-O2 comparison (0.80x) is not the basis for T-W5 `semi-met`.
+The prior session had high sort_map Talma trial variance (8.994e-04) and an
+effectively tied T/C-O2 comparison (0.274377/0.275529 = 0.996x, displayed as
+1.00x); the fresh record has Talma trial variance 4.302e-05, and the `1.20x`
+T/Rust ratio is not treated as a stable margin. The hypothesis is that the
+extra work in each rewritten peer made its median slower; the falsifier is a
+rewrite with an unchanged ratio, a lower T/Rust ratio, or a slower peer. No
+rewritten peer fired the falsifier.
 
 The architect-cited `literal_search` values 0.198213 s and 0.091093 s do not
 occur in the tree at `c1d5ae1`; the before baseline used here is the recorded
@@ -236,28 +247,32 @@ bash benchmarks/workloads/run.sh \
   --out BENCHMARKS.md
 ```
 
-Conditions recorded in `BENCHMARKS.md`: host `hakim-linux`, Linux
-`7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus
-4.9 Serenity, gcc 15.2.1, rustc 1.99.1, Python 3.14.11, N=9 after one warm-up,
-32 GB run cap, 4 GB compile cap, 60 s process cap, quiet check passed (no
-process above 5% CPU at start), host load average 1.67 2.06 1.24 1/4656 1004,
-CPU frequency 5460.320 MHz, and empty-process floor 0.000901 s. Output equality
-passed byte-for-byte for Talma-parent, Talma, C-O0, C-O2, and Rust at all five
-workloads and all three sizes. No timing threshold or CI timing assertion is
-added.
+Conditions recorded in the workload `## Conditions` table of `BENCHMARKS.md`:
+host `hakim-linux`, Linux `7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core
+Processor, 32 cores, Solus 4.9 Serenity, gcc 15.2.1, rustc 1.99.1, Python
+3.14.11, N=9 after one warm-up, 32 GB run cap, 4 GB compile cap, 60 s process
+cap, quiet check passed (no process above 5% CPU at start), host load average
+`1.48 1.54 1.59 3/4773 45`, CPU frequency `5454.033 MHz`, and empty-process
+floor `0.000919 s`. The load average and CPU frequency were captured at the
+start of the fresh workload session and inserted as rows in that workload
+Conditions table. Output equality passed byte-for-byte for Talma-parent, Talma,
+C-O0, C-O2, and Rust at all five workloads and all three sizes. No timing
+threshold or CI timing assertion is added.
 
 Current outcome labels from the fresh record: T-W1 `not met` (trails C-O2 at
-1.06x and Rust at 1.37x), T-W2 `semi-met` (trails C-O2 at 1.01x, beats Rust at
-0.89x), T-W3 `semi-met` (beats C-O2 at 0.72x, trails Rust at 1.16x), T-W4
-`beat both` (0.96x against both), and T-W5 `semi-met` (beats C-O2 at 1.00x,
-trails Rust at 1.48x). T-W1 changed from `semi-met` to `not met`; T-W5 changed
-from `beat both` to `semi-met`; T-W2, T-W3, and T-W4 labels are unchanged. No
-target is marked met. `tests/structural.py` updates only the `expected_outcomes`
-values for T-W1 and T-W5; the T-W2 and T-W3 outcome fire-on-fault arms keep
-their existing strings. The live-doc current-label statements in
-`docs/PERFORMANCE_DISCIPLINE.md`, `docs/PROVENANCE.md`, and
-`docs/TOOL_LANGUAGE_PLAN.md` were updated to the same five labels; historical
-per-session records were left unchanged.
+1.02x and Rust at 1.36x), T-W2 `beat both` (0.85x against C-O2, 0.88x against
+Rust), T-W3 `semi-met` (beats C-O2 at 0.72x, trails Rust at 1.15x), T-W4
+`beat both` (0.96x against C-O2, 0.95x against Rust), and T-W5 `semi-met`
+(beats C-O2 at 0.80x, trails Rust at 1.20x). Relative to `c1d5ae1`, T-W1
+changed from `semi-met` to `not met`, T-W2 changed from `semi-met` to
+`beat both`, and T-W5 changed from `beat both` to `semi-met`; T-W3 and T-W4
+labels are unchanged. No target is marked met. `tests/structural.py` updates
+only the `expected_outcomes` values and the exact T-W2 fire-on-fault label
+string; the T-W3 fire-on-fault arm keeps its string, both arms remain, and
+`met` is still rejected. The live-doc
+current-label statements in `docs/PERFORMANCE_DISCIPLINE.md`,
+`docs/PROVENANCE.md`, and `docs/TOOL_LANGUAGE_PLAN.md` were updated to the
+same five labels; historical per-session records were left unchanged.
 
 ## Uncertainties and falsifiers
 
@@ -269,8 +284,13 @@ per-session records were left unchanged.
 - The attribution that extra bounds checks or `bcmp` made a rewritten peer
   slower is a hypothesis with the falsifier stated above. The measured peer
   medians and ratios for all four rewritten peers support it and do not refute
-  it. The sort_map ratio change includes session-level Talma/C-O2 variation;
-  the peer median drop is the direct evidence for that peer.
+  it. The fresh sort_map T/Rust ratio `1.20x` is not treated as a stable margin;
+  the T-W5 `semi-met` label depends on trailing the rewritten Rust peer (the
+  previous `c1d5ae1` Talma median 0.195279 s against 0.184144 s is 1.06x), not
+  on the within-session T/C-O2 ordering. The `dir_walk` C-O2 largest-size trial
+  variance is 9.061e-06 in this session; T-W2 `beat both` follows the recorded
+  medians, while the previous `c1d5ae1` C-O2 median 0.009616 s was below the
+  current Talma median 0.010001 s.
 - Fair verdicts for the unchanged C-O2 peers and Rust `dir_walk` are derived
   from source and assembly comparison, not from a rewrite experiment. A
   falsifier would be a later source or assembly finding of a one-sided

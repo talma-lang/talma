@@ -51,9 +51,11 @@ fn main() {
         sift(&mut a, n, i as usize);
         i -= 1;
     }
-    let p = a.as_mut_ptr();
     let mut end = n - 1;
     while end > 0 {
+        // Re-derive the raw pointer after each sift reborrow so no pointer is
+        // held across the mutable slice borrow in sift.
+        let p = a.as_mut_ptr();
         unsafe {
             let t = *p;
             *p = *p.add(end);

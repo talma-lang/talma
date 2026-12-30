@@ -232,7 +232,7 @@ The current outcome labels are:
 | target | outcome | preserved result |
 |---|---|---|
 | T-W1 | not met | `literal_search` trails C-O2 and Rust |
-| T-W2 | semi-met | `dir_walk` trails C-O2 |
+| T-W2 | beat both | `dir_walk` beats C-O2 and Rust |
 | T-W3 | semi-met | `json_filter` trails Rust |
 | T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
 | T-W5 | semi-met | `sort_map` trails Rust |

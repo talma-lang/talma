@@ -16,7 +16,7 @@ The current workload outcome labels are:
 | target | outcome | preserved result |
 |---|---|---|
 | T-W1 | not met | `literal_search` trails C-O2 and Rust |
-| T-W2 | semi-met | `dir_walk` trails C-O2 |
+| T-W2 | beat both | `dir_walk` beats C-O2 and Rust |
 | T-W3 | semi-met | `json_filter` trails Rust |
 | T-W4 | beat both | `expr_interp` beats C-O2 and Rust |
 | T-W5 | semi-met | `sort_map` trails Rust |
@@ -24,16 +24,18 @@ The current workload outcome labels are:
 No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the current recorded quiet-host comparison and are
 not a new gate. The current `peer-fairness` session in `BENCHMARKS.md` shows
-T-W1 `literal_search` child median 0.097525 s against C-O2 0.091740 s (1.06x)
-and Rust 0.071240 s (1.37x), trailing both peers; T-W2 `dir_walk` child median
-0.010054 s against C-O2 0.009955 s (1.01x) and Rust 0.011342 s (0.89x),
-trailing C-O2; T-W3 `json_filter` child median 0.051001 s against C-O2
-0.070496 s (0.72x) and Rust 0.044152 s (1.16x), trailing Rust; T-W4
-`expr_interp` child median 0.088005 s against C-O2 0.091276 s (0.96x) and Rust
-0.092057 s (0.96x), beating both; and T-W5 `sort_map` child median 0.274377 s
-against C-O2 0.275529 s (1.00x) and Rust 0.185338 s (1.48x), trailing Rust.
-The `peer-fairness` tier changes only the four Rust peer sources; compiler
-source and seed are identical to `tier/h2-num-inline`.
+T-W1 `literal_search` child median 0.097869 s against C-O2 0.095901 s (1.02x)
+and Rust 0.071842 s (1.36x), trailing both peers; T-W2 `dir_walk` child median
+0.010001 s against C-O2 0.011738 s (0.85x) and Rust 0.011339 s (0.88x), beating
+both; T-W3 `json_filter` child median 0.051129 s against C-O2 0.071225 s
+(0.72x) and Rust 0.044632 s (1.15x), trailing Rust; T-W4 `expr_interp` child
+median 0.087578 s against C-O2 0.091007 s (0.96x) and Rust 0.091845 s (0.95x),
+beating both; and T-W5 `sort_map` child median 0.220076 s against C-O2
+0.275090 s (0.80x) and Rust 0.184144 s (1.20x), trailing Rust. The T-W5
+`semi-met` label rests on trailing the rewritten Rust peer: the previous
+`c1d5ae1` Talma median 0.195279 s against that Rust median is 1.06x. The
+`peer-fairness` tier changes only the four Rust peer sources; compiler source
+and seed are identical to `tier/h2-num-inline`.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The

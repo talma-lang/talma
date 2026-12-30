@@ -287,8 +287,8 @@ under `benchmarks/compiler/`. The strings corpus is under
 The preserved root record is `BENCHMARKS.md`. Its k39 numbers are historical
 measurements under the recorded conditions, not new measurements for a
 documentation-only change. `docs/PERFORMANCE_MILESTONE.md` states the current
-outcome labels: T-W1 is `not met`, T-W2 and T-W3 are `semi-met`, T-W4 is
-`beat both`, and T-W5 is `semi-met`. No target is marked met.
+outcome labels: T-W1 is `not met`, T-W2 and T-W4 are `beat both`, T-W3 and
+T-W5 are `semi-met`. No target is marked met.
 
 ## Benchmark summaries and regression criteria
 
