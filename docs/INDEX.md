@@ -22,14 +22,14 @@ Full historical compiler and prerequisite proposal and closure records remain at
 ## Performance and findings
 
 - `docs/PERFORMANCE_DISCIPLINE.md`: measurement rules and parent protocol.
-- `docs/PERFORMANCE_MILESTONE.md`: targets, recorded peer contract (`gcc -O2`, `clang -O2`, Rust `-O`), current workload outcomes, preserved k39 outcomes, and limits.
+- `docs/PERFORMANCE_MILESTONE.md`: targets, recorded raw and safe peer contracts (`gcc -O2`, `clang -O2`, raw Rust `-O`, safe Rust `#![forbid(unsafe_code)]`, safe Talma stdlib/collections APIs), both-profile workload outcomes (`T-W1`..`T-W5`, `S-W1`..`S-W5`), safety-tax ratios, preserved k39 outcomes, and limits.
 - `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
 - `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
 - `docs/PROFILE_ADT_UNBOX.md`: ADT unboxing scratch follow-up, F080 baseline compiler segfault, and real-code firing measurement.
 - `docs/PROFILE_SCALING_CREEP.md`: single-file scaling-creep Callgrind profile at M=500 and M=1000; site (a) `fnFind`/`fnFindGo` resolved in tier `fnfind-index` (M=1000 total `Ir` 797,103,910 to 390,054,803, `fnFind` inclusive 453,389,814 to 43,550,044); site (b) loader `mlNsFindKindMatch`/`mlNsFindValue` resolved in tier `nsfind-index` (M=1000 total `Ir` 390,054,672 to 311,523,309, `mlNsFindValue` inclusive 54,730,575 to 1,695,996, `mlNsFindKindMatch` inclusive 54,619,520 to 1,652,637); deferred sites `dataFind`/`dataKnown`, `vtFind`/`vtFindParent`/`vtFindByTag`, export-map `mlExportFind`/`mlNsFindList`, and `defnTakesClosureByNameGo` keep owner `next compiler lookup fix tier` and trigger `a profile showing the site above the inclusive 5% line or the next architect dispatch`.
 - `docs/PEER_FAIRNESS_REVIEW.md`: C-O2 and Rust peer fairness audit for all five workloads, with per-peer verdicts, file:line differences, four Rust peer rewrites, old/new peer hashes, and the fresh quiet-host record.
 - `docs/FINDINGS.md`: restored register and current carried-state summary.
-- `benchmarks/workloads/README.md`: workload inputs, recorded peer contract, clang peer, recognizer-fires table and limits, and runner protocol.
+- `benchmarks/workloads/README.md`: workload inputs, raw and safe peer contracts and source layout, bounded safe-source file:line audit and falsifier, clang peer, recognizer-fires tables and limits, safe record schema, runner profiles/flags, and gate arms.
 - `benchmarks/compiler/README.md`: compiler benchmark corpus and protocol.
 
 ## Provenance and maintenance

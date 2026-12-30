@@ -11,64 +11,90 @@ The preserved workload record is the k39 record in the root `BENCHMARKS.md`.
 Those numbers are preserved measurements under their recorded conditions. This
 document does not run a benchmark or create a new measurement.
 
-The current workload outcome labels are:
+The current workload outcome labels for both profiles are:
 
-| target | outcome | recorded result |
-|---|---|---|
-| T-W1 | not met | `literal_search` trails gcc C-O2, clang C-O2, and Rust |
-| T-W2 | not met | `dir_walk` trails gcc C-O2, clang C-O2, and Rust |
-| T-W3 | not met | `json_filter` trails clang C-O2 and Rust while below gcc C-O2 |
-| T-W4 | beat both | `expr_interp` is strictly below both C toolchain medians and Rust |
-| T-W5 | semi-met | `sort_map` is below both C toolchain medians and trails Rust |
+| target | outcome | profile | recorded result |
+|---|---|---|---|
+| T-W1 | not met | raw | `literal_search` trails gcc C-O2, clang C-O2, and raw Rust |
+| T-W2 | not met | raw | `dir_walk` trails gcc C-O2 and clang C-O2 |
+| T-W3 | not met | raw | `json_filter` trails clang C-O2 and raw Rust while below gcc C-O2 |
+| T-W4 | beat both | raw | `expr_interp` is strictly below both C toolchain medians and raw Rust |
+| T-W5 | semi-met | raw | `sort_map` is below both C toolchain medians and trails raw Rust |
+| S-W1 | not met | safe | safe `literal_search` trails gcc C-O2, clang C-O2, and safe Rust |
+| S-W2 | not met | safe | safe `dir_walk` trails gcc C-O2 and clang C-O2 |
+| S-W3 | not met | safe | safe `json_filter` trails gcc C-O2, clang C-O2, and safe Rust |
+| S-W4 | not met | safe | safe `expr_interp` trails gcc C-O2, clang C-O2, and safe Rust |
+| S-W5 | not met | safe | safe `sort_map` trails gcc C-O2, clang C-O2, and safe Rust |
 
-The workload peer contract is:
+The workload peer contracts are:
 
-- The five workloads are raw unchecked kernels; all three languages bypass
-  bounds checks; generation is included in timing.
-- C peers use `gcc -O2` and `clang -O2` on the same C source; Rust uses
-  `rustc -O` (opt-level 3); Talma uses raw pointers.
-- The C target is beating both production C toolchains (`gcc -O2` and
-  `clang -O2`) and Rust on all five workloads.
-- The raw five-workload profile is the compiler diagnostic; the production
-  safe-peer profile (safe Rust, safe Talma stdlib) is the product target and is
-  a separate later tier.
-- No target is marked `met`. Labels follow the three-way comparison: `beat
-  both` when the Talma median is strictly below both C toolchain medians and
-  the Rust median; `semi-met` when it is strictly below both C toolchain
-  medians but not below Rust; `not met` otherwise.
-- The contract claim is falsified by a recorded peer or source audit finding an
-  unrecorded bounds check, library call, or algorithm difference, or by a claim
-  without recorded conditions and output equality.
+- Raw profile (compiler diagnostic): the five workloads are raw unchecked
+  kernels; all three languages bypass bounds checks; generation is included in
+  timing. C peers use `gcc -O2` and `clang -O2` on the same C source; Rust uses
+  `rustc -O` (opt-level 3); Talma uses raw pointers. Labels `T-W1`..`T-W5` use
+  the three-way rule against `gcc -O2`, `clang -O2`, and raw Rust.
+- Safe profile (product target): safe idiomatic Rust uses `Vec`, slices,
+  iterators, and standard collections with `#![forbid(unsafe_code)]` in every
+  safe Rust file; safe idiomatic Talma uses public stdlib/collections APIs with
+  no `extern` allocator/write declarations, no `malloc`/`free`, no raw pointer
+  arithmetic, and no hand-written `loadI8`/`storeI8`/`loadI64`/`storeI64`/
+  `loadI32`/`storeI32` digit/scan/sort kernels. C peers are unchanged and
+  shared with the raw profile. Safety tax is recorded as safe/raw median ratios.
+  Labels `S-W1`..`S-W5` use the three-way rule against `gcc -O2`, `clang -O2`,
+  and safe Rust.
+- Both profiles use the same deterministic inputs, sizes, and byte-identical
+  outputs, checked with `cmp` before timing: raw compares Talma-parent (parent
+  mode), Talma, C-O0, C-O2 gcc, C-O2 clang, and raw Rust; safe compares safe
+  Talma, safe Rust, raw Talma (and raw Talma-parent in parent mode), C-O0, C-O2
+  gcc, C-O2 clang, and raw Rust (seven-way child-only or eight-way parent mode).
+- No target is marked `met`. `beat both` means the Talma median is strictly
+  below both C toolchain medians and the profile's Rust median; `semi-met`
+  means strictly below both C toolchain medians but not below that Rust median;
+  `not met` otherwise.
+- The raw contract claim is falsified by a recorded peer or source audit finding
+  an unrecorded bounds check, library call, or algorithm difference, or by a
+  claim without recorded conditions and output equality. The safe contract claim
+  is falsified by a recorded audit finding an `unsafe`/raw-pointer/allocator
+  kernel, a hidden slice-compare shortcut, or an algorithm/output difference, or
+  by a safe output mismatch before timing. The bounded file:line audit of all
+  10 safe sources is in `benchmarks/workloads/README.md`.
 
 No target is marked met. There is no timing threshold, CI timing assertion, or
 waiver. The labels describe the current recorded quiet-host comparison and are
-not a new gate. The fresh `clang-peer` session in `BENCHMARKS.md` records the
+not a new gate. The fresh `safe-peers` session in `BENCHMARKS.md` records the
 seed `current/frozen.clif` (1752724 bytes, sha256
 `ba3a4a55036ab026d341a06e2c09de6700432c004f2f9ade720d29af1572660f`), the
-`tier/nsfind-index` parent with the same seed and compiler source, host load
-`0.79 0.69 0.47 4/4763 590`, CPU frequency `5364.908 MHz`, gcc
+`tier/clang-peer` parent with the same seed and compiler source, host load
+`0.22 0.42 0.79 1/4560 2834`, CPU frequency `624.194 MHz`, gcc
 `gcc (Solus) 15.2.1 20260604`, clang `clang version 22.1.8 (Solus
-22.1.8-141)`, and rustc `rustc 1.99.1 (58cf8f9c3 2026-10-13)`. T-W1
-`literal_search` child median 0.099103 s against gcc C-O2 0.092861 s (1.07x),
-clang C-O2 0.066676 s (1.49x), and Rust 0.069490 s (1.43x), trailing all three;
-T-W2 `dir_walk` child median 0.014012 s against gcc C-O2 0.012154 s (1.15x),
-clang C-O2 0.010615 s (1.32x), and Rust 0.012570 s (1.11x), trailing all
-three, with gcc C-O2 trials 0.010259-0.014414 s (population variance
-1.900e-06) and clang C-O2 trials 0.010270-0.011913 s (population variance
-2.219e-07); T-W3 `json_filter` child median 0.051379 s against gcc C-O2
-0.071615 s (0.72x), clang C-O2 0.045479 s (1.13x), and Rust 0.044582 s
-(1.15x), trailing clang and Rust; T-W4 `expr_interp` child median 0.089812 s
-against gcc C-O2 0.091892 s (0.98x), clang C-O2 0.093187 s (0.96x), and Rust
-0.093727 s (0.96x), beating all three; and T-W5 `sort_map` child median
-0.231211 s against gcc C-O2 0.281053 s (0.82x), clang C-O2 0.264505 s (0.87x),
-and Rust 0.188283 s (1.23x), trailing Rust. The T-W2 `not met` label supersedes
-the provisional `peer-fairness` `beat both` label, which rested on noisy gcc
-C-O2 trials and is superseded by this clean re-measure. For T-W5, Talma trials
-at 3200000 elements span 0.201353-0.542286 s (population variance 1.638e-02),
-so the `semi-met` label rests on the recorded median comparison below both C
-toolchains and above Rust, not on a stable C-O2 or Rust margin. The
-`clang-peer` tier changes the workload runner and record; compiler source and
-seed are byte-identical to `tier/nsfind-index`.
+22.1.8-141)`, and rustc `rustc 1.99.1 (58cf8f9c3 2026-10-13)`. Raw outcomes:
+T-W1 `literal_search` child median 0.098242 s against gcc C-O2 0.091433 s
+(1.07x), clang C-O2 0.065673 s (1.50x), and raw Rust 0.068840 s (1.43x);
+T-W2 `dir_walk` child median 0.009946 s against gcc C-O2 0.009727 s (1.02x),
+clang C-O2 0.009915 s (1.00x), and raw Rust 0.011221 s (0.89x), with raw
+`dir_walk` 16384 trials talma 0.009721-0.013434 s (variance 1.353e-06), gcc
+C-O2 0.009586-0.010009 s (1.532e-08), clang C-O2 0.009539-0.010148 s
+(3.949e-08), and raw Rust 0.011036-0.011418 s (1.382e-08); T-W3 `json_filter`
+child median 0.050974 s against gcc C-O2 0.070091 s (0.73x), clang C-O2
+0.045081 s (1.13x), and raw Rust 0.044078 s (1.16x), trailing clang and raw
+Rust; T-W4 `expr_interp` child median 0.087167 s against gcc C-O2 0.090712 s
+(0.96x), clang C-O2 0.091112 s (0.96x), and raw Rust 0.092255 s (0.94x),
+beating all three; and T-W5 `sort_map` child median 0.238338 s against gcc C-O2
+0.265486 s (0.90x), clang C-O2 0.252190 s (0.95x), and raw Rust 0.168336 s
+(1.42x), trailing raw Rust. Safe outcomes: S-W1 safe Talma median 1.288644 s
+against gcc C-O2 0.091433 s (14.09x), clang C-O2 0.065673 s (19.62x), and safe
+Rust 0.088246 s (14.60x); S-W2 0.011125 s against gcc 0.009727 s (1.14x),
+clang 0.009915 s (1.12x), and safe Rust 0.011286 s (0.99x), with safe `dir_walk`
+trials safe Talma 0.011063-0.011386 s (variance 1.105e-08) and safe Rust
+0.011149-0.011721 s (3.156e-08); S-W3 2.881428 s against gcc 0.070091 s
+(41.11x), clang 0.045081 s (63.92x), and safe Rust 0.054499 s (52.87x); S-W4
+2.101238 s against gcc 0.090712 s (23.16x), clang 0.091112 s (23.06x), and safe
+Rust 0.098771 s (21.27x); and S-W5 2.838587 s against gcc 0.265486 s (10.69x),
+clang 0.252190 s (11.26x), and safe Rust 0.262864 s (10.80x). Safety-tax ratios
+range Safe Talma/raw Talma 1.12x to 56.53x and Safe Rust/raw Rust 1.01x to
+1.56x. The `safe-peers` tier changes the workload runner, record, safe sources,
+tests, and docs; compiler source and seed are byte-identical to
+`tier/clang-peer`.
 
 The milestone scope remains the five workloads at their largest sizes, the
 compiler self-compile metrics, and the extended `dir_walk` measurement. The
@@ -149,12 +175,19 @@ bash benchmarks/workloads/run.sh \
   --out /tmp/talma-workloads.md
 ```
 
-The runner builds the compiler from the selected seed with the assembler and
-`cc`. It compiles each workload for Talma with `-I stdlib/lib`, C with
-`gcc -O0` and `gcc -O2`, C with `clang -O2` from the same C source, and Rust
-with `rustc -O`. Raw stdout is compared byte-for-byte before any timing across
-Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust (plus parent Talma in parent mode).
-A mismatch aborts the run before timing.
+`--profile` defaults to `all` and selects `raw` for raw-only records; parent
+mode records require `all`. The runner builds the compiler from the selected
+seed with the assembler and `cc`. It compiles each workload for raw Talma with
+`-I stdlib/lib`, safe Talma with `-I stdlib/lib -I collections/lib`, C with
+`gcc -O0` and `gcc -O2`, C with `clang -O2` from the same C source, and raw and
+safe Rust with `rustc -O`. Raw stdout is compared byte-for-byte before any
+timing across Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust (plus parent Talma in
+parent mode); safe stdout parity compares safe Talma, safe Rust, raw Talma,
+parent raw Talma in parent mode, C-O0, C-O2 gcc, C-O2 clang, and raw Rust. A
+mismatch aborts the run before timing and before writing a record. Safe timings
+are child-only in parent mode, and safe source identity, safety-tax ratios,
+safe trials, safe peak RSS, and safe recognizer fires are recorded in the
+bounded `## Safe peers` area.
 
 Deterministic inputs are defined in `benchmarks/workloads/README.md`. The
 `dir_walk` tree is generated outside timing. One warm-up and N=9 timed runs are

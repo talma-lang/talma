@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -597,13 +598,33 @@ def check_benchmark_text(text: str) -> None:
         "T-W4": "beat both",
         "T-W5": "semi-met",
     }
+    safe_outcomes = {
+        "S-W1": None,
+        "S-W2": None,
+        "S-W3": None,
+        "S-W4": None,
+        "S-W5": None,
+    }
     for target, outcome in expected_outcomes.items():
         if not any(re.match(rf"^\|\s*{target}\s*\|\s*{outcome}\s*\|", row) for row in rows):
             raise StructuralError(f"benchmark workload outcome missing or changed: {target}={outcome}")
     for row in rows:
         cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
-        if cells and cells[0] == "timing_threshold":
+        if not cells:
+            continue
+        if cells[0] == "timing_threshold":
             raise StructuralError("benchmark record contains a timing threshold field")
+        if re.fullmatch(r"[TS]-W[1-5]", cells[0]):
+            if len(cells) < 2 or not re.fullmatch(r"not met|semi-met|beat both", cells[1]):
+                raise StructuralError(f"benchmark workload outcome is invalid or marked met: {cells[0]}")
+            if cells[1] == "met":
+                raise StructuralError(f"benchmark workload outcome marked met: {cells[0]}")
+    for target in safe_outcomes:
+        if not any(
+            re.match(rf"^\|\s*{target}\s*\|\s*(?:not met|semi-met|beat both)\s*\|", row)
+            for row in rows
+        ):
+            raise StructuralError(f"benchmark safe workload outcome missing or invalid: {target}")
 
 
 def check_benchmark(root: Path = ROOT) -> None:
@@ -644,6 +665,27 @@ RECOGNIZER_FIRES_HEADER = [
     "workload", "tw3-static-app", "tw3-static-expect", "store.i8x16",
     "vconst.i8x16", "splat.i8x16", "iadd.i8x16",
 ]
+SAFE_PEER_CONDITIONS_KEYS = (
+    "collections root", "collections tree sha256", "safe Talma include roots",
+    "safe Rust flags", "safe output equality", "profile contract",
+)
+SAFE_SOURCE_IDENTITY_HEADER = ["workload", "language", "source", "sha256"]
+SAFE_AT_A_GLANCE_HEADER = [
+    "workload", "largest size", "Safe Talma med (s)", "Safe Rust med (s)",
+    "gcc C-O2 med (s)", "clang C-O2 med (s)", "T/gcc", "T/clang",
+    "T/Safe-Rust", "Safe Talma/raw Talma", "Safe Rust/raw Rust",
+    "output equality",
+]
+SAFE_RESULTS_HEADER = [
+    "size", "Safe Talma min", "Safe Talma med", "Safe Talma max", "Safe Talma var",
+    "Safe Rust min", "Safe Rust med", "Safe Rust max", "Safe Rust var",
+    "T/C-O2 gcc", "T/C-O2 clang", "T/Safe-Rust",
+    "Safe Talma/raw Talma", "Safe Rust/raw Rust",
+]
+SAFE_PEAK_RSS_HEADER = [
+    "workload", "size", "Safe Talma (KiB)", "Safe Rust (KiB)", "C-O0 (KiB)",
+    "C-O2 gcc (KiB)", "C-O2 clang (KiB)", "raw Talma (KiB)", "raw Rust (KiB)",
+]
 
 
 def _section_body(text: str, section: str) -> str:
@@ -675,24 +717,83 @@ def _markdown_table(body: str, header: list[str], label: str) -> list[list[str]]
     return rows
 
 
-def _workload_subsection(body: str, name: str) -> str:
+def _workload_subsection_in(area: str, name: str) -> str:
     marker = f"### {name}\n"
-    if body.count(marker) != 1:
+    if area.count(marker) != 1:
         raise StructuralError(f"workload results section is missing or repeated: {name}")
-    rest = body.split(marker, 1)[1]
+    rest = area.split(marker, 1)[1]
     next_heading = re.search(r"^(?:## |### )", rest, re.M)
     return rest[:next_heading.start()] if next_heading else rest
 
 
+def _workload_subsection(body: str, name: str) -> str:
+    area = _heading_section(body, "Results per workload")
+    return _workload_subsection_in(area, name)
+
+
+def _heading_section(body: str, heading: str) -> str:
+    marker = f"## {heading}"
+    lines = body.splitlines()
+    matches = [i for i, line in enumerate(lines) if line == marker]
+    if len(matches) != 1:
+        raise StructuralError(f"section heading is missing or repeated: {heading}")
+    start = matches[0] + 1
+    end = len(lines)
+    for i in range(start, len(lines)):
+        if lines[i].startswith("## "):
+            end = i
+            break
+    return "\n".join(lines[start:end])
+
+
+def _parse_safe_trials(section: str) -> None:
+    trials = _markdown_table(section, WORKLOAD_TRIALS_HEADER, "Safe timed trials")
+    keys = {(row[0], row[1], row[2]) for row in trials}
+    expected = {
+        (name, str(size), impl)
+        for name, sizes in WORKLOAD_SIZES.items()
+        for size in sizes
+        for impl in ("talma-safe", "rust-safe")
+    }
+    if keys != expected:
+        raise StructuralError(
+            f"safe timed trials rows disagree: missing={sorted(expected - keys)[:3]} extra={sorted(keys - expected)[:3]}"
+        )
+    for row in trials:
+        raw_trials = [value.strip() for value in row[3].split(",")]
+        if len(raw_trials) != 9:
+            raise StructuralError(f"safe timed trial {row[:3]} must have nine trials")
+        try:
+            values = [float(value) for value in raw_trials]
+            min_v = float(row[4]); med_v = float(row[5]); max_v = float(row[6])
+            var_v = float(row[7])
+        except ValueError as exc:
+            raise StructuralError(f"safe timed trial {row[:3]} has non-numeric value") from exc
+        if not (
+            abs(min(values) - min_v) <= 5.1e-7
+            and abs(statistics.median(values) - med_v) <= 5.1e-7
+            and abs(max(values) - max_v) <= 5.1e-7
+            and math.isclose(statistics.pvariance(values), var_v, rel_tol=5e-4, abs_tol=1e-12)
+        ):
+            raise StructuralError(f"safe timed trial {row[:3]} statistics are inconsistent")
+
+
 def check_workload_schema_text(text: str) -> None:
     body = _section_body(text, "workloads")
-    condition_rows = _markdown_table(body, ["item", "value"], "Conditions")
+    condition_rows = _markdown_table(
+        _heading_section(body, "Conditions"), ["item", "value"], "Conditions"
+    )
     conditions = {name: value for name, value in condition_rows}
-    for name in ("clang", "host loadavg", "cpu frequency", "C flags", "clang flags"):
+    for name in (
+        "clang", "host loadavg", "cpu frequency", "C flags", "clang flags",
+        "collections root", "collections tree sha256",
+    ):
         if name not in conditions or not conditions[name].strip():
             raise StructuralError(f"workload record missing clang schema condition: {name}")
 
-    glance = _markdown_table(body, WORKLOAD_AT_A_GLANCE_HEADER, "At a glance")
+    glance = _markdown_table(
+        _heading_section(body, "At a glance"), WORKLOAD_AT_A_GLANCE_HEADER, "At a glance"
+    )
     glance_workloads = {row[0] for row in glance}
     if glance_workloads != set(WORKLOAD_SIZES):
         raise StructuralError(
@@ -710,7 +811,9 @@ def check_workload_schema_text(text: str) -> None:
                 f"Results {name} sizes disagree: missing={sorted(expected_sizes - sizes_seen)}"
             )
 
-    trials = _markdown_table(body, WORKLOAD_TRIALS_HEADER, "Timed trials")
+    trials = _markdown_table(
+        _heading_section(body, "Timed trials"), WORKLOAD_TRIALS_HEADER, "Timed trials"
+    )
     trial_keys = {(row[0], row[1], row[2]) for row in trials}
     expected_trial_keys = {
         (name, str(size), implementation)
@@ -725,7 +828,7 @@ def check_workload_schema_text(text: str) -> None:
         raise StructuralError("workload timed trials missing empty-process floor")
 
     recognizer_rows = _markdown_table(
-        body, RECOGNIZER_FIRES_HEADER, "Recognizer fires"
+        _heading_section(body, "Recognizer fires"), RECOGNIZER_FIRES_HEADER, "Recognizer fires"
     )
     if not recognizer_rows:
         raise StructuralError("recognizer fires table has no workload rows")
@@ -748,12 +851,127 @@ def check_workload_schema_text(text: str) -> None:
             f"{sorted(set(WORKLOAD_SIZES) - seen_recognizers)}"
         )
 
-    rss_rows = _markdown_table(body, WORKLOAD_PEAK_RSS_HEADER, "Peak RSS")
+    rss_rows = _markdown_table(
+        _heading_section(body, "Peak RSS"), WORKLOAD_PEAK_RSS_HEADER, "Peak RSS"
+    )
     if {row[0] for row in rss_rows} != set(WORKLOAD_SIZES):
         raise StructuralError("Peak RSS workload rows are incomplete")
     for row in rss_rows:
         if not re.fullmatch(r"\d+", row[5]):
             raise StructuralError(f"Peak RSS C-O2 clang value is not an integer: {row[0]}")
+
+    if body.count("## Safe peers") != 1:
+        raise StructuralError("workload record missing Safe peers area")
+    safe_conditions = _markdown_table(
+        _heading_section(body, "Safe peer conditions"), ["item", "value"], "Safe peer conditions"
+    )
+    safe_map = {name: value for name, value in safe_conditions}
+    for key in SAFE_PEER_CONDITIONS_KEYS:
+        if key not in safe_map or not safe_map[key].strip():
+            raise StructuralError(f"workload record missing safe peer condition: {key}")
+    if not re.fullmatch(r"[0-9a-f]{64}", safe_map["collections tree sha256"].strip("`")):
+        raise StructuralError("safe peer collections tree sha256 is malformed")
+    if "-I" not in safe_map["safe Talma include roots"]:
+        raise StructuralError("safe Talma include roots condition is malformed")
+    if "-O" not in safe_map["safe Rust flags"]:
+        raise StructuralError("safe Rust flags condition is malformed")
+    if "byte-equal" not in safe_map["safe output equality"] or not (
+        "seven-way" in safe_map["safe output equality"]
+        or "eight-way" in safe_map["safe output equality"]
+    ):
+        raise StructuralError("safe output equality condition is malformed")
+    contract = safe_map["profile contract"]
+    if not (
+        "raw profile" in contract
+        and "compiler diagnostic" in contract
+        and "safe profile" in contract
+        and "product target" in contract
+    ):
+        raise StructuralError("safe profile contract condition is malformed")
+
+    safe_source_rows = _markdown_table(
+        _heading_section(body, "Safe source identity"),
+        SAFE_SOURCE_IDENTITY_HEADER, "Safe source identity",
+    )
+    expected_safe_sources = {
+        (name, language): path
+        for name in WORKLOAD_SIZES
+        for language, path in (
+            ("talma-safe", f"benchmarks/workloads/{name}/safe/{name}.talma"),
+            ("rust-safe", f"benchmarks/workloads/{name}/safe/{name}.rs"),
+            ("c-shared", f"benchmarks/workloads/{name}/{name}.c"),
+        )
+    }
+    seen_safe_sources: set[tuple[str, str]] = set()
+    for name, language, source, sha_value in safe_source_rows:
+        key = (name, language)
+        if key not in expected_safe_sources:
+            raise StructuralError(f"unexpected safe source identity row: {key}")
+        if key in seen_safe_sources:
+            raise StructuralError(f"duplicate safe source identity row: {key}")
+        seen_safe_sources.add(key)
+        if source.strip("`") != expected_safe_sources[key]:
+            raise StructuralError(f"safe source identity path is unexpected: {key}")
+        if not re.fullmatch(r"[0-9a-f]{64}", sha_value.strip("`")):
+            raise StructuralError(f"safe source identity sha256 is malformed: {key}")
+    if seen_safe_sources != set(expected_safe_sources):
+        raise StructuralError(
+            f"safe source identity rows are incomplete: {sorted(set(expected_safe_sources) - seen_safe_sources)[:3]}"
+        )
+
+    safe_glance = _markdown_table(
+        _heading_section(body, "Safe at a glance"), SAFE_AT_A_GLANCE_HEADER, "Safe at a glance"
+    )
+    if {row[0] for row in safe_glance} != set(WORKLOAD_SIZES):
+        raise StructuralError("Safe at a glance workload rows are incomplete")
+    for row in safe_glance:
+        for cell in row[2:6]:
+            float(cell)
+        for cell in row[6:11]:
+            if not re.fullmatch(r"\d+\.\d{2}x", cell):
+                raise StructuralError(f"Safe at a glance ratio is malformed: {row[0]}")
+        if "byte-equal" not in row[11]:
+            raise StructuralError(f"Safe at a glance output equality is malformed: {row[0]}")
+
+    safe_results_area = _heading_section(body, "Safe results per workload")
+    for name, sizes in WORKLOAD_SIZES.items():
+        results = _markdown_table(
+            _workload_subsection_in(safe_results_area, name),
+            SAFE_RESULTS_HEADER, f"Safe results {name}",
+        )
+        if {row[0] for row in results} != {str(size) for size in sizes}:
+            raise StructuralError(f"Safe results {name} sizes disagree")
+        for row in results:
+            for cell in row[1:9]:
+                float(cell)
+            for cell in row[9:]:
+                if not re.fullmatch(r"\d+\.\d{2}x", cell):
+                    raise StructuralError(f"Safe results {name} ratio is malformed")
+
+    _parse_safe_trials(_heading_section(body, "Safe timed trials"))
+
+    safe_rss_rows = _markdown_table(
+        _heading_section(body, "Safe peak RSS"), SAFE_PEAK_RSS_HEADER, "Safe peak RSS"
+    )
+    if {row[0] for row in safe_rss_rows} != set(WORKLOAD_SIZES):
+        raise StructuralError("Safe peak RSS workload rows are incomplete")
+    for row in safe_rss_rows:
+        for cell in row[2:]:
+            if not re.fullmatch(r"\d+", cell):
+                raise StructuralError(f"Safe peak RSS value is not an integer: {row[0]}")
+
+    safe_rec_rows = _markdown_table(
+        _heading_section(body, "Safe recognizer fires"),
+        RECOGNIZER_FIRES_HEADER, "Safe recognizer fires",
+    )
+    if {row[0] for row in safe_rec_rows} != set(WORKLOAD_SIZES):
+        raise StructuralError("Safe recognizer fires workload rows are incomplete")
+    for row in safe_rec_rows:
+        for column, value in zip(RECOGNIZER_FIRES_HEADER[1:], row[1:]):
+            if not re.fullmatch(r"\d+", value):
+                raise StructuralError(
+                    f"safe recognizer fires count {row[0]}/{column} is not a nonnegative integer: {value}"
+                )
 
 
 def check_ci_text(text: str) -> None:
@@ -986,6 +1204,39 @@ def check_workload_schema_arms() -> int:
     count_cells = ledger_cells(lines[count_index])
     count_cells[1] = "-1"
     malformed_count_line = "| " + " | ".join(count_cells) + " |"
+
+    safe_condition = next(
+        line for line in _heading_section(body, "Safe peer conditions").splitlines()
+        if line.startswith("| safe Rust flags |")
+    )
+    safe_source_line = next(
+        line for line in _heading_section(body, "Safe source identity").splitlines()
+        if line.startswith("| literal_search | talma-safe |")
+    )
+    safe_glance_line = next(
+        line for line in _heading_section(body, "Safe at a glance").splitlines()
+        if line.startswith("| literal_search |")
+    )
+    safe_glance_cells = ledger_cells(safe_glance_line)
+    safe_glance_cells[6] = "bad"
+    malformed_glance_line = "| " + " | ".join(safe_glance_cells) + " |"
+    safe_trial_line = next(
+        line for line in body.splitlines()
+        if line.startswith("| literal_search | 16000000 | talma-safe |")
+    )
+    trial_cells = ledger_cells(safe_trial_line)
+    trial_cells[3] = ", ".join(trial_cells[3].split(",")[:-1])
+    malformed_safe_trial = "| " + " | ".join(trial_cells) + " |"
+    safe_rec_section = _heading_section(body, "Safe recognizer fires").splitlines()
+    safe_rec_header = next(
+        index for index, line in enumerate(safe_rec_section)
+        if ledger_cells(line) == RECOGNIZER_FIRES_HEADER
+    )
+    safe_rec_line = safe_rec_section[safe_rec_header + 2]
+    safe_rec_cells = ledger_cells(safe_rec_line)
+    safe_rec_cells[1] = "-1"
+    malformed_safe_rec = "| " + " | ".join(safe_rec_cells) + " |"
+
     faults = 0
     cases = [
         (
@@ -1017,6 +1268,30 @@ def check_workload_schema_arms() -> int:
         (
             "missing clang peak RSS column",
             _replace_workload_text(text, "C-O2 clang (KiB)", "C-O2 clang-old (KiB)", "clang peak RSS"),
+        ),
+        (
+            "missing safe peer condition",
+            _replace_workload_text(text, safe_condition + "\n", "", "safe condition"),
+        ),
+        (
+            "missing safe source row",
+            _replace_workload_text(text, safe_source_line + "\n", "", "safe source row"),
+        ),
+        (
+            "duplicate safe source row",
+            _replace_workload_text(text, safe_source_line + "\n", safe_source_line + "\n" + safe_source_line + "\n", "duplicate safe source row"),
+        ),
+        (
+            "malformed safe at-a-glance ratio",
+            _replace_workload_text(text, safe_glance_line, malformed_glance_line, "safe ratio"),
+        ),
+        (
+            "malformed safe trial row",
+            _replace_workload_text(text, safe_trial_line, malformed_safe_trial, "safe trial"),
+        ),
+        (
+            "malformed safe recognizer row",
+            _replace_workload_text(text, safe_rec_line, malformed_safe_rec, "safe recognizer"),
         ),
     ]
     for label, candidate in cases:
@@ -1263,6 +1538,9 @@ def main() -> int:
     bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
     bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | not met |", "| T-W2 | semi-met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark T-W2 outcome", check_benchmark_text, bad_outcome_tw3.read_text(encoding="utf-8"))
+    bad_outcome_safe = SCRATCH / "benchmark-outcome-safe.bad.md"
+    bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | not met |", "| S-W2 | met |", 1), encoding="utf-8")
+    faults += expect_fault("benchmark safe met outcome", check_benchmark_text, bad_outcome_safe.read_text(encoding="utf-8"))
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
     faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))

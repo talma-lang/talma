@@ -13,10 +13,12 @@
 # with cmp at all three sizes. Parent mode adds parent Talma and uses separate
 # parent input roots.
 #
-# Flags: --seed <path>, --asm <path>, --stdlib-root <path>, --out <path>,
-# --workloads-root <path>, --parent-seed <path>, --parent-asm <path>,
-# --parent-stdlib-root <path>, --parent-workloads-root <path>,
-# --workload <name> (repeatable or comma-separated), --check.
+# Flags: --seed <path>, --asm <path>, --stdlib-root <path>,
+# --collections-root <path>, --out <path>, --workloads-root <path>,
+# --parent-seed <path>, --parent-asm <path>, --parent-stdlib-root <path>,
+# --parent-collections-root <path>, --parent-workloads-root <path>,
+# --profile {all,raw}, --workload <name> (repeatable or comma-separated),
+# --check.
 
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -84,15 +86,23 @@ def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def stdlib_tree_sha256(stdlib_root):
-    stdlib_root = pathlib.Path(stdlib_root)
+def tree_sha256(root, prefix):
+    root = pathlib.Path(root)
     lines = []
-    for path in sorted(stdlib_root.rglob("*.talma")):
+    for path in sorted(root.rglob("*.talma")):
         if not path.is_file():
             continue
-        relative = "stdlib/lib/" + path.relative_to(stdlib_root).as_posix()
+        relative = prefix + path.relative_to(root).as_posix()
         lines.append(f"{relative}\0{sha256_bytes(path.read_bytes())}\n")
     return sha256_bytes("".join(lines).encode("utf-8"))
+
+
+def stdlib_tree_sha256(stdlib_root):
+    return tree_sha256(stdlib_root, "stdlib/lib/")
+
+
+def collections_tree_sha256(collections_root):
+    return tree_sha256(collections_root, "collections/lib/")
 
 
 def fail(message):
@@ -292,12 +302,17 @@ def build_compiler(seed, scratch, label, asm=ASM):
     return binary
 
 
-def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib", asm=ASM):
+def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib", asm=ASM,
+                collections=None):
     clif = scratch / f"{name}.clif"
     obj = scratch / f"{name}.o"
     binary = scratch / name
+    include_args = [str(compiler), "-I", str(lib)]
+    if collections is not None:
+        include_args.extend(["-I", str(collections)])
+    include_args.append(str(src))
     proc = run_capped(
-        [str(compiler), "-I", str(lib), str(src)],
+        include_args,
         cap=COMPILE_CAP,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -317,7 +332,7 @@ def build_talma(compiler, src, scratch, name, lib=ROOT / "stdlib" / "lib", asm=A
     return binary
 
 
-def build_peers(wroot, scratch, name):
+def build_peers(wroot, scratch, name, include_safe=False):
     src_base = wroot / name / name
     talma_src = src_base.with_suffix(".talma")
     c_src = src_base.with_suffix(".c")
@@ -325,6 +340,14 @@ def build_peers(wroot, scratch, name):
     for label, path in (("Talma", talma_src), ("C", c_src), ("Rust", rs_src)):
         if not path.is_file():
             raise BenchError(f"missing {label} peer source: {display(path)}")
+    safe_base = wroot / name / "safe" / name
+    safe_talma_src = safe_base.with_suffix(".talma")
+    safe_rs_src = safe_base.with_suffix(".rs")
+    if include_safe:
+        if not safe_talma_src.is_file():
+            raise BenchError(f"missing safe Talma source: {display(safe_talma_src)}")
+        if not safe_rs_src.is_file():
+            raise BenchError(f"missing safe Rust source: {display(safe_rs_src)}")
     bins = {}
     c0 = scratch / f"{name}_c0"
     c2 = scratch / f"{name}_c2"
@@ -342,6 +365,14 @@ def build_peers(wroot, scratch, name):
     proc = run_capped(["rustc", "-O", "-o", rs, rs_src])
     if proc.returncode != 0:
         raise BenchError(f"rustc -O failed for {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+    if include_safe:
+        safe_rs = scratch / f"{name}_rs_safe"
+        proc = run_capped(["rustc", "-O", "-o", safe_rs, safe_rs_src])
+        if proc.returncode != 0:
+            raise BenchError(f"rustc -O failed for safe {name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[:2]}")
+        bins["rust-safe"] = safe_rs
+        bins["src_safe_rs"] = safe_rs_src
+        bins["src_safe_talma"] = safe_talma_src
     bins["c0"] = c0
     bins["c2"] = c2
     bins["clang"] = cl
@@ -444,10 +475,13 @@ def parse_args(argv):
     parser.add_argument("--out", default=str(ROOT / "BENCHMARKS.md"))
     parser.add_argument("--workloads-root", default=str(ROOT / "benchmarks" / "workloads"))
     parser.add_argument("--stdlib-root", default=str(ROOT / "stdlib" / "lib"))
+    parser.add_argument("--collections-root", default=str(ROOT / "collections" / "lib"))
     parser.add_argument("--parent-seed", default=None)
     parser.add_argument("--parent-asm", default=None)
     parser.add_argument("--parent-stdlib-root", default=None)
+    parser.add_argument("--parent-collections-root", default=None)
     parser.add_argument("--parent-workloads-root", default=None)
+    parser.add_argument("--profile", choices=("all", "raw"), default="all")
     parser.add_argument("--workload", action="append", default=None)
     parser.add_argument("--check", action="store_true")
     return parser.parse_args(argv)
@@ -471,13 +505,19 @@ def selected_workloads(raw):
     return names
 
 
-def prepare_sources(wroot, names):
+def prepare_sources(wroot, names, include_safe=False):
     for name in names:
         base = wroot / name / name
         for ext in (".talma", ".c", ".rs"):
             path = base.with_suffix(ext)
             if not path.is_file():
                 fail(f"missing source: {display(path)}")
+        if include_safe:
+            safe_base = wroot / name / "safe" / name
+            for label, ext in (("safe Talma", ".talma"), ("safe Rust", ".rs")):
+                path = safe_base.with_suffix(ext)
+                if not path.is_file():
+                    fail(f"missing {label} source: {display(path)}")
 
 
 def prepare_parent_sources(wroot, names):
@@ -487,14 +527,22 @@ def prepare_parent_sources(wroot, names):
             fail(f"missing parent Talma source: {display(path)}")
 
 
-def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None):
+def build_all(compiler, wroot, scratch, names, asm=ASM, lib=None,
+              collections=None, include_safe=False):
     lib = lib or ROOT / "stdlib" / "lib"
     built = {}
     for name in names:
-        bins = build_peers(wroot, scratch, name)
+        bins = build_peers(wroot, scratch, name, include_safe=include_safe)
         talma_name = f"{name}_talma"
         bins["talma"] = build_talma(compiler, bins["src_talma"], scratch, talma_name, lib=lib, asm=asm)
         bins["talma_clif"] = scratch / f"{talma_name}.clif"
+        if include_safe:
+            safe_name = f"{name}_talma_safe"
+            bins["talma-safe"] = build_talma(
+                compiler, bins["src_safe_talma"], scratch, safe_name,
+                lib=lib, asm=asm, collections=collections,
+            )
+            bins["talma_safe_clif"] = scratch / f"{safe_name}.clif"
         built[name] = bins
     return built
 
@@ -550,14 +598,23 @@ def run_check(args, seed, wroot, names, scratch, asm):
         check_fail("missing rustc")
     if not shutil.which("cmp"):
         check_fail("missing cmp")
+    include_safe = args.profile == "all"
     parent_mode = args.parent_seed is not None
     implementations = (
         ("talma", "talma-parent", "c0", "c2", "clang", "rust")
         if parent_mode else ("talma", "c0", "c2", "clang", "rust")
     )
+    safe_implementations = (
+        ("talma-safe", "rust-safe", "talma") +
+        (("talma-parent",) if parent_mode else ()) +
+        ("c0", "c2", "clang", "rust")
+    )
     try:
         compiler = build_compiler(seed, scratch, "check_compiler", asm)
-        built = build_all(compiler, wroot, scratch, names, asm, args.stdlib_root)
+        built = build_all(
+            compiler, wroot, scratch, names, asm, args.stdlib_root,
+            collections=args.collections_root, include_safe=include_safe,
+        )
         if parent_mode:
             parent_compiler = build_compiler(
                 args.parent_seed, scratch, "check_parent_compiler", args.parent_asm
@@ -597,11 +654,32 @@ def run_check(args, seed, wroot, names, scratch, asm):
             label = "/".join(implementations)
             print(f"WORKLOAD BENCHMARK CHECK OK: workload={name} size={size} "
                   f"{label} byte-equal")
+            if include_safe:
+                safe_outs = {}
+                for impl in safe_implementations:
+                    data = run_capture([bins[impl]] + argv)
+                    path = scratch / f"check_{name}_{size}_safe_{impl}.out"
+                    path.write_bytes(data)
+                    safe_outs[impl] = path
+                for impl in safe_implementations:
+                    if impl == "talma-safe":
+                        continue
+                    if not cmp_files(safe_outs["talma-safe"], safe_outs[impl]):
+                        check_fail(
+                            f"output mismatch workload={name} size={size} "
+                            f"talma-safe vs {impl} "
+                            f"(talma-safe={safe_outs['talma-safe'].read_bytes()[:80]!r}, "
+                            f"{impl}={safe_outs[impl].read_bytes()[:80]!r})"
+                        )
+                safe_label = "/".join(safe_implementations)
+                print(f"WORKLOAD BENCHMARK CHECK OK: workload={name} size={size} "
+                      f"{safe_label} byte-equal")
     print(f"WORKLOAD BENCHMARK CHECK OK: workloads={len(names)} "
-          f"sizes=3 output=byte-equal no timing performed no record written")
+          f"sizes=3 profile={args.profile} output=byte-equal no timing performed no record written")
 
 
 def run_full(args, seed, wroot, names, out, scratch, asm):
+    include_safe = args.profile == "all"
     parent_mode = args.parent_seed is not None
     quiet = None if parent_mode else quiet_check()
     meta = host_metadata()
@@ -620,7 +698,10 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
 
     try:
         compiler = build_compiler(seed, scratch, "child_compiler", asm)
-        built = build_all(compiler, wroot, scratch, names, asm, args.stdlib_root)
+        built = build_all(
+            compiler, wroot, scratch, names, asm, args.stdlib_root,
+            collections=args.collections_root, include_safe=include_safe,
+        )
         if parent_mode:
             parent_compiler = build_compiler(
                 args.parent_seed, scratch, "parent_compiler", args.parent_asm
@@ -638,18 +719,32 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     except BenchError as exc:
         fail(str(exc))
 
-    implementations = (
+    raw_implementations = (
         ("talma", "talma-parent", "c0", "c2", "clang", "rust")
         if parent_mode else ("talma", "c0", "c2", "clang", "rust")
+    )
+    safe_implementations = (
+        ("talma-safe", "rust-safe", "talma") +
+        (("talma-parent",) if parent_mode else ()) +
+        ("c0", "c2", "clang", "rust")
+    )
+    timing_implementations = raw_implementations + (
+        ("talma-safe", "rust-safe") if include_safe else ()
     )
     recognizer_counts = {
         name: recognizer_fires(built[name]["talma_clif"])
         for name in names
     }
+    safe_recognizer_counts = {
+        name: recognizer_fires(built[name]["talma_safe_clif"])
+        for name in names
+    } if include_safe else {}
     results = {}
     rss = {}
     equality = {}
     output_hashes = {}
+
+    # Output equality is checked for every workload and size before any timing.
     for name in names:
         bins = built[name]
         results[name] = {}
@@ -660,53 +755,58 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             argv = args_for(name, size, trees.get(name, {}))
             outs = {}
             try:
-                for impl in implementations:
+                for impl in raw_implementations:
                     data = run_capture([bins[impl]] + argv)
                     path = scratch / f"eq_{name}_{size}_{impl}.out"
                     path.write_bytes(data)
                     outs[impl] = path
             except BenchError as exc:
                 fail(str(exc))
-            for impl in implementations:
+            for impl in raw_implementations:
                 if impl == "talma":
                     continue
                 if not cmp_files(outs["talma"], outs[impl]):
                     fail(f"output mismatch before timing: workload={name} "
                          f"size={size} talma vs {impl}")
+            if include_safe:
+                safe_outs = {}
+                try:
+                    for impl in safe_implementations:
+                        data = run_capture([bins[impl]] + argv)
+                        path = scratch / f"eq_{name}_{size}_safe_{impl}.out"
+                        path.write_bytes(data)
+                        safe_outs[impl] = path
+                except BenchError as exc:
+                    fail(str(exc))
+                for impl in safe_implementations:
+                    if impl == "talma-safe":
+                        continue
+                    if not cmp_files(safe_outs["talma-safe"], safe_outs[impl]):
+                        fail(f"output mismatch before timing: workload={name} "
+                             f"size={size} talma-safe vs {impl}")
             equality[name][size] = outs["talma"].read_text(encoding="utf-8").strip()
             if parent_mode:
                 output_hashes[name][size] = {
                     "parent": sha256_bytes(outs["talma-parent"].read_bytes()),
                     "child": sha256_bytes(outs["talma"].read_bytes()),
                 }
-            results[name][size] = {}
-            rss[name][size] = {}
-            if not parent_mode:
-                for impl in implementations:
-                    try:
-                        results[name][size][impl] = measure_times([bins[impl]] + argv)
-                    except BenchError as exc:
-                        fail(str(exc))
-                for impl in implementations:
-                    try:
-                        rss[name][size][impl] = peak_rss_kib([bins[impl]] + argv)
-                    except BenchError as exc:
-                        fail(str(exc))
 
     if parent_mode:
         quiet = quiet_check()
         floor_stats = empty_process_floor(scratch)
         floor = floor_stats["min"]
-        for name in names:
-            for size in SIZES[name]:
-                argv = args_for(name, size, trees.get(name, {}))
-                for impl in implementations:
-                    try:
-                        binary = built[name][impl]
-                        results[name][size][impl] = measure_times([binary] + argv)
-                        rss[name][size][impl] = peak_rss_kib([binary] + argv)
-                    except BenchError as exc:
-                        fail(str(exc))
+    for name in names:
+        for size in SIZES[name]:
+            argv = args_for(name, size, trees.get(name, {}))
+            results[name][size] = {}
+            rss[name][size] = {}
+            for impl in timing_implementations:
+                try:
+                    binary = built[name][impl]
+                    results[name][size][impl] = measure_times([binary] + argv)
+                    rss[name][size][impl] = peak_rss_kib([binary] + argv)
+                except BenchError as exc:
+                    fail(str(exc))
 
     lines = []
     add = lines.append
@@ -755,6 +855,9 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add(f"| assembler | `{display(asm)}` |")
     add(f"| stdlib root | `{display(args.stdlib_root)}` |")
     add(f"| stdlib tree sha256 | `{stdlib_tree_sha256(args.stdlib_root)}` |")
+    if include_safe:
+        add(f"| collections root | `{display(args.collections_root)}` |")
+        add(f"| collections tree sha256 | `{collections_tree_sha256(args.collections_root)}` |")
     add(f"| compiler build | `{display(asm)} <seed> child.o; cc -o child_compiler child.o` |")
     add(f"| timed trials | N={N}, after one warm-up; every trial and min/median/max/population variance are reported |")
     add(f"| warm-up | {WARMUP} |")
@@ -782,6 +885,9 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         add(f"| parent assembler | `{display(args.parent_asm)}` |")
         add(f"| parent stdlib root | `{display(args.parent_stdlib_root)}` |")
         add(f"| parent stdlib tree sha256 | `{stdlib_tree_sha256(args.parent_stdlib_root)}` |")
+        if include_safe:
+            add(f"| parent collections root | `{display(args.parent_collections_root)}` |")
+            add(f"| parent collections tree sha256 | `{collections_tree_sha256(args.parent_collections_root)}` |")
         add(f"| parent workload root | `{display(args.parent_workloads_root)}` |")
     add("")
     add("Workload sizes:")
@@ -899,7 +1005,7 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
     add_trial("empty-process floor", "control", "control", floor_stats)
     for name in names:
         for size in SIZES[name]:
-            for implementation in implementations:
+            for implementation in raw_implementations:
                 add_trial(name, size, implementation, results[name][size][implementation])
     add("")
     if parent_mode:
@@ -909,7 +1015,6 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         add("|---|---:|---:|---:|---:|---:|---|---|")
         for name in names:
             for size in SIZES[name]:
-                # Derived rows use the same six-decimal medians written above.
                 parent_time = float(f"{results[name][size]['talma-parent']['median']:.6f}")
                 child_time = float(f"{results[name][size]['talma']['median']:.6f}")
                 difference = child_time - parent_time
@@ -1020,6 +1125,165 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
             "`benchmarks/workloads/run.sh`."
         )
     add("")
+    if include_safe:
+        add("## Safe peers")
+        add("")
+        add(
+            "Separate production safe-peer profile for the same five workloads and deterministic "
+            "inputs: safe idiomatic Talma using public stdlib/collections APIs and safe idiomatic "
+            "Rust using `Vec`, slices, iterators, and standard collections with "
+            "`#![forbid(unsafe_code)]`. C peers are unchanged and shared with the raw profile. "
+            "The raw profile remains the compiler diagnostic; the safe profile is the product target."
+        )
+        add("")
+        add("## Safe peer conditions")
+        add("")
+        add("| item | value |")
+        add("|---|---|")
+        add(f"| collections root | `{display(args.collections_root)}` |")
+        add(f"| collections tree sha256 | `{collections_tree_sha256(args.collections_root)}` |")
+        add(f"| safe Talma include roots | `-I {display(args.stdlib_root)} -I {display(args.collections_root)}` |")
+        add("| safe Rust flags | `-O` |")
+        safe_equality = (
+            "raw stdout of talma-safe, rust-safe, talma, talma-parent, c0, c2, clang, and rust compared with `cmp` before timing (eight-way byte-equal)"
+            if parent_mode else
+            "raw stdout of talma-safe, rust-safe, talma, c0, c2, clang, and rust compared with `cmp` before timing (seven-way byte-equal)"
+        )
+        add(f"| safe output equality | {safe_equality} |")
+        add("| profile contract | raw profile = raw unchecked kernels (gcc -O2, clang -O2, raw Rust rustc -O, raw Talma) is the compiler diagnostic; safe profile = safe idiomatic Talma and safe idiomatic Rust with C peers unchanged is the product target; safety tax = safe/raw median ratios |")
+        add("")
+        add("## Safe source identity")
+        add("")
+        add("| workload | language | source | sha256 |")
+        add("|---|---|---|---|")
+        for name in names:
+            bins = built[name]
+            for language, source in (
+                ("talma-safe", bins["src_safe_talma"]),
+                ("rust-safe", bins["src_safe_rs"]),
+                ("c-shared", bins["src_c"]),
+            ):
+                add(f"| {name} | {language} | `{display(source)}` | `{sha256_bytes(source.read_bytes())}` |")
+        add("")
+        add("Safe sources are new in this tier and absent from the `tier/clang-peer` parent tree. C peers are shared unchanged with the raw profile.")
+        add("")
+        add("## Safe at a glance")
+        add("")
+        add(
+            "Single-host, single-session safe-profile measurements with one warm-up and N=9 timed "
+            "runs per workload, size, and implementation. Ratios use medians at the largest size; "
+            "output equality was checked byte-for-byte with `cmp` before timing. Safety-tax columns "
+            "are safe/raw median ratios."
+        )
+        add("")
+        add("| workload | largest size | Safe Talma med (s) | Safe Rust med (s) | gcc C-O2 med (s) | clang C-O2 med (s) | T/gcc | T/clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust | output equality |")
+        add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+        for name in names:
+            size = SIZES[name][-1]
+            r = results[name][size]
+            st = r["talma-safe"]["median"]
+            sr = r["rust-safe"]["median"]
+            c2 = r["c2"]["median"]
+            cl = r["clang"]["median"]
+            rawt = r["talma"]["median"]
+            rawr = r["rust"]["median"]
+            add(
+                f"| {name} | {size} ({SIZE_UNITS[name]}) | {st:.6f} | {sr:.6f} | "
+                f"{c2:.6f} | {cl:.6f} | {st/c2:.2f}x | {st/cl:.2f}x | {st/sr:.2f}x | "
+                f"{st/rawt:.2f}x | {sr/rawr:.2f}x | byte-equal (`cmp` exit 0) |"
+            )
+        add("")
+        add("## Safe results per workload")
+        add("")
+        add(
+            "Times are in seconds. Each cell reports the minimum, median, maximum, and "
+            "population variance (`statistics.pvariance`, dividing by 9) over the N=9 timed "
+            "runs for that workload, size, and implementation. Ratio columns use medians; "
+            "safety-tax columns are safe/raw median ratios."
+        )
+        add("")
+        for name in names:
+            add(f"### {name}")
+            add("")
+            add("| size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |")
+            add("|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")
+            for size in SIZES[name]:
+                r = results[name][size]
+                st = r["talma-safe"]
+                sr = r["rust-safe"]
+                c2 = r["c2"]
+                cl = r["clang"]
+                rawt = r["talma"]
+                rawr = r["rust"]
+                add(
+                    f"| {size} | {st['min']:.6f} | {st['median']:.6f} | {st['max']:.6f} | {st['variance']:.3e} | "
+                    f"{sr['min']:.6f} | {sr['median']:.6f} | {sr['max']:.6f} | {sr['variance']:.3e} | "
+                    f"{st['median']/c2['median']:.2f}x | {st['median']/cl['median']:.2f}x | "
+                    f"{st['median']/sr['median']:.2f}x | {st['median']/rawt['median']:.2f}x | "
+                    f"{sr['median']/rawr['median']:.2f}x |"
+                )
+            add("")
+        add("## Safe timed trials")
+        add("")
+        add(
+            "Each row lists the nine timed process-lifecycle trials after one warm-up for "
+            "`talma-safe` and `rust-safe`, followed by minimum, median, maximum, and "
+            "population variance."
+        )
+        add("")
+        add("| workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |")
+        add("|---|---:|---|---|---:|---:|---:|---:|")
+        for name in names:
+            for size in SIZES[name]:
+                for implementation in ("talma-safe", "rust-safe"):
+                    add_trial(name, size, implementation, results[name][size][implementation])
+        add("")
+        add("## Safe peak RSS")
+        add("")
+        add(
+            "Separate `os.fork`/`os.wait4` pass recording `ru_maxrss` (KiB) at the largest "
+            "size for each workload and implementation. Peak RSS includes the loader and "
+            "runtime and has no phase attribution."
+        )
+        add("")
+        add("| workload | size | Safe Talma (KiB) | Safe Rust (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | raw Talma (KiB) | raw Rust (KiB) |")
+        add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for name in names:
+            size = SIZES[name][-1]
+            r = rss[name][size]
+            add(
+                f"| {name} | {size} | {r['talma-safe']} | {r['rust-safe']} | {r['c0']} | "
+                f"{r['c2']} | {r['clang']} | {r['talma']} | {r['rust']} |"
+            )
+        add("")
+        add("## Safe recognizer fires")
+        add("")
+        add(
+            "Textual occurrences in the emitted child CLIF for each safe Talma workload; the same "
+            "child CLIF serves all three sizes. Counts are nonnegative integers."
+        )
+        add("")
+        add("| workload | " + " | ".join(recognizer_columns) + " |")
+        add("|---|" + "---:|" * len(recognizer_columns))
+        for name in names:
+            counts = safe_recognizer_counts[name]
+            add(
+                f"| {name} | "
+                + " | ".join(str(counts[column]) for column in recognizer_columns)
+                + " |"
+            )
+        add("")
+        add(
+            "Instrument limits: these are emitted-CLIF marker and op occurrence counts only; "
+            "a zero count does not establish zero fires for recognizers without dedicated "
+            "CLIF markers. The uncounted recognizer set is K44 scalar fallback, K46, K47, "
+            "K49a/K49n shape specialization, range-check/ule lowering, digit-fuse, wordlit, "
+            "and onepass shapes. Owner: `next compiler architecture/waist tier or benchmark "
+            "runner tier`. Trigger: `a recognizer-removal inventory or a named need for "
+            "per-recognizer fire counts`. No compiler counter is added and compiler source "
+            "and seed are unchanged."
+        )
+        add("")
     add("## Coverage and no-trigger decisions")
     add("")
     add("| tool-shaped workload | coverage decision |")
@@ -1072,6 +1336,11 @@ def run_full(args, seed, wroot, names, out, scratch, asm):
         "does not close `F008` or `F029`."
     )
     add(
+        "- Safe peers use public stdlib/collections APIs for safe Talma and safe Rust "
+        "uses `#![forbid(unsafe_code)]`; the C peers are unchanged and shared with the "
+        "raw profile. Safe timings are child-only in parent mode."
+    )
+    add(
         "- `perf` and Valgrind are not used for the baseline timing claim in this "
         "record; the measurement uses `python3 time.perf_counter` and "
         "`os.fork`/`os.wait4` `ru_maxrss` only."
@@ -1117,6 +1386,7 @@ def main():
     out = pathlib.Path(args.out).resolve()
     asm = pathlib.Path(args.asm).resolve()
     stdlib_root = pathlib.Path(args.stdlib_root).resolve()
+    collections_root = pathlib.Path(args.collections_root).resolve()
     parent_seed = pathlib.Path(args.parent_seed).resolve() if args.parent_seed else None
     parent_asm = pathlib.Path(args.parent_asm).resolve() if args.parent_asm else asm
     parent_stdlib_root = (
@@ -1127,6 +1397,14 @@ def main():
         pathlib.Path(args.parent_workloads_root).resolve()
         if args.parent_workloads_root else wroot
     )
+    if args.parent_collections_root:
+        parent_collections_root = pathlib.Path(args.parent_collections_root).resolve()
+    elif parent_seed is not None:
+        candidate = parent_wroot.parent.parent / "collections" / "lib"
+        parent_collections_root = candidate.resolve() if candidate.is_dir() else collections_root
+    else:
+        parent_collections_root = collections_root
+    include_safe = args.profile == "all"
     names = selected_workloads(args.workload)
     if not seed.is_file():
         fail(f"missing seed: {display(seed)}")
@@ -1134,9 +1412,11 @@ def main():
         fail(f"missing assembler: {display(asm)}")
     if not stdlib_root.is_dir():
         fail(f"missing stdlib root: {display(stdlib_root)}")
+    if not collections_root.is_dir():
+        fail(f"missing collections root: {display(collections_root)}")
     if not wroot.is_dir():
         fail(f"missing workloads root: {display(wroot)}")
-    prepare_sources(wroot, names)
+    prepare_sources(wroot, names, include_safe=include_safe)
     if parent_seed is not None:
         if not parent_seed.is_file():
             fail(f"missing parent seed: {display(parent_seed)}")
@@ -1144,17 +1424,23 @@ def main():
             fail(f"missing parent assembler: {display(parent_asm)}")
         if not parent_stdlib_root.is_dir():
             fail(f"missing parent stdlib root: {display(parent_stdlib_root)}")
+        if not parent_collections_root.is_dir():
+            fail(f"missing parent collections root: {display(parent_collections_root)}")
         if not parent_wroot.is_dir():
             fail(f"missing parent workloads root: {display(parent_wroot)}")
         prepare_parent_sources(parent_wroot, names)
+        if not args.check and args.profile != "all":
+            fail("parent-mode record requires --profile all")
         if not args.check and (len(names) != len(WORKLOADS) or set(names) != set(WORKLOADS)):
             fail("parent/child record requires all five workloads")
     args.seed = seed
     args.asm = asm
     args.stdlib_root = stdlib_root
+    args.collections_root = collections_root
     args.parent_seed = parent_seed
     args.parent_asm = parent_asm
     args.parent_stdlib_root = parent_stdlib_root
+    args.parent_collections_root = parent_collections_root
     args.parent_workloads_root = parent_wroot
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="talma-workloads-"))
     try:
