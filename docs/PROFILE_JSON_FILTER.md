@@ -133,7 +133,8 @@
   `/tmp/h2-parser-1798622163-68/profile/norm/json_filter` and run with identical
   environment and argv.
 - Scratch directory `/tmp/h2-parser-1798622163-68`; raw Callgrind outputs and
-  threshold-100 annotations remain there and are not committed.
+  threshold-100 annotations were written under that scratch path and were
+  removed after the run.
 
 ### Build commands and binary identities
 

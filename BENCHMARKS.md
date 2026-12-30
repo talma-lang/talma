@@ -27,7 +27,7 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | modules K=40 per=25 median (s) | 0.026123 |
 | seed | `current/frozen.clif` (1733982 bytes, sha256 `2afa5036258521ed706dad133583d34e4eab575b697c64f4acbbe01fef1b65f8`) |
 | source | `current/src/compiler.talma` (sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f`) |
-| record | `/tmp/h2-parser-1798622163-68/compiler.md` |
+| record | `BENCHMARKS.md` |
 | performance claim | no performance claim beyond these measured conditions |
 
 ## Conditions
