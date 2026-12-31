@@ -262,6 +262,7 @@
 
 (defn collectHeaderGo ((form Surface) (fnTbl i64) (dataTbl i64) (vt i64)) i64
   (let head (formItem form 0)
+    (let _chkeep (if (icmpEq 1 1) form form)
     (if (icmpNe (sTag head) (tagSIdent))
         (lexDie (sLine head) (sCol head) (addrOf errBadKeyword))
         (if (sidentEqCstr head (addrOf kwExtern))
@@ -273,7 +274,7 @@
                     (if (sidentEqCstr head (addrOf kwDefn))
                         (tuple (collectDefnSig form fnTbl vt) dataTbl)
                         (lexDie (sLine head) (sCol head)
-                                 (addrOf errUnknownForm)))))))))
+                                 (addrOf errUnknownForm))))))))))
 
 
 ; --- Pass 2: body elaboration --------------------------------------------

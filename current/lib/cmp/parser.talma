@@ -118,15 +118,17 @@
           (lexDie line col (addrOf errByteRange))
           (parseByteListGo toks (iadd i 1) startLine startCol
                               (bufPush b value))))
-    ; Mandatory _ per T7 §2b; fires for TLParen / TLBracket / TString /
-    ; TIdent in this position (a byte list contains only TInts plus
-    ; structural tokens). The diagnostic reads line/col by re-reading the
-    ; token at the current index, safe because every Token variant has
-    ; line/col at slots 1 and 2 by design.
+    ((TLParen line col)                                          ; bad byte token
+      (lexDie line col (addrOf errByteNonInt)))
+    ((TLBracket line col)                                        ; bad byte token
+      (lexDie line col (addrOf errByteNonInt)))
+    ((TString line col ptr len)                                  ; bad byte token
+      (lexDie line col (addrOf errByteNonInt)))
+    ((TIdent line col ptr len)                                   ; bad byte token
+      (lexDie line col (addrOf errByteNonInt)))
+    ; Mandatory _ per T7 §2b; every Token variant is enumerated above.
     (_
-      (let t (tokAt toks i)
-        (lexDie (loadI64 (iadd t (imul (readFieldBase) 8)))
-                (loadI64 (iadd t (imul (iadd (readFieldBase) 1) 8))) (addrOf errByteNonInt))))))
+      (lexDie 0 0 (addrOf errByteNonInt)))))
 
 
 ; Parse a whole token list into a list of top-level Surface nodes.

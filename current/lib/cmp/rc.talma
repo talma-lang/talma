@@ -998,6 +998,31 @@
             1
             (transferEscapesCases cases n (iadd i 1) np nl sigs)))))
 
+; A non-tail let-value call reads a bare TVar owned binding either by a
+; borrow-classified parameter (no increment) or by a boundary increment-and-
+; borrow (crwTermArgsGo wraps the arg in talmaIncRc), so the caller retains its
+; original reference. Nested argument expressions keep the conservative
+; paramEscapesFix walk so a retaining call or stored value still stops drop
+; placement.
+(defn letValEscapes ((val i64) (np i64) (nl i64) (sigs i64)) i64
+  (match val
+    ((TCall cnp cnl args n) (letValCallEscapes args n 0 np nl sigs))
+    (_ (paramEscapesFix val np nl sigs))))
+
+
+(defn letValCallEscapes ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                           (sigs i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc (if (icmpEq (tagOf a) (tagTVar))
+                     0
+                     (paramEscapesFix a np nl sigs))
+          (if esc
+              1
+              (letValCallEscapes args n (iadd i 1) np nl sigs))))))
+
+
 ; T16K placeDeadDropPT: like placeDeadDrop but, in the LET-BOUND scope-end path
 ; (crwTerm TLet, NOT param-drop), also places a PRE-TAIL drop where the existing
 ; placeDeadDrop leaks: a value whose last use is a non-tail consume in a let-val,
@@ -1028,27 +1053,15 @@
           ;     it), the name is owned downstream → STOP, no drop (no-double-free).
           ; (3) the name is dead in `b` → this is its last (borrowing) use → drop at
           ;     b's start. (4) still live in `b` → descend past this borrowing val.
-          ; A match/switch body reads the binding through a non-transferring
-          ; let value (the match temp increment); use the precise transfer
-          ; predicate so dead arms still drop the owned binding. enh=2 marks
-          ; that this binding is read by the following switch.
           (if (sliceEq np nl bnp bnl)
               body
-              (if (if (iand (icmpEq enh 0) (icmpEq (tagOf b) (tagTSwitch)))
-                      (transferEscapesFix val np nl sigs)
-                      (if (icmpEq enh 0)
-                          (paramEscapesFix val np nl sigs)
-                          (transferEscapesFix val np nl sigs)))
+              (if (if (icmpEq enh 0)
+                      (letValEscapes val np nl sigs)
+                      (transferEscapesFix val np nl sigs))
                   body                                   ; (2) transfer → STOP
                   (if (icmpEq (usedBelow b np nl) 0)
                       (tLet bnp bnl val (preTailDrop np nl ty b))      ; (3) drop
-                      (tLet bnp bnl val
-                        (placeDeadDropPT np nl ty b sigs
-                          (if (iand (icmpEq enh 0)
-                                    (iand (icmpEq (tagOf b) (tagTSwitch))
-                                          (icmpNe (usedBelow val np nl) 0)))
-                              2
-                              enh)))))))  ; (4)
+                      (tLet bnp bnl val (placeDeadDropPT np nl ty b sigs enh))))))  ; (4)
         ((TIf cond th el)
           ; a use in the cond may retain (finding 5) → conservative no-drop.
           (if (if (icmpEq enh 0)
@@ -1058,21 +1071,17 @@
               (tIf cond (placeDeadDropPT np nl ty th sigs enh)
                         (placeDeadDropPT np nl ty el sigs enh))))
         ((TSwitch scr cases ncases def)
-          ; A non-transferring scrutinee read (including tag-reads) lets the arms
-          ; drop t where it dies; a retaining/transferring use stops descent.
-          ; Inside arms the target is transfer-aware (1) when it is read by this
-          ; switch; unrelated bindings keep the incoming mode.
-          (let armEnh
-            (if (ior (icmpEq enh 1) (icmpEq enh 2))
-                1
-                (if (iand (icmpNe (usedBelow scr np nl) 0)
-                          (icmpEq (transferEscapesFix scr np nl sigs) 0))
-                    1
-                    enh))
-          (if (transferEscapesFix scr np nl sigs)
+          ; The match-lowering scrutinee (getField t 0) is a pure tag-read borrow:
+          ; descend the arms and drop t where it dies (after the arm's accessors).
+          ; Any OTHER escaping use of the name in scr may retain → conservative no-drop.
+          (if (if (icmpEq enh 0)
+                  (iand (usedBelow scr np nl)
+                        (icmpEq (scrIsTagReadOnly scr np nl) 0))
+                  (iand (icmpEq (scrIsTagReadOnly scr np nl) 0)
+                        (transferEscapesFix scr np nl sigs)))
               body
-              (tSwitch scr (placeDeadDropPTCases np nl ty cases ncases 0 (listNew 4) sigs armEnh)
-                       ncases (placeDeadDropPT np nl ty def sigs armEnh)))))
+              (tSwitch scr (placeDeadDropPTCases np nl ty cases ncases 0 (listNew 4) sigs enh)
+                       ncases (placeDeadDropPT np nl ty def sigs enh))))
         ; Non-tail or tail call leaf: a non-transferring use (borrow/increment)
         ; keeps the original reference owned, so drop it after the call; a tail
         ; call leaf with the name absent can pre-tail drop.
@@ -1120,22 +1129,12 @@
       (wrapScopeEndDrop np nl ty body)
       (match body
         ((TLet bnp bnl val b)
-          ; Match/switch body read: use the precise transfer predicate for a
-          ; non-transferring let value and mark the switch arm-drop context.
-          (if (ior (if (iand (icmpEq enh 0) (icmpEq (tagOf b) (tagTSwitch)))
-                       (transferEscapesFix val np nl sigs)
-                       (if (icmpEq enh 0)
-                           (usedBelow val np nl)
-                           (transferEscapesFix val np nl sigs)))
+          (if (ior (if (icmpEq enh 0)
+                       (letValEscapes val np nl sigs)
+                       (transferEscapesFix val np nl sigs))
                    (sliceEq np nl bnp bnl))
               body
-              (tLet bnp bnl val
-                (placeDeadDrop np nl ty b sigs
-                  (if (iand (icmpEq enh 0)
-                            (iand (icmpEq (tagOf b) (tagTSwitch))
-                                  (icmpNe (usedBelow val np nl) 0)))
-                      2
-                      enh)))))
+              (tLet bnp bnl val (placeDeadDrop np nl ty b sigs enh))))
         ((TIf cond th el)
           (if (if (icmpEq enh 0)
                   (usedBelow cond np nl)
@@ -1144,17 +1143,12 @@
               (tIf cond (placeDeadDrop np nl ty th sigs enh)
                         (placeDeadDrop np nl ty el sigs enh))))
         ((TSwitch scr cases ncases def)
-          (let armEnh
-            (if (ior (icmpEq enh 1) (icmpEq enh 2))
-                1
-                (if (iand (icmpNe (usedBelow scr np nl) 0)
-                          (icmpEq (transferEscapesFix scr np nl sigs) 0))
-                    1
-                    enh))
-          (if (transferEscapesFix scr np nl sigs)
+          (if (if (icmpEq enh 0)
+                  (usedBelow scr np nl)
+                  (transferEscapesFix scr np nl sigs))
               body
-              (tSwitch scr (placeDeadDropCases np nl ty cases ncases 0 (listNew 4) sigs armEnh)
-                       ncases (placeDeadDrop np nl ty def sigs armEnh)))))
+              (tSwitch scr (placeDeadDropCases np nl ty cases ncases 0 (listNew 4) sigs enh)
+                       ncases (placeDeadDrop np nl ty def sigs enh))))
         ((TCall cnp cnl args n)
           (if (icmpEq enh 0)
               body
@@ -2292,51 +2286,42 @@
   (if (icmpEq (tyIsDropTracked ty) 0)
       t
       (if (icmpEq (tagOf t) (tagTLet))
-          (let bnp (tLetNp t)
-            (let bnl (tLetNl t)
-              (let val (tLetVal t)
-                (let body (tLetBody t)
-                  (if (icmpEq (isRcDropTmpName bnp bnl) 1)
-                      (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
-                        (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
-                      (if (icmpEq (tagOf body) (tagTVar))
-                          (let qnp (tVarNp body)
-                            (let qnl (tVarNl body)
-                              (if (sliceEq qnp qnl bnp bnl)
-                                  (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
-                                    (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
-                                  (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
-                                    (if (icmpEq body2 body) t
-                                        (tLet bnp bnl val body2))))))
+          (match t
+            ((TLet bnp bnl val body)
+              (if (icmpEq (isRcDropTmpName bnp bnl) 1)
+                  (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                    (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
+                  (let _moakeep (if (icmpEq 1 1) body body)
+                  (match body
+                    ((TVar qnp qnl)
+                      (if (sliceEq qnp qnl bnp bnl)
+                          (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                            (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
                           (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
-                            (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))))))
+                            (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))
+                    (_ (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+                         (if (icmpEq body2 body) t (tLet bnp bnl val body2))))))))
+            (_ t))
           (if (icmpEq (isOwnedProducerTerm t aliasMode) 1)
               (if (icmpEq (isAliasBorrowTerm t borrows) 0)
                   t
                   (wrapRcIncTerm t))
-              (if (icmpEq (tagOf t) (tagTIf))
-                  (let cond (tIfCond t)
-                    (let th (tIfTh t)
-                      (let el (tIfEl t)
-                        (let th2 (makeOwnedAliasArg th ty borrows aliasMode)
-                          (let el2 (makeOwnedAliasArg el ty borrows aliasMode)
-                            (if (iand (icmpEq th2 th) (icmpEq el2 el))
-                                t
-                                (tIf cond th2 el2)))))))
-                  (if (icmpEq (tagOf t) (tagTSwitch))
-                      (let scr (tSwitchScr t)
-                        (let cases (tSwitchCases t)
-                          (let ncases (tSwitchN t)
-                            (let def (tSwitchDef t)
-                              (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0
-                                                              ty borrows aliasMode)
-                                (let cases2 (getField cRes 0)
-                                  (let changed (getField cRes 1)
-                                    (let def2 (makeOwnedAliasArg def ty borrows aliasMode)
-                                      (if (iand (icmpEq changed 0) (icmpEq def2 def))
-                                          t
-                                          (tSwitch scr cases2 ncases def2))))))))))
-                      (wrapRcIncTerm t)))))))
+              (match t
+                ((TIf cond th el)
+                  (let th2 (makeOwnedAliasArg th ty borrows aliasMode)
+                    (let el2 (makeOwnedAliasArg el ty borrows aliasMode)
+                      (if (iand (icmpEq th2 th) (icmpEq el2 el))
+                          t
+                          (tIf cond th2 el2)))))
+                ((TSwitch scr cases ncases def)
+                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)
+                    (let cases2 (getField cRes 0)
+                      (let changed (getField cRes 1)
+                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)
+                          (if (iand (icmpEq changed 0) (icmpEq def2 def))
+                              t
+                              (tSwitch scr cases2 ncases def2)))))))
+                (_ (wrapRcIncTerm t)))))))
 
 (defn makeOwnedAliasCases ((cases i64) (n i64) (i i64) (acc i64) (changed i64)
                              (ty i64) (borrows i64) (aliasMode i64)) i64
