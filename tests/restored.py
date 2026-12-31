@@ -24,7 +24,8 @@ import tempfile
 
 from behavior import (
     ASM, COMPILER, ROOT, BehaviorError, compile_source, digest,
-    include_args, require_ok, run_binary, run_command,
+    include_args, require_ok, require_tw3_shape_temp_clif_transition,
+    run_binary, run_command,
 )
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-restored-")))
@@ -3918,7 +3919,6 @@ def suite_h2_digit_fuse() -> None:
             f"tw3/{name}.talma", f"h2-prov-{name}-child", link=link,
         )
         if name == "tw3_shape_temp":
-            from parent import require_tw3_shape_temp_clif_transition
             require_tw3_shape_temp_clif_transition(
                 pclif.read_bytes(), cclif.read_bytes(), f"h2-prov-{name}"
             )
@@ -4476,7 +4476,6 @@ def suite_h2_wordlit_length() -> None:
             f"tw3/{name}.talma", f"h2wl-prov-{name}-child", link=link,
         )
         if name == "tw3_shape_temp":
-            from parent import require_tw3_shape_temp_clif_transition
             require_tw3_shape_temp_clif_transition(
                 pclif.read_bytes(), cclif.read_bytes(), f"h2wl-prov-{name}"
             )
@@ -4888,7 +4887,6 @@ def suite_h2_digit_onepass() -> None:
             f"tw3/{name}.talma", f"h2op-prov-{name}-child", link=link,
         )
         if name == "tw3_shape_temp":
-            from parent import require_tw3_shape_temp_clif_transition
             require_tw3_shape_temp_clif_transition(
                 pclif.read_bytes(), cclif.read_bytes(), f"h2op-prov-{name}"
             )

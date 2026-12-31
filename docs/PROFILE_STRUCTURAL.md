@@ -133,6 +133,8 @@ On `safe json_filter`, raw Talma is below raw Rust by 3,352,075, so the gap is s
 
 The general lowering also applies to the injected string-prelude guard in `talmaStrCopy`, so `tw3_shape_temp` child CLIF differs from the immediate parent only in that prelude function; the architect-authorized provenance correction keeps marker and output-parity assertions, requires function-level identity for every other function, and verifies the ordered primitive signed-comparison trap chain inside `talmaStrCopy`. The checked-bulk and views-bulk guard-removal arms update measured bulk-path guard counts from 4 to 8 (`bufSetRangeFrom`) and from 4 to 6 (`bufFindByte`) and assert mutant counts strictly below both the positive count and updated threshold.
 
+The same shared prelude transition helper also covers `tests/legacy.py` U9 `view_only.talma`, where the view prelude co-injects `talmaStrCopy`; `view_nontrigger.talma` remains byte-identical and U9 behavior/output and injection-fault checks are unchanged.
+
 ### Instrument limits and falsifiers
 
 Callgrind guest `Ir` includes process startup and input generation, changes the execution environment, and does not measure wall time, cache behavior, branch prediction, or RSS. Function-level self rows exclude callees and mix guard branches, field reloads, and inlined accessor code; inclusive rows overlap; symbol absence is an inlining limit rather than zero work; counterfactual scratch source changes are diagnostic and not official source.

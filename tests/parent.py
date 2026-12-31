@@ -16,7 +16,7 @@ import sys
 import tarfile
 import tempfile
 
-from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
+from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, clif_function_base, compile_source, digest, include_args, require_ok, run_binary, run_command
 from benchmark_summary import write_section
 from structural import (
     MAINTENANCE_FIXED_POINT,
@@ -508,163 +508,21 @@ def clif_markers(clif: Path) -> tuple[int, int]:
     return lines.count("; tw3-static-app"), lines.count("; tw3-static-expect")
 
 
-CLIF_FUNCTION_START = re.compile(rb"^function %([^\s(]+)\(", re.M)
-
-
 def split_clif_functions(data: bytes, label: str) -> tuple[bytes, list[tuple[str, bytes]]]:
-    """Split CLIF into the preamble and ordered (name, block) function pairs."""
-    matches = list(CLIF_FUNCTION_START.finditer(data))
-    if not matches:
-        raise ParentError(f"{label}: no CLIF functions found")
-    preamble = data[:matches[0].start()]
-    functions: list[tuple[str, bytes]] = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(data)
-        name = match.group(1).decode("utf-8", "replace")
-        functions.append((name, data[match.start():end]))
-    return preamble, functions
-
-
-def clif_function_base(name: str) -> str:
-    return name.split("$")[-1]
-
-
-_CLIF_BLOCK_LABEL = re.compile(r"^([A-Za-z0-9_.]+)(?:\(.*\))?:\s*$")
-
-
-def _clif_func_header_and_blocks(function_text: str) -> tuple[list[str], dict[str, list[str]]]:
-    header: list[str] = []
-    blocks: dict[str, list[str]] = {}
-    current: str | None = None
-    for line in function_text.splitlines():
-        match = _CLIF_BLOCK_LABEL.match(line)
-        if match is not None:
-            current = match.group(1)
-            blocks[current] = []
-        elif current is None:
-            header.append(line.strip())
-        else:
-            blocks[current].append(line.strip())
-    return header, blocks
-
-
-def _clif_brif_branches(lines: list[str]) -> tuple[str, str] | None:
-    for line in lines:
-        match = re.search(r"\bbrif\s+[^,\s]+,\s*([A-Za-z0-9_.]+),\s*([A-Za-z0-9_.]+)", line)
-        if match:
-            return match.group(1), match.group(2)
-    return None
-
-
-def _norm_clif_vids(lines: list[str]) -> list[str]:
-    return [re.sub(r"\bv\d+\b", "v#", line) for line in lines if line]
-
-
-def _is_bor_guard_line(line: str) -> bool:
-    return re.search(r"\bv\d+\s*=\s*bor\s+v\d+,\s*v\d+", line) is not None
+    from behavior import split_clif_functions as _shared_split_clif_functions
+    try:
+        return _shared_split_clif_functions(data, label)
+    except BehaviorError as exc:
+        raise ParentError(str(exc)) from exc
 
 
 def require_tw3_shape_temp_clif_transition(parent_data: bytes, child_data: bytes, label: str) -> None:
-    """Require only the expected talmaStrCopy guard-chain lowering difference."""
-    parent_pre, parent_funcs = split_clif_functions(parent_data, f"{label} parent")
-    child_pre, child_funcs = split_clif_functions(child_data, f"{label} child")
-    if parent_pre != child_pre:
-        raise ParentError(f"{label}: CLIF preamble differs outside function bodies")
-    parent_names = [name for name, _ in parent_funcs]
-    child_names = [name for name, _ in child_funcs]
-    if parent_names != child_names:
-        raise ParentError(f"{label}: CLIF function set or order changed")
-    parent_map = dict(parent_funcs)
-    child_map = dict(child_funcs)
-    for name in parent_names:
-        if clif_function_base(name) == "talmaStrCopy":
-            continue
-        if parent_map[name] != child_map[name]:
-            raise ParentError(f"{label}: child CLIF differs in function {clif_function_base(name)}")
-    parent_text = parent_map[next(n for n in parent_names if clif_function_base(n) == "talmaStrCopy")].decode("utf-8")
-    child_text = child_map[next(n for n in child_names if clif_function_base(n) == "talmaStrCopy")].decode("utf-8")
-    parent_header, parent_blocks = _clif_func_header_and_blocks(parent_text)
-    child_header, child_blocks = _clif_func_header_and_blocks(child_text)
-    if parent_header != child_header:
-        raise ParentError(f"{label}: talmaStrCopy header differs")
-    if not parent_blocks or not child_blocks:
-        raise ParentError(f"{label}: talmaStrCopy has no blocks")
-    parent_entry = next(iter(parent_blocks))
-    child_entry = next(iter(child_blocks))
+    from behavior import require_tw3_shape_temp_clif_transition as _shared_prelude_transition
+    try:
+        _shared_prelude_transition(parent_data, child_data, label)
+    except BehaviorError as exc:
+        raise ParentError(str(exc)) from exc
 
-    def trap_block(blocks: dict[str, list[str]]) -> str:
-        found = [
-            name for name, lines in blocks.items()
-            if any("iconst.i64 136" in line for line in lines)
-            and any("call fn" in line for line in lines)
-            and any("trap user1" in line for line in lines)
-        ]
-        if len(found) != 1:
-            raise ParentError(f"{label}: talmaStrCopy expected one exit-136 trap block, found {len(found)}")
-        return found[0]
-
-    p_trap = trap_block(parent_blocks)
-    c_trap = trap_block(child_blocks)
-    if p_trap != c_trap:
-        raise ParentError(f"{label}: talmaStrCopy exit-136 trap block label changed")
-    if _norm_clif_vids(parent_blocks[p_trap]) != _norm_clif_vids(child_blocks[c_trap]):
-        raise ParentError(f"{label}: talmaStrCopy exit-136 trap block changed")
-
-    def guard_chain(blocks: dict[str, list[str]], entry: str, trap: str) -> tuple[list[str], str]:
-        chain: list[str] = []
-        current = entry
-        seen: set[str] = set()
-        while current in blocks and current not in seen:
-            seen.add(current)
-            branches = _clif_brif_branches(blocks[current])
-            if branches is None:
-                raise ParentError(f"{label}: talmaStrCopy guard block {current} has no brif")
-            left, right = branches
-            if trap not in (left, right) or left == right:
-                raise ParentError(f"{label}: talmaStrCopy guard block {current} does not branch to the trap block")
-            chain.append(current)
-            nxt = right if left == trap else left
-            if nxt == trap or nxt not in blocks or _clif_brif_branches(blocks[nxt]) is None:
-                return chain, nxt
-            current = nxt
-            if len(chain) > 8:
-                raise ParentError(f"{label}: talmaStrCopy guard chain is too long")
-        raise ParentError(f"{label}: talmaStrCopy guard chain has no continuation")
-
-    p_chain, p_next = guard_chain(parent_blocks, parent_entry, p_trap)
-    c_chain, c_next = guard_chain(child_blocks, child_entry, c_trap)
-    if len(p_chain) != 1:
-        raise ParentError(f"{label}: parent talmaStrCopy expected one combined guard block, found {len(p_chain)}")
-    if len(c_chain) != 2:
-        raise ParentError(f"{label}: child talmaStrCopy expected two ordered primitive guard branches, found {len(c_chain)}")
-    if p_next != c_next:
-        raise ParentError(f"{label}: talmaStrCopy guard continuation block changed")
-    p_guard_lines = [line for line in parent_blocks[p_chain[0]] if _clif_brif_branches([line]) is None]
-    c_guard_lines = []
-    for block_name in c_chain:
-        c_guard_lines.extend(
-            line for line in child_blocks[block_name] if _clif_brif_branches([line]) is None
-        )
-    p_bor = [line for line in p_guard_lines if _is_bor_guard_line(line)]
-    if len(p_bor) != 1:
-        raise ParentError(f"{label}: parent talmaStrCopy guard does not contain one boolean bor")
-    if any((_is_bor_guard_line(line) or " = bor " in line) for line in c_guard_lines):
-        raise ParentError(f"{label}: child talmaStrCopy retained a combined bor guard")
-    p_ops = [line for line in p_guard_lines if not _is_bor_guard_line(line)]
-    if p_ops != c_guard_lines:
-        raise ParentError(f"{label}: talmaStrCopy guard comparison terms or instructions changed")
-    for op in (" = icmp slt ", " = icmp sgt "):
-        if sum(1 for line in p_ops if op in line) != 1 or sum(1 for line in c_guard_lines if op in line) != 1:
-            raise ParentError(f"{label}: talmaStrCopy guard lost a signed comparison term {op.strip()}")
-    # The shared trap block and body/continuation block must be the only
-    # non-guard blocks, with vids normalized for the inserted guard blocks.
-    p_other = {k: v for k, v in parent_blocks.items() if k not in set(p_chain) | {p_trap}}
-    c_other = {k: v for k, v in child_blocks.items() if k not in set(c_chain) | {c_trap}}
-    if set(p_other) != set(c_other):
-        raise ParentError(f"{label}: talmaStrCopy body block set changed")
-    for key in p_other:
-        if _norm_clif_vids(p_other[key]) != _norm_clif_vids(c_other[key]):
-            raise ParentError(f"{label}: talmaStrCopy body block {key} changed")
 
 
 def require_appnum_new_form(app: bytes, label: str) -> None:
