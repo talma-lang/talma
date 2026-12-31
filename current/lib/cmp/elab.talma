@@ -261,19 +261,18 @@
 
 
 (defn collectHeaderGo ((form Surface) (fnTbl i64) (dataTbl i64) (vt i64)) i64
-  (let head (formItem form 0)
-    (if (icmpNe (sTag head) (tagSIdent))
-        (lexDie (sLine head) (sCol head) (addrOf errBadKeyword))
-        (if (sidentEqCstr head (addrOf kwExtern))
-            (tuple (collectExtern form fnTbl vt) dataTbl)
-            (if (sidentEqCstr head (addrOf kwExternD))
-                (tuple fnTbl (collectExternData form dataTbl vt))
-                (if (sidentEqCstr head (addrOf kwBytes))
-                    (tuple fnTbl (collectData form dataTbl))
-                    (if (sidentEqCstr head (addrOf kwDefn))
-                        (tuple (collectDefnSig form fnTbl vt) dataTbl)
-                        (lexDie (sLine head) (sCol head)
-                                 (addrOf errUnknownForm)))))))))
+  (if (icmpNe (sTag (formItem form 0)) (tagSIdent))
+      (lexDie (sLine (formItem form 0)) (sCol (formItem form 0)) (addrOf errBadKeyword))
+      (if (sidentEqCstr (formItem form 0) (addrOf kwExtern))
+          (tuple (collectExtern form fnTbl vt) dataTbl)
+          (if (sidentEqCstr (formItem form 0) (addrOf kwExternD))
+              (tuple fnTbl (collectExternData form dataTbl vt))
+              (if (sidentEqCstr (formItem form 0) (addrOf kwBytes))
+                  (tuple fnTbl (collectData form dataTbl))
+                  (if (sidentEqCstr (formItem form 0) (addrOf kwDefn))
+                      (tuple (collectDefnSig form fnTbl vt) dataTbl)
+                      (lexDie (sLine (formItem form 0)) (sCol (formItem form 0))
+                               (addrOf errUnknownForm))))))))
 
 
 ; --- Pass 2: body elaboration --------------------------------------------
