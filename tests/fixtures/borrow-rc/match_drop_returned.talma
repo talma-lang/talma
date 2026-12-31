@@ -1,0 +1,16 @@
+; Minimal match-scrutinee ownership fixture: an owned tracked ADT binding is
+; returned from one match arm and dead on another; the dead arm must drop it.
+(data Box (MkBox (val i64) (next Box)) (Nil))
+(defn newBox ((v i64)) Box (mkBox v (nil)))
+(defn pick ((flag i64)) Box
+  (let b (newBox 7)
+    (match b
+      ((MkBox val next)
+        (if (icmpEq flag 0)
+            b
+            (nil)))
+      (_ (nil)))))
+(defn main () i32
+  (let a (pick 0)
+    (let c (pick 1)
+      (if (icmpEq 1 1) 0 1))))

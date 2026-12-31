@@ -1350,6 +1350,175 @@ def suite_borrow_rc() -> None:
     require(c1[0] == c1[1] and c1[2] == 0 and c1[0] > 0, f"borrow-rc-reuse: MFLB={c1}")
     positive("borrow-rc-reuse-interposer")
 
+    # Match/switch scrutinee dead-arm ownership rule: child positive fixtures.
+    for name, tag in (
+        ("match_drop_returned", "borrow-rc-match-drop-returned"),
+        ("match_drop_statpath", "borrow-rc-match-drop-statpath"),
+    ):
+        _, match_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert match_bin is not None
+        match_proc, match_counts = run_mc(match_bin)
+        require(match_proc.returncode == 0, f"{tag}: rc={match_proc.returncode}")
+        require(match_counts[0] == match_counts[1] and match_counts[2] == 0
+                and match_counts[0] > 0,
+                f"{tag}: MFLB={match_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(match_bin, tag)
+        positive(f"{tag}-valgrind")
+
+    # Unchanged collections: r4/fallible_stat stays balanced under interposer
+    # and Valgrind.
+    match_work = SCRATCH / "borrow-rc-match-work"
+    if match_work.exists():
+        shutil.rmtree(match_work)
+    match_work.mkdir()
+    _, unchanged_bin = compile_fixture("r4/fallible_stat.talma",
+                                       "borrow-rc-fallible-unchanged")
+    assert unchanged_bin is not None
+    unchanged_proc, unchanged_counts = run_mc(unchanged_bin, cwd=match_work)
+    require(unchanged_proc.returncode == 0
+            and unchanged_counts[0] == unchanged_counts[1]
+            and unchanged_counts[2] == 0 and unchanged_counts[0] > 0,
+            f"borrow-rc-fallible-unchanged: MFLB={unchanged_counts}")
+    positive("borrow-rc-fallible-unchanged-interposer")
+    valgrind_clean(unchanged_bin, "borrow-rc-fallible-unchanged", cwd=match_work)
+    positive("borrow-rc-fallible-unchanged-valgrind")
+
+    # Scratch collections copy with both std/fallible identity-drop bindings
+    # removed: unchanged source must now balance because the owned Stat
+    # scrutinee drops on both dead arms.
+    noident_root = SCRATCH / "borrow-rc-noident"
+    if noident_root.exists():
+        shutil.rmtree(noident_root)
+    shutil.copytree(COLLECTIONS, noident_root)
+    noident_fallible = noident_root / "std" / "fallible.talma"
+    noident_text = noident_fallible.read_text(encoding="utf-8")
+    identity_old = (
+        "                (match s\n"
+        "                  ((MkStat st sz md bl)\n"
+        "                    (if (icmpEq st 0)\n"
+        "                        (ok Stat Error s)\n"
+        "                        (let old (if (icmpEq 1 1) s s)\n"
+        "                          (err Stat Error (ioError (lastError))))))\n"
+        "                  (_ (err Stat Error (invalidArgument)))))))))\n"
+    )
+    identity_new = (
+        "                (match s\n"
+        "                  ((MkStat st sz md bl)\n"
+        "                    (if (icmpEq st 0)\n"
+        "                        (ok Stat Error s)\n"
+        "                        (err Stat Error (ioError (lastError)))))\n"
+        "                  (_ (err Stat Error (invalidArgument)))))))))\n"
+    )
+    require(noident_text.count(identity_old) == 2,
+            "borrow-rc-fallible-noident: expected two identity-drop bindings")
+    noident_fallible.write_text(
+        noident_text.replace(identity_old, identity_new), encoding="utf-8")
+    noident_work = SCRATCH / "borrow-rc-noident-work"
+    if noident_work.exists():
+        shutil.rmtree(noident_work)
+    noident_work.mkdir()
+    _, noident_bin = compile_fixture("r4/fallible_stat.talma",
+                                     "borrow-rc-fallible-noident",
+                                     lib=noident_root)
+    assert noident_bin is not None
+    noident_proc, noident_counts = run_mc(noident_bin, cwd=noident_work)
+    require(noident_proc.returncode == 0
+            and noident_counts[0] == noident_counts[1]
+            and noident_counts[2] == 0 and noident_counts[0] > 0,
+            f"borrow-rc-fallible-noident: MFLB={noident_counts}")
+    positive("borrow-rc-fallible-noident-interposer")
+    valgrind_clean(noident_bin, "borrow-rc-fallible-noident", cwd=noident_work)
+    positive("borrow-rc-fallible-noident-valgrind")
+
+    # Fire-on-fault: the materialized parent compiler from tier/borrow-alias-rule
+    # leaks on the minimal match-drop fixture and on the no-identity-binding
+    # fallible_stat variant.
+    match_parent_tree = SCRATCH / "borrow-rc-match-parent-tier"
+    if match_parent_tree.exists():
+        shutil.rmtree(match_parent_tree)
+    match_parent_tree.mkdir()
+    match_archive_path = SCRATCH / "borrow-rc-match-parent-tier.tar"
+    match_archive_proc = run_command(
+        ["git", "archive", "tier/borrow-alias-rule", "current", "assembler",
+         "stdlib", "collections", "benchmarks/workloads"],
+        cwd=ROOT,
+    )
+    require_ok(match_archive_proc, "borrow-rc-match-parent: git archive")
+    match_archive_path.write_bytes(match_archive_proc.stdout)
+    require_ok(run_command(["tar", "-xf", str(match_archive_path),
+                            "-C", str(match_parent_tree)]),
+               "borrow-rc-match-parent: extract")
+    match_parent_obj = SCRATCH / "borrow-rc-match-parent-compiler.o"
+    match_parent_compiler = SCRATCH / "borrow-rc-match-parent-compiler"
+    require_ok(run_command([
+        str(ASM), str(match_parent_tree / "current" / "frozen.clif"),
+        str(match_parent_obj)
+    ]), "borrow-rc-match-parent: assemble compiler")
+    require_ok(run_command(["cc", "-o", str(match_parent_compiler),
+                            str(match_parent_obj)]),
+               "borrow-rc-match-parent: link compiler")
+    _, parent_match_bin = compile_fixture(
+        "borrow-rc/match_drop_returned.talma", "borrow-rc-match-parent-returned",
+        compiler=match_parent_compiler, lib=match_parent_tree / "current" / "lib",
+    )
+    assert parent_match_bin is not None
+    parent_match_proc, parent_match_counts = run_mc(parent_match_bin)
+    require(parent_match_proc.returncode != 0
+            or parent_match_counts[2] > 0
+            or parent_match_counts[0] != parent_match_counts[1],
+            f"borrow-rc-match-parent-leak: parent stayed balanced {parent_match_counts}")
+    fault("borrow-rc-match-parent-leak")
+
+    parent_noident_work = SCRATCH / "borrow-rc-parent-noident-work"
+    if parent_noident_work.exists():
+        shutil.rmtree(parent_noident_work)
+    parent_noident_work.mkdir()
+    _, parent_noident_bin = compile_fixture(
+        "r4/fallible_stat.talma", "borrow-rc-fallible-noident-parent",
+        compiler=match_parent_compiler, lib=noident_root,
+    )
+    assert parent_noident_bin is not None
+    parent_noident_proc, parent_noident_counts = run_mc(parent_noident_bin,
+                                                        cwd=parent_noident_work)
+    require(parent_noident_proc.returncode != 0
+            or parent_noident_counts[2] > 0
+            or parent_noident_counts[0] != parent_noident_counts[1],
+            f"borrow-rc-fallible-noident-parent-leak: parent stayed balanced "
+            f"{parent_noident_counts}")
+    fault("borrow-rc-fallible-noident-parent-leak")
+
+    # Fire-on-fault: a scratch compiler mutant disabling the new match/switch
+    # dead-arm descent leaks the minimal fixture and is rejected.
+    dead_arm_mutant = fault_compiler_edits(
+        [
+            ("lib/cmp/rc.talma",
+             "              (if (if (iand (icmpEq enh 0) (icmpEq (tagOf b) (tagTSwitch)))\n",
+             "              (if (if 0\n"),
+            ("lib/cmp/rc.talma",
+             "          (if (ior (if (iand (icmpEq enh 0) (icmpEq (tagOf b) (tagTSwitch)))\n",
+             "          (if (ior (if 0\n"),
+        ],
+        "borrow-rc-dead-arm-mutant",
+    )
+    try:
+        _, dead_mutant_bin = compile_fixture(
+            "borrow-rc/match_drop_returned.talma", "borrow-rc-dead-arm-mutant-bin",
+            compiler=dead_arm_mutant,
+        )
+        assert dead_mutant_bin is not None
+        dead_mutant_proc, dead_mutant_counts = run_mc(dead_mutant_bin)
+        dead_mutant_rejected = (
+            dead_mutant_proc.returncode != 0
+            or dead_mutant_counts[2] > 0
+            or dead_mutant_counts[0] != dead_mutant_counts[1]
+        )
+    except BehaviorError:
+        dead_mutant_rejected = True
+    require(dead_mutant_rejected,
+            "borrow-rc-dead-arm-mutant: old leak accepted")
+    fault("borrow-rc-dead-arm-mutant")
+
     # Fire-on-fault: the materialized parent compiler from tier/checked-bulk-api
     # still leaks on the no-idiom escape_alias fixture.
     parent_tree = SCRATCH / "borrow-rc-parent-tier"
@@ -1499,17 +1668,26 @@ def suite_borrow_rc() -> None:
     fault("borrow-rc-switch-root-mutant")
 
     switch_fallback_old = (
-        "                ((TSwitch scr cases ncases def)\n"
-        "                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)\n"
-        "                    (let cases2 (getField cRes 0)\n"
-        "                      (let changed (getField cRes 1)\n"
-        "                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
-        "                          (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
-        "                              t\n"
-        "                              (tSwitch scr cases2 ncases def2)))))))"
+        "                  (if (icmpEq (tagOf t) (tagTSwitch))\n"
+        "                      (let scr (tSwitchScr t)\n"
+        "                        (let cases (tSwitchCases t)\n"
+        "                          (let ncases (tSwitchN t)\n"
+        "                            (let def (tSwitchDef t)\n"
+        "                              (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0\n"
+        "                                                              ty borrows aliasMode)\n"
+        "                                (let cases2 (getField cRes 0)\n"
+        "                                  (let changed (getField cRes 1)\n"
+        "                                    (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
+        "                                      (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
+        "                                          t\n"
+        "                                          (tSwitch scr cases2 ncases def2))))))))))\n"
+        "                      (wrapRcIncTerm t))"
     )
     switch_fallback_mutant = fault_compiler_edits(
-        [("lib/cmp/rc.talma", switch_fallback_old, "                ((TSwitch _ _ _ _) t)")],
+        [("lib/cmp/rc.talma", switch_fallback_old,
+          "                  (if (icmpEq (tagOf t) (tagTSwitch))\n"
+          "                      t\n"
+          "                      (wrapRcIncTerm t))")],
         "borrow-rc-switch-fallback-mutant",
     )
     try:
@@ -2749,21 +2927,24 @@ def suite_tvec() -> None:
             "lib/cmp/emit.talma",
             """(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64
   (if (iand (icmpEq m 3) (icmpEq idx 2))
-      (match body
-        ((TIf cond th el)
-          (if (icmpEq (k44IsLitZero th) 1)
-              (match el
-                ((TLet bnp bnl masked inner)
-                  (if (icmpNe (k44MaskedInfo masked) 0)
-                      (match inner
-                        ((TLet unp unl store tail)
-                          (iand (k44CondExact cond params)
-                                (k44StoreAddrExact store params)))
-                        (_ 0))
-                      0))
-                (_ 0))
-              0))
-        (_ 0))
+      (if (icmpEq (tagOf body) (tagTIf))
+          (let cond (tIfCond body)
+            (let th (tIfTh body)
+              (let el (tIfEl body)
+                (if (icmpEq (k44IsLitZero th) 1)
+                    (if (icmpEq (tagOf el) (tagTLet))
+                        (let masked (tLetVal el)
+                          (if (icmpNe (k44MaskedInfo masked) 0)
+                              (let inner (tLetBody el)
+                                (if (icmpEq (tagOf inner) (tagTLet))
+                                    (let store (tLetVal inner)
+                                      (iand (k44CondExact cond params)
+                                            (k44StoreAddrExact store params)))
+                                    0))
+                              0))
+                        0)
+                    0))))
+          0)
       0))""",
             "(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64 1)",
         )],
