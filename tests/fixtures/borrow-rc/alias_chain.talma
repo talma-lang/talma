@@ -1,0 +1,46 @@
+; Arbitrary-name alias-returning ownership chain: a function returning its
+; parameter, a wrapper returning another alias-returning call, a fresh-return
+; control, a non-escaping borrowed-handle control, and an escaping mixed
+; return control that preserves caller ownership.
+(use "std/buffer")
+(use "std/array")
+(extern "exit" ((code i32)) noreturn)
+
+(defn quux ((h Buffer)) Buffer
+  h)
+
+(defn zorp ((h Buffer)) Buffer
+  (quux h))
+
+(defn blarg ((h Buffer)) Buffer
+  (mkBuffer 0 0 0))
+
+(defn squib ((h Buffer) (i i64)) i64
+  (bufLen h))
+
+(defn nobble ((h Buffer) (i i64)) i64
+  (squib h i))
+
+(defn mixedBuf ((h Buffer) (flag i64)) Buffer
+  (if (icmpEq flag 0)
+      (quux h)
+      (mkBuffer 0 0 0)))
+
+(defn main () i32
+  (let h0 (mkBuffer 0 0 0)
+    (let h1 (zorp h0)
+      (let _ (if (icmpEq (squib h1 0) 0) 0 (exit 1))
+        (let _ (if (icmpEq (nobble h0 0) 0) 0 (exit 2))
+          (let f0 (blarg h0)
+            (let _ (if (icmpNe f0 h0) 0 (exit 3))
+              (let n0 (quux (zorp h0))
+                (let _ (if (icmpEq n0 h0) 0 (exit 7))
+                  (let q0 (quux (if (icmpEq 0 0) h0 f0))
+                    (let _ (if (icmpEq q0 h0) 0 (exit 8))
+                      (let q1 (quux (if (icmpEq 1 0) h0 f0))
+                        (let _ (if (icmpEq q1 f0) 0 (exit 9))
+                          (let r0 (mixedBuf h0 0)
+                            (let r1 (mixedBuf h0 1)
+                              (let _ (if (icmpEq r0 h0) 0 (exit 4))
+                                (let _ (if (icmpNe r1 h0) 0 (exit 5))
+                                  (if (icmpEq (squib r1 0) 0) 0 (exit 6)))))))))))))))))))

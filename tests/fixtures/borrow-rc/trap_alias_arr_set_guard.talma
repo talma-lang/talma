@@ -1,0 +1,11 @@
+; Guard check over the alias-returning arrSet ownership path: the wrapper
+; returns its parameter alias and the invalid index traps with exit 136.
+(use "std/array")
+
+(defn aliasArray ((a Array)) Array
+  a)
+
+(defn main () i32
+  (let a0 (arrPush (arrNew 2) 5)
+    (let _ (arrSet (aliasArray a0) 2 9)
+      0)))

@@ -20,20 +20,25 @@
         ; borrow — borrow-through-a-call. crwDefns then consults the converged
         ; table at each TCall arg-pass to elide incs (the +1-leak reduction
         ; beyond T16f's caller-blind single pass).
-        (let borrows (buildBorrowSigsFix oldDefns fns)
-          ; T18: GATE-A — the consume-transfer set (defns whose param is
-          ; transmuted into a same-variant result). Built over the ORIGINAL
-          ; bodies (pre-rewrite), consulted by crwDefns (the body rewrite) and
-          ; crwTerm (GATE-B call-site propagation).
-          (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
-          (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
-                                    (listNew 16) fns data borrows vt transmutes)
-            (let _ (freeBorrowSigs borrows)
-              (program fns data newDefns)))))))))
+        (let activeCell (malloc 8)
+          (let _ (storeI64 0 activeCell)
+            (let borrows (buildBorrowSigsFix oldDefns fns activeCell)
+              (let aliasMode (loadI64 activeCell)
+                  ; T18: GATE-A — the consume-transfer set (defns whose param is
+                  ; transmuted into a same-variant result). Built over the ORIGINAL
+                  ; bodies (pre-rewrite), consulted by crwDefns (the body rewrite) and
+                  ; crwTerm (GATE-B call-site propagation).
+                  (let transmutes (buildTransmuteSet oldDefns fns borrows vt)
+                    (let newDefns (crwDefns oldDefns 0 (listLen oldDefns)
+                                            (listNew 16) fns data borrows vt transmutes aliasMode activeCell)
+                      (let _ (freeBorrowSigs borrows)
+                        (let _ (free activeCell)
+                          (program fns data newDefns)))))))))))))
 
 
 (defn crwDefns ((defns i64) (i i64) (n i64) (acc i64)
-                  (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64)) i64
+                  (fns i64) (data i64) (borrows i64) (vt i64) (transmutes i64) (aliasMode i64)
+                  (activeCell i64)) i64
   (if (icmpEq i n)
       acc
       (let de (listGet defns i)
@@ -48,8 +53,9 @@
                                         (defnEntryNp de) (defnEntryNl de)
                                         borrows 0)
               ; a defn body is in tail position (its value is the return) → inTail 1.
+              (let cell (if (icmpEq aliasMode 0) activeCell 0)
               (let (_ty newBody0) (crwTerm (defnEntryBody de)
-                                            env fns data 1 borrows be0 vt transmutes)
+                                            env fns data 1 borrows be0 vt transmutes aliasMode)
                ; T16I param-drop: drop each OWNED (calleeParamEscapes==1, fixpoint-
                ; proven) tracked param on its dead-not-escaping paths, reusing C's
                ; placeDeadDrop. Borrow-classified params (==0) are EXCLUDED — the
@@ -57,7 +63,8 @@
                (let newBody1 (paramDropOwned (fnSigParams sig) 0
                                               (listLen (fnSigParams sig))
                                               (defnEntryNp de) (defnEntryNl de)
-                                              newBody0 borrows)
+                                              newBody0 borrows
+                                              (aliasActiveNow aliasMode borrows))
                ; T18 GATE-A: if this defn is consume-transfer, rewrite its matched
                ; arms' same-variant reconstruct into IN-PLACE transmute (overwrite
                ; the scrutinee cell's fields, return the cell — no malloc, no free).
@@ -72,8 +79,11 @@
                                       (defnEntryTakesClosure de)
                                       (defnEntrySelfNp de)
                                       (defnEntrySelfNl de))
+                  (let _ (if (iand (icmpEq aliasMode 0) (icmpNe cell 0))
+                             (storeI64 0 cell)
+                             0)
                   (crwDefns defns (iadd i 1) n
-                              (listPush acc de2) fns data borrows vt transmutes))))))))))))
+                              (listPush acc de2) fns data borrows vt transmutes aliasMode activeCell))))))))))))))
 
 
 ; F045: tail-recursive ADT builder ownership. An owned parameter passed into a
@@ -198,6 +208,252 @@
           np nl))))
 
 
+; --- Borrow-alias binding helpers ---------------------------------------
+;
+; A binding whose value is a pure alias of an existing tracked handle (a TVar,
+; or a conditional whose two arms are the same alias) or the result of a call
+; to a callee alias-returning for a borrow-classified parameter does not own a
+; reference. Uses of the alias binding are rewritten to the source binding, so
+; the source binding owns and drops the handle after the last alias use.
+
+(defn pureAliasRoot ((t i64)) i64
+  (match t
+    ((TVar np nl) t)
+    ((TIf cond th el)
+      (let r1 (pureAliasRoot th)
+        (if (icmpEq r1 0)
+            0
+            (let r2 (pureAliasRoot el)
+              (if (icmpEq r2 0)
+                  0
+                  (if (sliceEq (tVarNp r1) (tVarNl r1) (tVarNp r2) (tVarNl r2))
+                      r1
+                      0))))))
+    (_ 0)))
+
+(defn trackedParamHas ((params i64) (np i64) (nl i64)) i64
+  (trackedParamHasGo params 0 (listLen params) np nl))
+
+(defn trackedParamHasGo ((params i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let p (listGet params i)
+        (if (iand (sliceEq np nl (pNp p) (pNl p))
+                  (icmpEq (tyIsDropTracked (pTy p)) 1))
+            1
+            (trackedParamHasGo params (iadd i 1) n np nl)))))
+
+(defn termHasAliasTIf ((t i64) (params i64)) i64
+  (match t
+    ((TLitInt _) 0)
+    ((TVar _ _) 0)
+    ((TLet bnp bnl val body)
+      (let root (if (icmpEq (tagOf val) (tagTIf)) (pureAliasRoot val) 0)
+        (if (if (icmpNe root 0)
+                (trackedParamHas params (tVarNp root) (tVarNl root))
+                0)
+            1
+            (ior (termHasAliasTIf val params) (termHasAliasTIf body params)))))
+    ((TIf cond th el)
+      (ior (termHasAliasTIf cond params)
+        (ior (termHasAliasTIf th params) (termHasAliasTIf el params))))
+    ((TCall cnp cnl args n) (termHasAliasTIfArgs args n 0 params))
+    ((TTailCall cnp cnl args n) (termHasAliasTIfArgs args n 0 params))
+    ((TSwitch scr cases ncases def)
+      (ior (termHasAliasTIf scr params)
+        (ior (termHasAliasTIfCases cases ncases 0 params)
+             (termHasAliasTIf def params))))
+    ((TTuple els n) (termHasAliasTIfArgs els n 0 params))
+    ((TGetField tup idx) (termHasAliasTIf tup params))
+    ((TAddrOf _ _) 0)
+    ((TBuiltin bnp bnl args n) (termHasAliasTIfArgs args n 0 params))
+    ((TFnRef _ _) 0)
+    ((TCallIndirect callee args n)
+      (ior (termHasAliasTIf callee params)
+           (termHasAliasTIfArgs args n 0 params)))
+    ((TTailCallIndirect callee args n)
+      (ior (termHasAliasTIf callee params)
+           (termHasAliasTIfArgs args n 0 params)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (termHasAliasTIf body params))
+    (_ 0)))
+
+(defn termHasAliasTIfArgs ((args i64) (n i64) (i i64) (params i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (termHasAliasTIf (loadI64 (iadd args (imul i 8))) params)
+          1
+          (termHasAliasTIfArgs args n (iadd i 1) params))))
+
+(defn termHasAliasTIfCases ((cases i64) (n i64) (i i64) (params i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (termHasAliasTIf (caseBody c) params)
+            1
+            (termHasAliasTIfCases cases n (iadd i 1) params)))))
+
+(defn defnsHaveAliasTIf ((defns i64) (fns i64)) i64
+  (defnsHaveAliasTIfGo defns 0 (listLen defns) fns))
+
+(defn defnsHaveAliasTIfGo ((defns i64) (i i64) (n i64) (fns i64)) i64
+  (if (icmpGe i n)
+      0
+      (let de (listGet defns i)
+        (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
+          (if (icmpEq entry 0)
+              (defnsHaveAliasTIfGo defns (iadd i 1) n fns)
+              (if (termHasAliasTIf (defnEntryBody de)
+                                   (fnSigParams (fnEntrySig entry)))
+                  1
+                  (defnsHaveAliasTIfGo defns (iadd i 1) n fns)))))))
+
+(defn aliasCallSourceRoot ((val i64) (borrows i64)) i64
+  (match val
+    ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
+    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
+    (_ 0)))
+
+
+
+(defn aliasCallSourceRootGo ((cnp i64) (cnl i64) (args i64) (n i64) (borrows i64)) i64
+  (let ai (calleeAliasParam borrows cnp cnl)
+    (if (icmpEq ai 0)
+        0
+        (if (icmpEq (calleeParamEscapes borrows cnp cnl (isub ai 1)) 0)
+            (if (icmpLt (isub ai 1) n)
+                (aliasSourceRoot (loadI64 (iadd args (imul (isub ai 1) 8))) borrows)
+                0)
+            0))))
+
+(defn aliasBindingRoot ((val i64) (borrows i64)) i64
+  (aliasSourceRoot val borrows))
+
+(defn aliasBindingIsCall ((val i64)) i64
+  (let tg (tagOf val)
+    (if (ior (icmpEq tg (tagTCall)) (icmpEq tg (tagTTailCall))) 1 0)))
+
+; Preserve only the condition evaluations of a pure alias expression. Its
+; handle operands are reads with no side effect and are replaced by the source.
+(defn aliasPureEffect ((t i64)) i64
+  (match t
+    ((TVar _ _) (tLitInt 0))
+    ((TIf cond th el)
+      (tIf cond (aliasPureEffect th) (aliasPureEffect el)))
+    (_ (tLitInt 0))))
+
+(defn substVarTerm ((t i64) (onp i64) (onl i64) (nnp i64) (nnl i64)) i64
+  (match t
+    ((TLitInt _) t)
+    ((TVar bnp bnl)
+      (if (sliceEq onp onl bnp bnl)
+          (tVar nnp nnl)
+          t))
+    ((TLet bnp bnl val body)
+      (let v2 (substVarTerm val onp onl nnp nnl)
+        (if (sliceEq onp onl bnp bnl)
+            (tLet bnp bnl v2 body)
+            (tLet bnp bnl v2 (substVarTerm body onp onl nnp nnl)))))
+    ((TIf cond th el)
+      (tIf (substVarTerm cond onp onl nnp nnl)
+           (substVarTerm th onp onl nnp nnl)
+           (substVarTerm el onp onl nnp nnl)))
+    ((TCall cnp cnl args n)
+      (tCall cnp cnl (substVarArgs args n 0 onp onl nnp nnl) n))
+    ((TTailCall cnp cnl args n)
+      (tTailCall cnp cnl (substVarArgs args n 0 onp onl nnp nnl) n))
+    ((TSwitch scr cases ncases def)
+      (tSwitch (substVarTerm scr onp onl nnp nnl)
+               (substVarCases cases ncases 0 (listNew 4) onp onl nnp nnl)
+               ncases (substVarTerm def onp onl nnp nnl)))
+    ((TTuple els n)
+      (tTuple (substVarArgs els n 0 onp onl nnp nnl) n))
+    ((TGetField tup idx)
+      (tGetField (substVarTerm tup onp onl nnp nnl) idx))
+    ((TAddrOf _ _) t)
+    ((TBuiltin bnp bnl args n)
+      (tBuiltin bnp bnl (substVarArgs args n 0 onp onl nnp nnl) n))
+    ((TFnRef _ _) t)
+    ((TCallIndirect callee args n)
+      (tCallIndirect (substVarTerm callee onp onl nnp nnl)
+                     (substVarArgs args n 0 onp onl nnp nnl) n))
+    ((TTailCallIndirect callee args n)
+      (tTailCallIndirect (substVarTerm callee onp onl nnp nnl)
+                         (substVarArgs args n 0 onp onl nnp nnl) n))
+    ((TLambda lnp lnl line col params ret body captures selfNp selfNl)
+      (if (paramListContains params onp onl)
+          t
+          (tLambda lnp lnl line col params ret
+                   (substVarTerm body onp onl nnp nnl)
+                   captures selfNp selfNl)))
+    (_ t)))
+
+(defn substVarArgs ((args i64) (n i64) (i i64) (onp i64) (onl i64)
+                      (nnp i64) (nnl i64)) i64
+  (let out (malloc (imul n 8))
+    (let _ (substVarArgsGo args n 0 out onp onl nnp nnl)
+      out)))
+
+(defn substVarArgsGo ((args i64) (n i64) (i i64) (out i64) (onp i64) (onl i64)
+                        (nnp i64) (nnl i64)) i64
+  (if (icmpEq i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let _ (storeI64 (substVarTerm a onp onl nnp nnl)
+                         (iadd out (imul i 8)))
+          (substVarArgsGo args n (iadd i 1) out onp onl nnp nnl)))))
+
+(defn substVarCases ((cases i64) (n i64) (i i64) (acc i64) (onp i64) (onl i64)
+                       (nnp i64) (nnl i64)) i64
+  (if (icmpEq i n)
+      (listData acc)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (substVarCases cases n (iadd i 1)
+          (listPush acc (caseCell (caseTag c)
+                          (substVarTerm (caseBody c) onp onl nnp nnl)))
+          onp onl nnp nnl))))
+
+; A term that yields a non-owning alias of an existing named handle: a pure
+; alias expression, or a call to an alias-returning borrow callee whose alias
+; argument is itself a pure alias of a named handle. Used at consume sites to
+; increment an escaped alias share (the source binding keeps its own drop).
+(defn isAliasBorrowTerm ((t i64) (borrows i64)) i64
+  (if (icmpNe (aliasSourceRoot t borrows) 0)
+      1
+      0))
+
+(defn aliasActiveNow ((aliasMode i64) (borrows i64)) i64
+  (let c (borrowActiveCell borrows)
+    (if (icmpEq c 0)
+        aliasMode
+        (ior aliasMode (loadI64 c)))))
+
+(defn incIfBorrowAlias ((valTerm i64) (vty Type) (borrows i64)) i64
+  (if (icmpEq (tyIsDropTracked vty) 0)
+      valTerm
+      (if (icmpEq (isAliasBorrowTerm valTerm borrows) 1)
+          (let argBuf (let bf (malloc 8) (let _ (storeI64 valTerm bf) bf))
+            (tCall (addrOf synthIncRc) 10 argBuf 1))
+          valTerm)))
+
+; Strip an inc wrapper only when it is the direct argument expression at a
+; self tail-call position. Nested incs (for example the tail-field increment
+; inside a constructor argument) are retention increments owned by the
+; constructed value and must stay balanced with the frame drop.
+(defn stripDirectIncArgs ((args i64) (n i64) (i i64) (out i64)) i64
+  (if (icmpEq i n)
+      out
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let newA (match a
+          ((TCall cnp cnl aargs an)
+            (if (iand (sliceEqCstr cnp cnl (addrOf synthIncRc))
+                      (icmpEq an 1))
+                (let a0 (loadI64 aargs)
+                  (if (icmpEq (tagOf a0) (tagTVar)) a0 a))
+                a))
+          (_ a))
+          (let _ (storeI64 newA (iadd out (imul i 8)))
+            (stripDirectIncArgs args n (iadd i 1) out))))))
+
 ; Walk the tail spine; at a self tail call with exactly one use of the owned
 ; parameter across its arguments, move that reference (strip the inc wrapper).
 (defn tailMoveParam ((body i64) (selfNp i64) (selfNl i64) (np i64) (nl i64)) i64
@@ -205,7 +461,7 @@
     ((TTailCall cnp cnl args n)
       (if (iand (sliceEq selfNp selfNl cnp cnl)
                 (icmpEq (rcCountUsesArgs args n 0 np nl) 1))
-          (tTailCall cnp cnl (dropIncVarArgs args n 0 np nl) n)
+          (tTailCall cnp cnl (stripDirectIncArgs args n 0 (malloc (imul n 8))) n)
           body))
     ((TLet bnp bnl val b)
       (if (sliceEq np nl bnp bnl)
@@ -325,20 +581,21 @@
 ; path — so re-running the fixpoint on the post-drop body keeps it ==1 (the drop
 ; is itself a consuming call). The self-host fixed-point is the empirical check.
 (defn paramDropOwned ((params i64) (i i64) (n i64) (selfNp i64) (selfNl i64)
-                        (body i64) (borrows i64)) i64
+                        (body i64) (borrows i64) (aliasMode i64)) i64
   (if (icmpEq i n)
       body
       (let p (listGet params i)
         (if (icmpEq (tyIsDropTracked (pTy p)) 0)
-            (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows)
+            (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows aliasMode)
             (if (icmpEq (calleeParamEscapes borrows selfNp selfNl i) 0)
                 ; borrow-classified → EXCLUDE (caller owns; dropping UAFs)
-                (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows)
+                (paramDropOwned params (iadd i 1) n selfNp selfNl body borrows aliasMode)
                 ; owned → move the frame reference on self tail-call argument
                 ; positions, then drop on dead-not-escaping sub-positions
                 (let moved (tailMoveParam body selfNp selfNl (pNp p) (pNl p))
                   (paramDropOwned params (iadd i 1) n selfNp selfNl
-                    (placeDeadDrop (pNp p) (pNl p) (pTy p) moved) borrows)))))))
+                    (placeDeadDrop (pNp p) (pNl p) (pTy p) moved borrows aliasMode)
+                    borrows aliasMode)))))))
 
 
 ; Build the drop-call TCall for a heap-typed `ty`. argTerm is the Term
@@ -652,6 +909,95 @@
   (tLet (addrOf kwUnderscore) 1 (buildDropCall ty (tVar np nl)) body))
 
 
+ ; Drop-placement transfer predicate: like paramEscapesFix, but a non-tail call
+; argument that crwTerm increments at the boundary (bare handle TVar) is
+; increment-and-borrow, so the caller retains and can drop its original
+; reference once dead. Store builtins and tuple/constructor retention still
+; transfer. Equality/comparison/other non-store builtin operands are reads.
+(defn biRetainsForDrop ((bnp i64) (bnl i64)) i64
+  (if (ior (sliceEqCstr bnp bnl (addrOf biStoreI8))
+        (ior (sliceEqCstr bnp bnl (addrOf biStoreI32))
+          (ior (sliceEqCstr bnp bnl (addrOf biStoreI64))
+            (sliceEqCstr bnp bnl (addrOf biStorePtr)))))
+      1
+      0))
+
+(defn transferEscapesFix ((t i64) (np i64) (nl i64) (sigs i64)) i64
+  (match t
+    ((TCall cnp cnl args n) (transferEscapesArgs args n 0 np nl sigs))
+    ((TTailCall cnp cnl args n)
+      (transferEscapesTailArgs args n 0 np nl sigs cnp cnl))
+    ((TLet bnp bnl val body)
+      (if (sliceEq np nl bnp bnl)
+          (paramEscapesFix t np nl sigs)
+          (ior (transferEscapesFix val np nl sigs)
+               (transferEscapesFix body np nl sigs))))
+    ((TIf cond th el)
+      (ior (transferEscapesFix cond np nl sigs)
+        (ior (transferEscapesCondArm th np nl sigs)
+             (transferEscapesCondArm el np nl sigs))))
+    ((TLet bnp bnl val body)
+      (if (sliceEq np nl bnp bnl)
+          (transferEscapesFix t np nl sigs)
+          (ior (transferEscapesFix val np nl sigs)
+               (transferEscapesCondArm body np nl sigs))))
+    ((TSwitch scr cases ncases def)
+      (ior (transferEscapesFix scr np nl sigs)
+        (ior (transferEscapesCondArmCases cases ncases 0 np nl sigs)
+             (transferEscapesCondArm def np nl sigs))))
+    ((TBuiltin bnp bnl args n)
+      (if (icmpEq (biRetainsForDrop bnp bnl) 1)
+          (paramEscapesFix t np nl sigs)
+          (transferEscapesArgs args n 0 np nl sigs)))
+    ((TGetField tup idx)
+      (if (icmpEq (tagOf tup) (tagTVar))
+          0
+          (transferEscapesFix tup np nl sigs)))
+    ((TCallIndirect callee args n)
+      (ior (if (icmpEq (tagOf callee) (tagTVar))
+               0
+               (transferEscapesFix callee np nl sigs))
+           (transferEscapesArgs args n 0 np nl sigs)))
+    ((TTuple els n) (paramEscapesFix t np nl sigs))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (paramEscapesFix t np nl sigs))
+    (_ (paramEscapesFix t np nl sigs))))
+
+(defn transferEscapesTailArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                                 (sigs i64) (cnp i64) (cnl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc
+          (if (icmpEq (tagOf a) (tagTVar))
+              (if (sliceEq np nl (tVarNp a) (tVarNl a))
+                  (if (icmpEq (calleeParamEscapes sigs cnp cnl i) 1)
+                      1
+                      (if (icmpEq (iand (calleeAliasMask sigs cnp cnl) (ishl 1 i)) 0)
+                          0
+                          1))
+                  0)
+              (transferEscapesFix a np nl sigs))
+          (if esc 1 (transferEscapesTailArgs args n (iadd i 1) np nl sigs cnp cnl))))))
+
+(defn transferEscapesArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                             (sigs i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc (if (icmpEq (tagOf a) (tagTVar))
+                     0
+                     (transferEscapesFix a np nl sigs))
+          (if esc 1 (transferEscapesArgs args n (iadd i 1) np nl sigs))))))
+
+(defn transferEscapesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)
+                              (sigs i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (transferEscapesFix (caseBody c) np nl sigs)
+            1
+            (transferEscapesCases cases n (iadd i 1) np nl sigs)))))
+
 ; T16K placeDeadDropPT: like placeDeadDrop but, in the LET-BOUND scope-end path
 ; (crwTerm TLet, NOT param-drop), also places a PRE-TAIL drop where the existing
 ; placeDeadDrop leaks: a value whose last use is a non-tail consume in a let-val,
@@ -671,7 +1017,7 @@
 ; paramEscapesFix is unsure it returns escape → stop → leak → sound. The stop is
 ; at the transfer step, TOTAL over the descent — never walk past a live transfer
 ; and drop later (the ninth refutation).
-(defn placeDeadDropPT ((np i64) (nl i64) (ty Type) (body i64) (sigs i64)) i64
+(defn placeDeadDropPT ((np i64) (nl i64) (ty Type) (body i64) (sigs i64) (enh i64)) i64
   (if (iand (icmpEq (usedBelow body np nl) 0)
             (valueEmittable body))
       (wrapScopeEndDrop np nl ty body)
@@ -684,26 +1030,58 @@
           ;     b's start. (4) still live in `b` → descend past this borrowing val.
           (if (sliceEq np nl bnp bnl)
               body
-              (if (paramEscapesFix val np nl sigs)
+              (if (if (icmpEq enh 0)
+                      (paramEscapesFix val np nl sigs)
+                      (transferEscapesFix val np nl sigs))
                   body                                   ; (2) transfer → STOP
                   (if (icmpEq (usedBelow b np nl) 0)
                       (tLet bnp bnl val (preTailDrop np nl ty b))      ; (3) drop
-                      (tLet bnp bnl val (placeDeadDropPT np nl ty b sigs))))))  ; (4)
+                      (tLet bnp bnl val (placeDeadDropPT np nl ty b sigs enh))))))  ; (4)
         ((TIf cond th el)
           ; a use in the cond may retain (finding 5) → conservative no-drop.
-          (if (usedBelow cond np nl)
+          (if (if (icmpEq enh 0)
+                  (usedBelow cond np nl)
+                  (transferEscapesFix cond np nl sigs))
               body
-              (tIf cond (placeDeadDropPT np nl ty th sigs)
-                        (placeDeadDropPT np nl ty el sigs))))
+              (tIf cond (placeDeadDropPT np nl ty th sigs enh)
+                        (placeDeadDropPT np nl ty el sigs enh))))
         ((TSwitch scr cases ncases def)
           ; The match-lowering scrutinee (getField t 0) is a pure tag-read borrow:
           ; descend the arms and drop t where it dies (after the arm's accessors).
-          ; Any OTHER use of the name in scr may retain → conservative no-drop.
-          (if (iand (usedBelow scr np nl)
-                    (icmpEq (scrIsTagReadOnly scr np nl) 0))
+          ; Any OTHER escaping use of the name in scr may retain → conservative no-drop.
+          (if (if (icmpEq enh 0)
+                  (iand (usedBelow scr np nl)
+                        (icmpEq (scrIsTagReadOnly scr np nl) 0))
+                  (iand (icmpEq (scrIsTagReadOnly scr np nl) 0)
+                        (transferEscapesFix scr np nl sigs)))
               body
-              (tSwitch scr (placeDeadDropPTCases np nl ty cases ncases 0 (listNew 4) sigs)
-                       ncases (placeDeadDropPT np nl ty def sigs))))
+              (tSwitch scr (placeDeadDropPTCases np nl ty cases ncases 0 (listNew 4) sigs enh)
+                       ncases (placeDeadDropPT np nl ty def sigs enh))))
+        ; Non-tail or tail call leaf: a non-transferring use (borrow/increment)
+        ; keeps the original reference owned, so drop it after the call; a tail
+        ; call leaf with the name absent can pre-tail drop.
+        ((TCall cnp cnl args n)
+          (if (icmpEq enh 0)
+              (if (icmpEq (usedBelow body np nl) 0)
+                  (preTailDrop np nl ty body)
+                  body)
+              (if (iand (icmpNe (usedBelow body np nl) 0)
+                        (icmpEq (transferEscapesFix body np nl sigs) 0))
+                  (wrapScopeEndDrop np nl ty body)
+                  (if (icmpEq (usedBelow body np nl) 0)
+                      (preTailDrop np nl ty body)
+                      body))))
+        ((TTailCall cnp cnl args n)
+          (if (icmpEq enh 0)
+              (if (icmpEq (usedBelow body np nl) 0)
+                  (preTailDrop np nl ty body)
+                  body)
+              (if (iand (icmpNe (usedBelow body np nl) 0)
+                        (icmpEq (transferEscapesFix body np nl sigs) 0))
+                  (wrapScopeEndDrop np nl ty (tCall cnp cnl args n))
+                  (if (icmpEq (usedBelow body np nl) 0)
+                      (preTailDrop np nl ty body)
+                      body))))
         ; name absent but node is a tail call (not value-emittable) → pre-tail drop.
         (_ (if (icmpEq (usedBelow body np nl) 0)
                (preTailDrop np nl ty body)
@@ -711,60 +1089,74 @@
 
 
 (defn placeDeadDropPTCases ((np i64) (nl i64) (ty Type) (cases i64) (n i64)
-                              (i i64) (acc i64) (sigs i64)) i64
+                              (i i64) (acc i64) (sigs i64) (enh i64)) i64
   (if (icmpEq i n)
       (listData acc)
       (let c (loadI64 (iadd cases (imul i 8)))
         (placeDeadDropPTCases np nl ty cases n (iadd i 1)
           (listPush acc (caseCell (caseTag c)
-                          (placeDeadDropPT np nl ty (caseBody c) sigs))) sigs))))
+                          (placeDeadDropPT np nl ty (caseBody c) sigs enh))) sigs enh))))
 
 
-(defn placeDeadDrop ((np i64) (nl i64) (ty Type) (body i64)) i64
+(defn placeDeadDrop ((np i64) (nl i64) (ty Type) (body i64) (sigs i64) (enh i64)) i64
   (if (iand (icmpEq (usedBelow body np nl) 0)
             (valueEmittable body))
-      ; name absent in the whole node AND the node is value-emittable (no tail
-      ; call in tail position) → drop it here (maximal placement).
       (wrapScopeEndDrop np nl ty body)
-      ; either the name appears, OR the node is a tail call (can't wrap, frame
-      ; gone — leak, sound, as T15). Recurse into independently-droppable tail
-      ; arms; each arm re-checks both conditions. (A tail-call leaf with the
-      ; name absent falls through the match's default → no drop → leak.)
       (match body
         ((TLet bnp bnl val b)
-          ; descend into the body only if the val does NOT use the name
-          ; (else the val consumed/transferred/retained it — leave whole TLet).
-          ; also: don't rebind-shadow — if this TLet rebinds (np,nl), the inner
-          ; (np,nl) is a different binding; stop (the name below is shadowed).
-          (if (ior (usedBelow val np nl)
+          (if (ior (if (icmpEq enh 0)
+                       (usedBelow val np nl)
+                       (transferEscapesFix val np nl sigs))
                    (sliceEq np nl bnp bnl))
               body
-              (tLet bnp bnl val (placeDeadDrop np nl ty b))))
+              (tLet bnp bnl val (placeDeadDrop np nl ty b sigs enh))))
         ((TIf cond th el)
-          ; if the name is in the cond it may be retained there (finding 5) →
-          ; conservatively no drop in this construct. Else recurse both arms.
-          (if (usedBelow cond np nl)
+          (if (if (icmpEq enh 0)
+                  (usedBelow cond np nl)
+                  (transferEscapesFix cond np nl sigs))
               body
-              (tIf cond (placeDeadDrop np nl ty th)
-                        (placeDeadDrop np nl ty el))))
+              (tIf cond (placeDeadDrop np nl ty th sigs enh)
+                        (placeDeadDrop np nl ty el sigs enh))))
         ((TSwitch scr cases ncases def)
-          (if (usedBelow scr np nl)
+          (if (if (icmpEq enh 0)
+                  (usedBelow scr np nl)
+                  (transferEscapesFix scr np nl sigs))
               body
-              (tSwitch scr (placeDeadDropCases np nl ty cases ncases 0 (listNew 4))
-                       ncases (placeDeadDrop np nl ty def))))
-        ; any other node where the name appears = a leaf use/transfer → no drop.
-        (_ body))))
+              (tSwitch scr (placeDeadDropCases np nl ty cases ncases 0 (listNew 4) sigs enh)
+                       ncases (placeDeadDrop np nl ty def sigs enh))))
+        ((TCall cnp cnl args n)
+          (if (icmpEq enh 0)
+              body
+              (if (iand (icmpNe (usedBelow body np nl) 0)
+                        (icmpEq (transferEscapesFix body np nl sigs) 0))
+                  (wrapScopeEndDrop np nl ty body)
+                  (if (icmpEq (usedBelow body np nl) 0)
+                      (preTailDrop np nl ty body)
+                      body))))
+        ((TTailCall cnp cnl args n)
+          (if (icmpEq enh 0)
+              body
+              (if (iand (icmpNe (usedBelow body np nl) 0)
+                        (icmpEq (transferEscapesFix body np nl sigs) 0))
+                  (wrapScopeEndDrop np nl ty (tCall cnp cnl args n))
+                  (if (icmpEq (usedBelow body np nl) 0)
+                      (preTailDrop np nl ty body)
+                      body))))
+        (_ (if (iand (icmpEq enh 1)
+                     (icmpEq (usedBelow body np nl) 0))
+               (preTailDrop np nl ty body)
+               body)))))
 
 
 (defn placeDeadDropCases ((np i64) (nl i64) (ty Type) (cases i64) (n i64)
-                            (i i64) (acc i64)) i64
+                            (i i64) (acc i64) (sigs i64) (enh i64)) i64
   (if (icmpEq i n)
       (listData acc)
       (let c (loadI64 (iadd cases (imul i 8)))
         (placeDeadDropCases np nl ty cases n (iadd i 1)
           (listPush acc (caseCell (caseTag c)
-                          (placeDeadDrop np nl ty (caseBody c))))))))
-
+                          (placeDeadDrop np nl ty (caseBody c) sigs enh)))
+          sigs enh))))
 
 ; T16C usedBelow: does (np,nl) occur ANYWHERE in `t`? Returns 1/0.
 ; The total-absence predicate for caller-side dead-path drop
@@ -922,12 +1314,42 @@
     (tuple np nl term pty)))
 
 
+; A synthetic wrapLitCall wrapper term (__rcdrop prefix) is an owned fresh
+; producer whose own argument temporaries are already dropped inside it.
+(defn rcDropPrefixGo ((np i64) (len i64) (i i64)) i64
+  (if (icmpEq i 8)
+      1
+      (if (icmpGe i len)
+          0
+          (if (icmpEq (loadI8 (iadd np i))
+                      (loadI8 (iadd (addrOf synthRcDropTmp) i)))
+              (rcDropPrefixGo np len (iadd i 1))
+              0))))
+
+(defn isRcDropTmpName ((np i64) (nl i64)) i64
+  (if (icmpLt nl 8)
+      0
+      (rcDropPrefixGo np nl 0)))
+
+(defn isOwnedProducerTerm ((t i64) (aliasMode i64)) i64
+  (let tg (tagOf t)
+    (if (ior (icmpEq tg (tagTCall))
+          (ior (icmpEq tg (tagTTuple))
+            (icmpEq tg (tagTLambda))))
+        1
+        (if (iand (icmpEq tg (tagTLet)) (icmpEq aliasMode 1))
+            (match t
+              ((TLet bnp bnl val body) (isRcDropTmpName bnp bnl))
+              (_ 0))
+            0))))
+
 ; Collect literal-copy and fresh-owned temporaries for borrow-filtered
 ; positions. maskMode=0 means all positions; maskMode=1 means only positions
 ; whose escMask bit is 0 (borrow-classified callee params); maskMode=2 means
 ; only positions whose escMask bit is 1 (owned-classified callee params).
 (defn litCollect ((args i64) (n i64) (i i64) (maskMode i64) (escMask i64)
-                    (argTys i64) (outArgs i64) (entries i64)) i64
+                    (aliasMask i64) (aliasMode i64) (argTys i64) (outArgs i64)
+                    (entries i64)) i64
   (if (icmpEq i n)
       (tuple outArgs entries)
       (let a (loadI64 (iadd args (imul i 8)))
@@ -945,34 +1367,47 @@
                     (let e (litTempEntry a)
                       (let tmpTerm (tVar (getField e 0) (getField e 1))
                         (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
-                          (litCollect args n (iadd i 1) maskMode escMask argTys
+                          (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
                                       outArgs (listPush entries e)))))
                     (let _ (storeI64 a (iadd outArgs (imul i 8)))
-                      (litCollect args n (iadd i 1) maskMode escMask argTys
+                      (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
                                   outArgs entries))))
               (if (iand (icmpEq maskMode 1) (icmpNe escMask 0))
                   (let bit (loadI64 (iadd escMask (imul i 8)))
                     (if (iand (icmpEq bit 0)
                               (let tg (tagOf a)
-                                (ior (icmpEq tg (tagTCall))
-                                     (ior (icmpEq tg (tagTTuple))
-                                          (icmpEq tg (tagTLambda))))))
+                                (if (icmpEq tg (tagTCall))
+                                    1
+                                    (if (icmpEq tg (tagTTuple))
+                                        1
+                                        (if (icmpEq tg (tagTLambda))
+                                            1
+                                            (if (iand (icmpEq aliasMode 1)
+                                                      (icmpEq tg (tagTLet)))
+                                                (isRcDropTmpName (tLetNp a) (tLetNl a))
+                                                0))))))
                         (let aty (loadI64 (iadd argTys (imul i 8)))
-                          (if (icmpEq (tyIsDropTracked aty) 0)
-                              (let _ (storeI64 a (iadd outArgs (imul i 8)))
-                                (litCollect args n (iadd i 1) maskMode escMask
-                                            argTys outArgs entries))
-                              (let e (ownedTempEntry a aty i)
+                          (let aliasHit (if (icmpEq aliasMask 0)
+                                          0
+                                          (if (icmpEq (iand aliasMask (ishl 1 i)) 0)
+                                              0
+                                              1))
+                            (if (ior (icmpEq (tyIsDropTracked aty) 0)
+                                     (icmpEq aliasHit 1))
+                                (let _ (storeI64 a (iadd outArgs (imul i 8)))
+                                  (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode
+                                              argTys outArgs entries))
+                                (let e (ownedTempEntry a aty i)
                                 (let tmpTerm (tVar (getField e 0) (getField e 1))
                                   (let _ (storeI64 tmpTerm (iadd outArgs (imul i 8)))
-                                    (litCollect args n (iadd i 1) maskMode escMask
+                                    (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode
                                                 argTys outArgs
-                                                (listPush entries e)))))))
+                                                (listPush entries e))))))))
                         (let _ (storeI64 a (iadd outArgs (imul i 8)))
-                          (litCollect args n (iadd i 1) maskMode escMask argTys
+                          (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
                                       outArgs entries))))
                   (let _ (storeI64 a (iadd outArgs (imul i 8)))
-                    (litCollect args n (iadd i 1) maskMode escMask argTys
+                    (litCollect args n (iadd i 1) maskMode escMask aliasMask aliasMode argTys
                                 outArgs entries))))))))
 
 
@@ -996,10 +1431,10 @@
 ; Wrap callTerm so literal and fresh-owned argument temporaries are released
 ; after the call returns.
 (defn wrapLitCall ((callTerm i64) (args i64) (n i64) (maskMode i64)
-                     (escMask i64) (argTys i64)) i64
+                     (escMask i64) (aliasMask i64) (aliasMode i64) (argTys i64)) i64
   (if (icmpEq n 0)
       (tuple callTerm args 0)
-      (let res (litCollect args n 0 maskMode escMask argTys args (listNew 8))
+      (let res (litCollect args n 0 maskMode escMask aliasMask aliasMode argTys args (listNew 8))
         (let newArgs (getField res 0)
           (let entries (getField res 1)
             (let nEnt (listLen entries)
@@ -1017,7 +1452,7 @@
   (match term
     ((TCall np nl _ _)         (tCall np nl args n))
     ((TBuiltin np nl _ _)      (tBuiltin np nl args n))
-    ((TTailCall np nl _ _)     (tTailCall np nl args n))
+    ((TTailCall np nl _ _)     (tCall np nl args n))
     (_                         term)))
 
 
@@ -1040,20 +1475,10 @@
 ; getField tup → 0 (non-tail). Consume-inc is position-INDEPENDENT (a borrow
 ; rebind needs the inc even in tail position, else a tail-callee's drop
 ; double-frees the source's value), so it is NOT gated by inTail.
-(defn crwTerm ((t Term) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
-  (match t
-    ((TLitInt _)              (tuple (tLong) t))
-    ((TVar np nl)
-      (let ty (tEnvFind env np nl)
-        ; Name not found in env: TVar resolves to top-level or
-        ; was missed by elab. Top-level lookups don't enter
-        ; tEnv; default to Long. typeCheck validates names
-        ; properly post-rewrite.
-        (if (icmpEq ty 0)
-            (tuple (tLong) t)
-            (tuple ty t))))
-    ((TLet np nl val body)
-      (let (vty newVal0) (crwTerm val env fns data 0 borrows be vt transmutes)
+(defn crwLetNormal ((np i64) (nl i64) (val i64) (body i64) (vty i64)
+                       (newVal0 i64) (env i64) (fns i64) (data i64)
+                       (inTail i64) (borrows i64) (be i64) (vt i64)
+                       (transmutes i64) (aliasMode i64)) i64
        ; clause (3) consume-inc: borrow producer (heap TVar) → inc.
        (let newVal (incIfBorrow newVal0 vty)
         ; T16L M2: decide alias-safety of THIS binding and whether to ELIDE the
@@ -1081,7 +1506,7 @@
                                        fns data inTail borrows
                                        (if (icmpEq isSafe 0) be
                                            (borrowEnvAdd be np nl))
-                                       vt transmutes)
+                                       vt transmutes aliasMode)
         ; T18 GATE-B: if this binding is CONSUMED by a consume-transfer call in the
         ; body, its cells are repurposed into that call's result — the result's drop
         ; reclaims them, so this binding must NOT also be dropped (else double-free,
@@ -1115,12 +1540,91 @@
                     (iand (tyIsDropTracked vty)
                           (icmpEq (sliceEqCstr np nl (addrOf kwUnderscore)) 0))))
                   (tuple bty (tLet np nl newVal2
-                                (placeDeadDropPT np nl vty newBody borrows)))
-                  (tuple bty (tLet np nl newVal2 newBody)))))))))))
+                                (placeDeadDropPT np nl vty newBody borrows
+                                                  (aliasActiveNow aliasMode borrows))))
+                  (tuple bty (tLet np nl newVal2 newBody))))))))))
+
+(defn crwTerm ((t Term) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64)) i64
+  (match t
+    ((TLitInt _)              (tuple (tLong) t))
+    ((TVar np nl)
+      (let ty (tEnvFind env np nl)
+        ; Name not found in env: TVar resolves to top-level or
+        ; was missed by elab. Top-level lookups don't enter
+        ; tEnv; default to Long. typeCheck validates names
+        ; properly post-rewrite.
+        (if (icmpEq ty 0)
+            (tuple (tLong) t)
+            (tuple ty t))))
+    ((TLet np nl val body)
+      (let (vty newVal0) (crwTerm val env fns data 0 borrows be vt transmutes aliasMode)
+        (let tr (tyIsDropTracked vty)
+        (let root (if (icmpEq tr 1)
+                      (if (icmpEq aliasMode 1)
+                          (aliasBindingRoot val borrows)
+                          (if (icmpEq (tagOf val) (tagTIf))
+                              (pureAliasRoot val)
+                              0))
+                      0)
+          (let adjVal (if (icmpEq root 0)
+                         (if (icmpEq tr 1)
+                             (let vtg (tagOf val)
+                               (let isCond
+                                 (if (ior (icmpEq vtg (tagTIf)) (icmpEq vtg (tagTSwitch)))
+                                     1
+                                     (if (icmpEq vtg (tagTLet))
+                                         (let btg (tagOf (loadI64 (iadd val 24)))
+                                           (if (ior (icmpEq btg (tagTIf))
+                                                    (icmpEq btg (tagTSwitch)))
+                                               1 0))
+                                         0))
+                                 (if (icmpEq isCond 1)
+                                     (if (icmpEq aliasMode 1)
+                                         (adjustConditionalBinding newVal0 vty borrows aliasMode)
+                                         (let cell (borrowActiveCell borrows)
+                                           (let _ (if (icmpEq cell 0) 0 (storeI64 1 cell))
+                                             (adjustConditionalBinding newVal0 vty borrows 1))))
+                                     newVal0)))
+                             newVal0)
+                         newVal0)
+            (if (icmpNe root 0)
+              (if (iand (icmpEq (sliceEqCstr np nl (addrOf kwUnderscore)) 0)
+                        (icmpEq (sliceEq (tVarNp root) (tVarNl root) np nl) 0))
+                (let rnp (tVarNp root)
+                  (let rnl (tVarNl root)
+                    (let cell (borrowActiveCell borrows)
+                      (let _ (if (iand (icmpNe cell 0)
+                                       (icmpEq (tagOf val) (tagTIf)))
+                                  (storeI64 1 cell)
+                                  0)
+(if (icmpEq (usedBelow body np nl) 0)
+                        (let (bty newBody) (crwTerm body
+                                                   (tEnvExtend env np nl vty)
+                                                   fns data inTail borrows be vt transmutes aliasMode)
+                          (if (icmpEq (aliasBindingIsCall val) 1)
+                              (tuple bty (tLet (addrOf kwUnderscore) 1 newVal0 (keepTerm newBody body)))
+                              (let eff (aliasPureEffect newVal0)
+                                (if (icmpEq (tagOf eff) (tagTLitInt))
+                                    (tuple bty (keepTerm newBody body))
+                                    (tuple bty (tLet (addrOf kwUnderscore) 1 eff (keepTerm newBody body)))))))
+                        (let body1 (substVarTerm body np nl rnp rnl)
+                        (let (bty newBody) (crwTerm body1
+                                                   (tEnvExtend env np nl vty)
+                                                   fns data inTail borrows be vt transmutes aliasMode)
+                          (if (icmpEq (aliasBindingIsCall val) 1)
+                              (tuple bty (tLet (addrOf kwUnderscore) 1 newVal0 (keepTerm newBody body1)))
+                              (let eff (aliasPureEffect newVal0)
+                                (if (icmpEq (tagOf eff) (tagTLitInt))
+                                    (tuple bty (keepTerm newBody body1))
+                                    (tuple bty (tLet (addrOf kwUnderscore) 1 eff (keepTerm newBody body1)))))))))))))
+                (crwLetNormal np nl val body vty adjVal env fns data inTail
+                              borrows be vt transmutes aliasMode))
+              (crwLetNormal np nl val body vty adjVal env fns data inTail
+                            borrows be vt transmutes aliasMode)))))))
     ((TIf cond th el)
-      (let (_cty newCond) (crwTerm cond env fns data 0 borrows be vt transmutes)
-        (let (tty newTh) (crwTerm th env fns data inTail borrows be vt transmutes)
-          (let (_ety newEl) (crwTerm el env fns data inTail borrows be vt transmutes)
+      (let (_cty newCond) (crwTerm cond env fns data 0 borrows be vt transmutes aliasMode)
+        (let (tty newTh) (crwTerm th env fns data inTail borrows be vt transmutes aliasMode)
+          (let (_ety newEl) (crwTerm el env fns data inTail borrows be vt transmutes aliasMode)
             (tuple tty (tIf newCond newTh newEl))))))
     ((TCall np nl args n)
       ; T16F: per-param arg-inc. Pass the callee's escape-mask; crwTermArgsGo
@@ -1128,41 +1632,61 @@
       ; param (mask[i]==0) is NOT inc'd — the +1 borrow-leak elimination. Unknown
       ; callee → mask 0 → inc all (conservative-to-borrow, = T16d behavior).
       (let escMask (borrowMaskFor borrows np nl)
-        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes 1)
+        (let newArgs (crwTermArgs args n env fns data 1 escMask borrows be vt transmutes aliasMode 1)
           (let argTys (iadd newArgs (imul n 8))
+            (let aliasMask (if (icmpEq aliasMode 0) 0 (calleeAliasMask borrows np nl))
+            (let _ (if (iand (icmpEq aliasMode 1) (icmpNe aliasMask 0))
+                       (adjustAliasCallArgs np nl newArgs n argTys borrows aliasMode)
+                       0)
             (let entry (fnFind fns np nl)
               (let retTy (if (icmpEq entry 0)
                               (tLong)
                               (fnSigRet (fnEntrySig entry)))
                 (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1
-                                           escMask argTys)
-                  (tuple retTy (getField wrapped 0)))))))))
+                                           escMask aliasMask aliasMode argTys)
+                  (tuple retTy (getField wrapped 0)))))))))))
     ((TTailCall np nl args n)
-      ; tail-call args are MOVES (no inc) — incArgs=0, mask irrelevant.
-      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
-        (let entry (fnFind fns np nl)
-          (let retTy (if (icmpEq entry 0)
-                          (tLong)
-                          (fnSigRet (fnEntrySig entry)))
-            (tuple retTy (tTailCall np nl newArgs n))))))
+      ; tail-call args are MOVES (no inc) — incArgs=0. When the alias rule is
+      ; active, a fresh owned argument passed to a borrow-classified tail-callee
+      ; param is bound to a temporary and dropped after the call, converting the
+      ; tail call to a value call so the source keeps its owned drop.
+      (let escMask (if (icmpEq aliasMode 0) 0 (borrowMaskFor borrows np nl))
+        (let newArgs (crwTermArgs args n env fns data 0 escMask borrows be vt
+                                  transmutes aliasMode
+                                  (if (icmpEq aliasMode 0) 0 1))
+          (let entry (fnFind fns np nl)
+            (let retTy (if (icmpEq entry 0)
+                            (tLong)
+                            (fnSigRet (fnEntrySig entry)))
+              (if (icmpEq aliasMode 0)
+                  (tuple retTy (tTailCall np nl newArgs n))
+                  (let argTys (iadd newArgs (imul n 8))
+                    (let aliasMask (calleeAliasMask borrows np nl)
+                      (let _ (if (icmpNe aliasMask 0)
+                                 (adjustAliasCallArgs np nl newArgs n argTys borrows aliasMode)
+                                 0)
+                      (let wrapped (wrapLitCall (tTailCall np nl newArgs n)
+                                                 newArgs n 1 escMask aliasMask
+                                                 aliasMode argTys)
+                        (tuple retTy (getField wrapped 0))))))))))))
     ((TSwitch scr cases ncases def)
-      (let (_sty newScr) (crwTerm scr env fns data 0 borrows be vt transmutes)
-        (let newCases (crwTermCases cases ncases env fns data inTail borrows be vt transmutes)
-          (let (dty newDef) (crwTerm def env fns data inTail borrows be vt transmutes)
+      (let (_sty newScr) (crwTerm scr env fns data 0 borrows be vt transmutes aliasMode)
+        (let newCases (crwTermCases cases ncases env fns data inTail borrows be vt transmutes aliasMode)
+          (let (dty newDef) (crwTerm def env fns data inTail borrows be vt transmutes aliasMode)
             (tuple dty (tSwitch newScr newCases ncases newDef))))))
     ((TTuple els n)
       ; raw tuple elements: donation regime, never inc'd (T16d; incing segfaults
       ; self-compile — the bridged-non-heap hazard). incArgs=0.
-      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes 0)
+      (let newEls (crwTermArgs els n env fns data 0 0 borrows be vt transmutes aliasMode 0)
         (tuple (tLong) (tTuple newEls n))))
     ((TGetField tup idx)
-      (let (_ty newTup) (crwTerm tup env fns data 0 borrows be vt transmutes)
+      (let (_ty newTup) (crwTerm tup env fns data 0 borrows be vt transmutes aliasMode)
         (tuple (tLong) (tGetField newTup idx))))
     ((TAddrOf _ _)            (tuple (prim (ptr)) t))
     ((TBuiltin np nl args n)
       ; builtin operands: not inc'd (T16d). incArgs=0.
       ; stringCopy yields Prim(String) so a TLet-bound copy is drop-tracked.
-      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
+      (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0)
         (let retTy (if (ior (sliceEqCstr np nl (addrOf biStringCopy))
                             (sliceEqCstr np nl (addrOf biStringCopyValid)))
                        (prim (string))
@@ -1170,7 +1694,7 @@
                                 (sliceEqCstr np nl (addrOf biViewSlice)))
                            (prim (stringView))
                            (tLong)))
-          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0 0)
+          (let wrapped (wrapLitCall (tBuiltin np nl newArgs n) newArgs n 0 0 0 aliasMode 0)
             (tuple retTy (getField wrapped 0))))))
     ((TFnRef np nl)
       (let entry (fnFind fns np nl)
@@ -1181,15 +1705,15 @@
     ((TCallIndirect callee args n)
       ; indirect callee is unknown at this site (a closure value) → no borrow
       ; signature available → mask 0 → inc all args (conservative-to-borrow).
-      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
-        (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes 0)
+      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode)
+        (let newArgs (crwTermArgs args n env fns data 1 0 borrows be vt transmutes aliasMode 0)
           (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                           (fnTypeRet cTy)
                           (tLong))
             (tuple retTy (tCallIndirect newCallee newArgs n))))))
     ((TTailCallIndirect callee args n)
-      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes)
-        (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes 0)
+      (let (cTy newCallee) (crwTerm callee env fns data 0 borrows be vt transmutes aliasMode)
+        (let newArgs (crwTermArgs args n env fns data 0 0 borrows be vt transmutes aliasMode 0)
           (let retTy (if (icmpEq (tagOf cTy) (tagFnType))
                           (fnTypeRet cTy)
                           (tLong))
@@ -1239,12 +1763,17 @@
             ; disposition isn't this frame's), so prove nothing alias-safe here →
             ; no elision inside lambdas (sound, conservative; the borrow fixpoint
             ; for lambda params isn't this `borrows` table's `self` anyway).
-            (let (_bty newBody) (crwTerm body bodyEnv fns data 1 borrows 0 vt transmutes)
-              (let captures (collectFreeVars newBody params env fns data
+            (let (_bty newBody) (crwTerm body bodyEnv fns data 1 borrows 0 vt transmutes aliasMode)
+              (let effMode (aliasActiveNow aliasMode borrows)
+              (let newBody1 (if (icmpEq effMode 1)
+                                (paramDropOwned params 0 (listLen params)
+                                                lnp lnl newBody borrows effMode)
+                                newBody)
+              (let captures (collectFreeVars newBody1 params env fns data
                                                 (listNew 4))
                 (tuple ownFnType
-                        (tLambda lnp lnl line col params ret newBody
-                                  captures selfNp selfNl))))))))
+                        (tLambda lnp lnl line col params ret newBody1
+                                  captures selfNp selfNl))))))))))
     (_                        (tuple (tLong) t))))
 
 
@@ -1257,24 +1786,24 @@
 ; the recursive rewrite of each arg's subterms.
 (defn crwTermArgs ((args i64) (n i64) (env i64) (fns i64) (data i64)
                      (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64)
-                     (transmutes i64) (wantTypes i64)) i64
+                     (transmutes i64) (aliasMode i64) (wantTypes i64)) i64
   (if (icmpEq n 0)
       0
       (let buf (malloc (if (icmpEq wantTypes 0) (imul n 8) (imul n 16)))
         (let tyBuf (if (icmpEq wantTypes 0) 0 (iadd buf (imul n 8)))
           (let _ (crwTermArgsGo args n 0 buf tyBuf env fns data incArgs escMask
-                                borrows be vt transmutes)
+                                borrows be vt transmutes aliasMode)
             buf)))))
 
 
 (defn crwTermArgsGo ((args i64) (n i64) (i i64) (buf i64) (tyBuf i64)
                        (env i64) (fns i64) (data i64)
-                       (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+                       (incArgs i64) (escMask i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64)) i64
   (if (icmpEq i n)
       0
       (let a (loadI64 (iadd args (imul i 8)))
         ; call args are non-tail positions → inTail 0.
-        (let (aty newA0) (crwTerm a env fns data 0 borrows be vt transmutes)
+        (let (aty newA0) (crwTerm a env fns data 0 borrows be vt transmutes aliasMode)
           ; T16D arg-pass ownership accounting + T16F borrow-elision:
           ; inc this arg iff incArgs=1 AND the callee's param i ESCAPES (or the
           ; callee is unknown, escMask==0 → inc, conservative). A proven-borrow
@@ -1285,28 +1814,32 @@
                           (if (icmpEq escMask 0)
                               1                              ; unknown callee → inc
                               (loadI64 (iadd escMask (imul i 8))))) ; escape bit
-            (let newA (if (icmpEq doInc 0) newA0 (incIfBorrow newA0 aty))
+            (let newA (if (icmpEq doInc 0)
+                          newA0
+                          (if (icmpEq aliasMode 0)
+                              (incIfBorrow newA0 aty)
+                              (incIfBorrowAlias newA0 aty borrows)))
               (let _ (storeI64 newA (iadd buf (imul i 8)))
                 (let _ (if (icmpEq tyBuf 0) 0
                           (storeI64 aty (iadd tyBuf (imul i 8))))
                   (crwTermArgsGo args n (iadd i 1) buf tyBuf env fns data
-                                 incArgs escMask borrows be vt transmutes)))))))))
+                                 incArgs escMask borrows be vt transmutes aliasMode)))))))))
 
 
-(defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
-  (crwTermCasesGo cases n 0 (listNew 4) env fns data inTail borrows be vt transmutes))
+(defn crwTermCases ((cases i64) (n i64) (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64)) i64
+  (crwTermCasesGo cases n 0 (listNew 4) env fns data inTail borrows be vt transmutes aliasMode))
 
 
 (defn crwTermCasesGo ((cases i64) (n i64) (i i64) (acc i64)
-                        (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64)) i64
+                        (env i64) (fns i64) (data i64) (inTail i64) (borrows i64) (be i64) (vt i64) (transmutes i64) (aliasMode i64)) i64
   (if (icmpEq i n)
       (listData acc)
       (let c (loadI64 (iadd cases (imul i 8)))
         ; switch-case bodies inherit the switch's tail-position.
-        (let (_bty newBody) (crwTerm (caseBody c) env fns data inTail borrows be vt transmutes)
+        (let (_bty newBody) (crwTerm (caseBody c) env fns data inTail borrows be vt transmutes aliasMode)
           (crwTermCasesGo cases n (iadd i 1)
                            (listPush acc (caseCell (caseTag c) newBody))
-                           env fns data inTail borrows be vt transmutes)))))
+                           env fns data inTail borrows be vt transmutes aliasMode)))))
 
 
 ; T13: collect free variables from a lambda body Term that
@@ -1673,3 +2206,163 @@
       (let c (loadI64 (iadd cases (imul i 8)))
         (let (fns1 defns1) (collectLambdas (caseBody c) fns defns)
           (collectLambdasCases cases n (iadd i 1) fns1 defns1)))))
+
+; Resolve an expression to the single named handle root it aliases. A
+; conditional resolves only when both arms reach the same root; an alias-returning
+; borrow call resolves through its singleton alias parameter recursively. Any
+; other expression (including a conditional with distinct roots or a fresh
+; producer) has no single source root and uses owned-return fallback at the
+; consuming call or binding.
+(defn aliasSourceRoot ((t i64) (borrows i64)) i64
+  (match t
+    ((TVar _ _) t)
+    ((TIf cond th el)
+      (let r1 (aliasSourceRoot th borrows)
+        (if (icmpEq r1 0)
+            0
+            (let r2 (aliasSourceRoot el borrows)
+              (if (icmpEq r2 0)
+                  0
+                  (if (sliceEq (tVarNp r1) (tVarNl r1) (tVarNp r2) (tVarNl r2))
+                      r1
+                      0))))))
+    ((TLet bnp bnl val body)
+      (let r (aliasSourceRoot body borrows)
+        (if (icmpEq r 0)
+            0
+            (if (sliceEq (tVarNp r) (tVarNl r) bnp bnl)
+                (aliasSourceRoot val borrows)
+                r))))
+    ((TSwitch scr cases ncases def)
+      (let r (aliasSourceRoot def borrows)
+        (if (icmpEq r 0)
+            0
+            (aliasSourceRootCases cases ncases 0 r borrows))))
+    ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
+    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))
+    (_ 0)))
+
+(defn aliasSourceRootCases ((cases i64) (n i64) (i i64) (root i64) (borrows i64)) i64
+  (if (icmpGe i n)
+      root
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let r (aliasSourceRoot (caseBody c) borrows)
+          (if (icmpEq r 0)
+              0
+              (if (sliceEq (tVarNp root) (tVarNl root) (tVarNp r) (tVarNl r))
+                  (aliasSourceRootCases cases n (iadd i 1) root borrows)
+                  0))))))
+
+(defn wrapRcIncTerm ((t i64)) i64
+  (let argBuf (let bf (malloc 8) (let _ (storeI64 t bf) bf))
+    (tCall (addrOf synthIncRc) 10 argBuf 1)))
+
+(defn makeOwnedAliasArg ((t i64) (ty i64) (borrows i64) (aliasMode i64)) i64
+  (if (icmpEq (tyIsDropTracked ty) 0)
+      t
+      (if (icmpEq (tagOf t) (tagTLet))
+          (match t
+            ((TLet bnp bnl val body)
+              (if (icmpEq (isRcDropTmpName bnp bnl) 1)
+                  (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                    (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
+                  (match body
+                    ((TVar qnp qnl)
+                      (if (sliceEq qnp qnl bnp bnl)
+                          (let val2 (makeOwnedAliasArg val ty borrows aliasMode)
+                            (if (icmpEq val2 val) t (tLet bnp bnl val2 body)))
+                          (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+                            (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))
+                    (_ (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+                         (if (icmpEq body2 body) t (tLet bnp bnl val body2)))))))
+            (_ t))
+          (if (icmpEq (isOwnedProducerTerm t aliasMode) 1)
+              (if (icmpEq (isAliasBorrowTerm t borrows) 0)
+                  t
+                  (wrapRcIncTerm t))
+              (match t
+                ((TIf cond th el)
+                  (let th2 (makeOwnedAliasArg th ty borrows aliasMode)
+                    (let el2 (makeOwnedAliasArg el ty borrows aliasMode)
+                      (if (iand (icmpEq th2 th) (icmpEq el2 el))
+                          t
+                          (tIf cond th2 el2)))))
+                ((TSwitch scr cases ncases def)
+                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)
+                    (let cases2 (getField cRes 0)
+                      (let changed (getField cRes 1)
+                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)
+                          (if (iand (icmpEq changed 0) (icmpEq def2 def))
+                              t
+                              (tSwitch scr cases2 ncases def2)))))))
+                (_ (wrapRcIncTerm t)))))))
+
+(defn makeOwnedAliasCases ((cases i64) (n i64) (i i64) (acc i64) (changed i64)
+                             (ty i64) (borrows i64) (aliasMode i64)) i64
+  (if (icmpGe i n)
+      (tuple (if (icmpEq changed 0) cases (listData acc)) changed)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let body2 (makeOwnedAliasArg body ty borrows aliasMode)
+            (let ch2 (if (icmpEq body2 body) changed 1)
+              (makeOwnedAliasCases cases n (iadd i 1)
+                (listPush acc (caseCell (caseTag c) body2))
+                ch2 ty borrows aliasMode)))))))
+
+(defn adjustAliasCallArgs ((cnp i64) (cnl i64) (args i64) (n i64)
+                             (argTys i64) (borrows i64) (aliasMode i64)) i64
+  (if (icmpEq aliasMode 0)
+      0
+      (let ai (calleeAliasParam borrows cnp cnl)
+        (if (iand (icmpGt ai 0) (icmpLe ai n))
+            (let idx (isub ai 1)
+              (if (icmpEq (calleeParamEscapes borrows cnp cnl idx) 0)
+                  (let a (loadI64 (iadd args (imul idx 8)))
+                    (if (icmpEq (aliasSourceRoot a borrows) 0)
+                        (let aty (loadI64 (iadd argTys (imul idx 8)))
+                          (let owned (makeOwnedAliasArg a aty borrows aliasMode)
+                            (if (icmpEq owned a)
+                                0
+                                (let _ (storeI64 owned (iadd args (imul idx 8)))
+                                  1))))
+                        0))
+                  0))
+            0))))
+
+(defn transferEscapesCondArm ((t i64) (np i64) (nl i64) (sigs i64)) i64
+  (match t
+    ((TVar _ _) 0)
+    ((TIf cond th el)
+      (ior (transferEscapesFix cond np nl sigs)
+        (ior (transferEscapesCondArm th np nl sigs)
+             (transferEscapesCondArm el np nl sigs))))
+    ((TLet bnp bnl val body)
+      (if (sliceEq np nl bnp bnl)
+          (transferEscapesFix t np nl sigs)
+          (ior (transferEscapesFix val np nl sigs)
+               (transferEscapesCondArm body np nl sigs))))
+    ((TSwitch scr cases ncases def)
+      (ior (transferEscapesFix scr np nl sigs)
+        (ior (transferEscapesCondArmCases cases ncases 0 np nl sigs)
+             (transferEscapesCondArm def np nl sigs))))
+    (_ (transferEscapesFix t np nl sigs))))
+
+(defn transferEscapesCondArmCases ((cases i64) (n i64) (i i64)
+                                     (np i64) (nl i64) (sigs i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (transferEscapesCondArm (caseBody c) np nl sigs)
+            1
+            (transferEscapesCondArmCases cases n (iadd i 1) np nl sigs)))))
+
+(defn adjustConditionalBinding ((newVal0 i64) (vty i64) (borrows i64) (aliasMode i64)) i64
+  (makeOwnedAliasArg newVal0 vty borrows aliasMode))
+
+
+; Keep a borrowed input term alive when crwTerm returns the same pointer.
+(defn keepTerm ((a i64) (b i64)) i64
+  (if (icmpEq a b)
+      (let _ (storeI32 (iadd (loadI32 (isub a 16)) 1) (isub a 16))
+        a)
+      a))

@@ -1,0 +1,11 @@
+; Guard check over the alias-returning bufSetByte ownership path: the wrapper
+; returns its parameter alias and the invalid value traps with exit 136.
+(use "std/buffer")
+
+(defn aliasBuffer ((b Buffer)) Buffer
+  b)
+
+(defn main () i32
+  (let b0 (bufPushByte (bufNew 0) 65)
+    (let _ (bufSetByte (aliasBuffer b0) 0 256)
+      0)))

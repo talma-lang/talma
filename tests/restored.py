@@ -1117,6 +1117,7 @@ def suite_borrow_rc() -> None:
     for name in (
         "trap_buf_idx_neg", "trap_buf_idx_hi", "trap_buf_val_neg",
         "trap_buf_val_hi", "trap_arr_idx_neg", "trap_arr_idx_hi",
+        "trap_alias_buf_set_guard", "trap_alias_arr_set_guard",
     ):
         expect_run(f"borrow-rc/{name}.talma", f"borrow-rc-{name}", rc=136)
 
@@ -1194,16 +1195,133 @@ def suite_borrow_rc() -> None:
         require(sum(counts.values()) == 0, f"borrow-rc-nonesc: {name} RC calls {counts}")
     positive("borrow-rc-nonesc-clif")
 
-    # Negative control: alias-returning bufSetByte/arrSet callers observe
-    # IncRc/RcGuard calls with the same helper.
+    # Alias-returning control: no per-call IncRc/RcGuard calls on the alias
+    # callers, and the no-idiom source balances under the interposer and Valgrind.
     alias_clif, alias_bin = compile_fixture("borrow-rc/alias_control.talma", "borrow-rc-alias")
     assert alias_bin is not None
     proc = run_command([str(alias_bin)])
     require(proc.returncode == 0, f"borrow-rc-alias: rc={proc.returncode}")
     alias_text = alias_clif.read_text(encoding="utf-8")
     main_counts = clif_direct_call_counts(alias_text, ("talmaIncRc", "talmaRcGuard"), "%main")
-    require(sum(main_counts.values()) >= 1, f"borrow-rc-alias: expected RC calls, got {main_counts}")
+    require(sum(main_counts.values()) == 0, f"borrow-rc-alias: unexpected RC calls, got {main_counts}")
+    proc_mc, alias_counts = run_mc(alias_bin)
+    require(proc_mc.returncode == 0, f"borrow-rc-alias: interposer rc={proc_mc.returncode}")
+    require(alias_counts[0] == alias_counts[1] and alias_counts[2] == 0 and alias_counts[0] > 0,
+            f"borrow-rc-alias: MFLB={alias_counts}")
     positive("borrow-rc-alias-control-clif")
+    valgrind_clean(alias_bin, "borrow-rc-alias-control")
+    positive("borrow-rc-alias-control-valgrind")
+
+    # Arbitrary-name alias-returning chain: function returning its parameter,
+    # wrapper returning another alias-returning call, fresh-return control,
+    # non-escaping borrowed-handle control, and mixed escaping-return control.
+    chain_clif, chain_bin = compile_fixture("borrow-rc/alias_chain.talma", "borrow-rc-chain")
+    assert chain_bin is not None
+    chain_proc, chain_counts = run_mc(chain_bin)
+    require(chain_proc.returncode == 0, f"borrow-rc-chain: rc={chain_proc.returncode}")
+    require(chain_counts[0] == chain_counts[1] and chain_counts[2] == 0 and chain_counts[0] > 0,
+            f"borrow-rc-chain: MFLB={chain_counts}")
+    positive("borrow-rc-chain-interposer")
+    valgrind_clean(chain_bin, "borrow-rc-chain")
+    positive("borrow-rc-chain-valgrind")
+    chain_text = chain_clif.read_text(encoding="utf-8")
+    chain_blocks = clif_function_blocks(chain_text)
+    borrowed = [
+        name for name in chain_blocks
+        if name.endswith("$$squib") or name.endswith("$$nobble")
+    ]
+    require(len(borrowed) == 2,
+            f"borrow-rc-chain: non-escaping functions missing: {sorted(chain_blocks)[-5:]}")
+    for name in borrowed:
+        counts = clif_direct_call_counts(chain_text, ("talmaIncRc", "talmaRcGuard"), name)
+        require(sum(counts.values()) == 0, f"borrow-rc-chain: {name} RC calls {counts}")
+    positive("borrow-rc-chain-nonesc-clif")
+
+    # Nested alias-returning calls resolve to one named root; conditionals with
+    # distinct handle arms fall back to owned-return semantics and both branches
+    # balance with source-owned drops.
+    shapes_clif, shapes_bin = compile_fixture("borrow-rc/alias_shapes.talma", "borrow-rc-shapes")
+    assert shapes_bin is not None
+    shapes_proc, shapes_counts = run_mc(shapes_bin)
+    require(shapes_proc.returncode == 0, f"borrow-rc-shapes: rc={shapes_proc.returncode}")
+    require(shapes_counts[0] == shapes_counts[1] and shapes_counts[2] == 0
+            and shapes_counts[0] > 0,
+            f"borrow-rc-shapes: MFLB={shapes_counts}")
+    positive("borrow-rc-alias-shapes-interposer")
+    valgrind_clean(shapes_bin, "borrow-rc-shapes")
+    positive("borrow-rc-alias-shapes-valgrind")
+
+    # TSwitch (match) bindings and alias-returning call arguments, including
+    # explicit bufFree variants and a single-root non-owning alias control.
+    for name, tag in (
+        ("alias_switch_bind", "borrow-rc-switch-bind"),
+        ("alias_switch_call", "borrow-rc-switch-call"),
+        ("alias_switch_bind_free", "borrow-rc-switch-bind-free"),
+        ("alias_switch_call_free", "borrow-rc-switch-call-free"),
+    ):
+        _, switch_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert switch_bin is not None
+        switch_proc, switch_counts = run_mc(switch_bin)
+        require(switch_proc.returncode == 0, f"{tag}: rc={switch_proc.returncode}")
+        require(switch_counts[0] == switch_counts[1] and switch_counts[2] == 0
+                and switch_counts[0] > 0,
+                f"{tag}: MFLB={switch_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(switch_bin, tag)
+        positive(f"{tag}-valgrind")
+
+    root_clif, root_bin = compile_fixture("borrow-rc/alias_switch_root.talma",
+                                          "borrow-rc-switch-root")
+    assert root_bin is not None
+    root_proc, root_counts = run_mc(root_bin)
+    require(root_proc.returncode == 0, f"borrow-rc-switch-root: rc={root_proc.returncode}")
+    require(root_counts[0] == root_counts[1] and root_counts[2] == 0
+            and root_counts[0] > 0,
+            f"borrow-rc-switch-root: MFLB={root_counts}")
+    root_text = root_clif.read_text(encoding="utf-8")
+    root_calls = clif_direct_call_counts(root_text, ("talmaIncRc", "talmaRcGuard"), "%main")
+    require(sum(root_calls.values()) == 0,
+            f"borrow-rc-switch-root: unexpected RC calls {root_calls}")
+    positive("borrow-rc-switch-root-interposer")
+    valgrind_clean(root_bin, "borrow-rc-switch-root")
+    positive("borrow-rc-switch-root-valgrind")
+
+    # Conditional fallback with a TLet expression in an arm: compile must
+    # succeed with balanced ownership and no shared-subterm crash.
+    for name, tag in (
+        ("alias_letif_bind", "borrow-rc-letif-bind"),
+        ("alias_letif_call", "borrow-rc-letif-call"),
+    ):
+        _, letif_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert letif_bin is not None
+        letif_proc, letif_counts = run_mc(letif_bin)
+        require(letif_proc.returncode == 0, f"{tag}: rc={letif_proc.returncode}")
+        require(letif_counts[0] == letif_counts[1] and letif_counts[2] == 0
+                and letif_counts[0] > 0,
+                f"{tag}: MFLB={letif_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(letif_bin, tag)
+        positive(f"{tag}-valgrind")
+
+    # Mixed handle/fresh conditional bindings: handle and fresh arms selected,
+    # TLet arm, and TSwitch mixed arms.
+    for name, tag in (
+        ("alias_mixed_handle", "borrow-rc-mixed-handle"),
+        ("alias_mixed_fresh", "borrow-rc-mixed-fresh"),
+        ("alias_mixed_letif", "borrow-rc-mixed-letif"),
+        ("alias_mixed_switch", "borrow-rc-mixed-switch"),
+        ("alias_mixed_switch_fresh", "borrow-rc-mixed-switch-fresh"),
+    ):
+        _, mixed_bin = compile_fixture(f"borrow-rc/{name}.talma", tag)
+        assert mixed_bin is not None
+        mixed_proc, mixed_counts = run_mc(mixed_bin)
+        require(mixed_proc.returncode == 0, f"{tag}: rc={mixed_proc.returncode}")
+        require(mixed_counts[0] == mixed_counts[1] and mixed_counts[2] == 0
+                and mixed_counts[0] > 0,
+                f"{tag}: MFLB={mixed_counts}")
+        positive(f"{tag}-interposer")
+        valgrind_clean(mixed_bin, tag)
+        positive(f"{tag}-valgrind")
 
     # Escaping and returned handles keep ownership and single-free behavior.
     for name, tag in (
@@ -1231,6 +1349,252 @@ def suite_borrow_rc() -> None:
     require(c1 == c2, f"borrow-rc-reuse: allocation counts differ 1={c1} 64={c2}")
     require(c1[0] == c1[1] and c1[2] == 0 and c1[0] > 0, f"borrow-rc-reuse: MFLB={c1}")
     positive("borrow-rc-reuse-interposer")
+
+    # Fire-on-fault: the materialized parent compiler from tier/checked-bulk-api
+    # still leaks on the no-idiom escape_alias fixture.
+    parent_tree = SCRATCH / "borrow-rc-parent-tier"
+    if parent_tree.exists():
+        shutil.rmtree(parent_tree)
+    parent_tree.mkdir()
+    archive_path = SCRATCH / "borrow-rc-parent-tier.tar"
+    archive_proc = run_command(
+        ["git", "archive", "tier/checked-bulk-api", "current", "assembler",
+         "stdlib", "collections", "benchmarks/workloads"],
+        cwd=ROOT,
+    )
+    require_ok(archive_proc, "borrow-rc-parent: git archive")
+    archive_path.write_bytes(archive_proc.stdout)
+    require_ok(run_command(["tar", "-xf", str(archive_path), "-C", str(parent_tree)]),
+               "borrow-rc-parent: extract")
+    parent_obj = SCRATCH / "borrow-rc-parent-compiler.o"
+    parent_compiler = SCRATCH / "borrow-rc-parent-compiler"
+    require_ok(run_command([
+        str(ASM), str(parent_tree / "current" / "frozen.clif"), str(parent_obj)
+    ]), "borrow-rc-parent: assemble compiler")
+    require_ok(run_command(["cc", "-o", str(parent_compiler), str(parent_obj)]),
+               "borrow-rc-parent: link compiler")
+    parent_clif, parent_bin = compile_fixture(
+        "borrow-rc/escape_alias.talma", "borrow-rc-parent-escape",
+        compiler=parent_compiler, lib=parent_tree / "current" / "lib",
+    )
+    assert parent_bin is not None
+    parent_proc, parent_counts = run_mc(parent_bin)
+    parent_rejected = parent_proc.returncode != 0 or parent_counts[2] > 0
+    require(parent_rejected,
+            f"borrow-rc-parent-old-leak: parent compiler stayed balanced {parent_counts}")
+    fault("borrow-rc-parent-old-leak")
+
+    # Fire-on-fault: a scratch compiler mutant that disables the return-alias
+    # escape exemption is rejected by the no-idiom ownership fixture.
+    rule_mutant = fault_compiler_edits(
+        [
+            ("lib/cmp/borrow.talma",
+             "(if (icmpEq (defnNeedsAliasRule (defnEntryBody de) params retTracked) 1)\n"
+             "                              (storeI64 1 activePtr)\n"
+             "                              0)",
+             "(if (icmpEq (defnNeedsAliasRule (defnEntryBody de) params retTracked) 1)\n"
+             "                              (storeI64 0 activePtr)\n"
+             "                              0)"),
+        ],
+        "borrow-rc-alias-rule-mutant",
+    )
+    try:
+        _, mutant_bin = compile_fixture(
+            "borrow-rc/escape_alias.talma", "borrow-rc-mutant-escape",
+            compiler=rule_mutant,
+        )
+        assert mutant_bin is not None
+        mutant_proc, mutant_counts = run_mc(mutant_bin)
+        mutant_rejected = (
+            mutant_proc.returncode != 0
+            or mutant_counts[2] > 0
+            or mutant_counts[0] != mutant_counts[1]
+        )
+    except BehaviorError:
+        mutant_rejected = True
+    require(mutant_rejected, "borrow-rc-alias-rule-mutant: old leak accepted")
+    fault("borrow-rc-alias-rule-mutant")
+
+    # Fire-on-fault: disabling nested alias-root recursion or conditional
+    # fallback ownership is rejected by the alias_shapes ownership fixture.
+    shape_mutants = (
+        (
+            "borrow-rc-alias-nested-mutant",
+            "lib/cmp/rc.talma",
+             "    ((TCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    (_ 0)))\n"
+             "\n"
+             "(defn aliasSourceRootCases",
+             "    ((TCall cnp cnl args n) 0)\n"
+             "    ((TTailCall cnp cnl args n) (aliasCallSourceRootGo cnp cnl args n borrows))\n"
+             "    (_ 0)))\n"
+             "\n"
+             "(defn aliasSourceRootCases"),
+        (
+            "borrow-rc-alias-fallback-mutant",
+            "lib/cmp/rc.talma",
+             "(if (icmpEq (aliasSourceRoot a borrows) 0)",
+             "(if (icmpEq 0 1)"),
+    )
+    for tag, relative, old, new in shape_mutants:
+        shape_mutant = fault_compiler_edits([(relative, old, new)], tag)
+        try:
+            _, shape_bin = compile_fixture(
+                "borrow-rc/alias_shapes.talma", f"{tag}-bin", compiler=shape_mutant,
+            )
+            assert shape_bin is not None
+            shape_proc, shape_counts = run_mc(shape_bin)
+            shape_rejected = (
+                shape_proc.returncode != 0
+                or shape_counts[2] > 0
+                or shape_counts[0] != shape_counts[1]
+            )
+            if not shape_rejected:
+                valgrind = shutil.which("valgrind")
+                require(valgrind is not None, f"{tag}: valgrind is required")
+                vg_proc = run_command([
+                    valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                    str(shape_bin),
+                ])
+                shape_rejected = vg_proc.returncode != 0
+        except BehaviorError:
+            shape_rejected = True
+        require(shape_rejected, f"{tag}: alias-shape ownership regression accepted")
+        fault(tag)
+
+    # Fire-on-fault: disabling TSwitch root resolution makes the same-root alias
+    # call fall back to an owning increment; disabling the TSwitch fallback arm
+    # leaves the distinct-arm match unbalanced.
+    switch_root_old = (
+        "    ((TSwitch scr cases ncases def)\n"
+        "      (let r (aliasSourceRoot def borrows)\n"
+        "        (if (icmpEq r 0)\n"
+        "            0\n"
+        "            (aliasSourceRootCases cases ncases 0 r borrows))))"
+    )
+    switch_root_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", switch_root_old, "    ((TSwitch _ _ _ _) 0)")],
+        "borrow-rc-switch-root-mutant",
+    )
+    try:
+        mut_clif, mut_bin = compile_fixture(
+            "borrow-rc/alias_switch_root.talma", "borrow-rc-switch-root-mutant-bin",
+            compiler=switch_root_mutant,
+        )
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        mut_calls = clif_direct_call_counts(
+            mut_clif.read_text(encoding="utf-8"), ("talmaIncRc", "talmaRcGuard"), "%main"
+        )
+        switch_root_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+            or sum(mut_calls.values()) != 0
+        )
+    except BehaviorError:
+        switch_root_rejected = True
+    require(switch_root_rejected, "borrow-rc-switch-root-mutant: root resolution regression accepted")
+    fault("borrow-rc-switch-root-mutant")
+
+    switch_fallback_old = (
+        "                ((TSwitch scr cases ncases def)\n"
+        "                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)\n"
+        "                    (let cases2 (getField cRes 0)\n"
+        "                      (let changed (getField cRes 1)\n"
+        "                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
+        "                          (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
+        "                              t\n"
+        "                              (tSwitch scr cases2 ncases def2)))))))"
+    )
+    switch_fallback_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", switch_fallback_old, "                ((TSwitch _ _ _ _) t)")],
+        "borrow-rc-switch-fallback-mutant",
+    )
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_switch_bind.talma", "borrow-rc-switch-fallback-mutant-bin",
+            compiler=switch_fallback_mutant,
+        )
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        switch_fallback_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+        )
+        if not switch_fallback_rejected:
+            valgrind = shutil.which("valgrind")
+            require(valgrind is not None, "borrow-rc-switch-fallback-mutant: valgrind is required")
+            vg_proc = run_command([
+                valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                str(mut_bin),
+            ])
+            switch_fallback_rejected = vg_proc.returncode != 0
+    except BehaviorError:
+        switch_fallback_rejected = True
+    require(switch_fallback_rejected,
+            "borrow-rc-switch-fallback-mutant: fallback regression accepted")
+    fault("borrow-rc-switch-fallback-mutant")
+
+    # Fire-on-fault: disabling the TIf owned-result rebuild leaves a mixed
+    # handle/fresh conditional owning the selected handle without an increment.
+    mixed_mutant = fault_compiler_edits(
+        [("lib/cmp/rc.talma", "(tIf cond th2 el2)", "t")],
+        "borrow-rc-mixed-fallback-mutant",
+    )
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_mixed_handle.talma", "borrow-rc-mixed-fallback-mutant-bin",
+            compiler=mixed_mutant,
+        )
+        assert mut_bin is not None
+        mut_proc, mut_counts = run_mc(mut_bin)
+        mixed_rejected = (
+            mut_proc.returncode != 0
+            or mut_counts[2] > 0
+            or mut_counts[0] != mut_counts[1]
+        )
+        if not mixed_rejected:
+            valgrind = shutil.which("valgrind")
+            require(valgrind is not None, "borrow-rc-mixed-fallback-mutant: valgrind is required")
+            vg_proc = run_command([
+                valgrind, "--leak-check=full", "--error-exitcode=99", "--quiet",
+                str(mut_bin),
+            ])
+            mixed_rejected = vg_proc.returncode != 0
+    except BehaviorError:
+        mixed_rejected = True
+    require(mixed_rejected, "borrow-rc-mixed-fallback-mutant: mixed fallback regression accepted")
+    fault("borrow-rc-mixed-fallback-mutant")
+
+    # Fire-on-fault: removing the keepTerm holds from both alias-body branches
+    # reproduces the shared-subterm compiler crash on the TLet-arm fixture.
+    keep_edits = []
+    for marker in ("body", "body1"):
+        call = f"(keepTerm newBody {marker})"
+        keep_edits.extend([
+            ("lib/cmp/rc.talma", f"1 newVal0 {call}", "1 newVal0 newBody"),
+            ("lib/cmp/rc.talma", f"(tuple bty {call})", "(tuple bty newBody)"),
+            ("lib/cmp/rc.talma", f"1 eff {call}", "1 eff newBody"),
+        ])
+    keep_edits.append((
+        "lib/cmp/rc.talma",
+        "(defn substVarTerm ((t i64) (onp i64) (onl i64) (nnp i64) (nnl i64)) i64",
+        "(defn substVarTerm ((t i64) (onp i64) (onl i64) (nnp i64) (nnl i64)) Term",
+    ))
+    keep_mutant = fault_compiler_edits(keep_edits, "borrow-rc-letif-keep-mutant")
+    try:
+        _, mut_bin = compile_fixture(
+            "borrow-rc/alias_letif_bind.talma", "borrow-rc-letif-keep-mutant-bin",
+            compiler=keep_mutant,
+        )
+        keep_rejected = mut_bin is None
+    except BehaviorError:
+        keep_rejected = True
+    require(keep_rejected, "borrow-rc-letif-keep-mutant: shared-subterm crash not reproduced")
+    fault("borrow-rc-letif-keep-mutant")
 
     # Fire-on-fault free removal and double-free drop/return arms.
     for module, old, new, tag in (
@@ -1630,7 +1994,7 @@ def suite_checked_bulk() -> None:
     proc = run_command([str(alias_bin)])
     require(proc.returncode == 0, f"checked-bulk-alias-control: rc={proc.returncode}")
     main_counts = clif_direct_call_counts(alias_clif.read_text(encoding="utf-8"), ("talmaIncRc", "talmaRcGuard"), "%main")
-    require(sum(main_counts.values()) >= 1, f"checked-bulk-alias-control: expected RC calls, got {main_counts}")
+    require(sum(main_counts.values()) == 0, f"checked-bulk-alias-control: unexpected RC calls, got {main_counts}")
     positive("checked-bulk-alias-control-clif")
 
     # Interposer balance and Valgrind cleanliness on both positive fixtures.

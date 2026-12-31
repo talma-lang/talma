@@ -1,7 +1,7 @@
 (use "cmp/base")
 (use "cmp/bytes")
 (use "cmp/types")
-(export borrowMaskFor buildBorrowSigsFix calleeParamEscapes freeBorrowSigs paramEscapesFix scrIsTagReadOnly)
+(export anyAliasReturn borrowActiveCell borrowMaskFor buildBorrowSigsFix calleeAliasMask calleeAliasParam calleeParamEscapes freeBorrowSigs paramEscapesFix scrIsTagReadOnly)
 (extern "malloc"  ((size i64))                  ptr)
 (extern "free"    ((p ptr))                     ptr)
 
@@ -78,8 +78,13 @@
 ; index i to callee (np,nl) is INC-elided iff that callee's escapeMask[i]==0.
 ; Conservative-to-borrow: a callee with NO entry (extern, indirect, unknown)
 ; defaults to escape (inc as T16d) — see borrowSigParamEscapes.
-(defn borrowSigEntry ((np i64) (nl i64) (maskPtr i64) (nParams i64)) i64
-  (tuple np nl maskPtr nParams))
+(defn borrowSigEntry ((np i64) (nl i64) (maskPtr i64) (nParams i64) (cell i64)) i64
+  (tuple np nl maskPtr nParams cell))
+
+(defn borrowActiveCell ((sigs i64)) i64
+  (if (icmpEq (listLen sigs) 0)
+      0
+      (getField (listGet sigs 0) 4)))
 
 (defn bsNp     ((e i64)) i64 (getField e 0))
 
@@ -170,6 +175,69 @@
             (loadI64 (iadd (getField e 2) (imul i 8)))))))
 
 
+; Return-alias classification for a callee: a bitmask over its parameters.
+; Bit i is set iff every returning path of the callee returns a value that
+; definitely aliases parameter i (call-graph greatest fixpoint, below). The
+; mask lives at index nParams in the entry's per-param array. Unknown callees
+; and functions with no params have no alias classification (0).
+(defn calleeAliasMask ((sigs i64) (np i64) (nl i64)) i64
+  (let e (borrowSigFind sigs np nl)
+    (if (icmpEq e 0)
+        0
+        (let mp (getField e 2)
+          (if (icmpEq mp 0)
+              0
+              (let n (getField e 3)
+                (loadI64 (iadd mp (imul n 8)))))))))
+
+
+; Does the program contain at least one alias-returning function?
+(defn anyAliasReturn ((sigs i64)) i64
+  (anyAliasReturnGo sigs 0 (listLen sigs)))
+
+(defn anyAliasReturnGo ((sigs i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let e (listGet sigs i)
+        (let mp (getField e 2)
+          (if (icmpEq mp 0)
+              (anyAliasReturnGo sigs (iadd i 1) n)
+              (let np (getField e 3)
+                (let mask (loadI64 (iadd mp (imul np 8)))
+                  (if (icmpNe mask 0)
+                      1
+                      (anyAliasReturnGo sigs (iadd i 1) n)))))))))
+
+; Singleton alias parameter index (1-based) for callee (np,nl), or 0 when the
+; callee is not alias-returning or returns aliases of more than one parameter.
+(defn calleeAliasParam ((sigs i64) (np i64) (nl i64)) i64
+  (let e (borrowSigFind sigs np nl)
+    (if (icmpEq e 0)
+        0
+        (let mp (getField e 2)
+          (if (icmpEq mp 0)
+              0
+              (let n (getField e 3)
+                (let mask (loadI64 (iadd mp (imul n 8)))
+                  (if (icmpEq mask 0)
+                      0
+                      (aliasParamIndex mask 0 n 0 0)))))))))
+
+(defn aliasParamIndex ((mask i64) (i i64) (n i64) (found i64) (count i64)) i64
+  (if (icmpGe i n)
+      (if (icmpEq count 1) (iadd found 1) 0)
+      (if (icmpEq (iand mask (ishl 1 i)) 0)
+          (aliasParamIndex mask (iadd i 1) n found count)
+          (aliasParamIndex mask (iadd i 1) n i (iadd count 1)))))
+
+(defn aliasTopMask ((n i64)) i64
+  (if (icmpEq n 0)
+      0
+      (if (icmpGe n 62)
+          0
+          (isub (ishl 1 n) 1))))
+
+
 ; ── T16H borrow-through-a-call fixpoint ────────────────────────────────────
 ;
 ; paramEscapesFix generalizes T16f's paramEscapes from caller-blind to
@@ -195,6 +263,10 @@
 ; reference for an alias binding; it does not move the original binding's owned
 ; reference. Recognize that shape at the TLet arm so dead-drop placement can
 ; drop the original binding after the incremented alias finishes.
+; A direct synthesized talmaIncRc call bound as a let value creates an extra
+; reference for an alias binding; it does not move the original binding's owned
+; reference. Recognize that shape at the TLet arm so dead-drop placement can
+; drop the original binding after the incremented alias finishes.
 (defn incAliasOfVar ((val i64) (np i64) (nl i64)) i64
   (match val
     ((TCall cnp cnl args n)
@@ -207,16 +279,163 @@
           0))
     (_ 0)))
 
+(defn incAliasOfExtra ((val i64) (np i64) (nl i64) (extra i64)) i64
+  (match val
+    ((TCall cnp cnl args n)
+      (if (iand (icmpEq n 1) (sliceEqCstr cnp cnl (addrOf synthIncRc)))
+          (let a (loadI64 args)
+            (if (icmpEq (tagOf a) (tagTVar))
+                (aliasHasName np nl extra (tVarNp a) (tVarNl a))
+                0))
+          0))
+    (_ 0)))
+
+; Aliases derived by a pure rebind or an alias-returning call are carried as an
+; extra linked list of names alongside the base target name. The list cells are
+; freed after each body analysis; only alias bindings allocate a cell.
+(defn aliasExtraHas ((extra i64) (np i64) (nl i64)) i64
+  (if (icmpEq extra 0)
+      0
+      (if (sliceEq np nl (getField extra 1) (getField extra 2))
+          1
+          (aliasExtraHas (getField extra 0) np nl))))
+
+(defn aliasHasName ((np i64) (nl i64) (extra i64) (qnp i64) (qnl i64)) i64
+  (if (sliceEq qnp qnl np nl)
+      1
+      (aliasExtraHas extra qnp qnl)))
+
+; Is t a pure alias expression of one of the target names? TVar and a
+; conditional whose two arms are the same alias recurse; a direct call to a
+; callee alias-returning for a borrow-classified parameter propagates the alias
+; through the call.
+(defn aliasExprOf ((t i64) (np i64) (nl i64) (extra i64) (sigs i64)) i64
+  (match t
+    ((TVar bnp bnl) (aliasHasName np nl extra bnp bnl))
+    ((TIf cond th el)
+      (iand (aliasExprOf th np nl extra sigs)
+            (aliasExprOf el np nl extra sigs)))
+    ((TCall cnp cnl args n)
+      (aliasCallIsOf cnp cnl args n np nl extra sigs))
+    ((TTailCall cnp cnl args n)
+      (aliasCallIsOf cnp cnl args n np nl extra sigs))
+    ((TSwitch scr cases ncases def)
+      (iand (aliasExprOfCases cases ncases 0 np nl extra sigs)
+            (aliasExprOf def np nl extra sigs)))
+    (_ 0)))
+
+(defn aliasExprOfCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)
+                          (extra i64) (sigs i64)) i64
+  (if (icmpGe i n)
+      1
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (icmpEq (aliasExprOf (caseBody c) np nl extra sigs) 0)
+            0
+            (aliasExprOfCases cases n (iadd i 1) np nl extra sigs)))))
+
+(defn aliasCallIsOf ((cnp i64) (cnl i64) (args i64) (n i64)
+                       (np i64) (nl i64) (extra i64) (sigs i64)) i64
+  (let ai (calleeAliasParam sigs cnp cnl)
+    (if (icmpEq ai 0)
+        0
+        (if (icmpEq (calleeParamEscapes sigs cnp cnl (isub ai 1)) 0)
+            (if (icmpLt (isub ai 1) n)
+                (aliasExprOf (loadI64 (iadd args (imul (isub ai 1) 8)))
+                              np nl extra sigs)
+                0)
+            0))))
+
+; Escape of the target through the non-alias parts of a pure alias expression
+; (condition evaluation, extra alias-call arguments). The alias leaves
+; themselves are reads and do not escape the original binding.
+(defn aliasExprEscapes ((t i64) (np i64) (nl i64) (extra i64) (sigs i64)
+                          (aliasIdx i64)) i64
+  (match t
+    ((TVar bnp bnl) 0)
+    ((TIf cond th el)
+      (if (paramEscapesCtx cond np nl extra sigs aliasIdx 0)
+          1
+          (ior (aliasExprEscapes th np nl extra sigs aliasIdx)
+               (aliasExprEscapes el np nl extra sigs aliasIdx))))
+    ((TSwitch scr cases ncases def)
+      (if (paramEscapesCtx scr np nl extra sigs aliasIdx 0)
+          1
+          (ior (aliasExprEscapesCases cases ncases 0 np nl extra sigs aliasIdx)
+               (aliasExprEscapes def np nl extra sigs aliasIdx))))
+    ((TCall cnp cnl args n)
+      (aliasExprEscapesCall cnp cnl args n 0 np nl extra sigs aliasIdx))
+    ((TTailCall cnp cnl args n)
+      (aliasExprEscapesCall cnp cnl args n 0 np nl extra sigs aliasIdx))
+    (_ 0)))
+
+(defn aliasExprEscapesCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)
+                               (extra i64) (sigs i64) (aliasIdx i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (aliasExprEscapes (caseBody c) np nl extra sigs aliasIdx)
+            1
+            (aliasExprEscapesCases cases n (iadd i 1) np nl extra sigs aliasIdx)))))
+
+(defn callArgEscapes ((a i64) (np i64) (nl i64) (extra i64) (sigs i64)
+                        (aliasIdx i64)) i64
+  (if (icmpEq (tagOf a) (tagTVar))
+      0
+      (paramEscapesCtx a np nl extra sigs aliasIdx 0)))
+
+(defn aliasExprEscapesCall ((cnp i64) (cnl i64) (args i64) (n i64) (i i64)
+                              (np i64) (nl i64) (extra i64) (sigs i64)
+                              (aliasIdx i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let ai (calleeAliasParam sigs cnp cnl)
+          (let isAliasArg (if (iand (icmpGt ai 0) (icmpEq i (isub ai 1)))
+                              (aliasExprOf a np nl extra sigs)
+                              0)
+            (let esc (if (icmpEq isAliasArg 1)
+                         (aliasExprEscapes a np nl extra sigs aliasIdx)
+                         (callArgEscapes a np nl extra sigs aliasIdx))
+              (if esc
+                  1
+                  (aliasExprEscapesCall cnp cnl args n (iadd i 1) np nl
+                                         extra sigs aliasIdx))))))))
+
+; Builtin operand disposition: the string/view/format operations and equality
+; tests read their operands without retaining; store builtins retain and every
+; other builtin keeps the conservative operand walk.
+(defn biBorrowOperand ((bnp i64) (bnl i64)) i64
+  (if (ior (sliceEqCstr bnp bnl (addrOf biFormatInt))
+        (ior (sliceEqCstr bnp bnl (addrOf biFormatScalar))
+          (ior (sliceEqCstr bnp bnl (addrOf biStringLen))
+            (ior (sliceEqCstr bnp bnl (addrOf biStringByte))
+              (ior (sliceEqCstr bnp bnl (addrOf biStringCopy))
+                (ior (sliceEqCstr bnp bnl (addrOf biStringSlice))
+                  (ior (sliceEqCstr bnp bnl (addrOf biViewSlice))
+                    (ior (sliceEqCstr bnp bnl (addrOf biViewLen))
+                      (ior (sliceEqCstr bnp bnl (addrOf biViewByte))
+                        (ior (sliceEqCstr bnp bnl (addrOf biBytesValid))
+                          (ior (sliceEqCstr bnp bnl (addrOf biStringValid))
+                            (ior (sliceEqCstr bnp bnl (addrOf biViewValid))
+                              (ior (sliceEqCstr bnp bnl (addrOf biStringCopyValid))
+                                (ior (sliceEqCstr bnp bnl (addrOf biUtf8DecodeAt))
+                                  (ior (sliceEqCstr bnp bnl (addrOf biViewDecodeAt))
+                                    (ior (sliceEqCstr bnp bnl (addrOf biUtf8ScalarLen))
+                                      (ior (sliceEqCstr bnp bnl (addrOf biUtf8Encode))
+                                        (ior (sliceEqCstr bnp bnl (addrOf biIcmpEq))
+                                          (sliceEqCstr bnp bnl (addrOf biIcmpNe))))))))))))))))))))
+      1
+      0))
+
+; Exported wrapper retains the historical signature. The internal context
+; carries the alias-name set, the current defn's return-alias parameter index
+; (0 = none), and the returning tail-position flag (a bare alias return is
+; exempt from escape only in tail position of an alias-returning defn).
 (defn paramEscapesFix ((t i64) (np i64) (nl i64) (sigs i64)) i64
   (match t
     ((TLitInt _)                 0)
-    ((TVar bnp bnl)              (sliceEq np nl bnp bnl))  ; bare value-use → escape
+    ((TVar bnp bnl)              (sliceEq np nl bnp bnl))
     ((TLet bnp bnl val body)
-      ; T16L M1 alias-rebind: a pure rebind (tLet g (tVar np nl) ..) is NOT a retain
-      ; — it aliases. The escape question transfers to the alias (bnp,bnl): the name
-      ; escapes iff the ALIAS escapes in body. (The bare (tVar np nl) in val position
-      ; is the spurious match-scrutinee escape; do not count it.) Any OTHER val: the
-      ; original rule (escape iff val escapes the name or body does).
       (let isAlias (if (icmpEq (tagOf val) (tagTVar))
                       (if (sliceEq np nl (tVarNp val) (tVarNl val)) 1 0)
                       0)
@@ -232,41 +451,32 @@
     ((TCall cnp cnl args n)      (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
     ((TTailCall cnp cnl args n)  (paramEscapesFixArgs args n 0 np nl sigs cnp cnl))
     ((TSwitch scr cases ncases def)
-                                 ; The match scrutinee is a pure tag-read borrow in
-                                 ; both A5/A4 pointer layouts and the immediate-aware
-                                 ; shape. Skip the scrutinee walk when scrIsTagReadOnly
-                                 ; recognizes it; otherwise walk structurally.
                                  (ior (if (scrIsTagReadOnly scr np nl)
                                           0
                                           (paramEscapesFix scr np nl sigs))
                                   (ior (paramEscapesFixCases cases ncases 0 np nl sigs)
                                        (paramEscapesFix def np nl sigs))))
-    ((TTuple els n)              (paramEscapesFixArgsAny els n 0 np nl sigs)) ; retain → escape
+    ((TTuple els n)              (paramEscapesFixArgsAny els n 0 np nl sigs))
     ((TGetField tup _)
       (if (icmpEq (tagOf tup) (tagTVar))
-          0                                  ; field read of a var → borrow (or absent)
+          0
           (paramEscapesFix tup np nl sigs)))
     ((TAddrOf _ _)               0)
     ((TBuiltin bnp bnl args n)
       (if (ior (sliceEqCstr bnp bnl (addrOf biFormatInt)) (ior (sliceEqCstr bnp bnl (addrOf biFormatScalar)) (ior (sliceEqCstr bnp bnl (addrOf biStringLen)) (ior (sliceEqCstr bnp bnl (addrOf biStringByte)) (ior (sliceEqCstr bnp bnl (addrOf biStringCopy)) (ior (sliceEqCstr bnp bnl (addrOf biStringSlice)) (ior (sliceEqCstr bnp bnl (addrOf biViewSlice)) (ior (sliceEqCstr bnp bnl (addrOf biViewLen)) (ior (sliceEqCstr bnp bnl (addrOf biViewByte)) (ior (sliceEqCstr bnp bnl (addrOf biBytesValid)) (ior (sliceEqCstr bnp bnl (addrOf biStringValid)) (ior (sliceEqCstr bnp bnl (addrOf biViewValid)) (ior (sliceEqCstr bnp bnl (addrOf biStringCopyValid)) (ior (sliceEqCstr bnp bnl (addrOf biUtf8DecodeAt)) (ior (sliceEqCstr bnp bnl (addrOf biViewDecodeAt)) (ior (sliceEqCstr bnp bnl (addrOf biUtf8ScalarLen)) (sliceEqCstr bnp bnl (addrOf biUtf8Encode))))))))))))))))))
           (paramEscapesFixArgsBorrow args n 0 np nl sigs)
-          (paramEscapesFixArgsAny args n 0 np nl sigs))) ; store* RETAINS → escape
+          (paramEscapesFixArgsAny args n 0 np nl sigs)))
     ((TFnRef _ _)                0)
     ((TCallIndirect callee args n)
                                  (ior (paramEscapesFix callee np nl sigs)
-                                      (paramEscapesFixArgsAny args n 0 np nl sigs))) ; unknown callee → escape
+                                      (paramEscapesFixArgsAny args n 0 np nl sigs)))
     ((TTailCallIndirect callee args n)
                                  (ior (paramEscapesFix callee np nl sigs)
                                       (paramEscapesFixArgsAny args n 0 np nl sigs)))
     ((TLambda _ _ _ _ _ _ body _ _ _)
-                                 (paramEscapesFix body np nl sigs))   ; capture → escape
+                                 (paramEscapesFix body np nl sigs))
     (_                           0)))
 
-
-; Args of a KNOWN direct callee (cnp,cnl): arg j escapes iff it is EXACTLY
-; (TVar np nl) and callee param j escapes — OR it is a larger expr in which the
-; name escapes by paramEscapesFix's other arms. An arg that is exactly the param
-; var passed to a borrowing callee-param does NOT escape (the borrow-through).
 (defn paramEscapesFixArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
                              (sigs i64) (cnp i64) (cnl i64)) i64
   (if (icmpEq i n)
@@ -276,26 +486,166 @@
                           (if (sliceEq np nl (tVarNp a) (tVarNl a)) 1 0)
                           0)
           (let esc (if (icmpEq isArgVar 1)
-                       ; arg is exactly the param var → escape iff callee borrows-not
                        (calleeParamEscapes sigs cnp cnl i)
-                       ; larger arg expr → recurse (name escapes by structure)
                        (paramEscapesFix a np nl sigs))
             (if esc 1 (paramEscapesFixArgs args n (iadd i 1) np nl sigs cnp cnl)))))))
 
-
-; Args of an UNKNOWN-disposition site (tuple/builtin/indirect): the name in any
-; arg escapes (no callee signature to consult — conservative).
-(defn paramEscapesFixArgsAny ((args i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
+(defn paramEscapesFixCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
   (if (icmpEq i n)
       0
-      (let a (loadI64 (iadd args (imul i 8)))
-        (if (paramEscapesFix a np nl sigs)
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (paramEscapesFix (caseBody c) np nl sigs)
             1
-            (paramEscapesFixArgsAny args n (iadd i 1) np nl sigs)))))
+            (paramEscapesFixCases cases n (iadd i 1) np nl sigs)))))
+
+(defn paramEscapesCtx ((t i64) (np i64) (nl i64) (extra i64) (sigs i64)
+                         (aliasIdx i64) (inTail i64)) i64
+  (match t
+    ((TLitInt _)                 0)
+    ((TVar bnp bnl)
+      (if (aliasHasName np nl extra bnp bnl)
+          (if (iand (icmpEq inTail 1) (icmpNe aliasIdx 0))
+              0
+              1)
+          0))
+    ((TLet bnp bnl val body)
+      (if (icmpEq (incAliasOfExtra val np nl extra) 1)
+          (paramEscapesCtx body np nl extra sigs aliasIdx inTail)
+          (if (iand (icmpEq (tagOf val) (tagTVar))
+                    (aliasHasName np nl extra (tVarNp val) (tVarNl val)))
+              (paramEscapesCtx body bnp bnl 0 sigs aliasIdx inTail)
+          (if (icmpEq (aliasExprOf val np nl extra sigs) 1)
+              (let valEsc (aliasExprEscapes val np nl extra sigs aliasIdx)
+                (if (icmpEq valEsc 1)
+                    1
+                    (if (icmpEq (aliasHasName np nl extra bnp bnl) 1)
+                        (paramEscapesCtx body np nl extra sigs aliasIdx inTail)
+                        (let ex2 (tuple extra bnp bnl)
+                          (let res (paramEscapesCtx body np nl ex2 sigs aliasIdx inTail)
+                            (let _ (free ex2) res))))))
+              (if (paramEscapesCtx val np nl extra sigs aliasIdx 0)
+                  1
+                  (paramEscapesCtx body np nl extra sigs aliasIdx inTail))))))
+    ((TIf cond th el)
+      (if (paramEscapesCtx cond np nl extra sigs aliasIdx 0)
+          1
+          (ior (paramEscapesCtx th np nl extra sigs aliasIdx inTail)
+               (paramEscapesCtx el np nl extra sigs aliasIdx inTail))))
+    ((TCall cnp cnl args n)
+      (paramEscapesCtxCallArgs args n 0 np nl extra sigs aliasIdx cnp cnl))
+    ((TTailCall cnp cnl args n)
+      (paramEscapesCtxTailArgs args n 0 np nl extra sigs aliasIdx cnp cnl))
+    ((TSwitch scr cases ncases def)
+      (if (iand (scrIsTagReadOnly scr np nl) (icmpEq extra 0))
+          0
+          (if (paramEscapesCtx scr np nl extra sigs aliasIdx 0)
+              1
+              (ior (paramEscapesCtxCases cases ncases 0 np nl extra sigs aliasIdx inTail)
+                   (paramEscapesCtx def np nl extra sigs aliasIdx inTail)))))
+    ((TTuple els n)
+      (paramEscapesCtxArgsAny els n 0 np nl extra sigs aliasIdx))
+    ((TGetField tup idx)
+      (if (icmpEq (tagOf tup) (tagTVar))
+          0
+          (paramEscapesCtx tup np nl extra sigs aliasIdx 0)))
+    ((TAddrOf _ _)               0)
+    ((TBuiltin bnp bnl args n)
+      (if (icmpEq (biBorrowOperand bnp bnl) 1)
+          (if (iand (icmpEq extra 0) (icmpEq aliasIdx 0))
+              (paramEscapesFixArgsBorrow args n 0 np nl sigs)
+              (paramEscapesCtxArgsBorrow args n 0 np nl extra sigs aliasIdx))
+          (paramEscapesCtxArgsAny args n 0 np nl extra sigs aliasIdx)))
+    ((TFnRef _ _)                0)
+    ((TCallIndirect callee args n)
+      (if (paramEscapesCtx callee np nl extra sigs aliasIdx 0)
+          1
+          (paramEscapesCtxArgsAny args n 0 np nl extra sigs aliasIdx)))
+    ((TTailCallIndirect callee args n)
+      (if (paramEscapesCtx callee np nl extra sigs aliasIdx 0)
+          1
+          (paramEscapesCtxArgsAny args n 0 np nl extra sigs aliasIdx)))
+    ((TLambda _ _ _ _ _ _ body _ _ _)
+      (paramEscapesCtx body np nl extra sigs 0 1))
+    (_                           0)))
 
 
-; Args of the s1 string builtins: a bare param TVar operand is a borrow;
-; a larger operand expression is still walked structurally.
+; Non-tail direct-call arguments are increment-and-borrow at the call boundary:
+; a bare TVar operand leaves the original binding owned in this frame, while a
+; larger operand expression is analyzed structurally.
+(defn paramEscapesCtxCallArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                                 (extra i64) (sigs i64) (aliasIdx i64)
+                                 (cnp i64) (cnl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc
+          (if (icmpEq (tagOf a) (tagTVar))
+              (if (aliasHasName np nl extra (tVarNp a) (tVarNl a))
+                  (calleeParamEscapes sigs cnp cnl i)
+                  0)
+              (paramEscapesCtx a np nl extra sigs aliasIdx 0))
+          (if esc
+              1
+              (paramEscapesCtxCallArgs args n (iadd i 1) np nl extra sigs
+                                        aliasIdx cnp cnl))))))
+
+
+; Tail-call arguments are moves: a bare borrowing/alias param does not escape,
+; a bare escaping param moves the original reference, and a tail call to an
+; alias-returning borrow callee propagates the alias return only when the
+; enclosing defn is itself alias-returning for this parameter. Otherwise the
+; moved alias result escapes into the owned-return fallback.
+(defn paramEscapesCtxTailArgs ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                                 (extra i64) (sigs i64) (aliasIdx i64)
+                                 (cnp i64) (cnl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let esc
+          (if (icmpEq (tagOf a) (tagTVar))
+              (if (aliasHasName np nl extra (tVarNp a) (tVarNl a))
+                  (let ce (calleeParamEscapes sigs cnp cnl i)
+                    (if (icmpEq ce 0)
+                        (if (icmpEq (iand (calleeAliasMask sigs cnp cnl) (ishl 1 i)) 0)
+                            0
+                            (if (icmpEq aliasIdx 0) 1 0))
+                        1))
+                  0)
+              (paramEscapesCtx a np nl extra sigs aliasIdx 0))
+          (if esc
+              1
+              (paramEscapesCtxTailArgs args n (iadd i 1) np nl extra sigs
+                                        aliasIdx cnp cnl))))))
+
+
+; Args of an UNKNOWN-disposition site (tuple/builtin/indirect tail): the alias
+; name in any arg escapes (no callee signature to consult — conservative).
+(defn paramEscapesCtxArgsAny ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                                (extra i64) (sigs i64) (aliasIdx i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (paramEscapesCtx a np nl extra sigs aliasIdx 0)
+            1
+            (paramEscapesCtxArgsAny args n (iadd i 1) np nl extra sigs aliasIdx)))))
+
+
+; Args of the s1 string/view builtins over an alias-name set: a bare TVar
+; operand is a borrow; a larger operand expression is walked structurally.
+(defn paramEscapesCtxArgsBorrow ((args i64) (n i64) (i i64) (np i64) (nl i64)
+                                   (extra i64) (sigs i64) (aliasIdx i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (icmpEq (tagOf a) (tagTVar))
+            0
+            (if (paramEscapesCtx a np nl extra sigs aliasIdx 0)
+                1
+                (paramEscapesCtxArgsBorrow args n (iadd i 1) np nl extra sigs aliasIdx))))))
+
+
+; Legacy helper retained as the active non-alias path and the U10/G7 mutation
+; target: the non-alias borrow-builtin walk keeps its original shape.
 (defn paramEscapesFixArgsBorrow ((args i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
   (if (icmpEq i n)
       0
@@ -309,32 +659,297 @@
             (if esc 1 (paramEscapesFixArgsBorrow args n (iadd i 1) np nl sigs)))))))
 
 
-(defn paramEscapesFixCases ((cases i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
+; Legacy conservative argument walk kept as the G7 mutation target.
+(defn paramEscapesFixArgsAny ((args i64) (n i64) (i i64) (np i64) (nl i64) (sigs i64)) i64
   (if (icmpEq i n)
       0
-      (let c (loadI64 (iadd cases (imul i 8)))
-        (if (paramEscapesFix (caseBody c) np nl sigs)
+      (let a (loadI64 (iadd args (imul i 8)))
+        (if (paramEscapesFix a np nl sigs)
             1
-            (paramEscapesFixCases cases n (iadd i 1) np nl sigs)))))
+            (paramEscapesFixArgsAny args n (iadd i 1) np nl sigs)))))
 
+
+(defn paramEscapesCtxCases ((cases i64) (n i64) (i i64) (np i64) (nl i64)
+                              (extra i64) (sigs i64) (aliasIdx i64) (inTail i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (paramEscapesCtx (caseBody c) np nl extra sigs aliasIdx inTail)
+            1
+            (paramEscapesCtxCases cases n (iadd i 1) np nl extra sigs aliasIdx inTail)))))
+
+
+; --- Return-alias greatest fixpoint ------------------------------------
+;
+; The alias mask for each param is the set of outer parameters that every
+; returning path of a term definitely aliases. Fresh values return 0 (empty
+; set), a bare parameter returns its bit, branches intersect, and a call
+; through an alias-returning callee maps the callee's bits to the alias sets of
+; the corresponding arguments. Non-returning calls (declared noreturn: exit)
+; yield the -1 sentinel and are ignored by branch combination. The fixpoint
+; starts at the all-params top mask and monotonically intersects to the
+; greatest fixed point, which resolves self/mutual recursive alias chains.
+
+(defn rAliasLocalFind ((env i64) (np i64) (nl i64)) i64
+  (if (icmpEq env 0)
+      -1
+      (if (sliceEq np nl (getField env 1) (getField env 2))
+          (getField env 3)
+          (rAliasLocalFind (getField env 0) np nl))))
+
+(defn rAliasParamBit ((params i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let p (listGet params i)
+        (if (sliceEq np nl (pNp p) (pNl p))
+            (ishl 1 i)
+            (rAliasParamBit params (iadd i 1) n np nl)))))
+
+(defn rAliasLookup ((params i64) (np i64) (nl i64) (env i64)) i64
+  (let loc (rAliasLocalFind env np nl)
+    (if (icmpGe loc 0)
+        loc
+        (rAliasParamBit params 0 (listLen params) np nl))))
+
+(defn rAliasCombine ((a i64) (b i64)) i64
+  (if (icmpLt a 0)
+      b
+      (if (icmpLt b 0)
+          a
+          (iand a b))))
+
+(defn rAliasNeverReturns ((fns i64) (cnp i64) (cnl i64)) i64
+  (let entry (fnFind fns cnp cnl)
+    (if (icmpEq entry 0)
+        0
+        (if (icmpEq (tIsNoreturn (fnSigRet (fnEntrySig entry))) 1)
+            1
+            0))))
+
+(defn rAliasCallMap ((am i64) (args i64) (n i64) (j i64) (params i64) (env i64)
+                       (fns i64) (sigs i64) (acc i64)) i64
+  (if (icmpGe j n)
+      acc
+      (if (icmpEq (iand am (ishl 1 j)) 0)
+          (rAliasCallMap am args n (iadd j 1) params env fns sigs acc)
+          (let m (rAliasTerm (loadI64 (iadd args (imul j 8))) params env fns sigs)
+            (if (icmpLt m 0)
+                -1
+                (rAliasCallMap am args n (iadd j 1) params env fns sigs
+                                (ior acc m)))))))
+
+(defn rAliasCall ((cnp i64) (cnl i64) (args i64) (n i64) (params i64) (env i64)
+                    (fns i64) (sigs i64)) i64
+  (if (icmpEq (rAliasNeverReturns fns cnp cnl) 1)
+      -1
+      (let am (calleeAliasMask sigs cnp cnl)
+        (if (icmpEq am 0)
+            0
+            (rAliasCallMap am args n 0 params env fns sigs 0)))))
+
+(defn rAliasCases ((cases i64) (n i64) (i i64) (params i64) (env i64)
+                     (fns i64) (sigs i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let m (rAliasTerm (caseBody c) params env fns sigs)
+          (let acc2 (rAliasCombine acc m)
+            (rAliasCases cases n (iadd i 1) params env fns sigs acc2))))))
+
+(defn rAliasTerm ((t i64) (params i64) (env i64) (fns i64) (sigs i64)) i64
+  (match t
+    ((TLitInt _)                  0)
+    ((TVar bnp bnl)               (rAliasLookup params bnp bnl env))
+    ((TLet bnp bnl val body)
+      (let vm (rAliasTerm val params env fns sigs)
+        (if (icmpLt vm 0)
+            -1
+            (let cur (rAliasLookup params bnp bnl env)
+              (if (iand (icmpEq vm 0) (icmpEq cur 0))
+                  (rAliasTerm body params env fns sigs)
+                  (let env2 (tuple env bnp bnl vm)
+                    (let res (rAliasTerm body params env2 fns sigs)
+                      (let _ (free env2) res))))))))
+    ((TIf cond th el)
+      (let mth (rAliasTerm th params env fns sigs)
+        (let mel (rAliasTerm el params env fns sigs)
+          (rAliasCombine mth mel))))
+    ((TCall cnp cnl args n)
+      (rAliasCall cnp cnl args n params env fns sigs))
+    ((TTailCall cnp cnl args n)
+      (rAliasCall cnp cnl args n params env fns sigs))
+    ((TSwitch scr cases ncases def)
+      (let mc (rAliasCases cases ncases 0 params env fns sigs -1)
+        (let md (rAliasTerm def params env fns sigs)
+          (rAliasCombine mc md))))
+    ((TTuple els n)               0)
+    ((TGetField tup idx)          0)
+    ((TAddrOf _ _)                0)
+    ((TBuiltin _ _ args n)        0)
+    ((TFnRef _ _)                 0)
+    ((TCallIndirect callee args n) 0)
+    ((TTailCallIndirect callee args n) 0)
+    ((TLambda _ _ _ _ _ _ body _ _ _) 0)
+    (_                            0)))
+
+
+ ; Alias-rule activation precheck: a program needs the new borrow/ownership
+; path only when it has a drop-tracked signature and either a tracked-parameter
+; pure-alias conditional binding or a tracked parameter returned from a
+; tracked-return function. Programs without those features run the original
+; fast escape fixpoint unchanged.
+(defn aliasTVarRoot ((t i64)) i64
+  (match t
+    ((TVar np nl) t)
+    ((TIf cond th el)
+      (let r1 (aliasTVarRoot th)
+        (if (icmpEq r1 0)
+            0
+            (let r2 (aliasTVarRoot el)
+              (if (icmpEq r2 0)
+                  0
+                  (if (sliceEq (tVarNp r1) (tVarNl r1) (tVarNp r2) (tVarNl r2))
+                      r1
+                      0))))))
+    (_ 0)))
+
+(defn typeTrackedCheap ((ty i64)) i64
+  (let tg (tagOf ty)
+    (if (icmpEq tg (tagDataType))
+        1
+        (if (icmpEq tg (tagFnType))
+            1
+            (if (icmpEq tg (tagPrim))
+                (let ck (loadI64 (iadd ty (imul (readFieldBase) 8)))
+                  (if (ior (icmpEq (tagOf ck) (tagString))
+                           (icmpEq (tagOf ck) (tagStringView)))
+                      1
+                      0))
+                0)))))
+
+(defn paramsHaveTracked ((params i64)) i64
+  (paramsHaveTrackedGo params 0 (listLen params)))
+
+(defn paramsHaveTrackedGo ((params i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let p (listGet params i)
+        (if (icmpEq (typeTrackedCheap (pTy p)) 1)
+            1
+            (paramsHaveTrackedGo params (iadd i 1) n)))))
+
+(defn trackedParamHas ((params i64) (np i64) (nl i64)) i64
+  (trackedParamHasGo params 0 (listLen params) np nl))
+
+(defn trackedParamHasGo ((params i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let p (listGet params i)
+        (if (iand (sliceEq np nl (pNp p) (pNl p))
+                  (icmpEq (typeTrackedCheap (pTy p)) 1))
+            1
+            (trackedParamHasGo params (iadd i 1) n np nl)))))
+
+(defn aliasScanTIf ((t i64) (params i64)) i64
+  (match t
+    ((TLitInt _) 0)
+    ((TVar _ _) 0)
+    ((TLet bnp bnl val body)
+      (let root (if (icmpEq (tagOf val) (tagTIf)) (aliasTVarRoot val) 0)
+        (if (if (icmpNe root 0)
+                (trackedParamHas params (tVarNp root) (tVarNl root))
+                0)
+            1
+            (ior (aliasScanTIf val params) (aliasScanTIf body params)))))
+    ((TIf cond th el)
+      (ior (aliasScanTIf cond params)
+        (ior (aliasScanTIf th params) (aliasScanTIf el params))))
+    ((TCall cnp cnl args n) (aliasScanTIfArgs args n 0 params))
+    ((TTailCall cnp cnl args n) (aliasScanTIfArgs args n 0 params))
+    ((TSwitch scr cases ncases def)
+      (ior (aliasScanTIf scr params)
+        (ior (aliasScanTIfCases cases ncases 0 params)
+             (aliasScanTIf def params))))
+    ((TTuple els n) (aliasScanTIfArgs els n 0 params))
+    ((TGetField tup idx) (aliasScanTIf tup params))
+    ((TAddrOf _ _) 0)
+    ((TBuiltin bnp bnl args n) (aliasScanTIfArgs args n 0 params))
+    ((TFnRef _ _) 0)
+    ((TCallIndirect callee args n)
+      (ior (aliasScanTIf callee params) (aliasScanTIfArgs args n 0 params)))
+    ((TTailCallIndirect callee args n)
+      (ior (aliasScanTIf callee params) (aliasScanTIfArgs args n 0 params)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (aliasScanTIf body params))
+    (_ 0)))
+
+(defn aliasScanTIfArgs ((args i64) (n i64) (i i64) (params i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (aliasScanTIf (loadI64 (iadd args (imul i 8))) params)
+          1
+          (aliasScanTIfArgs args n (iadd i 1) params))))
+
+(defn aliasScanTIfCases ((cases i64) (n i64) (i i64) (params i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (aliasScanTIf (caseBody c) params)
+            1
+            (aliasScanTIfCases cases n (iadd i 1) params)))))
+
+(defn tailReturnsParam ((t i64) (params i64)) i64
+  (match t
+    ((TVar bnp bnl) (trackedParamHas params bnp bnl))
+    ((TLet bnp bnl val body) (tailReturnsParam body params))
+    ((TIf cond th el)
+      (ior (tailReturnsParam th params) (tailReturnsParam el params)))
+    ((TSwitch scr cases ncases def)
+      (ior (tailReturnsParamCases cases ncases 0 params)
+           (tailReturnsParam def params)))
+    (_ 0)))
+
+(defn tailReturnsParamCases ((cases i64) (n i64) (i i64) (params i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (tailReturnsParam (caseBody c) params)
+            1
+            (tailReturnsParamCases cases n (iadd i 1) params)))))
+
+(defn defnNeedsAliasRule ((body i64) (params i64) (retTracked i64)) i64
+  (if (iand (icmpEq retTracked 1) (icmpEq (paramsHaveTracked params) 1))
+      (tailReturnsParam body params)
+      0))
 
 ; Build the signature TABLE with all masks 0 (optimistic = all borrow). Same
 ; shape as buildBorrowSigs but the masks are zero-initialized for the iteration.
-(defn buildBorrowSigsZero ((defns i64) (i i64) (n i64) (fns i64) (acc i64)) i64
+(defn buildBorrowSigsZero ((defns i64) (i i64) (n i64) (fns i64) (acc i64)
+                             (activePtr i64)) i64
   (if (icmpEq i n)
       acc
       (let de (listGet defns i)
         (let entry (fnFind fns (defnEntryNp de) (defnEntryNl de))
           (if (icmpEq entry 0)
-              (buildBorrowSigsZero defns (iadd i 1) n fns acc)
-              (let params (fnSigParams (fnEntrySig entry))
+              (buildBorrowSigsZero defns (iadd i 1) n fns acc activePtr)
+              (let sigRaw (getField entry 2)
+              (let params (fnSigParams sigRaw)
                 (let np (listLen params)
-                  (let maskPtr (if (icmpEq np 0) 0 (malloc (imul np 8)))
-                    (let _ (zeroMask maskPtr 0 np)
-                      (buildBorrowSigsZero defns (iadd i 1) n fns
-                        (listPush acc (borrowSigEntry (defnEntryNp de)
-                                                        (defnEntryNl de)
-                                                        maskPtr np))))))))))))
+                  (let retTracked (typeTrackedCheap (getField sigRaw 1))
+                  (let _ (if (iand (icmpEq (loadI64 activePtr) 0)
+                              (icmpEq retTracked 1))
+                          (if (icmpEq (defnNeedsAliasRule (defnEntryBody de) params retTracked) 1)
+                              (storeI64 1 activePtr)
+                              0)
+                          0)
+                    (let maskPtr (if (icmpEq np 0) 0 (malloc (imul (iadd np 1) 8)))
+                      (let _ (zeroMask maskPtr 0 np)
+                        (let _ (if (icmpEq np 0) 0
+                                  (storeI64 0 (iadd maskPtr (imul np 8))))
+                          (buildBorrowSigsZero defns (iadd i 1) n fns
+                            (listPush acc (borrowSigEntry (defnEntryNp de)
+                                                            (defnEntryNl de)
+                                                            maskPtr np activePtr))
+                            activePtr))))))))))))))
 
 
 (defn zeroMask ((maskPtr i64) (i i64) (n i64)) i64
@@ -344,27 +959,91 @@
         (zeroMask maskPtr (iadd i 1) n))))
 
 
+ ; Alias-return fixpoint iteration (greatest fixpoint, decreasing from the
+; all-params top mask) over the sorted signature table.
+(defn aliasFixIterate ((defns i64) (i i64) (n i64) (fns i64) (sigs i64)
+                        (changed i64)) i64
+  (if (icmpEq i n)
+      changed
+      (let de (listGet defns i)
+        (let dnp (defnEntryNp de)
+          (let dnl (defnEntryNl de)
+            (let entry (fnFind fns dnp dnl)
+              (if (icmpEq entry 0)
+                  (aliasFixIterate defns (iadd i 1) n fns sigs changed)
+                  (let e (borrowSigFind sigs dnp dnl)
+                    (if (icmpEq e 0)
+                        (aliasFixIterate defns (iadd i 1) n fns sigs changed)
+                        (let mp (getField e 2)
+                          (if (icmpEq mp 0)
+                              (aliasFixIterate defns (iadd i 1) n fns sigs changed)
+                              (let params (fnSigParams (fnEntrySig entry))
+                                (let np (listLen params)
+                                  (if (icmpEq np 0)
+                                      (aliasFixIterate defns (iadd i 1) n fns sigs changed)
+                                      (let old (loadI64 (iadd mp (imul np 8)))
+                                        (let newMask
+                                          (if (iand (icmpEq (tyIsDropTracked
+                                                           (fnSigRet (fnEntrySig entry))) 1)
+                                                    (icmpLt np 62))
+                                              (let m (rAliasTerm (defnEntryBody de)
+                                                                  params 0 fns sigs)
+                                                (if (icmpLt m 0)
+                                                    0
+                                                    (iand m (aliasTopMask np))))
+                                              0)
+                                          (let _ (storeI64 newMask
+                                                           (iadd mp (imul np 8)))
+                                            (let ch2 (if (icmpEq newMask old) changed 1)
+                                              (aliasFixIterate defns (iadd i 1) n fns
+                                                                sigs ch2)))))))))))))))))))
+
+(defn aliasTopInit ((sigs i64) (i i64) (n i64)) i64
+  (if (icmpGe i n)
+      0
+      (let e (listGet sigs i)
+        (let mp (getField e 2)
+          (if (icmpEq mp 0)
+              (aliasTopInit sigs (iadd i 1) n)
+              (let np (getField e 3)
+                (let _ (storeI64 (aliasTopMask np) (iadd mp (imul np 8)))
+                  (aliasTopInit sigs (iadd i 1) n))))))))
+
+(defn aliasConverge ((defns i64) (n i64) (fns i64) (sigs i64) (guard i64)) i64
+  (if (icmpEq guard 0)
+      sigs
+      (let changed (aliasFixIterate defns 0 n fns sigs 0)
+        (if (icmpEq changed 0)
+            sigs
+            (aliasConverge defns n fns sigs (isub guard 1))))))
+
 ; One fixpoint iteration: recompute every defn's mask in place from the current
 ; `sigs`. Returns 1 if ANY bit flipped (0→1), else 0. A param's new bit is the
 ; OR of its old bit and the freshly-computed paramEscapesFix (monotone: never
 ; clears a set bit — guarantees termination). A non-tracked param's bit stays 0
 ; (it is never inc'd regardless; incIfBorrow gates on tyIsDropTracked).
-(defn fixIterate ((defns i64) (i i64) (n i64) (fns i64) (sigs i64) (changed i64)) i64
+(defn fixIterate ((defns i64) (i i64) (n i64) (fns i64) (sigs i64) (changed i64)
+                  (active i64)) i64
   (if (icmpEq i n)
       changed
-      (let de (loadI64 (iadd (loadI64 (iadd defns 16)) (imul i 8)))
+      (let de (listGet defns i)
         (let dnp (getField de 0)
           (let dnl (getField de 1)
             (let entry (fnFind fns dnp dnl)
               (if (icmpEq entry 0)
-                  (fixIterate defns (iadd i 1) n fns sigs changed)
+                  (fixIterate defns (iadd i 1) n fns sigs changed active)
                   (let e (borrowSigFind sigs dnp dnl)
                     (if (icmpEq e 0)
-                        (fixIterate defns (iadd i 1) n fns sigs changed)
-                        (let params (getField (getField entry 2) 0)
-                          (let ch2 (fixUpdateMask params 0 (loadI64 params)
-                                                  (getField de 4) (getField e 2) sigs changed)
-                            (fixIterate defns (iadd i 1) n fns sigs ch2))))))))))))
+                        (fixIterate defns (iadd i 1) n fns sigs changed active)
+                        (let params (fnSigParams (fnEntrySig entry))
+                          (let np (listLen params)
+                            (let mp (getField e 2)
+                              (let aliasMask (if (icmpEq mp 0) 0
+                                                (loadI64 (iadd mp (imul np 8))))
+                                (let ch2 (fixUpdateMask params 0 np
+                                                        (getField de 4) mp aliasMask
+                                                        sigs changed active)
+                                  (fixIterate defns (iadd i 1) n fns sigs ch2 active)))))))))))))))
 
 
 ; Update one defn's mask over its params. For each param, compute its escape bit
@@ -379,27 +1058,34 @@
 ; fixpoint bug). The tyIsDropTracked gate belongs at the CALLER's elision
 ; (incIfBorrow already applies it), NOT at signature construction.
 (defn fixUpdateMask ((params i64) (i i64) (n i64) (body i64) (maskPtr i64)
-                       (sigs i64) (changed i64)) i64
+                       (aliasMask i64) (sigs i64) (changed i64) (active i64)) i64
   (if (icmpEq i n)
       changed
-      (let p (loadI64 (iadd (loadI64 (iadd params 16)) (imul i 8)))
+      (let p (listGet params i)
         (let old (loadI64 (iadd maskPtr (imul i 8)))
-          (let new (ior old (paramEscapesFix body (getField p 0) (getField p 1) sigs))
-            (let _ (storeI64 new (iadd maskPtr (imul i 8)))
-              (let ch2 (if (icmpEq new old) changed 1)
-                (fixUpdateMask params (iadd i 1) n body maskPtr sigs ch2))))))))
+          (let aliasIdx (if (icmpEq (iand aliasMask (ishl 1 i)) 0) 0 (iadd i 1))
+            (let new (ior old
+                          (if (icmpEq active 0)
+                              (paramEscapesFix body (getField p 0) (getField p 1) sigs)
+                              (paramEscapesCtx body (getField p 0) (getField p 1)
+                                               0 sigs aliasIdx 1)))
+              (let _ (storeI64 new (iadd maskPtr (imul i 8)))
+                (let ch2 (if (icmpEq new old) changed 1)
+                  (fixUpdateMask params (iadd i 1) n body maskPtr aliasMask
+                                 sigs ch2 active)))))))))
 
 
 ; Drive the iteration to convergence (no bit flips). Bounded by the bit count
 ; (monotone 0→1) so it terminates; a generous guard cap mirrors the
 ; finite-lattice height. Returns the converged sigs.
-(defn fixConverge ((defns i64) (n i64) (fns i64) (sigs i64) (guard i64)) i64
+(defn fixConverge ((defns i64) (n i64) (fns i64) (sigs i64) (active i64)
+                     (guard i64)) i64
   (if (icmpEq guard 0)
       sigs
-      (let changed (fixIterate defns 0 n fns sigs 0)
+      (let changed (fixIterate defns 0 n fns sigs 0 active)
         (if (icmpEq changed 0)
             sigs
-            (fixConverge defns n fns sigs (isub guard 1))))))
+            (fixConverge defns n fns sigs active (isub guard 1))))))
 
 
 ; Build the converged borrow-signature table: zero-init (optimistic all-borrow),
@@ -468,11 +1154,54 @@
             (let _ (free e)
               (freeBorrowSigsGo sigs (iadd i 1) n)))))))
 
-(defn buildBorrowSigsFix ((defns i64) (fns i64)) i64
+(defn fixIterateOld ((defns i64) (i i64) (n i64) (fns i64) (sigs i64)
+                       (changed i64)) i64
+  (if (icmpEq i n)
+      changed
+      (let de (loadI64 (iadd (loadI64 (iadd defns 16)) (imul i 8)))
+        (let dnp (getField de 0)
+          (let dnl (getField de 1)
+            (let entry (fnFind fns dnp dnl)
+              (if (icmpEq entry 0)
+                  (fixIterateOld defns (iadd i 1) n fns sigs changed)
+                  (let e (borrowSigFind sigs dnp dnl)
+                    (if (icmpEq e 0)
+                        (fixIterateOld defns (iadd i 1) n fns sigs changed)
+                        (let params (getField (getField entry 2) 0)
+                          (let ch2 (fixUpdateMaskOld params 0 (loadI64 params)
+                                                     (getField de 4) (getField e 2)
+                                                     sigs changed)
+                            (fixIterateOld defns (iadd i 1) n fns sigs ch2))))))))))))
+
+(defn fixUpdateMaskOld ((params i64) (i i64) (n i64) (body i64) (maskPtr i64)
+                          (sigs i64) (changed i64)) i64
+  (if (icmpEq i n)
+      changed
+      (let p (loadI64 (iadd (loadI64 (iadd params 16)) (imul i 8)))
+        (let old (loadI64 (iadd maskPtr (imul i 8)))
+          (let new (ior old (paramEscapesFix body (getField p 0) (getField p 1) sigs))
+            (let _ (storeI64 new (iadd maskPtr (imul i 8)))
+              (let ch2 (if (icmpEq new old) changed 1)
+                (fixUpdateMaskOld params (iadd i 1) n body maskPtr sigs ch2))))))))
+
+(defn fixConvergeOld ((defns i64) (n i64) (fns i64) (sigs i64) (guard i64)) i64
+  (if (icmpEq guard 0)
+      sigs
+      (let changed (fixIterateOld defns 0 n fns sigs 0)
+        (if (icmpEq changed 0)
+            sigs
+            (fixConvergeOld defns n fns sigs (isub guard 1))))))
+
+(defn buildBorrowSigsFix ((defns i64) (fns i64) (activePtr i64)) i64
   (let n (listLen defns)
-    (let sigs (buildBorrowSigsZero defns 0 n fns (listNew 16))
+    (let sigs (buildBorrowSigsZero defns 0 n fns (listNew 16) activePtr)
       (let sorted (sortBorrowSigs sigs)
-        (fixConverge defns n fns sorted 100000)))))
+        (let active (loadI64 activePtr)
+          (if (icmpEq active 0)
+              (fixConvergeOld defns n fns sorted 100000)
+              (let _ (aliasTopInit sorted 0 n)
+                (let _ (aliasConverge defns n fns sorted 100000)
+                  (fixConverge defns n fns sorted 1 100000)))))))))
 
 
 ; --- R1 §3c′ helpers: recognize the immediate-aware tag-expr as a tag-read borrow ---
