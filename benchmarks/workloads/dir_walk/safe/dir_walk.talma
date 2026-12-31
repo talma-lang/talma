@@ -16,12 +16,6 @@
 (bytes namebuf "................................................................................................................................................................................................................................................................")
 (bytes outbuf "................................................................................................................................................................................................................................................................")
 
-(defn putB ((b Buffer) (i i64) (v i64)) i64
-  (bufPutByte b i v))
-
-(defn putA ((a Array) (i i64) (v i64)) i64
-  (arrPut a i v))
-
 (defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
   (match (bufToBytes b out cap)
     ((Ok i64 Error v) v)
@@ -29,9 +23,9 @@
 
 (defn putDigits ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 10)
-      (let _ (putB b (isub pos 1) (iadd 48 n))
-        (let old (if (icmpEq 1 1) b b) 0))
-      (let _ (putB b (isub pos 1) (iadd 48 (irem n 10)))
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 n))
+        0)
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem n 10)))
         (putDigits b (isub pos 1) (idiv n 10)))))
 
 (defn countDigits ((n i64) (c i64)) i64
@@ -39,47 +33,38 @@
 
 (defn fmtNum ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 0)
-      (let _ (putB b pos 45)
+      (let _ (bufPutByte b pos 45)
         (let m (isub 0 n)
           (let len (countDigits m 1)
             (let _ (putDigits b (iadd (iadd pos 1) len) m)
-              (let old (if (icmpEq 1 1) b b)
-                (iadd (iadd pos 1) len))))))
+              (iadd (iadd pos 1) len)))))
       (let len (countDigits n 1)
         (let _ (putDigits b (iadd pos len) n)
-          (let old (if (icmpEq 1 1) b b)
-            (iadd pos len))))))
+          (iadd pos len)))))
 
 (defn emitOut ((files i64) (dirs i64) (bytes i64)) i32
   (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
     (let p1 (fmtNum outb 0 files)
-      (let _ (putB outb p1 32)
+      (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
           (let p2 (fmtNum outb pa dirs)
-            (let _ (putB outb p2 32)
+            (let _ (bufPutByte outb p2 32)
               (let pb (iadd p2 1)
                 (let p3 (fmtNum outb pb bytes)
-                  (let _ (putB outb p3 10)
+                  (let _ (bufPutByte outb p3 10)
                     (let flen (iadd p3 1)
                       (let v (copyOut outb (addrOf outbuf) 128)
                         (let w (writeAll 1 (addrOf outbuf) flen)
                           (let f (bufFree outb)
-                            (let old (if (icmpEq 1 1) outb outb)
-                              (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1))))))))))))))))
+                            (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1)))))))))))))))
 (defn walkDone ((pb Buffer) (st Array) (v i32)) i32
   (let f (bufFree pb)
-    (let oldP (if (icmpEq 1 1) pb pb)
-      (let oldS (if (icmpEq 1 1) st st)
-        v))))
+    v))
 (defn walkFail ((pb Buffer) (st Array)) i32
-  (let oldP (if (icmpEq 1 1) pb pb)
-    (let oldS (if (icmpEq 1 1) st st)
-      1)))
+  1)
 
 (defn walkOk ((pb Buffer) (st Array)) i32
-  (let oldP (if (icmpEq 1 1) pb pb)
-    (let oldS (if (icmpEq 1 1) st st)
-      0)))
+  0)
 (defn dotCheck ((nlen i64)) i64
   (if (icmpLe nlen 2)
       (let nb (bufAppendBytes (bufNew 256) (addrOf namebuf) nlen)
@@ -88,7 +73,7 @@
               (icmpEq (bufByte nb 0) 46)
               (iand (icmpEq (bufByte nb 0) 46) (icmpEq (bufByte nb 1) 46)))
           (let f (bufFree nb)
-            (let old (if (icmpEq 1 1) nb nb) d))))
+            d)))
       0))
 (defn statKind ((s Stat)) i64
   (match s
@@ -122,13 +107,12 @@
                                         (if (icmpEq kind 1)
                                             (let cb (bufAppendBytes (bufNew 4096) (addrOf childbuf) clen)
                                               (let rc (walkDir cb clen (iadd depth 1) st)
-                                                (let oldCb (if (icmpEq 1 1) cb cb)
-                                                  (if (icmpEq rc 0)
-                                                      (walkEntries h pb plen depth st)
-                                                      (walkFail pb st)))))
+                                                (if (icmpEq rc 0)
+                                                    (walkEntries h pb plen depth st)
+                                                    (walkFail pb st))))
                                             (if (icmpEq kind 2)
-                                                (let _ (putA st 1 (iadd (arrGet st 1) 1))
-                                                  (let _ (putA st 2 (iadd (arrGet st 2) sz))
+                                                (let _ (arrPut st 1 (iadd (arrGet st 1) 1))
+                                                  (let _ (arrPut st 2 (iadd (arrGet st 2) sz))
                                                     (walkEntries h pb plen depth st)))
                                                 (walkEntries h pb plen depth st)))))))))))))))))
 (defn walkDir ((pb Buffer) (plen i64) (depth i64) (st Array)) i32
@@ -137,7 +121,7 @@
       (let h (dirOpen (mkBufferData pb) plen)
         (if (icmpLt h 0)
             (walkDone pb st 1)
-            (let _ (putA st 0 (iadd (arrGet st 0) 1))
+            (let _ (arrPut st 0 (iadd (arrGet st 0) 1))
               (let rc (walkEntries h pb plen depth st)
                 (let c (dirClose h)
                   (let bad (ior rc c)
@@ -145,20 +129,16 @@
                         (walkDone pb st 0)
                         (walkDone pb st 1))))))))))
 (defn runAll ((pb Buffer) (plen i64) (st Array)) i32
-  (let _ (putA st 0 0)
-    (let _ (putA st 1 0)
-      (let _ (putA st 2 0)
+  (let _ (arrPut st 0 0)
+    (let _ (arrPut st 1 0)
+      (let _ (arrPut st 2 0)
         (let rc (walkDir pb plen 0 st)
           (if (icmpNe rc 0)
               (let f (arrFree st)
-                (let oldS (if (icmpEq 1 1) st st)
-                  (let oldP (if (icmpEq 1 1) pb pb)
-                    1)))
+                1)
               (let r (emitOut (arrGet st 1) (arrGet st 0) (arrGet st 2))
                 (let f (arrFree st)
-                  (let oldS (if (icmpEq 1 1) st st)
-                    (let oldP (if (icmpEq 1 1) pb pb)
-                      (if (iand (icmpEq r 0) (icmpEq f 0)) 0 1)))))))))))
+                  (if (iand (icmpEq r 0) (icmpEq f 0)) 0 1)))))))))
 (defn main ((argc i32) (argv ptr)) i32
   (let n (argInto argc argv 1 (addrOf argbuf) 4095)
     (if (icmpLt n 0) 2

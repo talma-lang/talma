@@ -1384,43 +1384,15 @@ def suite_borrow_rc() -> None:
     valgrind_clean(unchanged_bin, "borrow-rc-fallible-unchanged", cwd=match_work)
     positive("borrow-rc-fallible-unchanged-valgrind")
 
-    # Scratch collections copy with both std/fallible identity-drop bindings
-    # removed: unchanged source must now balance because the owned Stat
-    # scrutinee drops on both dead arms.
-    noident_root = SCRATCH / "borrow-rc-noident"
-    if noident_root.exists():
-        shutil.rmtree(noident_root)
-    shutil.copytree(COLLECTIONS, noident_root)
-    noident_fallible = noident_root / "std" / "fallible.talma"
-    noident_text = noident_fallible.read_text(encoding="utf-8")
-    identity_old = (
-        "                (match s\n"
-        "                  ((MkStat st sz md bl)\n"
-        "                    (if (icmpEq st 0)\n"
-        "                        (ok Stat Error s)\n"
-        "                        (let old (if (icmpEq 1 1) s s)\n"
-        "                          (err Stat Error (ioError (lastError))))))\n"
-        "                  (_ (err Stat Error (invalidArgument)))))))))\n"
-    )
-    identity_new = (
-        "                (match s\n"
-        "                  ((MkStat st sz md bl)\n"
-        "                    (if (icmpEq st 0)\n"
-        "                        (ok Stat Error s)\n"
-        "                        (err Stat Error (ioError (lastError)))))\n"
-        "                  (_ (err Stat Error (invalidArgument)))))))))\n"
-    )
-    require(noident_text.count(identity_old) == 2,
-            "borrow-rc-fallible-noident: expected two identity-drop bindings")
-    noident_fallible.write_text(
-        noident_text.replace(identity_old, identity_new), encoding="utf-8")
+    # Committed collections are identity-free: the no-identity-binding
+    # fallible_stat source must balance because the owned Stat scrutinee drops
+    # on both dead arms.
     noident_work = SCRATCH / "borrow-rc-noident-work"
     if noident_work.exists():
         shutil.rmtree(noident_work)
     noident_work.mkdir()
     _, noident_bin = compile_fixture("r4/fallible_stat.talma",
-                                     "borrow-rc-fallible-noident",
-                                     lib=noident_root)
+                                     "borrow-rc-fallible-noident")
     assert noident_bin is not None
     noident_proc, noident_counts = run_mc(noident_bin, cwd=noident_work)
     require(noident_proc.returncode == 0
@@ -1432,8 +1404,8 @@ def suite_borrow_rc() -> None:
     positive("borrow-rc-fallible-noident-valgrind")
 
     # Fire-on-fault: the materialized parent compiler from tier/borrow-alias-rule
-    # leaks on the minimal match-drop fixture and on the no-identity-binding
-    # fallible_stat variant.
+    # leaks on the minimal match-drop fixture and on the committed
+    # no-identity-binding fallible_stat source.
     match_parent_tree = SCRATCH / "borrow-rc-match-parent-tier"
     if match_parent_tree.exists():
         shutil.rmtree(match_parent_tree)
@@ -1476,7 +1448,7 @@ def suite_borrow_rc() -> None:
     parent_noident_work.mkdir()
     _, parent_noident_bin = compile_fixture(
         "r4/fallible_stat.talma", "borrow-rc-fallible-noident-parent",
-        compiler=match_parent_compiler, lib=noident_root,
+        compiler=match_parent_compiler,
     )
     assert parent_noident_bin is not None
     parent_noident_proc, parent_noident_counts = run_mc(parent_noident_bin,

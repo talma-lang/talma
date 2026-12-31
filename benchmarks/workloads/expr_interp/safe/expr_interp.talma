@@ -10,12 +10,6 @@
 (bytes argbuf "................................................................")
 (bytes outbuf "................................................................................................................................................................................................")
 
-(defn putB ((b Buffer) (i i64) (v i64)) i64
-  (bufPutByte b i v))
-
-(defn putA ((a Array) (i i64) (v i64)) i64
-  (arrPut a i v))
-
 (defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
   (match (bufToBytes b out cap)
     ((Ok i64 Error v) v)
@@ -24,11 +18,11 @@
 (defn parseDec ((b Buffer) (n i64) (i i64) (acc i64)) i64
   (if (icmpGe i n)
       (let f (bufFree b)
-        (let old (if (icmpEq 1 1) b b) acc))
+        acc)
       (let d (isub (bufByte b i) 48)
         (if (ior (icmpLt d 0) (icmpGt d 9))
             (let f (bufFree b)
-              (let old (if (icmpEq 1 1) b b) -1))
+              -1)
             (parseDec b n (iadd i 1) (iadd (imul acc 10) d))))))
 
 (defn parseSize ((argc i32) (argv ptr)) i64
@@ -38,9 +32,9 @@
 
 (defn putDigits ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 10)
-      (let _ (putB b (isub pos 1) (iadd 48 n))
-        (let old (if (icmpEq 1 1) b b) 0))
-      (let _ (putB b (isub pos 1) (iadd 48 (irem n 10)))
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 n))
+        0)
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem n 10)))
         (putDigits b (isub pos 1) (idiv n 10)))))
 
 (defn countDigits ((n i64) (c i64)) i64
@@ -48,46 +42,43 @@
 
 (defn fmtNum ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 0)
-      (let _ (putB b pos 45)
+      (let _ (bufPutByte b pos 45)
         (let m (isub 0 n)
           (let len (countDigits m 1)
             (let _ (putDigits b (iadd (iadd pos 1) len) m)
-              (let old (if (icmpEq 1 1) b b)
-                (iadd (iadd pos 1) len))))))
+              (iadd (iadd pos 1) len)))))
       (let len (countDigits n 1)
         (let _ (putDigits b (iadd pos len) n)
-          (let old (if (icmpEq 1 1) b b)
-            (iadd pos len))))))
+          (iadd pos len)))))
 
 (defn emitOut ((n i64) (res i64)) i32
   (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
     (let p1 (fmtNum outb 0 n)
-      (let _ (putB outb p1 32)
+      (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
           (let p2 (fmtNum outb pa res)
-            (let _ (putB outb p2 10)
+            (let _ (bufPutByte outb p2 10)
               (let flen (iadd p2 1)
                 (let v (copyOut outb (addrOf outbuf) 128)
                   (let w (writeAll 1 (addrOf outbuf) flen)
                     (let f (bufFree outb)
-                      (let old (if (icmpEq 1 1) outb outb)
-                        (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1)))))))))))))
+                      (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1))))))))))))
 
 (defn mkWord ((op i64) (imm i64)) i64
   (iadd op (ishl imm 8)))
 
 (defn genGo ((code Array) (m i64) (g i64)) i32
   (if (icmpGe g m)
-      (let old (if (icmpEq 1 1) code code) 0)
+      0
       (let base (iadd 1 (imul g 8))
-        (let _ (putA code base (mkWord 0 (iand (iadd (imul g 37) 11) 65535)))
-          (let _ (putA code (iadd base 1) (mkWord 0 (iand (iadd (imul g 17) 3) 65535)))
-            (let _ (putA code (iadd base 2) (mkWord (iadd 1 (irem g 6)) 0))
-              (let _ (putA code (iadd base 3) (mkWord 0 (iand (iadd (imul g 13) 7) 65535)))
-                (let _ (putA code (iadd base 4) (mkWord (iadd 1 (irem (iadd g 2) 6)) 0))
-                  (let _ (putA code (iadd base 5) (mkWord 8 0))
-                    (let _ (putA code (iadd base 6) (mkWord 1 0))
-                      (let _ (putA code (iadd base 7) (mkWord 10 (iand (iadd (imul g 53) 19) 65535)))
+        (let _ (arrPut code base (mkWord 0 (iand (iadd (imul g 37) 11) 65535)))
+          (let _ (arrPut code (iadd base 1) (mkWord 0 (iand (iadd (imul g 17) 3) 65535)))
+            (let _ (arrPut code (iadd base 2) (mkWord (iadd 1 (irem g 6)) 0))
+              (let _ (arrPut code (iadd base 3) (mkWord 0 (iand (iadd (imul g 13) 7) 65535)))
+                (let _ (arrPut code (iadd base 4) (mkWord (iadd 1 (irem (iadd g 2) 6)) 0))
+                  (let _ (arrPut code (iadd base 5) (mkWord 8 0))
+                    (let _ (arrPut code (iadd base 6) (mkWord 1 0))
+                      (let _ (arrPut code (iadd base 7) (mkWord 10 (iand (iadd (imul g 53) 19) 65535)))
                         (genGo code m (iadd g 1)))))))))))))
 
 (defn binOp ((op i64) (a i64) (b i64)) i64
@@ -100,52 +91,48 @@
 
 (defn execGo ((code Array) (stk Array) (nwords i64) (pc i64) (sp i64)) i64
   (if (icmpGe pc nwords)
-      (let oldC (if (icmpEq 1 1) code code)
-        (let oldS (if (icmpEq 1 1) stk stk)
-          sp))
+      sp
       (let w (arrGet code pc)
         (let op (iand w 255)
           (let imm (iand (ishr w 8) 65535)
             (if (icmpEq op 0)
-                (let _ (putA stk sp imm)
+                (let _ (arrPut stk sp imm)
                   (execGo code stk nwords (iadd pc 1) (iadd sp 1)))
                 (if (iand (icmpGe op 1) (icmpLe op 6))
                     (let b (arrGet stk (isub sp 1))
                       (let a (arrGet stk (isub sp 2))
-                        (let _ (putA stk (isub sp 2) (binOp op a b))
+                        (let _ (arrPut stk (isub sp 2) (binOp op a b))
                           (execGo code stk nwords (iadd pc 1) (isub sp 1)))))
                     (if (icmpEq op 7)
                         (let v (arrGet stk (isub sp 1))
-                          (let _ (putA stk sp v)
+                          (let _ (arrPut stk sp v)
                             (execGo code stk nwords (iadd pc 1) (iadd sp 1))))
                         (if (icmpEq op 8)
                             (let b (arrGet stk (isub sp 1))
                               (let a (arrGet stk (isub sp 2))
-                                (let _ (putA stk (isub sp 2) b)
-                                  (let _ (putA stk (isub sp 1) a)
+                                (let _ (arrPut stk (isub sp 2) b)
+                                  (let _ (arrPut stk (isub sp 1) a)
                                     (execGo code stk nwords (iadd pc 1) sp)))))
                             (if (icmpEq op 9)
                                 (execGo code stk nwords (iadd pc 1) (isub sp 1))
                                 (if (icmpEq op 10)
                                     (let a (arrGet stk (isub sp 1))
-                                      (let _ (putA stk (isub sp 1) (iand (ixor a imm) 65535))
+                                      (let _ (arrPut stk (isub sp 1) (iand (ixor a imm) 65535))
                                         (execGo code stk nwords (iadd pc 1) sp)))
                                     (if (icmpEq op 11)
                                         (let a (arrGet stk (isub sp 1))
-                                          (let _ (putA stk (isub sp 1) (iand (iadd a imm) 65535))
+                                          (let _ (arrPut stk (isub sp 1) (iand (iadd a imm) 65535))
                                             (execGo code stk nwords (iadd pc 1) sp)))
                                         4))))))))))))
 (defn runAll ((code Array) (stk Array) (nwords i64) (m i64)) i32
-  (let _ (putA code 0 (mkWord 0 0))
+  (let _ (arrPut code 0 (mkWord 0 0))
     (let _ (genGo code m 0)
       (let sp (execGo code stk nwords 0 0)
         (let res (arrGet stk (isub sp 1))
           (let r (emitOut nwords res)
             (let f (arrFree code)
-              (let oldC (if (icmpEq 1 1) code code)
-                (let g (arrFree stk)
-                  (let oldS (if (icmpEq 1 1) stk stk)
-                    (if (iand (icmpEq r 0) (iand (icmpEq f 0) (icmpEq g 0))) 0 1)))))))))))
+              (let g (arrFree stk)
+                (if (iand (icmpEq r 0) (iand (icmpEq f 0) (icmpEq g 0))) 0 1)))))))))
 
 (defn main ((argc i32) (argv ptr)) i32
   (let m (parseSize argc argv)

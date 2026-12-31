@@ -210,8 +210,7 @@
                   ((MkStat st sz md bl)
                     (if (icmpEq st 0)
                         (ok Stat Error s)
-                        (let old (if (icmpEq 1 1) s s)
-                          (err Stat Error (ioError (lastError))))))
+                        (err Stat Error (ioError (lastError)))))
                   (_ (err Stat Error (invalidArgument)))))))))
 
 (defn lstatPathR ((path ptr) (len i64)) (Result Stat Error)
@@ -226,8 +225,7 @@
                   ((MkStat st sz md bl)
                     (if (icmpEq st 0)
                         (ok Stat Error s)
-                        (let old (if (icmpEq 1 1) s s)
-                          (err Stat Error (ioError (lastError))))))
+                        (err Stat Error (ioError (lastError)))))
                   (_ (err Stat Error (invalidArgument)))))))))
 
 (defn dirOpenR ((path ptr) (len i64)) (Result i64 Error)
