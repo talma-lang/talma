@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes bad "bad\n")
+(defn probe ((base ptr) (span i64) (idx i64)) i64
+  (if (ior (icmpLt idx 0) (icmpGe idx span))
+      (exit 136)
+      (loadI64 (iadd base (imul idx 8)))))
+(defn f ((y i64) (len i64)) i64
+  (let x (let y 0 (if (ior (icmpLt y 0) (icmpGe y len)) (exit 136) 5))
+    (if (ior (icmpLt y 0) (icmpGe y len)) (exit 136) 42)))
+(defn main ((argc i32) (argv ptr)) i32
+  (let v (f 9 4)
+    (if (icmpEq v 42) (let _ (write 1 (addrOf bad) 4) 0) 1)))

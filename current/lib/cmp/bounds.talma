@@ -69,6 +69,12 @@
 ;     same index and length terms redundant.  No other guard is removed, and
 ;     trap/exit 136, store/load order, and evaluation order of remaining terms
 ;     are unchanged.
+;   * A checked defn rejected by the cost model (candidate size, replication,
+;     or a per-function/global call-site budget) is wrapped in an internal
+;     marker TLet; emit writes a structural ;@noinline directive before its
+;     function and the assembler skips inlining that callee.  Guard-top
+;     value-position call-site shape skips remain the recorded assembler
+;     bounded class.
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
@@ -96,6 +102,40 @@
 (defn irbStSetAccepted ((st i64) (v i64)) i64 (storeI64 v (iadd st 64)))
 (defn irbStSetCallerOk ((st i64) (v i64)) i64 (storeI64 v (iadd st 80)))
 (defn irbStCallerOk ((st i64)) i64 (loadI64 (iadd st 80)))
+(defn irbStRejected ((st i64)) i64 (loadI64 (iadd st 88)))
+(defn irbStSetRejected ((st i64) (v i64)) i64 (storeI64 v (iadd st 88)))
+
+; Marker record: [np, nl]
+(defn irbRejectName ((st i64) (np i64) (nl i64)) i64
+  (let r (malloc 16)
+    (let _ (storeI64 np r)
+      (let _ (storeI64 nl (iadd r 8))
+        (irbStSetRejected st (listPush (irbStRejected st) r))))))
+
+(defn irbRejectedHasGo ((rej i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let r (listGet rej i)
+        (if (sliceEq np nl (loadI64 r) (loadI64 (iadd r 8)))
+            1
+            (irbRejectedHasGo rej (iadd i 1) n np nl)))))
+
+(defn irbRejectedHas ((rej i64) (np i64) (nl i64)) i64
+  (irbRejectedHasGo rej 0 (listLen rej) np nl))
+
+; Emitted no-inline marker binder name: 0x01 "noinline" (9 bytes).
+(defn irbNoInlineName () i64
+  (let b (malloc 9)
+    (let _ (storeI8 1 b)
+      (let _ (storeI8 110 (iadd b 1))
+        (let _ (storeI8 111 (iadd b 2))
+          (let _ (storeI8 105 (iadd b 3))
+            (let _ (storeI8 110 (iadd b 4))
+              (let _ (storeI8 108 (iadd b 5))
+                (let _ (storeI8 105 (iadd b 6))
+                  (let _ (storeI8 110 (iadd b 7))
+                    (let _ (storeI8 101 (iadd b 8))
+                      b)))))))))))
 
 ; Builtin name constants used for structural interpretation.
 (bytes irbBiIadd   "iadd\0")
@@ -649,14 +689,18 @@
                           facts))
                     facts))))
     (if (icmpEq tg (tagTLet))
-        (let v (tLetVal t)
-          (let f1 (if (irbTermInvalidating v fns defns)
-                      0
-                      (irbFactsAfterTerm v facts fns defns))
-            (let b (tLetBody t)
-              (if (irbTermInvalidating b fns defns)
-                  0
-                  (irbFactsAfterTerm b f1 fns defns)))))
+        (let np (tLetNp t)
+          (let nl (tLetNl t)
+            (let v (tLetVal t)
+              (let f1 (if (irbTermInvalidating v fns defns)
+                          0
+                          (irbFactsAfterTerm v facts fns defns))
+                (let f1s (irbFactsShadow f1 np nl)
+                  (let b (tLetBody t)
+                    (if (irbTermInvalidating b fns defns)
+                        0
+                        (irbFactsShadow (irbFactsAfterTerm b f1s fns defns)
+                                        np nl))))))))
         facts))))
 
 ; --- simple range guard pattern extraction ----------------------------------
@@ -1836,43 +1880,44 @@
                     c))))))))))
 
 (defn irbCollectCandidates ((defns i64) (fns i64) (i i64) (n i64)
-                            (acc i64)) i64
+                            (acc i64) (st i64)) i64
   (if (icmpGe i n)
       acc
       (let de (listGet defns i)
         (let body (defnEntryBody de)
           (if (icmpEq (irbBodyIsChecked body fns defns 3) 0)
-              (irbCollectCandidates defns fns (iadd i 1) n acc)
+              (irbCollectCandidates defns fns (iadd i 1) n acc st)
               (if (ior (icmpNe (defnEntryTakesClosure de) 0)
                        (icmpNe (defnEntrySelfNp de) 0))
-                  (irbCollectCandidates defns fns (iadd i 1) n acc)
+                  (irbCollectCandidates defns fns (iadd i 1) n acc st)
                   (if (icmpNe (listLen (defnEntryCaptures de)) 0)
-                      (irbCollectCandidates defns fns (iadd i 1) n acc)
+                      (irbCollectCandidates defns fns (iadd i 1) n acc st)
                       (if (icmpNe (irbTermHasDirectExternal body fns) 0)
-                          (irbCollectCandidates defns fns (iadd i 1) n acc)
+                          (irbCollectCandidates defns fns (iadd i 1) n acc st)
                           (let np (defnEntryNp de)
                             (let nl (defnEntryNl de)
                               (let fe (fnFind fns np nl)
                                 (if (icmpEq fe 0)
-                                    (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                    (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                     (if (icmpNe (fnEntryIsExtern fe) 0)
-                                        (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                        (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                         (let sig (fnEntrySig fe)
                                           (let ret (fnSigRet sig)
                                             (if (ior (icmpNe (tyIsDropTracked ret) 0)
                                                      (icmpNe (tIsNoreturn ret) 0))
-                                                (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                                (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                                 (if (icmpEq (irbBodyInlinable body fns defns np nl) 0)
-                                                    (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                                    (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                                     (let expanded (irbExpandedSize body fns defns 2)
                                                       (let params (fnSigParams sig)
                                                         (let pn (listLen params)
                                                           (let size (iadd expanded (imul 4 pn))
                                                             (if (icmpGt size (irbMaxCalleeNodes))
-                                                                (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                                                (let _ (irbRejectName st np nl)
+                                                                  (irbCollectCandidates defns fns (iadd i 1) n acc st))
                                                                 (let c (irbCandNew np nl body params size pn)
                                                                   (irbCollectCandidates defns fns (iadd i 1) n
-                                                                    (listPush acc c)))))))))))))))))))))))))
+                                                                    (listPush acc c) st))))))))))))))))))))))))
 
 (defn irbFindCandGo ((cands i64) (i i64) (n i64) (np i64) (nl i64)) i64
   (if (icmpGe i n)
@@ -1943,7 +1988,7 @@
         (let _ (irbCountCallsTerm (defnEntryBody de) cands)
           (irbCountDefnsCalls defns (iadd i 1) n cands)))))
 
-(defn irbMarkAcceptedGo ((cands i64) (i i64) (n i64) (acc i64)) i64
+(defn irbMarkAcceptedGo ((cands i64) (i i64) (n i64) (acc i64) (st i64)) i64
   (if (icmpGe i n)
       acc
       (let c (listGet cands i)
@@ -1955,8 +2000,11 @@
                           0)
                       0)
               (let _ (storeI64 ok (iadd c 48))
-                (irbMarkAcceptedGo cands (iadd i 1) n
-                  (if (icmpEq ok 1) (listPush acc c) acc)))))))))
+                (let _ (if (iand (icmpEq ok 0) (icmpGt sites 0))
+                           (irbRejectName st (loadI64 c) (loadI64 (iadd c 8)))
+                           0)
+                  (irbMarkAcceptedGo cands (iadd i 1) n
+                    (if (icmpEq ok 1) (listPush acc c) acc) st)))))))))
 
 ; map record: [np, nl, term, next]
 (defn irbMapExtend ((map i64) (np i64) (nl i64) (term i64)) i64
@@ -2207,28 +2255,30 @@
                             (let fnodes (irbStFNodes st)
                               (let gsites (irbStGSites st)
                                 (let gnodes (irbStGNodes st)
-                                  (if (iand (ior (icmpEq direct 1)
-                                                  (icmpEq (irbIsGuardIf (loadI64 (iadd c 16))
-                                                                        (irbStFns st)) 0))
-                                            (iand (icmpEq (irbStCallerOk st) 1)
-                                            (iand (icmpLe (iadd fnodes added)
-                                                          (irbMaxFunctionNodes))
-                                            (iand (icmpLe (iadd gsites 1)
-                                                          (irbMaxTotalSites))
-                                                  (icmpLe (iadd gnodes added)
-                                                          (irbMaxTotalNodes))))))
-                                      (let _ (irbStSetFNodes st (iadd fnodes added))
-                                        (let _ (irbStSetGSites st (iadd gsites 1))
-                                          (let _ (irbStSetGNodes st (iadd gnodes added))
-                                            (irbInlineBody (loadI64 (iadd c 16))
-                                                           (loadI64 (iadd c 24))
-                                                           args1 n st))))
-                                      (if (icmpEq args1 args0)
-                                          t
-                                          (tCall (tCallNp t) (tCallNl t) args1 n)))))))
-                          (if (icmpEq args1 args0)
-                              t
-                              (tCall (tCallNp t) (tCallNl t) args1 n)))))))))
+                                  (let guardTop (irbIsGuardIf (loadI64 (iadd c 16))
+                                                              (irbStFns st))
+                                    (if (iand (icmpEq (irbStCallerOk st) 1)
+                                              (ior (icmpEq guardTop 0) (icmpEq direct 1)))
+                                        (if (iand (icmpLe (iadd fnodes added) (irbMaxFunctionNodes))
+                                                  (iand (icmpLe (iadd gsites 1) (irbMaxTotalSites))
+                                                        (icmpLe (iadd gnodes added) (irbMaxTotalNodes))))
+                                            (let _ (irbStSetFNodes st (iadd fnodes added))
+                                              (let _ (irbStSetGSites st (iadd gsites 1))
+                                                (let _ (irbStSetGNodes st (iadd gnodes added))
+                                                  (irbInlineBody (loadI64 (iadd c 16))
+                                                                 (loadI64 (iadd c 24))
+                                                                 args1 n st))))
+                                            (let _ (irbRejectName st (tCallNp t) (tCallNl t))
+                                              (if (icmpEq args1 args0)
+                                                  t
+                                                  (tCall (tCallNp t) (tCallNl t) args1 n))))
+                                        (if (icmpEq args1 args0)
+                                            t
+                                            (tCall (tCallNp t) (tCallNl t) args1 n))))))))
+                          (let _ (irbRejectName st (tCallNp t) (tCallNl t))
+                            (if (icmpEq args1 args0)
+                                t
+                                (tCall (tCallNp t) (tCallNl t) args1 n))))))))))
     (if (icmpEq tg (tagTTailCall))
         (let args1 (irbInlineArgs (tTailCallArgs t) (tTailCallN t) st tail)
           (if (icmpEq args1 (tTailCallArgs t))
@@ -2325,12 +2375,12 @@
     (let _ (irbStSetGNodes st 0)
       (let _ (irbStSetChanged st 0)
         (let cands (irbCollectCandidates defns (irbStFns st) 0
-                      (listLen defns) (listNew 4))
+                      (listLen defns) (listNew 4) st)
           (if (icmpEq (listLen cands) 0)
               (tuple defns 0)
               (let _ (irbCountDefnsCalls defns 0 (listLen defns) cands)
                 (let accepted (irbMarkAcceptedGo cands 0 (listLen cands)
-                                  (listNew 4))
+                                  (listNew 4) st)
                   (if (icmpEq (listLen accepted) 0)
                       (tuple defns 0)
                       (let _ (irbStSetAccepted st accepted)
@@ -2375,6 +2425,23 @@
                   (program fns data defns2)
                   (irbFixpoint defns2 fns data st (iadd round 1)))))))))
 
+(defn irbMarkDefns ((defns i64) (i i64) (n i64) (rej i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let de (listGet defns i)
+        (let np (defnEntryNp de)
+          (let nl (defnEntryNl de)
+            (if (icmpEq (irbRejectedHas rej np nl) 1)
+                (let mn (irbNoInlineName)
+                  (let body (tLet mn 9 (tLitInt 0) (defnEntryBody de))
+                    (irbMarkDefns defns (iadd i 1) n rej
+                      (listPush acc
+                        (defnEntry np nl (defnEntryLine de) (defnEntryCol de)
+                                   body (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de) (defnEntrySelfNl de))))))
+                (irbMarkDefns defns (iadd i 1) n rej (listPush acc de))))))))
+
 (defn irBoundsInline ((prog Program) (vt i64)) i64
   (let fns (programFns prog)
     (let data (programData prog)
@@ -2393,4 +2460,12 @@
                               (let _ (storeI64 0 (iadd st 64))
                                 (let _ (storeI64 0 (iadd st 72))
                                   (let _ (storeI64 0 (iadd st 80))
-                                    (irbFixpoint defns fns data st 0))))))))))))))))))
+                                    (let _ (storeI64 (listNew 8) (iadd st 88))
+                                      (let res (irbFixpoint defns fns data st 0)
+                                        (let rej (irbStRejected st)
+                                          (if (icmpEq (listLen rej) 0)
+                                              res
+                                              (program (programFns res) (programData res)
+                                                (irbMarkDefns (programDefns res) 0
+                                                  (listLen (programDefns res)) rej
+                                                  (listNew 16))))))))))))))))))))))))

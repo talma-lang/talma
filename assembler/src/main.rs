@@ -153,6 +153,8 @@ fn run() -> Result<()> {
 
     let directives = scan_directives(&source)?;
     let local_function_names = scan_function_names(&source)?;
+    let noinline_names = scan_noinline_names(&source)?;
+    let noinline_flags = resolve_noinline_flags(&noinline_names, &local_function_names)?;
     let symbols = build_symbol_table(&directives, &local_function_names)?;
     let rewritten = rewrite_names(&source, &symbols)?;
 
@@ -198,7 +200,7 @@ fn run() -> Result<()> {
         .collect();
     let extern_func_count = extern_noreturn.len();
     let (parsed, inline_stats) =
-        inline_pass::inline_calls(parsed, extern_func_count, &extern_noreturn)
+        inline_pass::inline_calls(parsed, extern_func_count, &extern_noreturn, &noinline_flags)
             .map_err(|reason| AssemblerError::Cranelift {
                 stage: "inline_calls",
                 reason,
@@ -439,6 +441,9 @@ fn scan_directives(source: &str) -> Result<Vec<Directive>> {
             let trimmed = raw.trim_start();
             let rest = trimmed.strip_prefix(";@")?;
             let rest = rest.trim();
+            if rest == "noinline" || rest.starts_with("noinline ") {
+                return None;
+            }
             let after = trimmed.strip_prefix(";@target");
             if let Some(after) = after {
                 if after.is_empty() || after.starts_with(char::is_whitespace) {
@@ -576,6 +581,48 @@ fn scan_function_names(source: &str) -> Result<Vec<String>> {
                 .ok_or_else(|| dir_err(line, "malformed function header"))
         })
         .collect()
+}
+
+// --- Compiler no-inline marker scan ----------------------------------------
+
+fn scan_noinline_names(source: &str) -> Result<Vec<(usize, String)>> {
+    source
+        .lines()
+        .enumerate()
+        .filter_map(|(idx, raw)| {
+            let trimmed = raw.trim_start();
+            let rest = trimmed.strip_prefix(";@noinline")?;
+            if !rest.starts_with(char::is_whitespace) {
+                return None;
+            }
+            Some((idx + 1, rest.trim()))
+        })
+        .map(|(line, rest)| {
+            let (name, after) =
+                take_ident(rest).ok_or_else(|| dir_err(line, "expected function name after ;@noinline"))?;
+            if !after.trim().is_empty() {
+                return Err(dir_err(line, format!("trailing text after ;@noinline {name}")));
+            }
+            Ok((line, name.to_string()))
+        })
+        .collect()
+}
+
+fn resolve_noinline_flags(
+    noinline_names: &[(usize, String)],
+    local_function_names: &[String],
+) -> Result<Vec<bool>> {
+    let mut flags = vec![false; local_function_names.len()];
+    for (line, name) in noinline_names {
+        let Some(index) = local_function_names.iter().position(|n| n == name) else {
+            return Err(dir_err(*line, format!(";@noinline names unknown function: {name}")));
+        };
+        if flags[index] {
+            return Err(dir_err(*line, format!("duplicate ;@noinline for function: {name}")));
+        }
+        flags[index] = true;
+    }
+    Ok(flags)
 }
 
 // --- Name rewriting ---------------------------------------------------------
