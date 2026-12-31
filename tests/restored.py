@@ -1669,17 +1669,26 @@ def suite_borrow_rc() -> None:
     fault("borrow-rc-switch-root-mutant")
 
     switch_fallback_old = (
-        "                ((TSwitch scr cases ncases def)\n"
-        "                  (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0 ty borrows aliasMode)\n"
-        "                    (let cases2 (getField cRes 0)\n"
-        "                      (let changed (getField cRes 1)\n"
-        "                        (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
-        "                          (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
-        "                              t\n"
-        "                              (tSwitch scr cases2 ncases def2)))))))"
+        "                  (if (icmpEq (tagOf t) (tagTSwitch))\n"
+        "                      (let scr (tSwitchScr t)\n"
+        "                        (let cases (tSwitchCases t)\n"
+        "                          (let ncases (tSwitchN t)\n"
+        "                            (let def (tSwitchDef t)\n"
+        "                              (let cRes (makeOwnedAliasCases cases ncases 0 (listNew 4) 0\n"
+        "                                                              ty borrows aliasMode)\n"
+        "                                (let cases2 (getField cRes 0)\n"
+        "                                  (let changed (getField cRes 1)\n"
+        "                                    (let def2 (makeOwnedAliasArg def ty borrows aliasMode)\n"
+        "                                      (if (iand (icmpEq changed 0) (icmpEq def2 def))\n"
+        "                                          t\n"
+        "                                          (tSwitch scr cases2 ncases def2))))))))))\n"
+        "                      (wrapRcIncTerm t))"
     )
     switch_fallback_mutant = fault_compiler_edits(
-        [("lib/cmp/rc.talma", switch_fallback_old, "                ((TSwitch _ _ _ _) t)")],
+        [("lib/cmp/rc.talma", switch_fallback_old,
+          "                  (if (icmpEq (tagOf t) (tagTSwitch))\n"
+          "                      t\n"
+          "                      (wrapRcIncTerm t))")],
         "borrow-rc-switch-fallback-mutant",
     )
     try:
@@ -2919,22 +2928,24 @@ def suite_tvec() -> None:
             "lib/cmp/emit.talma",
             """(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64
   (if (iand (icmpEq m 3) (icmpEq idx 2))
-      (match body
-        ((TIf cond th el)
-          (if (icmpEq (k44IsLitZero th) 1)
-              (let _k44vkeep (if (icmpEq 1 1) el el)
-              (match el
-                ((TLet bnp bnl masked inner)
-                  (if (icmpNe (k44MaskedInfo masked) 0)
-                      (match inner
-                        ((TLet unp unl store tail)
-                          (iand (k44CondExact cond params)
-                                (k44StoreAddrExact store params)))
-                        (_ 0))
-                      0))
-                (_ 0)))
-              0))
-        (_ 0))
+      (if (icmpEq (tagOf body) (tagTIf))
+          (let cond (tIfCond body)
+            (let th (tIfTh body)
+              (let el (tIfEl body)
+                (if (icmpEq (k44IsLitZero th) 1)
+                    (if (icmpEq (tagOf el) (tagTLet))
+                        (let masked (tLetVal el)
+                          (if (icmpNe (k44MaskedInfo masked) 0)
+                              (let inner (tLetBody el)
+                                (if (icmpEq (tagOf inner) (tagTLet))
+                                    (let store (tLetVal inner)
+                                      (iand (k44CondExact cond params)
+                                            (k44StoreAddrExact store params)))
+                                    0))
+                              0))
+                        0)
+                    0))))
+          0)
       0))""",
             "(defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64 1)",
         )],

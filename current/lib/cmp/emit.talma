@@ -3638,19 +3638,27 @@
 ; self-tail-call argument list. The stored byte still flows through
 ; storeI8's ireduce.i8; no band is kept on the carried accumulator.
 (defn k44RewriteBody ((body i64) (c i64)) i64
-  (match body
-    ((TIf cond th el)
-      (let _k44keep (if (icmpEq 1 1) el el)
-      (match el
-        ((TLet bnp bnl masked inner)
-          (match inner
-            ((TLet unp unl store tail)
-              (tIf cond th
-                (tLet bnp bnl (tVar (addrOf k44AccName) 7)
-                  (tLet unp unl store (k44RewriteTail tail c)))))
-            (_ el)))
-        (_ el))))
-    (_ body)))
+  (if (icmpEq (tagOf body) (tagTIf))
+      (let cond (tIfCond body)
+        (let th (tIfTh body)
+          (let el (tIfEl body)
+            (if (icmpEq (tagOf el) (tagTLet))
+                (let bnp (tLetNp el)
+                  (let bnl (tLetNl el)
+                    (let masked (tLetVal el)
+                      (let inner (tLetBody el)
+                        (if (icmpEq (tagOf inner) (tagTLet))
+                            (let unp (tLetNp inner)
+                              (let unl (tLetNl inner)
+                                (let store (tLetVal inner)
+                                  (let tail (tLetBody inner)
+                                    (tIf cond th
+                                      (tLet bnp bnl (tVar (addrOf k44AccName) 7)
+                                        (tLet unp unl store
+                                          (k44RewriteTail tail c))))))))
+                            el)))))
+                el))))
+      body))
 
 (defn k44RewriteTail ((tail i64) (c i64)) i64
   (match tail
@@ -3737,22 +3745,24 @@
 
 (defn k44VecEligible ((body i64) (params i64) (m i64) (idx i64)) i64
   (if (iand (icmpEq m 3) (icmpEq idx 2))
-      (match body
-        ((TIf cond th el)
-          (if (icmpEq (k44IsLitZero th) 1)
-              (let _k44vkeep (if (icmpEq 1 1) el el)
-              (match el
-                ((TLet bnp bnl masked inner)
-                  (if (icmpNe (k44MaskedInfo masked) 0)
-                      (match inner
-                        ((TLet unp unl store tail)
-                          (iand (k44CondExact cond params)
-                                (k44StoreAddrExact store params)))
-                        (_ 0))
-                      0))
-                (_ 0)))
-              0))
-        (_ 0))
+      (if (icmpEq (tagOf body) (tagTIf))
+          (let cond (tIfCond body)
+            (let th (tIfTh body)
+              (let el (tIfEl body)
+                (if (icmpEq (k44IsLitZero th) 1)
+                    (if (icmpEq (tagOf el) (tagTLet))
+                        (let masked (tLetVal el)
+                          (if (icmpNe (k44MaskedInfo masked) 0)
+                              (let inner (tLetBody el)
+                                (if (icmpEq (tagOf inner) (tagTLet))
+                                    (let store (tLetVal inner)
+                                      (iand (k44CondExact cond params)
+                                            (k44StoreAddrExact store params)))
+                                    0))
+                              0))
+                        0)
+                    0))))
+          0)
       0))
 
 (defn k44WriteLaneList ((cw i64) (c i64) (baseOff i64) (i i64)) i64
@@ -5260,42 +5270,53 @@
                    (pnp i64) (pnl i64)
                    (atnp i64) (atnl i64)
                    (nnp i64) (nnl i64)) i64
-  (match restT
-    ((TLet rnp rnl callRev tailT)
-      (if (icmpEq (k49aNameNot4 rnp rnl pnp pnl atnp atnl nnp nnl
-                    enp enl) 1)
-          (let _k49rkeep (if (icmpEq 1 1) callRev callRev)
-          (match callRev
-            ((TCall r2np r2nl rargs rn)
-              (if (iand (icmpEq rn 3)
-                    (iand (icmpEq (k49aRevArgsOk rargs enp enl
-                                    pnp pnl atnp atnl) 1)
-                          (icmpEq (k49aCheckRev unit r2np r2nl) 1)))
-                  (k49dIsVarNamed tailT enp enl)
-                  0))
-            (_ 0)))
-          0))
-    (_ 0)))
+  (if (icmpEq (tagOf restT) (tagTLet))
+      (let rnp (tLetNp restT)
+        (let rnl (tLetNl restT)
+          (let callRev (tLetVal restT)
+            (let tailT (tLetBody restT)
+              (if (icmpEq (k49aNameNot4 rnp rnl pnp pnl atnp atnl nnp nnl
+                            enp enl) 1)
+                  (if (icmpEq (tagOf callRev) (tagTCall))
+                      (let r2np (tCallNp callRev)
+                        (let r2nl (tCallNl callRev)
+                          (let rargs (tCallArgs callRev)
+                            (let rn (tCallN callRev)
+                              (if (iand (icmpEq rn 3)
+                                    (iand (icmpEq (k49aRevArgsOk rargs enp enl
+                                                    pnp pnl atnp atnl) 1)
+                                          (icmpEq (k49aCheckRev unit r2np r2nl) 1)))
+                                  (k49dIsVarNamed tailT enp enl)
+                                  0)))))
+                      0)
+                  0)))))
+      0))
 
 (defn k49aElOk ((elT i64) (unit i64)
                  (pnp i64) (pnl i64)
                  (atnp i64) (atnl i64)
                  (nnp i64) (nnl i64)) i64
-  (match elT
-    ((TLet enp enl callDig restT)
-      (if (icmpEq (k49dNameNotParams enp enl pnp pnl atnp atnl nnp nnl) 1)
-          (let _k49ekeep (if (icmpEq 1 1) callDig callDig)
-          (match callDig
-            ((TCall cnp cnl cargs cn)
-              (if (iand (icmpEq cn 3)
-                    (iand (icmpEq (k49aDigArgsOk cargs nnp nnl
-                                    pnp pnl atnp atnl) 1)
-                          (icmpEq (k49aCheckDig unit cnp cnl) 1)))
-                  (k49aRestOk restT unit enp enl pnp pnl atnp atnl nnp nnl)
-                  0))
-            (_ 0)))
-          0))
-    (_ 0)))
+  (if (icmpEq (tagOf elT) (tagTLet))
+      (let enp (tLetNp elT)
+        (let enl (tLetNl elT)
+          (let callDig (tLetVal elT)
+            (let restT (tLetBody elT)
+              (if (icmpEq (k49dNameNotParams enp enl pnp pnl atnp atnl nnp nnl) 1)
+                  (if (icmpEq (tagOf callDig) (tagTCall))
+                      (let cnp (tCallNp callDig)
+                        (let cnl (tCallNl callDig)
+                          (let cargs (tCallArgs callDig)
+                            (let cn (tCallN callDig)
+                              (if (iand (icmpEq cn 3)
+                                    (iand (icmpEq (k49aDigArgsOk cargs nnp nnl
+                                                    pnp pnl atnp atnl) 1)
+                                          (icmpEq (k49aCheckDig unit cnp cnl) 1)))
+                                  (k49aRestOk restT unit enp enl pnp pnl atnp atnl
+                                              nnp nnl)
+                                  0)))))
+                      0)
+                  0)))))
+      0))
 
 (defn k49aAppNumInfo ((body i64) (params i64) (nparams i64)
                        (unit i64)) i64
