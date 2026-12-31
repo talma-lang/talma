@@ -5701,6 +5701,86 @@ def suite_ir_bounds() -> None:
         else:
             positive("ir-bounds-hoist-shadow")
 
+    # Positive: small checked accessors at or below the removed 64-node
+    # exclusion enter candidate consideration and inline into a caller loop.
+    sa_parent_clif, sa_parent_bin = compile_fixture(
+        "ir-bounds/small_accessor.talma", "ir-bounds-small-parent",
+        compiler=parent_compiler, lib=parent_lib, extra=extra,
+    )
+    sa_child_clif, sa_child_bin = compile_fixture(
+        "ir-bounds/small_accessor.talma", "ir-bounds-small-child", extra=extra,
+    )
+    assert sa_parent_bin is not None and sa_child_bin is not None
+    sa_parent_proc = run_command([str(sa_parent_bin)])
+    sa_child_proc = run_command([str(sa_child_bin)])
+    require(sa_parent_proc.returncode == 0 and sa_child_proc.returncode == 0
+            and sa_parent_proc.stdout == sa_child_proc.stdout == b"small-accessor ok\n",
+            f"ir-bounds-small-accessor: parent rc={sa_parent_proc.returncode} child rc={sa_child_proc.returncode} "
+            f"stdout={sa_child_proc.stdout!r}")
+    for target in ("probeSlot", "patchSlot"):
+        require(ir_bounds_call_count(sa_parent_clif, "walkSlots", target) == 1
+                and ir_bounds_call_count(sa_child_clif, "walkSlots", target) == 0,
+                f"ir-bounds-small-accessor: {target} not inlined "
+                f"(parent={ir_bounds_call_count(sa_parent_clif, 'walkSlots', target)} "
+                f"child={ir_bounds_call_count(sa_child_clif, 'walkSlots', target)})")
+        require(any(name.split("$$")[-1] == target for name in clif_function_blocks(sa_child_clif.read_text(encoding="utf-8"))),
+                f"ir-bounds-small-accessor: out-of-line definition {target} missing")
+    positive("ir-bounds-small-accessor-output")
+    positive("ir-bounds-small-accessor-inline")
+
+    for side, compiler, lib in (("parent", parent_compiler, parent_lib), ("child", COMPILER, None)):
+        st_clif, st_bin = compile_fixture(
+            "ir-bounds/small_accessor_trap.talma", f"ir-bounds-small-trap-{side}",
+            compiler=compiler, lib=lib, extra=extra,
+        )
+        assert st_bin is not None
+        proc = run_command([str(st_bin)])
+        require(proc.returncode == 136, f"ir-bounds-small-accessor-trap-{side}: rc={proc.returncode}")
+        if side == "child":
+            require(ir_bounds_call_count(st_clif, "runProbe", "probeSlot") == 0
+                    and ir_bounds_call_count(st_clif, "runProbe", "patchSlot") == 0,
+                    "ir-bounds-small-accessor-trap: checked accessor not inlined")
+            positive("ir-bounds-small-accessor-inline-trap")
+    positive("ir-bounds-small-accessor-trap")
+
+    sc_parent_clif, sc_parent_bin = compile_fixture(
+        "ir-bounds/small_accessor_canary.talma", "ir-bounds-small-canary-parent",
+        compiler=parent_compiler, lib=parent_lib, extra=extra,
+    )
+    sc_child_clif, sc_child_bin = compile_fixture(
+        "ir-bounds/small_accessor_canary.talma", "ir-bounds-small-canary-child", extra=extra,
+    )
+    assert sc_parent_bin is not None and sc_child_bin is not None
+    sc_parent = run_command([str(sc_parent_bin)])
+    sc_child = run_command([str(sc_child_bin)])
+    require(sc_parent.returncode == 0 and sc_child.returncode == 0
+            and sc_parent.stdout == sc_child.stdout == b"small-canary ok\n",
+            f"ir-bounds-small-accessor-canary: parent rc={sc_parent.returncode} child rc={sc_child.returncode}")
+    require(ir_bounds_call_count(sc_child_clif, "runCanary", "probeSlot") == 0
+            and ir_bounds_call_count(sc_child_clif, "runCanary", "pokeSlot") == 0,
+            "ir-bounds-small-accessor-canary: checked accessor not inlined")
+    positive("ir-bounds-small-accessor-canary")
+
+    for side, compiler, lib in (("parent", parent_compiler, parent_lib), ("child", COMPILER, None)):
+        ss_clif, ss_bin = compile_fixture(
+            "ir-bounds/small_accessor_store.talma", f"ir-bounds-small-store-{side}",
+            compiler=compiler, lib=lib, extra=extra,
+        )
+        assert ss_bin is not None
+        path = SCRATCH / f"ir-bounds-small-store-{side}.bin"
+        if path.exists():
+            path.unlink()
+        proc = run_command([str(ss_bin), str(path)])
+        require(proc.returncode == 136, f"ir-bounds-small-accessor-store-{side}: rc={proc.returncode}")
+        data = path.read_bytes() if path.is_file() else b""
+        require(len(data) >= 8 and int.from_bytes(data[:8], "little") == 4660,
+                f"ir-bounds-small-accessor-store-{side}: store-before-trap value missing")
+        if side == "child":
+            require(ir_bounds_call_count(ss_clif, "runStore", "patchSlot") == 0,
+                    "ir-bounds-small-accessor-store: checked accessor not inlined")
+            positive("ir-bounds-small-accessor-inline-store")
+    positive("ir-bounds-small-accessor-store")
+
     # Fire-on-fault: remove a required guard without proof.
     proof_mutant = fault_compiler_edits([
         ("lib/cmp/bounds.talma", "(irbFactsHave factsAfter factIdx factLen)", "1"),
@@ -5783,6 +5863,49 @@ def suite_ir_bounds() -> None:
     require(rejected, "ir-bounds-fault-shadow: mutant was accepted")
     fault("ir-bounds-fault-shadow")
     print(f"restored ir-bounds-fault-shadow: rejected ({detail})")
+
+    # Fire-on-fault: restore a 64-node exclusion and verify the small
+    # accessor is no longer inlined into the caller loop.
+    exclusion_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", "(if (icmpGt size (irbMaxCalleeNodes))",
+         "(if (ior (icmpGt size (irbMaxCalleeNodes)) (icmpLe size 64))"),
+    ], "ir-bounds-fault-small-exclusion")
+    mutant_clif, mutant_bin = compile_fixture(
+        "ir-bounds/small_accessor.talma", "ir-bounds-fault-small-exclusion-run",
+        compiler=exclusion_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    count = ir_bounds_call_count(mutant_clif, "walkSlots", "probeSlot")
+    rejected = proc.returncode == 0 and proc.stdout == b"small-accessor ok\n" and count != 0
+    detail = f"rc={proc.returncode} probeSlot_calls={count}"
+    require(rejected, "ir-bounds-fault-small-exclusion: mutant was accepted")
+    fault("ir-bounds-fault-small-exclusion")
+    print(f"restored ir-bounds-fault-small-exclusion: rejected ({detail})")
+
+    # Fire-on-fault: swap the lifted small-accessor guard success and trap
+    # arms; the mutant compiles, links, and runs then exits 136 on the
+    # in-bounds positive fixture.
+    guard_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "            (if (icmpEq trapTh 1)\n"
+         "                (tIf (tIfCond v) (tIfTh v) (tLet np nl (tIfEl v) b))\n"
+         "                (tIf (tIfCond v) (tLet np nl (tIfTh v) b) (tIfEl v))))",
+         "            (if (icmpEq trapTh 1)\n"
+         "                (tIf (tIfCond v) (tLet np nl (tIfEl v) b) (tIfTh v))\n"
+         "                (tIf (tIfCond v) (tIfEl v) (tLet np nl (tIfTh v) b))))"),
+    ], "ir-bounds-fault-small-guard")
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/small_accessor.talma", "ir-bounds-fault-small-guard-run",
+        compiler=guard_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    rejected = proc.returncode != 0 or proc.stdout != b"small-accessor ok\n"
+    detail = f"rc={proc.returncode} stdout={proc.stdout!r}"
+    require(rejected, "ir-bounds-fault-small-guard: mutant was accepted")
+    fault("ir-bounds-fault-small-guard")
+    print(f"restored ir-bounds-fault-small-guard: rejected ({detail})")
 
 
 SUITES = (

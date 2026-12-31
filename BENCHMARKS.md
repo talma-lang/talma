@@ -9,25 +9,25 @@ runs replace their marked section here and preserve the other section.
 
 ## Summary
 
-Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`). Self-compile median wall time 0.255255 s (min 0.252393 s, max 0.318746 s, population variance 5.962e-04), peak RSS 180528 KiB, interposer malloc/free/live/requested bytes 4008774/44879/3963895/144752040. Scaling medians: single-file single M=250=0.004800 s, single M=500=0.009528 s, single M=1000=0.018732 s; modules modules K=10 per=25=0.004877 s, modules K=20 per=25=0.008799 s, modules K=40 per=25=0.018427 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session measurements with one warm-up and N=9 timed trials; every timed measurement reports its trials, minimum, median, maximum, and population variance. When `--parent-seed` is supplied, the hard compiler gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures compare parent and child guest `Ir` at one normalized compiler pathname and require `delta * 1000 <= parent` (+0.10% per-row allowance). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost with no absolute rejection for added compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the compiler object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added.
+Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores) with the compiler built from `current/frozen.clif` (2243609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`) compiling `current/src/compiler.talma` with `-I current/lib` (source sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`). Self-compile median wall time 0.259838 s (min 0.256699 s, max 0.265570 s, population variance 6.037e-06), peak RSS 184756 KiB, interposer malloc/free/live/requested bytes 4063199/45278/4017921/146465704. Scaling medians: single-file single M=250=0.004696 s, single M=500=0.009333 s, single M=1000=0.018297 s; modules modules K=10 per=25=0.004855 s, modules K=20 per=25=0.008856 s, modules K=40 per=25=0.018319 s. Self-compile CLIF equals the seed byte-for-byte and every fixture emits byte-identical CLIF across two compiles. These are single-host single-session measurements with one warm-up and N=9 timed trials; every timed measurement reports its trials, minimum, median, maximum, and population variance. When `--parent-seed` is supplied, the hard compiler gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures compare parent and child guest `Ir` at one normalized compiler pathname and require `delta * 1000 <= parent` (+0.10% per-row allowance). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost with no absolute rejection for added compiler code; no normalized compile-rate gate is applied. Compiler `.text` is the compiler object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added.
 
 | metric | value |
 |---|---|
-| self-compile median wall time (s) | 0.255255 |
-| self-compile peak RSS (KiB) | 180528 |
-| self-compile malloc count | 4008774 |
-| self-compile free count | 44879 |
-| self-compile live count | 3963895 |
-| self-compile requested bytes | 144752040 |
-| single M=250 median (s) | 0.004800 |
-| single M=500 median (s) | 0.009528 |
-| single M=1000 median (s) | 0.018732 |
-| modules K=10 per=25 median (s) | 0.004877 |
-| modules K=20 per=25 median (s) | 0.008799 |
-| modules K=40 per=25 median (s) | 0.018427 |
-| seed | `current/frozen.clif` (2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) |
+| self-compile median wall time (s) | 0.259838 |
+| self-compile peak RSS (KiB) | 184756 |
+| self-compile malloc count | 4063199 |
+| self-compile free count | 45278 |
+| self-compile live count | 4017921 |
+| self-compile requested bytes | 146465704 |
+| single M=250 median (s) | 0.004696 |
+| single M=500 median (s) | 0.009333 |
+| single M=1000 median (s) | 0.018297 |
+| modules K=10 per=25 median (s) | 0.004855 |
+| modules K=20 per=25 median (s) | 0.008856 |
+| modules K=40 per=25 median (s) | 0.018319 |
+| seed | `current/frozen.clif` (2243609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`) |
 | source | `current/src/compiler.talma` (sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb`) |
-| record | `/tmp/talma-ir-bounds-compiler2.md` |
+| record | `/tmp/talma-waist-checked-compiler.md` |
 | performance claim | no performance claim beyond these measured conditions |
 
 ## Conditions
@@ -44,8 +44,8 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | assembler | `assembler/target/release/talma_assembler` |
 | parent assembler | `assembler/target/release/talma_assembler` |
 | seed path | `current/frozen.clif` |
-| seed size | 2213833 bytes |
-| seed sha256 | `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688` |
+| seed size | 2243609 bytes |
+| seed sha256 | `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68` |
 | source path | `current/src/compiler.talma` |
 | source sha256 | `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb` |
 | lib path | `current/lib` |
@@ -54,30 +54,30 @@ Measured on `hakim-linux` (`Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Cor
 | warm-up | 1 |
 | timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling |
 | quiet check | machine quiet at start (no process above 5% CPU) |
-| host loadavg | 0.35 0.38 0.66 1/2010 1088 |
+| host loadavg | 0.61 0.82 1.11 2/2039 2486 |
 | cpu frequency | 624.194 MHz |
-| empty-process floor | 0.000897 s (empty C process, best of 9) |
+| empty-process floor | 0.000581 s (empty C process, best of 9) |
 | peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |
 | allocation instrument | `LD_PRELOAD` malloc/free interposer recording malloc, free, live, and requested bytes |
-| parent seed | `/tmp/talma-ir-bounds-parent/current/frozen.clif` |
-| parent source | /tmp/talma-ir-bounds-parent/current/src/compiler.talma |
-| parent lib | /tmp/talma-ir-bounds-parent/current/lib |
+| parent seed | `/tmp/talma-waist-checked-parent/current/frozen.clif` |
+| parent source | /tmp/talma-waist-checked-parent/current/src/compiler.talma |
+| parent lib | /tmp/talma-waist-checked-parent/current/lib |
 | controlled input | compile `current/src/compiler.talma` with `-I current/lib` using both parent and child compilers; fixed scaling fixtures use the same fixture path and `-I current/lib` for both compilers |
 | compiler .text instrument | `size -A` on the compiler object `.text` section |
-| engine gate instrument | Callgrind guest Ir on one normalized compiler copy at `/tmp/talma-compiler-bench-gs1q8qje/engine/compiler`; parent and child copied one at a time to the same pathname with identical source, include-root, and fixture path strings; `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <compiler>` with RLIMIT_AS=32000000000 and a 120 s wall cap, no CPU cap; total from `callgrind_annotate --threshold=100` PROGRAM TOTALS; Callgrind stdout compared byte-for-byte with native output |
+| engine gate instrument | Callgrind guest Ir on one normalized compiler copy at `/tmp/talma-compiler-bench-zg3q69b9/engine/compiler`; parent and child copied one at a time to the same pathname with identical source, include-root, and fixture path strings; `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet <compiler>` with RLIMIT_AS=32000000000 and a 120 s wall cap, no CPU cap; total from `callgrind_annotate --threshold=100` PROGRAM TOTALS; Callgrind stdout compared byte-for-byte with native output |
 | engine allowance (percent) | 0.10 |
 
 ## Engine instruction counts
 
 | measurement | parent total Ir | child total Ir | delta Ir | relative | parent output sha256 | child output sha256 |
 |---|---:|---:|---:|---:|---|---|
-| controlled-input self-compile | 3919950472 | 3920290909 | 340437 | +0.0087% | `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688` | `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688` |
-| single M=250 | 69077739 | 69107746 | 30007 | +0.0434% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
-| single M=500 | 142838415 | 142896172 | 57757 | +0.0404% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
-| single M=1000 | 303487616 | 303600873 | 113257 | +0.0373% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
-| modules K=10 per=25 | 61965145 | 61995152 | 30007 | +0.0484% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
-| modules K=20 per=25 | 130815796 | 130873553 | 57757 | +0.0442% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
-| modules K=40 per=25 | 278730549 | 278843806 | 113257 | +0.0406% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
+| controlled-input self-compile | 3985839919 | 3985839919 | 0 | +0.0000% | `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68` | `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68` |
+| single M=250 | 69107746 | 69107746 | 0 | +0.0000% | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` |
+| single M=500 | 142896172 | 142896172 | 0 | +0.0000% | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` |
+| single M=1000 | 303600873 | 303600873 | 0 | +0.0000% | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` |
+| modules K=10 per=25 | 61995152 | 61995152 | 0 | +0.0000% | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` |
+| modules K=20 per=25 | 130873553 | 130873553 | 0 | +0.0000% | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` |
+| modules K=40 per=25 | 278843806 | 278843806 | 0 | +0.0000% | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` |
 
 ## Self-compile
 
@@ -85,19 +85,19 @@ Command: `<compiler> -I current/lib current/src/compiler.talma`; output captured
 
 | workload | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | seed equality |
 |---|---:|---:|---:|---:|---:|---|---|
-| self-compile | 0.252393 | 0.255255 | 0.318746 | 5.962e-04 | 2213833 | `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688` | equal (`cmp` exit 0) |
+| self-compile | 0.256699 | 0.259838 | 0.265570 | 6.037e-06 | 2243609 | `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68` | equal (`cmp` exit 0) |
 
-Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 180528 KiB for `self-compile`.
+Peak RSS pass (`os.fork`/`os.wait4`, `ru_maxrss`): 184756 KiB for `self-compile`.
 
-Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): `malloc=4008774 free=44879 live=3963895 requested_bytes=144752040`.
+Allocation counts (`LD_PRELOAD` malloc/free interposer, one pass): `malloc=4063199 free=45278 live=4017921 requested_bytes=146465704`.
 
 | metric | value |
 |---|---:|
-| peak RSS (KiB) | 180528 |
-| malloc count | 4008774 |
-| free count | 44879 |
-| live count | 3963895 |
-| requested bytes | 144752040 |
+| peak RSS (KiB) | 184756 |
+| malloc count | 4063199 |
+| free count | 45278 |
+| live count | 4017921 |
+| requested bytes | 146465704 |
 
 ## Scaling: single-file
 
@@ -105,11 +105,11 @@ Fixture shape: 250, 500, and 1000 chained definitions in one root file; each fix
 
 | fixture | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---|---:|
-| single M=250 | 250 | 0.004664 | 0.004800 | 0.005119 | 1.988e-08 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
-| single M=500 | 500 | 0.009159 | 0.009528 | 0.010010 | 5.712e-08 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 1.99x |
-| single M=1000 | 1000 | 0.018272 | 0.018732 | 0.019497 | 1.229e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 1.97x |
+| single M=250 | 250 | 0.004619 | 0.004696 | 0.004905 | 8.515e-09 | 55319 | `404224f0c6356efb269f3a7a8218311218bff235ab6363bdd814bce4f5a7a207` | base |
+| single M=500 | 500 | 0.009002 | 0.009333 | 0.009456 | 2.712e-08 | 106569 | `1939e264f8b4f702ec61af8a9585b7aed89c76a4d009a7ee7558b3655b48f66a` | 1.99x |
+| single M=1000 | 1000 | 0.017620 | 0.018297 | 0.019039 | 1.684e-07 | 211069 | `0197f8bafec1999abc4e205209ca3b6f9fae86695b086bd600e052c27afd9900` | 1.96x |
 
-Step median ratios: single M=250->single M=500: 1.99x; single M=500->single M=1000: 1.97x.
+Step median ratios: single M=250->single M=500: 1.99x; single M=500->single M=1000: 1.96x.
 
 ## Scaling: modules
 
@@ -117,16 +117,16 @@ Fixture shape: K=10, 20, and 40 modules of per=25 definitions each (total 250, 5
 
 | fixture | modules | per module | total definitions | min (s) | median (s) | max (s) | variance (s^2) | clif bytes | clif sha256 | step median ratio |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| modules K=10 per=25 | 10 | 25 | 250 | 0.004593 | 0.004877 | 0.005321 | 3.517e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
-| modules K=20 per=25 | 20 | 25 | 500 | 0.008701 | 0.008799 | 0.009375 | 5.930e-08 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 1.80x |
-| modules K=40 per=25 | 40 | 25 | 1000 | 0.017973 | 0.018427 | 0.019024 | 1.312e-07 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.09x |
+| modules K=10 per=25 | 10 | 25 | 250 | 0.004777 | 0.004855 | 0.005240 | 3.301e-08 | 51892 | `d35de8abda35874edb033eff3443fbcc17bc5f13bd9aa8a48c4c570a4f223672` | base |
+| modules K=20 per=25 | 20 | 25 | 500 | 0.008546 | 0.008856 | 0.009414 | 7.754e-08 | 100612 | `c21d4e18db213f2ec5cf4cbfc94697c030dab40fa7853e5f5f5e62a80894bcba` | 1.82x |
+| modules K=40 per=25 | 40 | 25 | 1000 | 0.017813 | 0.018319 | 0.018829 | 1.016e-07 | 198105 | `9aa6f822eba1a2c250abfd3c23d345a1142c4f902a23285411196f41b9fd98a7` | 2.07x |
 
-Step median ratios: modules K=10 per=25->modules K=20 per=25: 1.80x; modules K=20 per=25->modules K=40 per=25: 2.09x.
+Step median ratios: modules K=10 per=25->modules K=20 per=25: 1.82x; modules K=20 per=25->modules K=40 per=25: 2.07x.
 
 ## Output equality
 
-Self-compile: emitted CLIF from the compiler built from `current/frozen.clif` equals `current/frozen.clif` byte-for-byte (`cmp` exit 0; 2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`).
-Controlled-input self-compile: parent compiler built from `/tmp/talma-ir-bounds-parent/current/frozen.clif` compiling `current/src/compiler.talma` with `-I current/lib` also emits CLIF equal to `current/frozen.clif` byte-for-byte (`cmp` exit 0).
+Self-compile: emitted CLIF from the compiler built from `current/frozen.clif` equals `current/frozen.clif` byte-for-byte (`cmp` exit 0; 2243609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`).
+Controlled-input self-compile: parent compiler built from `/tmp/talma-waist-checked-parent/current/frozen.clif` compiling `current/src/compiler.talma` with `-I current/lib` also emits CLIF equal to `current/frozen.clif` byte-for-byte (`cmp` exit 0).
 Scaling: each of the six generated fixtures was compiled twice by each compiler before timing and the two CLIF outputs are byte-identical per compiler (`cmp` exit 0).
 The equality checks verify determinism and self-reproduction only; they do not verify runtime correctness of emitted code.
 
@@ -136,46 +136,46 @@ Each row lists the 9 timed process-lifecycle trials after one warm-up, followed 
 
 | measurement | side | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---|---|---|---:|---:|---:|---:|
-| empty-process floor | control | 0.000940, 0.000925, 0.000919, 0.000927, 0.000908, 0.000910, 0.000952, 0.000908, 0.000897 | 0.000897 | 0.000919 | 0.000952 | 2.680e-10 |
-| self-compile | child | 0.252580, 0.318746, 0.269641, 0.307554, 0.255255, 0.252470, 0.256293, 0.252393, 0.253648 | 0.252393 | 0.255255 | 0.318746 | 5.962e-04 |
-| self-compile | parent | 0.223585, 0.219369, 0.223489, 0.233671, 0.225010, 0.224180, 0.220998, 0.227601, 0.267670 | 0.219369 | 0.224180 | 0.267670 | 1.969e-04 |
-| controlled-input self-compile | child | 0.252580, 0.318746, 0.269641, 0.307554, 0.255255, 0.252470, 0.256293, 0.252393, 0.253648 | 0.252393 | 0.255255 | 0.318746 | 5.962e-04 |
-| controlled-input self-compile | parent | 0.259632, 0.256915, 0.253718, 0.299716, 0.268310, 0.304843, 0.275246, 0.256188, 0.279449 | 0.253718 | 0.268310 | 0.304843 | 3.208e-04 |
-| single M=250 | child | 0.005119, 0.004748, 0.004945, 0.004800, 0.004664, 0.004833, 0.004681, 0.004697, 0.004917 | 0.004664 | 0.004800 | 0.005119 | 1.988e-08 |
-| single M=250 | parent | 0.005203, 0.005626, 0.005322, 0.005120, 0.005418, 0.005344, 0.004927, 0.005477, 0.005409 | 0.004927 | 0.005344 | 0.005626 | 3.827e-08 |
-| single M=500 | child | 0.009665, 0.009159, 0.009384, 0.010010, 0.009481, 0.009598, 0.009804, 0.009358, 0.009528 | 0.009159 | 0.009528 | 0.010010 | 5.712e-08 |
-| single M=500 | parent | 0.009091, 0.009517, 0.009710, 0.009504, 0.009380, 0.008994, 0.009506, 0.009432, 0.009180 | 0.008994 | 0.009432 | 0.009710 | 4.810e-08 |
-| single M=1000 | child | 0.019497, 0.018805, 0.018993, 0.018732, 0.018617, 0.018272, 0.018300, 0.018540, 0.018740 | 0.018272 | 0.018732 | 0.019497 | 1.229e-07 |
-| single M=1000 | parent | 0.018470, 0.018614, 0.018731, 0.018350, 0.018823, 0.018825, 0.019450, 0.019691, 0.019205 | 0.018350 | 0.018823 | 0.019691 | 1.811e-07 |
-| modules K=10 per=25 | child | 0.004877, 0.004841, 0.005321, 0.004976, 0.004946, 0.004593, 0.004826, 0.004810, 0.005047 | 0.004593 | 0.004877 | 0.005321 | 3.517e-08 |
-| modules K=10 per=25 | parent | 0.004802, 0.004788, 0.005372, 0.005111, 0.004870, 0.004968, 0.004818, 0.004796, 0.004960 | 0.004788 | 0.004870 | 0.005372 | 3.329e-08 |
-| modules K=20 per=25 | child | 0.008888, 0.008769, 0.008701, 0.009375, 0.008792, 0.008789, 0.008799, 0.008866, 0.009372 | 0.008701 | 0.008799 | 0.009375 | 5.930e-08 |
-| modules K=20 per=25 | parent | 0.009051, 0.009477, 0.009009, 0.008734, 0.009116, 0.009604, 0.009042, 0.009142, 0.009270 | 0.008734 | 0.009116 | 0.009604 | 6.023e-08 |
-| modules K=40 per=25 | child | 0.018427, 0.017973, 0.017984, 0.017986, 0.018587, 0.018529, 0.018187, 0.018810, 0.019024 | 0.017973 | 0.018427 | 0.019024 | 1.312e-07 |
-| modules K=40 per=25 | parent | 0.017621, 0.017372, 0.018221, 0.018269, 0.019406, 0.017489, 0.017548, 0.018320, 0.018737 | 0.017372 | 0.018221 | 0.019406 | 4.044e-07 |
+| empty-process floor | control | 0.000656, 0.000772, 0.000611, 0.000761, 0.000604, 0.000586, 0.000769, 0.000581, 0.000586 | 0.000581 | 0.000611 | 0.000772 | 6.372e-09 |
+| self-compile | child | 0.265570, 0.260208, 0.259427, 0.259838, 0.259933, 0.260107, 0.257661, 0.256699, 0.257212 | 0.256699 | 0.259838 | 0.265570 | 6.037e-06 |
+| self-compile | parent | 0.270762, 0.268308, 0.264001, 0.257848, 0.256560, 0.276542, 0.259516, 0.254194, 0.259454 | 0.254194 | 0.259516 | 0.276542 | 4.923e-05 |
+| controlled-input self-compile | child | 0.265570, 0.260208, 0.259427, 0.259838, 0.259933, 0.260107, 0.257661, 0.256699, 0.257212 | 0.256699 | 0.259838 | 0.265570 | 6.037e-06 |
+| controlled-input self-compile | parent | 0.275079, 0.271575, 0.268078, 0.262499, 0.276317, 0.269149, 0.263230, 0.264681, 0.266336 | 0.262499 | 0.268078 | 0.276317 | 2.194e-05 |
+| single M=250 | child | 0.004619, 0.004696, 0.004690, 0.004876, 0.004669, 0.004905, 0.004761, 0.004659, 0.004727 | 0.004619 | 0.004696 | 0.004905 | 8.515e-09 |
+| single M=250 | parent | 0.004625, 0.004551, 0.005134, 0.005037, 0.004985, 0.004970, 0.005401, 0.004864, 0.005012 | 0.004551 | 0.004985 | 0.005401 | 5.805e-08 |
+| single M=500 | child | 0.009197, 0.009208, 0.009015, 0.009414, 0.009456, 0.009422, 0.009002, 0.009333, 0.009395 | 0.009002 | 0.009333 | 0.009456 | 2.712e-08 |
+| single M=500 | parent | 0.009312, 0.009487, 0.009683, 0.009424, 0.010399, 0.009183, 0.008883, 0.009034, 0.009524 | 0.008883 | 0.009424 | 0.010399 | 1.717e-07 |
+| single M=1000 | child | 0.019039, 0.018122, 0.018403, 0.018049, 0.018859, 0.018057, 0.018492, 0.018297, 0.017620 | 0.017620 | 0.018297 | 0.019039 | 1.684e-07 |
+| single M=1000 | parent | 0.017617, 0.018076, 0.017965, 0.019205, 0.017245, 0.017881, 0.018105, 0.018127, 0.018207 | 0.017245 | 0.018076 | 0.019205 | 2.488e-07 |
+| modules K=10 per=25 | child | 0.004855, 0.004834, 0.004798, 0.005209, 0.004905, 0.005152, 0.004777, 0.005240, 0.004784 | 0.004777 | 0.004855 | 0.005240 | 3.301e-08 |
+| modules K=10 per=25 | parent | 0.005085, 0.005007, 0.005172, 0.004787, 0.004825, 0.004805, 0.004817, 0.004807, 0.004817 | 0.004787 | 0.004817 | 0.005172 | 1.883e-08 |
+| modules K=20 per=25 | child | 0.008546, 0.009414, 0.009213, 0.008813, 0.008850, 0.009054, 0.009397, 0.008856, 0.008809 | 0.008546 | 0.008856 | 0.009414 | 7.754e-08 |
+| modules K=20 per=25 | parent | 0.009627, 0.008970, 0.008802, 0.009136, 0.009078, 0.008852, 0.008791, 0.009531, 0.009267 | 0.008791 | 0.009078 | 0.009627 | 8.369e-08 |
+| modules K=40 per=25 | child | 0.018585, 0.017888, 0.018829, 0.017813, 0.018235, 0.018583, 0.018319, 0.018385, 0.018066 | 0.017813 | 0.018319 | 0.018829 | 1.016e-07 |
+| modules K=40 per=25 | parent | 0.017892, 0.018237, 0.018604, 0.018501, 0.017735, 0.017978, 0.018029, 0.017665, 0.018488 | 0.017665 | 0.018029 | 0.018604 | 1.071e-07 |
 
 ## Parent-versus-child delta
 
-Parent seed `/tmp/talma-ir-bounds-parent/current/frozen.clif` (1951735 bytes, sha256 `a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836`), parent source `/tmp/talma-ir-bounds-parent/current/src/compiler.talma`, parent lib `/tmp/talma-ir-bounds-parent/current/lib`, and parent assembler `assembler/target/release/talma_assembler` were used for the parent compiler; child source `current/src/compiler.talma`, child lib `current/lib`, and child assembler `assembler/target/release/talma_assembler` were used for the child. Both were measured on the same host and session with one warm-up and N=9. Delta is child minus parent; relative is delta divided by parent times 100%. The hard gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures record parent total `Ir`, child total `Ir`, absolute delta, and relative percent using one normalized compiler pathname and identical input path strings, with a +0.10% per-row allowance (`delta * 1000 <= parent`). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost; no absolute rejection is applied for added compiler code and no normalized compile-rate gate is applied. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added. Compiler `.text` is the object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root.
+Parent seed `/tmp/talma-waist-checked-parent/current/frozen.clif` (2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`), parent source `/tmp/talma-waist-checked-parent/current/src/compiler.talma`, parent lib `/tmp/talma-waist-checked-parent/current/lib`, and parent assembler `assembler/target/release/talma_assembler` were used for the parent compiler; child source `current/src/compiler.talma`, child lib `current/lib`, and child assembler `assembler/target/release/talma_assembler` were used for the child. Both were measured on the same host and session with one warm-up and N=9. Delta is child minus parent; relative is delta divided by parent times 100%. The hard gate is the deterministic Callgrind `Ir` allowance on the seven rows of `## Engine instruction counts`: controlled-input self-compile and the six fixed scaling fixtures record parent total `Ir`, child total `Ir`, absolute delta, and relative percent using one normalized compiler pathname and identical input path strings, with a +0.10% per-row allowance (`delta * 1000 <= parent`). Wall medians, own-source self-compile median wall time, compiler `.text` bytes, own-source compiler source bytes, own-source CLIF bytes, and peak RSS are recorded as cost; no absolute rejection is applied for added compiler code and no normalized compile-rate gate is applied. Workload immediate-parent ordering is unchanged. No timing threshold or CI timing assertion is added. Compiler `.text` is the object `.text` section size from `size -A` and excludes data, loader, and runtime. Own-source compiler source bytes count the selected root source file plus all `.talma` files recursively under the selected include root.
 
 | metric | parent | child | delta (child-parent) | relative |
 |---|---:|---:|---:|---:|
-| self-compile median wall time (s) | 0.224180 | 0.255255 | 0.031075 | +13.86% |
-| controlled-input self-compile median wall time (s) | 0.268310 | 0.255255 | -0.013055 | -4.87% |
-| self-compile peak RSS (KiB) | 160628 | 180528 | 19900 | +12.39% |
-| own-source compiler source bytes | 946927 | 1037934 | 91007 | +9.61% |
-| own-source CLIF bytes | 1951735 | 2213833 | 262098 | +13.43% |
-| compiler .text bytes | 414631 | 473639 | 59008 | +14.23% |
-| self-compile malloc | 3573730 | 4008774 | 435044 | +12.17% |
-| self-compile free | 41492 | 44879 | 3387 | +8.16% |
-| self-compile live | 3532238 | 3963895 | 431657 | +12.22% |
-| self-compile requested_bytes | 126144328 | 144752040 | 18607712 | +14.75% |
-| single M=250 median (s) | 0.005344 | 0.004800 | -0.000544 | -10.18% |
-| single M=500 median (s) | 0.009432 | 0.009528 | 0.000096 | +1.02% |
-| single M=1000 median (s) | 0.018823 | 0.018732 | -0.000091 | -0.48% |
-| modules K=10 per=25 median (s) | 0.004870 | 0.004877 | 0.000007 | +0.14% |
-| modules K=20 per=25 median (s) | 0.009116 | 0.008799 | -0.000317 | -3.48% |
-| modules K=40 per=25 median (s) | 0.018221 | 0.018427 | 0.000206 | +1.13% |
+| self-compile median wall time (s) | 0.259516 | 0.259838 | 0.000322 | +0.12% |
+| controlled-input self-compile median wall time (s) | 0.268078 | 0.259838 | -0.008240 | -3.07% |
+| self-compile peak RSS (KiB) | 181360 | 184756 | 3396 | +1.87% |
+| own-source compiler source bytes | 1037934 | 1050818 | 12884 | +1.24% |
+| own-source CLIF bytes | 2213833 | 2243609 | 29776 | +1.34% |
+| compiler .text bytes | 473639 | 480911 | 7272 | +1.54% |
+| self-compile malloc | 4008772 | 4063199 | 54427 | +1.36% |
+| self-compile free | 44877 | 45278 | 401 | +0.89% |
+| self-compile live | 3963895 | 4017921 | 54026 | +1.36% |
+| self-compile requested_bytes | 144751784 | 146465704 | 1713920 | +1.18% |
+| single M=250 median (s) | 0.004985 | 0.004696 | -0.000289 | -5.80% |
+| single M=500 median (s) | 0.009424 | 0.009333 | -0.000091 | -0.97% |
+| single M=1000 median (s) | 0.018076 | 0.018297 | 0.000221 | +1.22% |
+| modules K=10 per=25 median (s) | 0.004817 | 0.004855 | 0.000038 | +0.79% |
+| modules K=20 per=25 median (s) | 0.009078 | 0.008856 | -0.000222 | -2.45% |
+| modules K=40 per=25 median (s) | 0.018029 | 0.018319 | 0.000290 | +1.61% |
 
 ## Instrument limits
 
@@ -199,11 +199,11 @@ Single-host, single-session measurements with one warm-up and N=9 timed runs per
 
 | workload | largest size | Talma med (s) | C-O0 med (s) | C-O2 gcc med (s) | C-O2 clang med (s) | Rust med (s) | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust | output equality |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| literal_search | 256000000 (buffer bytes) | 0.097213 | 0.230036 | 0.091749 | 0.066026 | 0.069670 | 0.42x | 1.06x | 1.47x | 1.40x | byte-equal (`cmp` exit 0) |
-| dir_walk | 16384 (generated files) | 0.010258 | 0.009683 | 0.009852 | 0.009897 | 0.011823 | 1.06x | 1.04x | 1.04x | 0.87x | byte-equal (`cmp` exit 0) |
-| json_filter | 1600000 (JSON records) | 0.050948 | 0.242945 | 0.070877 | 0.044957 | 0.044387 | 0.21x | 0.72x | 1.13x | 1.15x | byte-equal (`cmp` exit 0) |
-| expr_interp | 8000000 (8-instruction groups) | 0.080409 | 0.167076 | 0.090697 | 0.090365 | 0.091205 | 0.48x | 0.89x | 0.89x | 0.88x | byte-equal (`cmp` exit 0) |
-| sort_map | 3200000 (i64 elements) | 0.180088 | 0.405678 | 0.258009 | 0.242816 | 0.164641 | 0.44x | 0.70x | 0.74x | 1.09x | byte-equal (`cmp` exit 0) |
+| literal_search | 256000000 (buffer bytes) | 0.096608 | 0.223160 | 0.091507 | 0.066221 | 0.069682 | 0.43x | 1.06x | 1.46x | 1.39x | byte-equal (`cmp` exit 0) |
+| dir_walk | 16384 (generated files) | 0.010155 | 0.009876 | 0.009919 | 0.010035 | 0.011822 | 1.03x | 1.02x | 1.01x | 0.86x | byte-equal (`cmp` exit 0) |
+| json_filter | 1600000 (JSON records) | 0.051273 | 0.243017 | 0.070998 | 0.045159 | 0.043702 | 0.21x | 0.72x | 1.14x | 1.17x | byte-equal (`cmp` exit 0) |
+| expr_interp | 8000000 (8-instruction groups) | 0.081431 | 0.167212 | 0.091846 | 0.091326 | 0.091581 | 0.49x | 0.89x | 0.89x | 0.89x | byte-equal (`cmp` exit 0) |
+| sort_map | 3200000 (i64 elements) | 0.242130 | 0.459372 | 0.269999 | 0.255372 | 0.181050 | 0.53x | 0.90x | 0.95x | 1.34x | byte-equal (`cmp` exit 0) |
 
 ## Conditions
 
@@ -218,7 +218,7 @@ Single-host, single-session measurements with one warm-up and N=9 timed runs per
 | clang | clang version 22.1.8 (Solus 22.1.8-141) |
 | rustc | rustc 1.99.1 (58cf8f9c3 2026-10-13) |
 | python | 3.14.11 |
-| seed | `current/frozen.clif` (2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) |
+| seed | `current/frozen.clif` (2243609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`) |
 | assembler | `assembler/target/release/talma_assembler` |
 | stdlib root | `stdlib/lib` |
 | stdlib tree sha256 | `420acc52e3917bc191347669460226918fe27c2012ca197a538bd1f0b51770da` |
@@ -235,19 +235,19 @@ Single-host, single-session measurements with one warm-up and N=9 timed runs per
 | benchmark time cap | 60 s per process (`RLIMIT_CPU` and wall timeout) |
 | timing instrument | `python3 time.perf_counter` around one process lifecycle with a blocking `Popen` wait and 60 s watchdog kill, no timeout polling; one warm-up and N=9 timed runs |
 | quiet check | machine quiet at start (no process above 5% CPU) |
-| host loadavg | 1.12 0.59 0.72 1/2030 1397 |
-| cpu frequency | 624.194 MHz |
-| instrument floor | 0.000941 s (empty C process, best of 9) |
+| host loadavg | 1.09 0.98 1.13 2/2025 2816 |
+| cpu frequency | 5515.741 MHz |
+| instrument floor | 0.000564 s (empty C process, best of 9) |
 | peak RSS instrument | separate `os.fork`/`os.wait4` pass, `ru_maxrss` (KiB) |
 | output equality | raw stdout of Talma-parent, Talma, C-O0, C-O2 gcc, C-O2 clang, and Rust compared with `cmp` before timing |
 | workload root | `benchmarks/workloads` |
-| parent seed | `/tmp/talma-ir-bounds-parent/current/frozen.clif` (1951735 bytes, sha256 `a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836`) |
+| parent seed | `/tmp/talma-waist-checked-parent/current/frozen.clif` (2213833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) |
 | parent assembler | `assembler/target/release/talma_assembler` |
-| parent stdlib root | `/tmp/talma-ir-bounds-parent/stdlib/lib` |
+| parent stdlib root | `/tmp/talma-waist-checked-parent/stdlib/lib` |
 | parent stdlib tree sha256 | `420acc52e3917bc191347669460226918fe27c2012ca197a538bd1f0b51770da` |
-| parent collections root | `/tmp/talma-ir-bounds-parent/collections/lib` |
+| parent collections root | `/tmp/talma-waist-checked-parent/collections/lib` |
 | parent collections tree sha256 | `13ac4fa66808139b5dce1a8e3eefd0a5842073fd64e502f894f5e873a6457a99` |
-| parent workload root | `/tmp/talma-ir-bounds-parent/benchmarks/workloads` |
+| parent workload root | `/tmp/talma-waist-checked-parent/benchmarks/workloads` |
 
 Workload sizes:
 
@@ -273,15 +273,15 @@ Source paths:
 
 | workload | side | source | sha256 |
 |---|---|---|---|
-| literal_search | parent | `/tmp/talma-ir-bounds-parent/benchmarks/workloads/literal_search/literal_search.talma` | `f8d8b2486d9bfd277c0c66941a8b19a595f3eea0545908ff9db06962bdc416f3` |
+| literal_search | parent | `/tmp/talma-waist-checked-parent/benchmarks/workloads/literal_search/literal_search.talma` | `f8d8b2486d9bfd277c0c66941a8b19a595f3eea0545908ff9db06962bdc416f3` |
 | literal_search | child | `benchmarks/workloads/literal_search/literal_search.talma` | `f8d8b2486d9bfd277c0c66941a8b19a595f3eea0545908ff9db06962bdc416f3` |
-| dir_walk | parent | `/tmp/talma-ir-bounds-parent/benchmarks/workloads/dir_walk/dir_walk.talma` | `f570994eb2de185449a8e423f9d57027dd536b3c0cadd0c56f7afa16178b09ab` |
+| dir_walk | parent | `/tmp/talma-waist-checked-parent/benchmarks/workloads/dir_walk/dir_walk.talma` | `f570994eb2de185449a8e423f9d57027dd536b3c0cadd0c56f7afa16178b09ab` |
 | dir_walk | child | `benchmarks/workloads/dir_walk/dir_walk.talma` | `f570994eb2de185449a8e423f9d57027dd536b3c0cadd0c56f7afa16178b09ab` |
-| json_filter | parent | `/tmp/talma-ir-bounds-parent/benchmarks/workloads/json_filter/json_filter.talma` | `e97c367ccdc8efe941d0af7c2a3abab004620f9f05706bd2ce31c3e11e11ae9d` |
+| json_filter | parent | `/tmp/talma-waist-checked-parent/benchmarks/workloads/json_filter/json_filter.talma` | `e97c367ccdc8efe941d0af7c2a3abab004620f9f05706bd2ce31c3e11e11ae9d` |
 | json_filter | child | `benchmarks/workloads/json_filter/json_filter.talma` | `e97c367ccdc8efe941d0af7c2a3abab004620f9f05706bd2ce31c3e11e11ae9d` |
-| expr_interp | parent | `/tmp/talma-ir-bounds-parent/benchmarks/workloads/expr_interp/expr_interp.talma` | `1d150244444e6ed033b5c99de5e9daf61b3fbcad1e5e6341c3617a42ba6e2c5e` |
+| expr_interp | parent | `/tmp/talma-waist-checked-parent/benchmarks/workloads/expr_interp/expr_interp.talma` | `1d150244444e6ed033b5c99de5e9daf61b3fbcad1e5e6341c3617a42ba6e2c5e` |
 | expr_interp | child | `benchmarks/workloads/expr_interp/expr_interp.talma` | `1d150244444e6ed033b5c99de5e9daf61b3fbcad1e5e6341c3617a42ba6e2c5e` |
-| sort_map | parent | `/tmp/talma-ir-bounds-parent/benchmarks/workloads/sort_map/sort_map.talma` | `9683690c94a9c77bb9245744ed8f3defa7ee0d55853c0dcb32d152b54942d035` |
+| sort_map | parent | `/tmp/talma-waist-checked-parent/benchmarks/workloads/sort_map/sort_map.talma` | `9683690c94a9c77bb9245744ed8f3defa7ee0d55853c0dcb32d152b54942d035` |
 | sort_map | child | `benchmarks/workloads/sort_map/sort_map.talma` | `9683690c94a9c77bb9245744ed8f3defa7ee0d55853c0dcb32d152b54942d035` |
 
 ## Results per workload
@@ -292,9 +292,9 @@ Times are in seconds. Each cell reports the minimum, median, maximum, and popula
 
 | size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 16000000 | 0.006762 | 0.007248 | 0.007457 | 5.887e-08 | 0.015089 | 0.015270 | 0.015822 | 6.136e-08 | 0.006505 | 0.006757 | 0.006921 | 1.760e-08 | 0.004853 | 0.004920 | 0.005728 | 1.029e-07 | 0.005090 | 0.005758 | 0.006083 | 1.561e-07 | 0.47x | 1.07x | 1.47x | 1.26x |
-| 64000000 | 0.024715 | 0.025255 | 0.026006 | 1.246e-07 | 0.056062 | 0.057004 | 0.060517 | 1.670e-06 | 0.022661 | 0.023907 | 0.024819 | 4.824e-07 | 0.016045 | 0.016875 | 0.018277 | 5.285e-07 | 0.017056 | 0.018622 | 0.021247 | 1.824e-06 | 0.44x | 1.06x | 1.50x | 1.36x |
-| 256000000 | 0.095185 | 0.097213 | 0.101846 | 4.734e-06 | 0.222554 | 0.230036 | 0.235012 | 2.440e-05 | 0.090592 | 0.091749 | 0.101551 | 1.007e-05 | 0.064010 | 0.066026 | 0.078042 | 1.950e-05 | 0.067743 | 0.069670 | 0.080093 | 1.953e-05 | 0.42x | 1.06x | 1.47x | 1.40x |
+| 16000000 | 0.006244 | 0.006595 | 0.007338 | 9.777e-08 | 0.014521 | 0.015162 | 0.015873 | 1.896e-07 | 0.006340 | 0.006728 | 0.007452 | 1.312e-07 | 0.004512 | 0.004926 | 0.005708 | 1.557e-07 | 0.004740 | 0.005125 | 0.005917 | 1.207e-07 | 0.43x | 0.98x | 1.34x | 1.29x |
+| 64000000 | 0.023990 | 0.025565 | 0.026549 | 6.812e-07 | 0.056260 | 0.057881 | 0.059080 | 9.604e-07 | 0.022449 | 0.023450 | 0.024071 | 2.878e-07 | 0.016149 | 0.016546 | 0.018959 | 7.125e-07 | 0.016783 | 0.017505 | 0.019552 | 6.495e-07 | 0.44x | 1.09x | 1.55x | 1.46x |
+| 256000000 | 0.096055 | 0.096608 | 0.101161 | 2.511e-06 | 0.219949 | 0.223160 | 0.232792 | 2.432e-05 | 0.090579 | 0.091507 | 0.103962 | 1.899e-05 | 0.064742 | 0.066221 | 0.080988 | 2.312e-05 | 0.067618 | 0.069682 | 0.079043 | 1.110e-05 | 0.43x | 1.06x | 1.46x | 1.39x |
 
 Output at each size: 16000000: `16000000 3907 123 31254480177`; 64000000: `64000000 15625 123 499969921875`; 256000000: `256000000 62500 123 7999879687500`
 
@@ -302,9 +302,9 @@ Output at each size: 16000000: `16000000 3907 123 31254480177`; 64000000: `64000
 
 | size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1024 | 0.001577 | 0.001653 | 0.002217 | 3.904e-08 | 0.001570 | 0.001631 | 0.001807 | 5.609e-09 | 0.001564 | 0.001580 | 0.001724 | 2.630e-09 | 0.001556 | 0.001631 | 0.001857 | 6.925e-09 | 0.001736 | 0.001761 | 0.001820 | 6.660e-10 | 1.01x | 1.05x | 1.01x | 0.94x |
-| 4096 | 0.003086 | 0.003250 | 0.004086 | 8.118e-08 | 0.003171 | 0.003223 | 0.003279 | 1.582e-09 | 0.003193 | 0.003217 | 0.003714 | 2.479e-08 | 0.002882 | 0.003234 | 0.004947 | 3.636e-07 | 0.003560 | 0.003573 | 0.003961 | 1.484e-08 | 1.01x | 1.01x | 1.00x | 0.91x |
-| 16384 | 0.009755 | 0.010258 | 0.011711 | 3.991e-07 | 0.009544 | 0.009683 | 0.011542 | 3.602e-07 | 0.009618 | 0.009852 | 0.010894 | 1.311e-07 | 0.009754 | 0.009897 | 0.011653 | 3.234e-07 | 0.011135 | 0.011823 | 0.013705 | 7.150e-07 | 1.06x | 1.04x | 1.04x | 0.87x |
+| 1024 | 0.001236 | 0.001592 | 0.002140 | 6.890e-08 | 0.001459 | 0.001582 | 0.001660 | 2.620e-09 | 0.001565 | 0.001577 | 0.001673 | 1.421e-09 | 0.001574 | 0.001595 | 0.001691 | 1.569e-09 | 0.001746 | 0.001758 | 0.001894 | 1.970e-09 | 1.01x | 1.01x | 1.00x | 0.91x |
+| 4096 | 0.002812 | 0.002968 | 0.004186 | 1.913e-07 | 0.003175 | 0.003271 | 0.003673 | 2.445e-08 | 0.003114 | 0.003161 | 0.003498 | 1.334e-08 | 0.002842 | 0.003186 | 0.003494 | 3.150e-08 | 0.003542 | 0.003710 | 0.004213 | 3.705e-08 | 0.91x | 0.94x | 0.93x | 0.80x |
+| 16384 | 0.009790 | 0.010155 | 0.013769 | 2.396e-06 | 0.009716 | 0.009876 | 0.012195 | 1.140e-06 | 0.009622 | 0.009919 | 0.011294 | 3.814e-07 | 0.009555 | 0.010035 | 0.013880 | 1.774e-06 | 0.011101 | 0.011822 | 0.014091 | 1.445e-06 | 1.03x | 1.02x | 1.01x | 0.86x |
 
 Output at each size: 1024: `1024 40 50200`; 4096: `4096 40 200677`; 16384: `16384 40 802777`
 
@@ -312,9 +312,9 @@ Output at each size: 1024: `1024 40 50200`; 4096: `4096 40 200677`; 16384: `1638
 
 | size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 100000 | 0.003867 | 0.003949 | 0.004145 | 6.846e-09 | 0.015560 | 0.015747 | 0.016123 | 2.672e-08 | 0.004936 | 0.005262 | 0.005549 | 2.972e-08 | 0.003484 | 0.003506 | 0.003655 | 3.354e-09 | 0.003417 | 0.003480 | 0.003684 | 1.005e-08 | 0.25x | 0.75x | 1.13x | 1.13x |
-| 400000 | 0.012872 | 0.013282 | 0.013574 | 5.522e-08 | 0.060882 | 0.061521 | 0.062485 | 2.199e-07 | 0.017832 | 0.018263 | 0.018941 | 1.189e-07 | 0.011423 | 0.011812 | 0.012222 | 5.444e-08 | 0.011122 | 0.011333 | 0.012276 | 1.024e-07 | 0.22x | 0.73x | 1.12x | 1.17x |
-| 1600000 | 0.050700 | 0.050948 | 0.051986 | 2.172e-07 | 0.241262 | 0.242945 | 0.245074 | 1.205e-06 | 0.069604 | 0.070877 | 0.072199 | 6.259e-07 | 0.044663 | 0.044957 | 0.045806 | 9.957e-08 | 0.043690 | 0.044387 | 0.045711 | 3.592e-07 | 0.21x | 0.72x | 1.13x | 1.15x |
+| 100000 | 0.003882 | 0.003910 | 0.004113 | 5.087e-09 | 0.015507 | 0.015850 | 0.016176 | 3.859e-08 | 0.004926 | 0.005401 | 0.006452 | 2.094e-07 | 0.003175 | 0.003580 | 0.003724 | 3.323e-08 | 0.003322 | 0.003491 | 0.003632 | 8.416e-09 | 0.25x | 0.72x | 1.09x | 1.12x |
+| 400000 | 0.013321 | 0.013541 | 0.014165 | 6.695e-08 | 0.060806 | 0.061174 | 0.061834 | 8.367e-08 | 0.018046 | 0.018367 | 0.018814 | 6.878e-08 | 0.011535 | 0.012024 | 0.012971 | 2.087e-07 | 0.011137 | 0.011944 | 0.012656 | 1.795e-07 | 0.22x | 0.74x | 1.13x | 1.13x |
+| 1600000 | 0.050719 | 0.051273 | 0.051807 | 1.138e-07 | 0.241406 | 0.243017 | 0.245825 | 1.584e-06 | 0.069788 | 0.070998 | 0.072746 | 7.056e-07 | 0.044762 | 0.045159 | 0.045551 | 5.439e-08 | 0.043232 | 0.043702 | 0.044514 | 1.292e-07 | 0.21x | 0.72x | 1.14x | 1.17x |
 
 Output at each size: 100000: `9100 8082`; 400000: `36400 16383`; 1600000: `145600 39028`
 
@@ -322,9 +322,9 @@ Output at each size: 100000: `9100 8082`; 400000: `36400 16383`; 1600000: `14560
 
 | size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 500000 | 0.005338 | 0.005458 | 0.006878 | 2.513e-07 | 0.010891 | 0.011300 | 0.011614 | 6.163e-08 | 0.005837 | 0.006394 | 0.006877 | 1.109e-07 | 0.005903 | 0.005998 | 0.007187 | 1.857e-07 | 0.006031 | 0.006573 | 0.006883 | 8.087e-08 | 0.48x | 0.85x | 0.91x | 0.83x |
-| 2000000 | 0.019363 | 0.020696 | 0.021389 | 5.396e-07 | 0.041720 | 0.042149 | 0.043373 | 1.848e-07 | 0.021879 | 0.022911 | 0.024188 | 5.263e-07 | 0.021517 | 0.022901 | 0.023531 | 4.912e-07 | 0.021727 | 0.023111 | 0.025170 | 9.828e-07 | 0.49x | 0.90x | 0.90x | 0.90x |
-| 8000000 | 0.079553 | 0.080409 | 0.081828 | 3.784e-07 | 0.165651 | 0.167076 | 0.167693 | 5.519e-07 | 0.088810 | 0.090697 | 0.092205 | 1.439e-06 | 0.089007 | 0.090365 | 0.093427 | 1.396e-06 | 0.090236 | 0.091205 | 0.092329 | 5.839e-07 | 0.48x | 0.89x | 0.89x | 0.88x |
+| 500000 | 0.005397 | 0.005756 | 0.006055 | 4.578e-08 | 0.011025 | 0.011432 | 0.011647 | 5.843e-08 | 0.005875 | 0.006519 | 0.007153 | 1.393e-07 | 0.005956 | 0.006197 | 0.007328 | 2.068e-07 | 0.006255 | 0.006982 | 0.007384 | 1.023e-07 | 0.50x | 0.88x | 0.93x | 0.82x |
+| 2000000 | 0.019523 | 0.020734 | 0.021209 | 2.334e-07 | 0.042235 | 0.042669 | 0.043681 | 1.514e-07 | 0.022459 | 0.023663 | 0.023994 | 2.316e-07 | 0.021799 | 0.022503 | 0.024537 | 6.253e-07 | 0.022440 | 0.023296 | 0.024595 | 4.267e-07 | 0.49x | 0.88x | 0.92x | 0.89x |
+| 8000000 | 0.079969 | 0.081431 | 0.083033 | 7.503e-07 | 0.166010 | 0.167212 | 0.168906 | 6.334e-07 | 0.089980 | 0.091846 | 0.093854 | 1.514e-06 | 0.089543 | 0.091326 | 0.092126 | 4.610e-07 | 0.089452 | 0.091581 | 0.092418 | 8.091e-07 | 0.49x | 0.89x | 0.89x | 0.89x |
 
 Output at each size: 500000: `4000001 53625`; 2000000: `16000001 62425`; 8000000: `64000001 29913`
 
@@ -332,9 +332,9 @@ Output at each size: 500000: `4000001 53625`; 2000000: `16000001 62425`; 8000000
 
 | size | Talma min | Talma med | Talma max | Talma var | C-O0 min | C-O0 med | C-O0 max | C-O0 var | C-O2 gcc min | C-O2 gcc med | C-O2 gcc max | C-O2 gcc var | C-O2 clang min | C-O2 clang med | C-O2 clang max | C-O2 clang var | Rust min | Rust med | Rust max | Rust var | T/C-O0 | T/C-O2 gcc | T/C-O2 clang | T/Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 200000 | 0.008209 | 0.008508 | 0.009590 | 1.912e-07 | 0.020166 | 0.020709 | 0.020877 | 5.047e-08 | 0.012920 | 0.013512 | 0.013797 | 7.135e-08 | 0.012047 | 0.012519 | 0.012971 | 5.666e-08 | 0.007168 | 0.007212 | 0.008314 | 1.218e-07 | 0.41x | 0.63x | 0.68x | 1.18x |
-| 800000 | 0.034456 | 0.035192 | 0.039406 | 3.589e-06 | 0.087044 | 0.089007 | 0.090964 | 1.395e-06 | 0.054780 | 0.056331 | 0.057866 | 7.476e-07 | 0.051483 | 0.053659 | 0.054590 | 9.818e-07 | 0.030917 | 0.033281 | 0.033572 | 9.908e-07 | 0.40x | 0.62x | 0.66x | 1.06x |
-| 3200000 | 0.174350 | 0.180088 | 0.228382 | 2.781e-04 | 0.395097 | 0.405678 | 0.407249 | 2.363e-05 | 0.255217 | 0.258009 | 0.263284 | 5.086e-06 | 0.234226 | 0.242816 | 0.247745 | 2.649e-05 | 0.158604 | 0.164641 | 0.169481 | 1.969e-05 | 0.44x | 0.70x | 0.74x | 1.09x |
+| 200000 | 0.008166 | 0.008525 | 0.008824 | 4.406e-08 | 0.019729 | 0.020074 | 0.020855 | 1.474e-07 | 0.013109 | 0.013579 | 0.014054 | 6.120e-08 | 0.012048 | 0.012305 | 0.012492 | 1.829e-08 | 0.006841 | 0.007336 | 0.007708 | 1.044e-07 | 0.42x | 0.63x | 0.69x | 1.16x |
+| 800000 | 0.034923 | 0.037910 | 0.040033 | 2.486e-06 | 0.086926 | 0.090565 | 0.092071 | 3.035e-06 | 0.055605 | 0.056499 | 0.057923 | 5.902e-07 | 0.051653 | 0.053952 | 0.054480 | 7.994e-07 | 0.031420 | 0.033527 | 0.034711 | 1.227e-06 | 0.42x | 0.67x | 0.70x | 1.13x |
+| 3200000 | 0.206614 | 0.242130 | 0.297439 | 1.105e-03 | 0.436793 | 0.459372 | 0.469406 | 8.762e-05 | 0.262706 | 0.269999 | 0.291722 | 6.607e-05 | 0.248532 | 0.255372 | 0.264266 | 3.296e-05 | 0.168710 | 0.181050 | 0.204191 | 1.557e-04 | 0.53x | 0.90x | 0.95x | 1.34x |
 
 Output at each size: 200000: `200000 6553549456 54816`; 800000: `800000 26214019037 7213`; 3200000: `3200000 104856099188 14716`
 
@@ -358,127 +358,127 @@ Each row lists the nine timed process-lifecycle trials after one warm-up, follow
 
 | workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---|---:|---|---|---:|---:|---:|---:|
-| empty-process floor | control | control | 0.000974, 0.000994, 0.000954, 0.000952, 0.000944, 0.000942, 0.000941, 0.000943, 0.000944 | 0.000941 | 0.000944 | 0.000994 | 2.931e-10 |
-| literal_search | 16000000 | talma | 0.007248, 0.007287, 0.007394, 0.007457, 0.007442, 0.007123, 0.006995, 0.006762, 0.006847 | 0.006762 | 0.007248 | 0.007457 | 5.887e-08 |
-| literal_search | 16000000 | talma-parent | 0.007209, 0.006819, 0.006580, 0.006840, 0.007318, 0.007183, 0.007036, 0.006742, 0.007062 | 0.006580 | 0.007036 | 0.007318 | 5.331e-08 |
-| literal_search | 16000000 | c0 | 0.015822, 0.015270, 0.015089, 0.015157, 0.015108, 0.015441, 0.015379, 0.015686, 0.015157 | 0.015089 | 0.015270 | 0.015822 | 6.136e-08 |
-| literal_search | 16000000 | c2 | 0.006736, 0.006682, 0.006757, 0.006899, 0.006849, 0.006885, 0.006921, 0.006505, 0.006626 | 0.006505 | 0.006757 | 0.006921 | 1.760e-08 |
-| literal_search | 16000000 | clang | 0.004891, 0.004880, 0.005728, 0.005637, 0.005084, 0.004865, 0.004853, 0.004920, 0.005051 | 0.004853 | 0.004920 | 0.005728 | 1.029e-07 |
-| literal_search | 16000000 | rust | 0.005760, 0.005090, 0.005121, 0.005971, 0.006083, 0.005758, 0.005847, 0.005128, 0.005108 | 0.005090 | 0.005758 | 0.006083 | 1.561e-07 |
-| literal_search | 64000000 | talma | 0.025255, 0.024956, 0.025386, 0.025533, 0.025274, 0.026006, 0.024715, 0.025140, 0.024993 | 0.024715 | 0.025255 | 0.026006 | 1.246e-07 |
-| literal_search | 64000000 | talma-parent | 0.024127, 0.025904, 0.024770, 0.023743, 0.025488, 0.024940, 0.025198, 0.025283, 0.024367 | 0.023743 | 0.024940 | 0.025904 | 4.244e-07 |
-| literal_search | 64000000 | c0 | 0.056599, 0.057605, 0.056062, 0.056161, 0.057004, 0.056560, 0.060517, 0.057492, 0.058081 | 0.056062 | 0.057004 | 0.060517 | 1.670e-06 |
-| literal_search | 64000000 | c2 | 0.023880, 0.024194, 0.022932, 0.024282, 0.022661, 0.022884, 0.024025, 0.024819, 0.023907 | 0.022661 | 0.023907 | 0.024819 | 4.824e-07 |
-| literal_search | 64000000 | clang | 0.016875, 0.017277, 0.018277, 0.016485, 0.016045, 0.017175, 0.018034, 0.016681, 0.016191 | 0.016045 | 0.016875 | 0.018277 | 5.285e-07 |
-| literal_search | 64000000 | rust | 0.018939, 0.017797, 0.018060, 0.017056, 0.018804, 0.021247, 0.020840, 0.018622, 0.017522 | 0.017056 | 0.018622 | 0.021247 | 1.824e-06 |
-| literal_search | 256000000 | talma | 0.097154, 0.095185, 0.097884, 0.095198, 0.096716, 0.101846, 0.097972, 0.101064, 0.097213 | 0.095185 | 0.097213 | 0.101846 | 4.734e-06 |
-| literal_search | 256000000 | talma-parent | 0.098092, 0.096716, 0.096771, 0.097173, 0.096971, 0.098569, 0.099578, 0.094445, 0.096276 | 0.094445 | 0.096971 | 0.099578 | 1.915e-06 |
-| literal_search | 256000000 | c0 | 0.232267, 0.222554, 0.223614, 0.231346, 0.233787, 0.235012, 0.222565, 0.222956, 0.230036 | 0.222554 | 0.230036 | 0.235012 | 2.440e-05 |
-| literal_search | 256000000 | c2 | 0.093927, 0.092323, 0.092622, 0.090592, 0.091155, 0.091192, 0.091749, 0.101551, 0.091582 | 0.090592 | 0.091749 | 0.101551 | 1.007e-05 |
-| literal_search | 256000000 | clang | 0.064010, 0.065970, 0.066213, 0.066455, 0.065589, 0.066026, 0.066014, 0.073947, 0.078042 | 0.064010 | 0.066026 | 0.078042 | 1.950e-05 |
-| literal_search | 256000000 | rust | 0.067743, 0.068606, 0.068556, 0.076248, 0.069670, 0.077945, 0.069976, 0.080093, 0.069570 | 0.067743 | 0.069670 | 0.080093 | 1.953e-05 |
-| dir_walk | 1024 | talma | 0.002217, 0.001831, 0.001853, 0.001653, 0.001589, 0.001602, 0.001588, 0.001577, 0.001674 | 0.001577 | 0.001653 | 0.002217 | 3.904e-08 |
-| dir_walk | 1024 | talma-parent | 0.001583, 0.001576, 0.001574, 0.001574, 0.001616, 0.001613, 0.001608, 0.001611, 0.001605 | 0.001574 | 0.001605 | 0.001616 | 2.971e-10 |
-| dir_walk | 1024 | c0 | 0.001631, 0.001578, 0.001570, 0.001807, 0.001715, 0.001637, 0.001595, 0.001582, 0.001695 | 0.001570 | 0.001631 | 0.001807 | 5.609e-09 |
-| dir_walk | 1024 | c2 | 0.001580, 0.001577, 0.001668, 0.001602, 0.001626, 0.001724, 0.001571, 0.001564, 0.001573 | 0.001564 | 0.001580 | 0.001724 | 2.630e-09 |
-| dir_walk | 1024 | clang | 0.001659, 0.001631, 0.001590, 0.001556, 0.001582, 0.001634, 0.001857, 0.001635, 0.001597 | 0.001556 | 0.001631 | 0.001857 | 6.925e-09 |
-| dir_walk | 1024 | rust | 0.001763, 0.001820, 0.001801, 0.001742, 0.001761, 0.001769, 0.001749, 0.001736, 0.001759 | 0.001736 | 0.001761 | 0.001820 | 6.660e-10 |
-| dir_walk | 4096 | talma | 0.003506, 0.003283, 0.004086, 0.003141, 0.003250, 0.003086, 0.003227, 0.003298, 0.003211 | 0.003086 | 0.003250 | 0.004086 | 8.118e-08 |
-| dir_walk | 4096 | talma-parent | 0.003379, 0.004517, 0.003291, 0.003259, 0.003254, 0.003672, 0.003243, 0.003522, 0.003201 | 0.003201 | 0.003291 | 0.004517 | 1.549e-07 |
-| dir_walk | 4096 | c0 | 0.003176, 0.003173, 0.003171, 0.003279, 0.003270, 0.003261, 0.003229, 0.003222, 0.003223 | 0.003171 | 0.003223 | 0.003279 | 1.582e-09 |
-| dir_walk | 4096 | c2 | 0.003714, 0.003265, 0.003217, 0.003208, 0.003193, 0.003365, 0.003205, 0.003206, 0.003340 | 0.003193 | 0.003217 | 0.003714 | 2.479e-08 |
-| dir_walk | 4096 | clang | 0.003609, 0.003234, 0.003277, 0.003004, 0.002976, 0.002882, 0.002952, 0.004947, 0.003340 | 0.002882 | 0.003234 | 0.004947 | 3.636e-07 |
-| dir_walk | 4096 | rust | 0.003961, 0.003633, 0.003561, 0.003569, 0.003563, 0.003560, 0.003573, 0.003578, 0.003604 | 0.003560 | 0.003573 | 0.003961 | 1.484e-08 |
-| dir_walk | 16384 | talma | 0.011711, 0.010258, 0.009932, 0.009926, 0.010797, 0.011052, 0.009755, 0.009768, 0.010510 | 0.009755 | 0.010258 | 0.011711 | 3.991e-07 |
-| dir_walk | 16384 | talma-parent | 0.011240, 0.009995, 0.009727, 0.010158, 0.010167, 0.009847, 0.009767, 0.009709, 0.009707 | 0.009707 | 0.009847 | 0.011240 | 2.113e-07 |
-| dir_walk | 16384 | c0 | 0.009554, 0.010082, 0.009756, 0.009683, 0.009544, 0.009636, 0.010230, 0.011542, 0.009659 | 0.009544 | 0.009683 | 0.011542 | 3.602e-07 |
-| dir_walk | 16384 | c2 | 0.009751, 0.009862, 0.009800, 0.009852, 0.010894, 0.009884, 0.009640, 0.010017, 0.009618 | 0.009618 | 0.009852 | 0.010894 | 1.311e-07 |
-| dir_walk | 16384 | clang | 0.009766, 0.009754, 0.009962, 0.011653, 0.009897, 0.009949, 0.009850, 0.009805, 0.010288 | 0.009754 | 0.009897 | 0.011653 | 3.234e-07 |
-| dir_walk | 16384 | rust | 0.011196, 0.011135, 0.011823, 0.013705, 0.012637, 0.012618, 0.011887, 0.011160, 0.011199 | 0.011135 | 0.011823 | 0.013705 | 7.150e-07 |
-| json_filter | 100000 | talma | 0.003884, 0.003901, 0.003867, 0.003949, 0.004000, 0.004008, 0.004145, 0.004020, 0.003914 | 0.003867 | 0.003949 | 0.004145 | 6.846e-09 |
-| json_filter | 100000 | talma-parent | 0.004080, 0.003902, 0.003923, 0.004080, 0.003991, 0.003895, 0.003904, 0.003916, 0.003952 | 0.003895 | 0.003923 | 0.004080 | 4.873e-09 |
-| json_filter | 100000 | c0 | 0.016123, 0.015747, 0.015988, 0.015737, 0.015950, 0.015560, 0.015696, 0.015744, 0.015764 | 0.015560 | 0.015747 | 0.016123 | 2.672e-08 |
-| json_filter | 100000 | c2 | 0.005053, 0.005114, 0.005086, 0.005322, 0.004936, 0.005288, 0.005293, 0.005549, 0.005262 | 0.004936 | 0.005262 | 0.005549 | 2.972e-08 |
-| json_filter | 100000 | clang | 0.003491, 0.003517, 0.003484, 0.003506, 0.003492, 0.003486, 0.003591, 0.003655, 0.003587 | 0.003484 | 0.003506 | 0.003655 | 3.354e-09 |
-| json_filter | 100000 | rust | 0.003493, 0.003579, 0.003674, 0.003480, 0.003417, 0.003684, 0.003456, 0.003424, 0.003418 | 0.003417 | 0.003480 | 0.003684 | 1.005e-08 |
-| json_filter | 400000 | talma | 0.013574, 0.013173, 0.012902, 0.013228, 0.013365, 0.013282, 0.012872, 0.013529, 0.013425 | 0.012872 | 0.013282 | 0.013574 | 5.522e-08 |
-| json_filter | 400000 | talma-parent | 0.013033, 0.013324, 0.013005, 0.013076, 0.013230, 0.013551, 0.012964, 0.012853, 0.013439 | 0.012853 | 0.013076 | 0.013551 | 4.914e-08 |
-| json_filter | 400000 | c0 | 0.060882, 0.061338, 0.061820, 0.061381, 0.061521, 0.062104, 0.061498, 0.062485, 0.062160 | 0.060882 | 0.061521 | 0.062485 | 2.199e-07 |
-| json_filter | 400000 | c2 | 0.018056, 0.018941, 0.018686, 0.018021, 0.018263, 0.018577, 0.018035, 0.018382, 0.017832 | 0.017832 | 0.018263 | 0.018941 | 1.189e-07 |
-| json_filter | 400000 | clang | 0.011677, 0.011488, 0.011812, 0.011904, 0.011891, 0.012222, 0.011988, 0.011746, 0.011423 | 0.011423 | 0.011812 | 0.012222 | 5.444e-08 |
-| json_filter | 400000 | rust | 0.011333, 0.011501, 0.011443, 0.011293, 0.011264, 0.011545, 0.011122, 0.011232, 0.012276 | 0.011122 | 0.011333 | 0.012276 | 1.024e-07 |
-| json_filter | 1600000 | talma | 0.050921, 0.051986, 0.051093, 0.050715, 0.051076, 0.050700, 0.050948, 0.051923, 0.050735 | 0.050700 | 0.050948 | 0.051986 | 2.172e-07 |
-| json_filter | 1600000 | talma-parent | 0.051424, 0.052137, 0.052440, 0.050652, 0.051284, 0.053284, 0.050956, 0.051254, 0.050686 | 0.050652 | 0.051284 | 0.053284 | 6.911e-07 |
-| json_filter | 1600000 | c0 | 0.243441, 0.242945, 0.241262, 0.245074, 0.242745, 0.244367, 0.243767, 0.242804, 0.242008 | 0.241262 | 0.242945 | 0.245074 | 1.205e-06 |
-| json_filter | 1600000 | c2 | 0.069901, 0.070438, 0.069604, 0.071533, 0.071255, 0.070483, 0.072199, 0.070877, 0.071503 | 0.069604 | 0.070877 | 0.072199 | 6.259e-07 |
-| json_filter | 1600000 | clang | 0.045806, 0.044663, 0.045040, 0.044957, 0.044990, 0.044905, 0.045020, 0.044824, 0.044700 | 0.044663 | 0.044957 | 0.045806 | 9.957e-08 |
-| json_filter | 1600000 | rust | 0.043855, 0.044891, 0.043764, 0.044407, 0.044198, 0.044387, 0.043690, 0.044568, 0.045711 | 0.043690 | 0.044387 | 0.045711 | 3.592e-07 |
-| expr_interp | 500000 | talma | 0.006878, 0.005404, 0.005419, 0.005743, 0.006342, 0.005793, 0.005359, 0.005338, 0.005458 | 0.005338 | 0.005458 | 0.006878 | 2.513e-07 |
-| expr_interp | 500000 | talma-parent | 0.006120, 0.006396, 0.005406, 0.005352, 0.005425, 0.005837, 0.006179, 0.005444, 0.005591 | 0.005352 | 0.005591 | 0.006396 | 1.386e-07 |
-| expr_interp | 500000 | c0 | 0.011614, 0.011393, 0.010891, 0.010973, 0.011095, 0.011555, 0.011227, 0.011300, 0.011549 | 0.010891 | 0.011300 | 0.011614 | 6.163e-08 |
-| expr_interp | 500000 | c2 | 0.006800, 0.006877, 0.006592, 0.006072, 0.006020, 0.006394, 0.006271, 0.006404, 0.005837 | 0.005837 | 0.006394 | 0.006877 | 1.109e-07 |
-| expr_interp | 500000 | clang | 0.005907, 0.006783, 0.006205, 0.005998, 0.007187, 0.005945, 0.005909, 0.005903, 0.006235 | 0.005903 | 0.005998 | 0.007187 | 1.857e-07 |
-| expr_interp | 500000 | rust | 0.006801, 0.006031, 0.006193, 0.006379, 0.006759, 0.006593, 0.006573, 0.006215, 0.006883 | 0.006031 | 0.006573 | 0.006883 | 8.087e-08 |
-| expr_interp | 2000000 | talma | 0.020696, 0.019865, 0.020661, 0.021208, 0.019363, 0.021389, 0.021247, 0.020798, 0.019423 | 0.019363 | 0.020696 | 0.021389 | 5.396e-07 |
-| expr_interp | 2000000 | talma-parent | 0.020497, 0.021699, 0.021338, 0.020646, 0.021656, 0.019799, 0.020038, 0.020875, 0.020515 | 0.019799 | 0.020646 | 0.021699 | 4.015e-07 |
-| expr_interp | 2000000 | c0 | 0.042149, 0.042223, 0.042145, 0.041720, 0.042438, 0.042022, 0.043373, 0.042144, 0.042194 | 0.041720 | 0.042149 | 0.043373 | 1.848e-07 |
-| expr_interp | 2000000 | c2 | 0.023604, 0.022409, 0.023863, 0.021879, 0.022326, 0.023231, 0.022911, 0.022691, 0.024188 | 0.021879 | 0.022911 | 0.024188 | 5.263e-07 |
-| expr_interp | 2000000 | clang | 0.022201, 0.021530, 0.022997, 0.022911, 0.021517, 0.022901, 0.023531, 0.021765, 0.022997 | 0.021517 | 0.022901 | 0.023531 | 4.912e-07 |
-| expr_interp | 2000000 | rust | 0.021727, 0.023111, 0.023468, 0.021915, 0.024010, 0.022606, 0.025170, 0.022862, 0.023199 | 0.021727 | 0.023111 | 0.025170 | 9.828e-07 |
-| expr_interp | 8000000 | talma | 0.079553, 0.080180, 0.080409, 0.080137, 0.080951, 0.081828, 0.079935, 0.080558, 0.080492 | 0.079553 | 0.080409 | 0.081828 | 3.784e-07 |
-| expr_interp | 8000000 | talma-parent | 0.080114, 0.081689, 0.080861, 0.081423, 0.080544, 0.081319, 0.082473, 0.080246, 0.081621 | 0.080114 | 0.081319 | 0.082473 | 5.230e-07 |
-| expr_interp | 8000000 | c0 | 0.165651, 0.166020, 0.167076, 0.166724, 0.167311, 0.167453, 0.167630, 0.165911, 0.167693 | 0.165651 | 0.167076 | 0.167693 | 5.519e-07 |
-| expr_interp | 8000000 | c2 | 0.088810, 0.091293, 0.090697, 0.089039, 0.092149, 0.092205, 0.089734, 0.091114, 0.089661 | 0.088810 | 0.090697 | 0.092205 | 1.439e-06 |
-| expr_interp | 8000000 | clang | 0.090249, 0.089007, 0.090916, 0.090365, 0.090234, 0.089559, 0.091074, 0.093427, 0.091197 | 0.089007 | 0.090365 | 0.093427 | 1.396e-06 |
-| expr_interp | 8000000 | rust | 0.092329, 0.092323, 0.090963, 0.092240, 0.090808, 0.090236, 0.091936, 0.090617, 0.091205 | 0.090236 | 0.091205 | 0.092329 | 5.839e-07 |
-| sort_map | 200000 | talma | 0.009590, 0.008508, 0.009264, 0.008268, 0.008715, 0.008448, 0.008209, 0.008739, 0.008411 | 0.008209 | 0.008508 | 0.009590 | 1.912e-07 |
-| sort_map | 200000 | talma-parent | 0.008520, 0.008484, 0.009120, 0.008639, 0.008365, 0.008597, 0.008669, 0.009257, 0.008437 | 0.008365 | 0.008597 | 0.009257 | 8.416e-08 |
-| sort_map | 200000 | c0 | 0.020521, 0.020865, 0.020780, 0.020709, 0.020166, 0.020591, 0.020382, 0.020768, 0.020877 | 0.020166 | 0.020709 | 0.020877 | 5.047e-08 |
-| sort_map | 200000 | c2 | 0.013512, 0.013715, 0.013635, 0.013622, 0.013126, 0.013797, 0.013425, 0.012920, 0.013453 | 0.012920 | 0.013512 | 0.013797 | 7.135e-08 |
-| sort_map | 200000 | clang | 0.012971, 0.012519, 0.012699, 0.012682, 0.012478, 0.012564, 0.012047, 0.012408, 0.012422 | 0.012047 | 0.012519 | 0.012971 | 5.666e-08 |
-| sort_map | 200000 | rust | 0.007185, 0.008314, 0.007189, 0.007212, 0.007212, 0.007433, 0.007258, 0.007185, 0.007168 | 0.007168 | 0.007212 | 0.008314 | 1.218e-07 |
-| sort_map | 800000 | talma | 0.039268, 0.039406, 0.038102, 0.034975, 0.035118, 0.034456, 0.035203, 0.035192, 0.035030 | 0.034456 | 0.035192 | 0.039406 | 3.589e-06 |
-| sort_map | 800000 | talma-parent | 0.034795, 0.036462, 0.038731, 0.034912, 0.036444, 0.038787, 0.034738, 0.034739, 0.038589 | 0.034738 | 0.036444 | 0.038787 | 2.911e-06 |
-| sort_map | 800000 | c0 | 0.087044, 0.089007, 0.090033, 0.087118, 0.088884, 0.089472, 0.088962, 0.090964, 0.089196 | 0.087044 | 0.089007 | 0.090964 | 1.395e-06 |
-| sort_map | 800000 | c2 | 0.057866, 0.056072, 0.057040, 0.056331, 0.056918, 0.057372, 0.055998, 0.054780, 0.056037 | 0.054780 | 0.056331 | 0.057866 | 7.476e-07 |
-| sort_map | 800000 | clang | 0.051483, 0.054144, 0.053978, 0.051985, 0.054195, 0.054590, 0.053092, 0.053659, 0.053655 | 0.051483 | 0.053659 | 0.054590 | 9.818e-07 |
-| sort_map | 800000 | rust | 0.033400, 0.033517, 0.033281, 0.033421, 0.033572, 0.033252, 0.030917, 0.033164, 0.031078 | 0.030917 | 0.033281 | 0.033572 | 9.908e-07 |
-| sort_map | 3200000 | talma | 0.176996, 0.174350, 0.180088, 0.228382, 0.193570, 0.196749, 0.174745, 0.174788, 0.194692 | 0.174350 | 0.180088 | 0.228382 | 2.781e-04 |
-| sort_map | 3200000 | talma-parent | 0.185344, 0.174358, 0.197262, 0.200780, 0.177209, 0.197572, 0.196103, 0.206389, 0.190516 | 0.174358 | 0.196103 | 0.206389 | 1.039e-04 |
-| sort_map | 3200000 | c0 | 0.401387, 0.407249, 0.395660, 0.406222, 0.395097, 0.397024, 0.405678, 0.405879, 0.407198 | 0.395097 | 0.405678 | 0.407249 | 2.363e-05 |
-| sort_map | 3200000 | c2 | 0.257949, 0.260901, 0.256734, 0.259804, 0.258452, 0.263284, 0.257424, 0.255217, 0.258009 | 0.255217 | 0.258009 | 0.263284 | 5.086e-06 |
-| sort_map | 3200000 | clang | 0.247745, 0.238198, 0.247282, 0.237303, 0.234226, 0.234260, 0.242816, 0.243642, 0.246600 | 0.234226 | 0.242816 | 0.247745 | 2.649e-05 |
-| sort_map | 3200000 | rust | 0.168978, 0.158604, 0.159930, 0.168982, 0.164641, 0.169481, 0.162356, 0.159233, 0.169441 | 0.158604 | 0.164641 | 0.169481 | 1.969e-05 |
+| empty-process floor | control | control | 0.000659, 0.000575, 0.000782, 0.000764, 0.000753, 0.000569, 0.000753, 0.000564, 0.000638 | 0.000564 | 0.000659 | 0.000782 | 7.409e-09 |
+| literal_search | 16000000 | talma | 0.006244, 0.006630, 0.006400, 0.006606, 0.006595, 0.007338, 0.006346, 0.006465, 0.006894 | 0.006244 | 0.006595 | 0.007338 | 9.777e-08 |
+| literal_search | 16000000 | talma-parent | 0.006833, 0.007003, 0.006537, 0.006832, 0.006901, 0.006616, 0.007228, 0.006975, 0.006808 | 0.006537 | 0.006833 | 0.007228 | 3.765e-08 |
+| literal_search | 16000000 | c0 | 0.014521, 0.015178, 0.014805, 0.015162, 0.014841, 0.015873, 0.015872, 0.015167, 0.014924 | 0.014521 | 0.015162 | 0.015873 | 1.896e-07 |
+| literal_search | 16000000 | c2 | 0.007286, 0.006524, 0.006775, 0.006905, 0.006455, 0.007452, 0.006479, 0.006340, 0.006728 | 0.006340 | 0.006728 | 0.007452 | 1.312e-07 |
+| literal_search | 16000000 | clang | 0.005079, 0.004512, 0.004892, 0.004633, 0.005708, 0.005667, 0.005299, 0.004896, 0.004926 | 0.004512 | 0.004926 | 0.005708 | 1.557e-07 |
+| literal_search | 16000000 | rust | 0.005917, 0.005125, 0.005211, 0.004763, 0.005236, 0.004740, 0.005096, 0.004989, 0.005534 | 0.004740 | 0.005125 | 0.005917 | 1.207e-07 |
+| literal_search | 64000000 | talma | 0.026307, 0.024347, 0.026009, 0.023990, 0.025186, 0.025971, 0.025032, 0.026549, 0.025565 | 0.023990 | 0.025565 | 0.026549 | 6.812e-07 |
+| literal_search | 64000000 | talma-parent | 0.025445, 0.025061, 0.024463, 0.024511, 0.025145, 0.027062, 0.023315, 0.025476, 0.024114 | 0.023315 | 0.025061 | 0.027062 | 9.816e-07 |
+| literal_search | 64000000 | c0 | 0.057562, 0.056580, 0.059080, 0.058921, 0.058802, 0.057881, 0.056260, 0.058467, 0.057163 | 0.056260 | 0.057881 | 0.059080 | 9.604e-07 |
+| literal_search | 64000000 | c2 | 0.023981, 0.022686, 0.024071, 0.023470, 0.022449, 0.023450, 0.022871, 0.022988, 0.023615 | 0.022449 | 0.023450 | 0.024071 | 2.878e-07 |
+| literal_search | 64000000 | clang | 0.016149, 0.016348, 0.016361, 0.018959, 0.017279, 0.016395, 0.016546, 0.017610, 0.017067 | 0.016149 | 0.016546 | 0.018959 | 7.125e-07 |
+| literal_search | 64000000 | rust | 0.017386, 0.017320, 0.017504, 0.017800, 0.019552, 0.018784, 0.018308, 0.017505, 0.016783 | 0.016783 | 0.017505 | 0.019552 | 6.495e-07 |
+| literal_search | 256000000 | talma | 0.096452, 0.101161, 0.096784, 0.096055, 0.096308, 0.098914, 0.096272, 0.097129, 0.096608 | 0.096055 | 0.096608 | 0.101161 | 2.511e-06 |
+| literal_search | 256000000 | talma-parent | 0.097962, 0.099345, 0.097217, 0.098362, 0.097207, 0.099702, 0.101569, 0.099042, 0.099937 | 0.097207 | 0.099042 | 0.101569 | 1.769e-06 |
+| literal_search | 256000000 | c0 | 0.231535, 0.230574, 0.232792, 0.230786, 0.219949, 0.221383, 0.222334, 0.221654, 0.223160 | 0.219949 | 0.223160 | 0.232792 | 2.432e-05 |
+| literal_search | 256000000 | c2 | 0.099184, 0.093543, 0.091138, 0.090579, 0.091385, 0.103962, 0.091062, 0.091507, 0.092197 | 0.090579 | 0.091507 | 0.103962 | 1.899e-05 |
+| literal_search | 256000000 | clang | 0.066417, 0.064742, 0.066452, 0.065331, 0.080988, 0.066221, 0.065947, 0.064759, 0.067900 | 0.064742 | 0.066221 | 0.080988 | 2.312e-05 |
+| literal_search | 256000000 | rust | 0.069428, 0.067618, 0.068937, 0.079043, 0.069682, 0.069137, 0.073262, 0.073781, 0.071198 | 0.067618 | 0.069682 | 0.079043 | 1.110e-05 |
+| dir_walk | 1024 | talma | 0.001654, 0.001629, 0.002140, 0.001592, 0.001271, 0.001317, 0.001236, 0.001415, 0.001620 | 0.001236 | 0.001592 | 0.002140 | 6.890e-08 |
+| dir_walk | 1024 | talma-parent | 0.001610, 0.001598, 0.001660, 0.001621, 0.001591, 0.001600, 0.001581, 0.001583, 0.001582 | 0.001581 | 0.001598 | 0.001660 | 5.694e-10 |
+| dir_walk | 1024 | c0 | 0.001587, 0.001584, 0.001580, 0.001660, 0.001574, 0.001459, 0.001582, 0.001609, 0.001537 | 0.001459 | 0.001582 | 0.001660 | 2.620e-09 |
+| dir_walk | 1024 | c2 | 0.001573, 0.001614, 0.001581, 0.001575, 0.001577, 0.001574, 0.001565, 0.001656, 0.001673 | 0.001565 | 0.001577 | 0.001673 | 1.421e-09 |
+| dir_walk | 1024 | clang | 0.001584, 0.001574, 0.001634, 0.001658, 0.001625, 0.001578, 0.001691, 0.001595, 0.001574 | 0.001574 | 0.001595 | 0.001691 | 1.569e-09 |
+| dir_walk | 1024 | rust | 0.001790, 0.001761, 0.001758, 0.001746, 0.001753, 0.001894, 0.001796, 0.001746, 0.001757 | 0.001746 | 0.001758 | 0.001894 | 1.970e-09 |
+| dir_walk | 4096 | talma | 0.004186, 0.003288, 0.002839, 0.003635, 0.002968, 0.002828, 0.002812, 0.002915, 0.003179 | 0.002812 | 0.002968 | 0.004186 | 1.913e-07 |
+| dir_walk | 4096 | talma-parent | 0.002864, 0.002861, 0.002812, 0.002799, 0.002834, 0.003158, 0.002777, 0.003129, 0.002801 | 0.002777 | 0.002834 | 0.003158 | 1.873e-08 |
+| dir_walk | 4096 | c0 | 0.003271, 0.003293, 0.003226, 0.003223, 0.003374, 0.003673, 0.003175, 0.003237, 0.003532 | 0.003175 | 0.003271 | 0.003673 | 2.445e-08 |
+| dir_walk | 4096 | c2 | 0.003259, 0.003270, 0.003226, 0.003161, 0.003114, 0.003136, 0.003121, 0.003133, 0.003498 | 0.003114 | 0.003161 | 0.003498 | 1.334e-08 |
+| dir_walk | 4096 | clang | 0.002945, 0.002842, 0.003151, 0.003276, 0.003210, 0.003186, 0.003494, 0.003117, 0.003238 | 0.002842 | 0.003186 | 0.003494 | 3.150e-08 |
+| dir_walk | 4096 | rust | 0.004213, 0.003717, 0.003852, 0.003710, 0.003614, 0.003914, 0.003648, 0.003542, 0.003658 | 0.003542 | 0.003710 | 0.004213 | 3.705e-08 |
+| dir_walk | 16384 | talma | 0.013756, 0.013769, 0.010155, 0.009872, 0.009790, 0.010127, 0.009930, 0.011173, 0.012108 | 0.009790 | 0.010155 | 0.013769 | 2.396e-06 |
+| dir_walk | 16384 | talma-parent | 0.009965, 0.011745, 0.010315, 0.009875, 0.011784, 0.010641, 0.009566, 0.009749, 0.012250 | 0.009566 | 0.010315 | 0.012250 | 9.126e-07 |
+| dir_walk | 16384 | c0 | 0.012160, 0.009716, 0.009726, 0.012195, 0.009876, 0.010154, 0.009863, 0.011985, 0.009858 | 0.009716 | 0.009876 | 0.012195 | 1.140e-06 |
+| dir_walk | 16384 | c2 | 0.011125, 0.011294, 0.010033, 0.009622, 0.009638, 0.009632, 0.010485, 0.009718, 0.009919 | 0.009622 | 0.009919 | 0.011294 | 3.814e-07 |
+| dir_walk | 16384 | clang | 0.013880, 0.011977, 0.009555, 0.010093, 0.009829, 0.010035, 0.010185, 0.009871, 0.010016 | 0.009555 | 0.010035 | 0.013880 | 1.774e-06 |
+| dir_walk | 16384 | rust | 0.013325, 0.013690, 0.011366, 0.011476, 0.014091, 0.014022, 0.011822, 0.011352, 0.011101 | 0.011101 | 0.011822 | 0.014091 | 1.445e-06 |
+| json_filter | 100000 | talma | 0.003922, 0.003916, 0.004113, 0.004004, 0.003882, 0.003894, 0.003882, 0.003905, 0.003910 | 0.003882 | 0.003910 | 0.004113 | 5.087e-09 |
+| json_filter | 100000 | talma-parent | 0.004071, 0.003890, 0.004019, 0.003755, 0.004220, 0.004326, 0.004011, 0.003932, 0.004097 | 0.003755 | 0.004019 | 0.004326 | 2.610e-08 |
+| json_filter | 100000 | c0 | 0.016017, 0.015818, 0.015850, 0.016176, 0.015900, 0.016065, 0.015648, 0.015507, 0.015772 | 0.015507 | 0.015850 | 0.016176 | 3.859e-08 |
+| json_filter | 100000 | c2 | 0.005256, 0.005551, 0.006069, 0.005456, 0.006452, 0.005401, 0.005116, 0.005176, 0.004926 | 0.004926 | 0.005401 | 0.006452 | 2.094e-07 |
+| json_filter | 100000 | clang | 0.003621, 0.003616, 0.003570, 0.003175, 0.003434, 0.003580, 0.003615, 0.003206, 0.003724 | 0.003175 | 0.003580 | 0.003724 | 3.323e-08 |
+| json_filter | 100000 | rust | 0.003468, 0.003491, 0.003479, 0.003632, 0.003616, 0.003494, 0.003491, 0.003613, 0.003322 | 0.003322 | 0.003491 | 0.003632 | 8.416e-09 |
+| json_filter | 400000 | talma | 0.013323, 0.013765, 0.013346, 0.013541, 0.013465, 0.014165, 0.013321, 0.013702, 0.013677 | 0.013321 | 0.013541 | 0.014165 | 6.695e-08 |
+| json_filter | 400000 | talma-parent | 0.013175, 0.013939, 0.013305, 0.013240, 0.013567, 0.013467, 0.013614, 0.013630, 0.013313 | 0.013175 | 0.013467 | 0.013939 | 5.194e-08 |
+| json_filter | 400000 | c0 | 0.061231, 0.061427, 0.060806, 0.061174, 0.060962, 0.061834, 0.061167, 0.060907, 0.061202 | 0.060806 | 0.061174 | 0.061834 | 8.367e-08 |
+| json_filter | 400000 | c2 | 0.018046, 0.018367, 0.018073, 0.018392, 0.018072, 0.018084, 0.018636, 0.018814, 0.018441 | 0.018046 | 0.018367 | 0.018814 | 6.878e-08 |
+| json_filter | 400000 | clang | 0.011737, 0.011535, 0.012415, 0.012139, 0.012690, 0.011897, 0.011680, 0.012971, 0.012024 | 0.011535 | 0.012024 | 0.012971 | 2.087e-07 |
+| json_filter | 400000 | rust | 0.011420, 0.011725, 0.011883, 0.011137, 0.012100, 0.011944, 0.012228, 0.012656, 0.012130 | 0.011137 | 0.011944 | 0.012656 | 1.795e-07 |
+| json_filter | 1600000 | talma | 0.051238, 0.051200, 0.051807, 0.050719, 0.051755, 0.051682, 0.051369, 0.051030, 0.051273 | 0.050719 | 0.051273 | 0.051807 | 1.138e-07 |
+| json_filter | 1600000 | talma-parent | 0.051106, 0.051884, 0.051450, 0.050897, 0.051938, 0.050880, 0.051590, 0.050301, 0.050577 | 0.050301 | 0.051106 | 0.051938 | 2.914e-07 |
+| json_filter | 1600000 | c0 | 0.245825, 0.242433, 0.243462, 0.244511, 0.243017, 0.242386, 0.241406, 0.242154, 0.243084 | 0.241406 | 0.243017 | 0.245825 | 1.584e-06 |
+| json_filter | 1600000 | c2 | 0.069788, 0.071765, 0.072746, 0.070109, 0.070363, 0.070738, 0.070998, 0.071039, 0.071011 | 0.069788 | 0.070998 | 0.072746 | 7.056e-07 |
+| json_filter | 1600000 | clang | 0.045159, 0.045081, 0.044762, 0.045441, 0.044961, 0.045215, 0.045355, 0.045041, 0.045551 | 0.044762 | 0.045159 | 0.045551 | 5.439e-08 |
+| json_filter | 1600000 | rust | 0.043490, 0.043232, 0.043616, 0.043981, 0.043452, 0.043975, 0.043930, 0.044514, 0.043702 | 0.043232 | 0.043702 | 0.044514 | 1.292e-07 |
+| expr_interp | 500000 | talma | 0.005457, 0.005756, 0.005930, 0.005832, 0.005397, 0.006055, 0.005609, 0.005694, 0.005966 | 0.005397 | 0.005756 | 0.006055 | 4.578e-08 |
+| expr_interp | 500000 | talma-parent | 0.006142, 0.006312, 0.005813, 0.006074, 0.005659, 0.006093, 0.006182, 0.006195, 0.006277 | 0.005659 | 0.006142 | 0.006312 | 4.097e-08 |
+| expr_interp | 500000 | c0 | 0.011439, 0.011647, 0.011432, 0.011636, 0.011157, 0.011037, 0.011562, 0.011025, 0.011112 | 0.011025 | 0.011432 | 0.011647 | 5.843e-08 |
+| expr_interp | 500000 | c2 | 0.006651, 0.006293, 0.006519, 0.006653, 0.006592, 0.007153, 0.006388, 0.005908, 0.005875 | 0.005875 | 0.006519 | 0.007153 | 1.393e-07 |
+| expr_interp | 500000 | clang | 0.007328, 0.006448, 0.005977, 0.005958, 0.006197, 0.006804, 0.006613, 0.005963, 0.005956 | 0.005956 | 0.006197 | 0.007328 | 2.068e-07 |
+| expr_interp | 500000 | rust | 0.007384, 0.006255, 0.007310, 0.006988, 0.006691, 0.007041, 0.006981, 0.006982, 0.006739 | 0.006255 | 0.006982 | 0.007384 | 1.023e-07 |
+| expr_interp | 2000000 | talma | 0.020734, 0.019523, 0.021209, 0.020020, 0.020454, 0.020780, 0.020492, 0.020875, 0.020905 | 0.019523 | 0.020734 | 0.021209 | 2.334e-07 |
+| expr_interp | 2000000 | talma-parent | 0.020383, 0.020915, 0.019537, 0.021280, 0.020536, 0.019861, 0.020729, 0.020477, 0.020976 | 0.019537 | 0.020536 | 0.021280 | 2.674e-07 |
+| expr_interp | 2000000 | c0 | 0.042235, 0.042527, 0.042669, 0.043046, 0.042554, 0.042682, 0.042844, 0.043681, 0.042562 | 0.042235 | 0.042669 | 0.043681 | 1.514e-07 |
+| expr_interp | 2000000 | c2 | 0.023702, 0.022459, 0.023855, 0.023663, 0.023994, 0.023558, 0.023085, 0.023879, 0.022995 | 0.022459 | 0.023663 | 0.023994 | 2.316e-07 |
+| expr_interp | 2000000 | clang | 0.022503, 0.023480, 0.022121, 0.024537, 0.022248, 0.022454, 0.023151, 0.021799, 0.022547 | 0.021799 | 0.022503 | 0.024537 | 6.253e-07 |
+| expr_interp | 2000000 | rust | 0.023296, 0.023891, 0.023075, 0.024595, 0.023379, 0.022538, 0.024003, 0.023230, 0.022440 | 0.022440 | 0.023296 | 0.024595 | 4.267e-07 |
+| expr_interp | 8000000 | talma | 0.082041, 0.081431, 0.079969, 0.081859, 0.081325, 0.080688, 0.083033, 0.080748, 0.082121 | 0.079969 | 0.081431 | 0.083033 | 7.503e-07 |
+| expr_interp | 8000000 | talma-parent | 0.081237, 0.080187, 0.080785, 0.081976, 0.082288, 0.083157, 0.081581, 0.082163, 0.082457 | 0.080187 | 0.081976 | 0.083157 | 7.395e-07 |
+| expr_interp | 8000000 | c0 | 0.167125, 0.167212, 0.168906, 0.168007, 0.167480, 0.166668, 0.168028, 0.167109, 0.166010 | 0.166010 | 0.167212 | 0.168906 | 6.334e-07 |
+| expr_interp | 8000000 | c2 | 0.089980, 0.092471, 0.091398, 0.091064, 0.093854, 0.090707, 0.093707, 0.091846, 0.092295 | 0.089980 | 0.091846 | 0.093854 | 1.514e-06 |
+| expr_interp | 8000000 | clang | 0.091312, 0.091341, 0.092126, 0.089543, 0.091649, 0.091774, 0.091326, 0.091134, 0.091184 | 0.089543 | 0.091326 | 0.092126 | 4.610e-07 |
+| expr_interp | 8000000 | rust | 0.090774, 0.092003, 0.092074, 0.092418, 0.090838, 0.092280, 0.091054, 0.091581, 0.089452 | 0.089452 | 0.091581 | 0.092418 | 8.091e-07 |
+| sort_map | 200000 | talma | 0.008166, 0.008545, 0.008418, 0.008677, 0.008389, 0.008525, 0.008824, 0.008683, 0.008193 | 0.008166 | 0.008525 | 0.008824 | 4.406e-08 |
+| sort_map | 200000 | talma-parent | 0.008701, 0.008942, 0.008808, 0.008222, 0.008341, 0.009295, 0.009106, 0.008515, 0.009147 | 0.008222 | 0.008808 | 0.009295 | 1.237e-07 |
+| sort_map | 200000 | c0 | 0.020074, 0.019882, 0.019729, 0.019975, 0.020540, 0.020726, 0.020549, 0.020855, 0.020031 | 0.019729 | 0.020074 | 0.020855 | 1.474e-07 |
+| sort_map | 200000 | c2 | 0.013489, 0.014054, 0.013597, 0.013743, 0.013417, 0.013748, 0.013579, 0.013460, 0.013109 | 0.013109 | 0.013579 | 0.014054 | 6.120e-08 |
+| sort_map | 200000 | clang | 0.012325, 0.012492, 0.012305, 0.012173, 0.012179, 0.012414, 0.012135, 0.012048, 0.012342 | 0.012048 | 0.012305 | 0.012492 | 1.829e-08 |
+| sort_map | 200000 | rust | 0.007655, 0.007408, 0.006892, 0.007336, 0.007708, 0.006841, 0.007676, 0.006959, 0.007299 | 0.006841 | 0.007336 | 0.007708 | 1.044e-07 |
+| sort_map | 800000 | talma | 0.040033, 0.037643, 0.037910, 0.038044, 0.039253, 0.038659, 0.036832, 0.035463, 0.034923 | 0.034923 | 0.037910 | 0.040033 | 2.486e-06 |
+| sort_map | 800000 | talma-parent | 0.038650, 0.041377, 0.038492, 0.034924, 0.035418, 0.039156, 0.034999, 0.035137, 0.035360 | 0.034924 | 0.035418 | 0.041377 | 5.078e-06 |
+| sort_map | 800000 | c0 | 0.090787, 0.090565, 0.086926, 0.092071, 0.089872, 0.090083, 0.087099, 0.091288, 0.091596 | 0.086926 | 0.090565 | 0.092071 | 3.035e-06 |
+| sort_map | 800000 | c2 | 0.055957, 0.055694, 0.056499, 0.057923, 0.057664, 0.056567, 0.056386, 0.055605, 0.056987 | 0.055605 | 0.056499 | 0.057923 | 5.902e-07 |
+| sort_map | 800000 | clang | 0.053952, 0.052173, 0.051653, 0.053667, 0.053460, 0.054480, 0.054041, 0.054012, 0.054023 | 0.051653 | 0.053952 | 0.054480 | 7.994e-07 |
+| sort_map | 800000 | rust | 0.033852, 0.034711, 0.033657, 0.033551, 0.031420, 0.033527, 0.031456, 0.032778, 0.031794 | 0.031420 | 0.033527 | 0.034711 | 1.227e-06 |
+| sort_map | 3200000 | talma | 0.206614, 0.240812, 0.297439, 0.216086, 0.291654, 0.242130, 0.225527, 0.293925, 0.269372 | 0.206614 | 0.242130 | 0.297439 | 1.105e-03 |
+| sort_map | 3200000 | talma-parent | 0.207664, 0.247011, 0.283107, 0.229971, 0.215106, 0.288028, 0.201229, 0.277510, 0.278086 | 0.201229 | 0.247011 | 0.288028 | 1.092e-03 |
+| sort_map | 3200000 | c0 | 0.454918, 0.436793, 0.461515, 0.469406, 0.462349, 0.464623, 0.459372, 0.446594, 0.455859 | 0.436793 | 0.459372 | 0.469406 | 8.762e-05 |
+| sort_map | 3200000 | c2 | 0.269953, 0.278671, 0.277386, 0.268164, 0.271428, 0.269999, 0.291722, 0.266469, 0.262706 | 0.262706 | 0.269999 | 0.291722 | 6.607e-05 |
+| sort_map | 3200000 | clang | 0.251947, 0.264150, 0.248532, 0.249093, 0.256974, 0.255372, 0.264266, 0.251376, 0.260432 | 0.248532 | 0.255372 | 0.264266 | 3.296e-05 |
+| sort_map | 3200000 | rust | 0.168710, 0.177627, 0.174433, 0.195698, 0.171603, 0.202055, 0.186474, 0.204191, 0.181050 | 0.168710 | 0.181050 | 0.204191 | 1.557e-04 |
 
 ## Parent-versus-child
 
 | workload | size | parent median (s) | child median (s) | delta (s) | relative | parent output sha256 | child output sha256 |
 |---|---:|---:|---:|---:|---:|---|---|
-| literal_search | 16000000 | 0.007036 | 0.007248 | 0.000212 | +3.01% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
-| literal_search | 64000000 | 0.024940 | 0.025255 | 0.000315 | +1.26% | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` |
-| literal_search | 256000000 | 0.096971 | 0.097213 | 0.000242 | +0.25% | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` |
-| dir_walk | 1024 | 0.001605 | 0.001653 | 0.000048 | +2.99% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
-| dir_walk | 4096 | 0.003291 | 0.003250 | -0.000041 | -1.25% | `ba608f375d191e0d21f027ab4395b21d811ea47607367e64785d908d4cc30485` | `ba608f375d191e0d21f027ab4395b21d811ea47607367e64785d908d4cc30485` |
-| dir_walk | 16384 | 0.009847 | 0.010258 | 0.000411 | +4.17% | `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` | `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` |
-| json_filter | 100000 | 0.003923 | 0.003949 | 0.000026 | +0.66% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
-| json_filter | 400000 | 0.013076 | 0.013282 | 0.000206 | +1.58% | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
-| json_filter | 1600000 | 0.051284 | 0.050948 | -0.000336 | -0.66% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
-| expr_interp | 500000 | 0.005591 | 0.005458 | -0.000133 | -2.38% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
-| expr_interp | 2000000 | 0.020646 | 0.020696 | 0.000050 | +0.24% | `678f10e20ef8248e696d83e2ce538a0c76cfd979c9de8a15dfd2f64d63c6f0eb` | `678f10e20ef8248e696d83e2ce538a0c76cfd979c9de8a15dfd2f64d63c6f0eb` |
-| expr_interp | 8000000 | 0.081319 | 0.080409 | -0.000910 | -1.12% | `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` | `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` |
-| sort_map | 200000 | 0.008597 | 0.008508 | -0.000089 | -1.04% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
-| sort_map | 800000 | 0.036444 | 0.035192 | -0.001252 | -3.44% | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` |
-| sort_map | 3200000 | 0.196103 | 0.180088 | -0.016015 | -8.17% | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` |
+| literal_search | 16000000 | 0.006833 | 0.006595 | -0.000238 | -3.48% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| literal_search | 64000000 | 0.025061 | 0.025565 | 0.000504 | +2.01% | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` | `9da1c311fe861d505e0c632c41c4778e090f662409dca759fb928312b2383dc8` |
+| literal_search | 256000000 | 0.099042 | 0.096608 | -0.002434 | -2.46% | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` | `27ecdfea323b75f98d412f0e7a5c8cc83de7ccc2df47da7213eabfde6e5521d5` |
+| dir_walk | 1024 | 0.001598 | 0.001592 | -0.000006 | -0.38% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
+| dir_walk | 4096 | 0.002834 | 0.002968 | 0.000134 | +4.73% | `ba608f375d191e0d21f027ab4395b21d811ea47607367e64785d908d4cc30485` | `ba608f375d191e0d21f027ab4395b21d811ea47607367e64785d908d4cc30485` |
+| dir_walk | 16384 | 0.010315 | 0.010155 | -0.000160 | -1.55% | `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` | `05201066638c34e1e9684f339e4f33ad54171136dd86995c29121a481639df8c` |
+| json_filter | 100000 | 0.004019 | 0.003910 | -0.000109 | -2.71% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| json_filter | 400000 | 0.013467 | 0.013541 | 0.000074 | +0.55% | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` | `d68c8c978efcb13d03196714505df7cb73a7817d28bcdd50579ca47866425a77` |
+| json_filter | 1600000 | 0.051106 | 0.051273 | 0.000167 | +0.33% | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` | `cefcb20ce94c25084bf8fd0268a877f761829421b392b43c413e7e331d558b7e` |
+| expr_interp | 500000 | 0.006142 | 0.005756 | -0.000386 | -6.28% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| expr_interp | 2000000 | 0.020536 | 0.020734 | 0.000198 | +0.96% | `678f10e20ef8248e696d83e2ce538a0c76cfd979c9de8a15dfd2f64d63c6f0eb` | `678f10e20ef8248e696d83e2ce538a0c76cfd979c9de8a15dfd2f64d63c6f0eb` |
+| expr_interp | 8000000 | 0.081976 | 0.081431 | -0.000545 | -0.66% | `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` | `d87c35fc385a5d6a57b3b6f5b967a44891a7d762ef731d63e26d168458486974` |
+| sort_map | 200000 | 0.008808 | 0.008525 | -0.000283 | -3.21% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+| sort_map | 800000 | 0.035418 | 0.037910 | 0.002492 | +7.04% | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` | `4cd44a6ebdcf88e0f83a558e78286622aea21d9e9871e2a0bd27866f421d63ff` |
+| sort_map | 3200000 | 0.247011 | 0.242130 | -0.004881 | -1.98% | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` | `c9868ccfcb2bed52d4401c149f629027c57aeddcca0a67f142b5c1fa5aadf63a` |
 
 ## Scaling
 
 Three sizes per workload. The derived expectation and falsifier are stated per workload; the measured step ratios use Talma medians.
 
-- `literal_search` (16000000, 64000000, 256000000): Talma median step ratios 16000000->64000000: 3.48x; 64000000->256000000: 3.85x. Linear in buffer bytes: generation, overlay, and the single naive scan touch each byte or offset a constant number of times (literal length 6). Falsifier: a measured Talma median step ratio materially above the size ratio within the measured regime.
-- `dir_walk` (1024, 4096, 16384): Talma median step ratios 1024->4096: 1.97x; 4096->16384: 3.16x. Linear in visited directory entries and files: raw directory iteration (`dirOpenRaw`/`dirNextIntoRaw`/`dirCloseRaw` over `open`/`getdents64`/`close`) plus one `statPathInto` pass per entry. Filesystem and page-cache sensitive. Falsifier: a measured Talma median step ratio materially above the file-count ratio within the measured regime.
-- `json_filter` (100000, 400000, 1600000): Talma median step ratios 100000->400000: 3.36x; 400000->1600000: 3.84x. Linear in record count: generation writes a bounded-size record and the parser consumes each byte and field once. Falsifier: a measured Talma median step ratio materially above the record-count ratio within the measured regime.
-- `expr_interp` (500000, 2000000, 8000000): Talma median step ratios 500000->2000000: 3.79x; 2000000->8000000: 3.89x. Linear in instruction count (8 instructions per group): generation writes constant work per word and the interpreter executes one pass with constant stack depth. Falsifier: a measured Talma median step ratio materially above the group-count ratio within the measured regime.
-- `sort_map` (200000, 800000, 3200000): Talma median step ratios 200000->800000: 4.14x; 800000->3200000: 5.12x. O(n log n) for in-place heapsort plus O(n) map/fold; a 4x size step is expected to grow modestly above 4x because log n rises. Falsifier: a measured Talma median step ratio materially above the n log n prediction within the measured regime.
+- `literal_search` (16000000, 64000000, 256000000): Talma median step ratios 16000000->64000000: 3.88x; 64000000->256000000: 3.78x. Linear in buffer bytes: generation, overlay, and the single naive scan touch each byte or offset a constant number of times (literal length 6). Falsifier: a measured Talma median step ratio materially above the size ratio within the measured regime.
+- `dir_walk` (1024, 4096, 16384): Talma median step ratios 1024->4096: 1.86x; 4096->16384: 3.42x. Linear in visited directory entries and files: raw directory iteration (`dirOpenRaw`/`dirNextIntoRaw`/`dirCloseRaw` over `open`/`getdents64`/`close`) plus one `statPathInto` pass per entry. Filesystem and page-cache sensitive. Falsifier: a measured Talma median step ratio materially above the file-count ratio within the measured regime.
+- `json_filter` (100000, 400000, 1600000): Talma median step ratios 100000->400000: 3.46x; 400000->1600000: 3.79x. Linear in record count: generation writes a bounded-size record and the parser consumes each byte and field once. Falsifier: a measured Talma median step ratio materially above the record-count ratio within the measured regime.
+- `expr_interp` (500000, 2000000, 8000000): Talma median step ratios 500000->2000000: 3.60x; 2000000->8000000: 3.93x. Linear in instruction count (8 instructions per group): generation writes constant work per word and the interpreter executes one pass with constant stack depth. Falsifier: a measured Talma median step ratio materially above the group-count ratio within the measured regime.
+- `sort_map` (200000, 800000, 3200000): Talma median step ratios 200000->800000: 4.45x; 800000->3200000: 6.39x. O(n log n) for in-place heapsort plus O(n) map/fold; a 4x size step is expected to grow modestly above 4x because log n rises. Falsifier: a measured Talma median step ratio materially above the n log n prediction within the measured regime.
 
 ## Peak RSS
 
@@ -486,11 +486,11 @@ Separate `os.fork`/`os.wait4` pass recording `ru_maxrss` (KiB) at the largest si
 
 | workload | size | Talma (KiB) | Talma-parent (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | Rust (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| literal_search | 256000000 | 251508 | 251500 | 252008 | 251992 | 252064 | 252280 |
-| dir_walk | 16384 | 21288 | 21288 | 21288 | 21288 | 21288 | 21292 |
-| json_filter | 1600000 | 107300 | 107296 | 107552 | 107792 | 107556 | 108104 |
-| expr_interp | 8000000 | 501444 | 501444 | 502068 | 501764 | 501764 | 502060 |
-| sort_map | 3200000 | 26508 | 26436 | 27000 | 26996 | 27056 | 27368 |
+| literal_search | 256000000 | 251508 | 251508 | 252004 | 251764 | 252004 | 252256 |
+| dir_walk | 16384 | 21708 | 21708 | 21708 | 21708 | 21708 | 21712 |
+| json_filter | 1600000 | 107300 | 107128 | 107656 | 107536 | 107556 | 108160 |
+| expr_interp | 8000000 | 501472 | 501508 | 501760 | 502000 | 501764 | 502372 |
+| sort_map | 3200000 | 26120 | 26508 | 26996 | 26996 | 26996 | 27288 |
 
 ## Output equality
 
@@ -502,8 +502,8 @@ Executable file sizes in bytes from the built binaries. Raw parent and raw child
 
 | workload | raw parent bytes | raw child bytes | raw delta bytes | safe parent bytes | safe child bytes | safe delta bytes |
 |---|---:|---:|---:|---:|---:|---:|
-| literal_search | 23736 | 23728 | -8 | 50936 | 50936 | 0 |
-| dir_walk | 321920 | 321912 | -8 | 78440 | 78440 | 0 |
+| literal_search | 23736 | 23728 | -8 | 50944 | 50936 | -8 |
+| dir_walk | 321920 | 321912 | -8 | 78440 | 78448 | 8 |
 | json_filter | 28712 | 28704 | -8 | 51120 | 51112 | -8 |
 | expr_interp | 23576 | 23568 | -8 | 46584 | 46576 | -8 |
 | sort_map | 23592 | 23584 | -8 | 46856 | 46848 | -8 |
@@ -551,11 +551,11 @@ Single-host, single-session safe-profile measurements with one warm-up and N=9 t
 
 | workload | largest size | Safe Talma med (s) | Safe Rust med (s) | gcc C-O2 med (s) | clang C-O2 med (s) | T/gcc | T/clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust | output equality |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| literal_search | 256000000 (buffer bytes) | 0.141628 | 0.084952 | 0.091749 | 0.066026 | 1.54x | 2.15x | 1.67x | 1.46x | 1.22x | byte-equal (`cmp` exit 0) |
-| dir_walk | 16384 (generated files) | 0.010314 | 0.011326 | 0.009852 | 0.009897 | 1.05x | 1.04x | 0.91x | 1.01x | 0.96x | byte-equal (`cmp` exit 0) |
-| json_filter | 1600000 (JSON records) | 0.126982 | 0.054672 | 0.070877 | 0.044957 | 1.79x | 2.82x | 2.32x | 2.49x | 1.23x | byte-equal (`cmp` exit 0) |
-| expr_interp | 8000000 (8-instruction groups) | 0.123804 | 0.098575 | 0.090697 | 0.090365 | 1.37x | 1.37x | 1.26x | 1.54x | 1.08x | byte-equal (`cmp` exit 0) |
-| sort_map | 3200000 (i64 elements) | 0.309664 | 0.260706 | 0.258009 | 0.242816 | 1.20x | 1.28x | 1.19x | 1.72x | 1.58x | byte-equal (`cmp` exit 0) |
+| literal_search | 256000000 (buffer bytes) | 0.147176 | 0.083875 | 0.091507 | 0.066221 | 1.61x | 2.22x | 1.75x | 1.52x | 1.20x | byte-equal (`cmp` exit 0) |
+| dir_walk | 16384 (generated files) | 0.011501 | 0.012409 | 0.009919 | 0.010035 | 1.16x | 1.15x | 0.93x | 1.13x | 1.05x | byte-equal (`cmp` exit 0) |
+| json_filter | 1600000 (JSON records) | 0.126896 | 0.053680 | 0.070998 | 0.045159 | 1.79x | 2.81x | 2.36x | 2.47x | 1.23x | byte-equal (`cmp` exit 0) |
+| expr_interp | 8000000 (8-instruction groups) | 0.119997 | 0.098685 | 0.091846 | 0.091326 | 1.31x | 1.31x | 1.22x | 1.47x | 1.08x | byte-equal (`cmp` exit 0) |
+| sort_map | 3200000 (i64 elements) | 0.400743 | 0.275596 | 0.269999 | 0.255372 | 1.48x | 1.57x | 1.45x | 1.66x | 1.52x | byte-equal (`cmp` exit 0) |
 
 ## Safe results per workload
 
@@ -565,41 +565,41 @@ Times are in seconds. Each cell reports the minimum, median, maximum, and popula
 
 | size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 16000000 | 0.009992 | 0.010369 | 0.011029 | 1.191e-07 | 0.006357 | 0.006999 | 0.007789 | 1.937e-07 | 1.53x | 2.11x | 1.48x | 1.43x | 1.22x |
-| 64000000 | 0.033069 | 0.036221 | 0.039536 | 2.901e-06 | 0.021200 | 0.022489 | 0.026571 | 3.369e-06 | 1.52x | 2.15x | 1.61x | 1.43x | 1.21x |
-| 256000000 | 0.137979 | 0.141628 | 0.148352 | 1.116e-05 | 0.082919 | 0.084952 | 0.096927 | 1.808e-05 | 1.54x | 2.15x | 1.67x | 1.46x | 1.22x |
+| 16000000 | 0.010061 | 0.010207 | 0.011490 | 2.637e-07 | 0.006014 | 0.006316 | 0.007197 | 1.319e-07 | 1.52x | 2.07x | 1.62x | 1.55x | 1.23x |
+| 64000000 | 0.034843 | 0.036268 | 0.039291 | 2.316e-06 | 0.020611 | 0.021149 | 0.022326 | 3.391e-07 | 1.55x | 2.19x | 1.71x | 1.42x | 1.21x |
+| 256000000 | 0.137639 | 0.147176 | 0.156255 | 4.421e-05 | 0.082584 | 0.083875 | 0.095760 | 2.328e-05 | 1.61x | 2.22x | 1.75x | 1.52x | 1.20x |
 
 ### dir_walk
 
 | size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1024 | 0.001599 | 0.001604 | 0.001680 | 6.527e-10 | 0.001665 | 0.001750 | 0.001790 | 1.322e-09 | 1.02x | 0.98x | 0.92x | 0.97x | 0.99x |
-| 4096 | 0.003276 | 0.003334 | 0.003485 | 3.991e-09 | 0.003527 | 0.003684 | 0.003986 | 1.470e-08 | 1.04x | 1.03x | 0.90x | 1.03x | 1.03x |
-| 16384 | 0.010103 | 0.010314 | 0.011147 | 9.090e-08 | 0.011299 | 0.011326 | 0.011693 | 1.901e-08 | 1.05x | 1.04x | 0.91x | 1.01x | 0.96x |
+| 1024 | 0.001568 | 0.001631 | 0.001978 | 1.286e-08 | 0.001659 | 0.001800 | 0.002147 | 2.129e-08 | 1.03x | 1.02x | 0.91x | 1.02x | 1.02x |
+| 4096 | 0.003336 | 0.003352 | 0.003394 | 3.418e-10 | 0.003242 | 0.003681 | 0.003804 | 2.160e-08 | 1.06x | 1.05x | 0.91x | 1.13x | 0.99x |
+| 16384 | 0.010121 | 0.011501 | 0.013331 | 1.521e-06 | 0.011202 | 0.012409 | 0.016404 | 2.827e-06 | 1.16x | 1.15x | 0.93x | 1.13x | 1.05x |
 
 ### json_filter
 
 | size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 100000 | 0.008387 | 0.008541 | 0.008670 | 5.223e-09 | 0.004105 | 0.004148 | 0.004295 | 2.741e-09 | 1.62x | 2.44x | 2.06x | 2.16x | 1.19x |
-| 400000 | 0.031784 | 0.032250 | 0.032486 | 5.738e-08 | 0.013720 | 0.014109 | 0.014431 | 4.175e-08 | 1.77x | 2.73x | 2.29x | 2.43x | 1.24x |
-| 1600000 | 0.126441 | 0.126982 | 0.128171 | 2.756e-07 | 0.053380 | 0.054672 | 0.055600 | 5.328e-07 | 1.79x | 2.82x | 2.32x | 2.49x | 1.23x |
+| 100000 | 0.008469 | 0.008686 | 0.009371 | 6.822e-08 | 0.004171 | 0.004308 | 0.004716 | 4.775e-08 | 1.61x | 2.43x | 2.02x | 2.22x | 1.23x |
+| 400000 | 0.032227 | 0.032592 | 0.033020 | 5.629e-08 | 0.013665 | 0.014319 | 0.014601 | 8.588e-08 | 1.77x | 2.71x | 2.28x | 2.41x | 1.20x |
+| 1600000 | 0.126149 | 0.126896 | 0.127797 | 2.192e-07 | 0.053512 | 0.053680 | 0.054385 | 9.378e-08 | 1.79x | 2.81x | 2.36x | 2.47x | 1.23x |
 
 ### expr_interp
 
 | size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 500000 | 0.008100 | 0.008215 | 0.008863 | 6.229e-08 | 0.006490 | 0.007048 | 0.007918 | 2.393e-07 | 1.28x | 1.37x | 1.17x | 1.51x | 1.07x |
-| 2000000 | 0.030846 | 0.031379 | 0.031670 | 5.760e-08 | 0.023366 | 0.024842 | 0.025349 | 4.739e-07 | 1.37x | 1.37x | 1.26x | 1.52x | 1.07x |
-| 8000000 | 0.122995 | 0.123804 | 0.125177 | 4.452e-07 | 0.096205 | 0.098575 | 0.100920 | 1.578e-06 | 1.37x | 1.37x | 1.26x | 1.54x | 1.08x |
+| 500000 | 0.007930 | 0.008413 | 0.009741 | 2.320e-07 | 0.006534 | 0.006706 | 0.007065 | 3.831e-08 | 1.29x | 1.36x | 1.25x | 1.46x | 0.96x |
+| 2000000 | 0.029885 | 0.030656 | 0.031385 | 1.831e-07 | 0.024180 | 0.025017 | 0.025334 | 1.015e-07 | 1.30x | 1.36x | 1.23x | 1.48x | 1.07x |
+| 8000000 | 0.118548 | 0.119997 | 0.121511 | 9.007e-07 | 0.097479 | 0.098685 | 0.098912 | 3.213e-07 | 1.31x | 1.31x | 1.22x | 1.47x | 1.08x |
 
 ### sort_map
 
 | size | Safe Talma min | Safe Talma med | Safe Talma max | Safe Talma var | Safe Rust min | Safe Rust med | Safe Rust max | Safe Rust var | T/C-O2 gcc | T/C-O2 clang | T/Safe-Rust | Safe Talma/raw Talma | Safe Rust/raw Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 200000 | 0.010544 | 0.011105 | 0.011978 | 1.468e-07 | 0.012693 | 0.013677 | 0.013898 | 1.159e-07 | 0.82x | 0.89x | 0.81x | 1.31x | 1.90x |
-| 800000 | 0.051210 | 0.052487 | 0.057562 | 4.304e-06 | 0.055784 | 0.056470 | 0.058709 | 7.296e-07 | 0.93x | 0.98x | 0.93x | 1.49x | 1.70x |
-| 3200000 | 0.297813 | 0.309664 | 0.320726 | 6.108e-05 | 0.258512 | 0.260706 | 0.265319 | 4.575e-06 | 1.20x | 1.28x | 1.19x | 1.72x | 1.58x |
+| 200000 | 0.010643 | 0.011048 | 0.012406 | 2.701e-07 | 0.012921 | 0.013268 | 0.013921 | 9.777e-08 | 0.81x | 0.90x | 0.83x | 1.30x | 1.81x |
+| 800000 | 0.052224 | 0.053806 | 0.059424 | 7.254e-06 | 0.056187 | 0.057366 | 0.058786 | 6.913e-07 | 0.95x | 1.00x | 0.94x | 1.42x | 1.71x |
+| 3200000 | 0.345656 | 0.400743 | 0.448501 | 1.025e-03 | 0.266344 | 0.275596 | 0.298055 | 7.831e-05 | 1.48x | 1.57x | 1.45x | 1.66x | 1.52x |
 
 ## Safe timed trials
 
@@ -607,36 +607,36 @@ Each row lists the nine timed process-lifecycle trials after one warm-up for `ta
 
 | workload | size | implementation | trials (s) | min (s) | median (s) | max (s) | population variance (s^2) |
 |---|---:|---|---|---:|---:|---:|---:|
-| literal_search | 16000000 | talma-safe | 0.010369, 0.010023, 0.009992, 0.010341, 0.010836, 0.011029, 0.010617, 0.010510, 0.010057 | 0.009992 | 0.010369 | 0.011029 | 1.191e-07 |
-| literal_search | 16000000 | rust-safe | 0.006948, 0.007498, 0.006999, 0.006417, 0.006357, 0.006941, 0.007789, 0.007033, 0.007353 | 0.006357 | 0.006999 | 0.007789 | 1.937e-07 |
-| literal_search | 64000000 | talma-safe | 0.035790, 0.037990, 0.035355, 0.033069, 0.036258, 0.036289, 0.035161, 0.039536, 0.036221 | 0.033069 | 0.036221 | 0.039536 | 2.901e-06 |
-| literal_search | 64000000 | rust-safe | 0.021341, 0.026571, 0.021788, 0.021691, 0.022577, 0.025807, 0.023285, 0.021200, 0.022489 | 0.021200 | 0.022489 | 0.026571 | 3.369e-06 |
-| literal_search | 256000000 | talma-safe | 0.144471, 0.137979, 0.141628, 0.144587, 0.138085, 0.138840, 0.148352, 0.140174, 0.143539 | 0.137979 | 0.141628 | 0.148352 | 1.116e-05 |
-| literal_search | 256000000 | rust-safe | 0.084685, 0.087382, 0.096927, 0.084952, 0.090911, 0.087287, 0.083188, 0.082919, 0.084189 | 0.082919 | 0.084952 | 0.096927 | 1.808e-05 |
-| dir_walk | 1024 | talma-safe | 0.001680, 0.001623, 0.001613, 0.001602, 0.001643, 0.001601, 0.001602, 0.001599, 0.001604 | 0.001599 | 0.001604 | 0.001680 | 6.527e-10 |
-| dir_walk | 1024 | rust-safe | 0.001740, 0.001746, 0.001773, 0.001790, 0.001784, 0.001732, 0.001750, 0.001781, 0.001665 | 0.001665 | 0.001750 | 0.001790 | 1.322e-09 |
-| dir_walk | 4096 | talma-safe | 0.003334, 0.003310, 0.003330, 0.003447, 0.003327, 0.003485, 0.003276, 0.003362, 0.003335 | 0.003276 | 0.003334 | 0.003485 | 3.991e-09 |
-| dir_walk | 4096 | rust-safe | 0.003527, 0.003986, 0.003684, 0.003636, 0.003795, 0.003652, 0.003726, 0.003719, 0.003635 | 0.003527 | 0.003684 | 0.003986 | 1.470e-08 |
-| dir_walk | 16384 | talma-safe | 0.010314, 0.010105, 0.010397, 0.011147, 0.010103, 0.010138, 0.010375, 0.010440, 0.010268 | 0.010103 | 0.010314 | 0.011147 | 9.090e-08 |
-| dir_walk | 16384 | rust-safe | 0.011307, 0.011693, 0.011556, 0.011457, 0.011326, 0.011311, 0.011299, 0.011305, 0.011544 | 0.011299 | 0.011326 | 0.011693 | 1.901e-08 |
-| json_filter | 100000 | talma-safe | 0.008387, 0.008497, 0.008670, 0.008541, 0.008538, 0.008579, 0.008537, 0.008560, 0.008596 | 0.008387 | 0.008541 | 0.008670 | 5.223e-09 |
-| json_filter | 100000 | rust-safe | 0.004173, 0.004135, 0.004130, 0.004295, 0.004160, 0.004149, 0.004121, 0.004105, 0.004148 | 0.004105 | 0.004148 | 0.004295 | 2.741e-09 |
-| json_filter | 400000 | talma-safe | 0.031784, 0.032450, 0.031860, 0.032081, 0.032486, 0.032374, 0.032250, 0.032092, 0.032359 | 0.031784 | 0.032250 | 0.032486 | 5.738e-08 |
-| json_filter | 400000 | rust-safe | 0.014222, 0.014078, 0.014109, 0.014079, 0.014431, 0.013810, 0.014248, 0.014124, 0.013720 | 0.013720 | 0.014109 | 0.014431 | 4.175e-08 |
-| json_filter | 1600000 | talma-safe | 0.126462, 0.127384, 0.127065, 0.126982, 0.126618, 0.128171, 0.126441, 0.127258, 0.126622 | 0.126441 | 0.126982 | 0.128171 | 2.756e-07 |
-| json_filter | 1600000 | rust-safe | 0.055600, 0.053380, 0.053700, 0.054353, 0.055298, 0.054845, 0.054672, 0.054504, 0.055550 | 0.053380 | 0.054672 | 0.055600 | 5.328e-07 |
-| expr_interp | 500000 | talma-safe | 0.008661, 0.008863, 0.008215, 0.008134, 0.008100, 0.008267, 0.008170, 0.008159, 0.008390 | 0.008100 | 0.008215 | 0.008863 | 6.229e-08 |
-| expr_interp | 500000 | rust-safe | 0.007918, 0.006985, 0.006559, 0.007700, 0.006490, 0.006494, 0.007263, 0.007327, 0.007048 | 0.006490 | 0.007048 | 0.007918 | 2.393e-07 |
-| expr_interp | 2000000 | talma-safe | 0.031457, 0.031670, 0.031191, 0.031379, 0.031193, 0.031457, 0.031403, 0.031005, 0.030846 | 0.030846 | 0.031379 | 0.031670 | 5.760e-08 |
-| expr_interp | 2000000 | rust-safe | 0.023859, 0.025088, 0.025349, 0.023527, 0.024842, 0.025037, 0.024382, 0.023366, 0.024873 | 0.023366 | 0.024842 | 0.025349 | 4.739e-07 |
-| expr_interp | 8000000 | talma-safe | 0.123804, 0.124618, 0.124195, 0.123746, 0.125177, 0.122995, 0.124225, 0.123560, 0.123058 | 0.122995 | 0.123804 | 0.125177 | 4.452e-07 |
-| expr_interp | 8000000 | rust-safe | 0.100920, 0.098218, 0.098149, 0.099532, 0.098575, 0.098994, 0.096205, 0.097472, 0.099261 | 0.096205 | 0.098575 | 0.100920 | 1.578e-06 |
-| sort_map | 200000 | talma-safe | 0.011048, 0.011541, 0.011117, 0.011978, 0.010544, 0.011161, 0.011105, 0.010863, 0.011010 | 0.010544 | 0.011105 | 0.011978 | 1.468e-07 |
-| sort_map | 200000 | rust-safe | 0.012693, 0.013539, 0.013288, 0.013898, 0.013763, 0.013559, 0.013745, 0.013692, 0.013677 | 0.012693 | 0.013677 | 0.013898 | 1.159e-07 |
-| sort_map | 800000 | talma-safe | 0.052468, 0.052962, 0.051210, 0.052487, 0.052888, 0.051587, 0.052210, 0.057562, 0.056532 | 0.051210 | 0.052487 | 0.057562 | 4.304e-06 |
-| sort_map | 800000 | rust-safe | 0.057377, 0.056470, 0.056175, 0.056072, 0.055784, 0.057416, 0.056962, 0.058709, 0.056444 | 0.055784 | 0.056470 | 0.058709 | 7.296e-07 |
-| sort_map | 3200000 | talma-safe | 0.319384, 0.297813, 0.313517, 0.309664, 0.305399, 0.300411, 0.317281, 0.305591, 0.320726 | 0.297813 | 0.309664 | 0.320726 | 6.108e-05 |
-| sort_map | 3200000 | rust-safe | 0.262396, 0.259070, 0.259743, 0.260706, 0.258512, 0.265319, 0.262489, 0.263483, 0.259842 | 0.258512 | 0.260706 | 0.265319 | 4.575e-06 |
+| literal_search | 16000000 | talma-safe | 0.010302, 0.010061, 0.010175, 0.010359, 0.011330, 0.010149, 0.010207, 0.011490, 0.010115 | 0.010061 | 0.010207 | 0.011490 | 2.637e-07 |
+| literal_search | 16000000 | rust-safe | 0.006216, 0.006192, 0.007197, 0.006462, 0.006016, 0.006316, 0.006319, 0.006802, 0.006014 | 0.006014 | 0.006316 | 0.007197 | 1.319e-07 |
+| literal_search | 64000000 | talma-safe | 0.037464, 0.039221, 0.036425, 0.034843, 0.036268, 0.035231, 0.039291, 0.035689, 0.036141 | 0.034843 | 0.036268 | 0.039291 | 2.316e-06 |
+| literal_search | 64000000 | rust-safe | 0.020675, 0.022326, 0.021397, 0.020611, 0.021009, 0.021149, 0.020757, 0.022155, 0.021330 | 0.020611 | 0.021149 | 0.022326 | 3.391e-07 |
+| literal_search | 256000000 | talma-safe | 0.143032, 0.154682, 0.137639, 0.154418, 0.156255, 0.146550, 0.147176, 0.153749, 0.139275 | 0.137639 | 0.147176 | 0.156255 | 4.421e-05 |
+| literal_search | 256000000 | rust-safe | 0.095760, 0.085027, 0.082584, 0.084553, 0.083415, 0.083875, 0.083768, 0.094788, 0.083321 | 0.082584 | 0.083875 | 0.095760 | 2.328e-05 |
+| dir_walk | 1024 | talma-safe | 0.001645, 0.001640, 0.001614, 0.001625, 0.001625, 0.001978, 0.001568, 0.001646, 0.001631 | 0.001568 | 0.001631 | 0.001978 | 1.286e-08 |
+| dir_walk | 1024 | rust-safe | 0.001800, 0.001797, 0.001781, 0.002009, 0.002011, 0.001659, 0.001885, 0.002147, 0.001757 | 0.001659 | 0.001800 | 0.002147 | 2.129e-08 |
+| dir_walk | 4096 | talma-safe | 0.003350, 0.003357, 0.003384, 0.003394, 0.003336, 0.003347, 0.003338, 0.003352, 0.003359 | 0.003336 | 0.003352 | 0.003394 | 3.418e-10 |
+| dir_walk | 4096 | rust-safe | 0.003652, 0.003692, 0.003681, 0.003649, 0.003645, 0.003693, 0.003681, 0.003804, 0.003242 | 0.003242 | 0.003681 | 0.003804 | 2.160e-08 |
+| dir_walk | 16384 | talma-safe | 0.013209, 0.010432, 0.010509, 0.011501, 0.013331, 0.012800, 0.010511, 0.012467, 0.010121 | 0.010121 | 0.011501 | 0.013331 | 1.521e-06 |
+| dir_walk | 16384 | rust-safe | 0.011983, 0.014126, 0.011202, 0.011289, 0.016404, 0.014478, 0.013231, 0.012409, 0.011315 | 0.011202 | 0.012409 | 0.016404 | 2.827e-06 |
+| json_filter | 100000 | talma-safe | 0.008741, 0.008686, 0.008531, 0.008952, 0.008469, 0.008536, 0.009371, 0.008685, 0.008832 | 0.008469 | 0.008686 | 0.009371 | 6.822e-08 |
+| json_filter | 100000 | rust-safe | 0.004221, 0.004472, 0.004219, 0.004171, 0.004172, 0.004652, 0.004689, 0.004716, 0.004308 | 0.004171 | 0.004308 | 0.004716 | 4.775e-08 |
+| json_filter | 400000 | talma-safe | 0.032715, 0.032474, 0.033020, 0.032557, 0.033009, 0.032592, 0.032754, 0.032227, 0.032582 | 0.032227 | 0.032592 | 0.033020 | 5.629e-08 |
+| json_filter | 400000 | rust-safe | 0.014319, 0.013665, 0.013883, 0.014556, 0.014395, 0.014601, 0.014095, 0.014421, 0.014269 | 0.013665 | 0.014319 | 0.014601 | 8.588e-08 |
+| json_filter | 1600000 | talma-safe | 0.126527, 0.127797, 0.127218, 0.126149, 0.126334, 0.126803, 0.127071, 0.126896, 0.127018 | 0.126149 | 0.126896 | 0.127797 | 2.192e-07 |
+| json_filter | 1600000 | rust-safe | 0.053512, 0.053680, 0.053833, 0.053614, 0.054322, 0.053773, 0.053616, 0.053550, 0.054385 | 0.053512 | 0.053680 | 0.054385 | 9.378e-08 |
+| expr_interp | 500000 | talma-safe | 0.008211, 0.008413, 0.008493, 0.009741, 0.008389, 0.008868, 0.008411, 0.008604, 0.007930 | 0.007930 | 0.008413 | 0.009741 | 2.320e-07 |
+| expr_interp | 500000 | rust-safe | 0.006941, 0.007065, 0.006761, 0.006706, 0.006555, 0.006540, 0.006534, 0.006584, 0.006977 | 0.006534 | 0.006706 | 0.007065 | 3.831e-08 |
+| expr_interp | 2000000 | talma-safe | 0.030609, 0.031385, 0.030931, 0.030656, 0.030732, 0.030276, 0.030154, 0.029885, 0.030896 | 0.029885 | 0.030656 | 0.031385 | 1.831e-07 |
+| expr_interp | 2000000 | rust-safe | 0.024841, 0.025024, 0.024180, 0.024980, 0.025017, 0.025089, 0.025283, 0.025334, 0.024809 | 0.024180 | 0.025017 | 0.025334 | 1.015e-07 |
+| expr_interp | 8000000 | talma-safe | 0.119378, 0.121131, 0.118548, 0.121147, 0.121511, 0.119997, 0.120728, 0.119403, 0.119678 | 0.118548 | 0.119997 | 0.121511 | 9.007e-07 |
+| expr_interp | 8000000 | rust-safe | 0.098685, 0.097778, 0.098892, 0.098417, 0.097553, 0.098872, 0.098770, 0.097479, 0.098912 | 0.097479 | 0.098685 | 0.098912 | 3.213e-07 |
+| sort_map | 200000 | talma-safe | 0.010643, 0.012406, 0.011198, 0.011132, 0.010691, 0.010931, 0.011687, 0.010932, 0.011048 | 0.010643 | 0.011048 | 0.012406 | 2.701e-07 |
+| sort_map | 200000 | rust-safe | 0.013921, 0.013550, 0.013268, 0.013116, 0.013322, 0.013012, 0.012936, 0.012921, 0.013500 | 0.012921 | 0.013268 | 0.013921 | 9.777e-08 |
+| sort_map | 800000 | talma-safe | 0.053488, 0.052525, 0.059424, 0.059037, 0.053123, 0.053806, 0.053832, 0.057643, 0.052224 | 0.052224 | 0.053806 | 0.059424 | 7.254e-06 |
+| sort_map | 800000 | rust-safe | 0.058786, 0.057028, 0.056975, 0.058477, 0.057366, 0.056637, 0.058187, 0.057896, 0.056187 | 0.056187 | 0.057366 | 0.058786 | 6.913e-07 |
+| sort_map | 3200000 | talma-safe | 0.400743, 0.382997, 0.448501, 0.416611, 0.431029, 0.378503, 0.419880, 0.345656, 0.360438 | 0.345656 | 0.400743 | 0.448501 | 1.025e-03 |
+| sort_map | 3200000 | rust-safe | 0.270737, 0.298055, 0.271659, 0.284126, 0.275005, 0.266344, 0.281362, 0.275596, 0.281275 | 0.266344 | 0.275596 | 0.298055 | 7.831e-05 |
 
 ## Safe peak RSS
 
@@ -644,11 +644,11 @@ Separate `os.fork`/`os.wait4` pass recording `ru_maxrss` (KiB) at the largest si
 
 | workload | size | Safe Talma (KiB) | Safe Rust (KiB) | C-O0 (KiB) | C-O2 gcc (KiB) | C-O2 clang (KiB) | raw Talma (KiB) | raw Rust (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| literal_search | 256000000 | 268236 | 252316 | 252008 | 251992 | 252064 | 251508 | 252280 |
-| dir_walk | 16384 | 21292 | 21296 | 21288 | 21288 | 21288 | 21288 | 21292 |
-| json_filter | 1600000 | 107244 | 108164 | 107552 | 107792 | 107556 | 107300 | 108104 |
-| expr_interp | 8000000 | 501444 | 502376 | 502068 | 501764 | 501764 | 501444 | 502060 |
-| sort_map | 3200000 | 26452 | 26920 | 27000 | 26996 | 27056 | 26508 | 27368 |
+| literal_search | 256000000 | 268564 | 252336 | 252004 | 251764 | 252004 | 251508 | 252256 |
+| dir_walk | 16384 | 21712 | 21716 | 21708 | 21708 | 21708 | 21708 | 21712 |
+| json_filter | 1600000 | 107296 | 108168 | 107656 | 107536 | 107556 | 107300 | 108160 |
+| expr_interp | 8000000 | 501452 | 502060 | 501760 | 502000 | 501764 | 501472 | 502372 |
+| sort_map | 3200000 | 26516 | 27308 | 26996 | 26996 | 26996 | 26120 | 27288 |
 
 ## Safe recognizer fires
 
@@ -701,6 +701,54 @@ The corpus, protocol, runner, and five workload source directories are the curre
 - No finding closure is claimed by the workload benchmark.
 - This is a pre-tool candidate corpus under the named-tool-need rule, not a phase-2 tool comparison result.
 
+## Goal outcomes
+
+| target | outcome | profile | workload and largest size | Talma median (s) | C-O2 gcc med (s) | C-O2 clang med (s) | peer median (s) | T/C-O2 gcc | T/C-O2 clang | T/peer | safety tax |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| T-W1 | not met | raw | literal_search, 256000000 (buffer bytes) | 0.096608 | 0.091507 | 0.066221 | 0.069682 (raw Rust) | 1.06x | 1.46x | 1.39x | - |
+| T-W2 | not met | raw | dir_walk, 16384 (generated files) | 0.010155 | 0.009919 | 0.010035 | 0.011822 (raw Rust) | 1.02x | 1.01x | 0.86x | - |
+| T-W3 | not met | raw | json_filter, 1600000 (JSON records) | 0.051273 | 0.070998 | 0.045159 | 0.043702 (raw Rust) | 0.72x | 1.14x | 1.17x | - |
+| T-W4 | beat both | raw | expr_interp, 8000000 (8-instruction groups) | 0.081431 | 0.091846 | 0.091326 | 0.091581 (raw Rust) | 0.89x | 0.89x | 0.89x | - |
+| T-W5 | semi-met | raw | sort_map, 3200000 (i64 elements) | 0.242130 | 0.269999 | 0.255372 | 0.181050 (raw Rust) | 0.90x | 0.95x | 1.34x | - |
+| S-W1 | not met | safe | literal_search, 256000000 (buffer bytes) | 0.147176 | 0.091507 | 0.066221 | 0.083875 (safe Rust) | 1.61x | 2.22x | 1.75x | Safe Talma/raw Talma 1.52x; Safe Rust/raw Rust 1.20x |
+| S-W2 | not met | safe | dir_walk, 16384 (generated files) | 0.011501 | 0.009919 | 0.010035 | 0.012409 (safe Rust) | 1.16x | 1.15x | 0.93x | Safe Talma/raw Talma 1.13x; Safe Rust/raw Rust 1.05x |
+| S-W3 | not met | safe | json_filter, 1600000 (JSON records) | 0.126896 | 0.070998 | 0.045159 | 0.053680 (safe Rust) | 1.79x | 2.81x | 2.36x | Safe Talma/raw Talma 2.47x; Safe Rust/raw Rust 1.23x |
+| S-W4 | not met | safe | expr_interp, 8000000 (8-instruction groups) | 0.119997 | 0.091846 | 0.091326 | 0.098685 (safe Rust) | 1.31x | 1.31x | 1.22x | Safe Talma/raw Talma 1.47x; Safe Rust/raw Rust 1.08x |
+| S-W5 | not met | safe | sort_map, 3200000 (i64 elements) | 0.400743 | 0.269999 | 0.255372 | 0.275596 (safe Rust) | 1.48x | 1.57x | 1.45x | Safe Talma/raw Talma 1.66x; Safe Rust/raw Rust 1.52x |
+
+## waist-checked-inline tier record
+
+Tier `waist-checked-inline` is a compiler tier on parent `tier/ir-bounds-inline` at commit `8651c4cd7f15610eda2516b4fd91bec6f57b816b`. It extends the typed core-IR checked call-graph pass in `current/lib/cmp/bounds.talma` to all structurally checked call graphs without the `irbCompilerMinExpandedNodes = 64` minimum expanded-size exclusion, keeps the deterministic cost model bounds (`MAX_CALLEE_NODES = 256`, `MAX_CALLEE_REPLICATION_NODES = 2048`, `MAX_TOTAL_SITES = 256`, `MAX_TOTAL_NODES = 8192`, `MAX_FUNCTION_NODES = 4096`, `MAX_PROGRESS_ROUNDS = 32`), and adds guard lifting/fact propagation and TLet reassociation so small checked accessors such as `arrGet`, `arrPut`, `bufByte`, and `bufPutByte` inline with evaluation order, store/load order, trap/exit 136, and out-of-line definitions preserved. Guard-top callees are rewritten only at a direct TLet value in a tail-emitted position so their guard lifts to a terminating tail branch; other checked callees are rewritten at ordinary `TCall` sites. Simple pure arguments are alpha-substituted recursively; complex arguments remain once-evaluated fresh `TLet` bindings. The pass remains structurally a no-op on programs with no top-level guard `TIf` whose branch is a literal-136 noreturn extern call, so compiler source and all raw workload CLIF stay neutral. `clif_A == clif_B == clif_C == current/frozen.clif` (2,243,609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`). Seven engine rows all delta 0 within the +0.10% allowance with equal parent/child output hashes and controlled-input output equal to the child seed. Compiler cost fields: `.text` 473,639 -> 480,911 bytes (+7,272, +1.54%), own-source source 1,037,934 -> 1,050,818 bytes, own-source CLIF 2,213,833 -> 2,243,609 bytes, own-source self-compile median wall 0.259516 -> 0.259838 s, peak RSS 181,360 -> 184,756 KiB, interposer child malloc/free/live/requested 4,063,199/45,278/4,017,921/146,465,704. Ten-row preflight two-run identical with byte-equal outputs: raw rows delta 0; safe `literal_search` -15,625 Ir (-0.0045%), `dir_walk` -2,087 Ir (-0.1427%), `json_filter` 0, `expr_interp` -12,499,994 Ir (-4.7231%, F091 closed), `sort_map` 0. Five-workload raw/safe output parity passes at all three sizes before timing. Quiet-host parent-mode workload session passed (machine quiet at start, loadavg 1.09 0.98 1.13, CPU 5515.741 MHz) with one warm-up and N=9; Binary sizes raw deltas all -8 bytes, safe deltas -8, +8, -8, -8, -8 bytes for `literal_search`, `dir_walk`, `json_filter`, `expr_interp`, `sort_map`. Pass-specific suite records 18 positive and 6 fire-on-fault arms (previous ir-bounds 11 positive/4 fault preserved plus 7 new positive and 2 new fault arms): small-accessor positive loop, exit-136 trap, guard-page canary, and store-before-trap ordering; fire-on-fault arms for restoring a 64-node exclusion (probeSlot calls=1) and swapping lifted guard success/trap arms (rc=136 on in-bounds positive), with all behavioral mutants compiling, assembling, linking, and running and rejection on observed output/exit or the new positive call-count arm. F090 remains open with owner `compiler/emission or waist-inliner follow-up`, trigger `next emit/core-IR tier`, closure criterion `emit uses a typed i64 placeholder or trap-terminated branch shape so a checked trap-bearing callee can inline into a narrow-first-parameter caller and assemble, run with matching output, and pass positive and fire-on-fault arms`, and falsifier unchanged; F091 target callers `execGo`, `genGo`, `scanGo`, and `jRec` have long/ptr/data first parameters and are not skipped by `irbCallerFirstParamOk`, and this tier's safe `expr_interp` reduction is obtained without inlining into a narrow-first-parameter caller. Follow-on `waist-general-inline` is not implemented; moving general CLIF inlining into the compiler pass and removing the assembler inliner and `MAX_CALLEE_INSTRUCTIONS = 64` requires a separate bootstrap/self-hosting decision because a general inliner changes compiler-source CLIF. No timing threshold or CI timing assertion is added.
+
+## Workload Callgrind preflight
+
+Tier `waist-checked-inline` preflight at the smallest workload sizes with parent `tier/ir-bounds-inline` at commit `8651c4cd7f15610eda2516b4fd91bec6f57b816b`. Parent materialized at `/tmp/talma-waist-checked-parent` from `git archive tier/ir-bounds-inline current assembler stdlib collections benchmarks/workloads | tar -x -C /tmp/talma-waist-checked-parent`; both sides use `assembler/target/release/talma_assembler` (7,364,064 bytes, sha256 `4ca3657a4c8034092c80ca3dafe9ff5073dd6e9911aea19e4c4983239e215f55`; assembler source unchanged from parent). Parent compiler was built from `/tmp/talma-waist-checked-parent/current/frozen.clif` (2,213,833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) to `/tmp/talma-waist-checked-preflight/compiler-parent` (626,992 bytes, sha256 `fbf1295025953bb0c9be98ec58ed60cee58b3ace3bc61ffedcf4d4e8017df6b4`); child compiler was built from `current/frozen.clif` (2,243,609 bytes, sha256 `5c6a595774c11841eb4f34749a7b02ea3e7d3060bedcba40b2b5a26b07fbcd68`) to `/tmp/talma-waist-checked-preflight/compiler-child` (636,136 bytes, sha256 `13a3b30225693e15847a6efa5df3db706f7c55e3af98e29c7b707d50c9f203c8`). Workload CLIF was compiled with `<compiler> -I <stdlib-root> <workload-source>` for raw and `<compiler> -I <stdlib-root> -I <collections-root> <safe-workload-source>` for safe, then assembled and linked with `cc`. Parent used `/tmp/talma-waist-checked-parent/stdlib/lib`, `/tmp/talma-waist-checked-parent/collections/lib`, and `/tmp/talma-waist-checked-parent/benchmarks/workloads`; child used `stdlib/lib`, `collections/lib`, and `benchmarks/workloads`. The deterministic `dir_walk` tree at `/tmp/talma-waist-checked-preflight/tree_1024` was generated with the `benchmarks/workloads/run.sh` layout.
+
+Each binary was copied alone to the normalized executable pathname `/tmp/talma-waist-checked-preflight/norm/workload` one side at a time. Each row ran twice with `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet /tmp/talma-waist-checked-preflight/norm/workload <args>`; totals are the `PROGRAM TOTALS` row from `callgrind_annotate --threshold=100`. Args: `literal_search 16000000`, `dir_walk /tmp/talma-waist-checked-preflight/tree_1024`, `json_filter 100000`, `expr_interp 500000`, `sort_map 200000`. Caps: `RLIMIT_AS=32000000000` bytes, 120 s wall cap, no CPU cap. Instrument limits: Callgrind measures guest `Ir` only, includes process startup and input generation, and Valgrind changes the execution environment; it is not a wall-time, cache, or RSS measurement, and one pass is deterministic only at the same normalized pathname. No timing threshold or CI assertion is added.
+
+| workload | profile | size | parent Ir run 1 | parent Ir run 2 | child Ir run 1 | child Ir run 2 | delta Ir | relative | parent/child output sha256 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| literal_search | raw | 16000000 buffer bytes | 198,463,930 | 198,463,930 | 198,463,930 | 198,463,930 | 0 | +0.0000% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| literal_search | safe | 16000000 buffer bytes | 343,741,150 | 343,741,150 | 343,725,525 | 343,725,525 | -15,625 | -0.0045% | `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` |
+| dir_walk | raw | 1024 generated files | 810,999 | 810,999 | 810,999 | 810,999 | 0 | +0.0000% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
+| dir_walk | safe | 1024 generated files | 1,462,217 | 1,462,217 | 1,460,130 | 1,460,130 | -2,087 | -0.1427% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |
+| json_filter | raw | 100000 JSON records | 69,659,454 | 69,659,454 | 69,659,454 | 69,659,454 | 0 | +0.0000% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| json_filter | safe | 100000 JSON records | 240,571,434 | 240,571,434 | 240,571,434 | 240,571,434 | 0 | +0.0000% | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` |
+| expr_interp | raw | 500000 8-instruction groups | 127,647,166 | 127,647,166 | 127,647,166 | 127,647,166 | 0 | +0.0000% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| expr_interp | safe | 500000 8-instruction groups | 264,654,836 | 264,654,836 | 252,154,842 | 252,154,842 | -12,499,994 | -4.7231% | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` |
+| sort_map | raw | 200000 i64 elements | 63,530,801 | 63,530,801 | 63,530,801 | 63,530,801 | 0 | +0.0000% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+| sort_map | safe | 200000 i64 elements | 212,541,339 | 212,541,339 | 212,541,339 | 212,541,339 | 0 | +0.0000% | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |
+
+Safe `expr_interp` closes F091: the compiler checked call-graph pass inlines the small checked accessors `arrGet` and `arrPut` into `execGo` and `genGo` and eliminates dominated repeated-index guards. Parent `execGo` CLIF has 8 `arrGet` and 7 `arrPut` calls and `genGo` has 8 `arrPut` calls; child `execGo` and `genGo` have 0 `arrGet` and 0 `arrPut` calls with the out-of-line definitions and symbols preserved. Callgrind self `Ir`: `execGo` 200,000,036 -> 187,500,038 (-12,499,998), `genGo` 64,500,009 -> 64,500,013 (+4), total 264,654,836 -> 252,154,842 (-12,499,994, -4.7231%), outputs byte-equal (`0daab982...`), fixed point preserved.
+
+## Assembler boundary and provenance
+
+`assembler/src/inline_pass.rs` (sha256 `3988fe62ca4c0731ad160b750fc3669ba84e1a5296707a64ae2c14d0ff0b464e`) and `assembler/src/main.rs` (sha256 `32d0ceb486cf63ed45feaa92ff84c0bef3c642ec198dd132e9b42faeb2f6956f`) are byte-identical to parent; `MAX_CALLEE_INSTRUCTIONS = 64` and the assembler inliner are unchanged. `TALMA_ASM_INLINE_STATS=1` on the affected safe outputs: `expr_interp` parent functions=139 eligible_callees=23 inlined_call_sites=104 inlined_instructions=1594 rounds=2, child functions=139 eligible_callees=17 inlined_call_sites=124 inlined_instructions=831 rounds=2 (the compiler pass removed all checked `arrGet`/`arrPut` call sites, so the assembler only inlines remaining pure accessors); `literal_search` parent 22/109/1813 rounds=2, child 18/126/1069 rounds=2; `dir_walk` parent 31/106/1650 rounds=2, child 26/115/1130 rounds=2; `json_filter` parent 24/99/1663 rounds=3, child 22/108/1220 rounds=2; `sort_map` parent 26/105/1796 rounds=3, child 21/114/1306 rounds=3; raw rows unchanged (`literal_search` 6/7/230, `dir_walk` 8/14/357, `json_filter` 6/7/166, `expr_interp` 6/8/135, `sort_map` 9/11/351, all rounds=2). Recorded bounded skipped class: guard-top checked accessors at value-position condition/argument/branch call sites (for example `bufByte` in `matchAt` conditions) are skipped by the compiler's direct-tail guard-lift eligibility and may still be inlined by the unchanged assembler when their CLIF body is at most 64 instructions; the compiler pass owns all checked call-site decisions at direct tail TLet sites, including all `execGo`/`genGo` `arrGet`/`arrPut` sites. Narrow-first-parameter callers remain skipped by `irbCallerFirstParamOk` (F090). The general inliner move, assembler inliner removal, and removal of `MAX_CALLEE_INSTRUCTIONS = 64` remain the follow-on `waist-general-inline` tier and require a separate bootstrap/self-hosting decision because a general inliner changes compiler-source CLIF and breaks the fixed-point protocol.
+
+
+
+## Historical tier records
+
 ## Borrow cleanup tier record
 
 Tier `borrow-cleanup` is a stdlib/workload tier on parent `tier/match-drop-placement` at commit `8c7435b611231aecf16abc29b7a18f49a4445829`. Compiler source, assembler source, seed `current/frozen.clif` (1,951,735 bytes, sha256 `a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836`), `stdlib/lib` tree sha256 `420acc52e3917bc191347669460226918fe27c2012ca197a538bd1f0b51770da`, raw workload sources, and C/Rust peers are byte-identical to the parent; no compiler-engine benchmark run applies. The tier removed 252 identity-drop bindings from live collections stdlib and the five safe Talma workloads (map 85, set 69, sort 17, fallible 2; json_filter 32, dir_walk 16, literal_search 12, expr_interp 11, sort_map 8) and 10 local `putB`/`putA` wrapper definitions with 72 call sites (putB 39, putA 33) rewritten to direct `bufPutByte`/`arrPut` calls; zero remain in live scope, and the 1,298 occurrences in `arcs/prereqs/lib/std/pre/*.talma` prototypes are untouched. The borrow-mutator convention is documented in `docs/ARCHITECTURE.md` and the bounded safe source audit is synchronized in `benchmarks/workloads/README.md`.
@@ -716,23 +764,7 @@ Ownership checks at the smallest sizes under the heap interposer report `MFB 393
 Tier `ir-bounds-inline` is a compiler tier on parent `tier/borrow-cleanup` at commit `799af19986e97d900b5995a2db81b9e00e0e855d`. It adds the typed core-IR bounds-check and checked call-graph pass in `current/lib/cmp/bounds.talma`, called between `typeCheck` and `emitProgram` in `current/src/compiler.talma`, and records the destination for the typed core-IR/waist optimization pass above `cmp/emit`. `irbIsGuardIf` matches any `TIf` with one literal-136 noreturn extern trap arm and a comparison condition; dominating memory access and exact bounds are checked in the later guard-elimination path. `irbBodyIsChecked` recurses to depth 3, and `irbCompilerMinExpandedNodes = 64` keeps small accessors at or below 64 Term nodes with the unchanged assembler 64-instruction inliner. Hoisting requires a non-invalidating eager subterm and at least two valid uses in the non-invalidating region (`irbCountOccValid`); stores, non-accessor calls, unknown builtins, and shadowing binders invalidate the binding. The pass is structurally a no-op on programs with no top-level guard `TIf` whose branch is a noreturn extern call with literal 136; compiler source and raw workloads keep fixed point and raw CLIF byte identity. The compiler record above records the seven-row deterministic Callgrind Ir engine gate (`delta * 1000 <= parent`, maximum +0.0484%; controlled-input self-compile 3,919,950,472 to 3,920,290,909, +340,437, +0.0087%), compiler cost fields (.text 414,631 to 473,639 bytes, own-source source 946,927 to 1,037,934 bytes, own-source CLIF 1,951,735 to 2,213,833 bytes, self-compile median wall 0.224180 to 0.255255 s, peak RSS 160,628 to 180,528 KiB, interposer malloc/free/live/requested 4,008,774/44,879/3,963,895/144,752,040), and equal parent/child output hashes with controlled-input output equal to the child seed sha256. The workload record above records two-run-identical ten-row preflight (safe literal_search 16M -160,011,685 Ir / -31.7639%, safe json_filter 100000 -24,653,278 Ir / -9.2952%, all other eight rows delta 0, outputs byte-equal), five-workload raw/safe parity at all three sizes before timing, a quiet-host parent-mode N=9 session, and Binary sizes raw deltas -8 bytes on all five and safe deltas 0, 0, -8, -8, -8 bytes for literal_search, dir_walk, json_filter, expr_interp, sort_map. Safe `expr_interp` child CLIF differs from parent only in `std/buffer` `bufSetRangeFrom` and `bufRangeEq`; `execGo`/`genGo` inlined `arrGet`/`arrPut` guards are unchanged because `arrGet`/`arrPut` expanded size is at or below `irbCompilerMinExpandedNodes = 64` and `execGo`/`genGo` are not inlinable candidates, so safe-expr preflight delta is 0 and the remaining residual is deferred as F091 to the follow-on `waist-inliner` or next bounds tier (owner `follow-on waist-inliner or next bounds tier`, trigger `waist-inliner moves general checked-accessor inlining above the assembler or the next bounds tier takes small-accessor guards`, closure criterion `safe expr_interp preflight Ir strictly below parent and execGo/genGo inlined arrGet/arrPut guard cost reduced with byte-equal output, fixed point, and engine allowance preserved`); this tier does not claim to address the safe-expr residual. The pass-specific fixture suite records 11 positive and 4 fire-on-fault arms (restored suite totals 531 positive and 149 fault; full gate totals 714 positive and 513 fault): proven-range guard elimination (2 to 1 exit-136 guard in an arbitrary module/function), cost-model acceptance and rejection preserving out-of-line definitions, exit-136 trap behavior, guard-page canary boundary behavior, store-before-trap ordering, direct hoisting of repeated pure field-accessor length reads (3 to 1 calls) with exit-136 preservation, binder-shadow invalidation preserving the fresh inner length read (3 to 2 calls), and behavioral fire-on-fault mutant arms for unproven guard removal (rc0), over-budget acceptance (overBudget calls 0), swapped guard success/trap arms (rc0 stored4660), and disabled binder-shadow invalidation (rc1), with compile/link success required for all behavioral arms. The follow-on `waist-inliner` boundary is not implemented here: the assembler inliner and its 64-instruction cap remain unchanged for unguarded call sites.
 
 
-## Goal outcomes
-
-| target | outcome | profile | workload and largest size | Talma median (s) | C-O2 gcc med (s) | C-O2 clang med (s) | peer median (s) | T/C-O2 gcc | T/C-O2 clang | T/peer | safety tax |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| T-W1 | not met | raw | literal_search, 256000000 (buffer bytes) | 0.097213 | 0.091749 | 0.066026 | 0.069670 (raw Rust) | 1.06x | 1.47x | 1.40x | - |
-| T-W2 | not met | raw | dir_walk, 16384 (generated files) | 0.010258 | 0.009852 | 0.009897 | 0.011823 (raw Rust) | 1.04x | 1.04x | 0.87x | - |
-| T-W3 | not met | raw | json_filter, 1600000 (JSON records) | 0.050948 | 0.070877 | 0.044957 | 0.044387 (raw Rust) | 0.72x | 1.13x | 1.15x | - |
-| T-W4 | beat both | raw | expr_interp, 8000000 (8-instruction groups) | 0.080409 | 0.090697 | 0.090365 | 0.091205 (raw Rust) | 0.89x | 0.89x | 0.88x | - |
-| T-W5 | semi-met | raw | sort_map, 3200000 (i64 elements) | 0.180088 | 0.258009 | 0.242816 | 0.164641 (raw Rust) | 0.70x | 0.74x | 1.09x | - |
-| S-W1 | not met | safe | literal_search, 256000000 (buffer bytes) | 0.141628 | 0.091749 | 0.066026 | 0.084952 (safe Rust) | 1.54x | 2.15x | 1.67x | Safe Talma/raw Talma 1.46x; Safe Rust/raw Rust 1.22x |
-| S-W2 | not met | safe | dir_walk, 16384 (generated files) | 0.010314 | 0.009852 | 0.009897 | 0.011326 (safe Rust) | 1.05x | 1.04x | 0.91x | Safe Talma/raw Talma 1.01x; Safe Rust/raw Rust 0.96x |
-| S-W3 | not met | safe | json_filter, 1600000 (JSON records) | 0.126982 | 0.070877 | 0.044957 | 0.054672 (safe Rust) | 1.79x | 2.82x | 2.32x | Safe Talma/raw Talma 2.49x; Safe Rust/raw Rust 1.23x |
-| S-W4 | not met | safe | expr_interp, 8000000 (8-instruction groups) | 0.123804 | 0.090697 | 0.090365 | 0.098575 (safe Rust) | 1.37x | 1.37x | 1.26x | Safe Talma/raw Talma 1.54x; Safe Rust/raw Rust 1.08x |
-| S-W5 | not met | safe | sort_map, 3200000 (i64 elements) | 0.309664 | 0.258009 | 0.242816 | 0.260706 (safe Rust) | 1.20x | 1.28x | 1.19x | Safe Talma/raw Talma 1.72x; Safe Rust/raw Rust 1.58x |
-
-
-## Workload Callgrind preflight
+## Historical ir-bounds-inline workload preflight
 
 Tier `ir-bounds-inline` preflight at the smallest workload sizes with parent `tier/borrow-cleanup` at commit `799af19986e97d900b5995a2db81b9e00e0e855d`. Parent materialized at `/tmp/talma-ir-bounds-parent` from `git archive tier/borrow-cleanup current assembler stdlib collections benchmarks/workloads | tar -x -C /tmp/talma-ir-bounds-parent`; both sides use `assembler/target/release/talma_assembler` (7,364,064 bytes, sha256 `4ca3657a4c8034092c80ca3dafe9ff5073dd6e9911aea19e4c4983239e215f55`; assembler source unchanged from parent). Parent compiler was built from `/tmp/talma-ir-bounds-parent/current/frozen.clif` (1,951,735 bytes, sha256 `a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836`) to `/tmp/talma-ir-bounds-preflight/compiler-parent` (559,056 bytes, sha256 `ae0f7c5d109c9dad52ce30327d265691e1e7673d3364534eb32a923e8d0e1cf0`); child compiler was built from `current/frozen.clif` (2,213,833 bytes, sha256 `edc284bd5accc3ea5522f93441de18e60fcb21ca98fada4dbe3dffcd00766688`) to `/tmp/talma-ir-bounds-preflight/compiler-child` (626,992 bytes, sha256 `fbf1295025953bb0c9be98ec58ed60cee58b3ace3bc61ffedcf4d4e8017df6b4`). Workload CLIF was compiled with `<compiler> -I <stdlib-root> <workload-source>` for raw and `<compiler> -I <stdlib-root> -I <collections-root> <safe-workload-source>` for safe, then assembled and linked with `cc`. Parent used `/tmp/talma-ir-bounds-parent/stdlib/lib`, `/tmp/talma-ir-bounds-parent/collections/lib`, and `/tmp/talma-ir-bounds-parent/benchmarks/workloads`; child used `stdlib/lib`, `collections/lib`, and `benchmarks/workloads`. The deterministic `dir_walk` tree at `/tmp/talma-ir-bounds-preflight/tree_1024` was generated with the `benchmarks/workloads/run.sh` layout.
 
