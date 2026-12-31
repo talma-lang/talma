@@ -129,6 +129,10 @@ On `safe expr_interp`, `execGo` self 187,500,038 plus `genGo` self 64,500,013 is
 
 On `safe json_filter`, raw Talma is below raw Rust by 3,352,075, so the gap is safety overhead. Checked bulk copy/compare rows sum to 87,175,352 Ir (36.43% of the row, 58.79% of the gap: `bufSetRangeFrom` 37,800,000 + `__memcpy` 10,200,059 + `bufRangeEq` 27,000,045 + `__memcmp` 12,175,248). Number formatting rows sum to 63,238,622 Ir (26.43% of the row, 42.65% of the gap: `numFormatI64` 27,047,645 + `numPutDigitsBack` 36,190,977). Removing guards in the four buffer/bulk functions drops total Ir to 173,970,599 (-65,300,536, -27.29%), leaving 82,982,249 above safe Rust; splitting the same disjunction guards drops total Ir to 209,091,750 (-30,179,385, -12.61%), reducing the gap by 20.35%. RC/ownership and allocation rows are absent from the 5% self cut (drop rows are 0.01% or less; no hot `malloc`/`free` rows).
 
+### Assertion-correction provenance
+
+The general lowering also applies to the injected string-prelude guard in `talmaStrCopy`, so `tw3_shape_temp` child CLIF differs from the immediate parent only in that prelude function; the architect-authorized provenance correction keeps marker and output-parity assertions, requires function-level identity for every other function, and verifies the ordered primitive signed-comparison trap chain inside `talmaStrCopy`. The checked-bulk and views-bulk guard-removal arms update measured bulk-path guard counts from 4 to 8 (`bufSetRangeFrom`) and from 4 to 6 (`bufFindByte`) and assert mutant counts strictly below both the positive count and updated threshold.
+
 ### Instrument limits and falsifiers
 
 Callgrind guest `Ir` includes process startup and input generation, changes the execution environment, and does not measure wall time, cache behavior, branch prediction, or RSS. Function-level self rows exclude callees and mix guard branches, field reloads, and inlined accessor code; inclusive rows overlap; symbol absence is an inlining limit rather than zero work; counterfactual scratch source changes are diagnostic and not official source.
