@@ -5665,24 +5665,54 @@ def suite_ir_bounds() -> None:
             "ir-bounds-store-order: checked callee not inlined")
     positive("ir-bounds-store-order")
 
+    # Positive: direct length-read hoisting across repeated pure field-accessor
+    # guards, exit-136 trap preservation, and binder-shadow invalidation.
+    for fixture_name, func_suffix, target_suffix, parent_calls, child_calls, expected_rc in (
+        ("hoist_positive", "spanPairRead", "MkSpanLen", 3, 1, 0),
+        ("hoist_trap", "spanPairRead", "MkSpanLen", 3, 1, 136),
+        ("hoist_shadow", "shadowRead", "boxLen", 3, 2, 136),
+    ):
+        hp_clif, hp_bin = compile_fixture(
+            f"ir-bounds/{fixture_name}.talma", f"ir-bounds-{fixture_name}-parent",
+            compiler=parent_compiler, lib=parent_lib, extra=extra,
+        )
+        hc_clif, hc_bin = compile_fixture(
+            f"ir-bounds/{fixture_name}.talma", f"ir-bounds-{fixture_name}-child",
+            extra=extra,
+        )
+        assert hp_bin is not None and hc_bin is not None
+        hp_proc = run_command([str(hp_bin)])
+        hc_proc = run_command([str(hc_bin)])
+        require(hp_proc.returncode == expected_rc and hc_proc.returncode == expected_rc,
+                f"ir-bounds-{fixture_name}: rc parent={hp_proc.returncode} child={hc_proc.returncode} expected={expected_rc}")
+        require(hp_proc.stdout == hc_proc.stdout,
+                f"ir-bounds-{fixture_name}: stdout parent={hp_proc.stdout!r} child={hc_proc.stdout!r}")
+        require(ir_bounds_call_count(hp_clif, func_suffix, target_suffix) == parent_calls
+                and ir_bounds_call_count(hc_clif, func_suffix, target_suffix) == child_calls,
+                f"ir-bounds-{fixture_name}: {target_suffix} call count expected parent={parent_calls} child={child_calls}, "
+                f"got parent={ir_bounds_call_count(hp_clif, func_suffix, target_suffix)} "
+                f"child={ir_bounds_call_count(hc_clif, func_suffix, target_suffix)}")
+        if fixture_name == "hoist_positive":
+            require(hc_proc.stdout == b"hoist ok\n", f"ir-bounds-{fixture_name}: unexpected stdout")
+            positive("ir-bounds-hoist-output")
+            positive("ir-bounds-hoist-read-count")
+        elif fixture_name == "hoist_trap":
+            positive("ir-bounds-hoist-trap")
+        else:
+            positive("ir-bounds-hoist-shadow")
+
     # Fire-on-fault: remove a required guard without proof.
     proof_mutant = fault_compiler_edits([
         ("lib/cmp/bounds.talma", "(irbFactsHave factsAfter factIdx factLen)", "1"),
     ], "ir-bounds-fault-unproven-guard")
-    rejected = False
-    detail = ""
-    try:
-        _, mutant_bin = compile_fixture(
-            "ir-bounds/trap_oob.talma", "ir-bounds-fault-unproven-run",
-            compiler=proof_mutant, extra=extra,
-        )
-        assert mutant_bin is not None
-        proc = run_command([str(mutant_bin)])
-        rejected = proc.returncode != 136
-        detail = f"rc={proc.returncode}"
-    except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
-        rejected = True
-        detail = f"compile/link rejected: {exc}"
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/trap_oob.talma", "ir-bounds-fault-unproven-run",
+        compiler=proof_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    rejected = proc.returncode != 136
+    detail = f"rc={proc.returncode}"
     require(rejected, "ir-bounds-fault-unproven-guard: mutant was accepted")
     fault("ir-bounds-fault-unproven-guard")
     print(f"restored ir-bounds-fault-unproven-guard: rejected ({detail})")
@@ -5692,60 +5722,67 @@ def suite_ir_bounds() -> None:
         ("lib/cmp/bounds.talma", "(defn irbMaxCalleeReplication () i64 2048)",
          "(defn irbMaxCalleeReplication () i64 999999)"),
     ], "ir-bounds-fault-overbudget")
-    rejected = False
-    detail = ""
-    try:
-        mutant_clif, mutant_bin = compile_fixture(
-            "ir-bounds/cost_model.talma", "ir-bounds-fault-overbudget-run",
-            compiler=budget_mutant, extra=extra,
-        )
-        assert mutant_bin is not None
-        count = ir_bounds_call_count(mutant_clif, "runCost", "overBudget")
-        rejected = count != 30
-        detail = f"overBudget calls={count}"
-    except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
-        rejected = True
-        detail = f"compile/link rejected: {exc}"
+    mutant_clif, mutant_bin = compile_fixture(
+        "ir-bounds/cost_model.talma", "ir-bounds-fault-overbudget-run",
+        compiler=budget_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    count = ir_bounds_call_count(mutant_clif, "runCost", "overBudget")
+    rejected = count != 30
+    detail = f"overBudget calls={count}"
     require(rejected, "ir-bounds-fault-overbudget: mutant was accepted")
     fault("ir-bounds-fault-overbudget")
     print(f"restored ir-bounds-fault-overbudget: rejected ({detail})")
 
-    # Fire-on-fault: reorder a store across a required guard/trap.
+    # Fire-on-fault: swap guard success and trap arms in irbOptIfGuard; the
+    # mutant compiles and links, then out-of-range store_order executes the
+    # success path instead of exiting 136.
     reorder_mutant = fault_compiler_edits([
         ("lib/cmp/bounds.talma",
-         "                (let v1 (irbInlineTerm v0 st)\n"
-         "                  (let b1 (irbInlineTerm b0 st)\n"
-         "                    (if (iand (icmpEq v1 v0) (icmpEq b1 b0))\n"
-         "                        t\n"
-         "                        (tLet np nl v1 b1))))))))",
-         "                (let v1 (irbInlineTerm v0 st)\n"
-         "                  (let b1 (irbInlineTerm b0 st)\n"
-         "                    (if (iand (icmpEq v1 v0) (icmpEq b1 b0))\n"
-         "                        t\n"
-         "                        (tLet np nl b1 v1))))))))"),
+         "                              (if (iand (icmpEq cond1 cond0)\n"
+         "                                        (iand (icmpEq th1 th0)\n"
+         "                                              (icmpEq el1 el0)))\n"
+         "                                  t\n"
+         "                                  (tIf cond1 th1 el1))))))))))))))))",
+         "                              (if 0\n"
+         "                                  t\n"
+         "                                  (tIf cond1 el1 el1))))))))))))))))"),
     ], "ir-bounds-fault-reorder")
-    rejected = False
-    detail = ""
-    try:
-        _, mutant_bin = compile_fixture(
-            "ir-bounds/store_order.talma", "ir-bounds-fault-reorder-run",
-            compiler=reorder_mutant, extra=extra,
-        )
-        assert mutant_bin is not None
-        path = SCRATCH / "ir-bounds-fault-reorder.bin"
-        if path.exists():
-            path.unlink()
-        proc = run_command([str(mutant_bin), str(path)])
-        data = path.read_bytes() if path.is_file() else b""
-        stored = int.from_bytes(data[:8], "little") if len(data) >= 8 else -1
-        rejected = proc.returncode != 136 or stored != 4660
-        detail = f"rc={proc.returncode} stored={stored}"
-    except (BehaviorError, OSError, subprocess.SubprocessError) as exc:
-        rejected = True
-        detail = f"compile/link rejected: {exc}"
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/store_order.talma", "ir-bounds-fault-reorder-run",
+        compiler=reorder_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    path = SCRATCH / "ir-bounds-fault-reorder.bin"
+    if path.exists():
+        path.unlink()
+    proc = run_command([str(mutant_bin), str(path)])
+    data = path.read_bytes() if path.is_file() else b""
+    stored = int.from_bytes(data[:8], "little") if len(data) >= 8 else -1
+    rejected = proc.returncode != 136 or stored != 4660
+    detail = f"rc={proc.returncode} stored={stored}"
     require(rejected, "ir-bounds-fault-reorder: mutant was accepted")
     fault("ir-bounds-fault-reorder")
     print(f"restored ir-bounds-fault-reorder: rejected ({detail})")
+
+    # Fire-on-fault: disable binder-shadow env invalidation; the mutant
+    # compiles and links, then shadowRead substitutes the outer length into
+    # the inner shadowed guard and exits 1 instead of trapping 136.
+    shadow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", "(if (irbEnvContainsVar env np nl)",
+         "(if 0"),
+    ], "ir-bounds-fault-shadow")
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/hoist_shadow.talma", "ir-bounds-fault-shadow-run",
+        compiler=shadow_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    rejected = proc.returncode != 136
+    detail = f"rc={proc.returncode}"
+    require(rejected, "ir-bounds-fault-shadow: mutant was accepted")
+    fault("ir-bounds-fault-shadow")
+    print(f"restored ir-bounds-fault-shadow: rejected ({detail})")
 
 
 SUITES = (

@@ -9,40 +9,52 @@
 ; Stage: called after typeCheck and before emitProgram.  The pass runs on the
 ; Term IR between typeCheck and cmp/emit and keeps every function definition
 ; and symbol (no DCE).  It is structurally a no-op on a program with no
-; top-level range guard whose branch is a noreturn extern call with literal
-; 136, so the compiler source and raw workloads keep fixed point and raw CLIF.
+; top-level guard TIf whose branch is a noreturn extern call with literal 136,
+; so the compiler source and raw workloads keep fixed point and raw CLIF.
 ;
 ; Inlining cost model (Term nodes, deterministic):
 ;   callee expanded size = body Term nodes + 2 * parameter count
+;   irbCompilerMinExpandedNodes = 64 (minimum expanded checked size to become
+;     a compiler candidate; small accessors at or below 64 stay with the
+;     unchanged assembler 64-instruction inliner)
 ;   MAX_CALLEE_NODES = 256
 ;   MAX_CALLEE_REPLICATION_NODES = 2048 (expanded size * static call sites)
 ;   MAX_TOTAL_SITES = 256
 ;   MAX_TOTAL_NODES = 8192
 ;   MAX_FUNCTION_NODES = 4096
 ;   MAX_PROGRESS_ROUNDS = 32
-; A callee is eligible only when it is guarded, nonrecursive, takes no
+; A callee is eligible only when irbBodyIsChecked is true (a guard TIf or a
+; call to a checked defn, recursion depth 3), it is nonrecursive, takes no
 ; closure/captures/self-binding, returns a non-drop-tracked non-noreturn
-; type, and its body contains only value/CFG/load/store/builtin terms plus
-; calls to externs, pure field accessors, or guarded callees already reduced
-; in an earlier round.  Calls are rewritten only at TCall (not TTailCall),
-; preserving return_call eligibility.  Each argument is evaluated once in
-; left-to-right order through nested TLet binders.
+; type, has no direct non-noreturn extern call, its expanded checked size is
+; greater than 64 Term nodes, and its body contains only value/CFG/load/store/
+; builtin terms plus calls to externs, pure field accessors, or guarded
+; callees already reduced in an earlier round.  Calls are rewritten only at
+; TCall (not TTailCall), preserving return_call eligibility.  Each argument is
+; evaluated once in left-to-right order through alpha substitution for simple
+; TVar/TLitInt arguments and fresh TLet binders for complex arguments.  A
+; caller whose first emitted parameter tag is not i64/ptr is skipped (F090).
 ;
-; Guard hoisting/elimination:
-;   * A range guard is a TIf whose trap arm is a noreturn extern call with
-;     literal 136 and whose condition contains a comparison builtin.
-;   * A pure field accessor is a scalar-returning defn whose body is a single
-;     field read of a parameter or a parameter identity.
-;   * A pure accessor length call inside a pure guard condition can be
-;     hoisted before the earliest dominated term boundary when it occurs at
-;     least twice and no earlier effect or memory write precedes it.  The
-;     binding is invalidated by any store, non-accessor call, or unknown
-;     builtin, and by a shadowing binder.
+; Guard recognition and hoisting/elimination:
+;   * irbIsGuardIf recognizes any TIf with one literal-136 noreturn extern
+;     trap arm and a condition containing a comparison builtin.  Dominating
+;     memory access and exact lower/upper index/length bounds are checked in
+;     the later guard-elimination path (irbGuardBounds, irbFactFromCond,
+;     irbOptIfGuard), not in irbIsGuardIf.
+;   * A pure field accessor is a scalar-returning non-noreturn defn with no
+;     closure/self/captures whose body is a single parameter field read or a
+;     parameter identity.
+;   * A pure accessor length call in a guard condition is hoisted before the
+;     earliest dominated term boundary only when the eager subterm has no
+;     invalidating operation and the lens occurs at least twice in the
+;     non-invalidating valid-use region (irbCountOccValid).  The binding is
+;     invalidated by any store, non-accessor call, unknown builtin, or
+;     shadowing binder, and uses after invalidation are not substituted.
 ;   * A bound on (index, length) from a dominating conjunction or a
-;     dominating range guard success arm proves a later simple range guard
-;     with the same index and length terms redundant.  No other guard is
-;     removed, and trap/exit 136, store/load order, and evaluation order of
-;     remaining terms are unchanged.
+;     dominating guard success arm proves a later simple range guard with the
+;     same index and length terms redundant.  No other guard is removed, and
+;     trap/exit 136, store/load order, and evaluation order of remaining terms
+;     are unchanged.
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
@@ -847,6 +859,85 @@
             (irbCountOcc (tLambdaBody t) lens)
             0))))))))))))))
 
+; Count lens occurrences that env substitution can still reach before an
+; invalidating operation.  Arguments are counted left-to-right and stop after
+; an invalidating argument; TLet/TIf/TSwitch stop before bodies or arms after
+; an invalidating controlling term; TLambda starts a fresh scope (0).
+(defn irbCountOccValidArgs ((args i64) (n i64) (i i64) (lens i64)
+                            (fns i64) (defns i64)) i64
+  (if (icmpGe i n)
+      0
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let c (irbCountOccValid a lens fns defns)
+          (if (irbTermInvalidating a fns defns)
+              c
+              (iadd c (irbCountOccValidArgs args n (iadd i 1)
+                        lens fns defns)))))))
+
+(defn irbCountOccValidCases ((cases i64) (n i64) (i i64) (lens i64)
+                             (fns i64) (defns i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (iadd (irbCountOccValid (caseBody c) lens fns defns)
+              (irbCountOccValidCases cases n (iadd i 1)
+                lens fns defns)))))
+
+(defn irbCountOccValid ((t i64) (lens i64) (fns i64) (defns i64)) i64
+  (if (irbTermEq t lens)
+      1
+      (let tg (tagOf t)
+        (if (icmpEq tg (tagTLet))
+            (let v (tLetVal t)
+              (let cv (irbCountOccValid v lens fns defns)
+                (if (irbTermInvalidating v fns defns)
+                    cv
+                    (iadd cv (irbCountOccValid (tLetBody t) lens fns defns)))))
+        (if (icmpEq tg (tagTIf))
+            (let c (tIfCond t)
+              (let cc (irbCountOccValid c lens fns defns)
+                (if (irbTermInvalidating c fns defns)
+                    cc
+                    (iadd cc
+                      (iadd (irbCountOccValid (tIfTh t) lens fns defns)
+                            (irbCountOccValid (tIfEl t) lens fns defns))))))
+        (if (icmpEq tg (tagTCall))
+            (irbCountOccValidArgs (tCallArgs t) (tCallN t) 0
+              lens fns defns)
+        (if (icmpEq tg (tagTTailCall))
+            (irbCountOccValidArgs (tTailCallArgs t) (tTailCallN t) 0
+              lens fns defns)
+        (if (icmpEq tg (tagTBuiltin))
+            (irbCountOccValidArgs (tBuiltinArgs t) (tBuiltinN t) 0
+              lens fns defns)
+        (if (icmpEq tg (tagTGetField))
+            (irbCountOccValid (tGetFieldTup t) lens fns defns)
+        (if (icmpEq tg (tagTTuple))
+            (irbCountOccValidArgs (tTupleEls t) (tTupleN t) 0
+              lens fns defns)
+        (if (icmpEq tg (tagTSwitch))
+            (let s0 (tSwitchScr t)
+              (let cs (irbCountOccValid s0 lens fns defns)
+                (if (irbTermInvalidating s0 fns defns)
+                    cs
+                    (iadd cs
+                      (iadd (irbCountOccValidCases (tSwitchCases t)
+                               (tSwitchN t) 0 lens fns defns)
+                            (irbCountOccValid (tSwitchDef t)
+                              lens fns defns))))))
+        (if (icmpEq tg (tagTCallIndirect))
+            (let c0 (tCallIndirectCallee t)
+              (let cc (irbCountOccValid c0 lens fns defns)
+                (if (irbTermInvalidating c0 fns defns)
+                    cc
+                    (iadd cc (irbCountOccValidArgs (tCallIndirectArgs t)
+                               (tCallIndirectN t) 0 lens fns defns)))))
+        (if (icmpEq tg (tagTTailCallIndirect))
+            0
+        (if (icmpEq tg (tagTLambda))
+            0
+            0))))))))))))))
+
 (defn irbLensListHas ((lst i64) (lens i64) (i i64) (n i64)) i64
   (if (icmpGe i n)
       0
@@ -866,13 +957,14 @@
                 (let e (irbEagerSubterm t)
                   (let inv (irbTermInvalidating e
                              (irbStFns st) (irbStDefns st))
-                    (let cnt (if (icmpNe inv 0)
-                                  (irbCountOcc e lens)
-                                  (irbCountOcc t lens))
-                      (if (icmpGe cnt 2)
-                          (irbNewLensesGo raw (iadd i 1) n t env
-                            (listPush acc lens) st)
-                          (irbNewLensesGo raw (iadd i 1) n t env acc st))))))))))
+                    (if (icmpNe inv 0)
+                        (irbNewLensesGo raw (iadd i 1) n t env acc st)
+                        (let cnt (irbCountOccValid t lens
+                                   (irbStFns st) (irbStDefns st))
+                          (if (icmpGe cnt 2)
+                              (irbNewLensesGo raw (iadd i 1) n t env
+                                (listPush acc lens) st)
+                              (irbNewLensesGo raw (iadd i 1) n t env acc st)))))))))))
 
 (defn irbNewLenses ((t i64) (env i64) (st i64)) i64
   (let raw (irbEagerGuardLenses t (irbStFns st) (irbStDefns st))
