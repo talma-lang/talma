@@ -1,8 +1,182 @@
 # Structural Callgrind attribution
 
-This document holds the current function-level attribution measured on the `46cc986` tree and the superseded `799af19` and pre-#112 structural profiles kept below as historical evidence.
+This document holds the current function-level attribution measured on the `0367fe3` tree and the superseded `46cc986`, `799af19`, and pre-#112 structural profiles kept below as historical evidence.
+
+## Current attribution at 0367fe3 (tier waist-checked-range)
+
+This section reports the refreshed twelve-row attribution measured on `0367fe361e921c28230de5dd38e41f7dd1232cc4` (tier `waist-checked-range`) before the next safe-gap tier. It also records the guard, bulk, representation/codegen, and other component classification and the resulting decision-rule result. The measurement is diagnostic evidence, not a gate or timing threshold. Repository source and `current/frozen.clif` were unchanged by the attribution.
+
+### Disposition and provenance
+
+| item | value |
+|---|---|
+| repository commit | `0367fe361e921c28230de5dd38e41f7dd1232cc4` (tier `waist-checked-range`) |
+| seed | `current/frozen.clif`, 2,287,169 bytes, sha256 `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` |
+| compiler source | `current/src/compiler.talma`, sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb` |
+| assembler | `assembler/target/release/talma_assembler`, 7,367,112 bytes, sha256 `ecdc90405b5d68b3f68a2446a33e508d9e678c0eb2be3719f5f05ccd12fb1223` |
+| compiler binary | 645,848 bytes, sha256 `42a682418a4184d200b9b5ad42c7e4179c32ff33217959bd4101291513db047c` |
+| rows measured | twelve: safe and raw Talma plus safe Rust and raw Rust context for `json_filter 100000`, `expr_interp 500000`, `sort_map 200000` |
+| reporting cut | symbol self share at least 5% of `PROGRAM TOTALS`, plus listed context rows; inclusive rows overlap and are context only |
+| source, seed, workload changes in the attribution measurement | none; scratch counterfactual copies were diagnostic only |
+| decision-rule result | STOP-AND-SURFACE: largest combined-gap component is O 41.71%; top two components O (41.71%) and B (38.47%) differ by 3.24 percentage points (<5 pp); no code PR |
+
+### Conditions and commands
+
+| item | value |
+|---|---|
+| host | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity |
+| tool versions | rustc 1.99.1; valgrind-3.28.1; callgrind_annotate-3.28.1; cc (Solus) 15.2.1 20260604; clang 22.1.8 |
+| scratch directory | `/tmp/talma-attr-0367fe3` (ephemeral) |
+| normalized executable pathname | `/tmp/talma-attr-0367fe3/norm/workload` (one pathname for every Callgrind run) |
+| compile caps | `RLIMIT_AS=4000000000` bytes via `ulimit -v 3906250` KiB; 60 s wall cap via `timeout 60`; no `RLIMIT_CPU` cap |
+| Callgrind caps | `RLIMIT_AS=32000000000` bytes via `ulimit -v 31250000` KiB; 120 s wall cap via `timeout 120`; no `RLIMIT_CPU` cap |
+| safe Talma build | `<compiler> -I stdlib/lib -I collections/lib <safe-workload-source>`; assemble and link with `cc` |
+| raw Talma build | `<compiler> -I stdlib/lib <raw-workload-source>`; assemble and link with `cc` |
+| safe/raw Rust build | `rustc -O` |
+| instrument | Callgrind guest `Ir`; `PROGRAM TOTALS` and self rows from `callgrind_annotate --threshold=100 --inclusive=no`; inclusive rows from `--inclusive=yes`; call tree and counts from `--tree=calling --threshold=100` |
+
+Compiler, assembler, and workload build commands:
+
+```sh
+ASM=assembler/target/release/talma_assembler
+( ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif /tmp/talma-attr-0367fe3/compiler.o )
+( ulimit -v 3906250; timeout 60 cc -o /tmp/talma-attr-0367fe3/compiler /tmp/talma-attr-0367fe3/compiler.o )
+build_talma() { name=$1; src=$2; shift 2; \
+  ( ulimit -v 3906250; timeout 60 /tmp/talma-attr-0367fe3/compiler "$@" "$src" > "/tmp/talma-attr-0367fe3/bin/$name.clif" ) && \
+  ( ulimit -v 3906250; timeout 60 "$ASM" "/tmp/talma-attr-0367fe3/bin/$name.clif" "/tmp/talma-attr-0367fe3/bin/$name.o" ) && \
+  ( ulimit -v 3906250; timeout 60 cc -o "/tmp/talma-attr-0367fe3/bin/$name" "/tmp/talma-attr-0367fe3/bin/$name.o" ); }
+build_talma safe-json_filter benchmarks/workloads/json_filter/safe/json_filter.talma -I stdlib/lib -I collections/lib
+build_talma raw-json_filter benchmarks/workloads/json_filter/json_filter.talma -I stdlib/lib
+build_talma safe-expr_interp benchmarks/workloads/expr_interp/safe/expr_interp.talma -I stdlib/lib -I collections/lib
+build_talma raw-expr_interp benchmarks/workloads/expr_interp/expr_interp.talma -I stdlib/lib
+build_talma safe-sort_map benchmarks/workloads/sort_map/safe/sort_map.talma -I stdlib/lib -I collections/lib
+build_talma raw-sort_map benchmarks/workloads/sort_map/sort_map.talma -I stdlib/lib
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/safe-rs-json_filter benchmarks/workloads/json_filter/safe/json_filter.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/raw-rs-json_filter benchmarks/workloads/json_filter/json_filter.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/safe-rs-expr_interp benchmarks/workloads/expr_interp/safe/expr_interp.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/raw-rs-expr_interp benchmarks/workloads/expr_interp/expr_interp.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/safe-rs-sort_map benchmarks/workloads/sort_map/safe/sort_map.rs )
+( ulimit -v 3906250; timeout 60 rustc -O -o /tmp/talma-attr-0367fe3/bin/raw-rs-sort_map benchmarks/workloads/sort_map/sort_map.rs )
+```
+
+Callgrind commands, repeated for each of the twelve rows and two runs:
+
+```sh
+cp -p /tmp/talma-attr-0367fe3/bin/<row> /tmp/talma-attr-0367fe3/norm/workload
+( ulimit -v 31250000; timeout 120 \
+  valgrind --tool=callgrind --callgrind-out-file=/tmp/talma-attr-0367fe3/cg/<row>-<run>.cg --quiet \
+  /tmp/talma-attr-0367fe3/norm/workload <argv> > /tmp/talma-attr-0367fe3/out/<row>-<run>.out )
+callgrind_annotate --threshold=100 --inclusive=no  /tmp/talma-attr-0367fe3/cg/<row>-<run>.cg
+callgrind_annotate --threshold=100 --inclusive=yes /tmp/talma-attr-0367fe3/cg/<row>-<run>.cg
+callgrind_annotate --tree=calling --threshold=100 /tmp/talma-attr-0367fe3/cg/<row>-<run>.cg
+```
+
+Args: `json_filter 100000`, `expr_interp 500000`, `sort_map 200000`. All twelve rows produced byte-equal native, run 1, and run 2 stdout and identical run 1/run 2 totals and self rows. Output hashes: `json_filter` `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8`, `expr_interp` `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f`, `sort_map` `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce`.
+
+### Totals and output parity
+
+| row | profile | size | Talma Ir | Rust Ir | Talma/Rust | Talma minus Rust | output sha256 |
+|---|---|---:|---:|---:|---:|---:|---|
+| `safe json_filter` | safe | 100000 | 209791720 | 90987979 | 2.3057x | 118803741 | `e972bfde...` |
+| `safe expr_interp` | safe | 500000 | 209154677 | 130992489 | 1.5967x | 78162188 | `0daab982...` |
+| `safe sort_map` | safe | 200000 | 171620357 | 90736449 | 1.8914x | 80883908 | `5273acd0...` |
+| `raw json_filter` | raw | 100000 | 69659454 | 73011356 | 0.9541x | -3351902 | `e972bfde...` |
+| `raw expr_interp` | raw | 500000 | 127647166 | 102158951 | 1.2495x | 25488215 | `0daab982...` |
+| `raw sort_map` | raw | 200000 | 63530801 | 64755277 | 0.9811x | -1224476 | `5273acd0...` |
+
+Combined residual safe gap: `118803741 + 78162188 + 80883908 = 277849837 Ir`. Raw rows are context: raw `json_filter` and raw `sort_map` are below raw Rust, and raw `expr_interp` trails raw Rust by 25,488,215 Ir. The three safe rows are all above their safe Rust peers.
+
+### Self rows at least 5% of row totals
+
+| row | total Ir | symbol | self Ir | self share | calls and edges |
+|---|---:|---|---:|---:|---|
+| `safe json_filter` | 209791720 | `jRec` | 47875617 | 22.82% | called 100,000x from `jArrayGo`; calls `bufRangeEq` 600,000x (33,175,238 inclusive) and `jStrGo` 100,000x |
+| `safe json_filter` | 209791720 | `bufSetRangeFrom` | 31500000 | 15.01% | called 700,000x from inlined `appFragGo`; calls `__memcpy_avx_unaligned_erms` 700,000x (10,200,000) |
+| `safe json_filter` | 209791720 | `numPutDigitsBack` | 29338071 | 13.98% | called 500,002x from `numFormatI64`; `bufPutByte` guards inlined |
+| `safe json_filter` | 209791720 | `numFormatI64` | 25047637 | 11.94% | called 500,000x from `genGo`; calls `numPutDigitsBack` 500,002x (29,338,071 inclusive) |
+| `safe json_filter` | 209791720 | `bufRangeEq` | 21000035 | 10.01% | called 600,001x from inlined `jExpect`; calls `__memcmp_avx2_movbe` 600,001x (12,175,248) |
+| `safe json_filter` | 209791720 | `jStrGo` | 15600000 | 7.44% | called 100,000x from `jRec` |
+| `safe json_filter` | 209791720 | `genGo` | 14200017 | 6.77% | calls `numFormatI64` 500,000x and `bufSetRangeFrom` 700,000x |
+| `safe json_filter` | 209791720 | `__memcmp_avx2_movbe` | 12175248 | 5.80% | libc; 600,001 calls |
+| `safe expr_interp` | 209154677 | `execGo` | 156500028 | 74.83% | called 1x from `runAll`; no separate callee rows; checked `arrGet`/`arrPut` inlined; tail loop jump |
+| `safe expr_interp` | 209154677 | `genGo` | 52500009 | 25.10% | called 1x from `runAll`; no separate callee rows; checked `arrPut` inlined |
+| `safe sort_map` | 171620357 | `sortI64Sift` | 156166137 | 91.00% | called 199,999x from `sortI64Extract` and 100,000x from `sortI64Build`; tail loop jump |
+| `safe sort_map` | 171620357 | `runAll` | 8200045 | 4.78% | context row below 5%; calls `sortI64` 1x |
+| `safe sort_map` | 171620357 | `sortI64Extract` | 6199984 | 3.61% | context row; calls `sortI64Sift` 199,999x |
+| `safe sort_map` | 171620357 | `sortI64Build` | 900019 | 0.52% | context row; calls `sortI64Sift` 100,000x |
+
+Safe Rust rows: `json_filter` total 90,987,979, `json_filter::main` 90,662,532 (99.64%); `expr_interp` total 130,992,489, `expr_interp::main` 130,666,919 (99.75%); `sort_map` total 90,736,449, `sort_map::sift` 84,110,266 (92.70%) and `sort_map::main` 6,300,232 (6.94%). Raw Talma rows: `json_filter` total 69,659,454 with `jRec` 29,335,234 (42.11%), `appNum` 18,477,424 (26.53%), `jStrGo` 10,100,000 (14.50%), `genGo` 9,700,017 (13.92%); `expr_interp` total 127,647,166 with `execGo` 95,500,016 (74.82%), `genGroup` 25,000,000 (19.59%), `genGo` 7,000,021 (5.48%); `sort_map` total 63,530,801 with `extractGo` 54,166,539 (85.26%) and `main` 9,216,994 (14.51%). Raw Rust rows: `json_filter` total 73,011,356, `main` 72,688,189 (99.56%); `expr_interp` total 102,158,951, `main` 101,833,561 (99.68%); `sort_map` total 64,755,277, `main` 64,429,374 (99.50%).
+
+### G (guard) inventory and counterfactual
+
+Emitted CLIF of the three safe programs has no remaining unlowered literal-136 `ior` disjunction trap guard in any hot function: every exit-136 trap branch reaching a hot function is either an ordered primitive-comparison branch or a single-comparison guard, and no `bor` value feeds a literal-136 trap branch. Table columns: exit-136 trap blocks in the function, `bor` instructions, unlowered literal-136 `ior` guards top-level/nested, and remaining non-guard `bor` use.
+
+| row | hot function | exit-136 trap blocks | `bor` instructions | unlowered 136-ior top-level / nested | remaining `bor` use |
+|---|---|---:|---:|---|---|
+| `safe json_filter` | `bufSetRangeFrom` | 4 | 0 | 0 / 0 | none; three ordered `ior` chains plus one `iand` overlap guard (outside the `ior` class) |
+| `safe json_filter` | `bufRangeEq` | 3 | 0 | 0 / 0 | none |
+| `safe json_filter` | `numPutDigitsBack` | 4 | 0 | 0 / 0 | none; inlined `bufPutByte` index and value guards ordered |
+| `safe json_filter` | `numFormatI64` | 45 | 0 | 0 / 0 | none |
+| `safe json_filter` | `jStrGo` | 2 | 0 | 0 / 0 | none; inlined `bufByte` guard ordered |
+| `safe json_filter` | `jRec`, `genGo`, `jArrayGo` | 0 | 0 | 0 / 0 | none |
+| `safe expr_interp` | `execGo` | 11 | 1 | 0 / 0 | value-position `bor` in `binOp` `ior` expression, not a guard |
+| `safe expr_interp` | `genGo` | 8 | 0 | 0 / 0 | none |
+| `safe sort_map` | `sortI64Sift` | 2 | 0 | 0 / 0 | none |
+| `safe sort_map` | `sortI64Extract` | 2 | 0 | 0 / 0 | none |
+| `safe sort_map` | `sortI64Build`, `runAll` | 0 / 1 | 0 | 0 / 0 | none |
+
+Source-level inventory of literal-136 `ior` guards in the hot stdlib/collections sources: `array.talma` `arrNew` (top-level guard), `arrGet`/`arrSet`/`arrPut` (top-level guards); `buffer.talma` `bufNew` (top-level), `bufByte` (top-level), `bufSetByte`/`bufPutByte` outer index guard (top-level) and nested value-range guard (nested under the outer `if`), `bufSetRangeFrom`/`bufRangeEq` guard chains (nested under successive `if` else arms); `scan.talma` `bufFindByte` range and byte guards (nested under `let`/`if`, not executed in these three rows); `num.talma` `numParseI64Trap`/`numParseI64` range guards (nested under `let`/`if`, executed once per row). All of these guard `TIf`s in the three safe programs were lowered in place by the `0367fe3` compiler because the activation class holds (each safe program contains a top-level literal-136 guard `TIf`). Non-guard `ior` sites remain in `num.talma:108` (`numParseMagGo` returns `-1`), `stdlib/lib/std/args.talma:26` (`argInto` returns `-1`), `buffer.talma:149,159,166` (`bufToBytes`/`bufCopyRange` return `Err` values), and the UTF-8/RC prelude builtins; these are not literal-136 trap guards and keep `bor`.
+
+G scratch source-split counterfactual: a scratch copy of `stdlib/lib` and `collections/lib` at `/tmp/talma-attr-0367fe3/gsrc` compiled by the `0367fe3` compiler emitted byte-identical CLIF to the repository build for all three safe workloads (`cmp` exit 0); because there are no remaining unlowered literal-136 `ior` guards in the hot sources, the split rewrite applied zero edits and `delta G = 0 Ir` on every row (measured identity at the same sizes; two-run totals equal to the baseline table above).
+
+### B (bulk) library rows and external libc rows
+
+B is the sum of self `Ir` of the interim checked bulk/scan/format library rows over the three safe rows: `bufSetRangeFrom`, `bufRangeEq`, `bufFindByte`, `numFormatI64`, `numPutDigitsBack`, `numParseI64*` (`numParseI64Trap`, `numParseMagGo`), and related helper rows. External libc `memcpy`/`memcmp`/`memchr` rows are recorded separately and are not counted as reducible bulk-library overhead.
+
+| row | B self Ir | components |
+|---|---:|---|
+| `safe json_filter` | 106885942 | `bufSetRangeFrom` 31,500,000 + `numPutDigitsBack` 29,338,071 + `numFormatI64` 25,047,637 + `bufRangeEq` 21,000,035 + `numParseMagGo` 164 + `numParseI64Trap` 35 |
+| `safe expr_interp` | 633 | `numPutDigitsBack` 318 + `numParseMagGo` 164 + `numFormatI64` 116 + `numParseI64Trap` 35 |
+| `safe sort_map` | 937 | `numPutDigitsBack` 558 + `numFormatI64` 180 + `numParseMagGo` 164 + `numParseI64Trap` 35 |
+| **B total** | **106887512** | 38.4695% of the combined gap; 89.9685% of the `json_filter` gap |
+
+External libc rows on the same rows: `__memcpy_avx_unaligned_erms` 10,200,059 self Ir (700,000 calls, `json_filter`), `__memcmp_avx2_movbe` 12,175,248 self Ir (600,001 calls, `json_filter`), `memchr` 0 (no `bufFindByte` calls in the three rows). Their total 22,375,307 Ir is included in O, not B. `bufFindByte` had no executed row in these three rows.
+
+### R (representation/codegen) counterfactual
+
+Scratch source copies at `/tmp/talma-attr-0367fe3/rsrc` hoisted repeated length/data field loads and inlined generic field access for hot array/buffer accesses while keeping guards and semantics: `sort.talma` cached `Array` length/data in tail-loop helper parameters and used direct guarded `loadI64`/`storeI64`; `expr_interp/safe/expr_interp.talma` cached `Array` length/data in `genGo`/`execGo` tail-loop helpers with direct guarded loads/stores; `json_filter/safe/json_filter.talma` cached `Buffer` length/data in `jRec`/`jStrGo`/`jNumGo`/`jHex4`/`jArrayGo` tail-loop helpers with direct guarded `loadI8`. Public repository sources were unchanged; compiled by the `0367fe3` compiler; outputs byte-equal to baseline; two runs identical.
+
+| row | baseline Ir | counterfactual Ir | delta Ir | relative | share of row gap | mechanism self rows |
+|---|---:|---:|---:|---:|---:|---|
+| `safe json_filter` | 209791720 | 212729294 | +2937574 | +1.40% | -2.47% (increase) | `jRec` 47,875,617 -> `jRecGo` 51,213,156; `jStrGo` 15,600,000 -> `jStrGoGo` 15,400,000; `jArrayGo` 2,700,018 -> `jArrayGoGo` 2,500,020; B rows unchanged |
+| `safe expr_interp` | 209154677 | 183154738 | -25999939 | -12.43% | 33.26% | `execGo` 156,500,028 -> `execGoGo` 137,500,032; `genGo` 52,500,009 -> `genGoGo` 45,500,008 |
+| `safe sort_map` | 171620357 | 139614133 | -32006224 | -18.65% | 39.57% | `sortI64Sift` 156,166,137 -> `sortI64SiftGo` 124,359,869; `sortI64Extract` 6,199,984 -> `sortI64ExtractGo` 5,799,991 |
+| **total** | **590566754** | **535498165** | **-55068589** | **-9.32%** | **19.82% of combined gap** | |
+
+The json counterfactual increase is measured, not an estimate: passing cached buffer fields as extra tail-loop parameters raised `jRec` self Ir by 3.34M while reducing `jStrGo`/`jArrayGo` by 0.4M; the net total delta is the reduction 55,068,589 Ir. This is a source-level hoisting diagnostic, not a compiler pass and not selected-tier code; it bounds only the repeated field-load/accessor component on the tested paths and says nothing about layout/width changes outside the counterfactual.
+
+### Component table and decision-rule result
+
+Disjoint classification of the combined residual safe gap: `G + B + R + O = gap` on every row and in total; R is signed (a measured counterfactual increase is negative reduction).
+
+| row | safe gap Ir | G Ir | B Ir | R Ir | O Ir | B share of row gap | R share of row gap | O share of row gap |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `safe json_filter` | 118803741 | 0 | 106885942 | -2937574 | 14855373 | 89.97% | -2.47% | 12.50% |
+| `safe expr_interp` | 78162188 | 0 | 633 | 25999939 | 52161616 | 0.00% | 33.26% | 66.74% |
+| `safe sort_map` | 80883908 | 0 | 937 | 32006224 | 48876747 | 0.00% | 39.57% | 60.43% |
+| **combined** | **277849837** | **0** | **106887512** | **55068589** | **115893736** | **38.47%** | **19.82%** | **41.71%** |
+
+O includes the external libc bulk rows (22,375,307 Ir) plus algorithm/other effects. The largest component of the combined gap is O (115,893,736 Ir, 41.71%), which maps to no candidate branch; the largest branch-mapped component is B (106,887,512 Ir, 38.47%), and B is 89.97% of the `json_filter` gap and 0.0008%/0.0012% of the `expr_interp`/`sort_map` gaps. The top two measured components, O and B, differ by `(115893736 - 106887512) / 277849837 = 3.24` percentage points, below the 5-percentage-point separation rule. Under the decision rule the attribution is inconclusive for branch selection: no branch component has the largest share (O is largest), and the top two measured components differ by less than 5 percentage points. STOP-AND-SURFACE with this table and the counterfactual deltas; no code PR was opened and no interim code was added beside `waist-checked-range`.
+
+### Instrument limits and falsifiers
+
+Callgrind guest `Ir` includes process startup and input generation, changes the execution environment, and does not measure wall time, cache behavior, branch prediction, or RSS. Function self rows exclude callees and mix guard branches, field loads, and inlined accessor code; inclusive rows overlap; symbol absence is an inlining limit rather than zero work; counterfactual scratch source changes are diagnostic and not official source. The normalized pathname is one scratch path; totals are not compared across different pathnames. One host, one session, two runs per row. The B component counts whole self rows of the named library functions, including their non-guard work; the R component is a source-level hoisting diagnostic whose json result is register-pressure sensitive; both are bounds on their mechanisms, not a separation of every inlined instruction inside mixed self rows.
+
+Falsifiers for the attribution claim: a repeat under the recorded conditions yields missing `PROGRAM TOTALS`, non-positive totals, run 1/run 2 total or self-row mismatch, Callgrind stdout mismatch with native stdout, a different row ordering, or a non-reproducible counterfactual delta; a hot function retains an unlowered literal-136 `ior` trap guard in emitted CLIF; the B row sum, libc row sum, or combined gap arithmetic fails; or a fresh source audit finds a remaining literal-136 `ior` guard in hot stdlib/collections sources that the G counterfactual did not rewrite. Falsifier for the STOP decision: a repeat or corrected counterfactual yields top two measured component shares separated by at least 5 percentage points with a branch-mapped component at the largest share and at least 25% of the combined gap and of at least one safe row gap.
 
 ## Current attribution at 46cc986 (tier views-bulk-api)
+
+This section is historical evidence retained for the structural schema; the current attribution is the `0367fe3` section above.
 
 This section reports the refreshed six-row attribution measured on parent `46cc986797c51cbf11926aa57a243f53bb9880a4` (tier `views-bulk-api`) before tier `waist-checked-range`. It replaces the `799af19` section below, which remains as historical evidence. The measurement is diagnostic evidence for the ordered primitive trap-chain tier, not a gate or timing threshold.
 
