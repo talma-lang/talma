@@ -12,7 +12,7 @@ import sys
 
 from behavior import (
     ASM, COMPILER, ROOT, BehaviorError, compile_source, include_args,
-    require_ok, run_binary, run_command,
+    require_ok, require_tw3_shape_temp_clif_transition, run_binary, run_command,
 )
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", "/tmp/talma-legacy-gate"))
@@ -634,7 +634,13 @@ def u9() -> None:
     for name in ("view_only.talma", "view_nontrigger.talma"):
         child_clif, _ = build(source_path("view", name), f"legacy-u9-{name}-child", link=False)
         parent_proc = run_command([str(parent_compiler()), *include_args(), str(source_path("view", name))])
-        require(parent_proc.returncode == 0 and parent_proc.stdout == child_clif.read_bytes(), f"U9: parent identity failed for {name}")
+        require(parent_proc.returncode == 0, f"U9: parent compile failed for {name}")
+        if name == "view_only.talma":
+            require_tw3_shape_temp_clif_transition(
+                parent_proc.stdout, child_clif.read_bytes(), f"legacy-u9-{name}"
+            )
+        else:
+            require(parent_proc.stdout == child_clif.read_bytes(), f"U9: parent identity failed for {name}")
     positive("U9 s3-only prelude and identity")
     compiler = fault_compiler(
         "src/compiler.talma",

@@ -16,7 +16,7 @@ import sys
 import tarfile
 import tempfile
 
-from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, compile_source, digest, include_args, require_ok, run_binary, run_command
+from behavior import BehaviorError, ASM, COMPILER, FIXTURES, ROOT, clif_function_base, compile_source, digest, include_args, require_ok, run_binary, run_command
 from benchmark_summary import write_section
 from structural import (
     MAINTENANCE_FIXED_POINT,
@@ -508,25 +508,21 @@ def clif_markers(clif: Path) -> tuple[int, int]:
     return lines.count("; tw3-static-app"), lines.count("; tw3-static-expect")
 
 
-CLIF_FUNCTION_START = re.compile(rb"^function %([^\s(]+)\(", re.M)
-
-
 def split_clif_functions(data: bytes, label: str) -> tuple[bytes, list[tuple[str, bytes]]]:
-    """Split CLIF into the preamble and ordered (name, block) function pairs."""
-    matches = list(CLIF_FUNCTION_START.finditer(data))
-    if not matches:
-        raise ParentError(f"{label}: no CLIF functions found")
-    preamble = data[:matches[0].start()]
-    functions: list[tuple[str, bytes]] = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(data)
-        name = match.group(1).decode("utf-8", "replace")
-        functions.append((name, data[match.start():end]))
-    return preamble, functions
+    from behavior import split_clif_functions as _shared_split_clif_functions
+    try:
+        return _shared_split_clif_functions(data, label)
+    except BehaviorError as exc:
+        raise ParentError(str(exc)) from exc
 
 
-def clif_function_base(name: str) -> str:
-    return name.split("$")[-1]
+def require_tw3_shape_temp_clif_transition(parent_data: bytes, child_data: bytes, label: str) -> None:
+    from behavior import require_tw3_shape_temp_clif_transition as _shared_prelude_transition
+    try:
+        _shared_prelude_transition(parent_data, child_data, label)
+    except BehaviorError as exc:
+        raise ParentError(str(exc)) from exc
+
 
 
 def require_appnum_new_form(app: bytes, label: str) -> None:
@@ -1413,7 +1409,7 @@ def check_static_bytes_fixtures(
     *,
     parent_asm: Path = ASM,
     child_asm: Path = ASM,
-) -> None:
+) -> int:
     fixture_root = ROOT / "tests" / "fixtures" / "tw3"
 
     def compile_pair(relative: str, tag: str, *, link: bool = True):
@@ -1473,18 +1469,85 @@ def check_static_bytes_fixtures(
         "tw3_writable", "tw3_alias_back", "tw3_shape_call", "tw3_shape_tuple",
         "tw3_shape_branch", "tw3_shape_lambda_dead", "tw3_shape_repeat", "tw3_shape_temp",
     )
+    prelude_transition_faults = 0
+    shape_temp_parent: bytes | None = None
+    shape_temp_child: bytes | None = None
     for name in pure_fallback:
         parent_clif, parent_bin, child_clif, child_bin = compile_pair(name, name)
         assert parent_bin is not None and child_bin is not None
         markers(parent_clif, (0, 0), f"{name} parent")
         markers(child_clif, (0, 0), f"{name} child")
-        if parent_clif.read_bytes() != child_clif.read_bytes():
-            raise ParentError(f"{name}: child CLIF differs from parent")
+        if name == "tw3_shape_temp":
+            shape_temp_parent = parent_clif.read_bytes()
+            shape_temp_child = child_clif.read_bytes()
+            require_tw3_shape_temp_clif_transition(
+                shape_temp_parent, shape_temp_child, f"parent static-bytes {name}"
+            )
+            detail = "prelude talmaStrCopy guard chain lowered"
+        else:
+            if parent_clif.read_bytes() != child_clif.read_bytes():
+                raise ParentError(f"{name}: child CLIF differs from parent")
+            detail = "CLIF equal"
         parent_run = run_command([str(parent_bin)])
         child_run = run_command([str(child_bin)])
         require_same_output(parent_run, child_run, name)
-        print(f"parent static-bytes fixture {name}: markers=0/0, CLIF equal, output parity sha256={digest(child_run.stdout)}")
+        print(f"parent static-bytes fixture {name}: markers=0/0, {detail}, output parity sha256={digest(child_run.stdout)}")
         positive()
+    if shape_temp_parent is None or shape_temp_child is None:
+        raise ParentError("tw3_shape_temp was not measured")
+    positive()
+    print("parent static-bytes prelude trap-chain positive: talmaStrCopy ordered primitive guard chain accepted")
+
+    def require_transition_fault(name: str, mutated: bytes) -> None:
+        try:
+            require_tw3_shape_temp_clif_transition(
+                shape_temp_parent, mutated, f"parent static-bytes prelude fault {name}"
+            )
+        except ParentError as exc:
+            print(f"parent static-bytes prelude trap-chain fault: {name} rejected: {exc}")
+            return
+        raise ParentError(f"parent static-bytes prelude trap-chain fault {name} was accepted")
+
+    other_fn_anchor = b"function %main(i32, i64) -> i32 system_v {"
+    if shape_temp_child.count(other_fn_anchor) != 1:
+        raise ParentError("tw3_shape_temp: main function anchor missing")
+    require_transition_fault(
+        "other function difference",
+        shape_temp_child.replace(
+            other_fn_anchor, b"function %main(i32, i64) -> i32 tail {", 1
+        ),
+    )
+    prelude_transition_faults += 1
+    temp_start = shape_temp_child.find(b"function %talmaStrCopy(")
+    if temp_start < 0:
+        raise ParentError("tw3_shape_temp: talmaStrCopy function anchor missing")
+    temp_end = shape_temp_child.find(b"\nfunction ", temp_start + 1)
+    if temp_end < 0:
+        temp_end = len(shape_temp_child)
+    temp_block = shape_temp_child[temp_start:temp_end]
+    trap_anchor = b"iconst.i64 136"
+    if temp_block.count(trap_anchor) != 1:
+        raise ParentError("tw3_shape_temp: talmaStrCopy exit-136 literal anchor missing")
+    changed_trap_block = temp_block.replace(trap_anchor, b"iconst.i64 137", 1)
+    require_transition_fault(
+        "changed trap code",
+        shape_temp_child[:temp_start] + changed_trap_block + shape_temp_child[temp_end:],
+    )
+    prelude_transition_faults += 1
+    cmp_match = re.search(rb"(?m)^[ \t]*v\d+ = icmp sgt [^\n]*\n", temp_block)
+    if cmp_match is None:
+        raise ParentError("tw3_shape_temp: talmaStrCopy signed comparison anchor missing")
+    removed_cmp_block = temp_block[:cmp_match.start()] + temp_block[cmp_match.end():]
+    require_transition_fault(
+        "removed comparison term",
+        shape_temp_child[:temp_start] + removed_cmp_block + shape_temp_child[temp_end:],
+    )
+    prelude_transition_faults += 1
+    require_transition_fault(
+        "retained bor combined guard",
+        shape_temp_parent,
+    )
+    prelude_transition_faults += 1
 
     parent_clif, _, child_clif, _ = compile_pair("tw3_external", "tw3_external", link=False)
     markers(parent_clif, (0, 0), "tw3_external parent")
@@ -1528,6 +1591,7 @@ def check_static_bytes_fixtures(
             )
         print(f"parent static-bytes fixture {name}: markers={expected[0]}/{expected[1]}, {detail}, rc=139 parent and child")
         positive()
+    return prelude_transition_faults
 
 
 def copy_tier_tree(current: Path, root: Path) -> Path:
@@ -4959,7 +5023,7 @@ def main() -> int:
     faults += check_output_parity(
         parent, parent_compiler, COMPILER, child=child, parent_asm=parent_asm, child_asm=ASM
     )
-    check_static_bytes_fixtures(
+    faults += check_static_bytes_fixtures(
         parent, child, parent_compiler, COMPILER, parent_asm=parent_asm, child_asm=ASM
     )
     with (SCRATCH / "fault-counts").open("a", encoding="utf-8") as handle:

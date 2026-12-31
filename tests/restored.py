@@ -24,7 +24,8 @@ import tempfile
 
 from behavior import (
     ASM, COMPILER, ROOT, BehaviorError, compile_source, digest,
-    include_args, require_ok, run_binary, run_command,
+    include_args, require_ok, require_tw3_shape_temp_clif_transition,
+    run_binary, run_command,
 )
 
 SCRATCH = Path(os.environ.get("TALMA_GATE_SCRATCH", tempfile.mkdtemp(prefix="talma-restored-")))
@@ -1858,6 +1859,57 @@ def _clif_brif_successors(lines: list[str]) -> tuple[str, str] | None:
     return None
 
 
+def bulk_path_guard_counts(text: str, suffix: str, bulk_symbol: str) -> list[int]:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.endswith(f"$${suffix}")
+    ]
+    require(len(candidates) == 1, f"{suffix}: expected one function, found {len(candidates)}")
+    body = candidates[0]
+    fnmap = _clif_fn_map(body)
+    blocks = _clif_block_graph(body)
+    bulk_blocks = [
+        name for name, lines in blocks.items()
+        if any(target.endswith(f"$${bulk_symbol}") or target == bulk_symbol
+               for target in _clif_call_targets(lines, fnmap))
+    ]
+    require(len(bulk_blocks) == 1,
+            f"{suffix}: expected one {bulk_symbol} call block, found {len(bulk_blocks)}")
+    bulk = bulk_blocks[0]
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    guard_continue: dict[str, str] = {}
+    for name, lines in blocks.items():
+        succ = _clif_brif_successors(lines)
+        if succ is None:
+            continue
+        left, right = succ
+        if left in exit_blocks and right not in exit_blocks:
+            guard_continue[name] = right
+        elif right in exit_blocks and left not in exit_blocks:
+            guard_continue[name] = left
+    paths: list[list[str]] = []
+
+    def walk(name: str, path: list[str], seen: set[str]) -> None:
+        if name == bulk:
+            paths.append(path + [name])
+            return
+        if name in seen:
+            return
+        next_seen = seen | {name}
+        for succ in _clif_successors(blocks[name]):
+            if succ in blocks:
+                walk(succ, path + [name], next_seen)
+
+    entry = next(iter(blocks))
+    walk(entry, [], set())
+    require(bool(paths), f"{suffix}: no path from entry to {bulk_symbol} call block")
+    return [sum(1 for name in path[:-1] if name in guard_continue) for path in paths]
+
+
 def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str | None:
     candidates = [
         body for name, body in clif_function_blocks(text).items()
@@ -1987,7 +2039,13 @@ def suite_checked_bulk() -> None:
     assert set_obj is not None and eq_obj is not None
     set_text = set_clif.read_text(encoding="utf-8")
     eq_text = eq_clif.read_text(encoding="utf-8")
-    err = guard_before_bulk_violation(set_text, "bufSetRangeFrom", 4)
+    checked_set_guard_min = 8
+    set_guard_counts = bulk_path_guard_counts(set_text, "bufSetRangeFrom", "memcpy")
+    require(
+        set_guard_counts == [checked_set_guard_min],
+        f"checked-bulk guard graph: positive bulk-path guard counts {set_guard_counts} != [{checked_set_guard_min}]",
+    )
+    err = guard_before_bulk_violation(set_text, "bufSetRangeFrom", checked_set_guard_min)
     require(err is None, f"checked-bulk guard graph: {err}")
     err = guard_before_bulk_violation(eq_text, "bufRangeEq", 3)
     require(err is None, f"checked-bulk guard graph: {err}")
@@ -2088,11 +2146,29 @@ def suite_checked_bulk() -> None:
     root = mutated_lib_root(
         COLLECTIONS, "std/buffer.talma", old_set_function, new_set_function, "checked-bulk-guard-removal",
     )
+    mutant_source = (root / "std/buffer.talma").read_text(encoding="utf-8")
+    require(
+        "(icmpLt dpos 0)" not in mutant_source
+        and "(icmpLt spos 0)" not in mutant_source
+        and "(icmpGt dpos (mkBufferLen dst))" in mutant_source,
+        "checked-bulk-guard-removal: mutant did not remove the entire first source guard chain",
+    )
     try:
         bad_clif, _ = compile_fixture(
             "checked-bulk/positive_set.talma", "fault-checked-bulk-guard-removal", lib=root, link=False,
         )
-        violation = guard_before_bulk_violation(bad_clif.read_text(encoding="utf-8"), "bufSetRangeFrom", 4)
+        bad_text = bad_clif.read_text(encoding="utf-8")
+        mutant_counts = bulk_path_guard_counts(bad_text, "bufSetRangeFrom", "memcpy")
+        require(
+            bool(mutant_counts)
+            and max(mutant_counts) < max(set_guard_counts)
+            and max(mutant_counts) < checked_set_guard_min,
+            f"checked-bulk-guard-removal: mutant guard counts {mutant_counts} not below "
+            f"positive {set_guard_counts} and threshold {checked_set_guard_min}",
+        )
+        violation = guard_before_bulk_violation(
+            bad_text, "bufSetRangeFrom", checked_set_guard_min
+        )
         rejected = violation is not None
     except BehaviorError:
         rejected = True
@@ -2319,9 +2395,16 @@ def suite_views_bulk() -> None:
     for name in find_traps:
         expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}", rc=136)
 
+    views_find_guard_min = 6
     bulk_clif, bulk_obj = compile_fixture("views-bulk/bulk_positive.talma", "views-bulk-guard", link=False)
     assert bulk_obj is not None
-    violation = find_guard_before_bulk_violation(bulk_clif.read_text(encoding="utf-8"), 4)
+    bulk_text = bulk_clif.read_text(encoding="utf-8")
+    find_guard_counts = bulk_path_guard_counts(bulk_text, "bufFindByte", "memchr")
+    require(
+        find_guard_counts == [views_find_guard_min],
+        f"views-bulk guard graph: positive bulk-path guard counts {find_guard_counts} != [{views_find_guard_min}]",
+    )
+    violation = find_guard_before_bulk_violation(bulk_text, views_find_guard_min)
     require(violation is None, f"views-bulk guard graph: {violation}")
     positive("views-bulk-find-guard-before-bulk-clif")
     object_has_relocation(
@@ -2447,11 +2530,27 @@ def suite_views_bulk() -> None:
     root = mutated_lib_root(
         COLLECTIONS, "std/scan.talma", old_find, new_find, "views-bulk-find-guard-removal"
     )
+    mutant_source = (root / "std/scan.talma").read_text(encoding="utf-8")
+    require(
+        "(icmpLt off 0)" not in mutant_source
+        and "(icmpLt n 0)" not in mutant_source
+        and "(icmpGt off len)" in mutant_source,
+        "views-bulk-find-guard-removal: mutant did not remove the entire first source guard chain",
+    )
     try:
         bad_clif, _ = compile_fixture(
             "views-bulk/bulk_positive.talma", "mutant-views-bulk-find-guard-removal", lib=root, link=False,
         )
-        violation = find_guard_before_bulk_violation(bad_clif.read_text(encoding="utf-8"), 4)
+        bad_text = bad_clif.read_text(encoding="utf-8")
+        mutant_counts = bulk_path_guard_counts(bad_text, "bufFindByte", "memchr")
+        require(
+            bool(mutant_counts)
+            and max(mutant_counts) < max(find_guard_counts)
+            and max(mutant_counts) < views_find_guard_min,
+            f"views-bulk-find-guard-removal: mutant guard counts {mutant_counts} not below "
+            f"positive {find_guard_counts} and threshold {views_find_guard_min}",
+        )
+        violation = find_guard_before_bulk_violation(bad_text, views_find_guard_min)
         rejected = violation is not None
     except BehaviorError:
         rejected = True
@@ -3819,8 +3918,15 @@ def suite_h2_digit_fuse() -> None:
         cclif, cbin = compile_fixture(
             f"tw3/{name}.talma", f"h2-prov-{name}-child", link=link,
         )
-        require(pclif.read_bytes() == cclif.read_bytes(),
-                f"h2-prov-{name}: child CLIF differs from parent")
+        if name == "tw3_shape_temp":
+            require_tw3_shape_temp_clif_transition(
+                pclif.read_bytes(), cclif.read_bytes(), f"h2-prov-{name}"
+            )
+            clif_detail = "CLIF prelude talmaStrCopy trap-chain transition"
+        else:
+            require(pclif.read_bytes() == cclif.read_bytes(),
+                    f"h2-prov-{name}: child CLIF differs from parent")
+            clif_detail = "CLIF byte-identical"
         if name == "tw3_external":
             for side, obj in (("parent", pbin), ("child", cbin)):
                 assert obj is not None
@@ -3840,7 +3946,7 @@ def suite_h2_digit_fuse() -> None:
                 f"h2-prov-{name}: parent/child output mismatch",
             )
             detail = f"parity sha256={digest(cproc.stdout)}"
-        print(f"restored h2-prov-{name}: CLIF byte-identical, {detail}")
+        print(f"restored h2-prov-{name}: {clif_detail}, {detail}")
         positive(f"h2-prov-{name}")
 
     for probe in ("appnum_trap_null", "appnum_trap_guard"):
@@ -4369,8 +4475,15 @@ def suite_h2_wordlit_length() -> None:
         cclif, cbin = compile_fixture(
             f"tw3/{name}.talma", f"h2wl-prov-{name}-child", link=link,
         )
-        require(pclif.read_bytes() == cclif.read_bytes(),
-                f"h2wl-prov-{name}: child CLIF differs from parent")
+        if name == "tw3_shape_temp":
+            require_tw3_shape_temp_clif_transition(
+                pclif.read_bytes(), cclif.read_bytes(), f"h2wl-prov-{name}"
+            )
+            clif_detail = "CLIF prelude talmaStrCopy trap-chain transition"
+        else:
+            require(pclif.read_bytes() == cclif.read_bytes(),
+                    f"h2wl-prov-{name}: child CLIF differs from parent")
+            clif_detail = "CLIF byte-identical"
         if name != "tw3_external":
             assert pbin is not None and cbin is not None
             pproc = run_command([str(pbin)])
@@ -4378,7 +4491,7 @@ def suite_h2_wordlit_length() -> None:
             require(pproc.returncode == 0 and cproc.returncode == 0
                     and pproc.stdout == cproc.stdout,
                     f"h2wl-prov-{name}: parent/child output mismatch")
-        print(f"restored h2wl-prov-{name}: CLIF byte-identical")
+        print(f"restored h2wl-prov-{name}: {clif_detail}")
         positive(f"h2wl-prov-{name}")
 
     # Fixed probe k14 parent/child CLIF and output byte-identical.
@@ -4773,8 +4886,15 @@ def suite_h2_digit_onepass() -> None:
         cclif, cbin = compile_fixture(
             f"tw3/{name}.talma", f"h2op-prov-{name}-child", link=link,
         )
-        require(pclif.read_bytes() == cclif.read_bytes(),
-                f"h2op-prov-{name}: child CLIF differs from parent")
+        if name == "tw3_shape_temp":
+            require_tw3_shape_temp_clif_transition(
+                pclif.read_bytes(), cclif.read_bytes(), f"h2op-prov-{name}"
+            )
+            clif_detail = "CLIF prelude talmaStrCopy trap-chain transition"
+        else:
+            require(pclif.read_bytes() == cclif.read_bytes(),
+                    f"h2op-prov-{name}: child CLIF differs from parent")
+            clif_detail = "CLIF byte-identical"
         if name == "tw3_external":
             for side, obj in (("parent", pbin), ("child", cbin)):
                 assert obj is not None
@@ -4792,7 +4912,7 @@ def suite_h2_digit_onepass() -> None:
                     and pproc.stdout == cproc.stdout,
                     f"h2op-prov-{name}: parent/child output mismatch")
             detail = f"parity sha256={digest(cproc.stdout)}"
-        print(f"restored h2op-prov-{name}: CLIF byte-identical, {detail}")
+        print(f"restored h2op-prov-{name}: {clif_detail}, {detail}")
         positive(f"h2op-prov-{name}")
 
     # Fixed probe keeps parent-identical CLIF and output.
@@ -6357,6 +6477,303 @@ def suite_ir_bounds() -> None:
     print(f"restored ir-bounds-fault-noinline-marker: rejected ({detail})")
 
 
+
+def waist_range_ordered_violation(text: str, suffix: str, terms: int, label: str) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.split("$$")[-1] == suffix
+    ]
+    if len(candidates) != 1:
+        return f"{label}: expected one {suffix} function, found {len(candidates)}"
+    body = candidates[0]
+    if " = bor " in body:
+        return f"{label}: {suffix} kept boolean bor"
+    if body.count(" = icmp ") != terms:
+        return f"{label}: {suffix} icmp count {body.count(' = icmp ')} != {terms}"
+    if body.count("brif ") != terms:
+        return f"{label}: {suffix} brif count {body.count('brif ')} != {terms}"
+    if body.count("iconst.i64 136") != 1:
+        return f"{label}: {suffix} trap block count {body.count('iconst.i64 136')} != 1"
+    blocks = _clif_block_graph(body)
+    fnmap = _clif_fn_map(body)
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    if len(exit_blocks) != 1:
+        return f"{label}: {suffix} expected one shared exit-136 block, found {len(exit_blocks)}"
+    trap = next(iter(exit_blocks))
+    chain_blocks = 0
+    for name, lines in blocks.items():
+        succ = _clif_brif_successors(lines)
+        if succ is None:
+            continue
+        left, right = succ
+        if trap in succ and left != right:
+            chain_blocks += 1
+            other = right if left == trap else left
+            if other == trap or other not in blocks:
+                return f"{label}: {suffix} malformed chain branch at {name}"
+    if chain_blocks < terms:
+        return f"{label}: {suffix} ordered chain brifs {chain_blocks} < {terms}"
+    return None
+
+
+def nested_guard_class_violation(text: str, suffix: str, terms: int, label: str) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.split("$$")[-1] == suffix
+    ]
+    if len(candidates) != 1:
+        return f"{label}: expected one {suffix} function, found {len(candidates)}"
+    body = candidates[0]
+    if body.count(" = bor ") != terms - 1:
+        return f"{label}: {suffix} bor count {body.count(' = bor ')} != {terms - 1}"
+    if body.count(" = band ") != 0:
+        return f"{label}: {suffix} has band"
+    if body.count(" = icmp ") != terms:
+        return f"{label}: {suffix} icmp count {body.count(' = icmp ')} != {terms}"
+    if body.count("brif ") != 1:
+        return f"{label}: {suffix} brif count {body.count('brif ')} != 1"
+    if body.count("iconst.i64 136") != 1:
+        return f"{label}: {suffix} trap136 count {body.count('iconst.i64 136')} != 1"
+    blocks = _clif_block_graph(body)
+    fnmap = _clif_fn_map(body)
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    if len(exit_blocks) != 1:
+        return f"{label}: {suffix} expected one exit-136 block, found {len(exit_blocks)}"
+    return None
+
+
+def suite_waist_checked_range() -> None:
+    extra = ["-I", str(FIX / "waist-checked-range")]
+
+    clif, binary, proc = expect_run(
+        "waist-checked-range/ordered_ops.talma", "waist-range-ordered",
+        rc=0, stdout=b"ordered-range ok\n", extra=extra, count=False,
+    )
+    text = clif.read_text(encoding="utf-8")
+    positive("waist-range-ordered-output")
+    for suffix, terms in (("qProbe2", 2), ("qProbe3", 3), ("qProbe4", 4), ("qStoreTrap", 2)):
+        err = waist_range_ordered_violation(text, suffix, terms, "waist-range-ordered")
+        require(err is None, f"waist-range-ordered: {err}")
+        positive(f"waist-range-ordered-clif-{suffix}")
+    q_iand = ir_bounds_function_block(clif, "qIand")
+    require(" = band " in q_iand and " = bor " not in q_iand
+            and q_iand.count("iconst.i64 136") == 1
+            and q_iand.count("brif ") == 1,
+            "waist-range-no-fire: iand guard shape changed")
+    positive("waist-range-no-fire-iand-clif")
+    q137 = ir_bounds_function_block(clif, "qTrap137")
+    require(" = bor " in q137 and "iconst.i64 137" in q137
+            and "iconst.i64 136" not in q137,
+            "waist-range-no-fire: non-136 trap guard split or changed")
+    positive("waist-range-no-fire-non136-clif")
+    for suffix in ("qCallCond", "qLoadCond", "qStoreCond"):
+        block = ir_bounds_function_block(clif, suffix)
+        require(" = bor " in block and block.count("brif ") == 1,
+                f"waist-range-no-fire: {suffix} impure condition was split")
+    positive("waist-range-no-fire-impure-clif")
+    qband = ir_bounds_function_block(clif, "qBand")
+    require(" = band " in qband and "brif " not in qband,
+            "waist-range-no-fire: value-position iand band changed")
+    positive("waist-range-no-fire-value-band-clif")
+    qor = ir_bounds_function_block(clif, "qValueOr")
+    require(" = bor " in qor and "brif " not in qor,
+            "waist-range-no-fire: value-position ior expression changed")
+    positive("waist-range-no-fire-value-or-clif")
+
+    obj = SCRATCH / "waist-range-ordered.o"
+    asm = run_command([str(ASM), str(clif), str(obj)])
+    require_ok(asm, "waist-range-ordered assemble")
+    disasm = run_command(["objdump", "-d", str(obj)])
+    require_ok(disasm, "waist-range-ordered disassemble")
+    dis_text = disasm.stdout.decode("utf-8", "replace")
+    require("qProbe2" in dis_text and "qProbe4" in dis_text and "j" in dis_text,
+            "waist-range-ordered: disassembly missing split functions or branches")
+    positive("waist-range-ordered-disassembly")
+
+    for relative, label, expected_rc in (
+        ("waist-checked-range/trap_negative.talma", "waist-range-trap-negative", 136),
+        ("waist-checked-range/trap_upper.talma", "waist-range-trap-upper", 136),
+        ("waist-checked-range/trap_three.talma", "waist-range-trap-three", 136),
+        ("waist-checked-range/trap137.talma", "waist-range-trap137", 137),
+        ("waist-checked-range/iand_trap.talma", "waist-range-iand-trap", 136),
+    ):
+        _, trap_bin, _ = expect_run(
+            relative, label, rc=expected_rc, extra=extra, count=False,
+        )
+        positive(label)
+
+    expect_run(
+        "waist-checked-range/iand_no_fire.talma", "waist-range-iand-positive",
+        rc=0, stdout=b"iand-out-of-range ok\n", extra=extra,
+    )
+    expect_run(
+        "waist-checked-range/store_positive.talma", "waist-range-store-positive",
+        rc=0, stdout=b"store-ordered ok\n", extra=extra,
+    )
+    # store_order needs a path argument and returns 136 after the pre-guard store.
+    s_clif, s_bin = compile_fixture(
+        "waist-checked-range/store_order.talma", "waist-range-store-trap", extra=extra,
+    )
+    assert s_bin is not None
+    store_path = SCRATCH / "waist-range-store.bin"
+    if store_path.exists():
+        store_path.unlink()
+    sproc = run_command([str(s_bin), str(store_path)])
+    sdata = store_path.read_bytes() if store_path.is_file() else b""
+    sfirst = int.from_bytes(sdata[:8], "little") if len(sdata) >= 8 else -1
+    require(sproc.returncode == 136 and sfirst == 4660,
+            f"waist-range-store-trap: rc={sproc.returncode} stored={sfirst}")
+    positive("waist-range-store-trap")
+
+    # Bounded activation class: a literal-136 disjunction guard nested under a
+    # TLet or deeper term has no top-level guard TIf, so the post-fixpoint
+    # lowering does not activate and the combined bor guard remains.
+    nclif, nbin = compile_fixture(
+        "waist-checked-range/nested_only.talma", "waist-range-nested-class",
+        extra=extra,
+    )
+    assert nbin is not None
+    nproc = run_command([str(nbin)])
+    ntext = nclif.read_text(encoding="utf-8")
+    require(nproc.returncode == 0 and nproc.stdout == b"",
+            f"waist-range-nested-class: in-range run rc={nproc.returncode} stdout={nproc.stdout!r}")
+    for suffix, terms in (("nestedProbe", 2), ("nestedDeep", 3)):
+        err = nested_guard_class_violation(ntext, suffix, terms, "waist-range-nested-class")
+        require(err is None, f"waist-range-nested-class: {err}")
+    positive("waist-range-nested-class-positive")
+
+    ntn_clif, ntn_bin = compile_fixture(
+        "waist-checked-range/nested_only_trap_negative.talma",
+        "waist-range-nested-class-neg", extra=extra,
+    )
+    assert ntn_bin is not None
+    ntn_proc = run_command([str(ntn_bin)])
+    err = nested_guard_class_violation(
+        ntn_clif.read_text(encoding="utf-8"), "nestedProbe", 2, "waist-range-nested-class-neg",
+    )
+    require(ntn_proc.returncode == 136 and err is None,
+            f"waist-range-nested-class-neg: rc={ntn_proc.returncode} err={err}")
+    positive("waist-range-nested-class-negative-trap")
+
+    ntu_clif, ntu_bin = compile_fixture(
+        "waist-checked-range/nested_only_trap_upper.talma",
+        "waist-range-nested-class-upper", extra=extra,
+    )
+    assert ntu_bin is not None
+    ntu_proc = run_command([str(ntu_bin)])
+    err = nested_guard_class_violation(
+        ntu_clif.read_text(encoding="utf-8"), "nestedDeep", 3, "waist-range-nested-class-upper",
+    )
+    require(ntu_proc.returncode == 136 and err is None,
+            f"waist-range-nested-class-upper: rc={ntu_proc.returncode} err={err}")
+    positive("waist-range-nested-class-upper-trap")
+
+    # Fire-on-fault structural arms reject a CLIF that removes the combined
+    # guard, changes the trap code, or changes the recorded class shape.
+    bor_line = re.search(r"(?m)^\s*v\d+ = bor v\d+, v\d+\n", ntext)
+    require(bor_line is not None, "waist-range-nested-class: missing bor line")
+    mutated_guard = ntext[:bor_line.start()] + ntext[bor_line.end():]
+    err = nested_guard_class_violation(
+        mutated_guard, "nestedProbe", 2, "waist-range-nested-class-remove-guard",
+    )
+    require(err is not None, "waist-range-nested-class-remove-guard: mutant was accepted")
+    fault("waist-range-nested-class-remove-guard")
+    print(f"restored waist-range-nested-class-remove-guard: rejected ({err})")
+
+    trap136 = re.search(r"iconst\.i64 136", ntext)
+    require(trap136 is not None, "waist-range-nested-class: missing trap 136")
+    mutated_trap = ntext[:trap136.start()] + "iconst.i64 137" + ntext[trap136.end():]
+    err = nested_guard_class_violation(
+        mutated_trap, "nestedProbe", 2, "waist-range-nested-class-trap-code",
+    )
+    require(err is not None, "waist-range-nested-class-trap-code: mutant was accepted")
+    fault("waist-range-nested-class-trap-code")
+    print(f"restored waist-range-nested-class-trap-code: rejected ({err})")
+
+    mutated_shape = ntext[:bor_line.start()] + bor_line.group(0).replace(" = bor ", " = band ", 1) + ntext[bor_line.end():]
+    err = nested_guard_class_violation(
+        mutated_shape, "nestedProbe", 2, "waist-range-nested-class-shape",
+    )
+    require(err is not None, "waist-range-nested-class-shape: mutant was accepted")
+    fault("waist-range-nested-class-shape")
+    print(f"restored waist-range-nested-class-shape: rejected ({err})")
+
+    # Fire-on-fault: disable the ordered split; behavior stays correct but the
+    # CLIF ordered-primitive arm rejects the boolean-materialized guard.
+    disable_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(icmpEq (irbIsExit136 th1 fns) 1)",
+         "(icmpEq 0 1)"),
+    ], "waist-range-fault-disable-split")
+    mutant_clif, mutant_bin = compile_fixture(
+        "waist-checked-range/ordered_ops.talma", "waist-range-fault-disable-run",
+        compiler=disable_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    mproc = run_command([str(mutant_bin)])
+    err = waist_range_ordered_violation(
+        mutant_clif.read_text(encoding="utf-8"), "qProbe2", 2, "waist-range-fault-disable",
+    )
+    require(mproc.returncode == 0 and mproc.stdout == b"ordered-range ok\n"
+            and err is not None,
+            "waist-range-fault-disable-split: mutant was accepted")
+    fault("waist-range-fault-disable-split")
+    print(f"restored waist-range-fault-disable-split: rejected ({err})")
+
+    # Fire-on-fault: swap trap and continuation on the final chain test; the
+    # mutant compiles, links, runs, and exits 136 on the in-bounds positive.
+    reorder_mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma",
+         "              (let cw2 (cwcBrif cw1 vc bTrap bBody)\n"
+         "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
+         "                  (let cw4 (emitTail cw3 env ctx trap)\n"
+         "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
+         "                      (emitTail cw5 env ctx el)))))",
+         "              (let cw2 (cwcBrif cw1 vc bBody bTrap)\n"
+         "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
+         "                  (let cw4 (emitTail cw3 env ctx trap)\n"
+         "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
+         "                      (emitTail cw5 env ctx el)))))"),
+    ], "waist-range-fault-reorder")
+    _, reorder_bin = compile_fixture(
+        "waist-checked-range/ordered_ops.talma", "waist-range-fault-reorder-run",
+        compiler=reorder_mutant, extra=extra,
+    )
+    assert reorder_bin is not None
+    rproc = run_command([str(reorder_bin)])
+    require(rproc.returncode != 0 or rproc.stdout != b"ordered-range ok\n",
+            "waist-range-fault-reorder: mutant was accepted")
+    fault("waist-range-fault-reorder")
+    print(f"restored waist-range-fault-reorder: rejected (rc={rproc.returncode} stdout={rproc.stdout!r})")
+
+    # Fire-on-fault: treat iand as a split disjunction; the mutant compiles,
+    # links, runs, and traps 136 on the out-of-range iand_no_fire fixture.
+    iand_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIor))",
+         "(ior (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIor))\n"
+         "                     (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIand)))"),
+    ], "waist-range-fault-iand-split")
+    _, iand_bin = compile_fixture(
+        "waist-checked-range/iand_no_fire.talma", "waist-range-fault-iand-run",
+        compiler=iand_mutant, extra=extra,
+    )
+    assert iand_bin is not None
+    iproc = run_command([str(iand_bin)])
+    require(iproc.returncode == 136,
+            f"waist-range-fault-iand-split: mutant was accepted rc={iproc.returncode}")
+    fault("waist-range-fault-iand-split")
+    print(f"restored waist-range-fault-iand-split: rejected (rc={iproc.returncode})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -6373,6 +6790,7 @@ SUITES = (
     ("ns-lookup-index", suite_ns_lookup_index),
     ("f080", suite_f080),
     ("ir-bounds", suite_ir_bounds),
+    ("waist-checked-range", suite_waist_checked_range),
 )
 
 
