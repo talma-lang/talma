@@ -39,11 +39,17 @@ sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
   compares safe Talma, safe Rust, raw Talma (and raw Talma-parent in parent
   mode), C-O0, C-O2 gcc, C-O2 clang, and raw Rust (seven-way child-only or
   eight-way parent mode).
-- No target is marked `met`. Raw labels `T-W1`..`T-W5` use the three-way rule
-  against `gcc -O2`, `clang -O2`, and raw Rust medians: `beat both` when strictly
-  below all three, `semi-met` when strictly below both C toolchain medians but
-  not below raw Rust, and `not met` otherwise. Safe labels `S-W1`..`S-W5` use
-  the same three-way rule against `gcc -O2`, `clang -O2`, and safe Rust medians.
+- No target is marked `met`. Safe Talma vs safe Rust is the primary product
+  outcome: status is derived from the safe Talma/safe Rust ratio at recorded
+  two-decimal precision (`<1.00x` ahead, `=1.00x` parity, `>1.00x` behind).
+  `gcc -O2` and `clang -O2` remain the secondary unsafe reference. The three-way
+  rule against `gcc -O2`, `clang -O2`, and the profile Rust median is the
+  secondary C-reference rule: `beat both` when the recorded two-decimal ratios
+  are below 1.00x for all three, `semi-met` when below both C toolchain medians
+  but not below the profile Rust median at two-decimal precision (a ratio
+  rounding to 1.00x is not a strict lead), and `not met` otherwise. Raw labels
+  `T-W1`..`T-W5` use this C-reference rule; safe labels `S-W1`..`S-W5` report
+  both the primary product outcome and the secondary C-reference rule.
 - The raw peer contract is falsified by a recorded peer or source audit finding
   an unrecorded bounds check, library call, or algorithm difference, or by a
   claim without recorded conditions and output equality. The safe peer contract

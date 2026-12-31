@@ -913,8 +913,13 @@ def check_benchmark_text(text: str) -> None:
         if cells[0] == "timing_threshold":
             raise StructuralError("benchmark record contains a timing threshold field")
         if re.fullmatch(r"[TS]-W[1-5]", cells[0]):
-            if len(cells) < 2 or cells[1] not in ("not met", "semi-met", "beat both"):
-                raise StructuralError(f"benchmark workload outcome is invalid or marked met: {cells[0]}")
+            if len(cells) < 4 or cells[1] not in ("-", "ahead", "parity", "behind"):
+                raise StructuralError(f"benchmark product outcome is invalid or marked met: {cells[0]}")
+            if cells[3] == "met" or not (
+                cells[3] in ("not met", "semi-met", "beat both")
+                or cells[3] == "semi-met (provisional pending a quiet-host confirmation)"
+            ):
+                raise StructuralError(f"benchmark C-reference outcome is invalid or marked met: {cells[0]}")
     validate_waist_range_benchmark_text(text)
 
 
@@ -982,9 +987,12 @@ SAFE_PEAK_RSS_HEADER = [
     "C-O2 gcc (KiB)", "C-O2 clang (KiB)", "raw Talma (KiB)", "raw Rust (KiB)",
 ]
 GOAL_OUTCOMES_HEADER = [
-    "target", "outcome", "profile", "workload and largest size",
+    "target", "product outcome (safe Talma vs safe Rust)",
+    "safe Talma/safe Rust", "C-reference rule (secondary: gcc/clang/Rust)",
+    "profile", "workload and largest size",
     "Talma median (s)", "C-O2 gcc med (s)", "C-O2 clang med (s)",
-    "peer median (s)", "T/C-O2 gcc", "T/C-O2 clang", "T/peer", "safety tax",
+    "Rust peer median (s)", "T/C-O2 gcc", "T/C-O2 clang", "T/Rust",
+    "safety tax",
 ]
 PARENT_CHILD_HEADER = [
     "workload", "size", "parent median (s)", "child median (s)",
@@ -1114,9 +1122,25 @@ def _goal_ratio_matches(value: str, expected: float, label: str) -> None:
         )
 
 
+def _reported_ratio(value: float) -> float:
+    return float(f"{value:.2f}")
+
+
+def _product_outcome(talma: float, peer: float) -> str:
+    ratio = _reported_ratio(talma / peer)
+    if ratio < 1.0:
+        return "ahead"
+    if ratio == 1.0:
+        return "parity"
+    return "behind"
+
+
 def _four_way_outcome(talma: float, gcc: float, clang: float, peer: float) -> str:
-    if talma < gcc and talma < clang:
-        if talma < peer:
+    gcc_ratio = _reported_ratio(talma / gcc)
+    clang_ratio = _reported_ratio(talma / clang)
+    peer_ratio = _reported_ratio(talma / peer)
+    if gcc_ratio < 1.0 and clang_ratio < 1.0:
+        if peer_ratio < 1.0:
             return "beat both"
         return "semi-met"
     return "not met"
@@ -1204,7 +1228,8 @@ def validate_goal_outcomes_text(text: str) -> None:
         expected_targets[f"S-W{index}"] = ("safe", name)
     seen: set[str] = set()
     for row in rows:
-        target, outcome, profile, workload_cell = row[:4]
+        target, product_outcome, product_ratio, c_reference = row[:4]
+        profile, workload_cell = row[4:6]
         if target not in expected_targets:
             raise StructuralError(f"unexpected Goal outcomes target: {target}")
         if target in seen:
@@ -1213,21 +1238,19 @@ def validate_goal_outcomes_text(text: str) -> None:
         expected_profile, name = expected_targets[target]
         if profile != expected_profile:
             raise StructuralError(f"Goal outcomes {target} profile mismatch: {profile}")
-        if outcome not in ("not met", "semi-met", "beat both"):
-            raise StructuralError(f"Goal outcomes {target} outcome is invalid or marked met: {outcome}")
         expected_size = int(raw[name]["size"])
         size_match = re.match(rf"^{re.escape(name)},\s*(\d+)(?:\s|$)", workload_cell.strip())
         if not size_match or int(size_match.group(1)) != expected_size:
             raise StructuralError(f"Goal outcomes {target} workload or size is malformed: {workload_cell}")
-        talma_cell = _goal_number(row[4], f"Goal outcomes {target} Talma median")
-        gcc_cell = _goal_number(row[5], f"Goal outcomes {target} C-O2 gcc median")
-        clang_cell = _goal_number(row[6], f"Goal outcomes {target} C-O2 clang median")
+        talma_cell = _goal_number(row[6], f"Goal outcomes {target} Talma median")
+        gcc_cell = _goal_number(row[7], f"Goal outcomes {target} C-O2 gcc median")
+        clang_cell = _goal_number(row[8], f"Goal outcomes {target} C-O2 clang median")
         peer_match = re.fullmatch(
-            r"([0-9]+(?:\.[0-9]+)?) \((raw|safe) Rust\)", row[7].strip()
+            r"([0-9]+(?:\.[0-9]+)?) \((raw|safe) Rust\)", row[9].strip()
         )
         if not peer_match:
-            raise StructuralError(f"Goal outcomes {target} peer median is malformed: {row[7]}")
-        peer_cell = _goal_number(peer_match.group(1), f"Goal outcomes {target} peer median")
+            raise StructuralError(f"Goal outcomes {target} Rust peer median is malformed: {row[9]}")
+        peer_cell = _goal_number(peer_match.group(1), f"Goal outcomes {target} Rust peer median")
         if expected_profile == "raw":
             m = raw[name]
             expected_peer = float(m["rust"])
@@ -1236,7 +1259,11 @@ def validate_goal_outcomes_text(text: str) -> None:
             expected_clang = float(m["clang"])
             if peer_match.group(2) != "raw":
                 raise StructuralError(f"Goal outcomes {target} peer label must be raw Rust")
-            if row[11].strip() != "-":
+            if product_outcome != "-" or product_ratio != "-":
+                raise StructuralError(
+                    f"Goal outcomes {target} raw profile must use '-' for product comparator columns"
+                )
+            if row[13].strip() != "-":
                 raise StructuralError(f"Goal outcomes {target} raw safety tax must be '-'")
         else:
             m = safe[name]
@@ -1247,26 +1274,40 @@ def validate_goal_outcomes_text(text: str) -> None:
             expected_clang = float(m["clang"])
             if peer_match.group(2) != "safe":
                 raise StructuralError(f"Goal outcomes {target} peer label must be safe Rust")
+            expected_product = _product_outcome(expected_talma, expected_peer)
+            if product_outcome != expected_product:
+                raise StructuralError(
+                    f"Goal outcomes {target} product outcome {product_outcome!r} "
+                    f"disagrees with derived {expected_product!r}"
+                )
+            _goal_ratio_matches(
+                product_ratio, expected_talma / expected_peer,
+                f"Goal outcomes {target} safe Talma/safe Rust",
+            )
             expected_tax = (
                 f"Safe Talma/raw Talma {expected_talma / float(r['talma']):.2f}x; "
                 f"Safe Rust/raw Rust {expected_peer / float(r['rust']):.2f}x"
             )
-            if row[11].strip() != expected_tax:
+            if row[13].strip() != expected_tax:
                 raise StructuralError(
                     f"Goal outcomes {target} safety tax is inconsistent: "
-                    f"{row[11]} vs {expected_tax}"
+                    f"{row[13]} vs {expected_tax}"
                 )
         _goal_close(talma_cell, expected_talma, f"Goal outcomes {target} Talma median")
         _goal_close(gcc_cell, expected_gcc, f"Goal outcomes {target} C-O2 gcc median")
         _goal_close(clang_cell, expected_clang, f"Goal outcomes {target} C-O2 clang median")
-        _goal_close(peer_cell, expected_peer, f"Goal outcomes {target} peer median")
-        _goal_ratio_matches(row[8], expected_talma / expected_gcc, f"Goal outcomes {target} T/C-O2 gcc")
-        _goal_ratio_matches(row[9], expected_talma / expected_clang, f"Goal outcomes {target} T/C-O2 clang")
-        _goal_ratio_matches(row[10], expected_talma / expected_peer, f"Goal outcomes {target} T/peer")
+        _goal_close(peer_cell, expected_peer, f"Goal outcomes {target} Rust peer median")
+        _goal_ratio_matches(row[10], expected_talma / expected_gcc, f"Goal outcomes {target} T/C-O2 gcc")
+        _goal_ratio_matches(row[11], expected_talma / expected_clang, f"Goal outcomes {target} T/C-O2 clang")
+        _goal_ratio_matches(row[12], expected_talma / expected_peer, f"Goal outcomes {target} T/Rust")
         derived = _four_way_outcome(expected_talma, expected_gcc, expected_clang, expected_peer)
-        if outcome != derived:
+        expected_reference = derived
+        if target == "T-W5" and derived == "semi-met":
+            expected_reference = "semi-met (provisional pending a quiet-host confirmation)"
+        if c_reference != expected_reference:
             raise StructuralError(
-                f"Goal outcomes {target} outcome {outcome!r} disagrees with derived {derived!r}"
+                f"Goal outcomes {target} C-reference outcome {c_reference!r} "
+                f"disagrees with derived {expected_reference!r}"
             )
     if seen != set(expected_targets):
         raise StructuralError(
@@ -1943,6 +1984,14 @@ def check_goal_outcome_schema_arms() -> int:
     text = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
     validate_goal_outcomes_text(text)
     positive()
+    _, safe_glance = _glance_medians(text)
+    for name in WORKLOAD_SIZES:
+        derived = _product_outcome(
+            float(safe_glance[name]["talma"]), float(safe_glance[name]["rust"]),
+        )
+        if derived not in ("ahead", "parity", "behind"):
+            raise StructuralError(f"safe product outcome derivation invalid for {name}: {derived}")
+    positive()
 
     raw_mut = _mutate_section_table_line(
         text, "At a glance",
@@ -1972,32 +2021,52 @@ def check_goal_outcome_schema_arms() -> int:
         safe_ratio_mut, "Goal outcomes",
         lambda cells: cells and cells[0] == "T-W5",
         lambda cells: (
-            cells.__setitem__(4, "0.100000"),
-            cells.__setitem__(8, f"{0.100000 / float(cells[5]):.2f}x"),
-            cells.__setitem__(9, f"{0.100000 / float(cells[6]):.2f}x"),
-            cells.__setitem__(10, f"{0.100000 / float(cells[7].split()[0]):.2f}x"),
+            cells.__setitem__(6, "0.100000"),
+            cells.__setitem__(10, f"{0.100000 / float(cells[7]):.2f}x"),
+            cells.__setitem__(11, f"{0.100000 / float(cells[8]):.2f}x"),
+            cells.__setitem__(12, f"{0.100000 / float(cells[9].split()[0]):.2f}x"),
             cells,
         )[-1],
     )
-    wrong_safe = _mutate_section_table_line(
+    wrong_safe_product = _mutate_section_table_line(
         text, "Goal outcomes",
         lambda cells: cells and cells[0] == "S-W2",
-        lambda cells: (cells.__setitem__(1, "beat both"), cells)[-1],
+        lambda cells: (cells.__setitem__(1, "behind"), cells)[-1],
+    )
+    wrong_safe_reference = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W1",
+        lambda cells: (cells.__setitem__(3, "not met"), cells)[-1],
+    )
+    tw5_beat_both = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "T-W5",
+        lambda cells: (cells.__setitem__(3, "beat both"), cells)[-1],
+    )
+    product_ratio_wrong = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W2",
+        lambda cells: (cells.__setitem__(2, "0.80x"), cells)[-1],
+    )
+    met_outcome = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "T-W4",
+        lambda cells: (cells.__setitem__(3, "met"), cells)[-1],
     )
     wrong_median = _mutate_section_table_line(
         text, "Goal outcomes",
         lambda cells: cells and cells[0] == "T-W1",
-        lambda cells: (cells.__setitem__(4, f"{float(cells[4]) + 0.001:.6f}"), cells)[-1],
+        lambda cells: (cells.__setitem__(6, f"{float(cells[6]) + 0.001:.6f}"), cells)[-1],
     )
     wrong_ratio = _mutate_section_table_line(
         text, "Goal outcomes",
         lambda cells: cells and cells[0] == "T-W1",
-        lambda cells: (cells.__setitem__(8, "9.99x"), cells)[-1],
+        lambda cells: (cells.__setitem__(10, "9.99x"), cells)[-1],
     )
     wrong_tax = _mutate_section_table_line(
         text, "Goal outcomes",
         lambda cells: cells and cells[0] == "S-W1",
-        lambda cells: (cells.__setitem__(11, "Safe Talma/raw Talma 1.00x; Safe Rust/raw Rust 1.00x"), cells)[-1],
+        lambda cells: (cells.__setitem__(13, "Safe Talma/raw Talma 1.00x; Safe Rust/raw Rust 1.00x"), cells)[-1],
     )
     lines = text.splitlines()
     target_line = next(line for line in lines if line.startswith("| T-W2 |"))
@@ -2019,7 +2088,11 @@ def check_goal_outcome_schema_arms() -> int:
     faults = 0
     for label, candidate in (
         ("stale T-W5 label against beat-both medians", stale_tw5),
-        ("wrong safe label", wrong_safe),
+        ("wrong safe product comparator status", wrong_safe_product),
+        ("wrong safe C-reference status", wrong_safe_reference),
+        ("T-W5 beat both rejected", tw5_beat_both),
+        ("Goal outcomes product ratio mismatch", product_ratio_wrong),
+        ("Goal outcomes met rejected", met_outcome),
         ("Goal outcomes median mismatch", wrong_median),
         ("Goal outcomes ratio mismatch", wrong_ratio),
         ("Goal outcomes safety tax mismatch", wrong_tax),
@@ -2269,13 +2342,13 @@ def main() -> int:
     bad_benchmark.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8") + "\n| timing_threshold | 1 |\n", encoding="utf-8")
     faults += expect_fault("benchmark threshold", check_benchmark_text, bad_benchmark.read_text(encoding="utf-8"))
     bad_outcome = SCRATCH / "benchmark-outcome.bad.md"
-    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W4 | beat both |", "| T-W4 | met |", 1), encoding="utf-8")
+    bad_outcome.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W4 | - | - | beat both |", "| T-W4 | - | - | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark met outcome", validate_goal_outcomes_text, bad_outcome.read_text(encoding="utf-8"))
     bad_outcome_tw3 = SCRATCH / "benchmark-outcome-tw3.bad.md"
-    bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | not met |", "| T-W2 | semi-met |", 1), encoding="utf-8")
+    bad_outcome_tw3.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| T-W2 | - | - | not met |", "| T-W2 | - | - | semi-met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark T-W2 outcome", validate_goal_outcomes_text, bad_outcome_tw3.read_text(encoding="utf-8"))
     bad_outcome_safe = SCRATCH / "benchmark-outcome-safe.bad.md"
-    bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | not met |", "| S-W2 | met |", 1), encoding="utf-8")
+    bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | ahead |", "| S-W2 | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark safe met outcome", validate_goal_outcomes_text, bad_outcome_safe.read_text(encoding="utf-8"))
     faults += check_goal_outcome_schema_arms()
     faults += check_waist_range_schema_arms()
