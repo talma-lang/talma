@@ -14,14 +14,14 @@ sources. They are benchmark inputs, not downstream `tadu`, `tafind`, `tajq`, or
 - Safe profile: safe idiomatic Rust (`Vec`, slices, iterators, standard
   collections, and `#![forbid(unsafe_code)]` in every safe Rust file) and safe
   idiomatic Talma using public stdlib/collections APIs (`std/args`, `std/io`,
-  `std/buffer`, `std/array`, `std/sort`, `std/dir`, `std/stat`, `std/path`;
-  direct `bufPutByte` and `arrPut` borrow-mutator calls in the five safe Talma
-  sources). Safe Talma stays on public stdlib/collections APIs only; stdlib
-  internals may use `memcpy`/`memcmp` behind the checked `bufSetRangeFrom`/
-  `bufRangeEq` bounds guards. Workload sources must not call `memcpy`/`memcmp`
-  directly or contain `unsafe`, raw pointer operations, `extern`
-  allocation/write declarations, `malloc`/`free`, raw load/store kernels, or
-  hidden slice-compare shortcuts.
+  `std/buffer`, `std/scan`, `std/num`, `std/array`, `std/sort`, `std/dir`,
+  `std/stat`, `std/path`; direct `bufPutByte` and `arrPut` borrow-mutator calls
+  in the five safe Talma sources). Safe Talma stays on public stdlib/collections
+  APIs only; stdlib internals may use `memcpy`/`memcmp`/`memchr` behind the
+  checked `bufSetRangeFrom`/`bufRangeEq`/`bufFindByte` bounds guards. Workload
+  sources must not call `memcpy`/`memcmp`/`memchr` directly or contain
+  `unsafe`, raw pointer operations, `extern` allocation/write declarations,
+  `malloc`/`free`, raw load/store kernels, or hidden slice-compare shortcuts.
   C peers are unchanged and shared with the raw profile. The safe profile is
   the product target. Safety tax is recorded as `Safe Talma/raw Talma` and
   `Safe Rust/raw Rust` median ratios.
@@ -75,32 +75,34 @@ hand-written `loadI8`/`storeI8`/`loadI64`/`storeI64`/`loadI32`/`storeI32`
 digit/scan/sort kernel. Safe Rust files begin with `#![forbid(unsafe_code)]`, so
 `rustc` rejects injected unsafe code. Safe Talma uses data-type constructors and
 accessors (`mkBuffer`/`mkBufferData`, `mkArray`/`mkArrayData`, `mkStat`) together
-with exported stdlib Buffer/Array/path/dir/stat/args/io functions; `addrOf` is
-used only to pass static or stdlib-owned buffers to public stdlib APIs.
+with exported stdlib/collections functions; `addrOf` is used only to pass static
+or stdlib-owned buffers to public stdlib APIs.
 
-| safe source | APIs and safe constructs (file:line) | why safe |
-|---|---|---|
-| `literal_search/safe/literal_search.talma` | `argInto` 34; `bufPutByte` 40,42,50,61-66,70,103,106,109,112; `arrPut` 94-96,120-122; `bufAppendBytes` 15,36; `bufByte` 27,77-82; `bufFree` 25,29,68,116,126; `bufNew` 36,74,101,139; `mkBuffer` 74,101; `arrNew` 131; `mkArray` 131; `arrGet` 93,96,124; `bufToBytes` 19; `writeAll` 115 | public stdlib buffer/array/args/io APIs only; scan compares bytes with `bufByte` bounds checks; no raw loads/stores or allocator calls |
-| `literal_search/safe/literal_search.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` 19; bounds-checked indexing 25-44 | safe Vec indexing with explicit byte comparisons and no slice-compare shortcut |
-| `dir_walk/safe/dir_walk.talma` | `argInto` 143; `dirOpen` 121; `dirNextInto` 88; `dirClose` 126; `pathJoin` 99; `statPath` 102; `statIsDir` 83; `statIsReg` 84; `bufPutByte` 26,28,36,48,51,54; `arrPut` 114,115,124,132-134; `arrGet` 114,115,124,139; `arrFree` 137,140; `arrNew` 146; `mkArray` 146; `bufAppendBytes` 70,108,145; `bufByte` 73,74; `bufFree` 61,75; `bufNew` 46,70,108,145; `writeAll` 57 | std/dir + std/stat/path and std/array state; no raw directory syscalls, pointer arithmetic, or load/store kernels |
-| `dir_walk/safe/dir_walk.rs` | `#![forbid(unsafe_code)]` 1; `fs::read_dir` 20; `fs::metadata` 27 | safe std::fs iteration and metadata; no unsafe or raw pointers |
-| `json_filter/safe/json_filter.talma` | `argInto` 20; `bufByte` 28,111,120,130,134,203,206; `bufPutByte` 36,38,57,69,72,83,211,213; `arrPut` 193,194,216,217; `bufAppendBytes` 22,233; `bufFree` 26,30,76,224,225; `bufSetRangeFrom` 52; `bufRangeEq` 106; `bufNew` 22,67,232,233; `mkBuffer` 67,232; `arrNew` 215; `mkArray` 215; `arrGet` 190,191,221; `arrFree` 223; `bufToBytes` 15; `writeAll` 75 | generation, fixture-local parser, filter state, and formatting use std/buffer, std/array, std/args, std/io; fragment copies and literal compares use checked `bufSetRangeFrom`/`bufRangeEq` whose stdlib guards precede `memcpy`/`memcmp`, and remaining byte accesses use `bufByte` bounds checks; no raw loads/stores or direct bulk calls |
-| `json_filter/safe/json_filter.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` push/extend 16,28,168-187; `expect_lit` explicit indexing 32-41; `parse_num`/`hex4`/`parse_str`/`parse_record` 45-153; output 210 | safe Vec/slice indexing with bounds checks and byte-explicit literal/parsing loops; no `bcmp`/slice-compare shortcut |
-| `expr_interp/safe/expr_interp.talma` | `argInto` 29; `bufPutByte` 35,37,45,57,60; `arrPut` 74-81,99,104,108,113,114,120,124,128; `bufAppendBytes` 31; `bufByte` 22; `bufFree` 20,24,64; `bufNew` 31,55; `mkBuffer` 55; `arrNew` 141,142; `mkArray` 141,142; `arrGet` 95,102,103,107,111,112,119,123,131; `arrFree` 133,134; `bufToBytes` 14; `writeAll` 63 | std/array program and stack storage and std/buffer formatting; all accesses go through bounds-checked stdlib APIs |
-| `expr_interp/safe/expr_interp.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u64>` 37; bounds-checked `code[...]` 38-48; stack array indexing 51-76; output 84 | safe Vec/array indexing with bounds checks; no unsafe or raw pointer operations |
-| `sort_map/safe/sort_map.talma` | `argInto` 30; `bufPutByte` 36,38,46,58,61,64; `arrPut` 82; `bufAppendBytes` 32; `bufByte` 23; `bufFree` 21,25,68; `bufNew` 32,56; `mkBuffer` 56; `arrNew` 95; `mkArray` 95; `arrGet` 74; `arrFree` 89; `sortI64` 84; `bufToBytes` 15; `writeAll` 67 | std/array storage with std/sort `sortI64`, std/args parsing, and std/buffer output; no hand-written sort kernel or raw stores |
-| `sort_map/safe/sort_map.rs` | `#![forbid(unsafe_code)]` 1; slice `sift` with bounds-checked indexing and `a.swap` 12-31; `Vec<u64>` 41; safe swaps/loop 50-59; output 63 | safe slice/Vec indexing and `swap`; no unsafe, raw pointers, or unchecked indexing |
+| safe source | APIs and safe constructs (file:line) | why safe | sha256 |
+|---|---|---|---|
+| `literal_search/safe/literal_search.talma` | `argInto` 27; `bufPutByte` 36-41,45,73,76,79,82; `bufAppendBytes` 18,29,90,104; `bufFindByte` 59; `bufRangeEq` 52; `bufFree` 31,43,86,97,98; `bufNew` 29,49,71,90,104,111; `bufToBytes` 22; `mkBuffer` 49,71; `numParseI64Trap` 30; `numFormatI64` 72,75,78,81; `arrPut` 64,65,66,91-93; `arrGet` 63,66,95; `arrNew` 103; `mkArray` 103; `arrFree` 96; `writeAll` 85 | public stdlib/collections APIs only; scan uses checked `bufFindByte` and `bufRangeEq`, formatting uses `numFormatI64`, parsing uses `numParseI64Trap`; no raw loads/stores or direct bulk calls | `3888d939c885a062a464febed6636c0b2c587a2edeae228fd352cc0c35c612ca` |
+| `literal_search/safe/literal_search.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` 19; bounds-checked indexing 25-44 | safe Vec indexing with explicit byte comparisons and no slice-compare shortcut | `4f6b33c3bf07dae8dc458113ab1bbfc267e2168f907ac992a08c9caea593924c` |
+| `dir_walk/safe/dir_walk.talma` | `argInto` 123; `dirOpen` 101; `dirNextInto` 68; `dirClose` 106; `pathJoin` 79; `statPath` 82; `statIsDir` 63; `statIsReg` 64; `bufPutByte` 28,31,34; `bufByte` 53,54; `arrPut` 94,95,104,112-114; `arrGet` 94,95,119; `arrFree` 117,120; `arrNew` 126; `mkArray` 126; `bufAppendBytes` 50,88,125; `bufFree` 38,41,55; `bufNew` 50,88,125; `numFormatI64` 27,30,33; `mkBuffer` 26; `writeAll` 37 | std/dir + std/stat/path and std/array state, numeric formatting via `numFormatI64`; no raw directory syscalls, pointer arithmetic, or load/store kernels | `8912a041f775c086d92f2e40bf2843d88893fe119ed5978993b5ed8a57f28f14` |
+| `dir_walk/safe/dir_walk.rs` | `#![forbid(unsafe_code)]` 1; `fs::read_dir` 20; `fs::metadata` 27 | safe std::fs iteration and metadata; no unsafe or raw pointers | `75bdabafc865fdb7e65a7097629cdbac68b2f87a824edb05b36ac6f0969b7db6` |
+| `json_filter/safe/json_filter.talma` | `argInto` 21; `bufByte` 79,88,98,102,171,174; `bufPutByte` 37,40,51,179,181; `arrPut` 161,162,184,185; `bufAppendBytes` 23,201; `bufFree` 25,44,192,193; `bufSetRangeFrom` 31; `bufRangeEq` 74; `numParseI64Trap` 24; `numFormatI64` 36,39,54,56,58,61,63; `bufNew` 23,35,179,181,200,201; `mkBuffer` 35,200; `arrNew` 183; `mkArray` 183; `arrGet` 158,159,189; `arrFree` 191; `bufToBytes` 16; `writeAll` 43 | generation, fixture-local parser, filter state, and formatting use std/buffer, std/array, std/num, std/args, std/io; fragment copies and literal compares use checked `bufSetRangeFrom`/`bufRangeEq` whose guards precede `memcpy`/`memcmp`; remaining byte accesses use `bufByte` bounds checks; no raw loads/stores or direct bulk calls | `a806a361249925fd7407dd2c88d4616c030d1502276872863d0f9e55fa401ea7` |
+| `json_filter/safe/json_filter.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u8>` push/extend 16,28,168-187; `expect_lit` explicit indexing 32-41; `parse_num`/`hex4`/`parse_str`/`parse_record` 45-153; output 210 | safe Vec/slice indexing with bounds checks and byte-explicit literal/parsing loops; no `bcmp`/slice-compare shortcut | `5d7532dfb88edd2e39e3ebdf30565bfb5d6ba989ed02cea2b1319337adc16d8d` |
+| `expr_interp/safe/expr_interp.talma` | `argInto` 20; `bufPutByte` 30,33; `arrPut` 47-54,72,77,81,86,87,93,97,101; `bufAppendBytes` 22; `bufFree` 24,37,106,107; `bufNew` 22,28; `mkBuffer` 28; `numParseI64Trap` 23; `numFormatI64` 29,32; `arrNew` 114,115; `mkArray` 114,115; `arrGet` 68,75,76,80,84,85,92,96,104; `arrFree` 106,107; `bufToBytes` 15; `writeAll` 36 | std/array program and stack storage, std/num parsing/formatting, and std/buffer output; all accesses go through bounds-checked stdlib APIs | `7c42ff6a9066d458b5a3f92d78a6138e63e0659372e585385d4dcdd7bb78fddc` |
+| `expr_interp/safe/expr_interp.rs` | `#![forbid(unsafe_code)]` 1; `Vec<u64>` 37; bounds-checked `code[...]` 38-48; stack array indexing 51-76; output 84 | safe Vec/array indexing with bounds checks; no unsafe or raw pointer operations | `2b6749a50821309abeaa55d619d75e84ee7f5ee14da6f6afd2c7c5baa8cdb187` |
+| `sort_map/safe/sort_map.talma` | `argInto` 21; `bufPutByte` 31,34,37; `arrPut` 55; `bufAppendBytes` 23; `bufFree` 25,41,62; `bufNew` 23,29; `mkBuffer` 29; `numParseI64Trap` 24; `numFormatI64` 30,33,36; `arrNew` 68; `mkArray` 68; `arrGet` 47; `arrFree` 62; `sortI64` 57; `bufToBytes` 16; `writeAll` 40 | std/array storage with std/sort `sortI64`, std/num parsing/formatting, and std/buffer output; no hand-written sort kernel or raw stores | `f0c1fb9175aa5829317bed6e4cfdc0c8335c846b36b5f0c62d0dd3c1affd66b7` |
+| `sort_map/safe/sort_map.rs` | `#![forbid(unsafe_code)]` 1; slice `sift` with bounds-checked indexing and `a.swap` 12-31; `Vec<u64>` 41; safe swaps/loop 50-59; output 63 | safe slice/Vec indexing and `swap`; no unsafe, raw pointers, or unchecked indexing | `f0642c9ada6a25eb3ccbfd01081f9c87404451b2b633e256d393e1d3804bccff` |
 
 Falsifier for the audit claim: a recorded audit finding an `unsafe` block,
 `unsafe fn`, raw-pointer operation, `get_unchecked`, `malloc`/`free`/`extern`
-call, raw `load*`/`store*` digit/scan/sort kernel, direct `memcpy`/`memcmp`
+call, raw `load*`/`store*` digit/scan/sort kernel, direct `memcpy`/`memcmp`/`memchr`
 call in a safe workload, `bcmp`/slice-compare shortcut, or an algorithm/output
 difference, or any safe parity mismatch before timing. The audit is a source
 review plus the compiler-enforced Rust `#![forbid(unsafe_code)]` rule and the
 behavioral parity/fault arms below; it is not a prose-token gate. Guard-before-
 bulk ordering is verified by a source read that the guards precede the bulk
-calls in `collections/lib/std/buffer.talma`, plus the emitted-CLIF block-graph
-check and guard-removal mutation arm in the `checked-bulk` suite.
+calls in `collections/lib/std/buffer.talma` (`bufSetRangeFrom`/`bufRangeEq`) and
+`collections/lib/std/scan.talma` (`bufFindByte`), plus the emitted-CLIF
+block-graph checks and guard-removal/reorder mutation arms in the `checked-bulk`
+and `views-bulk` suites.
 
 ## Commands and flags
 

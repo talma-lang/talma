@@ -1,0 +1,23 @@
+; Bounded nested boundary slices over one owner, released at scope exit.
+(use "std/view")
+(extern "exit" ((code i32)) noreturn)
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn nestView ((v StringView) (i i64) (depth i64)) StringView
+  (if (icmpGe i depth)
+      v
+      (let nv (viewBoundarySlice v 0 4)
+        (nestView nv (iadd i 1) depth))))
+
+(defn main () i32
+  (let s "abcd"
+    (let v0 (stringSlice s 0 4)
+      (let vf (nestView v0 0 256)
+        (let _ (mustEq (viewLen vf) 4)
+          (let _ (mustEq (viewByte vf 0) 97)
+            (let _ (mustEq (viewByte vf 3) 100)
+              (let _ (mustEq (viewBoundaryScan vf) 4)
+                (let _ (mustEq (viewBoundaryAt vf 4) 1)
+                  (exit 0))))))))))

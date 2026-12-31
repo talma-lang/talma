@@ -1,0 +1,23 @@
+(export bufFindByte)
+(use "std/buffer")
+(extern "exit" ((code i32)) noreturn)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
+
+(defn bufFindByte ((b Buffer) (off i64) (n i64) (byte i64)) i64
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (exit 136)
+      (let len (mkBufferLen b)
+        (if (icmpGt off len)
+            (exit 136)
+            (let rem (isub len off)
+              (if (icmpGt n rem)
+                  (exit 136)
+                  (if (ior (icmpLt byte 0) (icmpGt byte 255))
+                      (exit 136)
+                      (if (icmpEq n 0)
+                          -1
+                          (let data (mkBufferData b)
+                            (let p (memchr (iadd data off) byte n)
+                              (if (icmpEq p 0)
+                                  -1
+                                  (isub p data))))))))))))

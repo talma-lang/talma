@@ -3,6 +3,7 @@
 (use "std/args")
 (use "std/array")
 (use "std/buffer")
+(use "std/num")
 (use "std/dir")
 (use "std/stat")
 (use "std/path")
@@ -21,36 +22,15 @@
     ((Ok i64 Error v) v)
     (_ -1)))
 
-(defn putDigits ((b Buffer) (pos i64) (n i64)) i64
-  (if (icmpLt n 10)
-      (let _ (bufPutByte b (isub pos 1) (iadd 48 n))
-        0)
-      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem n 10)))
-        (putDigits b (isub pos 1) (idiv n 10)))))
-
-(defn countDigits ((n i64) (c i64)) i64
-  (if (icmpLt n 10) c (countDigits (idiv n 10) (iadd c 1))))
-
-(defn fmtNum ((b Buffer) (pos i64) (n i64)) i64
-  (if (icmpLt n 0)
-      (let _ (bufPutByte b pos 45)
-        (let m (isub 0 n)
-          (let len (countDigits m 1)
-            (let _ (putDigits b (iadd (iadd pos 1) len) m)
-              (iadd (iadd pos 1) len)))))
-      (let len (countDigits n 1)
-        (let _ (putDigits b (iadd pos len) n)
-          (iadd pos len)))))
-
 (defn emitOut ((files i64) (dirs i64) (bytes i64)) i32
   (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
-    (let p1 (fmtNum outb 0 files)
+    (let p1 (numFormatI64 outb 0 files)
       (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
-          (let p2 (fmtNum outb pa dirs)
+          (let p2 (numFormatI64 outb pa dirs)
             (let _ (bufPutByte outb p2 32)
               (let pb (iadd p2 1)
-                (let p3 (fmtNum outb pb bytes)
+                (let p3 (numFormatI64 outb pb bytes)
                   (let _ (bufPutByte outb p3 10)
                     (let flen (iadd p3 1)
                       (let v (copyOut outb (addrOf outbuf) 128)

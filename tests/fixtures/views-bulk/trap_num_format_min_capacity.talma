@@ -1,0 +1,11 @@
+(use "std/buffer")
+(use "std/num")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let b (bufFromString "XXXXXXXXXXXXXXXXXXX")
+    (let imin (isub (isub 0 9223372036854775807) 1)
+      (let p (numFormatI64 b 0 imin)
+        (let f (bufFree b)
+          (exit 0))))))

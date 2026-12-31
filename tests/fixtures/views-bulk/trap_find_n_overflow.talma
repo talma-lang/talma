@@ -1,0 +1,10 @@
+(use "std/buffer")
+(use "std/scan")
+(extern "exit" ((code i32)) noreturn)
+
+(bytes d "abcdef")
+(defn main () i32
+  (let b (bufAppendBytes (bufNew 16) (addrOf d) 6)
+    (let _ (bufFindByte b 1 9223372036854775807 97)
+      (let f (bufFree b)
+        (exit 0)))))

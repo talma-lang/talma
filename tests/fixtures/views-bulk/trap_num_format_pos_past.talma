@@ -1,0 +1,11 @@
+(use "std/buffer")
+(use "std/num")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+
+(defn main () i32
+  (let b (mkBuffer 64 64 (mkBufferData (bufNew 64)))
+    (let p (numFormatI64 b 65 0)
+      (let f (bufFree b)
+        (exit 0)))))

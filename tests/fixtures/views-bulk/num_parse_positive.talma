@@ -1,0 +1,49 @@
+; Signed decimal parse over checked Buffer ranges.
+(use "std/buffer")
+(use "std/num")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+
+(defn checkOk ((s String) (want i64)) i32
+  (let b (bufFromString s)
+    (let r (numParseI64 b 0 (bufLen b))
+      (let f (bufFree b)
+        (match r
+          ((Ok i64 Error v) (if (icmpEq v want) 0 (exit 1)))
+          (_ (exit 2)))))))
+
+(defn checkErr ((s String)) i32
+  (let b (bufFromString s)
+    (let r (numParseI64 b 0 (bufLen b))
+      (let f (bufFree b)
+        (match r
+          ((Ok i64 Error v) (exit 3))
+          (_ 0))))))
+
+(defn main () i32
+  (let imin (isub (isub 0 9223372036854775807) 1)
+    (let _ (checkOk "0" 0)
+      (let _ (checkOk "42" 42)
+        (let _ (checkOk "-1" -1)
+          (let _ (checkOk "-0" 0)
+            (let _ (checkOk "000123" 123)
+              (let _ (checkOk "9223372036854775807" 9223372036854775807)
+                (let _ (checkOk "-9223372036854775808" imin)
+                  (let _ (checkErr "")
+                    (let _ (checkErr "-")
+                      (let _ (checkErr "12x")
+                        (let _ (checkErr "x12")
+                          (let _ (checkErr "1 2")
+                            (let _ (checkErr "+5")
+                              (let _ (checkErr "9223372036854775808")
+                                (let _ (checkErr "-9223372036854775809")
+                                  (let _ (checkErr "99999999999999999999")
+                                    (let _ (checkErr "12 ")
+                                      (let b (bufFromString "x123y")
+                                        (let r (numParseI64 b 1 3)
+                                          (let f (bufFree b)
+                                            (match r
+                                              ((Ok i64 Error v)
+                                               (if (icmpEq v 123) (exit 0) (exit 4)))
+                                              (_ (exit 5)))))))))))))))))))))))))

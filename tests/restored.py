@@ -2164,6 +2164,346 @@ def suite_checked_bulk() -> None:
 
 
 # ---------------------------------------------------------------------------
+# views-bulk: view boundary helpers, checked bulk scan, numeric parse/format
+# ---------------------------------------------------------------------------
+
+
+def find_guard_before_bulk_violation(text: str, min_guards: int) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.endswith("$$bufFindByte")
+    ]
+    if len(candidates) != 1:
+        return f"expected one bufFindByte function, found {len(candidates)}"
+    body = candidates[0]
+    fnmap = _clif_fn_map(body)
+    blocks = _clif_block_graph(body)
+    if not blocks:
+        return "bufFindByte: no CLIF blocks"
+    bulk_blocks = [
+        name for name, lines in blocks.items()
+        if any(target.endswith("$$memchr") or target == "memchr"
+               for target in _clif_call_targets(lines, fnmap))
+    ]
+    if len(bulk_blocks) != 1:
+        return f"bufFindByte: expected one memchr call block, found {len(bulk_blocks)}"
+    bulk = bulk_blocks[0]
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    guard_continue: dict[str, str] = {}
+    for name, lines in blocks.items():
+        succ = _clif_brif_successors(lines)
+        if succ is None:
+            continue
+        left, right = succ
+        if left in exit_blocks and right not in exit_blocks:
+            guard_continue[name] = right
+        elif right in exit_blocks and left not in exit_blocks:
+            guard_continue[name] = left
+    params_match = re.search(r"(?m)^(block0)\(([^)]*)\):", body)
+    if params_match is None:
+        return "bufFindByte: missing entry block parameters"
+    params = [item.split(":", 1)[0].strip() for item in params_match.group(2).split(",")]
+    if len(params) != 4:
+        return f"bufFindByte: expected four parameters, got {len(params)}"
+    nvar = params[2]
+    return_only: set[str] = set()
+    for name, lines in blocks.items():
+        text_block = "\n".join(lines)
+        if (re.search(r"(?m)^return\b", text_block) is not None
+                and "brif " not in text_block and "jump " not in text_block
+                and not any("memchr" in target for target in _clif_call_targets(lines, fnmap))):
+            return_only.add(name)
+    zero_blocks: set[str] = set()
+    for name, lines in blocks.items():
+        text_block = "\n".join(lines)
+        succ = _clif_brif_successors(lines)
+        if succ is not None and (succ[0] in return_only or succ[1] in return_only):
+            icmp_line = re.search(
+                rf"icmp eq\s+{re.escape(nvar)}\b|icmp eq\s+\S+,\s*{re.escape(nvar)}\b",
+                text_block,
+            )
+            if icmp_line is not None and re.search(r"iconst\.i64\s+0\b", text_block) is not None:
+                zero_blocks.add(name)
+
+    def successors(name: str) -> list[str]:
+        if name == bulk:
+            return []
+        return _clif_successors(blocks[name])
+
+    paths: list[list[str]] = []
+
+    def walk(name: str, path: list[str], seen: set[str]) -> None:
+        if name == bulk:
+            paths.append(path + [name])
+            return
+        if name in seen:
+            return
+        next_seen = seen | {name}
+        for succ in successors(name):
+            if succ in blocks:
+                walk(succ, path + [name], next_seen)
+
+    entry = next(iter(blocks))
+    walk(entry, [], set())
+    if not paths:
+        return "bufFindByte: no path from entry to memchr call block"
+    for path in paths:
+        guard_count = sum(1 for name in path[:-1] if name in guard_continue)
+        if guard_count < min_guards:
+            return f"bufFindByte: path {path} has {guard_count} guard brifs, expected {min_guards}"
+        if not any(name in zero_blocks for name in path[:-1]):
+            return f"bufFindByte: path {path} has no zero-length return branch before bulk"
+    return None
+
+
+def expect_lib_mutant_rejected(
+    relative: str,
+    tag: str,
+    source_root: Path,
+    module_rel: str,
+    old: str,
+    new: str,
+    *,
+    expected_rc: int = 0,
+    occurrence: int = 0,
+) -> None:
+    root = mutated_lib_root(source_root, module_rel, old, new, tag, occurrence=occurrence)
+    _, binary = compile_fixture(relative, f"mutant-{tag}", lib=root, link=True)
+    assert binary is not None
+    proc = run_command([str(binary)])
+    require(proc.returncode != expected_rc, f"{tag}: mutant accepted rc={proc.returncode}")
+    fault(tag)
+
+
+def suite_views_bulk() -> None:
+    for name in ("view_boundary_positive", "view_nested_deep", "view_boundary_noalloc"):
+        expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}")
+    view_traps = sorted(path.stem for path in (FIX / "views-bulk").glob("trap_view_*.talma"))
+    require(len(view_traps) == 13, f"views-bulk: expected 13 view traps, got {len(view_traps)}")
+    rc137 = {
+        "trap_view_invalid_utf8",
+        "trap_view_continuation_start",
+        "trap_view_truncated_tail",
+    }
+    for name in view_traps:
+        expect_run(
+            f"views-bulk/{name}.talma",
+            f"views-bulk-{name}",
+            rc=137 if name in rc137 else 136,
+        )
+
+    expect_mc(
+        "views-bulk/view_boundary_noalloc.talma",
+        "views-bulk-view-noalloc-interposer",
+        (3, 3, 0, 1344),
+    )
+    for name in ("view_boundary_positive", "view_nested_deep"):
+        _, binary = compile_fixture(f"views-bulk/{name}.talma", f"views-bulk-mc-{name}")
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(
+            proc.returncode == 0 and counts[0] == counts[1] and counts[2] == 0 and counts[0] > 0,
+            f"views-bulk {name} interposer counts={counts}",
+        )
+        positive(f"views-bulk-{name}-interposer")
+        valgrind_clean(binary, f"views-bulk-{name}")
+        positive(f"views-bulk-{name}-valgrind")
+
+    expect_run("views-bulk/bulk_positive.talma", "views-bulk-bulk-positive")
+    find_traps = sorted(path.stem for path in (FIX / "views-bulk").glob("trap_find_*.talma"))
+    require(len(find_traps) == 10, f"views-bulk: expected 10 find traps, got {len(find_traps)}")
+    for name in find_traps:
+        expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}", rc=136)
+
+    bulk_clif, bulk_obj = compile_fixture("views-bulk/bulk_positive.talma", "views-bulk-guard", link=False)
+    assert bulk_obj is not None
+    violation = find_guard_before_bulk_violation(bulk_clif.read_text(encoding="utf-8"), 4)
+    require(violation is None, f"views-bulk guard graph: {violation}")
+    positive("views-bulk-find-guard-before-bulk-clif")
+    object_has_relocation(
+        bulk_obj, ("memchr", "memcpy", "memcmp", "exit"), "views-bulk-bulk-reloc"
+    )
+    positive("views-bulk-bulk-object-relocations")
+    expect_mc("views-bulk/bulk_positive.talma", "views-bulk-bulk-interposer", (9, 9, 0, 288))
+    _, bulk_bin = compile_fixture("views-bulk/bulk_positive.talma", "views-bulk-bulk-vg")
+    assert bulk_bin is not None
+    valgrind_clean(bulk_bin, "views-bulk-bulk-positive")
+    positive("views-bulk-bulk-valgrind")
+
+    expect_run("views-bulk/num_parse_positive.talma", "views-bulk-num-parse-positive")
+    expect_run("views-bulk/num_parse_trap_positive.talma", "views-bulk-num-parse-trap-positive")
+    expect_run("views-bulk/num_format_positive.talma", "views-bulk-num-format-positive")
+    parse_traps = sorted(path.stem for path in (FIX / "views-bulk").glob("trap_num_parse_*.talma"))
+    require(len(parse_traps) == 6, f"views-bulk: expected 6 parse traps, got {len(parse_traps)}")
+    for name in parse_traps:
+        expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}", rc=136)
+    ptrap_traps = sorted(path.stem for path in (FIX / "views-bulk").glob("trap_num_ptrap_*.talma"))
+    require(len(ptrap_traps) == 7, f"views-bulk: expected 7 ptrap traps, got {len(ptrap_traps)}")
+    for name in ptrap_traps:
+        expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}", rc=136)
+    fmt_traps = sorted(path.stem for path in (FIX / "views-bulk").glob("trap_num_format_*.talma"))
+    require(len(fmt_traps) == 8, f"views-bulk: expected 8 format traps, got {len(fmt_traps)}")
+    for name in fmt_traps:
+        expect_run(f"views-bulk/{name}.talma", f"views-bulk-{name}", rc=136)
+    _, num_bin = compile_fixture("views-bulk/num_format_positive.talma", "views-bulk-num-vg")
+    assert num_bin is not None
+    valgrind_clean(num_bin, "views-bulk-num-format")
+    positive("views-bulk-num-format-valgrind")
+
+    # View boundary-helper behavioral mutants.
+    expect_lib_mutant_rejected(
+        "views-bulk/view_boundary_positive.talma", "views-bulk-view-at-mutant",
+        STDLIB, "std/view.talma",
+        "(if (icmpGe (viewDecodeAt v i) 0) 1 0)",
+        "(if (icmpGe (viewDecodeAt v i) -2) 1 0)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/trap_view_end_nonboundary.talma", "views-bulk-view-end-mutant",
+        STDLIB, "std/view.talma",
+        "                                (if (icmpEq (viewAtOkValid v end) 1)\n"
+        "                                    (viewSlice v off len)\n"
+        "                                    (exit 136))",
+        "                                (viewSlice v off len)",
+        expected_rc=136,
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/trap_view_invalid_utf8.talma", "views-bulk-view-utf8-trap-mutant",
+        STDLIB, "std/view.talma",
+        "(exit 137)",
+        "(exit 136)",
+        expected_rc=137,
+    )
+
+    # Bulk scan behavioral mutants and guard-removal CLIF mutant.
+    expect_lib_mutant_rejected(
+        "views-bulk/trap_find_byte_gt.talma", "views-bulk-find-byte-guard-mutant",
+        COLLECTIONS, "std/scan.talma",
+        "(if (ior (icmpLt byte 0) (icmpGt byte 255))",
+        "(if (icmpLt byte -1)",
+        expected_rc=136,
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/trap_find_n_past.talma", "views-bulk-find-range-mutant",
+        COLLECTIONS, "std/scan.talma",
+        "(if (icmpGt n rem)",
+        "(if (icmpGt n len)",
+        expected_rc=136,
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/bulk_positive.talma", "views-bulk-find-return-mutant",
+        COLLECTIONS, "std/scan.talma",
+        "                                  -1\n                                  (isub p data))))))))))))",
+        "                                  -1\n                                  (iadd (isub p data) 1))))))))))))",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/trap_find_byte_gt_zero.talma", "views-bulk-find-reorder-mutant",
+        COLLECTIONS, "std/scan.talma",
+        "(if (ior (icmpLt byte 0) (icmpGt byte 255))",
+        "(if (iand (icmpNe n 0) (ior (icmpLt byte 0) (icmpGt byte 255)))",
+        expected_rc=136,
+    )
+    old_find = (
+        "(defn bufFindByte ((b Buffer) (off i64) (n i64) (byte i64)) i64\n"
+        "  (if (ior (icmpLt off 0) (icmpLt n 0))\n"
+        "      (exit 136)\n"
+        "      (let len (mkBufferLen b)\n"
+        "        (if (icmpGt off len)\n"
+        "            (exit 136)\n"
+        "            (let rem (isub len off)\n"
+        "              (if (icmpGt n rem)\n"
+        "                  (exit 136)\n"
+        "                  (if (ior (icmpLt byte 0) (icmpGt byte 255))\n"
+        "                      (exit 136)\n"
+        "                      (if (icmpEq n 0)\n"
+        "                          -1\n"
+        "                          (let data (mkBufferData b)\n"
+        "                            (let p (memchr (iadd data off) byte n)\n"
+        "                              (if (icmpEq p 0)\n"
+        "                                  -1\n"
+        "                                  (isub p data))))))))))))"
+    )
+    new_find = (
+        "(defn bufFindByte ((b Buffer) (off i64) (n i64) (byte i64)) i64\n"
+        "  (let len (mkBufferLen b)\n"
+        "    (if (icmpGt off len)\n"
+        "        (exit 136)\n"
+        "        (let rem (isub len off)\n"
+        "          (if (icmpGt n rem)\n"
+        "              (exit 136)\n"
+        "              (if (ior (icmpLt byte 0) (icmpGt byte 255))\n"
+        "                  (exit 136)\n"
+        "                  (if (icmpEq n 0)\n"
+        "                      -1\n"
+        "                      (let data (mkBufferData b)\n"
+        "                        (let p (memchr (iadd data off) byte n)\n"
+        "                          (if (icmpEq p 0)\n"
+        "                              -1\n"
+        "                              (isub p data)))))))))))"
+    )
+    root = mutated_lib_root(
+        COLLECTIONS, "std/scan.talma", old_find, new_find, "views-bulk-find-guard-removal"
+    )
+    try:
+        bad_clif, _ = compile_fixture(
+            "views-bulk/bulk_positive.talma", "mutant-views-bulk-find-guard-removal", lib=root, link=False,
+        )
+        violation = find_guard_before_bulk_violation(bad_clif.read_text(encoding="utf-8"), 4)
+        rejected = violation is not None
+    except BehaviorError:
+        rejected = True
+    require(rejected, "views-bulk-find-guard-removal: CLIF check accepted mutant")
+    fault("views-bulk-find-guard-removal")
+
+    # Numeric parse/format behavioral mutants.
+    expect_lib_mutant_rejected(
+        "views-bulk/num_parse_positive.talma", "views-bulk-num-parse-overflow-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(if (icmpGt d 7)",
+        "(if (icmpGt d 8)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_parse_positive.talma", "views-bulk-num-parse-digit-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(if (ior (icmpLt d 0) (icmpGt d 9))",
+        "(if (icmpLt d -100)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_parse_positive.talma", "views-bulk-num-parse-min-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(icmpEq d 8))",
+        "(icmpEq d 9))",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_parse_trap_positive.talma", "views-bulk-num-ptrap-min-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(if (icmpEq mag -2)",
+        "(if (icmpEq mag -3)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_format_positive.talma", "views-bulk-num-format-digit-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(iadd 48 m)",
+        "(iadd 47 m)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_format_positive.talma", "views-bulk-num-format-sign-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(if (icmpEq neg 1)\n                                (let _ (bufPutByte b pos 45)",
+        "(if (icmpEq neg 1)\n                                (let _ (bufPutByte b pos 43)",
+    )
+    expect_lib_mutant_rejected(
+        "views-bulk/num_format_positive.talma", "views-bulk-num-format-return-mutant",
+        COLLECTIONS, "std/num.talma",
+        "(let _ (numPutDigitsBack b (iadd pos width) n)\n                                  (iadd pos width)))",
+        "(let _ (numPutDigitsBack b (iadd pos width) n)\n                                  (isub (iadd pos width) 1)))",
+    )
+
+
+# ---------------------------------------------------------------------------
 # c4: collections compare / sort
 # ---------------------------------------------------------------------------
 
@@ -6021,7 +6361,7 @@ SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
     ("m8", suite_m8), ("c1", suite_c1), ("c2", suite_c2), ("c3", suite_c3),
-    ("borrow-rc", suite_borrow_rc), ("checked-bulk", suite_checked_bulk), ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
+    ("borrow-rc", suite_borrow_rc), ("checked-bulk", suite_checked_bulk), ("views-bulk", suite_views_bulk), ("c4", suite_c4), ("c5", suite_c5), ("c6", suite_c6), ("c7", suite_c7),
     ("o1", suite_o1), ("o2", suite_o2), ("o3", suite_o3), ("o4", suite_o4),
     ("o5", suite_o5), ("o6", suite_o6), ("r2", suite_r2), ("r3", suite_r3),
     ("r4", suite_r4), ("tw3", suite_tw3), ("tvec", suite_tvec), ("h2", suite_h2),

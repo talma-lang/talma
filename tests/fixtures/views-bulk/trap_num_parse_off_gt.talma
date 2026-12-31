@@ -1,0 +1,11 @@
+(use "std/buffer")
+(use "std/num")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+
+(defn main () i32
+  (let b (bufFromString "123")
+    (let r (numParseI64 b 4 0)
+      (let f (bufFree b)
+        (exit 0)))))
