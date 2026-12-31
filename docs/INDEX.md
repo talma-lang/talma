@@ -23,6 +23,7 @@ Full historical compiler and prerequisite proposal and closure records remain at
 
 - `docs/PERFORMANCE_DISCIPLINE.md`: measurement rules and parent protocol.
 - `docs/PERFORMANCE_MILESTONE.md`: targets, recorded raw and safe peer contracts (`gcc -O2`, `clang -O2`, raw Rust `-O`, safe Rust `#![forbid(unsafe_code)]`, safe Talma stdlib/collections APIs), both-profile workload outcomes (`T-W1`..`T-W5`, `S-W1`..`S-W5`), safety-tax ratios, preserved k39 outcomes, and limits.
+- `docs/RECORD_QUIET_HOST_2026-12-31.md`: advisor quiet-host two-profile workload record at `46cc986` (2026-12-31, N=9, loadavg 0.33, seed 2,257,284): raw and safe largest-size medians, all trials, conditions, and instrument limits; confirms S-W1 `beat both` on a second quiet session; remaining safe Talma vs safe Rust gaps `json_filter` 2.30x, `sort_map` 1.22x, `expr_interp` 1.21x.
 - `docs/PROFILE_JSON_FILTER.md`: json-filter profile record and interpretation.
 - `docs/PROFILE_LITERAL_SEARCH.md`: literal_search assembler-inline wall layout-sensitivity record and Callgrind Ir results.
 - `docs/PROFILE_ADT_UNBOX.md`: ADT unboxing scratch follow-up, F080 baseline compiler segfault (resolved in tier `f080-lambda-call`), and real-code firing measurement.
