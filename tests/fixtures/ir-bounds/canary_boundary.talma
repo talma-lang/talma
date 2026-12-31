@@ -1,0 +1,13 @@
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+(defn spanWrite64 ((dst ptr) (span i64) (slot i64) (v i64)) i64
+  (if (ior (icmpLt slot 0) (icmpGe slot span))
+      (exit 136)
+      (let s0 (iadd slot 7) (let s1 (iadd s0 8) (let s2 (iadd s1 9) (let s3 (iadd s2 10) (let s4 (iadd s3 11) (let s5 (iadd s4 12) (let s6 (iadd s5 13) (let s7 (iadd s6 14) (let s8 (iadd s7 15) (let s9 (iadd s8 16) (let s10 (iadd s9 17) (let s11 (iadd s10 18) (let s12 (iadd s11 19) (let s13 (iadd s12 20) (let s14 (iadd s13 21) (let s15 (iadd s14 22) (let s16 (iadd s15 23) (let s17 (iadd s16 24) (let _ (storeI64 v (iadd dst (imul slot 8))) s17)))))))))))))))))))))
+(bytes ok "canary-boundary ok\n")
+(defn runCanary ((seed i64)) i32
+  (let base (mmap 0 8192 3 34 -1 0) (let _ (mprotect (iadd base 4096) 4096 0) (let low (iadd base 4048) (let storage (iadd low 16) (let _ (storeI64 6510615555426900570 low) (let _ (storeI64 6510615555426900570 (iadd low 8)) (let _ (storeI64 6510615555426900570 storage) (let _ (storeI64 6510615555426900570 (iadd storage 8)) (let _ (storeI64 6510615555426900570 (iadd storage 16)) (let _ (storeI64 6510615555426900570 (iadd storage 24)) (let _ (spanWrite64 storage 4 3 12345) (if (iand (icmpEq (loadI64 low) 6510615555426900570) (iand (icmpEq (loadI64 (iadd low 8)) 6510615555426900570) (iand (icmpEq (loadI64 storage) 6510615555426900570) (iand (icmpEq (loadI64 (iadd storage 8)) 6510615555426900570) (iand (icmpEq (loadI64 (iadd storage 16)) 6510615555426900570) (iand (icmpEq (loadI64 (iadd storage 24)) 12345) (icmpEq (iadd storage 32) (iadd base 4096)))))))) (let _ (write 1 (addrOf ok) 19) (exit 0)) (exit 3))))))))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (runCanary 0))

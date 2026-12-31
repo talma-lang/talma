@@ -1,4 +1,209 @@
-# Post-#110 structural Callgrind profile
+# Structural Callgrind attribution
+
+This document holds the current function-level attribution measured on the `799af19` tree and the superseded pre-#112 structural profile kept below as historical evidence.
+
+## Current attribution at 799af19 (tier ir-bounds-inline)
+
+This section reports the mandatory attribution refresh measured before designing tier `ir-bounds-inline`. It is a diagnostic and documentation increment: it changes no compiler, assembler, runtime, stdlib, collections, workload, peer, seed, or gate source, adds no tier tag or `TIERS.md` row by itself, and adds no timing threshold or CI assertion. The pre-#112 `f8620fe` tables below are historical and superseded by this section.
+
+### Disposition and provenance
+
+| item | value |
+|---|---|
+| repository commit | `799af19986e97d900b5995a2db81b9e00e0e855d` (PR #114, tier `borrow-cleanup`) |
+| seed | `current/frozen.clif`, 1,951,735 bytes, sha256 `a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836` |
+| compiler source | `current/src/compiler.talma`, sha256 `9af2da8e0d29a1de108caa91f2ce908ac31d483eb48eb0add7e2d757e1beb97f` |
+| compiler object | 811,208 bytes, sha256 `65d3cde019ae6d0d3574f64a588a064efce8949389d6595f2f8b149c3050d2dc` |
+| compiler binary | 559,056 bytes, sha256 `ae0f7c5d109c9dad52ce30327d265691e1e7673d3364534eb32a923e8d0e1cf0` |
+| assembler binary | 7,364,064 bytes, sha256 `4ca3657a4c8034092c80ca3dafe9ff5073dd6e9911aea19e4c4983239e215f55` |
+| stdlib tree sha256 | `420acc52e3917bc191347669460226918fe27c2012ca197a538bd1f0b51770da` (workload-runner tree format over `stdlib/lib`) |
+| collections tree sha256 | `13ac4fa66808139b5dce1a8e3eefd0a5842073fd64e502f894f5e873a6457a99` (workload-runner tree format over `collections/lib`) |
+| rows measured | six: `safe-literal`, `safe-json`, `safe-expr`, `raw-literal`, `raw-json`, `raw-expr` |
+| reporting cut | symbol self share at least 5% of `PROGRAM TOTALS`, plus callee/caller rows at least 1% needed to explain a mechanism; this cut is a reporting convention, not a gate |
+| grouping and share rule | disjoint self `Ir` when rows isolate the mechanism; safe/raw total gap as an upper bound when rows do not isolate it; inclusive rows are context only and are not used as mechanism shares when they include non-mechanism work |
+| source, seed, workload changes | none |
+| tier tag or ledger row | none for this diagnostic section |
+
+### Conditions and commands
+
+| item | value |
+|---|---|
+| session date | 2026-12-31 UTC |
+| host | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity |
+| Valgrind tools | `valgrind-3.28.1`; `callgrind_annotate-3.28.1` |
+| scratch directory | `/tmp/talma-ir-bounds-prof-LPvoCy` (ephemeral) |
+| normalized executable pathname | `/tmp/talma-ir-bounds-prof-LPvoCy/norm/workload` (one pathname for every Callgrind run) |
+| compile caps | `RLIMIT_AS=4000000000` bytes via `ulimit -v 3906250` KiB; 60 s wall cap via `timeout 60`; no `RLIMIT_CPU` cap |
+| Callgrind caps | `RLIMIT_AS=32000000000` bytes via `ulimit -v 31250000` KiB; 120 s wall cap via `timeout 120`; no `RLIMIT_CPU` cap |
+| instrument | Callgrind guest `Ir`; `PROGRAM TOTALS` and self rows from `callgrind_annotate --threshold=100 --inclusive=no`; inclusive rows from `--inclusive=yes`; call tree and counts from `--tree=calling --threshold=100` |
+
+Baseline and build commands:
+
+```sh
+cd /home/hakim/Projects/talma-public
+git rev-parse HEAD
+git status --short
+sha256sum current/frozen.clif current/src/compiler.talma
+cargo build --release --locked --manifest-path assembler/Cargo.toml
+ASM=assembler/target/release/talma_assembler
+( ulimit -v 3906250; timeout 60 "$ASM" current/frozen.clif /tmp/talma-ir-bounds-prof-LPvoCy/compiler.o )
+( ulimit -v 3906250; timeout 60 cc -o /tmp/talma-ir-bounds-prof-LPvoCy/compiler /tmp/talma-ir-bounds-prof-LPvoCy/compiler.o )
+```
+
+Workload build commands (raw used `-I stdlib/lib`; safe used `-I stdlib/lib -I collections/lib`):
+
+```sh
+build() { name=$1; src=$2; shift 2; \
+  ( ulimit -v 3906250; timeout 60 /tmp/talma-ir-bounds-prof-LPvoCy/compiler "$@" "$src" > "/tmp/talma-ir-bounds-prof-LPvoCy/bin/$name.clif" ) && \
+  ( ulimit -v 3906250; timeout 60 "$ASM" "/tmp/talma-ir-bounds-prof-LPvoCy/bin/$name.clif" "/tmp/talma-ir-bounds-prof-LPvoCy/bin/$name.o" ) && \
+  ( ulimit -v 3906250; timeout 60 cc -o "/tmp/talma-ir-bounds-prof-LPvoCy/bin/$name" "/tmp/talma-ir-bounds-prof-LPvoCy/bin/$name.o" ); }
+build safe-literal benchmarks/workloads/literal_search/safe/literal_search.talma -I stdlib/lib -I collections/lib
+build safe-json benchmarks/workloads/json_filter/safe/json_filter.talma -I stdlib/lib -I collections/lib
+build safe-expr benchmarks/workloads/expr_interp/safe/expr_interp.talma -I stdlib/lib -I collections/lib
+build raw-literal benchmarks/workloads/literal_search/literal_search.talma -I stdlib/lib
+build raw-json benchmarks/workloads/json_filter/json_filter.talma -I stdlib/lib
+build raw-expr benchmarks/workloads/expr_interp/expr_interp.talma -I stdlib/lib
+```
+
+Callgrind and annotation commands, repeated for each of the six rows and two runs:
+
+```sh
+cp -p "/tmp/talma-ir-bounds-prof-LPvoCy/bin/<row>" /tmp/talma-ir-bounds-prof-LPvoCy/norm/workload
+( ulimit -v 31250000; timeout 120 \
+  valgrind --tool=callgrind --callgrind-out-file="/tmp/talma-ir-bounds-prof-LPvoCy/cg/<row>-<run>.cg" --quiet \
+  /tmp/talma-ir-bounds-prof-LPvoCy/norm/workload <argv> > "/tmp/talma-ir-bounds-prof-LPvoCy/out/<row>-<run>.out" )
+callgrind_annotate --threshold=100 --inclusive=no  /tmp/talma-ir-bounds-prof-LPvoCy/cg/<row>-<run>.cg
+callgrind_annotate --threshold=100 --inclusive=yes /tmp/talma-ir-bounds-prof-LPvoCy/cg/<row>-<run>.cg
+callgrind_annotate --tree=calling --threshold=100 /tmp/talma-ir-bounds-prof-LPvoCy/cg/<row>-<run>.cg
+```
+
+Args: `safe-literal`/`raw-literal` `16000000`; `safe-json`/`raw-json` `100000`; `safe-expr`/`raw-expr` `500000`.
+
+### Artifact and source identities
+
+| row | Talma source | source sha256 | CLIF bytes / sha256 | binary bytes / sha256 |
+|---|---|---|---:|---|
+| `safe-literal` | `benchmarks/workloads/literal_search/safe/literal_search.talma` | `4011f9845b6da3b494411f51263664de5d7751898bf8345771a13411e4c6ed5d` | 132,228 / `d892284886cf47443008044a62712d2dc71aa6566e29581efd8ec761c55d5726` | 50,920 / `72fcd58f2da3e57556c33e727f5d9e7c0bc492eea9c1349b697f1329b913fb3f` |
+| `safe-json` | `benchmarks/workloads/json_filter/safe/json_filter.talma` | `5babfdfdb62276fe8b9c18a66ef3db635c1d27f010086747f032a57b5a512dc5` | 136,913 / `c73d859ade55e1c0fd44d695814ade2d43d39338e8fb306d6edec4a0fde72dbd` | 51,096 / `29c05db65606aadc3859b6e8b935e4e80518242d7bf534cd8c88b39024928e41` |
+| `safe-expr` | `benchmarks/workloads/expr_interp/safe/expr_interp.talma` | `0806f85527eb5e8380373f843e5066325b6a121bd34c67c03a674aab6e695eb8` | 129,913 / `4b663c993d64bd414d28fe7ce79e140a86872242ebcad056aa2a556806bc55fc` | 46,560 / `ccea032f1df117a364e83dfd837c44ef3622bf6d8afea2ebec9edf8c33eb70c1` |
+| `raw-literal` | `benchmarks/workloads/literal_search/literal_search.talma` | `f8d8b2486d9bfd277c0c66941a8b19a595f3eea0545908ff9db06962bdc416f3` | 36,971 / `657298c625c6640c27b4dce405c29f495448bcdda2ab87babfde17a5eb428892` | 23,720 / `e5c1ec256fd1bed820b8a5bd5ff3fdaa056e16d6a9fccaf01d88380fdc7ba9c0` |
+| `raw-json` | `benchmarks/workloads/json_filter/json_filter.talma` | `e97c367ccdc8efe941d0af7c2a3abab004620f9f05706bd2ce31c3e11e11ae9d` | 68,782 / `ae6a6226fd4e47b4880abc8de34c2548bc39671cce4949914369f2695fdc256a` | 28,696 / `e5b84452fda684fcbbc449f238879025f4f971864b56e4027685f300115506f0` |
+| `raw-expr` | `benchmarks/workloads/expr_interp/expr_interp.talma` | `1d150244444e6ed033b5c99de5e9daf61b3fbcad1e5e6341c3617a42ba6e2c5e` | 38,863 / `41748b5527893613e0cf634770b2567ec989b9e7bc92e997f22f5538661e73cf` | 23,560 / `2db7b63dd5ac325e4855c775e76f0ae1a056e86a99cc17f580592584d7e12459` |
+
+### Output parity and repeat evidence
+
+Native stdout was captured with the same caps and matched every Callgrind stdout byte-for-byte. For each row, run 1 and run 2 have equal `PROGRAM TOTALS`, equal self rows, and equal inclusive rows; the annotation files differ only in the header profile pathname and PID line.
+
+| row | argv | stdout bytes / sha256 | run 1 total `Ir` | run 2 total `Ir` | repeat status | recorded baseline preflight | difference from baseline |
+|---|---:|---|---:|---:|---|---:|---:|
+| `safe-literal` | `16000000` | 30 / `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | 503,752,816 | 503,752,816 | equal totals, self rows, inclusive rows | 503,752,835 | -19 |
+| `safe-json` | `100000` | 10 / `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | 265,224,726 | 265,224,726 | equal totals, self rows, inclusive rows | 265,224,717 | +9 |
+| `safe-expr` | `500000` | 14 / `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | 264,654,850 | 264,654,850 | equal totals, self rows, inclusive rows | 264,654,841 | +9 |
+| `raw-literal` | `16000000` | 30 / `121b132cf4717c297a5918517957d766f79c951333ee2539ae7ee1d1eb3846e1` | 198,463,911 | 198,463,911 | equal totals, self rows, inclusive rows | 198,463,930 | -19 |
+| `raw-json` | `100000` | 10 / `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | 69,659,468 | 69,659,468 | equal totals, self rows, inclusive rows | 69,659,459 | +9 |
+| `raw-expr` | `500000` | 14 / `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | 127,647,180 | 127,647,180 | equal totals, self rows, inclusive rows | 127,647,171 | +9 |
+
+The refreshed totals reconcile with the recorded `borrow-cleanup` preflight to within 19 `Ir` on all six rows, and all six output hashes equal the recorded hashes. The residual offset is consistent with the changed normalized pathname and environment string lengths; attribution of each individual offset remains a hypothesis because the earlier run did not record its full environment string block.
+
+### Safe/raw gaps
+
+| workload pair | safe total `Ir` | raw total `Ir` | safe minus raw `Ir` | gap as share of safe total |
+|---|---:|---:|---:|---:|
+| `literal_search` | 503,752,816 | 198,463,911 | 305,288,905 | 60.60% |
+| `json_filter` | 265,224,726 | 69,659,468 | 195,565,258 | 73.74% |
+| `expr_interp` | 264,654,850 | 127,647,180 | 137,007,670 | 51.77% |
+
+### Per-symbol rows
+
+All numbers come from run 1; run 2 produced identical self, inclusive, and call-tree rows. Self and inclusive columns are measured `Ir` values and shares; inclusive rows overlap and are not summed. The cut is symbol self share at least 5%, plus callee/caller rows at least 1% needed to explain a mechanism.
+
+#### `safe-literal` (503,752,816 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$literal_5fsearch$$matchAt` | 288,902,295 | 57.35% | 288,902,295 | 57.35% | called 15,999,995x from `scanGo` carrying 288,902,295 inclusive; `bufByte` is inlined into `matchAt` by the assembler inliner in the baseline build |
+| `D$$literal_5fsearch$$scanGo` | 208,093,730 | 41.31% | 496,996,025 | 98.66% | called 1x from `runScan`; calls `matchAt` 15,999,995x (288,902,295); inclusive includes scan-loop self plus `matchAt` self |
+
+Below the 5% cut, `__memcpy_avx_unaligned_erms` self is 4,378,149 (0.87%) and `main` self is 30 (0.00%, inclusive 503,603,173, 99.97%). The disjoint `matchAt` self share is 57.35%; the safe/raw total gap upper bound is 60.60%. The split of `matchAt` self among call overhead, six inlined `bufByte` guards, six byte loads, and Buffer field reads is a hypothesis because function rows do not separate them; test: a bounded guard-removal or forced-matchAt-inline variant with byte-equal output and this attribution re-run.
+
+#### `safe-json` (265,224,726 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$json_5ffilter$$jRec` | 43,855,299 | 16.54% | 120,530,537 | 45.44% | called 100,000x from `jArrayGo`; calls `jExpect` 600,000x (57,775,238) and `jStrGo` 100,000x (18,900,000) |
+| `D$$std_2fbuffer$$bufSetRangeFrom` | 37,800,000 | 14.25% | 48,000,000 | 18.10% | called 700,000x from `appFragGo`; calls `__memcpy_avx_unaligned_erms` 700,000x (10,200,000) |
+| `D$$json_5ffilter$$putDigits` | 36,190,977 | 13.65% | 36,190,977 | 13.65% | called 500,000x from `putNumAt` and 2x from `fmtNum` |
+| `D$$std_2fbuffer$$bufRangeEq` | 27,000,045 | 10.18% | 39,175,293 | 14.77% | called 600,001x from `jExpect`; calls `__memcmp_avx2_movbe` 600,001x (12,175,248) |
+| `D$$json_5ffilter$$jStrGo` | 18,900,000 | 7.13% | 18,900,000 | 7.13% | called 100,000x from `jRec` |
+| `D$$json_5ffilter$$jExpect` | 18,600,031 | 7.01% | 57,775,324 | 21.78% | called 600,000x from `jRec` and 1x from `runAll`; calls `bufRangeEq` 600,001x (39,175,293) |
+| `D$$json_5ffilter$$appFragGo` | 15,400,000 | 5.81% | 63,400,000 | 23.90% | called 700,000x from `genGo`; calls `bufSetRangeFrom` 700,000x (48,000,000) |
+| `D$$json_5ffilter$$putNumAt` | 15,000,000 | 5.66% | 64,538,578 | 24.33% | called 500,000x from `genGo`; calls `putDigits` 500,000x (36,190,719) and `countDigits` 500,000x (13,347,859) |
+| `D$$json_5ffilter$$genGo` | 13,600,016 | 5.13% | 141,538,594 | 53.37% | called 1x from `runAll`; calls `putNumAt` 500,000x (64,538,578) and `appFragGo` 700,000x (63,400,000) |
+| `D$$json_5ffilter$$countDigits` | 13,347,957 | 5.03% | 13,347,957 | 5.03% | called 500,000x from `putNumAt` and 2x from `fmtNum` |
+
+Below the 5% cut, `jArrayGo` self is 3,000,018 (1.13%, inclusive 123,530,555, 46.58%), `main` self is 100 (0.00%, inclusive 265,071,841, 99.94%), `__memcmp_avx2_movbe` self is 12,175,248 (4.59%), and `__memcpy_avx_unaligned_erms` self is 10,200,059 (3.85%). The checked accessors and their callers have a disjoint self sum of 117,700,076 (44.38%: `bufSetRangeFrom` 37,800,000 + `bufRangeEq` 27,000,045 + `jExpect` 18,600,031 + `appFragGo` 15,400,000 + `jStrGo` 18,900,000), and `jRec`/`jExpect`/`appFragGo` inclusive rows show the call-graph path; the safe/raw total gap upper bound is 73.74%.
+
+#### `safe-expr` (264,654,850 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$expr_5finterp$$execGo` | 200,000,036 | 75.57% | 200,000,036 | 75.57% | called 1x from `runAll`; self contains loop dispatch plus assembler-inlined `arrGet`/`arrPut` bounds guards and loads/stores; no separate callee row |
+| `D$$expr_5finterp$$genGo` | 64,500,009 | 24.37% | 64,500,009 | 24.37% | called 1x from `runAll`; self contains generation loop plus eight assembler-inlined `arrPut` bounds guards per record |
+
+Below the 5% cut, `main` self is 53 (0.00%, inclusive 264,505,193, 99.94%). The two rows are both hot loops with inlined bounds-check accessors; function-level rows do not separate guard cost from loop logic. The bounds-check/inliner mechanism is the only measured residual family on this row; the safe/raw total gap is 51.77% (137,007,670 `Ir`). The guard share inside `execGo`/`genGo` self is a hypothesis; test: a bounded guard-removal variant with byte-equal output and this attribution re-run.
+
+#### `raw-literal` (198,463,911 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$literal_5fsearch$$scanGo` | 192,273,403 | 96.88% | 192,273,403 | 96.88% | called 1x from `main`; `matchAt` work is assembler-inlined into `scanGo` and has no executed self row |
+
+Below the 5% cut, `main` self is 6,043,059 (3.04%, inclusive 198,319,861, 99.93%). `matchAt` exists in the binary symbol table but has no executed annotation row; absence is an inlining limit and is not zero work. This row has no bounds-guard source shape and is the raw diagnostic.
+
+#### `raw-json` (69,659,468 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$json_5ffilter$$jRec` | 29,335,234 | 42.11% | 39,435,234 | 56.61% | called 100,000x from `jArrayGo`; calls `jStrGo` 100,000x (10,100,000) |
+| `D$$json_5ffilter$$appNum` | 18,477,424 | 26.53% | 18,477,424 | 26.53% | called 500,000x from `genGo` and 2x from `main` |
+| `D$$json_5ffilter$$jStrGo` | 10,100,000 | 14.50% | 10,100,000 | 14.50% | called 100,000x from `jRec` |
+| `D$$json_5ffilter$$genGo` | 9,700,017 | 13.92% | 28,177,323 | 40.45% | called 1x from `main`; calls `appNum` 500,000x (18,477,306) |
+
+Below the 5% cut, `jArrayGo` self is 1,900,014 (2.73%, inclusive 41,335,248, 59.34%), `main` self is 79 (0.00%, inclusive 69,515,404, 99.79%), and `jExpect`, `jNumGo`, `jHex4`, and `jb` have no executed annotation rows because their work is assembler-inlined into `jRec`, `jStrGo`, and `jArrayGo`.
+
+#### `raw-expr` (127,647,180 `Ir`)
+
+| symbol | self `Ir` | self share | inclusive `Ir` | inclusive share | calls and edges |
+|---|---:|---:|---:|---:|---|
+| `D$$expr_5finterp$$execGo` | 95,500,016 | 74.82% | 95,500,016 | 74.82% | called 1x from `main`; no callee rows |
+| `D$$expr_5finterp$$genGroup` | 25,000,000 | 19.59% | 25,000,000 | 19.59% | called 500,000x from `genGo` |
+| `D$$expr_5finterp$$genGo` | 7,000,021 | 5.48% | 32,000,021 | 25.07% | called 1x from `main`; calls `genGroup` 500,000x (25,000,000) |
+
+Below the 5% cut, `main` self is 48 (0.00%, inclusive 127,503,116, 99.89%). This row has no bounds-guard source shape.
+
+### Mechanism classification
+
+| structural family | row | measured basis | share / bound | label |
+|---|---|---|---:|---|
+| inliner cost model and bounds-check guards | `safe-literal` | `matchAt` self 288,902,295, called 15,999,995x from `scanGo`; six `bufByte` guards inlined into `matchAt` in the baseline binary | 57.35% disjoint self; safe/raw gap 60.60% upper bound | measured share; internal split among call overhead, guards, loads, and field reads is a hypothesis |
+| inliner cost model and bounds-check guards | `safe-json` | checked accessor/caller disjoint self sum `bufSetRangeFrom` 37,800,000 + `bufRangeEq` 27,000,045 + `jExpect` 18,600,031 + `appFragGo` 15,400,000 + `jStrGo` 18,900,000 = 117,700,076; call edges 600,000x `jRec->jExpect`, 600,001x `jExpect->bufRangeEq`, 700,000x `appFragGo->bufSetRangeFrom` | 44.38% disjoint self; safe/raw gap 73.74% upper bound | measured share from disjoint accessor/caller self rows plus call-tree edges; guard share inside `jRec`/`jStrGo` self mixed and not attributed |
+| inliner cost model and bounds-check guards | `safe-expr` | `execGo` self 200,000,036 and `genGo` self 64,500,009 contain assembler-inlined `arrGet`/`arrPut` guards and loop logic; no separate callee rows | safe/raw gap 51.77% upper bound; no isolated guard row | function rows mix guard and loop cost; guard dominance inside the two rows is a hypothesis with a bounded guard-removal test |
+| representation and codegen (raw backend gap) | `raw-literal` | `scanGo` self 192,273,403 (96.88%) | raw row, no safe bounds-guard shape | raw diagnostic only |
+| representation and codegen (raw backend gap) | `raw-json` | `jRec` 29,335,234 + `appNum` 18,477,424 + `jStrGo` 10,100,000 + `genGo` 9,700,017; no bounds-guard shape | raw row | raw diagnostic only |
+| representation and codegen (raw backend gap) | `raw-expr` | `execGo` 95,500,016 + `genGroup` 25,000,000 + `genGo` 7,000,021; no bounds-guard shape | raw row | raw diagnostic only |
+
+The bounds-check/inliner mechanism is a dominant measured residual on all three refreshed safe rows: `safe-literal` 57.35% disjoint self and 60.60% safe/raw gap, `safe-json` 44.38% disjoint accessor/caller self and 73.74% safe/raw gap, and `safe-expr` the only two hot rows with 51.77% safe/raw gap and inlined accessors. This is the refreshed design input for tier `ir-bounds-inline`; the old `f8620fe` selection below is historical.
+
+### Instrument limits and falsifier
+
+Callgrind guest `Ir` includes process startup and input generation, and Valgrind changes the execution environment. It does not measure wall time, cycles, cache behavior, branch prediction, RSS, or line-level cost. Self rows exclude callees; inclusive rows overlap; function-level rows do not separate inlined accessor boundaries from enclosing loop self. The normalized pathname is one scratch path. One host and one session are measured. Reference binaries were not rebuilt for this refresh; the refreshed rows are current-tree absolute totals and safe/raw gaps, not reference ratios.
+
+Claim falsifiers: a nonzero Callgrind or annotation exit, missing `PROGRAM TOTALS`, run 1/run 2 total, self-row, or inclusive-row mismatch, Callgrind stdout mismatch with native stdout, or a source/seed/binary hash mismatch. The mechanism classification is falsified if a repeat under the recorded conditions yields different row ordering or if a named mechanism has no measured share on its named row; the mixed-row hypotheses are falsified by a bounded guard-removal variant with byte-equal output showing no reduction in the named self rows.
+
+## Historical pre-#112 profile (f8620fe)
+
+The tables below are the superseded pre-#112 structural profile measured on `f8620fe` with seed `7ebdd459...` and a different 1,759,195-byte baseline. They are retained as historical evidence and are not current attribution inputs. Their intro text and `## At a glance` selection follow unchanged.
+
 
 This record reports a function-level Callgrind profile of the current
 `f8620fee01b3845914233305cb9cb30377155e8a` binaries at the six documented

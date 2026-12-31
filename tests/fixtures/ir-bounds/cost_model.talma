@@ -1,0 +1,17 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "ir-bounds cost ok\n")
+(defn withinBudget ((base ptr) (span i64) (slot i64)) i64
+  (if (ior (icmpLt slot 0) (icmpGe slot span))
+      (exit 136)
+      (let s0 (iadd slot 2) (let s1 (iadd s0 3) (let s2 (iadd s1 4) (let s3 (iadd s2 5) (let s4 (iadd s3 6) (let s5 (iadd s4 7) (let s6 (iadd s5 8) (let s7 (iadd s6 9) (let s8 (iadd s7 10) (let s9 (iadd s8 11) (let s10 (iadd s9 12) (let s11 (iadd s10 13) (let s12 (iadd s11 14) (let s13 (iadd s12 15) (let s14 (iadd s13 16) (let s15 (iadd s14 17) (let s16 (iadd s15 18) (let s17 (iadd s16 19) s17))))))))))))))))))))
+(defn overBudget ((base ptr) (span i64) (slot i64)) i64
+  (if (ior (icmpLt slot 0) (icmpGe slot span))
+      (exit 136)
+      (let s0 (iadd slot 2) (let s1 (iadd s0 3) (let s2 (iadd s1 4) (let s3 (iadd s2 5) (let s4 (iadd s3 6) (let s5 (iadd s4 7) (let s6 (iadd s5 8) (let s7 (iadd s6 9) (let s8 (iadd s7 10) (let s9 (iadd s8 11) (let s10 (iadd s9 12) (let s11 (iadd s10 13) (let s12 (iadd s11 14) (let s13 (iadd s12 15) (let s14 (iadd s13 16) (let s15 (iadd s14 17) (let s16 (iadd s15 18) (let s17 (iadd s16 19) s17))))))))))))))))))))
+(defn runCost ((seed i64)) i32
+  (let base (malloc 32) (let w (withinBudget base 4 1) (let t0 (overBudget base 4 1) (let t1 (overBudget base 4 1) (let t2 (overBudget base 4 1) (let t3 (overBudget base 4 1) (let t4 (overBudget base 4 1) (let t5 (overBudget base 4 1) (let t6 (overBudget base 4 1) (let t7 (overBudget base 4 1) (let t8 (overBudget base 4 1) (let t9 (overBudget base 4 1) (let t10 (overBudget base 4 1) (let t11 (overBudget base 4 1) (let t12 (overBudget base 4 1) (let t13 (overBudget base 4 1) (let t14 (overBudget base 4 1) (let t15 (overBudget base 4 1) (let t16 (overBudget base 4 1) (let t17 (overBudget base 4 1) (let t18 (overBudget base 4 1) (let t19 (overBudget base 4 1) (let t20 (overBudget base 4 1) (let t21 (overBudget base 4 1) (let t22 (overBudget base 4 1) (let t23 (overBudget base 4 1) (let t24 (overBudget base 4 1) (let t25 (overBudget base 4 1) (let t26 (overBudget base 4 1) (let t27 (overBudget base 4 1) (let t28 (overBudget base 4 1) (let t29 (overBudget base 4 1) (let total (iadd t29 (iadd t28 (iadd t27 (iadd t26 (iadd t25 (iadd t24 (iadd t23 (iadd t22 (iadd t21 (iadd t20 (iadd t19 (iadd t18 (iadd t17 (iadd t16 (iadd t15 (iadd t14 (iadd t13 (iadd t12 (iadd t11 (iadd t10 (iadd t9 (iadd t8 (iadd t7 (iadd t6 (iadd t5 (iadd t4 (iadd t3 (iadd t2 (iadd t1 (iadd t0 0)))))))))))))))))))))))))))))) (let _ (free base) (if (icmpEq (iadd w total) 5890) (let _ (write 1 (addrOf ok) 18) (exit 0)) (exit 2)))))))))))))))))))))))))))))))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (runCost 0))

@@ -1,0 +1,12 @@
+(export opaqueProbe)
+(extern "exit" ((code i32)) noreturn)
+(defn opaqueProbe ((storage ptr) (span i64) (slot i64)) i64
+  (if (ior (icmpLt slot 0) (icmpGe slot span))
+      (exit 136)
+      (if (iand (icmpGe slot 0) (icmpLt slot span))
+          (if (ior (icmpLt slot 0) (icmpGe slot span))
+              (exit 136)
+              (let _ (storeI64 (iadd 77 (iadd slot slot))
+                               (iadd storage (imul slot 8)))
+                0))
+          -1)))

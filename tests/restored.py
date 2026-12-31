@@ -5486,6 +5486,305 @@ def suite_f080() -> None:
     )
 
 
+
+_ir_bounds_parent_state: dict | None = None
+
+
+def ir_bounds_parent_state() -> dict:
+    global _ir_bounds_parent_state
+    if _ir_bounds_parent_state is not None:
+        return _ir_bounds_parent_state
+    resolved = run_command(
+        ["git", "rev-parse", "--verify", "tier/borrow-cleanup^{commit}"], cwd=ROOT,
+    )
+    require_ok(resolved, "ir-bounds resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    destination = SCRATCH / "ir-bounds-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib collections benchmarks/workloads | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "ir-bounds materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "ir-bounds: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == 1951735, "ir-bounds: parent seed size mismatch")
+    require(digest(parent_bytes) == "a03fb79e592553e3adf422f5b473aa3c5f206948d4bfce77db2cd9355c600836",
+            "ir-bounds: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "ir-bounds-parent-compiler.o"
+    parent_compiler = SCRATCH / "ir-bounds-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "ir-bounds assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "ir-bounds link parent compiler")
+    _ir_bounds_parent_state = {
+        "root": destination,
+        "compiler": parent_compiler,
+        "lib": destination / "current" / "lib",
+    }
+    return _ir_bounds_parent_state
+
+
+def ir_bounds_function_block(clif: Path, suffix: str) -> str:
+    blocks = clif_function_blocks(clif.read_text(encoding="utf-8"))
+    matches = [body for name, body in blocks.items()
+               if name.split("$$")[-1] == suffix]
+    require(len(matches) == 1,
+            f"ir-bounds: expected one function block ending {suffix}, got {len(matches)}")
+    return matches[0]
+
+
+def ir_bounds_call_count(clif: Path, function_suffix: str, target_suffix: str) -> int:
+    body = ir_bounds_function_block(clif, function_suffix)
+    fnmap: dict[str, str] = {}
+    for match in re.finditer(r"(?m)^\s*(fn\d+)\s*=\s*%([^\s]+)\s+sig", body):
+        fnmap[match.group(1)] = match.group(2)
+    count = 0
+    for match in re.finditer(r"(?m)^\s*(?:v\d+\s*=\s*)?call\s+(fn\d+)\(", body):
+        target = fnmap.get(match.group(1), "")
+        if target.split("$$")[-1] == target_suffix:
+            count += 1
+    return count
+
+
+def suite_ir_bounds() -> None:
+    parent_state = ir_bounds_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+    extra = ["-I", str(FIX / "ir-bounds")]
+
+    # Positive: proven-range guard elimination in an arbitrary module/name.
+    pr_parent_clif, pr_parent_bin = compile_fixture(
+        "ir-bounds/proven_range.talma", "ir-bounds-proven-parent",
+        compiler=parent_compiler, lib=parent_lib, extra=extra,
+    )
+    pr_child_clif, pr_child_bin = compile_fixture(
+        "ir-bounds/proven_range.talma", "ir-bounds-proven-child", extra=extra,
+    )
+    assert pr_parent_bin is not None and pr_child_bin is not None
+    pr_parent_proc = run_command([str(pr_parent_bin)])
+    pr_child_proc = run_command([str(pr_child_bin)])
+    require(pr_parent_proc.returncode == 0 and pr_child_proc.returncode == 0,
+            f"ir-bounds-proven-range: rc parent={pr_parent_proc.returncode} child={pr_child_proc.returncode}")
+    require(pr_parent_proc.stdout == pr_child_proc.stdout == b"proven-range ok\n",
+            f"ir-bounds-proven-range: stdout parent={pr_parent_proc.stdout!r} child={pr_child_proc.stdout!r}")
+    parent_probe = ir_bounds_function_block(pr_parent_clif, "opaqueProbe")
+    child_probe = ir_bounds_function_block(pr_child_clif, "opaqueProbe")
+    require(parent_probe.count("iconst.i64 136") == 2 and child_probe.count("iconst.i64 136") == 1,
+            "ir-bounds-proven-range: guard count did not fall from 2 to 1 "
+            f"(parent={parent_probe.count('iconst.i64 136')} child={child_probe.count('iconst.i64 136')})")
+    positive("ir-bounds-proven-range")
+    positive("ir-bounds-proven-range-guard-count")
+
+    # Positive: cost model accepts within-budget checked callee and rejects
+    # over-budget replication; both out-of-line definitions remain.
+    cm_parent_clif, cm_parent_bin = compile_fixture(
+        "ir-bounds/cost_model.talma", "ir-bounds-cost-parent",
+        compiler=parent_compiler, lib=parent_lib, extra=extra,
+    )
+    cm_child_clif, cm_child_bin = compile_fixture(
+        "ir-bounds/cost_model.talma", "ir-bounds-cost-child", extra=extra,
+    )
+    assert cm_parent_bin is not None and cm_child_bin is not None
+    cm_parent_proc = run_command([str(cm_parent_bin)])
+    cm_child_proc = run_command([str(cm_child_bin)])
+    require(cm_parent_proc.returncode == 0 and cm_child_proc.returncode == 0
+            and cm_parent_proc.stdout == cm_child_proc.stdout == b"ir-bounds cost ok\n",
+            "ir-bounds-cost-model: output mismatch")
+    parent_blocks = clif_function_blocks(cm_parent_clif.read_text(encoding="utf-8"))
+    child_blocks = clif_function_blocks(cm_child_clif.read_text(encoding="utf-8"))
+    for suffix in ("withinBudget", "overBudget"):
+        require(any(name.split("$$")[-1] == suffix for name in parent_blocks)
+                and any(name.split("$$")[-1] == suffix for name in child_blocks),
+                f"ir-bounds-cost-model: definition {suffix} missing")
+    require(ir_bounds_call_count(cm_parent_clif, "runCost", "withinBudget") == 1
+            and ir_bounds_call_count(cm_child_clif, "runCost", "withinBudget") == 0,
+            "ir-bounds-cost-model: within-budget callee was not inlined")
+    require(ir_bounds_call_count(cm_parent_clif, "runCost", "overBudget") == 30
+            and ir_bounds_call_count(cm_child_clif, "runCost", "overBudget") == 30,
+            "ir-bounds-cost-model: over-budget callee was inlined or lost its call")
+    positive("ir-bounds-cost-model-output")
+    positive("ir-bounds-cost-model-inline")
+
+    # Positive: exit 136 trap, guard-page boundary canary, and store-before-trap.
+    for side, compiler, lib in (("parent", parent_compiler, parent_lib), ("child", COMPILER, None)):
+        clif, binary = compile_fixture(
+            "ir-bounds/trap_oob.talma", f"ir-bounds-trap-{side}",
+            compiler=compiler, lib=lib, extra=extra,
+        )
+        assert binary is not None
+        proc = run_command([str(binary)])
+        require(proc.returncode == 136, f"ir-bounds-trap-oob-{side}: rc={proc.returncode}")
+    positive("ir-bounds-trap-oob")
+
+    cb_parent_clif, cb_parent_bin = compile_fixture(
+        "ir-bounds/canary_boundary.talma", "ir-bounds-canary-parent",
+        compiler=parent_compiler, lib=parent_lib, extra=extra,
+    )
+    cb_child_clif, cb_child_bin = compile_fixture(
+        "ir-bounds/canary_boundary.talma", "ir-bounds-canary-child", extra=extra,
+    )
+    assert cb_parent_bin is not None and cb_child_bin is not None
+    cb_parent = run_command([str(cb_parent_bin)])
+    cb_child = run_command([str(cb_child_bin)])
+    require(cb_parent.returncode == 0 and cb_child.returncode == 0
+            and cb_parent.stdout == cb_child.stdout == b"canary-boundary ok\n",
+            f"ir-bounds-canary-boundary: parent rc={cb_parent.returncode} child rc={cb_child.returncode}")
+    require(ir_bounds_call_count(cb_parent_clif, "runCanary", "spanWrite64") == 1
+            and ir_bounds_call_count(cb_child_clif, "runCanary", "spanWrite64") == 0,
+            "ir-bounds-canary-boundary: checked callee not inlined")
+    require(any(name.split("$$")[-1] == "spanWrite64" for name in clif_function_blocks(cb_child_clif.read_text(encoding="utf-8"))),
+            "ir-bounds-canary-boundary: out-of-line callee definition missing")
+    positive("ir-bounds-canary-boundary")
+
+    for side, compiler, lib in (("parent", parent_compiler, parent_lib), ("child", COMPILER, None)):
+        clif, binary = compile_fixture(
+            "ir-bounds/store_order.talma", f"ir-bounds-store-{side}",
+            compiler=compiler, lib=lib, extra=extra,
+        )
+        assert binary is not None
+        path = SCRATCH / f"ir-bounds-store-{side}.bin"
+        if path.exists():
+            path.unlink()
+        proc = run_command([str(binary), str(path)])
+        require(proc.returncode == 136, f"ir-bounds-store-order-{side}: rc={proc.returncode}")
+        data = path.read_bytes() if path.is_file() else b""
+        require(len(data) >= 8 and int.from_bytes(data[:8], "little") == 4660,
+                f"ir-bounds-store-order-{side}: store-before-trap value missing")
+    require(ir_bounds_call_count(clif, "runStore", "spanStore") == 0,
+            "ir-bounds-store-order: checked callee not inlined")
+    positive("ir-bounds-store-order")
+
+    # Positive: direct length-read hoisting across repeated pure field-accessor
+    # guards, exit-136 trap preservation, and binder-shadow invalidation.
+    for fixture_name, func_suffix, target_suffix, parent_calls, child_calls, expected_rc in (
+        ("hoist_positive", "spanPairRead", "MkSpanLen", 3, 1, 0),
+        ("hoist_trap", "spanPairRead", "MkSpanLen", 3, 1, 136),
+        ("hoist_shadow", "shadowRead", "boxLen", 3, 2, 136),
+    ):
+        hp_clif, hp_bin = compile_fixture(
+            f"ir-bounds/{fixture_name}.talma", f"ir-bounds-{fixture_name}-parent",
+            compiler=parent_compiler, lib=parent_lib, extra=extra,
+        )
+        hc_clif, hc_bin = compile_fixture(
+            f"ir-bounds/{fixture_name}.talma", f"ir-bounds-{fixture_name}-child",
+            extra=extra,
+        )
+        assert hp_bin is not None and hc_bin is not None
+        hp_proc = run_command([str(hp_bin)])
+        hc_proc = run_command([str(hc_bin)])
+        require(hp_proc.returncode == expected_rc and hc_proc.returncode == expected_rc,
+                f"ir-bounds-{fixture_name}: rc parent={hp_proc.returncode} child={hc_proc.returncode} expected={expected_rc}")
+        require(hp_proc.stdout == hc_proc.stdout,
+                f"ir-bounds-{fixture_name}: stdout parent={hp_proc.stdout!r} child={hc_proc.stdout!r}")
+        require(ir_bounds_call_count(hp_clif, func_suffix, target_suffix) == parent_calls
+                and ir_bounds_call_count(hc_clif, func_suffix, target_suffix) == child_calls,
+                f"ir-bounds-{fixture_name}: {target_suffix} call count expected parent={parent_calls} child={child_calls}, "
+                f"got parent={ir_bounds_call_count(hp_clif, func_suffix, target_suffix)} "
+                f"child={ir_bounds_call_count(hc_clif, func_suffix, target_suffix)}")
+        if fixture_name == "hoist_positive":
+            require(hc_proc.stdout == b"hoist ok\n", f"ir-bounds-{fixture_name}: unexpected stdout")
+            positive("ir-bounds-hoist-output")
+            positive("ir-bounds-hoist-read-count")
+        elif fixture_name == "hoist_trap":
+            positive("ir-bounds-hoist-trap")
+        else:
+            positive("ir-bounds-hoist-shadow")
+
+    # Fire-on-fault: remove a required guard without proof.
+    proof_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", "(irbFactsHave factsAfter factIdx factLen)", "1"),
+    ], "ir-bounds-fault-unproven-guard")
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/trap_oob.talma", "ir-bounds-fault-unproven-run",
+        compiler=proof_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    rejected = proc.returncode != 136
+    detail = f"rc={proc.returncode}"
+    require(rejected, "ir-bounds-fault-unproven-guard: mutant was accepted")
+    fault("ir-bounds-fault-unproven-guard")
+    print(f"restored ir-bounds-fault-unproven-guard: rejected ({detail})")
+
+    # Fire-on-fault: accept an over-budget checked callee.
+    budget_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", "(defn irbMaxCalleeReplication () i64 2048)",
+         "(defn irbMaxCalleeReplication () i64 999999)"),
+    ], "ir-bounds-fault-overbudget")
+    mutant_clif, mutant_bin = compile_fixture(
+        "ir-bounds/cost_model.talma", "ir-bounds-fault-overbudget-run",
+        compiler=budget_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    count = ir_bounds_call_count(mutant_clif, "runCost", "overBudget")
+    rejected = count != 30
+    detail = f"overBudget calls={count}"
+    require(rejected, "ir-bounds-fault-overbudget: mutant was accepted")
+    fault("ir-bounds-fault-overbudget")
+    print(f"restored ir-bounds-fault-overbudget: rejected ({detail})")
+
+    # Fire-on-fault: swap guard success and trap arms in irbOptIfGuard; the
+    # mutant compiles and links, then out-of-range store_order executes the
+    # success path instead of exiting 136.
+    reorder_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "                              (if (iand (icmpEq cond1 cond0)\n"
+         "                                        (iand (icmpEq th1 th0)\n"
+         "                                              (icmpEq el1 el0)))\n"
+         "                                  t\n"
+         "                                  (tIf cond1 th1 el1))))))))))))))))",
+         "                              (if 0\n"
+         "                                  t\n"
+         "                                  (tIf cond1 el1 el1))))))))))))))))"),
+    ], "ir-bounds-fault-reorder")
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/store_order.talma", "ir-bounds-fault-reorder-run",
+        compiler=reorder_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    path = SCRATCH / "ir-bounds-fault-reorder.bin"
+    if path.exists():
+        path.unlink()
+    proc = run_command([str(mutant_bin), str(path)])
+    data = path.read_bytes() if path.is_file() else b""
+    stored = int.from_bytes(data[:8], "little") if len(data) >= 8 else -1
+    rejected = proc.returncode != 136 or stored != 4660
+    detail = f"rc={proc.returncode} stored={stored}"
+    require(rejected, "ir-bounds-fault-reorder: mutant was accepted")
+    fault("ir-bounds-fault-reorder")
+    print(f"restored ir-bounds-fault-reorder: rejected ({detail})")
+
+    # Fire-on-fault: disable binder-shadow env invalidation; the mutant
+    # compiles and links, then shadowRead substitutes the outer length into
+    # the inner shadowed guard and exits 1 instead of trapping 136.
+    shadow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", "(if (irbEnvContainsVar env np nl)",
+         "(if 0"),
+    ], "ir-bounds-fault-shadow")
+    _, mutant_bin = compile_fixture(
+        "ir-bounds/hoist_shadow.talma", "ir-bounds-fault-shadow-run",
+        compiler=shadow_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    proc = run_command([str(mutant_bin)])
+    rejected = proc.returncode != 136
+    detail = f"rc={proc.returncode}"
+    require(rejected, "ir-bounds-fault-shadow: mutant was accepted")
+    fault("ir-bounds-fault-shadow")
+    print(f"restored ir-bounds-fault-shadow: rejected ({detail})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -5501,6 +5800,7 @@ SUITES = (
     ("lookup-index", suite_lookup_index),
     ("ns-lookup-index", suite_ns_lookup_index),
     ("f080", suite_f080),
+    ("ir-bounds", suite_ir_bounds),
 )
 
 

@@ -1,0 +1,12 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(defn guardedLoad ((base ptr) (span i64) (slot i64)) i64
+  (if (ior (icmpLt slot 0) (icmpGe slot span))
+      (exit 136)
+      (loadI64 (iadd base (imul slot 8)))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let base (malloc 32)
+    (let v (guardedLoad base 4 9)
+      (let _ (free base)
+        (if (icmpEq v 0) 0 1)))))
