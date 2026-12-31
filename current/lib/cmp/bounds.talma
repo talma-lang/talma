@@ -75,6 +75,13 @@
 ;     function and the assembler skips inlining that callee.  Guard-top
 ;     value-position call-site shape skips remain the recorded assembler
 ;     bounded class.
+;   * After the fixpoint rounds, a guard TIf whose trap-in-then arm is a
+;     literal-136 noreturn extern exit and whose condition is an ior tree of
+;     two or more pure nontrapping comparison builtins is lowered in place to
+;     an ordered chain of primitive comparison trap branches.  The same trap
+;     term pointer is reused across the chain so emit can share one trap
+;     block; body, evaluation order, and non-136/iand/non-pure guards are
+;     unchanged.  No function, module, or path name is consulted.
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
@@ -2442,6 +2449,200 @@
                                    (defnEntrySelfNp de) (defnEntrySelfNl de))))))
                 (irbMarkDefns defns (iadd i 1) n rej (listPush acc de))))))))
 
+; --- ordered primitive trap-chain lowering ------------------------------------
+
+; A disjunction condition is eligible only when its top node is ior with two
+; arguments and every leaf is a pure nontrapping comparison builtin (two
+; args, irbIsCmp, operands accepted by irbCondAllPure).  Any non-ior node,
+; iand, non-comparison leaf, non-pure operand, load, store, or non-accessor
+; call rejects the whole condition.
+(defn irbDisjIsIor ((t i64)) i64
+  (if (icmpEq (tagOf t) (tagTBuiltin))
+      (if (iand (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIor))
+                (icmpEq (tBuiltinN t) 2))
+          1
+          0)
+      0))
+
+(defn irbDisjLeafOk ((t i64) (fns i64) (defns i64)) i64
+  (if (icmpEq (tagOf t) (tagTBuiltin))
+      (if (iand (irbIsCmp (tBuiltinNp t) (tBuiltinNl t))
+                (icmpEq (tBuiltinN t) 2))
+          (irbCondAllPureArgs (tBuiltinArgs t) (tBuiltinN t) 0 fns defns)
+          0)
+      0))
+
+(defn irbDisjFlatten ((t i64) (acc i64) (fns i64) (defns i64)) i64
+  (if (icmpEq (irbDisjIsIor t) 1)
+      (let args (tBuiltinArgs t)
+        (if (icmpEq (irbDisjFlatten (loadI64 args) acc fns defns) 1)
+            (irbDisjFlatten (loadI64 (iadd args 8)) acc fns defns)
+            0))
+      (if (icmpEq (irbDisjLeafOk t fns defns) 1)
+          (let _ (listPush acc t) 1)
+          0)))
+
+(defn irbDisjLeaves ((cond i64) (fns i64) (defns i64)) i64
+  (if (icmpEq (irbDisjIsIor cond) 1)
+      (let acc (listNew 4)
+        (if (icmpEq (irbDisjFlatten cond acc fns defns) 1)
+            (if (icmpGe (listLen acc) 2) acc 0)
+            0))
+      0))
+
+(defn irbBuildTrapChain ((leaves i64) (i i64) (n i64) (trap i64) (body i64)) i64
+  (if (icmpGe i n)
+      body
+      (tIf (listGet leaves i) trap
+           (irbBuildTrapChain leaves (iadd i 1) n trap body))))
+
+(defn irbSplitArgsGo ((args i64) (n i64) (i i64) (buf i64)
+                      (fns i64) (defns i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (irbSplitTerm a fns defns)
+          (let _ (storeI64 na (iadd buf (imul i 8)))
+            (irbSplitArgsGo args n (iadd i 1) buf fns defns
+              (if (icmpEq na a) chg 1)))))))
+
+(defn irbSplitArgs ((args i64) (n i64) (fns i64) (defns i64)) i64
+  (if (icmpEq n 0)
+      args
+      (let buf (malloc (imul n 8))
+        (let chg (irbSplitArgsGo args n 0 buf fns defns 0)
+          (if (icmpEq chg 0) args buf)))))
+
+(defn irbSplitCasesGo ((cases i64) (n i64) (i i64) (buf i64)
+                       (fns i64) (defns i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (irbSplitTerm body fns defns)
+            (let _ (storeI64 (if (icmpEq nb body) c (caseCell (caseTag c) nb))
+                             (iadd buf (imul i 8)))
+              (irbSplitCasesGo cases n (iadd i 1) buf fns defns
+                (if (icmpEq nb body) chg 1))))))))
+
+(defn irbSplitCases ((cases i64) (n i64) (fns i64) (defns i64)) i64
+  (if (icmpEq n 0)
+      cases
+      (let buf (malloc (imul n 8))
+        (let chg (irbSplitCasesGo cases n 0 buf fns defns 0)
+          (if (icmpEq chg 0) cases buf)))))
+
+(defn irbSplitTerm ((t i64) (fns i64) (defns i64)) i64
+  (let tg (tagOf t)
+    (if (icmpEq tg (tagTLet))
+        (let np (tLetNp t)
+          (let nl (tLetNl t)
+            (let v0 (tLetVal t)
+              (let b0 (tLetBody t)
+                (let v1 (irbSplitTerm v0 fns defns)
+                  (let b1 (irbSplitTerm b0 fns defns)
+                    (if (iand (icmpEq v1 v0) (icmpEq b1 b0))
+                        t
+                        (tLet np nl v1 b1))))))))
+    (if (icmpEq tg (tagTIf))
+        (let c0 (tIfCond t)
+          (let th0 (tIfTh t)
+            (let el0 (tIfEl t)
+              (let c1 (irbSplitTerm c0 fns defns)
+                (let th1 (irbSplitTerm th0 fns defns)
+                  (let el1 (irbSplitTerm el0 fns defns)
+                    (let base (if (iand (icmpEq c1 c0)
+                                        (iand (icmpEq th1 th0)
+                                              (icmpEq el1 el0)))
+                                   t
+                                   (tIf c1 th1 el1))
+                      (if (iand (icmpEq (irbIsExit136 th1 fns) 1)
+                                (icmpEq (irbIsExit136 el1 fns) 0))
+                          (let leaves (irbDisjLeaves c1 fns defns)
+                            (if (icmpEq leaves 0)
+                                base
+                                (irbBuildTrapChain leaves 0 (listLen leaves)
+                                                   th1 el1)))
+                          base))))))))
+    (if (icmpEq tg (tagTCall))
+        (let args1 (irbSplitArgs (tCallArgs t) (tCallN t) fns defns)
+          (if (icmpEq args1 (tCallArgs t)) t
+              (tCall (tCallNp t) (tCallNl t) args1 (tCallN t))))
+    (if (icmpEq tg (tagTTailCall))
+        (let args1 (irbSplitArgs (tTailCallArgs t) (tTailCallN t) fns defns)
+          (if (icmpEq args1 (tTailCallArgs t)) t
+              (tTailCall (tTailCallNp t) (tTailCallNl t) args1 (tTailCallN t))))
+    (if (icmpEq tg (tagTBuiltin))
+        (let args1 (irbSplitArgs (tBuiltinArgs t) (tBuiltinN t) fns defns)
+          (if (icmpEq args1 (tBuiltinArgs t)) t
+              (tBuiltin (tBuiltinNp t) (tBuiltinNl t) args1 (tBuiltinN t))))
+    (if (icmpEq tg (tagTGetField))
+        (let tup0 (tGetFieldTup t)
+          (let tup1 (irbSplitTerm tup0 fns defns)
+            (if (icmpEq tup1 tup0) t (tGetField tup1 (tGetFieldIdx t)))))
+    (if (icmpEq tg (tagTTuple))
+        (let els1 (irbSplitArgs (tTupleEls t) (tTupleN t) fns defns)
+          (if (icmpEq els1 (tTupleEls t)) t (tTuple els1 (tTupleN t))))
+    (if (icmpEq tg (tagTSwitch))
+        (let scr1 (irbSplitTerm (tSwitchScr t) fns defns)
+          (let cases1 (irbSplitCases (tSwitchCases t) (tSwitchN t) fns defns)
+            (let def1 (irbSplitTerm (tSwitchDef t) fns defns)
+              (if (iand (icmpEq scr1 (tSwitchScr t))
+                        (iand (icmpEq cases1 (tSwitchCases t))
+                              (icmpEq def1 (tSwitchDef t))))
+                  t
+                  (tSwitch scr1 cases1 (tSwitchN t) def1)))))
+    (if (icmpEq tg (tagTCallIndirect))
+        (let c1 (irbSplitTerm (tCallIndirectCallee t) fns defns)
+          (let args1 (irbSplitArgs (tCallIndirectArgs t) (tCallIndirectN t) fns defns)
+            (if (iand (icmpEq c1 (tCallIndirectCallee t))
+                      (icmpEq args1 (tCallIndirectArgs t)))
+                t
+                (tCallIndirect c1 args1 (tCallIndirectN t)))))
+    (if (icmpEq tg (tagTTailCallIndirect))
+        (let c1 (irbSplitTerm (tTailCallIndirectCallee t) fns defns)
+          (let args1 (irbSplitArgs (tTailCallIndirectArgs t)
+                                   (tTailCallIndirectN t) fns defns)
+            (if (iand (icmpEq c1 (tTailCallIndirectCallee t))
+                      (icmpEq args1 (tTailCallIndirectArgs t)))
+                t
+                (tTailCallIndirect c1 args1 (tTailCallIndirectN t)))))
+    (if (icmpEq tg (tagTLambda))
+        (let b0 (tLambdaBody t)
+          (let b1 (irbSplitTerm b0 fns defns)
+            (if (icmpEq b1 b0)
+                t
+                (tLambda (tLambdaNp t) (tLambdaNl t)
+                         (tLambdaLine t) (tLambdaCol t)
+                         (tLambdaParams t) (tLambdaRet t)
+                         b1 (tLambdaCaptures t)
+                         (tLambdaSelfNp t) (tLambdaSelfNl t)))))
+         t)))))))))))))
+
+(defn irbSplitDefns ((defns0 i64) (fns i64) (defnsRef i64)
+                     (i i64) (n i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let de (listGet defns0 i)
+        (let body0 (defnEntryBody de)
+          (let body1 (irbSplitTerm body0 fns defnsRef)
+            (let ne (if (icmpEq body1 body0)
+                        de
+                        (defnEntry (defnEntryNp de) (defnEntryNl de)
+                                   (defnEntryLine de) (defnEntryCol de)
+                                   body1 (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de)
+                                   (defnEntrySelfNl de)))
+              (irbSplitDefns defns0 fns defnsRef (iadd i 1) n
+                (listPush acc ne))))))))
+
+(defn irbLowerTrapChains ((prog Program)) i64
+  (let fns (programFns prog)
+    (let defns (programDefns prog)
+      (program fns (programData prog)
+        (irbSplitDefns defns fns defns 0 (listLen defns) (listNew 16))))))
+
 (defn irBoundsInline ((prog Program) (vt i64)) i64
   (let fns (programFns prog)
     (let data (programData prog)
@@ -2463,9 +2664,10 @@
                                     (let _ (storeI64 (listNew 8) (iadd st 88))
                                       (let res (irbFixpoint defns fns data st 0)
                                         (let rej (irbStRejected st)
-                                          (if (icmpEq (listLen rej) 0)
-                                              res
-                                              (program (programFns res) (programData res)
-                                                (irbMarkDefns (programDefns res) 0
-                                                  (listLen (programDefns res)) rej
-                                                  (listNew 16))))))))))))))))))))))))
+                                          (let res1 (if (icmpEq (listLen rej) 0)
+                                                        res
+                                                        (program (programFns res) (programData res)
+                                                          (irbMarkDefns (programDefns res) 0
+                                                            (listLen (programDefns res)) rej
+                                                            (listNew 16))))
+                                            (irbLowerTrapChains res1))))))))))))))))))))))

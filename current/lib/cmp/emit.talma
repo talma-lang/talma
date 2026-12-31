@@ -1008,26 +1008,83 @@
                 (tLetBody t))))
 
 
+; Ordered trap chains produced by bounds.talma reuse one trap arm pointer
+; across nested TIfs.  Emit one shared trap block and one primitive compare
+; branch per condition, preserving evaluation order and the single body.
+(defn emitTrapChainNext ((t i64)) i64
+  (let el (tIfEl t)
+    (if (icmpEq (tagOf el) (tagTIf))
+        (if (icmpEq (tIfTh el) (tIfTh t))
+            el
+            0)
+        0)))
+
+(defn emitValueTrapChain ((cw i64) (env i64) (ctx i64) (t i64)
+                          (trap i64) (bTrap i64) (bBody i64) (bMerge i64)) i64
+  (let cond (tIfCond t)
+    (let el (tIfEl t)
+      (let (cw1 vc) (emitValue cw env ctx cond)
+        (let next (emitTrapChainNext t)
+          (if (icmpEq next 0)
+              (let cw2 (cwcBrif cw1 vc bTrap bBody)
+                (let cw3 (cwcBlockHeader cw2 bTrap)
+                  (let cw4 (emitTail cw3 env ctx trap)
+                    (let cw5 (cwcBlockHeader cw4 bBody)
+                      (let (cw6 vBody) (emitValue cw5 env ctx el)
+                        (cwcJumpArg cw6 bMerge vBody))))))
+              (let (cw2 bNext) (cwFreshB cw1)
+                (let cw3 (cwcBrif cw2 vc bTrap bNext)
+                  (let cw4 (cwcBlockHeader cw3 bNext)
+                    (emitValueTrapChain cw4 env ctx next trap
+                                        bTrap bBody bMerge))))))))))
+
+(defn emitTailTrapChain ((cw i64) (env i64) (ctx i64) (t i64)
+                         (trap i64) (bTrap i64) (bBody i64)) i64
+  (let cond (tIfCond t)
+    (let el (tIfEl t)
+      (let (cw1 vc) (emitValue cw env ctx cond)
+        (let next (emitTrapChainNext t)
+          (if (icmpEq next 0)
+              (let cw2 (cwcBrif cw1 vc bTrap bBody)
+                (let cw3 (cwcBlockHeader cw2 bTrap)
+                  (let cw4 (emitTail cw3 env ctx trap)
+                    (let cw5 (cwcBlockHeader cw4 bBody)
+                      (emitTail cw5 env ctx el)))))
+              (let (cw2 bNext) (cwFreshB cw1)
+                (let cw3 (cwcBrif cw2 vc bTrap bNext)
+                  (let cw4 (cwcBlockHeader cw3 bNext)
+                    (emitTailTrapChain cw4 env ctx next trap
+                                       bTrap bBody))))))))))
+
 (defn emitValueIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (if (icmpEq (selectSafeIf t) 1)
-      (let (cw1 vc) (emitValue cw env ctx (tIfCond t))
-        (let (cw2 vt) (emitValue cw1 env ctx (tIfTh t))
-          (let (cw3 ve) (emitValue cw2 env ctx (tIfEl t))
-            (cwiSelect cw3 vc vt ve))))
-      (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
-        (let (cw2 bThen)  (cwFreshB cw1)
-        (let (cw3 bElse)  (cwFreshB cw2)
-        (let (cw4 bMerge) (cwFreshB cw3)
-        (let cw5 (cwcBrif cw4 vc bThen bElse)
-        (let cw6 (cwcBlockHeader cw5 bThen)
-        (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
-        (let cw8 (cwcJumpArg cw7 bMerge vt)
-        (let cw9 (cwcBlockHeader cw8 bElse)
-        (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
-        (let cwb (cwcJumpArg cwa bMerge ve)
-        (let (cwc vM)     (cwFreshV cwb)
-        (let cwd (cwcMergeHeader cwc bMerge vM)
-          (tuple cwd vM))))))))))))))))
+  (if (icmpNe (emitTrapChainNext t) 0)
+      (let (cw0 bTrap) (cwFreshB cw)
+        (let (cw1 bBody) (cwFreshB cw0)
+          (let (cw2 bMerge) (cwFreshB cw1)
+            (let cw3 (emitValueTrapChain cw2 env ctx t (tIfTh t)
+                                         bTrap bBody bMerge)
+              (let (cw4 vM) (cwFreshV cw3)
+                (let cw5 (cwcMergeHeader cw4 bMerge vM)
+                  (tuple cw5 vM)))))))
+      (if (icmpEq (selectSafeIf t) 1)
+          (let (cw1 vc) (emitValue cw env ctx (tIfCond t))
+            (let (cw2 vt) (emitValue cw1 env ctx (tIfTh t))
+              (let (cw3 ve) (emitValue cw2 env ctx (tIfEl t))
+                (cwiSelect cw3 vc vt ve))))
+          (let (cw1 vc)     (emitValue cw env ctx (tIfCond t))
+            (let (cw2 bThen)  (cwFreshB cw1)
+            (let (cw3 bElse)  (cwFreshB cw2)
+            (let (cw4 bMerge) (cwFreshB cw3)
+            (let cw5 (cwcBrif cw4 vc bThen bElse)
+            (let cw6 (cwcBlockHeader cw5 bThen)
+            (let (cw7 vt)     (emitValue cw6 env ctx (tIfTh t))
+            (let cw8 (cwcJumpArg cw7 bMerge vt)
+            (let cw9 (cwcBlockHeader cw8 bElse)
+            (let (cwa ve)     (emitValue cw9 env ctx (tIfEl t))
+            (let cwb (cwcJumpArg cwa bMerge ve)
+            (let (cwc vM)     (cwFreshV cwb)
+            (let cwd (cwcMergeHeader cwc bMerge vM)
+              (tuple cwd vM)))))))))))))))))
 
 
 ; Switch in value position: sequential icmp+brif, then case bodies and
@@ -2653,14 +2710,18 @@
 
 
 (defn emitTailIf ((cw i64) (env i64) (ctx i64) (t Term)) i64
-  (let (cw1 vc)    (emitValue cw env ctx (tIfCond t))
-    (let (cw2 bThen) (cwFreshB cw1)
-    (let (cw3 bElse) (cwFreshB cw2)
-    (let cw4 (cwcBrif cw3 vc bThen bElse)
-    (let cw5 (cwcBlockHeader cw4 bThen)
-    (let cw6 (emitTail cw5 env ctx (tIfTh t))
-    (let cw7 (cwcBlockHeader cw6 bElse)
-      (emitTail cw7 env ctx (tIfEl t))))))))))
+  (if (icmpNe (emitTrapChainNext t) 0)
+      (let (cw0 bTrap) (cwFreshB cw)
+        (let (cw1 bBody) (cwFreshB cw0)
+          (emitTailTrapChain cw1 env ctx t (tIfTh t) bTrap bBody)))
+      (let (cw1 vc)    (emitValue cw env ctx (tIfCond t))
+        (let (cw2 bThen) (cwFreshB cw1)
+        (let (cw3 bElse) (cwFreshB cw2)
+        (let cw4 (cwcBrif cw3 vc bThen bElse)
+        (let cw5 (cwcBlockHeader cw4 bThen)
+        (let cw6 (emitTail cw5 env ctx (tIfTh t))
+        (let cw7 (cwcBlockHeader cw6 bElse)
+          (emitTail cw7 env ctx (tIfEl t)))))))))))
 
 
 (defn emitTailSwitch ((cw i64) (env i64) (ctx i64) (t Term)) i64

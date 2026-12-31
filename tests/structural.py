@@ -548,6 +548,321 @@ def validate_maintenance_schema(body: str) -> None:
         raise StructuralError("maintenance sort_map/sift regression state is inconsistent")
 
 
+
+PROFILE_ATTRIBUTION_HEADING = "Current attribution at 46cc986 (tier views-bulk-api)"
+PROFILE_TOTALS_HEADER = [
+    "row", "profile", "size", "Talma Ir", "Rust Ir", "Talma/Rust", "Talma minus Rust",
+]
+PROFILE_SELF_HEADER = ["row", "total Ir", "symbol", "self Ir", "self share", "calls and edges"]
+PROFILE_RUST_SELF_HEADER = ["safe Rust row", "total Ir", "symbol", "self Ir", "self share"]
+PROFILE_RAW_SELF_HEADER = ["raw Talma row", "total Ir", "symbol", "self Ir", "self share"]
+PROFILE_COUNTERFACTUAL_HEADER = [
+    "row", "parent total Ir", "safe Rust Ir", "gap Ir",
+    "guard-removal total Ir", "guard-removal delta Ir", "guard-removal delta percent",
+    "split total Ir", "split delta Ir", "split delta percent", "split gap reduction",
+]
+PROFILE_MECHANISM_HEADER = [
+    "row", "component", "component Ir", "row total Ir", "gap Ir",
+    "share of row", "share of gap",
+]
+PROFILE_PARITY_HEADER = ["row", "Talma stdout sha256", "Rust stdout sha256"]
+PROFILE_TOTAL_ROWS = {
+    ("safe", "json_filter"), ("safe", "expr_interp"), ("safe", "sort_map"),
+    ("raw", "json_filter"), ("raw", "expr_interp"), ("raw", "sort_map"),
+}
+WAIST_FIXED_POINT_HEADER = ["clif_A sha256", "clif_B sha256", "clif_C sha256", "seed sha256"]
+WAIST_COST_HEADER = ["metric", "parent", "child", "delta", "relative"]
+WAIST_COST_METRICS = {
+    "compiler .text bytes",
+    "own-source compiler source bytes",
+    "own-source CLIF bytes",
+    "self-compile median wall time (s)",
+    "self-compile peak RSS (KiB)",
+    "controlled-input self-compile Ir",
+}
+WAIST_PREFLIGHT_HEADER = [
+    "workload", "profile", "size", "parent Ir run 1", "parent Ir run 2",
+    "child Ir run 1", "child Ir run 2", "delta Ir", "relative",
+    "parent output sha256", "child output sha256",
+]
+WAIST_PREFLIGHT_KEYS = {
+    (name, profile)
+    for name in ("literal_search", "dir_walk", "json_filter", "expr_interp", "sort_map")
+    for profile in ("raw", "safe")
+}
+
+
+def _schema_int(value: str, label: str) -> int:
+    raw = value.strip().strip("`").replace(",", "").replace(" ", "")
+    if not re.fullmatch(r"[+-]?\d+", raw):
+        raise StructuralError(f"{label} is not an integer: {value}")
+    return int(raw)
+
+
+def _schema_number(value: str, label: str) -> float:
+    raw = value.strip().strip("`").replace(",", "")
+    if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", raw):
+        raise StructuralError(f"{label} is not numeric: {value}")
+    return float(raw)
+
+
+def _schema_percent(value: str, label: str) -> str:
+    raw = value.strip()
+    if not re.fullmatch(r"[+-]?\d+\.\d+%", raw):
+        raise StructuralError(f"{label} is not a percent: {value}")
+    return raw
+
+
+def _schema_sha(value: str, label: str) -> str:
+    raw = value.strip().strip("`")
+    if not SHA.fullmatch(raw):
+        raise StructuralError(f"{label} is not a sha256: {value}")
+    return raw
+
+
+def _schema_name(value: str) -> str:
+    return value.strip().strip("`")
+
+
+def validate_profile_attribution_text(text: str) -> None:
+    body = _heading_section(text, PROFILE_ATTRIBUTION_HEADING)
+    totals_rows = _markdown_table(body, PROFILE_TOTALS_HEADER, "profile totals")
+    totals: dict[str, tuple[int, int]] = {}
+    seen: set[tuple[str, str]] = set()
+    for cells in totals_rows:
+        row = _schema_name(cells[0])
+        profile = cells[1].strip()
+        workload = row.split(maxsplit=1)[1] if " " in row else ""
+        key = (profile, workload)
+        if key not in PROFILE_TOTAL_ROWS:
+            raise StructuralError(f"unexpected profile totals row: {row}")
+        if key in seen:
+            raise StructuralError(f"duplicate profile totals row: {row}")
+        seen.add(key)
+        _schema_int(cells[2], f"profile size {row}")
+        talma = _schema_int(cells[3], f"Talma Ir {row}")
+        rust = _schema_int(cells[4], f"Rust Ir {row}")
+        ratio_match = re.fullmatch(r"(\d+\.\d{4})x", cells[5].strip())
+        if not ratio_match:
+            raise StructuralError(f"profile ratio malformed: {row}: {cells[5]}")
+        ratio = float(ratio_match.group(1))
+        expected_ratio = talma / rust
+        if not math.isclose(ratio, expected_ratio, rel_tol=0.0, abs_tol=0.00005):
+            raise StructuralError(f"profile ratio mismatch for {row}: {ratio} vs {expected_ratio:.4f}")
+        delta = _schema_int(cells[6], f"Talma minus Rust {row}")
+        if delta != talma - rust:
+            raise StructuralError(f"profile delta mismatch for {row}: {delta} != {talma - rust}")
+        totals[row] = (talma, rust)
+    if seen != PROFILE_TOTAL_ROWS or len(totals) != len(PROFILE_TOTAL_ROWS):
+        raise StructuralError("profile totals rows are incomplete")
+
+    for header, rust_side in (
+        (PROFILE_SELF_HEADER, False),
+        (PROFILE_RUST_SELF_HEADER, True),
+        (PROFILE_RAW_SELF_HEADER, False),
+    ):
+        rows = _markdown_table(body, header, f"profile self rows {header[0]}")
+        if not rows:
+            raise StructuralError(f"profile self table empty: {header[0]}")
+        expected_count = 16 if header is PROFILE_SELF_HEADER else (4 if rust_side else 10)
+        if len(rows) != expected_count:
+            raise StructuralError(
+                f"profile self rows incomplete for {header[0]}: {len(rows)} != {expected_count}"
+            )
+        local_seen: set[tuple[str, str]] = set()
+        for cells in rows:
+            row, total_cell, symbol, self_cell, share_cell = cells[:5]
+            row = _schema_name(row)
+            symbol = _schema_name(symbol)
+            if row not in totals:
+                raise StructuralError(f"profile self row unknown: {row}")
+            if (row, symbol) in local_seen:
+                raise StructuralError(f"duplicate profile self row: {row} {symbol}")
+            local_seen.add((row, symbol))
+            total = _schema_int(total_cell, f"self total {row}")
+            expected_total = totals[row][1 if rust_side else 0]
+            if total != expected_total:
+                raise StructuralError(f"self total mismatch for {row}: {total} != {expected_total}")
+            self_ir = _schema_int(self_cell, f"self Ir {row} {symbol}")
+            share = _schema_percent(share_cell, f"self share {row} {symbol}")
+            expected_share = f"{self_ir / total * 100.0:.2f}%"
+            if share != expected_share:
+                raise StructuralError(
+                    f"self share mismatch for {row} {symbol}: {share} != {expected_share}"
+                )
+
+    cf_rows = _markdown_table(body, PROFILE_COUNTERFACTUAL_HEADER, "profile counterfactual")
+    if {_schema_name(r[0]) for r in cf_rows} != {"safe sort_map", "safe expr_interp", "safe json_filter"} or len(cf_rows) != 3:
+        raise StructuralError("profile counterfactual rows are incomplete")
+    for cells in cf_rows:
+        row = _schema_name(cells[0])
+        parent_total = _schema_int(cells[1], f"cf parent total {row}")
+        rust_total = _schema_int(cells[2], f"cf Rust total {row}")
+        gap = _schema_int(cells[3], f"cf gap {row}")
+        if (parent_total, rust_total) != totals[row]:
+            raise StructuralError(f"cf totals disagree with totals table for {row}")
+        if gap != parent_total - rust_total:
+            raise StructuralError(f"cf gap mismatch for {row}")
+        rem_total = _schema_int(cells[4], f"cf removal total {row}")
+        rem_delta = _schema_int(cells[5], f"cf removal delta {row}")
+        if rem_delta != rem_total - parent_total:
+            raise StructuralError(f"cf removal delta mismatch for {row}")
+        rem_pct = _schema_percent(cells[6], f"cf removal percent {row}")
+        expected_rem_pct = f"{(rem_delta / parent_total * 100.0):+.2f}%"
+        if rem_pct != expected_rem_pct:
+            raise StructuralError(f"cf removal percent mismatch for {row}: {rem_pct} != {expected_rem_pct}")
+        split_total = _schema_int(cells[7], f"cf split total {row}")
+        split_delta = _schema_int(cells[8], f"cf split delta {row}")
+        if split_delta != split_total - parent_total:
+            raise StructuralError(f"cf split delta mismatch for {row}")
+        split_pct = _schema_percent(cells[9], f"cf split percent {row}")
+        expected_split_pct = f"{(split_delta / parent_total * 100.0):+.2f}%"
+        if split_pct != expected_split_pct:
+            raise StructuralError(f"cf split percent mismatch for {row}")
+        gap_red = _schema_percent(cells[10], f"cf gap reduction {row}")
+        expected_gap_red = f"{(-split_delta / gap * 100.0):.2f}%"
+        if gap_red != expected_gap_red:
+            raise StructuralError(f"cf gap reduction mismatch for {row}: {gap_red} != {expected_gap_red}")
+
+    mech_rows = _markdown_table(body, PROFILE_MECHANISM_HEADER, "profile mechanism")
+    if len(mech_rows) != 2:
+        raise StructuralError("profile mechanism rows are incomplete")
+    for cells in mech_rows:
+        row = _schema_name(cells[0])
+        if row not in totals:
+            raise StructuralError(f"profile mechanism row unknown: {row}")
+        comp_ir = _schema_int(cells[2], f"mechanism component Ir {row}")
+        row_total = _schema_int(cells[3], f"mechanism row total {row}")
+        gap = _schema_int(cells[4], f"mechanism gap {row}")
+        if row_total != totals[row][0] or gap != totals[row][0] - totals[row][1]:
+            raise StructuralError(f"profile mechanism totals mismatch for {row}")
+        row_share = _schema_percent(cells[5], f"mechanism row share {row}")
+        if row_share != f"{comp_ir / row_total * 100.0:.2f}%":
+            raise StructuralError(f"mechanism row share mismatch for {row}")
+        gap_share = _schema_percent(cells[6], f"mechanism gap share {row}")
+        if gap_share != f"{comp_ir / gap * 100.0:.2f}%":
+            raise StructuralError(f"mechanism gap share mismatch for {row}")
+
+    parity_rows = _markdown_table(body, PROFILE_PARITY_HEADER, "profile output parity")
+    if {_schema_name(r[0]) for r in parity_rows} != set(totals) or len(parity_rows) != len(totals):
+        raise StructuralError("profile output parity rows are incomplete")
+    for cells in parity_rows:
+        row = _schema_name(cells[0])
+        talma_sha = _schema_sha(cells[1], f"parity Talma sha {row}")
+        rust_sha = _schema_sha(cells[2], f"parity Rust sha {row}")
+        if talma_sha != rust_sha:
+            raise StructuralError(f"profile output parity hash mismatch for {row}")
+
+
+def validate_waist_range_benchmark_text(text: str) -> None:
+    tier_body = _heading_section(text, "waist-checked-range tier record")
+    fp_rows = _markdown_table(tier_body, WAIST_FIXED_POINT_HEADER, "waist fixed point")
+    if len(fp_rows) != 1:
+        raise StructuralError("waist fixed-point table must have one row")
+    hashes = [
+        _schema_sha(cell, f"fixed-point hash {index}")
+        for index, cell in enumerate(fp_rows[0])
+    ]
+    if len(set(hashes)) != 1:
+        raise StructuralError("waist fixed-point hashes are not equal")
+    cost_rows = _markdown_table(tier_body, WAIST_COST_HEADER, "waist cost")
+    metrics: set[str] = set()
+    for cells in cost_rows:
+        metric = cells[0].strip()
+        if metric not in WAIST_COST_METRICS or metric in metrics:
+            raise StructuralError(f"unexpected or duplicate waist cost metric: {metric}")
+        metrics.add(metric)
+        parent = _schema_number(cells[1], f"cost parent {metric}")
+        child = _schema_number(cells[2], f"cost child {metric}")
+        delta = _schema_number(cells[3], f"cost delta {metric}")
+        if not math.isclose(delta, child - parent, rel_tol=0.0, abs_tol=1e-6):
+            raise StructuralError(f"cost delta mismatch for {metric}")
+        _schema_percent(cells[4], f"cost relative {metric}")
+        relative = float(cells[4].strip().rstrip("%"))
+        expected = (delta / parent * 100.0) if parent else 0.0
+        if not math.isclose(relative, expected, rel_tol=0.0, abs_tol=0.011):
+            raise StructuralError(f"cost relative mismatch for {metric}")
+    if metrics != WAIST_COST_METRICS:
+        raise StructuralError(f"waist cost metrics incomplete: {sorted(WAIST_COST_METRICS - metrics)}")
+
+    preflight_body = _heading_section(text, "Workload Callgrind preflight")
+    rows = _markdown_table(preflight_body, WAIST_PREFLIGHT_HEADER, "waist preflight")
+    seen: set[tuple[str, str]] = set()
+    for cells in rows:
+        key = (cells[0].strip(), cells[1].strip())
+        if key not in WAIST_PREFLIGHT_KEYS or key in seen:
+            raise StructuralError(f"unexpected or duplicate preflight row: {key}")
+        seen.add(key)
+        p1 = _schema_int(cells[3], f"preflight parent run1 {key}")
+        p2 = _schema_int(cells[4], f"preflight parent run2 {key}")
+        c1 = _schema_int(cells[5], f"preflight child run1 {key}")
+        c2 = _schema_int(cells[6], f"preflight child run2 {key}")
+        if p1 != p2 or c1 != c2:
+            raise StructuralError(f"preflight two-run mismatch for {key}")
+        delta = _schema_int(cells[7], f"preflight delta {key}")
+        if delta != c1 - p1:
+            raise StructuralError(f"preflight delta mismatch for {key}")
+        relative = _schema_percent(cells[8], f"preflight relative {key}")
+        expected_relative = f"{(delta / p1 * 100.0):+.4f}%"
+        if relative != expected_relative:
+            raise StructuralError(f"preflight relative mismatch for {key}")
+        psha = _schema_sha(cells[9], f"preflight parent sha {key}")
+        csha = _schema_sha(cells[10], f"preflight child sha {key}")
+        if psha != csha:
+            raise StructuralError(f"preflight output hash mismatch for {key}")
+    if seen != WAIST_PREFLIGHT_KEYS:
+        raise StructuralError("preflight rows are incomplete")
+
+
+def check_waist_range_schema_arms() -> int:
+    benchmark = (ROOT / "BENCHMARKS.md").read_text(encoding="utf-8")
+    profile = (ROOT / "docs" / "PROFILE_STRUCTURAL.md").read_text(encoding="utf-8")
+    validate_profile_attribution_text(profile)
+    positive()
+    validate_waist_range_benchmark_text(benchmark)
+    positive()
+    faults = 0
+
+    def mutate_replace(source: str, old: str, new: str, label: str) -> str:
+        if source.count(old) < 1:
+            raise StructuralError(f"synthetic schema mutation missing anchor: {label}")
+        return source.replace(old, new, 1)
+
+    # Wrong total in profile totals: ratio and delta become inconsistent.
+    bad = mutate_replace(profile, "| `safe sort_map` | safe | 200000 | 212541250 |", "| `safe sort_map` | safe | 200000 | 212551250 |", "wrong total")
+    faults += expect_fault("profile wrong total", validate_profile_attribution_text, bad)
+    # Wrong ratio in profile totals.
+    bad = mutate_replace(profile, "| 90662532 | 99.64% |", "| 90662532 | 99.63% |", "wrong share")
+    faults += expect_fault("profile wrong share", validate_profile_attribution_text, bad)
+    bad = mutate_replace(profile, "2.6297x | 148282785", "2.6300x | 148282785", "wrong ratio")
+    faults += expect_fault("profile wrong ratio", validate_profile_attribution_text, bad)
+    # Missing totals row.
+    bad = mutate_replace(profile, "| `raw sort_map` | raw | 200000 | 63530815 | 64755648 | 0.9811x | -1224833 |\n", "", "missing row")
+    faults += expect_fault("profile missing row", validate_profile_attribution_text, bad)
+    # Wrong delta in totals.
+    bad = mutate_replace(profile, "| 121804430 | 80057934 |", "| 121804431 | 80057934 |", "wrong delta")
+    faults += expect_fault("profile wrong delta", validate_profile_attribution_text, bad)
+    # Hash mismatch in parity table.
+    bad = mutate_replace(profile, "`5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` |", "`5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2cf` |", "hash mismatch")
+    faults += expect_fault("profile hash mismatch", validate_profile_attribution_text, bad)
+
+    # Benchmark fixed-point hash mismatch.
+    fp_row = "| clif_A sha256 | clif_B sha256 | clif_C sha256 | seed sha256 |\n|---|---|---|---|\n| `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` |"
+    bad = mutate_replace(benchmark, fp_row, fp_row[:-2] + "8` |", "benchmark hash mismatch")
+    faults += expect_fault("benchmark fixed-point hash mismatch", validate_waist_range_benchmark_text, bad)
+    # Benchmark preflight wrong total/delta/missing row.
+    bad = mutate_replace(benchmark, "| sort_map | safe | 200000 i64 elements | 212,541,240 |", "| sort_map | safe | 200000 i64 elements | 212,541,241 |", "preflight wrong total")
+    faults += expect_fault("preflight wrong total", validate_waist_range_benchmark_text, bad)
+    bad = mutate_replace(benchmark, "| 212,541,240 | 212,541,240 | 171,620,361 | 171,620,361 | -40,920,879 |", "| 212,541,240 | 212,541,240 | 171,620,361 | 171,620,361 | -40,920,878 |", "preflight wrong delta")
+    faults += expect_fault("preflight wrong delta", validate_waist_range_benchmark_text, bad)
+    bad = mutate_replace(benchmark, "| dir_walk | safe | 1024 generated files | 1,459,382 | 1,459,382 | 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |\n", "", "preflight missing row")
+    faults += expect_fault("preflight missing row", validate_waist_range_benchmark_text, bad)
+    # Benchmark preflight hash mismatch.
+    bad = mutate_replace(benchmark, "| 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |", "| 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633e` |", "preflight hash mismatch")
+    faults += expect_fault("preflight hash mismatch", validate_waist_range_benchmark_text, bad)
+    return faults
+
+
 def check_benchmark_text(text: str) -> None:
     lines = text.splitlines()
     for heading in ("# Talma benchmarks", "## Compiler", "## Workloads"):
@@ -600,6 +915,7 @@ def check_benchmark_text(text: str) -> None:
         if re.fullmatch(r"[TS]-W[1-5]", cells[0]):
             if len(cells) < 2 or cells[1] not in ("not met", "semi-met", "beat both"):
                 raise StructuralError(f"benchmark workload outcome is invalid or marked met: {cells[0]}")
+    validate_waist_range_benchmark_text(text)
 
 
 def check_benchmark(root: Path = ROOT) -> None:
@@ -1303,6 +1619,7 @@ def check_documents(root: Path = ROOT) -> None:
         path = root / name
         if not path.is_file() or path.stat().st_size == 0:
             raise StructuralError(f"required document is missing: {name}")
+    validate_profile_attribution_text((root / "docs" / "PROFILE_STRUCTURAL.md").read_text(encoding="utf-8"))
 
 
 def expect_fault(label: str, function, *args) -> int:
@@ -1961,6 +2278,7 @@ def main() -> int:
     bad_outcome_safe.write_text((ROOT / "BENCHMARKS.md").read_text(encoding="utf-8").replace("| S-W2 | not met |", "| S-W2 | met |", 1), encoding="utf-8")
     faults += expect_fault("benchmark safe met outcome", validate_goal_outcomes_text, bad_outcome_safe.read_text(encoding="utf-8"))
     faults += check_goal_outcome_schema_arms()
+    faults += check_waist_range_schema_arms()
     bad_ci = SCRATCH / "ci.bad.yml"
     bad_ci.write_text((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").replace("timeout-minutes: 20", "timeout-minutes: 21", 1), encoding="utf-8")
     faults += expect_fault("CI timeout", check_ci_text, bad_ci.read_text(encoding="utf-8"))

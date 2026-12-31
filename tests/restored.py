@@ -6357,6 +6357,200 @@ def suite_ir_bounds() -> None:
     print(f"restored ir-bounds-fault-noinline-marker: rejected ({detail})")
 
 
+
+def waist_range_ordered_violation(text: str, suffix: str, terms: int, label: str) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.split("$$")[-1] == suffix
+    ]
+    if len(candidates) != 1:
+        return f"{label}: expected one {suffix} function, found {len(candidates)}"
+    body = candidates[0]
+    if " = bor " in body:
+        return f"{label}: {suffix} kept boolean bor"
+    if body.count(" = icmp ") != terms:
+        return f"{label}: {suffix} icmp count {body.count(' = icmp ')} != {terms}"
+    if body.count("brif ") != terms:
+        return f"{label}: {suffix} brif count {body.count('brif ')} != {terms}"
+    if body.count("iconst.i64 136") != 1:
+        return f"{label}: {suffix} trap block count {body.count('iconst.i64 136')} != 1"
+    blocks = _clif_block_graph(body)
+    fnmap = _clif_fn_map(body)
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    if len(exit_blocks) != 1:
+        return f"{label}: {suffix} expected one shared exit-136 block, found {len(exit_blocks)}"
+    trap = next(iter(exit_blocks))
+    chain_blocks = 0
+    for name, lines in blocks.items():
+        succ = _clif_brif_successors(lines)
+        if succ is None:
+            continue
+        left, right = succ
+        if trap in succ and left != right:
+            chain_blocks += 1
+            other = right if left == trap else left
+            if other == trap or other not in blocks:
+                return f"{label}: {suffix} malformed chain branch at {name}"
+    if chain_blocks < terms:
+        return f"{label}: {suffix} ordered chain brifs {chain_blocks} < {terms}"
+    return None
+
+
+def suite_waist_checked_range() -> None:
+    extra = ["-I", str(FIX / "waist-checked-range")]
+
+    clif, binary, proc = expect_run(
+        "waist-checked-range/ordered_ops.talma", "waist-range-ordered",
+        rc=0, stdout=b"ordered-range ok\n", extra=extra, count=False,
+    )
+    text = clif.read_text(encoding="utf-8")
+    positive("waist-range-ordered-output")
+    for suffix, terms in (("qProbe2", 2), ("qProbe3", 3), ("qProbe4", 4), ("qStoreTrap", 2)):
+        err = waist_range_ordered_violation(text, suffix, terms, "waist-range-ordered")
+        require(err is None, f"waist-range-ordered: {err}")
+        positive(f"waist-range-ordered-clif-{suffix}")
+    q_iand = ir_bounds_function_block(clif, "qIand")
+    require(" = band " in q_iand and " = bor " not in q_iand
+            and q_iand.count("iconst.i64 136") == 1
+            and q_iand.count("brif ") == 1,
+            "waist-range-no-fire: iand guard shape changed")
+    positive("waist-range-no-fire-iand-clif")
+    q137 = ir_bounds_function_block(clif, "qTrap137")
+    require(" = bor " in q137 and "iconst.i64 137" in q137
+            and "iconst.i64 136" not in q137,
+            "waist-range-no-fire: non-136 trap guard split or changed")
+    positive("waist-range-no-fire-non136-clif")
+    for suffix in ("qCallCond", "qLoadCond", "qStoreCond"):
+        block = ir_bounds_function_block(clif, suffix)
+        require(" = bor " in block and block.count("brif ") == 1,
+                f"waist-range-no-fire: {suffix} impure condition was split")
+    positive("waist-range-no-fire-impure-clif")
+    qband = ir_bounds_function_block(clif, "qBand")
+    require(" = band " in qband and "brif " not in qband,
+            "waist-range-no-fire: value-position iand band changed")
+    positive("waist-range-no-fire-value-band-clif")
+    qor = ir_bounds_function_block(clif, "qValueOr")
+    require(" = bor " in qor and "brif " not in qor,
+            "waist-range-no-fire: value-position ior expression changed")
+    positive("waist-range-no-fire-value-or-clif")
+
+    obj = SCRATCH / "waist-range-ordered.o"
+    asm = run_command([str(ASM), str(clif), str(obj)])
+    require_ok(asm, "waist-range-ordered assemble")
+    disasm = run_command(["objdump", "-d", str(obj)])
+    require_ok(disasm, "waist-range-ordered disassemble")
+    dis_text = disasm.stdout.decode("utf-8", "replace")
+    require("qProbe2" in dis_text and "qProbe4" in dis_text and "j" in dis_text,
+            "waist-range-ordered: disassembly missing split functions or branches")
+    positive("waist-range-ordered-disassembly")
+
+    for relative, label, expected_rc in (
+        ("waist-checked-range/trap_negative.talma", "waist-range-trap-negative", 136),
+        ("waist-checked-range/trap_upper.talma", "waist-range-trap-upper", 136),
+        ("waist-checked-range/trap_three.talma", "waist-range-trap-three", 136),
+        ("waist-checked-range/trap137.talma", "waist-range-trap137", 137),
+        ("waist-checked-range/iand_trap.talma", "waist-range-iand-trap", 136),
+    ):
+        _, trap_bin, _ = expect_run(
+            relative, label, rc=expected_rc, extra=extra, count=False,
+        )
+        positive(label)
+
+    expect_run(
+        "waist-checked-range/iand_no_fire.talma", "waist-range-iand-positive",
+        rc=0, stdout=b"iand-out-of-range ok\n", extra=extra,
+    )
+    expect_run(
+        "waist-checked-range/store_positive.talma", "waist-range-store-positive",
+        rc=0, stdout=b"store-ordered ok\n", extra=extra,
+    )
+    # store_order needs a path argument and returns 136 after the pre-guard store.
+    s_clif, s_bin = compile_fixture(
+        "waist-checked-range/store_order.talma", "waist-range-store-trap", extra=extra,
+    )
+    assert s_bin is not None
+    store_path = SCRATCH / "waist-range-store.bin"
+    if store_path.exists():
+        store_path.unlink()
+    sproc = run_command([str(s_bin), str(store_path)])
+    sdata = store_path.read_bytes() if store_path.is_file() else b""
+    sfirst = int.from_bytes(sdata[:8], "little") if len(sdata) >= 8 else -1
+    require(sproc.returncode == 136 and sfirst == 4660,
+            f"waist-range-store-trap: rc={sproc.returncode} stored={sfirst}")
+    positive("waist-range-store-trap")
+
+    # Fire-on-fault: disable the ordered split; behavior stays correct but the
+    # CLIF ordered-primitive arm rejects the boolean-materialized guard.
+    disable_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(icmpEq (irbIsExit136 th1 fns) 1)",
+         "(icmpEq 0 1)"),
+    ], "waist-range-fault-disable-split")
+    mutant_clif, mutant_bin = compile_fixture(
+        "waist-checked-range/ordered_ops.talma", "waist-range-fault-disable-run",
+        compiler=disable_mutant, extra=extra,
+    )
+    assert mutant_bin is not None
+    mproc = run_command([str(mutant_bin)])
+    err = waist_range_ordered_violation(
+        mutant_clif.read_text(encoding="utf-8"), "qProbe2", 2, "waist-range-fault-disable",
+    )
+    require(mproc.returncode == 0 and mproc.stdout == b"ordered-range ok\n"
+            and err is not None,
+            "waist-range-fault-disable-split: mutant was accepted")
+    fault("waist-range-fault-disable-split")
+    print(f"restored waist-range-fault-disable-split: rejected ({err})")
+
+    # Fire-on-fault: swap trap and continuation on the final chain test; the
+    # mutant compiles, links, runs, and exits 136 on the in-bounds positive.
+    reorder_mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma",
+         "              (let cw2 (cwcBrif cw1 vc bTrap bBody)\n"
+         "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
+         "                  (let cw4 (emitTail cw3 env ctx trap)\n"
+         "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
+         "                      (emitTail cw5 env ctx el)))))",
+         "              (let cw2 (cwcBrif cw1 vc bBody bTrap)\n"
+         "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
+         "                  (let cw4 (emitTail cw3 env ctx trap)\n"
+         "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
+         "                      (emitTail cw5 env ctx el)))))"),
+    ], "waist-range-fault-reorder")
+    _, reorder_bin = compile_fixture(
+        "waist-checked-range/ordered_ops.talma", "waist-range-fault-reorder-run",
+        compiler=reorder_mutant, extra=extra,
+    )
+    assert reorder_bin is not None
+    rproc = run_command([str(reorder_bin)])
+    require(rproc.returncode != 0 or rproc.stdout != b"ordered-range ok\n",
+            "waist-range-fault-reorder: mutant was accepted")
+    fault("waist-range-fault-reorder")
+    print(f"restored waist-range-fault-reorder: rejected (rc={rproc.returncode} stdout={rproc.stdout!r})")
+
+    # Fire-on-fault: treat iand as a split disjunction; the mutant compiles,
+    # links, runs, and traps 136 on the out-of-range iand_no_fire fixture.
+    iand_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIor))",
+         "(ior (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIor))\n"
+         "                     (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIand)))"),
+    ], "waist-range-fault-iand-split")
+    _, iand_bin = compile_fixture(
+        "waist-checked-range/iand_no_fire.talma", "waist-range-fault-iand-run",
+        compiler=iand_mutant, extra=extra,
+    )
+    assert iand_bin is not None
+    iproc = run_command([str(iand_bin)])
+    require(iproc.returncode == 136,
+            f"waist-range-fault-iand-split: mutant was accepted rc={iproc.returncode}")
+    fault("waist-range-fault-iand-split")
+    print(f"restored waist-range-fault-iand-split: rejected (rc={iproc.returncode})")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -6373,6 +6567,7 @@ SUITES = (
     ("ns-lookup-index", suite_ns_lookup_index),
     ("f080", suite_f080),
     ("ir-bounds", suite_ir_bounds),
+    ("waist-checked-range", suite_waist_checked_range),
 )
 
 

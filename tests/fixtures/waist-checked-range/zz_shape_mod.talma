@@ -1,0 +1,63 @@
+(export qProbe2 qProbe3 qProbe4 qStoreTrap qIand qTrap137
+        qCallCond qLoadCond qStoreCond qBand qValueOr)
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+
+(defn qProbe2 ((i i64) (len i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i len))
+      (exit 136)
+      (iadd i 100)))
+
+(defn qProbe3 ((a i64) (b i64) (len i64)) i64
+  (if (ior (icmpLt a 0) (ior (icmpLt b 0) (icmpGe a len)))
+      (exit 136)
+      (iadd a b)))
+
+(defn qProbe4 ((a i64) (b i64) (len i64)) i64
+  (if (ior (ior (icmpLt a 0) (icmpLt b 0))
+           (ior (icmpGe a len) (icmpGe b len)))
+      (exit 136)
+      (iadd a b)))
+
+(defn qStoreTrap ((base ptr) (span i64) (slot i64) (v i64)) i64
+  (let _ (storeI64 4660 base)
+    (if (ior (icmpLt slot 0) (icmpGe slot span))
+        (exit 136)
+        (let _ (storeI64 v (iadd base (imul slot 8))) 0))))
+
+(defn qIand ((i i64) (len i64)) i64
+  (if (iand (icmpGe i 0) (icmpLt i len))
+      (exit 136)
+      7))
+
+(defn qTrap137 ((i i64) (len i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i len))
+      (exit 137)
+      (iadd i 200)))
+
+(defn qEffect ((x i64)) i64
+  (let p (malloc 8)
+    (let _ (storeI64 x p)
+      (let _ (free p) 1))))
+
+(defn qCallCond ((i i64) (x i64)) i64
+  (if (ior (icmpEq (qEffect x) 0) (icmpLt i 0))
+      (exit 136)
+      (iadd i 300)))
+
+(defn qLoadCond ((p ptr) (i i64)) i64
+  (if (ior (icmpEq (loadI64 p) 0) (icmpLt i 0))
+      (exit 136)
+      (iadd i 400)))
+
+(defn qStoreCond ((p ptr) (i i64)) i64
+  (if (ior (icmpEq (storeI64 0 p) 1) (icmpLt i 0))
+      (exit 136)
+      (iadd i 500)))
+
+(defn qBand ((b i64)) i64
+  (let r (iand (icmpGe b 48) (icmpLe b 57)) r))
+
+(defn qValueOr ((a i64) (b i64)) i64
+  (let r (ior (icmpLt a 0) (icmpEq b 0)) r))

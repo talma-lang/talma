@@ -1,0 +1,10 @@
+(use "zz_shape_mod")
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "iand-out-of-range ok\n")
+(defn main ((argc i32) (argv ptr)) i32
+  (let v (qIand 4 4)
+    (let w (qIand -1 4)
+      (if (iand (icmpEq v 7) (icmpEq w 7))
+          (let _ (write 1 (addrOf ok) 21) (exit 0))
+          (exit 1)))))
