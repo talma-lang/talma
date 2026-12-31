@@ -4,7 +4,7 @@
 (extern "malloc"  ((size i64)) ptr)
 (extern "free"    ((p ptr)) ptr)
 
-; Core-IR bounds-check and checked call-graph tier (tier/ir-bounds-inline).
+; Core-IR bounds-check and checked call-graph tier (tier/waist-checked-inline).
 ;
 ; Stage: called after typeCheck and before emitProgram.  The pass runs on the
 ; Term IR between typeCheck and cmp/emit and keeps every function definition
@@ -13,29 +13,36 @@
 ; so the compiler source and raw workloads keep fixed point and raw CLIF.
 ;
 ; Inlining cost model (Term nodes, deterministic):
-;   callee expanded size = body Term nodes + 2 * parameter count
-;   irbCompilerMinExpandedNodes = 64 (minimum expanded checked size to become
-;     a compiler candidate; small accessors at or below 64 stay with the
-;     unchanged assembler 64-instruction inliner)
+;   callee expanded size = irbExpandedSize(body, depth 2)
+;   candidate size = expanded size + 4 * parameter count
 ;   MAX_CALLEE_NODES = 256
-;   MAX_CALLEE_REPLICATION_NODES = 2048 (expanded size * static call sites)
+;   MAX_CALLEE_REPLICATION_NODES = 2048 (candidate size * static call sites)
 ;   MAX_TOTAL_SITES = 256
 ;   MAX_TOTAL_NODES = 8192
 ;   MAX_FUNCTION_NODES = 4096
 ;   MAX_PROGRESS_ROUNDS = 32
-; A callee is eligible only when irbBodyIsChecked is true (a guard TIf or a
-; call to a checked defn, recursion depth 3), it is nonrecursive, takes no
-; closure/captures/self-binding, returns a non-drop-tracked non-noreturn
-; type, has no direct non-noreturn extern call, its expanded checked size is
-; greater than 64 Term nodes, and its body contains only value/CFG/load/store/
-; builtin terms plus calls to externs, pure field accessors, or guarded
-; callees already reduced in an earlier round.  Calls are rewritten only at
-; TCall (not TTailCall), preserving return_call eligibility.  Each argument is
-; evaluated once in left-to-right order through alpha substitution for simple
-; TVar/TLitInt arguments and fresh TLet binders for complex arguments.  A
-; caller whose first emitted parameter tag is not i64/ptr is skipped (F090).
+; There is no minimum expanded-size exclusion: structurally checked call
+; graphs, including small checked accessors such as arrGet, arrPut, bufByte,
+; and bufPutByte, enter candidate consideration under the same structural
+; rules.  A callee is eligible only when irbBodyIsChecked is true (a guard TIf
+; or a call to a checked defn, recursion depth 3), it is nonrecursive, takes
+; no closure/captures/self-binding, returns a non-drop-tracked non-noreturn
+; type, has no direct non-noreturn extern call, its candidate size is at most
+; MAX_CALLEE_NODES, and its body contains only value/CFG/load/store/builtin
+; terms plus calls to externs, pure field accessors, or guarded callees
+; already reduced in an earlier round.
 ;
-; Guard recognition and hoisting/elimination:
+; Calls are rewritten only at TCall (not TTailCall), preserving return_call
+; eligibility.  Each argument is evaluated once in left-to-right order through
+; alpha substitution for simple pure arguments (TVar, TLitInt, or pure
+; arithmetic over simple arguments) and fresh TLet binders for complex
+; arguments.  A caller whose first emitted parameter tag is not i64/ptr is
+; skipped (F090).  A callee whose top-level term is a guard TIf is rewritten
+; only at a direct TLet value in a tail-emitted position, so its guard can be
+; lifted to a terminating tail branch without changing emit; other checked
+; callees are rewritten at ordinary TCall sites.
+;
+; Guard recognition, lifting, hoisting, and elimination:
 ;   * irbIsGuardIf recognizes any TIf with one literal-136 noreturn extern
 ;     trap arm and a condition containing a comparison builtin.  Dominating
 ;     memory access and exact lower/upper index/length bounds are checked in
@@ -50,11 +57,24 @@
 ;     non-invalidating valid-use region (irbCountOccValid).  The binding is
 ;     invalidated by any store, non-accessor call, unknown builtin, or
 ;     shadowing binder, and uses after invalidation are not substituted.
+;   * A guard TIf value is lifted out of a TLet or out of a condition,
+;     argument, tuple, field, or switch selector by wrapping the continuation
+;     in the guard success arm.  Evaluation order is unchanged and the trap
+;     arm stays a literal-136 noreturn exit.  Nested TLet values are
+;     reassociated with a fresh inner binder, and a completed guard propagates
+;     its in-range fact to a following non-invalidating TLet body
+;     (irbFactsAfterTerm); an invalidating subterm clears the fact.
 ;   * A bound on (index, length) from a dominating conjunction or a
 ;     dominating guard success arm proves a later simple range guard with the
 ;     same index and length terms redundant.  No other guard is removed, and
 ;     trap/exit 136, store/load order, and evaluation order of remaining terms
 ;     are unchanged.
+;   * A checked defn rejected by the cost model (candidate size, replication,
+;     or a per-function/global call-site budget) is wrapped in an internal
+;     marker TLet; emit writes a structural ;@noinline directive before its
+;     function and the assembler skips inlining that callee.  Guard-top
+;     value-position call-site shape skips remain the recorded assembler
+;     bounded class.
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
@@ -62,7 +82,6 @@
 (defn irbMaxTotalNodes () i64 8192)
 (defn irbMaxFunctionNodes () i64 4096)
 (defn irbMaxProgressRounds () i64 32)
-(defn irbCompilerMinExpandedNodes () i64 64)
 
 ; State block layout.
 ;   0 fns, 8 defns, 16 data, 24 fresh-id, 32 global-sites, 40 global-nodes,
@@ -83,6 +102,40 @@
 (defn irbStSetAccepted ((st i64) (v i64)) i64 (storeI64 v (iadd st 64)))
 (defn irbStSetCallerOk ((st i64) (v i64)) i64 (storeI64 v (iadd st 80)))
 (defn irbStCallerOk ((st i64)) i64 (loadI64 (iadd st 80)))
+(defn irbStRejected ((st i64)) i64 (loadI64 (iadd st 88)))
+(defn irbStSetRejected ((st i64) (v i64)) i64 (storeI64 v (iadd st 88)))
+
+; Marker record: [np, nl]
+(defn irbRejectName ((st i64) (np i64) (nl i64)) i64
+  (let r (malloc 16)
+    (let _ (storeI64 np r)
+      (let _ (storeI64 nl (iadd r 8))
+        (irbStSetRejected st (listPush (irbStRejected st) r))))))
+
+(defn irbRejectedHasGo ((rej i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let r (listGet rej i)
+        (if (sliceEq np nl (loadI64 r) (loadI64 (iadd r 8)))
+            1
+            (irbRejectedHasGo rej (iadd i 1) n np nl)))))
+
+(defn irbRejectedHas ((rej i64) (np i64) (nl i64)) i64
+  (irbRejectedHasGo rej 0 (listLen rej) np nl))
+
+; Emitted no-inline marker binder name: 0x01 "noinline" (9 bytes).
+(defn irbNoInlineName () i64
+  (let b (malloc 9)
+    (let _ (storeI8 1 b)
+      (let _ (storeI8 110 (iadd b 1))
+        (let _ (storeI8 111 (iadd b 2))
+          (let _ (storeI8 105 (iadd b 3))
+            (let _ (storeI8 110 (iadd b 4))
+              (let _ (storeI8 108 (iadd b 5))
+                (let _ (storeI8 105 (iadd b 6))
+                  (let _ (storeI8 110 (iadd b 7))
+                    (let _ (storeI8 101 (iadd b 8))
+                      b)))))))))))
 
 ; Builtin name constants used for structural interpretation.
 (bytes irbBiIadd   "iadd\0")
@@ -617,6 +670,39 @@
           (irbFactsShadowGo facts np nl)
           facts)))
 
+; Facts established by a term that completes normally.  A guard TIf with one
+; literal-136 noreturn trap arm guarantees its in-range condition on the
+; surviving arm, so a non-invalidating guard value propagates that fact to the
+; following TLet body.  TLet chains are traversed in evaluation order; an
+; invalidating subterm clears earlier facts.
+(defn irbFactsAfterTerm ((t i64) (facts i64) (fns i64) (defns i64)) i64
+  (let tg (tagOf t)
+    (if (icmpEq tg (tagTIf))
+        (let trapTh (irbIsExit136 (tIfTh t) fns)
+          (if (icmpEq trapTh (irbIsExit136 (tIfEl t) fns))
+              facts
+              (let cond (tIfCond t)
+                (if (irbCondAllPure cond fns defns)
+                    (let b (irbGuardBounds cond trapTh)
+                      (if (icmpNe b 0)
+                          (irbFactAdd facts (getField b 0) (getField b 1))
+                          facts))
+                    facts))))
+    (if (icmpEq tg (tagTLet))
+        (let np (tLetNp t)
+          (let nl (tLetNl t)
+            (let v (tLetVal t)
+              (let f1 (if (irbTermInvalidating v fns defns)
+                          0
+                          (irbFactsAfterTerm v facts fns defns))
+                (let f1s (irbFactsShadow f1 np nl)
+                  (let b (tLetBody t)
+                    (if (irbTermInvalidating b fns defns)
+                        0
+                        (irbFactsShadow (irbFactsAfterTerm b f1s fns defns)
+                                        np nl))))))))
+        facts))))
+
 ; --- simple range guard pattern extraction ----------------------------------
 
 (defn irbLitIs ((t i64) (v i64)) i64
@@ -765,12 +851,21 @@
                             (listNew 2))
                         (listNew 2)))))))))
 
+(defn irbSimplePureArgs ((args i64) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (irbSimplePure (loadI64 (iadd args (imul i 8))))
+          (irbSimplePureArgs args n (iadd i 1))
+          0)))
+
 (defn irbSimplePure ((t i64)) i64
   (let tg (tagOf t)
     (if (ior (icmpEq tg (tagTVar)) (icmpEq tg (tagTLitInt)))
         1
         (if (icmpEq tg (tagTBuiltin))
-            (irbIsPureArith (tBuiltinNp t) (tBuiltinNl t))
+            (if (irbIsPureArith (tBuiltinNp t) (tBuiltinNl t))
+                (irbSimplePureArgs (tBuiltinArgs t) (tBuiltinN t) 0)
+                0)
             0))))
 
 (defn irbFilterLensesNoVar ((lst i64) (i i64) (n i64) (np i64) (nl i64)
@@ -1118,18 +1213,199 @@
     (let th0 (tIfTh t)
       (let el0 (tIfEl t)
         (let cond1 (irbOptRewrite cond0 env facts st)
-          (let envAfter (irbOptEnvAfter cond1 env st)
-            (let factsAfter (irbOptFactsAfter cond1 facts st)
-              (let trapTh (irbIsExit136 th0 (irbStFns st))
-                (let trapEl (irbIsExit136 el0 (irbStFns st))
-                  (if (icmpNe trapTh trapEl)
-                      (if (icmpEq trapTh 1)
-                          (irbOptIfGuard t cond0 cond1 th0 el0
-                                         envAfter factsAfter 1 st)
-                          (irbOptIfGuard t cond0 cond1 th0 el0
-                                         envAfter factsAfter 0 st))
-                      (irbOptIfPlain t cond0 cond1 th0 el0
-                                     envAfter factsAfter st)))))))))))
+          (if (icmpEq (irbIsGuardTerm cond1 (irbStFns st)) 1)
+              (irbOptRewrite (irbLiftCondGuard cond1 th0 el0 (irbStFns st))
+                             env facts st)
+              (let envAfter (irbOptEnvAfter cond1 env st)
+                (let factsAfter (irbOptFactsAfter cond1 facts st)
+                  (let trapTh (irbIsExit136 th0 (irbStFns st))
+                    (let trapEl (irbIsExit136 el0 (irbStFns st))
+                      (if (icmpNe trapTh trapEl)
+                          (if (icmpEq trapTh 1)
+                              (irbOptIfGuard t cond0 cond1 th0 el0
+                                             envAfter factsAfter 1 st)
+                              (irbOptIfGuard t cond0 cond1 th0 el0
+                                             envAfter factsAfter 0 st))
+                          (irbOptIfPlain t cond0 cond1 th0 el0
+                                         envAfter factsAfter st))))))))))))
+
+; Lift a guard TIf out of a TLet value so the trap arm stays terminating and
+; the success arm carries the continuation.  Evaluation order is unchanged:
+; the guard condition is evaluated before the value is bound, and the trap arm
+; is a literal-136 noreturn exit with no continuation.
+(defn irbGuardLiftLet ((np i64) (nl i64) (v i64) (b i64) (fns i64)) i64
+  (if (icmpEq (tagOf v) (tagTIf))
+      (if (irbIsGuardIf v fns)
+          (let trapTh (irbIsExit136 (tIfTh v) fns)
+            (if (icmpEq trapTh 1)
+                (tIf (tIfCond v) (tIfTh v) (tLet np nl (tIfEl v) b))
+                (tIf (tIfCond v) (tLet np nl (tIfTh v) b) (tIfEl v))))
+          (tLet np nl v b))
+      (tLet np nl v b)))
+
+(defn irbIsGuardTerm ((t i64) (fns i64)) i64
+  (if (iand (icmpEq (tagOf t) (tagTIf)) (irbIsGuardIf t fns)) 1 0))
+
+(defn irbLastGuardArg ((args i64) (n i64) (i i64) (last i64) (fns i64)) i64
+  (if (icmpGe i n)
+      last
+      (irbLastGuardArg args n (iadd i 1)
+        (if (icmpEq (irbIsGuardTerm (loadI64 (iadd args (imul i 8))) fns) 1)
+            i last)
+        fns)))
+
+(defn irbBindGuardArgs ((args i64) (n i64) (k i64) (i i64) (st i64)
+                        (bindings i64) (buf i64)) i64
+  (if (icmpGe i n)
+      bindings
+      (if (icmpLe i k)
+          (let fname (irbFreshName st)
+            (let rec (malloc 16)
+              (let _ (storeI64 fname rec)
+                (let _ (storeI64 (loadI64 (iadd args (imul i 8))) (iadd rec 8))
+                  (let _ (storeI64 (tVar fname 8) (iadd buf (imul i 8)))
+                    (irbBindGuardArgs args n k (iadd i 1) st
+                      (listPush bindings rec) buf))))))
+          (let _ (storeI64 (loadI64 (iadd args (imul i 8)))
+                           (iadd buf (imul i 8)))
+            (irbBindGuardArgs args n k (iadd i 1) st bindings buf)))))
+
+(defn irbBindLift ((bindings i64) (i i64) (n i64) (body i64) (fns i64)) i64
+  (if (icmpGe i n)
+      body
+      (let rec (listGet bindings i)
+        (irbGuardLiftLet (loadI64 rec) 8 (loadI64 (iadd rec 8))
+          (irbBindLift bindings (iadd i 1) n body fns) fns))))
+
+; Wrap a compound term whose reordered argument list has a guard TIf at some
+; position.  Arguments before the last guard are bound left-to-right to fresh
+; TLet names so evaluation order is unchanged; each guard binding is lifted
+; through the TLet chain by irbBindLift.
+(defn irbGuardWrapCall ((np i64) (nl i64) (args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (if (icmpLt k 0)
+          (tCall np nl args n)
+          (let buf (malloc (imul n 8))
+            (let bs (irbBindGuardArgs args n k 0 st (listNew 4) buf)
+              (irbBindLift bs 0 (listLen bs) (tCall np nl buf n) fns)))))))
+
+(defn irbGuardWrapTailCall ((np i64) (nl i64) (args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (if (icmpLt k 0)
+          (tTailCall np nl args n)
+          (let buf (malloc (imul n 8))
+            (let bs (irbBindGuardArgs args n k 0 st (listNew 4) buf)
+              (irbBindLift bs 0 (listLen bs)
+                (tTailCall np nl buf n) fns)))))))
+
+(defn irbGuardWrapBuiltin ((np i64) (nl i64) (args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (if (icmpLt k 0)
+          (tBuiltin np nl args n)
+          (let buf (malloc (imul n 8))
+            (let bs (irbBindGuardArgs args n k 0 st (listNew 4) buf)
+              (irbBindLift bs 0 (listLen bs)
+                (tBuiltin np nl buf n) fns)))))))
+
+(defn irbGuardWrapTuple ((args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (if (icmpLt k 0)
+          (tTuple args n)
+          (let buf (malloc (imul n 8))
+            (let bs (irbBindGuardArgs args n k 0 st (listNew 4) buf)
+              (irbBindLift bs 0 (listLen bs) (tTuple buf n) fns)))))))
+
+(defn irbGuardWrapCallIndirect ((callee i64) (args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (let cg (irbIsGuardTerm callee fns)
+        (if (iand (icmpLt k 0) (icmpEq cg 0))
+            (tCallIndirect callee args n)
+            (let buf (malloc (imul n 8))
+              (let bs0 (listNew 8)
+                (let cpair (if (icmpEq cg 1)
+                                (let fn (irbFreshName st)
+                                  (let rec (malloc 16)
+                                    (let _ (storeI64 fn rec)
+                                      (let _ (storeI64 callee (iadd rec 8))
+                                        (tuple fn rec (tVar fn 8))))))
+                                (tuple 0 0 callee))
+                  (let bs1 (if (icmpEq cg 1)
+                               (listPush bs0 (getField cpair 1))
+                               bs0)
+                    (let bs (irbBindGuardArgs args n k 0 st bs1 buf)
+                      (irbBindLift bs 0 (listLen bs)
+                        (tCallIndirect (getField cpair 2) buf n) fns)))))))))))
+
+(defn irbGuardWrapTailCallIndirect ((callee i64) (args i64) (n i64) (st i64)) i64
+  (let fns (irbStFns st)
+    (let k (irbLastGuardArg args n 0 -1 fns)
+      (let cg (irbIsGuardTerm callee fns)
+        (if (iand (icmpLt k 0) (icmpEq cg 0))
+            (tTailCallIndirect callee args n)
+            (let buf (malloc (imul n 8))
+              (let bs0 (listNew 8)
+                (let cpair (if (icmpEq cg 1)
+                                (let fn (irbFreshName st)
+                                  (let rec (malloc 16)
+                                    (let _ (storeI64 fn rec)
+                                      (let _ (storeI64 callee (iadd rec 8))
+                                        (tuple fn rec (tVar fn 8))))))
+                                (tuple 0 0 callee))
+                  (let bs1 (if (icmpEq cg 1)
+                               (listPush bs0 (getField cpair 1))
+                               bs0)
+                    (let bs (irbBindGuardArgs args n k 0 st bs1 buf)
+                      (irbBindLift bs 0 (listLen bs)
+                        (tTailCallIndirect (getField cpair 2) buf n) fns)))))))))))
+
+(defn irbLiftCondGuard ((cond i64) (th i64) (el i64) (fns i64)) i64
+  (if (irbIsGuardTerm cond fns)
+      (let trapTh (irbIsExit136 (tIfTh cond) fns)
+        (if (icmpEq trapTh 1)
+            (tIf (tIfCond cond) (tIfTh cond)
+                 (tIf (tIfEl cond) th el))
+            (tIf (tIfCond cond)
+                 (tIf (tIfTh cond) th el)
+                 (tIfEl cond))))
+      (tIf cond th el)))
+
+(defn irbLiftFieldGuard ((tup i64) (idx i64) (fns i64)) i64
+  (if (irbIsGuardTerm tup fns)
+      (let trapTh (irbIsExit136 (tIfTh tup) fns)
+        (if (icmpEq trapTh 1)
+            (tIf (tIfCond tup) (tIfTh tup)
+                 (tGetField (tIfEl tup) idx))
+            (tIf (tIfCond tup)
+                 (tGetField (tIfTh tup) idx)
+                 (tIfEl tup))))
+      (tGetField tup idx)))
+
+(defn irbLiftSwitchGuard ((scr i64) (cases i64) (n i64) (def i64) (fns i64)) i64
+  (if (irbIsGuardTerm scr fns)
+      (let trapTh (irbIsExit136 (tIfTh scr) fns)
+        (if (icmpEq trapTh 1)
+            (tIf (tIfCond scr) (tIfTh scr) (tSwitch (tIfEl scr) cases n def))
+            (tIf (tIfCond scr) (tSwitch (tIfTh scr) cases n def) (tIfEl scr))))
+      (tSwitch scr cases n def)))
+
+; Reassociate a TLet whose value is itself a TLet into a left-to-right chain,
+; alpha-renaming the inner binder so no caller binding is captured.  This
+; exposes a guard at the end of an inlined callee's TLet chain to the caller's
+; TLet lift and preserves evaluation order.
+(defn irbReassocLet ((np i64) (nl i64) (v i64) (b i64) (st i64)) i64
+  (let ynp (tLetNp v)
+    (let ynl (tLetNl v)
+      (let yv (tLetVal v)
+        (let yb (tLetBody v)
+          (let fname (irbFreshName st)
+            (let map (irbMapExtend 0 ynp ynl (tVar fname 8))
+              (tLet fname 8 yv
+                (tLet np nl (irbSubstTerm yb map) b)))))))))
 
 (defn irbOptLet ((t i64) (env i64) (facts i64) (st i64)) i64
   (let np (tLetNp t)
@@ -1138,13 +1414,21 @@
         (let b0 (tLetBody t)
           (let v1 (irbOptRewrite v0 env facts st)
             (let envB0 (irbOptEnvAfter v1 env st)
-              (let factsB0 (irbOptFactsAfter v1 facts st)
-                (let envB (irbEnvShadow envB0 np nl)
-                  (let factsB (irbFactsShadow factsB0 np nl)
-                    (let b1 (irbOptRewrite b0 envB factsB st)
-                      (if (iand (icmpEq v1 v0) (icmpEq b1 b0))
-                          t
-                          (tLet np nl v1 b1)))))))))))))
+              (let facts0 (irbOptFactsAfter v1 facts st)
+                (let factsB0 (if (irbTermInvalidating v1 (irbStFns st) (irbStDefns st))
+                                  facts0
+                                  (irbFactsAfterTerm v1 facts0 (irbStFns st) (irbStDefns st)))
+                  (let envB (irbEnvShadow envB0 np nl)
+                    (let factsB (irbFactsShadow factsB0 np nl)
+                      (let b1 (irbOptRewrite b0 envB factsB st)
+                        (if (iand (icmpEq (tagOf v1) (tagTIf))
+                                  (irbIsGuardIf v1 (irbStFns st)))
+                            (irbGuardLiftLet np nl v1 b1 (irbStFns st))
+                            (if (icmpEq (tagOf v1) (tagTLet))
+                                (irbReassocLet np nl v1 b1 st)
+                                (if (iand (icmpEq v1 v0) (icmpEq b1 b0))
+                                    t
+                                    (tLet np nl v1 b1))))))))))))))))
 
 (defn irbOptSwitch ((t i64) (env i64) (facts i64) (st i64)) i64
   (let scr0 (tSwitchScr t)
@@ -1152,14 +1436,17 @@
     (let n (tSwitchN t)
     (let def0 (tSwitchDef t)
     (let scr1 (irbOptRewrite scr0 env facts st)
-      (let envAfter (irbOptEnvAfter scr1 env st)
-        (let factsAfter (irbOptFactsAfter scr1 facts st)
-          (let (cases1 envU factsU) (irbOptCases cases0 n envAfter factsAfter st)
-            (let def1 (irbOptRewrite def0 envU factsU st)
-              (if (iand (icmpEq scr1 scr0)
-                        (iand (icmpEq cases1 cases0) (icmpEq def1 def0)))
-                  t
-                  (tSwitch scr1 cases1 n def1))))))))))))
+      (if (icmpEq (irbIsGuardTerm scr1 (irbStFns st)) 1)
+          (irbOptRewrite (irbLiftSwitchGuard scr1 cases0 n def0 (irbStFns st))
+                         env facts st)
+          (let envAfter (irbOptEnvAfter scr1 env st)
+            (let factsAfter (irbOptFactsAfter scr1 facts st)
+              (let (cases1 envU factsU) (irbOptCases cases0 n envAfter factsAfter st)
+                (let def1 (irbOptRewrite def0 envU factsU st)
+                  (if (iand (icmpEq scr1 scr0)
+                            (iand (icmpEq cases1 cases0) (icmpEq def1 def0)))
+                      t
+                      (tSwitch scr1 cases1 n def1)))))))))))))
 
 (defn irbOptCallIndirect ((t i64) (env i64) (facts i64) (st i64)) i64
   (let c0 (tCallIndirectCallee t)
@@ -1169,9 +1456,13 @@
       (let env2 (irbOptEnvAfter c1 env st)
         (let facts2 (irbOptFactsAfter c1 facts st)
           (let (args1 envU factsU) (irbOptArgs args0 n env2 facts2 st)
-            (if (iand (icmpEq c1 c0) (icmpEq args1 args0))
-                t
-                (tCallIndirect c1 args1 n))))))))))
+            (let fns (irbStFns st)
+              (if (iand (icmpEq c1 c0)
+                        (iand (icmpEq args1 args0)
+                              (iand (icmpEq (irbIsGuardTerm c1 fns) 0)
+                                    (icmpLt (irbLastGuardArg args1 n 0 -1 fns) 0))))
+                  t
+                  (irbGuardWrapCallIndirect c1 args1 n st)))))))))))
 
 (defn irbOptTailCallIndirect ((t i64) (env i64) (facts i64) (st i64)) i64
   (let c0 (tTailCallIndirectCallee t)
@@ -1181,9 +1472,13 @@
       (let env2 (irbOptEnvAfter c1 env st)
         (let facts2 (irbOptFactsAfter c1 facts st)
           (let (args1 envU factsU) (irbOptArgs args0 n env2 facts2 st)
-            (if (iand (icmpEq c1 c0) (icmpEq args1 args0))
-                t
-                (tTailCallIndirect c1 args1 n))))))))))
+            (let fns (irbStFns st)
+              (if (iand (icmpEq c1 c0)
+                        (iand (icmpEq args1 args0)
+                              (iand (icmpEq (irbIsGuardTerm c1 fns) 0)
+                                    (icmpLt (irbLastGuardArg args1 n 0 -1 fns) 0))))
+                  t
+                  (irbGuardWrapTailCallIndirect c1 args1 n st)))))))))))
 
 (defn irbOptLambda ((t i64) (st i64)) i64
   (let b0 (tLambdaBody t)
@@ -1213,31 +1508,43 @@
     (if (icmpEq tg (tagTCall))
         (let (args1 envU factsU)
               (irbOptArgs (tCallArgs t) (tCallN t) env facts st)
-          (if (icmpEq args1 (tCallArgs t))
-              t
-              (tCall (tCallNp t) (tCallNl t) args1 (tCallN t))))
+          (let fns (irbStFns st)
+            (if (iand (icmpEq args1 (tCallArgs t))
+                      (icmpLt (irbLastGuardArg args1 (tCallN t) 0 -1 fns) 0))
+                t
+                (irbGuardWrapCall (tCallNp t) (tCallNl t) args1 (tCallN t) st))))
     (if (icmpEq tg (tagTTailCall))
         (let (args1 envU factsU)
               (irbOptArgs (tTailCallArgs t) (tTailCallN t) env facts st)
-          (if (icmpEq args1 (tTailCallArgs t))
-              t
-              (tTailCall (tTailCallNp t) (tTailCallNl t) args1 (tTailCallN t))))
+          (let fns (irbStFns st)
+            (if (iand (icmpEq args1 (tTailCallArgs t))
+                      (icmpLt (irbLastGuardArg args1 (tTailCallN t) 0 -1 fns) 0))
+                t
+                (irbGuardWrapTailCall (tTailCallNp t) (tTailCallNl t) args1 (tTailCallN t) st))))
     (if (icmpEq tg (tagTBuiltin))
         (let (args1 envU factsU)
               (irbOptArgs (tBuiltinArgs t) (tBuiltinN t) env facts st)
-          (if (icmpEq args1 (tBuiltinArgs t))
-              t
-              (tBuiltin (tBuiltinNp t) (tBuiltinNl t) args1 (tBuiltinN t))))
+          (let fns (irbStFns st)
+            (if (iand (icmpEq args1 (tBuiltinArgs t))
+                      (icmpLt (irbLastGuardArg args1 (tBuiltinN t) 0 -1 fns) 0))
+                t
+                (irbGuardWrapBuiltin (tBuiltinNp t) (tBuiltinNl t) args1 (tBuiltinN t) st))))
     (if (icmpEq tg (tagTGetField))
         (let tup0 (tGetFieldTup t)
           (let tup1 (irbOptRewrite tup0 env facts st)
-            (if (icmpEq tup1 tup0) t (tGetField tup1 (tGetFieldIdx t)))))
+            (let fns (irbStFns st)
+              (if (iand (icmpEq tup1 tup0)
+                        (icmpEq (irbIsGuardTerm tup1 fns) 0))
+                  t
+                  (irbLiftFieldGuard tup1 (tGetFieldIdx t) fns)))))
     (if (icmpEq tg (tagTTuple))
         (let (els1 envU factsU)
               (irbOptArgs (tTupleEls t) (tTupleN t) env facts st)
-          (if (icmpEq els1 (tTupleEls t))
-              t
-              (tTuple els1 (tTupleN t))))
+          (let fns (irbStFns st)
+            (if (iand (icmpEq els1 (tTupleEls t))
+                      (icmpLt (irbLastGuardArg els1 (tTupleN t) 0 -1 fns) 0))
+                t
+                (irbGuardWrapTuple els1 (tTupleN t) st))))
     (if (icmpEq tg (tagTCallIndirect)) (irbOptCallIndirect t env facts st)
     (if (icmpEq tg (tagTTailCallIndirect)) (irbOptTailCallIndirect t env facts st)
     (if (icmpEq tg (tagTLambda)) (irbOptLambda t st)
@@ -1573,45 +1880,44 @@
                     c))))))))))
 
 (defn irbCollectCandidates ((defns i64) (fns i64) (i i64) (n i64)
-                            (acc i64)) i64
+                            (acc i64) (st i64)) i64
   (if (icmpGe i n)
       acc
       (let de (listGet defns i)
         (let body (defnEntryBody de)
           (if (icmpEq (irbBodyIsChecked body fns defns 3) 0)
-              (irbCollectCandidates defns fns (iadd i 1) n acc)
+              (irbCollectCandidates defns fns (iadd i 1) n acc st)
               (if (ior (icmpNe (defnEntryTakesClosure de) 0)
                        (icmpNe (defnEntrySelfNp de) 0))
-                  (irbCollectCandidates defns fns (iadd i 1) n acc)
+                  (irbCollectCandidates defns fns (iadd i 1) n acc st)
                   (if (icmpNe (listLen (defnEntryCaptures de)) 0)
-                      (irbCollectCandidates defns fns (iadd i 1) n acc)
+                      (irbCollectCandidates defns fns (iadd i 1) n acc st)
                       (if (icmpNe (irbTermHasDirectExternal body fns) 0)
-                          (irbCollectCandidates defns fns (iadd i 1) n acc)
+                          (irbCollectCandidates defns fns (iadd i 1) n acc st)
                           (let np (defnEntryNp de)
                             (let nl (defnEntryNl de)
                               (let fe (fnFind fns np nl)
                                 (if (icmpEq fe 0)
-                                    (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                    (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                     (if (icmpNe (fnEntryIsExtern fe) 0)
-                                        (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                        (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                         (let sig (fnEntrySig fe)
                                           (let ret (fnSigRet sig)
                                             (if (ior (icmpNe (tyIsDropTracked ret) 0)
                                                      (icmpNe (tIsNoreturn ret) 0))
-                                                (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                                (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                                 (if (icmpEq (irbBodyInlinable body fns defns np nl) 0)
-                                                    (irbCollectCandidates defns fns (iadd i 1) n acc)
+                                                    (irbCollectCandidates defns fns (iadd i 1) n acc st)
                                                     (let expanded (irbExpandedSize body fns defns 2)
-                                                      (if (icmpLe expanded (irbCompilerMinExpandedNodes))
-                                                          (irbCollectCandidates defns fns (iadd i 1) n acc)
-                                                          (let params (fnSigParams sig)
-                                                            (let pn (listLen params)
-                                                              (let size (iadd expanded (imul 4 pn))
-                                                                (if (icmpGt size (irbMaxCalleeNodes))
-                                                                    (irbCollectCandidates defns fns (iadd i 1) n acc)
-                                                                    (let c (irbCandNew np nl body params size pn)
-                                                                      (irbCollectCandidates defns fns (iadd i 1) n
-                                                                        (listPush acc c))))))))))))))))))))))))))
+                                                      (let params (fnSigParams sig)
+                                                        (let pn (listLen params)
+                                                          (let size (iadd expanded (imul 4 pn))
+                                                            (if (icmpGt size (irbMaxCalleeNodes))
+                                                                (let _ (irbRejectName st np nl)
+                                                                  (irbCollectCandidates defns fns (iadd i 1) n acc st))
+                                                                (let c (irbCandNew np nl body params size pn)
+                                                                  (irbCollectCandidates defns fns (iadd i 1) n
+                                                                    (listPush acc c) st))))))))))))))))))))))))
 
 (defn irbFindCandGo ((cands i64) (i i64) (n i64) (np i64) (nl i64)) i64
   (if (icmpGe i n)
@@ -1682,7 +1988,7 @@
         (let _ (irbCountCallsTerm (defnEntryBody de) cands)
           (irbCountDefnsCalls defns (iadd i 1) n cands)))))
 
-(defn irbMarkAcceptedGo ((cands i64) (i i64) (n i64) (acc i64)) i64
+(defn irbMarkAcceptedGo ((cands i64) (i i64) (n i64) (acc i64) (st i64)) i64
   (if (icmpGe i n)
       acc
       (let c (listGet cands i)
@@ -1694,8 +2000,11 @@
                           0)
                       0)
               (let _ (storeI64 ok (iadd c 48))
-                (irbMarkAcceptedGo cands (iadd i 1) n
-                  (if (icmpEq ok 1) (listPush acc c) acc)))))))))
+                (let _ (if (iand (icmpEq ok 0) (icmpGt sites 0))
+                           (irbRejectName st (loadI64 c) (loadI64 (iadd c 8)))
+                           0)
+                  (irbMarkAcceptedGo cands (iadd i 1) n
+                    (if (icmpEq ok 1) (listPush acc c) acc) st)))))))))
 
 ; map record: [np, nl, term, next]
 (defn irbMapExtend ((map i64) (np i64) (nl i64) (term i64)) i64
@@ -1873,20 +2182,20 @@
         (irbWrapComplex bindings 0 (listLen bindings) body1)))))
 
 (defn irbInlineArgsGo ((args i64) (n i64) (i i64) (buf i64) (st i64)
-                       (chg i64)) i64
+                       (chg i64) (allow i64)) i64
   (if (icmpGe i n)
       chg
       (let a (loadI64 (iadd args (imul i 8)))
-        (let na (irbInlineTerm a st)
+        (let na (irbInlineTerm a st 0 allow)
           (let _ (storeI64 na (iadd buf (imul i 8)))
             (irbInlineArgsGo args n (iadd i 1) buf st
-              (if (icmpEq na a) chg 1)))))))
+              (if (icmpEq na a) chg 1) allow))))))
 
-(defn irbInlineArgs ((args i64) (n i64) (st i64)) i64
+(defn irbInlineArgs ((args i64) (n i64) (st i64) (allow i64)) i64
   (if (icmpEq n 0)
       args
       (let buf (malloc (imul n 8))
-        (let chg (irbInlineArgsGo args n 0 buf st 0)
+        (let chg (irbInlineArgsGo args n 0 buf st 0 allow)
           (if (icmpEq chg 0) args buf)))))
 
 (defn irbInlineCasesGo ((cases i64) (n i64) (i i64) (buf i64) (st i64)
@@ -1895,7 +2204,7 @@
       chg
       (let c (loadI64 (iadd cases (imul i 8)))
         (let body (caseBody c)
-          (let nb (irbInlineTerm body st)
+          (let nb (irbInlineTerm body st 0 0)
             (let _ (storeI64 (if (icmpEq nb body) c (caseCell (caseTag c) nb))
                              (iadd buf (imul i 8)))
               (irbInlineCasesGo cases n (iadd i 1) buf st
@@ -1908,15 +2217,15 @@
         (let chg (irbInlineCasesGo cases n 0 buf st 0)
           (if (icmpEq chg 0) cases buf)))))
 
-(defn irbInlineTerm ((t i64) (st i64)) i64
+(defn irbInlineTerm ((t i64) (st i64) (tail i64) (direct i64)) i64
   (let tg (tagOf t)
     (if (icmpEq tg (tagTLet))
         (let np (tLetNp t)
           (let nl (tLetNl t)
             (let v0 (tLetVal t)
               (let b0 (tLetBody t)
-                (let v1 (irbInlineTerm v0 st)
-                  (let b1 (irbInlineTerm b0 st)
+                (let v1 (irbInlineTerm v0 st 0 tail)
+                  (let b1 (irbInlineTerm b0 st tail 0)
                     (if (iand (icmpEq v1 v0) (icmpEq b1 b0))
                         t
                         (tLet np nl v1 b1))))))))
@@ -1924,9 +2233,9 @@
         (let c0 (tIfCond t)
           (let th0 (tIfTh t)
             (let el0 (tIfEl t)
-              (let c1 (irbInlineTerm c0 st)
-                (let th1 (irbInlineTerm th0 st)
-                  (let el1 (irbInlineTerm el0 st)
+              (let c1 (irbInlineTerm c0 st 0 0)
+                (let th1 (irbInlineTerm th0 st tail 0)
+                  (let el1 (irbInlineTerm el0 st tail 0)
                     (if (iand (icmpEq c1 c0)
                               (iand (icmpEq th1 th0) (icmpEq el1 el0)))
                         t
@@ -1934,7 +2243,7 @@
     (if (icmpEq tg (tagTCall))
         (let args0 (tCallArgs t)
           (let n (tCallN t)
-            (let args1 (irbInlineArgs args0 n st)
+            (let args1 (irbInlineArgs args0 n st direct)
               (let cands (irbStAccepted st)
                 (let c (irbFindCand cands (tCallNp t) (tCallNl t))
                   (if (icmpEq c 0)
@@ -1946,69 +2255,74 @@
                             (let fnodes (irbStFNodes st)
                               (let gsites (irbStGSites st)
                                 (let gnodes (irbStGNodes st)
-                                  (if (iand (icmpEq (irbStCallerOk st) 1)
-                                            (iand (icmpLe (iadd fnodes added)
-                                                          (irbMaxFunctionNodes))
-                                            (iand (icmpLe (iadd gsites 1)
-                                                          (irbMaxTotalSites))
-                                                  (icmpLe (iadd gnodes added)
-                                                          (irbMaxTotalNodes)))))
-                                      (let _ (irbStSetFNodes st (iadd fnodes added))
-                                        (let _ (irbStSetGSites st (iadd gsites 1))
-                                          (let _ (irbStSetGNodes st (iadd gnodes added))
-                                            (irbInlineBody (loadI64 (iadd c 16))
-                                                           (loadI64 (iadd c 24))
-                                                           args1 n st))))
-                                      (if (icmpEq args1 args0)
-                                          t
-                                          (tCall (tCallNp t) (tCallNl t) args1 n)))))))
-                          (if (icmpEq args1 args0)
-                              t
-                              (tCall (tCallNp t) (tCallNl t) args1 n)))))))))
+                                  (let guardTop (irbIsGuardIf (loadI64 (iadd c 16))
+                                                              (irbStFns st))
+                                    (if (iand (icmpEq (irbStCallerOk st) 1)
+                                              (ior (icmpEq guardTop 0) (icmpEq direct 1)))
+                                        (if (iand (icmpLe (iadd fnodes added) (irbMaxFunctionNodes))
+                                                  (iand (icmpLe (iadd gsites 1) (irbMaxTotalSites))
+                                                        (icmpLe (iadd gnodes added) (irbMaxTotalNodes))))
+                                            (let _ (irbStSetFNodes st (iadd fnodes added))
+                                              (let _ (irbStSetGSites st (iadd gsites 1))
+                                                (let _ (irbStSetGNodes st (iadd gnodes added))
+                                                  (irbInlineBody (loadI64 (iadd c 16))
+                                                                 (loadI64 (iadd c 24))
+                                                                 args1 n st))))
+                                            (let _ (irbRejectName st (tCallNp t) (tCallNl t))
+                                              (if (icmpEq args1 args0)
+                                                  t
+                                                  (tCall (tCallNp t) (tCallNl t) args1 n))))
+                                        (if (icmpEq args1 args0)
+                                            t
+                                            (tCall (tCallNp t) (tCallNl t) args1 n))))))))
+                          (let _ (irbRejectName st (tCallNp t) (tCallNl t))
+                            (if (icmpEq args1 args0)
+                                t
+                                (tCall (tCallNp t) (tCallNl t) args1 n))))))))))
     (if (icmpEq tg (tagTTailCall))
-        (let args1 (irbInlineArgs (tTailCallArgs t) (tTailCallN t) st)
+        (let args1 (irbInlineArgs (tTailCallArgs t) (tTailCallN t) st tail)
           (if (icmpEq args1 (tTailCallArgs t))
               t
               (tTailCall (tTailCallNp t) (tTailCallNl t) args1 (tTailCallN t))))
     (if (icmpEq tg (tagTBuiltin))
-        (let args1 (irbInlineArgs (tBuiltinArgs t) (tBuiltinN t) st)
+        (let args1 (irbInlineArgs (tBuiltinArgs t) (tBuiltinN t) st direct)
           (if (icmpEq args1 (tBuiltinArgs t))
               t
               (tBuiltin (tBuiltinNp t) (tBuiltinNl t) args1 (tBuiltinN t))))
     (if (icmpEq tg (tagTGetField))
         (let tup0 (tGetFieldTup t)
-          (let tup1 (irbInlineTerm tup0 st)
+          (let tup1 (irbInlineTerm tup0 st 0 direct)
             (if (icmpEq tup1 tup0) t (tGetField tup1 (tGetFieldIdx t)))))
     (if (icmpEq tg (tagTTuple))
-        (let els1 (irbInlineArgs (tTupleEls t) (tTupleN t) st)
+        (let els1 (irbInlineArgs (tTupleEls t) (tTupleN t) st direct)
           (if (icmpEq els1 (tTupleEls t)) t (tTuple els1 (tTupleN t))))
     (if (icmpEq tg (tagTSwitch))
-        (let scr1 (irbInlineTerm (tSwitchScr t) st)
+        (let scr1 (irbInlineTerm (tSwitchScr t) st 0 0)
           (let cases1 (irbInlineCases (tSwitchCases t) (tSwitchN t) st)
-            (let def1 (irbInlineTerm (tSwitchDef t) st)
+            (let def1 (irbInlineTerm (tSwitchDef t) st tail 0)
               (if (iand (icmpEq scr1 (tSwitchScr t))
                         (iand (icmpEq cases1 (tSwitchCases t))
                               (icmpEq def1 (tSwitchDef t))))
                   t
                   (tSwitch scr1 cases1 (tSwitchN t) def1)))))
     (if (icmpEq tg (tagTCallIndirect))
-        (let c1 (irbInlineTerm (tCallIndirectCallee t) st)
-          (let args1 (irbInlineArgs (tCallIndirectArgs t) (tCallIndirectN t) st)
+        (let c1 (irbInlineTerm (tCallIndirectCallee t) st 0 direct)
+          (let args1 (irbInlineArgs (tCallIndirectArgs t) (tCallIndirectN t) st direct)
             (if (iand (icmpEq c1 (tCallIndirectCallee t))
                       (icmpEq args1 (tCallIndirectArgs t)))
                 t
                 (tCallIndirect c1 args1 (tCallIndirectN t)))))
     (if (icmpEq tg (tagTTailCallIndirect))
-        (let c1 (irbInlineTerm (tTailCallIndirectCallee t) st)
+        (let c1 (irbInlineTerm (tTailCallIndirectCallee t) st 0 direct)
           (let args1 (irbInlineArgs (tTailCallIndirectArgs t)
-                                    (tTailCallIndirectN t) st)
+                                    (tTailCallIndirectN t) st direct)
             (if (iand (icmpEq c1 (tTailCallIndirectCallee t))
                       (icmpEq args1 (tTailCallIndirectArgs t)))
                 t
                 (tTailCallIndirect c1 args1 (tTailCallIndirectN t)))))
     (if (icmpEq tg (tagTLambda))
         (let b0 (tLambdaBody t)
-          (let b1 (irbInlineTerm b0 st)
+          (let b1 (irbInlineTerm b0 st 1 0)
             (if (icmpEq b1 b0)
                 t
                 (tLambda (tLambdaNp t) (tLambdaNl t)
@@ -2041,7 +2355,7 @@
           (let _ (irbStSetFNodes st (irbTermSize body0))
             (let _ (irbStSetCallerOk st
                       (irbCallerFirstParamOk de (irbStFns st)))
-            (let body1 (irbInlineTerm body0 st)
+            (let body1 (irbInlineTerm body0 st 1 0)
               (let ne (if (icmpEq body1 body0)
                           de
                           (defnEntry (defnEntryNp de) (defnEntryNl de)
@@ -2061,12 +2375,12 @@
     (let _ (irbStSetGNodes st 0)
       (let _ (irbStSetChanged st 0)
         (let cands (irbCollectCandidates defns (irbStFns st) 0
-                      (listLen defns) (listNew 4))
+                      (listLen defns) (listNew 4) st)
           (if (icmpEq (listLen cands) 0)
               (tuple defns 0)
               (let _ (irbCountDefnsCalls defns 0 (listLen defns) cands)
                 (let accepted (irbMarkAcceptedGo cands 0 (listLen cands)
-                                  (listNew 4))
+                                  (listNew 4) st)
                   (if (icmpEq (listLen accepted) 0)
                       (tuple defns 0)
                       (let _ (irbStSetAccepted st accepted)
@@ -2111,6 +2425,23 @@
                   (program fns data defns2)
                   (irbFixpoint defns2 fns data st (iadd round 1)))))))))
 
+(defn irbMarkDefns ((defns i64) (i i64) (n i64) (rej i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let de (listGet defns i)
+        (let np (defnEntryNp de)
+          (let nl (defnEntryNl de)
+            (if (icmpEq (irbRejectedHas rej np nl) 1)
+                (let mn (irbNoInlineName)
+                  (let body (tLet mn 9 (tLitInt 0) (defnEntryBody de))
+                    (irbMarkDefns defns (iadd i 1) n rej
+                      (listPush acc
+                        (defnEntry np nl (defnEntryLine de) (defnEntryCol de)
+                                   body (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de) (defnEntrySelfNl de))))))
+                (irbMarkDefns defns (iadd i 1) n rej (listPush acc de))))))))
+
 (defn irBoundsInline ((prog Program) (vt i64)) i64
   (let fns (programFns prog)
     (let data (programData prog)
@@ -2129,4 +2460,12 @@
                               (let _ (storeI64 0 (iadd st 64))
                                 (let _ (storeI64 0 (iadd st 72))
                                   (let _ (storeI64 0 (iadd st 80))
-                                    (irbFixpoint defns fns data st 0))))))))))))))))))
+                                    (let _ (storeI64 (listNew 8) (iadd st 88))
+                                      (let res (irbFixpoint defns fns data st 0)
+                                        (let rej (irbStRejected st)
+                                          (if (icmpEq (listLen rej) 0)
+                                              res
+                                              (program (programFns res) (programData res)
+                                                (irbMarkDefns (programDefns res) 0
+                                                  (listLen (programDefns res)) rej
+                                                  (listNew 16))))))))))))))))))))))))

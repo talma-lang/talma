@@ -1,0 +1,41 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "small-accessor ok\n")
+(defn probeSlot ((base ptr) (span i64) (idx i64)) i64
+  (if (ior (icmpLt idx 0) (icmpGe idx span))
+      (exit 136)
+      (loadI64 (iadd base (imul idx 8)))))
+(defn patchSlot ((base ptr) (span i64) (idx i64) (v i64)) i64
+  (if (ior (icmpLt idx 0) (icmpGe idx span))
+      (exit 136)
+      (let _ (storeI64 v (iadd base (imul idx 8))) 0)))
+(defn walkSlots ((base ptr) (span i64) (n i64) (i i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let v (probeSlot base span i)
+        (let _ (patchSlot base span i (iadd v 1))
+          (walkSlots base span n (iadd i 1) (iadd acc v))))))
+(defn runSmall ((base ptr)) i64
+  (let _ (storeI64 0 base)
+    (let _ (storeI64 10 (iadd base 8))
+      (let _ (storeI64 20 (iadd base 16))
+        (let _ (storeI64 30 (iadd base 24))
+          (let _ (storeI64 99 (iadd base 32))
+            (let r (walkSlots base 4 4 0 0)
+              (if (iand (icmpEq r 60)
+                        (iand (icmpEq (loadI64 base) 1)
+                          (iand (icmpEq (loadI64 (iadd base 8)) 11)
+                            (iand (icmpEq (loadI64 (iadd base 16)) 21)
+                              (iand (icmpEq (loadI64 (iadd base 24)) 31)
+                                    (icmpEq (loadI64 (iadd base 32)) 99))))))
+                  r
+                  -1))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let base (malloc 40)
+    (let r (runSmall base)
+      (let _ (free base)
+        (if (icmpEq r 60)
+            (let _ (write 1 (addrOf ok) 18) (exit 0))
+            (exit 1))))))

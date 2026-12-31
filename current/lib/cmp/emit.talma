@@ -5714,6 +5714,48 @@
 
 
 
+; Compiler-owned no-inline marker. The checked call-graph pass wraps a
+; rejected checked defn body in a TLet whose binder is 0x01 "noinline"; emit
+; writes a structural ;@noinline directive before the function and strips the
+; wrapper. Unmarked programs emit unchanged CLIF.
+(bytes clDirNoinlineSp ";@noinline \0")
+
+(defn emitNoInlineName ((np i64) (nl i64)) i64
+  (if (icmpEq nl 9)
+      (if (icmpEq (loadI8 np) 1)
+        (if (icmpEq (loadI8 (iadd np 1)) 110)
+          (if (icmpEq (loadI8 (iadd np 2)) 111)
+            (if (icmpEq (loadI8 (iadd np 3)) 105)
+              (if (icmpEq (loadI8 (iadd np 4)) 110)
+                (if (icmpEq (loadI8 (iadd np 5)) 108)
+                  (if (icmpEq (loadI8 (iadd np 6)) 105)
+                    (if (icmpEq (loadI8 (iadd np 7)) 110)
+                      (if (icmpEq (loadI8 (iadd np 8)) 101) 1 0)
+                      0)
+                    0)
+                  0)
+                0)
+              0)
+            0)
+          0)
+        0)
+      0))
+
+(defn emitHasNoInline ((body i64)) i64
+  (if (icmpEq (tagOf body) (tagTLet))
+      (emitNoInlineName (tLetNp body) (tLetNl body))
+      0))
+
+(defn emitStripNoInline ((body i64)) i64
+  (if (icmpEq (emitHasNoInline body) 1)
+      (tLetBody body)
+      body))
+
+(defn emitNoInlineDirective ((cw i64) (np i64) (nl i64)) i64
+  (let cw1 (cwCstr cw (addrOf clDirNoinlineSp))
+    (let cw2 (cwBytes cw1 np nl)
+      (cwByte cw2 10))))
+
 ; Emit one function's full text. Returns a new cw.
 ;
 ; T13 (P2): when defnE has takesClosure=1, synthesize a leading
@@ -5725,7 +5767,9 @@
 (defn emitFunction ((cw i64) (defnE i64) (unit i64) (vt i64)) i64
   (let np (defnEntryNp defnE)
     (let nl (defnEntryNl defnE)
-    (let body (defnEntryBody defnE)
+    (let rawBody (defnEntryBody defnE)
+    (let noinline (emitHasNoInline rawBody)
+    (let body (emitStripNoInline rawBody)
     (let captures (defnEntryCaptures defnE)
     (let takesClosure (defnEntryTakesClosure defnE)
     (let selfNp (defnEntrySelfNp defnE)
@@ -5734,6 +5778,7 @@
     (let sig (fnEntrySig entry)
     (let conv (fnSigConv sig)
     (let cw0 (cwReset cw conv)
+    (let cwStart (if (icmpEq noinline 1) (emitNoInlineDirective cw0 np nl) cw0)
     (let userParams (fnSigParams sig)
     ; T13 (P2): emitParams = userParams with __closure: Ptr
     ; prepended when takesClosure=1. allocParamVids /
@@ -5744,7 +5789,7 @@
                          (prependClosureParam userParams)
                          userParams)
     (let m (listLen emitParams)
-    (let (pBind bufs)        (allocParamVids cw0 emitParams m)
+    (let (pBind bufs)        (allocParamVids cwStart emitParams m)
     (let (cw1 envFull)       pBind
     (let (rawBuf widBuf)   bufs
     ; T13 (P2): closureVid is v0 when takesClosure=1 (raw vid
@@ -5917,7 +5962,7 @@
                                                  (emitTail cwL4 envL ctxL body))))))))))))
                  (emitTail cwe env ctx body)))
     ; -- closing brace --
-      (cwCstr cwf (addrOf clCloseBrace))))))))))))))))))))))))))))))))))))))))))))))))
+      (cwCstr cwf (addrOf clCloseBrace)))))))))))))))))))))))))))))))))))))))))))))))))))
 
 
 

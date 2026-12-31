@@ -993,6 +993,33 @@ check_inline_cap_across_rounds() {
   return 0
 }
 
+check_inline_noinline_positive() {
+  local clif="$ROOT/assembler/tests/inline_noinline.clif"
+  inline_stats_check noinline "$clif" \
+    'eligible_callees=0 inlined_call_sites=0 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=0 rounds=0' \
+    || return 1
+  local d="$TMP/inline-noinline"
+  inline_symbols_and_relocs noinline "$clif" "$d/obj.o" || return 1
+  inline_relocation_present noinline "$d/obj.o" addone || return 1
+  cc -o "$d/prog" "$d/obj.o" >"$d/link.out" 2>"$d/link.err" \
+    || { bad "inline noinline object link failed: $(head -1 "$d/link.err")"; return 1; }
+  inline_runtime_check "$d/prog" exit 0 "" \
+    || { bad "inline noinline run mismatch"; return 1; }
+  return 0
+}
+
+check_inline_noinline_fault() {
+  local src="$ROOT/assembler/tests/inline_noinline.clif"
+  local d="$TMP/inline-noinline-fault"
+  rm -rf "$d"
+  mkdir -p "$d"
+  sed '/^;@noinline addone$/d' "$src" > "$d/no_marker.clif"
+  inline_stats_check noinline_fault "$d/no_marker.clif" \
+    'eligible_callees=1 inlined_call_sites=1 preserved_export_roots=2 dce_removed_functions=0 dce_removed_data=0 cost_rejected_callees=0 cap_rejected_sites=0 inlined_instructions=5 rounds=1' \
+    || return 1
+  return 0
+}
+
 check_table_fault() {
   if [ -z "$HOST_ID" ]; then
     printf '    skip table-swap fire-on-fault arm: unsupported host %s %s\n' "$HOST_S" "$HOST_M"
@@ -1059,6 +1086,8 @@ run_check "(30) inline fixpoint rejected callee stays rejected" check_inline_cos
 run_check "(31) inline fixpoint cross-round site cap" check_inline_cap_across_rounds
 run_check "(32) inline fire-on-fault callee body tail call" check_inline_fault body_tail_call zero
 run_check "(33) inline fire-on-fault return-call-targeted recursive" check_inline_fault return_target_recursive zero
+run_check "(34) inline compiler noinline marker positive arm" check_inline_noinline_positive
+run_check "(35) inline compiler noinline marker fire-on-fault" check_inline_noinline_fault
 
 if [ "$FAILED" -ne 0 ]; then
   echo "assembler checks failed: $FAILED step(s)" >&2

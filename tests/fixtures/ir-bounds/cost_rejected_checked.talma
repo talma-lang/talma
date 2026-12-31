@@ -1,0 +1,19 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "cost-rejected ok\n")
+(defn aliasSlot ((base ptr) (span i64) (idx i64)) i64
+  (if (ior (icmpLt idx 0) (icmpGe idx span))
+      (exit 136)
+      (let a0 idx (let a1 a0 (let a2 a1 (let a3 a2 (let a4 a3 (let a5 a4 (let a6 a5 (let a7 a6 (let a8 a7 (let a9 a8 (let a10 a9 (let a11 a10 (let a12 a11 (let a13 a12 (let a14 a13 (let a15 a14 (let a16 a15 (let a17 a16 (let a18 a17 (let a19 a18 (let a20 a19 (let a21 a20 (let a22 a21 (let a23 a22 (let a24 a23 (let a25 a24 (let a26 a25 (let a27 a26 (let a28 a27 (let a29 a28 (let a30 a29 (let a31 a30 (let a32 a31 (let a33 a32 (let a34 a33 (let a35 a34 (let a36 a35 (let a37 a36 (let a38 a37 (let a39 a38 (let a40 a39 (let a41 a40 (let a42 a41 (let a43 a42 (let a44 a43 (let a45 a44 (let a46 a45 (let a47 a46 (let a48 a47 (let a49 a48 (loadI64 (iadd base (imul a49 8)))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(defn runRejected ((base ptr)) i64
+  (let v0 (aliasSlot base 4 0) (iadd v0 (let v1 (aliasSlot base 4 0) (iadd v1 (let v2 (aliasSlot base 4 0) (iadd v2 (let v3 (aliasSlot base 4 0) (iadd v3 (let v4 (aliasSlot base 4 0) (iadd v4 (let v5 (aliasSlot base 4 0) (iadd v5 (let v6 (aliasSlot base 4 0) (iadd v6 (let v7 (aliasSlot base 4 0) (iadd v7 (let v8 (aliasSlot base 4 0) (iadd v8 (let v9 (aliasSlot base 4 0) (iadd v9 (let v10 (aliasSlot base 4 0) (iadd v10 (let v11 (aliasSlot base 4 0) (iadd v11 (let v12 (aliasSlot base 4 0) (iadd v12 (let v13 (aliasSlot base 4 0) (iadd v13 (let v14 (aliasSlot base 4 0) (iadd v14 (let v15 (aliasSlot base 4 0) (iadd v15 (let v16 (aliasSlot base 4 0) (iadd v16 (let v17 (aliasSlot base 4 0) (iadd v17 (let v18 (aliasSlot base 4 0) (iadd v18 (let v19 (aliasSlot base 4 0) (iadd v19 0)))))))))))))))))))))))))))))))))))))))))
+(defn main ((argc i32) (argv ptr)) i32
+  (let base (malloc 32)
+    (let _ (storeI64 7 base)
+      (let r (runRejected base)
+        (let _ (free base)
+          (if (icmpEq r 140)
+              (let _ (write 1 (addrOf ok) 17) (exit 0))
+              (exit 1)))))))

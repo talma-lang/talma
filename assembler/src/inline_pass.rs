@@ -329,6 +329,7 @@ pub fn inline_calls(
     mut functions: Vec<Function>,
     extern_count: usize,
     extern_noreturn: &[bool],
+    noinline: &[bool],
 ) -> Result<(Vec<Function>, Stats), String> {
     let input_functions = functions.len();
     let mut eligible_seen = vec![false; input_functions];
@@ -351,7 +352,8 @@ pub fn inline_calls(
             let sites = analysis.call_counts[index];
             let structurally_eligible =
                 info.structurally_eligible && !analysis.address_targets.contains(&index);
-            if !structurally_eligible || sites == 0 {
+            let compiler_noinline = noinline.get(index).copied().unwrap_or(false);
+            if !structurally_eligible || sites == 0 || compiler_noinline {
                 continue;
             }
             let instructions = info.instruction_count;
