@@ -6520,6 +6520,36 @@ def waist_range_ordered_violation(text: str, suffix: str, terms: int, label: str
     return None
 
 
+def nested_guard_class_violation(text: str, suffix: str, terms: int, label: str) -> str | None:
+    candidates = [
+        body for name, body in clif_function_blocks(text).items()
+        if name.split("$$")[-1] == suffix
+    ]
+    if len(candidates) != 1:
+        return f"{label}: expected one {suffix} function, found {len(candidates)}"
+    body = candidates[0]
+    if body.count(" = bor ") != terms - 1:
+        return f"{label}: {suffix} bor count {body.count(' = bor ')} != {terms - 1}"
+    if body.count(" = band ") != 0:
+        return f"{label}: {suffix} has band"
+    if body.count(" = icmp ") != terms:
+        return f"{label}: {suffix} icmp count {body.count(' = icmp ')} != {terms}"
+    if body.count("brif ") != 1:
+        return f"{label}: {suffix} brif count {body.count('brif ')} != 1"
+    if body.count("iconst.i64 136") != 1:
+        return f"{label}: {suffix} trap136 count {body.count('iconst.i64 136')} != 1"
+    blocks = _clif_block_graph(body)
+    fnmap = _clif_fn_map(body)
+    exit_blocks = {
+        name for name, lines in blocks.items()
+        if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
+        and re.search(r"iconst\.i64\s+136\b", "\n".join(lines)) is not None
+    }
+    if len(exit_blocks) != 1:
+        return f"{label}: {suffix} expected one exit-136 block, found {len(exit_blocks)}"
+    return None
+
+
 def suite_waist_checked_range() -> None:
     extra = ["-I", str(FIX / "waist-checked-range")]
 
@@ -6602,6 +6632,79 @@ def suite_waist_checked_range() -> None:
     require(sproc.returncode == 136 and sfirst == 4660,
             f"waist-range-store-trap: rc={sproc.returncode} stored={sfirst}")
     positive("waist-range-store-trap")
+
+    # Bounded activation class: a literal-136 disjunction guard nested under a
+    # TLet or deeper term has no top-level guard TIf, so the post-fixpoint
+    # lowering does not activate and the combined bor guard remains.
+    nclif, nbin = compile_fixture(
+        "waist-checked-range/nested_only.talma", "waist-range-nested-class",
+        extra=extra,
+    )
+    assert nbin is not None
+    nproc = run_command([str(nbin)])
+    ntext = nclif.read_text(encoding="utf-8")
+    require(nproc.returncode == 0 and nproc.stdout == b"",
+            f"waist-range-nested-class: in-range run rc={nproc.returncode} stdout={nproc.stdout!r}")
+    for suffix, terms in (("nestedProbe", 2), ("nestedDeep", 3)):
+        err = nested_guard_class_violation(ntext, suffix, terms, "waist-range-nested-class")
+        require(err is None, f"waist-range-nested-class: {err}")
+    positive("waist-range-nested-class-positive")
+
+    ntn_clif, ntn_bin = compile_fixture(
+        "waist-checked-range/nested_only_trap_negative.talma",
+        "waist-range-nested-class-neg", extra=extra,
+    )
+    assert ntn_bin is not None
+    ntn_proc = run_command([str(ntn_bin)])
+    err = nested_guard_class_violation(
+        ntn_clif.read_text(encoding="utf-8"), "nestedProbe", 2, "waist-range-nested-class-neg",
+    )
+    require(ntn_proc.returncode == 136 and err is None,
+            f"waist-range-nested-class-neg: rc={ntn_proc.returncode} err={err}")
+    positive("waist-range-nested-class-negative-trap")
+
+    ntu_clif, ntu_bin = compile_fixture(
+        "waist-checked-range/nested_only_trap_upper.talma",
+        "waist-range-nested-class-upper", extra=extra,
+    )
+    assert ntu_bin is not None
+    ntu_proc = run_command([str(ntu_bin)])
+    err = nested_guard_class_violation(
+        ntu_clif.read_text(encoding="utf-8"), "nestedDeep", 3, "waist-range-nested-class-upper",
+    )
+    require(ntu_proc.returncode == 136 and err is None,
+            f"waist-range-nested-class-upper: rc={ntu_proc.returncode} err={err}")
+    positive("waist-range-nested-class-upper-trap")
+
+    # Fire-on-fault structural arms reject a CLIF that removes the combined
+    # guard, changes the trap code, or changes the recorded class shape.
+    bor_line = re.search(r"(?m)^\s*v\d+ = bor v\d+, v\d+\n", ntext)
+    require(bor_line is not None, "waist-range-nested-class: missing bor line")
+    mutated_guard = ntext[:bor_line.start()] + ntext[bor_line.end():]
+    err = nested_guard_class_violation(
+        mutated_guard, "nestedProbe", 2, "waist-range-nested-class-remove-guard",
+    )
+    require(err is not None, "waist-range-nested-class-remove-guard: mutant was accepted")
+    fault("waist-range-nested-class-remove-guard")
+    print(f"restored waist-range-nested-class-remove-guard: rejected ({err})")
+
+    trap136 = re.search(r"iconst\.i64 136", ntext)
+    require(trap136 is not None, "waist-range-nested-class: missing trap 136")
+    mutated_trap = ntext[:trap136.start()] + "iconst.i64 137" + ntext[trap136.end():]
+    err = nested_guard_class_violation(
+        mutated_trap, "nestedProbe", 2, "waist-range-nested-class-trap-code",
+    )
+    require(err is not None, "waist-range-nested-class-trap-code: mutant was accepted")
+    fault("waist-range-nested-class-trap-code")
+    print(f"restored waist-range-nested-class-trap-code: rejected ({err})")
+
+    mutated_shape = ntext[:bor_line.start()] + bor_line.group(0).replace(" = bor ", " = band ", 1) + ntext[bor_line.end():]
+    err = nested_guard_class_violation(
+        mutated_shape, "nestedProbe", 2, "waist-range-nested-class-shape",
+    )
+    require(err is not None, "waist-range-nested-class-shape: mutant was accepted")
+    fault("waist-range-nested-class-shape")
+    print(f"restored waist-range-nested-class-shape: rejected ({err})")
 
     # Fire-on-fault: disable the ordered split; behavior stays correct but the
     # CLIF ordered-primitive arm rejects the boolean-materialized guard.

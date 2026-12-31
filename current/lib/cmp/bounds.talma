@@ -75,13 +75,26 @@
 ;     function and the assembler skips inlining that callee.  Guard-top
 ;     value-position call-site shape skips remain the recorded assembler
 ;     bounded class.
-;   * After the fixpoint rounds, a guard TIf whose trap-in-then arm is a
-;     literal-136 noreturn extern exit and whose condition is an ior tree of
-;     two or more pure nontrapping comparison builtins is lowered in place to
-;     an ordered chain of primitive comparison trap branches.  The same trap
-;     term pointer is reused across the chain so emit can share one trap
-;     block; body, evaluation order, and non-136/iand/non-pure guards are
-;     unchanged.  No function, module, or path name is consulted.
+;   * Bounded activation class for ordered trap-chain lowering: after the
+;     fixpoint rounds, lowering activates only when some definition body is
+;     itself a literal-136 guard TIf (irbAnyTopGuard).  A guard TIf whose
+;     trap-in-then arm is a literal-136 noreturn extern exit and whose
+;     condition is an ior tree of two or more pure nontrapping comparison
+;     builtins is then lowered in place to an ordered chain of primitive
+;     comparison trap branches, reusing one trap term pointer so emit shares
+;     one trap block; body, evaluation order, and non-136/iand/non-pure guards
+;     are unchanged and no function, module, or path name is consulted.  A
+;     literal-136 disjunction guard nested under a TLet or other term in a
+;     program with no top-level guard TIf is not lowered and keeps the
+;     combined bor guard with behavior and trap semantics unchanged.
+;     Destination: the typed waist core-IR pass owns guard lowering without
+;     per-program activation walks.  Revisit trigger: a named consumer needing
+;     nested guard lowering, or a structural activation mechanism whose
+;     seven-row engine delta fits the +0.10% allowance.  Measured tradeoff:
+;     general nested activation candidates converged at fixed point (best
+;     seed 2,297,207 bytes e6f42186...) but all seven engine rows failed the
+;     exact +0.10% allowance (best controlled-input +7,086,782 Ir / +0.1733%,
+;     minimum row +0.1284%).
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
