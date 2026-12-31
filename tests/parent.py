@@ -1409,7 +1409,7 @@ def check_static_bytes_fixtures(
     *,
     parent_asm: Path = ASM,
     child_asm: Path = ASM,
-) -> None:
+) -> int:
     fixture_root = ROOT / "tests" / "fixtures" / "tw3"
 
     def compile_pair(relative: str, tag: str, *, link: bool = True):

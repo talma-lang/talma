@@ -43,7 +43,7 @@ cp -p /tmp/talma-attr-preflight-H0EHXN/bin/<row> /tmp/talma-attr-preflight-H0EHX
 callgrind_annotate --threshold=100 --inclusive=no /tmp/talma-attr-preflight-H0EHXN/cg/<row>-<run>.cg
 ```
 
-Args: `literal_search 16000000`, `dir_walk 1024 files`, `json_filter 100000`, `expr_interp 500000`, `sort_map 200000`. Outputs matched native stdout and each other byte-for-byte; run 1 and run 2 totals and self rows were equal on all twelve rows. Output parity hashes are recorded in the table below.
+Args: `json_filter 100000`, `expr_interp 500000`, `sort_map 200000`. `literal_search` and `dir_walk` were not part of this six-row attribution refresh. Outputs matched native stdout and each other byte-for-byte; run 1 and run 2 totals and self rows were equal on all twelve rows. Output parity hashes are recorded in the table below.
 
 ### Totals and output parity
 
