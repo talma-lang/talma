@@ -129,6 +129,25 @@ Checked accessors trap under the recorded conditions; missing keys and
 membership use `Option` or `Result`; raw pointers and `extern` declarations are
 confined to the FFI boundary.
 
+### Borrow-mutator convention
+
+`collections/lib/std/array.talma` and `collections/lib/std/buffer.talma` expose
+handle-returning alias mutators (`arrSet` at
+`collections/lib/std/array.talma:45`; `bufSetByte` at
+`collections/lib/std/buffer.talma:60`) and `i64`-status borrow mutators
+(`arrPut` at `collections/lib/std/array.talma:51`; `bufPutByte` at
+`collections/lib/std/buffer.talma:68`). The borrow mutators trap `exit 136` on an
+invalid index or value. Callers that do not need the handle call the borrow
+mutator directly. The compiler's general return-alias borrow/ownership rule
+(`current/lib/cmp/borrow.talma:1195`, `current/lib/cmp/rc.talma:211`) keeps
+non-escaping handles balanced and drops the source handle at scope exit; the
+waist destination is the typed core-IR ownership/borrow analysis pass between
+elaboration and RC/drop insertion, consumed by `cmp/rc` before `cmp/emit`. The
+identity-drop binding idiom `(let name (if (icmpEq 1 1) h h) body)` is retired
+from live collections stdlib and safe workloads. Falsifier: a live collections
+stdlib or safe-workload site that needs the identity-drop binding or a local
+`putB`/`putA` wrapper, or a leak or double free in the ownership tests.
+
 ## Benchmark and measurement boundary
 
 The workload and compiler benchmark runners are in `benchmarks/`. The root

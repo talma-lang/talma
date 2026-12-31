@@ -11,12 +11,6 @@
 (bytes outbuf "................................................................................................................................................................................................................................................................")
 (bytes fragAll ",\0{\"id\":\0,\"score\":\0,\"tag\":\"t\\\"\0\\u0030\"\0,\"nest\":{\"x\":\0,\"y\":\0}}\0,\"tag\":\"\0[\0")
 
-(defn putB ((b Buffer) (i i64) (v i64)) i64
-  (bufPutByte b i v))
-
-(defn putA ((a Array) (i i64) (v i64)) i64
-  (arrPut a i v))
-
 (defn copyOut ((b Buffer) (out ptr) (cap i64)) i64
   (match (bufToBytes b out cap)
     ((Ok i64 Error v) v)
@@ -30,18 +24,18 @@
 (defn parseDec ((b Buffer) (n i64) (i i64) (acc i64)) i64
   (if (icmpGe i n)
       (let f (bufFree b)
-        (let old (if (icmpEq 1 1) b b) acc))
+        acc)
       (let d (isub (bufByte b i) 48)
         (if (ior (icmpLt d 0) (icmpGt d 9))
             (let f (bufFree b)
-              (let old (if (icmpEq 1 1) b b) -1))
+              -1)
             (parseDec b n (iadd i 1) (iadd (imul acc 10) d))))))
 
 (defn putDigits ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 10)
-      (let _ (putB b (isub pos 1) (iadd 48 n))
-        (let old (if (icmpEq 1 1) b b) 0))
-      (let _ (putB b (isub pos 1) (iadd 48 (irem n 10)))
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 n))
+        0)
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem n 10)))
         (putDigits b (isub pos 1) (idiv n 10)))))
 
 (defn countDigits ((n i64) (c i64)) i64
@@ -50,53 +44,43 @@
 (defn putNumAt ((b Buffer) (pos i64) (n i64)) i64
   (let len (countDigits n 1)
     (let _ (putDigits b (iadd pos len) n)
-      (let old (if (icmpEq 1 1) b b)
-        (iadd pos len)))))
+      (iadd pos len))))
 
 (defn appFragGo ((j Buffer) (f Buffer) (pos i64) (off i64) (n i64)) i64
   (if (icmpLt n 1)
-      (let oldJ (if (icmpEq 1 1) j j)
-        (let oldF (if (icmpEq 1 1) f f)
-          pos))
+      pos
       (let _ (bufSetRangeFrom j pos f off n)
-        (let oldJ (if (icmpEq 1 1) j j)
-          (let oldF (if (icmpEq 1 1) f f)
-            (iadd pos n))))))
+        (iadd pos n))))
 
 (defn fmtNum ((b Buffer) (pos i64) (n i64)) i64
   (if (icmpLt n 0)
-      (let _ (putB b pos 45)
+      (let _ (bufPutByte b pos 45)
         (let m (isub 0 n)
           (let len (countDigits m 1)
             (let _ (putDigits b (iadd (iadd pos 1) len) m)
-              (let old (if (icmpEq 1 1) b b)
-                (iadd (iadd pos 1) len))))))
+              (iadd (iadd pos 1) len)))))
       (let len (countDigits n 1)
         (let _ (putDigits b (iadd pos len) n)
-          (let old (if (icmpEq 1 1) b b)
-            (iadd pos len))))))
+          (iadd pos len)))))
 
 (defn emitOut ((count i64) (acc i64)) i32
   (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
     (let p1 (fmtNum outb 0 count)
-      (let _ (putB outb p1 32)
+      (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
           (let p2 (fmtNum outb pa acc)
-            (let _ (putB outb p2 10)
+            (let _ (bufPutByte outb p2 10)
               (let flen (iadd p2 1)
                 (let v (copyOut outb (addrOf outbuf) 128)
                   (let w (writeAll 1 (addrOf outbuf) flen)
                     (let f (bufFree outb)
-                      (let old (if (icmpEq 1 1) outb outb)
-                        (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1)))))))))))))
+                      (if (iand (icmpGe v flen) (iand (icmpEq w 0) (icmpEq f 0))) 0 1))))))))))))
 
 (defn genGo ((j Buffer) (f Buffer) (m i64) (i i64) (pos i64)) i64
   (if (icmpGe i m)
-      (let oldJ (if (icmpEq 1 1) j j)
-        (let oldF (if (icmpEq 1 1) f f)
-          pos))
+      pos
       (let pos0 (if (icmpGt i 0)
-                    (let _ (putB j pos 44) (iadd pos 1))
+                    (let _ (bufPutByte j pos 44) (iadd pos 1))
                     pos)
         (let p1 (appFragGo j f pos0 2 6)
           (let p2 (putNumAt j p1 i)
@@ -161,89 +145,85 @@
 (defn jRec ((p Buffer) (f Buffer) (st Array) (i i64) (limit i64)) i64
   (let i0 (jExpect p f i 2 6 limit)
     (if (icmpLt i0 0)
-        (let oldS (if (icmpEq 1 1) st st) -1)
+        -1
         (let pk1 (jNumGo p i0 0 0)
           (if (icmpLt pk1 0)
-              (let oldS (if (icmpEq 1 1) st st) -1)
+              -1
               (let id (ishr pk1 32)
                 (let i1 (iand pk1 4294967295)
                   (let i2 (jExpect p f i1 9 9 limit)
                     (if (icmpLt i2 0)
-                        (let oldS (if (icmpEq 1 1) st st) -1)
+                        -1
                         (let pk2 (jNumGo p i2 0 0)
                           (if (icmpLt pk2 0)
-                              (let oldS (if (icmpEq 1 1) st st) -1)
+                              -1
                               (let score (ishr pk2 32)
                                 (let i3 (iand pk2 4294967295)
                                   (let i4 (jExpect p f i3 62 8 limit)
                                     (if (icmpLt i4 0)
-                                        (let oldS (if (icmpEq 1 1) st st) -1)
+                                        -1
                                         (let pk3 (jStrGo p i4 0)
                                           (if (icmpLt pk3 0)
-                                              (let oldS (if (icmpEq 1 1) st st) -1)
+                                              -1
                                               (let taglen (ishr pk3 32)
                                                 (let i5 (iand pk3 4294967295)
                                                   (let i6 (jExpect p f i5 39 13 limit)
                                                     (if (icmpLt i6 0)
-                                                        (let oldS (if (icmpEq 1 1) st st) -1)
+                                                        -1
                                                         (let pk4 (jNumGo p i6 0 0)
                                                           (if (icmpLt pk4 0)
-                                                              (let oldS (if (icmpEq 1 1) st st) -1)
+                                                              -1
                                                               (let x (ishr pk4 32)
                                                                 (let i7 (iand pk4 4294967295)
                                                                   (let i8 (jExpect p f i7 53 5 limit)
                                                                     (if (icmpLt i8 0)
-                                                                        (let oldS (if (icmpEq 1 1) st st) -1)
+                                                                        -1
                                                                         (let pk5 (jNumGo p i8 0 0)
                                                                           (if (icmpLt pk5 0)
-                                                                              (let oldS (if (icmpEq 1 1) st st) -1)
+                                                                              -1
                                                                               (let y (ishr pk5 32)
                                                                                 (let i9 (iand pk5 4294967295)
                                                                                   (let i10 (jExpect p f i9 59 2 limit)
                                                                                     (if (icmpLt i10 0)
-                                                                                        (let oldS (if (icmpEq 1 1) st st) -1)
+                                                                                        -1
                                                                                         (let _ (if (icmpEq (irem score 11) 3)
                                                                                                     (let c (arrGet st 0)
                                                                                                       (let a (arrGet st 1)
                                                                                                         (let sum (iadd (iadd (iadd id score) (iadd x y)) taglen)
-                                                                                                          (let _ (putA st 0 (iadd c 1))
-                                                                                                            (putA st 1 (iand (iadd (imul a 31) sum) 65535))))))
+                                                                                                          (let _ (arrPut st 0 (iadd c 1))
+                                                                                                            (arrPut st 1 (iand (iadd (imul a 31) sum) 65535))))))
                                                                                                     0)
-                                                                                          (let oldS (if (icmpEq 1 1) st st)
-                                                                                            i10)))))))))))))))))))))))))))))))))))
+                                                                                          i10))))))))))))))))))))))))))))))))))
 
 (defn jArrayGo ((p Buffer) (f Buffer) (st Array) (i i64) (count i64) (n i64) (limit i64)) i64
   (let e (jRec p f st i limit)
     (if (icmpLt e 0)
-        (let oldS (if (icmpEq 1 1) st st) -1)
+        -1
         (if (icmpGe (iadd count 1) n)
             (if (icmpEq (bufByte p e) 93)
-                (let oldS (if (icmpEq 1 1) st st) (iadd e 1))
-                (let oldS (if (icmpEq 1 1) st st) -1))
+                (iadd e 1)
+                -1)
             (if (icmpEq (bufByte p e) 44)
                 (jArrayGo p f st (iadd e 1) (iadd count 1) n limit)
-                (let oldS (if (icmpEq 1 1) st st) -1))))))
+                -1)))))
 
 (defn runAll ((j Buffer) (f Buffer) (m i64)) i32
-  (let _ (putB j 0 91)
+  (let _ (bufPutByte j 0 91)
     (let genLen (genGo j f m 0 1)
-      (let _ (putB j genLen 93)
+      (let _ (bufPutByte j genLen 93)
         (let glen (iadd genLen 1)
           (let st (mkArray 2 2 (mkArrayData (arrNew 2)))
-            (let _ (putA st 0 0)
-              (let _ (putA st 1 0)
+            (let _ (arrPut st 0 0)
+              (let _ (arrPut st 1 0)
                 (let p1 (jExpect j f 0 71 1 glen)
                   (let end1 (if (icmpLt p1 0) -1 (jArrayGo j f st p1 0 m glen))
                     (let r (if (icmpEq end1 glen)
                                 (emitOut (arrGet st 0) (arrGet st 1))
                                 1)
                       (let fj (arrFree st)
-                        (let oldS (if (icmpEq 1 1) st st)
-                          (let fb (bufFree j)
-                            (let oldJ (if (icmpEq 1 1) j j)
-                              (let ff (bufFree f)
-                                (let oldF (if (icmpEq 1 1) f f)
-                                  (if (iand (icmpEq r 0) (iand (icmpEq fj 0) (iand (icmpEq fb 0) (icmpEq ff 0)))) 0 1))))))))))))))))))
+                        (let fb (bufFree j)
+                          (let ff (bufFree f)
+                            (if (iand (icmpEq r 0) (iand (icmpEq fj 0) (iand (icmpEq fb 0) (icmpEq ff 0)))) 0 1)))))))))))))))
 
 (defn main ((argc i32) (argv ptr)) i32
   (let m (parseSize argc argv)

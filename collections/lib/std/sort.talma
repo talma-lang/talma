@@ -3,14 +3,12 @@
 
 (defn sortSetSlot ((a Array) (i i64) (v i64)) i64
   (let a2 (arrSet a i v)
-    (let aa (if (icmpEq 1 1) a a)
-      (let a3 (if (icmpEq 1 1) a2 a2)
-        0))))
+    0))
 
 (defn sortI64Sift ((a Array) (end i64) (root i64)) i64
   (let child (iadd (imul root 2) 1)
     (if (icmpGe child end)
-        (let aa (if (icmpEq 1 1) a a) 0)
+        0
         (let c2 (iadd child 1)
           (let best
             (if (icmpLt c2 end)
@@ -24,17 +22,17 @@
                     (let _ (sortSetSlot a root vb)
                       (let _ (sortSetSlot a best vr)
                         (sortI64Sift a end best)))
-                    (let aa (if (icmpEq 1 1) a a) 0)))))))))
+                    0))))))))
 
 (defn sortI64Build ((a Array) (len i64) (i i64)) i64
   (if (icmpLt i 0)
-      (let aa (if (icmpEq 1 1) a a) 0)
+      0
       (let _ (sortI64Sift a len i)
         (sortI64Build a len (isub i 1)))))
 
 (defn sortI64Extract ((a Array) (end i64)) i64
   (if (icmpLe end 0)
-      (let aa (if (icmpEq 1 1) a a) 0)
+      0
       (let rv (arrGet a 0)
         (let ev (arrGet a end)
           (let _ (sortSetSlot a 0 ev)
@@ -45,9 +43,7 @@
 (defn sortBySift ((a Array) (cmp (FnType (i64 i64) i64)) (end i64) (root i64)) i64
   (let child (iadd (imul root 2) 1)
     (if (icmpGe child end)
-        (let aa (if (icmpEq 1 1) a a)
-          (let cc (if (icmpEq 1 1) cmp cmp)
-            0))
+        0
         (let c2 (iadd child 1)
           (let best
             (if (icmpLt c2 end)
@@ -63,23 +59,17 @@
                       (let _ (sortSetSlot a root vb)
                         (let _ (sortSetSlot a best vr)
                           (sortBySift a cmp end best)))
-                      (let aa (if (icmpEq 1 1) a a)
-                        (let cc (if (icmpEq 1 1) cmp cmp)
-                          0)))))))))))
+                      0)))))))))
 
 (defn sortByBuild ((a Array) (cmp (FnType (i64 i64) i64)) (len i64) (i i64)) i64
   (if (icmpLt i 0)
-      (let aa (if (icmpEq 1 1) a a)
-        (let cc (if (icmpEq 1 1) cmp cmp)
-          0))
+      0
       (let _ (sortBySift a cmp len i)
         (sortByBuild a cmp len (isub i 1)))))
 
 (defn sortByExtract ((a Array) (cmp (FnType (i64 i64) i64)) (end i64)) i64
   (if (icmpLe end 0)
-      (let aa (if (icmpEq 1 1) a a)
-        (let cc (if (icmpEq 1 1) cmp cmp)
-          0))
+      0
       (let rv (arrGet a 0)
         (let ev (arrGet a end)
           (let _ (sortSetSlot a 0 ev)
@@ -100,9 +90,9 @@
 (defn sortBy ((a Array) (cmp (FnType (i64 i64) i64))) Array
   (let len (arrLen a)
     (if (icmpLe len 1)
-        (let cc (if (icmpEq 1 1) cmp cmp) a)
+        a
         (if (icmpGt len 1152921504606846975)
-            (let cc (if (icmpEq 1 1) cmp cmp) a)
+            a
             (let _ (sortByBuild a cmp len (isub (idiv len 2) 1))
               (let _ (sortByExtract a cmp (isub len 1))
-                (let cc (if (icmpEq 1 1) cmp cmp) a)))))))
+                a))))))
