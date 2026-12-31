@@ -2656,6 +2656,334 @@
       (program fns (programData prog)
         (irbSplitDefns defns fns defns 0 (listLen defns) (listNew 16))))))
 
+; --- checked-range and bulk-operation lowering (waist-bulk-slice) ----------
+;
+; Stage: applied after irbLowerTrapChains in the typed core-IR pass above
+; cmp/emit, inside the existing top-level-guard activation branch.  Every
+; function definition and symbol is kept.  The pass recognizes checked range
+; operations structurally (no function, module, or path name):
+;   * checked copy: a literal-136 overlap guard whose condition is an iand of
+;     a base-identity icmpEq and a pure overlap expression, followed by a
+;     zero-length branch and a bulk memcpy call on the same range.  The base
+;     identity is hoisted so the different-base path skips overlap arithmetic
+;     while the equal-base path keeps the trap, zero-length branch, and memcpy
+;     order; the tail is shared so both paths keep one zero-length check before
+;     memcpy.
+;   * checked compare: a tail value-position equality over a bulk memcmp call
+;     with literal 1/0 arms is lowered to the direct comparison result; the
+;     zero-length branch before memcmp and the range guards stay unchanged.
+;   * checked scan: a guarded range with a zero-length branch before memchr is
+;     recognized by the same contract and kept in guard-before-bulk order; no
+;     guard is removed or reordered.
+; The activation is the existing irbAnyTopGuard branch so compiler source and
+; raw workloads keep byte-identical CLIF and fixed point.
+(bytes wbsBiMemcpy "memcpy\0")
+(bytes wbsBiMemcmp "memcmp\0")
+(bytes wbsBiMemchr "memchr\0")
+
+(defn wbsIsExternCallName ((t i64) (fns i64) (name i64)) i64
+  (if (icmpEq (tagOf t) (tagTCall))
+      (let fe (fnFind fns (tCallNp t) (tCallNl t))
+        (if (icmpEq fe 0)
+            0
+            (if (icmpEq (fnEntryIsExtern fe) 1)
+                (sliceEqCstr (tCallNp t) (tCallNl t) name)
+                0)))
+      (if (icmpEq (tagOf t) (tagTTailCall))
+          (let fe (fnFind fns (tTailCallNp t) (tTailCallNl t))
+            (if (icmpEq fe 0)
+                0
+                (if (icmpEq (fnEntryIsExtern fe) 1)
+                    (sliceEqCstr (tTailCallNp t) (tTailCallNl t) name)
+                    0)))
+          0)))
+
+(defn wbsHasCallArgs ((args i64) (n i64) (i i64) (fns i64) (name i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (wbsHasCall (loadI64 (iadd args (imul i 8))) fns name)
+          1
+          (wbsHasCallArgs args n (iadd i 1) fns name))))
+
+(defn wbsHasCallCases ((cases i64) (n i64) (i i64) (fns i64) (name i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (wbsHasCall (caseBody c) fns name)
+            1
+            (wbsHasCallCases cases n (iadd i 1) fns name)))))
+
+(defn wbsHasCall ((t i64) (fns i64) (name i64)) i64
+  (match t
+    ((TLitInt _) 0)
+    ((TVar _ _) 0)
+    ((TAddrOf _ _) 0)
+    ((TFnRef _ _) 0)
+    ((TLet _ _ v b)
+      (if (wbsHasCall v fns name) 1 (wbsHasCall b fns name)))
+    ((TIf c th el)
+      (if (wbsHasCall c fns name)
+          1
+          (if (wbsHasCall th fns name) 1 (wbsHasCall el fns name))))
+    ((TCall _ _ args n)
+      (if (wbsIsExternCallName t fns name)
+          1
+          (wbsHasCallArgs args n 0 fns name)))
+    ((TTailCall _ _ args n)
+      (if (wbsIsExternCallName t fns name)
+          1
+          (wbsHasCallArgs args n 0 fns name)))
+    ((TSwitch scr cases n def)
+      (if (wbsHasCall scr fns name)
+          1
+          (if (wbsHasCallCases cases n 0 fns name)
+              1
+              (wbsHasCall def fns name))))
+    ((TTuple els n) (wbsHasCallArgs els n 0 fns name))
+    ((TGetField tup _) (wbsHasCall tup fns name))
+    ((TBuiltin _ _ args n) (wbsHasCallArgs args n 0 fns name))
+    ((TCallIndirect callee args n)
+      (if (wbsHasCall callee fns name)
+          1
+          (wbsHasCallArgs args n 0 fns name)))
+    ((TTailCallIndirect callee args n)
+      (if (wbsHasCall callee fns name)
+          1
+          (wbsHasCallArgs args n 0 fns name)))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (wbsHasCall body fns name))
+    (_ 0)))
+
+(defn wbsIsIand2 ((t i64)) i64
+  (if (icmpEq (tagOf t) (tagTBuiltin))
+      (if (iand (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIand))
+                (icmpEq (tBuiltinN t) 2))
+          1
+          0)
+      0))
+
+(defn wbsIsPureIcmpEq ((t i64) (fns i64) (defns i64)) i64
+  (if (icmpEq (tagOf t) (tagTBuiltin))
+      (if (iand (sliceEqCstr (tBuiltinNp t) (tBuiltinNl t) (addrOf irbBiIcmpEq))
+                (icmpEq (tBuiltinN t) 2))
+          (irbCondAllPureArgs (tBuiltinArgs t) (tBuiltinN t) 0 fns defns)
+          0)
+      0))
+
+(defn wbsBaseIandSplit ((cond i64) (fns i64) (defns i64)) i64
+  (if (icmpEq (wbsIsIand2 cond) 1)
+      (let args (tBuiltinArgs cond)
+        (let a0 (loadI64 args)
+          (let a1 (loadI64 (iadd args 8))
+            (if (icmpEq (wbsIsPureIcmpEq a0 fns defns) 1)
+                (if (icmpEq (irbCondAllPure a1 fns defns) 1)
+                    (tuple a0 a1)
+                    0)
+                (if (icmpEq (wbsIsPureIcmpEq a1 fns defns) 1)
+                    (if (icmpEq (irbCondAllPure a0 fns defns) 1)
+                        (tuple a1 a0)
+                        0)
+                    0)))))
+      0))
+
+(defn wbsCondIsZeroEq ((cond i64)) i64
+  (if (icmpEq (tagOf cond) (tagTBuiltin))
+      (if (iand (sliceEqCstr (tBuiltinNp cond) (tBuiltinNl cond)
+                             (addrOf irbBiIcmpEq))
+                (icmpEq (tBuiltinN cond) 2))
+          (let args (tBuiltinArgs cond)
+            (let a0 (loadI64 args)
+              (let a1 (loadI64 (iadd args 8))
+                (if (ior (iand (icmpEq (tagOf a0) (tagTLitInt))
+                               (icmpEq (tLitIntValue a0) 0))
+                         (iand (icmpEq (tagOf a1) (tagTLitInt))
+                               (icmpEq (tLitIntValue a1) 0)))
+                    1
+                    0))))
+          0)
+      0))
+
+(defn wbsCopyTailOk ((el i64) (fns i64)) i64
+  (if (icmpEq (tagOf el) (tagTIf))
+      (if (icmpEq (wbsCondIsZeroEq (tIfCond el)) 1)
+          (if (icmpEq (wbsHasCall el fns (addrOf wbsBiMemcpy)) 1)
+              (if (icmpEq (irbIsExit136 (tIfTh el) fns) 0)
+                  (if (icmpEq (irbIsExit136 (tIfEl el) fns) 0) 1 0)
+                  0)
+              0)
+          0)
+      0))
+
+(defn wbsCondMemcmpEqZero ((cond i64) (fns i64)) i64
+  (if (icmpEq (tagOf cond) (tagTBuiltin))
+      (if (iand (sliceEqCstr (tBuiltinNp cond) (tBuiltinNl cond)
+                             (addrOf irbBiIcmpEq))
+                (icmpEq (tBuiltinN cond) 2))
+          (let args (tBuiltinArgs cond)
+            (let a0 (loadI64 args)
+              (let a1 (loadI64 (iadd args 8))
+                (if (iand (icmpEq (wbsIsExternCallName a0 fns
+                                                    (addrOf wbsBiMemcmp)) 1)
+                          (iand (icmpEq (tagOf a1) (tagTLitInt))
+                                (icmpEq (tLitIntValue a1) 0)))
+                    1
+                    (if (iand (icmpEq (tagOf a0) (tagTLitInt))
+                              (iand (icmpEq (tLitIntValue a0) 0)
+                                    (icmpEq (wbsIsExternCallName
+                                              a1 fns (addrOf wbsBiMemcmp)) 1)))
+                        1
+                        0)))))
+          0)
+      0))
+
+(defn wbsLowerCompare ((base i64) (c i64) (th i64) (el i64) (fns i64)) i64
+  (if (icmpEq (wbsCondMemcmpEqZero c fns) 1)
+      (if (iand (icmpEq (tagOf th) (tagTLitInt))
+                (icmpEq (tLitIntValue th) 1))
+          (if (iand (icmpEq (tagOf el) (tagTLitInt))
+                    (icmpEq (tLitIntValue el) 0))
+              c
+              base)
+          base)
+      base))
+
+(defn wbsLowerIf ((base i64) (c i64) (th i64) (el i64)
+                  (fns i64) (defns i64)) i64
+  (if (icmpEq (irbIsExit136 th fns) 1)
+      (let split (wbsBaseIandSplit c fns defns)
+        (if (icmpNe split 0)
+            (if (icmpEq (wbsCopyTailOk el fns) 1)
+                (let baseEq (getField split 0)
+                  (let overlap (getField split 1)
+                    (tIf baseEq (tIf overlap th el) el)))
+                (wbsLowerCompare base c th el fns))
+            (wbsLowerCompare base c th el fns)))
+      (wbsLowerCompare base c th el fns)))
+
+(defn wbsRewriteArgsGo ((args i64) (n i64) (i i64) (buf i64)
+                        (fns i64) (defns i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (wbsRewriteTerm a fns defns)
+          (let _ (storeI64 na (iadd buf (imul i 8)))
+            (wbsRewriteArgsGo args n (iadd i 1) buf fns defns
+              (if (icmpEq na a) chg 1)))))))
+
+(defn wbsRewriteArgs ((args i64) (n i64) (fns i64) (defns i64)) i64
+  (if (icmpEq n 0)
+      args
+      (let buf (malloc (imul n 8))
+        (let chg (wbsRewriteArgsGo args n 0 buf fns defns 0)
+          (if (icmpEq chg 0) args buf)))))
+
+(defn wbsRewriteCasesGo ((cases i64) (n i64) (i i64) (buf i64)
+                         (fns i64) (defns i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (wbsRewriteTerm body fns defns)
+            (let _ (storeI64 (if (icmpEq nb body)
+                                 c
+                                 (caseCell (caseTag c) nb))
+                             (iadd buf (imul i 8)))
+              (wbsRewriteCasesGo cases n (iadd i 1) buf fns defns
+                (if (icmpEq nb body) chg 1))))))))
+
+(defn wbsRewriteCases ((cases i64) (n i64) (fns i64) (defns i64)) i64
+  (if (icmpEq n 0)
+      cases
+      (let buf (malloc (imul n 8))
+        (let chg (wbsRewriteCasesGo cases n 0 buf fns defns 0)
+          (if (icmpEq chg 0) cases buf)))))
+
+(defn wbsRewriteTerm ((t i64) (fns i64) (defns i64)) i64
+  (match t
+    ((TLitInt _) t)
+    ((TVar _ _) t)
+    ((TAddrOf _ _) t)
+    ((TFnRef _ _) t)
+    ((TLet np nl v b)
+      (let v1 (wbsRewriteTerm v fns defns)
+        (let b1 (wbsRewriteTerm b fns defns)
+          (if (iand (icmpEq v1 v) (icmpEq b1 b))
+              t
+              (tLet np nl v1 b1)))))
+    ((TIf c th el)
+      (let c1 (wbsRewriteTerm c fns defns)
+        (let th1 (wbsRewriteTerm th fns defns)
+          (let el1 (wbsRewriteTerm el fns defns)
+            (let base (if (iand (icmpEq c1 c)
+                                (iand (icmpEq th1 th) (icmpEq el1 el)))
+                           t
+                           (tIf c1 th1 el1))
+              (wbsLowerIf base c1 th1 el1 fns defns))))))
+    ((TCall np nl args n)
+      (let args1 (wbsRewriteArgs args n fns defns)
+        (if (icmpEq args1 args) t (tCall np nl args1 n))))
+    ((TTailCall np nl args n)
+      (let args1 (wbsRewriteArgs args n fns defns)
+        (if (icmpEq args1 args) t (tTailCall np nl args1 n))))
+    ((TSwitch scr cases n def)
+      (let scr1 (wbsRewriteTerm scr fns defns)
+        (let cases1 (wbsRewriteCases cases n fns defns)
+          (let def1 (wbsRewriteTerm def fns defns)
+            (if (iand (icmpEq scr1 scr)
+                      (iand (icmpEq cases1 cases) (icmpEq def1 def)))
+                t
+                (tSwitch scr1 cases1 n def1))))))
+    ((TTuple els n)
+      (let els1 (wbsRewriteArgs els n fns defns)
+        (if (icmpEq els1 els) t (tTuple els1 n))))
+    ((TGetField tup idx)
+      (let tup1 (wbsRewriteTerm tup fns defns)
+        (if (icmpEq tup1 tup) t (tGetField tup1 idx))))
+    ((TBuiltin np nl args n)
+      (let args1 (wbsRewriteArgs args n fns defns)
+        (if (icmpEq args1 args) t (tBuiltin np nl args1 n))))
+    ((TCallIndirect callee args n)
+      (let c1 (wbsRewriteTerm callee fns defns)
+        (let args1 (wbsRewriteArgs args n fns defns)
+          (if (iand (icmpEq c1 callee) (icmpEq args1 args))
+              t
+              (tCallIndirect c1 args1 n)))))
+    ((TTailCallIndirect callee args n)
+      (let c1 (wbsRewriteTerm callee fns defns)
+        (let args1 (wbsRewriteArgs args n fns defns)
+          (if (iand (icmpEq c1 callee) (icmpEq args1 args))
+              t
+              (tTailCallIndirect c1 args1 n)))))
+    ((TLambda np nl line col params ret body captures selfNp selfNl)
+      (let b1 (wbsRewriteTerm body fns defns)
+        (if (icmpEq b1 body)
+            t
+            (tLambda np nl line col params ret b1 captures selfNp selfNl))))
+    (_ t)))
+
+(defn wbsRewriteDefns ((defns i64) (fns i64) (i i64) (n i64) (acc i64)) i64
+  (if (icmpGe i n)
+      acc
+      (let de (listGet defns i)
+        (let body0 (defnEntryBody de)
+          (let body1 (wbsRewriteTerm body0 fns defns)
+            (let ne (if (icmpEq body1 body0)
+                        de
+                        (defnEntry (defnEntryNp de) (defnEntryNl de)
+                                   (defnEntryLine de) (defnEntryCol de)
+                                   body1 (defnEntryCaptures de)
+                                   (defnEntryTakesClosure de)
+                                   (defnEntrySelfNp de)
+                                   (defnEntrySelfNl de)))
+              (wbsRewriteDefns defns fns (iadd i 1) n
+                (listPush acc ne))))))))
+
+(defn wbsBulkSlice ((prog Program)) i64
+  (let fns (programFns prog)
+    (let data (programData prog)
+      (let defns (programDefns prog)
+        (program fns data
+          (wbsRewriteDefns defns fns 0 (listLen defns) (listNew 16)))))))
+
 (defn irBoundsInline ((prog Program) (vt i64)) i64
   (let fns (programFns prog)
     (let data (programData prog)
@@ -2683,4 +3011,4 @@
                                                           (irbMarkDefns (programDefns res) 0
                                                             (listLen (programDefns res)) rej
                                                             (listNew 16))))
-                                            (irbLowerTrapChains res1))))))))))))))))))))))
+                                            (wbsBulkSlice (irbLowerTrapChains res1)))))))))))))))))))))))

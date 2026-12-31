@@ -1,0 +1,92 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memcmp" ((a ptr) (b ptr) (n i64)) i32)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
+(extern "mmap" ((addr ptr) (len i64) (prot i32) (flags i32) (fd i32) (off i64)) ptr)
+(extern "mprotect" ((addr ptr) (len i64) (prot i32)) i32)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(defn freeOk ((p ptr)) i64
+  (let _ (free p) 0))
+
+(data Span (MkSpan (len i64) (data ptr)))
+(bytes pattern "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef")
+(bytes ok "guard-page ok\n")
+
+(defn copyChecked ((dst Span) (dpos i64) (src Span) (spos i64) (n i64)) i64
+  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt dpos (mkSpanLen dst)) (icmpGt spos (mkSpanLen src)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkSpanLen dst) dpos))
+                   (icmpGt n (isub (mkSpanLen src) spos)))
+              (exit 136)
+              (if (iand (icmpEq (mkSpanData dst) (mkSpanData src))
+                        (iand (icmpLt dpos (iadd spos n))
+                              (icmpLt spos (iadd dpos n))))
+                  (exit 136)
+                  (if (icmpEq n 0)
+                      0
+                      (let _ (memcpy (iadd (mkSpanData dst) dpos)
+                                     (iadd (mkSpanData src) spos) n)
+                        0)))))))
+
+(defn compareChecked ((a Span) (apos i64) (b Span) (bpos i64) (n i64)) i64
+  (if (ior (icmpLt apos 0) (ior (icmpLt bpos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt apos (mkSpanLen a)) (icmpGt bpos (mkSpanLen b)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkSpanLen a) apos))
+                   (icmpGt n (isub (mkSpanLen b) bpos)))
+              (exit 136)
+              (if (icmpEq n 0)
+                  1
+                  (if (icmpEq (memcmp (iadd (mkSpanData a) apos)
+                                      (iadd (mkSpanData b) bpos) n) 0)
+                      1
+                      0))))))
+
+(defn scanChecked ((s Span) (off i64) (n i64) (byte i64)) i64
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (exit 136)
+      (let len (mkSpanLen s)
+        (if (icmpGt off len)
+            (exit 136)
+            (let rem (isub len off)
+              (if (icmpGt n rem)
+                  (exit 136)
+                  (if (ior (icmpLt byte 0) (icmpGt byte 255))
+                      (exit 136)
+                      (if (icmpEq n 0)
+                          -1
+                          (let data (mkSpanData s)
+                            (let p (memchr (iadd data off) byte n)
+                              (if (icmpEq p 0)
+                                  -1
+                                  (isub p data))))))))))))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 2)))
+
+(defn main () i32
+  (let base (mmap 0 12288 3 34 -1 0)
+    (let _ (mprotect (iadd base 8192) 4096 0)
+      (let src (malloc 32)
+        (let _ (memcpy src (addrOf pattern) 32)
+          (let d (iadd base 8160)
+            (let _ (storeI64 4660 (iadd d -8))
+              (let ds (mkSpan 32 d)
+                (let ss (mkSpan 32 src)
+                  (let _ (mustEq (copyChecked ds 0 ss 0 32) 0)
+                    (let _ (mustEq (compareChecked ds 0 ss 0 32) 1)
+                      (let _ (mustEq (scanChecked ds 0 32 65) 0)
+                        (let _ (mustEq (scanChecked ds 0 32 122) -1)
+                          (let _ (mustEq (copyChecked ds 32 ss 0 0) 0)
+                            (let _ (mustEq (compareChecked ds 32 ss 0 0) 1)
+                              (let _ (mustEq (scanChecked ds 32 0 65) -1)
+                                (let _ (mustEq (loadI64 (iadd d -8)) 4660)
+                                  (let _ (mustEq (iand (loadI8 d) 255) 65)
+                                    (let _ (freeOk src)
+                                      (let _ (write 1 (addrOf ok) 14)
+                                        (exit 0)))))))))))))))))))))

@@ -174,21 +174,27 @@ def require_tw3_shape_temp_clif_transition(parent_data: bytes, child_data: bytes
 
     p_chain, p_next = guard_chain(parent_blocks, parent_entry, p_trap)
     c_chain, c_next = guard_chain(child_blocks, child_entry, c_trap)
-    if len(p_chain) != 1:
-        raise BehaviorError(f"{label}: parent talmaStrCopy expected one combined guard block, found {len(p_chain)}")
+    if len(p_chain) not in (1, 2):
+        raise BehaviorError(f"{label}: parent talmaStrCopy expected one combined or two ordered guard branches, found {len(p_chain)}")
     if len(c_chain) != 2:
         raise BehaviorError(f"{label}: child talmaStrCopy expected two ordered primitive guard branches, found {len(c_chain)}")
     if p_next != c_next:
         raise BehaviorError(f"{label}: talmaStrCopy guard continuation block changed")
-    p_guard_lines = [line for line in parent_blocks[p_chain[0]] if _clif_brif_branches([line]) is None]
+    p_guard_lines = []
+    for block_name in p_chain:
+        p_guard_lines.extend(
+            line for line in parent_blocks[block_name] if _clif_brif_branches([line]) is None
+        )
     c_guard_lines = []
     for block_name in c_chain:
         c_guard_lines.extend(
             line for line in child_blocks[block_name] if _clif_brif_branches([line]) is None
         )
     p_bor = [line for line in p_guard_lines if _is_bor_guard_line(line)]
-    if len(p_bor) != 1:
-        raise BehaviorError(f"{label}: parent talmaStrCopy guard does not contain one boolean bor")
+    if len(p_chain) == 1 and len(p_bor) != 1:
+        raise BehaviorError(f"{label}: parent talmaStrCopy combined guard lacks one boolean bor")
+    if len(p_chain) == 2 and p_bor:
+        raise BehaviorError(f"{label}: parent talmaStrCopy ordered guard retained a combined bor guard")
     if any((_is_bor_guard_line(line) or " = bor " in line) for line in c_guard_lines):
         raise BehaviorError(f"{label}: child talmaStrCopy retained a combined bor guard")
     p_ops = [line for line in p_guard_lines if not _is_bor_guard_line(line)]

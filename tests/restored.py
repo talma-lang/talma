@@ -1873,9 +1873,9 @@ def bulk_path_guard_counts(text: str, suffix: str, bulk_symbol: str) -> list[int
         if any(target.endswith(f"$${bulk_symbol}") or target == bulk_symbol
                for target in _clif_call_targets(lines, fnmap))
     ]
-    require(len(bulk_blocks) == 1,
-            f"{suffix}: expected one {bulk_symbol} call block, found {len(bulk_blocks)}")
-    bulk = bulk_blocks[0]
+    require(bool(bulk_blocks),
+            f"{suffix}: expected at least one {bulk_symbol} call block, found {len(bulk_blocks)}")
+    bulk_set = set(bulk_blocks)
     exit_blocks = {
         name for name, lines in blocks.items()
         if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
@@ -1894,7 +1894,7 @@ def bulk_path_guard_counts(text: str, suffix: str, bulk_symbol: str) -> list[int
     paths: list[list[str]] = []
 
     def walk(name: str, path: list[str], seen: set[str]) -> None:
-        if name == bulk:
+        if name in bulk_set:
             paths.append(path + [name])
             return
         if name in seen:
@@ -1907,10 +1907,12 @@ def bulk_path_guard_counts(text: str, suffix: str, bulk_symbol: str) -> list[int
     entry = next(iter(blocks))
     walk(entry, [], set())
     require(bool(paths), f"{suffix}: no path from entry to {bulk_symbol} call block")
-    return [sum(1 for name in path[:-1] if name in guard_continue) for path in paths]
+    return sorted(sum(1 for name in path[:-1] if name in guard_continue) for path in paths)
 
 
-def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str | None:
+def guard_before_bulk_violation(text: str, suffix: str, min_guards: int,
+                                *, bulk_symbol: str | None = None,
+                                n_index: int = 4) -> str | None:
     candidates = [
         body for name, body in clif_function_blocks(text).items()
         if name.endswith(f"$${suffix}")
@@ -1922,15 +1924,16 @@ def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str 
     blocks = _clif_block_graph(body)
     if not blocks:
         return f"{suffix}: no CLIF blocks"
-    bulk_symbol = "memcpy" if suffix == "bufSetRangeFrom" else "memcmp"
+    if bulk_symbol is None:
+        bulk_symbol = "memcpy" if suffix == "bufSetRangeFrom" else "memcmp"
     bulk_blocks = [
         name for name, lines in blocks.items()
         if any(target.endswith(f"$${bulk_symbol}") or target == bulk_symbol
                for target in _clif_call_targets(lines, fnmap))
     ]
-    if len(bulk_blocks) != 1:
-        return f"{suffix}: expected one {bulk_symbol} call block, found {len(bulk_blocks)}"
-    bulk = bulk_blocks[0]
+    if not bulk_blocks:
+        return f"{suffix}: expected at least one {bulk_symbol} call block, found 0"
+    bulk_set = set(bulk_blocks)
     exit_blocks = {
         name for name, lines in blocks.items()
         if any(target == "exit" for target in _clif_call_targets(lines, fnmap))
@@ -1951,9 +1954,9 @@ def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str 
     if params_match is None:
         return f"{suffix}: missing entry block parameters"
     params = [item.split(":", 1)[0].strip() for item in params_match.group(2).split(",")]
-    if len(params) != 5:
-        return f"{suffix}: expected five parameters, got {len(params)}"
-    nvar = params[4]
+    if len(params) <= n_index:
+        return f"{suffix}: expected parameter {n_index}, got {len(params)}"
+    nvar = params[n_index]
     return_only: set[str] = set()
     for name, lines in blocks.items():
         text_block = "\n".join(lines)
@@ -1971,14 +1974,14 @@ def guard_before_bulk_violation(text: str, suffix: str, min_guards: int) -> str 
                 zero_blocks.add(name)
 
     def successors(name: str) -> list[str]:
-        if name in bulk:
+        if name in bulk_set:
             return []
         return _clif_successors(blocks[name])
 
     paths: list[list[str]] = []
 
     def walk(name: str, path: list[str], seen: set[str]) -> None:
-        if name == bulk:
+        if name in bulk_set:
             paths.append(path + [name])
             return
         if name in seen:
@@ -2039,11 +2042,12 @@ def suite_checked_bulk() -> None:
     assert set_obj is not None and eq_obj is not None
     set_text = set_clif.read_text(encoding="utf-8")
     eq_text = eq_clif.read_text(encoding="utf-8")
-    checked_set_guard_min = 8
+    checked_set_guard_min = 7
     set_guard_counts = bulk_path_guard_counts(set_text, "bufSetRangeFrom", "memcpy")
     require(
-        set_guard_counts == [checked_set_guard_min],
-        f"checked-bulk guard graph: positive bulk-path guard counts {set_guard_counts} != [{checked_set_guard_min}]",
+        set_guard_counts == [checked_set_guard_min, checked_set_guard_min + 1],
+        f"checked-bulk guard graph: positive bulk-path guard counts {set_guard_counts} != "
+        f"[{checked_set_guard_min}, {checked_set_guard_min + 1}]",
     )
     err = guard_before_bulk_violation(set_text, "bufSetRangeFrom", checked_set_guard_min)
     require(err is None, f"checked-bulk guard graph: {err}")
@@ -2591,14 +2595,14 @@ def suite_views_bulk() -> None:
     expect_lib_mutant_rejected(
         "views-bulk/num_format_positive.talma", "views-bulk-num-format-sign-mutant",
         COLLECTIONS, "std/num.talma",
-        "(if (icmpEq neg 1)\n                                (let _ (bufPutByte b pos 45)",
-        "(if (icmpEq neg 1)\n                                (let _ (bufPutByte b pos 43)",
+        "(let _ (storeI8 45 (iadd data pos))\n                                  (let _ (numPutDigitsBack data (iadd pos width) (isub 0 n))",
+        "(let _ (storeI8 43 (iadd data pos))\n                                  (let _ (numPutDigitsBack data (iadd pos width) (isub 0 n))",
     )
     expect_lib_mutant_rejected(
         "views-bulk/num_format_positive.talma", "views-bulk-num-format-return-mutant",
         COLLECTIONS, "std/num.talma",
-        "(let _ (numPutDigitsBack b (iadd pos width) n)\n                                  (iadd pos width)))",
-        "(let _ (numPutDigitsBack b (iadd pos width) n)\n                                  (isub (iadd pos width) 1)))",
+        "(let _ (numPutDigitsBack data (iadd pos width) n)\n                            (iadd pos width))",
+        "(let _ (numPutDigitsBack data (iadd pos width) n)\n                            (isub (iadd pos width) 1))",
     )
 
 
@@ -6774,6 +6778,166 @@ def suite_waist_checked_range() -> None:
     print(f"restored waist-range-fault-iand-split: rejected (rc={iproc.returncode})")
 
 
+# ---------------------------------------------------------------------------
+# waist-bulk-slice: checked-range bulk copy/compare/scan contract
+# ---------------------------------------------------------------------------
+
+
+def expect_fixture_mutation_fault(relative: str, tag: str, old: str, new: str,
+                                  *, expected_rc: int = 0) -> None:
+    source = fixture(relative).read_text(encoding="utf-8")
+    require(old in source, f"{tag}: fixture mutation matched no source text")
+    root = SCRATCH / f"mutfix-{tag}"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    target = root / Path(relative).name
+    target.write_text(source.replace(old, new, 1), encoding="utf-8")
+    _, binary = compile_source(target, f"mutfixture-{tag}", link=True)
+    assert binary is not None
+    proc = run_command([str(binary)])
+    require(proc.returncode != expected_rc,
+            f"{tag}: mutant was accepted rc={proc.returncode}")
+    fault(tag)
+
+
+def suite_waist_bulk_slice() -> None:
+    positives = ("checked_copy", "checked_compare", "checked_scan", "canary_guard_page")
+    for name in positives:
+        expect_run(f"waist-bulk-slice/{name}.talma", f"wbs-{name}")
+    for name in ("trap_copy_overlap", "trap_compare_len", "trap_scan_byte"):
+        expect_run(f"waist-bulk-slice/{name}.talma", f"wbs-{name}", rc=136)
+
+    copy_clif, copy_obj = compile_fixture(
+        "waist-bulk-slice/checked_copy.talma", "wbs-copy-clif", link=False)
+    compare_clif, compare_obj = compile_fixture(
+        "waist-bulk-slice/checked_compare.talma", "wbs-compare-clif", link=False)
+    scan_clif, scan_obj = compile_fixture(
+        "waist-bulk-slice/checked_scan.talma", "wbs-scan-clif", link=False)
+    assert copy_obj is not None and compare_obj is not None and scan_obj is not None
+    copy_text = copy_clif.read_text(encoding="utf-8")
+    compare_text = compare_clif.read_text(encoding="utf-8")
+    scan_text = scan_clif.read_text(encoding="utf-8")
+
+    copy_counts = bulk_path_guard_counts(copy_text, "copyChecked", "memcpy")
+    require(copy_counts == [7, 8],
+            f"wbs copy guard graph: counts {copy_counts} != [7, 8]")
+    err = guard_before_bulk_violation(
+        copy_text, "copyChecked", 7, bulk_symbol="memcpy", n_index=4)
+    require(err is None, f"wbs copy guard graph: {err}")
+    positive("wbs-copy-guard-before-bulk-clif")
+    object_has_relocation(copy_obj, ("memcpy", "exit"), "wbs-copy-reloc")
+    positive("wbs-copy-object-relocations")
+
+    compare_counts = bulk_path_guard_counts(compare_text, "compareChecked", "memcmp")
+    require(compare_counts == [7],
+            f"wbs compare guard graph: counts {compare_counts} != [7]")
+    err = guard_before_bulk_violation(
+        compare_text, "compareChecked", 7, bulk_symbol="memcmp", n_index=4)
+    require(err is None, f"wbs compare guard graph: {err}")
+    compare_blocks = clif_function_blocks(compare_text)
+    compare_body = [
+        body for name, body in compare_blocks.items()
+        if name.endswith("$$compareChecked")
+    ]
+    require(len(compare_body) == 1, "wbs compare: expected one compareChecked function")
+    fnmap = _clif_fn_map(compare_body[0])
+    blocks = _clif_block_graph(compare_body[0])
+    memcmp_blocks = [
+        name for name, lines in blocks.items()
+        if any(target.endswith("$$memcmp") or target == "memcmp"
+               for target in _clif_call_targets(lines, fnmap))
+    ]
+    require(len(memcmp_blocks) == 1, f"wbs compare: memcmp blocks {memcmp_blocks}")
+    memcmp_text = "\n".join(blocks[memcmp_blocks[0]])
+    require("return " in memcmp_text and "brif " not in memcmp_text,
+            "wbs compare: compare result was not lowered to a direct return")
+    positive("wbs-compare-guard-before-bulk-clif")
+    positive("wbs-compare-direct-return-clif")
+    object_has_relocation(compare_obj, ("memcmp", "exit"), "wbs-compare-reloc")
+    positive("wbs-compare-object-relocations")
+
+    scan_counts = bulk_path_guard_counts(scan_text, "scanChecked", "memchr")
+    require(scan_counts == [6],
+            f"wbs scan guard graph: counts {scan_counts} != [6]")
+    err = guard_before_bulk_violation(
+        scan_text, "scanChecked", 6, bulk_symbol="memchr", n_index=2)
+    require(err is None, f"wbs scan guard graph: {err}")
+    positive("wbs-scan-guard-before-bulk-clif")
+    object_has_relocation(scan_obj, ("memchr", "exit"), "wbs-scan-reloc")
+    positive("wbs-scan-object-relocations")
+
+    for name in positives:
+        _, binary = compile_fixture(f"waist-bulk-slice/{name}.talma", f"wbs-mc-{name}")
+        assert binary is not None
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0 and counts[0] == counts[1]
+                and counts[2] == 0 and counts[0] > 0,
+                f"wbs {name} interposer counts={counts}")
+        positive(f"wbs-{name}-interposer")
+        valgrind_clean(binary, f"wbs-{name}")
+        positive(f"wbs-{name}-valgrind")
+
+    # Behavioral mutation, reorder, and guard-removal arms: each mutant
+    # compiles, assembles, links, runs, and fails the observed behavior.
+    expect_fixture_mutation_fault(
+        "waist-bulk-slice/trap_copy_overlap.talma", "wbs-copy-overlap-guard-removal",
+        "(if (iand (icmpEq (mkSpanData dst) (mkSpanData src))\n"
+        "                        (iand (icmpLt dpos (iadd spos n))\n"
+        "                              (icmpLt spos (iadd dpos n))))",
+        "(if (icmpEq 0 1)",
+        expected_rc=136,
+    )
+    expect_fixture_mutation_fault(
+        "waist-bulk-slice/checked_copy.talma", "wbs-copy-return",
+        "(let _ (memcpy (iadd (mkSpanData dst) dpos)\n"
+        "                                     (iadd (mkSpanData src) spos) n)\n"
+        "                        0)",
+        "(let _ (memcpy (iadd (mkSpanData dst) dpos)\n"
+        "                                     (iadd (mkSpanData src) spos) n)\n"
+        "                        1)",
+    )
+    expect_fixture_mutation_fault(
+        "waist-bulk-slice/checked_compare.talma", "wbs-compare-return",
+        "(if (icmpEq (memcmp (iadd (mkSpanData a) apos)\n"
+        "                                      (iadd (mkSpanData b) bpos) n) 0)\n"
+        "                      1\n"
+        "                      0)",
+        "(if (icmpEq (memcmp (iadd (mkSpanData a) apos)\n"
+        "                                      (iadd (mkSpanData b) bpos) n) 0)\n"
+        "                      0\n"
+        "                      1)",
+    )
+    expect_fixture_mutation_fault(
+        "waist-bulk-slice/checked_scan.talma", "wbs-scan-return",
+        "(isub p data)",
+        "(iadd (isub p data) 1)",
+    )
+    expect_fixture_mutation_fault(
+        "waist-bulk-slice/trap_scan_byte.talma", "wbs-scan-reorder",
+        "(if (ior (icmpLt byte 0) (icmpGt byte 255))",
+        "(if (iand (icmpNe n 0) (ior (icmpLt byte 0) (icmpGt byte 255)))",
+        expected_rc=136,
+    )
+
+    # Compiler-pass fire-on-fault: dropping the base-identity short-circuit
+    # makes a different-span overlapping-offset copy trap 136 instead of 0.
+    pass_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(tIf baseEq (tIf overlap th el) el)",
+         "(tIf overlap th el)"),
+    ], "wbs-pass-copy-shortcircuit")
+    _, mutant_bin = compile_fixture(
+        "waist-bulk-slice/checked_copy.talma", "wbs-pass-copy-shortcircuit-run",
+        compiler=pass_mutant,
+    )
+    assert mutant_bin is not None
+    mproc = run_command([str(mutant_bin)])
+    require(mproc.returncode != 0,
+            f"wbs-pass-copy-shortcircuit: mutant accepted rc={mproc.returncode}")
+    fault("wbs-pass-copy-shortcircuit")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -6790,6 +6954,7 @@ SUITES = (
     ("ns-lookup-index", suite_ns_lookup_index),
     ("f080", suite_f080),
     ("ir-bounds", suite_ir_bounds),
+    ("waist-bulk-slice", suite_waist_bulk_slice),
     ("waist-checked-range", suite_waist_checked_range),
 )
 

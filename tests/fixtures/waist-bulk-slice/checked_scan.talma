@@ -1,0 +1,47 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memchr" ((p ptr) (c i32) (n i64)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(defn freeOk ((p ptr)) i64
+  (let _ (free p) 0))
+
+(data Span (MkSpan (len i64) (data ptr)))
+(bytes init_src "abcdef")
+
+(defn scanChecked ((s Span) (off i64) (n i64) (byte i64)) i64
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (exit 136)
+      (let len (mkSpanLen s)
+        (if (icmpGt off len)
+            (exit 136)
+            (let rem (isub len off)
+              (if (icmpGt n rem)
+                  (exit 136)
+                  (if (ior (icmpLt byte 0) (icmpGt byte 255))
+                      (exit 136)
+                      (if (icmpEq n 0)
+                          -1
+                          (let data (mkSpanData s)
+                            (let p (memchr (iadd data off) byte n)
+                              (if (icmpEq p 0)
+                                  -1
+                                  (isub p data))))))))))))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 2)))
+
+(defn main () i32
+  (let p (malloc 16)
+    (let _ (memcpy p (addrOf init_src) 6)
+      (let s (mkSpan 6 p)
+        (let _ (mustEq (scanChecked s 0 6 97) 0)
+          (let _ (mustEq (scanChecked s 0 6 99) 2)
+            (let _ (mustEq (scanChecked s 0 6 102) 5)
+              (let _ (mustEq (scanChecked s 0 6 122) -1)
+                (let _ (mustEq (scanChecked s 1 5 97) -1)
+                  (let _ (mustEq (scanChecked s 3 3 102) 5)
+                    (let _ (mustEq (scanChecked s 6 0 97) -1)
+                      (let _ (mustEq (scanChecked s 0 0 97) -1)
+                        (let _ (freeOk p)
+                          0)))))))))))))
