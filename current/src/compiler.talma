@@ -9,6 +9,7 @@
 (use "cmp/elab")
 (use "cmp/rc")
 (use "cmp/loader")
+(use "cmp/bounds")
 (extern "write"   ((fd i32) (buf ptr) (n i64))  i64)
 (extern "free"    ((p ptr))                    ptr)
 
@@ -97,13 +98,14 @@
                                 (let uI (inlineLeafCalls uA vt)  ; T-K11: post-RC pure leaf-call inlining
                                 (let u1 (liftLambdas uI)         ; T12: lift TLambdas into programDefns
                                   (let u (typeCheck u1 vt)        ; T9: type-check between elab and emit
+                                    (let uB (irBoundsInline u vt)
                                     (let out0 (bufNew 4096)
                                       (let cw0 (cwMake (ccTail) out0)
                                         (let cwM (if (icmpEq tgtL 0) cw0 (emitTargetMarker cw0 tgtP tgtL))
-                                          (let cwf (emitProgram cwM u vt)
+                                          (let cwf (emitProgram cwM uB vt)
                                             (let buf (cwBuf cwf)
                                               (let _ (write 1 (bufData buf) (bufLen buf))
                                                 (let _ (mlFreeOutputBuffer buf)
                                                   (let _ (mlFreeSourceBuffers srcs)
                                                     (let _ (freeVtEntries vt)
-                                                      0)))))))))))))))))))))))))))))))))))))
+                                                      0))))))))))))))))))))))))))))))))))))))
