@@ -1,0 +1,22 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "memcmp" ((a ptr) (b ptr) (n i64)) i32)
+(extern "exit" ((code i32)) noreturn)
+(data Span (MkSpan (len i64) (data ptr)))
+(defn compareChecked ((a Span) (apos i64) (b Span) (bpos i64) (n i64)) i64
+  (if (ior (icmpLt apos 0) (ior (icmpLt bpos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt apos (mkSpanLen a)) (icmpGt bpos (mkSpanLen b)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkSpanLen a) apos))
+                   (icmpGt n (isub (mkSpanLen b) bpos)))
+              (exit 136)
+              (if (icmpEq n 0)
+                  1
+                  (if (icmpEq (memcmp (iadd (mkSpanData a) apos)
+                                      (iadd (mkSpanData b) bpos) n) 0)
+                      1
+                      0))))))
+(defn main () i32
+  (let p (malloc 16)
+    (let s (mkSpan 8 p)
+      (compareChecked s 0 s 0 9))))

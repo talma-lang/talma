@@ -755,7 +755,7 @@ def validate_profile_attribution_text(text: str) -> None:
 
 
 def validate_waist_range_benchmark_text(text: str) -> None:
-    tier_body = _heading_section(text, "waist-checked-range tier record")
+    tier_body = _heading_section(text, "waist-bulk-slice tier record")
     fp_rows = _markdown_table(tier_body, WAIST_FIXED_POINT_HEADER, "waist fixed point")
     if len(fp_rows) != 1:
         raise StructuralError("waist fixed-point table must have one row")
@@ -847,18 +847,18 @@ def check_waist_range_schema_arms() -> int:
     faults += expect_fault("profile hash mismatch", validate_profile_attribution_text, bad)
 
     # Benchmark fixed-point hash mismatch.
-    fp_row = "| clif_A sha256 | clif_B sha256 | clif_C sha256 | seed sha256 |\n|---|---|---|---|\n| `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` | `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49` |"
+    fp_row = "| clif_A sha256 | clif_B sha256 | clif_C sha256 | seed sha256 |\n|---|---|---|---|\n| `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb` | `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb` | `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb` | `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb` |"
     bad = mutate_replace(benchmark, fp_row, fp_row[:-2] + "8` |", "benchmark hash mismatch")
     faults += expect_fault("benchmark fixed-point hash mismatch", validate_waist_range_benchmark_text, bad)
     # Benchmark preflight wrong total/delta/missing row.
-    bad = mutate_replace(benchmark, "| sort_map | safe | 200000 i64 elements | 212,541,240 |", "| sort_map | safe | 200000 i64 elements | 212,541,241 |", "preflight wrong total")
+    bad = mutate_replace(benchmark, "| sort_map | safe | 200,000 i64 elements | 171,620,361 |", "| sort_map | safe | 200,000 i64 elements | 171,620,362 |", "preflight wrong total")
     faults += expect_fault("preflight wrong total", validate_waist_range_benchmark_text, bad)
-    bad = mutate_replace(benchmark, "| 212,541,240 | 212,541,240 | 171,620,361 | 171,620,361 | -40,920,879 |", "| 212,541,240 | 212,541,240 | 171,620,361 | 171,620,361 | -40,920,878 |", "preflight wrong delta")
+    bad = mutate_replace(benchmark, "| 171,620,361 | 171,620,361 | 171,620,091 | 171,620,091 | -270 |", "| 171,620,361 | 171,620,361 | 171,620,091 | 171,620,091 | -271 |", "preflight wrong delta")
     faults += expect_fault("preflight wrong delta", validate_waist_range_benchmark_text, bad)
-    bad = mutate_replace(benchmark, "| dir_walk | safe | 1024 generated files | 1,459,382 | 1,459,382 | 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |\n", "", "preflight missing row")
+    bad = mutate_replace(benchmark, "| dir_walk | safe | 1024 generated files | 1,458,809 | 1,458,809 | 1,458,649 | 1,458,649 | -160 | -0.0110% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |\n", "", "preflight missing row")
     faults += expect_fault("preflight missing row", validate_waist_range_benchmark_text, bad)
     # Benchmark preflight hash mismatch.
-    bad = mutate_replace(benchmark, "| 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |", "| 1,458,809 | 1,458,809 | -573 | -0.0393% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633e` |", "preflight hash mismatch")
+    bad = mutate_replace(benchmark, "| 1,458,809 | 1,458,809 | 1,458,649 | 1,458,649 | -160 | -0.0110% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` |", "| 1,458,809 | 1,458,809 | 1,458,649 | 1,458,649 | -160 | -0.0110% | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633f` | `9d4dfbe0047faf9417a3838bb0b3926a4f366bc600a32253a311feb13bcd633e` |", "preflight hash mismatch")
     faults += expect_fault("preflight hash mismatch", validate_waist_range_benchmark_text, bad)
     return faults
 
@@ -1302,8 +1302,6 @@ def validate_goal_outcomes_text(text: str) -> None:
         _goal_ratio_matches(row[12], expected_talma / expected_peer, f"Goal outcomes {target} T/Rust")
         derived = _four_way_outcome(expected_talma, expected_gcc, expected_clang, expected_peer)
         expected_reference = derived
-        if target == "T-W5" and derived == "semi-met":
-            expected_reference = "semi-met (provisional pending a quiet-host confirmation)"
         if c_reference != expected_reference:
             raise StructuralError(
                 f"Goal outcomes {target} C-reference outcome {c_reference!r} "

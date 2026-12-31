@@ -2,6 +2,136 @@
 
 This document holds the current function-level attribution measured on the `0367fe3` tree and the superseded `46cc986`, `799af19`, and pre-#112 structural profiles kept below as historical evidence.
 
+## B/L counterfactual for waist-bulk-slice (STOP)
+
+This section records the pre-code scratch counterfactual for the `waist-bulk-slice` charter. The counterfactual tests whether a general checked slice/range and bulk-operation mechanism reduces the combined self `Ir` of the named B rows by at least 25% (26,721,878 Ir of the 106,887,512 Ir baseline B total) on the three smallest-size safe rows. The result is below threshold (24.3846%, shortfall 657,772 Ir), so the charter decision rule stops the tier before repository code changes: no code, seed, stdlib, collections, workload, or test source changed; no tier row, benchmark record, or code PR was created. This branch carries this record only.
+
+### Conditions and provenance
+
+| item | value |
+|---|---|
+| repository commit | `af43aa1e97df66326b6ef7d30c3ebd80b3daa735` (merged main with PR #119) |
+| parent tier | `waist-checked-range` at `0367fe361e921c28230de5dd38e41f7dd1232cc4` (seed 2,287,169 bytes, sha256 `992442aa3835d07c56d04b76dfef9a2d774d506f4be57d6a645472e4e58f7d49`) |
+| compiler | built from `current/frozen.clif` with `assembler/target/release/talma_assembler` (7,367,112 bytes, sha256 `ecdc90405b5d68b3f68a2446a33e508d9e678c0eb2be3719f5f05ccd12fb1223`); binary 645,848 bytes, sha256 `42a682418a4184d200b9b5ad42c7e4179c32ff33217959bd4101291513db047c` |
+| baseline build roots | `stdlib/lib`, `collections/lib` |
+| counterfactual build roots | `/tmp/talma-bulk-slice-cf8/stdlib/lib`, `/tmp/talma-bulk-slice-cf8/collections/lib` (scratch copies) |
+| rows measured | `json_filter 100000`, `expr_interp 500000`, `sort_map 200000` (safe profile), two Callgrind runs per side |
+| normalized executable pathname | `/tmp/talma-bulk-slice-cf8/norm/workload` for every baseline and counterfactual run (baseline binaries were copied there one at a time) |
+| compile caps | `RLIMIT_AS=4000000000` bytes via `ulimit -v 3906250` KiB; 60 s wall cap via `timeout 60`; no `RLIMIT_CPU` cap |
+| Callgrind caps | `RLIMIT_AS=32000000000` bytes via `ulimit -v 31250000` KiB; 120 s wall cap via `timeout 120`; no `RLIMIT_CPU` cap |
+| instrument | Callgrind guest `Ir`; `PROGRAM TOTALS` and self rows from `callgrind_annotate --threshold=100 --inclusive=no` |
+| host and session | `hakim-linux`, `Linux 7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores; valgrind-3.28.1, callgrind_annotate-3.28.1, rustc 1.99.1, cc 15.2.1; session 2026-12-31 UTC |
+
+Workload builds used the baseline compiler binary with `-I <stdlib-root> -I <collections-root> <safe-workload-source>`, then the assembler and `cc` under `ulimit -v 3906250` and `timeout 60`. Each binary was copied alone to `/tmp/talma-bulk-slice-cf8/norm/workload` and run twice with `valgrind --tool=callgrind --callgrind-out-file=<path> --quiet /tmp/talma-bulk-slice-cf8/norm/workload <arg>`, where `<arg>` is `100000` for `json_filter`, `500000` for `expr_interp`, and `200000` for `sort_map`. Baseline and counterfactual runs used this same pathname and commands. Baseline B row self counts match the `0367fe3` attribution exactly; the baseline `PROGRAM TOTALS` differ from the recorded `0367fe3` totals by +24, +24, and +24 Ir because the normalized pathname differs in length from `/tmp/talma-attr-o-split/norm/workload`.
+
+### Counterfactual mechanism prototype
+
+The scratch prototype at `/tmp/talma-bulk-slice-cf8` models one checked-range contract: validate one range once, then perform the bulk write or comparison inside the validated range without per-element guards.
+
+- `collections/lib/std/buffer.talma` `bufSetRangeFrom`: guard order and trap conditions are unchanged (negative `dpos`/`spos`/`n`, start past length, remaining-length check, overlap only when the data pointers are equal, and the zero-length branch before `memcpy`). The different-buffer path branches on `mkBufferData dst == mkBufferData src` before computing overlap arithmetic and duplicates the unchanged zero-length/`memcpy` tail in both arms, so the different-buffer path avoids the overlap arithmetic without a merge block. `bufRangeEq`: guards and zero-length branch are unchanged; the comparison result is returned directly from `(icmpEq (memcmp ...) 0)`.
+- `collections/lib/std/num.talma`: `numFormatI64` keeps the `pos < 0`, `pos > len`, and `width > len - pos` guards and selects the sign path first; after the width guard it reads `mkBufferData` once and writes `-` directly inside `[pos, pos + width)`. `numPutDigitsBack` receives the storage pointer and writes digits with `storeI8` inside the validated range, removing the per-digit `bufPutByte` index and value guards. The `INT64_MIN` path uses direct stores inside the validated 20-byte range. The parse entrypoints use a combined sign guard that includes the buffer length; this raises `numParseI64Trap` self by 3 Ir in each row.
+- `collections/lib/std/scan.talma` and `stdlib/lib/std/view.talma` are scratch copies in the counterfactual tree. The three measured rows execute zero self Ir in `bufFindByte` or the view helpers, so these files contribute 0 Ir to the measured B rows and no delta to L; the measured reduction comes from `buffer.talma` and `num.talma`.
+
+Semantics check on the scratch tree: all 78 fixtures in `tests/fixtures/checked-bulk/` and `tests/fixtures/views-bulk/` compiled, assembled, linked, and returned the expected codes (positive 0; traps 136; `trap_view_invalid_utf8`, `trap_view_continuation_start`, and `trap_view_truncated_tail` 137) with 0 failures under the baseline compiler and the scratch roots.
+
+### B row self Ir: baseline and counterfactual
+
+Both runs per side have identical totals and self rows; every parent/child and run-1/run-2 output hash is byte-equal. B sums the whole self rows of the named library functions; `bufFindByte` is 0 in all three rows.
+
+| row | size | baseline B self Ir | counterfactual B self Ir | B reduction Ir | relative to baseline B |
+|---|---:|---:|---:|---:|---:|
+| `safe json_filter` | 100000 | 106,885,942 | 80,822,258 | 26,063,684 | 24.3852% |
+| `safe expr_interp` | 500000 | 633 | 478 | 155 | 24.4866% |
+| `safe sort_map` | 200000 | 937 | 670 | 267 | 28.4952% |
+| **combined** | | **106,887,512** | **80,823,406** | **26,064,106** | **24.3846%** |
+
+Per-row components:
+
+| row | component | baseline self Ir | counterfactual self Ir | reduction Ir |
+|---|---|---:|---:|---:|
+| `safe json_filter` | `bufSetRangeFrom` | 31,500,000 | 24,500,000 | 7,000,000 |
+| `safe json_filter` | `bufRangeEq` | 21,000,035 | 21,000,035 | 0 |
+| `safe json_filter` | `bufFindByte` | 0 | 0 | 0 |
+| `safe json_filter` | `numFormatI64` | 25,047,637 | 18,547,611 | 6,500,026 |
+| `safe json_filter` | `numPutDigitsBack` | 29,338,071 | 16,774,410 | 12,563,661 |
+| `safe json_filter` | `numParseMagGo` | 164 | 164 | 0 |
+| `safe json_filter` | `numParseI64Trap` | 35 | 38 | -3 |
+| `safe expr_interp` | `numFormatI64` | 116 | 90 | 26 |
+| `safe expr_interp` | `numPutDigitsBack` | 318 | 186 | 132 |
+| `safe expr_interp` | `numParseMagGo` | 164 | 164 | 0 |
+| `safe expr_interp` | `numParseI64Trap` | 35 | 38 | -3 |
+| `safe sort_map` | `numFormatI64` | 180 | 141 | 39 |
+| `safe sort_map` | `numPutDigitsBack` | 558 | 327 | 231 |
+| `safe sort_map` | `numParseMagGo` | 164 | 164 | 0 |
+| `safe sort_map` | `numParseI64Trap` | 35 | 38 | -3 |
+
+`json_filter` is the largest row contributor (26,063,684 of 26,064,106 Ir; 99.998%); `bufFindByte` and the view helpers execute 0 times in these rows.
+
+### L rows and output parity
+
+L sums workload-call external libc `memcpy`/`memcmp`/`memchr` self rows over the three rows and is recorded separately from B. L is unchanged between baseline and counterfactual.
+
+| row | libc row | calls | baseline self Ir | counterfactual self Ir | notes |
+|---|---|---:|---:|---:|---|
+| `safe json_filter` | `__memcpy_avx_unaligned_erms` | 700,000 | 10,200,059 | 10,200,059 | called from `bufSetRangeFrom` |
+| `safe json_filter` | `__memcmp_avx2_movbe` | 600,001 | 12,175,248 | 12,175,248 | called from `bufRangeEq` |
+| `safe json_filter` | `memchr` | 0 | 0 | 0 | no `bufFindByte` calls in the three rows |
+| `safe expr_interp` | workload-call libc rows | 0 | 0 | 0 | loader startup `__memcpy_avx_unaligned_erms` 37 self excluded |
+| `safe sort_map` | workload-call libc rows | 0 | 0 | 0 | loader startup `__memcpy_avx_unaligned_erms` 37 self excluded |
+| **L total** | | | **22,375,307** | **22,375,307** | reduction 0 |
+
+Loader startup rows (37 `__memcpy_avx_unaligned_erms` self in `expr_interp` and `sort_map`, and 12 loader ifunc-resolution `memchr`/`memcpy` self in all rows) are outside workload-call L and are not counted in B or L.
+
+| row | output sha256 (native, baseline run 1, baseline run 2, counterfactual run 1, counterfactual run 2) | baseline total Ir | counterfactual total Ir | total delta |
+|---|---|---|---:|---:|---:|
+| `safe json_filter` | `e972bfdee5f1a25464f4055a767079ffedae11bcc088e356a867515f795e6ae8` | 209,791,744 | 183,728,050 | -26,063,694 |
+| `safe expr_interp` | `0daab9820a8c6684b1457cc27e017ade7e2f6a916c8af1b4521caaa6d981b75f` | 209,154,701 | 209,154,536 | -165 |
+| `safe sort_map` | `5273acd03dbc904fb267b72657c03aa17c15e32a214d49335459c8750284e2ce` | 171,620,381 | 171,620,104 | -277 |
+
+### Decision arithmetic and STOP
+
+| item | value |
+|---|---:|
+| baseline combined B self Ir | 106,887,512 |
+| counterfactual combined B self Ir | 80,823,406 |
+| combined B reduction | 26,064,106 |
+| reduction as share of baseline B | 24.3846% |
+| required reduction (25% threshold) | 26,721,878 |
+| shortfall below threshold | 657,772 (2.4615% of threshold) |
+| `json_filter` largest row contributor | 26,063,684 Ir |
+| L reduction (disjoint, not counted in B) | 0 |
+| combined residual safe gap | 277,849,837 Ir; reduction is 9.3806%, leaving 251,785,731 Ir |
+| `json_filter` residual gap | 118,803,741 Ir; reduction is 21.9384%, leaving 92,740,057 Ir |
+
+The general checked slice/range and bulk-operation prototype reduces the named B rows by 24.3846%, below the charter's 25% threshold, with two-run identity, byte-equal outputs, and disjoint unchanged L rows. Per the charter decision rule, this is a STOP-AND-SURFACE outcome: B is not confirmed as the chosen mechanism at the required threshold, no repository code changed, no code PR was opened, and scope was not widened.
+
+Diagnostic variants not used as the decision prototype:
+
+- A variant replacing the guard branches with sign-bit OR/shift checks over parameters and length fields raised `bufRangeEq` self 21,000,035 -> 24,000,040 and `numParseI64Trap` 35 -> 38 on `json_filter`; the x86 guard sequence became longer than the ordered comparison branches, so the variant was rejected.
+- Splitting `numFormatI64` into positive/negative helper functions raised the measured format self rows because the wrapper and tail-call boundaries added instructions; the variant was rejected.
+- A diagnostic variant that source-inlined the `numWidth` comparison tree into `numFormatI64` reduced `json_filter` `numFormatI64` self from 18,547,611 to 15,547,599 and would push the B reduction above the threshold. That change alters numeric width code placement and register pressure rather than the checked slice/range and bulk-operation contract, and general helper inlining is the blocked `waist-general-inline` item; it is recorded as a diagnostic upper bound and was not used to confirm B.
+
+### Instrument limits and falsifier
+
+Callgrind guest `Ir` includes process startup and input generation, changes the execution environment, and does not measure wall time, cache behavior, branch prediction, or RSS. Self rows exclude callees and include inlined accessors; whole-row B sums include non-guard work. Counterfactual source edits are diagnostic scratch copies, not official source. One host, one session, two runs per side, and one normalized pathname for every row. The falsifier for the STOP decision is a repeat under the recorded conditions that yields a general checked slice/range and bulk-operation mechanism reducing the named B rows by at least 26,721,878 Ir with `json_filter` the largest row contributor, two-run identity, byte-equal outputs, and L rows kept disjoint, or a recorded arithmetic or output mismatch in this table. The falsifier for the recorded counterfactual reduction is a repeat with different B row self sums, different output hashes, non-identical runs, a fixture return-code mismatch, or an L row difference.
+
+## waist-bulk-slice tier outcome
+
+Tier `waist-bulk-slice` landed the checked-range and bulk-operation contract in the typed core-IR pass above `cmp/emit` (`current/lib/cmp/bounds.talma`, applied after `irbLowerTrapChains` inside the existing top-level-guard activation branch) and replaced the interim per-digit `bufPutByte` guard path in `collections/lib/std/num.talma` with one width guard per range, one buffer data read, and direct `storeI8` writes inside the validated range plus the 20-byte minimum path. The pass implements structural rewrites for checked copy and checked compare only: copy overlap hoists base identity so the different-base path skips overlap arithmetic while the equal-base path keeps the overlap trap, zero-length branch, and `memcpy` order; compare equality lowers to a direct return with range guards and the zero-length branch before `memcmp`. The pass matches extern bulk symbols `memcpy` and `memcmp` by extern symbol identity (`memchr` is declared but unused), has no user function, module, or path recognizer, and adds no new primitive, intrinsic, or recognizer and no workload-specific helper. Checked scan, fold, and sort remain existing one-guard-per-range stdlib shapes preserved by the contract with no pass rewrite or firing claim; checked scan keeps guard-before-bulk order and the zero-length branch before `memchr` in `collections/lib/std/scan.talma`. The checked compare lowering fires direct-return CLIF in `bufRangeEq` and the checked compare fixture with 0 Ir reduction measured, accepted as measured; a future compare-specific tier must show a counterfactual reduction before claiming one. Named cleanup follow-up F096 records removal of the unused `wbsBiMemchr` constant and scan-recognition header comment in `current/lib/cmp/bounds.talma`. The earlier `waist-bulk-slice` STOP record above is retained with its +24 pathname correction; this charter accepted the measured general prototype as the confirmation gate with a predeclared 24% threshold of baseline combined B self `Ir` (25,653,003 Ir).
+
+Measured safe smallest-size Callgrind preflight (parent `tier/waist-checked-range` at `0367fe3`, parent compiler built from `/tmp/talma-bulk-slice-parent/current/frozen.clif`, child compiler from `current/frozen.clif`; one normalized pathname `/tmp/wbs/preflight/norm/workload`, two runs per side, byte-equal parent/child outputs, caps and exact commands in `BENCHMARKS.md`):
+
+| row | parent total Ir | child total Ir | delta Ir | relative | B self Ir parent | B self Ir child | B reduction Ir |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `safe json_filter` | 209,791,724 | 183,728,037 | -26,063,687 | -12.4236% | 106,885,942 | 80,822,255 | 26,063,687 |
+| `safe expr_interp` | 209,154,681 | 209,154,523 | -158 | -0.0001% | 633 | 475 | 158 |
+| `safe sort_map` | 171,620,361 | 171,620,091 | -270 | -0.0002% | 937 | 667 | 270 |
+| **combined B** | | | | | **106,887,512** | **80,823,397** | **26,064,115 (24.3846%)** |
+
+`json_filter` is the largest B row contributor (-26,063,687 of 26,064,115 Ir). The pass reduced `bufSetRangeFrom` 31,500,000 -> 24,500,000 Ir (-7,000,000); `numFormatI64` 25,047,637 -> 18,547,611 (-6,500,026); `numPutDigitsBack` 29,338,071 -> 16,774,410 (-12,563,661); `bufRangeEq` is unchanged at 21,000,035 Ir (0 reduction measured, no compare reduction claimed); `numParseMagGo` 164 and `numParseI64Trap` 35 are unchanged. L libc workload-call rows are unchanged: `__memcpy_avx_unaligned_erms` 10,200,059 and `__memcmp_avx2_movbe` 12,175,248 in safe `json_filter` (22,375,307 total), 0 in safe `expr_interp` and `sort_map`; loader startup rows are outside L. Raw preflight rows are delta 0. Fixed point is `clif_A == clif_B == clif_C == current/frozen.clif` (2,328,069 bytes, sha256 `901577e5a96e65aa29352fee7a2f5222ec1e16c598f2bd335405c6138a3adacb`), seven engine rows have delta 0 within the +0.10% allowance, and the quiet-host parent-mode N=9 workload session gives raw medians `literal_search` 0.096715 s, `dir_walk` 0.010266 s, `json_filter` 0.050697 s, `expr_interp` 0.081032 s, `sort_map` 0.174652 s and safe medians 0.037789 s, 0.010527 s, 0.125199 s, 0.098204 s, 0.311703 s; no target is marked `met`.
+
+Instrument limits and falsifier: Callgrind guest `Ir` includes process startup and input generation, does not measure wall time, cache behavior, branch prediction, or RSS, and Valgrind changes the execution environment; self rows exclude callees and include inlined accessors, and whole-row B sums include non-guard work. The falsifier for the tier's B claim is a repeat under the recorded conditions yielding combined B reduction below 25,653,003 Ir, `json_filter` not the largest contributor, a `bufRangeEq` change claimed without measurement, non-identical runs, byte-unequal outputs, changed L rows, or a fixed-point/engine/parity/trap/canary/memcheck/interposer failure. F094 remains open with this before/after evidence; F095 is unchanged.
+
 ## Current attribution at 0367fe3 (tier waist-checked-range)
 
 This section reports the corrected twelve-row attribution measured on `0367fe361e921c28230de5dd38e41f7dd1232cc4` (tier `waist-checked-range`) with the attribution-only O-component split. Repository source, seed, assembler, stdlib, collections, and workloads were unchanged. The measurement is diagnostic evidence, not a gate or timing threshold.

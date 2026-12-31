@@ -1,0 +1,59 @@
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "exit" ((code i32)) noreturn)
+(defn freeOk ((p ptr)) i64
+  (let _ (free p) 0))
+
+(data Span (MkSpan (len i64) (data ptr)))
+(bytes init_dst "12345678")
+(bytes init_src "ABCDEFGH")
+
+(defn copyChecked ((dst Span) (dpos i64) (src Span) (spos i64) (n i64)) i64
+  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt dpos (mkSpanLen dst)) (icmpGt spos (mkSpanLen src)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkSpanLen dst) dpos))
+                   (icmpGt n (isub (mkSpanLen src) spos)))
+              (exit 136)
+              (if (iand (icmpEq (mkSpanData dst) (mkSpanData src))
+                        (iand (icmpLt dpos (iadd spos n))
+                              (icmpLt spos (iadd dpos n))))
+                  (exit 136)
+                  (if (icmpEq n 0)
+                      0
+                      (let _ (memcpy (iadd (mkSpanData dst) dpos)
+                                     (iadd (mkSpanData src) spos) n)
+                        0)))))))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 2)))
+
+(defn byteAt ((p ptr) (i i64)) i64
+  (iand (loadI8 (iadd p i)) 255))
+
+(defn main () i32
+  (let d (malloc 16)
+    (let s (malloc 16)
+      (let _ (memcpy d (addrOf init_dst) 8)
+        (let _ (memcpy s (addrOf init_src) 8)
+          (let ds (mkSpan 8 d)
+            (let ss (mkSpan 8 s)
+              (let _ (mustEq (copyChecked ds 2 ss 0 3) 0)
+                (let _ (mustEq (byteAt d 0) 49)
+                  (let _ (mustEq (byteAt d 1) 50)
+                    (let _ (mustEq (byteAt d 2) 65)
+                      (let _ (mustEq (byteAt d 3) 66)
+                        (let _ (mustEq (byteAt d 4) 67)
+                          (let _ (mustEq (byteAt d 5) 54)
+                            (let _ (mustEq (copyChecked ss 5 ss 0 2) 0)
+                              (let _ (mustEq (byteAt s 0) 65)
+                                (let _ (mustEq (byteAt s 1) 66)
+                                  (let _ (mustEq (byteAt s 5) 65)
+                                    (let _ (mustEq (byteAt s 6) 66)
+                                      (let _ (mustEq (copyChecked ds 8 ss 8 0) 0)
+                                        (let _ (mustEq (copyChecked ds 0 ds 8 0) 0)
+                                          (let _ (freeOk d)
+                                            (let _ (freeOk s)
+                                              0)))))))))))))))))))))))

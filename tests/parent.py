@@ -1543,9 +1543,17 @@ def check_static_bytes_fixtures(
         shape_temp_child[:temp_start] + removed_cmp_block + shape_temp_child[temp_end:],
     )
     prelude_transition_faults += 1
+    bor_match = re.search(rb"(?m)^[ \t]*v\d+ = icmp sgt [^\n]*\n", temp_block)
+    if bor_match is None:
+        raise ParentError("tw3_shape_temp: talmaStrCopy bor mutation anchor missing")
+    bor_mutated = (
+        temp_block[:bor_match.start()]
+        + re.sub(rb" = icmp sgt ", b" = bor ", temp_block[bor_match.start():bor_match.end()], count=1)
+        + temp_block[bor_match.end():]
+    )
     require_transition_fault(
         "retained bor combined guard",
-        shape_temp_parent,
+        shape_temp_child[:temp_start] + bor_mutated + shape_temp_child[temp_end:],
     )
     prelude_transition_faults += 1
 
