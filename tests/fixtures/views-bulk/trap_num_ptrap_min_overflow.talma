@@ -1,0 +1,8 @@
+(use "std/buffer")
+(use "std/num")
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let b (bufFromString "-9223372036854775809")
+    (let v (numParseI64Trap b 0 20)
+      (let f (bufFree b)
+        (exit 0)))))

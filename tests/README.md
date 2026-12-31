@@ -159,7 +159,21 @@ current compiler and runs these sections:
   checks and object relocation checks, guard-category and return mutation arms,
   CLIF RC direct-call counts with an alias-returning negative control, and
   interposer/Valgrind arms; fixtures under `tests/fixtures/checked-bulk/`; 36
-  positive and 14 fire-on-fault arms), `o1`-`o6`
+  positive and 14 fire-on-fault arms), `views-bulk` (`viewBoundaryAt`/
+  `viewBoundaryScan`/`viewBoundarySlice` valid scalar boundaries, empty ranges,
+  multi-byte scalars, noncharacters, continuation interior, truncated tail,
+  invalid UTF-8, 13 exit-136/exit-137 trap fixtures, nested views, owner
+  lifetime, no-per-scalar-allocation interposer counts, heap-interposer balance,
+  and Valgrind cleanliness; checked `bufFindByte` scan plus `bufSetRangeFrom`/
+  `bufRangeEq` positive copy/compare/end-boundary cases, 10 exit-136 scan trap
+  fixtures, emitted-CLIF guard-before-bulk block-graph check, object relocation
+  checks, reorder and guard-removal mutants; numeric `numParseI64`/
+  `numParseI64Trap`/`numFormatI64` positive/negative/min/max/zero/invalid/
+  overflow/trailing/width/round-trip cases, 6 Result-parse range traps and 7
+  trap-contract traps and 8 format capacity/range traps, and behavioral
+  fire-on-fault mutants that compile, assemble, link, run, and fail on observed
+  behavior; fixtures under `tests/fixtures/views-bulk/`; 61 positive and 15
+  fire-on-fault arms), `o1`-`o6`
   (OS/platform boundary), `r2`-`r4` (numeric comparator, owned storage, failure
   channel), `tw3` (byte-list high-byte data rejection, non-ASCII string
   literal acceptance, ASCII byte-list handling, wildcard conservative
@@ -294,6 +308,15 @@ current compiler and runs these sections:
   not every RC imbalance or timing. The guard-before-bulk CLIF arm is a
   block-graph check on the emitted functions, and the mutation arms use scratch
   `collections/lib/std/buffer.talma` copies.
+- `tests/fixtures/views-bulk/` views-bulk suite instrument limits: the interposer
+  sees libc `malloc`/`free` calls and requested bytes only and cannot attribute
+  allocation sites or see non-libc storage; Valgrind `--leak-check=full` sees
+  executed-fixture invalid access and definite leaks, not every RC imbalance or
+  timing. The scan guard-before-bulk CLIF arm is a block-graph check on the
+  emitted `bufFindByte` function, and the mutation arms use scratch
+  `collections/lib/std/scan.talma` or `std/num.talma` copies or scratch
+  `stdlib/lib/std/view.talma` copies; every behavioral mutant compiles,
+  assembles, links, and runs.
 - `arcs/strings/model/run.sh`: the strings model corpus and its rule-drop arms.
 
 The root ledger `TIERS.md` is a seven-column table. The last row is the

@@ -3,6 +3,7 @@
 (use "std/args")
 (use "std/array")
 (use "std/buffer")
+(use "std/num")
 (use "std/io")
 (use "std/result")
 (use "std/error")
@@ -15,48 +16,20 @@
     ((Ok i64 Error v) v)
     (_ -1)))
 
-(defn parseDec ((b Buffer) (n i64) (i i64) (acc i64)) i64
-  (if (icmpGe i n)
-      (let f (bufFree b)
-        acc)
-      (let d (isub (bufByte b i) 48)
-        (if (ior (icmpLt d 0) (icmpGt d 9))
-            (let f (bufFree b)
-              -1)
-            (parseDec b n (iadd i 1) (iadd (imul acc 10) d))))))
-
 (defn parseSize ((argc i32) (argv ptr)) i64
   (let n (argInto argc argv 1 (addrOf argbuf) 63)
     (if (icmpLt n 0) -1
-      (parseDec (bufAppendBytes (bufNew 64) (addrOf argbuf) n) n 0 0))))
-
-(defn putDigits ((b Buffer) (pos i64) (n i64)) i64
-  (if (icmpLt n 10)
-      (let _ (bufPutByte b (isub pos 1) (iadd 48 n))
-        0)
-      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem n 10)))
-        (putDigits b (isub pos 1) (idiv n 10)))))
-
-(defn countDigits ((n i64) (c i64)) i64
-  (if (icmpLt n 10) c (countDigits (idiv n 10) (iadd c 1))))
-
-(defn fmtNum ((b Buffer) (pos i64) (n i64)) i64
-  (if (icmpLt n 0)
-      (let _ (bufPutByte b pos 45)
-        (let m (isub 0 n)
-          (let len (countDigits m 1)
-            (let _ (putDigits b (iadd (iadd pos 1) len) m)
-              (iadd (iadd pos 1) len)))))
-      (let len (countDigits n 1)
-        (let _ (putDigits b (iadd pos len) n)
-          (iadd pos len)))))
+      (let b (bufAppendBytes (bufNew 64) (addrOf argbuf) n)
+        (let v (numParseI64Trap b 0 n)
+          (let f (bufFree b)
+            v))))))
 
 (defn emitOut ((n i64) (res i64)) i32
   (let outb (mkBuffer 128 128 (mkBufferData (bufNew 128)))
-    (let p1 (fmtNum outb 0 n)
+    (let p1 (numFormatI64 outb 0 n)
       (let _ (bufPutByte outb p1 32)
         (let pa (iadd p1 1)
-          (let p2 (fmtNum outb pa res)
+          (let p2 (numFormatI64 outb pa res)
             (let _ (bufPutByte outb p2 10)
               (let flen (iadd p2 1)
                 (let v (copyOut outb (addrOf outbuf) 128)

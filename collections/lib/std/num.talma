@@ -1,0 +1,179 @@
+(export numParseI64 numParseI64Trap numFormatI64)
+(use "std/buffer")
+(use "std/result")
+(use "std/error")
+(extern "exit" ((code i32)) noreturn)
+
+; Decimal digit count for a nonnegative i64 magnitude.
+(defn numWidth ((m i64)) i64
+  (if (icmpLt m 10)
+      1
+      (if (icmpLt m 100)
+          2
+          (if (icmpLt m 1000)
+              3
+              (if (icmpLt m 10000)
+                  4
+                  (if (icmpLt m 100000)
+                      5
+                      (if (icmpLt m 1000000)
+                          6
+                          (if (icmpLt m 10000000)
+                              7
+                              (if (icmpLt m 100000000)
+                                  8
+                                  (if (icmpLt m 1000000000)
+                                      9
+                                      (if (icmpLt m 10000000000)
+                                          10
+                                          (if (icmpLt m 100000000000)
+                                              11
+                                              (if (icmpLt m 1000000000000)
+                                                  12
+                                                  (if (icmpLt m 10000000000000)
+                                                      13
+                                                      (if (icmpLt m 100000000000000)
+                                                          14
+                                                          (if (icmpLt m 1000000000000000)
+                                                              15
+                                                              (if (icmpLt m 10000000000000000)
+                                                                  16
+                                                                  (if (icmpLt m 100000000000000000)
+                                                                      17
+                                                                      (if (icmpLt m 1000000000000000000)
+                                                                          18
+                                                                          19)))))))))))))))))))
+
+; Write digits of nonnegative m backwards ending before pos.
+(defn numPutDigitsBack ((b Buffer) (pos i64) (m i64)) i64
+  (if (icmpLt m 10)
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 m))
+        0)
+      (let _ (bufPutByte b (isub pos 1) (iadd 48 (irem m 10)))
+        (numPutDigitsBack b (isub pos 1) (idiv m 10)))))
+
+; Format n at pos inside the Buffer length bound; return new position.
+; Traps exit 136 on negative pos, pos past length, or insufficient width.
+(defn numFormatI64 ((b Buffer) (pos i64) (n i64)) i64
+  (if (icmpLt pos 0)
+      (exit 136)
+      (let len (mkBufferLen b)
+        (if (icmpGt pos len)
+            (exit 136)
+            (let rem (isub len pos)
+              (let neg (icmpLt n 0)
+                (let isMin (icmpEq n (isub (isub 0 9223372036854775807) 1))
+                  (let width (if isMin
+                                 20
+                                 (if (icmpEq neg 1)
+                                     (iadd 1 (numWidth (isub 0 n)))
+                                     (numWidth n)))
+                    (if (icmpGt width rem)
+                        (exit 136)
+                        (if (icmpEq isMin 1)
+                            (let _ (bufPutByte b pos 45)
+                              (let _ (bufPutByte b (iadd pos 1) 57)
+                                (let _ (bufPutByte b (iadd pos 2) 50)
+                                  (let _ (bufPutByte b (iadd pos 3) 50)
+                                    (let _ (bufPutByte b (iadd pos 4) 51)
+                                      (let _ (bufPutByte b (iadd pos 5) 51)
+                                        (let _ (bufPutByte b (iadd pos 6) 55)
+                                          (let _ (bufPutByte b (iadd pos 7) 50)
+                                            (let _ (bufPutByte b (iadd pos 8) 48)
+                                              (let _ (bufPutByte b (iadd pos 9) 51)
+                                                (let _ (bufPutByte b (iadd pos 10) 54)
+                                                  (let _ (bufPutByte b (iadd pos 11) 56)
+                                                    (let _ (bufPutByte b (iadd pos 12) 53)
+                                                      (let _ (bufPutByte b (iadd pos 13) 52)
+                                                        (let _ (bufPutByte b (iadd pos 14) 55)
+                                                          (let _ (bufPutByte b (iadd pos 15) 55)
+                                                            (let _ (bufPutByte b (iadd pos 16) 53)
+                                                              (let _ (bufPutByte b (iadd pos 17) 56)
+                                                                (let _ (bufPutByte b (iadd pos 18) 48)
+                                                                  (let _ (bufPutByte b (iadd pos 19) 56)
+                                                                    (iadd pos 20)))))))))))))))))))))
+                            (if (icmpEq neg 1)
+                                (let _ (bufPutByte b pos 45)
+                                  (let _ (numPutDigitsBack b (iadd pos width) (isub 0 n))
+                                    (iadd pos width)))
+                                (let _ (numPutDigitsBack b (iadd pos width) n)
+                                  (iadd pos width)))))))))))))
+
+; Parse magnitude helper: nonnegative magnitude, -2 for the negative i64
+; minimum magnitude, or -1 for invalid digit or overflow.
+(defn numParseMagGo ((b Buffer) (i i64) (end i64) (acc i64) (neg i64)) i64
+  (if (icmpGe i end)
+      acc
+      (let d (isub (bufByte b i) 48)
+        (if (ior (icmpLt d 0) (icmpGt d 9))
+            -1
+            (if (icmpGt acc 922337203685477580)
+                -1
+                (if (icmpEq acc 922337203685477580)
+                    (if (icmpGt d 7)
+                        (if (iand (icmpEq neg 1)
+                                  (iand (icmpEq (iadd i 1) end)
+                                        (icmpEq d 8)))
+                            -2
+                            -1)
+                        (numParseMagGo b (iadd i 1) end
+                                       (iadd (imul acc 10) d) neg))
+                    (numParseMagGo b (iadd i 1) end
+                                   (iadd (imul acc 10) d) neg)))))))
+
+; Parse signed decimal i64 over checked range, trapping exit 136 on range
+; failure, empty or sign-only input, invalid digit, trailing byte, or overflow.
+(defn numParseI64Trap ((b Buffer) (off i64) (n i64)) i64
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (exit 136)
+      (let len (mkBufferLen b)
+        (if (icmpGt off len)
+            (exit 136)
+            (let rem (isub len off)
+              (if (icmpGt n rem)
+                  (exit 136)
+                  (let end (isub len (isub rem n))
+                    (if (icmpEq n 0)
+                        (exit 136)
+                        (if (icmpEq (bufByte b off) 45)
+                            (if (icmpEq n 1)
+                                (exit 136)
+                                (let mag (numParseMagGo b (iadd off 1) end 0 1)
+                                  (if (icmpGt mag -1)
+                                      (isub 0 mag)
+                                      (if (icmpEq mag -2)
+                                          (isub (isub 0 9223372036854775807) 1)
+                                          (exit 136)))))
+                            (let mag (numParseMagGo b off end 0 0)
+                              (if (icmpGt mag -1)
+                                  mag
+                                  (exit 136))))))))))))
+
+; Parse signed decimal i64 over checked range [off, off+n).
+; Range failures trap exit 136; empty, sign-only, invalid digit, trailing
+; byte, and overflow return Err InvalidArgument.
+(defn numParseI64 ((b Buffer) (off i64) (n i64)) (Result i64 Error)
+  (if (ior (icmpLt off 0) (icmpLt n 0))
+      (exit 136)
+      (let len (mkBufferLen b)
+        (if (icmpGt off len)
+            (exit 136)
+            (let rem (isub len off)
+              (if (icmpGt n rem)
+                  (exit 136)
+                  (let end (isub len (isub rem n))
+                    (if (icmpEq n 0)
+                        (err i64 Error (invalidArgument))
+                        (if (icmpEq (bufByte b off) 45)
+                            (if (icmpEq n 1)
+                                (err i64 Error (invalidArgument))
+                                (let mag (numParseMagGo b (iadd off 1) end 0 1)
+                                  (if (icmpGt mag -1)
+                                      (ok i64 Error (isub 0 mag))
+                                      (if (icmpEq mag -2)
+                                          (ok i64 Error (isub (isub 0 9223372036854775807) 1))
+                                          (err i64 Error (invalidArgument))))))
+                            (let mag (numParseMagGo b off end 0 0)
+                              (if (icmpGt mag -1)
+                                  (ok i64 Error mag)
+                                  (err i64 Error (invalidArgument)))))))))))))

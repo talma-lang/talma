@@ -100,12 +100,62 @@ Tier `waist-checked-inline` closes F091: safe `expr_interp` inlines `arrGet` and
 
 The pass is structurally a no-op on a program with no top-level guard `TIf` whose branch is a noreturn extern call with literal 136, which keeps the compiler source self-compile fixed point and raw workload CLIF byte-identical. Safe workload CLIF changes only through checked call graphs or hoisted `std/buffer` lengths; safe `literal_search`, `dir_walk`, and `json_filter` preflight totals are non-increasing, safe `expr_interp` falls, and safe `sort_map` is unchanged.
 
+### Views/slices and bulk operation destination
+
+Tier `views-bulk-api` is runtime-only. Compiler source, assembler source, and `current/frozen.clif` stay byte-identical to parent `tier/waist-checked-inline`; no engine benchmark run applies. The tier records the concrete library API plan below before code changes and maps each operation to its interim library implementation and its typed core-IR/waist destination.
+
+Module and exported signatures:
+
+| module | exported signature | behavior |
+|---|---|---|
+| `stdlib/lib/std/view.talma` | `viewBoundaryAt (v StringView) (i i64) -> i64` | returns `1` for a valid UTF-8 scalar boundary and `0` for a negative, past-length, continuation-start, truncated-tail, invalid-UTF-8, or non-boundary index; no trap and no allocation |
+| `stdlib/lib/std/view.talma` | `viewBoundaryScan (v StringView) -> i64` | returns the scalar count for a valid view, `0` for empty, and `-1` for invalid UTF-8, continuation start, truncated tail, or decode failure; no trap and no allocation |
+| `stdlib/lib/std/view.talma` | `viewBoundarySlice (v StringView) (off i64) (len i64) -> StringView` | checks range and boundary order below, traps `exit 136` for negative offset, negative length, offset past view, length past remaining bytes, overflow, or non-boundary endpoint, traps `exit 137` for invalid UTF-8, then constructs an O(1) flat view |
+| `collections/lib/std/scan.talma` | `bufFindByte (b Buffer) (off i64) (n i64) (byte i64) -> i64` | returns the absolute index of the first matching byte in `[off, off+n)` or `-1` for a zero-length or absent match; traps `exit 136` on negative offset/length, offset past length, length past remaining bytes, or byte outside `0..255`; calls `memchr` only after all guards |
+| `collections/lib/std/num.talma` | `numParseI64 (b Buffer) (off i64) (n i64) -> (Result i64 Error)` | parses an optional `-` followed by one or more ASCII digits over a checked range; traps `exit 136` on negative offset/length, offset past length, or length past remaining bytes; returns `Err InvalidArgument` for empty, sign-only, invalid digit, trailing byte, or `i64` overflow; accepts `i64` minimum, maximum, zero, and negatives |
+| `collections/lib/std/num.talma` | `numParseI64Trap (b Buffer) (off i64) (n i64) -> i64` | same accepted grammar and checked range as `numParseI64`, returns the parsed `i64`, and traps `exit 136` on range failure, empty, sign-only, invalid digit, trailing byte, or overflow |
+| `collections/lib/std/num.talma` | `numFormatI64 (b Buffer) (pos i64) (n i64) -> i64` | writes signed decimal `n` at positions `[pos, pos+width)` inside the Buffer length bound, returns `pos+width`, and allocates nothing; traps `exit 136` on negative position, position past Buffer length, or insufficient remaining width before writing |
+
+`stdlib/lib/std/view.talma` builds only on existing `StringView`/string builtins (`viewValid`, `viewLen`, `viewDecodeAt`, `viewSlice`, and `exit`). `collections/lib/std/buffer.talma` retains `bufSetRangeFrom` and `bufRangeEq`; both copy/compare operations keep their existing `memcpy`/`memcmp` guards. `collections/lib/std/scan.talma` builds on `std/buffer` and adds `bufFindByte`, which uses `memchr` only behind its guards. `collections/lib/std/num.talma` builds on `std/buffer`, `std/result`, and `std/error`. No new `CoreType`/`Type`, data tag, cell layout, owner rule, primitive, intrinsic, or compiler builtin is added.
+
+Bounds-check order and overflow safety:
+
+- `viewBoundaryAt` checks `0 <= i <= viewLen(v)` and `viewValid(v) == 1`, then accepts `0`, `viewLen(v)`, or a position whose `viewDecodeAt(v, i) >= 0`. It reads no byte past `view_len`.
+- `viewBoundaryScan` checks `viewValid(v) == 1` first, walks from `0` while `i < view_len`, decodes with `viewDecodeAt`, requires `1 <= width <= view_len - i` using the remaining length, and advances by `width`.
+- `viewBoundarySlice` checks in order: `off < 0` (`exit 136`), `len < 0` (`exit 136`), `off > viewLen(v)` (`exit 136`), `len > viewLen(v) - off` (`exit 136`), `viewValid(v) != 1` (`exit 137`), then both endpoints as scalar boundaries (`exit 136`). It computes the end as `viewLen - ((viewLen - off) - len)` after the remaining-length guard, so no `off + len` guard or end expression is formed. All failure checks precede `viewSlice` and its owner increment or 40-byte view cell allocation.
+- `bufFindByte` checks `off < 0` or `n < 0` (`exit 136`), `off > bufLen(b)` (`exit 136`), `n > bufLen(b) - off` (`exit 136`), and `byte` outside `0..255` (`exit 136`), then returns `-1` for `n == 0` and calls `memchr` only on the checked range.
+- `numParseI64` and `numParseI64Trap` check `off < 0` or `n < 0` (`exit 136`), `off > bufLen(b)` (`exit 136`), and `n > bufLen(b) - off` (`exit 136`), then compute the end from the remaining length. `numParseI64` returns `Result` cells; `numParseI64Trap` returns a scalar and traps `exit 136` on invalid, trailing, empty, or overflow input. Formatting allocates nothing.
+- `numFormatI64` checks `pos < 0` (`exit 136`), `pos > bufLen(b)` (`exit 136`), computes the exact signed width, checks `width > bufLen(b) - pos` (`exit 136`), then writes digits with `bufPutByte`; the width guard precedes the first write.
+
+One bounds check per range: `bufSetRangeFrom` and `bufRangeEq` each guard the full source and destination ranges once before the zero-length branch and one `memcpy`/`memcmp` call; `bufFindByte` in `std/scan.talma` guards its scan range once before the zero-length branch and one `memchr` call; `numFormatI64` guards the destination width once before the write loop. `viewBoundarySlice` validates the view and endpoints once before the O(1) `viewSlice`; `viewBoundaryScan` visits each scalar once in O(n) time and O(1) auxiliary space. Guard-before-bulk ordering is a source guard followed by the bulk call, verified by emitted-CLIF block-graph checks and guard-removal/reorder fire-on-fault arms.
+
+Representation and ownership: flat 40-byte view cells, root-owner reference retention, no parent chain, borrowed lifetime, no payload copy, and nested-view behavior are preserved. Byte slicing through inherited `stringSlice`/`viewSlice` stays unchanged. `viewBoundarySlice` accepts RFC 3629 noncharacters and performs no normalization, case folding, locale comparison, or collation. Buffer bulk operations and numeric formatting mutate only existing Buffer storage; numeric parse returns `Result` cells and does not retain the Buffer.
+
+Consumer mapping:
+
+| safe workload | general API use | replaced local code |
+|---|---|---|
+| `benchmarks/workloads/literal_search/safe/literal_search.talma` | `numParseI64Trap`, `numFormatI64`, `bufFindByte`, `bufRangeEq` | local `parseDec`/`parseSize` decoding, `putDigits`/`countDigits`/`fmtNum`, and per-offset six-byte `bufByte` match checks |
+| `benchmarks/workloads/json_filter/safe/json_filter.talma` | `numParseI64Trap`, `numFormatI64`, existing `bufSetRangeFrom`, `bufRangeEq` | local `parseDec`, `putDigits`/`countDigits`/`putNumAt`/`fmtNum` |
+| `benchmarks/workloads/expr_interp/safe/expr_interp.talma` | `numParseI64Trap`, `numFormatI64` | local `parseDec`/`parseSize` decoding and `putDigits`/`countDigits`/`fmtNum` |
+| `benchmarks/workloads/sort_map/safe/sort_map.talma` | `numParseI64Trap`, `numFormatI64` | local `parseDec`/`parseSize` decoding and `putDigits`/`countDigits`/`fmtNum` |
+| `benchmarks/workloads/dir_walk/safe/dir_walk.talma` | `numFormatI64` | local `putDigits`/`countDigits`/`fmtNum` (its size argument already uses `argInto`) |
+
+Safe workloads keep using only public stdlib/collections APIs; they contain no `extern` allocator/write declarations, `malloc`/`free`, raw pointer arithmetic, raw `load*`/`store*` kernels, or direct `memcpy`/`memcmp`/`memchr` calls. `std/view` has no safe-workload consumer in this tier; the `views-bulk` fixture suite consumes it.
+
+Waist/core-IR destination: the typed core-IR/waist pass above `cmp/emit` will replace this interim library implementation with checked slice/range representation and general bulk scan/fold/sort operations in the follow-on `waist-bulk-slice` tier. `views-bulk-api` lands the library model and bounded general operations; it does not add compiler waist extraction or duplicate a view/slice representation. `waist-general-inline` (moving general CLIF inlining into the compiler pass and removing `MAX_CALLEE_INSTRUCTIONS = 64`) remains blocked pending an explicit human bootstrap/self-hosting decision because it changes compiler-source CLIF and breaks `clif_A == clif_B == clif_C == current/frozen.clif`.
+
+Scope note after bounded preflight measurement: the pre-coding plan placed `bufFindByte` in `collections/lib/std/buffer.talma` and had safe workloads call `numParseI64` for `parseSize`. Placing `extern memchr` in `buffer.talma` imported `memchr` into every safe workload that loaded `std/buffer`; measured smallest-size Callgrind preflight raised safe `expr_interp` by 1,099 `Ir` and safe `sort_map` by 1,023 `Ir` from dynamic-loader symbol lookup. Moving `bufFindByte` to `collections/lib/std/scan.talma`, imported only by safe `literal_search` and the `views-bulk` fixtures, removed that import from the other safe workloads. Returning `Result` from `numParseI64` in `parseSize` allocated and dropped one result cell per parse; measured preflight still raised safe `expr_interp` by 203 `Ir` and `sort_map` by 127 `Ir`. Adding the scalar-trapping `numParseI64Trap` general API for the workloads removed that allocation; final preflight has every safe row non-increasing, with safe `literal_search` -322,837,909 `Ir`, safe `json_filter` -1,300,313 `Ir`, safe `dir_walk` -52 `Ir`, safe `expr_interp` -27 `Ir`, and safe `sort_map` -103 `Ir`. Both changes stay within the library/API scope and add no compiler feature.
+
+Non-goals: representation/layout changes, new tags or types, floats or SIMD, F049/F070 lifetime work, compiler waist extraction, `waist-general-inline`, parser, regex, or grapheme work.
+
 ## Library and platform roots
 
 - `stdlib/lib/std/`: arguments, bytes, directory, environment, input/output,
-  paths, stat, and system-call modules.
-- `collections/lib/std/`: arrays, buffers, comparison, error and fallible
-  wrappers, maps, options, results, sets, and sorting.
+  paths, stat, system-call, and view boundary modules.
+- `collections/lib/std/`: arrays, buffers, bulk byte scan, comparison, error and
+  fallible wrappers, maps, numeric parse/format, options, results, sets, and
+  sorting.
 - `platform/lib/`: portable modules under `platform/lib/std/plat/` and target
   roots under `platform/lib/targets/linux-glibc-x86_64/` and
   `platform/lib/targets/linux-glibc-aarch64/`.

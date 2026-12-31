@@ -1,0 +1,66 @@
+(export viewBoundaryAt viewBoundaryScan viewBoundarySlice)
+(extern "exit" ((code i32)) noreturn)
+
+; Boundary check for a view already validated by viewValid.
+; Reads only within viewLen; viewDecodeAt checks its index and continuations.
+(defn viewAtOkValid ((v StringView) (i i64)) i64
+  (let len (viewLen v)
+    (if (ior (icmpLt i 0) (icmpGt i len))
+        0
+        (if (ior (icmpEq i 0) (icmpEq i len))
+            1
+            (if (icmpGe (viewDecodeAt v i) 0) 1 0)))))
+
+; Predicate: 1 iff i is a scalar boundary in a well-formed UTF-8 view;
+; 0 for negative, past-length, invalid UTF-8, continuation-start, or
+; truncated-tail positions. Does not trap or allocate.
+(defn viewBoundaryAt ((v StringView) (i i64)) i64
+  (if (icmpEq (viewValid v) 1)
+      (viewAtOkValid v i)
+      0))
+
+(defn viewScanGo ((v StringView) (i i64) (len i64) (cnt i64)) i64
+  (if (icmpGe i len)
+      cnt
+      (let packed (viewDecodeAt v i)
+        (if (icmpLt packed 0)
+            -1
+            (let n (iand packed 7)
+              (let rem (isub len i)
+                (if (ior (icmpLt n 1) (icmpGt n rem))
+                    -1
+                    (viewScanGo v (iadd i n) len (iadd cnt 1)))))))))
+
+; Boundary scan: scalar count for a valid view, 0 for empty, -1 for
+; invalid UTF-8, continuation start, truncated tail, or decode failure.
+; Does not trap or allocate.
+(defn viewBoundaryScan ((v StringView)) i64
+  (if (icmpEq (viewValid v) 1)
+      (viewScanGo v 0 (viewLen v) 0)
+      -1))
+
+; Boundary-aware slice. Checks in order:
+;   off < 0 -> exit 136; len < 0 -> exit 136;
+;   off > vlen -> exit 136; len > vlen - off -> exit 136;
+;   viewValid != 1 -> exit 137;
+;   off or end not a scalar boundary -> exit 136.
+; Bounds checks use the remaining length; no off + len guard is formed.
+(defn viewBoundarySlice ((v StringView) (off i64) (len i64)) StringView
+  (let vlen (viewLen v)
+    (if (icmpLt off 0)
+        (exit 136)
+        (if (icmpLt len 0)
+            (exit 136)
+            (if (icmpGt off vlen)
+                (exit 136)
+                (let rem (isub vlen off)
+                  (if (icmpGt len rem)
+                      (exit 136)
+                      (if (icmpEq (viewValid v) 1)
+                          (let end (isub vlen (isub rem len))
+                            (if (icmpEq (viewAtOkValid v off) 1)
+                                (if (icmpEq (viewAtOkValid v end) 1)
+                                    (viewSlice v off len)
+                                    (exit 136))
+                                (exit 136)))
+                          (exit 137)))))))))
