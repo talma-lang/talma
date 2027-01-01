@@ -1,0 +1,25 @@
+(use "std/buffer")
+(use "zbufmod")
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "ownership ok\n")
+(bytes src "ABCDEFGH")
+(bytes sent "12345678")
+
+(defn doCopy ((dst Buffer) (src Buffer)) i64
+  (let r (zBufCopy dst 0 src 0 4) (iadd r 0)))
+
+(defn checkByte ((b Buffer) (i i64) (v i64)) i32
+  (if (icmpEq (bufByte b i) v) 0 (exit 1)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let srcb (bufAppendBytes (bufNew 8) (addrOf src) 8)
+    (let dstb (bufAppendBytes (bufNew 8) (addrOf sent) 8)
+      (let _ (doCopy dstb srcb)
+        (let _ (checkByte dstb 0 65)
+          (let _ (checkByte dstb 3 68)
+            (let _ (checkByte dstb 4 53)
+              (let _ (bufFree dstb)
+                (let _ (bufFree srcb)
+                  (let _ (write 1 (addrOf ok) 13)
+                    (exit 0)))))))))))

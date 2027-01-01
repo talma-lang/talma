@@ -1,0 +1,57 @@
+(export ZSpan zCopyChk zEqChk zMixChk zShadowChk)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "memcmp" ((a ptr) (b ptr) (n i64)) i32)
+(extern "exit" ((code i32)) noreturn)
+(data ZSpan (MkZSpan (len i64) (data ptr)))
+
+(defn zCopyChk ((d ZSpan) (dpos i64) (s ZSpan) (spos i64) (n i64)) i64
+  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt dpos (mkZSpanLen d)) (icmpGt spos (mkZSpanLen s)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkZSpanLen d) dpos))
+                   (icmpGt n (isub (mkZSpanLen s) spos)))
+              (exit 136)
+              (if (iand (icmpEq (mkZSpanData d) (mkZSpanData s))
+                        (iand (icmpLt dpos (iadd spos n))
+                              (icmpLt spos (iadd dpos n))))
+                  (exit 136)
+                  (if (icmpEq n 0)
+                      0
+                      (let _ (memcpy (iadd (mkZSpanData d) dpos)
+                                     (iadd (mkZSpanData s) spos) n)
+                        0)))))))
+
+(defn zEqChk ((a ZSpan) (apos i64) (b ZSpan) (bpos i64) (n i64)) i64
+  (if (ior (icmpLt apos 0) (ior (icmpLt bpos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt apos (mkZSpanLen a)) (icmpGt bpos (mkZSpanLen b)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkZSpanLen a) apos))
+                   (icmpGt n (isub (mkZSpanLen b) bpos)))
+              (exit 136)
+              (if (icmpEq n 0)
+                  1
+                  (if (icmpEq (memcmp (iadd (mkZSpanData a) apos)
+                                      (iadd (mkZSpanData b) bpos) n) 0)
+                      1
+                      0))))))
+
+(defn zMixChk ((d ZSpan) (s ZSpan) (n i64)) i64
+  (if (iand (icmpLt 1 0) (icmpGt n 0))
+      (exit 136)
+      (if (icmpGt n (mkZSpanLen s))
+          (exit 136)
+          (if (icmpEq (isub n (iadd 1 1)) 0)
+              0
+              (let _ (memcpy (mkZSpanData d) (mkZSpanData s) n)
+                0)))))
+
+(defn zShadowChk ((d ZSpan) (s ZSpan) (len i64)) i64
+  (if (ior (icmpLt len 0) (icmpGe len (mkZSpanLen s)))
+      (exit 136)
+      (let len (isub len 1)
+        (if (icmpLt len 0)
+            (exit 136)
+            (let _ (memcpy (mkZSpanData d) (mkZSpanData s) len)
+              0)))))

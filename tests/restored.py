@@ -7258,6 +7258,520 @@ def suite_waist_field_hoist() -> None:
     print(f"restored wfh-fault-caller-first: rejected ({detail})")
 
 
+# ---------------------------------------------------------------------------
+# waist-bulk-specialize: call-site literal specialization of checked bulk
+# wrappers and general pure literal/boolean folding on specialized bodies
+# ---------------------------------------------------------------------------
+
+
+def suite_waist_bulk_specialize() -> None:
+    extra = ["-I", str(FIX / "waist-bulk-specialize")]
+
+    def body(clif: Path, suffix: str) -> str:
+        return ir_bounds_function_block(clif, suffix)
+
+    def count_in(clif: Path, suffix: str, needle: str) -> int:
+        return body(clif, suffix).count(needle)
+
+    def zero_branch_count(clif: Path, suffix: str, bulk_symbol: str,
+                          n_index: int) -> int:
+        source = body(clif, suffix)
+        fnmap = _clif_fn_map(source)
+        blocks = _clif_block_graph(source)
+        bulk_blocks = {
+            name for name, lines in blocks.items()
+            if any(target.endswith(f"$${bulk_symbol}") or target == bulk_symbol
+                   for target in _clif_call_targets(lines, fnmap))
+        }
+
+        def reaches(name: str, seen: set[str]) -> bool:
+            if name in bulk_blocks:
+                return True
+            if name in seen or name not in blocks:
+                return False
+            next_seen = set(seen)
+            next_seen.add(name)
+            return any(reaches(succ, next_seen) for succ in _clif_successors(blocks[name]))
+
+        params_match = re.search(r"(?m)^block0\(([^)]*)\):", source)
+        require(params_match is not None, f"{suffix}: missing entry block parameters")
+        params = [item.split(":", 1)[0].strip() for item in params_match.group(1).split(",")]
+        require(len(params) > n_index,
+                f"{suffix}: expected parameter {n_index}, got {len(params)}")
+        nvar = params[n_index]
+        count = 0
+        for lines in blocks.values():
+            succ = _clif_brif_successors(lines)
+            if succ is None:
+                continue
+            text_block = "\n".join(lines)
+            if (re.search(rf"icmp eq\s+{re.escape(nvar)}\b|icmp eq\s+\S+,\s*{re.escape(nvar)}\b", text_block)
+                    and re.search(r"iconst\.i64\s+0\b", text_block)
+                    and reaches(succ[0], set()) != reaches(succ[1], set())):
+                count += 1
+        return count
+
+    # Positive literal-range copy/compare specialization.
+    pos_clif, pos_bin, _ = expect_run(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-positive",
+        rc=0, stdout=b"bulk-specialize ok\n", extra=extra, count=False,
+    )
+    positive("wbspec-positive-output")
+    pos_text = pos_clif.read_text(encoding="utf-8")
+    require(ir_bounds_call_count(pos_clif, "litCopy", "zCopyChk") == 0
+            and ir_bounds_call_count(pos_clif, "litEq", "zEqChk") == 0
+            and ir_bounds_call_count(pos_clif, "runtimeCopy", "zCopyChk") == 0
+            and ir_bounds_call_count(pos_clif, "runtimeEq", "zEqChk") == 0,
+            "wbspec-positive: guarded bulk wrapper call remained at literal/runtime sites")
+    positive("wbspec-bulk-wrapper-inline")
+    require(bulk_path_guard_counts(pos_text, "zCopyChk", "memcpy") == [7, 8]
+            and bulk_path_guard_counts(pos_text, "zEqChk", "memcmp") == [7],
+            "wbspec-positive: out-of-line bulk wrapper guard graph changed")
+    positive("wbspec-out-of-line-guards")
+    require(bulk_path_guard_counts(pos_text, "litCopy", "memcpy") == [5]
+            and bulk_path_guard_counts(pos_text, "litEq", "memcmp") == [4]
+            and bulk_path_guard_counts(pos_text, "runtimeCopy", "memcpy") == [6]
+            and bulk_path_guard_counts(pos_text, "runtimeEq", "memcmp") == [5],
+            "wbspec-positive: inlined call-site guard counts unexpected")
+    positive("wbspec-inlined-guard-counts")
+    require(count_in(pos_clif, "litCopy", "iconst.i64 136") == 3
+            and count_in(pos_clif, "litEq", "iconst.i64 136") == 2
+            and count_in(pos_clif, "runtimeCopy", "iconst.i64 136") == 4
+            and count_in(pos_clif, "runtimeEq", "iconst.i64 136") == 3,
+            "wbspec-positive: constant negative/trap branches were not folded")
+    positive("wbspec-literal-trap-fold")
+    require(zero_branch_count(pos_clif, "litCopy", "memcpy", 0) == 0
+            and zero_branch_count(pos_clif, "litEq", "memcmp", 0) == 0
+            and zero_branch_count(pos_clif, "runtimeCopy", "memcpy", 2) == 1
+            and zero_branch_count(pos_clif, "runtimeEq", "memcmp", 2) == 1,
+            "wbspec-positive: literal zero branch folded or runtime zero branch missing")
+    positive("wbspec-zero-branch-order")
+    for suffix, sym in (("litCopy", "MkZSpanLen"), ("litCopy", "MkZSpanData"),
+                        ("litEq", "MkZSpanLen"), ("litEq", "MkZSpanData"),
+                        ("runtimeCopy", "MkZSpanLen"), ("runtimeCopy", "MkZSpanData")):
+        require(ir_bounds_call_count(pos_clif, suffix, sym) == 2,
+                f"wbspec-positive: {suffix} projection {sym} not hoisted to one per handle")
+    positive("wbspec-projection-hoist")
+    require(" = bor " not in body(pos_clif, "runtimeCopy"),
+            "wbspec-positive: ior false identity did not fold runtime negative guard")
+    positive("wbspec-boolean-identity")
+    pos_obj_clif, pos_obj = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-positive-obj",
+        extra=extra, link=False,
+    )
+    assert pos_obj is not None
+    require(ir_bounds_call_count(pos_obj_clif, "litCopy", "memcpy") == 1
+            and ir_bounds_call_count(pos_obj_clif, "litEq", "memcmp") == 1,
+            "wbspec-positive: inlined memcpy/memcmp call missing")
+    positive("wbspec-bulk-call-preserved")
+    object_has_relocation(pos_obj, ("memcpy", "memcmp", "exit"), "wbspec-positive-reloc")
+    positive("wbspec-object-relocations")
+
+    # Literal arithmetic, boolean absorbing, and literal TIf branch selection.
+    lit_clif, lit_bin, _ = expect_run(
+        "waist-bulk-specialize/literal_fold.talma", "wbspec-literal-fold",
+        rc=0, stdout=b"literal-fold ok\n", extra=extra, count=False,
+    )
+    positive("wbspec-literal-fold-output")
+    require(ir_bounds_call_count(lit_clif, "mixRuntime", "zMixChk") == 0
+            and ir_bounds_call_count(lit_clif, "mixLit", "zMixChk") == 0
+            and ir_bounds_call_count(lit_clif, "mixRuntime", "memcpy") == 1
+            and ir_bounds_call_count(lit_clif, "mixLit", "memcpy") == 1,
+            "wbspec-literal-fold: wrapper call not specialized")
+    positive("wbspec-literal-fold-inline")
+    require(count_in(lit_clif, "mixRuntime", "iconst.i64 136") == 1
+            and count_in(lit_clif, "mixLit", "iconst.i64 136") == 1
+            and " = band " not in body(lit_clif, "mixRuntime")
+            and " = bor " not in body(lit_clif, "mixRuntime")
+            and "iconst.i64 2" in body(lit_clif, "mixRuntime")
+            and "isub" not in body(lit_clif, "mixLit")
+            and body(lit_clif, "mixLit").count("icmp eq") == 0
+            and body(lit_clif, "mixRuntime").count("icmp eq") == 1,
+            "wbspec-literal-fold: absorbing/arithmetic/TIf folding did not fire")
+    positive("wbspec-literal-fold-branches")
+
+    # Trap, overlap, zero-length, guard-page, and store-before-trap arms.
+    for name, fn, expected_exit, has_memcpy in (
+        ("trap_neg_offset", "runNeg", 1, False),
+        ("trap_neg_length", "runNegLen", 1, False),
+        ("trap_neg_runtime", "runNegRt", 4, True),
+        ("trap_oob_literal", "runOob", 3, True),
+        ("trap_oob_runtime", "runOobRt", 4, True),
+        ("trap_overlap", "runOverlap", 3, True),
+    ):
+        clif, _, _ = expect_run(
+            f"waist-bulk-specialize/{name}.talma", f"wbspec-{name}",
+            rc=136, extra=extra, count=False,
+        )
+        require(ir_bounds_call_count(clif, fn, "zCopyChk") == 0
+                and count_in(clif, fn, "iconst.i64 136") == expected_exit
+                and (ir_bounds_call_count(clif, fn, "memcpy") == 1) == has_memcpy,
+                f"wbspec-{name}: folded guard shape unexpected")
+        positive(f"wbspec-{name}")
+        positive(f"wbspec-{name}-fold-shape")
+    trap_rt, _ = compile_fixture(
+        "waist-bulk-specialize/trap_neg_runtime.talma", "wbspec-trap-neg-runtime-obj",
+        extra=extra, link=False,
+    )
+    require(" = bor " not in body(trap_rt, "runNegRt")
+            and bulk_path_guard_counts(trap_rt.read_text(encoding="utf-8"), "runNegRt", "memcpy") == [6]
+            and zero_branch_count(trap_rt, "runNegRt", "memcpy", 2) == 0,
+            "wbspec-trap-neg-runtime: runtime guard/zero branch shape changed")
+    positive("wbspec-trap-neg-runtime-order")
+    trap_oob_rt, _ = compile_fixture(
+        "waist-bulk-specialize/trap_oob_runtime.talma", "wbspec-trap-oob-runtime-obj",
+        extra=extra, link=False,
+    )
+    require(bulk_path_guard_counts(trap_oob_rt.read_text(encoding="utf-8"), "runOobRt", "memcpy") == [6]
+            and zero_branch_count(trap_oob_rt, "runOobRt", "memcpy", 2) == 1,
+            "wbspec-trap-oob-runtime: runtime guard/zero branch shape changed")
+    positive("wbspec-trap-oob-runtime-order")
+
+    st_clif, st_bin = compile_fixture(
+        "waist-bulk-specialize/trap_store_before_trap.talma", "wbspec-store-before-trap",
+        extra=extra,
+    )
+    assert st_bin is not None
+    st_path = SCRATCH / "wbspec-store-before-trap.bin"
+    if st_path.exists():
+        st_path.unlink()
+    st_proc = run_command([str(st_bin), str(st_path)])
+    st_data = st_path.read_bytes() if st_path.is_file() else b""
+    st_first = int.from_bytes(st_data[:8], "little") if len(st_data) >= 8 else -1
+    require(st_proc.returncode == 136 and st_first == 4660
+            and ir_bounds_call_count(st_clif, "runStore", "zCopyChk") == 0
+            and count_in(st_clif, "runStore", "iconst.i64 136") == 1
+            and "store.i64" in body(st_clif, "runStore"),
+            f"wbspec-store-before-trap: rc={st_proc.returncode} stored={st_first}")
+    positive("wbspec-store-before-trap")
+
+    gp_clif, gp_bin, _ = expect_run(
+        "waist-bulk-specialize/trap_guard_page.talma", "wbspec-trap-guard-page",
+        rc=136, extra=extra, count=False,
+    )
+    require(ir_bounds_call_count(gp_clif, "copyOverBoundary", "zCopyChk") == 0
+            and count_in(gp_clif, "copyOverBoundary", "iconst.i64 136") == 3
+            and ir_bounds_call_count(gp_clif, "copyOverBoundary", "memcpy") == 1,
+            "wbspec-trap-guard-page: folded guard shape unexpected")
+    positive("wbspec-trap-guard-page")
+
+    cb_clif, cb_bin, _ = expect_run(
+        "waist-bulk-specialize/canary_boundary.talma", "wbspec-canary-boundary",
+        rc=0, stdout=b"canary ok\n", extra=extra, count=False,
+    )
+    positive("wbspec-canary-boundary")
+    require(ir_bounds_call_count(cb_clif, "copyBoundary", "zCopyChk") == 0
+            and count_in(cb_clif, "copyBoundary", "iconst.i64 136") == 3
+            and bulk_path_guard_counts(cb_clif.read_text(encoding="utf-8"), "copyBoundary", "memcpy") == [5]
+            and zero_branch_count(cb_clif, "copyBoundary", "memcpy", 0) == 0
+            and ir_bounds_call_count(cb_clif, "copyBoundary", "memcpy") == 1,
+            "wbspec-canary-boundary: inlined guard/projection shape unexpected")
+    positive("wbspec-canary-boundary-clif")
+
+    # Adversarial shadowing across TLet/TLambda and changed handles.
+    sh_clif, sh_bin, _ = expect_run(
+        "waist-bulk-specialize/shadow_adversarial.talma", "wbspec-shadow",
+        rc=0, stdout=b"shadow-adversarial ok\n", extra=extra, count=False,
+    )
+    positive("wbspec-shadow-output")
+    require(ir_bounds_call_count(sh_clif, "shadowLet", "zEqChk") == 0
+            and ir_bounds_call_count(sh_clif, "shadowLet", "memcmp") == 2
+            and ir_bounds_call_count(sh_clif, "shadowCalc", "zShadowChk") == 0
+            and ir_bounds_call_count(sh_clif, "shadowCalc", "memcpy") == 1
+            and ir_bounds_call_count(sh_clif, "shadowRec", "zEqChk") == 0
+            and ir_bounds_call_count(sh_clif, "shadowRec", "memcmp") == 1
+            and ir_bounds_call_count(sh_clif, "shadowExt", "shadowTarget") == 1
+            and ir_bounds_call_count(sh_clif, "shadowSet", "zSetId") == 0
+            and ir_bounds_call_count(sh_clif, "shadowSet", "MkZSpanLen") == 2,
+            "wbspec-shadow: inlined wrapper/setter/shadow counts unexpected")
+    positive("wbspec-shadow-inline")
+    require("shadowRec(i64, i64, i64, i64, i64) -> i64 tail" in body(sh_clif, "shadowRec")
+            and "shadowTarget(i64, i64, i64, i64) -> i64 tail" in body(sh_clif, "shadowTarget"),
+            "wbspec-shadow: projection parameter extension did not fire")
+    positive("wbspec-shadow-extension")
+    require("malloc" in body(sh_clif, "shadowLambda")
+            and "talmaDropClosure" in body(sh_clif, "shadowLambda"),
+            "wbspec-shadow: TLambda scope fixture did not compile as expected")
+    positive("wbspec-shadow-lambda")
+
+    # Ownership and memory: drop-tracked Buffer parameters preserve counts.
+    own_clif, own_bin, _ = expect_run(
+        "waist-bulk-specialize/ownership_copy.talma", "wbspec-ownership",
+        rc=0, stdout=b"ownership ok\n", extra=extra, count=False,
+    )
+    positive("wbspec-ownership-output")
+    require(ir_bounds_call_count(own_clif, "doCopy", "zBufCopy") == 0
+            and ir_bounds_call_count(own_clif, "doCopy", "memcpy") == 1
+            and ir_bounds_call_count(own_clif, "doCopy", "MkBufferLen") == 2
+            and ir_bounds_call_count(own_clif, "doCopy", "MkBufferData") == 2
+            and count_in(own_clif, "doCopy", "iconst.i64 136") == 3
+            and sum(ir_bounds_call_count(own_clif, "doCopy", sym)
+                    for sym in ("talmaIncRc", "talmaDecRc", "talmaRcGuard")) == 0,
+            "wbspec-ownership: inlined Buffer wrapper CLIF shape unexpected")
+    positive("wbspec-ownership-clif")
+    own_proc, own_counts = run_mc(own_bin)
+    require(own_proc.returncode == 0 and own_proc.stdout == b"ownership ok\n"
+            and own_counts[0] == own_counts[1] and own_counts[2] == 0 and own_counts[0] > 0,
+            f"wbspec-ownership: heap interposer counts={own_counts}")
+    positive("wbspec-ownership-interposer")
+
+    for label, binary in (
+        ("positive", pos_bin),
+        ("literal-fold", lit_bin),
+        ("canary-boundary", cb_bin),
+        ("shadow", sh_bin),
+        ("ownership", own_bin),
+    ):
+        valgrind_clean(binary, f"wbspec-{label}")
+        positive(f"wbspec-{label}-valgrind")
+    for label, binary in (
+        ("positive", pos_bin),
+        ("literal-fold", lit_bin),
+        ("shadow", sh_bin),
+    ):
+        proc, counts = run_mc(binary)
+        require(proc.returncode == 0 and counts[0] == counts[1]
+                and counts[2] == 0 and counts[0] > 0,
+                f"wbspec-{label}: heap interposer counts={counts}")
+        positive(f"wbspec-{label}-interposer")
+
+    # Fire-on-fault: disable guarded bulk-wrapper inlining; behavior stays
+    # correct while the wrapper call remains and ownership counts are equal.
+    bulk_old = ("(defn irbIsBulkExternSymbol ((np i64) (nl i64)) i64\n"
+                "  (if (sliceEqCstr np nl (addrOf irbBiMemcpy)) 1\n"
+                "  (if (sliceEqCstr np nl (addrOf irbBiMemcmp)) 1 0)))")
+    bulk_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", bulk_old,
+         "(defn irbIsBulkExternSymbol ((np i64) (nl i64)) i64 0)"),
+    ], "wbspec-fault-nobulk")
+    mut_own_clif, mut_own_bin = compile_fixture(
+        "waist-bulk-specialize/ownership_copy.talma", "wbspec-fault-nobulk-own",
+        compiler=bulk_mutant, extra=extra,
+    )
+    assert mut_own_bin is not None
+    mut_own_proc, mut_own_counts = run_mc(mut_own_bin)
+    require(mut_own_proc.returncode == 0
+            and mut_own_proc.stdout == b"ownership ok\n"
+            and mut_own_counts == own_counts
+            and (ir_bounds_call_count(mut_own_clif, "doCopy", "zBufCopy") != 0
+                 or count_in(mut_own_clif, "doCopy", "iconst.i64 136") != 3),
+            f"wbspec-fault-nobulk: mutant accepted counts={mut_own_counts}")
+    fault("wbspec-fault-nobulk")
+    print("restored wbspec-fault-nobulk: rejected")
+
+    # Fire-on-fault: disable literal folding; CLIF guard counts stay at the
+    # unfused wrapper shape while behavior remains correct.
+    fold_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(let body2 (if (icmpNe bulk 0) (irbFoldTerm body1) body1)",
+         "(let body2 body1"),
+    ], "wbspec-fault-fold")
+    fold_clif, fold_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-fold-run",
+        compiler=fold_mutant, extra=extra,
+    )
+    assert fold_bin is not None
+    fold_proc = run_command([str(fold_bin)])
+    rejected = (fold_proc.returncode != 0
+                or fold_proc.stdout != b"bulk-specialize ok\n"
+                or count_in(fold_clif, "litCopy", "iconst.i64 136") != 3
+                or bulk_path_guard_counts(fold_clif.read_text(encoding="utf-8"), "litCopy", "memcpy") != [5])
+    require(rejected, "wbspec-fault-fold: mutant was accepted")
+    fault("wbspec-fault-fold")
+    print("restored wbspec-fault-fold: rejected")
+
+    # Fire-on-fault: swap literal TIf trap/success arms.
+    select_old = ("            (if (icmpNe (tLitIntValue c) 0)\n"
+                  "                (tIfTh t)\n"
+                  "                (tIfEl t))")
+    swap_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", select_old,
+         "            (if (icmpNe (tLitIntValue c) 0)\n"
+         "                (tIfEl t)\n"
+         "                (tIfTh t))"),
+    ], "wbspec-fault-swap")
+    swap_clif, swap_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-swap-run",
+        compiler=swap_mutant, extra=extra,
+    )
+    assert swap_bin is not None
+    swap_proc = run_command([str(swap_bin)])
+    rejected = (swap_proc.returncode != 0
+                or swap_proc.stdout != b"bulk-specialize ok\n")
+    require(rejected, "wbspec-fault-swap: mutant was accepted")
+    fault("wbspec-fault-swap")
+    print(f"restored wbspec-fault-swap: rejected rc={swap_proc.returncode}")
+
+    # Fire-on-fault: fold every inlined TIf to its then arm, ignoring the
+    # nonconstant/nonpure condition.
+    tif_old = ("    ((TIf c th el)\n"
+               "      (let c1 (irbFoldTerm c)\n"
+               "        (let th1 (irbFoldTerm th)\n"
+               "          (let el1 (irbFoldTerm el)\n"
+               "            (if (iand (icmpEq c1 c)\n"
+               "                      (iand (icmpEq th1 th) (icmpEq el1 el)))\n"
+               "                t\n"
+               "                (tIf c1 th1 el1))))))")
+    tif_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", tif_old, "    ((TIf c th el) th)"),
+    ], "wbspec-fault-nonpure")
+    tif_clif, tif_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-nonpure-run",
+        compiler=tif_mutant, extra=extra,
+    )
+    assert tif_bin is not None
+    tif_proc = run_command([str(tif_bin)])
+    rejected = (tif_proc.returncode != 0
+                or tif_proc.stdout != b"bulk-specialize ok\n")
+    require(rejected, "wbspec-fault-nonpure: mutant was accepted")
+    fault("wbspec-fault-nonpure")
+    print(f"restored wbspec-fault-nonpure: rejected rc={tif_proc.returncode}")
+
+    # Fire-on-fault: ignore TLet binder shadowing in inline substitution; the
+    # callee's inner len binder captures the outer call argument.
+    shadow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(irbSubstTerm b0 (irbMapShadow map np nl))",
+         "(irbSubstTerm b0 map)"),
+    ], "wbspec-fault-shadow")
+    shadow_clif, shadow_bin = compile_fixture(
+        "waist-bulk-specialize/shadow_adversarial.talma", "wbspec-fault-shadow-run",
+        compiler=shadow_mutant, extra=extra,
+    )
+    assert shadow_bin is not None
+    shadow_proc = run_command([str(shadow_bin)])
+    rejected = (shadow_proc.returncode != 0
+                or shadow_proc.stdout != b"shadow-adversarial ok\n")
+    require(rejected, "wbspec-fault-shadow: mutant was accepted")
+    fault("wbspec-fault-shadow")
+    print(f"restored wbspec-fault-shadow: rejected rc={shadow_proc.returncode}")
+
+    # Fire-on-fault: always select the else arm for a literal TIf; the
+    # store-before-trap arm loses its exit-136 trap.
+    else_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", select_old, "            (tIfEl t)"),
+    ], "wbspec-fault-else")
+    else_clif, else_bin = compile_fixture(
+        "waist-bulk-specialize/trap_neg_offset.talma", "wbspec-fault-else-run",
+        compiler=else_mutant, extra=extra,
+    )
+    assert else_bin is not None
+    else_proc = run_command([str(else_bin)])
+    rejected = else_proc.returncode != 136
+    require(rejected, f"wbspec-fault-else: mutant was accepted rc={else_proc.returncode}")
+    fault("wbspec-fault-else")
+    print(f"restored wbspec-fault-else: rejected rc={else_proc.returncode}")
+
+    # Fire-on-fault: always select the then arm for a literal TIf; the
+    # literal zero branch returns without copying.
+    then_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", select_old, "            (tIfTh t)"),
+    ], "wbspec-fault-then")
+    then_clif, then_bin = compile_fixture(
+        "waist-bulk-specialize/literal_fold.talma", "wbspec-fault-then-run",
+        compiler=then_mutant, extra=extra,
+    )
+    assert then_bin is not None
+    then_proc = run_command([str(then_bin)])
+    rejected = (then_proc.returncode != 0
+                or then_proc.stdout != b"literal-fold ok\n")
+    require(rejected, "wbspec-fault-then: mutant was accepted")
+    fault("wbspec-fault-then")
+    print(f"restored wbspec-fault-then: rejected rc={then_proc.returncode}")
+
+    # Fire-on-fault: disable pure field-projection hoisting used by the
+    # inlined wrapper; behavior stays correct but projection counts change.
+    proj_handle_old = ("(defn irbProjOnHandle ((t i64) (hnp i64) (hnl i64) (fns i64) (defns i64)) i64\n"
+                       "  (if (icmpEq (tagOf t) (tagTCall))\n"
+                       "      (if (icmpEq (tCallN t) 1)\n"
+                       "          (if (irbIsPureFieldAccessor (tCallNp t) (tCallNl t) fns defns)\n"
+                       "              (let a0 (loadI64 (tCallArgs t))\n"
+                       "                (if (icmpEq (tagOf a0) (tagTVar))\n"
+                       "                    (sliceEq (tVarNp a0) (tVarNl a0) hnp hnl)\n"
+                       "                    0))\n"
+                       "              0)\n"
+                       "          0)\n"
+                       "      0))")
+    proj_acc_old = ("(defn irbCollectAccCalls ((t i64) (acc i64) (fns i64) (defns i64)) i64\n"
+                    "  (if (icmpEq (tagOf t) (tagTCall))\n"
+                    "      (if (irbIsPureAccessorCall t fns defns)\n"
+                    "          (listPush acc t)\n"
+                    "          acc)\n"
+                    "      (if (icmpEq (tagOf t) (tagTBuiltin))\n"
+                    "          (if (irbIsPureArith (tBuiltinNp t) (tBuiltinNl t))\n"
+                    "              (irbCollectAccCallsArgs (tBuiltinArgs t) (tBuiltinN t) 0 acc fns defns)\n"
+                    "              acc)\n"
+                    "          acc)))")
+    proj_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", proj_handle_old,
+         "(defn irbProjOnHandle ((t i64) (hnp i64) (hnl i64) (fns i64) (defns i64)) i64 0)"),
+        ("lib/cmp/bounds.talma", proj_acc_old,
+         "(defn irbCollectAccCalls ((t i64) (acc i64) (fns i64) (defns i64)) i64 acc)"),
+    ], "wbspec-fault-proj")
+    proj_clif, proj_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-proj-run",
+        compiler=proj_mutant, extra=extra,
+    )
+    assert proj_bin is not None
+    proj_proc = run_command([str(proj_bin)])
+    rejected = (proj_proc.returncode != 0
+                or proj_proc.stdout != b"bulk-specialize ok\n"
+                or ir_bounds_call_count(proj_clif, "litCopy", "MkZSpanLen") != 2
+                or ir_bounds_call_count(proj_clif, "litCopy", "MkZSpanData") != 2)
+    require(rejected, "wbspec-fault-proj: mutant was accepted")
+    fault("wbspec-fault-proj")
+    print("restored wbspec-fault-proj: rejected")
+
+    # Fire-on-fault: remove literal TIf branch selection; the folded literal
+    # trap/zero branches remain as runtime branches.
+    lit_old = ("(defn irbSelectLitIf ((t i64)) i64\n"
+               "  (if (icmpEq (tagOf t) (tagTIf))\n"
+               "      (let c (tIfCond t)\n"
+               "        (if (icmpEq (tagOf c) (tagTLitInt))\n"
+               "            (if (icmpNe (tLitIntValue c) 0)\n"
+               "                (tIfTh t)\n"
+               "                (tIfEl t))\n"
+               "            t))\n"
+               "      t))")
+    lit_sel_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", lit_old,
+         "(defn irbSelectLitIf ((t i64)) i64 t)"),
+    ], "wbspec-fault-litselect")
+    sel_clif, sel_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-litselect-run",
+        compiler=lit_sel_mutant, extra=extra,
+    )
+    assert sel_bin is not None
+    sel_proc = run_command([str(sel_bin)])
+    rejected = (sel_proc.returncode != 0
+                or sel_proc.stdout != b"bulk-specialize ok\n"
+                or count_in(sel_clif, "litCopy", "iconst.i64 136") != 3)
+    require(rejected, "wbspec-fault-litselect: mutant was accepted")
+    fault("wbspec-fault-litselect")
+    print("restored wbspec-fault-litselect: rejected")
+
+    # Fire-on-fault: break the ior false identity; a folded literal guard
+    # becomes true and traps a valid call.
+    bool_old = ("      (if (irbFoldLitIs a0 0)\n"
+                "          a1")
+    bool_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma", bool_old,
+         "      (if (irbFoldLitIs a0 0)\n"
+         "          (tLitInt 1)"),
+    ], "wbspec-fault-bool")
+    bool_clif, bool_bin = compile_fixture(
+        "waist-bulk-specialize/positive_copy_compare.talma", "wbspec-fault-bool-run",
+        compiler=bool_mutant, extra=extra,
+    )
+    assert bool_bin is not None
+    bool_proc = run_command([str(bool_bin)])
+    rejected = (bool_proc.returncode != 0
+                or bool_proc.stdout != b"bulk-specialize ok\n")
+    require(rejected, "wbspec-fault-bool: mutant was accepted")
+    fault("wbspec-fault-bool")
+    print(f"restored wbspec-fault-bool: rejected rc={bool_proc.returncode}")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -7277,6 +7791,7 @@ SUITES = (
     ("waist-bulk-slice", suite_waist_bulk_slice),
     ("waist-checked-range", suite_waist_checked_range),
     ("waist-field-hoist", suite_waist_field_hoist),
+    ("waist-bulk-specialize", suite_waist_bulk_specialize),
 )
 
 

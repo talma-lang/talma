@@ -2040,17 +2040,22 @@ def check_goal_outcome_schema_arms() -> int:
     )
     band_text = _replace_workload_text(
         text, host_line + "\n",
-        host_line + "\n| parity band | ±0.005 |\n",
+        host_line + "\n| parity band | ±0.10 |\n",
         "parity band declaration",
     )
     band_parity = _mutate_section_table_line(
         band_text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W4",
+        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
+    )
+    band_parity = _mutate_section_table_line(
+        band_parity, "Goal outcomes",
         lambda cells: cells and cells[0] == "S-W5",
         lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
     )
     validate_goal_outcomes_text(band_parity)
     positive()
-    narrow_band = band_text.replace("| parity band | ±0.005 |", "| parity band | ±0.0005 |", 1)
+    narrow_band = band_text.replace("| parity band | ±0.10 |", "| parity band | ±0.01 |", 1)
     if narrow_band == band_text:
         raise StructuralError("could not construct narrow parity-band fault")
     narrow_band_parity = _mutate_section_table_line(

@@ -1,0 +1,21 @@
+(use "zmod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+
+(defn runNegRt ((d ZSpan) (s ZSpan) (off i64)) i64
+  (let r (zCopyChk d off s 0 1) (iadd r 0)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let d (malloc 16)
+    (let s (malloc 16)
+      (let cell (malloc 8)
+        (let _ (storeI64 -1 cell)
+          (let off (loadI64 cell)
+            (let _ (free cell)
+              (let ds (mkZSpan 8 d)
+                (let ss (mkZSpan 8 s)
+                  (let r (runNegRt ds ss off)
+                    (let _ (free d)
+                      (let _ (free s)
+                        (if (icmpEq r 0) 0 1)))))))))))))

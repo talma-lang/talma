@@ -1,0 +1,57 @@
+(use "zmod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "bulk-specialize ok\n")
+(bytes src "ABCDEFGH")
+(bytes sent "12345678")
+
+(defn litCopy ((d ZSpan) (s ZSpan)) i64
+  (let r (zCopyChk d 0 s 0 4) (iadd r 0)))
+
+(defn litEq ((a ZSpan) (b ZSpan)) i64
+  (let r (zEqChk a 0 b 0 3) (iadd r 0)))
+
+(defn runtimeCopy ((d ZSpan) (s ZSpan) (n i64)) i64
+  (let r (zCopyChk d 0 s 0 n) (iadd r 0)))
+
+(defn runtimeEq ((a ZSpan) (b ZSpan) (n i64)) i64
+  (let r (zEqChk a 0 b 0 n) (iadd r 0)))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 3)))
+
+(defn byteEq ((p ptr) (i i64) (v i64)) i32
+  (if (icmpEq (iand (loadI8 (iadd p i)) 255) v) 0 (exit 3)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let d (malloc 16)
+    (let s (malloc 16)
+      (let cell (malloc 8)
+        (let _ (memcpy d (addrOf sent) 8)
+          (let _ (memcpy s (addrOf src) 8)
+            (let ds (mkZSpan 8 d)
+              (let ss (mkZSpan 8 s)
+                (let _ (mustEq (litCopy ds ss) 0)
+                  (let _ (byteEq d 0 65)
+                    (let _ (byteEq d 3 68)
+                      (let _ (byteEq d 4 53)
+                        (let _ (mustEq (litEq ds ss) 1)
+                          (let _ (storeI64 0 cell)
+                            (let z (loadI64 cell)
+                              (let _ (mustEq (runtimeCopy ds ss z) 0)
+                                (let _ (byteEq d 0 65)
+                                  (let _ (mustEq (runtimeEq ds ss z) 1)
+                                    (let _ (storeI64 2 cell)
+                                      (let two (loadI64 cell)
+                                        (let _ (mustEq (runtimeCopy ds ss two) 0)
+                                          (let _ (byteEq d 1 66)
+                                            (let _ (mustEq (runtimeEq ds ss two) 1)
+                                              (let _ (mustEq (zCopyChk ds 0 ds 4 2) 0)
+                                                (let _ (free cell)
+                                                  (let _ (free d)
+                                                    (let _ (free s)
+                                                      (let _ (write 1 (addrOf ok) 19)
+                                                        (exit 0)))))))))))))))))))))))))))))
