@@ -1,0 +1,5 @@
+; raw-scratch-lifetime error fixture: duplicate defn name in collectHeaderGo.
+(extern "exit" ((code i32)) noreturn)
+(defn same () i64 1)
+(defn same () i64 2)
+(defn main () i32 (exit 0))

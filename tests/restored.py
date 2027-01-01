@@ -1726,10 +1726,19 @@ def suite_borrow_rc() -> None:
     keep_edits = []
     for marker in ("body", "body1"):
         call = f"(keepTerm newBody {marker})"
+        old_branch = (
+            "                                    (if (icmpEq (tagOf eff) (tagTLitInt))\n"
+            f"                                        {call}\n"
+            f"                                        (tLet (addrOf kwUnderscore) 1 eff {call})"
+        )
+        new_branch = (
+            "                                    (if (icmpEq (tagOf eff) (tagTLitInt))\n"
+            "                                        newBody\n"
+            "                                        (tLet (addrOf kwUnderscore) 1 eff newBody)"
+        )
         keep_edits.extend([
             ("lib/cmp/rc.talma", f"1 newVal0 {call}", "1 newVal0 newBody"),
-            ("lib/cmp/rc.talma", f"(tuple bty {call})", "(tuple bty newBody)"),
-            ("lib/cmp/rc.talma", f"1 eff {call}", "1 eff newBody"),
+            ("lib/cmp/rc.talma", old_branch, new_branch),
         ])
     keep_edits.append((
         "lib/cmp/rc.talma",
@@ -7948,7 +7957,7 @@ def suite_compiler_lifetime() -> None:
             f"compiler-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 26888 and parent_totals["live_requested_bytes"] == 838864,
             f"compiler-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
+    require(child_totals["live"] == 9096 and child_totals["live_requested_bytes"] == 322392,
             f"compiler-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"compiler-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8001,7 +8010,7 @@ def suite_compiler_lifetime() -> None:
                     f"compiler-lifetime mc max={max_cycle}: cycle {cycle} invalid counters {row}")
         growth_blocks = cycles[1]["live"] - cycles[0]["live"]
         growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
-        require(growth_blocks == 11186 and growth_bytes == 361576,
+        require(growth_blocks == 9095 and growth_bytes == 322360,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth {(growth_blocks, growth_bytes)}")
         require(growth_blocks < 26887 and growth_bytes < 838832,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth not below parent")
@@ -8060,7 +8069,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", tokenize_free_old, tokenize_nofree_new),
     ], "cl-fault-nofree-tokenize")
     _, totals = cl_probe_run(mutant, "fault-nofree-tokenize")
-    require(totals["live"] == 11189 and totals["live_requested_bytes"] == 361688,
+    require(totals["live"] == 9098 and totals["live_requested_bytes"] == 322472,
             f"cl-fault-nofree-tokenize: mutant counts {totals}")
     fault("cl-fault-nofree-tokenize")
 
@@ -8082,7 +8091,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/parser.talma", parse_free_old, parse_nofree_new),
     ], "cl-fault-nofree-parse")
     _, totals = cl_probe_run(mutant, "fault-nofree-parse")
-    require(totals["live"] == 11189 and totals["live_requested_bytes"] == 361624,
+    require(totals["live"] == 9098 and totals["live_requested_bytes"] == 322408,
             f"cl-fault-nofree-parse: mutant counts {totals}")
     fault("cl-fault-nofree-parse")
 
@@ -8116,7 +8125,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", advance_old, advance_realloc_new),
     ], "cl-fault-realloc-advance")
     _, totals = cl_probe_run(mutant, "fault-realloc-advance")
-    require(totals["live"] == 11187 + 5043 and totals["live_requested_bytes"] == 361608 + 201720,
+    require(totals["live"] == 9096 + 5043 and totals["live_requested_bytes"] == 322392 + 201720,
             f"cl-fault-realloc-advance: mutant counts {totals}")
     fault("cl-fault-realloc-advance")
 
@@ -8347,7 +8356,7 @@ def suite_emit_lifetime() -> None:
             f"emit-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 19440 and parent_totals["live_requested_bytes"] == 598616,
             f"emit-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
+    require(child_totals["live"] == 9096 and child_totals["live_requested_bytes"] == 322392,
             f"emit-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"emit-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8380,7 +8389,7 @@ def suite_emit_lifetime() -> None:
         )
     for side, expected_blocks, expected_bytes in (
         ("parent", 19439, 598584),
-        ("child", 11186, 361576),
+        ("child", 9095, 322360),
     ):
         require(growths[side][0] == growths[side][1],
                 f"emit-lifetime: {side} one/two-cycle growth differs")
@@ -8433,7 +8442,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-nofree-cw")
-    require(totals["live"] == 11188 and totals["live_requested_bytes"] == 361640,
+    require(totals["live"] == 9097 and totals["live_requested_bytes"] == 322424,
             f"cle-fault-nofree-cw: mutant counts {totals}")
     fault("cle-fault-nofree-cw")
 
@@ -8463,7 +8472,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-realloc-withbuf")
-    require(totals["live"] == 11187 + 6025 and totals["live_requested_bytes"] == 361608 + 192800,
+    require(totals["live"] == 9096 + 6025 and totals["live_requested_bytes"] == 322392 + 192800,
             f"cle-fault-realloc-withbuf: mutant counts {totals}")
     fault("cle-fault-realloc-withbuf")
 
@@ -8660,7 +8669,7 @@ def suite_emit_pair_lifetime() -> None:
             f"emit-pair-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 12880 and parent_totals["live_requested_bytes"] == 388696,
             f"emit-pair-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
+    require(child_totals["live"] == 9096 and child_totals["live_requested_bytes"] == 322392,
             f"emit-pair-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"emit-pair-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8669,8 +8678,8 @@ def suite_emit_pair_lifetime() -> None:
     require(child_totals["live"] < parent_totals["live"]
             and child_totals["live_requested_bytes"] < parent_totals["live_requested_bytes"],
             "emit-pair-lifetime: child fixed-probe heap did not drop below parent")
-    require(parent_totals["live"] - child_totals["live"] == 1693
-            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 27088,
+    require(parent_totals["live"] - child_totals["live"] == 3784
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 66304,
             "emit-pair-lifetime: fixed-probe pair reduction changed")
     positive("cepl-fixed-probe-interposer")
 
@@ -8701,7 +8710,7 @@ def suite_emit_pair_lifetime() -> None:
         )
     for side, expected_blocks, expected_bytes in (
         ("parent", 12879, 388664),
-        ("child", 11186, 361576),
+        ("child", 9095, 322360),
     ):
         require(growths[side][0] == growths[side][1],
                 f"emit-pair-lifetime: {side} one/two-cycle growth differs")
@@ -8769,7 +8778,7 @@ def suite_emit_pair_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cepl-fault-nofree-cwFreshV")
-    require(totals["live"] == 11187 + 422 and totals["live_requested_bytes"] == 361608 + 6752,
+    require(totals["live"] == 9096 + 422 and totals["live_requested_bytes"] == 322392 + 6752,
             f"cepl-fault-nofree-cwFreshV: mutant counts {totals}")
     fault("cepl-fault-nofree-cwFreshV")
 
@@ -8808,7 +8817,7 @@ def suite_emit_pair_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cepl-fault-nofree-collectRefs")
-    require(totals["live"] == 11187 + 248 and totals["live_requested_bytes"] == 361608 + 3968,
+    require(totals["live"] == 9096 + 248 and totals["live_requested_bytes"] == 322392 + 3968,
             f"cepl-fault-nofree-collectRefs: mutant counts {totals}")
     fault("cepl-fault-nofree-collectRefs")
 
@@ -8888,6 +8897,570 @@ def suite_emit_pair_lifetime() -> None:
     fault("cepl-fault-wrong-clif")
 
 
+_rs_parent_state = None
+
+
+def rs_parent_state() -> dict:
+    global _rs_parent_state
+    if _rs_parent_state is not None:
+        return _rs_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "raw-scratch-lifetime: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    matches = [i for i, row in enumerate(rows) if row[0] == "compiler-lifetime-raw-scratch"]
+    require(len(matches) == 1, "raw-scratch-lifetime: ledger has no unique compiler-lifetime-raw-scratch row")
+    index = matches[0]
+    require(index >= 1, "raw-scratch-lifetime: ledger row has no parent tier row")
+    parent_row = rows[index - 1]
+    require(parent_row[0] == "compiler-lifetime-emit-pairs",
+            f"raw-scratch-lifetime: ledger parent is {parent_row[0]}, expected compiler-lifetime-emit-pairs")
+    parent_name = parent_row[0]
+    resolved = run_command(["git", "rev-parse", "--verify", f"tier/{parent_name}^{{commit}}"], cwd=ROOT)
+    require_ok(resolved, "raw-scratch-lifetime resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    parent_size = int(parent_row[2])
+    parent_sha = parent_row[3]
+    destination = SCRATCH / "rs-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads tests/fixtures/current | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "raw-scratch-lifetime materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "raw-scratch-lifetime: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == parent_size, "raw-scratch-lifetime: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_sha, "raw-scratch-lifetime: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "rs-parent-compiler.o"
+    parent_compiler = SCRATCH / "rs-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "raw-scratch-lifetime assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "raw-scratch-lifetime link parent compiler")
+    _rs_parent_state = {
+        "name": parent_name,
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "compiler": parent_compiler,
+        "seed": parent_frozen,
+        "driver": destination / "tests" / "fixtures" / "current" / "multi_compile_driver.talma",
+    }
+    return _rs_parent_state
+
+
+def suite_raw_scratch_lifetime() -> None:
+    require(digest(fixture("raw-scratch/interposer.c").read_bytes()) ==
+            "b83f5c70719a9d33767060a05d796a75adba6c132d34291486a677a181730764",
+            "raw-scratch-lifetime: interposer fixture hash changed")
+    parent_state = rs_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive fixture: parent/child CLIF byte equality and expected stdout.
+    expected_out = b"raw-scratch ok\n"
+    parent_clif, _ = compile_source(
+        fixture("raw-scratch/positive.talma"), "rs-pos-parent",
+        compiler=parent_compiler, lib=parent_lib, link=False,
+    )
+    child_clif, child_bin = compile_fixture("raw-scratch/positive.talma", "rs-pos-child")
+    assert child_bin is not None
+    require(parent_clif.read_bytes() == child_clif.read_bytes(),
+            "raw-scratch-lifetime: parent/child positive fixture CLIF differ")
+    run = run_command([str(child_bin)])
+    require(run.returncode == 0 and run.stdout == expected_out,
+            f"raw-scratch-lifetime: positive fixture output mismatch rc={run.returncode} out={run.stdout!r}")
+    positive("rs-positive-fixture")
+
+    # No-user-leaf fixture: parent/child CLIF byte equality and output.
+    nol_parent, _ = compile_source(
+        fixture("raw-scratch/no_leaf.talma"), "rs-noleaf-parent",
+        compiler=parent_compiler, lib=parent_lib, link=False,
+    )
+    nol_child, nol_bin = compile_fixture("raw-scratch/no_leaf.talma", "rs-noleaf-child")
+    assert nol_bin is not None
+    require(nol_parent.read_bytes() == nol_child.read_bytes(),
+            "raw-scratch-lifetime: parent/child no-leaf fixture CLIF differ")
+    nol_run = run_command([str(nol_bin)])
+    require(nol_run.returncode == 0 and nol_run.stdout == b"no leaf ok\n",
+            f"raw-scratch-lifetime: no-leaf output mismatch rc={nol_run.returncode} out={nol_run.stdout!r}")
+    positive("rs-no-leaf-fixture")
+
+    # No-user-leaf interposer arm: exact parent/child counts on no_leaf.talma
+    # (child 2,549 malloc / 101 free / 2,448 live / 176,536 requested /
+    # 87,128 freed / 89,408 live requested / 166,944 peak; parent 3,010 /
+    # 98 / 2,912 / 184,304 / 84,984 / 99,320 / 176,856). The child free count
+    # includes the 2,064-byte leaf table released on the non-empty path.
+    nol_parent_run, nol_parent_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-noleaf-probe-parent")
+    nol_child_run, nol_child_totals = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-noleaf-probe-child")
+    require(nol_parent_run.stdout == nol_child_run.stdout,
+            "raw-scratch-lifetime: no-leaf interposer CLIF output differs")
+    require(nol_parent.read_bytes() == nol_child.read_bytes(),
+            "raw-scratch-lifetime: no-leaf interposer CLIF differs")
+    require(nol_parent_totals["malloc"] == 3010 and nol_parent_totals["free"] == 98
+            and nol_parent_totals["live"] == 2912
+            and nol_parent_totals["requested_bytes"] == 184304
+            and nol_parent_totals["freed_requested_bytes"] == 84984
+            and nol_parent_totals["live_requested_bytes"] == 99320
+            and nol_parent_totals["peak_live_requested_bytes"] == 176856,
+            f"raw-scratch-lifetime: no-leaf parent counts changed: {nol_parent_totals}")
+    require(nol_child_totals["malloc"] == 2549 and nol_child_totals["free"] == 101
+            and nol_child_totals["live"] == 2448
+            and nol_child_totals["requested_bytes"] == 176536
+            and nol_child_totals["freed_requested_bytes"] == 87128
+            and nol_child_totals["live_requested_bytes"] == 89408
+            and nol_child_totals["peak_live_requested_bytes"] == 166944,
+            f"raw-scratch-lifetime: no-leaf child counts changed: {nol_child_totals}")
+    require(nol_child_totals["live"] == nol_child_totals["malloc"] - nol_child_totals["free"],
+            f"raw-scratch-lifetime: no-leaf malloc-free mismatch: {nol_child_totals}")
+    require(nol_child_totals["invalid_free"] == 0 and nol_child_totals["double_free"] == 0,
+            f"raw-scratch-lifetime: no-leaf invalid/double free: {nol_child_totals}")
+    positive("rs-no-leaf-interposer")
+
+    # Error diagnostic parity: ill-formed UTF-8 literal, missing match default,
+    # malformed extern name, and duplicate defn name.
+    for relative, needle in (
+        ("raw-scratch/ill_formed_utf8.talma", b"ill-formed UTF-8"),
+        ("raw-scratch/missing_default.talma", b"missing default"),
+        ("raw-scratch/bad_extern.talma", b"malformed extern form"),
+        ("raw-scratch/dup_defn.talma", b"duplicate local name"),
+    ):
+        p_err = compile_proc(relative, compiler=parent_compiler, lib=parent_lib)
+        c_err = compile_proc(relative)
+        require(p_err.returncode == 1 and c_err.returncode == 1,
+                f"raw-scratch-lifetime error {relative}: rc parent={p_err.returncode} child={c_err.returncode}")
+        require(p_err.stderr == c_err.stderr,
+                f"raw-scratch-lifetime error {relative}: parent/child diagnostic differs")
+        require(needle in c_err.stderr,
+                f"raw-scratch-lifetime error {relative}: missing diagnostic {needle!r}: {c_err.stderr[:120]!r}")
+        require(not p_err.stdout and not c_err.stdout,
+                f"raw-scratch-lifetime error {relative}: rejected fixture emitted CLIF")
+    positive("rs-error-diagnostic-parity")
+
+    # Fixed-probe interposer arm: parent 11,187 / 361,608; child 9,096 /
+    # 322,392 (live reduction 2,091 / 39,216 = four mechanisms 2,090 / 39,176
+    # plus one dropped Program container 1 / 40).
+    parent_probe, parent_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "rs-probe-parent")
+    child_probe, child_totals = cl_probe_run(COMPILER, "rs-probe-child")
+    require(parent_probe.stdout == child_probe.stdout,
+            "raw-scratch-lifetime: parent/child fixed-probe output differs")
+    require(digest(child_probe.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            f"raw-scratch-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
+    require(parent_totals["live"] == 11187 and parent_totals["live_requested_bytes"] == 361608,
+            f"raw-scratch-lifetime: parent fixed-probe baseline changed: {parent_totals}")
+    require(child_totals["live"] == 9096 and child_totals["live_requested_bytes"] == 322392,
+            f"raw-scratch-lifetime: child fixed-probe counts changed: {child_totals}")
+    require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
+            f"raw-scratch-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
+    require(child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
+            f"raw-scratch-lifetime: child fixed-probe invalid/double free: {child_totals}")
+    require(parent_totals["live"] - child_totals["live"] == 2091
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 39216,
+            "raw-scratch-lifetime: fixed-probe reduction changed")
+    positive("rs-fixed-probe-interposer")
+
+    # Multi-compile N=6: parent driver source built with parent compiler/lib,
+    # child driver source built with child compiler/lib; growth parent
+    # 11,186 / 361,576 to child 9,095 / 322,360, output parity every cycle.
+    require(digest(parent_state["driver"].read_bytes()) ==
+            "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
+            "raw-scratch-lifetime: parent driver source hash changed")
+    require(digest(fixture("current/multi_compile_driver.talma").read_bytes()) ==
+            "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
+            "raw-scratch-lifetime: child driver source hash changed")
+    parent_driver_clif, parent_driver = cle_build_driver(
+        parent_state["driver"], parent_compiler, parent_lib, "rs-parent",
+    )
+    child_driver_clif, child_driver = cle_build_driver(
+        fixture("current/multi_compile_driver.talma"), COMPILER, ROOT / "current" / "lib", "rs-child",
+    )
+    require(digest(parent_driver_clif.read_bytes()) ==
+            "950c24162e852c8f58b746f6101627af6288e7bb6cc4cd28d977d855ce63505d",
+            "raw-scratch-lifetime: parent driver CLIF changed")
+    direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "rs-mc-direct", link=False)
+    direct_bytes = direct_clif.read_bytes()
+    parent_growth = cle_run_driver_cycles(parent_driver, 6, "rs-parent", direct_bytes)
+    child_growth = cle_run_driver_cycles(child_driver, 6, "rs-child", direct_bytes)
+    require(parent_growth == (11186, 361576),
+            f"raw-scratch-lifetime: parent per-cycle growth {parent_growth}")
+    require(child_growth == (9095, 322360),
+            f"raw-scratch-lifetime: child per-cycle growth {child_growth}")
+    require(child_growth[0] < parent_growth[0] and child_growth[1] < parent_growth[1],
+            "raw-scratch-lifetime: per-cycle growth not below parent")
+    positive("rs-multi-compile-n6")
+
+    # Valgrind invalid-access arms with --leak-check=no (zero errors).
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, "raw-scratch-lifetime: valgrind is required")
+    probe_log = SCRATCH / "rs-vg-probe.log"
+    probe_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={probe_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(probe_vg.returncode == 0, f"raw-scratch-lifetime valgrind probe: rc={probe_vg.returncode}")
+    probe_log_text = probe_log.read_bytes() if probe_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in probe_log_text and b"Invalid " not in probe_log_text,
+            "raw-scratch-lifetime valgrind probe: errors reported")
+    require(digest(probe_vg.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            "raw-scratch-lifetime valgrind probe: output differs")
+    positive("rs-valgrind-probe")
+
+    vg_dir = SCRATCH / "rs-vg-cycles"
+    if vg_dir.exists():
+        shutil.rmtree(vg_dir)
+    vg_dir.mkdir()
+    driver_log = SCRATCH / "rs-vg-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(vg_dir)
+    driver_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(driver_vg.returncode == 0, f"raw-scratch-lifetime valgrind driver: rc={driver_vg.returncode}")
+    driver_log_text = driver_log.read_bytes() if driver_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in driver_log_text and b"Invalid " not in driver_log_text,
+            "raw-scratch-lifetime valgrind driver: invalid access reported")
+    require(len(list(vg_dir.glob("cycle_*.clif"))) == 3,
+            "raw-scratch-lifetime valgrind driver: cycle outputs missing")
+    positive("rs-valgrind-driver2")
+
+    # Valgrind full-leak summaries: remaining follow-up retention and trap
+    # exits are reported; no whole-compiler leak-cleanliness claim.
+    full_probe_log = SCRATCH / "rs-vg-full-probe.log"
+    full_probe = run_command([
+        valgrind, "--leak-check=full", "--show-leak-kinds=all",
+        f"--log-file={full_probe_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(full_probe.returncode == 0, f"raw-scratch-lifetime full leak probe: rc={full_probe.returncode}")
+    full_probe_text = full_probe_log.read_bytes() if full_probe_log.is_file() else b""
+    require(b"definitely lost:" in full_probe_text and b"indirectly lost:" in full_probe_text
+            and b"Invalid " not in full_probe_text,
+            "raw-scratch-lifetime full leak probe: summary/invalid access missing")
+    require(digest(full_probe.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            "raw-scratch-lifetime full leak probe: output differs")
+    full_dir = SCRATCH / "rs-vg-full-cycles"
+    if full_dir.exists():
+        shutil.rmtree(full_dir)
+    full_dir.mkdir()
+    full_driver_log = SCRATCH / "rs-vg-full-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(full_dir)
+    full_driver = run_command([
+        valgrind, "--leak-check=full", "--show-leak-kinds=all",
+        f"--log-file={full_driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(full_driver.returncode == 0,
+            f"raw-scratch-lifetime full leak driver: rc={full_driver.returncode}")
+    full_driver_text = full_driver_log.read_bytes() if full_driver_log.is_file() else b""
+    require(b"definitely lost:" in full_driver_text and b"indirectly lost:" in full_driver_text
+            and b"Invalid " not in full_driver_text,
+            "raw-scratch-lifetime full leak driver: summary/invalid access missing")
+    require(len(list(full_dir.glob("cycle_*.clif"))) == 3,
+            "raw-scratch-lifetime full leak driver: cycle outputs missing")
+    positive("rs-valgrind-full-summaries")
+
+    # Fire-on-fault: removed prelude state-cell free leaks one 32-byte cell.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/prelude.talma",
+         "                  (let flag (lslFlag st)\n"
+         "                    (let _ (free st)\n"
+         "                      (tuple out flag)))",
+         "                  (let flag (lslFlag st)\n"
+         "                    (let _ 0\n"
+         "                      (tuple out flag)))"),
+    ], "rs-fault-prelude-nofree")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "rs-fault-prelude-nofree")
+    require(totals["live"] == 9097 and totals["live_requested_bytes"] == 322424,
+            f"rs-fault-prelude-nofree: mutant counts {totals}")
+    fault("rs-fault-prelude-nofree")
+
+    # Fire-on-fault: duplicated prelude state-cell free rejected by Valgrind.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/prelude.talma",
+         "                    (let _ (free st)\n"
+         "                      (tuple out flag)))",
+         "                    (let _ (let _ (free st) (free st))\n"
+         "                      (tuple out flag)))"),
+    ], "rs-fault-prelude-double")
+    double_log = SCRATCH / "rs-vg-prelude-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "rs-fault-prelude-double: Valgrind did not reject invalid free")
+    fault("rs-fault-prelude-double")
+
+    # Fire-on-fault: prelude state cell freed before output/flag reads.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/prelude.talma",
+         "              (let _ (lowerStringLitsGo forms 0 (listLen forms) st)\n"
+         "                (let out (lslOut st)\n"
+         "                  (let flag (lslFlag st)\n"
+         "                    (let _ (free st)\n"
+         "                      (tuple out flag))))))))))))",
+         "              (let _ (lowerStringLitsGo forms 0 (listLen forms) st)\n"
+         "                (let _ (free st)\n"
+         "                  (let out (lslOut st)\n"
+         "                    (let flag (lslFlag st)\n"
+         "                      (tuple out flag))))))))))))"),
+    ], "rs-fault-prelude-stale")
+    stale_log = SCRATCH / "rs-vg-prelude-stale.log"
+    stale_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={stale_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    stale_text = stale_log.read_bytes() if stale_log.is_file() else b""
+    require(stale_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", stale_text) is not None,
+            "rs-fault-prelude-stale: Valgrind did not reject invalid access")
+    fault("rs-fault-prelude-stale")
+
+    # Fire-on-fault: wrong literal counter stride compiles, assembles, links,
+    # runs the positive fixture, and emits differing CLIF.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/prelude.talma",
+         "                (if (icmpEq (dataKnown tbl np nl) 0)\n"
+         "                    (let _ (storeI64 (iadd k 1) (iadd st 16))\n"
+         "                      b2)",
+         "                (if (icmpEq (dataKnown tbl np nl) 0)\n"
+         "                    (let _ (storeI64 (iadd k 2) (iadd st 16))\n"
+         "                      b2)"),
+    ], "rs-fault-wrong-counter")
+    wrong_clif, wrong_bin = compile_fixture(
+        "raw-scratch/positive.talma", "rs-fault-wrong-counter-run", compiler=mutant,
+    )
+    assert wrong_bin is not None
+    wrong_proc = run_command([str(wrong_bin)])
+    require(wrong_proc.returncode == 0 and wrong_proc.stdout == expected_out,
+            "rs-fault-wrong-counter: mutant fixture did not assemble/run")
+    require(wrong_clif.read_bytes() != child_clif.read_bytes(),
+            "rs-fault-wrong-counter: mutant CLIF did not differ")
+    fault("rs-fault-wrong-counter")
+
+    # Fire-on-fault: removed rc scratch-cell free leaks one 16-byte cell.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/rc.talma",
+         "                        (let _ (free activeCell)\n"
+         "                          (program fns data newDefns))",
+         "                        (let _ 0\n"
+         "                          (program fns data newDefns))"),
+    ], "rs-fault-rc-nofree")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "rs-fault-rc-nofree")
+    require(totals["live"] == 9097 and totals["live_requested_bytes"] == 322408,
+            f"rs-fault-rc-nofree: mutant counts {totals}")
+    fault("rs-fault-rc-nofree")
+
+    # Fire-on-fault: duplicated rc scratch-cell free rejected by Valgrind.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/rc.talma",
+         "                        (let _ (free activeCell)\n"
+         "                          (program fns data newDefns))",
+         "                        (let _ (let _ (free activeCell) (free activeCell))\n"
+         "                          (program fns data newDefns))"),
+    ], "rs-fault-rc-double")
+    double_log = SCRATCH / "rs-vg-rc-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "rs-fault-rc-double: Valgrind did not reject invalid free")
+    fault("rs-fault-rc-double")
+
+    # Fire-on-fault: stale rc output-slot read (call result type left as the
+    # last argument type) compiles, assembles, links, runs, CLIF differs.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/rc.talma",
+         "                (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1\n"
+         "                                           escMask aliasMask aliasMode argTys)\n"
+         "                  (let _ (storeI64 retTy (iadd scratch 8))\n"
+         "                    wrapped))))))))))",
+         "                (let wrapped (wrapLitCall (tCall np nl newArgs n) newArgs n 1\n"
+         "                                           escMask aliasMask aliasMode argTys)\n"
+         "                  (let _ (storeI64 (loadI64 (iadd scratch 8)) (iadd scratch 8))\n"
+         "                    wrapped))))))))))"),
+    ], "rs-fault-rc-stale")
+    wrong_clif, wrong_bin = compile_fixture(
+        "raw-scratch/positive.talma", "rs-fault-rc-stale-run", compiler=mutant,
+    )
+    assert wrong_bin is not None
+    wrong_proc = run_command([str(wrong_bin)])
+    require(wrong_proc.returncode == 0 and wrong_proc.stdout == expected_out,
+            "rs-fault-rc-stale: mutant fixture did not assemble/run")
+    require(wrong_clif.read_bytes() != child_clif.read_bytes(),
+            "rs-fault-rc-stale: mutant CLIF did not differ")
+    fault("rs-fault-rc-stale")
+
+    # Fire-on-fault: removed unroll leaf-table frees leak one 4,112-byte table.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma",
+         "            (let _ (free tbl)\n"
+         "              prog)",
+         "            (let _ 0\n"
+         "              prog)"),
+        ("lib/cmp/unroll.talma",
+         "                (let _ (free tbl)\n"
+         "                  result)",
+         "                (let _ 0\n"
+         "                  result)"),
+    ], "rs-fault-unroll-nofree")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "rs-fault-unroll-nofree")
+    require(totals["live"] == 9097 and totals["live_requested_bytes"] == 326504,
+            f"rs-fault-unroll-nofree: mutant counts {totals}")
+    fault("rs-fault-unroll-nofree")
+
+    # Fire-on-fault: duplicated unroll leaf-table free rejected by Valgrind.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma",
+         "                (let _ (free tbl)\n"
+         "                  result)",
+         "                (let _ (let _ (free tbl) (free tbl))\n"
+         "                  result)"),
+    ], "rs-fault-unroll-double")
+    double_log = SCRATCH / "rs-vg-unroll-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "rs-fault-unroll-double: Valgrind did not reject invalid free")
+    fault("rs-fault-unroll-double")
+
+    # Fire-on-fault: leaf table freed before inlineDefns reads it.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma",
+         "            (let data (programData prog)\n"
+         "              (let result (program fns data\n"
+         "                (inlineDefns defns 0 (listLen defns) tbl fns data (listNew 16)))\n"
+         "                (let _ (free tbl)\n"
+         "                  result))))))))",
+         "            (let data (programData prog)\n"
+         "              (let _ (free tbl)\n"
+         "              (let result (program fns data\n"
+         "                (inlineDefns defns 0 (listLen defns) tbl fns data (listNew 16)))\n"
+         "                (let _ 0\n"
+         "                  result)))))))))"),
+    ], "rs-fault-unroll-stale")
+    stale_log = SCRATCH / "rs-vg-unroll-stale.log"
+    stale_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={stale_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    stale_text = stale_log.read_bytes() if stale_log.is_file() else b""
+    require(stale_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", stale_text) is not None,
+            "rs-fault-unroll-stale: Valgrind did not reject invalid access")
+    fault("rs-fault-unroll-stale")
+
+    # Isolated empty-path leaf-table arms on no_leaf.talma. The unmodified
+    # no_leaf compile takes the non-empty path because the injected rc prelude
+    # supplies an eligible leaf defn (talmaRcDebug), so an empty-only free
+    # removal on the unmodified compiler has zero delta; a bounded predicate
+    # mutant forces the empty branch to exercise the empty-path free site.
+    empty_pred_old = "(if (icmpEq (loadI64 (iadd tbl 8)) 0)"
+    empty_pred_new = "(if (icmpEq 0 0)"
+    empty_free_old = "            (let _ (free tbl)\n              prog)"
+    empty_free_removed = "            (let _ 0\n              prog)"
+    empty_free_double = "            (let _ (let _ (free tbl) (free tbl))\n              prog)"
+    empty_ctrl = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+    ], "rs-empty-ctrl")
+    _, empty_ctrl_totals = cl_interposed_run([
+        str(empty_ctrl), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-empty-ctrl")
+    require(empty_ctrl_totals["live"] == 2424
+            and empty_ctrl_totals["live_requested_bytes"] == 87920,
+            f"rs-empty-ctrl: control counts changed: {empty_ctrl_totals}")
+
+    # Fire-on-fault: removing only the empty-path free leaks the leaf-table
+    # block (1 block / 2,064 bytes on no_leaf.talma).
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+        ("lib/cmp/unroll.talma", empty_free_old, empty_free_removed),
+    ], "rs-fault-unroll-empty-nofree")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-fault-unroll-empty-nofree")
+    require(totals["live"] == 2425 and totals["live_requested_bytes"] == 89984
+            and totals["live"] - empty_ctrl_totals["live"] == 1
+            and totals["live_requested_bytes"] - empty_ctrl_totals["live_requested_bytes"] == 2064,
+            f"rs-fault-unroll-empty-nofree: mutant counts {totals}")
+    fault("rs-fault-unroll-empty-nofree")
+
+    # Fire-on-fault: duplicated empty-path free rejected by Valgrind with
+    # Invalid free on no_leaf.talma.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+        ("lib/cmp/unroll.talma", empty_free_old, empty_free_double),
+    ], "rs-fault-unroll-empty-double")
+    empty_double_log = SCRATCH / "rs-vg-unroll-empty-double.log"
+    empty_double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99",
+        f"--log-file={empty_double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], cwd=ROOT)
+    empty_double_text = (empty_double_log.read_bytes()
+                         if empty_double_log.is_file() else b"")
+    require(empty_double_proc.returncode != 0
+            and re.search(rb"Invalid free", empty_double_text) is not None,
+            "rs-fault-unroll-empty-double: Valgrind did not reject invalid free")
+    fault("rs-fault-unroll-empty-double")
+
+    # Fire-on-fault: dropping elab match cases compiles, assembles, links,
+    # runs, and fails the fixture expectation/CLIF parity.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/elab.talma",
+         "                    (let _ (listPush cases cell)\n"
+         "                      (elabMatchArms items n (iadd i 1) sc fns data vt\n"
+         "                                     curConv tail tnp tnl newTnp newTnl cases)",
+         "                    (let _ 0\n"
+         "                      (elabMatchArms items n (iadd i 1) sc fns data vt\n"
+         "                                     curConv tail tnp tnl newTnp newTnl cases)"),
+    ], "rs-fault-elab-case")
+    wrong_clif, wrong_bin = compile_fixture(
+        "raw-scratch/positive.talma", "rs-fault-elab-case-run", compiler=mutant,
+    )
+    assert wrong_bin is not None
+    wrong_proc = run_command([str(wrong_bin)])
+    require(wrong_proc.returncode != 0 or wrong_proc.stdout != expected_out
+            or wrong_clif.read_bytes() != child_clif.read_bytes(),
+            "rs-fault-elab-case: mutant was accepted")
+    fault("rs-fault-elab-case")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -8911,6 +9484,7 @@ SUITES = (
     ("compiler-lifetime", suite_compiler_lifetime),
     ("emit-lifetime", suite_emit_lifetime),
     ("emit-pair-lifetime", suite_emit_pair_lifetime),
+    ("raw-scratch-lifetime", suite_raw_scratch_lifetime),
 )
 
 
