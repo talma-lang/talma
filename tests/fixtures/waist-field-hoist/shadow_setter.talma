@@ -1,0 +1,25 @@
+(data Box (MkBox (len i64)))
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "tuple ok\n")
+
+(defn guard ((x i64)) i64
+  (if (icmpLt x 0) (exit 136) x))
+
+(defn shadowSet ((h i64) (pair i64) (i i64)) Box
+  (if (icmpLt i 0)
+      (exit 136)
+      (let h (getField pair 0) h)))
+
+(defn useShadow ((flag i64) (pair i64)) i64
+  (let r (shadowSet flag pair 0)
+    (mkBoxLen r)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let m (mkBox 8)
+    (let pair (tuple m)
+      (let g (guard 0)
+        (let v (useShadow 1 pair)
+          (if (icmpEq v 8)
+              (let _ (write 1 (addrOf ok) 9) (exit 0))
+              (exit 1)))))))

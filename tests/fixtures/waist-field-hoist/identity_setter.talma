@@ -1,0 +1,24 @@
+(data Box (MkBox (len i64)))
+(extern "exit" ((code i32)) noreturn)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(bytes ok "setter ok\n")
+
+(defn guard ((x i64)) i64
+  (if (icmpLt x 0) (exit 136) x))
+
+(defn boxSetIdentity ((h Box) (i i64)) Box
+  (if (icmpGe i (mkBoxLen h))
+      (exit 136)
+      h))
+
+(defn useSetter ((h Box)) i64
+  (let r (boxSetIdentity h 0)
+    (mkBoxLen r)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let l (mkBox 7)
+    (let g (guard 0)
+      (let v (useSetter l)
+        (if (icmpEq v 7)
+            (let _ (write 1 (addrOf ok) 10) (exit 0))
+            (exit 1))))))

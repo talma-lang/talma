@@ -89,9 +89,10 @@
 ;     model.  Value-position guard-top calls from long/ptr-first callers are
 ;     inlined; narrow-first callers remain skipped by irbCallerFirstParamOk
 ;     (F090).
-;   * A TLet whose value is a TVar alias is substituted through its body
-;     (shadow-aware) and removed, keeping cached projection parameters and
-;     guard facts aligned across inlined callees.
+;   * A TLet with a compiler-generated fresh binder (irbIsFreshName) whose
+;     value is a TVar alias is substituted through its body (shadow-aware) and
+;     removed, keeping cached projection parameters and guard facts aligned
+;     across inlined callees; user surface aliases stay in place.
 ;   * Bounded activation class for ordered trap-chain lowering: after the
 ;     fixpoint rounds, lowering activates only when some definition body is
 ;     itself a literal-136 guard TIf (irbAnyTopGuard).  A guard TIf whose
@@ -424,24 +425,35 @@
             1
             (irbParamAt params (iadd i 1) n np nl)))))
 
-; Structural: every returning path yields a parameter TVar (or exits via
-; literal-136 noreturn trap).  Used to admit checked setters that return an
-; identity handle to value-position inlining.
-(defn irbReturnsParam ((t i64) (params i64) (fns i64)) i64
+(defn irbNameListHas ((names i64) (i i64) (n i64) (np i64) (nl i64)) i64
+  (if (icmpGe i n)
+      0
+      (let v (listGet names i)
+        (if (sliceEq (tVarNp v) (tVarNl v) np nl)
+            1
+            (irbNameListHas names (iadd i 1) n np nl)))))
+
+; Structural: every returning path yields an unshadowed parameter TVar (or
+; exits via literal-136 noreturn trap).  Used to admit checked setters that
+; return an identity handle to value-position inlining.
+(defn irbReturnsParam ((t i64) (params i64) (fns i64) (shadow i64)) i64
   (if (icmpEq (irbIsExit136 t fns) 1)
       1
       (let tg (tagOf t)
         (if (icmpEq tg (tagTVar))
-            (irbParamAt params 0 (listLen params) (tVarNp t) (tVarNl t))
+            (if (icmpEq (irbNameListHas shadow 0 (listLen shadow)
+                           (tVarNp t) (tVarNl t)) 1)
+                0
+                (irbParamAt params 0 (listLen params)
+                            (tVarNp t) (tVarNl t)))
         (if (icmpEq tg (tagTLet))
-            (irbReturnsParam (tLetBody t) params fns)
+            (irbReturnsParam (tLetBody t) params fns
+              (listPush shadow (tVar (tLetNp t) (tLetNl t))))
         (if (icmpEq tg (tagTIf))
-            (if (iand (irbReturnsParam (tIfTh t) params fns)
-                      (irbReturnsParam (tIfEl t) params fns))
+            (if (iand (irbReturnsParam (tIfTh t) params fns shadow)
+                      (irbReturnsParam (tIfEl t) params fns shadow))
                 1 0)
-            (if (icmpEq tg (tagTLet))
-                (irbReturnsParam (tLetBody t) params fns)
-                0)))))))
+            0))))))
 
 (defn irbRetParamIdentity ((np i64) (nl i64) (fns i64) (defns i64)) i64
   (let de (irbFindDefn defns np nl)
@@ -461,7 +473,8 @@
                             (if (icmpEq (listLen params) 0)
                                 0
                                 (irbReturnsParam (defnEntryBody de)
-                                                 params fns)))))))))))
+                                                 params fns
+                                                 (listNew 1))))))))))))
 
 (defn irbProjListHas ((lst i64) (t i64) (i i64) (n i64)) i64
   (if (icmpGe i n)
@@ -3466,24 +3479,6 @@
         (irbParamTerms params (iadd i 1) n
           (listPush acc (tVar (pNp p) (pNl p)))))))
 
-(defn irbRecTerms ((recs i64) (i i64) (n i64) (acc i64)) i64
-  (if (icmpGe i n)
-      acc
-      (let r (listGet recs i)
-        (irbRecTerms recs (iadd i 1) n
-          (listPush acc (tVar (loadI64 r) (loadI64 (iadd r 8))))))))
-
-(defn irbTermsToArrayGo ((lst i64) (i i64) (n i64) (buf i64)) i64
-  (if (icmpGe i n)
-      buf
-      (let _ (storeI64 (listGet lst i) (iadd buf (imul i 8)))
-        (irbTermsToArrayGo lst (iadd i 1) n buf))))
-
-(defn irbTermsToArray ((lst i64)) i64
-  (let n (listLen lst)
-    (let buf (malloc (imul n 8))
-      (irbTermsToArrayGo lst 0 n buf))))
-
 (defn irbWrapProjRecs ((recs i64) (i i64) (n i64) (body i64)) i64
   (if (icmpGe i n)
       body
@@ -3508,60 +3503,119 @@
                        (iadd buf (imul (iadd baseIdx i) 8)))
         (irbFillExtraArgs extraArray en (iadd i 1) buf baseIdx))))
 
+(defn irbRetargetCtx ((params i64) (recs i64)) i64
+  (let r (malloc 16)
+    (let _ (storeI64 params r)
+      (let _ (storeI64 recs (iadd r 8)) r))))
+
+(defn irbSubstLensFresh ((lens i64) (actual i64)) i64
+  (let buf (malloc 8)
+    (let _ (storeI64 actual buf)
+      (tCall (tCallNp lens) (tCallNl lens) buf 1))))
+
+(defn irbSelfCallExtrasGo ((args i64) (params i64) (recs i64) (sh i64)
+                           (buf i64) (i i64) (rn i64)) i64
+  (if (icmpGe i rn)
+      buf
+      (let r (listGet recs i)
+        (let lens (loadI64 (iadd r 16))
+          (let idx (irbLensArgParamIdx lens params)
+            (let actual (loadI64 (iadd args (imul idx 8)))
+              (let reuse (if (icmpEq (tagOf actual) (tagTVar))
+                             (if (iand (icmpEq (irbNameListHas sh 0 (listLen sh)
+                                                  (tVarNp actual) (tVarNl actual)) 0)
+                                       (icmpEq (irbNameListHas sh 0 (listLen sh)
+                                                  (loadI64 r) (loadI64 (iadd r 8))) 0))
+                                 1 0)
+                             0)
+                (let ex (if (icmpEq reuse 1)
+                            (irbSubstLensActual lens actual recs)
+                            (irbSubstLensFresh lens actual))
+                  (let _ (storeI64 ex (iadd buf (imul i 8)))
+                    (irbSelfCallExtrasGo args params recs sh buf
+                      (iadd i 1) rn))))))))))
+
+; Extra self-call arguments are recomputed from the call's actual handle
+; arguments, reusing this invocation's cached projection parameter only when
+; the actual argument names that same unshadowed parameter and its cached
+; binder is unshadowed.  Changed handles get a fresh projection of the actual.
+(defn irbSelfCallExtras ((args i64) (ctx i64) (sh i64)) i64
+  (let params (loadI64 ctx)
+    (let recs (loadI64 (iadd ctx 8))
+      (let rn (listLen recs)
+        (if (icmpEq rn 0)
+            0
+            (let buf (malloc (imul rn 8))
+              (irbSelfCallExtrasGo args params recs sh buf 0 rn)))))))
+
+(defn irbShadowParamsGo ((params i64) (i i64) (n i64) (sh i64)) i64
+  (if (icmpGe i n)
+      sh
+      (let p (listGet params i)
+        (irbShadowParamsGo params (iadd i 1) n
+          (listPush sh (tVar (pNp p) (pNl p)))))))
+
+(defn irbShadowParams ((params i64) (sh i64)) i64
+  (irbShadowParamsGo params 0 (listLen params) sh))
+
 (defn irbRetargetArgs ((args i64) (n i64) (i i64) (buf i64)
                        (onp i64) (onl i64) (hnp i64) (hnl i64)
-                       (extraArray i64) (en i64) (chg i64)) i64
+                       (ctx i64) (en i64) (sh i64) (chg i64)) i64
   (if (icmpGe i n)
       chg
       (let a (loadI64 (iadd args (imul i 8)))
-        (let na (irbRetargetTail a onp onl hnp hnl extraArray en)
+        (let na (irbRetargetTail a onp onl hnp hnl ctx en sh)
           (let _ (storeI64 na (iadd buf (imul i 8)))
             (irbRetargetArgs args n (iadd i 1) buf onp onl hnp hnl
-              extraArray en (if (icmpEq na a) chg 1)))))))
+              ctx en sh (if (icmpEq na a) chg 1)))))))
 
 (defn irbRetargetArgsMk ((args i64) (n i64) (onp i64) (onl i64)
-                         (hnp i64) (hnl i64) (extraArray i64) (en i64)) i64
+                         (hnp i64) (hnl i64) (ctx i64) (en i64)
+                         (sh i64)) i64
   (if (icmpEq n 0)
       args
       (let buf (malloc (imul n 8))
         (let chg (irbRetargetArgs args n 0 buf onp onl hnp hnl
-                   extraArray en 0)
+                   ctx en sh 0)
           (if (icmpEq chg 0) args buf)))))
 
 (defn irbRetargetCasesGo ((cases i64) (n i64) (i i64) (buf i64)
                           (onp i64) (onl i64) (hnp i64) (hnl i64)
-                          (extraArray i64) (en i64) (chg i64)) i64
+                          (ctx i64) (en i64) (sh i64) (chg i64)) i64
   (if (icmpGe i n)
       chg
       (let c (loadI64 (iadd cases (imul i 8)))
         (let body (caseBody c)
-          (let nb (irbRetargetTail body onp onl hnp hnl extraArray en)
+          (let nb (irbRetargetTail body onp onl hnp hnl ctx en sh)
             (let _ (storeI64 (if (icmpEq nb body)
                                  c
                                  (caseCell (caseTag c) nb))
                              (iadd buf (imul i 8)))
               (irbRetargetCasesGo cases n (iadd i 1) buf onp onl hnp hnl
-                extraArray en (if (icmpEq nb body) chg 1))))))))
+                ctx en sh (if (icmpEq nb body) chg 1))))))))
 
 (defn irbRetargetCases ((cases i64) (n i64) (onp i64) (onl i64)
-                        (hnp i64) (hnl i64) (extraArray i64) (en i64)) i64
+                        (hnp i64) (hnl i64) (ctx i64) (en i64)
+                        (sh i64)) i64
   (if (icmpEq n 0)
       cases
       (let buf (malloc (imul n 8))
         (let chg (irbRetargetCasesGo cases n 0 buf onp onl hnp hnl
-                   extraArray en 0)
+                   ctx en sh 0)
           (if (icmpEq chg 0) cases buf)))))
 
 (defn irbRetargetTail ((t i64) (onp i64) (onl i64)
-                       (hnp i64) (hnl i64) (extraArray i64) (en i64)) i64
+                       (hnp i64) (hnl i64) (ctx i64) (en i64)
+                       (sh i64)) i64
   (let tg (tagOf t)
     (if (icmpEq tg (tagTLet))
         (let np (tLetNp t)
           (let nl (tLetNl t)
             (let v0 (tLetVal t)
               (let b0 (tLetBody t)
-                (let v1 (irbRetargetTail v0 onp onl hnp hnl extraArray en)
-                  (let b1 (irbRetargetTail b0 onp onl hnp hnl extraArray en)
+                (let v1 (irbRetargetTail v0 onp onl hnp hnl ctx en sh)
+                  (let b1 (irbRetargetTail b0 onp onl hnp hnl ctx en
+                             (listPush sh (tVar np nl)))
                     (if (iand (icmpEq v1 v0) (icmpEq b1 b0))
                         t
                         (tLet np nl v1 b1))))))))
@@ -3569,58 +3623,57 @@
         (let c0 (tIfCond t)
           (let th0 (tIfTh t)
             (let el0 (tIfEl t)
-              (let c1 (irbRetargetTail c0 onp onl hnp hnl extraArray en)
-                (let th1 (irbRetargetTail th0 onp onl hnp hnl extraArray en)
-                  (let el1 (irbRetargetTail el0 onp onl hnp hnl extraArray en)
+              (let c1 (irbRetargetTail c0 onp onl hnp hnl ctx en sh)
+                (let th1 (irbRetargetTail th0 onp onl hnp hnl ctx en sh)
+                  (let el1 (irbRetargetTail el0 onp onl hnp hnl ctx en sh)
                     (if (iand (icmpEq c1 c0)
                               (iand (icmpEq th1 th0) (icmpEq el1 el0)))
                         t
                         (tIf c1 th1 el1))))))))
     (if (icmpEq tg (tagTTailCall))
         (let args1 (irbRetargetArgsMk (tTailCallArgs t) (tTailCallN t)
-                      onp onl hnp hnl extraArray en)
+                      onp onl hnp hnl ctx en sh)
           (if (sliceEq (tTailCallNp t) (tTailCallNl t) onp onl)
-              (let nn (iadd (tTailCallN t) en)
-                (let all (malloc (imul nn 8))
-                  (let _ (irbAppendTailArgs args1 (tTailCallN t)
-                             extraArray en 0 all)
-                    (tTailCall hnp hnl all nn))))
-              (if (iand (icmpEq args1 (tTailCallArgs t))
-                        (sliceEq (tTailCallNp t) (tTailCallNl t) onp onl))
-                  t
+              (let xarr (irbSelfCallExtras args1 ctx sh)
+                (let nn (iadd (tTailCallN t) en)
+                  (let all (malloc (imul nn 8))
+                    (let _ (irbAppendTailArgs args1 (tTailCallN t)
+                               xarr en 0 all)
+                      (tTailCall hnp hnl all nn)))))
+              (if (icmpEq args1 (tTailCallArgs t)) t
                   (tTailCall (tTailCallNp t) (tTailCallNl t)
                              args1 (tTailCallN t)))))
     (if (icmpEq tg (tagTCall))
         (let args1 (irbRetargetArgsMk (tCallArgs t) (tCallN t)
-                      onp onl hnp hnl extraArray en)
+                      onp onl hnp hnl ctx en sh)
           (if (sliceEq (tCallNp t) (tCallNl t) onp onl)
-              (let nn (iadd (tCallN t) en)
-                (let all (malloc (imul nn 8))
-                  (let _ (irbAppendTailArgs args1 (tCallN t)
-                             extraArray en 0 all)
-                    (tCall hnp hnl all nn))))
+              (let xarr (irbSelfCallExtras args1 ctx sh)
+                (let nn (iadd (tCallN t) en)
+                  (let all (malloc (imul nn 8))
+                    (let _ (irbAppendTailArgs args1 (tCallN t)
+                               xarr en 0 all)
+                      (tCall hnp hnl all nn)))))
               (if (icmpEq args1 (tCallArgs t)) t
                   (tCall (tCallNp t) (tCallNl t) args1 (tCallN t)))))
     (if (icmpEq tg (tagTBuiltin))
         (let args1 (irbRetargetArgsMk (tBuiltinArgs t) (tBuiltinN t)
-                      onp onl hnp hnl extraArray en)
+                      onp onl hnp hnl ctx en sh)
           (if (icmpEq args1 (tBuiltinArgs t)) t
               (tBuiltin (tBuiltinNp t) (tBuiltinNl t) args1 (tBuiltinN t))))
     (if (icmpEq tg (tagTGetField))
         (let tup0 (tGetFieldTup t)
-          (let tup1 (irbRetargetTail tup0 onp onl hnp hnl extraArray en)
+          (let tup1 (irbRetargetTail tup0 onp onl hnp hnl ctx en sh)
             (if (icmpEq tup1 tup0) t (tGetField tup1 (tGetFieldIdx t)))))
     (if (icmpEq tg (tagTTuple))
         (let els1 (irbRetargetArgsMk (tTupleEls t) (tTupleN t)
-                     onp onl hnp hnl extraArray en)
+                     onp onl hnp hnl ctx en sh)
           (if (icmpEq els1 (tTupleEls t)) t (tTuple els1 (tTupleN t))))
     (if (icmpEq tg (tagTSwitch))
-        (let scr1 (irbRetargetTail (tSwitchScr t) onp onl hnp hnl
-                     extraArray en)
+        (let scr1 (irbRetargetTail (tSwitchScr t) onp onl hnp hnl ctx en sh)
           (let cases1 (irbRetargetCases (tSwitchCases t) (tSwitchN t)
-                         onp onl hnp hnl extraArray en)
+                         onp onl hnp hnl ctx en sh)
             (let def1 (irbRetargetTail (tSwitchDef t) onp onl hnp hnl
-                         extraArray en)
+                         ctx en sh)
               (if (iand (icmpEq scr1 (tSwitchScr t))
                         (iand (icmpEq cases1 (tSwitchCases t))
                               (icmpEq def1 (tSwitchDef t))))
@@ -3628,24 +3681,35 @@
                   (tSwitch scr1 cases1 (tSwitchN t) def1)))))
     (if (icmpEq tg (tagTCallIndirect))
         (let c1 (irbRetargetTail (tCallIndirectCallee t) onp onl hnp hnl
-                   extraArray en)
+                   ctx en sh)
           (let args1 (irbRetargetArgsMk (tCallIndirectArgs t)
-                        (tCallIndirectN t) onp onl hnp hnl extraArray en)
+                        (tCallIndirectN t) onp onl hnp hnl ctx en sh)
             (if (iand (icmpEq c1 (tCallIndirectCallee t))
                       (icmpEq args1 (tCallIndirectArgs t)))
                 t
                 (tCallIndirect c1 args1 (tCallIndirectN t)))))
     (if (icmpEq tg (tagTTailCallIndirect))
         (let c1 (irbRetargetTail (tTailCallIndirectCallee t) onp onl hnp hnl
-                   extraArray en)
+                   ctx en sh)
           (let args1 (irbRetargetArgsMk (tTailCallIndirectArgs t)
-                        (tTailCallIndirectN t) onp onl hnp hnl extraArray en)
+                        (tTailCallIndirectN t) onp onl hnp hnl ctx en sh)
             (if (iand (icmpEq c1 (tTailCallIndirectCallee t))
                       (icmpEq args1 (tTailCallIndirectArgs t)))
                 t
                 (tTailCallIndirect c1 args1 (tTailCallIndirectN t)))))
-         t))))))))))
-))
+    (if (icmpEq tg (tagTLambda))
+        (let b0 (tLambdaBody t)
+          (let b1 (irbRetargetTail b0 onp onl hnp hnl ctx en
+                     (irbShadowParams (tLambdaParams t) sh))
+            (if (icmpEq b1 b0)
+                t
+                (tLambda (tLambdaNp t) (tLambdaNl t)
+                         (tLambdaLine t) (tLambdaCol t)
+                         (tLambdaParams t) (tLambdaRet t)
+                         b1 (tLambdaCaptures t)
+                         (tLambdaSelfNp t) (tLambdaSelfNl t)))))
+         t)))))))))))))
+
 (defn irbExtraParamsCopy ((extra i64) (i i64) (n i64) (acc i64)) i64
   (if (icmpGe i n)
       acc
@@ -3661,9 +3725,11 @@
 ; pass the cached parameters, and every external call site passes the
 ; substituted projections (reusing an enclosing function's cached parameter
 ; when it has the same projection).  This keeps the cached projections outside
-; the emitted loop header without a wrapper/helper call boundary.  Functions
-; whose call sites pass non-simple handle arguments or whose name is used as
-; a TFnRef value are left unchanged.
+; the emitted loop header without a wrapper/helper call boundary.  Self calls
+; recompute added projection arguments from their actual unshadowed handle
+; arguments, reusing the cached parameter only when the handle is unchanged.
+; Functions whose call sites pass non-simple handle arguments or whose name is
+; used as a TFnRef value are left unchanged.
 
 (defn irbParamFindIdxGo ((params i64) (i i64) (n i64) (np i64) (nl i64)) i64
   (if (icmpGe i n)
@@ -4057,39 +4123,37 @@
                                                      (listNew 4))
                                       (let hparams (irbExtraParamsCopy extraP 0
                                                       (listLen extraP) hparams0)
-                                        (let extraTerms (irbRecTerms recs 0 rn
-                                                           (listNew 4))
-                                          (let extraArray (irbTermsToArray extraTerms)
-                                            (let newBody (irbRetargetTail rem np nl
-                                                             np nl extraArray rn)
-                                              (let ne (defnEntry np nl
-                                                         (defnEntryLine de)
-                                                         (defnEntryCol de)
-                                                         newBody
-                                                         (defnEntryCaptures de)
-                                                         (defnEntryTakesClosure de)
-                                                         (defnEntrySelfNp de)
-                                                         (defnEntrySelfNl de))
-                                                (let _ (irbFnReplaceEntry fns np nl
-                                                          (fnEntry np nl
-                                                            (fnSig hparams
-                                                              (fnSigRet sig)
-                                                              (fnSigConv sig))
-                                                            0))
-                                                  (let trec (irbMakeTarget np nl
-                                                               params recs
-                                                               (listLen params))
-                                                    (let transr (irbMakeTrans np nl recs)
-                                                      (let _ (listPush targets trec)
-                                                        (let _ (listPush transRecs transr)
-                                                          (irbSigExtendDefnsGo defns
-                                                            (iadd i 1) n fns targets
-                                                            transRecs st
-                                                            (listPush acc ne))))))))))))))
+                                        (let ctx (irbRetargetCtx params recs)
+                                          (let newBody (irbRetargetTail rem np nl
+                                                           np nl ctx rn
+                                                           (listNew 1))
+                                            (let ne (defnEntry np nl
+                                                      (defnEntryLine de)
+                                                      (defnEntryCol de)
+                                                      newBody
+                                                      (defnEntryCaptures de)
+                                                      (defnEntryTakesClosure de)
+                                                      (defnEntrySelfNp de)
+                                                      (defnEntrySelfNl de))
+                                              (let _ (irbFnReplaceEntry fns np nl
+                                                        (fnEntry np nl
+                                                          (fnSig hparams
+                                                            (fnSigRet sig)
+                                                            (fnSigConv sig))
+                                                          0))
+                                                (let trec (irbMakeTarget np nl
+                                                             params recs
+                                                             (listLen params))
+                                                  (let transr (irbMakeTrans np nl recs)
+                                                    (let _ (listPush targets trec)
+                                                      (let _ (listPush transRecs transr)
+                                                        (irbSigExtendDefnsGo defns
+                                                          (iadd i 1) n fns targets
+                                                          transRecs st
+                                                          (listPush acc ne)))))))))))))
                                   (irbSigExtendDefnsGo defns (iadd i 1) n fns
                                     targets transRecs st
                                     (listPush acc de))))))))))))))))
-
 (defn irbEligibleExtract ((defns i64) (rem i64) (np i64) (nl i64)
                            (params i64) (recs i64) (fns i64) (rn i64)) i64
   (if (icmpLe rn 0)

@@ -231,17 +231,22 @@ self rows for the listed symbols.
 Tier `waist-field-hoist` adds one general typed core-IR mechanism in
 `current/lib/cmp/bounds.talma` above `cmp/emit`: value-position guard-top
 checked-callee inlining, structural pure field-projection hoisting over stable
-handle bindings with shadowing, `TVar` alias `TLet` elimination, identity-return
-checked-setter admission, and projection parameter extension for tail-recursive
-loops. The original function symbol and definition are preserved; no wrapper
+handle bindings with shadowing, compiler-generated fresh-binder `TVar` alias
+`TLet` elimination, shadow-aware identity-return checked-setter admission, and
+projection parameter extension for tail-recursive loops whose self-call extra
+projection arguments are recomputed from each self call's actual unshadowed
+handle arguments. The original function symbol and definition are preserved; no wrapper
 symbol, primitive, intrinsic, tag, type, recognizer, or workload-specific helper
 is added. F096 cleanup removes the unused `wbsBiMemchr` constant and the
 scan-recognition header comment. The pass stays inside the existing
 `irbAnyTopGuard` branch; compiler source and raw workload CLIF are byte-identical
 to the parent.
 
-Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` (2,471,864
-bytes, sha256 `c28730779852414634bd1e898e9678525b77594445d549fa08b1008e9e96140f`).
+Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` (2,479,319
+bytes, sha256 `14150a2d4a651445f353078fc19a695f223e86422aecd6241d43b60b5dbc5402`).
+The follow-up revision adds the changed-handle self-call recomputation fixture
+and shadowed-setter structural fixture; the full local gate records 857 positive
+and 573 fault arms (`restored` 669/188, `structural` 19/99).
 
 Ten-row smallest-size Callgrind preflight (parent compiler built from
 `tier/waist-bulk-slice` seed `901577e5...`, child compiler from the new seed;

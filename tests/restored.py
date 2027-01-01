@@ -6982,6 +6982,34 @@ def suite_waist_field_hoist() -> None:
             "wfh shadow-handle: inner shadowed handle did not receive a fresh read")
     positive("wfh-shadow-handle-fresh-read")
 
+    ch_clif, ch_bin, _ = expect_run(
+        "waist-field-hoist/changed_handle_rec.talma", "wfh-changed-handle-rec",
+        rc=0, stdout=b"swapok\n", extra=extra, count=False,
+    )
+    positive("wfh-changed-handle-output")
+    ch_rec = ir_bounds_function_block(ch_clif, "rec")
+    require("rec(i64, i64, i64, i64) -> i64 tail" in ch_rec,
+            "wfh changed-handle: tail-recursive projection parameter extension did not fire")
+    positive("wfh-projection-param-extension")
+
+    is_clif, is_bin, _ = expect_run(
+        "waist-field-hoist/identity_setter.talma", "wfh-identity-setter",
+        rc=0, stdout=b"setter ok\n", extra=extra, count=False,
+    )
+    positive("wfh-identity-setter-output")
+    require(block_call_count(is_clif, "useSetter", "boxSetIdentity") == 0,
+            "wfh identity-setter: identity-return checked setter was not admitted and inlined")
+    positive("wfh-identity-setter-inline")
+
+    ss_clif, ss_bin, _ = expect_run(
+        "waist-field-hoist/shadow_setter.talma", "wfh-shadow-setter",
+        rc=0, stdout=b"tuple ok\n", extra=extra, count=False,
+    )
+    positive("wfh-shadow-setter-output")
+    require(block_call_count(ss_clif, "useShadow", "shadowSet") == 1,
+            "wfh shadow-setter: shadowed parameter return was admitted as identity")
+    positive("wfh-shadow-setter-not-admitted")
+
     nf_clif, nf_bin, _ = expect_run(
         "waist-field-hoist/narrow_first.talma", "wfh-narrow-first",
         rc=0, stdout=b"narrow ok\n", extra=extra, count=False,
@@ -7022,6 +7050,8 @@ def suite_waist_field_hoist() -> None:
     for label, binary in (
         ("value-position", vp_bin),
         ("shadow-handle", sh_bin),
+        ("changed-handle-rec", ch_bin),
+        ("identity-setter", is_bin),
         ("narrow-first", nf_bin),
         ("canary-boundary", cb_bin),
     ):
@@ -7104,6 +7134,72 @@ def suite_waist_field_hoist() -> None:
     require(rejected, "wfh-fault-guard-order: mutant was accepted")
     fault("wfh-fault-guard-order")
     print(f"restored wfh-fault-guard-order: rejected rc={mproc.returncode}")
+
+    # Fire-on-fault: reuse the cached self-call projection parameter instead
+    # of recomputing it from the self call's actual handle arguments; the
+    # swapped-handle recursion returns the old handle's length.
+    extras_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "                (let ex (if (icmpEq reuse 1)\n"
+         "                            (irbSubstLensActual lens actual recs)\n"
+         "                            (irbSubstLensFresh lens actual))",
+         "                (let ex (if (icmpEq reuse 1)\n"
+         "                            (tVar (loadI64 r) (loadI64 (iadd r 8)))\n"
+         "                            (irbSubstLensFresh lens actual))"),
+    ], "wfh-fault-self-call-extras")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/changed_handle_rec.talma", "wfh-fault-self-call-extras-run",
+        compiler=extras_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = mproc.returncode != 0 or mproc.stdout != b"swapok\n"
+    require(rejected, "wfh-fault-self-call-extras: mutant was accepted")
+    fault("wfh-fault-self-call-extras")
+    print(f"restored wfh-fault-self-call-extras: rejected rc={mproc.returncode} stdout={mproc.stdout!r}")
+
+    # Fire-on-fault: disable identity-return setter admission; the setter call
+    # stays in useSetter instead of inlining.
+    setter_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "                                (irbReturnsParam (defnEntryBody de)\n"
+         "                                                 params fns\n"
+         "                                                 (listNew 1))",
+         "                                0"),
+    ], "wfh-fault-identity-setter")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/identity_setter.talma", "wfh-fault-identity-setter-run",
+        compiler=setter_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = (mproc.returncode == 0 and mproc.stdout == b"setter ok\n"
+                and block_call_count(mclif, "useSetter", "boxSetIdentity") != 0)
+    require(rejected, "wfh-fault-identity-setter: mutant was accepted")
+    fault("wfh-fault-identity-setter")
+    print("restored wfh-fault-identity-setter: rejected")
+
+    # Fire-on-fault: ignore binder shadowing in irbReturnsParam; the shadowed
+    # parameter return is misclassified as identity and inlined into useShadow.
+    shadow_setter_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "            (if (icmpEq (irbNameListHas shadow 0 (listLen shadow)\n"
+         "                           (tVarNp t) (tVarNl t)) 1)\n"
+         "                0",
+         "            (if 0\n"
+         "                0"),
+    ], "wfh-fault-shadow-setter")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/shadow_setter.talma", "wfh-fault-shadow-setter-run",
+        compiler=shadow_setter_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = (mproc.returncode == 0 and mproc.stdout == b"tuple ok\n"
+                and block_call_count(mclif, "useShadow", "shadowSet") != 1)
+    require(rejected, "wfh-fault-shadow-setter: mutant was accepted")
+    fault("wfh-fault-shadow-setter")
+    print(f"restored wfh-fault-shadow-setter: rejected calls={block_call_count(mclif, 'useShadow', 'shadowSet')}")
 
     # Fire-on-fault: remove the F090 narrow-first restriction; the checked
     # callee is inlined into narrowCall and assembly fails or behavior breaks.

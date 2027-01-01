@@ -69891,86 +69891,144 @@ block5:
     jump block1(v5, v25, v7, v8, v9)
 }
 
-function %D$$cmp_2fbounds$$irbReturnsParam(i64, i64, i64) -> i64 tail {
+function %D$$cmp_2fbounds$$irbNameListHas(i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbase$$sliceEq sig0
+    sig1 = (i64) -> i64 tail
+    fn1 = %v$$cmp_2ftypes$$TVarNp sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$TVarNl sig2
+    sig3 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn3 = %D$$cmp_2fbounds$$irbNameListHas sig3
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64):
+    jump block1(v0, v1, v2, v3, v4)
+block1(v5: i64, v6: i64, v7: i64, v8: i64, v9: i64):
+    v10 = icmp sge v6, v7
+    v11 = sextend.i64 v10
+    brif v11, block2, block3
+block2:
+    v12 = iconst.i64 0
+    return v12
+block3:
+    v13 = iconst.i64 16
+    v14 = iadd v5, v13
+    v15 = load.i64 v14
+    v16 = iconst.i64 8
+    v17 = imul v6, v16
+    v18 = iadd v15, v17
+    v19 = load.i64 v18
+    v20 = call fn1(v19)
+    v21 = call fn2(v19)
+    v22 = call fn0(v20, v21, v8, v9)
+    brif v22, block4, block5
+block4:
+    v23 = iconst.i64 1
+    return v23
+block5:
+    v24 = iconst.i64 1
+    v25 = iadd v6, v24
+    jump block1(v5, v25, v7, v8, v9)
+}
+
+function %D$$cmp_2fbounds$$irbReturnsParam(i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64) -> i64 tail
     fn0 = %D$$cmp_2fbounds$$irbIsExit136 sig0
     sig1 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbounds$$irbParamAt sig1
+    fn1 = %D$$cmp_2fbounds$$irbNameListHas sig1
     sig2 = (i64) -> i64 tail
     fn2 = %v$$cmp_2ftypes$$TVarNp sig2
     sig3 = (i64) -> i64 tail
     fn3 = %v$$cmp_2ftypes$$TVarNl sig3
-    sig4 = (i64, i64, i64) -> i64 tail
-    fn4 = %D$$cmp_2fbounds$$irbReturnsParam sig4
-    sig5 = (i64) -> i64 tail
-    fn5 = %v$$cmp_2ftypes$$TLetBody sig5
+    sig4 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2fbounds$$irbParamAt sig4
+    sig5 = (i64, i64, i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2fbounds$$irbReturnsParam sig5
     sig6 = (i64) -> i64 tail
-    fn6 = %v$$cmp_2ftypes$$TIfTh sig6
-    sig7 = (i64) -> i64 tail
-    fn7 = %v$$cmp_2ftypes$$TIfEl sig7
-block0(v0: i64, v1: i64, v2: i64):
-    jump block1(v0, v1, v2)
-block1(v3: i64, v4: i64, v5: i64):
-    v6 = call fn0(v3, v5)
-    v7 = iconst.i64 1
-    v8 = icmp eq v6, v7
-    v9 = sextend.i64 v8
-    brif v9, block2, block3
+    fn6 = %v$$cmp_2ftypes$$TLetBody sig6
+    sig7 = (i64, i64) -> i64 tail
+    fn7 = %D$$cmp_2fbase$$listPush sig7
+    sig8 = (i64, i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$TVar sig8
+    sig9 = (i64) -> i64 tail
+    fn9 = %v$$cmp_2ftypes$$TLetNp sig9
+    sig10 = (i64) -> i64 tail
+    fn10 = %v$$cmp_2ftypes$$TLetNl sig10
+    sig11 = (i64) -> i64 tail
+    fn11 = %v$$cmp_2ftypes$$TIfTh sig11
+    sig12 = (i64) -> i64 tail
+    fn12 = %v$$cmp_2ftypes$$TIfEl sig12
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    jump block1(v0, v1, v2, v3)
+block1(v4: i64, v5: i64, v6: i64, v7: i64):
+    v8 = call fn0(v4, v6)
+    v9 = iconst.i64 1
+    v10 = icmp eq v8, v9
+    v11 = sextend.i64 v10
+    brif v11, block2, block3
 block2:
-    v10 = iconst.i64 1
-    return v10
+    v12 = iconst.i64 1
+    return v12
 block3:
-    v11 = iconst.i64 4
-    v12 = isub v3, v11
-    v13 = load.i32 v12
-    v14 = sextend.i64 v13
-    v15 = iconst.i64 1
-    v16 = icmp eq v14, v15
-    v17 = sextend.i64 v16
-    brif v17, block4, block5
+    v13 = iconst.i64 4
+    v14 = isub v4, v13
+    v15 = load.i32 v14
+    v16 = sextend.i64 v15
+    v17 = iconst.i64 1
+    v18 = icmp eq v16, v17
+    v19 = sextend.i64 v18
+    brif v19, block4, block5
 block4:
-    v18 = iconst.i64 0
-    v19 = load.i64 v4
-    v20 = call fn2(v3)
-    v21 = call fn3(v3)
-    return_call fn1(v4, v18, v19, v20, v21)
-block5:
-    v22 = iconst.i64 2
-    v23 = icmp eq v14, v22
-    v24 = sextend.i64 v23
-    brif v24, block6, block7
+    v20 = iconst.i64 0
+    v21 = load.i64 v7
+    v22 = call fn2(v4)
+    v23 = call fn3(v4)
+    v24 = call fn1(v7, v20, v21, v22, v23)
+    v25 = iconst.i64 1
+    v26 = icmp eq v24, v25
+    v27 = sextend.i64 v26
+    brif v27, block6, block7
 block6:
-    v25 = call fn5(v3)
-    jump block1(v25, v4, v5)
+    v28 = iconst.i64 0
+    return v28
 block7:
-    v26 = iconst.i64 3
-    v27 = icmp eq v14, v26
-    v28 = sextend.i64 v27
-    brif v28, block8, block9
+    v29 = iconst.i64 0
+    v30 = load.i64 v5
+    v31 = call fn2(v4)
+    v32 = call fn3(v4)
+    return_call fn4(v5, v29, v30, v31, v32)
+block5:
+    v33 = iconst.i64 2
+    v34 = icmp eq v16, v33
+    v35 = sextend.i64 v34
+    brif v35, block8, block9
 block8:
-    v29 = call fn6(v3)
-    v30 = call fn4(v29, v4, v5)
-    v31 = call fn7(v3)
-    v32 = call fn4(v31, v4, v5)
-    v33 = band v30, v32
-    brif v33, block10, block11
-block10:
-    v34 = iconst.i64 1
-    return v34
-block11:
-    v35 = iconst.i64 0
-    return v35
+    v36 = call fn6(v4)
+    v37 = call fn9(v4)
+    v38 = call fn10(v4)
+    v39 = call fn8(v37, v38)
+    v40 = call fn7(v7, v39)
+    jump block1(v36, v5, v6, v40)
 block9:
-    v36 = iconst.i64 2
-    v37 = icmp eq v14, v36
-    v38 = sextend.i64 v37
-    brif v38, block12, block13
+    v41 = iconst.i64 3
+    v42 = icmp eq v16, v41
+    v43 = sextend.i64 v42
+    brif v43, block10, block11
+block10:
+    v44 = call fn11(v4)
+    v45 = call fn5(v44, v5, v6, v7)
+    v46 = call fn12(v4)
+    v47 = call fn5(v46, v5, v6, v7)
+    v48 = band v45, v47
+    brif v48, block12, block13
 block12:
-    v39 = call fn5(v3)
-    jump block1(v39, v4, v5)
+    v49 = iconst.i64 1
+    return v49
 block13:
-    v40 = iconst.i64 0
-    return v40
+    v50 = iconst.i64 0
+    return v50
+block11:
+    v51 = iconst.i64 0
+    return v51
 }
 
 function %D$$cmp_2fbounds$$irbRetParamIdentity(i64, i64, i64, i64) -> i64 tail {
@@ -69994,10 +70052,12 @@ function %D$$cmp_2fbounds$$irbRetParamIdentity(i64, i64, i64, i64) -> i64 tail {
     fn8 = %v$$cmp_2ftypes$$FnSigParams sig8
     sig9 = (i64) -> i64 tail
     fn9 = %talmaDropT$$cmp_2ftypes$$FnSig sig9
-    sig10 = (i64, i64, i64) -> i64 tail
+    sig10 = (i64, i64, i64, i64) -> i64 tail
     fn10 = %D$$cmp_2fbounds$$irbReturnsParam sig10
     sig11 = (i64) -> i64 tail
     fn11 = %v$$cmp_2ftypes$$DefnEntryBody sig11
+    sig12 = (i64) -> i64 tail
+    fn12 = %D$$cmp_2fbase$$listNew sig12
 block0(v0: i64, v1: i64, v2: i64, v3: i64):
     v4 = call fn0(v3, v0, v1)
     v5 = iconst.i64 0
@@ -70063,7 +70123,9 @@ block11:
     return v42
 block12:
     v43 = call fn11(v4)
-    return_call fn10(v43, v36, v2)
+    v44 = iconst.i64 1
+    v45 = call fn12(v44)
+    return_call fn10(v43, v36, v2, v45)
 }
 
 function %D$$cmp_2fbounds$$irbProjListHas(i64, i64, i64, i64) -> i64 tail {
@@ -83540,83 +83602,6 @@ block3:
     jump block1(v4, v18, v6, v22)
 }
 
-function %D$$cmp_2fbounds$$irbRecTerms(i64, i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2fbounds$$irbRecTerms sig0
-    sig1 = (i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbase$$listPush sig1
-    sig2 = (i64, i64) -> i64 tail
-    fn2 = %v$$cmp_2ftypes$$TVar sig2
-block0(v0: i64, v1: i64, v2: i64, v3: i64):
-    jump block1(v0, v1, v2, v3)
-block1(v4: i64, v5: i64, v6: i64, v7: i64):
-    v8 = icmp sge v5, v6
-    v9 = sextend.i64 v8
-    brif v9, block2, block3
-block2:
-    return v7
-block3:
-    v10 = iconst.i64 16
-    v11 = iadd v4, v10
-    v12 = load.i64 v11
-    v13 = iconst.i64 8
-    v14 = imul v5, v13
-    v15 = iadd v12, v14
-    v16 = load.i64 v15
-    v17 = iconst.i64 1
-    v18 = iadd v5, v17
-    v19 = load.i64 v16
-    v20 = iconst.i64 8
-    v21 = iadd v16, v20
-    v22 = load.i64 v21
-    v23 = call fn2(v19, v22)
-    v24 = call fn1(v7, v23)
-    jump block1(v4, v18, v6, v24)
-}
-
-function %D$$cmp_2fbounds$$irbTermsToArrayGo(i64, i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2fbounds$$irbTermsToArrayGo sig0
-block0(v0: i64, v1: i64, v2: i64, v3: i64):
-    jump block1(v0, v1, v2, v3)
-block1(v4: i64, v5: i64, v6: i64, v7: i64):
-    v8 = icmp sge v5, v6
-    v9 = sextend.i64 v8
-    brif v9, block2, block3
-block2:
-    return v7
-block3:
-    v10 = iconst.i64 16
-    v11 = iadd v4, v10
-    v12 = load.i64 v11
-    v13 = iconst.i64 8
-    v14 = imul v5, v13
-    v15 = iadd v12, v14
-    v16 = load.i64 v15
-    v17 = iconst.i64 8
-    v18 = imul v5, v17
-    v19 = iadd v7, v18
-    store.i64 v16, v19
-    v20 = iconst.i64 0
-    v21 = iconst.i64 1
-    v22 = iadd v5, v21
-    jump block1(v4, v22, v6, v7)
-}
-
-function %D$$cmp_2fbounds$$irbTermsToArray(i64) -> i64 tail {
-    sig0 = (i64) -> i64 system_v
-    fn0 = %malloc sig0
-    sig1 = (i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbounds$$irbTermsToArrayGo sig1
-block0(v0: i64):
-    v1 = load.i64 v0
-    v2 = iconst.i64 8
-    v3 = imul v1, v2
-    v4 = call fn0(v3)
-    v5 = iconst.i64 0
-    return_call fn1(v0, v5, v1, v4)
-}
-
 function %D$$cmp_2fbounds$$irbWrapProjRecs(i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64, i64, i64, i64) -> i64 tail
     fn0 = %v$$cmp_2ftypes$$TLet sig0
@@ -83707,148 +83692,350 @@ block3:
     jump block1(v5, v6, v22, v8, v9)
 }
 
-function %D$$cmp_2fbounds$$irbRetargetArgs(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
-    sig0 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn0 = %D$$cmp_2fbounds$$irbRetargetTail sig0
-    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbounds$$irbRetargetArgs sig1
-block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64, v9: i64, v10: i64):
-    jump block1(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10)
-block1(v11: i64, v12: i64, v13: i64, v14: i64, v15: i64, v16: i64, v17: i64, v18: i64, v19: i64, v20: i64, v21: i64):
-    v22 = icmp sge v13, v12
-    v23 = sextend.i64 v22
-    brif v23, block2, block3
-block2:
-    return v21
-block3:
-    v24 = iconst.i64 8
-    v25 = imul v13, v24
-    v26 = iadd v11, v25
-    v27 = load.i64 v26
-    v28 = call fn0(v27, v15, v16, v17, v18, v19, v20)
-    v29 = iconst.i64 8
-    v30 = imul v13, v29
-    v31 = iadd v14, v30
-    store.i64 v28, v31
-    v32 = iconst.i64 0
-    v33 = iconst.i64 1
-    v34 = iadd v13, v33
-    v35 = icmp eq v28, v27
-    v36 = sextend.i64 v35
-    v37 = iconst.i64 1
-    v38 = select v36, v21, v37
-    jump block1(v11, v12, v34, v14, v15, v16, v17, v18, v19, v20, v38)
-}
-
-function %D$$cmp_2fbounds$$irbRetargetArgsMk(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2fbounds$$irbRetargetCtx(i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %malloc sig0
-    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn1 = %D$$cmp_2fbounds$$irbRetargetArgs sig1
-block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 16
+    v3 = call fn0(v2)
+    store.i64 v0, v3
+    v4 = iconst.i64 0
+    v5 = iconst.i64 8
+    v6 = iadd v3, v5
+    store.i64 v1, v6
+    v7 = iconst.i64 0
+    return v3
+}
+
+function %D$$cmp_2fbounds$$irbSubstLensFresh(i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
+    sig1 = (i64, i64, i64, i64) -> i64 tail
+    fn1 = %v$$cmp_2ftypes$$TCall sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$TCallNp sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %v$$cmp_2ftypes$$TCallNl sig3
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 8
+    v3 = call fn0(v2)
+    store.i64 v1, v3
+    v4 = iconst.i64 0
+    v5 = call fn2(v0)
+    v6 = call fn3(v0)
+    v7 = iconst.i64 1
+    return_call fn1(v5, v6, v3, v7)
+}
+
+function %D$$cmp_2fbounds$$irbSelfCallExtrasGo(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbounds$$irbLensArgParamIdx sig0
+    sig1 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbounds$$irbNameListHas sig1
+    sig2 = (i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$TVarNp sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %v$$cmp_2ftypes$$TVarNl sig3
+    sig4 = (i64, i64, i64) -> i64 tail
+    fn4 = %D$$cmp_2fbounds$$irbSubstLensActual sig4
+    sig5 = (i64, i64) -> i64 tail
+    fn5 = %D$$cmp_2fbounds$$irbSubstLensFresh sig5
+    sig6 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2fbounds$$irbSelfCallExtrasGo sig6
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6)
+block1(v7: i64, v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64):
+    v14 = icmp sge v12, v13
+    v15 = sextend.i64 v14
+    brif v15, block2, block3
+block2:
+    return v11
+block3:
+    v16 = iconst.i64 16
+    v17 = iadd v9, v16
+    v18 = load.i64 v17
+    v19 = iconst.i64 8
+    v20 = imul v12, v19
+    v21 = iadd v18, v20
+    v22 = load.i64 v21
+    v23 = iconst.i64 16
+    v24 = iadd v22, v23
+    v25 = load.i64 v24
+    v26 = call fn0(v25, v8)
+    v27 = iconst.i64 8
+    v28 = imul v26, v27
+    v29 = iadd v7, v28
+    v30 = load.i64 v29
+    v31 = iconst.i64 4
+    v32 = isub v30, v31
+    v33 = load.i32 v32
+    v34 = sextend.i64 v33
+    v35 = iconst.i64 1
+    v36 = icmp eq v34, v35
+    v37 = sextend.i64 v36
+    brif v37, block4, block5
+block4:
+    v38 = iconst.i64 0
+    v39 = load.i64 v10
+    v40 = call fn2(v30)
+    v41 = call fn3(v30)
+    v42 = call fn1(v10, v38, v39, v40, v41)
+    v43 = iconst.i64 0
+    v44 = icmp eq v42, v43
+    v45 = sextend.i64 v44
+    v46 = iconst.i64 0
+    v47 = load.i64 v10
+    v48 = load.i64 v22
+    v49 = iconst.i64 8
+    v50 = iadd v22, v49
+    v51 = load.i64 v50
+    v52 = call fn1(v10, v46, v47, v48, v51)
+    v53 = iconst.i64 0
+    v54 = icmp eq v52, v53
+    v55 = sextend.i64 v54
+    v56 = band v45, v55
+    v57 = iconst.i64 1
+    v58 = iconst.i64 0
+    v59 = select v56, v57, v58
+    jump block6(v59)
+block5:
+    v60 = iconst.i64 0
+    jump block6(v60)
+block6(v61: i64):
+    v62 = iconst.i64 1
+    v63 = icmp eq v61, v62
+    v64 = sextend.i64 v63
+    brif v64, block7, block8
+block7:
+    v65 = call fn4(v25, v30, v9)
+    jump block9(v65)
+block8:
+    v66 = call fn5(v25, v30)
+    jump block9(v66)
+block9(v67: i64):
+    v68 = iconst.i64 8
+    v69 = imul v12, v68
+    v70 = iadd v11, v69
+    store.i64 v67, v70
+    v71 = iconst.i64 0
+    v72 = iconst.i64 1
+    v73 = iadd v12, v72
+    jump block1(v7, v8, v9, v10, v11, v73, v13)
+}
+
+function %D$$cmp_2fbounds$$irbSelfCallExtras(i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
+    sig1 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbounds$$irbSelfCallExtrasGo sig1
+block0(v0: i64, v1: i64, v2: i64):
+    v3 = load.i64 v1
+    v4 = iconst.i64 8
+    v5 = iadd v1, v4
+    v6 = load.i64 v5
+    v7 = load.i64 v6
     v8 = iconst.i64 0
-    v9 = icmp eq v1, v8
+    v9 = icmp eq v7, v8
     v10 = sextend.i64 v9
     brif v10, block1, block2
 block1:
+    v11 = iconst.i64 0
+    return v11
+block2:
+    v12 = iconst.i64 8
+    v13 = imul v7, v12
+    v14 = call fn0(v13)
+    v15 = iconst.i64 0
+    return_call fn1(v0, v3, v6, v2, v14, v15, v7)
+}
+
+function %D$$cmp_2fbounds$$irbShadowParamsGo(i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbounds$$irbShadowParamsGo sig0
+    sig1 = (i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbase$$listPush sig1
+    sig2 = (i64, i64) -> i64 tail
+    fn2 = %v$$cmp_2ftypes$$TVar sig2
+    sig3 = (i64) -> i64 tail
+    fn3 = %D$$cmp_2ftypes$$pNp sig3
+    sig4 = (i64) -> i64 tail
+    fn4 = %D$$cmp_2ftypes$$pNl sig4
+block0(v0: i64, v1: i64, v2: i64, v3: i64):
+    jump block1(v0, v1, v2, v3)
+block1(v4: i64, v5: i64, v6: i64, v7: i64):
+    v8 = icmp sge v5, v6
+    v9 = sextend.i64 v8
+    brif v9, block2, block3
+block2:
+    return v7
+block3:
+    v10 = iconst.i64 16
+    v11 = iadd v4, v10
+    v12 = load.i64 v11
+    v13 = iconst.i64 8
+    v14 = imul v5, v13
+    v15 = iadd v12, v14
+    v16 = load.i64 v15
+    v17 = iconst.i64 1
+    v18 = iadd v5, v17
+    v19 = call fn3(v16)
+    v20 = call fn4(v16)
+    v21 = call fn2(v19, v20)
+    v22 = call fn1(v7, v21)
+    jump block1(v4, v18, v6, v22)
+}
+
+function %D$$cmp_2fbounds$$irbShadowParams(i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbounds$$irbShadowParamsGo sig0
+block0(v0: i64, v1: i64):
+    v2 = iconst.i64 0
+    v3 = load.i64 v0
+    return_call fn0(v0, v2, v3, v1)
+}
+
+function %D$$cmp_2fbounds$$irbRetargetArgs(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn0 = %D$$cmp_2fbounds$$irbRetargetTail sig0
+    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbounds$$irbRetargetArgs sig1
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64, v9: i64, v10: i64, v11: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11)
+block1(v12: i64, v13: i64, v14: i64, v15: i64, v16: i64, v17: i64, v18: i64, v19: i64, v20: i64, v21: i64, v22: i64, v23: i64):
+    v24 = icmp sge v14, v13
+    v25 = sextend.i64 v24
+    brif v25, block2, block3
+block2:
+    return v23
+block3:
+    v26 = iconst.i64 8
+    v27 = imul v14, v26
+    v28 = iadd v12, v27
+    v29 = load.i64 v28
+    v30 = call fn0(v29, v16, v17, v18, v19, v20, v21, v22)
+    v31 = iconst.i64 8
+    v32 = imul v14, v31
+    v33 = iadd v15, v32
+    store.i64 v30, v33
+    v34 = iconst.i64 0
+    v35 = iconst.i64 1
+    v36 = iadd v14, v35
+    v37 = icmp eq v30, v29
+    v38 = sextend.i64 v37
+    v39 = iconst.i64 1
+    v40 = select v38, v23, v39
+    jump block1(v12, v13, v36, v15, v16, v17, v18, v19, v20, v21, v22, v40)
+}
+
+function %D$$cmp_2fbounds$$irbRetargetArgsMk(i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
+    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn1 = %D$$cmp_2fbounds$$irbRetargetArgs sig1
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64):
+    v9 = iconst.i64 0
+    v10 = icmp eq v1, v9
+    v11 = sextend.i64 v10
+    brif v11, block1, block2
+block1:
     return v0
 block2:
-    v11 = iconst.i64 8
-    v12 = imul v1, v11
-    v13 = call fn0(v12)
-    v14 = iconst.i64 0
+    v12 = iconst.i64 8
+    v13 = imul v1, v12
+    v14 = call fn0(v13)
     v15 = iconst.i64 0
-    v16 = call fn1(v0, v1, v14, v13, v2, v3, v4, v5, v6, v7, v15)
-    v17 = iconst.i64 0
-    v18 = icmp eq v16, v17
-    v19 = sextend.i64 v18
-    brif v19, block3, block4
+    v16 = iconst.i64 0
+    v17 = call fn1(v0, v1, v15, v14, v2, v3, v4, v5, v6, v7, v8, v16)
+    v18 = iconst.i64 0
+    v19 = icmp eq v17, v18
+    v20 = sextend.i64 v19
+    brif v20, block3, block4
 block3:
     return v0
 block4:
-    return v13
+    return v14
 }
 
-function %D$$cmp_2fbounds$$irbRetargetCasesGo(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2fbounds$$irbRetargetCasesGo(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %D$$cmp_2ftypes$$caseBody sig0
-    sig1 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbounds$$irbRetargetTail sig1
     sig2 = (i64, i64) -> i64 tail
     fn2 = %D$$cmp_2ftypes$$caseCell sig2
     sig3 = (i64) -> i64 tail
     fn3 = %D$$cmp_2ftypes$$caseTag sig3
-    sig4 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    sig4 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn4 = %D$$cmp_2fbounds$$irbRetargetCasesGo sig4
-block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64, v9: i64, v10: i64):
-    jump block1(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10)
-block1(v11: i64, v12: i64, v13: i64, v14: i64, v15: i64, v16: i64, v17: i64, v18: i64, v19: i64, v20: i64, v21: i64):
-    v22 = icmp sge v13, v12
-    v23 = sextend.i64 v22
-    brif v23, block2, block3
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64, v9: i64, v10: i64, v11: i64):
+    jump block1(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11)
+block1(v12: i64, v13: i64, v14: i64, v15: i64, v16: i64, v17: i64, v18: i64, v19: i64, v20: i64, v21: i64, v22: i64, v23: i64):
+    v24 = icmp sge v14, v13
+    v25 = sextend.i64 v24
+    brif v25, block2, block3
 block2:
-    return v21
+    return v23
 block3:
-    v24 = iconst.i64 8
-    v25 = imul v13, v24
-    v26 = iadd v11, v25
-    v27 = load.i64 v26
-    v28 = call fn0(v27)
-    v29 = call fn1(v28, v15, v16, v17, v18, v19, v20)
-    v30 = icmp eq v29, v28
-    v31 = sextend.i64 v30
-    brif v31, block4, block5
+    v26 = iconst.i64 8
+    v27 = imul v14, v26
+    v28 = iadd v12, v27
+    v29 = load.i64 v28
+    v30 = call fn0(v29)
+    v31 = call fn1(v30, v16, v17, v18, v19, v20, v21, v22)
+    v32 = icmp eq v31, v30
+    v33 = sextend.i64 v32
+    brif v33, block4, block5
 block4:
-    jump block6(v27)
+    jump block6(v29)
 block5:
-    v32 = call fn3(v27)
-    v33 = call fn2(v32, v29)
-    jump block6(v33)
-block6(v34: i64):
-    v35 = iconst.i64 8
-    v36 = imul v13, v35
-    v37 = iadd v14, v36
-    store.i64 v34, v37
-    v38 = iconst.i64 0
-    v39 = iconst.i64 1
-    v40 = iadd v13, v39
-    v41 = icmp eq v29, v28
-    v42 = sextend.i64 v41
-    v43 = iconst.i64 1
-    v44 = select v42, v21, v43
-    jump block1(v11, v12, v40, v14, v15, v16, v17, v18, v19, v20, v44)
+    v34 = call fn3(v29)
+    v35 = call fn2(v34, v31)
+    jump block6(v35)
+block6(v36: i64):
+    v37 = iconst.i64 8
+    v38 = imul v14, v37
+    v39 = iadd v15, v38
+    store.i64 v36, v39
+    v40 = iconst.i64 0
+    v41 = iconst.i64 1
+    v42 = iadd v14, v41
+    v43 = icmp eq v31, v30
+    v44 = sextend.i64 v43
+    v45 = iconst.i64 1
+    v46 = select v44, v23, v45
+    jump block1(v12, v13, v42, v15, v16, v17, v18, v19, v20, v21, v22, v46)
 }
 
-function %D$$cmp_2fbounds$$irbRetargetCases(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2fbounds$$irbRetargetCases(i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %malloc sig0
-    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    sig1 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbounds$$irbRetargetCasesGo sig1
-block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
-    v8 = iconst.i64 0
-    v9 = icmp eq v1, v8
-    v10 = sextend.i64 v9
-    brif v10, block1, block2
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64, v8: i64):
+    v9 = iconst.i64 0
+    v10 = icmp eq v1, v9
+    v11 = sextend.i64 v10
+    brif v11, block1, block2
 block1:
     return v0
 block2:
-    v11 = iconst.i64 8
-    v12 = imul v1, v11
-    v13 = call fn0(v12)
-    v14 = iconst.i64 0
+    v12 = iconst.i64 8
+    v13 = imul v1, v12
+    v14 = call fn0(v13)
     v15 = iconst.i64 0
-    v16 = call fn1(v0, v1, v14, v13, v2, v3, v4, v5, v6, v7, v15)
-    v17 = iconst.i64 0
-    v18 = icmp eq v16, v17
-    v19 = sextend.i64 v18
-    brif v19, block3, block4
+    v16 = iconst.i64 0
+    v17 = call fn1(v0, v1, v15, v14, v2, v3, v4, v5, v6, v7, v8, v16)
+    v18 = iconst.i64 0
+    v19 = icmp eq v17, v18
+    v20 = sextend.i64 v19
+    brif v20, block3, block4
 block3:
     return v0
 block4:
-    return v13
+    return v14
 }
 
-function %D$$cmp_2fbounds$$irbRetargetTail(i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
+function %D$$cmp_2fbounds$$irbRetargetTail(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 tail
     fn0 = %v$$cmp_2ftypes$$TLetNp sig0
     sig1 = (i64) -> i64 tail
@@ -83857,362 +84044,419 @@ function %D$$cmp_2fbounds$$irbRetargetTail(i64, i64, i64, i64, i64, i64, i64) ->
     fn2 = %v$$cmp_2ftypes$$TLetVal sig2
     sig3 = (i64) -> i64 tail
     fn3 = %v$$cmp_2ftypes$$TLetBody sig3
-    sig4 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    sig4 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
     fn4 = %D$$cmp_2fbounds$$irbRetargetTail sig4
     sig5 = (i64) -> i64 tail
     fn5 = %talmaIncRc sig5
-    sig6 = (i64, i64, i64, i64) -> i64 tail
-    fn6 = %v$$cmp_2ftypes$$TLet sig6
-    sig7 = (i64) -> i64 tail
-    fn7 = %v$$cmp_2ftypes$$TIfCond sig7
-    sig8 = (i64) -> i64 tail
-    fn8 = %v$$cmp_2ftypes$$TIfTh sig8
+    sig6 = (i64, i64) -> i64 tail
+    fn6 = %D$$cmp_2fbase$$listPush sig6
+    sig7 = (i64, i64) -> i64 tail
+    fn7 = %v$$cmp_2ftypes$$TVar sig7
+    sig8 = (i64, i64, i64, i64) -> i64 tail
+    fn8 = %v$$cmp_2ftypes$$TLet sig8
     sig9 = (i64) -> i64 tail
-    fn9 = %v$$cmp_2ftypes$$TIfEl sig9
-    sig10 = (i64, i64, i64) -> i64 tail
-    fn10 = %v$$cmp_2ftypes$$TIf sig10
-    sig11 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn11 = %D$$cmp_2fbounds$$irbRetargetArgsMk sig11
-    sig12 = (i64) -> i64 tail
-    fn12 = %v$$cmp_2ftypes$$TTailCallArgs sig12
-    sig13 = (i64) -> i64 tail
-    fn13 = %v$$cmp_2ftypes$$TTailCallN sig13
-    sig14 = (i64, i64, i64, i64) -> i64 tail
-    fn14 = %D$$cmp_2fbase$$sliceEq sig14
+    fn9 = %v$$cmp_2ftypes$$TIfCond sig9
+    sig10 = (i64) -> i64 tail
+    fn10 = %v$$cmp_2ftypes$$TIfTh sig10
+    sig11 = (i64) -> i64 tail
+    fn11 = %v$$cmp_2ftypes$$TIfEl sig11
+    sig12 = (i64, i64, i64) -> i64 tail
+    fn12 = %v$$cmp_2ftypes$$TIf sig12
+    sig13 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn13 = %D$$cmp_2fbounds$$irbRetargetArgsMk sig13
+    sig14 = (i64) -> i64 tail
+    fn14 = %v$$cmp_2ftypes$$TTailCallArgs sig14
     sig15 = (i64) -> i64 tail
-    fn15 = %v$$cmp_2ftypes$$TTailCallNp sig15
-    sig16 = (i64) -> i64 tail
-    fn16 = %v$$cmp_2ftypes$$TTailCallNl sig16
-    sig17 = (i64) -> i64 system_v
-    fn17 = %malloc sig17
-    sig18 = (i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn18 = %D$$cmp_2fbounds$$irbAppendTailArgs sig18
-    sig19 = (i64, i64, i64, i64) -> i64 tail
-    fn19 = %v$$cmp_2ftypes$$TTailCall sig19
-    sig20 = (i64) -> i64 tail
-    fn20 = %v$$cmp_2ftypes$$TCallArgs sig20
-    sig21 = (i64) -> i64 tail
-    fn21 = %v$$cmp_2ftypes$$TCallN sig21
-    sig22 = (i64) -> i64 tail
-    fn22 = %v$$cmp_2ftypes$$TCallNp sig22
+    fn15 = %v$$cmp_2ftypes$$TTailCallN sig15
+    sig16 = (i64, i64, i64, i64) -> i64 tail
+    fn16 = %D$$cmp_2fbase$$sliceEq sig16
+    sig17 = (i64) -> i64 tail
+    fn17 = %v$$cmp_2ftypes$$TTailCallNp sig17
+    sig18 = (i64) -> i64 tail
+    fn18 = %v$$cmp_2ftypes$$TTailCallNl sig18
+    sig19 = (i64, i64, i64) -> i64 tail
+    fn19 = %D$$cmp_2fbounds$$irbSelfCallExtras sig19
+    sig20 = (i64) -> i64 system_v
+    fn20 = %malloc sig20
+    sig21 = (i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn21 = %D$$cmp_2fbounds$$irbAppendTailArgs sig21
+    sig22 = (i64, i64, i64, i64) -> i64 tail
+    fn22 = %v$$cmp_2ftypes$$TTailCall sig22
     sig23 = (i64) -> i64 tail
-    fn23 = %v$$cmp_2ftypes$$TCallNl sig23
-    sig24 = (i64, i64, i64, i64) -> i64 tail
-    fn24 = %v$$cmp_2ftypes$$TCall sig24
+    fn23 = %v$$cmp_2ftypes$$TCallArgs sig23
+    sig24 = (i64) -> i64 tail
+    fn24 = %v$$cmp_2ftypes$$TCallN sig24
     sig25 = (i64) -> i64 tail
-    fn25 = %v$$cmp_2ftypes$$TBuiltinArgs sig25
+    fn25 = %v$$cmp_2ftypes$$TCallNp sig25
     sig26 = (i64) -> i64 tail
-    fn26 = %v$$cmp_2ftypes$$TBuiltinN sig26
+    fn26 = %v$$cmp_2ftypes$$TCallNl sig26
     sig27 = (i64, i64, i64, i64) -> i64 tail
-    fn27 = %v$$cmp_2ftypes$$TBuiltin sig27
+    fn27 = %v$$cmp_2ftypes$$TCall sig27
     sig28 = (i64) -> i64 tail
-    fn28 = %v$$cmp_2ftypes$$TBuiltinNp sig28
+    fn28 = %v$$cmp_2ftypes$$TBuiltinArgs sig28
     sig29 = (i64) -> i64 tail
-    fn29 = %v$$cmp_2ftypes$$TBuiltinNl sig29
-    sig30 = (i64) -> i64 tail
-    fn30 = %v$$cmp_2ftypes$$TGetFieldTup sig30
-    sig31 = (i64, i64) -> i64 tail
-    fn31 = %v$$cmp_2ftypes$$TGetField sig31
+    fn29 = %v$$cmp_2ftypes$$TBuiltinN sig29
+    sig30 = (i64, i64, i64, i64) -> i64 tail
+    fn30 = %v$$cmp_2ftypes$$TBuiltin sig30
+    sig31 = (i64) -> i64 tail
+    fn31 = %v$$cmp_2ftypes$$TBuiltinNp sig31
     sig32 = (i64) -> i64 tail
-    fn32 = %v$$cmp_2ftypes$$TGetFieldIdx sig32
+    fn32 = %v$$cmp_2ftypes$$TBuiltinNl sig32
     sig33 = (i64) -> i64 tail
-    fn33 = %v$$cmp_2ftypes$$TTupleEls sig33
-    sig34 = (i64) -> i64 tail
-    fn34 = %v$$cmp_2ftypes$$TTupleN sig34
-    sig35 = (i64, i64) -> i64 tail
-    fn35 = %v$$cmp_2ftypes$$TTuple sig35
+    fn33 = %v$$cmp_2ftypes$$TGetFieldTup sig33
+    sig34 = (i64, i64) -> i64 tail
+    fn34 = %v$$cmp_2ftypes$$TGetField sig34
+    sig35 = (i64) -> i64 tail
+    fn35 = %v$$cmp_2ftypes$$TGetFieldIdx sig35
     sig36 = (i64) -> i64 tail
-    fn36 = %v$$cmp_2ftypes$$TSwitchScr sig36
-    sig37 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn37 = %D$$cmp_2fbounds$$irbRetargetCases sig37
-    sig38 = (i64) -> i64 tail
-    fn38 = %v$$cmp_2ftypes$$TSwitchCases sig38
+    fn36 = %v$$cmp_2ftypes$$TTupleEls sig36
+    sig37 = (i64) -> i64 tail
+    fn37 = %v$$cmp_2ftypes$$TTupleN sig37
+    sig38 = (i64, i64) -> i64 tail
+    fn38 = %v$$cmp_2ftypes$$TTuple sig38
     sig39 = (i64) -> i64 tail
-    fn39 = %v$$cmp_2ftypes$$TSwitchN sig39
-    sig40 = (i64) -> i64 tail
-    fn40 = %v$$cmp_2ftypes$$TSwitchDef sig40
-    sig41 = (i64, i64, i64, i64) -> i64 tail
-    fn41 = %v$$cmp_2ftypes$$TSwitch sig41
+    fn39 = %v$$cmp_2ftypes$$TSwitchScr sig39
+    sig40 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn40 = %D$$cmp_2fbounds$$irbRetargetCases sig40
+    sig41 = (i64) -> i64 tail
+    fn41 = %v$$cmp_2ftypes$$TSwitchCases sig41
     sig42 = (i64) -> i64 tail
-    fn42 = %v$$cmp_2ftypes$$TCallIndirectCallee sig42
+    fn42 = %v$$cmp_2ftypes$$TSwitchN sig42
     sig43 = (i64) -> i64 tail
-    fn43 = %v$$cmp_2ftypes$$TCallIndirectArgs sig43
-    sig44 = (i64) -> i64 tail
-    fn44 = %v$$cmp_2ftypes$$TCallIndirectN sig44
-    sig45 = (i64, i64, i64) -> i64 tail
-    fn45 = %v$$cmp_2ftypes$$TCallIndirect sig45
+    fn43 = %v$$cmp_2ftypes$$TSwitchDef sig43
+    sig44 = (i64, i64, i64, i64) -> i64 tail
+    fn44 = %v$$cmp_2ftypes$$TSwitch sig44
+    sig45 = (i64) -> i64 tail
+    fn45 = %v$$cmp_2ftypes$$TCallIndirectCallee sig45
     sig46 = (i64) -> i64 tail
-    fn46 = %v$$cmp_2ftypes$$TTailCallIndirectCallee sig46
+    fn46 = %v$$cmp_2ftypes$$TCallIndirectArgs sig46
     sig47 = (i64) -> i64 tail
-    fn47 = %v$$cmp_2ftypes$$TTailCallIndirectArgs sig47
-    sig48 = (i64) -> i64 tail
-    fn48 = %v$$cmp_2ftypes$$TTailCallIndirectN sig48
-    sig49 = (i64, i64, i64) -> i64 tail
-    fn49 = %v$$cmp_2ftypes$$TTailCallIndirect sig49
-block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64):
-    v7 = iconst.i64 4
-    v8 = isub v0, v7
-    v9 = load.i32 v8
-    v10 = sextend.i64 v9
-    v11 = iconst.i64 2
-    v12 = icmp eq v10, v11
-    v13 = sextend.i64 v12
-    brif v13, block1, block2
+    fn47 = %v$$cmp_2ftypes$$TCallIndirectN sig47
+    sig48 = (i64, i64, i64) -> i64 tail
+    fn48 = %v$$cmp_2ftypes$$TCallIndirect sig48
+    sig49 = (i64) -> i64 tail
+    fn49 = %v$$cmp_2ftypes$$TTailCallIndirectCallee sig49
+    sig50 = (i64) -> i64 tail
+    fn50 = %v$$cmp_2ftypes$$TTailCallIndirectArgs sig50
+    sig51 = (i64) -> i64 tail
+    fn51 = %v$$cmp_2ftypes$$TTailCallIndirectN sig51
+    sig52 = (i64, i64, i64) -> i64 tail
+    fn52 = %v$$cmp_2ftypes$$TTailCallIndirect sig52
+    sig53 = (i64) -> i64 tail
+    fn53 = %v$$cmp_2ftypes$$TLambdaBody sig53
+    sig54 = (i64, i64) -> i64 tail
+    fn54 = %D$$cmp_2fbounds$$irbShadowParams sig54
+    sig55 = (i64) -> i64 tail
+    fn55 = %v$$cmp_2ftypes$$TLambdaParams sig55
+    sig56 = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn56 = %v$$cmp_2ftypes$$TLambda sig56
+    sig57 = (i64) -> i64 tail
+    fn57 = %v$$cmp_2ftypes$$TLambdaNp sig57
+    sig58 = (i64) -> i64 tail
+    fn58 = %v$$cmp_2ftypes$$TLambdaNl sig58
+    sig59 = (i64) -> i64 tail
+    fn59 = %v$$cmp_2ftypes$$TLambdaLine sig59
+    sig60 = (i64) -> i64 tail
+    fn60 = %v$$cmp_2ftypes$$TLambdaCol sig60
+    sig61 = (i64) -> i64 tail
+    fn61 = %v$$cmp_2ftypes$$TLambdaRet sig61
+    sig62 = (i64) -> i64 tail
+    fn62 = %v$$cmp_2ftypes$$TLambdaCaptures sig62
+    sig63 = (i64) -> i64 tail
+    fn63 = %v$$cmp_2ftypes$$TLambdaSelfNp sig63
+    sig64 = (i64) -> i64 tail
+    fn64 = %v$$cmp_2ftypes$$TLambdaSelfNl sig64
+block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
+    v8 = iconst.i64 4
+    v9 = isub v0, v8
+    v10 = load.i32 v9
+    v11 = sextend.i64 v10
+    v12 = iconst.i64 2
+    v13 = icmp eq v11, v12
+    v14 = sextend.i64 v13
+    brif v14, block1, block2
 block1:
-    v14 = call fn0(v0)
-    v15 = call fn1(v0)
-    v16 = call fn2(v0)
-    v17 = call fn3(v0)
-    v18 = call fn5(v16)
-    v19 = call fn4(v18, v1, v2, v3, v4, v5, v6)
-    v20 = call fn5(v17)
-    v21 = call fn4(v20, v1, v2, v3, v4, v5, v6)
-    v22 = icmp eq v19, v16
-    v23 = sextend.i64 v22
-    v24 = icmp eq v21, v17
-    v25 = sextend.i64 v24
-    v26 = band v23, v25
-    brif v26, block3, block4
+    v15 = call fn0(v0)
+    v16 = call fn1(v0)
+    v17 = call fn2(v0)
+    v18 = call fn3(v0)
+    v19 = call fn5(v17)
+    v20 = call fn4(v19, v1, v2, v3, v4, v5, v6, v7)
+    v21 = call fn5(v18)
+    v22 = call fn7(v15, v16)
+    v23 = call fn6(v7, v22)
+    v24 = call fn4(v21, v1, v2, v3, v4, v5, v6, v23)
+    v25 = icmp eq v20, v17
+    v26 = sextend.i64 v25
+    v27 = icmp eq v24, v18
+    v28 = sextend.i64 v27
+    v29 = band v26, v28
+    brif v29, block3, block4
 block3:
     return v0
 block4:
-    return_call fn6(v14, v15, v19, v21)
+    return_call fn8(v15, v16, v20, v24)
 block2:
-    v27 = iconst.i64 3
-    v28 = icmp eq v10, v27
-    v29 = sextend.i64 v28
-    brif v29, block5, block6
+    v30 = iconst.i64 3
+    v31 = icmp eq v11, v30
+    v32 = sextend.i64 v31
+    brif v32, block5, block6
 block5:
-    v30 = call fn7(v0)
-    v31 = call fn8(v0)
-    v32 = call fn9(v0)
-    v33 = call fn5(v30)
-    v34 = call fn4(v33, v1, v2, v3, v4, v5, v6)
-    v35 = call fn5(v31)
-    v36 = call fn4(v35, v1, v2, v3, v4, v5, v6)
-    v37 = call fn5(v32)
-    v38 = call fn4(v37, v1, v2, v3, v4, v5, v6)
-    v39 = icmp eq v34, v30
-    v40 = sextend.i64 v39
-    v41 = icmp eq v36, v31
-    v42 = sextend.i64 v41
-    v43 = icmp eq v38, v32
-    v44 = sextend.i64 v43
-    v45 = band v42, v44
-    v46 = band v40, v45
-    brif v46, block7, block8
+    v33 = call fn9(v0)
+    v34 = call fn10(v0)
+    v35 = call fn11(v0)
+    v36 = call fn5(v33)
+    v37 = call fn4(v36, v1, v2, v3, v4, v5, v6, v7)
+    v38 = call fn5(v34)
+    v39 = call fn4(v38, v1, v2, v3, v4, v5, v6, v7)
+    v40 = call fn5(v35)
+    v41 = call fn4(v40, v1, v2, v3, v4, v5, v6, v7)
+    v42 = icmp eq v37, v33
+    v43 = sextend.i64 v42
+    v44 = icmp eq v39, v34
+    v45 = sextend.i64 v44
+    v46 = icmp eq v41, v35
+    v47 = sextend.i64 v46
+    v48 = band v45, v47
+    v49 = band v43, v48
+    brif v49, block7, block8
 block7:
     return v0
 block8:
-    return_call fn10(v34, v36, v38)
+    return_call fn12(v37, v39, v41)
 block6:
-    v47 = iconst.i64 5
-    v48 = icmp eq v10, v47
-    v49 = sextend.i64 v48
-    brif v49, block9, block10
+    v50 = iconst.i64 5
+    v51 = icmp eq v11, v50
+    v52 = sextend.i64 v51
+    brif v52, block9, block10
 block9:
-    v50 = call fn12(v0)
-    v51 = call fn13(v0)
-    v52 = call fn11(v50, v51, v1, v2, v3, v4, v5, v6)
-    v53 = call fn15(v0)
-    v54 = call fn16(v0)
-    v55 = call fn14(v53, v54, v1, v2)
-    brif v55, block11, block12
+    v53 = call fn14(v0)
+    v54 = call fn15(v0)
+    v55 = call fn13(v53, v54, v1, v2, v3, v4, v5, v6, v7)
+    v56 = call fn17(v0)
+    v57 = call fn18(v0)
+    v58 = call fn16(v56, v57, v1, v2)
+    brif v58, block11, block12
 block11:
-    v56 = call fn13(v0)
-    v57 = iadd v56, v6
-    v58 = iconst.i64 8
-    v59 = imul v57, v58
-    v60 = call fn17(v59)
-    v61 = call fn13(v0)
-    v62 = iconst.i64 0
-    v63 = call fn18(v52, v61, v5, v6, v62, v60)
-    return_call fn19(v3, v4, v60, v57)
+    v59 = call fn19(v55, v5, v7)
+    v60 = call fn15(v0)
+    v61 = iadd v60, v6
+    v62 = iconst.i64 8
+    v63 = imul v61, v62
+    v64 = call fn20(v63)
+    v65 = call fn15(v0)
+    v66 = iconst.i64 0
+    v67 = call fn21(v55, v65, v59, v6, v66, v64)
+    return_call fn22(v3, v4, v64, v61)
 block12:
-    v64 = call fn12(v0)
-    v65 = icmp eq v52, v64
-    v66 = sextend.i64 v65
-    v67 = call fn15(v0)
-    v68 = call fn16(v0)
-    v69 = call fn14(v67, v68, v1, v2)
-    v70 = band v66, v69
+    v68 = call fn14(v0)
+    v69 = icmp eq v55, v68
+    v70 = sextend.i64 v69
     brif v70, block13, block14
 block13:
     return v0
 block14:
-    v71 = call fn15(v0)
-    v72 = call fn16(v0)
-    v73 = call fn13(v0)
-    return_call fn19(v71, v72, v52, v73)
+    v71 = call fn17(v0)
+    v72 = call fn18(v0)
+    v73 = call fn15(v0)
+    return_call fn22(v71, v72, v55, v73)
 block10:
     v74 = iconst.i64 4
-    v75 = icmp eq v10, v74
+    v75 = icmp eq v11, v74
     v76 = sextend.i64 v75
     brif v76, block15, block16
 block15:
-    v77 = call fn20(v0)
-    v78 = call fn21(v0)
-    v79 = call fn11(v77, v78, v1, v2, v3, v4, v5, v6)
-    v80 = call fn22(v0)
-    v81 = call fn23(v0)
-    v82 = call fn14(v80, v81, v1, v2)
+    v77 = call fn23(v0)
+    v78 = call fn24(v0)
+    v79 = call fn13(v77, v78, v1, v2, v3, v4, v5, v6, v7)
+    v80 = call fn25(v0)
+    v81 = call fn26(v0)
+    v82 = call fn16(v80, v81, v1, v2)
     brif v82, block17, block18
 block17:
-    v83 = call fn21(v0)
-    v84 = iadd v83, v6
-    v85 = iconst.i64 8
-    v86 = imul v84, v85
-    v87 = call fn17(v86)
-    v88 = call fn21(v0)
-    v89 = iconst.i64 0
-    v90 = call fn18(v79, v88, v5, v6, v89, v87)
-    return_call fn24(v3, v4, v87, v84)
+    v83 = call fn19(v79, v5, v7)
+    v84 = call fn24(v0)
+    v85 = iadd v84, v6
+    v86 = iconst.i64 8
+    v87 = imul v85, v86
+    v88 = call fn20(v87)
+    v89 = call fn24(v0)
+    v90 = iconst.i64 0
+    v91 = call fn21(v79, v89, v83, v6, v90, v88)
+    return_call fn27(v3, v4, v88, v85)
 block18:
-    v91 = call fn20(v0)
-    v92 = icmp eq v79, v91
-    v93 = sextend.i64 v92
-    brif v93, block19, block20
+    v92 = call fn23(v0)
+    v93 = icmp eq v79, v92
+    v94 = sextend.i64 v93
+    brif v94, block19, block20
 block19:
     return v0
 block20:
-    v94 = call fn22(v0)
-    v95 = call fn23(v0)
-    v96 = call fn21(v0)
-    return_call fn24(v94, v95, v79, v96)
+    v95 = call fn25(v0)
+    v96 = call fn26(v0)
+    v97 = call fn24(v0)
+    return_call fn27(v95, v96, v79, v97)
 block16:
-    v97 = iconst.i64 10
-    v98 = icmp eq v10, v97
-    v99 = sextend.i64 v98
-    brif v99, block21, block22
+    v98 = iconst.i64 10
+    v99 = icmp eq v11, v98
+    v100 = sextend.i64 v99
+    brif v100, block21, block22
 block21:
-    v100 = call fn25(v0)
-    v101 = call fn26(v0)
-    v102 = call fn11(v100, v101, v1, v2, v3, v4, v5, v6)
-    v103 = call fn25(v0)
-    v104 = icmp eq v102, v103
-    v105 = sextend.i64 v104
-    brif v105, block23, block24
+    v101 = call fn28(v0)
+    v102 = call fn29(v0)
+    v103 = call fn13(v101, v102, v1, v2, v3, v4, v5, v6, v7)
+    v104 = call fn28(v0)
+    v105 = icmp eq v103, v104
+    v106 = sextend.i64 v105
+    brif v106, block23, block24
 block23:
     return v0
 block24:
-    v106 = call fn28(v0)
-    v107 = call fn29(v0)
-    v108 = call fn26(v0)
-    return_call fn27(v106, v107, v102, v108)
+    v107 = call fn31(v0)
+    v108 = call fn32(v0)
+    v109 = call fn29(v0)
+    return_call fn30(v107, v108, v103, v109)
 block22:
-    v109 = iconst.i64 8
-    v110 = icmp eq v10, v109
-    v111 = sextend.i64 v110
-    brif v111, block25, block26
+    v110 = iconst.i64 8
+    v111 = icmp eq v11, v110
+    v112 = sextend.i64 v111
+    brif v112, block25, block26
 block25:
-    v112 = call fn30(v0)
-    v113 = call fn5(v112)
-    v114 = call fn4(v113, v1, v2, v3, v4, v5, v6)
-    v115 = icmp eq v114, v112
-    v116 = sextend.i64 v115
-    brif v116, block27, block28
+    v113 = call fn33(v0)
+    v114 = call fn5(v113)
+    v115 = call fn4(v114, v1, v2, v3, v4, v5, v6, v7)
+    v116 = icmp eq v115, v113
+    v117 = sextend.i64 v116
+    brif v117, block27, block28
 block27:
     return v0
 block28:
-    v117 = call fn32(v0)
-    return_call fn31(v114, v117)
+    v118 = call fn35(v0)
+    return_call fn34(v115, v118)
 block26:
-    v118 = iconst.i64 7
-    v119 = icmp eq v10, v118
-    v120 = sextend.i64 v119
-    brif v120, block29, block30
+    v119 = iconst.i64 7
+    v120 = icmp eq v11, v119
+    v121 = sextend.i64 v120
+    brif v121, block29, block30
 block29:
-    v121 = call fn33(v0)
-    v122 = call fn34(v0)
-    v123 = call fn11(v121, v122, v1, v2, v3, v4, v5, v6)
-    v124 = call fn33(v0)
-    v125 = icmp eq v123, v124
-    v126 = sextend.i64 v125
-    brif v126, block31, block32
+    v122 = call fn36(v0)
+    v123 = call fn37(v0)
+    v124 = call fn13(v122, v123, v1, v2, v3, v4, v5, v6, v7)
+    v125 = call fn36(v0)
+    v126 = icmp eq v124, v125
+    v127 = sextend.i64 v126
+    brif v127, block31, block32
 block31:
     return v0
 block32:
-    v127 = call fn34(v0)
-    return_call fn35(v123, v127)
+    v128 = call fn37(v0)
+    return_call fn38(v124, v128)
 block30:
-    v128 = iconst.i64 6
-    v129 = icmp eq v10, v128
-    v130 = sextend.i64 v129
-    brif v130, block33, block34
+    v129 = iconst.i64 6
+    v130 = icmp eq v11, v129
+    v131 = sextend.i64 v130
+    brif v131, block33, block34
 block33:
-    v131 = call fn36(v0)
-    v132 = call fn4(v131, v1, v2, v3, v4, v5, v6)
-    v133 = call fn38(v0)
-    v134 = call fn39(v0)
-    v135 = call fn37(v133, v134, v1, v2, v3, v4, v5, v6)
-    v136 = call fn40(v0)
-    v137 = call fn4(v136, v1, v2, v3, v4, v5, v6)
-    v138 = call fn36(v0)
-    v139 = icmp eq v132, v138
-    v140 = sextend.i64 v139
-    v141 = call fn38(v0)
-    v142 = icmp eq v135, v141
-    v143 = sextend.i64 v142
-    v144 = call fn40(v0)
-    v145 = icmp eq v137, v144
-    v146 = sextend.i64 v145
-    v147 = band v143, v146
-    v148 = band v140, v147
-    brif v148, block35, block36
+    v132 = call fn39(v0)
+    v133 = call fn4(v132, v1, v2, v3, v4, v5, v6, v7)
+    v134 = call fn41(v0)
+    v135 = call fn42(v0)
+    v136 = call fn40(v134, v135, v1, v2, v3, v4, v5, v6, v7)
+    v137 = call fn43(v0)
+    v138 = call fn4(v137, v1, v2, v3, v4, v5, v6, v7)
+    v139 = call fn39(v0)
+    v140 = icmp eq v133, v139
+    v141 = sextend.i64 v140
+    v142 = call fn41(v0)
+    v143 = icmp eq v136, v142
+    v144 = sextend.i64 v143
+    v145 = call fn43(v0)
+    v146 = icmp eq v138, v145
+    v147 = sextend.i64 v146
+    v148 = band v144, v147
+    v149 = band v141, v148
+    brif v149, block35, block36
 block35:
     return v0
 block36:
-    v149 = call fn39(v0)
-    return_call fn41(v132, v135, v149, v137)
+    v150 = call fn42(v0)
+    return_call fn44(v133, v136, v150, v138)
 block34:
-    v150 = iconst.i64 12
-    v151 = icmp eq v10, v150
-    v152 = sextend.i64 v151
-    brif v152, block37, block38
+    v151 = iconst.i64 12
+    v152 = icmp eq v11, v151
+    v153 = sextend.i64 v152
+    brif v153, block37, block38
 block37:
-    v153 = call fn42(v0)
-    v154 = call fn4(v153, v1, v2, v3, v4, v5, v6)
-    v155 = call fn43(v0)
-    v156 = call fn44(v0)
-    v157 = call fn11(v155, v156, v1, v2, v3, v4, v5, v6)
-    v158 = call fn42(v0)
-    v159 = icmp eq v154, v158
-    v160 = sextend.i64 v159
-    v161 = call fn43(v0)
-    v162 = icmp eq v157, v161
-    v163 = sextend.i64 v162
-    v164 = band v160, v163
-    brif v164, block39, block40
+    v154 = call fn45(v0)
+    v155 = call fn4(v154, v1, v2, v3, v4, v5, v6, v7)
+    v156 = call fn46(v0)
+    v157 = call fn47(v0)
+    v158 = call fn13(v156, v157, v1, v2, v3, v4, v5, v6, v7)
+    v159 = call fn45(v0)
+    v160 = icmp eq v155, v159
+    v161 = sextend.i64 v160
+    v162 = call fn46(v0)
+    v163 = icmp eq v158, v162
+    v164 = sextend.i64 v163
+    v165 = band v161, v164
+    brif v165, block39, block40
 block39:
     return v0
 block40:
-    v165 = call fn44(v0)
-    return_call fn45(v154, v157, v165)
+    v166 = call fn47(v0)
+    return_call fn48(v155, v158, v166)
 block38:
-    v166 = iconst.i64 13
-    v167 = icmp eq v10, v166
-    v168 = sextend.i64 v167
-    brif v168, block41, block42
+    v167 = iconst.i64 13
+    v168 = icmp eq v11, v167
+    v169 = sextend.i64 v168
+    brif v169, block41, block42
 block41:
-    v169 = call fn46(v0)
-    v170 = call fn4(v169, v1, v2, v3, v4, v5, v6)
-    v171 = call fn47(v0)
-    v172 = call fn48(v0)
-    v173 = call fn11(v171, v172, v1, v2, v3, v4, v5, v6)
-    v174 = call fn46(v0)
-    v175 = icmp eq v170, v174
-    v176 = sextend.i64 v175
-    v177 = call fn47(v0)
-    v178 = icmp eq v173, v177
-    v179 = sextend.i64 v178
-    v180 = band v176, v179
-    brif v180, block43, block44
+    v170 = call fn49(v0)
+    v171 = call fn4(v170, v1, v2, v3, v4, v5, v6, v7)
+    v172 = call fn50(v0)
+    v173 = call fn51(v0)
+    v174 = call fn13(v172, v173, v1, v2, v3, v4, v5, v6, v7)
+    v175 = call fn49(v0)
+    v176 = icmp eq v171, v175
+    v177 = sextend.i64 v176
+    v178 = call fn50(v0)
+    v179 = icmp eq v174, v178
+    v180 = sextend.i64 v179
+    v181 = band v177, v180
+    brif v181, block43, block44
 block43:
     return v0
 block44:
-    v181 = call fn48(v0)
-    return_call fn49(v170, v173, v181)
+    v182 = call fn51(v0)
+    return_call fn52(v171, v174, v182)
 block42:
+    v183 = iconst.i64 14
+    v184 = icmp eq v11, v183
+    v185 = sextend.i64 v184
+    brif v185, block45, block46
+block45:
+    v186 = call fn53(v0)
+    v187 = call fn5(v186)
+    v188 = call fn55(v0)
+    v189 = call fn54(v188, v7)
+    v190 = call fn4(v187, v1, v2, v3, v4, v5, v6, v189)
+    v191 = icmp eq v190, v186
+    v192 = sextend.i64 v191
+    brif v192, block47, block48
+block47:
+    return v0
+block48:
+    v193 = call fn57(v0)
+    v194 = call fn58(v0)
+    v195 = call fn59(v0)
+    v196 = call fn60(v0)
+    v197 = call fn55(v0)
+    v198 = call fn61(v0)
+    v199 = call fn62(v0)
+    v200 = call fn63(v0)
+    v201 = call fn64(v0)
+    return_call fn56(v193, v194, v195, v196, v197, v198, v190, v199, v200, v201)
+block46:
     return v0
 }
 
@@ -85895,40 +86139,38 @@ function %D$$cmp_2fbounds$$irbSigExtendDefnsGo(i64, i64, i64, i64, i64, i64, i64
     fn16 = %D$$cmp_2fbounds$$irbCopyParams sig16
     sig17 = (i64, i64, i64, i64) -> i64 tail
     fn17 = %D$$cmp_2fbounds$$irbExtraParamsCopy sig17
-    sig18 = (i64, i64, i64, i64) -> i64 tail
-    fn18 = %D$$cmp_2fbounds$$irbRecTerms sig18
-    sig19 = (i64) -> i64 tail
-    fn19 = %D$$cmp_2fbounds$$irbTermsToArray sig19
-    sig20 = (i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn20 = %D$$cmp_2fbounds$$irbRetargetTail sig20
-    sig21 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
-    fn21 = %v$$cmp_2ftypes$$DefnEntry sig21
+    sig18 = (i64, i64) -> i64 tail
+    fn18 = %D$$cmp_2fbounds$$irbRetargetCtx sig18
+    sig19 = (i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn19 = %D$$cmp_2fbounds$$irbRetargetTail sig19
+    sig20 = (i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail
+    fn20 = %v$$cmp_2ftypes$$DefnEntry sig20
+    sig21 = (i64) -> i64 tail
+    fn21 = %v$$cmp_2ftypes$$DefnEntryLine sig21
     sig22 = (i64) -> i64 tail
-    fn22 = %v$$cmp_2ftypes$$DefnEntryLine sig22
+    fn22 = %v$$cmp_2ftypes$$DefnEntryCol sig22
     sig23 = (i64) -> i64 tail
-    fn23 = %v$$cmp_2ftypes$$DefnEntryCol sig23
+    fn23 = %v$$cmp_2ftypes$$DefnEntryCaptures sig23
     sig24 = (i64) -> i64 tail
-    fn24 = %v$$cmp_2ftypes$$DefnEntryCaptures sig24
-    sig25 = (i64) -> i64 tail
-    fn25 = %v$$cmp_2ftypes$$DefnEntrySelfNl sig25
+    fn24 = %v$$cmp_2ftypes$$DefnEntrySelfNl sig24
+    sig25 = (i64, i64, i64, i64) -> i64 tail
+    fn25 = %D$$cmp_2fbounds$$irbFnReplaceEntry sig25
     sig26 = (i64, i64, i64, i64) -> i64 tail
-    fn26 = %D$$cmp_2fbounds$$irbFnReplaceEntry sig26
-    sig27 = (i64, i64, i64, i64) -> i64 tail
-    fn27 = %v$$cmp_2ftypes$$FnEntry sig27
-    sig28 = (i64, i64, i64) -> i64 tail
-    fn28 = %v$$cmp_2ftypes$$FnSig sig28
+    fn26 = %v$$cmp_2ftypes$$FnEntry sig26
+    sig27 = (i64, i64, i64) -> i64 tail
+    fn27 = %v$$cmp_2ftypes$$FnSig sig27
+    sig28 = (i64) -> i64 tail
+    fn28 = %v$$cmp_2ftypes$$FnSigRet sig28
     sig29 = (i64) -> i64 tail
-    fn29 = %v$$cmp_2ftypes$$FnSigRet sig29
+    fn29 = %v$$cmp_2ftypes$$FnSigConv sig29
     sig30 = (i64) -> i64 tail
-    fn30 = %v$$cmp_2ftypes$$FnSigConv sig30
-    sig31 = (i64) -> i64 tail
-    fn31 = %talmaDropT$$cmp_2ftypes$$FnSig sig31
-    sig32 = (i64, i64, i64, i64, i64) -> i64 tail
-    fn32 = %D$$cmp_2fbounds$$irbMakeTarget sig32
-    sig33 = (i64, i64, i64) -> i64 tail
-    fn33 = %D$$cmp_2fbounds$$irbMakeTrans sig33
-    sig34 = (i64) -> i64 tail
-    fn34 = %talmaIncRc sig34
+    fn30 = %talmaDropT$$cmp_2ftypes$$FnSig sig30
+    sig31 = (i64, i64, i64, i64, i64) -> i64 tail
+    fn31 = %D$$cmp_2fbounds$$irbMakeTarget sig31
+    sig32 = (i64, i64, i64) -> i64 tail
+    fn32 = %D$$cmp_2fbounds$$irbMakeTrans sig32
+    sig33 = (i64) -> i64 tail
+    fn33 = %talmaIncRc sig33
 block0(v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, v6: i64, v7: i64):
     jump block1(v0, v1, v2, v3, v4, v5, v6, v7)
 block1(v8: i64, v9: i64, v10: i64, v11: i64, v12: i64, v13: i64, v14: i64, v15: i64):
@@ -86007,42 +86249,40 @@ block6:
     v75 = iconst.i64 0
     v76 = load.i64 v69
     v77 = call fn17(v69, v75, v76, v74)
-    v78 = iconst.i64 0
-    v79 = iconst.i64 4
+    v78 = call fn18(v55, v57)
+    v79 = iconst.i64 1
     v80 = call fn11(v79)
-    v81 = call fn18(v57, v78, v61, v80)
-    v82 = call fn19(v81)
-    v83 = call fn20(v60, v27, v28, v27, v28, v82, v61)
-    v84 = call fn22(v26)
-    v85 = call fn23(v26)
-    v86 = call fn24(v26)
-    v87 = call fn4(v26)
-    v88 = call fn5(v26)
-    v89 = call fn25(v26)
-    v90 = call fn21(v27, v28, v84, v85, v83, v86, v87, v88, v89)
-    v91 = call fn29(v54)
-    v92 = call fn30(v54)
-    v93 = call fn28(v77, v91, v92)
-    v94 = iconst.i64 0
-    v95 = call fn27(v27, v28, v93, v94)
-    v96 = call fn26(v11, v27, v28, v95)
-    v97 = call fn31(v54)
-    v98 = load.i64 v55
-    v99 = call fn32(v27, v28, v55, v57, v98)
-    v100 = call fn33(v27, v28, v57)
-    v101 = call fn8(v12, v99)
-    v102 = call fn8(v13, v100)
-    v103 = iconst.i64 1
-    v104 = iadd v9, v103
-    v105 = call fn34(v90)
-    v106 = call fn8(v15, v105)
-    jump block1(v8, v104, v10, v11, v12, v13, v14, v106)
+    v81 = call fn19(v60, v27, v28, v27, v28, v78, v61, v80)
+    v82 = call fn21(v26)
+    v83 = call fn22(v26)
+    v84 = call fn23(v26)
+    v85 = call fn4(v26)
+    v86 = call fn5(v26)
+    v87 = call fn24(v26)
+    v88 = call fn20(v27, v28, v82, v83, v81, v84, v85, v86, v87)
+    v89 = call fn28(v54)
+    v90 = call fn29(v54)
+    v91 = call fn27(v77, v89, v90)
+    v92 = iconst.i64 0
+    v93 = call fn26(v27, v28, v91, v92)
+    v94 = call fn25(v11, v27, v28, v93)
+    v95 = call fn30(v54)
+    v96 = load.i64 v55
+    v97 = call fn31(v27, v28, v55, v57, v96)
+    v98 = call fn32(v27, v28, v57)
+    v99 = call fn8(v12, v97)
+    v100 = call fn8(v13, v98)
+    v101 = iconst.i64 1
+    v102 = iadd v9, v101
+    v103 = call fn33(v88)
+    v104 = call fn8(v15, v103)
+    jump block1(v8, v102, v10, v11, v12, v13, v14, v104)
 block7:
-    v107 = call fn31(v54)
-    v108 = iconst.i64 1
-    v109 = iadd v9, v108
-    v110 = call fn8(v15, v26)
-    jump block1(v8, v109, v10, v11, v12, v13, v14, v110)
+    v105 = call fn30(v54)
+    v106 = iconst.i64 1
+    v107 = iadd v9, v106
+    v108 = call fn8(v15, v26)
+    jump block1(v8, v107, v10, v11, v12, v13, v14, v108)
 }
 
 function %D$$cmp_2fbounds$$irbEligibleExtract(i64, i64, i64, i64, i64, i64, i64, i64) -> i64 tail {
