@@ -1126,13 +1126,39 @@ def _reported_ratio(value: float) -> float:
     return float(f"{value:.2f}")
 
 
-def _product_outcome(talma: float, peer: float) -> str:
-    ratio = _reported_ratio(talma / peer)
-    if ratio < 1.0:
-        return "ahead"
-    if ratio == 1.0:
+def _declared_parity_band(text: str) -> float | None:
+    """Return the declared ratio parity band, or None when none is declared."""
+    body = _section_body(text, "workloads")
+    condition_rows = _markdown_table(
+        _heading_section(body, "Conditions"), ["item", "value"], "Conditions"
+    )
+    conditions = {name: value for name, value in condition_rows}
+    if any(name == "parity band" for name, _ in condition_rows):
+        names = [name for name, _ in condition_rows]
+        if len(names) != len(set(names)):
+            raise StructuralError("duplicate workload condition: parity band")
+    if "parity band" not in conditions:
+        return None
+    conditions_index = body.index("## Conditions")
+    if "## Goal outcomes" in body and body.index("## Goal outcomes") < conditions_index:
+        raise StructuralError("parity band must be declared before measurement and Goal outcomes")
+    match = re.fullmatch(r"±\s*(\d+(?:\.\d+)?)", conditions["parity band"].strip())
+    if not match:
+        raise StructuralError("parity band must be declared as ±<ratio>")
+    band = float(match.group(1))
+    if not (0.0 <= band < 1.0):
+        raise StructuralError("parity band must be at least 0 and below 1.0")
+    return band
+
+
+def _product_outcome(talma: float, peer: float, parity_band: float | None = None) -> str:
+    if parity_band is not None and abs(talma / peer - 1.0) <= parity_band:
         return "parity"
-    return "behind"
+    if talma < peer:
+        return "ahead"
+    if talma > peer:
+        return "behind"
+    raise StructuralError("equal safe product medians require a declared parity band")
 
 
 def _four_way_outcome(talma: float, gcc: float, clang: float, peer: float) -> str:
@@ -1219,6 +1245,7 @@ def _glance_medians(text: str) -> tuple[dict[str, dict[str, object]], dict[str, 
 
 def validate_goal_outcomes_text(text: str) -> None:
     raw, safe = _glance_medians(text)
+    parity_band = _declared_parity_band(text)
     goal_body = _heading_section(text, "Goal outcomes")
     rows = _markdown_table(goal_body, GOAL_OUTCOMES_HEADER, "Goal outcomes")
     workload_order = list(WORKLOAD_SIZES)
@@ -1274,7 +1301,9 @@ def validate_goal_outcomes_text(text: str) -> None:
             expected_clang = float(m["clang"])
             if peer_match.group(2) != "safe":
                 raise StructuralError(f"Goal outcomes {target} peer label must be safe Rust")
-            expected_product = _product_outcome(expected_talma, expected_peer)
+            expected_product = _product_outcome(
+                expected_talma, expected_peer, parity_band
+            )
             if product_outcome != expected_product:
                 raise StructuralError(
                     f"Goal outcomes {target} product outcome {product_outcome!r} "
@@ -1989,13 +2018,51 @@ def check_goal_outcome_schema_arms() -> int:
     validate_goal_outcomes_text(text)
     positive()
     _, safe_glance = _glance_medians(text)
+    parity_band = _declared_parity_band(text)
     for name in WORKLOAD_SIZES:
         derived = _product_outcome(
             float(safe_glance[name]["talma"]), float(safe_glance[name]["rust"]),
+            parity_band,
         )
         if derived not in ("ahead", "parity", "behind"):
             raise StructuralError(f"safe product outcome derivation invalid for {name}: {derived}")
     positive()
+    # Strict ordering at a rounded 1.00x ratio: the median order decides ahead/behind.
+    if _product_outcome(0.261045, 0.260786) != "behind":
+        raise StructuralError("strict rounded-1.00x ordering did not derive behind")
+    _goal_ratio_matches("1.00x", 0.261045 / 0.260786, "strict rounded-1.00x ratio")
+    positive()
+    # A declared parity band in Conditions before measurement permits parity.
+    workload_body = _section_body(text, "workloads")
+    host_line = next(
+        line for line in workload_body.splitlines()
+        if line.startswith("| host loadavg |")
+    )
+    band_text = _replace_workload_text(
+        text, host_line + "\n",
+        host_line + "\n| parity band | ±0.005 |\n",
+        "parity band declaration",
+    )
+    band_parity = _mutate_section_table_line(
+        band_text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W5",
+        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
+    )
+    validate_goal_outcomes_text(band_parity)
+    positive()
+    narrow_band = band_text.replace("| parity band | ±0.005 |", "| parity band | ±0.0005 |", 1)
+    if narrow_band == band_text:
+        raise StructuralError("could not construct narrow parity-band fault")
+    narrow_band_parity = _mutate_section_table_line(
+        narrow_band, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W5",
+        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
+    )
+    no_band_parity = _mutate_section_table_line(
+        text, "Goal outcomes",
+        lambda cells: cells and cells[0] == "S-W5",
+        lambda cells: (cells.__setitem__(1, "parity"), cells)[-1],
+    )
 
     raw_mut = _mutate_section_table_line(
         text, "At a glance",
@@ -2093,6 +2160,8 @@ def check_goal_outcome_schema_arms() -> int:
     for label, candidate in (
         ("stale T-W5 label against beat-both medians", stale_tw5),
         ("wrong safe product comparator status", wrong_safe_product),
+        ("S-W5 parity without declared band rejected", no_band_parity),
+        ("S-W5 parity outside declared band rejected", narrow_band_parity),
         ("wrong safe C-reference status", wrong_safe_reference),
         ("T-W5 beat both rejected", tw5_beat_both),
         ("Goal outcomes product ratio mismatch", product_ratio_wrong),

@@ -18,12 +18,12 @@ quiet-host parent-mode N=9 workload session (quiet check passed, loadavg 0.60 0.
 0.261045 s. The recorded pre-run `cpu0/scaling_cur_freq` snapshot is 624.194
 MHz, an anomalous idle scaling sample rather than a measured timing frequency;
 the quiet check passed, and deterministic preflight supports the direction of
-the `expr_interp` and `sort_map` reductions, but the S-W4 ahead 0.95x and S-W5
-parity 1.00x wall labels are provisional pending a repeat on a quiet host at a
+the `expr_interp` and `sort_map` reductions, but the S-W4 ahead 0.95x and S-W5 behind
+1.00x (strict ratio 1.0010x) wall labels are provisional pending a repeat on a quiet host at a
 normal operating frequency (owner: next quiet-host workload record; trigger: a
 quiet host with normal CPU frequency). Safe Talma vs safe Rust product
 outcomes are S-W1 ahead 0.47x, S-W2 ahead 0.95x, S-W3 behind 2.32x, S-W4 ahead
-0.95x (provisional), and S-W5 parity 1.00x (provisional); the C-reference rule
+0.95x (provisional), and S-W5 behind 1.00x (strict ratio 1.0010x; provisional); the C-reference rule
 gives T-W1/T-W2/T-W3 not met, T-W4 beat both, T-W5 semi-met, S-W1 beat both,
 and S-W2/S-W3/S-W4/S-W5 not met; no target is marked met. The
 earlier k39 record and the `checked-bulk-api`, `borrow-rc-mutators`, and other
@@ -44,7 +44,7 @@ The current workload outcome labels for both profiles are:
 | S-W2 | not met | safe | safe `dir_walk` trails gcc C-O2 and clang C-O2 while below safe Rust (product outcome ahead 0.95x) |
 | S-W3 | not met | safe | safe `json_filter` trails gcc C-O2, clang C-O2, and safe Rust |
 | S-W4 | not met | safe | safe `expr_interp` trails gcc C-O2 and clang C-O2 while below safe Rust (product outcome ahead 0.95x; provisional pending quiet-host normal-frequency repeat) |
-| S-W5 | not met | safe | safe `sort_map` parity with safe Rust while trailing gcc C-O2 and clang C-O2 (product outcome parity 1.00x; provisional pending quiet-host normal-frequency repeat) |
+| S-W5 | not met | safe | safe `sort_map` trails safe Rust, gcc C-O2, and clang C-O2 (product outcome behind 1.00x, strict ratio 1.0010x; provisional pending quiet-host normal-frequency repeat) |
 
 The workload peer contracts are:
 
@@ -74,7 +74,7 @@ The workload peer contracts are:
 - No target is marked `met`. `beat both` means the Talma median is strictly
   below both C toolchain medians and the profile's Rust median; `semi-met`
   means strictly below both C toolchain medians but not below that Rust median;
-  `not met` otherwise.
+  `not met` otherwise. Product `ahead`/`behind` uses strict safe Talma/safe Rust median ordering; `parity` is allowed only when a `parity band` condition is declared in workload Conditions before measurement.
 - The raw contract claim is falsified by a recorded peer or source audit finding
   an unrecorded bounds check, library call, or algorithm difference, or by a
   claim without recorded conditions and output equality. The safe contract claim
@@ -89,7 +89,7 @@ The workload peer contracts are:
 
 Current safe product outcomes against safe Rust at two-decimal precision are
 S-W1 ahead 0.47x, S-W2 ahead 0.95x, S-W3 behind 2.32x, S-W4 ahead 0.95x
-(provisional), and S-W5 parity 1.00x (provisional); the C-reference outcomes
+(provisional), and S-W5 behind 1.00x (strict ratio 1.0010x; provisional); the C-reference outcomes
 are T-W1/T-W2/T-W3 not met, T-W4 beat both, T-W5 semi-met, S-W1 beat both, and
 S-W2/S-W3/S-W4/S-W5 not met. No target is marked
 met. There is no timing threshold, CI timing assertion, or waiver. The labels describe the current recorded quiet-host comparison and are

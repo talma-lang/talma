@@ -247,10 +247,10 @@ Fixed point: `clif_A == clif_B == clif_C == current/frozen.clif` (2,483,027
 bytes, sha256 `fd4d86c95bfd6221aa3c65a0b878776610c716bf973774edfd59c348a5ba3358`).
 The follow-up revision adds the changed-handle self-call recomputation fixture,
 the shadowed-setter structural fixture, and the external-call-inside-shadowed-
-handle fixture; the full local gate records 859 positive and 574 fault arms
-(`restored` 671/189, `structural` 19/99, `waist-field-hoist` 25/9). The quiet-host workload record notes
+handle fixture; the full local gate records 861 positive and 576 fault arms
+(`restored` 671/189, `structural` 21/101, `waist-field-hoist` 25/9). The quiet-host workload record notes
 that its 624.194 MHz pre-run CPU snapshot is an idle scaling sample, not a
-measured timing frequency; the S-W4 ahead 0.95x and S-W5 parity 1.00x wall
+measured timing frequency; the S-W4 ahead 0.95x and S-W5 behind 1.00x (strict ratio 1.0010x) wall
 labels are provisional pending a quiet-host repeat at normal operating
 frequency, while deterministic preflight supports the `expr_interp`
 (-26,999,989 Ir) and `sort_map` (-31,406,247 Ir) reductions.
