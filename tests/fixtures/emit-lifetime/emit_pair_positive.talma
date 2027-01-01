@@ -1,0 +1,56 @@
+; emit-pair-lifetime positive fixture: exercises the collapsed emitter
+; writer/accumulator pair paths with closures/captures, indirect calls,
+; switch, a self-tail loop, tuples, branches/select, data directives, and
+; externs. Expected stdout is "emit pair ok\n" and exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes msg "emit pair ok\n")
+(data Pair (MkPair (a i64) (b i64)))
+(data Choice (One (v i64)) (Two (v i64)))
+
+(defn sumLoop ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (sumLoop (isub n 1) (iadd acc n))))
+
+(defn pick ((x i64) (y i64) (sel i64)) i64
+  (let r (if (icmpLt sel 0) x y) r))
+
+(defn classify ((c i64)) i64
+  (switch c
+    ((1 10) (2 20))
+    30))
+
+(defn pairSum ((p Pair)) i64
+  (match p
+    ((MkPair a b) (iadd a b))
+    (_ -1)))
+
+(defn apply1 ((f (FnType (i64) i64)) (x i64)) i64 (f x))
+
+(defn wrap ((f (FnType (i64) i64)) (x i64)) i64
+  (let r (let g (fn ((v i64)) i64 (f v)) (g x))
+    r))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let p (malloc 16)
+    (let _ (storeI64 3 p)
+      (let _ (storeI64 4 (iadd p 8))
+        (let q (mkPair (loadI64 p) (loadI64 (iadd p 8)))
+          (let _ (free p)
+            (let h (fn ((v i64)) i64 (iadd v 5))
+              (let r (wrap h 6)
+                (let s (sumLoop 5 0)
+                  (let t (pick 10 20 1)
+                    (let u (pairSum q)
+                      (let c1 (classify 2)
+                        (let c2 (classify 9)
+                          (let ok (iand (icmpEq (iadd r c1) 31)
+                                    (iand (icmpEq (iadd s t) 35)
+                                      (iand (icmpEq u 7)
+                                        (iand (icmpEq c2 30)
+                                              (icmpEq (pick 10 20 -1) 10)))))
+                            (let _ (write 1 (addrOf msg) 13)
+                              (if ok (exit 0) (exit 2)))))))))))))))))

@@ -1,6 +1,127 @@
 # Compiler lifetime and steady-state profile
 
-## Current record: compiler-lifetime-emit tier on compiler-lifetime
+## Current record: compiler-lifetime-emit-pairs tier on compiler-lifetime-emit
+
+This section records the refreshed compiler lifetime baseline at `f6644dbfae1ed2b68f22949d4f004eed15729d74` (parent tier `compiler-lifetime-emit`, annotated tag `tier/compiler-lifetime-emit` peels to that commit, parent seed 2,533,926 bytes sha256 `71797d8cf33b4acd350c8480c33e64e9b45ad0b6b9a82668441f3ae57f05615e`) and the measured parent/child result of tier `compiler-lifetime-emit-pairs` (candidate 2b, collapsed returned emitter pairs). The `compiler-lifetime-emit` record below is the historical parent baseline evidence; its parent-on-old-source self-compile figure is not reused as the fresh parent-on-child-source measurement. This tier covers only the transient returned `(cw, result)` and `(mutable-handle, result)` pairs in the emitter writer/counter/accumulator chain; retained env/ctx/list cells, transient array buffers, tiny lookup pairs, structural tuples, and candidates 3 through 7 remain recorded follow-up.
+
+| item | value |
+|---|---|
+| scope | current compiler lifetime, candidate-2b collapsed returned-pair release, fresh parent/child attribution, fixed-probe, multi-compile N=6, Valgrind invalid-access and full-leak summaries for F049/F070/T-C3 |
+| parent commit and tier | `f6644dbfae1ed2b68f22949d4f004eed15729d74`, tier `compiler-lifetime-emit` |
+| parent source | `current/src/compiler.talma` sha256 `88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2`; parent `current/lib/cmp/emit.talma` sha256 `ccb1de039e757091d63620e84114d58b9242ff0e3683b59b4390293a50a7609a`; parent driver source sha256 `6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046` |
+| child source | `current/lib/cmp/emit.talma` sha256 `6d855fe71d3e97870d1114e2e6883f760f994617459aa55da7809815e09e1ef9`; `current/src/compiler.talma` sha256 `88b334a5f5d8c90de521e0d7b93b9053f575d5183b315fd472493a8caeaeadb2`; `tests/fixtures/current/multi_compile_driver.talma` sha256 `6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046` |
+| child seed | `current/frozen.clif` 2,505,962 bytes sha256 `4b01aa50ac8920f0978c500fdc7044881bd963b86d63d158fed309d521d6cf93` |
+| parent seed | 2,533,926 bytes sha256 `71797d8cf33b4acd350c8480c33e64e9b45ad0b6b9a82668441f3ae57f05615e` |
+| fixed point | `clif_A == clif_B == clif_C == current/frozen.clif` (2,505,962 bytes, sha256 `4b01aa50ac8920f0978c500fdc7044881bd963b86d63d158fed309d521d6cf93`) |
+| mechanism | emitter writer/counter/accumulator returns collapse to scalar or void: `cwFreshV`/`cwFreshB` return the fresh id and mutate the cw cell; writer primitives return the produced vid/buf/handle or void; `collectRefs`/`collectRefsArgs`/`collectRefsCases` mutate stable `fns`/`data` lists and return 0; `collectParamSigs`/`collectParamSigsGo` mutate `paramSigs` and return the `feenv` head; `emitFunction` allocates `rawBuf`/`widBuf` and `allocParamVids` returns `envFull`; trap arms preserve `cwcTrap` emission then return 0; `defnTakesClosureByNameGo` reads `getField de 0`/`getField de 1` directly to preserve the assembler bounded inliner hot-accessor set under its 256-site cap |
+| destination | source in `current/lib/cmp/emit.talma`; general destination for compiler-owned lifetime handling remains the typed core-IR ownership/borrow analysis pass between elaboration and RC/drop insertion consumed before `cmp/emit`; this tier adds no compiler pass, primitive, intrinsic, tag, type, or core-IR change |
+| boundary | returned transient `(cw, result)` and `(mutable-handle, result)` pairs in `cmp/emit` only; cw state cell and `cwRelease` root call unchanged; `current/src/compiler.talma` and `tests/fixtures/current/multi_compile_driver.talma` byte-identical; output buffer state/backing, retained env/ctx/`feenv` cells, `nameref` list elements, transient array buffers (including `rawBuf`/`widBuf` moved into `emitFunction`), tiny lookup pairs (`feenvLookup`, `recoverIndirectCallSig`, `feenvNameSig`), structural analysis tuples, the 4-tuple `k49aEmitFastRoot`, and Token/Surface/Term/Type ADT cells unchanged; public `cwMake`/`cwWithBuf`/`cwBuf`/`cwRelease`/`emitProgram`/`emitTargetMarker` signatures unchanged; traps are noreturn exits and require no owned-token drop |
+| scratch workspace | `/tmp/talma-epl` (parent materialized from `tier/compiler-lifetime-emit`; instruments and builds outside the repository) |
+| host and conditions | `hakim-linux`, Linux 7.3.8-378.current, AMD Ryzen 9 9950X3D 16-Core Processor, 32 cores, Solus 4.9 Serenity, cc (Solus) 15.2.1 20260604, Valgrind 3.28.1, Python 3.14.11, 2027-01-01 UTC; compiles capped at `RLIMIT_AS=4,000,000,000`, `RLIMIT_CPU=60`, `RLIMIT_CORE=0`, 60 s wall, `LC_ALL=C`; multi-compile and Valgrind capped at 32 GB AS |
+| instruments | recorded scratch `LD_PRELOAD` libc `malloc`/`free` interposer copied from `/tmp/talma-lifetime-prep/interposer.c` (sha256 `b83f5c70719a9d33767060a05d796a75adba6c132d34291486a677a181730764`; built `interposer.so`), `nm -n` return-address attribution, Valgrind 3.28.1 `--leak-check=no` and `--leak-check=full --show-leak-kinds=all`, deterministic Callgrind `Ir` engine gate |
+| findings and targets | F049 `carried`; F070 `carried`; T-C3 `not met`; candidate 2b measured for the collapsed returned-pair subset only; no target is marked `met` |
+
+### Build and fixed-point commands
+
+The parent compiler was built from the parent seed (2,533,926 bytes sha256 `71797d8c...`) with `assembler/target/release/talma_assembler` and `cc`; binary sha256 `a8ee2998a0d50c210e68c8b5fb6a5f8e4b4e87b7fa35d4afc3ae1426bfee6211`. The parent compiler emitted `clif_A` from the edited `current/src/compiler.talma` with `-I current/lib`; `clif_A` was written to `current/frozen.clif` (2,505,962 bytes sha256 `4b01aa50ac8920f0978c500fdc7044881bd963b86d63d158fed309d521d6cf93`), assembled and linked to the child compiler (binary sha256 `fe591ae00cebc412b9788a415996d93c19e730eafe16984ce56c798d9bbdd284`; object `.text` 550,031 bytes). The child compiler emitted `clif_B` and `clif_C` from the same source with `-I current/lib`; `clif_A == clif_B == clif_C == current/frozen.clif`. Parent and child emitted byte-identical fixed-probe CLIF (16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`), byte-identical `tests/fixtures/emit-lifetime/emit_pair_positive.talma` CLIF (14,547 bytes sha256 `fa37933df04fb0f62a66fe1ebbb56d9917287479954469825a4095a5052e9d40`; stdout `emit pair ok\n`), and passed all five-workload raw/safe output parity and parent/child workload CLIF checks in the gate.
+
+### Self-compile on the same new child source
+
+Both compilers compiled `current/src/compiler.talma` with `-I current/lib` under the recorded prep interposer and caps at one normalized compiler path (`/tmp/talma-epl/normalized/compiler`), run twice per side; both runs emitted 2,505,962 bytes sha256 `4b01aa50...` and recorded identical allocation totals per side. Run 1 values are shown; run 2 wall time and peak RSS are parent 0.387441 s / 321,520 KiB and child 0.356263 s / 315,144 KiB.
+
+| metric | parent compiler | child compiler | delta |
+|---|---:|---:|---:|
+| malloc count | 2,012,833 | 1,751,251 | -261,582 |
+| free count | 48,822 | 48,822 | 0 |
+| live blocks | 1,964,011 | 1,702,429 | -261,582 |
+| requested bytes | 77,386,432 | 73,201,120 | -4,185,312 |
+| freed requested bytes | 16,519,088 | 16,519,088 | 0 |
+| live requested bytes | 60,867,344 | 56,682,032 | -4,185,312 |
+| peak live requested bytes | 68,317,624 | 64,826,552 | -3,491,072 |
+| peak RSS (KiB, interposer run) | 320,992 | 314,536 | -6,456 |
+| wall time (s, interposer run) | 0.392307 | 0.363733 | -0.028574 |
+
+Attribution (`nm -n`, single return address per `malloc`) reconciles exactly to the measured live delta: parent emit symbols 311,011 blocks / 5,554,824 bytes, child emit symbols 49,429 blocks / 1,369,512 bytes, difference 261,582 blocks / 4,185,312 bytes. The measured collapsed pair subset is 261,582 blocks / 4,185,312 bytes, matching the total live delta exactly. Largest removed parent symbols: `cwFreshV` 49,182 / 786,912; `collectRefs` 44,844 / 717,504; `emitTVarValue` 34,202 / 547,232; `cwiCoerceFromI64` 29,703 / 475,248; `collectRefsArgs` 24,411 / 390,576; `emitCallArgsGo` 13,199 / 211,184; `emitCallValueGeneric` 11,818 / 189,088; `cwiIconst` 11,045 / 176,720; `cwFreshB` 10,827 / 173,232; `allocParamVids` 7,612 / 170,368; `cwiBinop` 4,668 / 74,688; `collectParamSigsGo` 3,806 / 60,896; `cwiIcmp` 3,770 / 60,320; `cwiUnop` 3,605 / 57,680; `cwiLoadOff` 3,099 / 49,584; `bindParamVidsGo` 1,903 / 30,448; `allocRawVidsGo` 1,903 / 30,448; `emitFunction` pair 1,903 / 30,448; `emitAddrof` 1,173 / 18,768; `emitSelfJumpArgsGo` 730 / 11,680; `allocLoopVidsGo` 522 / 8,352; `emitBuiltinStore` 280 / 4,480; `emitValueIf` 263 / 4,208; `emitValueListGo` 244 / 3,904; `collectRefsCases` 201 / 3,216; `allocBlocksGo` 201 / 3,216; `emitTuple` pair 189 / 3,024; `cwiSelect` 67 / 1,072; `emitValueSwitch` 16 / 256; `emitFnRefByName` 1 / 16; `emitCaptureValueListGo` 1 / 16. Child emit residual 49,429 blocks / 1,369,512 bytes: retained env/ctx 19,901 / 792,048 (`eenvExtend` 17,474 / 559,168, `feenvExtend` 2 / 80, `emitCtx` 2,425 / 232,800); retained `nameref` list elements 10,775 / 172,400; transient array buffers 18,749 / 405,000 (`emitCallArgs` 13,199 / 235,792, `emitFunction` 3,806 / 109,472 for `rawBuf`/`widBuf`, `emitSelfJumpArgs` 730 / 30,360, `allocLoopVids` 522 / 22,032, `emitValueList` 244 / 5,344, `emitTuple` 244 / 1,952, `prependVidToList` 2 / 32, `emitCaptureValueList` 1 / 8, `emitClosurePtr` 1 / 8); tiny lookup pairs 4 / 64 (`recoverIndirectCallSig` 2 / 32, `feenvLookup` 2 / 32).
+
+### Fixed probe
+
+`tests/fixtures/current/k14_select_probe.talma` compiled with `-I current/lib` at the normalized compiler path; both compilers emitted 16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`. Run 1 values are shown; run 2 wall time and peak RSS are parent 0.014243 s / 231,936 KiB and child 0.015255 s / 232,068 KiB, and both runs per side recorded identical allocation totals.
+
+| metric | parent | child | delta |
+|---|---:|---:|---:|
+| malloc | 13,209 | 11,516 | -1,693 |
+| free | 329 | 329 | 0 |
+| live blocks | 12,880 | 11,187 | -1,693 |
+| requested bytes | 540,056 | 512,968 | -27,088 |
+| freed requested bytes | 151,360 | 151,360 | 0 |
+| live requested bytes | 388,696 | 361,608 | -27,088 |
+| peak live requested bytes | 503,352 | 476,424 | -26,928 |
+| peak RSS (KiB, interposer run) | 231,896 | 231,900 | +4 |
+| wall time (s, interposer run) | 0.015226 | 0.015865 | +0.000639 |
+
+Attribution: parent emit symbols 1,940 blocks / 34,144 bytes, child emit symbols 247 blocks / 7,056 bytes; reduction 1,693 blocks / 27,088 bytes equals the probe pair subset and the total live delta. Child probe emit residual: retained env/ctx 108 / 5,376, `nameref` 37 / 592, transient array buffers 102 / 1,088, tiny lookup pairs 0 / 0.
+
+### Multi-compile N=6
+
+Parent driver source `tests/fixtures/current/multi_compile_driver.talma` at the parent tier (4,129 bytes sha256 `6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046`) was built by the parent compiler with parent lib; child driver source (unchanged, 4,129 bytes sha256 `6501b294...`) was built by the child compiler with child lib. Driver CLIF: parent 2,534,185 bytes sha256 `8f99cca4dcfb81caa983c1e2c58877724b84c0a1e997d53c4b68280750aa8055`; child 2,506,221 bytes sha256 `950c24162e852c8f58b746f6101627af6288e7bb6cc4cd28d977d855ce63505d`. Both used the fixed 33-character root path, one warm-up cycle 0 plus N=6 measured cycles, `TALMA_MC_MAX_CYCLE=6`, and the prep interposer. Every cycle emitted 16,491 bytes sha256 `3093e6d8...`, equal to direct compile; two runs per side recorded identical allocation and output fields, with peak RSS varying by at most 248 KiB parent and 240 KiB child.
+
+Child run 1 per-cycle rows:
+
+| cycle | malloc | free | live | live delta | live requested bytes | live bytes delta | peak requested bytes | peak RSS KiB | invalid | double |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 11,515 | 323 | 11,192 | 0 | 460,024 | 0 | 476,392 | 231,864 | 0 | 0 |
+| 1 | 23,030 | 652 | 22,378 | 11,186 | 821,600 | 361,576 | 837,968 | 232,376 | 0 | 0 |
+| 2 | 34,545 | 981 | 33,564 | 22,372 | 1,183,176 | 723,152 | 1,199,544 | 232,888 | 0 | 0 |
+| 3 | 46,060 | 1,310 | 44,750 | 33,558 | 1,544,752 | 1,084,728 | 1,561,120 | 233,400 | 0 | 0 |
+| 4 | 57,575 | 1,639 | 55,936 | 44,744 | 1,906,328 | 1,446,304 | 1,922,696 | 233,912 | 0 | 0 |
+| 5 | 69,090 | 1,968 | 67,122 | 55,930 | 2,267,904 | 1,807,880 | 2,284,272 | 234,424 | 0 | 0 |
+| 6 | 80,605 | 2,297 | 78,308 | 67,116 | 2,629,480 | 2,169,456 | 2,645,848 | 234,936 | 0 | 0 |
+
+Parent run 1 per-cycle rows:
+
+| cycle | malloc | free | live | live delta | live requested bytes | live bytes delta | peak requested bytes | peak RSS KiB | invalid | double |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 13,208 | 323 | 12,885 | 0 | 487,112 | 0 | 503,320 | 231,672 | 0 | 0 |
+| 1 | 26,416 | 652 | 25,764 | 12,879 | 875,776 | 388,664 | 891,984 | 232,440 | 0 | 0 |
+| 2 | 39,624 | 981 | 38,643 | 25,758 | 1,264,440 | 777,328 | 1,280,648 | 232,952 | 0 | 0 |
+| 3 | 52,832 | 1,310 | 51,522 | 38,637 | 1,653,104 | 1,165,992 | 1,669,312 | 233,464 | 0 | 0 |
+| 4 | 66,040 | 1,639 | 64,401 | 51,516 | 2,041,768 | 1,554,656 | 2,057,976 | 233,976 | 0 | 0 |
+| 5 | 79,248 | 1,968 | 77,280 | 64,395 | 2,430,432 | 1,943,320 | 2,446,640 | 234,488 | 0 | 0 |
+| 6 | 92,456 | 2,297 | 90,159 | 77,274 | 2,819,096 | 2,331,984 | 2,835,304 | 235,000 | 0 | 0 |
+
+Per-cycle growth drops from 12,879 blocks / 388,664 bytes to 11,186 blocks / 361,576 bytes, a reduction of exactly 1,693 blocks / 27,088 bytes (the measured pair subset). Child cycle 6 live is 78,308 blocks / 2,629,480 bytes versus parent 90,159 / 2,819,096; live blocks and live requested bytes grow on every cycle with rising peaks, so `OUTCOME T-C3=not met reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread`. T-C3 stays `not met`.
+
+### Valgrind
+
+| run | command | result |
+|---|---|---|
+| child fixed probe invalid access | `valgrind --leak-check=no --error-exitcode=99` on child compiler compiling `k14_select_probe.talma` | exit 0, `ERROR SUMMARY: 0 errors from 0 contexts`, output 16,491 bytes sha256 `3093e6d8...` |
+| child driver two cycles invalid access | `valgrind --leak-check=no --error-exitcode=99` with `TALMA_MC_MAX_CYCLE=2` | exit 0, `ERROR SUMMARY: 0 errors from 0 contexts`, cycles 0..2 emitted 16,491 bytes each sha256 `3093e6d8...` |
+| parent fixed probe full leak summary | `valgrind --leak-check=full --show-leak-kinds=all` (no error-exitcode) | exit 0, in use at exit 388,696 bytes / 12,880 blocks, definitely lost 122,328 bytes / 6,299 blocks, indirectly lost 266,368 bytes / 6,581 blocks, possibly lost 0, still reachable 0, suppressed 0, 1,686 error contexts |
+| child fixed probe full leak summary | same on child compiler | exit 0, in use at exit 361,608 bytes / 11,187 blocks, definitely lost 97,288 bytes / 4,767 blocks, indirectly lost 264,320 bytes / 6,420 blocks, possibly lost 0, still reachable 0, suppressed 0, 1,217 error contexts |
+| child driver two cycles full leak summary | same with `TALMA_MC_MAX_CYCLE=2` (no error-exitcode) | exit 0, in use at exit 1,084,728 bytes / 33,558 blocks, definitely lost 291,768 bytes / 14,298 blocks, indirectly lost 792,960 bytes / 19,260 blocks, possibly lost 0, still reachable 0, suppressed 0, 1,216 error contexts |
+
+Definite plus indirect leak reduction from parent to child on the fixed probe is 27,088 bytes / 1,693 blocks, matching the probe pair subset. Valgrind changes execution and timing. The `--leak-check=no` arms cover invalid memory access only. The `--leak-check=full` summaries report remaining retained allocations from the follow-up classes and trap-path exits; they do not assert whole-compiler leak cleanliness, and no such claim is made.
+
+### Remaining candidates after this tier
+
+Candidate 2 is partially measured: the collapsed returned emitter pairs are released; retained env/ctx cells, `nameref` list elements, transient array buffers (including `rawBuf`/`widBuf` moved into `emitFunction`), tiny lookup pairs, structural analysis tuples, the 4-tuple `k49aEmitFastRoot`, and candidates 3 through 7 remain with owner `next compiler lifetime release tier` and trigger `next architect dispatch based on the refreshed profile`. Fresh child self-compile emit residual is 49,429 blocks / 1,369,512 bytes (retained env/ctx 19,901 / 792,048; `nameref` list elements 10,775 / 172,400; transient array buffers 18,749 / 405,000; tiny lookup pairs 4 / 64). Fresh child fixed-probe emit residual is 247 blocks / 7,056 bytes (retained env/ctx 108 / 5,376; `nameref` 37 / 592; transient array buffers 102 / 1,088; tiny lookup pairs 0 / 0). Candidates 3 through 7 remain recorded with the same owner and trigger; their buckets below are parent-tier historical values and were not re-measured independently in this tier.
+
+| order | candidate state and module | parent-tier refresh live self bucket | owner | trigger |
+|---:|---|---:|---|---|
+| 2b (remaining) | retained emitter env/ctx, `nameref` list elements, transient array buffers, tiny lookup pairs, structural tuples, 4-tuple `k49aEmitFastRoot` (`cmp/emit`) | child residual 49,429 blocks / 1,369,512 bytes (probe 247 / 7,056) | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 3 | raw tuple/array scratch (`cmp/rc`, `cmp/prelude`, `cmp/names`, `cmp/elab`, `cmp/unroll`, `cmp/data`, raw `cmp/types` helpers) | 465,754 blocks / 8,694,864 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 4 | loader environment pair cells (`cmp/loader`) | 13,046 blocks / 208,736 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 5 | raw list state cells and final backings (`cmp/base`) | 372,294 blocks / 14,527,056 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 6 | raw buffer state cells and final backings (`cmp/base`, loader buffers) | 101,534 blocks / 4,406,976 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 7 | persistent ADT graph root cells (`cmp/types` constructors) | 719,094 blocks / 28,059,896 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+
+### Cost and CI gate summary
+
+Engine gate `bash benchmarks/compiler/run.sh` with parent args passed all seven `Ir` rows with equal output hashes and controlled-input output equal to the child seed: controlled-input self-compile 3,754,515,607 -> 3,710,143,226 (-44,372,381, -1.1818%); single M=250 58,807,197 -> 57,883,726 (-923,471, -1.5703%); M=500 121,956,631 -> 120,187,596 (-1,769,035, -1.4505%); M=1000 258,027,265 -> 254,567,057 (-3,460,208, -1.3410%); modules K=10 51,188,259 -> 50,252,276 (-935,983, -1.8285%); K=20 108,816,872 -> 107,021,615 (-1,795,257, -1.6498%); K=40 230,927,819 -> 227,414,480 (-3,513,339, -1.5214%). Cost: `.text` 551,119 -> 550,031 bytes (-1,088, -0.20%), own-source source 1,162,860 -> 1,159,079 bytes (-3,781, -0.33%), own-source CLIF 2,533,926 -> 2,505,962 bytes (-27,964, -1.10%), self-compile median wall 0.231015 -> 0.229397 s (-0.70%), controlled-input self-compile median wall 0.228969 -> 0.229397 s (+0.19%), peak RSS 93,024 -> 84,560 KiB (-9.10%), source rate 5,033,699 -> 5,052,721 bytes/s, CLIF rate 10,968,664 -> 10,924,127 bytes/s. Cumulative deltas against `#114` (946,927 source, 1,951,735 CLIF, 414,631 `.text`, 0.219891 s wall, 161,332 KiB RSS): source +22.40%, CLIF +28.40%, `.text` +32.66%, wall +4.32%, RSS -47.59%; against `#110` (879,850, 1,759,195, 369,111, 0.197644, 147,060): +31.74%, +42.45%, +49.02%, +16.07%, -42.50%; against `e51451d` (1,160,006, 2,535,248, 552,399, 0.289794, 206,792): source -0.08%, CLIF -1.16%, `.text` -0.43%, wall -20.84%, RSS -59.11%. Per-tier and `e51451d`-relative source and CLIF growth stay inside the 10% per-tier and 20% cumulative cost-review triggers. `bash benchmarks/workloads/run.sh --check` passed five-workload raw/safe byte-equal output at all three sizes (11.2 s), and runtime sources and workload CLIF are unchanged, so the `## Workloads` section remains the last measured parent-tier workload record and no workload timing rows were regenerated. Local `bash tests/check.sh` passed in 218 s with 925 positive / 602 fault arms (structural 21/101, parent 83/140, legacy 28/31, behavior 52/112, restored 735/215, strings-model 6/3; section durations structural 0 s, parent 12 s, legacy 62 s, behavior 23 s, restored 121 s, strings-model 0 s); `emit-pair-lifetime` contributes 6 positive and 5 fire-on-fault arms; `emit-lifetime` contributes 6 positive and 5 fire-on-fault arms and `compiler-lifetime` keeps 6 positive and 6 fire-on-fault arms with updated current-child exact counts. The new suite measured 5.2 s isolated local. CI cost note: prior normal PR `check` runs at `compiler-lifetime` were 9m22s-9m41s (562-581 s) against the 14m00s F072 warning reference and 16m00s 80% ceiling; the bounded new suite is expected to add below the +10-30 s local and +30-60 s CI estimates, keeping `check` below the warning reference, and no CI job, timeout, or timing assertion was added.
+
+## Historical compiler-lifetime-emit tier record on compiler-lifetime
+
 
 This section records the refreshed compiler lifetime baseline at `c82bffa1a51b6bb2e678eedb80224c63c3fddab8` (parent tier `compiler-lifetime`, annotated tag `tier/compiler-lifetime` peels to that commit, parent seed 2,534,444 bytes sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`) and the measured parent/child result of tier `compiler-lifetime-emit` (candidate-2 subset, code-writer thread state tuples). The parent-tier `compiler-lifetime` record below is historical parent baseline evidence; its 3,026,448-block self-compile figure was measured on the parent source and is not reused as the parent-on-child-source measurement. This tier is an honest candidate-2 subset: it covers only the code-writer thread state tuples and keeps the `(cw, n)` result pairs and per-node emit result pairs as recorded follow-up.
 
@@ -122,7 +243,7 @@ Engine gate `bash benchmarks/compiler/run.sh` with parent args passed all seven 
 
 ## Historical compiler-lifetime tier record on e51451d
 
-This is the parent-tier historical record, superseded by the current `compiler-lifetime-emit` record above. Its parent is tier `waist-bulk-specialize` at `e51451d`; its child is tier `compiler-lifetime` at `c82bffa`. The numbers below are parent-tier evidence and are not reused as parent-on-child-source measurements.
+This is the parent-tier historical record, superseded by the historical `compiler-lifetime-emit` baseline above and the current `compiler-lifetime-emit-pairs` record at the top. Its parent is tier `waist-bulk-specialize` at `e51451d`; its child is tier `compiler-lifetime` at `c82bffa`. The numbers below are parent-tier evidence and are not reused as parent-on-child-source measurements.
 
 ### Previous record detail
 

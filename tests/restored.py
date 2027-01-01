@@ -3291,8 +3291,8 @@ def suite_tvec() -> None:
         "tvec-fault-guard",
         [(
             "lib/cmp/emit.talma",
-            "(let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH c32V)",
-            "(let (cw24 cmpVH) (cwiIcmp cw23 (addrOf clCmpSge) remH zeroV)",
+            "(let cmpVH (cwiIcmp cw22 (addrOf clCmpSge) remH c32V)",
+            "(let cmpVH (cwiIcmp cw22 (addrOf clCmpSge) remH zeroV)",
         )],
         "vec_c37_k11.talma",
         c37_expected,
@@ -3311,8 +3311,8 @@ def suite_tvec() -> None:
         "tvec-fault-step",
         [(
             "lib/cmp/emit.talma",
-            "(k44EmitVecBroadcast cw18 (iand (imul 32 c) 255))",
-            "(k44EmitVecBroadcast cw18 (iand (imul 31 c) 255))",
+            "(k44EmitVecBroadcast cw12 (iand (imul 32 c) 255))",
+            "(k44EmitVecBroadcast cw12 (iand (imul 31 c) 255))",
         )],
         "vec_c37_k11.talma",
         c37_expected,
@@ -3321,8 +3321,8 @@ def suite_tvec() -> None:
         "tvec-fault-tail",
         [(
             "lib/cmp/emit.talma",
-            "(let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhI accExit)",
-            "(let cw38 (k44WriteJump4 cw37 scalarHdrB vhBuf vhN vhN accExit)",
+            "(let cw38 (k44WriteJump4 cw36 scalarHdrB vhBuf vhN vhI accExit)",
+            "(let cw38 (k44WriteJump4 cw36 scalarHdrB vhBuf vhN vhN accExit)",
         )],
         "vec_c37_k11.talma",
         c37_expected,
@@ -3331,8 +3331,8 @@ def suite_tvec() -> None:
         "tvec-fault-offset",
         [(
             "lib/cmp/emit.talma",
-            "(let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c k)",
-            "(let (cw1 acc0) (k44EmitAcc0 cwV4 entryIdx c (iadd k 1))",
+            "                                      (let acc0 (k44EmitAcc0 cwe entryIdx c k)",
+            "                                      (let acc0 (k44EmitAcc0 cwe entryIdx c (iadd k 1))",
         )],
         "vec_c37_k11.talma",
         c37_expected,
@@ -3623,13 +3623,13 @@ def suite_range_check() -> None:
 
     reject_range_mutant(
         "range-check-fault-delta",
-        "(let (cw4 kv) (cwiIconst cw3 (isub (getField info 3) (getField info 2)))",
-        "(let (cw4 kv) (cwiIconst cw3 (getField info 3))",
+        "(let kv (cwiIconst cw (isub (getField info 3) (getField info 2)))",
+        "(let kv (cwiIconst cw (getField info 3))",
     )
     reject_range_mutant(
         "range-check-fault-predicate",
-        "(cwiIcmp cw4 (addrOf rangeCheckUleName) dv kv)",
-        "(cwiIcmp cw4 (addrOf clCmpSle) dv kv)",
+        "(cwiIcmp cw (addrOf rangeCheckUleName) dv kv)",
+        "(cwiIcmp cw (addrOf clCmpSle) dv kv)",
     )
 
 
@@ -4075,8 +4075,8 @@ def suite_h2_digit_fuse() -> None:
 
     guard_compiler = fault_compiler_edits(
         [("lib/cmp/emit.talma",
-          "(let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV atV)",
-          "(let (cw4 cmp) (cwiIcmp cw3 (addrOf clCmpEq) iV iV)")],
+          "(let cmp (cwiIcmp cw1 (addrOf clCmpEq) iV atV)",
+          "(let cmp (cwiIcmp cw1 (addrOf clCmpEq) iV iV)")],
         "h2-digit-fuse-fault-guard",
     )
     _, guard_bin = compile_fixture(
@@ -4121,8 +4121,8 @@ def suite_h2_digit_fuse() -> None:
 
     lane_mutant = fault_compiler_edits(
         [("lib/cmp/emit.talma",
-          "(let (cw3 c48) (cwiIconst cw2 48)",
-          "(let (cw3 c48) (cwiIconst cw2 49)")],
+          "          (let c0 (cwiIconst cw1 0)\n            (let c48 (cwiIconst cw1 48)",
+          "          (let c0 (cwiIconst cw1 0)\n            (let c48 (cwiIconst cw1 49)")],
         "h2-digit-fuse-fault-lane",
     )
     _, lane_bin = compile_fixture(
@@ -4618,14 +4618,14 @@ def suite_h2_wordlit_length() -> None:
 
     reject_compiler_mutant(
         "h2wl-fault-remove-guard",
-        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
-        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum sum)",
+        "(let c2f (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
+        "(let c2f (cwiIcmp cw6 (addrOf clCmpSgt) sum sum)",
         "h2-wordlit-length/guard_page.talma", b"guard-page ok\n",
     )
     reject_compiler_mutant(
         "h2wl-fault-off-by-one",
-        "(let (cw7 c2f) (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
-        "(let (cw7 c2f) (let (cw6p limP) (staticAddConst cw6 limitV 1) (cwiIcmp cw6p (addrOf clCmpSgt) sum limP))",
+        "(let c2f (cwiIcmp cw6 (addrOf clCmpSgt) sum limitV)",
+        "(let c2f (let limP (staticAddConst cw6 limitV 1) (cwiIcmp cw6 (addrOf clCmpSgt) sum limP))",
         "h2-wordlit-length/guard_page.talma", b"guard-page ok\n",
     )
     reject_compiler_mutant(
@@ -4646,8 +4646,8 @@ def suite_h2_wordlit_length() -> None:
     )
     reject_compiler_mutant(
         "h2wl-fault-wrong-result",
-        "(let (cw1 lc) (cwiIconst cw L)",
-        "(let (cw1 lc) (cwiIconst cw (iadd L 1))",
+        "(let lc (cwiIconst cw L)",
+        "(let lc (cwiIconst cw (iadd L 1))",
         "h2-wordlit-length/wordlit_positive.talma", b"wordlit-positive ok\n",
     )
 
@@ -5057,26 +5057,26 @@ def suite_h2_digit_onepass() -> None:
     )
     reject_onepass_mutant(
         "h2op-fault-negative-guard",
-        "(cwiIcmp cw1 (addrOf rangeCheckUleName) nV maxV)",
-        "(cwiIcmp cw1 (addrOf clCmpSle) nV maxV)",
+        "(let cmp (cwiIcmp cw0 (addrOf rangeCheckUleName) nV maxV)",
+        "(let cmp (cwiIcmp cw0 (addrOf clCmpSle) nV maxV)",
         "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
     )
     reject_onepass_mutant(
         "h2op-fault-store-offset",
-        "(cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV pos)",
-        "(cwiStoreOff cw3 (addrOf clStoreI8Sp) b destV (iadd pos 1))",
+        "(let cw4 (cwiStoreOff cw (addrOf clStoreI8Sp) b destV pos)",
+        "(let cw4 (cwiStoreOff cw (addrOf clStoreI8Sp) b destV (iadd pos 1))",
         "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
     )
     reject_onepass_mutant(
         "h2op-fault-single-digit-exit",
-        "(let (cw4 lc) (cwiIconst cw3 L)",
-        "(let (cw4 lc) (cwiIconst cw3 (iadd L 1))",
+        "(let lc (cwiIconst cw3 L)",
+        "(let lc (cwiIconst cw3 (iadd L 1))",
         "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
     )
     reject_onepass_mutant(
         "h2op-fault-zero-exit",
-        "(let cw0 (cwcBlockHeader cw zeroB)\n    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let (cw2 c48) (cwiIconst cw1 48)",
-        "(let cw0 (cwcBlockHeader cw zeroB)\n    (let (cw1 addr) (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let (cw2 c48) (cwiIconst cw1 49)",
+        "  (let cw0 (cwcBlockHeader cw zeroB)\n    (let addr (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let c48 (cwiIconst cw0 48)",
+        "  (let cw0 (cwcBlockHeader cw zeroB)\n    (let addr (cwiBinop cw0 (addrOf clIaddSp) pV atV)\n      (let c48 (cwiIconst cw0 49)",
         "h2-digit-onepass/onepass_edges.talma", edge_child_proc.stdout,
     )
 
@@ -5270,14 +5270,14 @@ def suite_h2_num_inline() -> None:
 
     reject_h2num_mutant(
         "h2num-fault-digit-offset",
-        "(let (cw8 c48) (cwiIconst cw7 48)",
-        "(let (cw8 c48) (cwiIconst cw7 49)",
+        "(let c48 (cwiIconst cw 48)",
+        "(let c48 (cwiIconst cw 49)",
         "h2-num-inline/num_accum_positive.talma", expected,
     )
     reject_h2num_mutant(
         "h2num-fault-multiplier",
-        "(let (cw9 c10) (cwiIconst cw8 10)",
-        "(let (cw9 c10) (cwiIconst cw8 11)",
+        "(let c10 (cwiIconst cw 10)",
+        "(let c10 (cwiIconst cw 11)",
         "h2-num-inline/num_accum_positive.talma", expected,
     )
     reject_h2num_mutant(
@@ -5936,16 +5936,18 @@ def suite_f080() -> None:
     reject_f080_mutant(
         "f080-fault-capture-feenv",
         [("lib/cmp/emit.talma",
-          "    (let (paramSigs0 feenv0) (collectParamSigs userParams\n"
+          "    (let feenv0              (collectParamSigs userParams\n"
           "                                                   (listLen userParams)\n"
           "                                                   captures\n"
           "                                                   (listLen captures)\n"
-          "                                                   (listLen fnRefs))",
-          "    (let (paramSigs0 feenv0) (collectParamSigs userParams\n"
+          "                                                   (listLen fnRefs)\n"
+          "                                                   paramSigs)",
+          "    (let feenv0              (collectParamSigs userParams\n"
           "                                                   (listLen userParams)\n"
           "                                                   (listNew 4)\n"
           "                                                   0\n"
-          "                                                   (listLen fnRefs))")],
+          "                                                   (listLen fnRefs)\n"
+          "                                                   paramSigs)")],
         "f080/capture_indirect.talma", expected_rc=0, expected_stdout=b"ok\n",
     )
 
@@ -6736,12 +6738,12 @@ def suite_waist_checked_range() -> None:
     # mutant compiles, links, runs, and exits 136 on the in-bounds positive.
     reorder_mutant = fault_compiler_edits([
         ("lib/cmp/emit.talma",
-         "              (let cw2 (cwcBrif cw1 vc bTrap bBody)\n"
+         "              (let cw2 (cwcBrif cw vc bTrap bBody)\n"
          "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
          "                  (let cw4 (emitTail cw3 env ctx trap)\n"
          "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
          "                      (emitTail cw5 env ctx el)))))",
-         "              (let cw2 (cwcBrif cw1 vc bBody bTrap)\n"
+         "              (let cw2 (cwcBrif cw vc bBody bTrap)\n"
          "                (let cw3 (cwcBlockHeader cw2 bTrap)\n"
          "                  (let cw4 (emitTail cw3 env ctx trap)\n"
          "                    (let cw5 (cwcBlockHeader cw4 bBody)\n"
@@ -7946,7 +7948,7 @@ def suite_compiler_lifetime() -> None:
             f"compiler-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 26888 and parent_totals["live_requested_bytes"] == 838864,
             f"compiler-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 12880 and child_totals["live_requested_bytes"] == 388696,
+    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
             f"compiler-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"compiler-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -7999,7 +8001,7 @@ def suite_compiler_lifetime() -> None:
                     f"compiler-lifetime mc max={max_cycle}: cycle {cycle} invalid counters {row}")
         growth_blocks = cycles[1]["live"] - cycles[0]["live"]
         growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
-        require(growth_blocks == 12879 and growth_bytes == 388664,
+        require(growth_blocks == 11186 and growth_bytes == 361576,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth {(growth_blocks, growth_bytes)}")
         require(growth_blocks < 26887 and growth_bytes < 838832,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth not below parent")
@@ -8058,7 +8060,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", tokenize_free_old, tokenize_nofree_new),
     ], "cl-fault-nofree-tokenize")
     _, totals = cl_probe_run(mutant, "fault-nofree-tokenize")
-    require(totals["live"] == 12882 and totals["live_requested_bytes"] == 388776,
+    require(totals["live"] == 11189 and totals["live_requested_bytes"] == 361688,
             f"cl-fault-nofree-tokenize: mutant counts {totals}")
     fault("cl-fault-nofree-tokenize")
 
@@ -8080,7 +8082,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/parser.talma", parse_free_old, parse_nofree_new),
     ], "cl-fault-nofree-parse")
     _, totals = cl_probe_run(mutant, "fault-nofree-parse")
-    require(totals["live"] == 12882 and totals["live_requested_bytes"] == 388712,
+    require(totals["live"] == 11189 and totals["live_requested_bytes"] == 361624,
             f"cl-fault-nofree-parse: mutant counts {totals}")
     fault("cl-fault-nofree-parse")
 
@@ -8114,7 +8116,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", advance_old, advance_realloc_new),
     ], "cl-fault-realloc-advance")
     _, totals = cl_probe_run(mutant, "fault-realloc-advance")
-    require(totals["live"] == 12880 + 5043 and totals["live_requested_bytes"] == 388696 + 201720,
+    require(totals["live"] == 11187 + 5043 and totals["live_requested_bytes"] == 361608 + 201720,
             f"cl-fault-realloc-advance: mutant counts {totals}")
     fault("cl-fault-realloc-advance")
 
@@ -8345,7 +8347,7 @@ def suite_emit_lifetime() -> None:
             f"emit-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 19440 and parent_totals["live_requested_bytes"] == 598616,
             f"emit-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 12880 and child_totals["live_requested_bytes"] == 388696,
+    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
             f"emit-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"emit-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -8378,7 +8380,7 @@ def suite_emit_lifetime() -> None:
         )
     for side, expected_blocks, expected_bytes in (
         ("parent", 19439, 598584),
-        ("child", 12879, 388664),
+        ("child", 11186, 361576),
     ):
         require(growths[side][0] == growths[side][1],
                 f"emit-lifetime: {side} one/two-cycle growth differs")
@@ -8431,7 +8433,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-nofree-cw")
-    require(totals["live"] == 12881 and totals["live_requested_bytes"] == 388728,
+    require(totals["live"] == 11188 and totals["live_requested_bytes"] == 361640,
             f"cle-fault-nofree-cw: mutant counts {totals}")
     fault("cle-fault-nofree-cw")
 
@@ -8461,7 +8463,7 @@ def suite_emit_lifetime() -> None:
     _, totals = cl_interposed_run([
         str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
     ], "cle-fault-realloc-withbuf")
-    require(totals["live"] == 12880 + 6025 and totals["live_requested_bytes"] == 388696 + 192800,
+    require(totals["live"] == 11187 + 6025 and totals["live_requested_bytes"] == 361608 + 192800,
             f"cle-fault-realloc-withbuf: mutant counts {totals}")
     fault("cle-fault-realloc-withbuf")
 
@@ -8519,13 +8521,13 @@ def suite_emit_lifetime() -> None:
         "(defn cwFreshV ((cw i64)) i64\n"
         "  (let n (cwNv cw)\n"
         "    (let _ (storeI64 (iadd n 1) cw)\n"
-        "      (tuple cw n))))"
+        "      n)))"
     )
     freshv_new = (
         "(defn cwFreshV ((cw i64)) i64\n"
         "  (let n (cwNv cw)\n"
         "    (let _ (storeI64 (iadd n 2) cw)\n"
-        "      (tuple cw n))))"
+        "      n)))"
     )
     mutant = fault_compiler_edits([
         ("lib/cmp/emit.talma", freshv_old, freshv_new),
@@ -8541,6 +8543,349 @@ def suite_emit_lifetime() -> None:
     require(wrong_clif.read_bytes() != child_clif.read_bytes(),
             "cle-fault-wrong-clif: mutant CLIF did not differ")
     fault("cle-fault-wrong-clif")
+
+
+_cepl_parent_state = None
+
+
+def cepl_parent_state() -> dict:
+    global _cepl_parent_state
+    if _cepl_parent_state is not None:
+        return _cepl_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "emit-pair-lifetime: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    matches = [i for i, row in enumerate(rows) if row[0] == "compiler-lifetime-emit-pairs"]
+    require(len(matches) == 1, "emit-pair-lifetime: ledger has no unique compiler-lifetime-emit-pairs row")
+    index = matches[0]
+    require(index >= 1, "emit-pair-lifetime: ledger row has no parent tier row")
+    parent_row = rows[index - 1]
+    require(parent_row[0] == "compiler-lifetime-emit",
+            f"emit-pair-lifetime: ledger parent is {parent_row[0]}, expected compiler-lifetime-emit")
+    parent_name = parent_row[0]
+    resolved = run_command(["git", "rev-parse", "--verify", f"tier/{parent_name}^{{commit}}"], cwd=ROOT)
+    require_ok(resolved, "emit-pair-lifetime resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    parent_size = int(parent_row[2])
+    parent_sha = parent_row[3]
+    destination = SCRATCH / "cepl-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads tests/fixtures/current | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "emit-pair-lifetime materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "emit-pair-lifetime: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == parent_size, "emit-pair-lifetime: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_sha, "emit-pair-lifetime: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "cepl-parent-compiler.o"
+    parent_compiler = SCRATCH / "cepl-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "emit-pair-lifetime assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "emit-pair-lifetime link parent compiler")
+    _cepl_parent_state = {
+        "name": parent_name,
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "compiler": parent_compiler,
+        "seed": parent_frozen,
+        "driver": destination / "tests" / "fixtures" / "current" / "multi_compile_driver.talma",
+    }
+    return _cepl_parent_state
+
+
+def suite_emit_pair_lifetime() -> None:
+    parent_state = cepl_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive emitter fixture covering writer/accumulator pair paths:
+    # closures/captures, indirect calls, switch, self-tail loop, tuples,
+    # branches/select, data directives, and externs.
+    expected_out = b"emit pair ok\n"
+    parent_clif, _ = compile_source(
+        fixture("emit-lifetime/emit_pair_positive.talma"), "cepl-pos-parent",
+        compiler=parent_compiler, lib=parent_lib, link=False,
+    )
+    child_clif, child_bin = compile_fixture(
+        "emit-lifetime/emit_pair_positive.talma", "cepl-pos-child",
+    )
+    assert child_bin is not None
+    require(parent_clif.read_bytes() == child_clif.read_bytes(),
+            "emit-pair-lifetime: parent/child positive fixture CLIF differ")
+    run = run_command([str(child_bin)])
+    require(run.returncode == 0 and run.stdout == expected_out,
+            f"emit-pair-lifetime: positive fixture output mismatch rc={run.returncode} out={run.stdout!r}")
+    positive("cepl-emitter-positive")
+
+    # Error diagnostic parity.
+    parent_err = compile_proc("emit-lifetime/emit_error.talma",
+                              compiler=parent_compiler, lib=parent_lib)
+    child_err = compile_proc("emit-lifetime/emit_error.talma")
+    require(parent_err.returncode == 1 and child_err.returncode == 1,
+            f"emit-pair-lifetime: error fixture rc parent={parent_err.returncode} child={child_err.returncode}")
+    require(parent_err.stderr == child_err.stderr,
+            "emit-pair-lifetime: parent/child error diagnostic differs")
+    require(b":4:12:" in child_err.stderr and b"bare `-`" in child_err.stderr,
+            f"emit-pair-lifetime: error diagnostic missing position/text: {child_err.stderr[:120]!r}")
+    require(not parent_err.stdout and not child_err.stdout,
+            "emit-pair-lifetime: error fixture emitted CLIF")
+    positive("cepl-emitter-error-parity")
+
+    # Fixed-probe interposer arm: parent 12,880 / 388,696, child 11,187 /
+    # 361,608 (pair subset reduction 1,693 / 27,088), output hash equal.
+    parent_probe, parent_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cepl-probe-parent")
+    child_probe, child_totals = cl_probe_run(COMPILER, "cepl-probe-child")
+    require(parent_probe.stdout == child_probe.stdout,
+            "emit-pair-lifetime: parent/child fixed-probe output differs")
+    require(digest(child_probe.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            f"emit-pair-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
+    require(parent_totals["live"] == 12880 and parent_totals["live_requested_bytes"] == 388696,
+            f"emit-pair-lifetime: parent fixed-probe baseline changed: {parent_totals}")
+    require(child_totals["live"] == 11187 and child_totals["live_requested_bytes"] == 361608,
+            f"emit-pair-lifetime: child fixed-probe counts changed: {child_totals}")
+    require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
+            f"emit-pair-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
+    require(child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
+            f"emit-pair-lifetime: child fixed-probe invalid/double free: {child_totals}")
+    require(child_totals["live"] < parent_totals["live"]
+            and child_totals["live_requested_bytes"] < parent_totals["live_requested_bytes"],
+            "emit-pair-lifetime: child fixed-probe heap did not drop below parent")
+    require(parent_totals["live"] - child_totals["live"] == 1693
+            and parent_totals["live_requested_bytes"] - child_totals["live_requested_bytes"] == 27088,
+            "emit-pair-lifetime: fixed-probe pair reduction changed")
+    positive("cepl-fixed-probe-interposer")
+
+    # Positive multi-compile arm: parent driver from parent-tag driver source
+    # with parent compiler/lib; child driver from current driver source with
+    # child compiler/lib; one-versus-two-cycle output parity and growth.
+    require(digest(parent_state["driver"].read_bytes()) ==
+            "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
+            "emit-pair-lifetime: parent driver source hash changed")
+    require(digest(fixture("current/multi_compile_driver.talma").read_bytes()) ==
+            "6501b2949f517676f47d859410bf59ee7b2521f2c6c5a2398230a7610f6f2046",
+            "emit-pair-lifetime: child driver source hash changed")
+    parent_driver_clif, parent_driver = cle_build_driver(
+        parent_state["driver"], parent_compiler, parent_lib, "cepl-parent",
+    )
+    child_driver_clif, child_driver = cle_build_driver(
+        fixture("current/multi_compile_driver.talma"), COMPILER, ROOT / "current" / "lib", "cepl-child",
+    )
+    direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "cepl-mc-direct", link=False)
+    direct_bytes = direct_clif.read_bytes()
+    growths: dict[str, list[tuple[int, int]]] = {"parent": [], "child": []}
+    for max_cycle in (1, 2):
+        growths["parent"].append(
+            cle_run_driver_cycles(parent_driver, max_cycle, "cepl-parent", direct_bytes)
+        )
+        growths["child"].append(
+            cle_run_driver_cycles(child_driver, max_cycle, "cepl-child", direct_bytes)
+        )
+    for side, expected_blocks, expected_bytes in (
+        ("parent", 12879, 388664),
+        ("child", 11186, 361576),
+    ):
+        require(growths[side][0] == growths[side][1],
+                f"emit-pair-lifetime: {side} one/two-cycle growth differs")
+        require(growths[side][0] == (expected_blocks, expected_bytes),
+                f"emit-pair-lifetime: {side} per-cycle growth {growths[side][0]}")
+    require(growths["child"][0][0] < growths["parent"][0][0]
+            and growths["child"][0][1] < growths["parent"][0][1],
+            "emit-pair-lifetime: per-cycle growth not below parent")
+    positive("cepl-multi-compile")
+
+    # Valgrind invalid-access arms with --leak-check=no (zero errors).
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, "emit-pair-lifetime: valgrind is required")
+    probe_log = SCRATCH / "cepl-vg-probe.log"
+    probe_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={probe_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(probe_vg.returncode == 0, f"emit-pair-lifetime valgrind probe: rc={probe_vg.returncode}")
+    probe_log_text = probe_log.read_bytes() if probe_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in probe_log_text and b"Invalid " not in probe_log_text,
+            "emit-pair-lifetime valgrind probe: errors reported")
+    positive("cepl-valgrind-probe")
+
+    vg_dir = SCRATCH / "cepl-vg-cycles"
+    if vg_dir.exists():
+        shutil.rmtree(vg_dir)
+    vg_dir.mkdir()
+    driver_log = SCRATCH / "cepl-vg-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(vg_dir)
+    driver_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(driver_vg.returncode == 0, f"emit-pair-lifetime valgrind driver: rc={driver_vg.returncode}")
+    driver_log_text = driver_log.read_bytes() if driver_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in driver_log_text and b"Invalid " not in driver_log_text,
+            "emit-pair-lifetime valgrind driver: invalid access reported")
+    require(len(list(vg_dir.glob("cycle_*.clif"))) == 3,
+            "emit-pair-lifetime valgrind driver: cycle outputs missing")
+    positive("cepl-valgrind-driver2")
+
+    # Fire-on-fault: reintroduce a dead 16-byte pair per cwFreshV call without
+    # freeing it; fixed-probe live rises by the cwFreshV pair bucket
+    # (422 blocks / 6,752 bytes).
+    fresh_old = (
+        "(defn cwFreshV ((cw i64)) i64\n"
+        "  (let n (cwNv cw)\n"
+        "    (let _ (storeI64 (iadd n 1) cw)\n"
+        "      n)))"
+    )
+    fresh_leak = (
+        "(defn cwFreshV ((cw i64)) i64\n"
+        "  (let n (cwNv cw)\n"
+        "    (let _ (storeI64 (iadd n 1) cw)\n"
+        "      (let dead (tuple cw n)\n"
+        "        (let _ (storeI64 cw dead)\n"
+        "          n)))))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", fresh_old, fresh_leak),
+    ], "cepl-fault-nofree-cwFreshV")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cepl-fault-nofree-cwFreshV")
+    require(totals["live"] == 11187 + 422 and totals["live_requested_bytes"] == 361608 + 6752,
+            f"cepl-fault-nofree-cwFreshV: mutant counts {totals}")
+    fault("cepl-fault-nofree-cwFreshV")
+
+    # Fire-on-fault: reintroduce a dead pair on each collectRefs leaf return
+    # without freeing it; fixed-probe live rises by the collectRefs pair
+    # bucket (248 blocks / 3,968 bytes).
+    collect_edits = [
+        ("lib/cmp/emit.talma",
+         "    ((TLitInt _)        0)\n    ((TVar _ _)         0)",
+         "    ((TLitInt _)        (let dead (tuple fns data) (let _ (storeI64 fns dead) 0)))\n"
+         "    ((TVar _ _)         (let dead (tuple fns data) (let _ (storeI64 fns dead) 0)))"),
+        ("lib/cmp/emit.talma",
+         "    ((TAddrOf np nl)\n      (let _ (namerefAdd data np nl) 0))",
+         "    ((TAddrOf np nl)\n      (let _ (namerefAdd data np nl)\n"
+         "        (let dead (tuple fns data) (let _ (storeI64 fns dead) 0))))"),
+        ("lib/cmp/emit.talma",
+         "      (let _ (namerefAdd fns np nl)\n"
+         "        (let _ (namerefAdd fns (addrOf clMallocName) 6)\n"
+         "          0)))\n"
+         "    ((TCallIndirect callee args n)",
+         "      (let _ (namerefAdd fns np nl)\n"
+         "        (let _ (namerefAdd fns (addrOf clMallocName) 6)\n"
+         "          (let dead (tuple fns data) (let _ (storeI64 fns dead) 0)))))\n"
+         "    ((TCallIndirect callee args n)"),
+        ("lib/cmp/emit.talma",
+         "      (let _ (namerefAdd fns np nl)\n"
+         "        (let _ (namerefAdd fns (addrOf clMallocName) 6)\n"
+         "          0)))\n"
+         "    (_                  0)))",
+         "      (let _ (namerefAdd fns np nl)\n"
+         "        (let _ (namerefAdd fns (addrOf clMallocName) 6)\n"
+         "          (let dead (tuple fns data) (let _ (storeI64 fns dead) 0)))))\n"
+         "    (_                  (let dead (tuple fns data) (let _ (storeI64 fns dead) 0)))))"),
+    ]
+    mutant = fault_compiler_edits(collect_edits, "cepl-fault-nofree-collectRefs")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cepl-fault-nofree-collectRefs")
+    require(totals["live"] == 11187 + 248 and totals["live_requested_bytes"] == 361608 + 3968,
+            f"cepl-fault-nofree-collectRefs: mutant counts {totals}")
+    fault("cepl-fault-nofree-collectRefs")
+
+    # Fire-on-fault: no new owned release site was added this tier; preserve
+    # the existing cwRelease double-free and cwWithBuf freed-before-write arms
+    # against the current child compiler.
+    release_old = (
+        "(defn cwRelease ((cw i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    0))"
+    )
+    release_double = (
+        "(defn cwRelease ((cw i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    (let _ (free cw)\n"
+        "      0)))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", release_old, release_double),
+    ], "cepl-fault-double-free")
+    double_log = SCRATCH / "cepl-vg-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "cepl-fault-double-free: Valgrind did not reject the mutant with invalid free")
+    fault("cepl-fault-double-free")
+
+    withbuf_old = (
+        "(defn cwWithBuf ((cw i64) (b i64)) i64\n"
+        "  (let _ (storeI64 b (iadd cw 24))\n"
+        "    cw))"
+    )
+    withbuf_stale = (
+        "(defn cwWithBuf ((cw i64) (b i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    (let _ (storeI64 b (iadd cw 24))\n"
+        "      cw)))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", withbuf_old, withbuf_stale),
+    ], "cepl-fault-stale")
+    stale_log = SCRATCH / "cepl-vg-stale.log"
+    stale_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={stale_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    stale_text = stale_log.read_bytes() if stale_log.is_file() else b""
+    require(stale_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", stale_text) is not None,
+            "cepl-fault-stale: Valgrind did not reject the mutant with invalid access")
+    fault("cepl-fault-stale")
+
+    # Fire-on-fault: wrong value-id counter stride emits wrong CLIF while the
+    # mutant compiler still compiles, assembles, links, and runs the fixture.
+    stride_new = (
+        "(defn cwFreshV ((cw i64)) i64\n"
+        "  (let n (cwNv cw)\n"
+        "    (let _ (storeI64 (iadd n 2) cw)\n"
+        "      n)))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", fresh_old, stride_new),
+    ], "cepl-fault-wrong-clif")
+    wrong_clif, wrong_bin = compile_fixture(
+        "emit-lifetime/emit_pair_positive.talma", "cepl-fault-wrong-run",
+        compiler=mutant,
+    )
+    assert wrong_bin is not None
+    wrong_proc = run_command([str(wrong_bin)])
+    require(wrong_proc.returncode == 0 and wrong_proc.stdout == expected_out,
+            "cepl-fault-wrong-clif: mutant fixture did not assemble/run")
+    require(wrong_clif.read_bytes() != child_clif.read_bytes(),
+            "cepl-fault-wrong-clif: mutant CLIF did not differ")
+    fault("cepl-fault-wrong-clif")
 
 
 SUITES = (
@@ -8565,6 +8910,7 @@ SUITES = (
     ("waist-bulk-specialize", suite_waist_bulk_specialize),
     ("compiler-lifetime", suite_compiler_lifetime),
     ("emit-lifetime", suite_emit_lifetime),
+    ("emit-pair-lifetime", suite_emit_pair_lifetime),
 )
 
 
