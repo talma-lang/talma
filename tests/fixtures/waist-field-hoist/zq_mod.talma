@@ -1,0 +1,9 @@
+(export ZqBox zqGet)
+(extern "exit" ((code i32)) noreturn)
+
+(data ZqBox (MkZqBox (len i64) (data ptr)))
+
+(defn zqGet ((h ZqBox) (i i64)) i64
+  (if (ior (icmpLt i 0) (icmpGe i (mkZqBoxLen h)))
+      (exit 136)
+      (loadI64 (iadd (mkZqBoxData h) (imul i 8)))))
