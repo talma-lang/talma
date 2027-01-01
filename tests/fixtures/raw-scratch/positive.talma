@@ -1,0 +1,82 @@
+; raw-scratch-lifetime positive fixture: literal lowering with distinct
+; strings, match arms plus default, switch cases plus default, mixed-type
+; calls, tuples, address-of, a lambda, a direct call to an eligible leaf
+; helper, and a self tail call. Expected stdout is "raw-scratch ok\n", exit 0.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(bytes msg "raw-scratch ok\n")
+(data Pair (MkPair (a i64) (b i64)))
+(data Choice (One (v i64)) (Two (v i64)) (Three (v i64)))
+
+; Eligible leaf helper for inlineLeafCalls.
+(defn leafAdd ((x i64) (y i64)) i64
+  (iadd x y))
+
+; Self tail call.
+(defn sumLoop ((n i64) (acc i64)) i64
+  (if (icmpEq n 0)
+      acc
+      (sumLoop (isub n 1) (iadd acc n))))
+
+; Switch with two case ranges and a default.
+(defn classify ((c i64)) i64
+  (switch c
+    ((1 10) (2 20))
+    30))
+
+; Match with two variants and a default last.
+(defn choiceVal ((c Choice)) i64
+  (match c
+    ((One v) (iadd v 1))
+    ((Two v) (isub v 1))
+    (_ 30)))
+
+; Mixed heap, string, and scalar arguments.
+(defn mix ((s String) (p Pair) (n i64)) i64
+  (match p
+    ((MkPair a b) (iadd a (iadd b (iadd n (stringLen s)))))
+    (_ 0)))
+
+(defn apply1 ((f (FnType (i64) i64)) (x i64)) i64
+  (f x))
+
+; Nested lambda body with an enclosing capture.
+(defn nestedLambda ((x i64)) i64
+  (let f (fn ((a i64)) i64
+           (let g (fn ((b i64)) i64 (iadd a b))
+             (g 2)))
+    (f x)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let s1 "alpha"
+    (let s2 "beta"
+      (let p (malloc 16)
+        (let _ (storeI64 3 p)
+          (let t (tuple 9 4)
+            (let q (mkPair (loadI64 p) (getField t 1))
+              (let _ (free p)
+                (let h (fn ((v i64)) i64 (iadd v (leafAdd 4 5)))
+                  (let r1 (apply1 h 6)
+                    (let r2 (sumLoop 5 0)
+                      (let r3 (mix s1 q 5)
+                        (let r4 (mix s2 (mkPair 1 2) 3)
+                          (let r5 (nestedLambda 7)
+                            (let r6 (classify 2)
+                              (let r7 (classify 9)
+                                (let r8 (choiceVal (one 10))
+                                  (let r9 (choiceVal (two 12))
+                                    (let r10 (choiceVal (three 5))
+                                      (let ok (iand (icmpEq r1 15)
+                                                (iand (icmpEq r2 15)
+                                                  (iand (icmpEq r3 17)
+                                                    (iand (icmpEq r4 10)
+                                                      (iand (icmpEq r5 9)
+                                                        (iand (icmpEq r6 20)
+                                                          (iand (icmpEq r7 30)
+                                                            (iand (icmpEq r8 11)
+                                                              (iand (icmpEq r9 11)
+                                                                    (icmpEq r10 30))))))))))
+                                        (let _ (write 1 (addrOf msg) 15)
+                                          (if ok (exit 0) (exit 2)))))))))))))))))))))))

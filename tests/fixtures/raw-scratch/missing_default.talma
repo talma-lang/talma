@@ -1,0 +1,10 @@
+; raw-scratch-lifetime error fixture: match without a default arm.
+(extern "exit" ((code i32)) noreturn)
+(data Choice (One (v i64)) (Two (v i64)))
+(defn pick ((c Choice)) i64
+  (match c
+    ((One v) v)
+    ((Two v) v)))
+(defn main () i32
+  (let r (pick (one 1))
+    (exit 0)))

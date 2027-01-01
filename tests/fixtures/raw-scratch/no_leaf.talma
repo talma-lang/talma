@@ -1,0 +1,9 @@
+; raw-scratch-lifetime no-user-leaf fixture: no eligible user leaf defn call.
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes msg "no leaf ok\n")
+(defn main ((argc i32) (argv ptr)) i32
+  (if (icmpEq argc 1)
+      (let _ (write 1 (addrOf msg) 11)
+        (exit 0))
+      (exit 1)))

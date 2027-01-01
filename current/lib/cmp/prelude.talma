@@ -6,6 +6,8 @@
 (use "cmp/lexer")
 (use "cmp/parser")
 (export formsUseFmt formsUseS3 formsUseString formsUseView injectFmtPrelude injectRcPrelude injectStrPrelude injectUtf8Prelude injectViewPrelude lowerStringLits mergePreludeForms)
+(extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                     ptr)
 
 
 
@@ -28,15 +30,15 @@
 ; independent). Prelude forms carry no (data ...), so appendDropWalkers
 ; synthesizes no walker for them.
 
-; Extract an extern form's name slice as (ptr,len), or (0,0) if not an
-; extern. Used for name-only dedup.
+; Extract an extern form's SString name handle, or 0 if not an extern or
+; the name item is not an SString. Used for name-only dedup.
 (defn externName ((form i64)) i64
   (if (icmpEq (isFormNamed form (addrOf kwExtern)) 0)
-      (tuple 0 0)
+      0
       (let nameE (formItem form 1)
         (if (icmpNe (sTag nameE) (tagSString))
-            (tuple 0 0)
-            (tuple (sStringPtr nameE) (sStringLen nameE))))))
+            0
+            nameE))))
 
 
 ; True iff `forms` already contains an (extern "name" ...) with this name.
@@ -47,9 +49,11 @@
 (defn externDeclaredGo ((forms i64) (np i64) (nl i64) (i i64) (n i64)) i64
   (if (icmpEq i n)
       0
-      (let (enp enl) (externName (listGet forms i))
-        (if (iand (icmpNe enp 0) (sliceEq np nl enp enl))
-            1
+      (let nameE (externName (listGet forms i))
+        (if (icmpNe nameE 0)
+            (if (sliceEq np nl (sStringPtr nameE) (sStringLen nameE))
+                1
+                (externDeclaredGo forms np nl (iadd i 1) n))
             (externDeclaredGo forms np nl (iadd i 1) n)))))
 
 
@@ -147,10 +151,12 @@
   (if (icmpEq i n)
       forms
       (let f (listGet pre i)
-        (let (enp enl) (externName f)
+        (let nameE (externName f)
           ; extern already declared by the program → skip; else keep.
-          (if (iand (icmpNe enp 0) (externDeclared forms enp enl))
-              (mergePreludeForms pre (iadd i 1) n forms)
+          (if (icmpNe nameE 0)
+              (if (externDeclared forms (sStringPtr nameE) (sStringLen nameE))
+                  (mergePreludeForms pre (iadd i 1) n forms)
+                  (mergePreludeForms pre (iadd i 1) n (listPush forms f)))
               (mergePreludeForms pre (iadd i 1) n (listPush forms f)))))))
 
 
@@ -249,26 +255,32 @@
             (collectDataNames forms (iadd i 1) n acc)))))
 
 
-; Literal lowering state is a raw 4-tuple: (out-forms flag counter data-tbl).
-(defn lslOut ((st i64)) i64 (getField st 0))
+; Literal lowering state is one single-owner 32-byte cell: out-forms at
+; +0, flag at +8, counter at +16, data-tbl at +24.
+(defn lslOut ((st i64)) i64 (loadI64 st))
 
-(defn lslFlag ((st i64)) i64 (getField st 1))
+(defn lslFlag ((st i64)) i64 (loadI64 (iadd st 8)))
 
-(defn lslCnt ((st i64)) i64 (getField st 2))
+(defn lslCnt ((st i64)) i64 (loadI64 (iadd st 16)))
 
-(defn lslTbl ((st i64)) i64 (getField st 3))
+(defn lslTbl ((st i64)) i64 (loadI64 (iadd st 24)))
 
 
-; Choose a fresh __strlitN name (returns np, nl, next-counter as a raw 3-tuple).
-(defn lslFreshName ((tbl i64) (k i64)) i64
-  (let b0 (bufNew 32)
-    (let b1 (bufPushCstr b0 (addrOf strlitPrefix))
-      (let b2 (bufPushDec b1 k)
-        (let np (bufData b2)
-          (let nl (bufLen b2)
-            (if (icmpEq (dataKnown tbl np nl) 0)
-                (tuple np nl (iadd k 1))
-                (lslFreshName tbl (iadd k 1)))))))))
+; Choose a fresh __strlitN name and return its buffer handle. On success
+; stores the next counter into the state cell.
+(defn lslFreshName ((st i64)) i64
+  (let tbl (lslTbl st)
+    (let k (lslCnt st)
+      (let b0 (bufNew 32)
+        (let b1 (bufPushCstr b0 (addrOf strlitPrefix))
+          (let b2 (bufPushDec b1 k)
+            (let np (bufData b2)
+              (let nl (bufLen b2)
+                (if (icmpEq (dataKnown tbl np nl) 0)
+                    (let _ (storeI64 (iadd k 1) (iadd st 16))
+                      b2)
+                    (let _ (storeI64 (iadd k 1) (iadd st 16))
+                      (lslFreshName st)))))))))))
 
 
 (defn makeAddrOfLitForm ((line i64) (col i64) (np i64) (nl i64)) i64
@@ -312,17 +324,18 @@
           (let _ (if (icmpEq (utf8Valid p len) 0)
                      (lexDie line col (addrOf errIllFormedLit))
                      0)
-            (let fresh (lslFreshName (lslTbl st) (lslCnt st))
-              (let nameP (getField fresh 0)
-                (let nameL (getField fresh 1)
-                  (let nextK (getField fresh 2)
-                    (let addrF (makeAddrOfLitForm line col nameP nameL)
-                      (let callF (makeStrCopyLitForm line col addrF len)
-                        (let dataF (makeBytesForm line col nameP nameL node)
-                          (let out1 (listPush (lslOut st) dataF)
-                            (let tbl1 (listPush (lslTbl st)
-                                         (dataEntry nameP nameL 0 0 0))
-                              (tuple callF (tuple out1 1 nextK tbl1)))))))))))))))))
+            (let fresh (lslFreshName st)
+              (let nameP (bufData fresh)
+                (let nameL (bufLen fresh)
+                  (let addrF (makeAddrOfLitForm line col nameP nameL)
+                    (let callF (makeStrCopyLitForm line col addrF len)
+                      (let dataF (makeBytesForm line col nameP nameL node)
+                        (let _ (storeI64 (listPush (lslOut st) dataF) st)
+                          (let _ (storeI64 (listPush (lslTbl st)
+                                             (dataEntry nameP nameL 0 0 0))
+                                           (iadd st 24))
+                            (let _ (storeI64 1 (iadd st 8))
+                              callF)))))))))))))))
 
 
 (defn lowerExpr ((node Surface) (st i64)) i64
@@ -331,39 +344,44 @@
         (lowerStrNode node st)
         (if (icmpEq tg (tagSList))
             (lowerExprList node st 0 (sListCount node) (listNew 4))
-            (tuple node st)))))
+            node))))
 
 
 (defn lowerExprList ((node Surface) (st i64) (i i64) (n i64) (acc i64)) i64
   (if (icmpEq i n)
-      (tuple (makeSList (sLine node) (sCol node) acc) st)
-      (let (newItem newSt) (lowerExpr (formItem node i) st)
-        (lowerExprList node newSt (iadd i 1) n (listPush acc newItem)))))
+      (makeSList (sLine node) (sCol node) acc)
+      (let newItem (lowerExpr (formItem node i) st)
+        (lowerExprList node st (iadd i 1) n (listPush acc newItem)))))
 
 
 (defn lowerStringLitsGo ((forms i64) (i i64) (n i64) (st i64)) i64
   (if (icmpEq i n)
-      (tuple (lslOut st) (lslFlag st))
+      0
       (let f (listGet forms i)
         (if (isFormNamed f (addrOf kwDefn))
             (if (icmpGe (sListCount f) 5)
-                (let (newBody newSt) (lowerExpr (formItem f 4) st)
+                (let newBody (lowerExpr (formItem f 4) st)
                   (let newF (replaceFormItem f 4 newBody)
-                    (lowerStringLitsGo forms (iadd i 1) n
-                      (tuple (listPush (lslOut newSt) newF)
-                             (lslFlag newSt) (lslCnt newSt) (lslTbl newSt)))))
-                (lowerStringLitsGo forms (iadd i 1) n
-                  (tuple (listPush (lslOut st) f) (lslFlag st)
-                         (lslCnt st) (lslTbl st))))
-            (lowerStringLitsGo forms (iadd i 1) n
-              (tuple (listPush (lslOut st) f) (lslFlag st)
-                     (lslCnt st) (lslTbl st)))))))
+                    (let _ (storeI64 (listPush (lslOut st) newF) st)
+                      (lowerStringLitsGo forms (iadd i 1) n st))))
+                (let _ (storeI64 (listPush (lslOut st) f) st)
+                  (lowerStringLitsGo forms (iadd i 1) n st)))
+            (let _ (storeI64 (listPush (lslOut st) f) st)
+              (lowerStringLitsGo forms (iadd i 1) n st))))))
 
 
 (defn lowerStringLits ((forms i64)) i64
   (let tbl0 (collectDataNames forms 0 (listLen forms) (listNew 16))
-    (let st0 (tuple (listNew 16) 0 0 tbl0)
-      (lowerStringLitsGo forms 0 (listLen forms) st0))))
+    (let st (malloc 32)
+      (let _ (storeI64 (listNew 16) st)
+        (let _ (storeI64 0 (iadd st 8))
+          (let _ (storeI64 0 (iadd st 16))
+            (let _ (storeI64 tbl0 (iadd st 24))
+              (let _ (lowerStringLitsGo forms 0 (listLen forms) st)
+                (let out (lslOut st)
+                  (let flag (lslFlag st)
+                    (let _ (free st)
+                      (tuple out flag))))))))))))
 
 
 ; Scan expanded forms for an SIdent naming String or a string builtin.

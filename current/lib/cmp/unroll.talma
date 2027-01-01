@@ -2,6 +2,7 @@
 (use "cmp/types")
 (export inlineLeafCalls unrollDefns)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                     ptr)
 
 ; T-K11 whitelisted pure builtin names for the post-RC leaf-call inliner.
 (bytes inlBiIadd   "iadd\0")
@@ -295,10 +296,13 @@
     (let fns (programFns prog)
       (let tbl (leafTableBuild defns fns 0 (listLen defns))
         (if (icmpEq (loadI64 (iadd tbl 8)) 0)
-            prog
+            (let _ (free tbl)
+              prog)
             (let data (programData prog)
-              (program fns data
-                (inlineDefns defns 0 (listLen defns) tbl fns data (listNew 16)))))))))
+              (let result (program fns data
+                (inlineDefns defns 0 (listLen defns) tbl fns data (listNew 16)))
+                (let _ (free tbl)
+                  result))))))))
 
 
 ; --- Eligibility -----------------------------------------------------------------

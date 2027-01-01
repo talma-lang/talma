@@ -6,6 +6,7 @@
 (use "cmp/data")
 (export elaborate)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                     ptr)
 
 
 
@@ -249,9 +250,8 @@
                                         0))))))))))
 
 
-; Walk the top-level form, dispatch on the head keyword. Returns updated
-; (fn-tbl, data-tbl) as a 2-tuple. T9: vt threaded for the parseType
-; surface extension.
+; Walk the top-level form, dispatch on the head keyword, mutating the
+; fn-table and data-table handles in place. Returns 0.
 (defn collectHeader ((form Surface) (fnTbl i64) (dataTbl i64) (vt i64)) i64
   (if (icmpNe (sTag form) (tagSList))
       (lexDie (sLine form) (sCol form) (addrOf errEmptyForm))
@@ -264,13 +264,13 @@
   (if (icmpNe (sTag (formItem form 0)) (tagSIdent))
       (lexDie (sLine (formItem form 0)) (sCol (formItem form 0)) (addrOf errBadKeyword))
       (if (sidentEqCstr (formItem form 0) (addrOf kwExtern))
-          (tuple (collectExtern form fnTbl vt) dataTbl)
+          (let _ (collectExtern form fnTbl vt) 0)
           (if (sidentEqCstr (formItem form 0) (addrOf kwExternD))
-              (tuple fnTbl (collectExternData form dataTbl vt))
+              (let _ (collectExternData form dataTbl vt) 0)
               (if (sidentEqCstr (formItem form 0) (addrOf kwBytes))
-                  (tuple fnTbl (collectData form dataTbl))
+                  (let _ (collectData form dataTbl) 0)
                   (if (sidentEqCstr (formItem form 0) (addrOf kwDefn))
-                      (tuple (collectDefnSig form fnTbl vt) dataTbl)
+                      (let _ (collectDefnSig form fnTbl vt) 0)
                       (lexDie (sLine (formItem form 0)) (sCol (formItem form 0))
                                (addrOf errUnknownForm))))))))
 
@@ -355,8 +355,7 @@
     (let b1 (bufPushCstr b0 (addrOf gensymPrefix))
       (let b2 (bufPushDec b1 line)
         (let b3 (bufPush b2 45)              ; '-'
-          (let b4 (bufPushDec b3 col)
-            (tuple (bufData b4) (bufLen b4))))))))
+          (bufPushDec b3 col))))))
 
 
 ; T12: mint a lambda-lifted name "__lambda-<line>-<col>" as
@@ -371,8 +370,7 @@
     (let b1 (bufPushCstr b0 (addrOf lambdaPrefix))
       (let b2 (bufPushDec b1 line)
         (let b3 (bufPush b2 45)              ; '-'
-          (let b4 (bufPushDec b3 col)
-            (tuple (bufData b4) (bufLen b4))))))))
+          (bufPushDec b3 col))))))
 
 
 ; T12 PROPOSAL §1, §3, §5: elaborate `(fn (params) ret-type body)`
@@ -415,13 +413,15 @@
           ; params) which discarded sc.
           (let bodySc (scopeFromParamsGo params 0 (listLen params) sc)
             (let body (elabExpr (formItem s 3) bodySc fns data vt (ccTail) 1)
-              (let (lnp lnl) (lambdaName (sLine s) (sCol s))
-                ; T13: captures field initialized to an empty list;
-                ; captureRewriteDefns populates it before liftLambdas.
-                ; T14a: selfNp/selfNl = 0/0 for the simple-lambda
-                ; case (no self-name binding).
-                (tLambda lnp lnl (sLine s) (sCol s) params ret body
-                          (listNew 4) 0 0))))))))
+              (let lnB (lambdaName (sLine s) (sCol s))
+                (let lnp (bufData lnB)
+                  (let lnl (bufLen lnB)
+                    ; T13: captures field initialized to an empty list;
+                    ; captureRewriteDefns populates it before liftLambdas.
+                    ; T14a: selfNp/selfNl = 0/0 for the simple-lambda
+                    ; case (no self-name binding).
+                    (tLambda lnp lnl (sLine s) (sCol s) params ret body
+                              (listNew 4) 0 0))))))))))
 
 
 ; T14a PROPOSAL §3 L1.a + §4: elaborate `(fn-rec name (params)
@@ -455,11 +455,13 @@
                     (let scWithParams (scopeFromParamsGo params 0 (listLen params) sc)
                       (let bodySc (scopeExtend scWithParams snp snl)
                         (let body (elabExpr (formItem s 4) bodySc fns data vt (ccTail) 1)
-                          (let (lnp lnl) (lambdaName (sLine s) (sCol s))
-                            ; captures empty here; selfNp/selfNl carry
-                            ; the source-level self-binding name.
-                            (tLambda lnp lnl (sLine s) (sCol s) params ret body
-                                      (listNew 4) snp snl)))))))))))))
+                          (let lnB (lambdaName (sLine s) (sCol s))
+                            (let lnp (bufData lnB)
+                              (let lnl (bufLen lnB)
+                                ; captures empty here; selfNp/selfNl carry
+                                ; the source-level self-binding name.
+                                (tLambda lnp lnl (sLine s) (sCol s) params ret body
+                                          (listNew 4) snp snl)))))))))))))))
 
 
 ; Desugar `(let (b0 b1 ... bN-1) value body)` into a TLet chain:
@@ -473,13 +475,15 @@
 (defn elabDestructureLet ((s Surface) (binders Surface) (n i64) (valTerm Term)
                             (sc i64) (fns i64) (data i64) (vt i64)
                             (curConv CallConv) (tail i64)) i64
-  (let (tnp tnl) (gensymName (sLine s) (sCol s))
-    (let sc1 (scopeExtend sc tnp tnl)
-      ; Validate every binder is an SIdent and add to scope.
-      (let sc2 (destructScopeExtend binders n 0 sc1)
-        (let body (elabExpr (formItem s 3) sc2 fns data vt curConv tail)
-          (tLet tnp tnl valTerm
-            (buildDestructBinds binders n 0 tnp tnl body)))))))
+  (let tnB (gensymName (sLine s) (sCol s))
+    (let tnp (bufData tnB)
+      (let tnl (bufLen tnB)
+        (let sc1 (scopeExtend sc tnp tnl)
+          ; Validate every binder is an SIdent and add to scope.
+          (let sc2 (destructScopeExtend binders n 0 sc1)
+            (let body (elabExpr (formItem s 3) sc2 fns data vt curConv tail)
+              (tLet tnp tnl valTerm
+                (buildDestructBinds binders n 0 tnp tnl body)))))))))
 
 
 ; Walk binders; check each is an SIdent; extend scope. Returns extended scope.
@@ -741,9 +745,9 @@
                                                       (caseCell (veTag entry) wrapped))))))))))))))))))))
 
 
-; Iterate the arm list. Validates: only the last arm may be default;
-; default arm is mandatory; all non-default arms share parent type.
-; Returns (cases-list, defaultBody).
+; Iterate the arm list, mutating `cases` in place. Returns the default body.
+; Validates: only the last arm may be default; default arm is mandatory; all
+; non-default arms share parent type.
 (defn elabMatchArms ((items i64) (n i64) (i i64) (sc i64) (fns i64) (data i64) (vt i64)
                        (curConv CallConv) (tail i64) (tnp i64) (tnl i64)
                        (expectedTnp i64) (expectedTnl i64) (cases i64)) i64
@@ -755,9 +759,8 @@
             ; Default arm: must be last.
             (if (icmpNe (iadd i 1) n)
                 (lexDie (sLine armForm) (sCol armForm) (addrOf errDefaultNotLast))
-                (let defBody (elabExpr (loadI64 (iadd (sListItems armForm) 8))
-                                        sc fns data vt curConv tail)
-                  (tuple cases defBody)))
+                (elabExpr (loadI64 (iadd (sListItems armForm) 8))
+                                        sc fns data vt curConv tail))
             ; Non-default arm: elaborate, record parent type from first arm.
             (let cell (elabMatchArm armForm sc fns data vt curConv tail
                                        tnp tnl expectedTnp expectedTnl)
@@ -770,9 +773,9 @@
                                                         (loadI64 (sListItems armForm))))))
                 (let newTnp (if (icmpEq expectedTnp 0) (veTnp entry) expectedTnp)
                   (let newTnl (if (icmpEq expectedTnp 0) (veTnl entry) expectedTnl)
-                    (elabMatchArms items n (iadd i 1) sc fns data vt
-                                     curConv tail tnp tnl newTnp newTnl
-                                     (listPush cases cell))))))))))
+                    (let _ (listPush cases cell)
+                      (elabMatchArms items n (iadd i 1) sc fns data vt
+                                     curConv tail tnp tnl newTnp newTnl cases))))))))))
 
 
 ; (match <scr> <arm>...) lowering. Required arity: at least 3 (match,
@@ -784,13 +787,16 @@
   (if (icmpLt (sListCount s) 3)
       (lexDie (sLine s) (sCol s) (addrOf errMatchArity))
       (let scrTerm (elabExpr (formItem s 1) sc fns data vt curConv 0)
-        (let (tnp tnl) (gensymName (sLine s) (sCol s))
+        (let tnB (gensymName (sLine s) (sCol s))
+          (let tnp (bufData tnB)
+            (let tnl (bufLen tnB)
           (let armsItems (iadd (sListItems s) 16)        ; skip 'match' + scrutinee
             (let nArms (isub (sListCount s) 2)
-              (let (casesList defBody) (elabMatchArms armsItems nArms 0
+              (let casesList (listNew 4)
+                (let defBody (elabMatchArms armsItems nArms 0
                                                          sc fns data vt curConv tail
                                                          tnp tnl 0 0
-                                                         (listNew 4))
+                                                         casesList)
                 ; R1: choose the tag expression. If the matched type carries an
                 ; immediate variant (B-i, via typeHasImmediateVariant on the first
                 ; case's parent type) the scrutinee may be (id<<1)|1 — use the
@@ -807,7 +813,7 @@
                 (tLet tnp tnl scrTerm
                   (tSwitch tagE
                             (listData casesList) (listLen casesList)
-                            defBody))))))))))
+                            defBody)))))))))))))
 
 
 ; R1: should this match's scrutinee be treated as possibly-immediate? Yes iff
@@ -1020,16 +1026,18 @@
 ; because parseType (the rebadged parseCoretype) now consults vt to
 ; recognize named-type annotations.
 (defn elaborate ((forms i64) (vt i64)) i64
-  (let (fns data) (elaboratePass1 forms 0 (listLen forms) (fnTableNew) (listNew 16) vt)
-    (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16))
-      (program fns data defns))))
+  (let fns (fnTableNew)
+    (let data (listNew 16)
+      (let _ (elaboratePass1 forms 0 (listLen forms) fns data vt)
+        (let defns (elaboratePass2 forms 0 (listLen forms) fns data vt (listNew 16))
+          (program fns data defns))))))
 
 
 (defn elaboratePass1 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64)) i64
   (if (icmpEq i n)
-      (tuple fns data)
-      (let (fns2 data2) (collectHeader (listGet forms i) fns data vt)
-        (elaboratePass1 forms (iadd i 1) n fns2 data2 vt))))
+      0
+      (let _ (collectHeader (listGet forms i) fns data vt)
+        (elaboratePass1 forms (iadd i 1) n fns data vt))))
 
 
 (defn elaboratePass2 ((forms i64) (i i64) (n i64) (fns i64) (data i64) (vt i64) (acc i64)) i64

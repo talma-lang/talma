@@ -1,0 +1,4 @@
+; raw-scratch-lifetime error fixture: extern name is not a string (externName
+; absent SString path returns 0, then collectExtern diagnoses the name).
+(extern foo ((size i64)) ptr)
+(defn main () i32 0)
