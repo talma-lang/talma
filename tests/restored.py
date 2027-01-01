@@ -7935,9 +7935,9 @@ def suite_compiler_lifetime() -> None:
             "compiler-lifetime: error fixture emitted CLIF")
     positive("cl-lex-parse-error-parity")
 
-    # Fixed-probe interposer arm: parent baseline and child counts match the
-    # recorded measurements and the child live heap drops by the candidate-1
-    # bucket (7,448 blocks / 240,248 bytes).
+    # Fixed-probe interposer arm: parent baseline and current child counts
+    # match the recorded measurements and the child live heap drops below
+    # the parent (candidate-1 plus cw thread tuple subset on the current child).
     parent_probe, parent_totals = cl_probe_run(parent_compiler, "probe-parent")
     child_probe, child_totals = cl_probe_run(COMPILER, "probe-child")
     require(parent_probe.stdout == child_probe.stdout,
@@ -7946,7 +7946,7 @@ def suite_compiler_lifetime() -> None:
             f"compiler-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
     require(parent_totals["live"] == 26888 and parent_totals["live_requested_bytes"] == 838864,
             f"compiler-lifetime: parent fixed-probe baseline changed: {parent_totals}")
-    require(child_totals["live"] == 19440 and child_totals["live_requested_bytes"] == 598616,
+    require(child_totals["live"] == 12880 and child_totals["live_requested_bytes"] == 388696,
             f"compiler-lifetime: child fixed-probe counts changed: {child_totals}")
     require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
             f"compiler-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
@@ -7999,7 +7999,7 @@ def suite_compiler_lifetime() -> None:
                     f"compiler-lifetime mc max={max_cycle}: cycle {cycle} invalid counters {row}")
         growth_blocks = cycles[1]["live"] - cycles[0]["live"]
         growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
-        require(growth_blocks == 19439 and growth_bytes == 598584,
+        require(growth_blocks == 12879 and growth_bytes == 388664,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth {(growth_blocks, growth_bytes)}")
         require(growth_blocks < 26887 and growth_bytes < 838832,
                 f"compiler-lifetime mc max={max_cycle}: per-cycle growth not below parent")
@@ -8058,7 +8058,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", tokenize_free_old, tokenize_nofree_new),
     ], "cl-fault-nofree-tokenize")
     _, totals = cl_probe_run(mutant, "fault-nofree-tokenize")
-    require(totals["live"] == 19442 and totals["live_requested_bytes"] == 598696,
+    require(totals["live"] == 12882 and totals["live_requested_bytes"] == 388776,
             f"cl-fault-nofree-tokenize: mutant counts {totals}")
     fault("cl-fault-nofree-tokenize")
 
@@ -8080,7 +8080,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/parser.talma", parse_free_old, parse_nofree_new),
     ], "cl-fault-nofree-parse")
     _, totals = cl_probe_run(mutant, "fault-nofree-parse")
-    require(totals["live"] == 19442 and totals["live_requested_bytes"] == 598632,
+    require(totals["live"] == 12882 and totals["live_requested_bytes"] == 388712,
             f"cl-fault-nofree-parse: mutant counts {totals}")
     fault("cl-fault-nofree-parse")
 
@@ -8114,7 +8114,7 @@ def suite_compiler_lifetime() -> None:
         ("lib/cmp/lexer.talma", advance_old, advance_realloc_new),
     ], "cl-fault-realloc-advance")
     _, totals = cl_probe_run(mutant, "fault-realloc-advance")
-    require(totals["live"] == 19440 + 5043 and totals["live_requested_bytes"] == 598616 + 201720,
+    require(totals["live"] == 12880 + 5043 and totals["live_requested_bytes"] == 388696 + 201720,
             f"cl-fault-realloc-advance: mutant counts {totals}")
     fault("cl-fault-realloc-advance")
 
@@ -8180,6 +8180,369 @@ def suite_compiler_lifetime() -> None:
     fault("cl-fault-wrong-value")
 
 
+_cle_parent_state = None
+
+
+def cle_parent_state() -> dict:
+    global _cle_parent_state
+    if _cle_parent_state is not None:
+        return _cle_parent_state
+    table = [
+        line for line in (ROOT / "TIERS.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    require(len(table) >= 3, "emit-lifetime: ledger table has no parent row")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in table[2:]]
+    matches = [i for i, row in enumerate(rows) if row[0] == "compiler-lifetime-emit"]
+    require(len(matches) == 1, "emit-lifetime: ledger has no unique compiler-lifetime-emit row")
+    index = matches[0]
+    require(index >= 1, "emit-lifetime: ledger row has no parent tier row")
+    parent_row = rows[index - 1]
+    require(parent_row[0] == "compiler-lifetime",
+            f"emit-lifetime: ledger parent is {parent_row[0]}, expected compiler-lifetime")
+    parent_name = parent_row[0]
+    resolved = run_command(["git", "rev-parse", "--verify", f"tier/{parent_name}^{{commit}}"], cwd=ROOT)
+    require_ok(resolved, "emit-lifetime resolve parent tag")
+    parent_commit = resolved.stdout.decode().strip()
+    parent_size = int(parent_row[2])
+    parent_sha = parent_row[3]
+    destination = SCRATCH / "cle-parent"
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    archive = run_command([
+        "bash", "-c",
+        'set -e; git archive "$1" current stdlib benchmarks/workloads tests/fixtures/current | tar -x -C "$2"',
+        "_", parent_commit, str(destination),
+    ], cwd=ROOT)
+    require_ok(archive, "emit-lifetime materialize parent")
+    parent_frozen = destination / "current" / "frozen.clif"
+    require(parent_frozen.is_file(), "emit-lifetime: parent seed is missing")
+    parent_bytes = parent_frozen.read_bytes()
+    require(len(parent_bytes) == parent_size, "emit-lifetime: parent seed size mismatch")
+    require(digest(parent_bytes) == parent_sha, "emit-lifetime: parent seed sha256 mismatch")
+    parent_obj = SCRATCH / "cle-parent-compiler.o"
+    parent_compiler = SCRATCH / "cle-parent-compiler"
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 "$1" "$2" "$3"',
+        "_", str(ASM), str(parent_frozen), str(parent_obj),
+    ], cwd=ROOT), "emit-lifetime assemble parent compiler")
+    require_ok(run_command([
+        "bash", "-c",
+        'ulimit -v 3906250; ulimit -t 60; timeout 60 cc -o "$1" "$2"',
+        "_", str(parent_compiler), str(parent_obj),
+    ], cwd=ROOT), "emit-lifetime link parent compiler")
+    _cle_parent_state = {
+        "name": parent_name,
+        "commit": parent_commit,
+        "root": destination,
+        "lib": destination / "current" / "lib",
+        "compiler": parent_compiler,
+        "seed": parent_frozen,
+        "driver": destination / "tests" / "fixtures" / "current" / "multi_compile_driver.talma",
+    }
+    return _cle_parent_state
+
+
+def cle_build_driver(source: Path, compiler: Path, lib: Path, tag: str) -> tuple[Path, Path]:
+    clif, _ = compile_source(
+        source, f"cle-driver-clif-{tag}", compiler=compiler, lib=lib, link=False,
+    )
+    obj = SCRATCH / f"cle-driver-{tag}.o"
+    binary = SCRATCH / f"cle-driver-{tag}"
+    require_ok(run_command([str(ASM), str(clif), str(obj)]),
+               f"emit-lifetime assemble driver {tag}")
+    mark_src = fixture("current/multi_compile_mark.c")
+    require_ok(run_command(["cc", "-o", str(binary), str(obj), str(mark_src), "-ldl"]),
+               f"emit-lifetime link driver {tag}")
+    return clif, binary
+
+
+def cle_run_driver_cycles(driver_bin: Path, max_cycle: int, tag: str,
+                          direct_bytes: bytes) -> tuple[int, int]:
+    out_dir = SCRATCH / f"cle-cycles-{tag}-{max_cycle}"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir()
+    report = SCRATCH / f"cle-mc-report-{tag}-{max_cycle}"
+    if report.exists():
+        report.unlink()
+    env = os.environ.copy()
+    env["LD_PRELOAD"] = str(cl_interposer())
+    env["TALMA_MC_MAX_CYCLE"] = str(max_cycle)
+    env["TALMA_MC_DIR"] = str(out_dir)
+    env["TALMA_MC_REPORT"] = str(report)
+    proc = run_command([
+        str(driver_bin), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(proc.returncode == 0, f"emit-lifetime mc {tag} max={max_cycle}: rc={proc.returncode}")
+    cycles = cl_parse_cycles(report)
+    require(sorted(cycles) == list(range(max_cycle + 1)),
+            f"emit-lifetime mc {tag} max={max_cycle}: cycle rows {sorted(cycles)}")
+    for cycle in range(max_cycle + 1):
+        emitted = out_dir / f"cycle_{cycle}.clif"
+        require(emitted.is_file() and emitted.read_bytes() == direct_bytes,
+                f"emit-lifetime mc {tag} max={max_cycle}: cycle {cycle} output differs from direct compile")
+        row = cycles[cycle]
+        require(row["invalid_free"] == 0 and row["double_free"] == 0
+                and row["live"] == row["malloc"] - row["free"],
+                f"emit-lifetime mc {tag} max={max_cycle}: cycle {cycle} invalid counters {row}")
+    growth_blocks = cycles[1]["live"] - cycles[0]["live"]
+    growth_bytes = cycles[1]["live_requested_bytes"] - cycles[0]["live_requested_bytes"]
+    return growth_blocks, growth_bytes
+
+
+def suite_emit_lifetime() -> None:
+    parent_state = cle_parent_state()
+    parent_compiler = parent_state["compiler"]
+    parent_lib = parent_state["lib"]
+
+    # Positive emitter fixture: parent/child CLIF byte equality and child run
+    # output covering parameters, locals, blocks, branches/select, a self-tail
+    # loop, calls, tuple fields, data directives, and externs.
+    expected_out = b"emit lifetime ok\n"
+    parent_clif, _ = compile_source(
+        fixture("emit-lifetime/emit_positive.talma"), "cle-pos-parent",
+        compiler=parent_compiler, lib=parent_lib, link=False,
+    )
+    child_clif, child_bin = compile_fixture(
+        "emit-lifetime/emit_positive.talma", "cle-pos-child",
+    )
+    assert child_bin is not None
+    require(parent_clif.read_bytes() == child_clif.read_bytes(),
+            "emit-lifetime: parent/child positive fixture CLIF differ")
+    run = run_command([str(child_bin)])
+    require(run.returncode == 0 and run.stdout == expected_out,
+            f"emit-lifetime: positive fixture output mismatch rc={run.returncode} out={run.stdout!r}")
+    positive("cle-emitter-positive")
+
+    # Error fixture: identical exit status and diagnostic text under parent
+    # and child compilers.
+    parent_err = compile_proc("emit-lifetime/emit_error.talma",
+                              compiler=parent_compiler, lib=parent_lib)
+    child_err = compile_proc("emit-lifetime/emit_error.talma")
+    require(parent_err.returncode == 1 and child_err.returncode == 1,
+            f"emit-lifetime: error fixture rc parent={parent_err.returncode} child={child_err.returncode}")
+    require(parent_err.stderr == child_err.stderr,
+            "emit-lifetime: parent/child error diagnostic differs")
+    require(b":4:12:" in child_err.stderr and b"bare `-`" in child_err.stderr,
+            f"emit-lifetime: error diagnostic missing position/text: {child_err.stderr[:120]!r}")
+    require(not parent_err.stdout and not child_err.stdout,
+            "emit-lifetime: error fixture emitted CLIF")
+    positive("cle-emitter-error-parity")
+
+    # Fixed-probe interposer arm: parent baseline 19,440 live blocks / 598,616
+    # live bytes and child 12,880 / 388,696 (cw thread tuple subset reduction
+    # 6,560 blocks / 209,920 bytes), output hash equal and strictly below.
+    parent_probe, parent_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cle-probe-parent")
+    child_probe, child_totals = cl_probe_run(COMPILER, "cle-probe-child")
+    require(parent_probe.stdout == child_probe.stdout,
+            "emit-lifetime: parent/child fixed-probe output differs")
+    require(digest(child_probe.stdout) == "3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790",
+            f"emit-lifetime: fixed-probe output hash changed: {digest(child_probe.stdout)}")
+    require(parent_totals["live"] == 19440 and parent_totals["live_requested_bytes"] == 598616,
+            f"emit-lifetime: parent fixed-probe baseline changed: {parent_totals}")
+    require(child_totals["live"] == 12880 and child_totals["live_requested_bytes"] == 388696,
+            f"emit-lifetime: child fixed-probe counts changed: {child_totals}")
+    require(child_totals["live"] == child_totals["malloc"] - child_totals["free"],
+            f"emit-lifetime: child fixed-probe malloc-free mismatch: {child_totals}")
+    require(child_totals["invalid_free"] == 0 and child_totals["double_free"] == 0,
+            f"emit-lifetime: child fixed-probe invalid/double free: {child_totals}")
+    require(child_totals["live"] < parent_totals["live"]
+            and child_totals["live_requested_bytes"] < parent_totals["live_requested_bytes"],
+            "emit-lifetime: child fixed-probe heap did not drop below parent")
+    positive("cle-fixed-probe-interposer")
+
+    # Positive multi-compile arm: parent driver from parent-tier driver source
+    # with parent compiler/lib; child driver from updated driver source with
+    # child compiler/lib. One versus two cycles, direct-compile output parity,
+    # per-cycle growth equal to recorded child value and strictly below parent.
+    parent_driver_clif, parent_driver = cle_build_driver(
+        parent_state["driver"], parent_compiler, parent_lib, "parent",
+    )
+    child_driver_clif, child_driver = cle_build_driver(
+        fixture("current/multi_compile_driver.talma"), COMPILER, ROOT / "current" / "lib", "child",
+    )
+    direct_clif, _ = compile_fixture("current/k14_select_probe.talma", "cle-mc-direct", link=False)
+    direct_bytes = direct_clif.read_bytes()
+    growths: dict[str, list[tuple[int, int]]] = {"parent": [], "child": []}
+    for max_cycle in (1, 2):
+        growths["parent"].append(
+            cle_run_driver_cycles(parent_driver, max_cycle, "parent", direct_bytes)
+        )
+        growths["child"].append(
+            cle_run_driver_cycles(child_driver, max_cycle, "child", direct_bytes)
+        )
+    for side, expected_blocks, expected_bytes in (
+        ("parent", 19439, 598584),
+        ("child", 12879, 388664),
+    ):
+        require(growths[side][0] == growths[side][1],
+                f"emit-lifetime: {side} one/two-cycle growth differs")
+        require(growths[side][0] == (expected_blocks, expected_bytes),
+                f"emit-lifetime: {side} per-cycle growth {growths[side][0]}")
+    require(growths["child"][0][0] < growths["parent"][0][0]
+            and growths["child"][0][1] < growths["parent"][0][1],
+            "emit-lifetime: per-cycle growth not below parent")
+    positive("cle-multi-compile")
+
+    # Valgrind invalid-access arms with --leak-check=no (zero errors).
+    valgrind = shutil.which("valgrind")
+    require(valgrind is not None, "emit-lifetime: valgrind is required")
+    probe_log = SCRATCH / "cle-vg-probe.log"
+    probe_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={probe_log}",
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    require(probe_vg.returncode == 0, f"emit-lifetime valgrind probe: rc={probe_vg.returncode}")
+    probe_log_text = probe_log.read_bytes() if probe_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in probe_log_text and b"Invalid " not in probe_log_text,
+            "emit-lifetime valgrind probe: errors reported")
+    positive("cle-valgrind-probe")
+
+    vg_dir = SCRATCH / "cle-vg-cycles"
+    if vg_dir.exists():
+        shutil.rmtree(vg_dir)
+    vg_dir.mkdir()
+    driver_log = SCRATCH / "cle-vg-driver2.log"
+    env = os.environ.copy()
+    env["TALMA_MC_MAX_CYCLE"] = "2"
+    env["TALMA_MC_DIR"] = str(vg_dir)
+    driver_vg = run_command([
+        valgrind, "--leak-check=no", "--error-exitcode=99", f"--log-file={driver_log}",
+        str(child_driver), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT, env=env)
+    require(driver_vg.returncode == 0, f"emit-lifetime valgrind driver: rc={driver_vg.returncode}")
+    driver_log_text = driver_log.read_bytes() if driver_log.is_file() else b""
+    require(b"ERROR SUMMARY: 0 errors" in driver_log_text and b"Invalid " not in driver_log_text,
+            "emit-lifetime valgrind driver: invalid access reported")
+    require(len(list(vg_dir.glob("cycle_*.clif"))) == 3,
+            "emit-lifetime valgrind driver: cycle outputs missing")
+    positive("cle-valgrind-driver2")
+
+    # Fire-on-fault: removing the root cwRelease call leaks one 32-byte cw
+    # state cell per compile; fixed-probe live rises by one block / 32 bytes.
+    mutant = fault_compiler_edits([
+        ("src/compiler.talma", "(cwRelease cwf)", "0"),
+    ], "cle-fault-nofree-cw")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cle-fault-nofree-cw")
+    require(totals["live"] == 12881 and totals["live_requested_bytes"] == 388728,
+            f"cle-fault-nofree-cw: mutant counts {totals}")
+    fault("cle-fault-nofree-cw")
+
+    # Fire-on-fault: reallocating a fresh 32-byte cell per cwWithBuf call
+    # without freeing the old cell (parent allocation shape) raises fixed-probe
+    # live by the cwWithBuf bucket (6,025 blocks / 192,800 bytes).
+    withbuf_old = (
+        "(defn cwWithBuf ((cw i64) (b i64)) i64\n"
+        "  (let _ (storeI64 b (iadd cw 24))\n"
+        "    cw))"
+    )
+    withbuf_new = (
+        "(defn cwWithBuf ((cw i64) (b i64)) i64\n"
+        "  (let nv (cwNv cw)\n"
+        "    (let nb (cwNb cw)\n"
+        "      (let conv (cwConv cw)\n"
+        "        (let nxt (malloc 32)\n"
+        "          (let _ (storeI64 nv nxt)\n"
+        "            (let _ (storeI64 nb (iadd nxt 8))\n"
+        "              (let _ (storeI64 conv (iadd nxt 16))\n"
+        "                (let _ (storeI64 b (iadd nxt 24))\n"
+        "                  nxt)))))))))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", withbuf_old, withbuf_new),
+    ], "cle-fault-realloc-withbuf")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], "cle-fault-realloc-withbuf")
+    require(totals["live"] == 12880 + 6025 and totals["live_requested_bytes"] == 388696 + 192800,
+            f"cle-fault-realloc-withbuf: mutant counts {totals}")
+    fault("cle-fault-realloc-withbuf")
+
+    # Fire-on-fault: duplicated free inside cwRelease rejected by Valgrind with
+    # invalid-free evidence.
+    release_old = (
+        "(defn cwRelease ((cw i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    0))"
+    )
+    release_double = (
+        "(defn cwRelease ((cw i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    (let _ (free cw)\n"
+        "      0)))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", release_old, release_double),
+    ], "cle-fault-double-free")
+    double_log = SCRATCH / "cle-vg-double.log"
+    double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    double_text = double_log.read_bytes() if double_log.is_file() else b""
+    require(double_proc.returncode != 0 and re.search(rb"Invalid free", double_text) is not None,
+            "cle-fault-double-free: Valgrind did not reject the mutant with invalid free")
+    fault("cle-fault-double-free")
+
+    # Fire-on-fault: cw state cell freed before its last write rejected by
+    # Valgrind with invalid write/read evidence.
+    withbuf_stale = (
+        "(defn cwWithBuf ((cw i64) (b i64)) i64\n"
+        "  (let _ (free cw)\n"
+        "    (let _ (storeI64 b (iadd cw 24))\n"
+        "      cw)))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", withbuf_old, withbuf_stale),
+    ], "cle-fault-stale")
+    stale_log = SCRATCH / "cle-vg-stale.log"
+    stale_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99", f"--log-file={stale_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/current/k14_select_probe.talma",
+    ], cwd=ROOT)
+    stale_text = stale_log.read_bytes() if stale_log.is_file() else b""
+    require(stale_proc.returncode != 0
+            and re.search(rb"Invalid (read|write)", stale_text) is not None,
+            "cle-fault-stale: Valgrind did not reject the mutant with invalid access")
+    fault("cle-fault-stale")
+
+    # Fire-on-fault: wrong value-id counter stride emits wrong CLIF while the
+    # mutant compiler still compiles, assembles, links, and runs the fixture.
+    freshv_old = (
+        "(defn cwFreshV ((cw i64)) i64\n"
+        "  (let n (cwNv cw)\n"
+        "    (let _ (storeI64 (iadd n 1) cw)\n"
+        "      (tuple cw n))))"
+    )
+    freshv_new = (
+        "(defn cwFreshV ((cw i64)) i64\n"
+        "  (let n (cwNv cw)\n"
+        "    (let _ (storeI64 (iadd n 2) cw)\n"
+        "      (tuple cw n))))"
+    )
+    mutant = fault_compiler_edits([
+        ("lib/cmp/emit.talma", freshv_old, freshv_new),
+    ], "cle-fault-wrong-clif")
+    wrong_clif, wrong_bin = compile_fixture(
+        "emit-lifetime/emit_positive.talma", "cle-fault-wrong-run",
+        compiler=mutant,
+    )
+    assert wrong_bin is not None
+    wrong_proc = run_command([str(wrong_bin)])
+    require(wrong_proc.returncode == 0 and wrong_proc.stdout == expected_out,
+            "cle-fault-wrong-clif: mutant fixture did not assemble/run")
+    require(wrong_clif.read_bytes() != child_clif.read_bytes(),
+            "cle-fault-wrong-clif: mutant CLIF did not differ")
+    fault("cle-fault-wrong-clif")
+
+
 SUITES = (
     ("s1", suite_s1), ("s4", suite_s4), ("m2", suite_m2), ("m3", suite_m3),
     ("m4", suite_m4), ("m5", suite_m5), ("m6", suite_m6), ("m7", suite_m7),
@@ -8201,6 +8564,7 @@ SUITES = (
     ("waist-field-hoist", suite_waist_field_hoist),
     ("waist-bulk-specialize", suite_waist_bulk_specialize),
     ("compiler-lifetime", suite_compiler_lifetime),
+    ("emit-lifetime", suite_emit_lifetime),
 )
 
 

@@ -8258,15 +8258,25 @@ function %D$$cmp_2femit$$cwMake(i64, i64) -> i64 tail {
     sig0 = (i64) -> i64 system_v
     fn0 = %malloc sig0
 block0(v0: i64, v1: i64):
-    v2 = iconst.i64 0
-    v3 = iconst.i64 0
-    v4 = iconst.i64 32
-    v5 = call fn0(v4)
-    store.i64 v2, v5
-    store.i64 v3, v5+8
-    store.i64 v0, v5+16
-    store.i64 v1, v5+24
-    return v5
+    v2 = iconst.i64 32
+    v3 = call fn0(v2)
+    v4 = iconst.i64 0
+    store.i64 v4, v3
+    v5 = iconst.i64 0
+    v6 = iconst.i64 0
+    v7 = iconst.i64 8
+    v8 = iadd v3, v7
+    store.i64 v6, v8
+    v9 = iconst.i64 0
+    v10 = iconst.i64 16
+    v11 = iadd v3, v10
+    store.i64 v0, v11
+    v12 = iconst.i64 0
+    v13 = iconst.i64 24
+    v14 = iadd v3, v13
+    store.i64 v1, v14
+    v15 = iconst.i64 0
+    return v3
 }
 
 function %D$$cmp_2femit$$cwNv(i64) -> i64 tail {
@@ -8277,122 +8287,104 @@ block0(v0: i64):
 
 function %D$$cmp_2femit$$cwNb(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+8
-    return v1
+    v1 = iconst.i64 8
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2femit$$cwConv(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+16
-    return v1
+    v1 = iconst.i64 16
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2femit$$cwBuf(i64) -> i64 tail {
 block0(v0: i64):
-    v1 = load.i64 v0+24
-    return v1
+    v1 = iconst.i64 24
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    return v3
 }
 
 function %D$$cmp_2femit$$cwWithBuf(i64, i64) -> i64 tail {
-    sig0 = (i64) -> i64 system_v
-    fn0 = %malloc sig0
-    sig1 = (i64) -> i64 tail
-    fn1 = %D$$cmp_2femit$$cwNv sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwNb sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2femit$$cwConv sig3
 block0(v0: i64, v1: i64):
-    v2 = call fn1(v0)
-    v3 = call fn2(v0)
-    v4 = call fn3(v0)
-    v5 = iconst.i64 32
-    v6 = call fn0(v5)
-    store.i64 v2, v6
-    store.i64 v3, v6+8
-    store.i64 v4, v6+16
-    store.i64 v1, v6+24
-    return v6
+    v2 = iconst.i64 24
+    v3 = iadd v0, v2
+    store.i64 v1, v3
+    v4 = iconst.i64 0
+    return v0
 }
 
 function %D$$cmp_2femit$$cwReset(i64, i64) -> i64 tail {
-    sig0 = (i64) -> i64 system_v
-    fn0 = %malloc sig0
-    sig1 = (i64) -> i64 tail
-    fn1 = %D$$cmp_2femit$$cwBuf sig1
 block0(v0: i64, v1: i64):
-    v2 = iconst.i64 0
-    v3 = iconst.i64 0
-    v4 = call fn1(v0)
-    v5 = iconst.i64 32
-    v6 = call fn0(v5)
-    store.i64 v2, v6
-    store.i64 v3, v6+8
-    store.i64 v1, v6+16
-    store.i64 v4, v6+24
-    return v6
+    v2 = iconst.i64 24
+    v3 = iadd v0, v2
+    v4 = load.i64 v3
+    v5 = iconst.i64 0
+    store.i64 v5, v0
+    v6 = iconst.i64 0
+    v7 = iconst.i64 0
+    v8 = iconst.i64 8
+    v9 = iadd v0, v8
+    store.i64 v7, v9
+    v10 = iconst.i64 0
+    v11 = iconst.i64 16
+    v12 = iadd v0, v11
+    store.i64 v1, v12
+    v13 = iconst.i64 0
+    v14 = iconst.i64 24
+    v15 = iadd v0, v14
+    store.i64 v4, v15
+    v16 = iconst.i64 0
+    return v0
 }
 
 function %D$$cmp_2femit$$cwFreshV(i64) -> i64 tail {
-    sig0 = (i64) -> i64 tail
-    fn0 = %D$$cmp_2femit$$cwNv sig0
-    sig1 = (i64) -> i64 system_v
-    fn1 = %malloc sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwNb sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2femit$$cwConv sig3
-    sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2femit$$cwBuf sig4
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
 block0(v0: i64):
-    v1 = call fn0(v0)
+    v1 = load.i64 v0
     v2 = iconst.i64 1
     v3 = iadd v1, v2
-    v4 = call fn2(v0)
-    v5 = call fn3(v0)
-    v6 = call fn4(v0)
-    v7 = iconst.i64 32
-    v8 = call fn1(v7)
-    store.i64 v3, v8
-    store.i64 v4, v8+8
-    store.i64 v5, v8+16
-    store.i64 v6, v8+24
-    v9 = iconst.i64 16
-    v10 = call fn1(v9)
-    store.i64 v8, v10
-    store.i64 v1, v10+8
-    return v10
+    store.i64 v3, v0
+    v4 = iconst.i64 0
+    v5 = iconst.i64 16
+    v6 = call fn0(v5)
+    store.i64 v0, v6
+    store.i64 v1, v6+8
+    return v6
 }
 
 function %D$$cmp_2femit$$cwFreshB(i64) -> i64 tail {
-    sig0 = (i64) -> i64 tail
-    fn0 = %D$$cmp_2femit$$cwNb sig0
-    sig1 = (i64) -> i64 system_v
-    fn1 = %malloc sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwNv sig2
-    sig3 = (i64) -> i64 tail
-    fn3 = %D$$cmp_2femit$$cwConv sig3
-    sig4 = (i64) -> i64 tail
-    fn4 = %D$$cmp_2femit$$cwBuf sig4
+    sig0 = (i64) -> i64 system_v
+    fn0 = %malloc sig0
+block0(v0: i64):
+    v1 = iconst.i64 8
+    v2 = iadd v0, v1
+    v3 = load.i64 v2
+    v4 = iconst.i64 1
+    v5 = iadd v3, v4
+    v6 = iconst.i64 8
+    v7 = iadd v0, v6
+    store.i64 v5, v7
+    v8 = iconst.i64 0
+    v9 = iconst.i64 16
+    v10 = call fn0(v9)
+    store.i64 v0, v10
+    store.i64 v3, v10+8
+    return v10
+}
+
+function %D$$cmp_2femit$$cwRelease(i64) -> i64 tail {
+    sig0 = (i64) -> i64 system_v
+    fn0 = %free sig0
 block0(v0: i64):
     v1 = call fn0(v0)
-    v2 = call fn2(v0)
-    v3 = iconst.i64 1
-    v4 = iadd v1, v3
-    v5 = call fn3(v0)
-    v6 = call fn4(v0)
-    v7 = iconst.i64 32
-    v8 = call fn1(v7)
-    store.i64 v2, v8
-    store.i64 v4, v8+8
-    store.i64 v5, v8+16
-    store.i64 v6, v8+24
-    v9 = iconst.i64 16
-    v10 = call fn1(v9)
-    store.i64 v8, v10
-    store.i64 v1, v10+8
-    return v10
+    v2 = iconst.i64 0
+    return v2
 }
 
 function %D$$cmp_2femit$$cwByte(i64, i64) -> i64 tail {
@@ -8400,12 +8392,12 @@ function %D$$cmp_2femit$$cwByte(i64, i64) -> i64 tail {
     fn0 = %D$$cmp_2femit$$cwWithBuf sig0
     sig1 = (i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbase$$bufPush sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwBuf sig2
 block0(v0: i64, v1: i64):
-    v2 = call fn2(v0)
-    v3 = call fn1(v2, v1)
-    return_call fn0(v0, v3)
+    v2 = iconst.i64 24
+    v3 = iadd v0, v2
+    v4 = load.i64 v3
+    v5 = call fn1(v4, v1)
+    return_call fn0(v0, v5)
 }
 
 function %D$$cmp_2femit$$cwCstr(i64, i64) -> i64 tail {
@@ -8413,12 +8405,12 @@ function %D$$cmp_2femit$$cwCstr(i64, i64) -> i64 tail {
     fn0 = %D$$cmp_2femit$$cwWithBuf sig0
     sig1 = (i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbase$$bufPushCstr sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwBuf sig2
 block0(v0: i64, v1: i64):
-    v2 = call fn2(v0)
-    v3 = call fn1(v2, v1)
-    return_call fn0(v0, v3)
+    v2 = iconst.i64 24
+    v3 = iadd v0, v2
+    v4 = load.i64 v3
+    v5 = call fn1(v4, v1)
+    return_call fn0(v0, v5)
 }
 
 function %D$$cmp_2femit$$cwBytes(i64, i64, i64) -> i64 tail {
@@ -8426,12 +8418,12 @@ function %D$$cmp_2femit$$cwBytes(i64, i64, i64) -> i64 tail {
     fn0 = %D$$cmp_2femit$$cwWithBuf sig0
     sig1 = (i64, i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbase$$bufPushBytes sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwBuf sig2
 block0(v0: i64, v1: i64, v2: i64):
-    v3 = call fn2(v0)
-    v4 = call fn1(v3, v1, v2)
-    return_call fn0(v0, v4)
+    v3 = iconst.i64 24
+    v4 = iadd v0, v3
+    v5 = load.i64 v4
+    v6 = call fn1(v5, v1, v2)
+    return_call fn0(v0, v6)
 }
 
 function %D$$cmp_2femit$$cwDec(i64, i64) -> i64 tail {
@@ -8439,12 +8431,12 @@ function %D$$cmp_2femit$$cwDec(i64, i64) -> i64 tail {
     fn0 = %D$$cmp_2femit$$cwWithBuf sig0
     sig1 = (i64, i64) -> i64 tail
     fn1 = %D$$cmp_2fbase$$bufPushDec sig1
-    sig2 = (i64) -> i64 tail
-    fn2 = %D$$cmp_2femit$$cwBuf sig2
 block0(v0: i64, v1: i64):
-    v2 = call fn2(v0)
-    v3 = call fn1(v2, v1)
-    return_call fn0(v0, v3)
+    v2 = iconst.i64 24
+    v3 = iadd v0, v2
+    v4 = load.i64 v3
+    v5 = call fn1(v4, v1)
+    return_call fn0(v0, v5)
 }
 
 function %D$$cmp_2femit$$cwVid(i64, i64) -> i64 tail {
@@ -88956,12 +88948,12 @@ function %main(i32, i64) -> i32 system_v {
     fn28 = %D$$cmp_2femit$$emitTargetMarker sig28
     sig29 = (i64, i64, i64) -> i64 tail
     fn29 = %D$$cmp_2femit$$emitProgram sig29
-    sig30 = (i64) -> i64 tail
-    fn30 = %D$$cmp_2femit$$cwBuf sig30
-    sig31 = (i32, i64, i64) -> i64 system_v
-    fn31 = %write sig31
+    sig30 = (i32, i64, i64) -> i64 system_v
+    fn30 = %write sig30
+    sig31 = (i64) -> i64 tail
+    fn31 = %D$$cmp_2floader$$mlFreeOutputBuffer sig31
     sig32 = (i64) -> i64 tail
-    fn32 = %D$$cmp_2floader$$mlFreeOutputBuffer sig32
+    fn32 = %D$$cmp_2femit$$cwRelease sig32
     sig33 = (i64) -> i64 tail
     fn33 = %D$$cmp_2floader$$mlFreeSourceBuffers sig33
     sig34 = (i64) -> i64 tail
@@ -89105,22 +89097,25 @@ block17:
     jump block18(v102)
 block18(v103: i64):
     v104 = call fn29(v103, v94, v27)
-    v105 = call fn30(v104)
-    v106 = iconst.i64 1
-    v107 = ireduce.i32 v106
-    v108 = iconst.i64 16
-    v109 = iadd v105, v108
-    v110 = load.i64 v109
-    v111 = iconst.i64 8
-    v112 = iadd v105, v111
-    v113 = load.i64 v112
-    v114 = call fn31(v107, v110, v113)
-    v115 = call fn32(v105)
-    v116 = call fn33(v8)
-    v117 = call fn34(v27)
-    v118 = iconst.i64 0
-    v119 = ireduce.i32 v118
-    return v119
+    v105 = iconst.i64 24
+    v106 = iadd v104, v105
+    v107 = load.i64 v106
+    v108 = iconst.i64 1
+    v109 = ireduce.i32 v108
+    v110 = iconst.i64 16
+    v111 = iadd v107, v110
+    v112 = load.i64 v111
+    v113 = iconst.i64 8
+    v114 = iadd v107, v113
+    v115 = load.i64 v114
+    v116 = call fn30(v109, v112, v115)
+    v117 = call fn31(v107)
+    v118 = call fn32(v104)
+    v119 = call fn33(v8)
+    v120 = call fn34(v27)
+    v121 = iconst.i64 0
+    v122 = ireduce.i32 v121
+    return v122
 }
 
 function %talmaRcDebug() -> i64 tail {

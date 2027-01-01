@@ -61,9 +61,10 @@
                                                   (let buf (cwBuf cwf)
                                                     (let _ (talma_mc_cycle cycle (bufData buf) (bufLen buf))
                                                       (let _ (mlFreeOutputBuffer buf)
-                                                        (let _ (mlFreeSourceBuffers srcs)
-                                                          (let _ (freeVtEntries vt)
-                                                            0))))))))))))))))))))))))))))))))))))
+                                                        (let _ (cwRelease cwf)
+                                                          (let _ (mlFreeSourceBuffers srcs)
+                                                            (let _ (freeVtEntries vt)
+                                                              0)))))))))))))))))))))))))))))))))))))
 
 (defn cycleLoop ((cycle i64) (argc i32) (argv ptr)) i32
   (let limit (talma_mc_limit)

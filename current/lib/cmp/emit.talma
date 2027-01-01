@@ -2,45 +2,74 @@
 (use "cmp/bytes")
 (use "cmp/types")
 (use "cmp/diag")
-(export cwBuf cwMake emitProgram emitTargetMarker)
+(export cwBuf cwMake cwRelease emitProgram emitTargetMarker)
 (extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
 (bytes errUnresolvedIndirectSig "unresolved indirect-call signature\0")
 
 
 
 
 ; --- CodeWriter primitives -----------------------------------------------
+;
+; The emitter threads one single-owner mutable 32-byte code-writer state
+; cell through the writer chain. Fields are i64 values at byte offsets 0,
+; 8, 16, 24: value-id counter, block-id counter, call convention handle,
+; output buffer handle. cwMake allocates the cell once per compile;
+; cwRelease frees it once on the normal root completion path. The output
+; buffer state and backing are owned and released by mlFreeOutputBuffer,
+; not by this module.
 
-(defn cwMake ((conv CallConv) (buf i64)) i64 (tuple 0 0 conv buf))
+(defn cwMake ((conv CallConv) (buf i64)) i64
+  (let cw (malloc 32)
+    (let _ (storeI64 0 cw)
+      (let _ (storeI64 0 (iadd cw 8))
+        (let _ (storeI64 conv (iadd cw 16))
+          (let _ (storeI64 buf (iadd cw 24))
+            cw))))))
 
-(defn cwNv   ((cw i64)) i64 (getField cw 0))
+(defn cwNv   ((cw i64)) i64 (loadI64 cw))
 
-(defn cwNb   ((cw i64)) i64 (getField cw 1))
+(defn cwNb   ((cw i64)) i64 (loadI64 (iadd cw 8)))
 
-(defn cwConv ((cw i64)) i64 (getField cw 2))
+(defn cwConv ((cw i64)) i64 (loadI64 (iadd cw 16)))
 
-(defn cwBuf  ((cw i64)) i64 (getField cw 3))
+(defn cwBuf  ((cw i64)) i64 (loadI64 (iadd cw 24)))
 
 
 (defn cwWithBuf ((cw i64) (b i64)) i64
-  (tuple (cwNv cw) (cwNb cw) (cwConv cw) b))
+  (let _ (storeI64 b (iadd cw 24))
+    cw))
 
 
 ; Reset value-id and block-id counters; keeps the buffer.
 (defn cwReset ((cw i64) (conv CallConv)) i64
-  (tuple 0 0 conv (cwBuf cw)))
+  (let buf (cwBuf cw)
+    (let _ (storeI64 0 cw)
+      (let _ (storeI64 0 (iadd cw 8))
+        (let _ (storeI64 conv (iadd cw 16))
+          (let _ (storeI64 buf (iadd cw 24))
+            cw))))))
 
 
-; Allocate a fresh value-id; returns (cw', n).
+; Allocate a fresh value-id; returns (cw, n).
 (defn cwFreshV ((cw i64)) i64
   (let n (cwNv cw)
-    (tuple (tuple (iadd n 1) (cwNb cw) (cwConv cw) (cwBuf cw)) n)))
+    (let _ (storeI64 (iadd n 1) cw)
+      (tuple cw n))))
 
 
-; Allocate a fresh block-id; returns (cw', n).
+; Allocate a fresh block-id; returns (cw, n).
 (defn cwFreshB ((cw i64)) i64
   (let n (cwNb cw)
-    (tuple (tuple (cwNv cw) (iadd n 1) (cwConv cw) (cwBuf cw)) n)))
+    (let _ (storeI64 (iadd n 1) (iadd cw 8))
+      (tuple cw n))))
+
+
+; Release the code-writer state cell on the normal root completion path.
+(defn cwRelease ((cw i64)) i64
+  (let _ (free cw)
+    0))
 
 
 
