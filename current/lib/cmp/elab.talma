@@ -6,7 +6,6 @@
 (use "cmp/data")
 (export elaborate)
 (extern "malloc"  ((size i64))                  ptr)
-(extern "free"    ((p ptr))                     ptr)
 
 
 

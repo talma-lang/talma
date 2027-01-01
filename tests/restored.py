@@ -8999,6 +8999,41 @@ def suite_raw_scratch_lifetime() -> None:
             f"raw-scratch-lifetime: no-leaf output mismatch rc={nol_run.returncode} out={nol_run.stdout!r}")
     positive("rs-no-leaf-fixture")
 
+    # No-user-leaf interposer arm: exact parent/child counts on no_leaf.talma
+    # (child 2,549 malloc / 101 free / 2,448 live / 176,536 requested /
+    # 87,128 freed / 89,408 live requested / 166,944 peak; parent 3,010 /
+    # 98 / 2,912 / 184,304 / 84,984 / 99,320 / 176,856). The child free count
+    # includes the 2,064-byte leaf table released on the non-empty path.
+    nol_parent_run, nol_parent_totals = cl_interposed_run([
+        str(parent_compiler), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-noleaf-probe-parent")
+    nol_child_run, nol_child_totals = cl_interposed_run([
+        str(COMPILER), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-noleaf-probe-child")
+    require(nol_parent_run.stdout == nol_child_run.stdout,
+            "raw-scratch-lifetime: no-leaf interposer CLIF output differs")
+    require(nol_parent.read_bytes() == nol_child.read_bytes(),
+            "raw-scratch-lifetime: no-leaf interposer CLIF differs")
+    require(nol_parent_totals["malloc"] == 3010 and nol_parent_totals["free"] == 98
+            and nol_parent_totals["live"] == 2912
+            and nol_parent_totals["requested_bytes"] == 184304
+            and nol_parent_totals["freed_requested_bytes"] == 84984
+            and nol_parent_totals["live_requested_bytes"] == 99320
+            and nol_parent_totals["peak_live_requested_bytes"] == 176856,
+            f"raw-scratch-lifetime: no-leaf parent counts changed: {nol_parent_totals}")
+    require(nol_child_totals["malloc"] == 2549 and nol_child_totals["free"] == 101
+            and nol_child_totals["live"] == 2448
+            and nol_child_totals["requested_bytes"] == 176536
+            and nol_child_totals["freed_requested_bytes"] == 87128
+            and nol_child_totals["live_requested_bytes"] == 89408
+            and nol_child_totals["peak_live_requested_bytes"] == 166944,
+            f"raw-scratch-lifetime: no-leaf child counts changed: {nol_child_totals}")
+    require(nol_child_totals["live"] == nol_child_totals["malloc"] - nol_child_totals["free"],
+            f"raw-scratch-lifetime: no-leaf malloc-free mismatch: {nol_child_totals}")
+    require(nol_child_totals["invalid_free"] == 0 and nol_child_totals["double_free"] == 0,
+            f"raw-scratch-lifetime: no-leaf invalid/double free: {nol_child_totals}")
+    positive("rs-no-leaf-interposer")
+
     # Error diagnostic parity: ill-formed UTF-8 literal, missing match default,
     # malformed extern name, and duplicate defn name.
     for relative, needle in (
@@ -9349,6 +9384,60 @@ def suite_raw_scratch_lifetime() -> None:
             and re.search(rb"Invalid (read|write)", stale_text) is not None,
             "rs-fault-unroll-stale: Valgrind did not reject invalid access")
     fault("rs-fault-unroll-stale")
+
+    # Isolated empty-path leaf-table arms on no_leaf.talma. The unmodified
+    # no_leaf compile takes the non-empty path because the injected rc prelude
+    # supplies an eligible leaf defn (talmaRcDebug), so an empty-only free
+    # removal on the unmodified compiler has zero delta; a bounded predicate
+    # mutant forces the empty branch to exercise the empty-path free site.
+    empty_pred_old = "(if (icmpEq (loadI64 (iadd tbl 8)) 0)"
+    empty_pred_new = "(if (icmpEq 0 0)"
+    empty_free_old = "            (let _ (free tbl)\n              prog)"
+    empty_free_removed = "            (let _ 0\n              prog)"
+    empty_free_double = "            (let _ (let _ (free tbl) (free tbl))\n              prog)"
+    empty_ctrl = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+    ], "rs-empty-ctrl")
+    _, empty_ctrl_totals = cl_interposed_run([
+        str(empty_ctrl), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-empty-ctrl")
+    require(empty_ctrl_totals["live"] == 2424
+            and empty_ctrl_totals["live_requested_bytes"] == 87920,
+            f"rs-empty-ctrl: control counts changed: {empty_ctrl_totals}")
+
+    # Fire-on-fault: removing only the empty-path free leaks the leaf-table
+    # block (1 block / 2,064 bytes on no_leaf.talma).
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+        ("lib/cmp/unroll.talma", empty_free_old, empty_free_removed),
+    ], "rs-fault-unroll-empty-nofree")
+    _, totals = cl_interposed_run([
+        str(mutant), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], "rs-fault-unroll-empty-nofree")
+    require(totals["live"] == 2425 and totals["live_requested_bytes"] == 89984
+            and totals["live"] - empty_ctrl_totals["live"] == 1
+            and totals["live_requested_bytes"] - empty_ctrl_totals["live_requested_bytes"] == 2064,
+            f"rs-fault-unroll-empty-nofree: mutant counts {totals}")
+    fault("rs-fault-unroll-empty-nofree")
+
+    # Fire-on-fault: duplicated empty-path free rejected by Valgrind with
+    # Invalid free on no_leaf.talma.
+    mutant = fault_compiler_edits([
+        ("lib/cmp/unroll.talma", empty_pred_old, empty_pred_new),
+        ("lib/cmp/unroll.talma", empty_free_old, empty_free_double),
+    ], "rs-fault-unroll-empty-double")
+    empty_double_log = SCRATCH / "rs-vg-unroll-empty-double.log"
+    empty_double_proc = run_command([
+        valgrind, "--leak-check=full", "--error-exitcode=99",
+        f"--log-file={empty_double_log}",
+        str(mutant), "-I", "current/lib", "tests/fixtures/raw-scratch/no_leaf.talma",
+    ], cwd=ROOT)
+    empty_double_text = (empty_double_log.read_bytes()
+                         if empty_double_log.is_file() else b"")
+    require(empty_double_proc.returncode != 0
+            and re.search(rb"Invalid free", empty_double_text) is not None,
+            "rs-fault-unroll-empty-double: Valgrind did not reject invalid free")
+    fault("rs-fault-unroll-empty-double")
 
     # Fire-on-fault: dropping elab match cases compiles, assembles, links,
     # runs, and fails the fixture expectation/CLIF parity.
