@@ -1,5 +1,138 @@
 # Compiler lifetime and steady-state profile
 
+## Current record: compiler-lifetime tier on e51451d
+
+This section records the refreshed compiler lifetime baseline at `e51451dbe0493575f5468f22ed8ca21fa08426b5` (parent tier `waist-bulk-specialize`, seed 2,535,248 bytes sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`) and the measured parent/child result of tier `compiler-lifetime` (candidate 1, lexer and parser transient tuples). It replaces the older `1ffd8cb` numbers as the current record; the `1ffd8cb` diagnostic below is historical.
+
+| item | value |
+|---|---|
+| scope | current compiler lifetime, candidate-1 lexer/parser release, attribution, fixed-probe and multi-compile measurements, Valgrind invalid-access and full-leak summaries for F049/F070/T-C3 |
+| parent commit and tier | `e51451dbe0493575f5468f22ed8ca21fa08426b5`, tier `waist-bulk-specialize` |
+| child source | `current/lib/cmp/lexer.talma`, `current/lib/cmp/parser.talma`; `current/src/compiler.talma` sha256 `bb42e728e2d70461798b93bf5d095dc1fdcdabc7e54f29615a6be0dc069d03eb` unchanged |
+| child seed | `current/frozen.clif` 2,534,444 bytes sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` |
+| parent seed | 2,535,248 bytes sha256 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1` |
+| fixed point | `clif_A == clif_B == clif_C == current/frozen.clif` (2,534,444 bytes, sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`) |
+| mechanism | lexer uses one single-owner mutable 40-byte state cell per `tokenize` (`lsMake` allocates with `malloc 40`, `lsAdvance` mutates in place, `tokenize` frees once after `tokenizeGo` on the normal path); parser uses one single-owner mutable 8-byte cursor cell per `parseUnit` (`malloc 8`, `pcSet`/`pcGet`, `parseUnit` frees once after `parseUnitGo` on the normal path); all `(state, token)` and `(next, node)` tuple returns removed; `lsAdvanceNoop` removed |
+| destination | source in `current/lib/cmp/lexer.talma` and `current/lib/cmp/parser.talma`; general destination remains the typed core-IR ownership/borrow analysis pass between elaboration and RC/drop insertion consumed before `cmp/emit`; this tier adds no compiler pass, primitive, intrinsic, tag, type, or core-IR change |
+| boundary | single-owner threaded state/cursor tuples and `(state-or-cursor, result)` pairs that are not stored in a Token, Surface, Term, Type, list, buffer, or other retained structure; public `tokenize` and `parseUnit` signatures unchanged; Token cells, Surface nodes, TString buffer state/backing, source buffers, and the `tokAt` borrow/inc contract unchanged; trap arms call `lexDie` (noreturn) and require no phase-cell drop |
+| scratch workspace | `/tmp/talma-cl-lifetime` (parent materialized from `tier/waist-bulk-specialize`; instruments and builds outside the repository) |
+| host and conditions | `hakim-linux`, Linux 7.3.8-378.current, Ryzen 9 9950X3D, 32 cores, cc 15.2.1, Valgrind 3.28.1, Python 3.14.11, 2027-01-01 UTC; compiles capped at `RLIMIT_AS=4,000,000,000`, `RLIMIT_CPU=60`, `RLIMIT_CORE=0`, 60 s wall, `LC_ALL=C`; multi-compile and Valgrind capped at 32 GB AS |
+| instruments | scratch `LD_PRELOAD` libc `malloc`/`free` interposer copied from `/tmp/talma-lifetime-prep/interposer.c` (sha256 `b83f5c70719a9d33767060a05d796a75adba6c132d34291486a677a181730764`; built `interposer.so` sha256 `9509baedeff0bc140490325bd9308a205a957bd96bee2560716967ced173abf5`), `nm -n` return-address attribution, Valgrind 3.28.1 `--leak-check=no` and `--leak-check=full` |
+| findings and targets | F049 `carried`; F070 `carried`; T-C3 `not met`; no target is marked `met` |
+
+### Build and fixed-point commands
+
+The parent compiler was built from the parent seed (`$S/parent/current/frozen.clif`, assembled with `assembler/target/release/talma_assembler` and linked with `cc`; binary sha256 `fceae98a364aee57ca51042959bf895507da1d2dc35c7d78cd30e41ee1fb57a9`). The child seed was emitted by that parent compiler from `current/src/compiler.talma` with `-I current/lib`, assembled and linked to the child compiler; the reproducible auditor-session child binary sha256 is `114330e42149ca9eeb959643bee7cbd177b04ddb9d4dd1db5fe226df504eae96` (built twice from `current/frozen.clif` with the recorded assembler and `cc`; the earlier implementer scratch build hash `990eb3527a587a9eedb0fe94a485d225f775933170b8ea103351fc981d83c09a` was session- and local-assembler-build-specific; seed sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e` is the load-bearing provenance). Both compilers copied one at a time to the same normalized pathname were run with relative arguments `-I current/lib current/src/compiler.talma`; `clif_A`, `clif_B`, `clif_C`, and `current/frozen.clif` all equal 2,534,444 bytes sha256 `95844f67a9bf7df3fff2e42c483204117a306c71e3222489e7dc8f7c57f2b79e`.
+
+### Self-compile on the same child source
+
+Both compilers compiled `current/src/compiler.talma` with `-I current/lib` under the interposer and recorded caps; output was 2,534,444 bytes sha256 `95844f67...` for both.
+
+| metric | parent compiler | child compiler | delta |
+|---|---:|---:|---:|
+| malloc count | 4,562,727 | 3,075,257 | -1,487,470 |
+| free count | 48,767 | 48,809 | +42 |
+| live blocks | 4,513,960 | 3,026,448 | -1,487,512 |
+| requested bytes | 163,012,744 | 111,304,584 | -51,708,160 |
+| freed requested bytes | 16,517,696 | 16,518,704 | +1,008 |
+| live requested bytes | 146,495,048 | 94,785,880 | -51,709,168 |
+| peak live requested bytes | 152,789,888 | 101,080,720 | -51,709,168 |
+| peak RSS (KiB, interposer run) | 436,116 | 371,668 | -64,448 |
+| wall time (s, interposer run) | 0.746842 | 0.531921 | -0.214921 |
+
+Attribution (`nm -n`, single return address per `malloc`): parent lexer/parser candidate-1 symbols have 1,487,512 live blocks / 51,709,168 bytes (`lsAdvance` 1,162,853 / 46,514,120; `pp` 141,023 / 2,256,368; `lexIdent` 90,171 / 1,442,736; `lexOneGo` 85,142 / 1,362,272; `lexIntFinish` 7,754 / 124,064; `lexStringStep` 527 / 8,432; `lsMake` 21 / 840; `lexOne` 21 / 336); the child has 0 live blocks / 0 bytes in those symbols. The measured live-block and live-byte reduction matches that candidate-1 bucket exactly. These interposer walls include hook and startup overhead and are not the benchmark timing record; the benchmark self-compile median wall and peak RSS are in `BENCHMARKS.md` and the cost table below.
+
+### Fixed probe
+
+`tests/fixtures/current/k14_select_probe.talma` compiled with `-I current/lib`; both compilers emitted 16,491 bytes sha256 `3093e6d8d2a501de1d6ee90b06e71e5e1cbad3bd487f04c1ffa609a0dada2790`.
+
+| metric | parent | child | delta |
+|---|---:|---:|---:|
+| malloc | 27,212 | 19,768 | -7,444 |
+| free | 324 | 328 | +4 |
+| live blocks | 26,888 | 19,440 | -7,448 |
+| requested bytes | 990,096 | 749,944 | -240,152 |
+| freed requested bytes | 151,232 | 151,328 | +96 |
+| live requested bytes | 838,864 | 598,616 | -240,248 |
+| peak live requested bytes | 951,984 | 711,736 | -240,248 |
+| peak RSS (KiB, interposer run) | 232,620 | 232,148 | -472 |
+| wall time (s, interposer run) | 0.016890 | 0.015212 | -0.001678 |
+
+Attribution: parent candidate-1 symbols have 7,448 live blocks / 240,248 bytes (`lsAdvance` 5,043 / 201,720; `pp` 1,033 / 16,528; `lexOneGo` 670 / 10,720; `lexIdent` 547 / 8,752; `lexIntFinish` 145 / 2,320; `lexStringStep` 6 / 96; `lsMake` 2 / 80; `lexOne` 2 / 32); the child has 0 live blocks / 0 bytes in those symbols. This equals the projected full candidate-1 bucket release 7,448 blocks / 240,248 bytes.
+
+### Multi-compile N=6
+
+The updated `tests/fixtures/current/multi_compile_driver.talma` (4,043 bytes, sha256 `187a1698f1c5a6dbafbba40a808dcd573f9be4e4d3f97f1d4b097b3f8fe7862d`) was built by each compiler with its own lib at a fixed 33-character root path (`/tmp/...` symlink to a stage containing the lib and `tests/fixtures/current`; input path 79 characters, driver path 83 characters), with `TALMA_MC_MAX_CYCLE=6` and one warm-up cycle 0 plus N=6 measured cycles. Two runs per side recorded identical allocation and output fields; every cycle emitted 16,491 bytes sha256 `3093e6d8...`, equal to direct compile. Driver CLIF: parent 2,535,509 bytes sha256 `d2238922d10c46f5f1751c4b8f64bca05904d36950abf87591c8168a5ea69172`; child 2,534,705 bytes sha256 `73e10142d5b2a1ff365a395176268d5234d5c3c1074b5374e1b3294e83d89c32`. The parent driver source hash is the updated driver, so the pass sequence matches `current/src/compiler.talma`.
+
+Child run 1 per-cycle rows:
+
+| cycle | malloc | free | live | live delta | live requested bytes | live bytes delta | peak requested bytes | peak RSS KiB | invalid | double |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 19,767 | 323 | 19,444 | 0 | 697,000 | 0 | 711,704 | 232,136 | 0 | 0 |
+| 1 | 39,534 | 651 | 38,883 | 19,439 | 1,295,584 | 598,584 | 1,310,288 | 232,904 | 0 | 0 |
+| 2 | 59,301 | 979 | 58,322 | 38,878 | 1,894,168 | 1,197,168 | 1,908,872 | 233,672 | 0 | 0 |
+| 3 | 79,068 | 1,307 | 77,761 | 58,317 | 2,492,752 | 1,795,752 | 2,507,456 | 234,696 | 0 | 0 |
+| 4 | 98,835 | 1,635 | 97,200 | 77,756 | 3,091,336 | 2,394,336 | 3,106,040 | 235,464 | 0 | 0 |
+| 5 | 118,602 | 1,963 | 116,639 | 97,195 | 3,689,920 | 2,992,920 | 3,704,624 | 236,232 | 0 | 0 |
+| 6 | 138,369 | 2,291 | 136,078 | 116,634 | 4,288,504 | 3,591,504 | 4,303,208 | 237,256 | 0 | 0 |
+
+Parent run 1 per-cycle rows:
+
+| cycle | malloc | free | live | live delta | live requested bytes | live bytes delta | peak requested bytes | peak RSS KiB | invalid | double |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 27,211 | 319 | 26,892 | 0 | 937,248 | 0 | 951,952 | 232,376 | 0 | 0 |
+| 1 | 54,422 | 643 | 53,779 | 26,887 | 1,776,080 | 838,832 | 1,790,784 | 233,400 | 0 | 0 |
+| 2 | 81,633 | 967 | 80,666 | 53,774 | 2,614,912 | 1,677,664 | 2,629,616 | 234,680 | 0 | 0 |
+| 3 | 108,844 | 1,291 | 107,553 | 80,661 | 3,453,744 | 2,516,496 | 3,468,448 | 235,704 | 0 | 0 |
+| 4 | 136,055 | 1,615 | 134,440 | 107,548 | 4,292,576 | 3,355,328 | 4,307,280 | 236,984 | 0 | 0 |
+| 5 | 163,266 | 1,939 | 161,327 | 134,435 | 5,131,408 | 4,194,160 | 5,146,112 | 238,008 | 0 | 0 |
+| 6 | 190,477 | 2,263 | 188,214 | 161,322 | 5,970,240 | 5,032,992 | 5,984,944 | 239,288 | 0 | 0 |
+
+Per-cycle growth drops from 26,887 blocks / 838,832 bytes to 19,439 blocks / 598,584 bytes, a reduction of exactly 7,448 blocks / 240,248 bytes (the candidate-1 bucket; cycle 0 includes 1 block / 32 bytes `main` offset versus direct probe). Child cycle 6 live is 136,078 blocks / 4,288,504 bytes versus parent 188,214 / 5,970,240; child peak RSS rises to 237,256 KiB versus 239,288 KiB parent (run 2 child cycle 6 RSS 237,260 KiB; run-to-run spread on stable fields is zero). Per-cycle allocation remains positive and live blocks and live requested bytes grow on every cycle with rising peaks, so `OUTCOME T-C3=not met reason=live_block_growth,live_requested_byte_growth,peak_requested_growth,peak_rss_growth_above_control_spread`. T-C3 stays `not met`.
+
+### Valgrind
+
+| run | command | result |
+|---|---|---|
+| child fixed probe invalid access | `valgrind --leak-check=no --error-exitcode=99` on child compiler compiling `k14_select_probe.talma` | exit 0, `ERROR SUMMARY: 0 errors from 0 contexts`, output 16,491 bytes sha256 `3093e6d8...` |
+| child driver two cycles invalid access | `valgrind --leak-check=no --error-exitcode=99` with `TALMA_MC_MAX_CYCLE=2` | exit 0, `ERROR SUMMARY: 0 errors from 0 contexts`, cycles 0..2 emitted |
+| child driver full leak summary | `valgrind --leak-check=full --show-leak-kinds=all` with `TALMA_MC_MAX_CYCLE=2` (no error-exitcode) | exit 0, in use at exit 1,795,752 bytes / 58,317 blocks, definitely lost 908,040 bytes / 35,805 blocks, indirectly lost 887,712 bytes / 22,512 blocks, possibly lost 0, still reachable 0, suppressed 0, 3,222 error contexts |
+| parent fixed probe full leak summary | `valgrind --leak-check=full --show-leak-kinds=all` (no error-exitcode) | exit 0, in use at exit 838,864 bytes / 26,888 blocks, definitely lost 488,200 bytes / 18,015 blocks, indirectly lost 350,664 bytes / 8,873 blocks, possibly lost 0, still reachable 0, suppressed 0, 3,274 error contexts |
+| child fixed probe full leak summary | same on child compiler | exit 0, in use at exit 598,616 bytes / 19,440 blocks, definitely lost 302,712 bytes / 11,936 blocks, indirectly lost 295,904 bytes / 7,504 blocks, possibly lost 0, still reachable 0, suppressed 0, 3,223 error contexts |
+
+Valgrind changes execution and timing. The `--leak-check=no` arms cover invalid memory access only. The `--leak-check=full` summaries report remaining retained allocations from candidates 2 through 7 and trap-path exits; they do not assert whole-compiler leak cleanliness, and no such claim is made. Definite plus indirect leak reduction from parent to child on the fixed probe is 240,248 bytes / 7,448 blocks.
+
+### Remaining candidates after this tier
+
+Candidate 1 is implemented and measured; candidates 2 through 7 remain recorded with owner `next compiler lifetime release tier` and trigger `next architect dispatch based on the refreshed profile`. Their 1ffd8cb/e51451d buckets are listed for ordering; this tier measured only candidate 1.
+
+| order | candidate state and module | e51451d refresh live self bucket | owner | trigger |
+|---:|---|---:|---|---|
+| 2 | emit code-writer thread tuples and per-node emit tuples (`cmp/emit`) | 1,352,181 blocks / 38,811,056 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 3 | raw tuple/array scratch (`cmp/rc`, `cmp/prelude`, `cmp/names`, `cmp/elab`, `cmp/unroll`, `cmp/data`, raw `cmp/types` helpers) | 465,754 blocks / 8,694,864 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 4 | loader environment pair cells (`cmp/loader`) | 13,046 blocks / 208,736 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 5 | raw list state cells and final backings (`cmp/base`) | 372,294 blocks / 14,527,056 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 6 | raw buffer state cells and final backings (`cmp/base`, loader buffers) | 101,534 blocks / 4,406,976 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+| 7 | persistent ADT graph root cells (`cmp/types` constructors) | 719,094 blocks / 28,059,896 bytes | next compiler lifetime release tier | next architect dispatch based on the refreshed profile |
+
+### CI cost and F072 reopen-trigger status
+
+PR #123 CI run `53176626482` `check` job ran 17:55:54Z to 18:14:29Z = 1,115 s (18m35s) against `timeout-minutes: 20` (1,200 s), 92.9% of timeout with 85 s (1m25s) margin. It crosses the F072 14m00s warning reference and the 16-minute 80% ceiling. Baseline post-merge main CI at `e51451d` run `53080381574` `check` job ran 03:10:27Z to 03:20:38Z = 611 s (10m11s), run duration 10m14s. Isolated step breakdown: `Install Valgrind for retained legacy arms` 444 s (7m24s) versus 12 s baseline, +432 s (7m12s) of the +504 s (8m24s) job increase; `Behavioral gate` 473 s (7m53s) versus 427 s (7m07s), +46 s, consistent with the bounded local `tests/check.sh` growth of +9-16 s on the slower CI runner and the new `compiler-lifetime` arms; `Assembler gate` 132 s versus 115 s, +17 s; `Build assembler` 45 s versus 38 s, +7 s; rust toolchain 9 s versus 8 s, +1 s; remaining steps differ by about 1 s. `platform-arm64` ran 157 s (2m37s) against the 15-minute timeout (17.4%, 743 s / 12m23s margin). The reopen trigger is caused by the external Valgrind-install step; the 80% ceiling is crossed; this is not a code-gate regression; no CI timeout or configuration changed. Recorded PR run `53176626482` is for head `2fda2600133ab24368787735b7c7e1709be3d504`; normal rerun run `53180346308` at follow-up head `af56cf044cbaf592014ad1962aee7d81b510d9bb` passed `check` in 562 s (9m22s, 18:26:02Z to 18:35:24Z, below the 14m00s warning reference and 16-minute 80% ceiling) and `platform-arm64` in 152 s (2m32s, 18:26:04Z to 18:28:36Z), run duration 9m26s.
+
+### Instrument limits and uncertainty
+
+- The interposer intercepts libc `malloc` and `free` only, records requested bytes rather than allocator usable sizes, does not intercept `calloc`, `realloc`, `mmap`, or other allocators, and cannot see stack, static data, non-libc storage, overreads, or every reference-count imbalance. A zero live count is not proof of leak absence or presence beyond the libc records.
+- The interposer tracks live blocks in open-addressed `mmap` tables that add virtual memory; measured RSS includes the loader, runtime, and interposer tables. Peak requested bytes is the maximum observed live requested-byte total, not allocator RSS.
+- Call-site attribution stores one return address per `malloc` and resolves it to the nearest preceding `nm -n` symbol; it merges multiple call sites inside one symbol, has no call stack, and cannot separate inlined or cloned sites. Source line references come from source reading; `addr2line` has no line table for generated functions.
+- Counts include process startup and depend on command and argument strings; the fixed-probe measurement used relative `-I current/lib` and fixture paths, the multi-compile measurement used the fixed 33-character root, and path-length variation was checked to leave fixed-probe live counts unchanged at the tested paths. A different environment can change counts.
+- Valgrind changes execution and timing; `--leak-check=full` error contexts count leak records, not memory-safety faults, and trap paths are outside leak closure. All numbers are single-host, single-session; two runs were identical on stable allocation and output fields.
+
+## Historical 1ffd8cb diagnostic
+
+The following sections are the historical diagnostic measured at commit `1ffd8cb9aa93f91137321396b98abc6ee048df68` (seed 1,759,195 bytes). Their numbers and candidate projections are historical and superseded by the current `e51451d` refresh and `compiler-lifetime` record above.
+
+# Compiler lifetime and steady-state profile
+
 This record reports a current-seed diagnostic profile of F049/F070 process-lifetime compiler state and T-C3 compile-cycle steady state at commit `1ffd8cb9aa93f91137321396b98abc6ee048df68`. It measures self-compile and fixed-probe libc `malloc`/`free` totals, exact requested-size histograms, repeat determinism, call-site attribution, a current-source ownership inventory, and an ad hoc in-process multi-compile cycle series using `tests/fixtures/current/multi_compile_driver.talma` and `tests/fixtures/current/multi_compile_mark.c`.
 
 This increment is diagnostic only. It changes no compiler, runtime, workload, test, gate, runner, CI, seed, `BENCHMARKS.md`, or `TIERS.md` file, adds no tier row or tag, leaves F049 and F070 `carried`, and leaves T-C3 `not met`; no target is marked `met`.

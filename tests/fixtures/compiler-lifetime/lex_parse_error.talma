@@ -1,0 +1,5 @@
+; compiler-lifetime lexer/parser error fixture
+(extern "exit" ((code i32)) noreturn)
+(defn main () i32
+  (let bad -)
+  (exit 0))

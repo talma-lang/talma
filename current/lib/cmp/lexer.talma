@@ -7,15 +7,22 @@
 
 
 
+(extern "malloc"  ((size i64))                  ptr)
+(extern "free"    ((p ptr))                    ptr)
+
 ; ---------------------------------------------------------------------------
 ; 7. lexer
 ;
-; The lexer threads an immutable state tuple through the source buffer:
+; The lexer threads one single-owner mutable state cell through the source
+; buffer. The cell is a raw 40-byte allocation with i64 fields at byte
+; offsets 0, 8, 16, 24, 32:
 ;
-;   (tuple src-ptr src-len byte-offset line col)
+;   src-ptr, end-offset, byte-offset, line, col
 ;
-; Each token-producing function takes a state, returns a (state, token)
-; 2-tuple -- except errors, which call lex-die and never return.
+; tokenize allocates the cell once with lsMake and frees it once after
+; tokenizeGo returns on the normal path. Each token-producing function
+; mutates the cell in place and returns only the Token handle; errors call
+; lex-die (noreturn), so trap paths need no cell drop.
 ;
 ; The output of the lexer is a list of Token tuples (see the tag table in
 ; the README). Tokens carry (line, col) for error reporting; the byte
@@ -25,20 +32,26 @@
 ; ---------------------------------------------------------------------------
 
 ; Lexer state accessors.
-(defn lsSrc ((s i64)) i64 (getField s 0))
+(defn lsSrc ((s i64)) i64 (loadI64 s))
 
-(defn lsEnd ((s i64)) i64 (getField s 1))
+(defn lsEnd ((s i64)) i64 (loadI64 (iadd s 8)))
    ; one past last valid offset
-(defn lsOff ((s i64)) i64 (getField s 2))
+(defn lsOff ((s i64)) i64 (loadI64 (iadd s 16)))
 
-(defn lsLine ((s i64)) i64 (getField s 3))
+(defn lsLine ((s i64)) i64 (loadI64 (iadd s 24)))
 
-(defn lsCol  ((s i64)) i64 (getField s 4))
+(defn lsCol  ((s i64)) i64 (loadI64 (iadd s 32)))
 
 
-; Make an initial lexer state from a (ptr, len) source.
+; Make an initial lexer state cell from a (ptr, len) source.
 (defn lsMake ((ptr i64) (len i64)) i64
-  (tuple ptr len 0 1 1))
+  (let s (malloc 40)
+    (let _ (storeI64 ptr s)
+      (let _ (storeI64 len (iadd s 8))
+        (let _ (storeI64 0 (iadd s 16))
+          (let _ (storeI64 1 (iadd s 24))
+            (let _ (storeI64 1 (iadd s 32))
+              s)))))))
 
 
 ; True iff there's at least one byte left.
@@ -60,14 +73,18 @@
         -1)))
 
 
-; Consume one byte, returning the new state. Updates line/col: a 0x0a
-; (LF) advances line, resets col to 1; everything else just bumps col.
-; Caller is responsible for not calling at EOF.
+; Consume one byte in place, returning the same state cell. Updates
+; line/col: a 0x0a (LF) advances line, resets col to 1; everything else
+; just bumps col. Caller is responsible for not calling at EOF.
 (defn lsAdvance ((s i64)) i64
   (let b (loadI8 (iadd (lsSrc s) (lsOff s)))
-    (if (icmpEq b 10)
-        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (iadd (lsLine s) 1) 1)
-        (tuple (lsSrc s) (lsEnd s) (iadd (lsOff s) 1) (lsLine s) (iadd (lsCol s) 1)))))
+    (let _ (storeI64 (iadd (lsOff s) 1) (iadd s 16))
+      (if (icmpEq b 10)
+          (let _ (storeI64 (iadd (lsLine s) 1) (iadd s 24))
+            (let _ (storeI64 1 (iadd s 32))
+              s))
+          (let _ (storeI64 (iadd (lsCol s) 1) (iadd s 32))
+            s)))))
 
 
 ; Character class predicates. T1 only deals with ASCII inside source
@@ -138,24 +155,19 @@
 ; tStringPtr, etc. All read slot 0 for the tag (no shared tokTag accessor
 ; since each variant has its own).
 
-; Lex one token from state `s`. Returns a 2-tuple (new-state, token).
-; The wrapper that produces a list of tokens lives below.
+; Lex one token from state `s`. Mutates `s` in place and returns the
+; Token handle. The wrapper that produces a list of tokens lives below.
 (defn lexOne ((s i64)) i64
   (let s1 (lsSkipTrivia s)
     (let line (lsLine s1)
       (let col (lsCol s1)
         (if (icmpEq (lsHas s1) 0)
-            (tuple (lsAdvanceNoop s1) (tEof line col))
+            (tEof line col)
             (lexOneGo s1 line col (lsPeek s1)))))))
 
 
-; Identity-like state op for the EOF case. We can't return s1 directly
-; from the if-branch because the typed shape needs to match the other
-; branch (a 2-tuple), so we wrap it.
-(defn lsAdvanceNoop ((s i64)) i64 s)
-
-
-; Dispatch on the first byte. Each branch returns a (state, token) tuple.
+; Dispatch on the first byte. Each branch mutates `s` in place and returns
+; the Token handle.
 ; The body is a sequence of unary tag-checks followed by a default-error
 ; tail. Written as a flat switch-style chain rather than nested `if`s
 ; would have been cleaner, but T1's `switch` only matches integer tags
@@ -163,10 +175,10 @@
 ; can use it directly.
 (defn lexOneGo ((s i64) (line i64) (col i64) (b i64)) i64
   (switch b
-    ((40 (tuple (lsAdvance s) (tLParen   line col)))
-     (41 (tuple (lsAdvance s) (tRParen   line col)))
-     (91 (tuple (lsAdvance s) (tLBracket line col)))
-     (93 (tuple (lsAdvance s) (tRBracket line col)))
+    ((40 (let _ (lsAdvance s) (tLParen   line col)))
+     (41 (let _ (lsAdvance s) (tRParen   line col)))
+     (91 (let _ (lsAdvance s) (tLBracket line col)))
+     (93 (let _ (lsAdvance s) (tRBracket line col)))
      (34 (lexString s line col))
      (45 (lexAfterMinus s line col)))
     (lexOneDefault s line col b)))
@@ -233,18 +245,17 @@
   (if (isIdentChar (lsPeek s))
       (lexDie line col (addrOf errIntThenId))
       (let v (if (icmpEq negative 0) acc (ineg acc))
-        (tuple s (tInt line col v)))))
+        (tInt line col v))))
 
 
 ; Identifier: ident-start, then any number of ident-chars. The token's
 ; (ptr, len) point into the original source buffer.
 (defn lexIdent ((s i64) (line i64) (col i64)) i64
   (let startOff (lsOff s)
-    (let s2 (lexIdentRest s)
-      (tuple s2
-             (tIdent line col
-                       (iadd (lsSrc s) startOff)
-                       (isub (lsOff s2) startOff))))))
+    (let _ (lexIdentRest s)
+      (tIdent line col
+                (iadd (lsSrc s) startOff)
+                (isub (lsOff s) startOff)))))
 
 
 (defn lexIdentRest ((s i64)) i64
@@ -257,9 +268,9 @@
 ; quote, decoding the four legal escapes (\n \0 \\ \") into a fresh byte
 ; buffer (we can't slice the source because escapes require translation).
 (defn lexString ((s i64) (line i64) (col i64)) i64
-  (let s1 (lsAdvance s)                          ; consume opening "
+  (let _ (lsAdvance s)                           ; consume opening "
     (let b0 (bufNew 16)
-      (lexStringGo s1 line col b0))))
+      (lexStringGo s line col b0))))
 
 
 (defn lexStringGo ((s i64) (line i64) (col i64) (b i64)) i64
@@ -270,7 +281,7 @@
 
 (defn lexStringStep ((s i64) (line i64) (col i64) (b i64) (byte i64)) i64
   (if (icmpEq byte 34)                           ; '"' -- close
-      (tuple (lsAdvance s) (tString line col (bufData b) (bufLen b)))
+      (let _ (lsAdvance s) (tString line col (bufData b) (bufLen b)))
       (if (icmpEq byte 10)                       ; LF inside string
           (lexDie (lsLine s) (lsCol s) (addrOf errNewlineStr))
           (if (icmpGt byte 127)
@@ -297,14 +308,18 @@
 
 
 ; Tokenize an entire source buffer. Returns a list of Token tuples
-; including the trailing TEof.
+; including the trailing TEof. The phase cell is freed once after the Go
+; loop returns on the normal path; lexDie trap paths are noreturn.
 (defn tokenize ((src i64) (len i64)) i64
-  (tokenizeGo (lsMake src len) (listNew 64)))
+  (let s (lsMake src len)
+    (let acc (tokenizeGo s (listNew 64))
+      (let _ (free s)
+        acc))))
 
 
 (defn tokenizeGo ((s i64) (acc i64)) i64
-  (let (s2 tok) (lexOne s)
+  (let tok (lexOne s)
     (let acc2 (listPush acc tok)
       (if (icmpEq (tagOf tok) (tagTEof))
           acc2
-          (tokenizeGo s2 acc2)))))
+          (tokenizeGo s acc2)))))
