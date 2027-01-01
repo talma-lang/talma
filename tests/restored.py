@@ -6992,6 +6992,16 @@ def suite_waist_field_hoist() -> None:
             "wfh changed-handle: tail-recursive projection parameter extension did not fire")
     positive("wfh-projection-param-extension")
 
+    es_clif, es_bin, _ = expect_run(
+        "waist-field-hoist/external_shadow_rec.talma", "wfh-external-shadow-rec",
+        rc=0, stdout=b"extshadow\n", extra=extra, count=False,
+    )
+    positive("wfh-external-shadow-output")
+    es_target = ir_bounds_function_block(es_clif, "target")
+    require("target(i64, i64, i64) -> i64 tail" in es_target,
+            "wfh external-shadow: projection parameter extension did not fire")
+    positive("wfh-external-shadow-extension")
+
     is_clif, is_bin, _ = expect_run(
         "waist-field-hoist/identity_setter.talma", "wfh-identity-setter",
         rc=0, stdout=b"setter ok\n", extra=extra, count=False,
@@ -7157,6 +7167,25 @@ def suite_waist_field_hoist() -> None:
     require(rejected, "wfh-fault-self-call-extras: mutant was accepted")
     fault("wfh-fault-self-call-extras")
     print(f"restored wfh-fault-self-call-extras: rejected rc={mproc.returncode} stdout={mproc.stdout!r}")
+
+    # Fire-on-fault: revert external call-site projection substitution to the
+    # unshadowed structural reuse; the shadowed handle call reuses outer h's
+    # cached length and returns the wrong value.
+    ext_shadow_mutant = fault_compiler_edits([
+        ("lib/cmp/bounds.talma",
+         "(irbSubstLensShadowed lens actual gRecs sh)",
+         "(irbSubstLensActual lens actual gRecs)"),
+    ], "wfh-fault-external-shadow")
+    mclif, mbin = compile_fixture(
+        "waist-field-hoist/external_shadow_rec.talma", "wfh-fault-external-shadow-run",
+        compiler=ext_shadow_mutant, extra=extra,
+    )
+    assert mbin is not None
+    mproc = run_command([str(mbin)])
+    rejected = mproc.returncode != 0 or mproc.stdout != b"extshadow\n"
+    require(rejected, "wfh-fault-external-shadow: mutant was accepted")
+    fault("wfh-fault-external-shadow")
+    print(f"restored wfh-fault-external-shadow: rejected rc={mproc.returncode} stdout={mproc.stdout!r}")
 
     # Fire-on-fault: disable identity-return setter admission; the setter call
     # stays in useSetter instead of inlining.

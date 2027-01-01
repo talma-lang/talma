@@ -9,16 +9,23 @@ application or add a compiler or runtime feature.
 
 The root `BENCHMARKS.md` carries the current immediate-parent record for tier
 `waist-field-hoist` (parent `tier/waist-bulk-slice`, seed
-`current/frozen.clif` 2,479,319 bytes, sha256
-`14150a2d4a651445f353078fc19a695f223e86422aecd6241d43b60b5dbc5402`). The
-quiet-host parent-mode N=9 workload session (loadavg 0.64 0.35 0.47, CPU
-624.194 MHz) records raw largest-size medians `literal_search` 0.097046 s,
-`dir_walk` 0.010134 s, `json_filter` 0.050785 s, `expr_interp` 0.081142 s,
-`sort_map` 0.175839 s and safe medians 0.037675 s, 0.010387 s, 0.123939 s,
-0.094445 s, 0.250780 s. Safe Talma vs safe Rust product outcomes are S-W1 ahead
-0.41x, S-W2 ahead 0.91x, S-W3 behind 2.32x, S-W4 ahead 0.96x, and S-W5 ahead
-0.96x; the C-reference rule gives T-W1/T-W2/T-W3 not met, T-W4 beat both, T-W5
-semi-met, S-W1 beat both, S-W4 beat both, and S-W2/S-W3/S-W5 not met; no target is marked met. The
+`current/frozen.clif` 2,483,027 bytes, sha256
+`fd4d86c95bfd6221aa3c65a0b878776610c716bf973774edfd59c348a5ba3358`). The
+quiet-host parent-mode N=9 workload session (quiet check passed, loadavg 0.60 0.84
+0.87) records raw largest-size medians `literal_search` 0.096482 s, `dir_walk`
+0.010373 s, `json_filter` 0.050921 s, `expr_interp` 0.081124 s, `sort_map`
+0.173975 s and safe medians 0.038826 s, 0.010719 s, 0.124062 s, 0.093304 s,
+0.261045 s. The recorded pre-run `cpu0/scaling_cur_freq` snapshot is 624.194
+MHz, an anomalous idle scaling sample rather than a measured timing frequency;
+the quiet check passed, and deterministic preflight supports the direction of
+the `expr_interp` and `sort_map` reductions, but the S-W4 ahead 0.95x and S-W5
+parity 1.00x wall labels are provisional pending a repeat on a quiet host at a
+normal operating frequency (owner: next quiet-host workload record; trigger: a
+quiet host with normal CPU frequency). Safe Talma vs safe Rust product
+outcomes are S-W1 ahead 0.47x, S-W2 ahead 0.95x, S-W3 behind 2.32x, S-W4 ahead
+0.95x (provisional), and S-W5 parity 1.00x (provisional); the C-reference rule
+gives T-W1/T-W2/T-W3 not met, T-W4 beat both, T-W5 semi-met, S-W1 beat both,
+and S-W2/S-W3/S-W4/S-W5 not met; no target is marked met. The
 earlier k39 record and the `checked-bulk-api`, `borrow-rc-mutators`, and other
 tier records are retained below and in git history as historical measurements
 under their recorded conditions. This document does not run a benchmark or
@@ -33,11 +40,11 @@ The current workload outcome labels for both profiles are:
 | T-W3 | not met | raw | `json_filter` trails clang C-O2 and raw Rust while below gcc C-O2 |
 | T-W4 | beat both | raw | `expr_interp` is strictly below both C toolchain medians and raw Rust |
 | T-W5 | semi-met | raw | `sort_map` is below both C toolchain medians and trails raw Rust |
-| S-W1 | beat both | safe | safe `literal_search` is below gcc C-O2, clang C-O2, and safe Rust (product outcome ahead 0.41x) |
-| S-W2 | not met | safe | safe `dir_walk` trails gcc C-O2 and clang C-O2 while below safe Rust (product outcome ahead 0.91x) |
+| S-W1 | beat both | safe | safe `literal_search` is below gcc C-O2, clang C-O2, and safe Rust (product outcome ahead 0.47x) |
+| S-W2 | not met | safe | safe `dir_walk` trails gcc C-O2 and clang C-O2 while below safe Rust (product outcome ahead 0.95x) |
 | S-W3 | not met | safe | safe `json_filter` trails gcc C-O2, clang C-O2, and safe Rust |
-| S-W4 | beat both | safe | safe `expr_interp` is below gcc C-O2, clang C-O2, and safe Rust (product outcome ahead 0.96x) |
-| S-W5 | not met | safe | safe `sort_map` trails clang C-O2 while below gcc C-O2 and safe Rust (product outcome ahead 0.96x) |
+| S-W4 | not met | safe | safe `expr_interp` trails gcc C-O2 and clang C-O2 while below safe Rust (product outcome ahead 0.95x; provisional pending quiet-host normal-frequency repeat) |
+| S-W5 | not met | safe | safe `sort_map` parity with safe Rust while trailing gcc C-O2 and clang C-O2 (product outcome parity 1.00x; provisional pending quiet-host normal-frequency repeat) |
 
 The workload peer contracts are:
 
@@ -81,9 +88,10 @@ The workload peer contracts are:
   `benchmarks/workloads/README.md`.
 
 Current safe product outcomes against safe Rust at two-decimal precision are
-S-W1 ahead 0.41x, S-W2 ahead 0.91x, S-W3 behind 2.32x, S-W4 ahead 0.96x, and S-W5
-ahead 0.96x; the C-reference outcomes are T-W1/T-W2/T-W3 not met, T-W4 beat
-both, T-W5 semi-met, S-W1 beat both, S-W4 beat both, and S-W2/S-W3/S-W5 not met. No target is marked
+S-W1 ahead 0.47x, S-W2 ahead 0.95x, S-W3 behind 2.32x, S-W4 ahead 0.95x
+(provisional), and S-W5 parity 1.00x (provisional); the C-reference outcomes
+are T-W1/T-W2/T-W3 not met, T-W4 beat both, T-W5 semi-met, S-W1 beat both, and
+S-W2/S-W3/S-W4/S-W5 not met. No target is marked
 met. There is no timing threshold, CI timing assertion, or waiver. The labels describe the current recorded quiet-host comparison and are
 not a new gate. The current `checked-bulk-api` record in `BENCHMARKS.md` uses the immediate
 parent `tier/borrow-rc-mutators` with the same compiler source and seed, host

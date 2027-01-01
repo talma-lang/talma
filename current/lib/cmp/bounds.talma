@@ -3345,7 +3345,8 @@
 ; list with the leading pure field-projection binders and remove the prefix
 ; TLet bindings; self calls pass the cached parameters, and every external call
 ; site passes the substituted accessor projections (reusing an enclosing
-; function's cached parameter when it has the same projection).  The original
+; function's cached parameter only when the actual TVar and cached binder are
+; both unshadowed; shadowed binders get a fresh projection).  The original
 ; function symbol and definition stay in place; no wrapper or helper symbol is
 ; added.
 
@@ -3933,29 +3934,59 @@
             (tVar (loadI64 r) (loadI64 (iadd r 8)))
             (irbCachedLensLookup recs (iadd i 1) n nt)))))
 
+; Shadow-aware external call-site projection substitution: reuse a caller's
+; cached projection only when the actual argument is an unshadowed TVar and
+; the cached binder name is unshadowed; structural term equality alone matches
+; shadowed binder names to the wrong binding.
+(defn irbCachedLensLookupSh ((recs i64) (i i64) (n i64) (nt i64)
+                             (actual i64) (sh i64)) i64
+  (if (icmpGe i n)
+      nt
+      (let r (listGet recs i)
+        (if (irbTermEq nt (loadI64 (iadd r 16)))
+            (let bnp (loadI64 r)
+              (let bnl (loadI64 (iadd r 8))
+                (if (iand (icmpEq (irbNameListHas sh 0 (listLen sh)
+                                      bnp bnl) 0)
+                          (icmpEq (tagOf actual) (tagTVar)))
+                    (if (icmpEq (irbNameListHas sh 0 (listLen sh)
+                                   (tVarNp actual) (tVarNl actual)) 0)
+                        (tVar bnp bnl)
+                        (irbCachedLensLookupSh recs (iadd i 1) n nt actual sh))
+                    (irbCachedLensLookupSh recs (iadd i 1) n nt actual sh))))
+            (irbCachedLensLookupSh recs (iadd i 1) n nt actual sh)))))
+
+(defn irbSubstLensShadowed ((lens i64) (actual i64) (gRecs i64) (sh i64)) i64
+  (let buf (malloc 8)
+    (let _ (storeI64 actual buf)
+      (let nt (tCall (tCallNp lens) (tCallNl lens) buf 1)
+        (irbCachedLensLookupSh gRecs 0 (listLen gRecs) nt actual sh)))))
+
 (defn irbBuildCallExtras ((args i64) (tn i64) (tparams i64) (trecs i64)
-                          (gRecs i64) (buf i64) (i i64) (rn i64)) i64
+                          (gRecs i64) (buf i64) (i i64) (rn i64)
+                          (sh i64)) i64
   (if (icmpGe i rn)
       buf
       (let r (listGet trecs i)
         (let lens (loadI64 (iadd r 16))
           (let idx (irbLensArgParamIdx lens tparams)
             (let actual (loadI64 (iadd args (imul idx 8)))
-              (let _ (storeI64 (irbSubstLensActual lens actual gRecs)
+              (let _ (storeI64 (irbSubstLensShadowed lens actual gRecs sh)
                                (iadd buf (imul (iadd tn i) 8)))
                 (irbBuildCallExtras args tn tparams trecs gRecs buf
-                  (iadd i 1) rn))))))))
+                  (iadd i 1) rn sh))))))))
 
 (defn irbRewriteCallTarget ((t i64) (isTail i64) (args i64) (n i64)
                             (tnp i64) (tnl i64) (tparams i64) (trecs i64)
-                            (gRecs i64)) i64
+                            (gRecs i64) (sh i64)) i64
   (let rn (listLen trecs)
     (if (icmpEq (irbCallSimpleForRecs args n tparams trecs) 0)
         t
         (let nn (iadd n rn)
           (let buf (malloc (imul nn 8))
             (let _ (irbFillArgsCopy args n 0 buf)
-              (let _ (irbBuildCallExtras args n tparams trecs gRecs buf 0 rn)
+              (let _ (irbBuildCallExtras args n tparams trecs gRecs buf 0 rn
+                        sh)
                 (if (icmpEq isTail 1)
                     (tTailCall tnp tnl buf nn)
                     (tCall tnp tnl buf nn)))))))))
@@ -3969,33 +4000,36 @@
 
 (defn irbRewriteCallsArgs ((args i64) (n i64) (i i64) (buf i64) (buf2 i64)
                            (tnp i64) (tnl i64) (tparams i64) (trecs i64)
-                           (gRecs i64) (selfNp i64) (selfNl i64)) i64
+                           (gRecs i64) (selfNp i64) (selfNl i64)
+                           (sh i64)) i64
   (if (icmpGe i n)
       buf
       (let a (loadI64 (iadd args (imul i 8)))
         (let na (irbRewriteCallsTerm a tnp tnl tparams trecs gRecs
-                   selfNp selfNl)
+                   selfNp selfNl sh)
           (let _ (storeI64 na (iadd buf (imul i 8)))
             (irbRewriteCallsArgs args n (iadd i 1) buf buf2
-              tnp tnl tparams trecs gRecs selfNp selfNl))))))
+              tnp tnl tparams trecs gRecs selfNp selfNl sh))))))
 
 (defn irbRewriteCallsCases ((cases i64) (n i64) (i i64) (buf i64)
                             (tnp i64) (tnl i64) (tparams i64) (trecs i64)
-                            (gRecs i64) (selfNp i64) (selfNl i64)) i64
+                            (gRecs i64) (selfNp i64) (selfNl i64)
+                            (sh i64)) i64
   (if (icmpGe i n)
       buf
       (let c (loadI64 (iadd cases (imul i 8)))
         (let nb (irbRewriteCallsTerm (caseBody c) tnp tnl tparams trecs
-                   gRecs selfNp selfNl)
+                   gRecs selfNp selfNl sh)
           (let _ (storeI64 (if (icmpEq nb (caseBody c))
                                c
                                (caseCell (caseTag c) nb))
                            (iadd buf (imul i 8)))
             (irbRewriteCallsCases cases n (iadd i 1) buf tnp tnl tparams
-              trecs gRecs selfNp selfNl))))))
+              trecs gRecs selfNp selfNl sh))))))
 
 (defn irbRewriteCallsTerm ((t i64) (tnp i64) (tnl i64) (tparams i64)
-                           (trecs i64) (gRecs i64) (selfNp i64) (selfNl i64)) i64
+                           (trecs i64) (gRecs i64) (selfNp i64) (selfNl i64)
+                           (sh i64)) i64
   (match t
     ((TLitInt _) t)
     ((TVar _ _) t)
@@ -4003,19 +4037,19 @@
     ((TFnRef _ _) t)
     ((TLet np nl v b)
       (let v1 (irbRewriteCallsTerm v tnp tnl tparams trecs gRecs
-                 selfNp selfNl)
+                 selfNp selfNl sh)
         (let b1 (irbRewriteCallsTerm b tnp tnl tparams trecs gRecs
-                   selfNp selfNl)
+                   selfNp selfNl (listPush sh (tVar np nl)))
           (if (iand (icmpEq v1 v) (icmpEq b1 b))
               t
               (tLet np nl v1 b1)))))
     ((TIf c th el)
       (let c1 (irbRewriteCallsTerm c tnp tnl tparams trecs gRecs
-                 selfNp selfNl)
+                 selfNp selfNl sh)
         (let th1 (irbRewriteCallsTerm th tnp tnl tparams trecs gRecs
-                    selfNp selfNl)
+                    selfNp selfNl sh)
           (let el1 (irbRewriteCallsTerm el tnp tnl tparams trecs gRecs
-                      selfNp selfNl)
+                      selfNp selfNl sh)
             (if (iand (icmpEq c1 c)
                       (iand (icmpEq th1 th) (icmpEq el1 el)))
                 t
@@ -4023,29 +4057,29 @@
     ((TCall np nl args n)
       (let buf (malloc (imul n 8))
         (let args1 (irbRewriteCallsArgs args n 0 buf buf tnp tnl
-                      tparams trecs gRecs selfNp selfNl)
+                      tparams trecs gRecs selfNp selfNl sh)
           (if (iand (sliceEq np nl tnp tnl)
                     (icmpEq (sliceEq np nl selfNp selfNl) 0))
               (irbRewriteCallTarget t 0 args1 n tnp tnl tparams
-                trecs gRecs)
+                trecs gRecs sh)
               (if (icmpEq args1 args) t (tCall np nl args1 n))))))
     ((TTailCall np nl args n)
       (let buf (malloc (imul n 8))
         (let args1 (irbRewriteCallsArgs args n 0 buf buf tnp tnl
-                      tparams trecs gRecs selfNp selfNl)
+                      tparams trecs gRecs selfNp selfNl sh)
           (if (iand (sliceEq np nl tnp tnl)
                     (icmpEq (sliceEq np nl selfNp selfNl) 0))
               (irbRewriteCallTarget t 1 args1 n tnp tnl tparams
-                trecs gRecs)
+                trecs gRecs sh)
               (if (icmpEq args1 args) t (tTailCall np nl args1 n))))))
     ((TSwitch scr cases n def)
       (let scr1 (irbRewriteCallsTerm scr tnp tnl tparams trecs gRecs
-                  selfNp selfNl)
+                  selfNp selfNl sh)
         (let buf (malloc (imul n 8))
           (let cases1 (irbRewriteCallsCases cases n 0 buf tnp tnl tparams
-                         trecs gRecs selfNp selfNl)
+                         trecs gRecs selfNp selfNl sh)
             (let def1 (irbRewriteCallsTerm def tnp tnl tparams trecs gRecs
-                         selfNp selfNl)
+                         selfNp selfNl sh)
               (if (iand (icmpEq scr1 scr)
                         (iand (icmpEq cases1 cases) (icmpEq def1 def)))
                   t
@@ -4053,38 +4087,38 @@
     ((TTuple els n)
       (let buf (malloc (imul n 8))
         (let els1 (irbRewriteCallsArgs els n 0 buf buf tnp tnl tparams
-                     trecs gRecs selfNp selfNl)
+                     trecs gRecs selfNp selfNl sh)
           (if (icmpEq els1 els) t (tTuple els1 n)))))
     ((TGetField tup idx)
       (let tup1 (irbRewriteCallsTerm tup tnp tnl tparams trecs gRecs
-                   selfNp selfNl)
+                   selfNp selfNl sh)
         (if (icmpEq tup1 tup) t (tGetField tup1 idx))))
     ((TBuiltin np nl args n)
       (let buf (malloc (imul n 8))
         (let args1 (irbRewriteCallsArgs args n 0 buf buf tnp tnl tparams
-                      trecs gRecs selfNp selfNl)
+                      trecs gRecs selfNp selfNl sh)
           (if (icmpEq args1 args) t (tBuiltin np nl args1 n)))))
     ((TCallIndirect callee args n)
       (let c1 (irbRewriteCallsTerm callee tnp tnl tparams trecs gRecs
-                 selfNp selfNl)
+                 selfNp selfNl sh)
         (let buf (malloc (imul n 8))
           (let args1 (irbRewriteCallsArgs args n 0 buf buf tnp tnl tparams
-                        trecs gRecs selfNp selfNl)
+                        trecs gRecs selfNp selfNl sh)
             (if (iand (icmpEq c1 callee) (icmpEq args1 args))
                 t
                 (tCallIndirect c1 args1 n))))))
     ((TTailCallIndirect callee args n)
       (let c1 (irbRewriteCallsTerm callee tnp tnl tparams trecs gRecs
-                 selfNp selfNl)
+                 selfNp selfNl sh)
         (let buf (malloc (imul n 8))
           (let args1 (irbRewriteCallsArgs args n 0 buf buf tnp tnl tparams
-                        trecs gRecs selfNp selfNl)
+                        trecs gRecs selfNp selfNl sh)
             (if (iand (icmpEq c1 callee) (icmpEq args1 args))
                 t
                 (tTailCallIndirect c1 args1 n))))))
     ((TLambda np nl line col params ret body captures selfP selfL)
       (let b1 (irbRewriteCallsTerm body tnp tnl tparams trecs gRecs
-                 selfNp selfNl)
+                 selfNp selfNl (irbShadowParams params sh))
         (if (icmpEq b1 body)
             t
             (tLambda np nl line col params ret b1 captures selfP selfL))))
@@ -4219,7 +4253,7 @@
                                 (loadI64 tgt) (loadI64 (iadd tgt 8))
                                 (loadI64 (iadd tgt 16))
                                 (loadI64 (iadd tgt 24))
-                                gRecs np nl)
+                                gRecs np nl (listNew 1))
                     (let ne (if (icmpEq body1 body0)
                                  de
                                  (defnEntry np nl (defnEntryLine de)
