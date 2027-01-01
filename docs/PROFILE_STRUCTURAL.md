@@ -299,7 +299,8 @@ miss, non-identical runs, byte-unequal output, or fixed-point/engine/parity/
 behavior failure.
 
 Quiet-host workload record: the parent-mode N=9 session (quiet check passed,
-loadavg 0.78 0.65 0.73, empty-process floor 0.000864 s) recorded largest-size
+loadavg 1.41 0.86 0.80 1/2043 20849, empty-process floor 0.000974 s, as recorded
+in `BENCHMARKS.md` workload Conditions) recorded largest-size
 raw medians `literal_search` 0.096936 s, `dir_walk` 0.011057 s, `json_filter`
 0.050904 s, `expr_interp` 0.080840 s, `sort_map` 0.208649 s and safe medians
 0.039166 s, 0.010665 s, 0.116927 s, 0.093719 s, 0.281421 s; mechanical strict

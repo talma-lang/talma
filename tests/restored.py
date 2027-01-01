@@ -7647,7 +7647,8 @@ def suite_waist_bulk_specialize() -> None:
     print(f"restored wbspec-fault-shadow: rejected rc={shadow_proc.returncode}")
 
     # Fire-on-fault: always select the else arm for a literal TIf; the
-    # store-before-trap arm loses its exit-136 trap.
+    # literal negative-offset trap arm in trap_neg_offset.talma loses its
+    # exit-136 trap (observed rc != 136).
     else_mutant = fault_compiler_edits([
         ("lib/cmp/bounds.talma", select_old, "            (tIfEl t)"),
     ], "wbspec-fault-else")

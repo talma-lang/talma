@@ -11,8 +11,9 @@ The root `BENCHMARKS.md` carries the current immediate-parent record for tier
 `waist-bulk-specialize` (parent `tier/waist-field-hoist`, seed
 `current/frozen.clif` 2,535,248 bytes, sha256
 `c03eb7b5630392590bceab3236c73030d77e4121c14b89f04c5d5f97af1003b1`). The
-quiet-host parent-mode N=9 workload session (quiet check passed, loadavg 0.78
-0.65 0.73) records raw largest-size medians `literal_search` 0.096936 s,
+quiet-host parent-mode N=9 workload session (quiet check passed, loadavg
+1.41 0.86 0.80 1/2043 20849, empty-process floor 0.000974 s, as recorded in
+`BENCHMARKS.md` workload Conditions) records raw largest-size medians `literal_search` 0.096936 s,
 `dir_walk` 0.011057 s, `json_filter` 0.050904 s, `expr_interp` 0.080840 s,
 `sort_map` 0.208649 s and safe medians 0.039166 s, 0.010665 s, 0.116927 s,
 0.093719 s, 0.281421 s. The recorded pre-run `cpu0/scaling_cur_freq` snapshot
