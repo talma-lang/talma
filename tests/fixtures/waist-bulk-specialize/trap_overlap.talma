@@ -1,0 +1,14 @@
+(use "zmod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "exit" ((code i32)) noreturn)
+
+(defn runOverlap ((d ZSpan)) i64
+  (let r (zCopyChk d 0 d 1 2) (iadd r 0)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let d (malloc 16)
+    (let ds (mkZSpan 8 d)
+      (let r (runOverlap ds)
+        (let _ (free d)
+          (if (icmpEq r 0) 0 1))))))

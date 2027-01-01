@@ -113,6 +113,32 @@
 ;     seed 2,297,207 bytes e6f42186...) but all seven engine rows failed the
 ;     exact +0.10% allowance (best controlled-input +7,086,782 Ir / +0.1733%,
 ;     minimum row +0.1284%).
+;
+; Bulk-wrapper literal specialization (tier/waist-bulk-specialize):
+;   * A structurally checked definition whose direct non-noreturn extern
+;     calls are exclusively the extern symbols memcpy or memcmp (matched by
+;     extern symbol identity, with noreturn externs and local calls allowed)
+;     is admitted to the same checked call-graph inliner under the existing
+;     structural checkedness, nonrecursion, capture/closure, return-type, and
+;     cost-model rules.  The candidate predicate scans only direct extern
+;     calls; no function, module, or path name is consulted, and out-of-line
+;     definitions and symbols remain.
+;   * Specialized inlined bodies whose callee makes a direct bulk extern call
+;     or directly calls a local defn whose body makes one are recursively
+;     folded after call-site argument substitution: pure builtin comparisons,
+;     arithmetic, and
+;     boolean operations over integer literals evaluate exactly; sound
+;     boolean identities apply only where the resulting value is 0/1 or the
+;     dropped term is pure and nontrapping (ior false x -> x, iand true x -> x,
+;     ior true x -> 1, iand false x -> 0, with retained operands keeping
+;     evaluation position and count); and a TIf whose condition folds to a
+;     literal constant selects the matching arm in the optimize round.  No
+;     load, store, call, trap, or side-effecting term is dropped; runtime
+;     bounds checks, overlap guards, the zero-length branch for runtime zero,
+;     trap exit 136, and memcpy/memcmp order are preserved.  The fold runs on
+;     specialized inlined bulk-wrapper bodies inside the existing
+;     irbAnyTopGuard branch, adding no activation class and leaving programs
+;     without that branch structurally unchanged.
 
 (defn irbMaxCalleeNodes () i64 256)
 (defn irbMaxCalleeReplication () i64 2048)
@@ -200,6 +226,8 @@
 (bytes irbBiStoreI32 "storeI32\0")
 (bytes irbBiStoreI64 "storeI64\0")
 (bytes irbBiStorePtr "storePtr\0")
+(bytes irbBiMemcpy "memcpy\0")
+(bytes irbBiMemcmp "memcmp\0")
 
 (defn irbIsCmp ((np i64) (nl i64)) i64
   (if (sliceEqCstr np nl (addrOf irbBiIcmpEq)) 1
@@ -1490,6 +1518,308 @@
       0
       facts))
 
+; --- general pure literal folding -------------------------------------------
+;
+; Folds pure builtin comparisons, arithmetic, and boolean operations over
+; integer literals, sound boolean identities over 0/1-valued pure terms, and
+; exact TIf branch selection for a literal condition.  No load, store, call,
+; trap, or other side-effecting term is folded away; retained operands keep
+; their evaluation position and count.
+
+(defn irbFoldLitIs ((t i64) (v i64)) i64
+  (if (icmpEq (tagOf t) (tagTLitInt))
+      (icmpEq (tLitIntValue t) v)
+      0))
+
+(defn irbFoldBoolSafeArgs ((args i64) (n i64) (i i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (irbFoldBoolSafe (loadI64 (iadd args (imul i 8))))
+          (irbFoldBoolSafeArgs args n (iadd i 1))
+          0)))
+
+; 1 iff t is guaranteed to evaluate to 0 or 1 and is pure/nontrapping.
+(defn irbFoldBoolSafe ((t i64)) i64
+  (let tg (tagOf t)
+    (if (icmpEq tg (tagTLitInt))
+        (if (ior (icmpEq (tLitIntValue t) 0)
+                 (icmpEq (tLitIntValue t) 1)) 1 0)
+        (if (icmpEq tg (tagTBuiltin))
+            (let np (tBuiltinNp t)
+              (let nl (tBuiltinNl t)
+                (if (irbIsCmp np nl)
+                    (if (icmpEq (tBuiltinN t) 2)
+                        (irbSimplePureArgs (tBuiltinArgs t) (tBuiltinN t) 0)
+                        0)
+                    (if (irbIsBool np nl)
+                        (if (icmpEq (tBuiltinN t) 2)
+                            (irbFoldBoolSafeArgs (tBuiltinArgs t)
+                                                 (tBuiltinN t) 0)
+                            0)
+                        0))))
+            0))))
+
+(defn irbFoldIcmpRes ((np i64) (nl i64) (a i64) (b i64)) i64
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpEq))
+      (if (icmpEq a b) 1 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpNe))
+      (if (icmpEq a b) 0 1)
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpLt))
+      (if (icmpLt a b) 1 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpLe))
+      (if (icmpLe a b) 1 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpGt))
+      (if (icmpGt a b) 1 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIcmpGe))
+      (if (icmpGe a b) 1 0)
+      0)))))))
+
+(defn irbFoldBinaryLit ((np i64) (nl i64) (a i64) (b i64)) i64
+  (if (sliceEqCstr np nl (addrOf irbBiIadd)) (tLitInt (iadd a b))
+  (if (sliceEqCstr np nl (addrOf irbBiIsub)) (tLitInt (isub a b))
+  (if (sliceEqCstr np nl (addrOf irbBiImul)) (tLitInt (imul a b))
+  (if (sliceEqCstr np nl (addrOf irbBiIand)) (tLitInt (iand a b))
+  (if (sliceEqCstr np nl (addrOf irbBiIor)) (tLitInt (ior a b))
+  (if (sliceEqCstr np nl (addrOf irbBiIxor)) (tLitInt (ixor a b))
+  (if (sliceEqCstr np nl (addrOf irbBiIshl))
+      (if (iand (icmpGe b 0) (icmpLt b 64)) (tLitInt (ishl a b)) 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIshr))
+      (if (iand (icmpGe b 0) (icmpLt b 64)) (tLitInt (ishr a b)) 0)
+  (if (sliceEqCstr np nl (addrOf irbBiIushr))
+      (if (iand (icmpGe b 0) (icmpLt b 64)) (tLitInt (iushr a b)) 0)
+  (if (irbIsCmp np nl)
+      (tLitInt (irbFoldIcmpRes np nl a b))
+      0)))))))))))
+
+(defn irbFoldBoolIdentity ((np i64) (nl i64) (a0 i64) (a1 i64)
+                           (t i64)) i64
+  (if (sliceEqCstr np nl (addrOf irbBiIor))
+      (if (irbFoldLitIs a0 0)
+          a1
+          (if (irbFoldLitIs a1 0)
+              a0
+              (if (irbFoldLitIs a0 1)
+                  (if (irbFoldBoolSafe a1) (tLitInt 1) t)
+                  (if (irbFoldLitIs a1 1)
+                      (if (irbFoldBoolSafe a0) (tLitInt 1) t)
+                      t))))
+      (if (sliceEqCstr np nl (addrOf irbBiIand))
+          (if (irbFoldLitIs a0 1)
+              (if (irbFoldBoolSafe a1) a1 t)
+              (if (irbFoldLitIs a1 1)
+                  (if (irbFoldBoolSafe a0) a0 t)
+                  (if (irbFoldLitIs a0 0)
+                      (if (irbSimplePure a1) (tLitInt 0) t)
+                      (if (irbFoldLitIs a1 0)
+                          (if (irbSimplePure a0) (tLitInt 0) t)
+                          t))))
+          t)))
+
+(defn irbFoldBuiltin ((t i64)) i64
+  (if (icmpEq (tagOf t) (tagTBuiltin))
+      (let np (tBuiltinNp t)
+        (let nl (tBuiltinNl t)
+          (let args (tBuiltinArgs t)
+            (let n (tBuiltinN t)
+              (if (icmpEq n 2)
+                  (let a0 (loadI64 args)
+                    (let a1 (loadI64 (iadd args 8))
+                      (if (iand (icmpEq (tagOf a0) (tagTLitInt))
+                                (icmpEq (tagOf a1) (tagTLitInt)))
+                          (let f (irbFoldBinaryLit np nl
+                                   (tLitIntValue a0) (tLitIntValue a1))
+                            (if (icmpEq f 0) t f))
+                          (irbFoldBoolIdentity np nl a0 a1 t))))
+                  (if (icmpEq n 1)
+                      (let a0 (loadI64 args)
+                        (if (iand (sliceEqCstr np nl (addrOf irbBiIneg))
+                                  (icmpEq (tagOf a0) (tagTLitInt)))
+                            (tLitInt (ineg (tLitIntValue a0)))
+                            t))
+                      t))))))
+      t))
+
+; 1 iff a direct call target is an extern memcpy/memcmp or a local defn
+; whose body makes a direct bulk extern call.
+(defn irbIsBulkCallTarget ((np i64) (nl i64) (fns i64) (defns i64)) i64
+  (let fe (fnFind fns np nl)
+    (if (icmpEq fe 0)
+        0
+        (if (icmpEq (fnEntryIsExtern fe) 1)
+            (irbIsBulkExternSymbol np nl)
+            (let de (irbFindDefn defns np nl)
+              (if (icmpEq de 0)
+                  0
+                  (if (ior (icmpNe (wbsHasCall (defnEntryBody de) fns
+                                             (addrOf irbBiMemcpy)) 0)
+                           (icmpNe (wbsHasCall (defnEntryBody de) fns
+                                             (addrOf irbBiMemcmp)) 0))
+                      1
+                      0)))))))
+
+(defn irbTermBulkCallArgs ((args i64) (n i64) (i i64) (fns i64) (defns i64)) i64
+  (if (icmpGe i n)
+      0
+      (if (irbTermBulkCall (loadI64 (iadd args (imul i 8))) fns defns)
+          1
+          (irbTermBulkCallArgs args n (iadd i 1) fns defns))))
+
+(defn irbTermBulkCallCases ((cases i64) (n i64) (i i64) (fns i64) (defns i64)) i64
+  (if (icmpGe i n)
+      0
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (irbTermBulkCall (caseBody c) fns defns)
+            1
+            (irbTermBulkCallCases cases n (iadd i 1) fns defns)))))
+
+; 1 iff t directly calls a bulk extern or a local defn whose body directly
+; calls memcpy/memcmp, or contains such a call in a subterm.
+(defn irbTermBulkCall ((t i64) (fns i64) (defns i64)) i64
+  (let tg (tagOf t)
+    (if (icmpEq tg (tagTLitInt)) 0
+    (if (icmpEq tg (tagTVar)) 0
+    (if (icmpEq tg (tagTAddrOf)) 0
+    (if (icmpEq tg (tagTFnRef)) 0
+    (if (icmpEq tg (tagTLet))
+        (if (irbTermBulkCall (tLetVal t) fns defns) 1
+            (irbTermBulkCall (tLetBody t) fns defns))
+    (if (icmpEq tg (tagTIf))
+        (if (irbTermBulkCall (tIfCond t) fns defns) 1
+        (if (irbTermBulkCall (tIfTh t) fns defns) 1
+            (irbTermBulkCall (tIfEl t) fns defns)))
+    (if (icmpEq tg (tagTCall))
+        (if (irbIsBulkCallTarget (tCallNp t) (tCallNl t) fns defns) 1
+            (irbTermBulkCallArgs (tCallArgs t) (tCallN t) 0 fns defns))
+    (if (icmpEq tg (tagTTailCall))
+        (if (irbIsBulkCallTarget (tTailCallNp t) (tTailCallNl t) fns defns) 1
+            (irbTermBulkCallArgs (tTailCallArgs t) (tTailCallN t) 0 fns defns))
+    (if (icmpEq tg (tagTBuiltin))
+        (irbTermBulkCallArgs (tBuiltinArgs t) (tBuiltinN t) 0 fns defns)
+    (if (icmpEq tg (tagTGetField))
+        (irbTermBulkCall (tGetFieldTup t) fns defns)
+    (if (icmpEq tg (tagTTuple))
+        (irbTermBulkCallArgs (tTupleEls t) (tTupleN t) 0 fns defns)
+    (if (icmpEq tg (tagTSwitch))
+        (if (irbTermBulkCall (tSwitchScr t) fns defns) 1
+        (if (irbTermBulkCallCases (tSwitchCases t) (tSwitchN t) 0 fns defns) 1
+            (irbTermBulkCall (tSwitchDef t) fns defns)))
+    (if (icmpEq tg (tagTCallIndirect))
+        (if (irbTermBulkCall (tCallIndirectCallee t) fns defns) 1
+            (irbTermBulkCallArgs (tCallIndirectArgs t) (tCallIndirectN t) 0 fns defns))
+    (if (icmpEq tg (tagTTailCallIndirect))
+        (if (irbTermBulkCall (tTailCallIndirectCallee t) fns defns) 1
+            (irbTermBulkCallArgs (tTailCallIndirectArgs t)
+              (tTailCallIndirectN t) 0 fns defns))
+    (if (icmpEq tg (tagTLambda))
+        (irbTermBulkCall (tLambdaBody t) fns defns)
+        0)))))))))))))))))
+
+(defn irbFoldArgsGo ((args i64) (n i64) (i i64) (buf i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let a (loadI64 (iadd args (imul i 8)))
+        (let na (irbFoldTerm a)
+          (let _ (storeI64 na (iadd buf (imul i 8)))
+            (irbFoldArgsGo args n (iadd i 1) buf
+              (if (icmpEq na a) chg 1)))))))
+
+(defn irbFoldArgs ((args i64) (n i64)) i64
+  (if (icmpEq n 0)
+      args
+      (let buf (malloc (imul n 8))
+        (let chg (irbFoldArgsGo args n 0 buf 0)
+          (if (icmpEq chg 0) args buf)))))
+
+(defn irbFoldCasesGo ((cases i64) (n i64) (i i64) (buf i64) (chg i64)) i64
+  (if (icmpGe i n)
+      chg
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (let body (caseBody c)
+          (let nb (irbFoldTerm body)
+            (let _ (storeI64 (if (icmpEq nb body) c (caseCell (caseTag c) nb))
+                             (iadd buf (imul i 8)))
+              (irbFoldCasesGo cases n (iadd i 1) buf
+                (if (icmpEq nb body) chg 1))))))))
+
+(defn irbFoldCases ((cases i64) (n i64)) i64
+  (if (icmpEq n 0)
+      cases
+      (let buf (malloc (imul n 8))
+        (let chg (irbFoldCasesGo cases n 0 buf 0)
+          (if (icmpEq chg 0) cases buf)))))
+
+; Fold pure literal builtins, sound boolean identities, and exact literal TIf
+; branches recursively.  Applied to specialized inlined wrapper bodies after
+; call-site argument substitution; retained subterms keep their order.
+(defn irbFoldTerm ((t i64)) i64
+  (match t
+    ((TLitInt _) t)
+    ((TVar _ _) t)
+    ((TAddrOf _ _) t)
+    ((TFnRef _ _) t)
+    ((TLet np nl v b)
+      (let v1 (irbFoldTerm v)
+        (let b1 (irbFoldTerm b)
+          (if (iand (icmpEq v1 v) (icmpEq b1 b))
+              t
+              (tLet np nl v1 b1)))))
+    ((TIf c th el)
+      (let c1 (irbFoldTerm c)
+        (let th1 (irbFoldTerm th)
+          (let el1 (irbFoldTerm el)
+            (if (iand (icmpEq c1 c)
+                      (iand (icmpEq th1 th) (icmpEq el1 el)))
+                t
+                (tIf c1 th1 el1))))))
+    ((TCall np nl args n)
+      (let args1 (irbFoldArgs args n)
+        (if (icmpEq args1 args)
+            t
+            (tCall np nl args1 n))))
+    ((TTailCall np nl args n)
+      (let args1 (irbFoldArgs args n)
+        (if (icmpEq args1 args)
+            t
+            (tTailCall np nl args1 n))))
+    ((TBuiltin np nl args n)
+      (let args1 (irbFoldArgs args n)
+        (let b1 (if (icmpEq args1 args)
+                    t
+                    (tBuiltin np nl args1 n))
+          (irbFoldBuiltin b1))))
+    ((TTuple els n)
+      (let els1 (irbFoldArgs els n)
+        (if (icmpEq els1 els) t (tTuple els1 n))))
+    ((TGetField tup idx)
+      (let tup1 (irbFoldTerm tup)
+        (if (icmpEq tup1 tup) t (tGetField tup1 idx))))
+    ((TSwitch scr cases n def)
+      (let scr1 (irbFoldTerm scr)
+        (let cases1 (irbFoldCases cases n)
+          (let def1 (irbFoldTerm def)
+            (if (iand (icmpEq scr1 scr)
+                      (iand (icmpEq cases1 cases) (icmpEq def1 def)))
+                t
+                (tSwitch scr1 cases1 n def1))))))
+    ((TCallIndirect callee args n)
+      (let c1 (irbFoldTerm callee)
+        (let args1 (irbFoldArgs args n)
+          (if (iand (icmpEq c1 callee) (icmpEq args1 args))
+              t
+              (tCallIndirect c1 args1 n)))))
+    ((TTailCallIndirect callee args n)
+      (let c1 (irbFoldTerm callee)
+        (let args1 (irbFoldArgs args n)
+          (if (iand (icmpEq c1 callee) (icmpEq args1 args))
+              t
+              (tTailCallIndirect c1 args1 n)))))
+    ((TLambda np nl line col params ret body captures selfNp selfNl)
+      (let b1 (irbFoldTerm body)
+        (if (icmpEq b1 body)
+            t
+            (tLambda np nl line col params ret b1 captures selfNp selfNl))))
+    (_ t)))
+
 (defn irbOptIfGuard ((t i64) (cond0 i64) (cond1 i64) (th0 i64) (el0 i64)
                      (envAfter i64) (factsAfter i64) (trapInThen i64)
                      (st i64)) i64
@@ -1536,26 +1866,38 @@
               t
               (tIf cond1 th1 el1)))))))
 
+(defn irbSelectLitIf ((t i64)) i64
+  (if (icmpEq (tagOf t) (tagTIf))
+      (let c (tIfCond t)
+        (if (icmpEq (tagOf c) (tagTLitInt))
+            (if (icmpNe (tLitIntValue c) 0)
+                (tIfTh t)
+                (tIfEl t))
+            t))
+      t))
+
 (defn irbOptIf ((t i64) (env i64) (facts i64) (st i64)) i64
   (let cond0 (tIfCond t)
     (let th0 (tIfTh t)
       (let el0 (tIfEl t)
         (let cond1 (irbOptRewrite cond0 env facts st)
-          (if (icmpEq (irbIsGuardTerm cond1 (irbStFns st)) 1)
-              (irbOptRewrite (irbLiftCondGuard cond1 th0 el0 (irbStFns st))
-                             env facts st)
-              (let envAfter (irbOptEnvAfter cond1 env st)
-                (let factsAfter (irbOptFactsAfter cond1 facts st)
-                  (let trapTh (irbIsExit136 th0 (irbStFns st))
-                    (let trapEl (irbIsExit136 el0 (irbStFns st))
-                      (if (icmpNe trapTh trapEl)
-                          (if (icmpEq trapTh 1)
-                              (irbOptIfGuard t cond0 cond1 th0 el0
-                                             envAfter factsAfter 1 st)
-                              (irbOptIfGuard t cond0 cond1 th0 el0
-                                             envAfter factsAfter 0 st))
-                          (irbOptIfPlain t cond0 cond1 th0 el0
-                                         envAfter factsAfter st))))))))))))
+          (let res
+            (if (icmpEq (irbIsGuardTerm cond1 (irbStFns st)) 1)
+                (irbOptRewrite (irbLiftCondGuard cond1 th0 el0 (irbStFns st))
+                               env facts st)
+                (let envAfter (irbOptEnvAfter cond1 env st)
+                  (let factsAfter (irbOptFactsAfter cond1 facts st)
+                    (let trapTh (irbIsExit136 th0 (irbStFns st))
+                      (let trapEl (irbIsExit136 el0 (irbStFns st))
+                        (if (icmpNe trapTh trapEl)
+                            (if (icmpEq trapTh 1)
+                                (irbOptIfGuard t cond0 cond1 th0 el0
+                                               envAfter factsAfter 1 st)
+                                (irbOptIfGuard t cond0 cond1 th0 el0
+                                               envAfter factsAfter 0 st))
+                            (irbOptIfPlain t cond0 cond1 th0 el0
+                                           envAfter factsAfter st)))))))
+            (irbSelectLitIf res)))))))
 
 ; Lift a guard TIf out of a TLet value so the trap arm stays terminating and
 ; the success arm carries the continuation.  Evaluation order is unchanged:
@@ -2029,6 +2371,82 @@
 
 ; 1 iff some TCall/TTailCall in t targets an extern whose return type is not
 ; noreturn (for example memcpy/memcmp/malloc/free).
+; 1 iff every direct non-noreturn extern call in t is an extern symbol
+; memcpy or memcmp, matched by extern symbol identity.  Noreturn externs and
+; local calls are allowed; nested calls in argument terms are scanned.
+(defn irbIsBulkExternSymbol ((np i64) (nl i64)) i64
+  (if (sliceEqCstr np nl (addrOf irbBiMemcpy)) 1
+  (if (sliceEqCstr np nl (addrOf irbBiMemcmp)) 1 0)))
+
+(defn irbTermExternOkArgs ((args i64) (n i64) (i i64) (fns i64)) i64
+  (if (icmpGe i n)
+      1
+      (if (irbTermExternOk (loadI64 (iadd args (imul i 8))) fns)
+          (irbTermExternOkArgs args n (iadd i 1) fns)
+          0)))
+
+(defn irbTermExternOkCases ((cases i64) (n i64) (i i64) (fns i64)) i64
+  (if (icmpGe i n)
+      1
+      (let c (loadI64 (iadd cases (imul i 8)))
+        (if (irbTermExternOk (caseBody c) fns)
+            (irbTermExternOkCases cases n (iadd i 1) fns)
+            0))))
+
+(defn irbTermExternOk ((t i64) (fns i64)) i64
+  (match t
+    ((TLitInt _) 1)
+    ((TVar _ _) 1)
+    ((TLet _ _ v b)
+      (if (irbTermExternOk v fns) (irbTermExternOk b fns) 0))
+    ((TIf c th el)
+      (if (irbTermExternOk c fns)
+          (if (irbTermExternOk th fns) (irbTermExternOk el fns) 0)
+          0))
+    ((TCall np nl args n)
+      (if (irbTermExternOkArgs args n 0 fns)
+          (let fe (fnFind fns np nl)
+            (if (icmpEq fe 0)
+                1
+                (if (icmpEq (fnEntryIsExtern fe) 1)
+                    (if (icmpEq (tIsNoreturn (fnSigRet (fnEntrySig fe))) 1)
+                        1
+                        (irbIsBulkExternSymbol np nl))
+                    1)))
+          0))
+    ((TTailCall np nl args n)
+      (if (irbTermExternOkArgs args n 0 fns)
+          (let fe (fnFind fns np nl)
+            (if (icmpEq fe 0)
+                1
+                (if (icmpEq (fnEntryIsExtern fe) 1)
+                    (if (icmpEq (tIsNoreturn (fnSigRet (fnEntrySig fe))) 1)
+                        1
+                        (irbIsBulkExternSymbol np nl))
+                    1)))
+          0))
+    ((TSwitch scr cases n def)
+      (if (irbTermExternOk scr fns)
+          (if (irbTermExternOkCases cases n 0 fns)
+              (irbTermExternOk def fns)
+              0)
+          0))
+    ((TTuple els n) (irbTermExternOkArgs els n 0 fns))
+    ((TGetField tup _) (irbTermExternOk tup fns))
+    ((TAddrOf _ _) 1)
+    ((TBuiltin _ _ args n) (irbTermExternOkArgs args n 0 fns))
+    ((TFnRef _ _) 1)
+    ((TCallIndirect c args n)
+      (if (irbTermExternOk c fns)
+          (irbTermExternOkArgs args n 0 fns)
+          0))
+    ((TTailCallIndirect c args n)
+      (if (irbTermExternOk c fns)
+          (irbTermExternOkArgs args n 0 fns)
+          0))
+    ((TLambda _ _ _ _ _ _ body _ _ _) (irbTermExternOk body fns))
+    (_ 0)))
+
 (defn irbTermHasDirectExternal ((t i64) (fns i64)) i64
   (match t
     ((TLitInt _) 0)
@@ -2242,7 +2660,7 @@
                   (irbCollectCandidates defns fns (iadd i 1) n acc st)
                   (if (icmpNe (listLen (defnEntryCaptures de)) 0)
                       (irbCollectCandidates defns fns (iadd i 1) n acc st)
-                      (if (icmpNe (irbTermHasDirectExternal body fns) 0)
+                      (if (icmpEq (irbTermExternOk body fns) 0)
                           (irbCollectCandidates defns fns (iadd i 1) n acc st)
                           (let np (defnEntryNp de)
                             (let nl (defnEntryNl de)
@@ -2530,7 +2948,9 @@
   (let bindings (listNew 4)
     (let (map _) (irbInlineBodyBuildMap params args 0 n 0 bindings st)
       (let body1 (irbSubstTerm body map)
-        (irbWrapComplex bindings 0 (listLen bindings) body1)))))
+        (let bulk (irbTermBulkCall body (irbStFns st) (irbStDefns st))
+          (let body2 (if (icmpNe bulk 0) (irbFoldTerm body1) body1)
+            (irbWrapComplex bindings 0 (listLen bindings) body2)))))))
 
 (defn irbInlineArgsGo ((args i64) (n i64) (i i64) (buf i64) (st i64)
                        (chg i64) (allow i64)) i64

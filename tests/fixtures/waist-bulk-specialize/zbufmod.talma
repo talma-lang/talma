@@ -1,0 +1,22 @@
+(use "std/buffer")
+(export zBufCopy)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "exit" ((code i32)) noreturn)
+
+(defn zBufCopy ((dst Buffer) (dpos i64) (src Buffer) (spos i64) (n i64)) i64
+  (if (ior (icmpLt dpos 0) (ior (icmpLt spos 0) (icmpLt n 0)))
+      (exit 136)
+      (if (ior (icmpGt dpos (mkBufferLen dst)) (icmpGt spos (mkBufferLen src)))
+          (exit 136)
+          (if (ior (icmpGt n (isub (mkBufferLen dst) dpos))
+                   (icmpGt n (isub (mkBufferLen src) spos)))
+              (exit 136)
+              (if (iand (icmpEq (mkBufferData dst) (mkBufferData src))
+                        (iand (icmpLt dpos (iadd spos n))
+                              (icmpLt spos (iadd dpos n))))
+                  (exit 136)
+                  (if (icmpEq n 0)
+                      0
+                      (let _ (memcpy (iadd (mkBufferData dst) dpos)
+                                     (iadd (mkBufferData src) spos) n)
+                        0)))))))

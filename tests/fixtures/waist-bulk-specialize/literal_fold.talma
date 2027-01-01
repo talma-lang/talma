@@ -1,0 +1,41 @@
+(use "zmod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "literal-fold ok\n")
+(bytes src "ABCDEFGH")
+(bytes sent "12345678")
+
+(defn mixRuntime ((d ZSpan) (s ZSpan) (n i64)) i64
+  (let r (zMixChk d s n) (iadd r 0)))
+
+(defn mixLit ((d ZSpan) (s ZSpan)) i64
+  (let r (zMixChk d s 4) (iadd r 0)))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn byteEq ((p ptr) (v i64)) i32
+  (if (icmpEq (iand (loadI8 p) 255) v) 0 (exit 1)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let d (malloc 16)
+    (let s (malloc 16)
+      (let cell (malloc 8)
+        (let _ (memcpy d (addrOf sent) 8)
+          (let _ (memcpy s (addrOf src) 8)
+            (let ds (mkZSpan 8 d)
+              (let ss (mkZSpan 8 s)
+                (let _ (storeI64 4 cell)
+                  (let n (loadI64 cell)
+                    (let _ (mustEq (mixRuntime ds ss n) 0)
+                      (let _ (byteEq d 65)
+                        (let _ (mustEq (mixLit ds ss) 0)
+                          (let _ (byteEq d 65)
+                            (let _ (free cell)
+                              (let _ (free d)
+                                (let _ (free s)
+                                  (let _ (write 1 (addrOf ok) 16)
+                                    (exit 0)))))))))))))))))))

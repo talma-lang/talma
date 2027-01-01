@@ -1,0 +1,89 @@
+(use "zmod")
+(extern "malloc" ((size i64)) ptr)
+(extern "free" ((p ptr)) ptr)
+(extern "memcpy" ((dst ptr) (src ptr) (n i64)) ptr)
+(extern "write" ((fd i32) (buf ptr) (n i64)) i64)
+(extern "exit" ((code i32)) noreturn)
+(bytes ok "shadow-adversarial ok\n")
+(bytes hbytes "ABCDEFGH")
+(bytes obytes "XYCDEFGH")
+(bytes sent "12345678")
+
+(defn shadowLet ((h ZSpan) (other ZSpan)) i64
+  (let a (let r (zEqChk h 0 other 0 1) (iadd r 0))
+    (let h other
+      (let b (let r (zEqChk h 0 other 0 2) (iadd r 0))
+        (iadd (imul a 10) b)))))
+
+(defn shadowCalc ((d ZSpan) (s ZSpan)) i64
+  (let r (zShadowChk d s 4) (iadd r 0)))
+
+(defn shadowRec ((h ZSpan) (other ZSpan) (n i64)) i64
+  (let l (mkZSpanLen h)
+    (let _ (let r (zEqChk h 0 h 0 1) (iadd r 0))
+      (if (icmpLe n 0) l (shadowRec other h (isub n 1))))))
+
+(defn shadowTarget ((h ZSpan) (n i64)) i64
+  (let l (mkZSpanLen h)
+    (let _ (let r (zEqChk h 0 h 0 1) (iadd r 0))
+      (if (icmpLe n 0) l (shadowTarget h (isub n 1))))))
+
+(defn shadowExt ((h ZSpan) (other ZSpan) (n i64)) i64
+  (let outer (mkZSpanLen h)
+    (if (icmpLe n 0)
+        outer
+        (let h other
+          (let v (shadowTarget h 0)
+            (if (icmpEq v 4)
+                (shadowExt other h (isub n 1))
+                v))))))
+
+(defn zSetId ((h ZSpan) (i i64)) ZSpan
+  (if (icmpGe i (mkZSpanLen h))
+      (exit 136)
+      h))
+
+(defn shadowSet ((h ZSpan) (other ZSpan)) i64
+  (let a (let r (zSetId h 0) (mkZSpanLen r))
+    (let h other
+      (let b (let r (zSetId h 0) (mkZSpanLen r))
+        (iadd a (imul b 10))))))
+
+(defn shadowLambda ((h ZSpan) (other ZSpan)) i64
+  (let f (fn ((h ZSpan) (off i64)) i64
+           (let r (zEqChk h 0 other 0 2) (iadd r 0)))
+    (let v (f other 0)
+      v)))
+
+(defn mustEq ((a i64) (b i64)) i32
+  (if (icmpEq a b) 0 (exit 1)))
+
+(defn byteEq ((p ptr) (i i64) (v i64)) i32
+  (if (icmpEq (iand (loadI8 (iadd p i)) 255) v) 0 (exit 1)))
+
+(defn main ((argc i32) (argv ptr)) i32
+  (let hd (malloc 16)
+    (let od (malloc 16)
+      (let dd (malloc 16)
+        (let _ (memcpy hd (addrOf hbytes) 8)
+          (let _ (memcpy od (addrOf obytes) 8)
+            (let _ (memcpy dd (addrOf sent) 8)
+              (let h1 (mkZSpan 1 hd)
+                (let o8 (mkZSpan 8 od)
+                  (let h3 (mkZSpan 3 hd)
+                    (let o4 (mkZSpan 4 od)
+                      (let d8 (mkZSpan 8 dd)
+                        (let s8 (mkZSpan 8 od)
+                          (let _ (mustEq (shadowLet h1 o8) 1)
+                            (let _ (mustEq (shadowCalc d8 s8) 0)
+                              (let _ (byteEq dd 2 67)
+                                (let _ (byteEq dd 3 52)
+                                  (let _ (mustEq (shadowRec h3 o4 1) 4)
+                                    (let _ (mustEq (shadowExt h3 o4 1) 4)
+                                      (let _ (mustEq (shadowSet h3 o4) 43)
+                                        (let _ (mustEq (shadowLambda h3 o8) 1)
+                                          (let _ (free hd)
+                                            (let _ (free od)
+                                              (let _ (free dd)
+                                                (let _ (write 1 (addrOf ok) 22)
+                                                  (exit 0))))))))))))))))))))))))))
